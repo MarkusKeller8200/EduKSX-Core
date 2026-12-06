@@ -6,6 +6,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Geändert
+- CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
+
 ## [0.4.0] – 2026-11-26
 
 ### Neu
