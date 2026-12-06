@@ -16,6 +16,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   täglich), Datenklassen.
 
 ### Geändert
+- **Super-Admin ohne besonders schützenswerte Rechte (#52):** `Abilities::registerGates()` nimmt als drittes Argument
+  den Super-Admin des Moduls (`Gate::before`); Rechte mit `sensitive` (RO3) braucht auch er über eine Rolle, ein
+  Token-Scope begrenzt auch ihn. Matrix `ROLLEN-RECHTE.md` zeigt die Ausnahme («–»); `sensitive` zusammen mit `system`
+  wird gemeldet. Module mit Matrix: `php artisan eduksx:rollen-rechte` neu erzeugen.
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
 - Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne
   eigenen Betrieb), `[konformitaet]`, `[einstellungen]`, `[datenschutz]`, Website `auto` (#56)
