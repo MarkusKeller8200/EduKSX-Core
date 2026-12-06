@@ -13,8 +13,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Sicherheitsprotokoll; Ereignis `EmergencyAccessChanged` für die Meldung an die Admins. `Abilities::registerGates()`
   berücksichtigt ihn, `Abilities::isSuperAdmin()` neu. Die Rollen-Rechte-Matrix erklärt den Weg – in den Modulen
   `php artisan eduksx:rollen-rechte` neu erzeugen.
-
-### Neu
 - **Modul-Grundgerüst (#63):** Befehl `eduksx:module-init` nach Modulvorlage 4.2: legt `docs/NACHWEIS-ISMS.md`, die
   Datenschutz-Vorlagen (Verzeichnis, Folgenabschätzung; aus EduKSX-Architektur), `openapi/<modul>-v1.json`,
   Konformitätstest, `.spectral.yaml`, `phpstan.neon` (Stufe 8) und die Skripte `ci:check`, `lint`, `analyse`, `test` an;
