@@ -6,6 +6,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Modul-Grundgerüst (#63):** Befehl `eduksx:module-init` nach Modulvorlage 4.2: legt `docs/NACHWEIS-ISMS.md`, die
+  Datenschutz-Vorlagen (Verzeichnis, Folgenabschätzung; aus EduKSX-Architektur), `openapi/<modul>-v1.json`,
+  Konformitätstest, `.spectral.yaml`, `phpstan.neon` (Stufe 8) und die Skripte `ci:check`, `lint`, `analyse`, `test` an;
+  überschreibt nichts, meldet Abweichungen, `--dry-run`.
+
 ## [0.5.0] – 2026-12-06
 
 ### Neu

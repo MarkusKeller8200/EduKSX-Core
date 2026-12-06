@@ -1,0 +1,48 @@
+<?php
+
+namespace Tests\Feature;
+
+use EduKSX\Core\Testing\AssertsConformance;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Konformitätstest aus eduksx/core (DB-Standard E5, API-Standard D8). Angelegt von eduksx:module-init. */
+final class ConformanceTest extends TestCase
+{
+    use AssertsConformance, RefreshDatabase;
+
+    public function test_database(): void
+    {
+        $this->assertDatabaseConforms();
+    }
+
+    public function test_data_classes(): void
+    {
+        $this->assertDataClassesComplete();
+    }
+
+    public function test_api_basics(): void
+    {
+        $this->assertApiBasicsConform();
+    }
+
+    public function test_openapi(): void
+    {
+        $this->assertOpenApiConforms(base_path('openapi/{{module}}-v1.json'));
+    }
+
+    public function test_platform(): void
+    {
+        $this->assertPlatformEndpointsConform();
+    }
+
+    public function test_logging(): void
+    {
+        $this->assertLoggingMasksPersonalData();
+    }
+
+    public function test_roles(): void
+    {
+        $this->assertRolesConform();
+    }
+}

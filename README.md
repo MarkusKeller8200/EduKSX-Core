@@ -277,6 +277,16 @@ Prüfsummen in `resources/spec/SOURCE.json`). Prüfen: `Schemas::errors('event',
 Leere JSON-Objekte als `(object) []` übergeben. Aktualisieren nur mit
 `php bin/spec.php update <Pfad zum Architektur-Repo> [<Referenz>]`; die CI prüft mit `php bin/spec.php check`.
 
+### Modul-Grundgerüst
+
+`php artisan eduksx:module-init` legt nach der Modulvorlage 4.2
+([KONZEPT-MODULVORLAGE](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-MODULVORLAGE.md))
+an, was fehlt: `docs/NACHWEIS-ISMS.md`, `docs/DATENSCHUTZ-VERZEICHNIS.md`, `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md`,
+`openapi/<modul>-v1.json`, `tests/Feature/ConformanceTest.php`, `.spectral.yaml`, `phpstan.neon` (Stufe 8) und die
+Skripte `lint`, `analyse`, `test`, `ci:check` in `composer.json`. Bestehende Dateien und Skripte bleiben, Abweichungen
+von der Vorlage werden gemeldet; der Befehl ist wiederholbar, `--dry-run` zeigt nur an. Herkunft der Vorlagen:
+`resources/stubs/module/SOURCE.json`.
+
 ### Konformitätstest im Modul
 
 ```php
