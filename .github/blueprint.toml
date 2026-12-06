@@ -238,7 +238,7 @@ kanaele = ["entwicklung", "beta", "stabil"]
 workflow = true
 label = "blueprint"
 # «Include in the home page» (Releases, Packages, Deployments) hat keine API: von Hand prüfen, dann true setzen
-startseite_geprueft = false
+startseite_geprueft = true
 
 [einstellungen]
 # Workflow «Einstellungen anwenden»: setzt die Repository-Einstellungen dieser Datei auf GitHub (Secret
