@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core;
 
+use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
@@ -54,6 +55,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->scoped(Settings::class, function (): Settings {
             $settings = new Settings((string) config('eduksx.settings.table', 'settings'));
             $settings->define(OrganizationDebug::SETTING, OrganizationDebug::definition());
+            $settings->define(EmergencyAccess::SETTING, EmergencyAccess::definition());
             AllowedDomains::register($settings);
             if (config('eduksx.auth.local', false)) {
                 LocalLogin::register($settings);
@@ -98,6 +100,7 @@ final class CoreServiceProvider extends ServiceProvider
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('eduksx:debug', ['--expire' => true])->everyMinute()->name('eduksx-debug-expire')->withoutOverlapping();
+                $schedule->call(fn () => EmergencyAccess::expire())->everyMinute()->name('eduksx-emergency-expire')->withoutOverlapping();
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');

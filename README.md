@@ -196,6 +196,18 @@ $antrag = app(RoleRequests::class)->request($admin, $person, 'school_head', 'RRB
 app(RoleRequests::class)->approve($schulleitung, $antrag);                      // reject() lehnt ab bzw. zieht zurück
 ```
 
+**Notfallzugriff (#66):** Besonders schützenswerte Rechte erhält der Super-Admin sonst nur über eine Rolle. Im Notfall
+schaltet er sie mit frischem Step-up und Grund für eine Organisation frei, höchstens 60 Minuten; danach endet der Zugriff
+von selbst (Zeitplan jede Minute). Beginn, Ende, Ablauf und die erste Nutzung jedes Rechts stehen im Sicherheitsprotokoll;
+das Ereignis `EmergencyAccessChanged` nutzt das Modul, um die Admins der Organisation zu benachrichtigen. Die Organisation
+der Anfrage setzt das Modul mit `Context::add('organization_id', …)`.
+
+```php
+Route::post('/admin/notfall', fn (Request $r) => EmergencyAccess::start($r, $r->user(), $orgId, $r->string('reason')))
+    ->middleware(['auth', 'eduksx.step-up']);
+Event::listen(EmergencyAccessChanged::class, NotifyOrganizationAdmins::class);
+```
+
 ### Anmeldung (Stufe 1)
 
 Nach EduKSX-Architektur KONZEPT-ANMELDUNG §3 (Quelle Glossary). Masken und Controller bleiben vorerst im Modul; Core

@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **Notfallzugriff (#66, Entscheid 06.12.2026):** `Access\EmergencyAccess` gibt dem Super-Admin besonders schützenswerte
+  Rechte befristet frei: nur mit frischem Step-up und Grund, je Organisation, höchstens 60 Minuten, endet von selbst
+  (Zeitplan jede Minute) oder vorzeitig (`end()`). Beginn, Ende, Ablauf und die erste Nutzung jedes Rechts im
+  Sicherheitsprotokoll; Ereignis `EmergencyAccessChanged` für die Meldung an die Admins. `Abilities::registerGates()`
+  berücksichtigt ihn, `Abilities::isSuperAdmin()` neu. Die Rollen-Rechte-Matrix erklärt den Weg – in den Modulen
+  `php artisan eduksx:rollen-rechte` neu erzeugen.
 - **Modul-Grundgerüst (#63):** Befehl `eduksx:module-init` nach Modulvorlage 4.2: legt `docs/NACHWEIS-ISMS.md`, die
   Datenschutz-Vorlagen (Verzeichnis, Folgenabschätzung; aus EduKSX-Architektur), `openapi/<modul>-v1.json`,
   Konformitätstest, `.spectral.yaml`, `phpstan.neon` (Stufe 8) und die Skripte `ci:check`, `lint`, `analyse`, `test` an;
