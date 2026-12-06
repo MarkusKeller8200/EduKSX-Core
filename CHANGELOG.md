@@ -11,6 +11,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Datenschutz-Vorlagen (Verzeichnis, Folgenabschätzung; aus EduKSX-Architektur), `openapi/<modul>-v1.json`,
   Konformitätstest, `.spectral.yaml`, `phpstan.neon` (Stufe 8) und die Skripte `ci:check`, `lint`, `analyse`, `test` an;
   überschreibt nichts, meldet Abweichungen, `--dry-run`.
+- **Codelisten (#62, DB-Standard E4/DB-E17):** `Codes\Languages` (ISO 639-1 mit deutschem Namen, Plattformsprachen
+  de/fr/it/en), `Codes\SchoolLevel` und `Codes\SchoolCycle` (Werte wie Edulog), `Codes\Canton`; je Liste Werte,
+  deutsche Labels, Validierungsregel und CHECK-Regel für `StrictSchema`; `CodeLists::parseMulti()` liest mehrwertige
+  Angaben mit «##».
 
 ## [0.5.0] – 2026-12-06
 
