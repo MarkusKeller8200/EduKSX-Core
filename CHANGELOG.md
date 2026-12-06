@@ -6,6 +6,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Erlaubte E-Mail-Domains (#55):** `Auth\AllowedDomains` mit Einstellung `accounts.allowed_domains` (leer = keine
+  Einschränkung, Vorgabe; Umgebung `EDUKSX_ALLOWED_EMAIL_DOMAINS`), `allows()`, Validierungsregel `rule()` und Meldung
+  de/en/fr/it für Administration und Befehl zum Anlegen; Vorbild Registry.
+
 ### Geändert
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
 - Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne
