@@ -69,6 +69,7 @@ final class DataClasses
             'status' => DataClass::Internal,
             'mailer' => DataClass::Internal,
             'error' => DataClass::Internal,        // nur Art des Fehlers, keine Meldung
+        ],
         'service_accounts' => [
             'id' => DataClass::Internal,
             'name' => DataClass::Internal,

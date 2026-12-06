@@ -149,6 +149,10 @@ return [
         'namespaces' => ['App\\Mail\\', 'App\\Notifications\\'],
         'kinds' => [
             // 'InvitationMail' => 'Einladung',
+        ],
+    ],
+
+    /*
     | Servicekonten (#51, KONZEPT-ADMIN AD16, Quelle Glossary): Token `<modul>_sa_…`, SHA-256, höchstens 365 Tage.
     | - scopes: Scope → Bezeichnung; leer = manifest.scopes_offered
     | - scope_abilities: Scope → Recht(e), die die anlegende Person dafür braucht; sonst jedes Recht mit diesem Scope
