@@ -1,0 +1,178 @@
+<?php
+
+namespace EduKSX\Core\Mail;
+
+use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\Mime\Address;
+use Throwable;
+
+/**
+ * Mail-Protokoll ohne Inhalt (#53, KONZEPT-ADMIN AD11), herausgelöst aus dem Glossary (`App\Support\MailLog`, #463):
+ * was wurde wann an wen (maskiert) versendet, was wartet oder ist fehlgeschlagen.
+ *
+ * Gespeichert: Zeitpunkt, Art (Klassenname der Mail), maskierte Adresse, Ergebnis, Versandweg und bei Fehlern nur die
+ * Art des Fehlers. **Nie** gespeichert oder angezeigt: Inhalt, Betreff, Links, volle Adressen, Fehlermeldungen (können
+ * Adressen enthalten). Frist 90 Tage (`eduksx:mailprotokoll --prune`, täglich im Zeitplan von Core).
+ *
+ * Core hört auf `MessageSent` und `JobFailed`, sobald die Tabelle angelegt ist
+ * (php artisan vendor:publish --tag=eduksx-mail-migrations). Bezeichnungen der Arten legt das Modul fest:
+ *
+ *     'mail_log' => ['kinds' => ['InvitationMail' => 'Einladung', 'TestMail' => 'Testmail']],
+ */
+final class MailLog
+{
+    public const STATUSES = ['sent', 'failed'];
+
+    private static ?bool $installed = null;
+
+    /** Versendete Mail protokollieren (Ereignis `MessageSent`). */
+    public static function sent(MessageSent $event): void
+    {
+        $class = (string) ($event->data['__laravel_mailable'] ?? $event->data['__laravel_notification'] ?? 'Mail');
+        $to = array_map(fn (Address $a): string => self::mask($a->getAddress()), $event->message->getTo());
+        self::write(class_basename($class), implode(', ', $to), 'sent', null);
+    }
+
+    /** Fehlgeschlagene Mail in der Warteschlange (nach allen Versuchen); Empfänger unbekannt, ohne Fehlermeldung. */
+    public static function failed(JobFailed $event): void
+    {
+        $name = (string) ($event->job->payload()['displayName'] ?? '');
+        if (! self::isMailJob($name)) {
+            return;
+        }
+        self::write(class_basename($name), '–', 'failed', class_basename($event->exception));
+    }
+
+    /** m***@schule.ch */
+    public static function mask(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', mb_strtolower(trim($email)), 2), 2, '');
+
+        return mb_substr($local, 0, 1).'***@'.$domain;
+    }
+
+    /** Bezeichnung einer Art für die Anzeige (`eduksx.mail_log.kinds`), sonst der Klassenname. */
+    public static function label(string $kind): string
+    {
+        $kinds = (array) config('eduksx.mail_log.kinds', []);
+
+        return isset($kinds[$kind]) ? (string) $kinds[$kind] : $kind;
+    }
+
+    /** Gehört ein Auftrag der Warteschlange zu einer Mail (Namensräume `eduksx.mail_log.namespaces`)? */
+    public static function isMailJob(string $displayName): bool
+    {
+        foreach ((array) config('eduksx.mail_log.namespaces', []) as $namespace) {
+            if (is_string($namespace) && $namespace !== '' && str_starts_with($displayName, $namespace)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Für die Systemseite des Moduls: wartende und fehlgeschlagene Aufträge mit Mails, zuletzt versendete.
+     *
+     * @return array{wartend: list<array<string, mixed>>, fehlgeschlagen: list<array<string, mixed>>, versendet: list<array<string, mixed>>}
+     */
+    public static function overview(int $limit = 50): array
+    {
+        $name = function (string $payload): string {
+            $data = json_decode($payload, true);
+
+            return is_array($data) ? (string) ($data['displayName'] ?? '') : '';
+        };
+
+        $waiting = [];
+        if (Schema::hasTable('jobs')) {
+            foreach (DB::table('jobs')->orderBy('id')->limit(200)->get(['id', 'payload', 'attempts', 'available_at', 'created_at']) as $job) {
+                $n = $name((string) $job->payload);
+                if (self::isMailJob($n)) {
+                    $waiting[] = ['id' => (int) $job->id, 'art' => self::label(class_basename($n)), 'versuche' => (int) $job->attempts,
+                        'angelegt' => date('c', (int) $job->created_at), 'naechster' => date('c', (int) $job->available_at)];
+                }
+            }
+        }
+        $failed = [];
+        if (Schema::hasTable('failed_jobs')) {
+            foreach (DB::table('failed_jobs')->orderByDesc('failed_at')->limit(100)->get(['uuid', 'payload', 'exception', 'failed_at']) as $job) {
+                $n = $name((string) $job->payload);
+                if (self::isMailJob($n)) {
+                    // nur die Art des Fehlers (Klassenname), nicht die Meldung – sie kann Adressen enthalten
+                    $type = strtok((string) $job->exception, ':') ?: 'Fehler';
+                    $failed[] = ['uuid' => (string) $job->uuid, 'art' => self::label(class_basename($n)),
+                        'fehler' => class_basename(trim($type)), 'am' => (string) $job->failed_at];
+                }
+            }
+        }
+        $sent = DB::table(self::table())->orderByDesc('id')->limit($limit)->get()->map(fn (object $r): array => [
+            'id' => (int) $r->id, 'am' => (string) $r->created_at, 'art' => self::label((string) $r->kind),
+            'an' => (string) $r->recipient, 'ergebnis' => (string) $r->status, 'weg' => (string) $r->mailer,
+            'fehler' => $r->error,
+        ])->all();
+
+        return ['wartend' => $waiting, 'fehlgeschlagen' => $failed, 'versendet' => array_values($sent)];
+    }
+
+    /** Fehlgeschlagener Auftrag gehört zu einer Mail? (Schutz für Wiederholen/Verwerfen in der Systemseite) */
+    public static function isFailedMail(string $uuid): bool
+    {
+        $payload = DB::table('failed_jobs')->where('uuid', $uuid)->value('payload');
+        $data = is_string($payload) ? json_decode($payload, true) : null;
+
+        return self::isMailJob(is_array($data) ? (string) ($data['displayName'] ?? '') : '');
+    }
+
+    /** Einträge älter als die Frist löschen (Vorgabe 90 Tage); liefert die Anzahl. */
+    public static function prune(?int $days = null): int
+    {
+        $days ??= (int) config('eduksx.mail_log.retention_days', 90);
+
+        return DB::table(self::table())->where('created_at', '<', now()->subDays(max(1, $days)))->delete();
+    }
+
+    /** Tabelle angelegt (Migration veröffentlicht)? Einmal je Prozess geprüft. */
+    public static function installed(): bool
+    {
+        if (self::$installed === null) {
+            try {
+                self::$installed = Schema::hasTable(self::table());
+            } catch (Throwable) {
+                return false;   // keine Datenbank erreichbar: nichts merken, später erneut prüfen
+            }
+        }
+
+        return self::$installed;
+    }
+
+    /** Nur für Tests und nach der Migration: Prüfung der Tabelle vergessen. */
+    public static function flush(): void
+    {
+        self::$installed = null;
+    }
+
+    public static function table(): string
+    {
+        return (string) config('eduksx.mail_log.table', 'mail_log');
+    }
+
+    private static function write(string $kind, string $recipient, string $status, ?string $error): void
+    {
+        if (! config('eduksx.mail_log.enabled', true) || ! self::installed()) {
+            return;
+        }
+        try {
+            DB::table(self::table())->insert([
+                'created_at' => now(), 'kind' => mb_substr($kind, 0, 80), 'recipient' => mb_substr($recipient, 0, 255),
+                'status' => $status, 'mailer' => mb_substr((string) config('mail.default'), 0, 20),
+                'error' => $error === null ? null : mb_substr($error, 0, 120),
+            ]);
+        } catch (Throwable) {
+            // Protokoll darf den Versand nie stören
+        }
+    }
+}

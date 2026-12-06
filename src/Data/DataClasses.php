@@ -61,6 +61,15 @@ final class DataClasses
             'previous_hash' => DataClass::Internal,
             'hash' => DataClass::Internal,
         ],
+        'mail_log' => [
+            'id' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'recipient' => DataClass::Personal,    // maskiert (m***@domain)
+            'status' => DataClass::Internal,
+            'mailer' => DataClass::Internal,
+            'error' => DataClass::Internal,        // nur Art des Fehlers, keine Meldung
+        ],
     ];
 
     /** @var array<string, array<string, DataClass>> */

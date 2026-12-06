@@ -205,6 +205,19 @@ SecurityLog::forget($actorId);   // Kontolöschung: Pseudonym hält die Kette g�
 der Zeitplan von Core macht das täglich, zusammen mit dem Ablauf des Debugs (jede Minute) und dem Löschen alter
 Protokollpakete. Abschalten mit `eduksx.schedule => false`.
 
+### Mail-Protokoll
+
+Ohne Inhalt (#53, KONZEPT-ADMIN AD11, Quelle Glossary): Zeit, Art, maskierte Adresse (`l***@schule.ch`), Ergebnis,
+Versandweg und bei Fehlern nur die Art des Fehlers – nie Inhalt, Betreff, Links oder Fehlermeldungen. Core hört auf
+`MessageSent` und fehlgeschlagene Mail-Aufträge, sobald die Tabelle angelegt ist
+(`php artisan vendor:publish --tag=eduksx-mail-migrations`); Frist 90 Tage (`eduksx:mailprotokoll --prune`, täglich).
+
+```php
+'mail_log' => ['kinds' => ['InvitationMail' => 'Einladung']],   // config/eduksx.php: Bezeichnungen der Arten
+MailLog::overview();               // Systemseite: wartend, fehlgeschlagen, versendet
+MailLog::isFailedMail($uuid);      // vor Wiederholen/Verwerfen eines fehlgeschlagenen Auftrags
+```
+
 ### Plattform-Schemas
 
 `resources/spec/v1/` enthält die Schemas aus `spec/` des Repos EduKSX-Architektur unverändert (Herkunft und

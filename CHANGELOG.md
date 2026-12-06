@@ -6,6 +6,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Mail-Protokoll ohne Inhalt (#53):** `Mail\MailLog` aus dem Glossary: Tabelle `mail_log` (Migration
+  `eduksx-mail-migrations`, bestehende Tabelle bleibt), Art, maskierte Adresse, Ergebnis, Versandweg, Art des Fehlers;
+  nie Inhalt, Betreff oder Fehlermeldung. Übersicht für die Systemseite, Frist 90 Tage (`eduksx:mailprotokoll`,
+  täglich), Datenklassen.
+
 ### Geändert
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
 - Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne
