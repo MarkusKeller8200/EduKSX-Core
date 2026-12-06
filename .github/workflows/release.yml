@@ -22,7 +22,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write   # Läufe lesen (release_nach) und Workflows aus nach_release starten
 
 concurrency:
   group: release
