@@ -19,6 +19,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Person bzw. Admin, Protokoll `service_account_audit`, Ausschluss von Personen (`denyTokensUsing`, z. B. Testpersonen),
   alte Präfixe und Scope-Namen; Middleware `eduksx.service-token:<scope>` (401/403 als problem+json); Migration
   `eduksx-service-account-migrations`, Datenklassen.
+- **Step-up mit TOTP (#50):** optionaler Baustein nach Registry: `Auth\StepUp` (frisch höchstens 10 Minuten,
+  `confirmed()`, `verify()` mit `Auth\Totp` und Schutz vor Wiederverwendung, `verifyUsing()`), Middleware
+  `eduksx.step-up` (Weiterleitung bzw. 423 als problem+json), Bestätigungsseite (`step_up.routes`, Ansicht
+  veröffentlichbar), 5 Versuche in 5 Minuten, Einträge im Sicherheitsprotokoll; Texte de/en/fr/it.
 
 ### Geändert
 - **Super-Admin ohne besonders schützenswerte Rechte (#52):** `Abilities::registerGates()` nimmt als drittes Argument

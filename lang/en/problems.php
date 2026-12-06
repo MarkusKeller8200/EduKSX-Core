@@ -21,4 +21,5 @@ return [
     'invalid_signature' => 'Invalid signature.',
     'invalid_event' => 'Invalid event.',
     'unknown_source' => 'Sender not allowed.',
+    'step_up_required' => 'Confirmation with the second factor required.',
 ];

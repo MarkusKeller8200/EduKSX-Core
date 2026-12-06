@@ -11,8 +11,10 @@ use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Events\ReceivePlatformEvent;
+use EduKSX\Core\Http\Controllers\StepUpController;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
+use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Logging\OrganizationDebug;
 use EduKSX\Core\Mail\MailLog;
@@ -74,6 +76,8 @@ final class CoreServiceProvider extends ServiceProvider
     {
         $this->publishes([__DIR__.'/../config/eduksx.php' => config_path('eduksx.php')], 'eduksx-config');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'eduksx');
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'eduksx');
+        $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'eduksx-history-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/settings' => database_path('migrations')], 'eduksx-settings-migrations');
@@ -107,6 +111,7 @@ final class CoreServiceProvider extends ServiceProvider
         }
 
         $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
 
         $kernel = $this->app->make(Kernel::class);
         if (method_exists($kernel, 'prependMiddleware')) {
@@ -139,6 +144,13 @@ final class CoreServiceProvider extends ServiceProvider
             if (config('eduksx.routes.health', true)) {
                 Route::get('/health', fn () => Health::response())->name('eduksx.health');
             }
+        }
+        if (config('eduksx.step_up.routes', false)) {
+            $path = trim((string) config('eduksx.step_up.path', 'bestaetigen'), '/');
+            Route::middleware((array) config('eduksx.step_up.middleware', ['web', 'auth']))->group(function () use ($path): void {
+                Route::get($path, [StepUpController::class, 'show'])->name('eduksx.step-up');
+                Route::post($path, [StepUpController::class, 'verify'])->middleware('throttle:10,1')->name('eduksx.step-up.verify');
+            });
         }
         if ((array) config('eduksx.events.keys', []) !== []) {
             Route::post((string) config('eduksx.events.path', 'api/v1/platform-events'), ReceivePlatformEvent::class)

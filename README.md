@@ -206,6 +206,14 @@ in der Administration und im Befehl zum Anlegen. Verglichen wird die Domain exak
 ```php
 $request->validate(['email' => ['required', 'email', AllowedDomains::rule()]]);
 if (! AllowedDomains::allows($email)) { $this->error(AllowedDomains::message()); return self::FAILURE; }
+**Step-up (#50):** frische Bestätigung mit TOTP (höchstens 10 Minuten alt) vor heiklen Aktionen; optional, das
+Modul wählt die Aktionen. `step_up.routes => true` legt die Bestätigungsseite an (`/bestaetigen`, schlichte Ansicht
+`eduksx::step-up`, eigene mit `--tag=eduksx-views` bzw. `step_up.view`); API-Anfragen erhalten 423 als problem+json.
+
+```php
+Route::middleware('eduksx.step-up')->post('/admin/konten', …);   // geschützte Aktion
+StepUp::confirmed($request);                                     // nach Anmeldung mit zweitem Faktor
+StepUp::verifyUsing(fn ($user, $code) => …);                     // andere Ablage des Geheimnisses, Testmodus
 ```
 
 ### Sicherheitsprotokoll

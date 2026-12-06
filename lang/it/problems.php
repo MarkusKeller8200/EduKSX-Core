@@ -21,4 +21,5 @@ return [
     'invalid_signature' => 'Firma non valida.',
     'invalid_event' => 'Evento non valido.',
     'unknown_source' => 'Mittente non autorizzato.',
+    'step_up_required' => 'Conferma con il secondo fattore necessaria.',
 ];
