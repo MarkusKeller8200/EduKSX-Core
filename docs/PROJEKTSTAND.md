@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 06.12.2026: Meilenstein 0.5.0 «Konten und Zugang» umgesetzt und gemergt (unveröffentlicht): erlaubte
+> E-Mail-Domains (#55), Mail-Protokoll (#53), Super-Admin ohne `*_sensitive` (#52), Servicekonten (#51), Step-up (#50),
+> Vier-Augen-Vergabe (#49). Reste aus #28 als #61–#63, Notfallzugriff als #66 (alle `triage`).
+>
 > Stand 26.11.2026: Release 0.3.0 – Stack PHP 8.5 (#29) und die Bausteine Einstellungen (#31), Protokollierung
 > (#33, #35) und Sicherheitsprotokoll (#36). Release 0.4.0: Rechte und Rollen (#39), Anmeldung Stufe 1 (#41), Text mit
 > Muster in den Einstellungen (#44). Als Nächstes aus #28: ci:check nach KONZEPT-QUALITAET, DB 1.4/1.5, eduksx:module-init;
@@ -26,9 +30,17 @@
 | Sicherheitsprotokoll, hash-verkettet (#36) | im Beta-Test | 0.3.0 | DB-Standard A7, DB-E7 |
 | Rechte und Rollen, Matrix eduksx:rollen-rechte (#39) | im Beta-Test | 0.4.0 | KONZEPT-ROLLEN RO1, RO2, §8 |
 | Anmeldung Stufe 1: TOTP, Codes, Passwortregeln, Versuche, Sitzung (#41) | im Beta-Test | 0.4.0 | KONZEPT-ANMELDUNG §3, AN5 |
+| Erlaubte E-Mail-Domains `accounts.allowed_domains` (#55) | gemergt, unveröffentlicht | – | KONZEPT-ADMIN (Registry) |
+| Mail-Protokoll ohne Inhalt (#53) | gemergt, unveröffentlicht | – | KONZEPT-ADMIN AD11 |
+| Super-Admin ohne `*_sensitive` (#52) | gemergt, unveröffentlicht | – | KONZEPT-ROLLEN RO3, ADMIN AD9 |
+| Servicekonten (#51) | gemergt, unveröffentlicht | – | KONZEPT-ADMIN AD16 |
+| Step-up mit TOTP (#50, optional) | gemergt, unveröffentlicht | – | KONZEPT-ADMIN AD8 |
+| Vier-Augen-Vergabe sensibler Rollen (#49, optional) | gemergt, unveröffentlicht | – | KONZEPT-ADMIN AD6/AD7, U32 |
 
 ## Offen bzw. geplant
 
+- Release 0.5.0 (nach Freigabe); Glossary und Registry auf die neuen Bausteine umstellen
+- `triage`: #61 ci:check (QUALITAET §5), #62 DB-Standard 1.4/1.5, #63 `eduksx:module-init`, #66 Notfallzugriff auf `*_sensitive`
 - 0.1.0, 0.1.1 und 0.2.0 veröffentlicht; Meilenstein 0.2.0 geschlossen
 - Lizenz der Schemas geklärt: `spec/` steht zusätzlich unter MIT (Architektur PR #56)
 - Core 0.3 (nach PoC #36): OIDC-Client und Abmelden, JWT-/Scope-Prüfung, Standardtabellen (C7); Ausnahmeregister im Konformitätstest

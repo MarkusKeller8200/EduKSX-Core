@@ -1,10 +1,25 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **26.11.2026** – Release 0.4.0 (Rechte und Rollen, Anmeldung Stufe 1); 0.3.0 mit PHP 8.5, Einstellungen, Protokollierung, Sicherheitsprotokoll.
+Stand: **06.12.2026** – Meilenstein 0.5.0 gemergt (unveröffentlicht); Release 0.4.0 (Rechte und Rollen, Anmeldung Stufe 1); 0.3.0 mit PHP 8.5, Einstellungen, Protokollierung, Sicherheitsprotokoll.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
-## Start nächster Chat (Übergabe 26.11.2026)
+## Start nächster Chat (Übergabe 06.12.2026)
+
+**Stand:** Meilenstein 0.5.0 «Konten und Zugang» ist umgesetzt und gemergt (PR #64, #65, #67–#70), Issues #49–#53, #55
+geschlossen; noch nicht veröffentlicht (Release nur nach Freigabe). #28 aufgeteilt in #61–#63 (`triage`), Notfallzugriff
+aus #52 als #66 (`triage`).
+
+**Hinweise**
+- Lokal in der Cloud: nur PHP 8.3 installiert; Tests mit `docker run … php:8.5-cli` (SQLite). PostgreSQL prüft die CI –
+  Tests mit absichtlich fehlschlagendem Insert brauchen eine eigene `DB::transaction()`, sonst bricht PostgreSQL die
+  Testtransaktion ab.
+- Neue Bausteine bewusst generisch: Konten bleiben im Modul (Brücke `RoleRequestAccounts`, Hooks `denyTokensUsing`,
+  `manageUsing`, `StepUp::verifyUsing`, `RoleRequests::denyUsing`).
+- Nächste Schritte: Release 0.5.0 ankündigen; Glossary (Servicekonten, Mail-Protokoll) und Registry (alle sechs
+  Bausteine) umstellen.
+
+## Übergabe 26.11.2026
 
 **Zuerst lesen:** CLAUDE.md → AGENTS.md → dieser Abschnitt → PROJEKTSTAND.md → KONZEPT-CORE.md (Architektur-Repo).
 
