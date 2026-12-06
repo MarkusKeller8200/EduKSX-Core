@@ -191,6 +191,15 @@ $middleware->web(append: [\EduKSX\Core\Http\Middleware\SessionTimeout::class]);
 Liste bekannter Passwörter: `EDUKSX_PASSWORD_BLOCKLIST=/pfad/liste.txt` (ein Passwort je Zeile). Externer Abgleich
 nur mit der Einstellung `auth.password_breach_check` (Vorgabe aus).
 
+**Erlaubte E-Mail-Domains (#55):** Einstellung `accounts.allowed_domains` (Domains durch Komma, leer = alle, Vorgabe
+leer; mit `EDUKSX_ALLOWED_EMAIL_DOMAINS` gesperrt). Das Modul prüft beim Anlegen, Einladen und Ändern der E-Mail-Adresse,
+in der Administration und im Befehl zum Anlegen. Verglichen wird die Domain exakt, ohne Subdomains.
+
+```php
+$request->validate(['email' => ['required', 'email', AllowedDomains::rule()]]);
+if (! AllowedDomains::allows($email)) { $this->error(AllowedDomains::message()); return self::FAILURE; }
+```
+
 ### Sicherheitsprotokoll
 
 Nach DB-Standard A7: unveränderlich und hash-verkettet (`security_events`, Migration `eduksx-security-migrations`),
