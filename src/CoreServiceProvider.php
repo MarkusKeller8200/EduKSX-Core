@@ -3,25 +3,35 @@
 namespace EduKSX\Core;
 
 use EduKSX\Core\Access\RoleRequests;
+use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\LogPackageCommand;
+use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Events\ReceivePlatformEvent;
+use EduKSX\Core\Http\Controllers\StepUpController;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
+use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
+use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Logging\OrganizationDebug;
+use EduKSX\Core\Mail\MailLog;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
+use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -37,10 +47,12 @@ final class CoreServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/eduksx.php', 'eduksx');
+        $this->app->singleton(ServiceAccounts::class);
         // je Anfrage frisch (Octane, Warteschlange): gespeicherte Werte werden pro Instanz zwischengespeichert
         $this->app->scoped(Settings::class, function (): Settings {
             $settings = new Settings((string) config('eduksx.settings.table', 'settings'));
             $settings->define(OrganizationDebug::SETTING, OrganizationDebug::definition());
+            AllowedDomains::register($settings);
             if (config('eduksx.auth.local', false)) {
                 LocalLogin::register($settings);
             }
@@ -66,24 +78,36 @@ final class CoreServiceProvider extends ServiceProvider
     {
         $this->publishes([__DIR__.'/../config/eduksx.php' => config_path('eduksx.php')], 'eduksx-config');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'eduksx');
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'eduksx');
+        $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'eduksx-history-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/settings' => database_path('migrations')], 'eduksx-settings-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/security' => database_path('migrations')], 'eduksx-security-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/mail' => database_path('migrations')], 'eduksx-mail-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/service-accounts' => database_path('migrations')], 'eduksx-service-account-migrations');
+
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([DebugCommand::class, LogPackageCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('eduksx:debug', ['--expire' => true])->everyMinute()->name('eduksx-debug-expire')->withoutOverlapping();
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
+                $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
                 }
             });
+        }
+
+        // Mail-Protokoll ohne Inhalt (#53): schreibt nur, wenn die Tabelle angelegt ist
+        if (config('eduksx.mail_log.enabled', true)) {
+            Event::listen(fn (MessageSent $event) => MailLog::sent($event));
+            Event::listen(fn (JobFailed $event) => MailLog::failed($event));
         }
 
         $this->applyCorsDefaults();
@@ -92,6 +116,9 @@ final class CoreServiceProvider extends ServiceProvider
         if (is_string($module) && $module !== '') {
             Module::assertValid($module);
         }
+
+        $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
 
         $kernel = $this->app->make(Kernel::class);
         if (method_exists($kernel, 'prependMiddleware')) {
@@ -124,6 +151,13 @@ final class CoreServiceProvider extends ServiceProvider
             if (config('eduksx.routes.health', true)) {
                 Route::get('/health', fn () => Health::response())->name('eduksx.health');
             }
+        }
+        if (config('eduksx.step_up.routes', false)) {
+            $path = trim((string) config('eduksx.step_up.path', 'bestaetigen'), '/');
+            Route::middleware((array) config('eduksx.step_up.middleware', ['web', 'auth']))->group(function () use ($path): void {
+                Route::get($path, [StepUpController::class, 'show'])->name('eduksx.step-up');
+                Route::post($path, [StepUpController::class, 'verify'])->middleware('throttle:10,1')->name('eduksx.step-up.verify');
+            });
         }
         if ((array) config('eduksx.events.keys', []) !== []) {
             Route::post((string) config('eduksx.events.path', 'api/v1/platform-events'), ReceivePlatformEvent::class)

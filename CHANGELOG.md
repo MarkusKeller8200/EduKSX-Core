@@ -7,6 +7,22 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **Erlaubte E-Mail-Domains (#55):** `Auth\AllowedDomains` mit Einstellung `accounts.allowed_domains` (leer = keine
+  Einschränkung, Vorgabe; Umgebung `EDUKSX_ALLOWED_EMAIL_DOMAINS`), `allows()`, Validierungsregel `rule()` und Meldung
+  de/en/fr/it für Administration und Befehl zum Anlegen; Vorbild Registry.
+- **Mail-Protokoll ohne Inhalt (#53):** `Mail\MailLog` aus dem Glossary: Tabelle `mail_log` (Migration
+  `eduksx-mail-migrations`, bestehende Tabelle bleibt), Art, maskierte Adresse, Ergebnis, Versandweg, Art des Fehlers;
+  nie Inhalt, Betreff oder Fehlermeldung. Übersicht für die Systemseite, Frist 90 Tage (`eduksx:mailprotokoll`,
+  täglich), Datenklassen.
+- **Servicekonten (#51):** `Service\ServiceAccounts` aus dem Glossary (`ServiceAccountManager`): Token `<modul>_sa_`
+  (SHA-256, höchstens 365 Tage, widerrufbar), Scopes nur innerhalb der eigenen Rechte, Verwaltung durch verantwortliche
+  Person bzw. Admin, Protokoll `service_account_audit`, Ausschluss von Personen (`denyTokensUsing`, z. B. Testpersonen),
+  alte Präfixe und Scope-Namen; Middleware `eduksx.service-token:<scope>` (401/403 als problem+json); Migration
+  `eduksx-service-account-migrations`, Datenklassen.
+- **Step-up mit TOTP (#50):** optionaler Baustein nach Registry: `Auth\StepUp` (frisch höchstens 10 Minuten,
+  `confirmed()`, `verify()` mit `Auth\Totp` und Schutz vor Wiederverwendung, `verifyUsing()`), Middleware
+  `eduksx.step-up` (Weiterleitung bzw. 423 als problem+json), Bestätigungsseite (`step_up.routes`, Ansicht
+  veröffentlichbar), 5 Versuche in 5 Minuten, Einträge im Sicherheitsprotokoll; Texte de/en/fr/it.
 - **Vier-Augen-Vergabe sensibler Rollen (#49):** optionaler Baustein nach Registry: `Access\RoleRequests` mit
   Antrag (Auftragsreferenz), Bestätigung durch zweite Person (nicht frisch ernannt, kein Strohmann), Ablehnen und
   Zurückziehen, erneute Prüfung in der Transaktion, Verfall und Löschfrist (`eduksx:rollenantraege`), Sicherheitsprotokoll,
@@ -14,6 +30,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   (höchstens ein offener Antrag je Person per Index).
 
 ### Geändert
+- **Super-Admin ohne besonders schützenswerte Rechte (#52):** `Abilities::registerGates()` nimmt als drittes Argument
+  den Super-Admin des Moduls (`Gate::before`); Rechte mit `sensitive` (RO3) braucht auch er über eine Rolle, ein
+  Token-Scope begrenzt auch ihn. Matrix `ROLLEN-RECHTE.md` zeigt die Ausnahme («–»); `sensitive` zusammen mit `system`
+  wird gemeldet. Module mit Matrix: `php artisan eduksx:rollen-rechte` neu erzeugen.
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
 - Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne
   eigenen Betrieb), `[konformitaet]`, `[einstellungen]`, `[datenschutz]`, Website `auto` (#56)
