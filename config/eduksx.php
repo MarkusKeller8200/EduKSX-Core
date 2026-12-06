@@ -137,7 +137,24 @@ return [
     ],
 
     /*
-    | Zeitplan von Core: Debug-Ablauf (jede Minute), Prüfpunkt Sicherheitsprotokoll, Löschen alter Protokollpakete.
+    | Mail-Protokoll ohne Inhalt (#53, KONZEPT-ADMIN AD11): Zeit, Art, maskierte Adresse, Ergebnis, Versandweg. Nie Inhalt,
+    | Betreff, Links oder Fehlermeldungen. Aktiv, sobald die Tabelle angelegt ist:
+    | php artisan vendor:publish --tag=eduksx-mail-migrations. `kinds`: Klassenname der Mail → Bezeichnung.
+    | `namespaces`: Aufträge der Warteschlange, die als Mail gelten (Fehlschläge, Systemseite).
+    */
+    'mail_log' => [
+        'enabled' => true,
+        'table' => 'mail_log',
+        'retention_days' => 90,
+        'namespaces' => ['App\\Mail\\', 'App\\Notifications\\'],
+        'kinds' => [
+            // 'InvitationMail' => 'Einladung',
+        ],
+    ],
+
+    /*
+    | Zeitplan von Core: Debug-Ablauf (jede Minute), Prüfpunkt Sicherheitsprotokoll, Löschen alter Protokollpakete und
+| alter Einträge im Mail-Protokoll.
     */
     'schedule' => true,
 
