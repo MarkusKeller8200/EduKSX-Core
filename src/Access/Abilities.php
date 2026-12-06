@@ -33,8 +33,15 @@ use InvalidArgumentException;
  *     Gate::allows('terms.publish');
  *
  * Schutzklassen wie im Glossary: `normal`, `privileged` (zweiter Faktor, nur innerhalb der eigenen Grenze vergebbar),
- * `system` (nur Super-Admin). Geltungsbereiche (`unit`, `group`, `self`) und `*_sensitive` folgen nach API G3, sobald
- * ein Modul sie braucht (KONZEPT-ROLLEN §5).
+ * `system` (nur Super-Admin). Geltungsbereiche (`unit`, `group`, `self`) folgen nach API G3, sobald ein Modul sie
+ * braucht (KONZEPT-ROLLEN §5).
+ *
+ * Super-Admin (#52, Entscheid 06.12.2026): Wer Super-Admin ist, bestimmt das Modul (dritter Parameter von
+ * registerGates). Er darf alles (`Gate::before`) – **ausser** Rechte, die als besonders schützenswert markiert sind
+ * (`'sensitive' => true`, KONZEPT-ROLLEN RO3, z. B. `people.read_sensitive`): dafür braucht auch er eine normale Rolle.
+ * Ein Token mit Scopes begrenzt auch den Super-Admin.
+ *
+ *     Abilities::registerGates(fn ($user) => $user->roleNames(), null, fn ($user) => $user->isDeveloper());
  */
 final class Abilities
 {
@@ -126,9 +133,22 @@ final class Abilities
      *
      * @param  Closure(mixed): iterable<string>  $rolesOf
      * @param  (Closure(mixed): (iterable<string>|null))|null  $scopesOf
+     * @param  (Closure(mixed): bool)|null  $isSuperAdmin  Super-Admin des Moduls; nie für besonders schützenswerte Rechte
      */
-    public static function registerGates(Closure $rolesOf, ?Closure $scopesOf = null): void
+    public static function registerGates(Closure $rolesOf, ?Closure $scopesOf = null, ?Closure $isSuperAdmin = null): void
     {
+        if ($isSuperAdmin !== null) {
+            Gate::before(function (mixed $user, string $ability) use ($isSuperAdmin, $scopesOf): ?bool {
+                if ($user === null || ! $isSuperAdmin($user)) {
+                    return null;
+                }
+                if ($scopesOf !== null && $scopesOf($user) !== null) {
+                    return null;   // Token: Scope gilt auch für den Super-Admin
+                }
+
+                return self::superAdminAllows($ability) ? true : null;   // sensitiv: nur über eine Rolle
+            });
+        }
         foreach (array_keys(self::all()) as $ability) {
             Gate::define($ability, function (mixed $user) use ($ability, $rolesOf, $scopesOf): bool {
                 if (! in_array($ability, self::forRoles($rolesOf($user)), true)) {
@@ -148,6 +168,12 @@ final class Abilities
                 return false;
             });
         }
+    }
+
+    /** Gilt der Super-Admin für dieses Recht? Nein bei besonders schützenswerten Rechten (#52, RO3). */
+    public static function superAdminAllows(string $ability): bool
+    {
+        return ! (self::all()[$ability]['sensitive'] ?? false);
     }
 
     /** @return list<array{name: string, scope_action: string, sensitive?: bool}> für den Steckbrief (S5) */
@@ -206,6 +232,9 @@ final class Abilities
         foreach ($abilities as $name => $definition) {
             if ($definition['scope_action'] === 'read' && ! $definition['sensitive'] && isset($roles['reader']) && ! in_array($name, $roles['reader'], true) && str_ends_with($name, '.read')) {
                 $problems[] = "Rolle «reader» fehlt «{$name}» (RO1: alle *.read ausser besonders schützenswerten).";
+            }
+            if ($definition['sensitive'] && $definition['class'] === 'system') {
+                $problems[] = "«{$name}» ist besonders schützenswert und kann nicht «system» sein: der Super-Admin hat es nicht (#52).";
             }
             if ($definition['sensitive'] && array_intersect(['reader', 'editor'], array_keys(array_filter($roles, fn (array $g): bool => in_array($name, $g, true)))) !== []) {
                 $problems[] = "«{$name}» ist besonders schützenswert: nicht in reader oder editor (RO3).";

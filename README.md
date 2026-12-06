@@ -168,9 +168,17 @@ Abilities::registerGates(fn ($user) => $user->roleNames(), fn ($user) => $user->
 Gate::authorize('terms.publish');
 ```
 
+**Super-Admin (#52):** drittes Argument von `registerGates`. Er darf alles (`Gate::before`) ausser Rechten mit
+`'sensitive' => true` (KONZEPT-ROLLEN RO3); dafür braucht auch er eine normale Rolle. Ein Token-Scope begrenzt auch ihn.
+Die Matrix zeigt diese Ausnahme mit «–» in der Spalte «Super-Admin».
+
+```php
+Abilities::registerGates(fn ($user) => $user->roleNames(), null, fn ($user) => $user->isDeveloper());
+```
+
 `php artisan eduksx:rollen-rechte` schreibt `docs/ROLLEN-RECHTE.md`; `--check` in der CI bzw.
-`$this->assertRolesConform()` im Konformitätstest. Geltungsbereiche (`unit`, `group`, `self`) und `*_sensitive`
-folgen, sobald ein Modul sie braucht.
+`$this->assertRolesConform()` im Konformitätstest. Geltungsbereiche (`unit`, `group`, `self`) folgen, sobald ein Modul
+sie braucht.
 
 ### Anmeldung (Stufe 1)
 

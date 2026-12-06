@@ -29,12 +29,14 @@ final class AbilitiesTest extends TestCase
                 'proposals.moderate' => ['scope_action' => 'write', 'label' => 'Vorschläge prüfen'],
                 'users.admin' => ['scope_action' => 'admin', 'label' => 'Benutzer verwalten'],
                 'system.admin' => ['scope_action' => 'admin', 'label' => 'System', 'class' => 'system'],
+                'people.read_sensitive' => ['scope_action' => 'read', 'label' => 'Förderdaten lesen', 'sensitive' => true],
             ],
             'roles' => [
                 'reader' => ['terms.read'],
                 'editor' => ['reader', 'terms.write'],
                 'admin' => ['editor', 'moderator', 'terms.publish', 'users.admin'],
                 'moderator' => ['reader', 'proposals.moderate'],
+                'special_needs' => ['reader', 'people.read_sensitive'],
             ],
         ]);
         $this->matrix = sys_get_temp_dir().'/eduksx-rollen-'.bin2hex(random_bytes(4)).'.md';
@@ -71,6 +73,47 @@ final class AbilitiesTest extends TestCase
         $this->assertTrue(Gate::forUser($user)->allows('terms.read'));
     }
 
+    public function test_super_admin_darf_alles_ausser_besonders_schuetzenswertem(): void
+    {
+        $super = new User;
+        $super->id = 1;
+        $person = new User;
+        $person->id = 2;
+        $scopes = null;
+        Abilities::registerGates(
+            fn (User $u) => $u->id === 3 ? ['special_needs'] : [],
+            function () use (&$scopes) {
+                return $scopes;
+            },
+            fn (User $u) => in_array($u->id, [1, 3], true),
+        );
+        Gate::define('modul.eigenes', fn () => false);
+
+        $this->assertTrue(Gate::forUser($super)->allows('system.admin'));
+        $this->assertTrue(Gate::forUser($super)->allows('terms.publish'));
+        $this->assertTrue(Gate::forUser($super)->allows('modul.eigenes'), 'Gate::before gilt auch für eigene Gates.');
+        $this->assertFalse(Gate::forUser($super)->allows('people.read_sensitive'), 'RO3: nicht ohne Rolle.');
+        $this->assertFalse(Gate::forUser($person)->allows('system.admin'));
+
+        $superMitRolle = new User;
+        $superMitRolle->id = 3;
+        $this->assertTrue(Gate::forUser($superMitRolle)->allows('people.read_sensitive'), 'mit normaler Rolle erlaubt');
+
+        $scopes = ['demo:terms.read'];
+        $this->assertFalse(Gate::forUser($super)->allows('terms.publish'), 'Token-Scope begrenzt auch den Super-Admin.');
+        $this->assertFalse(Abilities::superAdminAllows('people.read_sensitive'));
+        $this->assertTrue(Abilities::superAdminAllows('terms.read'));
+    }
+
+    public function test_besonders_schuetzenswert_kann_nicht_system_sein(): void
+    {
+        $abilities = (array) config('eduksx.access.abilities');
+        $abilities['health.read_sensitive'] = ['scope_action' => 'read', 'class' => 'system', 'sensitive' => true];
+        config(['eduksx.access.abilities' => $abilities]);
+
+        $this->assertStringContainsString('«health.read_sensitive» ist besonders schützenswert und kann nicht «system» sein', implode("\n", Abilities::problems()));
+    }
+
     public function test_regeln_aus_ro1_bis_ro3(): void
     {
         config(['eduksx.access.roles' => [
@@ -97,7 +140,7 @@ final class AbilitiesTest extends TestCase
     public function test_steckbrief_nennt_rollen_und_rechte(): void
     {
         $manifest = Manifest::build();
-        $this->assertSame(['reader', 'editor', 'admin', 'moderator'], $manifest['roles']);
+        $this->assertSame(['reader', 'editor', 'admin', 'moderator', 'special_needs'], $manifest['roles']);
         $this->assertContains(['name' => 'terms.publish', 'scope_action' => 'write'], $manifest['abilities']);
         $this->assertSame([], Manifest::errors());
     }
@@ -112,7 +155,9 @@ final class AbilitiesTest extends TestCase
 
         $markdown = AbilityMatrix::markdown();
         $this->assertStringContainsString('| `terms.publish` | Veröffentlichen | `demo:terms.write` | privileged |', $markdown);
-        $this->assertStringContainsString('| `reader` | `editor` | `admin` | `moderator` | Super-Admin |', $markdown);
+        $this->assertStringContainsString('| `reader` | `editor` | `admin` | `moderator` | `special_needs` | Super-Admin |', $markdown);
+        $this->assertStringContainsString('| `system.admin` | System | `demo:system.admin` | system |  |  |  |  |  | ✓ |', $markdown);
+        $this->assertStringContainsString('| `people.read_sensitive` | Förderdaten lesen | `demo:people.read` | normal, besonders schützenswert |  |  |  |  | ✓ | – |', $markdown);
         $this->assertRolesConform($this->matrix);
     }
 }
