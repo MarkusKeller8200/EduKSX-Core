@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **Erlaubte E-Mail-Domains (#55):** `Auth\AllowedDomains` mit Einstellung `accounts.allowed_domains` (leer = keine
+  Einschränkung, Vorgabe; Umgebung `EDUKSX_ALLOWED_EMAIL_DOMAINS`), `allows()`, Validierungsregel `rule()` und Meldung
+  de/en/fr/it für Administration und Befehl zum Anlegen; Vorbild Registry.
 - **Mail-Protokoll ohne Inhalt (#53):** `Mail\MailLog` aus dem Glossary: Tabelle `mail_log` (Migration
   `eduksx-mail-migrations`, bestehende Tabelle bleibt), Art, maskierte Adresse, Ergebnis, Versandweg, Art des Fehlers;
   nie Inhalt, Betreff oder Fehlermeldung. Übersicht für die Systemseite, Frist 90 Tage (`eduksx:mailprotokoll`,

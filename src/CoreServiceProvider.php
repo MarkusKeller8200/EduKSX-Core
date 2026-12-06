@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core;
 
+use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\LogPackageCommand;
@@ -44,6 +45,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->scoped(Settings::class, function (): Settings {
             $settings = new Settings((string) config('eduksx.settings.table', 'settings'));
             $settings->define(OrganizationDebug::SETTING, OrganizationDebug::definition());
+            AllowedDomains::register($settings);
             if (config('eduksx.auth.local', false)) {
                 LocalLogin::register($settings);
             }
