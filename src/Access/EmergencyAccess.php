@@ -159,8 +159,10 @@ final class EmergencyAccess
         $organizationId = strtolower($organizationId);
         $grants = self::grants();
         $key = self::key($userId, $organizationId);
-        if (! in_array($ability, $grants[$key]['used'], true)) {
-            $grants[$key]['used'][] = $ability;
+        $grant = $grants[$key] ?? null;
+        if ($grant !== null && ! in_array($ability, $grant['used'], true)) {
+            $grant['used'][] = $ability;
+            $grants[$key] = $grant;
             $actor = self::actor($userId);
             self::store($grants, $actor);
             SecurityLog::record('access.emergency_used', $organizationId, ['ability' => $ability], null, $actor);
