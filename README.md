@@ -233,6 +233,21 @@ Versandweg und bei Fehlern nur die Art des Fehlers – nie Inhalt, Betreff, Link
 'mail_log' => ['kinds' => ['InvitationMail' => 'Einladung']],   // config/eduksx.php: Bezeichnungen der Arten
 MailLog::overview();               // Systemseite: wartend, fehlgeschlagen, versendet
 MailLog::isFailedMail($uuid);      // vor Wiederholen/Verwerfen eines fehlgeschlagenen Auftrags
+### Servicekonten
+
+Technische Integrationen ohne Login (#51, KONZEPT-ADMIN AD16, Quelle Glossary): Token `<modul>_sa_…` nur einmal im
+Klartext, gespeichert als SHA-256-Hash, höchstens 365 Tage, einzeln widerrufbar; Scopes nur innerhalb der eigenen
+Rechte; jede Änderung und jeder abgewiesene Zugriff im Protokoll `service_account_audit`. Tabellen:
+`php artisan vendor:publish --tag=eduksx-service-account-migrations`.
+
+```php
+// config/eduksx.php: 'service_accounts' => ['scopes' => ['glossary:terms.read' => 'Begriffe lesen'],
+//     'ability' => 'service_accounts.admin', 'manage_all_ability' => 'users.admin']
+$accounts = app(ServiceAccounts::class);
+$account = $accounts->create($user, 'Intranet', 'Begriffe anzeigen', ['glossary:terms.read']);
+['plain' => $einmalAnzeigen] = $accounts->createToken($user, $account, 'prod', 365);
+Route::middleware('eduksx.service-token:glossary:terms.read')->get('/api/v1/terms', …);   // 401/403 als problem+json
+ServiceAccounts::denyTokensUsing(fn ($user) => TestMode::isPersona($user) ? 'Testpersonen erhalten keine Tokens.' : null);
 ```
 
 ### Plattform-Schemas

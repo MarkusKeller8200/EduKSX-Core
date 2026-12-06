@@ -70,6 +70,41 @@ final class DataClasses
             'mailer' => DataClass::Internal,
             'error' => DataClass::Internal,        // nur Art des Fehlers, keine Meldung
         ],
+        'service_accounts' => [
+            'id' => DataClass::Internal,
+            'name' => DataClass::Internal,
+            'purpose' => DataClass::Internal,
+            'responsible_user_id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'status' => DataClass::Internal,
+            'scopes' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
+        'service_account_tokens' => [
+            'id' => DataClass::Internal,
+            'service_account_id' => DataClass::Internal,
+            'name' => DataClass::Internal,
+            'token_hash' => DataClass::Secret,
+            'prefix' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+            'last_used_at' => DataClass::Internal,
+            'revoked_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
+        'service_account_audit' => [
+            'id' => DataClass::Internal,
+            'event_id' => DataClass::Internal,
+            'service_account_id' => DataClass::Internal,
+            'token_id' => DataClass::Internal,
+            'actor_id' => DataClass::Internal,
+            'actor_label' => DataClass::Personal,
+            'action' => DataClass::Internal,
+            'details' => DataClass::Internal,
+            'result' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+        ],
     ];
 
     /** @var array<string, array<string, DataClass>> */

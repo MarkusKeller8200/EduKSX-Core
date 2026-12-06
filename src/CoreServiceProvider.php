@@ -12,11 +12,13 @@ use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Events\ReceivePlatformEvent;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
+use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Logging\OrganizationDebug;
 use EduKSX\Core\Mail\MailLog;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
+use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
@@ -41,6 +43,7 @@ final class CoreServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/eduksx.php', 'eduksx');
+        $this->app->singleton(ServiceAccounts::class);
         // je Anfrage frisch (Octane, Warteschlange): gespeicherte Werte werden pro Instanz zwischengespeichert
         $this->app->scoped(Settings::class, function (): Settings {
             $settings = new Settings((string) config('eduksx.settings.table', 'settings'));
@@ -76,6 +79,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/settings' => database_path('migrations')], 'eduksx-settings-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/security' => database_path('migrations')], 'eduksx-security-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/mail' => database_path('migrations')], 'eduksx-mail-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/service-accounts' => database_path('migrations')], 'eduksx-service-account-migrations');
 
         if ($this->app->runningInConsole()) {
             $this->commands([DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
@@ -101,6 +105,8 @@ final class CoreServiceProvider extends ServiceProvider
         if (is_string($module) && $module !== '') {
             Module::assertValid($module);
         }
+
+        $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
 
         $kernel = $this->app->make(Kernel::class);
         if (method_exists($kernel, 'prependMiddleware')) {

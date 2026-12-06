@@ -14,6 +14,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx-mail-migrations`, bestehende Tabelle bleibt), Art, maskierte Adresse, Ergebnis, Versandweg, Art des Fehlers;
   nie Inhalt, Betreff oder Fehlermeldung. Übersicht für die Systemseite, Frist 90 Tage (`eduksx:mailprotokoll`,
   täglich), Datenklassen.
+- **Servicekonten (#51):** `Service\ServiceAccounts` aus dem Glossary (`ServiceAccountManager`): Token `<modul>_sa_`
+  (SHA-256, höchstens 365 Tage, widerrufbar), Scopes nur innerhalb der eigenen Rechte, Verwaltung durch verantwortliche
+  Person bzw. Admin, Protokoll `service_account_audit`, Ausschluss von Personen (`denyTokensUsing`, z. B. Testpersonen),
+  alte Präfixe und Scope-Namen; Middleware `eduksx.service-token:<scope>` (401/403 als problem+json); Migration
+  `eduksx-service-account-migrations`, Datenklassen.
 
 ### Geändert
 - **Super-Admin ohne besonders schützenswerte Rechte (#52):** `Abilities::registerGates()` nimmt als drittes Argument

@@ -1,0 +1,59 @@
+<?php
+
+namespace EduKSX\Core\Service;
+
+use EduKSX\Core\Data\RecordsDataChanges;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * Servicekonto (#51, Quelle Glossary #47): technische Integration ohne Login. Ändern nur über ServiceAccounts.
+ *
+ * @property string $id
+ * @property string $name
+ * @property string $purpose
+ * @property string|null $responsible_user_id
+ * @property string|null $organization_id
+ * @property string $status active | disabled
+ * @property list<string> $scopes
+ * @property-read Collection<int, ServiceAccountToken> $tokens
+ */
+class ServiceAccount extends Model
+{
+    use HasUuids;
+    use RecordsDataChanges;
+
+    public const STATUSES = ['active', 'disabled'];
+
+    /** @var list<string> */
+    protected $fillable = ['name', 'purpose', 'responsible_user_id', 'status', 'scopes', 'organization_id'];
+
+    public function getTable(): string
+    {
+        return (string) config('eduksx.service_accounts.tables.accounts', 'service_accounts');
+    }
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['scopes' => 'array', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
+    }
+
+    /** @return HasMany<ServiceAccountToken, $this> */
+    public function tokens(): HasMany
+    {
+        return $this->hasMany(ServiceAccountToken::class, 'service_account_id');
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === 'active';
+    }
+
+    public function hasScope(string $scope): bool
+    {
+        return in_array($scope, ServiceAccounts::expand($this->scopes), true);
+    }
+}

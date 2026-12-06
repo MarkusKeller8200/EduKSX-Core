@@ -1,0 +1,378 @@
+<?php
+
+namespace EduKSX\Core\Service;
+
+use Closure;
+use EduKSX\Core\Access\Abilities;
+use EduKSX\Core\Module;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+
+/**
+ * Servicekonten als gemeinsamer Baustein (#51, KONZEPT-ADMIN AD16), herausgelöst aus dem Glossary
+ * (`App\Access\Service\ServiceAccountManager`, #47): einzige Stelle, die Servicekonten und Token ändert und prüft.
+ *
+ * - Token: Präfix `<modul>_sa_` (API-Standard C1) und 40 zufällige Zeichen, nur einmal angezeigt, gespeichert als
+ *   SHA-256-Hash, höchstens 365 Tage gültig, einzeln widerrufbar. Kein Login, keine Sitzung.
+ * - Scopes nur aus der Liste des Moduls (`eduksx.service_accounts.scopes`, sonst `manifest.scopes_offered`) und nur
+ *   innerhalb der eigenen Rechte: Wer einen Scope vergibt, braucht ein Recht mit diesem Scope (Abilities::scopeFor)
+ *   bzw. das Recht aus `scope_abilities`.
+ * - Anlegen mit dem Recht `ability` (falls gesetzt); verwalten die verantwortliche Person oder wer `manage_all_ability`
+ *   hat. Ein Konto kann einer Organisation gehören (`organization_id`); wer sie verwaltet, entscheidet das Modul über
+ *   `manageUsing()`.
+ * - Das Modul kann Personen von Tokens ausschliessen (`denyTokensUsing()`, z. B. Testpersonen des Registry-Testmodus).
+ * - Jede Änderung und jeder abgewiesene Zugriff mit bekanntem Token steht im Protokoll `service_account_audit`.
+ *
+ * Tabellen: php artisan vendor:publish --tag=eduksx-service-account-migrations
+ */
+final class ServiceAccounts
+{
+    public const MAX_DAYS = 365;
+
+    /** @var (Closure(Authenticatable): ?string)|null Grund, warum diese Person keine Tokens erhält, sonst null */
+    private static ?Closure $denyTokens = null;
+
+    /** @var (Closure(Authenticatable, ServiceAccount): bool)|null zusätzliche Verwaltungsrechte (z. B. Organisation) */
+    private static ?Closure $manage = null;
+
+    /** Personen von Servicekonten und Tokens ausschliessen; die Closure gibt den Grund zurück oder null. */
+    public static function denyTokensUsing(?Closure $callback): void
+    {
+        self::$denyTokens = $callback;
+    }
+
+    /** Zusätzlich verwalten dürfen (z. B. Organisations-Admins für Konten ihrer Organisation). */
+    public static function manageUsing(?Closure $callback): void
+    {
+        self::$manage = $callback;
+    }
+
+    /** Präfix der Tokens: `<modul>_sa_`. */
+    public static function prefix(): string
+    {
+        return Module::tokenPrefix('sa');
+    }
+
+    /** @return array<string, string> Scope → Bezeichnung */
+    public static function scopes(): array
+    {
+        $configured = (array) config('eduksx.service_accounts.scopes', []);
+        if ($configured !== []) {
+            $out = [];
+            foreach ($configured as $scope => $label) {
+                $out[(string) $scope] = (string) $label;
+            }
+
+            return $out;
+        }
+        $offered = (array) config('eduksx.manifest.scopes_offered', []);
+
+        return array_combine(array_map('strval', $offered), array_map('strval', $offered));
+    }
+
+    /**
+     * Scopes inklusive der neuen Namen für gespeicherte alte (`legacy_scopes`, z. B. Glossary «propose»).
+     *
+     * @param  list<string>  $scopes
+     * @return list<string>
+     */
+    public static function expand(array $scopes): array
+    {
+        $legacy = (array) config('eduksx.service_accounts.legacy_scopes', []);
+        $out = [];
+        foreach ($scopes as $scope) {
+            $out = array_merge($out, [$scope], array_map('strval', (array) ($legacy[$scope] ?? [])));
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /**
+     * Für die Anzeige: nur die heutigen Namen.
+     *
+     * @param  list<string>  $scopes
+     * @return list<string>
+     */
+    public static function current(array $scopes): array
+    {
+        return array_values(array_intersect(array_keys(self::scopes()), self::expand($scopes)));
+    }
+
+    /**
+     * Servicekonten, die $user sehen und verwalten darf.
+     *
+     * @return Builder<ServiceAccount>
+     */
+    public function visibleFor(Authenticatable $user): Builder
+    {
+        $query = ServiceAccount::query();
+        if ($this->allows($user, config('eduksx.service_accounts.manage_all_ability'))) {
+            return $query;
+        }
+        $ids = self::$manage !== null
+            ? ServiceAccount::query()->whereNotNull('organization_id')->get()->filter(fn (ServiceAccount $a): bool => (bool) (self::$manage)($user, $a))->modelKeys()
+            : [];
+
+        return $query->where(function (Builder $q) use ($user, $ids): void {
+            $q->where('responsible_user_id', (string) $user->getAuthIdentifier());
+            if ($ids !== []) {
+                $q->orWhereIn('id', $ids);
+            }
+        });
+    }
+
+    public function canManage(Authenticatable $user, ServiceAccount $account): bool
+    {
+        return $this->allows($user, config('eduksx.service_accounts.ability'))
+            && ($this->allows($user, config('eduksx.service_accounts.manage_all_ability'), false)
+                || $account->responsible_user_id === (string) $user->getAuthIdentifier()
+                || (self::$manage !== null && (bool) (self::$manage)($user, $account)));
+    }
+
+    /** @param  list<string>  $scopes */
+    public function create(Authenticatable $actor, string $name, string $purpose, array $scopes, ?string $organizationId = null): ServiceAccount
+    {
+        $scopes = $this->normalize($scopes);
+        $details = ['name' => $name, 'scopes' => $scopes];
+        try {
+            if (! $this->allows($actor, config('eduksx.service_accounts.ability'))) {
+                throw new ServiceAccountDenied('Dafür fehlt das Recht, Servicekonten zu verwalten.');
+            }
+            $this->denyPerson($actor);
+            $this->requireScopes($actor, $scopes);
+        } catch (ServiceAccountDenied $e) {
+            $this->log($actor, null, null, 'service.created', ['reason' => $e->getMessage()] + $details, 'denied');
+
+            throw $e;
+        }
+
+        $account = ServiceAccount::query()->create([
+            'name' => $name, 'purpose' => $purpose, 'responsible_user_id' => (string) $actor->getAuthIdentifier(),
+            'status' => 'active', 'scopes' => $scopes, 'organization_id' => $organizationId,
+        ]);
+        $this->log($actor, $account, null, 'service.created', $details);
+
+        return $account;
+    }
+
+    /**
+     * Neues Token; der Klartext wird nur hier zurückgegeben.
+     *
+     * @return array{token: ServiceAccountToken, plain: string}
+     */
+    public function createToken(Authenticatable $actor, ServiceAccount $account, string $name, int $days): array
+    {
+        $this->guard($actor, $account, null, 'token.created', function () use ($actor, $account, $days): void {
+            $this->requireManage($actor, $account);
+            $this->denyPerson($actor);
+            if (! $account->isActive()) {
+                throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
+            }
+            if ($days < 1 || $days > self::MAX_DAYS) {
+                throw new ServiceAccountDenied('Gültigkeit 1 bis '.self::MAX_DAYS.' Tage.');
+            }
+        }, ['name' => $name, 'days' => $days]);
+
+        $plain = self::prefix().Str::random(40);
+        $token = $account->tokens()->create([
+            // Anfang des zufälligen Teils zum Wiedererkennen (Anzeige mit Präfix)
+            'name' => $name, 'token_hash' => hash('sha256', $plain), 'prefix' => substr($plain, strlen(self::prefix()), 8),
+            'expires_at' => now()->addDays($days),
+        ]);
+
+        return ['token' => $token, 'plain' => $plain];
+    }
+
+    public function revokeToken(Authenticatable $actor, ServiceAccountToken $token): void
+    {
+        $account = $token->account;
+        $this->guard($actor, $account, $token, 'token.revoked', fn () => $this->requireManage($actor, $account));
+        if ($token->revoked_at === null) {
+            $token->forceFill(['revoked_at' => now()])->save();
+        }
+    }
+
+    /**
+     * Scopes eines bestehenden Kontos ändern: Token bleiben gültig und erhalten die neuen Rechte. Neu hinzukommende
+     * Scopes werden gegen die eigenen Rechte geprüft, Entfernen geht immer.
+     *
+     * @param  list<string>  $scopes
+     */
+    public function updateScopes(Authenticatable $actor, ServiceAccount $account, array $scopes): void
+    {
+        $scopes = $this->normalize($scopes);
+        $old = self::current($account->scopes);
+        $this->guard($actor, $account, null, 'service.scopes', function () use ($actor, $account, $scopes, $old): void {
+            $this->requireManage($actor, $account);
+            $this->requireScopes($actor, array_values(array_diff($scopes, $old)));
+        }, ['old' => $old, 'new' => $scopes]);
+        $account->forceFill(['scopes' => $scopes])->save();
+    }
+
+    public function setStatus(Authenticatable $actor, ServiceAccount $account, bool $active): void
+    {
+        $this->guard($actor, $account, null, $active ? 'service.enabled' : 'service.disabled', fn () => $this->requireManage($actor, $account));
+        $account->forceFill(['status' => $active ? 'active' : 'disabled'])->save();
+    }
+
+    /**
+     * Token aus «Authorization: Bearer …» prüfen. Gibt das Token nur zurück, wenn es gültig ist, das Konto aktiv ist
+     * und (falls angegeben) den Scope hat; sonst null (ein bekanntes, aber ungültiges Token wird protokolliert).
+     */
+    public function authenticate(?string $plain, ?string $scope = null): ?ServiceAccountToken
+    {
+        $token = $this->find($plain);
+        if ($token === null) {
+            return null;
+        }
+        $reason = match (true) {
+            $token->revoked_at !== null => 'widerrufen',
+            ! $token->expires_at->isFuture() => 'abgelaufen',
+            ! $token->account->isActive() => 'Konto gesperrt',
+            $scope !== null && ! $token->account->hasScope($scope) => "Scope «{$scope}» fehlt",
+            default => null,
+        };
+        if ($reason !== null) {
+            $this->log(null, $token->account, $token, 'token.used', ['scope' => $scope, 'reason' => $reason], 'denied');
+
+            return null;
+        }
+        // Zeitpunkt höchstens einmal pro Minute schreiben
+        if ($token->last_used_at === null || $token->last_used_at->lt(now()->subMinute())) {
+            $token->forceFill(['last_used_at' => now()])->save();
+        }
+
+        return $token;
+    }
+
+    /** Gültiges Token, dem nur der Scope fehlt (→ 403 statt 401)? Ohne Protokoll und ohne «zuletzt genutzt». */
+    public function lacksScope(?string $plain, string $scope): bool
+    {
+        $token = $this->find($plain);
+
+        return $token !== null && $token->isUsable() && $token->account->isActive() && ! $token->account->hasScope($scope);
+    }
+
+    /**
+     * Nutzung eines Tokens protokollieren (z. B. ein Sync-Lauf).
+     *
+     * @param  array<mixed>  $details
+     */
+    public function logUse(ServiceAccountToken $token, string $action, array $details, string $result = 'ok'): void
+    {
+        $this->log(null, $token->account, $token, $action, $details, $result);
+    }
+
+    // ---------- Regeln ----------
+
+    private function find(?string $plain): ?ServiceAccountToken
+    {
+        if ($plain === null || ! $this->hasKnownPrefix($plain)) {
+            return null;
+        }
+
+        return ServiceAccountToken::query()->where('token_hash', hash('sha256', $plain))->with('account')->first();
+    }
+
+    private function hasKnownPrefix(string $plain): bool
+    {
+        foreach ([self::prefix(), ...array_map('strval', (array) config('eduksx.service_accounts.legacy_prefixes', []))] as $prefix) {
+            if ($prefix !== '' && str_starts_with($plain, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Alte Scope-Namen umsetzen, unbekannte für die Prüfung behalten.
+     *
+     * @param  list<string>  $scopes
+     * @return list<string>
+     */
+    private function normalize(array $scopes): array
+    {
+        $legacy = (array) config('eduksx.service_accounts.legacy_scopes', []);
+        $out = [];
+        foreach ($scopes as $scope) {
+            array_push($out, ...array_map('strval', (array) ($legacy[$scope] ?? [$scope])));
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    private function allows(Authenticatable $user, mixed $ability, bool $whenUnset = true): bool
+    {
+        if (! is_string($ability) || $ability === '') {
+            return $whenUnset;
+        }
+
+        return Gate::forUser($user)->allows($ability);
+    }
+
+    private function denyPerson(Authenticatable $actor): void
+    {
+        $reason = self::$denyTokens !== null ? (self::$denyTokens)($actor) : null;
+        if (is_string($reason) && $reason !== '') {
+            throw new ServiceAccountDenied($reason);
+        }
+    }
+
+    private function requireManage(Authenticatable $actor, ServiceAccount $account): void
+    {
+        if (! $this->canManage($actor, $account)) {
+            throw new ServiceAccountDenied('Dieses Servicekonto verwaltet die verantwortliche Person oder ein Admin.');
+        }
+    }
+
+    /** @param  list<string>  $scopes */
+    private function requireScopes(Authenticatable $actor, array $scopes): void
+    {
+        $offered = self::scopes();
+        $explicit = (array) config('eduksx.service_accounts.scope_abilities', []);
+        foreach ($scopes as $scope) {
+            if (! isset($offered[$scope])) {
+                throw new ServiceAccountDenied("Unbekannter Scope «{$scope}».");
+            }
+            $abilities = array_key_exists($scope, $explicit)
+                ? array_map('strval', (array) $explicit[$scope])
+                : array_values(array_filter(array_keys(Abilities::all()), fn (string $a): bool => Abilities::scopeFor($a) === $scope));
+            if ($abilities === [] || ! Gate::forUser($actor)->any($abilities)) {
+                throw new ServiceAccountDenied("Scope «{$scope}» geht über die eigenen Rechte hinaus.");
+            }
+        }
+    }
+
+    /**
+     * @param  callable(): void  $rules
+     * @param  array<mixed>|null  $details
+     */
+    private function guard(Authenticatable $actor, ?ServiceAccount $account, ?ServiceAccountToken $token, string $action, callable $rules, ?array $details = null): void
+    {
+        try {
+            $rules();
+        } catch (ServiceAccountDenied $e) {
+            $this->log($actor, $account, $token, $action, ['reason' => $e->getMessage()] + ($details ?? []), 'denied');
+
+            throw $e;
+        }
+        $this->log($actor, $account, $token, $action, $details);
+    }
+
+    /** @param  array<mixed>|null  $details */
+    private function log(?Authenticatable $actor, ?ServiceAccount $account, ?ServiceAccountToken $token, string $action, ?array $details, string $result = 'ok'): void
+    {
+        ServiceAccountAudit::query()->create([
+            'service_account_id' => $account?->id,
+            'token_id' => $token?->id,
+            'actor_id' => $actor !== null ? (string) $actor->getAuthIdentifier() : null,
+            'actor_label' => $actor === null ? 'Token' : null,
+            'action' => $action,
+            'details' => $details,
+            'result' => $result,
+        ]);
+    }
+}
