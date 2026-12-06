@@ -30,6 +30,16 @@ enum DataClass: string
         return $this === self::Public || $this === self::Internal;
     }
 
+    /** Stufe Kanton Zürich (DB-Standard B2, DB-E19; KONZEPT-DATENSCHUTZ-ZH §2). */
+    public function zhLevel(): ZhLevel
+    {
+        return match ($this) {
+            self::Public => ZhLevel::Public,
+            self::Internal, self::Personal => ZhLevel::Internal,
+            self::Sensitive, self::Secret => ZhLevel::Confidential,
+        };
+    }
+
     /** Was beim Löschen der Person geschieht. */
     public function onPersonDeleted(): string
     {

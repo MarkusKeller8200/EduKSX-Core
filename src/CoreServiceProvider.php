@@ -5,6 +5,7 @@ namespace EduKSX\Core;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
+use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
@@ -88,10 +89,11 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/mail' => database_path('migrations')], 'eduksx-mail-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/service-accounts' => database_path('migrations')], 'eduksx-service-account-migrations');
 
+        $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([ArchiveOffersCommand::class, DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -99,6 +101,9 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
+                if (config('eduksx.archive_offers.enabled', false)) {
+                    $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
+                }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
                 }

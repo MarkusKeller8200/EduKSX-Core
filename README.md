@@ -44,6 +44,8 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Signieren und Prüfen `EduKSX-Signature` (Absender und Empfänger) | `Events\Signer`, `Events\CloudEvent` | SP6 |
 | Historie `data_changes` mit Datenklassen | `Data\RecordsDataChanges`, `Data\DataChanges`, `Data\DataClasses` | DB A7, B2 |
 | Codelisten Sprachen, Schulstufen, Zyklen, Kantone (Werte, Labels, Regel, CHECK) | `Codes\Languages`, `Codes\SchoolLevel`, `Codes\SchoolCycle`, `Codes\Canton` | DB E4 |
+| Stufe Kanton ZH je Datenklasse, höchste Stufe des Moduls | `Data\ZhLevel`, `DataClasses::highestLevel()` | DB B2 |
+| Archivangebot «anbieten, dann löschen» (PDF/A + CSV, Prüfsummen, Erinnerung) | `Archive\ArchiveOffers`, `Archive\ArchivePackage` | DB B3 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 
 ### Steckbrief und /health (S5)
@@ -287,6 +289,21 @@ an, was fehlt: `docs/NACHWEIS-ISMS.md`, `docs/DATENSCHUTZ-VERZEICHNIS.md`, `docs
 Skripte `lint`, `analyse`, `test`, `ci:check` in `composer.json`. Bestehende Dateien und Skripte bleiben, Abweichungen
 von der Vorlage werden gemeldet; der Befehl ist wiederholbar, `--dry-run` zeigt nur an. Herkunft der Vorlagen:
 `resources/stubs/module/SOURCE.json`.
+
+### Archivangebot
+
+Module mit Geschäftsunterlagen (Codex, Intranet, Sign, Staffing) löschen nach Ablauf der Frist nicht direkt:
+
+```php
+ArchiveOffers::deleteUsing('protocols', fn (array $ids) => Protocol::whereKey($ids)->forceDelete());   // + Löschregister
+$skip = $offers->pendingIds('protocols');
+$package = (new ArchivePackage)->addPdf('protokoll-1.pdf', $pdfA)->addCsv('protokolle.csv', ['id' => 'ID', 'title' => 'Titel'], $rows);
+$offers->offer('protocols', 'protocol', $ids, $package, $organizationId);
+// später, Entscheid der Schule:
+$offers->decide($offer, 'taken_over', $userId);   // bzw. 'not_archival'
+```
+
+Tabelle: `php artisan vendor:publish --tag=eduksx-archive-migrations`; Erinnerungen mit `eduksx.archive_offers.enabled`.
 
 ### Konformitätstest im Modul
 

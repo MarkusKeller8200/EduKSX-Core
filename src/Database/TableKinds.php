@@ -31,6 +31,11 @@ final class TableKinds
         'service_accounts', 'service_account_tokens', 'service_account_audit', 'role_requests',
     ];
 
+    /** Tabellen von eduksx/core, die A3a erfüllen und im Modul mitgeprüft werden. */
+    public const CORE_KINDS = [
+        'archive_offers' => TableKind::Main,
+    ];
+
     /** @var array<string, array{kind: TableKind, immutable: bool}> */
     private static array $map = [];
 
@@ -54,7 +59,7 @@ final class TableKinds
 
     public static function of(string $table): ?TableKind
     {
-        return self::$map[$table]['kind'] ?? null;
+        return self::$map[$table]['kind'] ?? self::CORE_KINDS[$table] ?? null;
     }
 
     /**
@@ -64,7 +69,7 @@ final class TableKinds
      */
     public static function problems(string $table): array
     {
-        $definition = self::$map[$table] ?? null;
+        $definition = self::$map[$table] ?? (isset(self::CORE_KINDS[$table]) ? ['kind' => self::CORE_KINDS[$table], 'immutable' => false] : null);
         if ($definition === null) {
             return ["Tabelle «{$table}»: Tabellenart fehlt (TableKinds::define, A3a)."];
         }

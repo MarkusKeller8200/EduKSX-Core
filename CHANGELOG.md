@@ -20,6 +20,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Konformitätstest `assertRequiredColumnsConform()` prüft Pflichtspalten, UUID bzw. fortlaufende Zahl als `id`,
   NOT NULL für `organization_id`/`user_id`, UNIQUE bei Verknüpfung und Übersetzung, kein `updated_at` in Protokollen.
   Gilt erst, wenn das Modul DB-Standard ab 1.4 angibt (E5); Tabellen von Core sind vorerst ausgenommen.
+- **Stufe Kanton Zürich (#62, DB-Standard B2/DB-E19):** `Data\ZhLevel` (öffentlich, intern, vertraulich),
+  `DataClass::zhLevel()`, `DataClasses::highestLevel()`; Konformitätstest `assertClassificationConforms()` prüft,
+  dass `classification` im Steckbrief mindestens die höchste Stufe der Felder ist.
+- **Archivangebot «anbieten, dann löschen» (#62, DB-Standard B3/DB-E20):** `Archive\ArchiveOffers` mit Paket aus PDF/A
+  und CSV (`Archive\ArchivePackage`, UTF-8, Semikolon, Formeln entschärft), Verzeichnis und SHA-256-Prüfsummen;
+  gelöscht wird erst nach dem Entscheid «übernommen» bzw. «nicht archivwürdig» über die Löschung des Moduls
+  (`deleteUsing()`), danach auch das Paket; ohne Antwort Erinnerung nach 90 Tagen (`eduksx:archivangebote`), nie
+  stillschweigend gelöscht. Ereignis `ArchiveOfferChanged`, Sicherheitsprotokoll, Migration
+  `eduksx-archive-migrations` (Tabelle nach A3a), Datenklassen.
 
 ## [0.5.0] – 2026-12-06
 
