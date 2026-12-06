@@ -214,12 +214,13 @@ final class RoleRequestsTest extends TestCase
             'requested_by_id' => 'r', 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()];
         DB::table('role_requests')->insert(['id' => '0193a1b2-0000-7000-8000-00000000d001'] + $row);
         try {
-            DB::table('role_requests')->insert(['id' => '0193a1b2-0000-7000-8000-00000000d002'] + $row);
+            // eigene Teil-Transaktion: unter PostgreSQL bricht der Fehler sonst die Testtransaktion ab
+            DB::transaction(fn () => DB::table('role_requests')->insert(['id' => '0193a1b2-0000-7000-8000-00000000d002'] + $row));
             $this->fail('zweiter offener Antrag');
         } catch (QueryException) {
         }
         $this->expectException(QueryException::class);
-        DB::table('role_requests')->insert(['id' => '0193a1b2-0000-7000-8000-00000000d003', 'target_user_id' => 'x', 'requested_by_id' => 'x'] + $row);
+        DB::transaction(fn () => DB::table('role_requests')->insert(['id' => '0193a1b2-0000-7000-8000-00000000d003', 'target_user_id' => 'x', 'requested_by_id' => 'x'] + $row));
     }
 
     public function test_datenklassen_fuer_alle_spalten(): void
