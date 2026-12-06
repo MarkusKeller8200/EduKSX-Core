@@ -49,7 +49,7 @@ final class RequiredColumnsTest extends TestCase
         Schema::create('term_tag', function (Blueprint $t) {
             $t->id();
             $t->foreignUuid('term_id')->constrained();
-            $t->foreignUuid('tag_id')->constrained()->index();
+            $t->foreignUuid('tag_id')->index()->constrained();
             $t->timestamp('created_at');
             $t->string('created_by_id', 64)->nullable();
             $t->unique(['term_id', 'tag_id']);
@@ -131,8 +131,8 @@ final class RequiredColumnsTest extends TestCase
     {
         Schema::create('note_tag', function (Blueprint $t) {
             $t->id();
-            $t->foreignUuid('term_id')->constrained()->index();
-            $t->foreignUuid('tag_id')->constrained()->index();
+            $t->foreignUuid('term_id')->index()->constrained();
+            $t->foreignUuid('tag_id')->index()->constrained();
             $t->timestamp('created_at');
             $t->string('created_by_id', 64)->nullable();
         });
@@ -145,7 +145,7 @@ final class RequiredColumnsTest extends TestCase
     {
         Schema::create('tag_translations', function (Blueprint $t) {
             $t->id();
-            $t->foreignUuid('tag_id')->constrained()->index();
+            $t->foreignUuid('tag_id')->index()->constrained();
             $t->string('locale', 2);
             $t->timestamps();
         });
