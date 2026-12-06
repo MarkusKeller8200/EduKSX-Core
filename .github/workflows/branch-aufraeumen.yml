@@ -60,9 +60,12 @@ jobs:
               "$standard"|main|gh-pages) echo "· $b: ausgenommen"; continue ;;
             esac
             if grep -qxF -- "$b" <<< "$offen"; then echo "· $b: offener Pull Request – bleibt"; continue; fi
-            info="$(gh api "repos/$repo/branches/$b" --jq '"\(.commit.sha) \(.protected)"' 2>/dev/null || true)"
-            if [ -z "$info" ]; then echo "· $b: nicht mehr vorhanden"; continue; fi
+            # 404 (z. B. weil GitHub den Branch beim Merge schon gelöscht hat) gilt als erledigt
+            if ! info="$(gh api "repos/$repo/branches/$b" --jq '"\(.commit.sha) \(.protected)"' 2>/dev/null)"; then
+              echo "· $b: nicht mehr vorhanden"; continue
+            fi
             read -r sha geschuetzt <<< "$info"
+            if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "· $b: nicht mehr vorhanden"; continue; fi
             if [ "$geschuetzt" = "true" ]; then echo "· $b: geschützt – bleibt"; continue; fi
             # gemergter Pull Request mit genau diesem Stand?
             pr="$(gh api "repos/$repo/pulls?state=closed&head=${GITHUB_REPOSITORY_OWNER}%3A$b&per_page=100" \
@@ -74,9 +77,14 @@ jobs:
             if [ "$PROBELAUF" = "true" ]; then
               echo "○ $b: würde gelöscht (PR #$pr gemergt)"
             else
-              gh api -X DELETE "repos/$repo/git/refs/heads/$b" --silent
-              echo "✓ $b: gelöscht (PR #$pr gemergt)"
-              geloescht=$((geloescht + 1))
+              if gh api -X DELETE "repos/$repo/git/refs/heads/$b" --silent 2>/dev/null; then
+                echo "✓ $b: gelöscht (PR #$pr gemergt)"
+                geloescht=$((geloescht + 1))
+              elif ! gh api "repos/$repo/branches/$b" --silent 2>/dev/null; then
+                echo "· $b: inzwischen schon gelöscht"
+              else
+                echo "::error::$b konnte nicht gelöscht werden"; exit 1
+              fi
             fi
           done
           echo "Gelöscht: $geloescht" >> "$GITHUB_STEP_SUMMARY"
