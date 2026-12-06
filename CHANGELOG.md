@@ -15,6 +15,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   de/fr/it/en), `Codes\SchoolLevel` und `Codes\SchoolCycle` (Werte wie Edulog), `Codes\Canton`; je Liste Werte,
   deutsche Labels, Validierungsregel und CHECK-Regel für `StrictSchema`; `CodeLists::parseMulti()` liest mehrwertige
   Angaben mit «##».
+- **Pflichtspalten je Tabellenart (#62, DB-Standard A3a/DB-E14):** `Database\TableKind` und `Database\TableKinds`
+  (Art je Tabelle: Hauptobjekt, Organisation, persönlich, Verknüpfung, Übersetzung, Protokoll, Hilfstabelle);
+  Konformitätstest `assertRequiredColumnsConform()` prüft Pflichtspalten, UUID bzw. fortlaufende Zahl als `id`,
+  NOT NULL für `organization_id`/`user_id`, UNIQUE bei Verknüpfung und Übersetzung, kein `updated_at` in Protokollen.
+  Gilt erst, wenn das Modul DB-Standard ab 1.4 angibt (E5); Tabellen von Core sind vorerst ausgenommen.
 
 ## [0.5.0] – 2026-12-06
 

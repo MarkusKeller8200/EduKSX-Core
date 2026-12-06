@@ -1,0 +1,189 @@
+<?php
+
+namespace EduKSX\Core\Database;
+
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Tabellenart je Tabelle und Prüfung der Pflichtspalten nach DB-Standard A3a (DB-E14). Das Modul legt die Art für
+ * alle eigenen Tabellen fest, z. B. im AppServiceProvider:
+ *
+ *     TableKinds::define([
+ *         'terms' => TableKind::Organization,
+ *         'term_tag' => TableKind::Link,
+ *         'term_translations' => TableKind::Translation,
+ *         'term_reviews' => ['kind' => TableKind::Organization, 'immutable' => true],   // ohne lock_version
+ *     ]);
+ *
+ * Der Konformitätstest (assertRequiredColumnsConform) meldet Tabellen ohne Art und fehlende Pflichtspalten.
+ */
+final class TableKinds
+{
+    /** Ab dieser Version des DB-Standards gelten die Pflichtspalten (E5: erst nach Übernahme im Modul). */
+    public const SINCE = '1.4';
+
+    /**
+     * Tabellen von eduksx/core: übernommen aus bestehenden Modulen und deshalb noch nicht nach A3a; der
+     * Konformitätstest im Modul prüft sie nicht. Angleichung mit einer späteren Core-Version.
+     */
+    public const CORE = [
+        'data_changes', 'received_events', 'settings', 'security_events', 'mail_log',
+        'service_accounts', 'service_account_tokens', 'service_account_audit', 'role_requests',
+    ];
+
+    /** @var array<string, array{kind: TableKind, immutable: bool}> */
+    private static array $map = [];
+
+    /** @param  array<string, TableKind|string|array{kind: TableKind|string, immutable?: bool}>  $map */
+    public static function define(array $map): void
+    {
+        foreach ($map as $table => $definition) {
+            $kind = is_array($definition) ? $definition['kind'] : $definition;
+            self::$map[$table] = [
+                'kind' => $kind instanceof TableKind ? $kind : TableKind::from($kind),
+                'immutable' => is_array($definition) && (bool) ($definition['immutable'] ?? false),
+            ];
+        }
+    }
+
+    /** Nur für Tests. */
+    public static function reset(): void
+    {
+        self::$map = [];
+    }
+
+    public static function of(string $table): ?TableKind
+    {
+        return self::$map[$table]['kind'] ?? null;
+    }
+
+    /**
+     * Pflichtspalten einer Tabelle nach A3a prüfen. Gibt die Probleme als Text zurück (leer = in Ordnung).
+     *
+     * @return list<string>
+     */
+    public static function problems(string $table): array
+    {
+        $definition = self::$map[$table] ?? null;
+        if ($definition === null) {
+            return ["Tabelle «{$table}»: Tabellenart fehlt (TableKinds::define, A3a)."];
+        }
+        $kind = $definition['kind'];
+        if ($kind === TableKind::Helper) {
+            return [];
+        }
+
+        /** @var array<string, array{type_name: string, nullable: bool}> $columns */
+        $columns = [];
+        foreach (Schema::getColumns($table) as $column) {
+            $columns[$column['name']] = ['type_name' => strtolower((string) $column['type_name']), 'nullable' => (bool) $column['nullable']];
+        }
+        $problems = [];
+        $require = function (array $names) use ($columns, $table, $kind, &$problems): void {
+            foreach ($names as $name) {
+                if (! isset($columns[$name])) {
+                    $problems[] = "Tabelle «{$table}» ({$kind->label()}): Pflichtspalte «{$name}» fehlt (A3a).";
+                }
+            }
+        };
+        $notNull = function (string $name) use ($columns, $table, &$problems): void {
+            if (isset($columns[$name]) && $columns[$name]['nullable']) {
+                $problems[] = "Tabelle «{$table}»: «{$name}» muss NOT NULL sein (A3a, B1).";
+            }
+        };
+        $idInteger = isset($columns['id']) && self::isInteger($columns['id']['type_name']);
+
+        if ($kind->isMain()) {
+            $require(['id', 'created_at', 'created_by_id', 'updated_at', 'updated_by_id']);
+            if (! $definition['immutable']) {
+                $require(['lock_version']);
+            }
+            if (isset($columns['deleted_at'])) {
+                $require(['deleted_by_id']);
+            }
+            if (isset($columns['id']) && $idInteger) {
+                $problems[] = "Tabelle «{$table}»: «id» muss eine UUID sein, keine fortlaufende Zahl (A3, E4).";
+            }
+            if ($kind === TableKind::Organization) {
+                $require(['organization_id']);
+                $notNull('organization_id');
+            }
+            if ($kind === TableKind::Personal) {
+                $require(['user_id']);
+                $notNull('user_id');
+            }
+        }
+
+        if ($kind === TableKind::Link) {
+            $require(['id', 'created_at', 'created_by_id']);
+            if (! self::hasUniquePairOfForeignKeys($table)) {
+                $problems[] = "Tabelle «{$table}»: Verknüpfung ohne UNIQUE über das Paar der Fremdschlüssel (A3a).";
+            }
+        }
+
+        if ($kind === TableKind::Translation) {
+            $object = (string) preg_replace('/_translations$/', '', $table);
+            if ($object === $table) {
+                $problems[] = "Tabelle «{$table}»: Übersetzungen heissen «<objekt>_translations» (A3a, D1).";
+            }
+            $require(['id', $object.'_id', 'locale', 'translation_status', 'reviewed_by_id', 'reviewed_at', 'created_at', 'updated_at']);
+            if (! self::hasUnique($table, [$object.'_id', 'locale'])) {
+                $problems[] = "Tabelle «{$table}»: UNIQUE ({$object}_id, locale) fehlt (A3a, D1).";
+            }
+        }
+
+        if ($kind === TableKind::Log) {
+            $require(['id', 'event_id', 'occurred_at']);
+            if (isset($columns['updated_at'])) {
+                $problems[] = "Tabelle «{$table}»: Protokoll mit «updated_at» – Protokolle sind unveränderlich (A3a, A7).";
+            }
+        }
+
+        if (in_array($kind, [TableKind::Link, TableKind::Log], true) && isset($columns['id']) && ! $idInteger) {
+            $problems[] = "Tabelle «{$table}»: «id» als fortlaufende Zahl erwartet (A3a).";
+        }
+
+        return $problems;
+    }
+
+    /** Gilt A3a für das Modul? Erst ab der Version des DB-Standards, die es übernommen hat (E5). */
+    public static function appliesTo(string $dbStandard): bool
+    {
+        return version_compare($dbStandard, self::SINCE, '>=');
+    }
+
+    private static function isInteger(string $type): bool
+    {
+        return in_array($type, ['integer', 'int', 'int4', 'int8', 'bigint', 'smallint', 'int2'], true);
+    }
+
+    private static function hasUniquePairOfForeignKeys(string $table): bool
+    {
+        $foreign = [];
+        foreach (Schema::getForeignKeys($table) as $key) {
+            foreach ($key['columns'] as $column) {
+                $foreign[] = $column;
+            }
+        }
+        foreach (Schema::getIndexes($table) as $index) {
+            if (($index['unique'] || $index['primary']) && count($index['columns']) >= 2
+                && array_diff($index['columns'], $foreign) === []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param  list<string>  $columns */
+    private static function hasUnique(string $table, array $columns): bool
+    {
+        foreach (Schema::getIndexes($table) as $index) {
+            if (($index['unique'] || $index['primary']) && $index['columns'] === $columns) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
