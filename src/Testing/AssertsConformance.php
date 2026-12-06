@@ -5,6 +5,7 @@ namespace EduKSX\Core\Testing;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Data\DataClasses;
+use EduKSX\Core\Data\Descriptions;
 use EduKSX\Core\Data\ZhLevel;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Logging\MaskPersonalData;
@@ -30,13 +31,15 @@ use Illuminate\Support\Facades\Schema;
  *         public function test_openapi(): void { $this->assertOpenApiConforms(base_path('openapi/glossary-v1.json')); }
  *         public function test_platform(): void { $this->assertPlatformEndpointsConform(); }
  *         public function test_required_columns(): void { $this->assertRequiredColumnsConform(); }
+ *         public function test_descriptions(): void { $this->assertDescriptionsComplete(); }
  *         public function test_data_classes(): void { $this->assertDataClassesComplete(); }
  *         public function test_logging(): void { $this->assertLoggingMasksPersonalData(); }
  *     }
  *
  * Core 0.1 prüft: Namen, STRICT (SQLite), Index auf Fremdschlüsseln; Fehlerformat, Request-ID,
  * Sicherheitskopfzeilen; Modulschlüssel und Abgleich Routen ↔ OpenAPI. Core 0.2: Steckbrief und /health gegen
- * spec/v1 (S5), Datenklasse für jede Spalte (DB B2). Core 0.6: Pflichtspalten je Tabellenart (DB A3a).
+ * spec/v1 (S5), Datenklasse für jede Spalte (DB B2). Core 0.6: Pflichtspalten je Tabellenart (DB A3a),
+ * deutsche Beschreibungen (DB A8), Stufe Kanton ZH im Steckbrief.
  */
 trait AssertsConformance
 {
@@ -91,14 +94,14 @@ trait AssertsConformance
 
     /**
      * DB-Standard A3a (DB-E14): Pflichtspalten je Tabellenart (TableKinds::define). Gilt erst, wenn das Modul den
-     * DB-Standard ab 1.4 übernommen hat (E5; eduksx.manifest.standards.db bzw. die Version von Core), sonst
+     * DB-Standard ab 1.4 übernommen hat (E5; eduksx.manifest.standards.db, ohne Angabe 1.2.1), sonst
      * übersprungen. Tabellen von Core (TableKinds::CORE) sind ausgenommen.
      *
      * @param  list<string>  $ignoreTables  weitere Tabellen ohne Prüfung (mit Eintrag im Ausnahmeregister)
      */
     public function assertRequiredColumnsConform(array $ignoreTables = []): void
     {
-        $standard = (string) (config('eduksx.manifest.standards.db') ?? Module::STANDARDS['db']);
+        $standard = Module::standard('db');
         if (! TableKinds::appliesTo($standard)) {
             $this->markTestSkipped("Modul arbeitet nach DB-Standard {$standard}; Pflichtspalten (A3a) gelten ab ".TableKinds::SINCE.'.');
         }
@@ -113,6 +116,32 @@ trait AssertsConformance
         }
 
         $this->assertSame([], $problems, "Pflichtspalten (A3a):\n- ".implode("\n- ", $problems));
+    }
+
+    /**
+     * DB-Standard A8 (DB-E13): deutsche Beschreibung je Tabelle (Kurzbeschreibung, Geltungsbereich, Herkunft bzw.
+     * Verwendung), je Spalte (Begriff, Herkunft bzw. Verwendung bei Spalte oder Tabelle) und Label je festgelegtem
+     * Wert (Descriptions::define). Gilt ab DB-Standard 1.3 des Moduls (E5), sonst übersprungen.
+     *
+     * @param  list<string>  $ignoreTables  weitere Tabellen ohne Prüfung (mit Eintrag im Ausnahmeregister)
+     */
+    public function assertDescriptionsComplete(array $ignoreTables = []): void
+    {
+        $standard = Module::standard('db');
+        if (version_compare($standard, Descriptions::SINCE, '<')) {
+            $this->markTestSkipped("Modul arbeitet nach DB-Standard {$standard}; deutsche Beschreibungen (A8) gelten ab ".Descriptions::SINCE.'.');
+        }
+        $ignore = array_merge($this->conformanceFrameworkTables(), $ignoreTables);
+        $problems = [];
+        foreach (Schema::getTables() as $table) {
+            $name = $table['name'];
+            if (in_array($name, $ignore, true) || str_starts_with($name, 'sqlite_')) {
+                continue;
+            }
+            array_push($problems, ...Descriptions::problems($name, Schema::getColumnListing($name)));
+        }
+
+        $this->assertSame([], $problems, "Deutsche Beschreibungen (A8):\n- ".implode("\n- ", $problems));
     }
 
     /**

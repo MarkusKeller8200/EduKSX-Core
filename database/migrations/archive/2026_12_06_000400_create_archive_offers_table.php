@@ -43,6 +43,7 @@ return new class extends Migration
             'archive_offers_decided_check' => '("status" = \'offered\') = ("decided_at" is null)',
             'archive_offers_checksum_check' => 'length("package_checksum") = 64',
         ]);
+        StrictSchema::comment('archive_offers');
     }
 
     public function down(): void

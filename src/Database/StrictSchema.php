@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Database;
 
 use Closure;
+use EduKSX\Core\Data\Descriptions;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -135,5 +136,30 @@ final class StrictSchema
         $end = strrpos($sql, ')');
 
         return substr($sql, 0, (int) $end).$extra.') strict';
+    }
+
+    /**
+     * Deutsche Beschreibungen (DB-Standard A8) als Kommentar in die Datenbank schreiben: PostgreSQL COMMENT ON TABLE
+     * bzw. COLUMN im Format «Begriff – Herkunft/Verwendung»; SQLite kennt keine Kommentare (nichts zu tun).
+     * Aufruf in der Migration nach Schema::create bzw. nach Descriptions::define.
+     */
+    public static function comment(string $table): void
+    {
+        /** @var Connection $db */
+        $db = Schema::getConnection();
+        if ($db->getDriverName() !== 'pgsql') {
+            return;
+        }
+        $grammar = $db->getQueryGrammar();
+        $tableComment = Descriptions::comment($table);
+        if ($tableComment !== null) {
+            $db->statement('comment on table '.$grammar->wrapTable($table).' is '.$db->getPdo()->quote($tableComment));
+        }
+        foreach (Schema::getColumnListing($table) as $column) {
+            $columnComment = Descriptions::comment($table, $column);
+            if ($columnComment !== null) {
+                $db->statement('comment on column '.$grammar->wrapTable($table).'.'.$grammar->wrap($column).' is '.$db->getPdo()->quote($columnComment));
+            }
+        }
     }
 }

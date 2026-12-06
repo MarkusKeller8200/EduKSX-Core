@@ -37,7 +37,7 @@
         "eduksx": {
             "module": "core",
             "standards": {
-                "db": "1.2.1",
+                "db": "1.5",
                 "api": "1.1.1"
             }
         }

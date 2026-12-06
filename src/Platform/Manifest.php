@@ -33,7 +33,7 @@ final class Manifest
             'version' => Module::version(),
             'operation_mode' => $config['operation_mode'] ?? 'central',
             'api_versions' => array_values((array) ($config['api_versions'] ?? ['v1'])),
-            'standards' => (array) ($config['standards'] ?? Module::STANDARDS),
+            'standards' => (array) ($config['standards'] ?? Module::BASELINE),
             'scopes_offered' => array_values((array) ($config['scopes_offered'] ?? [])),
             'scopes_required' => array_values((array) ($config['scopes_required'] ?? [])),
             // Rollen und Rechte aus `access` (KONZEPT-ROLLEN), sofern der Steckbrief sie nicht selbst nennt

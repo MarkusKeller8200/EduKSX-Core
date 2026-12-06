@@ -46,6 +46,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Codelisten Sprachen, Schulstufen, Zyklen, Kantone (Werte, Labels, Regel, CHECK) | `Codes\Languages`, `Codes\SchoolLevel`, `Codes\SchoolCycle`, `Codes\Canton` | DB E4 |
 | Stufe Kanton ZH je Datenklasse, höchste Stufe des Moduls | `Data\ZhLevel`, `DataClasses::highestLevel()` | DB B2 |
 | Archivangebot «anbieten, dann löschen» (PDF/A + CSV, Prüfsummen, Erinnerung) | `Archive\ArchiveOffers`, `Archive\ArchivePackage` | DB B3 |
+| Deutsche Beschreibungen je Tabelle, Spalte und Wert, Kommentar in PostgreSQL | `Data\Descriptions`, `StrictSchema::comment()` | DB A8 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 
 ### Steckbrief und /health (S5)
@@ -318,6 +319,8 @@ final class ConformanceTest extends TestCase
     public function test_platform(): void { $this->assertPlatformEndpointsConform(); }   // Steckbrief, /health
     public function test_data_classes(): void { $this->assertDataClassesComplete(); }    // jede Spalte mit Datenklasse
     public function test_required_columns(): void { $this->assertRequiredColumnsConform(); }   // A3a, ab DB-Standard 1.4
+    public function test_descriptions(): void { $this->assertDescriptionsComplete(); }      // A8, ab DB-Standard 1.3
+    public function test_classification(): void { $this->assertClassificationConforms(); } // Stufe Kanton ZH im Steckbrief
 }
 ```
 
@@ -331,7 +334,9 @@ npx --yes @stoplight/spectral-cli@6.17.1 lint openapi/glossary-v1.json --ruleset
 ```
 
 Umfang und Plan: [KONZEPT-CORE.md](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-CORE.md)
-im Repo EduKSX-Architektur. Core setzt DB-Standard 1.2.1 und API-Standard 1.1.1 um (`composer.json` → `extra.eduksx`).
+im Repo EduKSX-Architektur. Core setzt DB-Standard 1.5 und API-Standard 1.1.1 um (`composer.json` → `extra.eduksx`). Ein Modul arbeitet nach
+der Version, die es in `eduksx.manifest.standards` angibt (ohne Angabe DB 1.2.1); die Prüfungen für Pflichtspalten (ab
+1.4) und deutsche Beschreibungen (ab 1.3) gelten erst danach (DB-Standard E5).
 
 ## Entwicklung
 
