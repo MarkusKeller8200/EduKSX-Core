@@ -107,7 +107,8 @@ final class MailLogTest extends TestCase
     public function test_status_nur_sent_oder_failed(): void
     {
         $this->expectException(QueryException::class);
-        DB::table('mail_log')->insert(['created_at' => now(), 'kind' => 'X', 'recipient' => 'a', 'status' => 'gelesen', 'mailer' => 'smtp']);
+        // eigene Teil-Transaktion: unter PostgreSQL bricht der Fehler sonst die Testtransaktion ab
+        DB::transaction(fn () => DB::table('mail_log')->insert(['created_at' => now(), 'kind' => 'X', 'recipient' => 'a', 'status' => 'gelesen', 'mailer' => 'smtp']));
     }
 
     public function test_datenklassen_fuer_alle_spalten(): void
