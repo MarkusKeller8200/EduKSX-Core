@@ -1,0 +1,20 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "{{module}}-API",
+    "version": "1.0.0",
+    "description": "Schnittstelle des Moduls {{module}} (API-Standard D3, Vertrag zuerst).",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "x-eduksx-module": "{{module}}",
+    "x-eduksx-api-standard": "{{api_standard}}"
+  },
+  "servers": [
+    {
+      "url": "https://{{module}}.eduksx.ch"
+    }
+  ],
+  "paths": {}
+}
