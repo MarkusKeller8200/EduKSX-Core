@@ -17,6 +17,7 @@ kurz = "EduKSX-Core"                        # kurzer Name für Release-Titel («
 # Bestimmt die Vorgaben für «Fehler melden» (Browser bzw. Betriebssystem), die Betriebssysteme der Prüfungen,
 # die Tabelle «Unterstützte Versionen» und die Regeln in AGENTS.md. Jede Vorgabe lässt sich unten überschreiben.
 art = "web"
+nur_doku = false                  # reines Dokumentations-Repository: tests/test_dokumente.py (Links, Geheimnisse), nur Linux
 verantwortlich = "Projektverantwortliche:r"  # wer freigibt (Rolle, kein Name nötig)
 sicherheit_kontakt = "direkt an den Eigentümer dieses Repositorys (E-Mail oder Teams)"
 # Datenschutz-Hinweis in allen Issue-Vorlagen; leer = kein Hinweis
@@ -54,13 +55,21 @@ sicherheit_versionstabelle = "auto"
 # "Warnungen von SmartScreen/Gatekeeper wegen fehlender Signatur"]; leer = kein Abschnitt
 sicherheit_nicht_im_bereich = []
 
+[datenschutz]
+# Aus der Start-Checkliste (Fragen «Daten», «Schutzbedarf», «Nutzer»/«Organ»). Ab «Personendaten» entsteht
+# docs/DATENSCHUTZ.md mit offenen Punkten. Der Blueprint sagt nichts über Datenschutzkonformität aus.
+daten = ""                        # "keine Personendaten", "Personendaten" oder "besonders schützenswert"; leer = nicht erhoben
+schutzbedarf = ""                 # "öffentlich", "intern", "vertraulich", "geheim"
+recht = []                        # anwendbares Recht, z. B. ["IDG (Kanton Zürich)"] oder ["DSG"]
+oeffentliches_organ = false       # Anwendung für ein öffentliches Organ (Schule, Gemeinde, Kanton, Bund)
+
 [repository]
 # «oeffentlich» oder «privat». Geändert wird die Sichtbarkeit NUR mit «apply.py --sichtbarkeit» (Schutz vor
 # versehentlichem Veröffentlichen); «auto»-Werte unten richten sich nach der Sichtbarkeit.
 sichtbarkeit = "oeffentlich"
 standard_branch = "main"          # Workflows des Blueprints erwarten «main»
 beschreibung = "Gemeinsame PHP-Bibliothek eduksx/core für alle Module der EduKSX-Plattform: Bausteine für Fehler, Sicherheitskopfzeilen, Abruflimits, Datenbank-Helfer, Pagination, ETag sowie Konformitätstests nach DB- und API-Standard – für Entwickler:innen der Module." # Text bei «About»
-webseite = ""
+webseite = "auto"
 themen = ["eduksx", "laravel", "php", "php-library", "schule"] # Topics, z. B. ["schule", "laravel"]
 vorlage = false                   # als Template-Repository markieren
 issues = true
@@ -90,6 +99,7 @@ titel = ""                        # leer = projekt.name
 untertitel = ""                   # leer = repository.beschreibung
 farbe = "#0b3d63"                 # Hintergrund
 akzent = "#f2b705"
+marke = ""
 
 [issues]
 # Auswahl «Bereich» in den Vorlagen
@@ -133,6 +143,7 @@ ohne_pruefung = ""                # Begründung für ein Release ohne Prüfung, 
 # Manifeste mit eigener «version», die bei Änderung erhöht werden muss (Globs), leer = keine Prüfung
 # z. B. ["plugins/*/plugin.json", "modules/*/module.json"]
 plugin_manifeste = []
+nach_release = []
 # Eigene Befehle zum Setzen bzw. Prüfen der Version (für Doku und AGENTS.md); leer lassen = release.py des Blueprints
 # release_befehl = "php tools/release.php X.Y.Z --commit"
 # release_check_befehl = "php tools/release.php --check"
@@ -147,6 +158,8 @@ vorabversionen_aufraeumen = false
 # sie mit actions/upload-artifact hoch; release.yml holt die Artefakte dieses Commits und hängt sie ans Release.
 # Web-Anwendungen brauchen das meist nicht (leer lassen).
 artefakte = []                    # Namensmuster der Artefakte, z. B. ["installer-*", "app-*.zip"]
+sbom = true                       # SBOM (SPDX) aus dem Abhängigkeitsgraphen von GitHub als sbom.spdx.json anhängen
+herkunftsnachweis = "auto"        # Herkunftsnachweis der Installer; auto = öffentlich
 pruefsummen = true                # SHA256SUMS.txt beilegen
 virustotal = false                # Dateien bei VirusTotal prüfen (Secret VIRUSTOTAL_API_KEY); Funde halten das Release an
 
@@ -210,6 +223,28 @@ uebergabe = true
 projekt_kopie = false             # Kopien als claude/uebergabe.md und claude/projektstand.md im Claude-Projekt führen
 konzepte = true                   # docs/KONZEPT-VORLAGE.md (Verbindlichkeitsstufen BESCHLOSSEN/EMPFOHLEN/OFFEN/ZU PRÜFEN)
 regeln = ["Nichtziel: kein Dienst, keine eigene Datenbank und keine eigene Oberfläche", "Nichtziel: keine Stammdaten von Personen oder Organisationen (gehören zu Ident)", "Nichtziel: kein Fachcode einzelner Module"] # eigene Leitplanken für AGENTS.md, z. B. ["Keine neue Pflicht-Abhängigkeit im Kern"]
+team = false                      # Entwicklungsteam als Claude-Subagents in .claude/agents/
+ohne_rollen = []
+agent_team = false
+
+[betrieb]
+# Trennung von Entwicklung, Test und Produktion. [] = bewusst keine: eduksx/core ist eine Bibliothek ohne eigenen
+# Betrieb (Nichtziel: kein Dienst); ausgeliefert wird über Releases bzw. Composer.
+umgebungen = []
+kanaele = ["entwicklung", "beta", "stabil"]
+
+[konformitaet]
+# Workflow «Konformität prüfen»: monatlich die Pflichtregeln prüfen und Abweichungen in einem Issue sammeln.
+workflow = true
+label = "blueprint"
+# «Include in the home page» (Releases, Packages, Deployments) hat keine API: von Hand prüfen, dann true setzen
+startseite_geprueft = false
+
+[einstellungen]
+# Workflow «Einstellungen anwenden»: setzt die Repository-Einstellungen dieser Datei auf GitHub (Secret
+# BLUEPRINT_ADMIN_TOKEN). Lokal geht weiterhin «apply.py --ziel ../projekt».
+workflow = true
+blueprint = ""                    # Quelle des Blueprints (owner/name), leer = MarkusKeller8200/my-github-blueprint
 
 [workflows]
 # Meilensteine per Kommentar /milestone … auf einem Admin-Issue verwalten
