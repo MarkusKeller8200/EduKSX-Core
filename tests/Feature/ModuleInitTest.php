@@ -102,5 +102,33 @@ final class ModuleInitTest extends TestCase
         $spec = json_decode((string) file_get_contents($this->dir.'/openapi/demo-v1.json'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('3.1.0', $spec['openapi']);
         $this->assertSame([], $spec['paths']);
+        $this->assertSame('Demo-API', $spec['info']['title']);
+    }
+
+    public function test_coverage_paths_follow_module_folders(): void
+    {
+        $this->assertStringEndsWith('--min=80 --path=app', ModuleInitCommand::scripts($this->dir)['test:coverage']);
+
+        mkdir($this->dir.'/app/Services', recursive: true);
+        $this->assertStringEndsWith('--min=80 --path=app/Services', ModuleInitCommand::scripts($this->dir)['test:coverage']);
+
+        mkdir($this->dir.'/app/Policies');
+        $this->assertSame(ModuleInitCommand::SCRIPTS['test:coverage'], ModuleInitCommand::scripts($this->dir)['test:coverage']);
+
+        $this->artisan('eduksx:module-init')->assertSuccessful();
+        $composer = json_decode((string) file_get_contents($this->dir.'/composer.json'), true);
+        $this->assertSame(ModuleInitCommand::SCRIPTS['test:coverage'], $composer['scripts']['test:coverage']);
+    }
+
+    public function test_reports_ci_check_without_analysis_and_coverage(): void
+    {
+        file_put_contents($this->dir.'/composer.json', json_encode([
+            'name' => 'eduksx/demo',
+            'scripts' => ['ci:check' => ['@lint', '@test']],
+        ], JSON_PRETTY_PRINT));
+
+        $this->artisan('eduksx:module-init')
+            ->expectsOutputToContain('«ci:check» ruft «analyse» und «test:coverage» nicht auf')
+            ->assertSuccessful();
     }
 }

@@ -19,7 +19,10 @@ final class ModuleInitCommand extends Command
 
     protected $description = 'Modul-Grundgerüst anlegen (Datenschutz-Vorlagen, NACHWEIS-ISMS, OpenAPI, Konformitätstest, ci:check)';
 
-    /** Skripte in composer.json (KONZEPT-STACK §5, KONZEPT-QUALITAET QZ3). Bestehende bleiben unverändert. */
+    /**
+     * Skripte in composer.json (KONZEPT-STACK §5, KONZEPT-QUALITAET QZ3). Bestehende bleiben unverändert.
+     * Die Pfade von «test:coverage» passt scripts() an die Ordner des Moduls an.
+     */
     public const SCRIPTS = [
         'lint' => '@php vendor/bin/pint --test',
         'analyse' => '@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G',
@@ -33,7 +36,7 @@ final class ModuleInitCommand extends Command
         $module = Module::key();
         $dry = (bool) $this->option('dry-run');
         $stubs = self::stubPath();
-        $replace = ['{{module}}' => $module, '{{api_standard}}' => self::minor(Module::STANDARDS['api'])];
+        $replace = ['{{module}}' => $module, '{{Module}}' => ucfirst($module), '{{api_standard}}' => self::minor(Module::STANDARDS['api'])];
         $deviations = 0;
 
         foreach ($files->allFiles($stubs, true) as $stub) {
@@ -66,6 +69,25 @@ final class ModuleInitCommand extends Command
         return self::SUCCESS;
     }
 
+    /**
+     * Skripte für dieses Modul: Die Abdeckung gilt für app/Services und app/Policies (QZ3); fehlen beide,
+     * für ganz app/ – sonst fände eduksx-coverage keine Zeilen und die CI schlüge fehl.
+     *
+     * @return array<string, string|list<string>>
+     */
+    public static function scripts(string $basePath): array
+    {
+        $paths = array_values(array_filter(['app/Services', 'app/Policies'], fn (string $p): bool => is_dir($basePath.'/'.$p)));
+        if ($paths === []) {
+            $paths = ['app'];
+        }
+        $scripts = self::SCRIPTS;
+        $scripts['test:coverage'] = '@php vendor/bin/eduksx-coverage --run --min=80'
+            .implode('', array_map(fn (string $p): string => ' --path='.$p, $paths));
+
+        return $scripts;
+    }
+
     public static function stubPath(): string
     {
         return dirname(__DIR__, 2).'/resources/stubs/module';
@@ -93,7 +115,7 @@ final class ModuleInitCommand extends Command
         $scripts = (array) ($composer['scripts'] ?? []);
         $added = [];
         $deviations = 0;
-        foreach (self::SCRIPTS as $name => $command) {
+        foreach (self::scripts(base_path()) as $name => $command) {
             if (! array_key_exists($name, $scripts)) {
                 $scripts[$name] = $command;
                 $added[] = $name;
@@ -101,6 +123,12 @@ final class ModuleInitCommand extends Command
                 $deviations++;
                 $this->warn("composer.json: Skript «{$name}» weicht von der Vorlage ab (bleibt).");
             }
+        }
+        $check = (array) ($scripts['ci:check'] ?? []);
+        $missing = array_values(array_diff(['@analyse', '@test:coverage'], $check));
+        if ($missing !== [] && ! in_array('ci:check', $added, true)) {
+            $this->warn('composer.json: «ci:check» ruft '.implode(' und ', array_map(fn (string $s): string => '«'.ltrim($s, '@').'»', $missing))
+                .' nicht auf – von Hand ergänzen (KONZEPT-QUALITAET QZ3).');
         }
         if ($added !== []) {
             if (! $dry) {

@@ -356,7 +356,8 @@ Voraussetzungen: PHP 8.5, Composer, für die Testabdeckung pcov oder Xdebug. `co
 `composer ci:check`: Version und CHANGELOG, Plattform-Schemas, Format (Pint), statische Analyse (PHPStan Stufe 8 mit
 Larastan, `phpstan.neon`) und Tests mit SQLite samt Abdeckung von mindestens 80 % in `src/` (KONZEPT-QUALITAET QZ3).
 Ohne pcov laufen die Tests lokal ohne Abdeckung; die CI misst sie immer. Module prüfen ihre Abdeckung mit
-`vendor/bin/eduksx-coverage --run --min=80 --path=app/Services --path=app/Policies`.
+`vendor/bin/eduksx-coverage --run --min=80 --path=app/Services --path=app/Policies`; `eduksx:module-init` nimmt nur
+die Ordner, die es gibt, und ohne beide ganz `app/`.
 Mit PostgreSQL: `DB_CONNECTION=pgsql DB_DATABASE=core_test DB_USERNAME=core DB_PASSWORD=core composer test`.
 
 ## Mitmachen

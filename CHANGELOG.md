@@ -6,6 +6,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Modul-Grundgerüst nach Probe in EduKSX-Ident (#63):** `eduksx:module-init` setzt die Pfade für `test:coverage` nach
+  den Ordnern des Moduls (`app/Services`, `app/Policies`, ohne beide ganz `app/`) – sonst fand `eduksx-coverage` keine
+  Zeilen und die CI scheiterte. Meldet, wenn ein bestehendes `ci:check` `analyse` oder `test:coverage` nicht aufruft.
+  Titel im OpenAPI-Gerüst mit Grossbuchstaben («Ident-API»).
+
 ## [0.6.0] – 2026-12-06
 
 ### Neu
