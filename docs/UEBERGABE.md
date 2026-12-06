@@ -4,7 +4,24 @@ Stand: **06.12.2026** – Meilenstein 0.5.0 gemergt (unveröffentlicht); Release
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
-## Start nächster Chat (Übergabe 06.12.2026)
+## Start nächster Chat (Übergabe 06.12.2026, Meilenstein 0.6.0)
+
+**Stand:** Release 0.5.0 veröffentlicht. Meilenstein 0.6.0 «Standards und Qualität» umgesetzt und gemergt (PR #75–#81),
+Issues #61, #62, #63, #66 erledigt; noch nicht veröffentlicht (Release nur nach Freigabe). Entscheide 06.12.2026:
+PHPStan Stufe 8, Abdeckung 80 %; Notfallzugriff höchstens 60 Minuten je Organisation, nur Super-Admin mit Step-up und
+Grund, Meldung an die Admins (Ereignis), keine zweite Person.
+
+**Hinweise**
+- Core setzt DB-Standard 1.5 um, ein Modul arbeitet aber nach der Version in `eduksx.manifest.standards` (ohne Angabe
+  1.2.1, `Module::BASELINE`). Neue Prüfungen greifen erst nach der Übernahme (E5) – ein Core-Update bricht kein Modul.
+- Tabellen von Core erfüllen A3a noch nicht (`TableKinds::CORE` ausgenommen); nur `archive_offers` ist nach A3a.
+- Lokal in der Cloud: Composer lädt Pakete von `api.github.com` nicht (403); `--prefer-source` geht, `phpstan/phpstan`
+  hat aber keine Quelle (Klon von github.com/phpstan/phpstan als `path`-Repository). Kein pcov: Abdeckung misst nur die CI.
+- Nach dem Update in den Modulen `php artisan eduksx:rollen-rechte` neu erzeugen (Text zum Notfallzugriff).
+- Nächste Schritte: Release 0.6.0 nach Freigabe; Glossary und Registry auf DB-Standard 1.5 und die neuen Bausteine
+  umstellen; `eduksx:module-init` mit dem ersten neuen Modul ausprobieren.
+
+## Übergabe 06.12.2026 (Meilenstein 0.5.0)
 
 **Stand:** Meilenstein 0.5.0 «Konten und Zugang» ist umgesetzt und gemergt (PR #64, #65, #67–#70), Issues #49–#53, #55
 geschlossen; noch nicht veröffentlicht (Release nur nach Freigabe). #28 aufgeteilt in #61–#63 (`triage`), Notfallzugriff
