@@ -5,6 +5,7 @@ namespace EduKSX\Core\Testing;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Data\DataClasses;
+use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Logging\MaskPersonalData;
 use EduKSX\Core\Module;
 use EduKSX\Core\Spec\Schemas;
@@ -27,13 +28,14 @@ use Illuminate\Support\Facades\Schema;
  *         public function test_api_basics(): void { $this->assertApiBasicsConform(); }
  *         public function test_openapi(): void { $this->assertOpenApiConforms(base_path('openapi/glossary-v1.json')); }
  *         public function test_platform(): void { $this->assertPlatformEndpointsConform(); }
+ *         public function test_required_columns(): void { $this->assertRequiredColumnsConform(); }
  *         public function test_data_classes(): void { $this->assertDataClassesComplete(); }
  *         public function test_logging(): void { $this->assertLoggingMasksPersonalData(); }
  *     }
  *
  * Core 0.1 prüft: Namen, STRICT (SQLite), Index auf Fremdschlüsseln; Fehlerformat, Request-ID,
  * Sicherheitskopfzeilen; Modulschlüssel und Abgleich Routen ↔ OpenAPI. Core 0.2: Steckbrief und /health gegen
- * spec/v1 (S5), Datenklasse für jede Spalte (DB B2).
+ * spec/v1 (S5), Datenklasse für jede Spalte (DB B2). Core 0.6: Pflichtspalten je Tabellenart (DB A3a).
  */
 trait AssertsConformance
 {
@@ -84,6 +86,32 @@ trait AssertsConformance
         }
 
         $this->assertSame([], $problems, "DB-Konformität:\n- ".implode("\n- ", $problems));
+    }
+
+    /**
+     * DB-Standard A3a (DB-E14): Pflichtspalten je Tabellenart (TableKinds::define). Gilt erst, wenn das Modul den
+     * DB-Standard ab 1.4 übernommen hat (E5; eduksx.manifest.standards.db bzw. die Version von Core), sonst
+     * übersprungen. Tabellen von Core (TableKinds::CORE) sind ausgenommen.
+     *
+     * @param  list<string>  $ignoreTables  weitere Tabellen ohne Prüfung (mit Eintrag im Ausnahmeregister)
+     */
+    public function assertRequiredColumnsConform(array $ignoreTables = []): void
+    {
+        $standard = (string) (config('eduksx.manifest.standards.db') ?? Module::STANDARDS['db']);
+        if (! TableKinds::appliesTo($standard)) {
+            $this->markTestSkipped("Modul arbeitet nach DB-Standard {$standard}; Pflichtspalten (A3a) gelten ab ".TableKinds::SINCE.'.');
+        }
+        $ignore = array_merge($this->conformanceFrameworkTables(), TableKinds::CORE, $ignoreTables);
+        $problems = [];
+        foreach (Schema::getTables() as $table) {
+            $name = $table['name'];
+            if (in_array($name, $ignore, true) || str_starts_with($name, 'sqlite_')) {
+                continue;
+            }
+            array_push($problems, ...TableKinds::problems($name));
+        }
+
+        $this->assertSame([], $problems, "Pflichtspalten (A3a):\n- ".implode("\n- ", $problems));
     }
 
     /**

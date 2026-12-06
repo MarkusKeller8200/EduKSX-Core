@@ -300,8 +300,12 @@ final class ConformanceTest extends TestCase
     public function test_openapi(): void { $this->assertOpenApiConforms(base_path('openapi/glossary-v1.json')); }
     public function test_platform(): void { $this->assertPlatformEndpointsConform(); }   // Steckbrief, /health
     public function test_data_classes(): void { $this->assertDataClassesComplete(); }    // jede Spalte mit Datenklasse
+    public function test_required_columns(): void { $this->assertRequiredColumnsConform(); }   // A3a, ab DB-Standard 1.4
 }
 ```
+
+Für die Pflichtspalten legt das Modul die Art jeder Tabelle fest: `TableKinds::define(['terms' => TableKind::Organization,
+'term_tag' => TableKind::Link, 'term_translations' => TableKind::Translation])`.
 
 Linter in der CI des Moduls:
 
