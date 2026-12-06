@@ -156,11 +156,11 @@ final class ArchiveOffersTest extends TestCase
     public function test_pending_ids_are_not_offered_twice(): void
     {
         $offers = app(ArchiveOffers::class);
-        $offers->offer('protocols', 'protocol', ['p1', 'p2'], $this->package(), 'org-a');
-        $offers->offer('protocols', 'protocol', ['p3'], $this->package(), 'org-b');
+        $offers->offer('protocols', 'protocol', ['p1', 'p2'], $this->package(), '0190a000-0000-7000-8000-00000000000a');
+        $offers->offer('protocols', 'protocol', ['p3'], $this->package(), '0190a000-0000-7000-8000-00000000000b');
 
         $this->assertSame(['p1', 'p2', 'p3'], $offers->pendingIds('protocols'));
-        $this->assertSame(['p3'], $offers->pendingIds('protocols', 'org-b'));
+        $this->assertSame(['p3'], $offers->pendingIds('protocols', '0190a000-0000-7000-8000-00000000000b'));
         $this->assertSame([], $offers->pendingIds('minutes'));
     }
 
