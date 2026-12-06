@@ -172,6 +172,18 @@ Gate::authorize('terms.publish');
 `$this->assertRolesConform()` im Konformitätstest. Geltungsbereiche (`unit`, `group`, `self`) und `*_sensitive`
 folgen, sobald ein Modul sie braucht.
 
+**Vier-Augen-Vergabe (#49, optional):** Rollen in `role_requests.roles` nur über einen Antrag mit Auftragsreferenz und
+Bestätigung durch eine zweite berechtigte Person (nie sich selbst, nicht frisch ernannt, nicht von der antragstellenden
+Person angelegt); Verfall nach 7 Tagen, Löschung nach 1 Jahr (`eduksx:rollenantraege`, stündlich), jeder Schritt im
+Sicherheitsprotokoll und als Ereignis `RoleRequestChanged` (Mails schickt das Modul). Tabelle:
+`php artisan vendor:publish --tag=eduksx-role-request-migrations`.
+
+```php
+$this->app->bind(RoleRequestAccounts::class, UserRoleRequestAccounts::class);   // Brücke zu den Konten des Moduls
+$antrag = app(RoleRequests::class)->request($admin, $person, 'school_head', 'RRB 2026/17');
+app(RoleRequests::class)->approve($schulleitung, $antrag);                      // reject() lehnt ab bzw. zieht zurück
+```
+
 ### Anmeldung (Stufe 1)
 
 Nach EduKSX-Architektur KONZEPT-ANMELDUNG §3 (Quelle Glossary). Masken und Controller bleiben vorerst im Modul; Core

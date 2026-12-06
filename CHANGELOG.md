@@ -6,6 +6,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Vier-Augen-Vergabe sensibler Rollen (#49):** optionaler Baustein nach Registry: `Access\RoleRequests` mit
+  Antrag (Auftragsreferenz), Bestätigung durch zweite Person (nicht frisch ernannt, kein Strohmann), Ablehnen und
+  Zurückziehen, erneute Prüfung in der Transaktion, Verfall und Löschfrist (`eduksx:rollenantraege`), Sicherheitsprotokoll,
+  Ereignis `RoleRequestChanged`; Brücke `RoleRequestAccounts` zum Modul, Migration `eduksx-role-request-migrations`
+  (höchstens ein offener Antrag je Person per Index).
+
 ### Geändert
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
 - Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne

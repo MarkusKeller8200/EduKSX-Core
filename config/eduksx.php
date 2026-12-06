@@ -50,6 +50,21 @@ return [
     ],
 
     /*
+    | Vier-Augen-Vergabe sensibler Rollen (#49, optional): Rollen in `roles` werden nur über einen Antrag mit
+    | Auftragsreferenz und Bestätigung durch eine zweite Person vergeben; leer = aus. Das Modul bindet
+    | \EduKSX\Core\Access\RoleRequestAccounts. Tabelle: php artisan vendor:publish --tag=eduksx-role-request-migrations
+    */
+    'role_requests' => [
+        'roles' => [],                          // z. B. ['admin', 'school_head', 'special_needs']
+        'request_ability' => null,              // Recht zum Beantragen, z. B. 'users.manage'
+        'confirm_ability' => null,              // Recht zum Bestätigen/Ablehnen, z. B. 'roles.confirm'
+        'valid_days' => 7,
+        'approver_role_days' => 7,              // wer die eigene Rolle erst so kurz hat, bestätigt nicht
+        'retention_days' => 365,
+        'table' => 'role_requests',
+    ],
+
+    /*
     | Bereitschaft GET /health (S5, API D6). Kritische Prüfungen führen bei «fail» zu 503, die übrigen zu «degraded».
     */
     'health' => [
