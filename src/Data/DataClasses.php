@@ -105,6 +105,22 @@ final class DataClasses
             'result' => DataClass::Internal,
             'created_at' => DataClass::Internal,
         ],
+        'role_requests' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'target_user_id' => DataClass::Internal,
+            'requested_role' => DataClass::Internal,
+            'previous_role' => DataClass::Internal,
+            'mandate_reference' => DataClass::Internal,   // Geschäftsnummer, keine Namen
+            'requested_by_id' => DataClass::Internal,
+            'status' => DataClass::Internal,
+            'decided_by_id' => DataClass::Internal,
+            'decided_at' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+            'lock_version' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
     ];
 
     /** @var array<string, array<string, DataClass>> */

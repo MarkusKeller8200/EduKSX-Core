@@ -23,6 +23,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `confirmed()`, `verify()` mit `Auth\Totp` und Schutz vor Wiederverwendung, `verifyUsing()`), Middleware
   `eduksx.step-up` (Weiterleitung bzw. 423 als problem+json), Bestätigungsseite (`step_up.routes`, Ansicht
   veröffentlichbar), 5 Versuche in 5 Minuten, Einträge im Sicherheitsprotokoll; Texte de/en/fr/it.
+- **Vier-Augen-Vergabe sensibler Rollen (#49):** optionaler Baustein nach Registry: `Access\RoleRequests` mit
+  Antrag (Auftragsreferenz), Bestätigung durch zweite Person (nicht frisch ernannt, kein Strohmann), Ablehnen und
+  Zurückziehen, erneute Prüfung in der Transaktion, Verfall und Löschfrist (`eduksx:rollenantraege`), Sicherheitsprotokoll,
+  Ereignis `RoleRequestChanged`; Brücke `RoleRequestAccounts` zum Modul, Migration `eduksx-role-request-migrations`
+  (höchstens ein offener Antrag je Person per Index).
 
 ### Geändert
 - **Super-Admin ohne besonders schützenswerte Rechte (#52):** `Abilities::registerGates()` nimmt als drittes Argument
