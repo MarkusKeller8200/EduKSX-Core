@@ -137,6 +137,47 @@ return [
     ],
 
     /*
+    | Mail-Protokoll ohne Inhalt (#53, KONZEPT-ADMIN AD11): Zeit, Art, maskierte Adresse, Ergebnis, Versandweg. Nie Inhalt,
+    | Betreff, Links oder Fehlermeldungen. Aktiv, sobald die Tabelle angelegt ist:
+    | php artisan vendor:publish --tag=eduksx-mail-migrations. `kinds`: Klassenname der Mail → Bezeichnung.
+    | `namespaces`: Aufträge der Warteschlange, die als Mail gelten (Fehlschläge, Systemseite).
+    */
+    'mail_log' => [
+        'enabled' => true,
+        'table' => 'mail_log',
+        'retention_days' => 90,
+        'namespaces' => ['App\\Mail\\', 'App\\Notifications\\'],
+        'kinds' => [
+            // 'InvitationMail' => 'Einladung',
+        ],
+    ],
+
+    /*
+    | Servicekonten (#51, KONZEPT-ADMIN AD16, Quelle Glossary): Token `<modul>_sa_…`, SHA-256, höchstens 365 Tage.
+    | - scopes: Scope → Bezeichnung; leer = manifest.scopes_offered
+    | - scope_abilities: Scope → Recht(e), die die anlegende Person dafür braucht; sonst jedes Recht mit diesem Scope
+    | - ability: Recht zum Anlegen und Verwalten eigener Konten; manage_all_ability: alle Konten (null = keine Prüfung bzw.
+    |   niemand)
+    | - legacy_prefixes / legacy_scopes: alte Token-Präfixe und Scope-Namen, die weiter gelten (Glossary «gls_»)
+    | Tabellen: php artisan vendor:publish --tag=eduksx-service-account-migrations
+    */
+    'service_accounts' => [
+        'scopes' => [],
+        'scope_abilities' => [],
+        'ability' => null,
+        'manage_all_ability' => null,
+        'legacy_prefixes' => [],
+        'legacy_scopes' => [],
+        'tables' => [
+            'accounts' => 'service_accounts',
+            'tokens' => 'service_account_tokens',
+            'audit' => 'service_account_audit',
+        ],
+    ],
+
+    /*
+    | Zeitplan von Core: Debug-Ablauf (jede Minute), Prüfpunkt Sicherheitsprotokoll, Löschen alter Protokollpakete und
+| alter Einträge im Mail-Protokoll.
     | Zeitplan von Core: Debug-Ablauf (jede Minute), Prüfpunkt Sicherheitsprotokoll, Löschen alter Protokollpakete.
     */
     'schedule' => true,

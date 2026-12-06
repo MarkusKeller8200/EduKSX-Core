@@ -41,11 +41,12 @@ final class AbilityMatrix
             foreach ($order as $role) {
                 $cells[] = in_array($name, $roles[$role], true) ? '✓' : '';
             }
-            $cells[] = '✓';
+            $cells[] = Abilities::superAdminAllows($name) ? '✓' : '–';
             $lines[] = '| '.implode(' | ', $cells).' |';
         }
         $lines[] = '';
         $lines[] = 'Schutzklassen: `normal`; `privileged` verlangt den zweiten Faktor; `system` nur Super-Admin.';
+        $lines[] = 'Super-Admin: alle Rechte ausser besonders schützenswerten (–); dafür braucht auch er eine Rolle (RO3).';
 
         return implode("\n", $lines)."\n";
     }
