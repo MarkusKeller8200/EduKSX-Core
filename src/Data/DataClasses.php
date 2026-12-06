@@ -70,6 +70,29 @@ final class DataClasses
             'mailer' => DataClass::Internal,
             'error' => DataClass::Internal,        // nur Art des Fehlers, keine Meldung
         ],
+        'archive_offers' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'subject_type' => DataClass::Internal,
+            'subject_ids' => DataClass::Internal,
+            'status' => DataClass::Internal,
+            'package_path' => DataClass::Internal,
+            'package_checksum' => DataClass::Internal,
+            'file_count' => DataClass::Internal,
+            'offered_at' => DataClass::Internal,
+            'reminded_at' => DataClass::Internal,
+            'reminder_count' => DataClass::Internal,
+            'decided_by_id' => DataClass::Internal,
+            'decided_at' => DataClass::Internal,
+            'decision_note' => DataClass::Personal,  // Freitext der Schule
+            'deleted_records_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'created_by_id' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+            'updated_by_id' => DataClass::Internal,
+            'lock_version' => DataClass::Internal,
+        ],
         'service_accounts' => [
             'id' => DataClass::Internal,
             'name' => DataClass::Internal,
@@ -155,6 +178,27 @@ final class DataClasses
         }
 
         return $map;
+    }
+
+    /**
+     * Höchste Stufe Kanton Zürich der Felder (KONZEPT-DATENSCHUTZ-ZH §2: je Modul gilt die höchste Stufe seiner
+     * Felder; sie steht als `classification` im Steckbrief).
+     *
+     * @param  list<string>|null  $tables  nur diese Tabellen (null = alle mit Datenklassen)
+     */
+    public static function highestLevel(?array $tables = null): ZhLevel
+    {
+        $levels = [];
+        foreach (self::map() as $table => $columns) {
+            if ($tables !== null && ! in_array($table, $tables, true)) {
+                continue;
+            }
+            foreach ($columns as $class) {
+                $levels[] = $class->zhLevel();
+            }
+        }
+
+        return ZhLevel::highest($levels);
     }
 
     public static function has(string $table, string $column): bool

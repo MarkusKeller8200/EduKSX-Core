@@ -25,7 +25,7 @@ return [
         'roles' => [],                          // Rollen für den Claim eduksx_roles, z. B. 'reader', 'editor'
         'events_emitted' => [],
         'events_consumed' => [],                // z. B. 'ident.user.deleted' – Ident stellt nur diese Arten zu
-        'classification' => null,               // public | internal | confidential | highly_sensitive
+        'classification' => null,               // Stufe Kanton ZH: public | internal | confidential (DataClasses::highestLevel())
         'data_license' => null,
         'urls' => [
             // 'up' => '/up', 'health' => '/health' (Vorgabe), 'openapi' => '/openapi/v1.json', 'docs' => …,
@@ -62,6 +62,19 @@ return [
         'approver_role_days' => 7,              // wer die eigene Rolle erst so kurz hat, bestätigt nicht
         'retention_days' => 365,
         'table' => 'role_requests',
+    ],
+
+    /*
+    | Archivangebot «anbieten, dann löschen» (DB-Standard B3, DB-E20; KONZEPT-DATENSCHUTZ-ZH §5): Pakete auf `disk`
+    | unter `path`, Erinnerung nach `reminder_days` ohne Antwort. Nur für Module mit Geschäftsunterlagen; die Löschung
+    | registriert das Modul mit ArchiveOffers::deleteUsing(). Tabelle: vendor:publish --tag=eduksx-archive-migrations
+    */
+    'archive_offers' => [
+        'enabled' => false,                     // Erinnerungen im Zeitplan (eduksx:archivangebote)
+        'disk' => null,                         // null = Standard-Disk; personenbezogen: verschlüsselt, nicht öffentlich
+        'path' => 'archive-offers',
+        'reminder_days' => 90,
+        'table' => 'archive_offers',
     ],
 
     /*

@@ -5,6 +5,7 @@ namespace EduKSX\Core\Testing;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Data\DataClasses;
+use EduKSX\Core\Data\ZhLevel;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Logging\MaskPersonalData;
 use EduKSX\Core\Module;
@@ -300,5 +301,28 @@ trait AssertsConformance
             }
         }
         $this->assertSame([], $missing, 'Spalten ohne Datenklasse (DataClasses::define, DB-Standard B2): '.implode(', ', $missing));
+    }
+
+    /**
+     * KONZEPT-DATENSCHUTZ-ZH §2 (DZ1), DB-Standard B2: `classification` im Steckbrief ist mindestens die höchste Stufe
+     * Kanton Zürich der Spalten in den Tabellen des Moduls.
+     *
+     * @param  list<string>  $ignoreTables  weitere Tabellen ohne Prüfung (mit Eintrag im Ausnahmeregister)
+     */
+    public function assertClassificationConforms(array $ignoreTables = []): void
+    {
+        $ignore = array_merge($this->conformanceFrameworkTables(), $ignoreTables);
+        $tables = [];
+        foreach (Schema::getTables() as $table) {
+            if (! in_array($table['name'], $ignore, true) && ! str_starts_with($table['name'], 'sqlite_')) {
+                $tables[] = $table['name'];
+            }
+        }
+        $required = DataClasses::highestLevel($tables);
+        $declared = ZhLevel::fromClassification(config('eduksx.manifest.classification'));
+
+        $this->assertNotNull($declared, "classification im Steckbrief fehlt (eduksx.manifest.classification); nach den Datenklassen mindestens «{$required->value}».");
+        $this->assertGreaterThanOrEqual($required->rank(), $declared->rank(),
+            "classification «{$declared->value}» ist tiefer als die höchste Stufe der Felder «{$required->value}» ({$required->label()}, KONZEPT-DATENSCHUTZ-ZH §2).");
     }
 }
