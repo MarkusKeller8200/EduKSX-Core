@@ -77,7 +77,7 @@ final class Problem
             $detail = $e->getMessage();
         } elseif ($e instanceof ValidationException) {
             $status = 422;
-            $detail = __('Die Anfrage enthält ungültige Werte.');
+            $detail = (string) __('Die Anfrage enthält ungültige Werte.');
             $errors = $e->errors();
         } elseif ($e instanceof AuthenticationException) {
             $status = 401;

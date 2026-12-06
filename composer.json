@@ -14,9 +14,11 @@
         "opis/json-schema": "^2.6"
     },
     "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.20",
         "orchestra/testbench": "^11.0",
-        "phpunit/phpunit": "^12.0 || ^13.0",
-        "laravel/pint": "^1.20"
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^12.0 || ^13.0"
     },
     "autoload": {
         "psr-4": {
@@ -28,6 +30,9 @@
             "EduKSX\\Core\\Tests\\": "tests/"
         }
     },
+    "bin": [
+        "bin/eduksx-coverage"
+    ],
     "extra": {
         "laravel": {
             "providers": [
@@ -45,11 +50,14 @@
     "scripts": {
         "test": "@php vendor/bin/phpunit",
         "lint": "@php vendor/bin/pint --test",
+        "analyse": "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G",
+        "test:coverage": "@php bin/eduksx-coverage --run --min=80 --path=src",
         "ci:check": [
             "python3 .github/blueprint/release.py check",
             "@spec:check",
             "@lint",
-            "@test"
+            "@analyse",
+            "@test:coverage"
         ],
         "spec:check": "@php bin/spec.php check"
     },

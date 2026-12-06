@@ -6,6 +6,7 @@ use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -72,7 +73,7 @@ final class StepUp
             return (bool) (self::$verifier)($user, $code);
         }
         $secret = $user->two_factor_secret ?? null;
-        if (! is_string($secret) || $secret === '' || ($user->two_factor_confirmed_at ?? true) === null) {
+        if (! is_string($secret) || $secret === '' || self::unconfirmed($user)) {
             return false;
         }
         $last = $user->two_factor_last_step ?? null;
@@ -101,5 +102,13 @@ final class StepUp
         $organization = $user->organization_id ?? null;
         LocalLogin::log($action, is_string($organization) && Str::isUuid($organization) ? $organization : null,
             new Actor('user', Str::isUuid($id) ? $id : null), $details + ['step' => 'step_up']);
+    }
+
+    /** Zweiter Faktor angelegt, aber nicht bestätigt: Spalte `two_factor_confirmed_at` vorhanden und leer. */
+    private static function unconfirmed(Authenticatable $user): bool
+    {
+        return $user instanceof Model
+            && array_key_exists('two_factor_confirmed_at', $user->getAttributes())
+            && $user->getAttribute('two_factor_confirmed_at') === null;
     }
 }

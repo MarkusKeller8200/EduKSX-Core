@@ -111,8 +111,9 @@ final class ServiceAccounts
         if ($this->allows($user, config('eduksx.service_accounts.manage_all_ability'))) {
             return $query;
         }
-        $ids = self::$manage !== null
-            ? ServiceAccount::query()->whereNotNull('organization_id')->get()->filter(fn (ServiceAccount $a): bool => (bool) (self::$manage)($user, $a))->modelKeys()
+        $manage = self::$manage;
+        $ids = $manage !== null
+            ? ServiceAccount::query()->whereNotNull('organization_id')->get()->filter(fn (ServiceAccount $a): bool => (bool) $manage($user, $a))->modelKeys()
             : [];
 
         return $query->where(function (Builder $q) use ($user, $ids): void {

@@ -30,7 +30,11 @@ final class OrganizationDebug
 
     public const MAX_MINUTES = 60;
 
-    /** Für den Baustein Einstellungen (ServiceProvider). @return array<string, mixed> */
+    /**
+     * Für den Baustein Einstellungen (ServiceProvider).
+     *
+     * @return array<string, mixed>
+     */
     public static function definition(): array
     {
         return [
@@ -72,7 +76,11 @@ final class OrganizationDebug
         return true;
     }
 
-    /** Abgelaufene Sitzungen entfernen und den Ablauf protokollieren (Zeitplan jede Minute). @return list<string> */
+    /**
+     * Abgelaufene Sitzungen entfernen und den Ablauf protokollieren (Zeitplan jede Minute).
+     *
+     * @return list<string>
+     */
     public static function expire(): array
     {
         $sessions = self::sessions();

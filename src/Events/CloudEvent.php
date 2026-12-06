@@ -27,7 +27,7 @@ final class CloudEvent
             'id' => $id ?? (string) Str::uuid7(),
             'source' => $source,
             'type' => $type,
-            'time' => ($time ?? now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'time' => \DateTimeImmutable::createFromInterface($time ?? now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'datacontenttype' => 'application/json',
             'subject' => $subject,
             'data' => (object) $data,

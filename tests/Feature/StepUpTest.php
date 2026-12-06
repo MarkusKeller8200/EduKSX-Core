@@ -122,6 +122,14 @@ final class StepUpTest extends TestCase
         $this->assertTrue(StepUp::verify($user, 'test-123456'));
     }
 
+    public function test_unbestaetigter_zweiter_faktor_gilt_nicht(): void
+    {
+        $user = $this->user();
+        $user->forceFill(['two_factor_confirmed_at' => null])->save();
+
+        $this->assertFalse(StepUp::verify($user->fresh(), Totp::code($this->secret)));
+    }
+
     public function test_hoechstens_zehn_minuten(): void
     {
         config(['eduksx.auth.step_up_minutes' => 60]);

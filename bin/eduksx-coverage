@@ -1,0 +1,92 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Testabdeckung prüfen (KONZEPT-QUALITAET QZ3: 80 % der Zeilen in Services und Policies; #61). Liest den
+ * Clover-Bericht von PHPUnit und scheitert, wenn die Abdeckung der gewählten Pfade unter der Grenze liegt.
+ *
+ *   vendor/bin/eduksx-coverage --run --min=80 --path=app/Services --path=app/Policies
+ *       führt PHPUnit mit Abdeckung aus (Bericht build/coverage.xml) und prüft danach
+ *   vendor/bin/eduksx-coverage build/coverage.xml --min=80 --path=src
+ *       prüft nur einen vorhandenen Bericht
+ *
+ * Ohne pcov bzw. Xdebug laufen die Tests ohne Abdeckung; in der CI (Umgebung CI gesetzt) ist das ein Fehler, lokal
+ * nur ein Hinweis.
+ */
+$args = array_slice($argv, 1);
+$report = null;
+$run = false;
+$min = 80.0;
+$paths = [];
+foreach ($args as $arg) {
+    if ($arg === '--run') {
+        $run = true;
+    } elseif (str_starts_with($arg, '--min=')) {
+        $min = (float) substr($arg, 6);
+    } elseif (str_starts_with($arg, '--path=')) {
+        $paths[] = trim(substr($arg, 7), '/').'/';
+    } else {
+        $report = $arg;
+    }
+}
+if ($report === null && ! $run) {
+    fwrite(STDERR, "Aufruf: eduksx-coverage (--run | <clover.xml>) [--min=80] [--path=app/Services ...]\n");
+    exit(2);
+}
+$report ??= 'build/coverage.xml';
+if ($run) {
+    $driver = extension_loaded('pcov') || extension_loaded('xdebug');
+    if (is_file($report)) {
+        unlink($report);
+    }
+    $command = escapeshellarg(PHP_BINARY).' '.escapeshellarg('vendor/bin/phpunit').($driver ? ' --coverage-clover '.escapeshellarg($report) : '');
+    passthru($command, $status);
+    if ($status !== 0) {
+        exit($status);
+    }
+}
+if (! is_file($report)) {
+    $message = "Kein Abdeckungsbericht {$report}: pcov oder Xdebug fehlt (QZ3).";
+    if (getenv('CI') !== false && getenv('CI') !== '') {
+        fwrite(STDERR, $message."\n");
+        exit(1);
+    }
+    fwrite(STDOUT, "Hinweis: {$message} Lokal übersprungen, die CI prüft.\n");
+    exit(0);
+}
+
+$xml = simplexml_load_file($report);
+if ($xml === false) {
+    fwrite(STDERR, "Bericht {$report} ist kein gültiges XML.\n");
+    exit(1);
+}
+$root = getcwd().'/';
+$statements = 0;
+$covered = 0;
+$files = [];
+foreach ($xml->xpath('//file') ?: [] as $file) {
+    $name = (string) $file['name'];
+    $relative = str_starts_with($name, $root) ? substr($name, strlen($root)) : $name;
+    if ($paths !== [] && array_filter($paths, fn (string $p): bool => str_starts_with($relative, $p)) === []) {
+        continue;
+    }
+    $metrics = $file->metrics;
+    $s = (int) $metrics['statements'];
+    $c = (int) $metrics['coveredstatements'];
+    $statements += $s;
+    $covered += $c;
+    if ($s > 0) {
+        $files[$relative] = $c / $s * 100;
+    }
+}
+if ($statements === 0) {
+    fwrite(STDERR, 'Keine Zeilen in '.($paths === [] ? 'dem Bericht' : implode(', ', $paths))." gefunden.\n");
+    exit(1);
+}
+$percent = $covered / $statements * 100;
+asort($files);
+foreach (array_slice($files, 0, 5, true) as $name => $value) {
+    fwrite(STDOUT, sprintf("  %5.1f %%  %s\n", $value, $name));
+}
+fwrite(STDOUT, sprintf("Testabdeckung %.1f %% (%d von %d Zeilen), Grenze %.0f %%.\n", $percent, $covered, $statements, $min));
+exit($percent + 1e-9 >= $min ? 0 : 1);

@@ -44,7 +44,7 @@ final class UseEduksxFormat
                 $handler->setFormatter(new JsonFormatter(JsonFormatter::BATCH_MODE_NEWLINES, true, true));
             }
             // Stufe des Kanals in die Schranke verlegen, damit befristetes Debug je Organisation durchkommt
-            if ($handler instanceof AbstractHandler && ! $handler instanceof DebugGate) {
+            if ($handler instanceof AbstractHandler) {   // DebugGate selbst ist kein AbstractHandler
                 $level = $handler->getLevel();
                 $handler->setLevel(Level::Debug);
                 $handler = new DebugGate($handler, $level);

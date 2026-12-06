@@ -127,7 +127,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
 
         $kernel = $this->app->make(Kernel::class);
-        if (method_exists($kernel, 'prependMiddleware')) {
+        if (method_exists($kernel, 'prependMiddleware')) {   // @phpstan-ignore function.alreadyNarrowedType (Kernel-Vertrag kennt die Methode nicht)
             $kernel->prependMiddleware(AssignRequestId::class);
             $kernel->pushMiddleware(SecurityHeaders::class);
         }

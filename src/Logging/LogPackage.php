@@ -136,7 +136,7 @@ final class LogPackage
     /** @return array{0: list<string>, 1: bool} Zeilen (maskiert) und ob gekürzt wurde */
     private static function collect(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $mask = new MaskPersonalData((array) config('eduksx.logging.mask_keys', []));
+        $mask = new MaskPersonalData(array_values(array_map('strval', (array) config('eduksx.logging.mask_keys', []))));
         $maxBytes = (int) config('eduksx.logging.package.max_bytes', 20 * 1024 * 1024);
         /** @var list<string> $sources */
         $sources = (array) (config('eduksx.logging.package.sources') ?? [storage_path('logs')]);

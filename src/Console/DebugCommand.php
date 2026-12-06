@@ -43,7 +43,7 @@ final class DebugCommand extends Command
             return self::SUCCESS;
         }
 
-        $reason = trim((string) $this->option('reason'));
+        $reason = trim(is_string($this->option('reason')) ? $this->option('reason') : '');
         $actor = new Actor('console');
         try {
             if ($this->option('off')) {

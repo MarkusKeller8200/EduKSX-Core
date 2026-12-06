@@ -45,7 +45,7 @@ final class SecurityLog
             throw new InvalidArgumentException("Aktion «{$action}» passt nicht zum Muster (z. B. debug.enabled).");
         }
         $actor ??= DataChanges::actor();
-        $mask = new MaskPersonalData((array) config('eduksx.logging.mask_keys', []));
+        $mask = new MaskPersonalData(array_values(array_map('strval', (array) config('eduksx.logging.mask_keys', []))));
         $details = $mask->maskArray($details);
         $reason = $reason !== null && $reason !== '' ? mb_substr(MaskPersonalData::maskText($reason), 0, 500) : null;
         $requestId = Context::get('request_id');

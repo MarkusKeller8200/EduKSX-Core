@@ -50,6 +50,9 @@ final class TraceContext
             $current = self::start();
             preg_match(self::PATTERN, $current, $m);
         }
+        if (! isset($m[1], $m[3])) {
+            return self::start();
+        }
 
         return "00-{$m[1]}-".bin2hex(random_bytes(8))."-{$m[3]}";
     }

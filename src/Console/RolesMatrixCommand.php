@@ -25,7 +25,7 @@ final class RolesMatrixCommand extends Command
             return self::FAILURE;
         }
 
-        $option = (string) ($this->option('path') ?? AbilityMatrix::DEFAULT_PATH);
+        $option = is_string($this->option('path')) ? $this->option('path') : AbilityMatrix::DEFAULT_PATH;
         $path = str_starts_with($option, '/') ? $option : base_path($option);
         $markdown = AbilityMatrix::markdown();
         if ($this->option('check')) {

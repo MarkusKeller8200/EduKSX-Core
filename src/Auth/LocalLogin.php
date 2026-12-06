@@ -13,7 +13,11 @@ use EduKSX\Core\Settings\Settings;
  */
 final class LocalLogin
 {
-    /** Einstellungen nach AN5 (BESCHLOSSEN 26.11.2026): Höchstwerte, kürzer wählbar. @return array<string, array<string, mixed>> */
+    /**
+     * Einstellungen nach AN5 (BESCHLOSSEN 26.11.2026): Höchstwerte, kürzer wählbar.
+     *
+     * @return array<string, array<string, mixed>>
+     */
     public static function definitions(): array
     {
         return [
