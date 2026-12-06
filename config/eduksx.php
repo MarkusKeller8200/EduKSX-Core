@@ -14,7 +14,8 @@ return [
 
     /*
     | Steckbrief GET /.well-known/eduksx-module.json (Plattform S5, spec/v1/module-manifest.schema.json).
-    | Öffentlich: keine Geheimnisse, Adressen relativ (z. B. /docs/api). `standards` leer = die von Core.
+    | Öffentlich: keine Geheimnisse, Adressen relativ (z. B. /docs/api). `standards`: Versionen, die das Modul übernommen
+    | hat (z. B. ['db' => '1.5', 'api' => '1.1.1']); leer = DB 1.2.1 / API 1.1.1 (E5).
     */
     'manifest' => [
         'name' => env('EDUKSX_MODULE_NAME'),

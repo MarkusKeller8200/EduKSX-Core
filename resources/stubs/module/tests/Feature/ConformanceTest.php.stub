@@ -16,6 +16,21 @@ final class ConformanceTest extends TestCase
         $this->assertDatabaseConforms();
     }
 
+    public function test_required_columns(): void
+    {
+        $this->assertRequiredColumnsConform();
+    }
+
+    public function test_descriptions(): void
+    {
+        $this->assertDescriptionsComplete();
+    }
+
+    public function test_classification(): void
+    {
+        $this->assertClassificationConforms();
+    }
+
     public function test_data_classes(): void
     {
         $this->assertDataClassesComplete();

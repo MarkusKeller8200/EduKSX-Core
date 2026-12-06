@@ -11,7 +11,22 @@ use InvalidArgumentException;
 final class Module
 {
     /** Versionen von DB- und API-Standard, die Core umsetzt (Core C9, auch in composer.json extra.eduksx). */
-    public const STANDARDS = ['db' => '1.2.1', 'api' => '1.1.1'];
+    public const STANDARDS = ['db' => '1.5', 'api' => '1.1.1'];
+
+    /**
+     * Versionen für Module, die keine angeben (Stand bis Core 0.5). Eine neue Version gilt für ein Modul erst, wenn
+     * es sie in eduksx.manifest.standards übernommen hat (DB-Standard E5, W6); Steckbrief und Prüfungen richten sich
+     * danach.
+     */
+    public const BASELINE = ['db' => '1.2.1', 'api' => '1.1.1'];
+
+    /** Version eines Standards, nach der das Modul arbeitet (`db` oder `api`). */
+    public static function standard(string $name): string
+    {
+        $declared = config('eduksx.manifest.standards.'.$name);
+
+        return is_string($declared) && $declared !== '' ? $declared : (self::BASELINE[$name] ?? '0');
+    }
 
     public static function key(): string
     {
