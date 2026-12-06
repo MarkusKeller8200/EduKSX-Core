@@ -286,8 +286,8 @@ Leere JSON-Objekte als `(object) []` übergeben. Aktualisieren nur mit
 `php artisan eduksx:module-init` legt nach der Modulvorlage 4.2
 ([KONZEPT-MODULVORLAGE](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-MODULVORLAGE.md))
 an, was fehlt: `docs/NACHWEIS-ISMS.md`, `docs/DATENSCHUTZ-VERZEICHNIS.md`, `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md`,
-`openapi/<modul>-v1.json`, `tests/Feature/ConformanceTest.php`, `.spectral.yaml`, `phpstan.neon` (Stufe 8) und die
-Skripte `lint`, `analyse`, `test`, `ci:check` in `composer.json`. Bestehende Dateien und Skripte bleiben, Abweichungen
+`openapi/<modul>-v1.json`, `tests/Feature/ConformanceTest.php`, `.spectral.yaml`, `phpstan.neon` (Stufe 8, Larastan) und die
+Skripte `lint`, `analyse`, `test`, `test:coverage`, `ci:check` in `composer.json`. Bestehende Dateien und Skripte bleiben, Abweichungen
 von der Vorlage werden gemeldet; der Befehl ist wiederholbar, `--dry-run` zeigt nur an. Herkunft der Vorlagen:
 `resources/stubs/module/SOURCE.json`.
 
@@ -340,7 +340,11 @@ der Version, die es in `eduksx.manifest.standards` angibt (ohne Angabe DB 1.2.1)
 
 ## Entwicklung
 
-Voraussetzungen: PHP 8.4, Composer. `composer install`, dann `composer ci:check` (Format, Tests mit SQLite).
+Voraussetzungen: PHP 8.5, Composer, für die Testabdeckung pcov oder Xdebug. `composer install`, dann
+`composer ci:check`: Version und CHANGELOG, Plattform-Schemas, Format (Pint), statische Analyse (PHPStan Stufe 8 mit
+Larastan, `phpstan.neon`) und Tests mit SQLite samt Abdeckung von mindestens 80 % in `src/` (KONZEPT-QUALITAET QZ3).
+Ohne pcov laufen die Tests lokal ohne Abdeckung; die CI misst sie immer. Module prüfen ihre Abdeckung mit
+`vendor/bin/eduksx-coverage --run --min=80 --path=app/Services --path=app/Policies`.
 Mit PostgreSQL: `DB_CONNECTION=pgsql DB_DATABASE=core_test DB_USERNAME=core DB_PASSWORD=core composer test`.
 
 ## Mitmachen

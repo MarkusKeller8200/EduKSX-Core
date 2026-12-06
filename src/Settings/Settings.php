@@ -208,7 +208,7 @@ final class Settings
             return null;
         }
         $value = $_ENV[$definition->env] ?? $_SERVER[$definition->env] ?? getenv($definition->env);
-        if ($value === false || $value === null || $value === '') {
+        if ($value === false || $value === '') {
             return null;
         }
 

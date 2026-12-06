@@ -183,10 +183,14 @@ final class ArchiveOffers
         return array_values(array_unique($ids));
     }
 
-    /** Pfade der Dateien eines offenen Angebots (für den Download durch das Modul). @return list<string> */
+    /**
+     * Pfade der Dateien eines offenen Angebots (für den Download durch das Modul).
+     *
+     * @return list<string>
+     */
     public function files(ArchiveOffer $offer): array
     {
-        return $offer->package_path !== null ? $this->disk()->files($offer->package_path) : [];
+        return $offer->package_path !== null ? array_values($this->disk()->files($offer->package_path)) : [];
     }
 
     /** Prüfsummen des abgelegten Pakets nachrechnen. */

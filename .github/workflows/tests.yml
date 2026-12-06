@@ -39,7 +39,7 @@ jobs:
           php-version: '8.5'
           extensions: pdo_sqlite, pdo_pgsql
           tools: composer:v2
-          coverage: none
+          coverage: pcov
 
       - name: Abhängigkeiten
         if: ${{ hashFiles('composer.json') != '' }}

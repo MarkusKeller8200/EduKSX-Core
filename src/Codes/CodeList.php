@@ -19,7 +19,7 @@ trait CodeList
         return array_map(fn (self $case): string => (string) $case->value, self::cases());
     }
 
-    /** @return array<string, string> Wert → deutsches Label */
+    /** @return array<int|string, string> Wert → deutsches Label (PHP macht aus «0» bis «9» Zahlen als Schlüssel) */
     public static function options(): array
     {
         $options = [];

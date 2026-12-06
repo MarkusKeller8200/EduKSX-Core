@@ -24,7 +24,8 @@ final class ModuleInitCommand extends Command
         'lint' => '@php vendor/bin/pint --test',
         'analyse' => '@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G',
         'test' => '@php artisan test',
-        'ci:check' => ['@lint', '@analyse', '@test'],
+        'test:coverage' => '@php vendor/bin/eduksx-coverage --run --min=80 --path=app/Services --path=app/Policies',
+        'ci:check' => ['@lint', '@analyse', '@test:coverage'],
     ];
 
     public function handle(Filesystem $files): int
@@ -108,8 +109,8 @@ final class ModuleInitCommand extends Command
             }
             $this->line(($dry ? 'würde ergänzen' : 'ergänzt').': composer.json Skripte '.implode(', ', $added));
         }
-        if (! array_key_exists('phpstan/phpstan', (array) ($composer['require-dev'] ?? []))) {
-            $this->line('Hinweis: composer require --dev phpstan/phpstan (für «analyse»).');
+        if (! array_key_exists('larastan/larastan', (array) ($composer['require-dev'] ?? []))) {
+            $this->line('Hinweis: composer require --dev larastan/larastan (für «analyse»), pcov für die Abdeckung.');
         }
 
         return $deviations;

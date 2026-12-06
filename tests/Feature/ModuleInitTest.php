@@ -89,7 +89,7 @@ final class ModuleInitTest extends TestCase
 
         $this->artisan('eduksx:module-init', ['--dry-run' => true])
             ->expectsOutputToContain('würde anlegen: docs/NACHWEIS-ISMS.md')
-            ->expectsOutputToContain('würde ergänzen: composer.json Skripte lint, analyse, ci:check')
+            ->expectsOutputToContain('würde ergänzen: composer.json Skripte lint, analyse, test:coverage, ci:check')
             ->assertSuccessful();
 
         $this->assertFileDoesNotExist($this->dir.'/docs/NACHWEIS-ISMS.md');

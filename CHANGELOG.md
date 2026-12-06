@@ -34,11 +34,23 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `label()`), feste Texte für Standardspalten und alle Tabellen von Core (`Data\CoreDescriptions`), Konformitätstest
   `assertDescriptionsComplete()`, `StrictSchema::comment()` schreibt sie unter PostgreSQL als COMMENT ON.
 
+- **Abdeckung prüfen (#61):** `bin/eduksx-coverage` (auch für Module als `vendor/bin/eduksx-coverage`): führt PHPUnit mit
+  Abdeckung aus und scheitert unter der Grenze (Vorgabe 80 %, Pfade wählbar, z. B. `app/Services`, `app/Policies`);
+  ohne pcov bzw. Xdebug lokal nur ein Hinweis, in der CI ein Fehler.
+
 ### Geändert
+- **ci:check nach KONZEPT-QUALITAET (#61, Entscheid 06.12.2026):** zusätzlich PHPStan **Stufe 8** mit Larastan
+  (`composer analyse`, `phpstan.neon`) und Testabdeckung **80 %** in `src/` (`composer test:coverage`); die CI misst
+  mit pcov. Neue Entwicklungs-Abhängigkeiten `phpstan/phpstan`, `larastan/larastan` (MIT). `eduksx:module-init`
+  trägt `test:coverage` und Larastan in die Modulvorlage ein.
 - **DB-Standard 1.5 (#62):** Core setzt DB-Standard 1.5 um (`extra.eduksx.standards.db`, `Module::STANDARDS`). Ein
   Modul arbeitet nach der Version, die es in `eduksx.manifest.standards` angibt; ohne Angabe gilt wie bisher DB 1.2.1
   (`Module::BASELINE`, auch im Steckbrief). Die neuen Prüfungen gelten erst nach der Übernahme (E5): Pflichtspalten ab
   1.4, deutsche Beschreibungen ab 1.3. `eduksx:module-init` trägt die neuen Prüfungen in den Konformitätstest ein.
+
+### Behoben
+- **Step-up (#61, gefunden mit PHPStan):** Ein angelegter, aber nicht bestätigter zweiter Faktor
+  (`two_factor_confirmed_at` leer) wurde bei der Bestätigung akzeptiert; jetzt abgelehnt.
 
 ## [0.5.0] – 2026-12-06
 

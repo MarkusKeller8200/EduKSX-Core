@@ -1,0 +1,10 @@
+# Statische Analyse nach KONZEPT-QUALITAET QZ3 (#61, Entscheid 06.12.2026: Stufe 8).
+includes:
+  - vendor/larastan/larastan/extension.neon
+parameters:
+  level: 8
+  paths:
+    - src
+  ignoreErrors:
+    # Traits für die Tests der Module (AssertsConformance, SendsPlatformEvents) – geprüft über die Tests von Core
+    - identifier: trait.unused

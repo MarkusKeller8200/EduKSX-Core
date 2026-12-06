@@ -307,7 +307,7 @@ final class RoleRequests
         }
         $id = $actor !== null ? $this->id($actor) : null;
         SecurityLog::record($action, $request->organization_id, $details, $request->mandate_reference,
-            $actor !== null ? new Actor('user', $id !== null && Str::isUuid($id) ? $id : null) : Actor::system());
+            $actor !== null ? new Actor('user', Str::isUuid((string) $id) ? $id : null) : Actor::system());
     }
 
     private function deny(string $field, string $message): never

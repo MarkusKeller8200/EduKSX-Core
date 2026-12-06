@@ -41,9 +41,10 @@ final class Schemas
     /** @return array{repository: string, release: string, commit: string, date: string} Herkunft der Schemas */
     public static function source(): array
     {
+        /** @var array{repository: string, release: string, commit: string, date: string} $source */
         $source = json_decode((string) file_get_contents(self::directory().'/SOURCE.json'), true, flags: JSON_THROW_ON_ERROR);
 
-        return array_intersect_key($source, array_flip(['repository', 'release', 'commit', 'date']));
+        return ['repository' => $source['repository'], 'release' => $source['release'], 'commit' => $source['commit'], 'date' => $source['date']];
     }
 
     /**
@@ -61,7 +62,11 @@ final class Schemas
             return [];
         }
         $out = [];
-        foreach ((new ErrorFormatter)->format($result->error(), true) as $pointer => $messages) {
+        $error = $result->error();
+        if ($error === null) {
+            return [];
+        }
+        foreach ((new ErrorFormatter)->format($error, true) as $pointer => $messages) {
             foreach ((array) $messages as $message) {
                 $out[] = ($pointer === '' ? '/' : $pointer).': '.$message;
             }
@@ -87,7 +92,7 @@ final class Schemas
     {
         if (self::$validator === null) {
             $validator = new Validator;
-            $validator->resolver()->registerPrefix(self::BASE_ID, self::directory().'/');
+            $validator->resolver()?->registerPrefix(self::BASE_ID, self::directory().'/');
             // Formate (uuid, email, uri, date-time) prüfen, alle Fehler sammeln
             $validator->parser()->setOption('defaultDraft', '2020-12');
             $validator->setMaxErrors(20);

@@ -38,9 +38,10 @@ final class LogPackageCommand extends Command
         }
 
         try {
-            $to = $this->option('to') !== null ? CarbonImmutable::parse((string) $this->option('to')) : CarbonImmutable::now();
-            $from = $this->option('from') !== null ? CarbonImmutable::parse((string) $this->option('from')) : $to->subDay();
-            $result = LogPackage::create($from, $to, new Actor('console'), $this->option('reason') !== null ? (string) $this->option('reason') : null);
+            $option = fn (string $name): ?string => is_string($this->option($name)) ? $this->option($name) : null;
+            $to = $option('to') !== null ? CarbonImmutable::parse($option('to')) : CarbonImmutable::now();
+            $from = $option('from') !== null ? CarbonImmutable::parse($option('from')) : $to->subDay();
+            $result = LogPackage::create($from, $to, new Actor('console'), $option('reason'));
         } catch (RuntimeException $e) {
             $this->error($e->getMessage());
 

@@ -76,6 +76,30 @@
       "url": "https://github.com/laravel/pint"
     },
     {
+      "id": "phpstan/phpstan",
+      "group": "entwicklung",
+      "name": "PHPStan",
+      "use": "Statische Analyse Stufe 8 in ci:check (KONZEPT-QUALITAET QZ3, #61)",
+      "license": "MIT",
+      "url": "https://github.com/phpstan/phpstan"
+    },
+    {
+      "id": "larastan/larastan",
+      "group": "entwicklung",
+      "name": "Larastan",
+      "use": "Erweiterung von PHPStan für Laravel (Eloquent, Fassaden)",
+      "license": "MIT",
+      "url": "https://github.com/larastan/larastan"
+    },
+    {
+      "id": "pcov",
+      "group": "entwicklung",
+      "name": "pcov (PHP-Erweiterung)",
+      "use": "Messung der Testabdeckung im Workflow tests",
+      "license": "PHP-3.01",
+      "url": "https://github.com/krakjoe/pcov"
+    },
+    {
       "id": "shivammathur/setup-php",
       "group": "entwicklung",
       "name": "setup-php (GitHub Action)",
