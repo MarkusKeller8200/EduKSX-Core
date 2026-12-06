@@ -199,6 +199,15 @@ $middleware->web(append: [\EduKSX\Core\Http\Middleware\SessionTimeout::class]);
 Liste bekannter Passwörter: `EDUKSX_PASSWORD_BLOCKLIST=/pfad/liste.txt` (ein Passwort je Zeile). Externer Abgleich
 nur mit der Einstellung `auth.password_breach_check` (Vorgabe aus).
 
+**Erlaubte E-Mail-Domains (#55):** Einstellung `accounts.allowed_domains` (Domains durch Komma, leer = alle, Vorgabe
+leer; mit `EDUKSX_ALLOWED_EMAIL_DOMAINS` gesperrt). Das Modul prüft beim Anlegen, Einladen und Ändern der E-Mail-Adresse,
+in der Administration und im Befehl zum Anlegen. Verglichen wird die Domain exakt, ohne Subdomains.
+
+```php
+$request->validate(['email' => ['required', 'email', AllowedDomains::rule()]]);
+if (! AllowedDomains::allows($email)) { $this->error(AllowedDomains::message()); return self::FAILURE; }
+```
+
 ### Sicherheitsprotokoll
 
 Nach DB-Standard A7: unveränderlich und hash-verkettet (`security_events`, Migration `eduksx-security-migrations`),
@@ -212,6 +221,19 @@ SecurityLog::forget($actorId);   // Kontolöschung: Pseudonym hält die Kette g�
 `php artisan eduksx:sicherheitsprotokoll` prüft die Kette und schreibt den Prüfpunkt (letzter Hash) ins Protokoll –
 der Zeitplan von Core macht das täglich, zusammen mit dem Ablauf des Debugs (jede Minute) und dem Löschen alter
 Protokollpakete. Abschalten mit `eduksx.schedule => false`.
+
+### Mail-Protokoll
+
+Ohne Inhalt (#53, KONZEPT-ADMIN AD11, Quelle Glossary): Zeit, Art, maskierte Adresse (`l***@schule.ch`), Ergebnis,
+Versandweg und bei Fehlern nur die Art des Fehlers – nie Inhalt, Betreff, Links oder Fehlermeldungen. Core hört auf
+`MessageSent` und fehlgeschlagene Mail-Aufträge, sobald die Tabelle angelegt ist
+(`php artisan vendor:publish --tag=eduksx-mail-migrations`); Frist 90 Tage (`eduksx:mailprotokoll --prune`, täglich).
+
+```php
+'mail_log' => ['kinds' => ['InvitationMail' => 'Einladung']],   // config/eduksx.php: Bezeichnungen der Arten
+MailLog::overview();               // Systemseite: wartend, fehlgeschlagen, versendet
+MailLog::isFailedMail($uuid);      // vor Wiederholen/Verwerfen eines fehlgeschlagenen Auftrags
+```
 
 ### Plattform-Schemas
 
