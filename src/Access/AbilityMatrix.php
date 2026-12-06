@@ -46,7 +46,8 @@ final class AbilityMatrix
         }
         $lines[] = '';
         $lines[] = 'Schutzklassen: `normal`; `privileged` verlangt den zweiten Faktor; `system` nur Super-Admin.';
-        $lines[] = 'Super-Admin: alle Rechte ausser besonders schützenswerten (–); dafür braucht auch er eine Rolle (RO3).';
+        $lines[] = 'Super-Admin: alle Rechte ausser besonders schützenswerten (–); dafür braucht auch er eine Rolle (RO3) oder den';
+        $lines[] = 'protokollierten Notfallzugriff: je Organisation höchstens 60 Minuten, mit Step-up und Grund, Meldung an die Admins (#66).';
 
         return implode("\n", $lines)."\n";
     }

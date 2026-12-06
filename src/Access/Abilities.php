@@ -4,6 +4,7 @@ namespace EduKSX\Core\Access;
 
 use Closure;
 use EduKSX\Core\Module;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 
@@ -45,6 +46,9 @@ use InvalidArgumentException;
  */
 final class Abilities
 {
+    /** @var (Closure(mixed): bool)|null Prüfung «Super-Admin» des Moduls (registerGates) */
+    private static ?Closure $isSuperAdmin = null;
+
     public const PATTERN = '/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/';
 
     public const ROLE_PATTERN = '/^[a-z][a-z0-9_]*$/';
@@ -137,6 +141,7 @@ final class Abilities
      */
     public static function registerGates(Closure $rolesOf, ?Closure $scopesOf = null, ?Closure $isSuperAdmin = null): void
     {
+        self::$isSuperAdmin = $isSuperAdmin;
         if ($isSuperAdmin !== null) {
             Gate::before(function (mixed $user, string $ability) use ($isSuperAdmin, $scopesOf): ?bool {
                 if ($user === null || ! $isSuperAdmin($user)) {
@@ -145,8 +150,12 @@ final class Abilities
                 if ($scopesOf !== null && $scopesOf($user) !== null) {
                     return null;   // Token: Scope gilt auch für den Super-Admin
                 }
+                if (self::superAdminAllows($ability)) {
+                    return true;
+                }
 
-                return self::superAdminAllows($ability) ? true : null;   // sensitiv: nur über eine Rolle
+                // besonders schützenswert: nur über eine Rolle oder den protokollierten Notfallzugriff (#66)
+                return $user instanceof Authenticatable && isset(self::all()[$ability]) && EmergencyAccess::allows($user, $ability) ? true : null;
             });
         }
         foreach (array_keys(self::all()) as $ability) {
@@ -168,6 +177,12 @@ final class Abilities
                 return false;
             });
         }
+    }
+
+    /** Ist die Person Super-Admin (nach der Prüfung, die das Modul in registerGates übergeben hat)? */
+    public static function isSuperAdmin(mixed $user): bool
+    {
+        return self::$isSuperAdmin !== null && $user !== null && (bool) (self::$isSuperAdmin)($user);
     }
 
     /** Gilt der Super-Admin für dieses Recht? Nein bei besonders schützenswerten Rechten (#52, RO3). */
