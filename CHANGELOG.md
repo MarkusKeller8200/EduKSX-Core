@@ -6,6 +6,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Servicekonten (#51):** `Service\ServiceAccounts` aus dem Glossary (`ServiceAccountManager`): Token `<modul>_sa_`
+  (SHA-256, höchstens 365 Tage, widerrufbar), Scopes nur innerhalb der eigenen Rechte, Verwaltung durch verantwortliche
+  Person bzw. Admin, Protokoll `service_account_audit`, Ausschluss von Personen (`denyTokensUsing`, z. B. Testpersonen),
+  alte Präfixe und Scope-Namen; Middleware `eduksx.service-token:<scope>` (401/403 als problem+json); Migration
+  `eduksx-service-account-migrations`, Datenklassen.
+
 ### Geändert
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
 - Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne
