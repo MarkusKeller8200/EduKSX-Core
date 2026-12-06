@@ -150,6 +150,20 @@ return [
         'admin_paths' => ['admin', 'admin/*'],
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
+        'step_up_minutes' => 10,                // Step-up (#50): Bestätigung höchstens so alt, 1 bis 10 Minuten
+    ],
+
+    /*
+    | Step-up (#50, KONZEPT-ADMIN AD8): frische TOTP-Bestätigung vor heiklen Aktionen. Optional: `routes` = true legt die
+    | Bestätigungsseite an (GET/POST `path`, Name `eduksx.step-up`); geschützt wird mit der Middleware `eduksx.step-up`
+    | an den Routen, die das Modul wählt. `view`: eigene Ansicht (Vorgabe eduksx::step-up), `home`: Ziel ohne Rücksprung.
+    */
+    'step_up' => [
+        'routes' => false,
+        'path' => 'bestaetigen',
+        'middleware' => ['web', 'auth'],
+        'view' => 'eduksx::step-up',
+        'home' => '/',
     ],
 
     /*

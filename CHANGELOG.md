@@ -6,6 +6,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Step-up mit TOTP (#50):** optionaler Baustein nach Registry: `Auth\StepUp` (frisch höchstens 10 Minuten,
+  `confirmed()`, `verify()` mit `Auth\Totp` und Schutz vor Wiederverwendung, `verifyUsing()`), Middleware
+  `eduksx.step-up` (Weiterleitung bzw. 423 als problem+json), Bestätigungsseite (`step_up.routes`, Ansicht
+  veröffentlichbar), 5 Versuche in 5 Minuten, Einträge im Sicherheitsprotokoll; Texte de/en/fr/it.
+
 ### Geändert
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
 - Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne

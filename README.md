@@ -191,6 +191,16 @@ $middleware->web(append: [\EduKSX\Core\Http\Middleware\SessionTimeout::class]);
 Liste bekannter Passwörter: `EDUKSX_PASSWORD_BLOCKLIST=/pfad/liste.txt` (ein Passwort je Zeile). Externer Abgleich
 nur mit der Einstellung `auth.password_breach_check` (Vorgabe aus).
 
+**Step-up (#50):** frische Bestätigung mit TOTP (höchstens 10 Minuten alt) vor heiklen Aktionen; optional, das
+Modul wählt die Aktionen. `step_up.routes => true` legt die Bestätigungsseite an (`/bestaetigen`, schlichte Ansicht
+`eduksx::step-up`, eigene mit `--tag=eduksx-views` bzw. `step_up.view`); API-Anfragen erhalten 423 als problem+json.
+
+```php
+Route::middleware('eduksx.step-up')->post('/admin/konten', …);   // geschützte Aktion
+StepUp::confirmed($request);                                     // nach Anmeldung mit zweitem Faktor
+StepUp::verifyUsing(fn ($user, $code) => …);                     // andere Ablage des Geheimnisses, Testmodus
+```
+
 ### Sicherheitsprotokoll
 
 Nach DB-Standard A7: unveränderlich und hash-verkettet (`security_events`, Migration `eduksx-security-migrations`),
