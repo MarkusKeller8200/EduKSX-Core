@@ -43,6 +43,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Empfang von S4-Ereignissen mit Signatur und Idempotenz | `Events\ReceivePlatformEvent`, `Events\PlatformEventReceived` | Plattform S4, SP6 |
 | Signieren und Prüfen `EduKSX-Signature` (Absender und Empfänger) | `Events\Signer`, `Events\CloudEvent` | SP6 |
 | Historie `data_changes` mit Datenklassen | `Data\RecordsDataChanges`, `Data\DataChanges`, `Data\DataClasses` | DB A7, B2 |
+| Codelisten Sprachen, Schulstufen, Zyklen, Kantone (Werte, Labels, Regel, CHECK) | `Codes\Languages`, `Codes\SchoolLevel`, `Codes\SchoolCycle`, `Codes\Canton` | DB E4 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 
 ### Steckbrief und /health (S5)
