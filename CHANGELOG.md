@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.5.0] – 2026-12-06
+
 ### Neu
 - **Erlaubte E-Mail-Domains (#55):** `Auth\AllowedDomains` mit Einstellung `accounts.allowed_domains` (leer = keine
   Einschränkung, Vorgabe; Umgebung `EDUKSX_ALLOWED_EMAIL_DOMAINS`), `allows()`, Validierungsregel `rule()` und Meldung
