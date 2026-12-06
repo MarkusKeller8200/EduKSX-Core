@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.6.0] – 2026-12-06
+
 ### Neu
 - **Notfallzugriff (#66, Entscheid 06.12.2026):** `Access\EmergencyAccess` gibt dem Super-Admin besonders schützenswerte
   Rechte befristet frei: nur mit frischem Step-up und Grund, je Organisation, höchstens 60 Minuten, endet von selbst
