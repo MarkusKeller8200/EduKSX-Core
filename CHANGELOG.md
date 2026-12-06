@@ -8,6 +8,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ### Geändert
 - CI: Action `setup-php` auf Commit-SHA gepinnt, Topics in `blueprint.toml` (#56)
+- Blueprint-Konfiguration auf den aktuellen Stand der Vorlage gebracht: `[betrieb] umgebungen = []` (Bibliothek ohne
+  eigenen Betrieb), `[konformitaet]`, `[einstellungen]`, `[datenschutz]`, Website `auto` (#56)
 
 ## [0.4.0] – 2026-11-26
 
