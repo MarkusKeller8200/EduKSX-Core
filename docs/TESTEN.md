@@ -40,6 +40,25 @@ zusätzlich zu den 80 % über ganz `src/`; `bin/eduksx-msi` den Anteil erkannter
 
 ## Lokal
 
+### Testplattform mit einem Befehl
+
+Für macOS/Linux `./testplattform.sh`, für Windows `testplattform.cmd` (auch per Doppelklick; ruft `testplattform.ps1`
+auf). Nötig sind nur Git und Docker (Docker Desktop oder OrbStack); PHP, Composer und OpenSSL laufen im Container.
+Das Skript holt den neuesten Stand (`git pull --ff-only`), baut den PHP-8.5-Container, führt `composer install` aus und
+startet PostgreSQL, Mailpit und WireMock. Am Ende stehen die Adressen der Dienste.
+
+| macOS/Linux | Windows | Was |
+|---|---|---|
+| `./testplattform.sh` | `testplattform.cmd` | pull, bauen, Dienste starten |
+| `./testplattform.sh test` | `testplattform.cmd test` | dazu alle Suiten ausser `extern` (wie `composer test:alles`) |
+| `./testplattform.sh stopp` | `testplattform.cmd stopp` | Dienste beenden |
+| `./testplattform.sh status` | `testplattform.cmd status` | laufende Dienste anzeigen |
+| `--ohne-pull` | `-OhnePull` | ohne `git pull` |
+
+`.gitattributes` hält Shell-Skripte und `tests/dienste/` auch unter Windows bei LF, sonst scheitern sie im Container.
+
+### Einzelne Befehle
+
 | Befehl | Was |
 |---|---|
 | `composer test` | `unit`, `feature`, `vertrag` mit SQLite |

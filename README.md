@@ -352,7 +352,8 @@ Tabelle: `php artisan vendor:publish --tag=eduksx-archive-migrations`; Erinnerun
 
 ### Testen von Core
 
-Suiten, Testdienste und Pflicht je Baustein: [docs/TESTEN.md](docs/TESTEN.md). Module können `vendor/bin/eduksx-coverage`
+Suiten, Testdienste und Pflicht je Baustein: [docs/TESTEN.md](docs/TESTEN.md). Testplattform mit einem Befehl
+(pull, bauen, starten; nur Git und Docker nötig): `./testplattform.sh` auf macOS/Linux, `testplattform.cmd` auf Windows. Module können `vendor/bin/eduksx-coverage`
 (Abdeckung je Pfad oder Bereich) und `vendor/bin/eduksx-msi` (Mutationen je Bereich) nutzen.
 
 ### Konformitätstest im Modul

@@ -1,0 +1,5 @@
+# Skripte und Dateien, die in Linux-Containern gelesen werden, immer mit LF (auch unter Windows mit core.autocrlf).
+*.sh            text eol=lf
+tests/dienste/* text eol=lf
+*.ps1           text eol=crlf
+*.cmd           text eol=crlf

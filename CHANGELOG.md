@@ -23,10 +23,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Graph und Gmail über echtes HTTP mit Token-Erneuerung und Ablehnungen; XSS-Liste für die HTML-Signatur.
   Architekturregeln mit phpat. CI: PostgreSQL 17 zusätzlich, Mutationstests im PR; Nachtlauf `tests-nacht` mit echten
   Anbietern (Umgebung `test-extern`), Infection und den Modulen Glossary, Ident und Registry gegen Core aus main.
+- **Testplattform mit einem Befehl (#105):** `testplattform.sh` (macOS/Linux) und `testplattform.cmd`/`.ps1`
+  (Windows) holen den Stand, bauen den PHP-Container, installieren die Abhängigkeiten und starten die Testdienste;
+  `test` führt dazu alle Suiten ausser `extern` aus, `stopp` beendet sie. Nur Git und Docker nötig.
 - **Mail (#99):** `eduksx.mail.smtp_ca_file` (`EDUKSX_MAIL_SMTP_CA_FILE`) für SMTP-Server mit eigener
   Zertifizierungsstelle; Adressen von Microsoft und Google in `eduksx.mail.endpoints` (nur für Tests ändern).
 
 ### Behoben
+- **`composer test:alles` im Container (#105):** Das PHP-Image enthält jetzt Python (für `release.py check` in `ci:check`)
+  und OpenSSL.
 - **E-Mail-Versand mit PostgreSQL (#99):** Ohne Tabelle `mail_connections` brach die erste Mail die laufende
   Transaktion ab (PostgreSQL); `MailConnections::apply()` prüft die Tabelle jetzt vorher.
 
