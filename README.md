@@ -269,6 +269,38 @@ Versandweg und bei Fehlern nur die Art des Fehlers – nie Inhalt, Betreff, Link
 'mail_log' => ['kinds' => ['InvitationMail' => 'Einladung']],   // config/eduksx.php: Bezeichnungen der Arten
 MailLog::overview();               // Systemseite: wartend, fehlgeschlagen, versendet
 MailLog::isFailedMail($uuid);      // vor Wiederholen/Verwerfen eines fehlgeschlagenen Auftrags
+```
+
+### E-Mail-Versand
+
+Gemeinsamer Baustein (#85, Quelle Glossary `MailSettings`, `MailSetup`, `TestMail`): mehrere **Verbindungen**, genau
+eine ist **Standard**, weitere sind aktiv oder inaktiv (#88). Anbieter: **SMTP** (Server, Port, Verschlüsselung keine,
+STARTTLS oder SSL/TLS, Benutzer, Passwort; #89), **Microsoft 365** nur über Microsoft Graph mit OAuth (Mandant,
+Client-ID, Client-Secret; Anwendungsberechtigung `Mail.Send`, auf das Absenderpostfach beschränkt; #91) und
+**Google Workspace** nur über die Gmail-API mit OAuth (Dienstkonto mit domänenweiter Delegation, Bereich `gmail.send`;
+#92). Je Verbindung Absender, Absendername, **Antwortadresse** und **Signatur** als Text oder HTML (HTML bereinigt, Textfassung
+automatisch; #90). Zugangsdaten verschlüsselt mit APP_KEY, nie ausgegeben, in der Historie nur «changed».
+
+Jede aktive Verbindung ist ein Mailer `eduksx-<id>`, die Standard-Verbindung wird `mail.default` mit ihrem Absender –
+übernommen erst, wenn Mail gebraucht wird; Zugangsdaten kommen nie in die Konfiguration. Jede Änderung setzt «geprüft»
+zurück, erst eine erfolgreiche Testmail macht den Versand «eingerichtet». `EDUKSX_MAIL_ENVIRONMENT=true` (bzw.
+`eduksx.mail.environment`) heisst: Versand über die Umgebung (`MAIL_*`), die Administration ist gesperrt. Nach
+Änderungen die Warteschlange neu starten (`php artisan queue:restart`), damit der Worker sie lädt.
+
+```php
+// php artisan vendor:publish --tag=eduksx-mail-connection-migrations
+// config/eduksx.php: Endpunkte (JSON) einschalten, Recht über die Middleware
+'mail' => ['routes' => true, 'path' => 'admin/mail-connections', 'middleware' => ['web', 'auth', 'can:system', 'eduksx.step-up']],
+// GET / · POST / · PUT /{id} · DELETE /{id} · POST /{id}/default · POST /{id}/active · POST /{id}/test (5 je Minute)
+
+MailConnections::overview();       // Systemseite: Verbindungen ohne Zugangsdaten, Vorlagen, gesperrt, eingerichtet
+MailConnections::configured();     // Standard-Verbindung aktiv, geprüft und sendend (z. B. Selbstregistrierung)
+MailConnections::test($id, $an);   // Testmail sofort; Fehler nur als Art (422 mail_test_failed), Details ins Log
+Mail::mailer($verbindung->mailer())->to($an)->send(new Einladung);   // bestimmte Verbindung statt Standard
+```
+
+Das Mail-Protokoll vermerkt die Bezeichnung der verwendeten Verbindung. Das Formular gehört in `@eduksx/ui` bzw. ins Modul.
+
 ### Servicekonten
 
 Technische Integrationen ohne Login (#51, KONZEPT-ADMIN AD16, Quelle Glossary): Token `<modul>_sa_…` nur einmal im

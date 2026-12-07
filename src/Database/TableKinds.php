@@ -34,6 +34,7 @@ final class TableKinds
     /** Tabellen von eduksx/core, die A3a erfüllen und im Modul mitgeprüft werden. */
     public const CORE_KINDS = [
         'archive_offers' => TableKind::Main,
+        'mail_connections' => TableKind::Main,
     ];
 
     /** @var array<string, array{kind: TableKind, immutable: bool}> */

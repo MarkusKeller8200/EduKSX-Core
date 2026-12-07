@@ -13,7 +13,8 @@ use Throwable;
  * Mail-Protokoll ohne Inhalt (#53, KONZEPT-ADMIN AD11), herausgelöst aus dem Glossary (`App\Support\MailLog`, #463):
  * was wurde wann an wen (maskiert) versendet, was wartet oder ist fehlgeschlagen.
  *
- * Gespeichert: Zeitpunkt, Art (Klassenname der Mail), maskierte Adresse, Ergebnis, Versandweg und bei Fehlern nur die
+ * Gespeichert: Zeitpunkt, Art (Klassenname der Mail), maskierte Adresse, Ergebnis, Versandweg (Mailer bzw. Bezeichnung
+ * der Verbindung, #89) und bei Fehlern nur die
  * Art des Fehlers. **Nie** gespeichert oder angezeigt: Inhalt, Betreff, Links, volle Adressen, Fehlermeldungen (können
  * Adressen enthalten). Frist 90 Tage (`eduksx:mailprotokoll --prune`, täglich im Zeitplan von Core).
  *
@@ -33,7 +34,8 @@ final class MailLog
     {
         $class = (string) ($event->data['__laravel_mailable'] ?? $event->data['__laravel_notification'] ?? 'Mail');
         $to = array_map(fn (Address $a): string => self::mask($a->getAddress()), $event->message->getTo());
-        self::write(class_basename($class), implode(', ', $to), 'sent', null);
+        $mailer = is_string($event->data['mailer'] ?? null) ? $event->data['mailer'] : (string) config('mail.default');
+        self::write(class_basename($class), implode(', ', $to), 'sent', null, MailConnections::labelForMailer($mailer));
     }
 
     /** Fehlgeschlagene Mail in der Warteschlange (nach allen Versuchen); Empfänger unbekannt, ohne Fehlermeldung. */
@@ -43,7 +45,7 @@ final class MailLog
         if (! self::isMailJob($name)) {
             return;
         }
-        self::write(class_basename($name), '–', 'failed', class_basename($event->exception));
+        self::write(class_basename($name), '–', 'failed', class_basename($event->exception), MailConnections::labelForMailer((string) config('mail.default')));
     }
 
     /** m***@schule.ch */
@@ -160,7 +162,7 @@ final class MailLog
         return (string) config('eduksx.mail_log.table', 'mail_log');
     }
 
-    private static function write(string $kind, string $recipient, string $status, ?string $error): void
+    private static function write(string $kind, string $recipient, string $status, ?string $error, string $mailer): void
     {
         if (! config('eduksx.mail_log.enabled', true) || ! self::installed()) {
             return;
@@ -168,7 +170,7 @@ final class MailLog
         try {
             DB::table(self::table())->insert([
                 'created_at' => now(), 'kind' => mb_substr($kind, 0, 80), 'recipient' => mb_substr($recipient, 0, 255),
-                'status' => $status, 'mailer' => mb_substr((string) config('mail.default'), 0, 20),
+                'status' => $status, 'mailer' => mb_substr($mailer, 0, 20),
                 'error' => $error === null ? null : mb_substr($error, 0, 120),
             ]);
         } catch (Throwable) {

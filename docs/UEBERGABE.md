@@ -1,10 +1,29 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **06.12.2026** – Meilenstein 0.5.0 gemergt (unveröffentlicht); Release 0.4.0 (Rechte und Rollen, Anmeldung Stufe 1); 0.3.0 mit PHP 8.5, Einstellungen, Protokollierung, Sicherheitsprotokoll.
+Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröffentlicht); Release 0.6.0 «Standards und Qualität».
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
-## Start nächster Chat (Übergabe 06.12.2026, Meilenstein 0.6.0)
+## Start nächster Chat (Übergabe 07.12.2026, Meilenstein 0.7.0)
+
+**Stand:** Meilenstein #9 «0.7.0 – E-Mail-Versand» umgesetzt und in main gemergt: #85 aufgeteilt in #88–#92 (Freigabe
+Markus 07.12.2026 für Punkte 0–2 der Planung). Der Fix aus PR 84 (#63) kommt mit 0.7.0, kein eigenes 0.6.1.
+**Kein Release ohne Rückmeldung von Markus.**
+
+**Entscheide 07.12.2026 (offene Punkte aus #85)**
+- Datenmodell: eigene Tabelle `mail_connections` (A3a, Hauptobjekt Plattform), kein JSON in `settings`.
+- Formular: Core liefert Logik, Speicherung und JSON-Endpunkte; das gemeinsame Formular in `@eduksx/ui` ist ein
+  Folge-Issue (Punkt 3 der Planung, noch nicht freigegeben).
+- Datenschutz (Einschätzung, Prüfung durch privacy-reviewer bei Bedarf): Zugangsdaten nur verschlüsselt, nie in
+  Antworten, Konfiguration oder Historie; OAuth mit minimalem Bereich (`Mail.Send` auf ein Postfach, `gmail.send`);
+  keine weiteren Versanddienste; Testmail-Empfänger wird nicht gespeichert (Mail-Protokoll maskiert).
+
+**Hinweise**
+- PHPStan lokal: `phpstan/phpstan` als Klon braucht ein 2.1.x-Tag (z. B. 2.1.56); der Hauptzweig passt nicht zu Larastan.
+- Graph- und Gmail-Versand sind mit `Http::fake` getestet, nicht gegen echte Mandanten: Testliste in #91/#92 abhaken.
+- Nächste Schritte: Beta-Test (#88–#92), Release 0.7.0 nach Freigabe; Folge-Issues UI, Glossary, Registry nach Freigabe.
+
+## Übergabe 06.12.2026 (Meilenstein 0.6.0)
 
 **Stand:** Release 0.5.0 veröffentlicht. Meilenstein 0.6.0 «Standards und Qualität» umgesetzt und gemergt (PR #75–#81),
 Issues #61, #62, #63, #66 erledigt; noch nicht veröffentlicht (Release nur nach Freigabe). Entscheide 06.12.2026:

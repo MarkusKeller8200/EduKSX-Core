@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 07.12.2026: Meilenstein 0.7.0 «E-Mail-Versand» umgesetzt und gemergt (unveröffentlicht, Release nach Freigabe):
+> Verbindungen mit Standard und aktiv/inaktiv (#88), SMTP und Testmail (#89), Signatur und Antwortadresse (#90),
+> Microsoft 365 über Graph (#91), Google Workspace über die Gmail-API (#92); dazu der Fix aus PR 84 (#63).
+>
 > Stand 06.12.2026 (2): Meilenstein 0.6.0 «Standards und Qualität» umgesetzt und gemergt (unveröffentlicht):
 > `eduksx:module-init` (#63), DB-Standard 1.5 mit Codelisten, Pflichtspalten, Stufe Kanton ZH, Archivangebot und
 > deutschen Beschreibungen (#62), ci:check mit PHPStan Stufe 8 und Abdeckung 80 % (#61, gemessen 91.8 %),
@@ -47,11 +51,20 @@
 | Archivangebot «anbieten, dann löschen» (#62) | gemergt, unveröffentlicht | – | DB-Standard B3, DB-E20 |
 | Deutsche Beschreibungen, DB-Standard 1.5 mit Versionsbindung (#62) | gemergt, unveröffentlicht | – | DB-Standard A8, E5 |
 | ci:check: PHPStan Stufe 8, Abdeckung 80 % (#61) | gemergt, unveröffentlicht | – | KONZEPT-QUALITAET QZ3 |
-| Notfallzugriff auf `*_sensitive` (#66) | gemergt, unveröffentlicht | – | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| E-Mail-Versand: Verbindungen, Standard, aktiv/inaktiv, verschlüsselte Zugangsdaten (#88) | gemergt, unveröffentlicht | – | Issue #85 |
+| E-Mail-Versand: SMTP, Vorlagen, Testmail je Verbindung (#89) | gemergt, unveröffentlicht | – | Issue #85, Glossary #219, #40 |
+| E-Mail-Versand: Signatur (Text/HTML) und Antwortadresse (#90) | gemergt, unveröffentlicht | – | Issue #85 |
+| E-Mail-Versand: Microsoft 365 über Graph mit OAuth (#91) | gemergt, unveröffentlicht | – | Issue #85 |
+| E-Mail-Versand: Google Workspace über Gmail-API mit OAuth (#92) | gemergt, unveröffentlicht | – | Issue #85 |
 
 ## Offen bzw. geplant
 
-- Release 0.6.0 (nach Freigabe); Glossary und Registry auf die Bausteine aus 0.5.0 und 0.6.0 umstellen (DB-Standard 1.5
+- Release 0.7.0 nach Freigabe durch Markus (Entscheid 07.12.2026: erst auf Rückmeldung)
+- E-Mail-Versand, Folge-Issues nach Freigabe: Formular in `@eduksx/ui`, Glossary und Registry (#107/#108) umstellen;
+  Ideen aus #85 (Zweck je Verbindung, Failover, je Organisation, Ablauf des Client-Secrets, DNS-Prüfung SPF/DKIM/DMARC,
+  `/health` «mail») sind noch nicht umgesetzt
+- Glossary und Registry auf die Bausteine aus 0.5.0 und 0.6.0 umstellen (DB-Standard 1.5
   übernehmen: `eduksx.manifest.standards`, TableKinds, Descriptions, `classification`; Matrix neu erzeugen)
 - Tabellen von Core nach A3a angleichen (heute in `TableKinds::CORE` ausgenommen), braucht Migrationen in den Modulen
 - Archivangebot: Fristen und Zuständigkeit je Unterlagenart ZU PRÜFEN (#22, Architektur); eCH-0160 erst auf Verlangen

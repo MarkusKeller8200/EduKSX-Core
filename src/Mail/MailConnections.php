@@ -1,0 +1,401 @@
+<?php
+
+namespace EduKSX\Core\Mail;
+
+use EduKSX\Core\Http\ProblemException;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Throwable;
+
+/**
+ * E-Mail-Versand als gemeinsamer Baustein (#85), herausgelöst aus dem Glossary (`App\Support\MailSettings`,
+ * `MailSetup`, #219, #40) und erweitert: mehrere Verbindungen, genau eine Standard-Verbindung, weitere aktiv oder
+ * inaktiv (#88); SMTP und Testmail je Verbindung (#89); Signatur und Antwortadresse (#90); Microsoft 365 über Graph
+ * (#91) und Google Workspace über die Gmail-API (#92), beide nur mit OAuth.
+ *
+ * - Jede aktive Verbindung ist ein Mailer `eduksx-<id>`; die Standard-Verbindung wird `mail.default` mit ihrem
+ *   Absender. Übernommen wird erst, wenn Mail gebraucht wird (nicht beim Start: sonst landeten Werte mit
+ *   `config:cache` in der Datei); Zugangsdaten gelangen nie in die Konfiguration, die Transportschicht liest sie selbst.
+ * - Umgebung hat Vorrang: `eduksx.mail.environment` = true (z. B. MAIL_MAILER auf dem Server) sperrt die Administration.
+ * - Jede Änderung setzt «geprüft» zurück; erst nach einer erfolgreichen Testmail gilt der Versand als eingerichtet.
+ *
+ * Rechte, Routen und Seite legt das Modul fest (Controller `Http\Controllers\MailConnectionController`).
+ */
+final class MailConnections
+{
+    public const MAILER_PREFIX = 'eduksx-';
+
+    public const PROVIDERS = ['smtp', 'microsoft', 'google', 'log'];
+
+    public const ENCRYPTIONS = ['none', 'starttls', 'tls'];
+
+    /** Mailer, die nichts versenden. */
+    private const NOT_SENDING = ['log', 'array', 'null'];
+
+    /**
+     * Vorlagen der gängigen Anbieter (im Glossary «Vorlage»). Microsoft 365 und Google Workspace nur über OAuth
+     * (Entscheid 07.12.2026); weitere Versanddienste erst nach Prüfung des Datenschutzes.
+     *
+     * @return array<string, array{provider: string, host?: string, port?: int, encryption?: string, hint: string}>
+     */
+    public static function presets(): array
+    {
+        return [
+            'Microsoft 365' => ['provider' => 'microsoft', 'hint' => 'App-Registrierung mit der Anwendungsberechtigung Mail.Send, beschränkt auf das Absenderpostfach.'],
+            'Google Workspace' => ['provider' => 'google', 'hint' => 'Dienstkonto mit domänenweiter Delegation, nur Bereich gmail.send.'],
+            'Infomaniak' => ['provider' => 'smtp', 'host' => 'mail.infomaniak.com', 'port' => 465, 'encryption' => 'tls', 'hint' => 'Adresse und Passwort des Postfachs.'],
+            'Hostinger' => ['provider' => 'smtp', 'host' => 'smtp.hostinger.com', 'port' => 465, 'encryption' => 'tls', 'hint' => 'Adresse und Passwort des Postfachs.'],
+            'Eigener SMTP-Server' => ['provider' => 'smtp', 'port' => 587, 'encryption' => 'starttls', 'hint' => 'Angaben des eigenen Servers.'],
+        ];
+    }
+
+    /** Der Versand ist über die Umgebung eingestellt; die Administration ist gesperrt. */
+    public static function locked(): bool
+    {
+        return (bool) config('eduksx.mail.environment', false);
+    }
+
+    /** @return list<MailConnection> Standard zuerst, dann nach Name */
+    public static function all(): array
+    {
+        return array_values(MailConnection::query()->orderByDesc('is_default')->orderBy('name')->get()->all());
+    }
+
+    public static function find(string $id): MailConnection
+    {
+        $connection = MailConnection::query()->find($id);
+        if (! $connection instanceof MailConnection) {
+            throw ProblemException::common(404, 'not_found', 'Verbindung nicht gefunden.');
+        }
+
+        return $connection;
+    }
+
+    public static function default(): ?MailConnection
+    {
+        try {
+            $connection = MailConnection::query()->where('is_default', true)->first();
+        } catch (Throwable) {
+            return null;   // vor der Migration
+        }
+
+        return $connection instanceof MailConnection ? $connection : null;
+    }
+
+    /**
+     * Verbindung anlegen. Die erste wird Standard.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function create(array $input): MailConnection
+    {
+        self::assertUnlocked();
+        $data = self::validate($input, null);
+
+        $connection = DB::transaction(function () use ($data): MailConnection {
+            $connection = new MailConnection;
+            self::fill($connection, $data);
+            if (! MailConnection::query()->where('is_default', true)->exists()) {
+                $connection->is_default = true;
+                $connection->is_active = true;
+            }
+            $connection->save();
+
+            return $connection;
+        });
+        self::apply(force: true);
+
+        return $connection;
+    }
+
+    /**
+     * Verbindung ändern; leere Zugangsdaten = bisherige behalten, ausser `remove_secrets` nennt sie. Setzt «geprüft»
+     * zurück. `lock_version` (falls angegeben) schützt vor dem Überschreiben fremder Änderungen (409).
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function update(string $id, array $input): MailConnection
+    {
+        self::assertUnlocked();
+        $connection = self::find($id);
+        $connection->assertLockVersion($input['lock_version'] ?? null);
+        $data = self::validate($input, $connection);
+        self::fill($connection, $data);
+        if ($connection->isDirty()) {
+            $connection->verified_at = null;
+            $connection->save();
+        }
+        self::apply(force: true);
+
+        return $connection;
+    }
+
+    /** Verbindung zur Standard-Verbindung machen (wird dabei aktiv). */
+    public static function makeDefault(string $id): MailConnection
+    {
+        self::assertUnlocked();
+        $connection = self::find($id);
+        DB::transaction(function () use ($connection): void {
+            foreach (MailConnection::query()->where('is_default', true)->whereKeyNot($connection->id)->get() as $old) {
+                $old->is_default = false;
+                $old->save();
+            }
+            $connection->is_default = true;
+            $connection->is_active = true;
+            $connection->save();
+        });
+        self::apply(force: true);
+
+        return $connection;
+    }
+
+    /** Aktiv oder inaktiv setzen; die Standard-Verbindung bleibt immer aktiv. */
+    public static function setActive(string $id, bool $active): MailConnection
+    {
+        self::assertUnlocked();
+        $connection = self::find($id);
+        if (! $active && $connection->is_default) {
+            throw ProblemException::common(409, 'conflict', 'Die Standard-Verbindung kann nicht ausgeschaltet werden. Zuerst eine andere zum Standard machen.');
+        }
+        $connection->is_active = $active;
+        $connection->save();
+        self::apply(force: true);
+
+        return $connection;
+    }
+
+    /** Verbindung löschen; die Standard-Verbindung nur, wenn sie die letzte ist. */
+    public static function delete(string $id): void
+    {
+        self::assertUnlocked();
+        $connection = self::find($id);
+        if ($connection->is_default && MailConnection::query()->count() > 1) {
+            throw ProblemException::common(409, 'conflict', 'Die Standard-Verbindung kann nicht gelöscht werden. Zuerst eine andere zum Standard machen.');
+        }
+        $connection->delete();
+        self::apply(force: true);
+    }
+
+    /**
+     * Testmail über eine Verbindung senden (sofort, nicht über die Warteschlange). Erfolg: «geprüft am» setzen.
+     * Fehler: nur die Art (Klassenname) in der Antwort, Einzelheiten ins Server-Log.
+     */
+    public static function test(string $id, string $to): MailConnection
+    {
+        $connection = self::find($id);
+        Validator::make(['to' => $to], ['to' => ['required', 'email', 'max:190']])->validate();
+        self::apply(force: true);
+        try {
+            Mail::mailer($connection->mailer())->to($to)->send(new TestMail($connection->name));
+        } catch (Throwable $e) {
+            Log::warning('Testmail fehlgeschlagen', ['connection' => $connection->id, 'exception' => $e::class, 'message' => $e->getMessage()]);
+
+            throw ProblemException::common(422, 'mail_test_failed',
+                'Die Testmail ging nicht durch ('.class_basename($e).'). Angaben prüfen; Einzelheiten im Server-Log.',
+                errors: ['to' => ['Testmail fehlgeschlagen ('.class_basename($e).').']]);
+        }
+        $connection->verified_at = now();
+        $connection->save();
+
+        return $connection;
+    }
+
+    /** Ein echter Versand ist eingerichtet: Umgebung, oder Standard-Verbindung aktiv, geprüft und sendend. */
+    public static function configured(): bool
+    {
+        self::apply();
+        if (! self::locked()) {
+            $default = self::default();
+            if ($default === null || ! $default->verified() || $default->provider === 'log') {
+                return false;
+            }
+        }
+        $from = (string) config('mail.from.address');
+
+        return ! in_array((string) config('mail.default'), self::NOT_SENDING, true)
+            && $from !== '' && ! str_ends_with($from, '@example.com');
+    }
+
+    /**
+     * Angaben für die Systemseite des Moduls, ohne Zugangsdaten.
+     *
+     * @return array{locked: bool, configured: bool, default: string|null, connections: list<array<string, mixed>>, presets: array<string, array<string, mixed>>}
+     */
+    public static function overview(): array
+    {
+        $connections = self::locked() ? [] : self::all();
+
+        return [
+            'locked' => self::locked(),
+            'configured' => self::configured(),
+            'default' => self::locked() ? (string) config('mail.default') : self::default()?->id,
+            'connections' => array_map(fn (MailConnection $c): array => $c->toPublicArray(), $connections),
+            'presets' => self::presets(),
+        ];
+    }
+
+    /**
+     * Aktive Verbindungen als Mailer in die Konfiguration übernehmen, die Standard-Verbindung als `mail.default` –
+     * einmal je Anwendungsinstanz (nach Änderungen mit $force). Ohne Zugangsdaten.
+     */
+    public static function apply(bool $force = false): void
+    {
+        if (! $force && app()->bound('eduksx.mail.applied')) {
+            return;
+        }
+        app()->instance('eduksx.mail.applied', true);
+        if (self::locked()) {
+            return;
+        }
+        try {
+            $connections = MailConnection::query()->where('is_active', true)->get();
+        } catch (Throwable) {
+            return;   // vor der Migration
+        }
+        foreach ($connections as $connection) {
+            Config::set('mail.mailers.'.$connection->mailer(), ['transport' => 'eduksx', 'connection' => $connection->id]);
+            if (app()->resolved('mail.manager')) {
+                Mail::purge($connection->mailer());
+            }
+            if ($connection->is_default) {
+                Config::set([
+                    'mail.default' => $connection->mailer(),
+                    'mail.from.address' => $connection->from_address,
+                    'mail.from.name' => (string) ($connection->from_name ?? '') !== '' ? $connection->from_name : (string) config('app.name'),
+                ]);
+            }
+        }
+    }
+
+    /** Bezeichnung der Verbindung zu einem Mailer `eduksx-<id>` (für das Mail-Protokoll), sonst der Mailer. */
+    public static function labelForMailer(string $mailer): string
+    {
+        if (! str_starts_with($mailer, self::MAILER_PREFIX)) {
+            return $mailer;
+        }
+        try {
+            $name = MailConnection::query()->whereKey(substr($mailer, strlen(self::MAILER_PREFIX)))->value('name');
+        } catch (Throwable) {
+            $name = null;
+        }
+
+        return is_string($name) ? $name : $mailer;
+    }
+
+    private static function assertUnlocked(): void
+    {
+        if (self::locked()) {
+            throw ProblemException::common(409, 'conflict', 'Der Versand ist auf dem Server über die Umgebung eingestellt und hier gesperrt.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function validate(array $input, ?MailConnection $existing): array
+    {
+        $provider = (string) ($input['provider'] ?? $existing->provider ?? '');
+        $input['provider'] = $provider;
+        $has = fn (string $secret): bool => $existing !== null && $existing->provider === $provider && $existing->secret($secret) !== '';
+        $email = ['email:rfc', 'max:190'];
+
+        $rules = [
+            'name' => ['required', 'string', 'max:100'],
+            'provider' => ['required', Rule::in(self::PROVIDERS)],
+            'from_address' => ['required', ...$email],
+            'from_name' => ['nullable', 'string', 'max:100'],
+            'reply_to' => ['nullable', ...$email],
+            'signature' => ['nullable', 'string', 'max:5000'],
+            'signature_format' => ['nullable', Rule::in(['text', 'html'])],
+            'remove_secrets' => ['nullable', 'array'],
+            'remove_secrets.*' => ['string'],
+        ];
+        $rules += match ($provider) {
+            'smtp' => [
+                'host' => ['required', 'string', 'max:190', 'regex:/^[A-Za-z0-9.-]+$/'],
+                'port' => ['required', 'integer', 'between:1,65535'],
+                'encryption' => ['required', Rule::in(self::ENCRYPTIONS)],
+                'username' => ['nullable', 'string', 'max:190'],
+                'password' => ['nullable', 'string', 'max:500'],
+            ],
+            'microsoft' => [
+                'tenant_id' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9.-]+$/'],
+                'client_id' => ['required', 'uuid'],
+                'client_secret' => [$has('client_secret') ? 'nullable' : 'required', 'string', 'max:500'],
+            ],
+            'google' => [
+                'service_account' => [$has('private_key') ? 'nullable' : 'required', 'string', 'max:10000', function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && $value !== '' && Transport\GmailTransport::parseServiceAccount($value) === null) {
+                        $fail('Der Schlüssel des Dienstkontos (JSON) ist ungültig.');
+                    }
+                }],
+            ],
+            default => [],
+        };
+
+        /** @var array<string, mixed> $data */
+        $data = Validator::make($input, $rules, [], [
+            'name' => 'Bezeichnung', 'from_address' => 'Absender', 'reply_to' => 'Antwortadresse', 'host' => 'Server',
+            'tenant_id' => 'Mandant', 'client_id' => 'Client-ID', 'client_secret' => 'Client-Secret',
+            'service_account' => 'Schlüssel des Dienstkontos',
+        ])->validate();
+        if (($data['signature_format'] ?? 'text') === 'html' && isset($data['signature']) && is_string($data['signature'])) {
+            $data['signature'] = Signature::sanitize($data['signature']);
+        }
+
+        return $data;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private static function fill(MailConnection $connection, array $data): void
+    {
+        $provider = (string) $data['provider'];
+        $smtp = $provider === 'smtp';
+        $connection->fill([
+            'name' => $data['name'],
+            'provider' => $provider,
+            'host' => $smtp ? strtolower((string) $data['host']) : null,
+            'port' => $smtp ? (int) $data['port'] : null,
+            'encryption' => $smtp ? (string) $data['encryption'] : null,
+            'username' => $smtp && ($data['username'] ?? '') !== '' ? (string) $data['username'] : null,
+            'tenant_id' => $provider === 'microsoft' ? (string) $data['tenant_id'] : null,
+            'client_id' => match ($provider) {
+                'microsoft' => strtolower((string) $data['client_id']),
+                'google' => isset($data['service_account']) && is_string($data['service_account']) && $data['service_account'] !== ''
+                    ? (Transport\GmailTransport::parseServiceAccount($data['service_account'])['client_email'] ?? null)
+                    : $connection->client_id,
+                default => null,
+            },
+            'from_address' => strtolower((string) $data['from_address']),
+            'from_name' => ($data['from_name'] ?? '') !== '' ? (string) $data['from_name'] : null,
+            'reply_to' => ($data['reply_to'] ?? '') !== '' ? strtolower((string) $data['reply_to']) : null,
+            'signature' => ($data['signature'] ?? '') !== '' ? (string) $data['signature'] : null,
+            'signature_format' => (string) ($data['signature_format'] ?? 'text'),
+        ]);
+
+        // Zugangsdaten: nur die des Anbieters; leer = behalten, remove_secrets = entfernen
+        $old = $connection->provider === $provider || ! $connection->exists ? ($connection->credentials ?? []) : [];
+        $secrets = [];
+        foreach (MailConnection::SECRETS[$provider] as $key) {
+            $new = match ($key) {
+                'private_key' => isset($data['service_account']) && is_string($data['service_account']) && $data['service_account'] !== ''
+                    ? (Transport\GmailTransport::parseServiceAccount($data['service_account'])['private_key'] ?? '') : '',
+                default => (string) ($data[$key] ?? ''),
+            };
+            $remove = in_array($key, (array) ($data['remove_secrets'] ?? []), true);
+            $value = $remove ? '' : ($new !== '' ? $new : (string) ($old[$key] ?? ''));
+            if ($value !== '') {
+                $secrets[$key] = $value;
+            }
+        }
+        $current = $connection->credentials ?? [];
+        if ($secrets !== $current) {
+            $connection->credentials = $secrets === [] ? null : $secrets;
+        }
+    }
+}
