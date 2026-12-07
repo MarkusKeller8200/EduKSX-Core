@@ -21,6 +21,9 @@ final class TestMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'eduksx::mail.test', with: ['connectionName' => $this->connectionName]);
+        /** @var view-string $view Paketansicht (eduksx::), Larastan kennt nur Ansichten der Anwendung */
+        $view = 'eduksx::mail.test';
+
+        return new Content(markdown: $view, with: ['connectionName' => $this->connectionName]);
     }
 }
