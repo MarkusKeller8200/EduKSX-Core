@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 07.12.2026 (18:30): Testhost für die Test-UI (#108) im PR: `testplattform.sh ui` startet Core mit Testwerten auf
+> 127.0.0.1:8000; die Test-UI liegt in EduKSX-UI (#129, Seite «Core › E-Mail-Versand»). Dabei gefunden: Testmail über
+> eine inaktive Verbindung schlägt fehl (#109, `triage`, Entscheid offen).
+>
 > Stand 07.12.2026: Meilenstein 0.7.0 «E-Mail-Versand» umgesetzt und gemergt (unveröffentlicht, Release nach Freigabe):
 > Verbindungen mit Standard und aktiv/inaktiv (#88), SMTP und Testmail (#89), Signatur und Antwortadresse (#90),
 > Microsoft 365 über Graph (#91), Google Workspace über die Gmail-API (#92); dazu der Fix aus PR 84 (#63) und die

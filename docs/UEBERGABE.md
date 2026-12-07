@@ -26,6 +26,8 @@ Markus 07.12.2026 für Punkte 0–2 der Planung). Der Fix aus PR 84 (#63) kommt 
   `tests/bausteine.php`. Lokal in der Cloud: `sudo dockerd &`, `docker compose -f compose.test.yaml up -d` (Images mit
   `--pull never`, wenn Docker Hub drosselt), Tests mit `docker run --network host … php:8.5-cli`. pcov lässt sich
   lokal nicht bauen: Abdeckung je Bereich misst nur die CI.
+- Test-UI (#108, EduKSX-UI #129): `bash tests/dienste/testplattform.sh ui`, dann in EduKSX-UI `./start.sh`, Seite
+  «Core › E-Mail-Versand». Offen: #109 (Testmail über inaktive Verbindung), Entscheid A oder B.
 - Nächste Schritte: Beta-Test (#88–#92), Release 0.7.0 nach Freigabe; Folge-Issues UI, Glossary, Registry nach Freigabe.
 
 ## Übergabe 06.12.2026 (Meilenstein 0.6.0)

@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **Testhost für die Test-UI (#108, `docs/TESTEN.md`):** `tests/dienste/testplattform.sh ui` (bzw. `.ps1 ui`) startet
+  zusätzlich den Dienst `testhost` (Profil `ui`, nur `127.0.0.1:8000`): Core über Orchestra Testbench mit Testwerten,
+  Endpunkte des E-Mail-Versands ohne Anmeldung, SMTP über Mailpit, Graph und Gmail über WireMock, drei
+  Beispiel-Verbindungen. Gegenstück: Testseite «Core › E-Mail-Versand» in EduKSX-UI (#129).
 - **E-Mail-Versand als gemeinsamer Baustein (#85):** `Mail\MailConnections` mit Tabelle `mail_connections`
   (`--tag=eduksx-mail-connection-migrations`, A3a-konform): mehrere Verbindungen, genau eine Standard, weitere aktiv
   oder inaktiv, Zugangsdaten verschlüsselt (#88); SMTP mit Verschlüsselung keine/STARTTLS/SSL-TLS, Anbieter-Vorlagen
