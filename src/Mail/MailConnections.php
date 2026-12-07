@@ -182,7 +182,8 @@ final class MailConnections
     }
 
     /**
-     * Testmail über eine Verbindung senden (sofort, nicht über die Warteschlange). Erfolg: «geprüft am» setzen.
+     * Testmail über eine Verbindung senden (sofort, nicht über die Warteschlange), auch über eine inaktive (#109).
+     * Erfolg: «geprüft am» setzen.
      * Fehler: nur die Art (Klassenname) in der Antwort, Einzelheiten ins Server-Log.
      */
     public static function test(string $id, string $to): MailConnection
@@ -190,14 +191,26 @@ final class MailConnections
         $connection = self::find($id);
         Validator::make(['to' => $to], ['to' => ['required', 'email', 'max:190']])->validate();
         self::apply(force: true);
+        // Inaktive Verbindungen sind kein Mailer; für die Testmail kurz anlegen, damit sich eine Verbindung vor dem
+        // Einschalten prüfen lässt (#109, Entscheid Markus 07.12.2026)
+        $mailer = $connection->mailer();
+        $temporary = ! $connection->is_active;
+        if ($temporary) {
+            Config::set('mail.mailers.'.$mailer, ['transport' => 'eduksx', 'connection' => $connection->id]);
+        }
         try {
-            Mail::mailer($connection->mailer())->to($to)->send(new TestMail($connection->name));
+            Mail::mailer($mailer)->to($to)->send(new TestMail($connection->name));
         } catch (Throwable $e) {
             Log::warning('Testmail fehlgeschlagen', ['connection' => $connection->id, 'exception' => $e::class, 'message' => $e->getMessage()]);
 
             throw ProblemException::common(422, 'mail_test_failed',
                 'Die Testmail ging nicht durch ('.class_basename($e).'). Angaben prüfen; Einzelheiten im Server-Log.',
                 errors: ['to' => ['Testmail fehlgeschlagen ('.class_basename($e).').']]);
+        } finally {
+            if ($temporary) {
+                Config::set('mail.mailers.'.$mailer, null);
+                Mail::purge($mailer);
+            }
         }
         $connection->verified_at = now();
         $connection->save();

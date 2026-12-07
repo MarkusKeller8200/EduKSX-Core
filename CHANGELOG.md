@@ -31,6 +31,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Zertifizierungsstelle; Adressen von Microsoft und Google in `eduksx.mail.endpoints` (nur für Tests ändern).
 
 ### Behoben
+- **Testmail über eine inaktive Verbindung (#109):** ging mit «Mailer not defined» schief; jetzt wird der Mailer
+  nur für die Testmail angelegt, die Verbindung bleibt inaktiv (Entscheid Markus 07.12.2026).
 - **E-Mail-Versand mit PostgreSQL (#99):** Ohne Tabelle `mail_connections` brach die erste Mail die laufende
   Transaktion ab (PostgreSQL); `MailConnections::apply()` prüft die Tabelle jetzt vorher.
 

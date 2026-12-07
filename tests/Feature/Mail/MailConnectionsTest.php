@@ -218,6 +218,20 @@ final class MailConnectionsTest extends TestCase
         $this->assertFalse(MailConnections::configured());
     }
 
+    public function test_testmail_works_for_inactive_connection_without_activating_it(): void
+    {
+        $this->logConnection();
+        $inactive = $this->logConnection(['name' => 'Zweite', 'from_address' => 'zweite@schule.ch']);
+        MailConnections::setActive($inactive->id, false);
+
+        $verified = MailConnections::test($inactive->id, 'lehrer@schule.ch');
+
+        $this->assertNotNull($verified->verified_at);
+        $this->assertFalse($verified->fresh()?->is_active);
+        $this->assertNull(config('mail.mailers.'.$inactive->mailer()), 'Mailer nur für die Testmail');
+        $this->assertSame('Zweite', DB::table('mail_log')->value('mailer'));
+    }
+
     public function test_default_connection_is_used_by_normal_mails(): void
     {
         $c = $this->logConnection(['signature' => 'Gruss']);
