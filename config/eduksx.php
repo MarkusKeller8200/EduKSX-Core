@@ -186,6 +186,8 @@ return [
     | Standard, aktiv/inaktiv, Signatur und Testmail; Tabelle mit --tag=eduksx-mail-connection-migrations.
     | - environment: true = der Versand ist über die Umgebung eingestellt (MAIL_*), die Administration ist gesperrt
     | - routes: Endpunkte (JSON) unter path einschalten; Recht über middleware, z. B. ['web', 'auth', 'can:system']
+    | - smtp_ca_file: eigene Zertifizierungsstelle für SMTP mit TLS (z. B. interner Mailserver oder Testumgebung, #99)
+    | - endpoints: Adressen von Microsoft und Google; nur für Tests ändern (Attrappe in compose.test.yaml, #99)
     */
     'mail' => [
         'table' => 'mail_connections',
@@ -193,6 +195,13 @@ return [
         'routes' => false,
         'path' => 'admin/mail-connections',
         'middleware' => ['web', 'auth'],
+        'smtp_ca_file' => env('EDUKSX_MAIL_SMTP_CA_FILE'),
+        'endpoints' => [
+            'microsoft_login' => 'https://login.microsoftonline.com',
+            'microsoft_graph' => 'https://graph.microsoft.com',
+            'google_token' => 'https://oauth2.googleapis.com/token',
+            'gmail' => 'https://gmail.googleapis.com',
+        ],
     ],
 
     /*

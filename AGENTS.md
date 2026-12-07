@@ -65,3 +65,10 @@ Aus dem GitHub-Blueprint, Details in `docs/GITHUB-ABLAUF.md`.
 - Nichtziel: kein Fachcode einzelner Module
 
 <!-- /blueprint:github-ablauf -->
+
+## Tests (EduKSX-Core)
+
+- Jeder Bereich unter `src/` steht in `tests/bausteine.php` und hat Tests in seinen Pflicht-Suiten
+  (`tests/<Suite>/<Bereich>/`); Einzelheiten, Dienste und Nachtlauf in `docs/TESTEN.md` (#99).
+- Neue Bausteine mit Netzwerk (SMTP, HTTP zu Anbietern) bekommen Tests in `integration` gegen die Dienste aus
+  `compose.test.yaml`; echte Anbieter nur in `extern` mit Testkonten. Nur erfundene Testdaten.

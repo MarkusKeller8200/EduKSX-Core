@@ -17,6 +17,7 @@
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.20",
         "orchestra/testbench": "^11.0",
+        "phpat/phpat": "^0.12.5",
         "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^12.0 || ^13.0"
     },
@@ -31,7 +32,8 @@
         }
     },
     "bin": [
-        "bin/eduksx-coverage"
+        "bin/eduksx-coverage",
+        "bin/eduksx-msi"
     ],
     "extra": {
         "laravel": {
@@ -51,7 +53,19 @@
         "test": "@php vendor/bin/phpunit",
         "lint": "@php vendor/bin/pint --test",
         "analyse": "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G",
-        "test:coverage": "@php bin/eduksx-coverage --run --min=80 --path=src",
+        "test:coverage": "@php bin/eduksx-coverage --run --min=80 --path=src --bereiche=tests/bausteine.php --testsuite=unit,feature,vertrag,integration",
+        "test:integration": "@php vendor/bin/phpunit --testsuite integration",
+        "test:extern": "@php vendor/bin/phpunit --testsuite extern",
+        "test:mutation": [
+            "infection --threads=max --log-verbosity=all",
+            "@php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php"
+        ],
+        "test:alles": "bash tests/dienste/testlauf.sh",
+        "dienste:start": [
+            "bash tests/dienste/zertifikate.sh",
+            "docker compose -f compose.test.yaml up -d --wait postgres mailpit mailpit-tls wiremock"
+        ],
+        "dienste:stopp": "docker compose -f compose.test.yaml down",
         "ci:check": [
             "python3 .github/blueprint/release.py check",
             "@spec:check",
@@ -65,5 +79,14 @@
         "sort-packages": true
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "scripts-descriptions": {
+        "test": "Suiten unit, feature und vertrag (ohne Dienste)",
+        "test:integration": "Suite integration gegen die Dienste aus compose.test.yaml",
+        "test:extern": "Suite extern mit echten Testkonten (EDUKSX_EXTERN_*)",
+        "test:mutation": "Mutationstests mit Infection und MSI je Bereich",
+        "test:alles": "Dienste starten und alle Suiten ausser extern in Docker ausführen",
+        "dienste:start": "Testdienste starten (PostgreSQL, Mailpit, WireMock)",
+        "dienste:stopp": "Testdienste beenden"
+    }
 }

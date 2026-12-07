@@ -1,13 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Suiten (#99, docs/TESTEN.md): unit, feature und vertrag laufen ohne Dienste (Standard); integration braucht die
+  Dienste aus compose.test.yaml, extern echte Testkonten (nur Nachtlauf). Ordner tests/<Suite>/<Bereich>/.
+-->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
          colors="true"
+         defaultTestSuite="unit,feature,vertrag"
          failOnWarning="true"
          failOnRisky="true">
     <testsuites>
-        <testsuite name="Core">
-            <directory>tests</directory>
+        <testsuite name="unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <testsuite name="vertrag">
+            <directory>tests/Vertrag</directory>
+        </testsuite>
+        <testsuite name="integration">
+            <directory>tests/Integration</directory>
+        </testsuite>
+        <testsuite name="extern">
+            <directory>tests/Extern</directory>
         </testsuite>
     </testsuites>
     <source>

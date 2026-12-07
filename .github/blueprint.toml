@@ -138,7 +138,7 @@ release_titel = "{kurz} {version}"
 # Workflows (Namen), die für den Release-Commit grün sein müssen, z. B. ["pruefungen"] oder ["pruefungen", "installer"].
 # Leer = Release ohne Prüfung – das ist nur mit Begründung in «ohne_pruefung» eine gewollte Ausnahme; sonst warnen
 # release.py und apply.py (start.py trägt «pruefungen» ein).
-release_nach = ["tests"]
+release_nach = ["tests", "tests-nacht"]   # tests-nacht: extern und Module (#99), läuft bei Änderung von VERSION
 ohne_pruefung = ""                # Begründung für ein Release ohne Prüfung, z. B. "reines Doku-Repository"
 # Manifeste mit eigener «version», die bei Änderung erhöht werden muss (Globs), leer = keine Prüfung
 # z. B. ["plugins/*/plugin.json", "modules/*/module.json"]

@@ -9,6 +9,9 @@
  *       führt PHPUnit mit Abdeckung aus (Bericht build/coverage.xml) und prüft danach
  *   vendor/bin/eduksx-coverage build/coverage.xml --min=80 --path=src
  *       prüft nur einen vorhandenen Bericht
+ *   vendor/bin/eduksx-coverage --run --min=80 --path=src --bereiche=tests/bausteine.php --testsuite=unit,feature
+ *       prüft zusätzlich die Grenze je Bereich (#99: Datei gibt Bereich => [pfade?, abdeckung] zurück; ohne pfade
+ *       gilt src/<Bereich>/) und führt nur die genannten Suiten aus
  *
  * Ohne pcov bzw. Xdebug laufen die Tests ohne Abdeckung; in der CI (Umgebung CI gesetzt) ist das ein Fehler, lokal
  * nur ein Hinweis.
@@ -18,11 +21,17 @@ $report = null;
 $run = false;
 $min = 80.0;
 $paths = [];
+$areasFile = null;
+$suites = null;
 foreach ($args as $arg) {
     if ($arg === '--run') {
         $run = true;
     } elseif (str_starts_with($arg, '--min=')) {
         $min = (float) substr($arg, 6);
+    } elseif (str_starts_with($arg, '--bereiche=')) {
+        $areasFile = substr($arg, 11);
+    } elseif (str_starts_with($arg, '--testsuite=')) {
+        $suites = substr($arg, 12);
     } elseif (str_starts_with($arg, '--path=')) {
         $paths[] = trim(substr($arg, 7), '/').'/';
     } else {
@@ -30,7 +39,7 @@ foreach ($args as $arg) {
     }
 }
 if ($report === null && ! $run) {
-    fwrite(STDERR, "Aufruf: eduksx-coverage (--run | <clover.xml>) [--min=80] [--path=app/Services ...]\n");
+    fwrite(STDERR, "Aufruf: eduksx-coverage (--run | <clover.xml>) [--min=80] [--path=app/Services ...] [--bereiche=tests/bausteine.php] [--testsuite=a,b]\n");
     exit(2);
 }
 $report ??= 'build/coverage.xml';
@@ -39,7 +48,8 @@ if ($run) {
     if (is_file($report)) {
         unlink($report);
     }
-    $command = escapeshellarg(PHP_BINARY).' '.escapeshellarg('vendor/bin/phpunit').($driver ? ' --coverage-clover '.escapeshellarg($report) : '');
+    $command = escapeshellarg(PHP_BINARY).' '.escapeshellarg('vendor/bin/phpunit').($driver ? ' --coverage-clover '.escapeshellarg($report) : '')
+        .($suites !== null ? ' --testsuite '.escapeshellarg($suites) : '');
     passthru($command, $status);
     if ($status !== 0) {
         exit($status);
@@ -64,9 +74,12 @@ $root = getcwd().'/';
 $statements = 0;
 $covered = 0;
 $files = [];
+/** @var array<string, array{0: int, 1: int}> $all */
+$all = [];
 foreach ($xml->xpath('//file') ?: [] as $file) {
     $name = (string) $file['name'];
     $relative = str_starts_with($name, $root) ? substr($name, strlen($root)) : $name;
+    $all[$relative] = [(int) $file->metrics['statements'], (int) $file->metrics['coveredstatements']];
     if ($paths !== [] && array_filter($paths, fn (string $p): bool => str_starts_with($relative, $p)) === []) {
         continue;
     }
@@ -89,4 +102,36 @@ foreach (array_slice($files, 0, 5, true) as $name => $value) {
     fwrite(STDOUT, sprintf("  %5.1f %%  %s\n", $value, $name));
 }
 fwrite(STDOUT, sprintf("Testabdeckung %.1f %% (%d von %d Zeilen), Grenze %.0f %%.\n", $percent, $covered, $statements, $min));
-exit($percent + 1e-9 >= $min ? 0 : 1);
+$failed = $percent + 1e-9 < $min;
+
+if ($areasFile !== null) {
+    if (! is_file($areasFile)) {
+        fwrite(STDERR, "Bausteinmatrix {$areasFile} fehlt.\n");
+        exit(1);
+    }
+    $areas = require $areasFile;
+    fwrite(STDOUT, "Abdeckung je Bereich ({$areasFile}):\n");
+    foreach ($areas as $area => $entry) {
+        $limit = $entry['abdeckung'] ?? null;
+        if ($limit === null) {
+            continue;
+        }
+        $areaPaths = $entry['pfade'] ?? ['src/'.$area.'/'];
+        $s = 0;
+        $c = 0;
+        foreach ($all as $relative => [$fs, $fc]) {
+            foreach ($areaPaths as $p) {
+                if ($relative === $p || (str_ends_with($p, '/') && str_starts_with($relative, $p))) {
+                    $s += $fs;
+                    $c += $fc;
+                    break;
+                }
+            }
+        }
+        $value = $s === 0 ? 0.0 : $c / $s * 100;
+        $ok = $s > 0 && $value + 1e-9 >= $limit;
+        $failed = $failed || ! $ok;
+        fwrite(STDOUT, sprintf("  %s %-10s %5.1f %%  Grenze %3d %%  (%d von %d Zeilen)\n", $ok ? 'ok    ' : 'FEHLER', $area, $value, $limit, $c, $s));
+    }
+}
+exit($failed ? 1 : 0);

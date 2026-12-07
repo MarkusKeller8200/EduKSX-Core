@@ -1,0 +1,67 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Anteil erkannter Mutationen (MSI) je Bereich (#99) aus dem JSON-Bericht von Infection
+ * (`infection --logger-json=build/infection.json --log-verbosity=all`):
+ *
+ *   php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php
+ *
+ * Erkannt = getötet, Zeitüberschreitung, Fehler, Syntaxfehler; nicht erkannt = entkommen, nicht abgedeckt.
+ * Scheitert, wenn ein Bereich mit Grenze (`msi`) darunter liegt; Bereiche mit `msi => null` werden nur angezeigt.
+ */
+$args = array_slice($argv, 1);
+$report = null;
+$areasFile = 'tests/bausteine.php';
+foreach ($args as $arg) {
+    if (str_starts_with($arg, '--bereiche=')) {
+        $areasFile = substr($arg, 11);
+    } else {
+        $report = $arg;
+    }
+}
+if ($report === null || ! is_file($report)) {
+    fwrite(STDERR, "Aufruf: eduksx-msi <infection.json> [--bereiche=tests/bausteine.php] – Bericht fehlt.\n");
+    exit(2);
+}
+$data = json_decode((string) file_get_contents($report), true);
+if (! is_array($data)) {
+    fwrite(STDERR, "Bericht {$report} ist kein gültiges JSON.\n");
+    exit(1);
+}
+$areas = require $areasFile;
+$root = getcwd().'/';
+$detected = ['killed', 'timeouted', 'errored', 'syntaxErrors'];
+$missed = ['escaped', 'uncovered'];
+$counts = [];
+foreach (array_merge($detected, $missed) as $kind) {
+    foreach ($data[$kind] ?? [] as $mutant) {
+        $file = (string) ($mutant['mutator']['originalFilePath'] ?? '');
+        $relative = str_starts_with($file, $root) ? substr($file, strlen($root)) : $file;
+        foreach ($areas as $area => $entry) {
+            foreach ($entry['pfade'] ?? ['src/'.$area.'/'] as $p) {
+                if ($relative === $p || (str_ends_with($p, '/') && str_starts_with($relative, $p))) {
+                    $counts[$area] ??= [0, 0];
+                    $counts[$area][0] += in_array($kind, $detected, true) ? 1 : 0;
+                    $counts[$area][1]++;
+                    break 2;
+                }
+            }
+        }
+    }
+}
+$failed = false;
+fwrite(STDOUT, "MSI je Bereich ({$report}):\n");
+foreach ($areas as $area => $entry) {
+    [$found, $total] = $counts[$area] ?? [0, 0];
+    if ($total === 0) {
+        continue;
+    }
+    $msi = $found / $total * 100;
+    $limit = $entry['msi'] ?? null;
+    $ok = $limit === null || $msi + 1e-9 >= $limit;
+    $failed = $failed || ! $ok;
+    fwrite(STDOUT, sprintf("  %s %-10s %5.1f %%  Grenze %s  (%d von %d Mutationen erkannt)\n",
+        $ok ? 'ok    ' : 'FEHLER', $area, $msi, $limit === null ? '  –  ' : sprintf('%3d %%', $limit), $found, $total));
+}
+exit($failed ? 1 : 0);

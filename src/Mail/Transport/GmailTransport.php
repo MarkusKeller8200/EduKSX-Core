@@ -50,7 +50,7 @@ final class GmailTransport extends OAuthTransport
         $this->mailbox = $this->sender($message->getEnvelope());
         $raw = rtrim(strtr(base64_encode($this->mime($message)), '+/', '-_'), '=');
         $send = fn () => Http::withToken($this->token())->timeout(30)
-            ->post('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', ['raw' => $raw]);
+            ->post(self::endpoint('gmail', 'https://gmail.googleapis.com').'/gmail/v1/users/me/messages/send', ['raw' => $raw]);
         $response = $send();
         if ($response->status() === 401) {
             $this->forgetToken();
@@ -64,7 +64,7 @@ final class GmailTransport extends OAuthTransport
     /** @return array{0: string, 1: int} */
     protected function requestToken(): array
     {
-        $response = Http::asForm()->timeout(30)->post(self::TOKEN_URL, [
+        $response = Http::asForm()->timeout(30)->post(self::endpoint('google_token', self::TOKEN_URL), [
             'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
             'assertion' => $this->assertion(),
         ]);

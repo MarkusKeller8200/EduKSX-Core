@@ -14,8 +14,21 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   HTML und Antwortadresse je Verbindung (#90); Microsoft 365 über Microsoft Graph mit OAuth (#91) und Google Workspace
   über die Gmail-API mit Dienstkonto (#92), beide ohne SMTP. Endpunkte (JSON) über `eduksx.mail.routes`; Umgebung hat
   Vorrang (`EDUKSX_MAIL_ENVIRONMENT`).
+- **Testsuite für alle Bausteine (#99, `docs/TESTEN.md`):** Suiten `unit`, `feature`, `vertrag`, `integration` und
+  `extern` mit Ordnern je Bereich; Bausteinmatrix `tests/bausteine.php` mit Pflicht-Suiten und Grenzen je Bereich, die
+  CI scheitert bei einem Baustein ohne Tests. `eduksx-coverage --bereiche=… --testsuite=…` prüft die Abdeckung je
+  Bereich, neues Skript `eduksx-msi` den Anteil erkannter Mutationen. Testumgebung `compose.test.yaml` (PostgreSQL,
+  Mailpit mit STARTTLS und SSL/TLS, WireMock) mit `composer dienste:start` und `composer test:alles`.
+  Mail-Integrationstests: SMTP mit allen Verschlüsselungen, Anmeldefehler, fremdes Zertifikat, stummer Server;
+  Graph und Gmail über echtes HTTP mit Token-Erneuerung und Ablehnungen; XSS-Liste für die HTML-Signatur.
+  Architekturregeln mit phpat. CI: PostgreSQL 17 zusätzlich, Mutationstests im PR; Nachtlauf `tests-nacht` mit echten
+  Anbietern (Umgebung `test-extern`), Infection und den Modulen Glossary, Ident und Registry gegen Core aus main.
+- **Mail (#99):** `eduksx.mail.smtp_ca_file` (`EDUKSX_MAIL_SMTP_CA_FILE`) für SMTP-Server mit eigener
+  Zertifizierungsstelle; Adressen von Microsoft und Google in `eduksx.mail.endpoints` (nur für Tests ändern).
 
 ### Geändert
+- **Tests nach Bereichen (#99):** `tests/<Suite>/<Bereich>/` statt `tests/Unit` und `tests/Feature` ohne Unterordner;
+  `composer test` führt `unit`, `feature` und `vertrag` aus. Release wartet zusätzlich auf `tests-nacht`.
 - **Mail-Protokoll (#89):** Spalte «Versandweg» nennt bei Verbindungen deren Bezeichnung statt `eduksx-<id>`.
 - **Modul-Grundgerüst nach Probe in EduKSX-Ident (#63):** `eduksx:module-init` setzt die Pfade für `test:coverage` nach
   den Ordnern des Moduls (`app/Services`, `app/Policies`, ohne beide ganz `app/`) – sonst fand `eduksx-coverage` keine

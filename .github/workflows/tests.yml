@@ -1,7 +1,9 @@
 name: tests
 
-# Prüfungen von eduksx/core: PHP 8.4 × SQLite und PostgreSQL (KONZEPT-CORE 4.4 im Repo EduKSX-Architektur).
+# Prüfungen von eduksx/core: PHP 8.5 × SQLite und PostgreSQL (KONZEPT-CORE 4.4 im Repo EduKSX-Architektur).
 # Pflichtprüfung für Pull Requests (repository.pflicht_pruefungen) und Voraussetzung für Releases (release_nach).
+# Suiten unit, feature, vertrag und integration (#99, docs/TESTEN.md); Dienste für «integration» aus compose.test.yaml.
+# Job «postgres-17» prüft zusätzlich die ältere PostgreSQL-Version (keine Pflichtprüfung).
 on:
   push:
   pull_request:
@@ -32,6 +34,11 @@ jobs:
       - name: Version und CHANGELOG prüfen
         run: python3 .github/blueprint/release.py check
 
+      - name: Testdienste starten (Mailpit, WireMock)
+        run: |
+          bash tests/dienste/zertifikate.sh
+          docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
+
       - name: Setup PHP
         if: ${{ hashFiles('composer.json') != '' }}
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -45,7 +52,7 @@ jobs:
         if: ${{ hashFiles('composer.json') != '' }}
         run: composer install --no-interaction --no-progress
 
-      - name: Prüfungen mit SQLite
+      - name: Prüfungen mit SQLite (Abdeckung je Bereich)
         if: ${{ hashFiles('composer.json') != '' }}
         run: composer ci:check
 
@@ -62,4 +69,86 @@ jobs:
           DB_DATABASE: core_test
           DB_USERNAME: core
           DB_PASSWORD: core
-        run: composer test
+        run: vendor/bin/phpunit --testsuite unit,feature,vertrag,integration
+
+  postgres-17:
+    name: postgres-17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: core
+          POSTGRES_PASSWORD: core
+          POSTGRES_DB: core_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U core" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Testdienste starten (Mailpit, WireMock)
+        run: |
+          bash tests/dienste/zertifikate.sh
+          docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, pdo_pgsql
+          tools: composer:v2
+          coverage: none
+
+      - name: Abhängigkeiten
+        run: composer install --no-interaction --no-progress
+
+      - name: Tests mit PostgreSQL 17
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5432'
+          DB_DATABASE: core_test
+          DB_USERNAME: core
+          DB_PASSWORD: core
+        run: vendor/bin/phpunit --testsuite unit,feature,vertrag,integration
+
+  # Mutationstests nur für geänderte Dateien (#99): Hinweise als Anmerkungen im PR, keine Pflichtprüfung
+  mutation-pr:
+    name: mutation-pr
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'pull_request' }}
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Testdienste starten (Mailpit, WireMock)
+        run: |
+          bash tests/dienste/zertifikate.sh
+          docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite
+          tools: composer:v2, infection
+          coverage: pcov
+
+      - name: Abhängigkeiten
+        run: composer install --no-interaction --no-progress
+
+      - name: Infection für geänderte Dateien
+        shell: bash
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          if git diff --quiet "$BASE"...HEAD -- src; then echo "Keine Änderungen in src/."; exit 0; fi
+          infection --threads=max --git-diff-filter=AM --git-diff-base="$BASE" --log-verbosity=all --no-progress --ignore-msi-with-no-mutations
+          php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php | tee -a "$GITHUB_STEP_SUMMARY" || true

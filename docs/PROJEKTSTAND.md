@@ -2,7 +2,9 @@
 
 > Stand 07.12.2026: Meilenstein 0.7.0 «E-Mail-Versand» umgesetzt und gemergt (unveröffentlicht, Release nach Freigabe):
 > Verbindungen mit Standard und aktiv/inaktiv (#88), SMTP und Testmail (#89), Signatur und Antwortadresse (#90),
-> Microsoft 365 über Graph (#91), Google Workspace über die Gmail-API (#92); dazu der Fix aus PR 84 (#63).
+> Microsoft 365 über Graph (#91), Google Workspace über die Gmail-API (#92); dazu der Fix aus PR 84 (#63) und die
+> Testsuite für alle Bausteine (#99, `docs/TESTEN.md`): Suiten je Bereich, Bausteinmatrix, Testdienste in Docker,
+> Nachtlauf mit echten Anbietern, Infection und den Modulen.
 >
 > Stand 06.12.2026 (2): Meilenstein 0.6.0 «Standards und Qualität» umgesetzt und gemergt (unveröffentlicht):
 > `eduksx:module-init` (#63), DB-Standard 1.5 mit Codelisten, Pflichtspalten, Stufe Kanton ZH, Archivangebot und
@@ -57,10 +59,13 @@
 | E-Mail-Versand: Signatur (Text/HTML) und Antwortadresse (#90) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: Microsoft 365 über Graph mit OAuth (#91) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: Google Workspace über Gmail-API mit OAuth (#92) | gemergt, unveröffentlicht | – | Issue #85 |
+| Testsuite: Suiten je Bereich, Bausteinmatrix, Abdeckung und MSI je Bereich, Testdienste, Nachtlauf (#99) | gemergt, unveröffentlicht | – | Issue #99, `docs/TESTEN.md` |
 
 ## Offen bzw. geplant
 
 - Release 0.7.0 nach Freigabe durch Markus (Entscheid 07.12.2026: erst auf Rückmeldung)
+- Testsuite (#99): Testkonten für `extern` (Microsoft-365-Testmandant, Google-Workspace-Testdomain) in der Umgebung
+  `test-extern` eintragen; MSI-Grenzen nach dem ersten Nachtlauf prüfen; Testumgebung für Module (module-init) offen
 - E-Mail-Versand, Folge-Issues nach Freigabe: Formular in `@eduksx/ui`, Glossary und Registry (#107/#108) umstellen;
   Ideen aus #85 (Zweck je Verbindung, Failover, je Organisation, Ablauf des Client-Secrets, DNS-Prüfung SPF/DKIM/DMARC,
   `/health` «mail») sind noch nicht umgesetzt

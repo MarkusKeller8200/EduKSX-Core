@@ -40,6 +40,14 @@ abstract class OAuthTransport extends AbstractTransport
         return $token;
     }
 
+    /** Adresse des Anbieters (`eduksx.mail.endpoints`, in Tests auf die Attrappe umstellbar, #99). */
+    protected static function endpoint(string $key, string $default): string
+    {
+        $value = config('eduksx.mail.endpoints.'.$key);
+
+        return rtrim(is_string($value) && $value !== '' ? $value : $default, '/');
+    }
+
     protected function forgetToken(): void
     {
         Cache::forget('eduksx:mail-token:'.hash('sha256', $this->tokenCacheKey()));
