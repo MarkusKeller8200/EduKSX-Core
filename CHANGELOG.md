@@ -34,7 +34,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Tests nach Bereichen (#99):** `tests/<Suite>/<Bereich>/` statt `tests/Unit` und `tests/Feature` ohne Unterordner;
   `composer test` führt `unit`, `feature` und `vertrag` aus. Release wartet zusätzlich auf `tests-nacht`.
   Testplattform mit einem Befehl für Mac (`tests/dienste/testplattform.sh`) und Windows (`testplattform.ps1`): holen,
-  bauen, starten, testen, beenden; Zertifikate entstehen im Container (kein OpenSSL auf dem PC nötig).
+  bauen, starten, testen, beenden; Zertifikate entstehen im Container (kein OpenSSL auf dem PC nötig); das PHP-Image enthält Python für `composer ci:check`.
   MSI-Grenzen je Bereich nach dem ersten Nachtlauf auf die gemessenen Werte gesetzt (Ziele aus #99 als Kommentar).
 - **Mail-Protokoll (#89):** Spalte «Versandweg» nennt bei Verbindungen deren Bezeichnung statt `eduksx-<id>`.
 - **Modul-Grundgerüst nach Probe in EduKSX-Ident (#63):** `eduksx:module-init` setzt die Pfade für `test:coverage` nach
