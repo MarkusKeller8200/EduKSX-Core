@@ -26,6 +26,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Mail (#99):** `eduksx.mail.smtp_ca_file` (`EDUKSX_MAIL_SMTP_CA_FILE`) für SMTP-Server mit eigener
   Zertifizierungsstelle; Adressen von Microsoft und Google in `eduksx.mail.endpoints` (nur für Tests ändern).
 
+### Behoben
+- **E-Mail-Versand mit PostgreSQL (#99):** Ohne Tabelle `mail_connections` brach die erste Mail die laufende
+  Transaktion ab (PostgreSQL); `MailConnections::apply()` prüft die Tabelle jetzt vorher.
+
 ### Geändert
 - **Tests nach Bereichen (#99):** `tests/<Suite>/<Bereich>/` statt `tests/Unit` und `tests/Feature` ohne Unterordner;
   `composer test` führt `unit`, `feature` und `vertrag` aus. Release wartet zusätzlich auf `tests-nacht`.
