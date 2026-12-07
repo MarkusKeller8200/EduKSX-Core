@@ -2,6 +2,7 @@
 #   tests/dienste/testplattform.sh (Mac) bzw. testplattform.ps1 (Windows): holen, bauen, starten, testen, beenden
 #   composer dienste:start   startet PostgreSQL, Mailpit (SMTP ohne Verschlüsselung/STARTTLS und SSL/TLS) und WireMock
 #   composer test:alles      wie testplattform.sh test
+#   testplattform.sh ui      dazu der Testhost (Profil «ui», Port 8000) für die Test-UI in EduKSX-UI (#108)
 # Zugangsdaten hier sind reine Testwerte. Zertifikate erzeugt tests/dienste/zertifikate.sh (build/test-tls/).
 name: eduksx-core-test
 
@@ -61,6 +62,7 @@ services:
   # PHP 8.5 mit pdo_pgsql und pcov für `composer test:alles` (nur mit Profil «php»)
   php:
     profiles: ['php']
+    image: eduksx-core-test-php
     build:
       context: tests/dienste
       dockerfile: php.Dockerfile
@@ -85,4 +87,37 @@ services:
       postgres: {condition: service_healthy}
       mailpit: {condition: service_healthy}
       mailpit-tls: {condition: service_healthy}
+      wiremock: {condition: service_healthy}
+
+  # Testhost für die Test-UI in EduKSX-UI (#108, nur Profil «ui»): Core mit Testwerten, Endpunkte ohne Anmeldung –
+  # deshalb nur auf 127.0.0.1. Tabellen im Schema «testhost», getrennt von den Tests.
+  testhost:
+    profiles: ['ui']
+    image: eduksx-core-test-php
+    build:
+      context: tests/dienste
+      dockerfile: php.Dockerfile
+    working_dir: /app
+    volumes: ['./:/app']
+    command: >-
+      sh -c "php tests/Testhost/einrichten.php
+      && exec php -S 0.0.0.0:8000 -t tests/Testhost/public tests/Testhost/public/index.php"
+    ports: ['127.0.0.1:8000:8000']
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_DATABASE: core_test
+      DB_USERNAME: core
+      DB_PASSWORD: core
+      EDUKSX_TEST_SMTP_HOST: mailpit
+      EDUKSX_TEST_SMTP_PORT: '1025'
+      EDUKSX_TEST_WIREMOCK: http://wiremock:8080
+    healthcheck:
+      test: ['CMD', 'php', '-r', 'exit(@file_get_contents("http://127.0.0.1:8000/") === false ? 1 : 0);']
+      interval: 2s
+      retries: 60
+    depends_on:
+      postgres: {condition: service_healthy}
+      mailpit: {condition: service_healthy}
       wiremock: {condition: service_healthy}

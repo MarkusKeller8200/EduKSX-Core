@@ -42,16 +42,36 @@ zusätzlich zu den 80 % über ganz `src/`; `bin/eduksx-msi` den Anteil erkannter
 
 ### Testplattform mit einem Befehl (Mac und Windows)
 
-Braucht nur Git und Docker Desktop, kein PHP. Holt den neuesten Stand (`git pull`), baut das PHP-Image (PHP 8.5,
+Braucht nur Git und Docker (Docker Desktop oder auf dem Mac ohne Admin-Rechte Colima), kein PHP. Holt den neuesten Stand (`git pull`), baut das PHP-Image (PHP 8.5,
 pdo_pgsql, pcov), erzeugt die Test-Zertifikate, installiert die Abhängigkeiten und startet die Dienste.
 
 | | macOS / Linux | Windows (PowerShell) |
 |---|---|---|
 | holen, bauen, starten | `bash tests/dienste/testplattform.sh` | `powershell -ExecutionPolicy Bypass -File tests\dienste\testplattform.ps1` |
 | dazu alle Tests | `bash tests/dienste/testplattform.sh test` | `… testplattform.ps1 test` |
+| dazu der Testhost für die Test-UI | `bash tests/dienste/testplattform.sh ui` | `… testplattform.ps1 ui` |
 | beenden | `bash tests/dienste/testplattform.sh stopp` | `… testplattform.ps1 stopp` |
 
 Danach: Mailpit unter http://localhost:8025 (SSL/TLS 8026), WireMock unter http://localhost:8080, PostgreSQL auf 5432.
+
+### Test-UI für die Bausteine (#108)
+
+Core hat keine eigene Oberfläche. Die Test-UI liegt in EduKSX-UI (Testseite, Gruppe «Core», EduKSX-UI #129) und spricht
+die echten Endpunkte über den **Testhost** an: eine kleine Laravel-Anwendung (Orchestra Testbench, `tests/Testhost/`)
+mit Core und Testwerten, Dienst `testhost` im Profil `ui` von `compose.test.yaml`.
+
+1. In EduKSX-Core: `bash tests/dienste/testplattform.sh ui` (Windows: `… testplattform.ps1 ui`).
+2. In EduKSX-UI: `./start.sh` (Windows: `.\start.ps1`), dann `http://127.0.0.1:4180/#/core-mail`, Daten «Core-Testhost».
+   Der lokale Server leitet `/core/…` an `http://127.0.0.1:8000` weiter (`EDUKSX_CORE_URL`).
+3. Testmails erscheinen in Mailpit (http://localhost:8025); Microsoft und Google gehen an die WireMock-Attrappe.
+
+Der Testhost legt beim ersten Start drei Verbindungen an: «Mailpit (Testplattform)» als Standard, «Microsoft 365
+(Attrappe)» und «Google Workspace (Attrappe)», beide inaktiv. Für eigene Google-Verbindungen liegt der Schlüssel eines
+erfundenen Dienstkontos unter `build/testhost/dienstkonto-test.json`. Tabellen im PostgreSQL-Schema `testhost`, getrennt
+von den Tests. Die Suite `integration` setzt WireMock zurück; danach `testplattform.sh ui` erneut ausführen.
+
+**Nur für Tests:** Die Endpunkte des Testhosts sind ohne Anmeldung (Middleware `api`) und nur auf `127.0.0.1:8000`
+erreichbar. Nie auf einem Server starten.
 
 ### Einzelne Befehle
 
@@ -76,6 +96,7 @@ In der Cloud-Sitzung (nur PHP 8.3, kein pcov): Dienste mit `docker compose … u
 | `mailpit` | SMTP 1025, API 8025 | SMTP ohne Verschlüsselung und mit STARTTLS, Anmeldung `eduksx`/`test-passwort` |
 | `mailpit-tls` | SMTP 1465, API 8026 | SMTP mit SSL/TLS ab Verbindungsaufbau |
 | `wiremock` | 8080 | Attrappe für Microsoft Entra ID, Graph, Google OAuth und Gmail-API; Tests legen ihre Antworten selbst an |
+| `testhost` (Profil `ui`) | 127.0.0.1:8000 | Core mit Testwerten für die Test-UI in EduKSX-UI (#108) |
 
 Zertifikate erzeugt `tests/dienste/zertifikate.sh` (eigene Test-CA unter `build/test-tls/`, nicht im Repo). Core vertraut
 ihr über `eduksx.mail.smtp_ca_file` (`EDUKSX_MAIL_SMTP_CA_FILE`, auch für interne Mailserver nutzbar). Die Adressen von
