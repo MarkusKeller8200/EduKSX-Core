@@ -40,13 +40,28 @@ zusätzlich zu den 80 % über ganz `src/`; `bin/eduksx-msi` den Anteil erkannter
 
 ## Lokal
 
+### Testplattform mit einem Befehl (Mac und Windows)
+
+Braucht nur Git und Docker Desktop, kein PHP. Holt den neuesten Stand (`git pull`), baut das PHP-Image (PHP 8.5,
+pdo_pgsql, pcov), erzeugt die Test-Zertifikate, installiert die Abhängigkeiten und startet die Dienste.
+
+| | macOS / Linux | Windows (PowerShell) |
+|---|---|---|
+| holen, bauen, starten | `bash tests/dienste/testplattform.sh` | `powershell -ExecutionPolicy Bypass -File tests\dienste\testplattform.ps1` |
+| dazu alle Tests | `bash tests/dienste/testplattform.sh test` | `… testplattform.ps1 test` |
+| beenden | `bash tests/dienste/testplattform.sh stopp` | `… testplattform.ps1 stopp` |
+
+Danach: Mailpit unter http://localhost:8025 (SSL/TLS 8026), WireMock unter http://localhost:8080, PostgreSQL auf 5432.
+
+### Einzelne Befehle
+
 | Befehl | Was |
 |---|---|
 | `composer test` | `unit`, `feature`, `vertrag` mit SQLite |
 | `DB_CONNECTION=pgsql composer test` | dasselbe mit PostgreSQL (`DB_HOST` usw.) |
 | `composer dienste:start` / `dienste:stopp` | PostgreSQL 18, Mailpit, WireMock aus `compose.test.yaml` |
 | `composer test:integration` | Suite `integration` gegen die laufenden Dienste |
-| `composer test:alles` | Dienste starten, alles ausser `extern` in einem PHP-8.5-Container (nur Docker nötig) |
+| `composer test:alles` | wie `testplattform.sh test` |
 | `composer test:mutation` | Infection und MSI je Bereich (Infection im `PATH`, pcov) |
 | `composer test:extern` | echte Anbieter, nur mit `EDUKSX_EXTERN_*` |
 

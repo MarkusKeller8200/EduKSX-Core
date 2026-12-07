@@ -1,0 +1,5 @@
+# Zeilenenden (#99): Shell-Skripte laufen auch unter Windows im Linux-Container und brauchen LF
+*.sh       text eol=lf
+*.ps1      text eol=crlf
+tests/dienste/mailpit-auth text eol=lf
+tests/dienste/php.Dockerfile text eol=lf

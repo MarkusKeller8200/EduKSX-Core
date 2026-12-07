@@ -1,6 +1,7 @@
 # Testumgebung (#99, docs/TESTEN.md): Dienste für die Suite «integration», gleich lokal, in der Cloud und in der CI.
+#   tests/dienste/testplattform.sh (Mac) bzw. testplattform.ps1 (Windows): holen, bauen, starten, testen, beenden
 #   composer dienste:start   startet PostgreSQL, Mailpit (SMTP ohne Verschlüsselung/STARTTLS und SSL/TLS) und WireMock
-#   composer test:alles      startet die Dienste und führt alle Suiten in einem PHP-8.5-Container aus
+#   composer test:alles      wie testplattform.sh test
 # Zugangsdaten hier sind reine Testwerte. Zertifikate erzeugt tests/dienste/zertifikate.sh (build/test-tls/).
 name: eduksx-core-test
 
