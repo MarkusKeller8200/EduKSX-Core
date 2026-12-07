@@ -60,7 +60,7 @@
             "infection --threads=max --log-verbosity=all",
             "@php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php"
         ],
-        "test:alles": "bash tests/dienste/testlauf.sh",
+        "test:alles": "bash tests/dienste/testplattform.sh test",
         "dienste:start": [
             "bash tests/dienste/zertifikate.sh",
             "docker compose -f compose.test.yaml up -d --wait postgres mailpit mailpit-tls wiremock"
