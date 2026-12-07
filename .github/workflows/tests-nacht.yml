@@ -153,7 +153,10 @@ jobs:
       - name: Oberfläche bauen
         working-directory: modul
         run: |
-          if [ -f package.json ]; then npm ci --no-audit --no-fund && npm run build; fi
+          if [ -f package.json ]; then
+            if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+            npm run build
+          fi
 
       - name: Tests des Moduls
         working-directory: modul
