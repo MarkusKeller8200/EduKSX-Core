@@ -124,6 +124,38 @@
       "url": "https://github.com/stoplightio/spectral"
     },
     {
+      "id": "phpat/phpat",
+      "group": "entwicklung",
+      "name": "PHPat",
+      "use": "Architekturregeln als PHPStan-Erweiterung (#99)",
+      "license": "MIT",
+      "url": "https://github.com/carlosas/phpat"
+    },
+    {
+      "id": "infection/infection",
+      "group": "entwicklung",
+      "name": "Infection",
+      "use": "Mutationstests im Nachtlauf und im PR, nur CI über setup-php (#99)",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/infection/infection"
+    },
+    {
+      "id": "axllent/mailpit",
+      "group": "entwicklung",
+      "name": "Mailpit",
+      "use": "SMTP-Testserver in compose.test.yaml (Docker-Image, #99)",
+      "license": "MIT",
+      "url": "https://github.com/axllent/mailpit"
+    },
+    {
+      "id": "wiremock/wiremock",
+      "group": "entwicklung",
+      "name": "WireMock",
+      "use": "Attrappe für Microsoft Graph und Gmail-API in compose.test.yaml (Docker-Image, #99)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/wiremock/wiremock"
+    },
+    {
       "id": "eduksx-architektur-spec",
       "group": "vorlage",
       "name": "Plattform-Schemas spec/v1 (EduKSX-Architektur)",

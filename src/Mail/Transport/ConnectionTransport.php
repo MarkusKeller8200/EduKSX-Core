@@ -9,6 +9,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
@@ -44,6 +45,11 @@ final class ConnectionTransport implements TransportInterface
             $transport->setAutoTls(false);
         } elseif ($connection->encryption === 'starttls') {
             $transport->setRequireTls(true);
+        }
+        $caFile = config('eduksx.mail.smtp_ca_file');
+        $stream = $transport->getStream();
+        if (is_string($caFile) && $caFile !== '' && $stream instanceof SocketStream) {
+            $stream->setStreamOptions(['ssl' => ['cafile' => $caFile]] + $stream->getStreamOptions());
         }
         if (($connection->username ?? '') !== '') {
             $transport->setUsername((string) $connection->username);

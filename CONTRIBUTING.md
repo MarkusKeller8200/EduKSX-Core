@@ -45,4 +45,4 @@ Ablauf in [docs/GITHUB-ABLAUF.md](docs/GITHUB-ABLAUF.md).
 
 ## Entwicklungsumgebung
 
-Voraussetzungen: PHP 8.4, Composer. Einrichten: `composer install`. Prüfen wie in der CI: `composer ci:check` (SQLite); mit PostgreSQL: `DB_CONNECTION=pgsql composer test`.
+Voraussetzungen: PHP 8.4, Composer. Einrichten: `composer install`. Prüfen wie in der CI: `composer ci:check` (SQLite); mit PostgreSQL: `DB_CONNECTION=pgsql composer test`. Suiten, Testdienste (`composer dienste:start`, `composer test:alles`) und Pflicht je Baustein: [docs/TESTEN.md](docs/TESTEN.md).

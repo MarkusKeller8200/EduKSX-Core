@@ -28,7 +28,7 @@ final class GraphTransport extends OAuthTransport
         $sender = rawurlencode($this->sender($message->getEnvelope()));
         $body = base64_encode($this->mime($message));
         $send = fn () => Http::withToken($this->token())->withBody($body, 'text/plain')->timeout(30)
-            ->post("https://graph.microsoft.com/v1.0/users/{$sender}/sendMail");
+            ->post(self::endpoint('microsoft_graph', 'https://graph.microsoft.com')."/v1.0/users/{$sender}/sendMail");
         $response = $send();
         if ($response->status() === 401) {
             $this->forgetToken();
@@ -42,7 +42,7 @@ final class GraphTransport extends OAuthTransport
     /** @return array{0: string, 1: int} */
     protected function requestToken(): array
     {
-        $response = Http::asForm()->timeout(30)->post("https://login.microsoftonline.com/{$this->tenantId}/oauth2/v2.0/token", [
+        $response = Http::asForm()->timeout(30)->post(self::endpoint('microsoft_login', 'https://login.microsoftonline.com')."/{$this->tenantId}/oauth2/v2.0/token", [
             'client_id' => $this->clientId,
             'client_secret' => $this->clientSecret,
             'scope' => self::SCOPE,

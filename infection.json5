@@ -1,0 +1,21 @@
+{
+    // Mutationstests (#99, docs/TESTEN.md): nachts über alle Suiten ausser «extern»; Grenze je Bereich prüft
+    // bin/eduksx-msi mit tests/bausteine.php. Im PR nur geänderte Dateien (--git-diff-filter=AM).
+    "$schema": "https://raw.githubusercontent.com/infection/infection/master/resources/schema.json",
+    "source": {
+        "directories": ["src"]
+    },
+    "timeout": 30,
+    "threads": "max",
+    "logs": {
+        "text": "build/infection.log",
+        "summary": "build/infection-summary.log",
+        "json": "build/infection.json",
+        "github": true
+    },
+    "mutators": {
+        "@default": true
+    },
+    "testFramework": "phpunit",
+    "testFrameworkOptions": "--testsuite=unit,feature,vertrag,integration"
+}

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -252,9 +253,14 @@ final class MailConnections
             return;
         }
         try {
+            // vor der Migration: Tabelle zuerst nachsehen – eine fehlgeschlagene Abfrage bricht in PostgreSQL die
+            // laufende Transaktion ab (#99, Tests ohne Tabelle mail_connections)
+            if (! Schema::hasTable((new MailConnection)->getTable())) {
+                return;
+            }
             $connections = MailConnection::query()->where('is_active', true)->get();
         } catch (Throwable) {
-            return;   // vor der Migration
+            return;
         }
         foreach ($connections as $connection) {
             Config::set('mail.mailers.'.$connection->mailer(), ['transport' => 'eduksx', 'connection' => $connection->id]);

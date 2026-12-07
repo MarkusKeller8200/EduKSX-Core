@@ -1,0 +1,87 @@
+# Testumgebung (#99, docs/TESTEN.md): Dienste für die Suite «integration», gleich lokal, in der Cloud und in der CI.
+#   composer dienste:start   startet PostgreSQL, Mailpit (SMTP ohne Verschlüsselung/STARTTLS und SSL/TLS) und WireMock
+#   composer test:alles      startet die Dienste und führt alle Suiten in einem PHP-8.5-Container aus
+# Zugangsdaten hier sind reine Testwerte. Zertifikate erzeugt tests/dienste/zertifikate.sh (build/test-tls/).
+name: eduksx-core-test
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: core
+      POSTGRES_PASSWORD: core
+      POSTGRES_DB: core_test
+    ports: ['5432:5432']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'core']
+      interval: 2s
+      retries: 30
+
+  # SMTP ohne Verschlüsselung und mit STARTTLS (Port 1025), Anmeldung eduksx / test-passwort; API auf 8025
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    command: >-
+      --smtp-auth-file /dienste/mailpit-auth --smtp-auth-allow-insecure
+      --smtp-tls-cert /tls/server.crt --smtp-tls-key /tls/server.key
+    volumes:
+      - ./tests/dienste:/dienste:ro
+      - ./build/test-tls:/tls:ro
+    ports: ['1025:1025', '8025:8025']
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 2s
+      retries: 30
+
+  # SMTP mit SSL/TLS ab Verbindungsaufbau (Port 1465); API auf 8026
+  mailpit-tls:
+    image: axllent/mailpit:v1.34.1
+    command: >-
+      --smtp-auth-file /dienste/mailpit-auth
+      --smtp-tls-cert /tls/server.crt --smtp-tls-key /tls/server.key --smtp-require-tls
+    volumes:
+      - ./tests/dienste:/dienste:ro
+      - ./build/test-tls:/tls:ro
+    ports: ['1465:1025', '8026:8025']
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 2s
+      retries: 30
+
+  # Attrappe für Microsoft Entra ID, Microsoft Graph, Google OAuth und Gmail-API; die Tests legen ihre Antworten an
+  wiremock:
+    image: wiremock/wiremock:3.13.2
+    command: ['--disable-banner']
+    ports: ['8080:8080']
+    healthcheck:
+      test: ['CMD', 'curl', '-fs', 'http://localhost:8080/__admin/health']
+      interval: 2s
+      retries: 30
+
+  # PHP 8.5 mit pdo_pgsql und pcov für `composer test:alles` (nur mit Profil «php»)
+  php:
+    profiles: ['php']
+    build:
+      context: tests/dienste
+      dockerfile: php.Dockerfile
+    working_dir: /app
+    volumes: ['./:/app']
+    environment:
+      CI: ${CI:-}
+      EDUKSX_TEST_DIENSTE: '1'
+      EDUKSX_TEST_SMTP_HOST: mailpit
+      EDUKSX_TEST_SMTP_PORT: '1025'
+      EDUKSX_TEST_SMTPS_HOST: mailpit-tls
+      EDUKSX_TEST_SMTPS_PORT: '1025'
+      EDUKSX_TEST_MAILPIT_API: http://mailpit:8025
+      EDUKSX_TEST_MAILPIT_TLS_API: http://mailpit-tls:8025
+      EDUKSX_TEST_WIREMOCK: http://wiremock:8080
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_DATABASE: core_test
+      DB_USERNAME: core
+      DB_PASSWORD: core
+    depends_on:
+      postgres: {condition: service_healthy}
+      mailpit: {condition: service_healthy}
+      mailpit-tls: {condition: service_healthy}
+      wiremock: {condition: service_healthy}

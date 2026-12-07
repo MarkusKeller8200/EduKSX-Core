@@ -1,0 +1,191 @@
+name: tests-nacht
+
+# Nachtlauf (#99, docs/TESTEN.md): echte Anbieter mit Testkonten (Suite «extern»), Mutationstests mit Infection (MSI je
+# Bereich aus tests/bausteine.php) und Verträglichkeit der Module Glossary, Ident und Registry mit Core aus main.
+# Läuft auch, wenn VERSION auf main geändert wird: release.yml wartet darauf (versionierung.release_nach).
+# Schlägt ein geplanter Lauf fehl, entsteht ein Issue «Nachtlauf fehlgeschlagen» (bzw. ein Kommentar darin).
+on:
+  schedule:
+    - cron: '30 1 * * *'   # 02:30 Uhr Zürich (Winterzeit)
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+    inputs:
+      mutation:
+        description: Mutationstests ausführen
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  extern:
+    name: extern
+    runs-on: ubuntu-latest
+    # Zugangsdaten der Testkonten trägt Projektverantwortliche:r in der Umgebung «test-extern» ein; ohne sie: übersprungen
+    environment: test-extern
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite
+          tools: composer:v2
+          coverage: none
+
+      - name: Abhängigkeiten
+        run: composer install --no-interaction --no-progress
+
+      - name: Echte Anbieter (Microsoft 365, Google Workspace)
+        shell: bash
+        env:
+          EDUKSX_EXTERN_MS_TENANT: ${{ secrets.EDUKSX_EXTERN_MS_TENANT }}
+          EDUKSX_EXTERN_MS_CLIENT_ID: ${{ secrets.EDUKSX_EXTERN_MS_CLIENT_ID }}
+          EDUKSX_EXTERN_MS_CLIENT_SECRET: ${{ secrets.EDUKSX_EXTERN_MS_CLIENT_SECRET }}
+          EDUKSX_EXTERN_MS_FROM: ${{ secrets.EDUKSX_EXTERN_MS_FROM }}
+          EDUKSX_EXTERN_MS_TO: ${{ secrets.EDUKSX_EXTERN_MS_TO }}
+          EDUKSX_EXTERN_GOOGLE_SERVICE_ACCOUNT: ${{ secrets.EDUKSX_EXTERN_GOOGLE_SERVICE_ACCOUNT }}
+          EDUKSX_EXTERN_GOOGLE_FROM: ${{ secrets.EDUKSX_EXTERN_GOOGLE_FROM }}
+          EDUKSX_EXTERN_GOOGLE_TO: ${{ secrets.EDUKSX_EXTERN_GOOGLE_TO }}
+        run: |
+          vendor/bin/phpunit --testsuite extern --display-skipped | tee build-extern.log
+          {
+            echo '### Suite «extern»'
+            echo '```'
+            tail -n 25 build-extern.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  mutation:
+    name: mutation
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mutation) }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Testdienste starten (Mailpit, WireMock)
+        run: |
+          bash tests/dienste/zertifikate.sh
+          docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite
+          tools: composer:v2, infection
+          coverage: pcov
+
+      - name: Abhängigkeiten
+        run: composer install --no-interaction --no-progress
+
+      - name: Infection
+        run: infection --threads=max --log-verbosity=all --no-progress
+
+      - name: MSI je Bereich
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php | tee build/msi.txt
+          {
+            echo '### Mutationstests'
+            echo '```'
+            cat build/infection-summary.log 2>/dev/null || true
+            cat build/msi.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php > /dev/null
+
+  module:
+    name: module (${{ matrix.modul }})
+    runs-on: ubuntu-latest
+    # Hinweis, keine Sperre: ein Modul, das mit Core aus main nicht mehr läuft, braucht ein eigenes Issue
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        modul: [EduKSX-Glossary, EduKSX-Ident, EduKSX-Registry]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: core
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MarkusKeller8200/${{ matrix.modul }}
+          path: modul
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, pdo_pgsql, intl
+          tools: composer:v2
+          coverage: none
+
+      - name: Core aus main einbinden
+        working-directory: modul
+        run: |
+          # Core aus main unter der Version, die das Modul verlangt (z. B. ^0.4.0 → 0.4.99), damit der Code von heute läuft
+          php -r '
+            $c = json_decode(file_get_contents("composer.json"), true);
+            preg_match("/(\d+)\.(\d+)/", $c["require"]["eduksx/core"] ?? "0.0", $m);
+            $version = $m[1].".".$m[2].".99";
+            echo "Core aus main als {$version}\n";
+            $core = ["type" => "path", "url" => "../core", "options" => ["symlink" => false, "versions" => ["eduksx/core" => $version]]];
+            $c["repositories"] = array_merge([$core], array_values($c["repositories"] ?? []));
+            file_put_contents("composer.json", json_encode($c, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+          '
+          composer update eduksx/core --with-all-dependencies --no-interaction --no-progress --no-scripts
+          composer install --no-interaction --no-progress
+
+      - name: Oberfläche bauen
+        working-directory: modul
+        run: |
+          if [ -f package.json ]; then npm ci --no-audit --no-fund && npm run build; fi
+
+      - name: Tests des Moduls
+        working-directory: modul
+        run: |
+          [ -f .env ] || cp .env.example .env
+          php artisan key:generate --force
+          php artisan test
+
+  meldung:
+    name: meldung
+    runs-on: ubuntu-latest
+    needs: [extern, mutation, module]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      issues: write
+    steps:
+      - name: Issue anlegen oder ergänzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          titel="Nachtlauf fehlgeschlagen"
+          nummer=$(gh api "repos/$REPO/issues?state=open&labels=fehler&per_page=100" --jq "[.[] | select(.title == \"$titel\")][0].number // empty")
+          text="Der Nachtlauf «tests-nacht» ist fehlgeschlagen: $RUN_URL"
+          if [ -n "$nummer" ]; then
+            gh api "repos/$REPO/issues/$nummer/comments" -f body="$text"
+          else
+            gh api "repos/$REPO/issues" -f title="$titel" -f body="$text
+
+          Automatisch angelegt (#99). Ursache im Lauf prüfen; eigenes Issue für die Korrektur.
+
+          ## Zum Testen abhaken:
+          - [ ] Nachtlauf wieder grün" -f 'labels[]=fehler' -f 'labels[]=triage'
+          fi
