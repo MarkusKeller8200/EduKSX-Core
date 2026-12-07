@@ -16,13 +16,17 @@ use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Events\ReceivePlatformEvent;
+use EduKSX\Core\Http\Controllers\MailConnectionController;
 use EduKSX\Core\Http\Controllers\StepUpController;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Logging\OrganizationDebug;
+use EduKSX\Core\Mail\MailConnection;
+use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\MailLog;
+use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Service\ServiceAccounts;
@@ -33,11 +37,13 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Psr\Log\LoggerInterface;
 
 /**
  * Bindet eduksx/core in ein Modul ein (Package Discovery): Konfiguration, Request-ID und Sicherheitskopfzeilen für
@@ -89,6 +95,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/settings' => database_path('migrations')], 'eduksx-settings-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/security' => database_path('migrations')], 'eduksx-security-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/mail' => database_path('migrations')], 'eduksx-mail-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/mail-connections' => database_path('migrations')], 'eduksx-mail-connection-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/service-accounts' => database_path('migrations')], 'eduksx-service-account-migrations');
 
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
@@ -118,6 +125,19 @@ final class CoreServiceProvider extends ServiceProvider
             Event::listen(fn (MessageSent $event) => MailLog::sent($event));
             Event::listen(fn (JobFailed $event) => MailLog::failed($event));
         }
+
+        // E-Mail-Versand (#85): Verbindungen erst übernehmen, wenn Mail gebraucht wird (nie beim Start, config:cache)
+        $this->callAfterResolving('mail.manager', function (MailManager $manager): void {
+            $manager->extend('eduksx', function (array $config): ConnectionTransport {
+                $connection = MailConnection::query()->find((string) ($config['connection'] ?? ''));
+                if (! $connection instanceof MailConnection) {
+                    throw new \InvalidArgumentException('Verbindung für den E-Mail-Versand nicht gefunden.');
+                }
+
+                return ConnectionTransport::for($connection, $this->app->make(LoggerInterface::class));
+            });
+            MailConnections::apply();
+        });
 
         $this->applyCorsDefaults();
 
@@ -166,6 +186,18 @@ final class CoreServiceProvider extends ServiceProvider
             Route::middleware((array) config('eduksx.step_up.middleware', ['web', 'auth']))->group(function () use ($path): void {
                 Route::get($path, [StepUpController::class, 'show'])->name('eduksx.step-up');
                 Route::post($path, [StepUpController::class, 'verify'])->middleware('throttle:10,1')->name('eduksx.step-up.verify');
+            });
+        }
+        if (config('eduksx.mail.routes', false)) {
+            $path = trim((string) config('eduksx.mail.path', 'admin/mail-connections'), '/');
+            Route::middleware((array) config('eduksx.mail.middleware', ['web', 'auth']))->prefix($path)->name('eduksx.mail.')->group(function (): void {
+                Route::get('/', [MailConnectionController::class, 'index'])->name('index');
+                Route::post('/', [MailConnectionController::class, 'store'])->name('store');
+                Route::put('/{connection}', [MailConnectionController::class, 'update'])->name('update');
+                Route::delete('/{connection}', [MailConnectionController::class, 'destroy'])->name('destroy');
+                Route::post('/{connection}/default', [MailConnectionController::class, 'makeDefault'])->name('default');
+                Route::post('/{connection}/active', [MailConnectionController::class, 'activate'])->name('active');
+                Route::post('/{connection}/test', [MailConnectionController::class, 'test'])->middleware('throttle:5,1')->name('test');
             });
         }
         if ((array) config('eduksx.events.keys', []) !== []) {

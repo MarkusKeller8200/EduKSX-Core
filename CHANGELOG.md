@@ -6,7 +6,17 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **E-Mail-Versand als gemeinsamer Baustein (#85):** `Mail\MailConnections` mit Tabelle `mail_connections`
+  (`--tag=eduksx-mail-connection-migrations`, A3a-konform): mehrere Verbindungen, genau eine Standard, weitere aktiv
+  oder inaktiv, Zugangsdaten verschlüsselt (#88); SMTP mit Verschlüsselung keine/STARTTLS/SSL-TLS, Anbieter-Vorlagen
+  und Testmail je Verbindung mit «geprüft am», aus dem Glossary herausgelöst (#89); Signatur als Text oder bereinigtes
+  HTML und Antwortadresse je Verbindung (#90); Microsoft 365 über Microsoft Graph mit OAuth (#91) und Google Workspace
+  über die Gmail-API mit Dienstkonto (#92), beide ohne SMTP. Endpunkte (JSON) über `eduksx.mail.routes`; Umgebung hat
+  Vorrang (`EDUKSX_MAIL_ENVIRONMENT`).
+
 ### Geändert
+- **Mail-Protokoll (#89):** Spalte «Versandweg» nennt bei Verbindungen deren Bezeichnung statt `eduksx-<id>`.
 - **Modul-Grundgerüst nach Probe in EduKSX-Ident (#63):** `eduksx:module-init` setzt die Pfade für `test:coverage` nach
   den Ordnern des Moduls (`app/Services`, `app/Policies`, ohne beide ganz `app/`) – sonst fand `eduksx-coverage` keine
   Zeilen und die CI scheiterte. Meldet, wenn ein bestehendes `ci:check` `analyse` oder `test:coverage` nicht aufruft.

@@ -182,6 +182,20 @@ return [
     ],
 
     /*
+    | E-Mail-Versand (#85): Verbindungen (SMTP, Microsoft 365 über Graph, Google Workspace über die Gmail-API) mit
+    | Standard, aktiv/inaktiv, Signatur und Testmail; Tabelle mit --tag=eduksx-mail-connection-migrations.
+    | - environment: true = der Versand ist über die Umgebung eingestellt (MAIL_*), die Administration ist gesperrt
+    | - routes: Endpunkte (JSON) unter path einschalten; Recht über middleware, z. B. ['web', 'auth', 'can:system']
+    */
+    'mail' => [
+        'table' => 'mail_connections',
+        'environment' => (bool) env('EDUKSX_MAIL_ENVIRONMENT', false),
+        'routes' => false,
+        'path' => 'admin/mail-connections',
+        'middleware' => ['web', 'auth'],
+    ],
+
+    /*
     | Servicekonten (#51, KONZEPT-ADMIN AD16, Quelle Glossary): Token `<modul>_sa_…`, SHA-256, höchstens 365 Tage.
     | - scopes: Scope → Bezeichnung; leer = manifest.scopes_offered
     | - scope_abilities: Scope → Recht(e), die die anlegende Person dafür braucht; sonst jedes Recht mit diesem Scope

@@ -93,6 +93,31 @@ final class DataClasses
             'updated_by_id' => DataClass::Internal,
             'lock_version' => DataClass::Internal,
         ],
+        'mail_connections' => [
+            'id' => DataClass::Internal,
+            'name' => DataClass::Internal,
+            'provider' => DataClass::Internal,
+            'is_default' => DataClass::Internal,
+            'is_active' => DataClass::Internal,
+            'host' => DataClass::Internal,
+            'port' => DataClass::Internal,
+            'encryption' => DataClass::Internal,
+            'username' => DataClass::Personal,    // Konto beim Anbieter, oft eine Adresse
+            'tenant_id' => DataClass::Internal,
+            'client_id' => DataClass::Internal,
+            'credentials' => DataClass::Secret,   // verschlüsselt mit APP_KEY, nie ausgegeben
+            'from_address' => DataClass::Personal,
+            'from_name' => DataClass::Personal,
+            'reply_to' => DataClass::Personal,
+            'signature' => DataClass::Personal,   // Name, Funktion, Telefon
+            'signature_format' => DataClass::Internal,
+            'verified_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'created_by_id' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+            'updated_by_id' => DataClass::Internal,
+            'lock_version' => DataClass::Internal,
+        ],
         'service_accounts' => [
             'id' => DataClass::Internal,
             'name' => DataClass::Internal,
