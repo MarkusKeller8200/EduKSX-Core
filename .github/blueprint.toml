@@ -277,8 +277,8 @@ fork_freigabe = "all_external_contributors"  # öffentlich: Workflows aus Forks 
 oidc_claims = []                  # leer = Standard-Subject; z. B. ["repo", "context"] für Cloud-Anmeldung ohne Schlüssel
 
 [pages]
-aktiv = false                     # GitHub Pages über Workflow pages.yml (Ordner «site» bzw. «docs»)
-ordner = "docs"
+aktiv = true                      # GitHub Pages über Workflow pages.yml (Ordner «site» bzw. «docs»)
+ordner = "site"
 
 [sicherheit]
 dependabot_warnungen = true
