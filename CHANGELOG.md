@@ -18,6 +18,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   HTML und Antwortadresse je Verbindung (#90); Microsoft 365 über Microsoft Graph mit OAuth (#91) und Google Workspace
   über die Gmail-API mit Dienstkonto (#92), beide ohne SMTP. Endpunkte (JSON) über `eduksx.mail.routes`; Umgebung hat
   Vorrang (`EDUKSX_MAIL_ENVIRONMENT`).
+  **Hinweis:** Microsoft 365 und Google Workspace sind in dieser Version nur gegen nachgebildete Schnittstellen
+  (WireMock) und im Beta-Test geprüft; ein Versand über echte Testkonten im Nachtlauf steht noch aus (#112).
 - **Testsuite für alle Bausteine (#99, `docs/TESTEN.md`):** Suiten `unit`, `feature`, `vertrag`, `integration` und
   `extern` mit Ordnern je Bereich; Bausteinmatrix `tests/bausteine.php` mit Pflicht-Suiten und Grenzen je Bereich, die
   CI scheitert bei einem Baustein ohne Tests. `eduksx-coverage --bereiche=… --testsuite=…` prüft die Abdeckung je
