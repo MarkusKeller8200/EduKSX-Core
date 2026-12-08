@@ -44,6 +44,20 @@ UNRELEASED = "## [Unveröffentlicht]"
 SEC_START, SEC_END = "<!-- blueprint:versionen -->", "<!-- /blueprint:versionen -->"
 
 
+PROPRIETAER = {"proprietär", "proprietaer", "proprietary", "alle rechte vorbehalten"}
+
+
+def proprietaer(cfg: dict) -> bool:
+    """Proprietäre Lizenz (projekt.lizenz «proprietär» bzw. «LicenseRef-…»): keine Sponsor-Seite nötig."""
+    lic = str(cfg.get("projekt", {}).get("lizenz", "")).strip()
+    return lic.lower() in PROPRIETAER or lic.startswith("LicenseRef-")
+
+
+def vertraulich(cfg: dict) -> bool:
+    """Schutzbedarf «vertraulich» oder «geheim»: GitHub Pages ist freiwillig, weil die Seite öffentlich ist."""
+    return str(cfg.get("datenschutz", {}).get("schutzbedarf", "")).strip().lower() in ("vertraulich", "geheim")
+
+
 def config() -> dict:
     with open(CONFIG, "rb") as fh:
         return tomllib.load(fh)
@@ -127,6 +141,49 @@ def notes(text: str, version: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def release_text(text: str) -> str:
+    """CHANGELOG-Text für GitHub-Releases: Folgezeilen eines Listenpunkts anhängen. Im CHANGELOG sind Zeilen bei 120
+    Zeichen umbrochen; GitHub zeigt in Releases jeden Zeilenumbruch an, das ergäbe zerhackte Absätze (#52)."""
+    return re.sub(r"\n[ \t]+(?=\S)", " ", text)
+
+
+TRENNER = "\n\n---\n"
+
+
+def body_mit_notes(body: str, neu: str) -> str:
+    """Release-Text mit neuen Notes; was nach dem Trenner steht (Prüfsummen, SBOM, VirusTotal, «Rückwirkend»), bleibt."""
+    i = (body or "").find(TRENNER)
+    return neu + (body[i:] if i >= 0 else "")
+
+
+def notes_nachfuehren(repo: str, text: str) -> list[str]:
+    """Texte bestehender Releases aus dem CHANGELOG nachführen, wenn sich dort der Abschnitt der Version geändert hat
+    (#52). Angehängte Dateien und der Zusatz nach «---» bleiben. → nachgeführte Tags."""
+    geaendert: list[str] = []
+    page = 1
+    while True:
+        r = gh("api", f"repos/{repo}/releases?per_page=100&page={page}", check_ok=False)
+        if r.returncode != 0:
+            print(f"::warning title=Release-Texte::Releases nicht lesbar ({r.stderr.strip()[:200]})")
+            return geaendert
+        releases = json.loads(r.stdout or "[]")
+        for rel in releases:
+            tag = rel.get("tag_name", "")
+            n = notes(text, tag[1:]) if tag.startswith("v") else ""
+            if not n:
+                continue
+            neu = body_mit_notes(rel.get("body") or "", release_text(n))
+            if neu.strip() != (rel.get("body") or "").replace("\r\n", "\n").strip():
+                gh("api", "-X", "PATCH", f"repos/{repo}/releases/{rel['id']}", "-f", f"body={neu}", "--silent")
+                geaendert.append(tag)
+        if len(releases) < 100:
+            break
+        page += 1
+    for tag in geaendert:
+        print(f"✓ Release-Text {tag} aus dem CHANGELOG nachgeführt")
+    return geaendert
+
+
 def planned(version: str, text: str) -> str:
     m = SEMVER.match(version or "")
     if not m:
@@ -188,8 +245,9 @@ def security_table(version: str) -> str:
     """Tabelle «Unterstützte Versionen»: die aktuelle Minor-Reihe wird unterstützt, ältere nicht."""
     m = SEMVER.match(version)
     line = f"{m.group(1)}.{m.group(2)}"
-    return (f"{SEC_START}\n| Version | Unterstützt |\n| ------- | ----------- |\n| {line + '.x':<7} | ✅          |\n"
-            f"| {'< ' + line:<7} | ❌          |\n{SEC_END}")
+    import formatieren                                   # Tabelle wie Prettier/Oxfmt (#91)
+    tabelle = formatieren.markdown(f"| Version | Unterstützt |\n| --- | --- |\n| {line}.x | ✅ |\n| < {line} | ❌ |\n")
+    return f"{SEC_START}\n\n{tabelle}\n{SEC_END}"
 
 
 def update_security(version: str) -> bool:
@@ -394,7 +452,7 @@ def github_release(cfg: dict, sha: str, backfill: bool) -> None:
             if not tag_exists(repo, f"v{version}"):
                 print(f"::warning title=Tag fehlt::v{version} – zuerst lokal setzen und pushen (siehe docs/GITHUB-ABLAUF.md)")
                 continue
-            body = (notes(text, version) or "–") + "\n\n---\n_Rückwirkend angelegt._\n"
+            body = (release_text(notes(text, version)) or "–") + "\n\n---\n_Rückwirkend angelegt._\n"
             gh("release", "create", f"v{version}", "--verify-tag", "--title", title(cfg, version), "--notes", body,
                f"--latest={'true' if i == len(lines) - 1 else 'false'}")
             print(f"✓ Release v{version} ({commit[:7]})")
@@ -405,6 +463,7 @@ def github_release(cfg: dict, sha: str, backfill: bool) -> None:
         return
     if not SEMVER.match(version):
         raise ValueError(f"Ungültige Version «{version}» in {version_file(cfg).name}.")
+    notes_nachfuehren(repo, text)
     if tag_exists(repo, f"v{version}"):
         print(f"Tag v{version} gibt es schon – Developer Release, kein neues Release.")
         return
@@ -429,9 +488,9 @@ def github_release(cfg: dict, sha: str, backfill: bool) -> None:
             if sbom:
                 files.append(sbom)
                 extra = "\n\n".join(e for e in (extra, "Stückliste der Abhängigkeiten: `sbom.spdx.json` (SPDX, aus dem Abhängigkeitsgraphen von GitHub).") if e)
-        body = notes(text, version) or unreleased_text(text) or "–"
+        body = release_text(notes(text, version) or unreleased_text(text)) or "–"
         if extra:
-            body += "\n\n---\n\n" + extra
+            body += TRENNER + "\n" + extra
         args = ["release", "create", f"v{version}", "--target", sha, "--title", title(cfg, version), "--notes", body]
         if "-" in version:
             args.append("--prerelease")

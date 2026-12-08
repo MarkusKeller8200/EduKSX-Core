@@ -84,6 +84,7 @@ secret_scanning = "auto"          # Secret Scanning + Push-Schutz; auto: öffent
 branch_schutz = true              # Rulesets: Standard-Branch nicht löschen/force-pushen, Versions-Tags v* unveränderlich
 pflicht_pruefungen = ["tests"] # Status-Checks vor dem Merge (Job-Namen, z. B. ["pruefungen"]); start.py: team/öffentlich → ["pruefungen"]
 lineare_historie = "auto"         # keine Merge-Commits auf dem Standard-Branch; auto: öffentlich an
+branch_schutz_ohne = ""            # Pflicht-Begründung, wenn branch_schutz = false (sonst Konformität «nicht bestanden»)
 
 [sponsoring]
 # Nur bei öffentlichen Repositorys: erzeugt .github/FUNDING.yml und docs/UNTERSTUETZEN.md. Leer = nicht anzeigen.
@@ -192,6 +193,7 @@ testausgabe = ""                  # JUnit-XML für die Anmerkungen, z. B. "junit
 timeout_minuten = 30
 nur_doku_ueberspringen = true     # reine Doku-Änderungen ohne Tests (Job «pruefungen» bleibt grün)
 doku_muster = []                  # leer = *.md, docs/**, LICENSE, .github/ISSUE_TEMPLATE/**
+umgebung = {}                     # Umgebungsvariablen für Vorbereiten und Prüfen, z. B. { TAGSTUDIO_SECRETS = "file" } (#92)
 
 [codeql]
 # Workflow «CodeQL erweitert»: Funde zusätzlich als Issues. auto: an, wenn Code Scanning verfügbar ist
@@ -203,6 +205,8 @@ sprachen = "auto"                 # auto: aus den Dateien erkannt; sonst z. B. [
 build_modus = {}                  # z. B. { "java-kotlin" = "autobuild", "c-cpp" = "manual" }
 bau_befehl = ""                   # nur für build_modus «manual»
 runner = {}                       # z. B. { "csharp" = "windows-latest" } (Swift läuft immer auf macOS)
+nur_doku_ueberspringen = true     # PRs/Pushes nur mit Doku: keine Analyse (Job «plan» bleibt grün); Zeitplan prüft weiter alles
+doku_muster = []                  # leer = ci.doku_muster bzw. *.md, docs/**, LICENSE, .github/ISSUE_TEMPLATE/**
 
 [fremdkomponenten]
 # Monatliche Prüfung der verwendeten Bibliotheken, Werkzeuge und Dienste (neue Version, Lizenzwechsel, archiviert).
@@ -211,6 +215,7 @@ runner = {}                       # z. B. { "csharp" = "windows-latest" } (Swift
 aktiv = true
 datei = "docs/third-party.json"
 label = "abhaengigkeiten"
+lizenzuebersicht = "docs/LIZENZEN.md"   # aus der Liste erzeugt (third_party.py --lizenzen); Feld «vermarkten»: ja/nein/prüfen
 
 [aufraeumen]
 # Workflow «Aufräumen»: abgeschlossene Workflow-Durchläufe löschen, die älter sind als … Tage (neuester je Workflow
@@ -239,6 +244,13 @@ workflow = true
 label = "blueprint"
 # «Include in the home page» (Releases, Packages, Deployments) hat keine API: von Hand prüfen, dann true setzen
 startseite_geprueft = true
+# Nach jeder Prüfung (auch nach dem Merge eines Update-PRs) das Ergebnis an den Blueprint melden, der seine Seite
+# «Projekte» nachführt. Secret BLUEPRINT_MELDE_TOKEN (nur my-github-blueprint, «Contents: Read and write») oder
+# BLUEPRINT_ADMIN_TOKEN mit Zugriff auf den Blueprint; private Repositorys melden ohne Namen.
+melden = true
+# Erledigte Einstellungen «von Hand» (Kennungen aus .github/blueprint/von_hand.py, z. B. ["release_immutability",
+# "push_limit"]). Auch durch einen KI-Agenten im eingebauten Browser – nur mit Zustimmung der verantwortlichen Person.
+von_hand_erledigt = []
 
 [einstellungen]
 # Workflow «Einstellungen anwenden»: setzt die Repository-Einstellungen dieser Datei auf GitHub (Secret
@@ -379,3 +391,9 @@ platzhalter = false
 # url = "https://example.org/github-hook"
 # ereignisse = ["issues", "pull_request", "release"]
 # secret_env = "WEBHOOK_SECRET"
+
+[aktualisieren]
+# Workflow «Blueprint aktualisieren»: montags prüfen, ob es einen neueren Blueprint-Stand gibt, und ihn als Pull Request
+# vorschlagen (Release-Notes, Konflikte bei im Projekt angepassten Dateien). Token: BLUEPRINT_ADMIN_TOKEN zusätzlich mit
+# «Contents», «Pull requests» und «Workflows» (Read and write), sonst ohne Workflow-Dateien.
+workflow = true

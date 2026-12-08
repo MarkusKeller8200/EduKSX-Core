@@ -1,0 +1,52 @@
+# Lizenzen
+
+Eigene Einschätzungen (Rechte am Code, Dienste, Vorlagen) gehören hierher; beim Neuerzeugen ersetzt `third_party.py --lizenzen` nur den markierten Block unten.
+
+## Komponenten und Lizenzen
+
+<!-- third-party:liste -->
+
+Erzeugt aus `docs/third-party.json` mit `python3 .github/blueprint/third_party.py --lizenzen`. Die Spalte «Vermarkten» sagt, ob ein vermarktetes bzw. kostenpflichtiges Angebot die Komponente so einsetzen darf.
+
+### Dieses Projekt
+
+| Komponente                                                     | Verwendung     | Lizenz | Vermarkten |
+| -------------------------------------------------------------- | -------------- | ------ | ---------- |
+| [EduKSX-Core](https://github.com/MarkusKeller8200/EduKSX-Core) | Dieses Projekt | MIT    | ❔ offen   |
+
+### Im Programm bzw. auf dem Server enthalten
+
+| Komponente                                                | Verwendung                                                                                                | Lizenz     | Vermarkten |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------- | ---------- |
+| [Laravel Framework](https://github.com/laravel/framework) | Grundlage aller Bausteine (^13)                                                                           | MIT        | ❔ offen   |
+| [Opis JSON Schema](https://github.com/opis/json-schema)   | Prüfung gegen die Plattform-Schemas aus spec/ (JSON Schema 2020-12): Steckbrief, Ereignisse, Claims (#16) | Apache-2.0 | ❔ offen   |
+| [Opis String](https://github.com/opis/string)             | Abhängigkeit von opis/json-schema                                                                         | Apache-2.0 | ❔ offen   |
+| [Opis URI](https://github.com/opis/uri)                   | Abhängigkeit von opis/json-schema                                                                         | Apache-2.0 | ❔ offen   |
+
+### Bau, Tests und Entwicklung (nicht ausgeliefert)
+
+| Komponente                                                             | Verwendung                                                                          | Lizenz       | Vermarkten |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------ | ---------- |
+| [Orchestra Testbench](https://github.com/orchestral/testbench)         | Tests des Pakets in einer Laravel-Umgebung                                          | MIT          | ❔ offen   |
+| [PHPUnit](https://github.com/sebastianbergmann/phpunit)                | Tests                                                                               | BSD-3-Clause | ❔ offen   |
+| [Laravel Pint](https://github.com/laravel/pint)                        | Formatierung                                                                        | MIT          | ❔ offen   |
+| [PHPStan](https://github.com/phpstan/phpstan)                          | Statische Analyse Stufe 8 in ci:check (KONZEPT-QUALITAET QZ3, #61)                  | MIT          | ❔ offen   |
+| [Larastan](https://github.com/larastan/larastan)                       | Erweiterung von PHPStan für Laravel (Eloquent, Fassaden)                            | MIT          | ❔ offen   |
+| [pcov (PHP-Erweiterung)](https://github.com/krakjoe/pcov)              | Messung der Testabdeckung im Workflow tests                                         | PHP-3.01     | ❔ offen   |
+| [setup-php (GitHub Action)](https://github.com/shivammathur/setup-php) | PHP 8.4 im Workflow tests                                                           | MIT          | ❔ offen   |
+| [PostgreSQL (Container-Image)](https://www.postgresql.org)             | Tests gegen PostgreSQL im Workflow tests                                            | PostgreSQL   | ❔ offen   |
+| [Spectral CLI](https://github.com/stoplightio/spectral)                | Linter für OpenAPI mit dem Regelsatz eduksx (in der CI der Module und von Core)     | Apache-2.0   | ❔ offen   |
+| [PHPat](https://github.com/carlosas/phpat)                             | Architekturregeln als PHPStan-Erweiterung (#99)                                     | MIT          | ❔ offen   |
+| [Infection](https://github.com/infection/infection)                    | Mutationstests im Nachtlauf und im PR, nur CI über setup-php (#99)                  | BSD-3-Clause | ❔ offen   |
+| [Mailpit](https://github.com/axllent/mailpit)                          | SMTP-Testserver in compose.test.yaml (Docker-Image, #99)                            | MIT          | ❔ offen   |
+| [WireMock](https://github.com/wiremock/wiremock)                       | Attrappe für Microsoft Graph und Gmail-API in compose.test.yaml (Docker-Image, #99) | Apache-2.0   | ❔ offen   |
+
+### Vorlagen, Formatbeschreibungen und Texte
+
+| Komponente                                                                                               | Verwendung                                                                                        | Lizenz                  | Vermarkten |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------- | ---------- |
+| [Plattform-Schemas spec/v1 (EduKSX-Architektur)](https://github.com/MarkusKeller8200/EduKSX-Architektur) | Unverändert ausgeliefert unter resources/spec/ (Core C11), Herkunft in resources/spec/SOURCE.json | GPL-3.0-or-later OR MIT | ❔ offen   |
+
+**Noch zu klären (Vermarkten):** Laravel Framework, Opis JSON Schema, Opis String, Opis URI, Orchestra Testbench, PHPUnit, Laravel Pint, PHPStan, Larastan, pcov (PHP-Erweiterung), setup-php (GitHub Action), PostgreSQL (Container-Image), Spectral CLI, PHPat, Infection, Mailpit, WireMock, Plattform-Schemas spec/v1 (EduKSX-Architektur)
+
+<!-- /third-party:liste -->

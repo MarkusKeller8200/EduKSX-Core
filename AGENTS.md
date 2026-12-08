@@ -45,6 +45,10 @@ Aus dem GitHub-Blueprint, Details in `docs/GITHUB-ABLAUF.md`.
 - **Repository-Einstellungen** (Merge-Optionen, Topics, Rulesets, Actions, Dependabot …) nur über
   `.github/blueprint.toml` ändern, per PR; nach dem Merge setzt sie der Workflow «Einstellungen anwenden»
   (Secret `BLUEPRINT_ADMIN_TOKEN` trägt Projektverantwortliche:r ein). Nicht direkt über die API ändern.
+- **Einstellungen von Hand** (ohne API): `python3 .github/blueprint/von_hand.py` listet sie mit Seite, Schalter und
+  Sollwert. Ein Agent darf sie im eingebauten Browser setzen – **nur nach ausdrücklicher Zustimmung** von
+  Projektverantwortliche:r im Chat; Bestätigungen (Passkey, Passwort) macht Projektverantwortliche:r selbst. Danach die Kennung in
+  `[konformitaet] von_hand_erledigt` eintragen (per PR).
 - **Projektstart:** Vor dem Grundgerüst gilt der Steckbrief `docs/PROJEKTSTART.md` (aus der Start-Checkliste des
   Blueprints, `start.py --ziel .`). Das Grundgerüst entsteht erst, wenn Projektverantwortliche:r ihn bestätigt hat; offene
   Punkte dort (OFFEN, ZU PRÜFEN) vorher klären.
@@ -60,6 +64,9 @@ Aus dem GitHub-Blueprint, Details in `docs/GITHUB-ABLAUF.md`.
   Secrets trägt Projektverantwortliche:r selbst ein.
 - **Übergabe:** `docs/UEBERGABE.md` und `docs/PROJEKTSTAND.md` am Ende jeder Sitzung bzw. vor einem Chatwechsel nachführen (neueste Einträge oben, Älteres nach `docs/PROJEKTSTAND-ARCHIV.md`).
 - **Web:** Ausrollen auf «produktion» nur über die Umgebung mit Freigabe; keine echten Personendaten in Tests, Protokollen oder Bildschirmfotos.
+- **Fremde Vorlagen (docx, pdf …):** nie unter `public/` bzw. im ausgelieferten Web-Ordner ablegen; vor dem Einchecken Metadaten bereinigen (`python3 .github/blueprint/vorlagen_bereinigen.py datei.docx`) und nur über eine Allowlist hinter der Anmeldung ausliefern (#65).
+- **Testdaten:** nur erfundene Daten; E-Mails nur an `.example`-Adressen (z. B. `name@schule.example`). In Feldern, die Tests auf Personendaten prüfen (z. B. Schulhaus- oder Ortsname neben Kindernamen), keine zufälligen Personennamen aus Faker o. Ä. – sonst schlagen Tests zufällig fehl; feste, erfundene Werte verwenden (#64).
+- **Prüfungen nie mit `paths-ignore`:** Workflows mit Pflichtprüfungen laufen bei jedem Pull Request; reine Doku-Änderungen überspringt der Job selbst (bleibt grün), sonst blockiert die fehlende Prüfung den Merge (#63, `docs/GITHUB-ABLAUF.md` §6).
 - Nichtziel: kein Dienst, keine eigene Datenbank und keine eigene Oberfläche
 - Nichtziel: keine Stammdaten von Personen oder Organisationen (gehören zu Ident)
 - Nichtziel: kein Fachcode einzelner Module
