@@ -11,7 +11,7 @@ on:
   pull_request:
     types: [closed]
   schedule:
-    - cron: "17 4 * * 0"   # sonntags
+    - cron: "17 4 * * 0" # sonntags
   workflow_dispatch:
     inputs:
       probelauf:

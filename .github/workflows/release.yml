@@ -16,13 +16,13 @@ on:
   workflow_dispatch:
     inputs:
       nachtragen:
-        description: 'Rückwirkende Tags/Releases aus der Datei «nachtragen_datei» anlegen'
+        description: "Rückwirkende Tags/Releases aus der Datei «nachtragen_datei» anlegen"
         type: boolean
         default: false
 
 permissions:
   contents: write
-  actions: write   # Läufe lesen (release_nach) und Workflows aus nach_release starten
+  actions: write # Läufe lesen (release_nach) und Workflows aus nach_release starten
 
 concurrency:
   group: release
@@ -41,5 +41,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}   # nur mit [release_dateien] virustotal = true
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }} # nur mit [release_dateien] virustotal = true
         run: python3 .github/blueprint/release.py github-release --sha "$GITHUB_SHA" ${{ inputs.nachtragen && '--nachtragen' || '' }}
