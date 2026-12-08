@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.7.0] – 2026-12-08
+
 ### Neu
 - **Testhost für die Test-UI (#108, `docs/TESTEN.md`):** `tests/dienste/testplattform.sh ui` (bzw. `.ps1 ui`) startet
   zusätzlich den Dienst `testhost` (Profil `ui`, nur `127.0.0.1:8000`): Core über Orchestra Testbench mit Testwerten,
