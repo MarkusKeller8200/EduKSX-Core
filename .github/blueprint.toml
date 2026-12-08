@@ -250,7 +250,7 @@ startseite_geprueft = true
 melden = true
 # Erledigte Einstellungen «von Hand» (Kennungen aus .github/blueprint/von_hand.py, z. B. ["release_immutability",
 # "push_limit"]). Auch durch einen KI-Agenten im eingebauten Browser – nur mit Zustimmung der verantwortlichen Person.
-von_hand_erledigt = []
+von_hand_erledigt = ["release_immutability", "push_limit", "auto_close_issues", "code_review_limits", "sponsorships"]
 
 [einstellungen]
 # Workflow «Einstellungen anwenden»: setzt die Repository-Einstellungen dieser Datei auf GitHub (Secret
@@ -277,8 +277,8 @@ fork_freigabe = "all_external_contributors"  # öffentlich: Workflows aus Forks 
 oidc_claims = []                  # leer = Standard-Subject; z. B. ["repo", "context"] für Cloud-Anmeldung ohne Schlüssel
 
 [pages]
-aktiv = false                     # GitHub Pages über Workflow pages.yml (Ordner «site» bzw. «docs»)
-ordner = "docs"
+aktiv = true                      # GitHub Pages über Workflow pages.yml (Ordner «site» bzw. «docs»)
+ordner = "site"
 
 [sicherheit]
 dependabot_warnungen = true
