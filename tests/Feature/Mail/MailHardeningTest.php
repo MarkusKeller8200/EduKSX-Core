@@ -201,19 +201,23 @@ final class MailHardeningTest extends TestCase
     {
         $id = $this->logConnection();
         $this->app['env'] = 'production';
-
-        $this->assertFalse(MailConnections::logProviderAllowed());
         try {
-            $this->logConnection('Zweite');
-            $this->fail('«log» in Produktion abgelehnt erwartet.');
-        } catch (ValidationException) {
-            $this->addToAssertionCount(1);
-        }
-        try {
-            MailConnections::test($id, 'lehrer@schule.example');
-            $this->fail('Versand über «log» in Produktion abgelehnt erwartet.');
-        } catch (ProblemException $e) {
-            $this->assertSame(422, $e->status);
+            $this->assertFalse(MailConnections::logProviderAllowed());
+            try {
+                $this->logConnection('Zweite');
+                $this->fail('«log» in Produktion abgelehnt erwartet.');
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+            try {
+                MailConnections::test($id, 'lehrer@schule.example');
+                $this->fail('Versand über «log» in Produktion abgelehnt erwartet.');
+            } catch (ProblemException $e) {
+                $this->assertSame(422, $e->status);
+            }
+        } finally {
+            // sonst fragt die Migration beim Aufräumen (PostgreSQL) nach Bestätigung für Produktion
+            $this->app['env'] = 'testing';
         }
     }
 
