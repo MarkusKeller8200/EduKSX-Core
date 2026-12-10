@@ -2,8 +2,10 @@
 
 namespace EduKSX\Core\Mail\Transport;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
@@ -12,7 +14,8 @@ use Symfony\Component\Mime\Message;
 
 /**
  * Gemeinsame Grundlage für den Versand über die Schnittstelle eines Anbieters mit OAuth 2.0 (#91, #92): Token
- * zwischenspeichern (ohne Geheimnis im Schlüssel), Mail als MIME übergeben. Bcc fehlt im MIME von Symfony; die
+ * verschlüsselt zwischenspeichern, je Verbindung ein Eintrag, den `forget()` beim Ändern und Löschen der Verbindung
+ * leert (#117); Mail als MIME übergeben. Bcc fehlt im MIME von Symfony; die
  * Empfänger werden deshalb als Bcc-Kopfzeile ergänzt (der Anbieter entfernt sie vor der Zustellung).
  */
 abstract class OAuthTransport extends AbstractTransport
@@ -27,15 +30,43 @@ abstract class OAuthTransport extends AbstractTransport
     /** Eindeutiger Schlüssel für den Zwischenspeicher (ohne Geheimnis im Klartext). */
     abstract protected function tokenCacheKey(): string;
 
+    private ?string $connectionId = null;
+
+    /** Token unter der Verbindung ablegen, damit `forget()` ihn beim Ändern oder Löschen leeren kann (#117). */
+    public function forConnection(string $connectionId): static
+    {
+        $this->connectionId = $connectionId;
+
+        return $this;
+    }
+
+    /** Zwischengespeicherten Token einer Verbindung verwerfen (Ändern, Löschen, #117). */
+    public static function forget(string $connectionId): void
+    {
+        Cache::forget(self::CACHE_PREFIX.$connectionId);
+    }
+
+    private const CACHE_PREFIX = 'eduksx:mail-token:';
+
     protected function token(): string
     {
-        $key = 'eduksx:mail-token:'.hash('sha256', $this->tokenCacheKey());
+        // Schlüssel je Verbindung; der Hash der Angaben (inkl. Geheimnis) liegt verschlüsselt im Eintrag, damit nach
+        // einer Änderung nie ein Token zu alten Zugangsdaten verwendet wird
+        $fingerprint = hash('sha256', $this->tokenCacheKey());
+        $key = self::CACHE_PREFIX.($this->connectionId ?? $fingerprint);
         $cached = Cache::get($key);
         if (is_string($cached) && $cached !== '') {
-            return $cached;
+            try {
+                $entry = json_decode(Crypt::decryptString($cached), true);
+            } catch (DecryptException) {
+                $entry = null;
+            }
+            if (is_array($entry) && ($entry['k'] ?? null) === $fingerprint && is_string($entry['t'] ?? null) && $entry['t'] !== '') {
+                return $entry['t'];
+            }
         }
         [$token, $expiresIn] = $this->requestToken();
-        Cache::put($key, $token, max(60, $expiresIn - 120));
+        Cache::put($key, Crypt::encryptString((string) json_encode(['k' => $fingerprint, 't' => $token])), max(60, $expiresIn - 120));
 
         return $token;
     }
@@ -50,7 +81,7 @@ abstract class OAuthTransport extends AbstractTransport
 
     protected function forgetToken(): void
     {
-        Cache::forget('eduksx:mail-token:'.hash('sha256', $this->tokenCacheKey()));
+        Cache::forget(self::CACHE_PREFIX.($this->connectionId ?? hash('sha256', $this->tokenCacheKey())));
     }
 
     /** MIME der Mail, mit Bcc-Kopfzeile für Empfänger, die nicht in To/Cc stehen. */

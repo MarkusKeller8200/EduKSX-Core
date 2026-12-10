@@ -300,16 +300,19 @@ Client-ID, Client-Secret; Anwendungsberechtigung `Mail.Send`, auf das Absenderpo
 #92). Je Verbindung Absender, Absendername, **Antwortadresse** und **Signatur** als Text oder HTML (HTML bereinigt, Textfassung
 automatisch; #90). Zugangsdaten verschlüsselt mit APP_KEY, nie ausgegeben, in der Historie nur «changed».
 
-Jede aktive Verbindung ist ein Mailer `eduksx-<id>`, die Standard-Verbindung wird `mail.default` mit ihrem Absender –
+Jede aktive Verbindung ist ein Mailer `eduksx-<id>` mit eigenem Absender, die Standard-Verbindung wird `mail.default` –
 übernommen erst, wenn Mail gebraucht wird; Zugangsdaten kommen nie in die Konfiguration. Jede Änderung setzt «geprüft»
-zurück, erst eine erfolgreiche Testmail macht den Versand «eingerichtet». `EDUKSX_MAIL_ENVIRONMENT=true` (bzw.
+zurück, erst eine erfolgreiche Testmail macht den Versand «eingerichtet» und die Standard-Verbindung zu `mail.default`
+(#117, `default_requires_test`); bis dahin und nach dem Löschen gilt der Mailer der Umgebung. `EDUKSX_MAIL_ENVIRONMENT=true` (bzw.
 `eduksx.mail.environment`) heisst: Versand über die Umgebung (`MAIL_*`), die Administration ist gesperrt. Nach
 Änderungen die Warteschlange neu starten (`php artisan queue:restart`), damit der Worker sie lädt.
 
 ```php
 // php artisan vendor:publish --tag=eduksx-mail-connection-migrations
-// config/eduksx.php: Endpunkte (JSON) einschalten, Recht über die Middleware
-'mail' => ['routes' => true, 'path' => 'admin/mail-connections', 'middleware' => ['web', 'auth', 'can:system', 'eduksx.step-up']],
+// config/eduksx.php: Endpunkte (JSON) einschalten; middleware ist dann Pflicht (keine Voreinstellung, #117)
+'mail' => ['routes' => true, 'path' => 'admin/mail-connections',
+    'middleware' => ['web', 'auth', 'can:mail.view'],                              // Lesen
+    'middleware_write' => ['web', 'auth', 'can:mail.manage', 'eduksx.step-up']],   // Ändern, Löschen, Testmail
 // GET / · POST / · PUT /{id} · DELETE /{id} · POST /{id}/default · POST /{id}/active · POST /{id}/test (5 je Minute)
 
 MailConnections::overview();       // Systemseite: Verbindungen ohne Zugangsdaten, Vorlagen, gesperrt, eingerichtet
@@ -319,6 +322,14 @@ Mail::mailer($verbindung->mailer())->to($an)->send(new Einladung);   // bestimmt
 ```
 
 Das Mail-Protokoll vermerkt die Bezeichnung der verwendeten Verbindung. Das Formular gehört in `@eduksx/ui` bzw. ins Modul.
+
+**Härtungen (#117):** Testmail bei gesperrter Administration 409. Änderungen und Testmails im Sicherheitsprotokoll
+(`mail.connection_created|updated|default_set|activated|deactivated|deleted|tested|test_failed`, nur ID, Anbieter und
+Namen geänderter Felder). SMTP: Name einmal auflösen, jede Adresse prüfen und genau diese verwenden (kein
+DNS-Rebinding); interne Adressen nur mit `EDUKSX_MAIL_SMTP_PRIVATE_HOSTS=true` (eigener Mailserver im Schulnetz), Ports
+nur aus `eduksx.mail.smtp_ports` (25, 465, 587, 2525). Server-Log einer fehlgeschlagenen Testmail nur mit Art und Code,
+ohne Rohmeldung. OAuth-Token verschlüsselt je Verbindung zwischengespeichert, beim Ändern und Löschen verworfen.
+Anbieter `log` nur in `local` und `testing`.
 
 ### Servicekonten
 

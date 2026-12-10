@@ -26,6 +26,9 @@ abstract class MailIntegrationTestCase extends IntegrationTestCase
         $app['config']->set('mail.default', 'array');
         $app['config']->set('cache.default', 'array');
         $app['config']->set('eduksx.mail.smtp_ca_file', self::caFile());
+        // Testdienste laufen lokal: interne Adresse und ihre Ports erlauben (#117)
+        $app['config']->set('eduksx.mail.smtp_private_hosts', true);
+        $app['config']->set('eduksx.mail.smtp_ports', [self::smtpPort(), self::smtpsPort()]);
     }
 
     protected function setUp(): void

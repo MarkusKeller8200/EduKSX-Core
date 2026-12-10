@@ -3,10 +3,12 @@
 namespace EduKSX\Core\Mail\Transport;
 
 use EduKSX\Core\Mail\MailConnection;
+use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\Signature;
 use Illuminate\Mail\Transport\LogTransport;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
@@ -31,16 +33,32 @@ final class ConnectionTransport implements TransportInterface
     {
         return match ($connection->provider) {
             'smtp' => self::smtp($connection),
-            'microsoft' => new GraphTransport((string) $connection->tenant_id, (string) $connection->client_id, $connection->secret('client_secret')),
-            'google' => new GmailTransport((string) $connection->client_id, $connection->secret('private_key')),
-            default => new LogTransport($logger),
+            'microsoft' => (new GraphTransport((string) $connection->tenant_id, (string) $connection->client_id, $connection->secret('client_secret')))
+                ->forConnection((string) $connection->id),
+            'google' => (new GmailTransport((string) $connection->client_id, $connection->secret('private_key')))
+                ->forConnection((string) $connection->id),
+            default => self::log($logger),
         };
+    }
+
+    /** Anbieter «log» schreibt die ganze Mail ins Log: nur in Entwicklung und Test (#117). */
+    private static function log(LoggerInterface $logger): LogTransport
+    {
+        if (! MailConnections::logProviderAllowed()) {
+            throw new TransportException('Der Anbieter «log» ist nur in Entwicklung und Test erlaubt.');
+        }
+
+        return new LogTransport($logger);
     }
 
     private static function smtp(MailConnection $connection): EsmtpTransport
     {
         // SSL/TLS = verschlüsselt ab Verbindungsaufbau; STARTTLS = Pflicht; keine = auch kein automatisches STARTTLS
-        $transport = new EsmtpTransport((string) $connection->host, (int) $connection->port, $connection->encryption === 'tls');
+        // Adresse einmal auflösen und prüfen, dann genau diese verwenden (#117: keine internen Adressen ohne Freigabe,
+        // kein Wechsel der Adresse zwischen Prüfung und Verbindung); TLS prüft weiter den Namen des Servers
+        $host = (string) $connection->host;
+        $ip = SmtpHost::resolve($host, (int) $connection->port);
+        $transport = new EsmtpTransport(str_contains($ip, ':') ? '['.$ip.']' : $ip, (int) $connection->port, $connection->encryption === 'tls');
         if ($connection->encryption === 'none') {
             $transport->setAutoTls(false);
         } elseif ($connection->encryption === 'starttls') {
@@ -48,8 +66,11 @@ final class ConnectionTransport implements TransportInterface
         }
         $caFile = config('eduksx.mail.smtp_ca_file');
         $stream = $transport->getStream();
-        if (is_string($caFile) && $caFile !== '' && $stream instanceof SocketStream) {
-            $stream->setStreamOptions(['ssl' => ['cafile' => $caFile]] + $stream->getStreamOptions());
+        if ($stream instanceof SocketStream) {
+            $options = $stream->getStreamOptions();
+            $ssl = ['peer_name' => $host] + (is_string($caFile) && $caFile !== '' ? ['cafile' => $caFile] : []);
+            $options['ssl'] = $ssl + (is_array($options['ssl'] ?? null) ? $options['ssl'] : []);
+            $stream->setStreamOptions($options);
         }
         if (($connection->username ?? '') !== '') {
             $transport->setUsername((string) $connection->username);

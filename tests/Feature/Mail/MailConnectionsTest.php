@@ -235,6 +235,8 @@ final class MailConnectionsTest extends TestCase
     public function test_default_connection_is_used_by_normal_mails(): void
     {
         $c = $this->logConnection(['signature' => 'Gruss']);
+        $this->assertSame('array', config('mail.default'), 'ungeprüft noch nicht Standard (#117)');
+        MailConnections::test($c->id, 'lehrer@schule.ch');
         $sent = [];
         Event::listen(function (MessageSent $e) use (&$sent): void {
             $sent[] = $e->sent->toString();
