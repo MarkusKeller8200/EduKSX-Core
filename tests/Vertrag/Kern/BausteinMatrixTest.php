@@ -13,7 +13,7 @@ final class BausteinMatrixTest extends TestCase
 {
     public const SUITEN = ['unit' => 'Unit', 'feature' => 'Feature', 'vertrag' => 'Vertrag', 'integration' => 'Integration', 'extern' => 'Extern'];
 
-    /** @return array<string, array{suiten: list<string>, pfade?: list<string>, abdeckung: int|null, msi: int|null}> */
+    /** @return array<string, array{schicht: string|null, kurz?: string, suiten: list<string>, pfade?: list<string>, abdeckung: int|null, msi: int|null}> */
     public static function matrix(): array
     {
         return require self::root().'/tests/bausteine.php';

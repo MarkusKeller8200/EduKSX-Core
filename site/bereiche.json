@@ -1,0 +1,437 @@
+{
+    "schichten": [
+        "basis",
+        "dienste",
+        "fach",
+        "einstieg"
+    ],
+    "bereiche": {
+        "Access": {
+            "schicht": "fach",
+            "kurz": "Rechte, Rollen, Vier-Augen, Notfall"
+        },
+        "Auth": {
+            "schicht": "dienste",
+            "kurz": "Anmeldung, Step-up, Domains"
+        },
+        "Events": {
+            "schicht": "fach",
+            "kurz": "Plattform-Ereignisse (S4)"
+        },
+        "Mail": {
+            "schicht": "fach",
+            "kurz": "E-Mail-Versand, Mail-Protokoll"
+        },
+        "Security": {
+            "schicht": "dienste",
+            "kurz": "Sicherheitsprotokoll"
+        },
+        "Service": {
+            "schicht": "fach",
+            "kurz": "Servicekonten, Tokens"
+        },
+        "Archive": {
+            "schicht": "fach",
+            "kurz": "Archivangebot"
+        },
+        "Data": {
+            "schicht": "basis",
+            "kurz": "Datenklassen, Historie, Maskierung"
+        },
+        "Database": {
+            "schicht": "basis",
+            "kurz": "StrictSchema, Tabellenarten"
+        },
+        "Eloquent": {
+            "schicht": "basis",
+            "kurz": "Optimistisches Sperren"
+        },
+        "Logging": {
+            "schicht": "dienste",
+            "kurz": "Protokollierung, Debug"
+        },
+        "Settings": {
+            "schicht": "dienste",
+            "kurz": "Einstellungen, Schalter"
+        },
+        "Http": {
+            "schicht": "einstieg",
+            "kurz": "Problem, Pagination, ETag, Middleware, Controller"
+        },
+        "Platform": {
+            "schicht": "fach",
+            "kurz": "Steckbrief, /health, Protokollpaket"
+        },
+        "Spec": {
+            "schicht": "basis",
+            "kurz": "Plattform-Schemas"
+        },
+        "Testing": {
+            "schicht": "einstieg",
+            "kurz": "Konformitätstest, Test-Traits"
+        },
+        "Codes": {
+            "schicht": "basis",
+            "kurz": "Codelisten"
+        },
+        "Problem": {
+            "schicht": "basis",
+            "kurz": "ProblemException (A6)"
+        },
+        "Console": {
+            "schicht": "einstieg",
+            "kurz": "Artisan-Befehle"
+        },
+        "Kern": {
+            "schicht": "basis",
+            "kurz": "Module, OrganizationContext, RequestId"
+        },
+        "CoreServiceProvider": {
+            "schicht": "einstieg",
+            "kurz": "lädt alles automatisch"
+        }
+    },
+    "abhaengigkeiten": [
+        {
+            "von": "Access",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
+            "nach": "Auth",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Archive",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Archive",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Archive",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Auth",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Auth",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Auth",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Archive",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Platform",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Logging",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Auth",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Console",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Events",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Http",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Logging",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Platform",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Service",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Data",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Database",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Auth",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Events",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Logging",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Service",
+            "rueckbezug": false
+        },
+        {
+            "von": "Logging",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Logging",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Logging",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Logging",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mail",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mail",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mail",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Security",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Security",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Service",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Service",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Service",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Settings",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Events",
+            "rueckbezug": false
+        }
+    ],
+    "verstoesse": []
+}

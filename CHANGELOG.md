@@ -6,6 +6,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Schichten der Bereiche (#127):** `schicht` je Bereich in `tests/bausteine.php` (basis → dienste → fach → einstieg).
+  `php bin/bereiche.php check` (`composer bereiche:check`, Teil von `ci:check`, Test `SchichtenTest`) meldet jeden
+  Verweis auf eine höhere Schicht und jeden Kreis. Das Schichtenbild der Kurzanleitung zeichnet `site/bereiche.js` im
+  Browser aus `site/bereiche.json` (`composer bereiche`); die CI scheitert, wenn die Datei nicht zum Code passt. Das
+  gezeichnete PNG entfällt.
+
 ### Geändert (Bruch)
 - **Eigener Bereich `Problem` (#124):** `ProblemException` heisst neu `EduKSX\Core\Problem\ProblemException` (vorher
   `EduKSX\Core\Http\ProblemException`, ohne Alias). Module ändern ihre `use`-Zeile; Verhalten und Fehlerantworten
