@@ -23,7 +23,8 @@ Aus dem GitHub-Blueprint, Details in `docs/GITHUB-ABLAUF.md`.
   durch Projektverantwortliche:r ändern (`python3 .github/blueprint/release.py set X.Y.Z --commit`). Eine Issue-Freigabe
   ist keine Release-Freigabe. Tag und GitHub-Release legt der Workflow `release.yml` an.
 - **Release abschliessen:** Eine finale Version erst, wenn alle Issues im Release-Meilenstein geschlossen sind und
-  keines mehr auf `_3 Beta-Test` steht (sonst legt `release.yml` kein Release an); zum Testen vorher eine Vorabversion
+  keines mehr auf `_3 Beta-Test` steht (sonst legt `release.yml` kein Release an; ein eigener
+  Release-Workflow muss dafür `release.py regel-pruefen` und `meilenstein-abschliessen` aufrufen); zum Testen vorher eine Vorabversion
   `X.Y.Z-beta.N` (nur TEST). Im Chat ankündigen, was hineinkommt, und nach Bestätigung das Release erstellen; den
   Meilenstein schliesst danach `release.yml` und legt den nächsten an. DEV-Versionen (`release.py dev-version`) nur
   auf DEV, nie in `VERSION`. Die Anwendung zeigt die Stufe als Stempel hinter der Version

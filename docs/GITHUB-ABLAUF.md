@@ -81,11 +81,20 @@ eines Issues ist keine Release-Freigabe.
    kein höherer offen ist); dessen Titel bei Bedarf um das Thema ergänzen. Ausschalten:
    `versionierung.meilenstein_pflicht = false`.
 
+**Eigener Release-Workflow** (#124): Legt ein Projekt Tag und Release selbst an (z. B. ein Installer-Workflow), steht
+dessen Datei in `versionierung.release_workflow`; dann kommt `release.yml` nicht ins Projekt, und der eigene Workflow
+ruft für die Release-Regel `release.py regel-pruefen X.Y.Z` vor und `release.py meilenstein-abschliessen X.Y.Z` nach
+dem Release auf. Fehlt einer der Aufrufe, meldet «Konformität prüfen» die Regel «Release-Regel im eigenen Workflow»
+als nicht bestanden. EduKSX-Core nutzt `release.yml` des Blueprints (`release_workflow = "release.yml"`).
+
 **Release-Dateien** (`[release_dateien]`, vor allem Installer von Desktop-Anwendungen): Ein Workflow aus
 `release_nach` baut die Dateien und lädt sie mit `actions/upload-artifact` hoch, z. B. als `installer-windows` und
 `installer-macos`. Der Workflow **release** holt die Artefakte mit passendem Namen (`artefakte = ["installer-*"]`) aus
 genau diesen Läufen, legt `SHA256SUMS.txt` dazu und prüft die Dateien auf Wunsch bei VirusTotal (Secret
-`VIRUSTOTAL_API_KEY`). Meldet ein Scanner etwas, entsteht **kein** Release. Mit
+`VIRUSTOTAL_API_KEY`). Meldet ein Scanner etwas, entsteht **kein** Release. Jedes Release erhält ausserdem
+`sbom.spdx.json` (Stückliste der Abhängigkeiten aus dem Abhängigkeitsgraphen von GitHub, `release_dateien.sbom`;
+fehlt sie, entsteht kein Release, bis sie verfügbar ist). Gibt es den Tag schon, aber kein Release, holt der nächste
+Lauf das Release zum Tag nach. Mit
 `versionierung.vorabversionen_aufraeumen = true` verschwinden nach einer finalen Version die Release-Einträge ihrer
 Vorabversionen von der Releases-Seite; die Tags bleiben. Bei finalen Versionen führt
 `release.py set` die Tabelle «Unterstützte Versionen» in `SECURITY.md` nach.
@@ -158,15 +167,23 @@ https://github.com/<owner>/<repo>/issues/new?template=feature_request.yml&title=
 
 ## 6. Prüfungen, Sicherheit und Pflege
 
-Alle Workflows bleiben in jedem Projekt gleich; was sie tun, steht in `.github/blueprint.toml`. Ohne Eintrag passiert
-nichts.
+Ins Projekt kommen nur die eingeschalteten Workflows; was sie tun, steht in `.github/blueprint.toml`. Workflows, die
+Pull Requests anlegen, brauchen das Secret `BLUEPRINT_ADMIN_TOKEN`; ohne Secret melden sie nur einen Hinweis, weil der
+`GITHUB_TOKEN` keine Pull Requests anlegen darf. EduKSX-Core prüft mit eigenen Workflows (`tests`, `tests-nacht`)
+statt `pruefungen`.
 
 | Workflow | Was | Schalter |
 | --- | --- | --- |
 | **pruefungen** | Prüfbefehl auf allen Zielsystemen; fehlgeschlagene Tests als Anmerkung (JUnit-XML von pytest, PHPUnit, Jest, Vitest, Maven, Playwright oder Textausgabe). Reine Doku-Änderungen überspringen die Tests, der Job `pruefungen` bleibt grün (Pflichtprüfung, `release_nach`). | `[ci]` |
-| **CodeQL erweitert** | Code Scanning; Funde zusätzlich als Issues (`fehler`, `sicherheit`, `codeql`, `triage`, nächster Patch-Meilenstein). Behobene Funde schliessen ihr Issue. Ersetzt das Standard-Setup. PHP unterstützt CodeQL nicht. | `[codeql]` |
+| **CodeQL erweitert** | Code Scanning; Funde zusätzlich als Issues (`fehler`, `sicherheit`, `codeql`, `triage`, nächster Patch-Meilenstein). Behobene Funde schliessen ihr Issue. Bewusst akzeptierte Funde: Issue als «Nicht geplant» schliessen, dann wird es nicht neu angelegt. Ersetzt das Standard-Setup. PHP unterstützt CodeQL nicht. Reine Doku-Änderungen überspringen die Analyse (der Job `plan` bleibt grün); der wöchentliche Lauf prüft weiter alles. | `[codeql]` |
 | **Fremdkomponenten prüfen** | Monatlich: neue Versionen, Lizenzwechsel, archivierte Repositorys der verwendeten Bibliotheken (pypi, npm, Composer, NuGet, crates, GitHub) als ein Issue zum Abhaken. | `[fremdkomponenten]` |
+| **Konformität prüfen** | Monatlich die Pflichtregeln des Blueprints: About (Beschreibung, Website, Topics), README/CONTRIBUTING/SECURITY/CODE_OF_CONDUCT, Formulare, Labels und Meilensteine, Versionierung, Umgebungen, KI-Übergabe. Abweichungen in einem Issue (Label `blueprint`), das sich schliesst, sobald alles erfüllt ist. | `[konformitaet]` |
 | **Aufräumen** | Wöchentlich alte Workflow-Durchläufe löschen; von Hand erledigte Vorabversionen. | `[aufraeumen]` |
+| **Branch aufräumen** | Gemergte Branches löschen: nach dem Merge, sonntags und von Hand. | immer |
+| **Einstellungen anwenden** | Nach einer Änderung an `.github/blueprint.toml` auf main die Repository-Einstellungen setzen (Secret `BLUEPRINT_ADMIN_TOKEN`). | `[einstellungen]` |
+| **Blueprint aktualisieren** | Montags: neuer Blueprint-Stand als Pull Request mit Release-Notes; im Projekt angepasste Dateien als Konflikt (`.github/blueprint/DATEIEN`, Ausnahmen in `eigene_dateien`). | `[aktualisieren]` |
+| **Pakete aus Releases** | Täglich: Pakete, die als Datei aus einem GitHub-Release kommen, bei neuer Version als Pull Request mit den CHANGELOG-Einträgen. | `[paket_releases]` |
+| **Renovate** (App, kein Workflow) | Interne Pakete aus eigenen Repositorys über `renovate.json`; Dependabot nimmt sie aus. Die Renovate-App wird von Hand installiert. In Core leer (Core bezieht keine internen Pakete). | `[renovate]` |
 
 **Desktop und Web** (`projekt.art`):
 

@@ -6,10 +6,16 @@
     python3 .github/blueprint/release.py dev-version [--docker] [--build N]
                                                               DEV-Version: künftige Version mit Build und Zeit,
                                                               z. B. 0.10.0-dev.42+20261210.1548 (nur für DEV)
-    python3 .github/blueprint/release.py build-info --stufe dev|beta|stabil
+    python3 .github/blueprint/release.py build-info --stufe dev|beta|rc|stabil
                                                               APP_VERSION, APP_STUFE, APP_COMMIT für den Build
                                                               (Zeilen für $GITHUB_ENV, Beta-Stempel #114)
     python3 .github/blueprint/release.py check                Version, CHANGELOG, Plugin-Versionen prüfen
+    python3 .github/blueprint/release.py regel-pruefen [X.Y.Z]
+                                                              Release-Regel für einen eigenen Release-Workflow
+                                                              (Exit 1 mit Gründen, wenn kein Release entstehen darf)
+    python3 .github/blueprint/release.py meilenstein-abschliessen [X.Y.Z]
+                                                              nach dem eigenen finalen Release: Meilenstein schliessen,
+                                                              nächsten anlegen
     python3 .github/blueprint/release.py notes [X.Y.Z]        Abschnitt aus dem CHANGELOG (Text für das Release)
     python3 .github/blueprint/release.py set X.Y.Z [--commit] Version setzen, «Unveröffentlicht» → [X.Y.Z] – Datum
                                                               (erstes Release: X.Y.Z = Startversion ohne Tag geht)
@@ -30,6 +36,10 @@ Release-Regel (#120): Eine finale Version X.Y.Z entsteht nur, wenn der Release-M
 keine offenen Issues mehr hat und keines mehr auf «_3 Beta-Test» steht. Danach schliesst «github-release» den
 Meilenstein und legt den nächsten an. Vorabversionen X.Y.Z-beta.N (TEST bzw. Kanal Beta) brauchen nur den Meilenstein.
 DEV-Versionen (X.Y.Z-dev.N) bekommen nie Tag oder Release. Ausschalten: versionierung.meilenstein_pflicht = false.
+
+Eigener Release-Workflow (#124): Mit versionierung.release_workflow = "installer.yml" (o. ä.) legt das Projekt Tag und
+Release selbst an; «github-release» tut dann nichts. Der eigene Workflow ruft «regel-pruefen» vor und
+«meilenstein-abschliessen» nach dem Release auf (GH_TOKEN mit issues: read bzw. write, GH_REPO).
 """
 from __future__ import annotations
 
@@ -476,6 +486,17 @@ def tag_exists(repo: str, tag: str) -> bool:
     return gh("api", f"repos/{repo}/git/ref/tags/{tag}", "--silent", check_ok=False).returncode == 0
 
 
+def release_exists(repo: str, tag: str) -> bool:
+    """Gibt es zum Tag ein veröffentlichtes Release (Entwürfe zählen nicht)?"""
+    return gh("api", f"repos/{repo}/releases/tags/{tag}", "--silent", check_ok=False).returncode == 0
+
+
+def tag_commit(repo: str, tag: str) -> str:
+    """Commit, auf den ein Tag zeigt (auch bei annotierten Tags); leer, wenn unbekannt."""
+    r = gh("api", f"repos/{repo}/commits/{tag}", "--jq", ".sha", check_ok=False)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
 def wait_for(repo: str, sha: str, workflows: list[str], minutes: int = 45, grace: int = 5) -> list[int] | None:
     """Wartet, bis die genannten Workflows für diesen Commit fertig sind → IDs der grünen Läufe. None = kein Release
     jetzt (Workflow nicht grün oder für diesen Commit gar nicht gelaufen, z. B. reine Doku-Änderung)."""
@@ -551,10 +572,19 @@ def title(cfg: dict, version: str) -> str:
         kurz=cfg.get("projekt", {}).get("kurz", "Version"), name=cfg.get("projekt", {}).get("name", ""), version=version)
 
 
+def eigener_release(cfg: dict) -> str:
+    """Name des eigenen Release-Workflows (versionierung.release_workflow, #124); leer = release.yml des Blueprints."""
+    name = str(cfg.get("versionierung", {}).get("release_workflow", "release.yml") or "release.yml").strip()
+    return "" if name in ("release.yml", ".github/workflows/release.yml") else name
+
+
 def release_gate(cfg: dict) -> tuple[str, str]:
     """Welche Prüfungen gehen einem Release voraus? → ("ok" | "ausnahme" | "warnung", Text).
-    Leeres versionierung.release_nach ist nur mit Begründung in versionierung.ohne_pruefung eine gewollte Ausnahme."""
+    Leeres versionierung.release_nach ist nur mit Begründung in versionierung.ohne_pruefung eine gewollte Ausnahme.
+    Mit eigenem Release-Workflow (#124) ist dieser dafür zuständig."""
     v = cfg.get("versionierung", {})
+    if eigener_release(cfg):
+        return "ok", f"Release über den eigenen Workflow «{eigener_release(cfg)}» (prüft selbst vor dem Release)"
     after = [x for x in v.get("release_nach", []) if x]
     reason = str(v.get("ohne_pruefung", "") or "").strip()
     if after:
@@ -576,7 +606,7 @@ def sbom_file(repo: str, folder: Path) -> Path | None:
     except ValueError:
         data = None
     if not data:
-        print("::warning title=SBOM::leere Antwort – keine SBOM angehängt")
+        print("::warning title=SBOM::leere Antwort")
         return None
     target = folder / "sbom.spdx.json"
     target.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -600,6 +630,10 @@ def start_after_release(cfg: dict, tag: str) -> list[str]:
 
 
 def github_release(cfg: dict, sha: str, backfill: bool) -> None:
+    if eigener_release(cfg):
+        print(f"::notice title=Kein Release::Tag und Release legt der eigene Workflow «{eigener_release(cfg)}» an "
+              "(versionierung.release_workflow) – release.yml wird nicht gebraucht und kann weg.")
+        return
     repo = os.environ["GH_REPO"]
     text = changelog()
     if backfill:
@@ -631,9 +665,17 @@ def github_release(cfg: dict, sha: str, backfill: bool) -> None:
         print(f"::notice title=Kein Release::{version} ist eine DEV-Version – DEV-Versionen bekommen kein Tag und kein Release.")
         return
     notes_nachfuehren(repo, text)
+    nachholen = False
     if tag_exists(repo, f"v{version}"):
-        print(f"Tag v{version} gibt es schon – Developer Release, kein neues Release.")
-        return
+        if release_exists(repo, f"v{version}"):
+            print(f"Tag v{version} gibt es schon – Developer Release, kein neues Release.")
+            return
+        # Tag ohne veröffentlichtes Release (Abbruch, Tag von Hand): Release zum Tag nachholen (#143, Review REV-010)
+        tag_sha = tag_commit(repo, f"v{version}")
+        if not tag_sha:
+            raise RuntimeError(f"Tag v{version} ohne Release, Commit des Tags nicht lesbar")
+        print(f"::notice title=Release nachholen::Tag v{version} gibt es, das Release fehlt – wird zum Tag ({tag_sha[:7]}) angelegt.")
+        sha, nachholen = tag_sha, True
     if "-" not in version and f"## [{version}]" not in text:
         print(f"Version {version} hat noch keinen Abschnitt im CHANGELOG – noch nicht freigegeben, kein Release.")
         return
@@ -659,13 +701,18 @@ def github_release(cfg: dict, sha: str, backfill: bool) -> None:
         files, extra = release_files(cfg, run_ids, Path(tmp))
         if cfg.get("release_dateien", {}).get("sbom", True):
             sbom = sbom_file(repo, Path(tmp))
-            if sbom:
-                files.append(sbom)
-                extra = "\n\n".join(e for e in (extra, "Stückliste der Abhängigkeiten: `sbom.spdx.json` (SPDX, aus dem Abhängigkeitsgraphen von GitHub).") if e)
+            if not sbom:      # Pflicht-Anhang fehlt: lieber kein Release als eines ohne SBOM (#143, Review REV-010)
+                raise RuntimeError("SBOM nicht verfügbar – kein Release ohne die vorgeschriebene Stückliste. "
+                                   "Abhängigkeitsgraph einschalten (Settings → Code security → Dependency graph) und "
+                                   "den Workflow erneut starten (das Release wird dann nachgeholt), oder bewusst "
+                                   "[release_dateien] sbom = false setzen.")
+            files.append(sbom)
+            extra = "\n\n".join(e for e in (extra, "Stückliste der Abhängigkeiten: `sbom.spdx.json` (SPDX, aus dem Abhängigkeitsgraphen von GitHub).") if e)
         body = release_text(notes(text, version) or unreleased_text(text)) or "–"
         if extra:
             body += TRENNER + "\n" + extra
-        args = ["release", "create", f"v{version}", "--target", sha, "--title", title(cfg, version), "--notes", body]
+        args = ["release", "create", f"v{version}", *(["--verify-tag"] if nachholen else ["--target", sha]),
+                "--title", title(cfg, version), "--notes", body]
         if "-" in version:
             args.append("--prerelease")
         gh(*args, *map(str, files))
@@ -716,6 +763,30 @@ def main(argv: list[str]) -> int:
             print(f"✓ Version {read_version(cfg)} – CHANGELOG und Manifeste passen.")
         elif cmd == "set" and len(argv) > 1:
             set_version(cfg, argv[1], "--commit" in argv)
+        elif cmd in ("regel-pruefen", "meilenstein-abschliessen"):
+            version = argv[1] if len(argv) > 1 and not argv[1].startswith("-") else read_version(cfg)
+            if not SEMVER.match(version or ""):
+                raise ValueError(f"«{version}» ist keine gültige Version (z. B. 0.2.0).")
+            repo = os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY", "")
+            if not repo:
+                raise ValueError("GH_REPO bzw. GITHUB_REPOSITORY fehlt (owner/name).")
+            if cmd == "regel-pruefen":
+                if ist_dev(version):
+                    print(f"::error title=Kein Release::{version} ist eine DEV-Version – nie Tag oder Release.")
+                    return 1
+                gruende, _, _ = meilenstein_pruefen(cfg, repo, version)
+                for g in gruende:
+                    print(f"::error title=Kein Release (Release-Regel)::{g}")
+                if gruende:
+                    return 1
+                print(f"✓ Release-Regel für {version} erfüllt")
+            elif "-" in version.split("+", 1)[0]:
+                print(f"{version} ist eine Vorabversion – Meilenstein bleibt offen.")
+            else:
+                ms = meilensteine_lesen(repo)
+                if ms is None:
+                    raise RuntimeError("Meilensteine nicht lesbar (braucht «issues: write»).")
+                meilenstein_abschliessen(repo, version, meilenstein_zu(version, ms), ms)
         elif cmd == "github-release":
             sha = argv[argv.index("--sha") + 1] if "--sha" in argv else (git("rev-parse", "HEAD") or "")
             github_release(cfg, sha, "--nachtragen" in argv)

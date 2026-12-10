@@ -8,6 +8,7 @@
     … --alle OWNER --private anzahl                               private Repositorys nur zählen (öffentliche Ausgabe)
     … --alle OWNER --datei uebersicht.md                          Übersicht zusätzlich in eine Datei
     python3 .github/blueprint/konformitaet.py --uebersicht-issue uebersicht.md   als Issue im Blueprint (Workflow, #53)
+    python3 .github/blueprint/konformitaet.py --uebersicht-vergleich ALT NEU     Daten geändert? (Workflow, #133)
     … --issue --melden                                            (Workflow) Ergebnis an den Blueprint melden (#109)
     … --markdown                                                  Bericht als Markdown
     … --issue                                                     (Workflow) Issue anlegen/aktualisieren bzw. schliessen
@@ -29,13 +30,16 @@ Pflichtregeln (Gruppen):
 - Schutz: Standard-Branch und Versions-Tags per Ruleset geschützt, Pflicht-Prüfungen vor dem Merge (wie
   [repository] branch_schutz und pflicht_pruefungen); fehlt das, wirkt «Einstellungen anwenden» nicht (Secret)
 - KI-Übergabe: AGENTS.md mit Abschnitt «GitHub-Ablauf», docs/UEBERGABE.md, docs/PROJEKTSTAND.md
-- Blueprint: Konfiguration mit beantworteter Start-Checkliste, Actions auf Commit-SHA gepinnt (öffentlich)
+- Blueprint: Konfiguration mit beantworteter Start-Checkliste und ohne unbekannte Einstellungen (vom Blueprint aus,
+  #143), Blueprint-Dateien vollständig übernommen (.github/blueprint/DATEIEN, #139), Actions auf Commit-SHA gepinnt
+  (öffentlich)
 """
 from __future__ import annotations
 
 import argparse
 import base64
 import datetime
+import difflib
 import json
 import os
 import re
@@ -308,6 +312,31 @@ def check_issues(cfg: dict, files, gh_: GitHub | None) -> list[dict]:
     return out
 
 
+def check_renovate(cfg: dict, files) -> list[dict]:
+    """Renovate für interne Pakete (#129): renovate.json nennt jedes Paket, dependabot.yml nimmt es aus."""
+    pakete = [str(p).strip() for p in cfg.get("renovate", {}).get("pakete", []) if str(p).strip()]
+    if not pakete:
+        return []
+    g = "Abhängigkeiten"
+    text = files.read("renovate.json") or files.read(".github/renovate.json")
+    try:
+        daten = json.loads(text) if text else None
+    except json.JSONDecodeError:
+        daten = None
+    genannt = {n for r in (daten or {}).get("packageRules", []) if r.get("enabled", True)
+               for n in r.get("matchPackageNames", [])}
+    fehlt = [p for p in pakete if p not in genannt]
+    out = [_result(g, "Renovate für interne Pakete", NICHT if daten is None or fehlt else BESTANDEN,
+                   "renovate.json fehlt oder ist ungültig – apply.py anwenden" if daten is None else
+                   ("nicht in renovate.json: " + ", ".join(fehlt)) if fehlt else ", ".join(pakete))]
+    dep = files.read(".github/dependabot.yml") or ""
+    doppelt = [p for p in pakete if f'dependency-name: "{p}"' not in dep and f"dependency-name: {p}" not in dep]
+    out.append(_result(g, "Dependabot nimmt interne Pakete aus", NICHT if dep and doppelt else BESTANDEN,
+                       ("ohne «ignore» in .github/dependabot.yml: " + ", ".join(doppelt) + " – doppelte PRs") if dep and doppelt
+                       else ""))
+    return out
+
+
 def check_versioning(cfg: dict, files) -> list[dict]:
     g = "Versionierung"
     v = cfg.get("versionierung", {})
@@ -328,8 +357,21 @@ def check_versioning(cfg: dict, files) -> list[dict]:
                    f"{name}: {version}" if ok else f"{name} fehlt oder ohne gültige Version (MAJOR.MINOR.PATCH)")]
     state, message = release.release_gate(cfg)
     out.append(_result(g, "Release-Gate", NICHT if state == "warnung" else BESTANDEN, message))
-    out.append(_result(g, "Workflow release.yml", BESTANDEN if files.read(".github/workflows/release.yml") else NICHT,
-                       "" if files.read(".github/workflows/release.yml") else "apply.py anwenden"))
+    eigen = release.eigener_release(cfg)                 # eigener Release-Workflow (#124)
+    datei = f".github/workflows/{eigen or 'release.yml'}"
+    da = files.read(datei) is not None
+    out.append(_result(g, "Workflow release.yml" if not eigen else f"Eigener Release-Workflow {eigen}",
+                       BESTANDEN if da else NICHT,
+                       ("" if not eigen else "versionierung.release_workflow") if da else
+                       ("apply.py anwenden" if not eigen else f"{datei} fehlt – versionierung.release_workflow prüfen")))
+    if eigen and da and cfg.get("versionierung", {}).get("meilenstein_pflicht", True):
+        # Release-Regel (#120) gilt mit eigenem Workflow nur, wenn er release.py aufruft (#124, #136)
+        text = files.read(datei) or ""
+        fehlt = [a for a in ("regel-pruefen", "meilenstein-abschliessen") if a not in text]
+        out.append(_result(g, "Release-Regel im eigenen Workflow", NICHT if fehlt else BESTANDEN,
+                           f"{eigen} ruft «release.py {' / '.join(fehlt)}» nicht auf (docs/GITHUB-ABLAUF.md, "
+                           "«Eigener Release-Workflow»); sonst versionierung.meilenstein_pflicht = false" if fehlt else
+                           "regel-pruefen und meilenstein-abschliessen"))
     return out
 
 
@@ -506,6 +548,81 @@ def check_handover(cfg: dict, files) -> list[dict]:
     return out
 
 
+def vorlage_text() -> str:
+    """Vorlage .github/blueprint.toml, wenn dieses Skript im Blueprint liegt (sonst leer: Projekte haben sie nicht)."""
+    if (ROOT / ".github" / "blueprint-repo.toml").exists() and (ROOT / ".github" / "blueprint.toml").exists():
+        return (ROOT / ".github" / "blueprint.toml").read_text(encoding="utf-8")
+    return ""
+
+
+def vorlage_schema(vorlage: str) -> dict[str, set[str]]:
+    """Bekannte Abschnitte und Schlüssel der Vorlage, auch auskommentierte (#143) → {Abschnitt: {Schlüssel}}."""
+    schema: dict[str, set[str]] = {}
+    abschnitt = None
+    for zeile in vorlage.splitlines():
+        kopf = re.match(r"^#?~?\s*\[\[?([A-Za-z_][\w.]*)\]\]?(?:\s|$)", zeile)
+        if kopf:
+            abschnitt = kopf.group(1)
+            schema.setdefault(abschnitt, set())
+            continue
+        m = re.match(r"^#?~?\s*([A-Za-z_]\w*)\s*=", zeile)
+        if m and abschnitt:
+            schema[abschnitt].add(m.group(1))
+    return schema
+
+
+def _typ(wert) -> str:
+    return {bool: "Wahrheitswert", int: "Zahl", float: "Zahl", str: "Text", list: "Liste", dict: "Tabelle"}.get(
+        type(wert), type(wert).__name__)
+
+
+def schema_befunde(cfg: dict, vorlage: str) -> list[str]:
+    """Unbekannte Abschnitte/Schlüssel (mit Vorschlag bei Tippfehlern) und falsche Typen gegenüber der Vorlage (#143).
+    Ein Tippfehler würde sonst still ignoriert. Texte wie "auto" sind auch bei Schaltern erlaubt."""
+    if not vorlage:
+        return []
+    schema = vorlage_schema(vorlage)
+    try:
+        werte = tomllib.loads(vorlage)
+    except tomllib.TOMLDecodeError:
+        werte = {}
+    out = []
+    for abschnitt, inhalt in cfg.items():
+        if abschnitt not in schema:
+            tipp = difflib.get_close_matches(abschnitt, list(schema), 1, 0.75)
+            out.append(f"[{abschnitt}] ist unbekannt" + (f" – gemeint [{tipp[0]}]?" if tipp else ""))
+            continue
+        if not isinstance(inhalt, dict):
+            continue                                    # Tabellen-Arrays [[…]]
+        for key, wert in inhalt.items():
+            if key not in schema[abschnitt]:
+                tipp = difflib.get_close_matches(key, sorted(schema[abschnitt]), 1, 0.75)
+                out.append(f"{abschnitt}.{key} ist unbekannt" + (f" – gemeint {abschnitt}.{tipp[0]}?" if tipp else ""))
+                continue
+            vorgabe = (werte.get(abschnitt) or {}).get(key)
+            if vorgabe is None or isinstance(vorgabe, str):
+                continue                                # auskommentiert oder Text (auch «auto» u. ä.): nicht prüfen
+            if isinstance(vorgabe, bool):
+                passt = isinstance(wert, bool) or wert == "auto"
+            elif isinstance(vorgabe, (int, float)):
+                passt = isinstance(wert, (int, float)) and not isinstance(wert, bool)
+            else:
+                passt = isinstance(wert, type(vorgabe))
+            if not passt:
+                out.append(f"{abschnitt}.{key} ist {_typ(wert)}, erwartet {_typ(vorgabe)}")
+    return out
+
+
+def _dateien(text: str) -> dict[str, str]:
+    """.github/blueprint/DATEIEN (apply.py, #139) → {Pfad: Status}."""
+    out = {}
+    for zeile in text.splitlines():
+        teile = zeile.split(None, 2)
+        if len(teile) == 3 and not zeile.startswith("#"):
+            out[teile[2].strip()] = teile[1]
+    return out
+
+
 def check_blueprint(cfg: dict | None, files, public: bool, blueprint_version: str) -> list[dict]:
     g = "Blueprint"
     if cfg is None:
@@ -518,9 +635,27 @@ def check_blueprint(cfg: dict | None, files, public: bool, blueprint_version: st
         out.append(_result(g, "Blueprint-Stand", NA if stand else NICHT,
                            f"Stand {' '.join(stand)} (Vergleich nur vom Blueprint aus)" if stand else ".github/blueprint/VERSION fehlt"))
     else:
-        same = bool(stand) and stand[0] == blueprint_version
+        same = bool(stand) and aktuell(stand[0], blueprint_version)
         out.append(_result(g, "Blueprint-Stand", BESTANDEN if same else NICHT,
                            f"{stand[0] if stand else '–'} (aktuell {blueprint_version})" + ("" if same else " – apply.py --aktualisieren")))
+    vorlage = vorlage_text()
+    if not vorlage:
+        out.append(_result(g, "Konfiguration ohne unbekannte Einstellungen", NA, "Vergleich nur vom Blueprint aus"))
+    else:
+        befunde = schema_befunde(cfg, vorlage)
+        out.append(_result(g, "Konfiguration ohne unbekannte Einstellungen", NICHT if befunde else BESTANDEN,
+                           ("; ".join(befunde[:4]) + (" …" if len(befunde) > 4 else "") + " – .github/blueprint.toml "
+                            "korrigieren (Tippfehler werden sonst still ignoriert)") if befunde else ""))
+    dateien = files.read(".github/blueprint/DATEIEN")
+    if dateien is None:
+        out.append(_result(g, "Blueprint-Dateien vollständig übernommen", NA if stand else NICHT,
+                           "noch ohne .github/blueprint/DATEIEN – das nächste Update legt sie an" if stand else ""))
+    else:                           # #139: Konflikte und nicht übernommene Workflows bleiben sichtbar
+        offen = sorted(rel for rel, z in (_dateien(dateien)).items() if z == "offen")
+        out.append(_result(g, "Blueprint-Dateien vollständig übernommen", NICHT if offen else BESTANDEN,
+                           (f"teilweise aktualisiert, {len(offen)} offen: " + ", ".join(offen[:4]) + (", …" if len(offen) > 4 else "")
+                            + " – zusammenführen und in [aktualisieren] eigene_dateien eintragen bzw. apply.py --aktualisieren "
+                            "(--ueberschreiben)") if offen else ""))
     pflicht = list(cfg.get("repository", {}).get("pflicht_pruefungen", []))
     if pflicht:
         # nur Workflows mit einem Pflicht-Job zählen: paths-ignore anderswo blockiert keinen Merge (#111)
@@ -558,7 +693,7 @@ def run_checks(files, repo: str, blueprint_version: str = "", use_github: bool =
     base = check_blueprint(cfg, files, public, blueprint_version)
     cfg = cfg or {}
     return (check_about(cfg, info, repo) + check_documents(cfg, files, public, info) + check_issues(cfg, files, gh_)
-            + check_versioning(cfg, files) + check_releases(files, info, gh_) + check_environments(cfg, gh_) + check_schutz(cfg, gh_)
+            + check_versioning(cfg, files) + check_renovate(cfg, files) + check_releases(files, info, gh_) + check_environments(cfg, gh_) + check_schutz(cfg, gh_)
             + check_pages(cfg, info, gh_) + check_von_hand(cfg, repo, public) + check_handover(cfg, files) + base)
 
 
@@ -760,12 +895,12 @@ def uebersicht_daten(rows: list[dict], bp_version: str, private: str = "zeigen",
     zeigen = lambda r: private == "zeigen" or not r["privat"]
     versteckt = [r for r in projekte if not zeigen(r)]
     return {
-        "blueprint": bp_version, "geprueft": geprueft,
+        "blueprint": bp_version, "vorab": vorabversion() if bp_version else "", "geprueft": geprueft,
         "projekte": [{"repo": r["repo"], "privat": r["privat"], "stand": r["stand"], "bestanden": r["zahlen"][BESTANDEN],
                       "nicht": r["zahlen"][NICHT], "offen": r["offen"], "gemeldet": r.get("gemeldet")}
                      for r in projekte if zeigen(r)],
         "privat": {"anzahl": len(versteckt), "offen": sum(1 for r in versteckt if r["zahlen"][NICHT]),
-                   "alt": sum(1 for r in versteckt if bp_version and r["stand"] != bp_version)},
+                   "alt": sum(1 for r in versteckt if bp_version and not aktuell(r["stand"], bp_version))},
         "ohne": {"namen": [r["repo"] for r in ohne if zeigen(r)], "privat": sum(1 for r in ohne if not zeigen(r))},
     }
 
@@ -793,18 +928,18 @@ def uebersicht_markdown(rows: list[dict], bp_version: str, private: str = "zeige
 
     tab = "\n".join(
         f"| {r['repo']}{' 🔒' if r['privat'] else ''} | {r['stand'] or '–'}"
-        f"{'' if not bp_version or r['stand'] == bp_version else ' ⚠'} | {r['zahlen'][BESTANDEN]} | {r['zahlen'][NICHT]} | "
+        f"{'' if not bp_version or aktuell(r['stand'], bp_version) else ' ⚠'} | {r['zahlen'][BESTANDEN]} | {r['zahlen'][NICHT]} | "
         f"{kurz(r['offen']) or '–'} | {meldung(r)} |" for r in sichtbar)
     teile = [UEBERSICHT_MARK, "## Projekte: Blueprint-Stand und Konformität", "",
              f"Aktueller Blueprint: **{bp_version or '?'}** · {len(rows)} Projekte, davon "
              f"{sum(1 for r in rows if r['zahlen'][NICHT])} mit offenen Pflichtregeln und "
-             f"{sum(1 for r in rows if bp_version and r['stand'] != bp_version)} nicht auf dem aktuellen Stand.", ""]
+             f"{sum(1 for r in rows if bp_version and not aktuell(r['stand'], bp_version))} nicht auf dem aktuellen Stand.", ""]
     if sichtbar:
         teile += ["| Repository | Stand | bestanden | nicht bestanden | offene Regeln | letzte Meldung |",
                   "|---|---|---|---|---|---|", tab, ""]
     if versteckt:
         offen = sum(1 for r in versteckt if r["zahlen"][NICHT])
-        alt = sum(1 for r in versteckt if bp_version and r["stand"] != bp_version)
+        alt = sum(1 for r in versteckt if bp_version and not aktuell(r["stand"], bp_version))
         teile += [f"Dazu {len(versteckt)} private Repositorys ({offen} mit offenen Pflichtregeln, {alt} nicht aktuell) – "
                   "Namen und Befunde hier nicht öffentlich. Vollständig lokal: "
                   "`python3 .github/blueprint/konformitaet.py --alle OWNER`.", ""]
@@ -819,6 +954,24 @@ def uebersicht_markdown(rows: list[dict], bp_version: str, private: str = "zeige
         teile += ["", f"Geprüft: {geprueft} · auch auf der Webseite: {SEITE_PROJEKTE}",
                   "", daten_kommentar(uebersicht_daten(alle, bp_version, private, geprueft))]
     return "\n".join(teile) + "\n"
+
+
+def uebersicht_aus(body: str) -> dict | None:
+    """Daten der Übersicht aus einem Issue-Text bzw. einer Datei; None, wenn keine lesbar sind."""
+    m = re.search(re.escape(DATEN_MARK) + r"(.*?) -->", body or "", re.S)
+    try:
+        return json.loads(m.group(1)) if m else None
+    except json.JSONDecodeError:
+        return None
+
+
+def uebersicht_geaendert(alt: str, neu: str) -> bool:
+    """Haben sich die Daten der Übersicht geändert, abgesehen von der Prüfzeit (#133)? Ohne lesbare Daten: ja."""
+    a, b = uebersicht_aus(alt), uebersicht_aus(neu)
+    if a is None or b is None:
+        return True
+    ohne = lambda d: {k: v for k, v in d.items() if k != "geprueft"}
+    return ohne(a) != ohne(b)
 
 
 def hat_befunde(body: str) -> bool:
@@ -867,6 +1020,20 @@ def publish_uebersicht(repo: str, body: str, label: str) -> None:
         print(f"::warning title=Übersicht::Issue nicht geschrieben ({e})")
 
 
+def vorabversion() -> str:
+    """Aktuelle Vorabversion X.Y.Z-beta.N, wenn dieses Skript im Blueprint liegt und dort eine gilt (sonst leer)."""
+    if (ROOT / ".github" / "blueprint-repo.toml").exists():
+        version = ((HERE / "VERSION").read_text(encoding="utf-8").split() or [""])[0]
+        return version if "-" in version else ""
+    return ""
+
+
+def aktuell(stand: str, bp_version: str) -> bool:
+    """Gilt der Blueprint-Stand eines Projekts als aktuell? Der letzte finale Stand oder – für Testprojekte mit
+    [aktualisieren] kanal = "beta" – die aktuelle Vorabversion (#138, REV-005)."""
+    return bool(stand) and stand in {bp_version, vorabversion()} - {""}
+
+
 def own_blueprint_version() -> str:
     """Version des Blueprints, wenn dieses Skript im Blueprint selbst liegt (sonst leer)."""
     if (ROOT / ".github" / "blueprint-repo.toml").exists():
@@ -900,10 +1067,17 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--uebersicht-issue", default="", metavar="DATEI",
                     help="Übersicht aus DATEI als Issue «Projekte: Übersicht» in diesem Repository (Workflow)")
     ap.add_argument("--datei", default="", help="mit --alle: Übersicht (Markdown) zusätzlich in diese Datei schreiben")
+    ap.add_argument("--uebersicht-vergleich", nargs=2, metavar=("ALT", "NEU"),
+                    help="(Workflow) «geaendert=ja|nein»: unterscheiden sich die Daten zweier Übersichten (#133)?")
     ap.add_argument("--melden", action="store_true",
                     help="(Workflow) Ergebnis an den Blueprint melden, Token aus BLUEPRINT_MELDE_TOKEN (#109)")
     args = ap.parse_args(argv)
     bp_version = own_blueprint_version()
+
+    if args.uebersicht_vergleich:
+        alt, neu = (Path(x).read_text(encoding="utf-8") if Path(x).exists() else "" for x in args.uebersicht_vergleich)
+        print(f"geaendert={'ja' if uebersicht_geaendert(alt, neu) else 'nein'}")
+        return 0
 
     if args.uebersicht_issue:
         repo = args.repo or detect_repo(ROOT)
