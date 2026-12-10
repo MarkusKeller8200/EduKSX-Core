@@ -3,7 +3,8 @@
 
 Ein geschlossenes Issue hat kein Status-Label mehr: «geschlossen» ist der Status «erledigt».
 
-- Geschlossen als erledigt, Testliste vollständig abgehakt → `_1 bereit`, `_2 in Arbeit`, `_3 Beta-Test` entfernen.
+- Geschlossen als erledigt, Testliste vollständig abgehakt → `triage`, `_1 bereit`, `_2 in Arbeit`, `_3 Beta-Test`
+  entfernen.
 - Geschlossen als erledigt, aber noch ein offenes Kästchen `- [ ]` → Issue wieder öffnen, kurzer Kommentar,
   Labels bleiben.
 - Geschlossen als «Nicht geplant» oder «Duplikat» → Status-Labels entfernen, sonst nichts.
@@ -19,7 +20,7 @@ import re
 import subprocess
 from urllib.parse import quote
 
-STATUS_LABELS = ["_1 bereit", "_2 in Arbeit", "_3 Beta-Test"]
+STATUS_LABELS = ["triage", "_1 bereit", "_2 in Arbeit", "_3 Beta-Test"]   # alle Status-Labels (apply.py STATUS_LABELS)
 OFFENES_KAESTCHEN = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[ \]", re.MULTILINE)
 KOMMENTAR = (
     "Wieder geöffnet: Die Testliste ist noch nicht vollständig abgehakt ({n} offen). "
