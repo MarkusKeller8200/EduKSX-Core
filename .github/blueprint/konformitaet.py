@@ -94,6 +94,19 @@ class RemoteFiles:
             return None
         return base64.b64decode(data.get("content", "")).decode("utf-8", "replace")
 
+    def read_streng(self, rel: str) -> str | None:
+        """Wie read, aber None nur, wenn die Datei nachweislich fehlt (HTTP 404); jeder andere Fehler (API-Limit,
+        kein Zugriff) wirft RuntimeError – sonst gälte ein Projekt fälschlich als nicht eingerichtet (#115)."""
+        try:
+            data = gh(f"repos/{self.repo}/contents/{urllib.parse.quote(rel)}")
+        except RuntimeError as e:
+            if "HTTP 404" in str(e):
+                return None
+            raise RuntimeError(f"{self.repo}: {rel} nicht lesbar ({e})") from e
+        if not isinstance(data, dict) or data.get("type") != "file":
+            return None
+        return base64.b64decode(data.get("content", "")).decode("utf-8", "replace")
+
     def listdir(self, rel: str) -> list[str]:
         try:
             data = gh(f"repos/{self.repo}/contents/{urllib.parse.quote(rel)}")
@@ -713,10 +726,10 @@ def uebersicht(owner: str, bp_version: str) -> list[dict]:
     for info in all_repo_infos(owner):
         repo = info["full_name"]
         files = RemoteFiles(repo)
-        if files.read(".github/blueprint-repo.toml") is not None:
+        if files.read_streng(".github/blueprint-repo.toml") is not None:
             continue                                   # der Blueprint selbst ist eine Vorlage, kein Projekt
-        stand = (files.read(".github/blueprint/VERSION") or "").split()
-        if files.read(".github/blueprint.toml") is None and not stand:
+        stand = (files.read_streng(".github/blueprint/VERSION") or "").split()
+        if files.read_streng(".github/blueprint.toml") is None and not stand:
             rows.append({"repo": repo, "privat": bool(info.get("private")), "stand": "", "eingerichtet": False,
                          "zahlen": {BESTANDEN: 0, NICHT: 0, NA: 0, OFFEN: 0}, "offen": []})
             continue                                   # nie mit dem Blueprint eingerichtet: nur auflisten
@@ -724,7 +737,20 @@ def uebersicht(owner: str, bp_version: str) -> list[dict]:
         rows.append({"repo": repo, "privat": bool(info.get("private")), "stand": stand[0] if stand else "",
                      "eingerichtet": True, "zahlen": counts(res), "offen": [r["regel"] for r in res if r["status"] == NICHT],
                      "gemeldet": letzte_meldung(repo)})
+    limit_pruefen()
     return rows
+
+
+def limit_pruefen() -> None:
+    """Nach der Übersicht: ist das API-Kontingent erschöpft, sind spätere Prüfungen unvollständig (Regeln «nicht
+    prüfbar») – Ergebnis verwerfen statt veröffentlichen (#115). Die Abfrage selbst zählt nicht gegen das Limit."""
+    try:
+        core = ((gh("rate_limit") or {}).get("resources") or {}).get("core") or {}
+    except RuntimeError:
+        return
+    if core.get("limit") and core.get("remaining", 1) <= 0:
+        zeit = datetime.datetime.fromtimestamp(int(core.get("reset") or 0), datetime.timezone.utc).strftime("%H:%M UTC")
+        raise RuntimeError(f"API-Limit erschöpft (wieder frei ab {zeit}) – Ergebnis unvollständig")
 
 
 def uebersicht_daten(rows: list[dict], bp_version: str, private: str = "zeigen", geprueft: str = "") -> dict:
@@ -883,6 +909,9 @@ def main(argv: list[str]) -> int:
         try:
             rows = uebersicht(args.alle, bp_version)
         except RuntimeError as e:
+            if os.environ.get("GITHUB_ACTIONS"):       # Issue und Seite bleiben, nächster Lauf holt es nach (#115)
+                print(f"::warning title=Projekte-Übersicht::Abgebrochen, Übersicht bleibt unverändert: {e}")
+                return 0
             print(f"✗ {e}", file=sys.stderr)
             return 2
         geprueft = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

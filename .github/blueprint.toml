@@ -397,3 +397,12 @@ platzhalter = false
 # vorschlagen (Release-Notes, Konflikte bei im Projekt angepassten Dateien). Token: BLUEPRINT_ADMIN_TOKEN zusätzlich mit
 # «Contents», «Pull requests» und «Workflows» (Read and write), sonst ohne Workflow-Dateien.
 workflow = true
+
+[paket_releases]
+# Pakete, die das Projekt als Datei aus einem GitHub-Release bezieht (Adresse …/releases/download/vX.Y.Z/…tgz in
+# package.json). Dependabot erkennt sie nicht; der Workflow «Pakete aus Releases» prüft täglich das neueste Release und
+# schlägt eine neuere Version als PR vor (CHANGELOG-Einträge, «**Übernahme nötig**» oben). Leer = Workflow nicht
+# einrichten. «kennung»: Präfix der Baustein-Kennungen im CHANGELOG des Pakets (z. B. "EDX-UI"); Einträge, deren
+# Kennung im eigenen Code vorkommt, werden im PR hervorgehoben.
+# Beispiel: pakete = [{ name = "@eduksx/ui", repo = "MarkusKeller8200/EduKSX-UI", kennung = "EDX-UI" }]
+pakete = []
