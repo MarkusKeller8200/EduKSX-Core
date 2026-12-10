@@ -107,7 +107,7 @@ final class DescriptionsTest extends TestCase
         config(['eduksx.manifest.standards' => null]);
         $this->assertSame('1.2.1', Module::standard('db'));
         $this->assertSame('1.5', Module::STANDARDS['db']);
-        $this->assertSame(['db' => '1.2.1', 'api' => '1.1.1'], $this->get('/.well-known/eduksx-module.json')->json('standards'));
+        $this->assertSame(['db' => '1.2.1', 'api' => '1.1.1', 'core' => Module::coreVersion()], $this->get('/.well-known/eduksx-module.json')->json('standards'));
 
         Schema::create('rooms', fn (Blueprint $t) => $t->id());
         try {

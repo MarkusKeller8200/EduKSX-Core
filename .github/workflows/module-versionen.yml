@@ -1,0 +1,27 @@
+name: module-versionen
+
+# Übersicht, welches Modul welche Version von eduksx/core nutzt (#140): Liste .github/module.json, Auswertung
+# bin/module-versionen.php (composer.json und composer.lock der Module, öffentlich, ohne Token). Ergebnis in der
+# Zusammenfassung des Laufs. Nur Hinweis: Updates kommen als Pull Request im Modul (Renovate) und werden dort gemergt.
+on:
+  schedule:
+    - cron: '0 6 * * 1'    # Montag 07:00 Uhr Zürich (Winterzeit)
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uebersicht:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # Tags für die neueste Core-Version
+          persist-credentials: false
+
+      - name: Übersicht erstellen
+        run: php bin/module-versionen.php | tee -a "$GITHUB_STEP_SUMMARY"

@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core;
 
+use Composer\InstalledVersions;
 use InvalidArgumentException;
 
 /**
@@ -60,6 +61,20 @@ final class Module
         }
 
         return $version !== '' ? ltrim($version, 'v') : '0.0.0';
+    }
+
+    /**
+     * Installierte Version von eduksx/core (ohne «v», z. B. 0.7.0) für `standards.core` im Steckbrief (#140); null,
+     * wenn Composer sie nicht kennt.
+     */
+    public static function coreVersion(): ?string
+    {
+        if (! InstalledVersions::isInstalled('eduksx/core')) {
+            return null;
+        }
+        $version = InstalledVersions::getPrettyVersion('eduksx/core');
+
+        return is_string($version) && $version !== '' ? ltrim($version, 'v') : null;
     }
 
     /** Präfix für Tokens: `<modul>_<art>_` (API-Standard C1). */

@@ -33,7 +33,7 @@ final class Manifest
             'version' => Module::version(),
             'operation_mode' => $config['operation_mode'] ?? 'central',
             'api_versions' => array_values((array) ($config['api_versions'] ?? ['v1'])),
-            'standards' => (array) ($config['standards'] ?? Module::BASELINE),
+            'standards' => self::standards($config),
             'scopes_offered' => array_values((array) ($config['scopes_offered'] ?? [])),
             'scopes_required' => array_values((array) ($config['scopes_required'] ?? [])),
             // Rollen und Rechte aus `access` (KONZEPT-ROLLEN), sofern der Steckbrief sie nicht selbst nennt
@@ -48,6 +48,24 @@ final class Manifest
         ];
 
         return array_filter($manifest, fn ($v) => $v !== null);
+    }
+
+    /**
+     * Standards aus `manifest.standards` (sonst `Module::BASELINE`), ergänzt um die installierte Version von
+     * eduksx/core als `core` (#140), sofern das Modul sie nicht selbst angibt.
+     *
+     * @param  array<string, mixed>  $config
+     * @return array<string, mixed>
+     */
+    private static function standards(array $config): array
+    {
+        $standards = (array) ($config['standards'] ?? Module::BASELINE);
+        $core = Module::coreVersion();
+        if ($core !== null && ! isset($standards['core'])) {
+            $standards['core'] = $core;
+        }
+
+        return $standards;
     }
 
     /** @return list<string> Fehler gegen das Schema; leer, wenn gültig. */

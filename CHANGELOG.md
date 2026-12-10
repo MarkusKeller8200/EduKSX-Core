@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **Übersicht der Core-Versionen in den Modulen (#140):** `.github/module.json` listet die Module, die Core einbinden
+  (einmal eintragen = registrieren). Der Workflow `module-versionen` (montags, bei jedem Release und von Hand) liest mit
+  `php bin/module-versionen.php` composer.json und composer.lock jedes Moduls und zeigt Versionsangabe, gesperrte
+  Version und Rückstand zur neuesten Core-Version. `ModullisteTest` hält Liste, Nachtlauf und `site/module.html`
+  gleich. Der Steckbrief nennt neu `standards.core` (installierte Version von `eduksx/core`, `Module::coreVersion()`).
 - **Versionshinweise kompakt und Module mit Core (#133):** Seiten `site/versionen.html` (das Wichtigste je Version,
   Brüche hervorgehoben) und `site/module.html` (Module, die Core nutzen, mit Core-Version und Anpassungs-Issue), beide
   von der Hauptseite verlinkt. `VersionenSeiteTest` scheitert, wenn eine Version aus dem CHANGELOG auf der Seite fehlt –
