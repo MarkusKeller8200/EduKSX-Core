@@ -3,8 +3,8 @@
 namespace EduKSX\Core\Data;
 
 use Closure;
-use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Module;
+use EduKSX\Core\RequestId;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -154,15 +154,12 @@ final class DataChanges
         return new Actor('user', Str::isUuid((string) $id) ? (string) $id : null);
     }
 
-    /** Request-ID nur bei echten HTTP-Anfragen (von AssignRequestId gesetzt), nicht in Befehlen und Jobs. */
+    /** Request-ID nur bei echten HTTP-Anfragen (RequestId::current()), nicht in Befehlen und Jobs. */
     private static function requestId(): ?string
     {
-        if (! app()->bound('request')) {
-            return null;
-        }
-        $id = request()->attributes->get(AssignRequestId::ATTRIBUTE);
+        $id = RequestId::current();
 
-        return is_string($id) ? mb_substr($id, 0, 100) : null;
+        return $id !== null ? mb_substr($id, 0, 100) : null;
     }
 
     private static function source(): string

@@ -5,8 +5,8 @@ namespace EduKSX\Core\Security;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Data\DataChanges;
 use EduKSX\Core\Data\Masking;
+use EduKSX\Core\RequestId;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -47,7 +47,7 @@ final class SecurityLog
         $actor ??= DataChanges::actor();
         $details = Masking::fromConfig()->array($details);
         $reason = $reason !== null && $reason !== '' ? mb_substr(Masking::text($reason), 0, 500) : null;
-        $requestId = Context::get('request_id');
+        $requestId = RequestId::fromContext();
         $eventId = (string) Str::uuid7();
 
         $row = [

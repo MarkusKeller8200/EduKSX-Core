@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Logging;
 
+use EduKSX\Core\RequestId;
 use Illuminate\Support\Facades\Context;
 
 /**
@@ -65,9 +66,9 @@ final class TraceContext
     public static function headers(): array
     {
         $headers = [self::HEADER => self::child()];
-        $requestId = Context::get('request_id');
-        if (is_string($requestId)) {
-            $headers['X-Request-Id'] = $requestId;
+        $requestId = RequestId::fromContext();
+        if ($requestId !== null) {
+            $headers[RequestId::HEADER] = $requestId;
         }
 
         return $headers;
