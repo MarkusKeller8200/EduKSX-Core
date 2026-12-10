@@ -4,7 +4,7 @@ namespace EduKSX\Core\Security;
 
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Data\DataChanges;
-use EduKSX\Core\Logging\MaskPersonalData;
+use EduKSX\Core\Data\Masking;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
@@ -45,9 +45,8 @@ final class SecurityLog
             throw new InvalidArgumentException("Aktion «{$action}» passt nicht zum Muster (z. B. debug.enabled).");
         }
         $actor ??= DataChanges::actor();
-        $mask = new MaskPersonalData(array_values(array_map('strval', (array) config('eduksx.logging.mask_keys', []))));
-        $details = $mask->maskArray($details);
-        $reason = $reason !== null && $reason !== '' ? mb_substr(MaskPersonalData::maskText($reason), 0, 500) : null;
+        $details = Masking::fromConfig()->array($details);
+        $reason = $reason !== null && $reason !== '' ? mb_substr(Masking::text($reason), 0, 500) : null;
         $requestId = Context::get('request_id');
         $eventId = (string) Str::uuid7();
 

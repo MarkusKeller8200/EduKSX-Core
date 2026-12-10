@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Logging;
 
+use EduKSX\Core\Data\Masking;
 use Illuminate\Log\Logger;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\AbstractHandler;
@@ -24,9 +25,7 @@ final class UseEduksxFormat
 {
     public function __invoke(Logger $logger): void
     {
-        /** @var list<string> $extraKeys */
-        $extraKeys = (array) config('eduksx.logging.mask_keys', []);
-        $mask = new MaskPersonalData($extraKeys);
+        $mask = new MaskPersonalData(Masking::fromConfig());
         $module = (string) (config('eduksx.module') ?? '');
 
         $monolog = $logger->getLogger();
