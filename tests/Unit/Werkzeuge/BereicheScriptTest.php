@@ -36,7 +36,7 @@ final class BereicheScriptTest extends TestCase
     }
 
     /** @return array{0: int, 1: string} */
-    private function run(string $command): array
+    private function bereiche(string $command): array
     {
         $script = dirname(__DIR__, 3).'/bin/bereiche.php';
         exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).' '.$command.' --root='.escapeshellarg($this->dir)
@@ -47,7 +47,7 @@ final class BereicheScriptTest extends TestCase
 
     public function test_saubere_schichten(): void
     {
-        [$status, $output] = $this->run('check');
+        [$status, $output] = $this->bereiche('check');
 
         $this->assertSame(0, $status, $output);
         $this->assertStringContainsString('3 Bereiche, 2 Abhängigkeiten', $output);
@@ -57,7 +57,7 @@ final class BereicheScriptTest extends TestCase
     {
         $this->write('Basis/A.php', 'namespace EduKSX\Core\Basis; use EduKSX\Core\Fach\C; class A {}');
 
-        [$status, $output] = $this->run('check');
+        [$status, $output] = $this->bereiche('check');
 
         $this->assertSame(1, $status);
         $this->assertStringContainsString('Basis → Fach: verweist auf eine höhere Schicht (basis → fach)', $output);
@@ -68,7 +68,7 @@ final class BereicheScriptTest extends TestCase
     {
         $this->write('Dienst/D.php', 'namespace EduKSX\Core\Dienst; use EduKSX\Core\Fach\C; class D {}');
 
-        [$status, $output] = $this->run('json');
+        [$status, $output] = $this->bereiche('json');
         $data = json_decode($output, true);
 
         $this->assertSame(0, $status);
