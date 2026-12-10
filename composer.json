@@ -69,11 +69,14 @@
         "ci:check": [
             "python3 .github/blueprint/release.py check",
             "@spec:check",
+            "@bereiche:check",
             "@lint",
             "@analyse",
             "@test:coverage"
         ],
-        "spec:check": "@php bin/spec.php check"
+        "spec:check": "@php bin/spec.php check",
+        "bereiche": "@php bin/bereiche.php update",
+        "bereiche:check": "@php bin/bereiche.php check"
     },
     "config": {
         "sort-packages": true
@@ -87,6 +90,8 @@
         "test:mutation": "Mutationstests mit Infection und MSI je Bereich",
         "test:alles": "Dienste starten und alle Suiten ausser extern in Docker ausführen",
         "dienste:start": "Testdienste starten (PostgreSQL, Mailpit, WireMock)",
-        "dienste:stopp": "Testdienste beenden"
+        "dienste:stopp": "Testdienste beenden",
+        "bereiche": "Daten des Schichtenbilds neu schreiben (site/bereiche.json)",
+        "bereiche:check": "Schichten der Bereiche prüfen: keine Verweise nach oben, keine Kreise"
     }
 }

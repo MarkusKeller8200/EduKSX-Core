@@ -399,6 +399,10 @@ Ohne pcov laufen die Tests lokal ohne Abdeckung; die CI misst sie immer. Module 
 die Ordner, die es gibt, und ohne beide ganz `app/`.
 Mit PostgreSQL: `DB_CONNECTION=pgsql DB_DATABASE=core_test DB_USERNAME=core DB_PASSWORD=core composer test`.
 
+Schichten der Bereiche unter `src/` (#127): Jeder Bereich hat in `tests/bausteine.php` eine `schicht` (basis, dienste,
+fach, einstieg) und verweist nur auf gleiche oder tiefere Schichten, nie im Kreis (`composer bereiche:check`). Nach
+Änderungen unter `src/` die Daten des Schichtenbilds mit `composer bereiche` nachführen – sonst scheitert die CI.
+
 ## Mitmachen
 
 Fehler, Verbesserungen und Ideen bitte über die Issue-Formulare melden. Wie Meldungen freigegeben und umgesetzt
