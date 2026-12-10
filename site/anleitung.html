@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kurzanleitung für Module – EduKSX-Core</title>
+<meta name="description" content="Wie ein Laravel-Modul der EduKSX-Plattform die Bibliothek eduksx/core einbindet und ihre Bausteine nutzt: Einrichtung, Arten von Bausteinen, Bausteine nach Bereich, Migrationen und Befehle.">
+<!-- Teil der Projektseite (#120). Auch die Pages-Seite eines privaten Repositorys ist öffentlich: nur Inhalte, die alle
+     sehen dürfen. Quelle der Angaben: README.md und src/CoreServiceProvider.php (Stand 0.7.0). -->
+<style>
+  :root { --bg: #f7f9fb; --fg: #13202b; --muted: #526170; --card: #fff; --line: #dde4ea; --brand: #0b3d63; --accent: #f2b705; --code: #eef2f6; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0d1620; --fg: #e6edf3; --muted: #9fb0c0; --card: #14212e; --line: #22344a; --brand: #7cb8e8; --code: #1a2a3a; } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--brand); }
+  header { background: #0b3d63; color: #fff; padding: 40px 16px 36px; }
+  header a { color: #dbe7f0; }
+  header code { background: rgba(255,255,255,.15); color: #fff; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+  header .wrap { padding: 0; }
+  .crumb { font-size: .9rem; margin: 0 0 12px; }
+  h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); line-height: 1.15; margin: 0 0 12px; border-left: 10px solid var(--accent); padding-left: 20px; }
+  header p { font-size: 1.1rem; color: #dbe7f0; margin: 0; max-width: 46rem; }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 40px; padding: 32px 16px 56px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: .92rem; }
+  nav.toc strong { display: block; color: var(--muted); text-transform: uppercase; font-size: .75rem; letter-spacing: .06em; margin: 0 0 8px; }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; }
+  nav.toc li { margin: 2px 0; }
+  nav.toc ol ol { padding-left: 12px; border-left: 2px solid var(--line); margin: 2px 0 6px 4px; }
+  nav.toc a { text-decoration: none; display: block; padding: 2px 6px; border-radius: 4px; }
+  nav.toc a:hover { background: var(--code); }
+  @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } nav.toc { position: static; max-height: none; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--card); } }
+  main h2 { font-size: 1.6rem; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  main h2:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+  main h3 { font-size: 1.2rem; margin: 32px 0 8px; }
+  code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-size: .88rem; line-height: 1.5; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; margin: 12px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+  .hinweis { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin: 16px 0; }
+  .arten { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 16px 0; }
+  .arten div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .arten b { display: block; margin-bottom: 4px; }
+  .arten small { color: var(--muted); }
+  .tag { display: inline-block; font-size: .75rem; font-weight: 600; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  footer { color: var(--muted); font-size: .9rem; padding: 24px 16px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <p class="crumb"><a href="./">EduKSX-Core</a> › Kurzanleitung für Module</p>
+  <h1>Kurzanleitung für Module</h1>
+  <p>Wie ein Laravel-Modul der EduKSX-Plattform die Bibliothek <code>eduksx/core</code> einbindet und ihre Bausteine nutzt. Stand: Version 0.7.0.</p>
+</div></header>
+
+<div class="wrap layout">
+<nav class="toc" aria-label="Inhalt">
+  <strong>Inhalt</strong>
+  <ol>
+    <li><a href="#ueberblick">Überblick</a></li>
+    <li><a href="#einbinden">Einbinden in 4 Schritten</a></li>
+    <li><a href="#arten">Arten von Bausteinen</a></li>
+    <li><a href="#bereiche">Bausteine und Bereiche</a></li>
+    <li><a href="#automatisch">Automatisch aktiv</a></li>
+    <li><a href="#api">API-Bausteine</a>
+      <ol>
+        <li><a href="#problem">Fehler (Problem)</a></li>
+        <li><a href="#pagination">Cursor-Pagination</a></li>
+        <li><a href="#etag">ETag</a></li>
+        <li><a href="#locking">Optimistisches Sperren</a></li>
+        <li><a href="#strict">StrictSchema</a></li>
+        <li><a href="#codes">Codelisten</a></li>
+      </ol>
+    </li>
+    <li><a href="#daten">Daten und Betrieb</a>
+      <ol>
+        <li><a href="#historie">Historie</a></li>
+        <li><a href="#einstellungen">Einstellungen</a></li>
+        <li><a href="#protokoll">Protokollierung</a></li>
+        <li><a href="#ereignisse">Plattform-Ereignisse</a></li>
+        <li><a href="#archiv">Archivangebot</a></li>
+        <li><a href="#schemas">Plattform-Schemas</a></li>
+      </ol>
+    </li>
+    <li><a href="#sicherheit">Sicherheit und Zugang</a>
+      <ol>
+        <li><a href="#rechte">Rechte und Rollen</a></li>
+        <li><a href="#anmeldung">Anmeldung und Step-up</a></li>
+        <li><a href="#servicekonten">Servicekonten</a></li>
+        <li><a href="#sicherheitsprotokoll">Sicherheitsprotokoll</a></li>
+      </ol>
+    </li>
+    <li><a href="#kommunikation">Kommunikation</a></li>
+    <li><a href="#devci">Dev und CI</a></li>
+    <li><a href="#migrationen">Migrationen</a></li>
+    <li><a href="#befehle">Befehle und Zeitplan</a></li>
+    <li><a href="#umgebung">Umgebungsvariablen</a></li>
+  </ol>
+</nav>
+
+<main>
+<h2 id="ueberblick">Überblick</h2>
+<p>Core ist eine <strong>Bibliothek</strong> (Composer-Paket <code>eduksx/core</code>), kein Dienst: Sie läuft im Modul mit,
+hat keine eigene Datenbank und keine eigene Oberfläche. Sie bündelt, was alle Module gleich machen müssen – Fehlerformat,
+Sicherheitskopfzeilen, Pagination, Historie, Rechte, E-Mail-Versand, Konformitätstests – nach den Standards der Plattform
+(DB-Standard 1.5, API-Standard 1.1.1).</p>
+<p>Grundregel: Was jedes Modul braucht, schaltet Core <strong>automatisch</strong> ein. Alles andere ist ein Angebot, das
+das Modul <strong>bewusst einschaltet</strong>: eine Klasse aufrufen, einen Trait verwenden, eine Middleware an eine Route
+hängen oder eine Migration veröffentlichen.</p>
+
+<h2 id="einbinden">Einbinden in 4 Schritten</h2>
+<p>Voraussetzungen: PHP 8.5 und Laravel 13.</p>
+
+<h3>1. Paket installieren</h3>
+<pre><code>composer require eduksx/core:^0.7</code></pre>
+<div class="hinweis">Core steht nicht auf Packagist. Das Modul trägt das Repository deshalb in seiner <code>composer.json</code> als
+Quelle ein:
+<pre><code>"repositories": [
+    { "type": "vcs", "url": "https://github.com/MarkusKeller8200/EduKSX-Core" }
+]</code></pre></div>
+
+<h3>2. Modulschlüssel setzen</h3>
+<p>In der <code>.env</code> des Moduls, Schlüssel aus dem
+<a href="https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/REGISTER-MODULE.md">Modulregister</a>
+(englisch, Kleinbuchstaben, nie geändert). Er benennt Fehlertypen, Tokens und Ereignisse und schaltet Steckbrief und
+<code>/health</code> ein.</p>
+<pre><code>EDUKSX_MODULE=glossary</code></pre>
+
+<h3>3. Fehlerformat einbinden</h3>
+<p>In <code>bootstrap/app.php</code>, damit alle Fehler unter <code>api/*</code> als <code>application/problem+json</code> antworten:</p>
+<pre><code>use EduKSX\Core\Http\Problem;
+use Illuminate\Foundation\Configuration\Exceptions;
+
+->withExceptions(fn (Exceptions $exceptions) => Problem::register($exceptions))</code></pre>
+
+<h3>4. Fertig – Provider lädt automatisch</h3>
+<p>Den <code>CoreServiceProvider</code> findet Laravel über Package Discovery; ein Eintrag in <code>bootstrap/providers.php</code>
+ist nicht nötig. Die Konfiguration lässt sich bei Bedarf ins Modul kopieren und anpassen:</p>
+<pre><code>php artisan vendor:publish --tag=eduksx-config   # → config/eduksx.php</code></pre>
+
+<h2 id="arten">Arten von Bausteinen</h2>
+<p>Core enthält sechs Arten von Bausteinen. Sie unterscheiden sich darin, wie ein Modul sie einschaltet:</p>
+<div class="arten">
+  <div><b>1 · Automatisch aktiv</b>Service-Provider und globale Middleware. Laufen ab der Installation ohne Zutun.<br><small>Request-ID, Sicherheitskopfzeilen, CORS, Abruflimit, Steckbrief, /health, Zeitplan</small></div>
+  <div><b>2 · Klassen zum Aufrufen</b>Statische Helfer und Dienste, die das Modul im eigenen Code nutzt.<br><small>Problem, CursorPagination, ETag, StrictSchema, Settings, SecurityLog, MailConnections …</small></div>
+  <div><b>3 · Traits für Models und Tests</b>Mit <code>use …;</code> in eine Klasse des Moduls einbauen.<br><small>OptimisticLocking, RecordsDataChanges, AssertsConformance, SendsPlatformEvents</small></div>
+  <div><b>4 · Middleware zum Zuschalten</b>An einzelne Routen hängen.<br><small><code>eduksx.step-up</code>, <code>eduksx.service-token</code>, <code>SessionTimeout</code>, <code>throttle:api</code></small></div>
+  <div><b>5 · Migrationen und optionale Endpunkte</b>Tabellen per <code>vendor:publish</code>, Endpunkte per Konfiguration.<br><small>Historie, Einstellungen, Mail, Servicekonten …; Ereignis-Empfang, Mail-Endpunkte, Step-up-Seite</small></div>
+  <div><b>6 · Werkzeuge für Dev und CI</b>Artisan-Befehle, Skripte, Regelsätze und Schemas.<br><small>module-init, Konformitätstest, Spectral, eduksx-coverage, eduksx-msi</small></div>
+</div>
+<p>In den Abschnitten unten trägt jeder Baustein seine Art als Marke, z. B. <span class="tag">Klasse</span> oder <span class="tag">Trait</span>.</p>
+
+<h2 id="bereiche">Bausteine und Bereiche</h2>
+<p>Ein <strong>Baustein</strong> ist eine Funktion, die ein Modul nutzt (z. B. «E-Mail-Versand» oder «Historie»). Ein
+<strong>Bereich</strong> ist ein Ordner unter <code>src/</code> (PHP-Namespace <code>EduKSX\Core\&lt;Bereich&gt;</code>). Die
+Bereiche sind keine getrennt installierbaren Pakete: Ein Modul installiert immer das ganze Paket, und ein Baustein kann
+sich über mehrere Bereiche verteilen (der E-Mail-Versand z. B. über <code>Mail</code>, <code>Http</code> und <code>Console</code>).</p>
+<div class="table"><table>
+  <tr><th>Bereich</th><th>Inhalt</th></tr>
+  <tr><td><code>Http</code></td><td>Problem, CursorPagination, ETag, Middleware, Controller der optionalen Endpunkte</td></tr>
+  <tr><td><code>Database</code>, <code>Eloquent</code>, <code>Codes</code></td><td>StrictSchema und Tabellenarten, OptimisticLocking, Codelisten</td></tr>
+  <tr><td><code>Data</code></td><td>Datenklassen, Historie, Beschreibungen, Stufe Kanton ZH – Basis für fast alle anderen Bereiche</td></tr>
+  <tr><td><code>Settings</code>, <code>Logging</code>, <code>Archive</code></td><td>Einstellungen, Protokollierung, Archivangebot</td></tr>
+  <tr><td><code>Platform</code>, <code>Events</code>, <code>Spec</code></td><td>Steckbrief und /health, Plattform-Ereignisse, Plattform-Schemas</td></tr>
+  <tr><td><code>Access</code>, <code>Auth</code>, <code>Service</code>, <code>Security</code></td><td>Rechte und Rollen, Anmeldung und Step-up, Servicekonten, Sicherheitsprotokoll</td></tr>
+  <tr><td><code>Mail</code></td><td>E-Mail-Versand und Mail-Protokoll</td></tr>
+  <tr><td><code>Console</code>, <code>Testing</code></td><td>Artisan-Befehle, Konformitätstest und Test-Traits</td></tr>
+</table></div>
+
+<h2 id="automatisch">Automatisch aktiv <span class="tag">Art 1</span></h2>
+<p>Sobald Core installiert ist, gilt für alle Anfragen:</p>
+<div class="table"><table>
+  <tr><th>Was</th><th>Klasse / Ort</th><th>Hinweis</th></tr>
+  <tr><td>Request-ID <code>X-Request-Id</code> für jede Anfrage</td><td><code>Http\Middleware\AssignRequestId</code></td><td>API C7, auch in jedem Protokolleintrag</td></tr>
+  <tr><td>Sicherheitskopfzeilen (CSP, HSTS …)</td><td><code>Http\Middleware\SecurityHeaders</code></td><td>API C6, anpassbar unter <code>eduksx.security_headers</code></td></tr>
+  <tr><td>CORS-Voreinstellung: öffentliches Lesen ohne Cookies</td><td><code>config('eduksx.cors')</code></td><td>nur, solange das Modul keine eigene <code>config/cors.php</code> hat</td></tr>
+  <tr><td>Abruflimit <code>api</code> je Token bzw. Adresse</td><td>RateLimiter «api»</td><td>API C5, Standard 120/Min. (<code>eduksx.rate_limit.api</code>); Route mit <code>throttle:api</code></td></tr>
+  <tr><td>Steckbrief <code>GET /.well-known/eduksx-module.json</code></td><td><code>Platform\Manifest</code></td><td>nur mit <code>EDUKSX_MODULE</code>; Werte unter <code>eduksx.manifest</code></td></tr>
+  <tr><td>Bereitschaft <code>GET /health</code> (200/503)</td><td><code>Platform\Health</code></td><td>prüft database, migrations (503), queue, storage (degraded)</td></tr>
+  <tr><td>Mail-Protokoll ohne Inhalt</td><td><code>Mail\MailLog</code></td><td>schreibt, sobald die Tabelle angelegt ist</td></tr>
+  <tr><td>Zeitplan für Aufräumen und Fristen</td><td>Laravel Scheduler</td><td>siehe <a href="#befehle">Befehle und Zeitplan</a>; aus mit <code>eduksx.schedule =&gt; false</code></td></tr>
+  <tr><td>Übersetzungen und Ansichten</td><td>Namensraum <code>eduksx::</code></td><td>Ansichten anpassen: <code>--tag=eduksx-views</code></td></tr>
+</table></div>
+<p>Eigene Prüfung für <code>/health</code> (nur mit Namen aus dem Schema):</p>
+<pre><code>use EduKSX\Core\Platform\{Health, HealthResult};
+
+Health::register('ident', fn () =&gt; $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));</code></pre>
+
+<h2 id="api">API-Bausteine</h2>
+
+<h3 id="problem">Fehler nach RFC 9457 <span class="tag">Klasse</span></h3>
+<p><code>Http\Problem</code> beantwortet alle Fehler unter den API-Pfaden einheitlich – auch 401, 403, 404, 429 und Fehler
+aus dem Framework – ohne Stacktraces, SQL oder Pfade. Eigene Fehler wirft das Modul mit einem stabilen, englischen Code
+in <code>snake_case</code>:</p>
+<pre><code>use EduKSX\Core\Http\ProblemException;
+
+throw new ProblemException(409, 'term_merged', 'Der Begriff wurde zusammengeführt.');
+// type: https://docs.eduksx.ch/problems/glossary/term_merged
+
+throw ProblemException::common(422, 'invalid_cursor');   // gemeinsamer Code der Plattform, ohne Modulschlüssel</code></pre>
+<p>Regel: API A6.</p>
+
+<h3 id="pagination">Cursor-Pagination <span class="tag">Klasse</span></h3>
+<p><code>Http\CursorPagination</code> setzt <code>cursor</code>, <code>limit</code> (Vorgabe 50, höchstens 200) und
+<code>sort</code> nach API A5 um. Sortiert wird nur nach freigegebenen Feldern, die Reihenfolge ist immer stabil.</p>
+<pre><code>use EduKSX\Core\Http\CursorPagination;
+
+public function index(Request $request)
+{
+    $query = Term::query()-&gt;where('status', 'published');   // Filter zuerst
+
+    return response()-&gt;json(CursorPagination::paginate(
+        $query, $request,
+        sortable: ['name', 'published_at'],
+        defaultSort: 'name',
+        map: fn (Term $t) =&gt; new TermResource($t),
+    ));
+}
+// → {"data": [...], "meta": {"limit", "next_cursor", "has_more"}, "links": {"next"}}</code></pre>
+
+<h3 id="etag">ETag <span class="tag">Klasse</span></h3>
+<p><code>Http\ETag</code> kennt zwei Arten: den <strong>Objekt-ETag</strong> für änderbare Objekte (API B2) und den
+<strong>Inhalts-ETag</strong> für öffentliche Lese-Endpunkte (API B5).</p>
+<pre><code>use EduKSX\Core\Http\ETag;
+
+// Ändern: If-Match ist Pflicht (fehlt: 428, veraltet: 412)
+ETag::requireMatch($request, $term);
+$term-&gt;update($data);
+return ETag::withModel(response()-&gt;json($term), $term);
+
+// Öffentlich lesen: If-None-Match → 304, Cache-Control public
+return ETag::publicJson($request, $daten);
+
+// Antworten mit Organisations- oder Personendaten: kein öffentlicher ETag
+return response()-&gt;json($daten)-&gt;withHeaders(ETag::privateHeaders());</code></pre>
+
+<h3 id="locking">Optimistisches Sperren <span class="tag">Trait</span></h3>
+<p>Mit <code>Eloquent\OptimisticLocking</code> speichert ein Model nur, wenn <code>lock_version</code> noch dem gelesenen Stand
+entspricht; jede Änderung erhöht sie. Sonst wirft es <code>StaleModel</code>, das als 409 <code>conflict</code> antwortet
+(DB A6, API B2). Die Tabelle braucht eine Spalte <code>lock_version</code>.</p>
+<pre><code>class Term extends Model
+{
+    use \EduKSX\Core\Eloquent\OptimisticLocking;
+}
+
+$term-&gt;assertLockVersion($request-&gt;input('lock_version'));   // z. B. aus einem Formular
+$term-&gt;save();</code></pre>
+
+<h3 id="strict">StrictSchema <span class="tag">Klasse</span></h3>
+<p><code>Database\StrictSchema</code> härtet Tabellen nach DB A4: SQLite als STRICT-Tabelle, CHECK-Regeln in SQLite und
+PostgreSQL gleich. Die Tabelle legt die Migration wie gewohnt an, danach wird sie gehärtet:</p>
+<pre><code>use EduKSX\Core\Database\StrictSchema;
+
+Schema::create('terms', function (Blueprint $t) { /* … */ });
+StrictSchema::harden('terms', [
+    'terms_status_check' =&gt; "\"status\" in ('draft', 'published')",
+]);
+
+// Spalten später ergänzen (nie mit -&gt;constrained(), Fremdschlüssel über $references)
+StrictSchema::addColumns('terms', fn (Blueprint $t) =&gt; $t-&gt;string('canton', 2)-&gt;nullable());
+
+StrictSchema::comment('terms');   // deutsche Beschreibungen als Kommentar (PostgreSQL, DB A8)</code></pre>
+
+<h3 id="codes">Codelisten <span class="tag">Klasse</span></h3>
+<p>Feste Listen der Plattform als Enum (DB E4): <code>Codes\Languages</code>, <code>Codes\SchoolLevel</code>,
+<code>Codes\SchoolCycle</code>, <code>Codes\Canton</code>. Jede liefert Werte, deutsche Labels, eine Validierungsregel und
+die passende CHECK-Regel:</p>
+<pre><code>use EduKSX\Core\Codes\Canton;
+
+$request-&gt;validate(['canton' =&gt; ['required', Canton::rule()]]);
+Canton::options();                                            // Wert → deutsches Label
+StrictSchema::harden('schools', ['schools_canton_check' =&gt; Canton::check('canton')]);</code></pre>
+<p>Ausserdem für APIs: gemeinsame OpenAPI-Schemas (<code>Problem</code>, <code>CursorMeta</code>, Parameter) in
+<code>resources/openapi/components.json</code>.</p>
+
+<h2 id="daten">Daten und Betrieb</h2>
+
+<h3 id="historie">Historie <code>data_changes</code> <span class="tag">Trait</span> <span class="tag">Migration</span></h3>
+<p>Jede Änderung landet mit Feldern, <code>request_id</code>, Transaktion und handelnder Person in <code>data_changes</code>.
+Jede Spalte bekommt eine Datenklasse (DB B2); Werte personenbezogener, besonders schützenswerter und geheimer Klassen
+stehen nur als <code>changed</code> darin.</p>
+<pre><code>php artisan vendor:publish --tag=eduksx-history-migrations</code></pre>
+<pre><code>use EduKSX\Core\Data\{DataClass, DataClasses, DataChanges, Actor};
+
+DataClasses::define(['notes' =&gt; [
+    'id' =&gt; DataClass::Internal, 'title' =&gt; DataClass::Public, 'author_email' =&gt; DataClass::Personal,
+]]);
+DataChanges::resolveActorUsing(fn () =&gt; new Actor('editor', auth()-&gt;id()));   // optional
+
+class Note extends Model { use \EduKSX\Core\Data\RecordsDataChanges; }
+
+DataChanges::withSource('import', fn () =&gt; /* Import */);
+DataChanges::forget($personId);                                                 // Kontolöschung</code></pre>
+<p>Dazu: <code>Data\ZhLevel</code> und <code>DataClasses::highestLevel()</code> (Stufe Kanton ZH),
+<code>Data\Descriptions</code> (deutsche Beschreibungen je Tabelle, Spalte und Wert).</p>
+
+<h3 id="einstellungen">Einstellungen und Feature-Schalter <span class="tag">Klasse</span> <span class="tag">Migration</span></h3>
+<p>Werte, die in der Administration einstellbar sind. Vorrang: Umgebungsvariable (sperrt die Einstellung) → Administration
+→ Vorgabe. Gespeichert werden nur Abweichungen, Geheimnisse verschlüsselt.</p>
+<pre><code>php artisan vendor:publish --tag=eduksx-settings-migrations</code></pre>
+<pre><code>// config/eduksx.php
+'settings' =&gt; ['definitions' =&gt; [
+    'mcp.enabled' =&gt; ['type' =&gt; 'bool', 'label' =&gt; 'MCP-Server', 'default' =&gt; false, 'env' =&gt; 'APP_MCP'],
+]],
+
+$settings = app(\EduKSX\Core\Settings\Settings::class);
+$settings-&gt;enabled('mcp.enabled');
+$settings-&gt;set(['mcp.enabled' =&gt; true], $actorId);   // Recht prüft das Modul</code></pre>
+
+<h3 id="protokoll">Protokollierung <span class="tag">Klasse</span></h3>
+<p>JSON je Zeile, Personendaten maskiert, <code>request_id</code> und <code>trace_id</code> in jedem Eintrag.</p>
+<pre><code>// config/logging.php des Moduls
+'stderr' =&gt; [/* … */, 'tap' =&gt; [\EduKSX\Core\Logging\UseEduksxFormat::class]],
+
+// Aufruf an ein anderes Modul: Trace weitergeben
+Http::withHeaders(\EduKSX\Core\Logging\TraceContext::headers())-&gt;get($url);</code></pre>
+<p>Befristetes Debug je Organisation (höchstens 60 Minuten) mit <code>php artisan eduksx:debug</code>;
+verschlüsseltes Protokollpaket für den Support mit <code>php artisan eduksx:protokollpaket</code>.</p>
+
+<h3 id="ereignisse">Plattform-Ereignisse empfangen (S4) <span class="tag">Endpunkt</span> <span class="tag">Migration</span></h3>
+<pre><code>php artisan vendor:publish --tag=eduksx-events-migrations   # Tabelle received_events (Idempotenz)</code></pre>
+<pre><code>EDUKSX_EVENTS_KEYS=&lt;Schlüssel von Ident, mindestens 32 Zeichen&gt;</code></pre>
+<p>Ist ein Schlüssel gesetzt, nimmt <code>POST /api/v1/platform-events</code> signierte CloudEvents an. Verarbeiten:</p>
+<pre><code>use EduKSX\Core\Events\PlatformEventReceived;
+
+Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $e) {
+    // $e-&gt;data['user_id'] … – wirft der Listener, wiederholt Ident die Zustellung
+});</code></pre>
+<p>Absender nutzen <code>Events\CloudEvent</code> und <code>Events\Signer</code>; in Tests hilft der Trait
+<code>Testing\SendsPlatformEvents</code>.</p>
+
+<h3 id="archiv">Archivangebot <span class="tag">Klasse</span> <span class="tag">Migration</span></h3>
+<p>Für Module mit Geschäftsunterlagen: nach Ablauf der Frist erst dem Archiv anbieten (PDF/A + CSV), dann löschen.</p>
+<pre><code>php artisan vendor:publish --tag=eduksx-archive-migrations</code></pre>
+<pre><code>use EduKSX\Core\Archive\{ArchiveOffers, ArchivePackage};
+
+ArchiveOffers::deleteUsing('protocols', fn (array $ids) =&gt; Protocol::whereKey($ids)-&gt;forceDelete());
+$package = (new ArchivePackage)-&gt;addPdf('protokoll-1.pdf', $pdfA)-&gt;addCsv('protokolle.csv', $spalten, $rows);
+$offers-&gt;offer('protocols', 'protocol', $ids, $package, $organizationId);</code></pre>
+
+<h3 id="schemas">Plattform-Schemas <span class="tag">Klasse</span></h3>
+<p>Die JSON-Schemas aus <code>spec/</code> des Repos EduKSX-Architektur liegen unverändert in <code>resources/spec/v1/</code>.</p>
+<pre><code>use EduKSX\Core\Spec\Schemas;
+
+$fehler = Schemas::errors('event', $daten);   // leere Objekte als (object) [] übergeben
+Schemas::assertValid('event', $daten);</code></pre>
+
+<h2 id="sicherheit">Sicherheit und Zugang</h2>
+
+<h3 id="rechte">Rechte und Rollen <span class="tag">Klasse</span></h3>
+<p>Rechte heissen <code>&lt;ressource&gt;.&lt;aktion&gt;</code>; Rollen (<code>reader</code>, <code>editor</code>, <code>admin</code>,
+Fachrollen) bündeln Rechte, geprüft wird immer das Recht. Definiert unter <code>eduksx.access</code>; Steckbrief und
+Matrix kommen daraus.</p>
+<pre><code>use EduKSX\Core\Access\Abilities;
+
+// AppServiceProvider: Rollen der Person, Scopes des Tokens, optional Super-Admin
+Abilities::registerGates(fn ($user) =&gt; $user-&gt;roleNames(), fn ($user) =&gt; $user-&gt;currentTokenScopes());
+Gate::authorize('terms.publish');</code></pre>
+<p>Optional: Vier-Augen-Vergabe sensibler Rollen (<code>Access\RoleRequests</code>, Migration
+<code>eduksx-role-request-migrations</code>) und Notfallzugriff für den Super-Admin (<code>Access\EmergencyAccess</code>,
+höchstens 60 Minuten, mit Step-up und Grund).</p>
+
+<h3 id="anmeldung">Anmeldung und Step-up <span class="tag">Klasse</span> <span class="tag">Middleware</span></h3>
+<p>Core liefert die Regeln der lokalen Anmeldung, Masken und Controller bleiben im Modul. Einschalten mit
+<code>EDUKSX_AUTH_LOCAL=true</code>.</p>
+<pre><code>use EduKSX\Core\Auth\{PasswordRules, LoginThrottle, Totp, RecoveryCodes, AllowedDomains};
+
+$request-&gt;validate([
+    'email' =&gt; ['required', 'email', AllowedDomains::rule()],
+    'password' =&gt; ['required', 'confirmed', PasswordRules::rule($user-&gt;hasTwoFactor())],
+]);
+if ($wait = LoginThrottle::blockedFor($email, $request-&gt;ip())) { /* «in $wait Sekunden» */ }
+$step = Totp::verify($secret, $code, $user-&gt;two_factor_last_step);
+
+// bootstrap/app.php: Sitzungsdauer begrenzen
+$middleware-&gt;web(append: [\EduKSX\Core\Http\Middleware\SessionTimeout::class]);
+
+// Heikle Aktion nur mit frischem zweitem Faktor (höchstens 10 Minuten alt)
+Route::middleware('eduksx.step-up')-&gt;post('/admin/konten', /* … */);</code></pre>
+<p>Die Bestätigungsseite <code>/bestaetigen</code> legt Core an, wenn <code>eduksx.step_up.routes =&gt; true</code>; API-Anfragen erhalten 423.</p>
+
+<h3 id="servicekonten">Servicekonten <span class="tag">Klasse</span> <span class="tag">Middleware</span> <span class="tag">Migration</span></h3>
+<p>Technische Integrationen ohne Login: Token nur einmal im Klartext, höchstens 365 Tage, einzeln widerrufbar.</p>
+<pre><code>php artisan vendor:publish --tag=eduksx-service-account-migrations</code></pre>
+<pre><code>$accounts = app(\EduKSX\Core\Service\ServiceAccounts::class);
+$account = $accounts-&gt;create($user, 'Intranet', 'Begriffe anzeigen', ['glossary:terms.read']);
+['plain' =&gt; $einmalAnzeigen] = $accounts-&gt;createToken($user, $account, 'prod', 365);
+
+Route::middleware('eduksx.service-token:glossary:terms.read')-&gt;get('/api/v1/terms', /* … */);</code></pre>
+
+<h3 id="sicherheitsprotokoll">Sicherheitsprotokoll <span class="tag">Klasse</span> <span class="tag">Migration</span></h3>
+<p>Unveränderlich und hash-verkettet (DB A7), Frist 1 Jahr.</p>
+<pre><code>php artisan vendor:publish --tag=eduksx-security-migrations</code></pre>
+<pre><code>use EduKSX\Core\Security\SecurityLog;
+
+SecurityLog::record('roles.changed', $organizationId, ['user_id' =&gt; $id, 'role' =&gt; 'editor'], 'Antrag 12');
+SecurityLog::forget($actorId);   // Kontolöschung</code></pre>
+
+<h2 id="kommunikation">Kommunikation</h2>
+<h3>E-Mail-Versand <span class="tag">Klasse</span> <span class="tag">Endpunkt</span> <span class="tag">Migration</span></h3>
+<p>Mehrere Verbindungen (SMTP, Microsoft 365 über Graph, Google Workspace über die Gmail-API), genau eine ist Standard.
+Zugangsdaten verschlüsselt, erst eine erfolgreiche Testmail macht den Versand «eingerichtet».
+Mit <code>EDUKSX_MAIL_ENVIRONMENT=true</code> gilt die Umgebung (<code>MAIL_*</code>).</p>
+<pre><code>php artisan vendor:publish --tag=eduksx-mail-connection-migrations</code></pre>
+<pre><code>// config/eduksx.php: JSON-Endpunkte einschalten, Recht über die Middleware
+'mail' =&gt; ['routes' =&gt; true, 'path' =&gt; 'admin/mail-connections',
+           'middleware' =&gt; ['web', 'auth', 'can:system', 'eduksx.step-up']],
+
+use EduKSX\Core\Mail\MailConnections;
+
+MailConnections::configured();      // Standard-Verbindung aktiv, geprüft, sendend
+MailConnections::test($id, $an);    // Testmail sofort
+Mail::to($an)-&gt;send(new Einladung); // läuft über die Standard-Verbindung</code></pre>
+<h3>Mail-Protokoll <span class="tag">Art 1</span> <span class="tag">Migration</span></h3>
+<p>Ohne Inhalt: Zeit, Art, maskierte Adresse, Ergebnis. Läuft automatisch, sobald die Tabelle angelegt ist
+(<code>--tag=eduksx-mail-migrations</code>); Frist 90 Tage. Übersicht für die Systemseite: <code>MailLog::overview()</code>.</p>
+
+<h2 id="devci">Dev und CI <span class="tag">Art 6</span></h2>
+<h3>Modul-Grundgerüst</h3>
+<pre><code>php artisan eduksx:module-init --dry-run   # zeigt, was nach der Modulvorlage fehlt
+php artisan eduksx:module-init             # legt es an, bestehende Dateien bleiben</code></pre>
+<p>Legt u. a. <code>tests/Feature/ConformanceTest.php</code>, <code>openapi/&lt;modul&gt;-v1.json</code>, <code>.spectral.yaml</code>,
+<code>phpstan.neon</code> (Stufe 8) und die Composer-Skripte <code>lint</code>, <code>analyse</code>, <code>test</code>,
+<code>ci:check</code> an.</p>
+
+<h3>Konformitätstest <span class="tag">Trait</span></h3>
+<pre><code>final class ConformanceTest extends TestCase
+{
+    use RefreshDatabase, \EduKSX\Core\Testing\AssertsConformance;
+
+    public function test_database(): void { $this-&gt;assertDatabaseConforms(); }
+    public function test_api_basics(): void { $this-&gt;assertApiBasicsConform(); }
+    public function test_openapi(): void { $this-&gt;assertOpenApiConforms(base_path('openapi/glossary-v1.json')); }
+    public function test_platform(): void { $this-&gt;assertPlatformEndpointsConform(); }
+    public function test_data_classes(): void { $this-&gt;assertDataClassesComplete(); }
+    public function test_required_columns(): void { $this-&gt;assertRequiredColumnsConform(); }
+    public function test_descriptions(): void { $this-&gt;assertDescriptionsComplete(); }
+    public function test_classification(): void { $this-&gt;assertClassificationConforms(); }
+}</code></pre>
+<p>Weitere Prüfungen: <code>assertLoggingMasksPersonalData()</code>, <code>assertRolesConform()</code>.</p>
+
+<h3>Werkzeuge für die CI</h3>
+<div class="table"><table>
+  <tr><th>Werkzeug</th><th>Aufruf</th></tr>
+  <tr><td>OpenAPI-Linter (Regelsatz <code>eduksx</code>)</td><td><code>npx --yes @stoplight/spectral-cli@6.17.1 lint openapi/glossary-v1.json --ruleset vendor/eduksx/core/resources/spectral/eduksx.yaml</code></td></tr>
+  <tr><td>Rechte-Matrix prüfen</td><td><code>php artisan eduksx:rollen-rechte --check</code></td></tr>
+  <tr><td>Abdeckung je Pfad</td><td><code>vendor/bin/eduksx-coverage --run --min=80 --path=app/Services</code></td></tr>
+  <tr><td>Mutationstests je Bereich</td><td><code>vendor/bin/eduksx-msi</code></td></tr>
+</table></div>
+
+<h2 id="migrationen">Migrationen <span class="tag">Art 5</span></h2>
+<p>Core legt keine Tabellen von selbst an. Das Modul veröffentlicht nur die Migrationen der Bausteine, die es nutzt, und
+führt sie wie eigene aus:</p>
+<pre><code>php artisan vendor:publish --tag=&lt;tag&gt;
+php artisan migrate</code></pre>
+<div class="table"><table>
+  <tr><th>Tag</th><th>Tabellen für</th></tr>
+  <tr><td><code>eduksx-history-migrations</code></td><td>Historie <code>data_changes</code></td></tr>
+  <tr><td><code>eduksx-settings-migrations</code></td><td>Einstellungen und Feature-Schalter</td></tr>
+  <tr><td><code>eduksx-security-migrations</code></td><td>Sicherheitsprotokoll <code>security_events</code></td></tr>
+  <tr><td><code>eduksx-events-migrations</code></td><td>Empfangene Plattform-Ereignisse <code>received_events</code></td></tr>
+  <tr><td><code>eduksx-mail-migrations</code></td><td>Mail-Protokoll</td></tr>
+  <tr><td><code>eduksx-mail-connection-migrations</code></td><td>Verbindungen für den E-Mail-Versand <code>mail_connections</code></td></tr>
+  <tr><td><code>eduksx-service-account-migrations</code></td><td>Servicekonten und ihr Protokoll</td></tr>
+  <tr><td><code>eduksx-role-request-migrations</code></td><td>Vier-Augen-Vergabe <code>role_requests</code></td></tr>
+  <tr><td><code>eduksx-archive-migrations</code></td><td>Archivangebote</td></tr>
+</table></div>
+<p>Ausserdem: <code>eduksx-config</code> (Konfiguration) und <code>eduksx-views</code> (Ansichten, z. B. Step-up-Seite).</p>
+
+<h2 id="befehle">Befehle und Zeitplan</h2>
+<div class="table"><table>
+  <tr><th>Befehl</th><th>Zweck</th><th>Zeitplan von Core</th></tr>
+  <tr><td><code>eduksx:module-init</code></td><td>Grundgerüst nach der Modulvorlage</td><td>–</td></tr>
+  <tr><td><code>eduksx:rollen-rechte</code></td><td>Matrix <code>docs/ROLLEN-RECHTE.md</code> schreiben bzw. prüfen</td><td>–</td></tr>
+  <tr><td><code>eduksx:debug</code></td><td>Befristetes Debug je Organisation</td><td>Ablauf jede Minute</td></tr>
+  <tr><td><code>eduksx:protokollpaket</code></td><td>Verschlüsseltes Protokollpaket für den Support</td><td>Aufräumen täglich 02:20</td></tr>
+  <tr><td><code>eduksx:sicherheitsprotokoll</code></td><td>Kette prüfen, Prüfpunkt schreiben</td><td>täglich 02:10</td></tr>
+  <tr><td><code>eduksx:mailprotokoll</code></td><td>Mail-Protokoll aufräumen</td><td>täglich 02:30</td></tr>
+  <tr><td><code>eduksx:rollenantraege</code></td><td>Anträge verfallen lassen, alte löschen</td><td>stündlich, wenn Vier-Augen aktiv</td></tr>
+  <tr><td><code>eduksx:archivangebote</code></td><td>Erinnerungen zu Archivangeboten</td><td>täglich 07:30, wenn eingeschaltet</td></tr>
+</table></div>
+<p>Dazu laufen der Ablauf des Notfallzugriffs (jede Minute) und, mit Ereignis-Empfang, das Aufräumen von
+<code>received_events</code> (täglich). Voraussetzung: Der Scheduler des Moduls läuft (<code>php artisan schedule:work</code>
+bzw. Cron).</p>
+
+<h2 id="umgebung">Umgebungsvariablen</h2>
+<div class="table"><table>
+  <tr><th>Variable</th><th>Wirkung</th></tr>
+  <tr><td><code>EDUKSX_MODULE</code></td><td>Modulschlüssel; schaltet Steckbrief und <code>/health</code> ein</td></tr>
+  <tr><td><code>EDUKSX_VERSION</code></td><td>Version des Moduls (sonst Datei <code>VERSION</code>)</td></tr>
+  <tr><td><code>EDUKSX_MODULE_NAME</code></td><td>Anzeigename im Steckbrief</td></tr>
+  <tr><td><code>EDUKSX_PROBLEM_BASE_URL</code></td><td>Basis der Fehlertypen (Vorgabe <code>https://docs.eduksx.ch/problems</code>)</td></tr>
+  <tr><td><code>EDUKSX_EVENTS_KEYS</code>, <code>EDUKSX_EVENTS_SOURCES</code></td><td>Empfang von Plattform-Ereignissen</td></tr>
+  <tr><td><code>EDUKSX_RATE_LIMIT_API</code></td><td>Abruflimit <code>api</code> je Minute (Vorgabe 120)</td></tr>
+  <tr><td><code>EDUKSX_AUTH_LOCAL</code></td><td>Lokale Anmeldung (Stufe 1)</td></tr>
+  <tr><td><code>EDUKSX_PASSWORD_BLOCKLIST</code></td><td>Datei mit bekannten Passwörtern</td></tr>
+  <tr><td><code>EDUKSX_ALLOWED_EMAIL_DOMAINS</code></td><td>Erlaubte E-Mail-Domains (sperrt die Einstellung)</td></tr>
+  <tr><td><code>EDUKSX_MAIL_ENVIRONMENT</code></td><td>Mail-Versand über <code>MAIL_*</code>, Administration gesperrt</td></tr>
+  <tr><td><code>EDUKSX_SUPPORT_PUBLIC_KEY</code></td><td>Öffentlicher Schlüssel für Protokollpakete</td></tr>
+</table></div>
+
+<p>Mehr Einzelheiten: <a href="https://github.com/MarkusKeller8200/EduKSX-Core#readme">README</a>,
+<a href="https://github.com/MarkusKeller8200/EduKSX-Core/blob/main/config/eduksx.php">config/eduksx.php</a> und
+<a href="https://github.com/MarkusKeller8200/EduKSX-Core/blob/main/CHANGELOG.md">CHANGELOG</a>.</p>
+</main>
+</div>
+<footer><div class="wrap">© 2026 EduKSX-Core · <a href="./">Projektseite</a> · <a href="https://github.com/MarkusKeller8200/EduKSX-Core">Quellcode auf GitHub</a></div></footer>
+</body>
+</html>

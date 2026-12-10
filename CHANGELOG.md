@@ -6,6 +6,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Kurzanleitung für Module (#120):** Seite `site/anleitung.html` auf GitHub Pages: Einbinden in 4 Schritten,
+  Arten von Bausteinen, Bereiche unter `src/`, Bausteine nach Bereich, Migrationen, Befehle und Umgebungsvariablen.
+  README: Versionsangabe `composer require eduksx/core:^0.7` statt `^0.2`.
+
 ## [0.7.0] – 2026-12-08
 
 ### Neu
