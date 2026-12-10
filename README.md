@@ -144,7 +144,7 @@ Im Konformitätstest: `$this->assertLoggingMasksPersonalData();`
 
 **Befristetes Debug je Organisation (§5):** Einträge unter der Stufe des Kanals (z. B. `LOG_LEVEL=info`) kommen nur
 durch, solange für die Organisation der Anfrage Debug läuft – höchstens 60 Minuten, mit Grund, danach automatisch aus.
-Das Modul setzt nach der Anmeldung `Context::add('organization_id', $id)`; schalten darf nur der Super-Admin
+Das Modul setzt nach der Anmeldung `OrganizationContext::set($id)`; schalten darf nur der Super-Admin
 (`OrganizationDebug::enable($org, 30, $grund, $actor)` hinter dem Recht des Moduls) oder die Konsole:
 
 ```bash
@@ -202,7 +202,7 @@ app(RoleRequests::class)->approve($schulleitung, $antrag);                      
 schaltet er sie mit frischem Step-up und Grund für eine Organisation frei, höchstens 60 Minuten; danach endet der Zugriff
 von selbst (Zeitplan jede Minute). Beginn, Ende, Ablauf und die erste Nutzung jedes Rechts stehen im Sicherheitsprotokoll;
 das Ereignis `EmergencyAccessChanged` nutzt das Modul, um die Admins der Organisation zu benachrichtigen. Die Organisation
-der Anfrage setzt das Modul mit `Context::add('organization_id', …)`.
+der Anfrage setzt das Modul mit `OrganizationContext::set(…)`.
 
 ```php
 Route::post('/admin/notfall', fn (Request $r) => EmergencyAccess::start($r, $r->user(), $orgId, $r->string('reason')))

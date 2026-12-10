@@ -7,6 +7,7 @@ use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\EmergencyAccessChanged;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -14,7 +15,6 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -60,7 +60,7 @@ final class EmergencyAccessTest extends TestCase
         $this->person = new EmergencyUser;
         $this->person->id = '0193a1b2-0000-7000-8000-00000000beef';
         Abilities::registerGates(fn () => [], null, fn (EmergencyUser $u) => $u->id === $this->super->id);
-        Context::add('organization_id', self::ORG);
+        OrganizationContext::set(self::ORG);
     }
 
     private function request(bool $stepUp = true): Request
@@ -86,9 +86,9 @@ final class EmergencyAccessTest extends TestCase
         $this->assertTrue(Gate::forUser($this->super)->allows('people.read_sensitive'));
         $this->assertTrue(Gate::forUser($this->super)->allows('people.read_sensitive'));
         $this->assertFalse(Gate::forUser($this->person)->allows('people.read_sensitive'), 'nur der Super-Admin');
-        Context::add('organization_id', self::OTHER_ORG);
+        OrganizationContext::set(self::OTHER_ORG);
         $this->assertFalse(Gate::forUser($this->super)->allows('people.read_sensitive'), 'nur für diese Organisation');
-        Context::add('organization_id', self::ORG);
+        OrganizationContext::set(self::ORG);
 
         Carbon::setTestNow('2026-12-06 10:30:01');
         $this->assertFalse(Gate::forUser($this->super)->allows('people.read_sensitive'), 'abgelaufen gilt sofort als aus');

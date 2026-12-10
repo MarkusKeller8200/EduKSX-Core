@@ -4,9 +4,9 @@ namespace EduKSX\Core\Logging;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Settings\Settings;
-use Illuminate\Support\Facades\Context;
 use InvalidArgumentException;
 use Throwable;
 
@@ -18,15 +18,13 @@ use Throwable;
  * Wer schalten darf, prüft das Modul (Super-Admin aus Ident, bis dahin `system.admin`, KONZEPT-ROLLEN); auf dem Server
  * der Befehl `eduksx:debug`. Welche Organisation eine Anfrage betrifft, setzt das Modul nach der Anmeldung:
  *
- *     Context::add('organization_id', $organization->id);
+ *     OrganizationContext::set($organization->id);
  *
  * Gespeichert in der Einstellung `eduksx.logging.debug` (Baustein Einstellungen, Historie in data_changes).
  */
 final class OrganizationDebug
 {
     public const SETTING = 'eduksx.logging.debug';
-
-    public const CONTEXT_KEY = 'organization_id';
 
     public const MAX_MINUTES = 60;
 
@@ -105,7 +103,7 @@ final class OrganizationDebug
     /** Läuft Debug für die Organisation (bzw. die aus dem Context)? Abgelaufene gelten sofort als aus. */
     public static function active(?string $organizationId = null): bool
     {
-        $organizationId ??= Context::get(self::CONTEXT_KEY);
+        $organizationId ??= OrganizationContext::current();
         if (! is_string($organizationId) || $organizationId === '') {
             return false;
         }

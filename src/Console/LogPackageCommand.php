@@ -4,7 +4,7 @@ namespace EduKSX\Core\Console;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
-use EduKSX\Core\Logging\LogPackage;
+use EduKSX\Core\Platform\LogPackage;
 use Illuminate\Console\Command;
 use RuntimeException;
 use Throwable;
