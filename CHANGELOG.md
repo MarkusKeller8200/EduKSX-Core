@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **AHV-Nummer prüfen (#119):** `EduKSX\Core\Data\SocialSecurityNumber` (`normalize()`, `format()`, `checkDigit()`,
+  `problem()`, `isValid()`) und die Regel `SocialSecurityNumberRule` mit getrennten Meldungen für Format und Prüfziffer
+  in `lang/*/validation.php` (de, en, fr, it); die Meldungen nennen den Wert nie. `checkDigit: false` prüft nur das
+  Format, z. B. für Importe, die eine falsche Prüfziffer als Hinweis behandeln. Ersetzt in Registry
+  `App\Support\SocialSecurityNumber`.
 - **Übersicht der Core-Versionen in den Modulen (#140):** `.github/module.json` listet die Module, die Core einbinden
   (einmal eintragen = registrieren). Der Workflow `module-versionen` (montags, bei jedem Release und von Hand) liest mit
   `php bin/module-versionen.php` composer.json und composer.lock jedes Moduls und zeigt Versionsangabe, gesperrte

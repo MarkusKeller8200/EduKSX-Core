@@ -247,6 +247,22 @@ StepUp::confirmed($request);                                     // nach Anmeldu
 StepUp::verifyUsing(fn ($user, $code) => …);                     // andere Ablage des Geheimnisses, Testmodus
 ```
 
+### AHV-Nummer prüfen
+
+Format (`756.XXXX.XXXX.XX`, Trenner Punkt, Leerzeichen oder Bindestrich) und Kontrollziffer nach EAN-13 (#119). Die
+Regel meldet «Format» und «Prüfziffer» getrennt (de/en/fr/it) und nennt nie den eingegebenen Wert. Die Nummer nie in
+Meldungen, Protokollen oder Logs ausgeben und nie als Schlüssel, Suche oder Dublettenprüfung verwenden; verschlüsselt
+speichern ist Sache des Moduls. Die gleiche Prüfung in der Oberfläche gehört zu `@eduksx/ui`; massgebend ist der Server.
+
+```php
+$request->validate(['ahv' => ['required', 'string', new SocialSecurityNumberRule]]);
+$digits = SocialSecurityNumber::normalize($eingabe);        // '7561234567897' oder null
+SocialSecurityNumber::format($eingabe);                      // '756.1234.5678.97'
+// Import: falsche Prüfziffer nur als Hinweis, Zeile bleibt
+$rule = new SocialSecurityNumberRule(checkDigit: false);
+$hinweis = SocialSecurityNumber::problem($eingabe) === SocialSecurityNumber::CHECK_DIGIT;
+```
+
 ### Sicherheitsprotokoll
 
 Nach DB-Standard A7: unveränderlich und hash-verkettet (`security_events`, Migration `eduksx-security-migrations`),
