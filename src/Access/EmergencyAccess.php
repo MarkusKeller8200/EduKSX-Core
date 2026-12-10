@@ -5,12 +5,11 @@ namespace EduKSX\Core\Access;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
-use EduKSX\Core\Logging\OrganizationDebug;
+use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -25,7 +24,7 @@ use Throwable;
  * - jeder Schritt löst EmergencyAccessChanged aus: Das Modul meldet damit den Admins der Organisation (Mails gehören
  *   dem Modul)
  *
- * Welche Organisation eine Anfrage betrifft, setzt das Modul wie beim Debug: Context::add('organization_id', …).
+ * Welche Organisation eine Anfrage betrifft, setzt das Modul wie beim Debug: OrganizationContext::set(…).
  * Gespeichert in der Einstellung `eduksx.access.emergency` (Baustein Einstellungen).
  */
 final class EmergencyAccess
@@ -132,7 +131,7 @@ final class EmergencyAccess
     /** Ende des laufenden Notfallzugriffs der Person für die Organisation (bzw. die aus dem Context), sonst null. */
     public static function until(Authenticatable $user, ?string $organizationId = null): ?CarbonImmutable
     {
-        $organizationId ??= Context::get(OrganizationDebug::CONTEXT_KEY);
+        $organizationId ??= OrganizationContext::current();
         if (! is_string($organizationId) || $organizationId === '') {
             return null;
         }
@@ -151,7 +150,7 @@ final class EmergencyAccess
      */
     public static function allows(Authenticatable $user, string $ability, ?string $organizationId = null): bool
     {
-        $organizationId ??= Context::get(OrganizationDebug::CONTEXT_KEY);
+        $organizationId ??= OrganizationContext::current();
         if (! is_string($organizationId) || self::until($user, $organizationId) === null) {
             return false;
         }

@@ -3,14 +3,14 @@
 namespace EduKSX\Core\Tests\Feature\Logging;
 
 use EduKSX\Core\Data\Actor;
-use EduKSX\Core\Logging\LogPackage;
 use EduKSX\Core\Logging\OrganizationDebug;
 use EduKSX\Core\Logging\UseEduksxFormat;
+use EduKSX\Core\OrganizationContext;
+use EduKSX\Core\Platform\LogPackage;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Settings\Settings;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -70,13 +70,13 @@ final class OrganizationDebugTest extends TestCase
 
     public function test_debug_nur_fuer_die_organisation_und_hoechstens_60_minuten(): void
     {
-        Context::add('organization_id', self::ORG);
+        OrganizationContext::set(self::ORG);
         Log::debug('vorher-debug');
         $this->assertStringNotContainsString('vorher-debug', $this->logged(), 'Stufe info gilt ohne Debug.');
 
         OrganizationDebug::enable(self::ORG, 60, 'Fehlersuche Login', $this->admin());
         Log::debug('waehrend-debug', ['email' => 'anna.muster@example.org']);
-        Context::add('organization_id', self::OTHER);
+        OrganizationContext::set(self::OTHER);
         Log::debug('andere-organisation');
 
         $logged = $this->logged();
@@ -96,7 +96,7 @@ final class OrganizationDebugTest extends TestCase
         $this->travel(61)->minutes();
         app(Settings::class)->flush();
         $this->assertFalse(OrganizationDebug::active(self::ORG), 'Abgelaufen gilt sofort als aus.');
-        Context::add('organization_id', self::ORG);
+        OrganizationContext::set(self::ORG);
         Log::debug('nach-ablauf');
         $this->assertStringNotContainsString('nach-ablauf', $this->logged());
 

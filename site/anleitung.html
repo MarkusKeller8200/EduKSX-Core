@@ -168,7 +168,8 @@ sich über mehrere Bereiche verteilen (der E-Mail-Versand z. B. über <code>Mail
   <tr><td><code>Database</code>, <code>Eloquent</code>, <code>Codes</code></td><td>StrictSchema und Tabellenarten, OptimisticLocking, Codelisten</td></tr>
   <tr><td><code>Data</code></td><td>Datenklassen, Historie, Beschreibungen, Stufe Kanton ZH – Basis für fast alle anderen Bereiche</td></tr>
   <tr><td><code>Settings</code>, <code>Logging</code>, <code>Archive</code></td><td>Einstellungen, Protokollierung, Archivangebot</td></tr>
-  <tr><td><code>Platform</code>, <code>Events</code>, <code>Spec</code></td><td>Steckbrief und /health, Plattform-Ereignisse, Plattform-Schemas</td></tr>
+  <tr><td><code>Platform</code>, <code>Events</code>, <code>Spec</code></td><td>Steckbrief, /health und Protokollpaket für den Support, Plattform-Ereignisse, Plattform-Schemas</td></tr>
+  <tr><td>Kern (<code>Module.php</code>, <code>OrganizationContext.php</code>)</td><td>Modulschlüssel, Organisation der laufenden Anfrage</td></tr>
   <tr><td><code>Access</code>, <code>Auth</code>, <code>Service</code>, <code>Security</code></td><td>Rechte und Rollen, Anmeldung und Step-up, Servicekonten, Sicherheitsprotokoll</td></tr>
   <tr><td><code>Mail</code></td><td>E-Mail-Versand und Mail-Protokoll</td></tr>
   <tr><td><code>Console</code>, <code>Testing</code></td><td>Artisan-Befehle, Konformitätstest und Test-Traits</td></tr>
@@ -327,7 +328,8 @@ $settings-&gt;set(['mcp.enabled' =&gt; true], $actorId);   // Recht prüft das M
 
 // Aufruf an ein anderes Modul: Trace weitergeben
 Http::withHeaders(\EduKSX\Core\Logging\TraceContext::headers())-&gt;get($url);</code></pre>
-<p>Befristetes Debug je Organisation (höchstens 60 Minuten) mit <code>php artisan eduksx:debug</code>;
+<p>Die Organisation der Anfrage setzt das Modul nach der Anmeldung mit <code>\EduKSX\Core\OrganizationContext::set($id)</code>;
+befristetes Debug und Notfallzugriff lesen sie dort. Befristetes Debug je Organisation (höchstens 60 Minuten) mit <code>php artisan eduksx:debug</code>;
 verschlüsseltes Protokollpaket für den Support mit <code>php artisan eduksx:protokollpaket</code>.</p>
 
 <h3 id="ereignisse">Plattform-Ereignisse empfangen (S4) <span class="tag">Endpunkt</span> <span class="tag">Migration</span></h3>

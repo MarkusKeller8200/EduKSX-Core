@@ -11,6 +11,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `EduKSX\Core\Http\ProblemException`, ohne Alias). Module ändern ihre `use`-Zeile; Verhalten und Fehlerantworten
   bleiben gleich. Der Empfänger der Plattform-Ereignisse liegt neu in `Http\Controllers\ReceivePlatformEvent` (vorher
   `Events\ReceivePlatformEvent`). Damit verwenden `Mail` und `Events` nichts mehr aus `Http`.
+- **Organisation der Anfrage und Protokollpaket (#125):** Neu `EduKSX\Core\OrganizationContext::set($id)` statt
+  `Context::add('organization_id', $id)` (Schlüssel bleibt gleich); `OrganizationDebug::CONTEXT_KEY` entfällt.
+  `LogPackage` heisst neu `EduKSX\Core\Platform\LogPackage` (vorher `Logging\LogPackage`), Befehl
+  `eduksx:protokollpaket` unverändert. Damit ist der Kreis Platform → Access → Logging → Platform aufgelöst.
 
 ### Neu
 - **Kurzanleitung für Module (#120):** Seite `site/anleitung.html` auf GitHub Pages: Einbinden in 4 Schritten,

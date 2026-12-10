@@ -1,12 +1,11 @@
 <?php
 
-namespace EduKSX\Core\Logging;
+namespace EduKSX\Core\Platform;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Logging\MaskPersonalData;
 use EduKSX\Core\Module;
-use EduKSX\Core\Platform\Health;
-use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Security\SecurityLog;
 use RuntimeException;
 use Throwable;
