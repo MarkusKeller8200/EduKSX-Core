@@ -94,11 +94,6 @@
     "abhaengigkeiten": [
         {
             "von": "Access",
-            "nach": "Kern",
-            "rueckbezug": false
-        },
-        {
-            "von": "Access",
             "nach": "Auth",
             "rueckbezug": false
         },
@@ -109,6 +104,16 @@
         },
         {
             "von": "Access",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
             "nach": "Security",
             "rueckbezug": false
         },
@@ -118,23 +123,18 @@
             "rueckbezug": false
         },
         {
-            "von": "Access",
-            "nach": "Eloquent",
-            "rueckbezug": false
-        },
-        {
             "von": "Archive",
             "nach": "Data",
             "rueckbezug": false
         },
         {
             "von": "Archive",
-            "nach": "Security",
+            "nach": "Eloquent",
             "rueckbezug": false
         },
         {
             "von": "Archive",
-            "nach": "Eloquent",
+            "nach": "Security",
             "rueckbezug": false
         },
         {
@@ -150,26 +150,11 @@
         {
             "von": "Auth",
             "nach": "Settings",
-            "rueckbezug": false
-        },
-        {
-            "von": "Console",
-            "nach": "Security",
             "rueckbezug": false
         },
         {
             "von": "Console",
             "nach": "Access",
-            "rueckbezug": false
-        },
-        {
-            "von": "Console",
-            "nach": "Mail",
-            "rueckbezug": false
-        },
-        {
-            "von": "Console",
-            "nach": "Kern",
             "rueckbezug": false
         },
         {
@@ -184,12 +169,27 @@
         },
         {
             "von": "Console",
-            "nach": "Platform",
+            "nach": "Kern",
             "rueckbezug": false
         },
         {
             "von": "Console",
             "nach": "Logging",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Platform",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Security",
             "rueckbezug": false
         },
         {
@@ -264,7 +264,22 @@
         },
         {
             "von": "Http",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
             "nach": "Events",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Kern",
             "rueckbezug": false
         },
         {
@@ -274,37 +289,12 @@
         },
         {
             "von": "Http",
-            "nach": "Problem",
-            "rueckbezug": false
-        },
-        {
-            "von": "Http",
-            "nach": "Spec",
-            "rueckbezug": false
-        },
-        {
-            "von": "Http",
-            "nach": "Eloquent",
-            "rueckbezug": false
-        },
-        {
-            "von": "Http",
             "nach": "Mail",
             "rueckbezug": false
         },
         {
             "von": "Http",
-            "nach": "Data",
-            "rueckbezug": false
-        },
-        {
-            "von": "Http",
-            "nach": "Settings",
-            "rueckbezug": false
-        },
-        {
-            "von": "Http",
-            "nach": "Kern",
+            "nach": "Problem",
             "rueckbezug": false
         },
         {
@@ -313,6 +303,16 @@
             "rueckbezug": false
         },
         {
+            "von": "Http",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
             "von": "Logging",
             "nach": "Data",
             "rueckbezug": false
@@ -354,17 +354,12 @@
         },
         {
             "von": "Platform",
-            "nach": "Kern",
-            "rueckbezug": false
-        },
-        {
-            "von": "Platform",
-            "nach": "Spec",
-            "rueckbezug": false
-        },
-        {
-            "von": "Platform",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Kern",
             "rueckbezug": false
         },
         {
@@ -373,6 +368,11 @@
             "rueckbezug": false
         },
         {
+            "von": "Platform",
+            "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
             "von": "Security",
             "nach": "Data",
             "rueckbezug": false
@@ -384,12 +384,12 @@
         },
         {
             "von": "Service",
-            "nach": "Data",
+            "nach": "Access",
             "rueckbezug": false
         },
         {
             "von": "Service",
-            "nach": "Access",
+            "nach": "Data",
             "rueckbezug": false
         },
         {
@@ -419,17 +419,17 @@
         },
         {
             "von": "Testing",
+            "nach": "Events",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
             "nach": "Kern",
             "rueckbezug": false
         },
         {
             "von": "Testing",
             "nach": "Spec",
-            "rueckbezug": false
-        },
-        {
-            "von": "Testing",
-            "nach": "Events",
             "rueckbezug": false
         }
     ],

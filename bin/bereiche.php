@@ -86,6 +86,10 @@ foreach ($files as $file) {
     }
 }
 ksort($edges);
+foreach ($edges as &$targets) {
+    ksort($targets);   // unabhängig von der Reihenfolge im Dateisystem
+}
+unset($targets);
 
 // Verstösse: Verweis nach oben, Kreise
 $violations = [];
