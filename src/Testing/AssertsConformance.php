@@ -6,9 +6,9 @@ use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Data\Descriptions;
+use EduKSX\Core\Data\Masking;
 use EduKSX\Core\Data\ZhLevel;
 use EduKSX\Core\Database\TableKinds;
-use EduKSX\Core\Logging\MaskPersonalData;
 use EduKSX\Core\Module;
 use EduKSX\Core\Spec\Schemas;
 use Illuminate\Routing\Route;
@@ -293,7 +293,7 @@ trait AssertsConformance
             $this->assertStringNotContainsString($value, $output,
                 "Protokoll enthält Personendaten ({$value}) – tap EduKSX\\Core\\Logging\\UseEduksxFormat im Kanal fehlt (KONZEPT-PROTOKOLLIERUNG §6).");
         }
-        $this->assertStringContainsString(MaskPersonalData::MASK, $output);
+        $this->assertStringContainsString(Masking::MASK, $output);
     }
 
     /**

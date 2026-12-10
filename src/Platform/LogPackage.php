@@ -4,7 +4,7 @@ namespace EduKSX\Core\Platform;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
-use EduKSX\Core\Logging\MaskPersonalData;
+use EduKSX\Core\Data\Masking;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use RuntimeException;
@@ -135,7 +135,7 @@ final class LogPackage
     /** @return array{0: list<string>, 1: bool} Zeilen (maskiert) und ob gekürzt wurde */
     private static function collect(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $mask = new MaskPersonalData(array_values(array_map('strval', (array) config('eduksx.logging.mask_keys', []))));
+        $mask = Masking::fromConfig();
         $maxBytes = (int) config('eduksx.logging.package.max_bytes', 20 * 1024 * 1024);
         /** @var list<string> $sources */
         $sources = (array) (config('eduksx.logging.package.sources') ?? [storage_path('logs')]);
@@ -184,20 +184,20 @@ final class LogPackage
         return [$lines, false];
     }
 
-    private static function maskLine(string $line, MaskPersonalData $mask): string
+    private static function maskLine(string $line, Masking $mask): string
     {
         if (str_starts_with($line, '{')) {
             $decoded = json_decode($line, true);
             if (is_array($decoded)) {
                 if (isset($decoded['message']) && is_string($decoded['message'])) {
-                    $decoded['message'] = MaskPersonalData::maskText($decoded['message']);
+                    $decoded['message'] = Masking::text($decoded['message']);
                 }
 
-                return (string) json_encode($mask->maskArray($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                return (string) json_encode($mask->array($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }
         }
 
-        return MaskPersonalData::maskText($line);
+        return Masking::text($line);
     }
 
     /** Zeit aus JSON (extra.time, datetime) oder Laravel-Zeile «[2026-11-26 10:00:00] …»; sonst null. */

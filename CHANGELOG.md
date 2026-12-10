@@ -15,6 +15,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `Context::add('organization_id', $id)` (Schlüssel bleibt gleich); `OrganizationDebug::CONTEXT_KEY` entfällt.
   `LogPackage` heisst neu `EduKSX\Core\Platform\LogPackage` (vorher `Logging\LogPackage`), Befehl
   `eduksx:protokollpaket` unverändert. Damit ist der Kreis Platform → Access → Logging → Platform aufgelöst.
+- **Maskierung als Grundbaustein (#126):** Neu `EduKSX\Core\Data\Masking` (`text()`, `array()`, `fromConfig()`,
+  `MASK`). `Logging\MaskPersonalData` ist nur noch der Monolog-Prozessor (`new MaskPersonalData($masking)`); die
+  statische `maskText()` und `maskArray()` entfallen. Damit verwendet `Security` nichts mehr aus `Logging`.
 
 ### Neu
 - **Kurzanleitung für Module (#120):** Seite `site/anleitung.html` auf GitHub Pages: Einbinden in 4 Schritten,
