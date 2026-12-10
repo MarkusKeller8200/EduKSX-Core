@@ -64,7 +64,9 @@
     <li><a href="#ueberblick">Überblick</a></li>
     <li><a href="#einbinden">Einbinden in 4 Schritten</a></li>
     <li><a href="#arten">Arten von Bausteinen</a></li>
-    <li><a href="#bereiche">Bausteine und Bereiche</a></li>
+    <li><a href="#bereiche">Bausteine und Bereiche</a>
+      <ol><li><a href="#abhaengigkeiten">Abhängigkeiten</a></li></ol>
+    </li>
     <li><a href="#automatisch">Automatisch aktiv</a></li>
     <li><a href="#api">API-Bausteine</a>
       <ol>
@@ -170,6 +172,12 @@ sich über mehrere Bereiche verteilen (der E-Mail-Versand z. B. über <code>Mail
   <tr><td><code>Mail</code></td><td>E-Mail-Versand und Mail-Protokoll</td></tr>
   <tr><td><code>Console</code>, <code>Testing</code></td><td>Artisan-Befehle, Konformitätstest und Test-Traits</td></tr>
 </table></div>
+<h3 id="abhaengigkeiten">Abhängigkeiten zwischen den Bereichen</h3>
+<p>Pfeil A → B: A verwendet Klassen aus B (aus den <code>use</code>-Anweisungen im Code, Stand 0.7.0). Nur <code>Codes</code>,
+<code>Eloquent</code> und <code>Spec</code> stehen ganz für sich; rot sind Rückbezüge auf gleiche oder höhere Schichten.</p>
+<p><a href="core-bereiche-abhaengigkeiten.png"><img src="core-bereiche-abhaengigkeiten.png" width="1600" height="1250" loading="lazy"
+  alt="Schichtenbild der Bereiche von Core: Basis (Module, Data, Database, Eloquent, Spec, Codes), Betriebsdienste (Auth, Settings, Security, Logging), Fach-Bausteine (Service, Access, Platform, Events, Mail, Archive), Einstieg und Querschnitt (Http, CoreServiceProvider, Console, Testing) mit Pfeilen für die Abhängigkeiten und vier markierten Rückbezügen."
+  style="width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#f7f9fb"></a></p>
 
 <h2 id="automatisch">Automatisch aktiv <span class="tag">Art 1</span></h2>
 <p>Sobald Core installiert ist, gilt für alle Anfragen:</p>
