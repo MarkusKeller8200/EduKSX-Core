@@ -870,7 +870,12 @@ def publish_uebersicht(repo: str, body: str, label: str) -> None:
 def own_blueprint_version() -> str:
     """Version des Blueprints, wenn dieses Skript im Blueprint selbst liegt (sonst leer)."""
     if (ROOT / ".github" / "blueprint-repo.toml").exists():
-        return (HERE / "VERSION").read_text(encoding="utf-8").split()[0]
+        version = (HERE / "VERSION").read_text(encoding="utf-8").split()[0]
+        if "-" in version:     # Vorabversion (#120): Projekte vergleichen sich mit dem letzten finalen Stand
+            log = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8") if (ROOT / "CHANGELOG.md").exists() else ""
+            final = re.search(r"(?m)^## \[(\d+\.\d+\.\d+)\]", log)
+            return final.group(1) if final else version
+        return version
     return ""
 
 
