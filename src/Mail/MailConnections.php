@@ -2,7 +2,7 @@
 
 namespace EduKSX\Core\Mail;
 
-use EduKSX\Core\Http\ProblemException;
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;

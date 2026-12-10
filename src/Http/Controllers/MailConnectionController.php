@@ -5,8 +5,8 @@ namespace EduKSX\Core\Http\Controllers;
 use Closure;
 use EduKSX\Core\Eloquent\StaleModel;
 use EduKSX\Core\Http\Problem;
-use EduKSX\Core\Http\ProblemException;
 use EduKSX\Core\Mail\MailConnections;
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 

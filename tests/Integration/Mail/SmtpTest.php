@@ -2,9 +2,9 @@
 
 namespace EduKSX\Core\Tests\Integration\Mail;
 
-use EduKSX\Core\Http\ProblemException;
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
+use EduKSX\Core\Problem\ProblemException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**

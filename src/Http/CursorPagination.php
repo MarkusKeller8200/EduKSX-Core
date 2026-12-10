@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Http;
 
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Contracts\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;

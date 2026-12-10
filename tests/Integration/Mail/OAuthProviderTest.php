@@ -2,11 +2,11 @@
 
 namespace EduKSX\Core\Tests\Integration\Mail;
 
-use EduKSX\Core\Http\ProblemException;
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\TestMail;
 use EduKSX\Core\Mail\Transport\GmailTransport;
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
 

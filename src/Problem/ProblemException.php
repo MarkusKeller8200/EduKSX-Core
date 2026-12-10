@@ -1,6 +1,6 @@
 <?php
 
-namespace EduKSX\Core\Http;
+namespace EduKSX\Core\Problem;
 
 use InvalidArgumentException;
 use RuntimeException;

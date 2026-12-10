@@ -28,7 +28,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 
 | Baustein | Klasse | Regel |
 |---|---|---|
-| Fehler nach RFC 9457, modul-eigene Codes | `Http\Problem`, `Http\ProblemException` | API A6 |
+| Fehler nach RFC 9457, modul-eigene Codes | `Http\Problem` (Ausgabe), `Problem\ProblemException` (Fehler werfen) | API A6 |
 | Request-ID | `Http\Middleware\AssignRequestId` | API C7 |
 | Sicherheitskopfzeilen | `Http\Middleware\SecurityHeaders` | API C6 |
 | Abruflimit je Token bzw. Adresse | `RateLimiter` «api» | API C5 |
@@ -42,7 +42,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Konformitätstest für die CI des Moduls | `Testing\AssertsConformance` | DB E5, API D8 |
 | Steckbrief `/.well-known/eduksx-module.json` | `Platform\Manifest` (aus `eduksx.manifest`) | Plattform S5 |
 | Bereitschaft `/health` (200/503), eigene Prüfungen | `Platform\Health`, `Platform\HealthResult` | Plattform S5, API D6 |
-| Empfang von S4-Ereignissen mit Signatur und Idempotenz | `Events\ReceivePlatformEvent`, `Events\PlatformEventReceived` | Plattform S4, SP6 |
+| Empfang von S4-Ereignissen mit Signatur und Idempotenz | `Http\Controllers\ReceivePlatformEvent`, `Events\PlatformEventReceived` | Plattform S4, SP6 |
 | Signieren und Prüfen `EduKSX-Signature` (Absender und Empfänger) | `Events\Signer`, `Events\CloudEvent` | SP6 |
 | Historie `data_changes` mit Datenklassen | `Data\RecordsDataChanges`, `Data\DataChanges`, `Data\DataClasses` | DB A7, B2 |
 | Codelisten Sprachen, Schulstufen, Zyklen, Kantone (Werte, Labels, Regel, CHECK) | `Codes\Languages`, `Codes\SchoolLevel`, `Codes\SchoolCycle`, `Codes\Canton` | DB E4 |
