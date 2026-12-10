@@ -74,7 +74,7 @@ final class SmtpHost
             return [$host];
         }
         if (self::$resolver !== null) {
-            return array_values((self::$resolver)($host));
+            return (self::$resolver)($host);
         }
         $addresses = [];
         $records = @dns_get_record($host, DNS_A | DNS_AAAA);
