@@ -55,7 +55,8 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 
 Mit gesetztem `EDUKSX_MODULE` antworten `GET /.well-known/eduksx-module.json` und `GET /health`. Die Werte des
 Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonnierte Ereignisse …); die Version kommt aus
-`EDUKSX_VERSION` bzw. der Datei `VERSION`. `/health` prüft `database` und `migrations` (bei Fehler 503) sowie
+`EDUKSX_VERSION` bzw. der Datei `VERSION`. Unter `standards.core` steht die installierte Version von `eduksx/core`
+(aus Composer, #140). `/health` prüft `database` und `migrations` (bei Fehler 503) sowie
 `queue` und `storage` (bei Fehler `degraded`). Eigene Prüfung, nur mit Namen aus dem Schema:
 
 ```php

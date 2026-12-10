@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 10.12.2026: Übersicht der Core-Versionen in den Modulen (#140): Liste `.github/module.json`, Workflow
+> `module-versionen` (montags, bei Releases, von Hand), Steckbrief mit `standards.core`. Teil des Plans «Core-Updates per
+> Renovate»: Renovate in den Modulen (Glossary #656, Registry #173, Ident #32) und im Blueprint (#129) noch in `triage`.
+>
 > Stand 07.12.2026 (18:30): Testhost für die Test-UI (#108) im PR: `testplattform.sh ui` startet Core mit Testwerten auf
 > 127.0.0.1:8000; die Test-UI liegt in EduKSX-UI (#129, Seite «Core › E-Mail-Versand»). Dabei gefunden: Testmail über
 > eine inaktive Verbindung schlug fehl, behoben in #109 (Entscheid: Testmail auch für inaktive).

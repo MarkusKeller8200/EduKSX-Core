@@ -55,6 +55,19 @@ final class ManifestHealthTest extends TestCase
         $this->assertSame([], Manifest::errors());
     }
 
+    public function test_manifest_names_installed_core_version(): void
+    {
+        $core = Module::coreVersion();
+
+        $this->assertNotNull($core);
+        $this->assertStringStartsNotWith('v', $core);
+        $this->assertSame($core, Manifest::build()['standards']['core']);
+
+        config(['eduksx.manifest.standards' => ['db' => '1.5', 'api' => '1.1.1', 'core' => '0.7.0']]);
+        $this->assertSame(['db' => '1.5', 'api' => '1.1.1', 'core' => '0.7.0'], Manifest::build()['standards']);
+        $this->assertSame([], Manifest::errors());
+    }
+
     public function test_manifest_is_cacheable_with_etag(): void
     {
         $etag = $this->get('/.well-known/eduksx-module.json')->headers->get('ETag');

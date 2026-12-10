@@ -1,0 +1,8 @@
+{
+  "$comment": "Module, die eduksx/core einbinden (#140). Eintragen = einmalige Registrierung. Gleiche Liste wie die Matrix in tests-nacht.yml und die Tabelle in site/module.html (ModullisteTest).",
+  "module": [
+    { "repo": "MarkusKeller8200/EduKSX-Glossary", "inhalt": "Glossar (Begriffe der Plattform)" },
+    { "repo": "MarkusKeller8200/EduKSX-Ident", "inhalt": "Identität und Konten" },
+    { "repo": "MarkusKeller8200/EduKSX-Registry", "inhalt": "Fachmodul Schullaufbahn" }
+  ]
+}

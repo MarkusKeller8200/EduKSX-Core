@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Module mit Core – EduKSX-Core</title>
 <meta name="description" content="Welche Module der EduKSX-Plattform die Bibliothek eduksx/core nutzen, mit welcher Version, und wie sie gegen Core geprüft werden.">
-<!-- Module, die eduksx/core nutzen (#133). Stand von Hand nachgeführt; Quelle: composer.json der Module und
-     .github/workflows/tests-nacht.yml (Matrix modul). Nur öffentliche Angaben. -->
+<!-- Module, die eduksx/core nutzen (#133). Liste: .github/module.json (#140); Nachtlauf und diese Tabelle
+     müssen dazu passen (ModullisteTest). Core-Version von Hand nachgeführt. Nur öffentliche Angaben. -->
 <style>
   :root { --bg: #f7f9fb; --fg: #13202b; --muted: #526170; --card: #fff; --line: #dde4ea; --brand: #0b3d63; --accent: #f2b705; --code: #eef2f6; --bruch: #b42318; --bruch-bg: #fdecea; }
   @media (prefers-color-scheme: dark) { :root { --bg: #0d1620; --fg: #e6edf3; --muted: #9fb0c0; --card: #14212e; --line: #22344a; --brand: #7cb8e8; --code: #1a2a3a; --bruch: #ff8a80; --bruch-bg: #3a1a1a; } }
@@ -81,11 +81,12 @@
   <ul>
     <li>Der Nachtlauf <code>tests-nacht</code> von Core führt die Tests aller drei Module gegen Core aus <code>main</code> aus. So fällt ein Bruch auf, bevor eine Version erscheint.</li>
     <li>Bricht eine Änderung ein Modul, bekommt das Modul ein Issue mit dem Label <code>triage</code>; Core ändert keinen Code im Modul.</li>
-    <li>Ein Modul wechselt die Core-Version selbst, wenn es bereit ist (Angabe in seiner <code>composer.json</code>).</li>
+    <li>Ein Modul wechselt die Core-Version selbst, wenn es bereit ist (Angabe in seiner <code>composer.json</code>). Neue Versionen schlägt Renovate im Modul als Pull Request vor (wo eingerichtet).</li>
+    <li>Der Workflow <code>module-versionen</code> zeigt jeden Montag und nach jedem Release, welche Core-Version jedes Modul gesperrt hat und wie weit es zurückliegt.</li>
   </ul>
 
   <h2>Ein neues Modul anbinden</h2>
-  <p>Wie ein Modul Core einbindet, steht in der <a href="anleitung.html#einbinden">Kurzanleitung für Module</a>. Kommt ein Modul dazu, wird es hier und im Nachtlauf ergänzt.</p>
+  <p>Wie ein Modul Core einbindet, steht in der <a href="anleitung.html#einbinden">Kurzanleitung für Module</a>. Kommt ein Modul dazu, wird es in <code>.github/module.json</code>, hier und im Nachtlauf ergänzt.</p>
 </main>
 <footer><div class="wrap">© 2026 EduKSX-Core · <a href="./">Projektseite</a> · <a href="anleitung.html">Kurzanleitung</a> · <a href="versionen.html">Versionshinweise</a></div></footer>
 </body>
