@@ -10,7 +10,7 @@
     ],
     "require": {
         "php": "^8.5",
-        "laravel/framework": "^13.0",
+        "laravel/framework": "^13.46",
         "opis/json-schema": "^2.6"
     },
     "require-dev": {
@@ -79,7 +79,15 @@
         "bereiche:check": "@php bin/bereiche.php check"
     },
     "config": {
-        "sort-packages": true
+        "sort-packages": true,
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-4hy6-m98j-dz9f": "Fehlerhafte Versionsangabe bei Packagist (>=12.45.0|<13.27.0 trifft jede Version); tatsächlich betroffen <13.27.0, Core verlangt ^13.46 (#138)",
+                    "PKSA-8qx3-n5y5-vvnd": "Fehlerhafte Versionsangabe bei Packagist (<11.44.1|>=12|<12.1.1 trifft jede Version); tatsächlich betroffen <12.1.1, Core verlangt ^13.46 (#138)"
+                }
+            }
+        }
     },
     "minimum-stability": "stable",
     "prefer-stable": true,

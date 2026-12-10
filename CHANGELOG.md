@@ -42,6 +42,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Dazu ein Schichtenbild der Abhängigkeiten zwischen den Bereichen (`site/core-bereiche-abhaengigkeiten.png`).
   README: Versionsangabe `composer require eduksx/core:^0.7` statt `^0.2`.
 
+### Behoben
+- **Composer: Laravel nicht mehr installierbar (#138):** Zwei Packagist-Warnungen (`PKSA-4hy6-m98j-dz9f`,
+  `PKSA-8qx3-n5y5-vvnd`) haben eine fehlerhafte Versionsangabe und sperrten jede Version von `laravel/framework`.
+  Beide sind in `config.policy.advisories.ignore-id` ausgenommen; dafür verlangt Core jetzt `laravel/framework`
+  **^13.46** (tatsächlich betroffen sind nur ältere Versionen). Module brauchen in ihrer eigenen `composer.json` dieselbe
+  Ausnahme, solange Packagist die Angaben nicht korrigiert hat.
+
 ## [0.7.0] – 2026-12-08
 
 ### Neu
