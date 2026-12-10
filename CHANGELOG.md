@@ -18,6 +18,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Maskierung als Grundbaustein (#126):** Neu `EduKSX\Core\Data\Masking` (`text()`, `array()`, `fromConfig()`,
   `MASK`). `Logging\MaskPersonalData` ist nur noch der Monolog-Prozessor (`new MaskPersonalData($masking)`); die
   statische `maskText()` und `maskArray()` entfallen. Damit verwendet `Security` nichts mehr aus `Logging`.
+- **request_id als Grundbaustein (#123):** Neu `EduKSX\Core\RequestId` mit `forRequest($request)` (liest bzw. legt die
+  ID an), `current()` (nur bei HTTP-Anfragen) und `fromContext()` (auch in Aufträgen) sowie `HEADER` und `CONTEXT_KEY`.
+  **Entscheid:** `forRequest()` bleibt erhalten, wandert aber von `Http\Middleware\AssignRequestId` nach `RequestId`;
+  `AssignRequestId::forRequest()`, `::HEADER` und `::ATTRIBUTE` entfallen ohne Alias. Module, die die ID lesen (z. B.
+  Glossary in `DataChanges` und der Fehlerseite), nutzen `RequestId::current()` bzw. `RequestId::forRequest(request())`.
+  Damit verwendet `Data` nichts mehr aus `Http`; es gibt keine Rückbezüge zwischen den Bereichen mehr.
 
 ### Neu
 - **Kurzanleitung für Module (#120):** Seite `site/anleitung.html` auf GitHub Pages: Einbinden in 4 Schritten,

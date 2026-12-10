@@ -3,9 +3,9 @@
 namespace EduKSX\Core\Http;
 
 use EduKSX\Core\Eloquent\StaleModel;
-use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Module;
 use EduKSX\Core\Problem\ProblemException;
+use EduKSX\Core\RequestId;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -137,13 +137,13 @@ final class Problem
             'detail' => $detail,
             'code' => $code,
             'instance' => $request->getPathInfo(),
-            'request_id' => AssignRequestId::forRequest($request),
+            'request_id' => RequestId::forRequest($request),
             'errors' => $errors,
         ], fn ($v) => $v !== null);
 
         return new JsonResponse($body, $status, [
             'Content-Type' => 'application/problem+json',
-            AssignRequestId::HEADER => $body['request_id'],
+            RequestId::HEADER => $body['request_id'],
         ] + $headers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }
