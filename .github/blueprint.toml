@@ -153,6 +153,10 @@ nachtragen_datei = ""
 # Nach einer finalen Version die Release-Einträge ihrer Vorabversionen (X.Y.Z-beta.N) samt Dateien entfernen;
 # Tags bleiben. Empfohlen für Desktop-Anwendungen mit Beta-Installern (wie TagStudio).
 vorabversionen_aufraeumen = false
+# Release-Regel (#120): eine finale Version erst, wenn ihr Release-Meilenstein «X.Y.Z – …» existiert, keine offenen
+# Issues mehr hat und keines auf «_3 Beta-Test» steht; danach schliesst release.yml den Meilenstein und legt den
+# nächsten an. Vorabversionen brauchen nur den Meilenstein, DEV-Versionen (X.Y.Z-dev.N) bekommen nie ein Release.
+meilenstein_pflicht = true
 
 [release_dateien]
 # Dateien am Release, vor allem Installer von Desktop-Anwendungen. Ein Workflow aus versionierung.release_nach lädt
@@ -397,6 +401,9 @@ platzhalter = false
 # vorschlagen (Release-Notes, Konflikte bei im Projekt angepassten Dateien). Token: BLUEPRINT_ADMIN_TOKEN zusätzlich mit
 # «Contents», «Pull requests» und «Workflows» (Read and write), sonst ohne Workflow-Dateien.
 workflow = true
+# Kanal (#120): «stabil» = nur finale Blueprint-Versionen; «beta» = auch Vorabversionen X.Y.Z-beta.N (nur für ein
+# Testprojekt, Beta gehört auf TEST, nie in alle Projekte).
+kanal = "stabil"
 
 [paket_releases]
 # Pakete, die das Projekt als Datei aus einem GitHub-Release bezieht (Adresse …/releases/download/vX.Y.Z/…tgz in

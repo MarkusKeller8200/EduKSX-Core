@@ -8,6 +8,9 @@ diesem Stand, führt dessen «apply.py --ziel . --aktualisieren --nur-dateien» 
 Token in GH_TOKEN: BLUEPRINT_ADMIN_TOKEN mit «Contents», «Pull requests» und «Workflows» (Read and write) – dann
 kommen auch Workflow-Dateien mit und die Prüfungen laufen im PR. Mit dem GITHUB_TOKEN allein bleiben Workflow-Dateien
 aussen vor (im PR aufgeführt). PROBELAUF=1 zeigt nur an. Nur Python-Standardbibliothek.
+
+Kanal (#120): Standard sind nur finale Versionen vX.Y.Z. Mit [aktualisieren] kanal = "beta" bekommt ein Testprojekt
+auch Vorabversionen vX.Y.Z-beta.N des Blueprints (Beta nur auf TEST, nie in alle Projekte).
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BLUEPRINT = "MarkusKeller8200/my-github-blueprint"
 SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+BETA = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)-beta\.(\d+)$")
 KOPF = re.compile(r"^## \[(\d+\.\d+\.\d+)\][^\n]*\n", re.M)
 
 
@@ -33,14 +37,19 @@ def summary(text: str) -> None:
             fh.write(text + "\n")
 
 
-def key(v: str) -> tuple[int, int, int]:
+def key(v: str) -> tuple[int, int, int, int, int]:
+    """Sortierschlüssel; eine Vorabversion -beta.N liegt vor der finalen Version."""
     m = SEMVER.match(v or "")
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else (-1, -1, -1)
+    if m:
+        return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 1, 0)
+    b = BETA.match(v or "")
+    return (int(b.group(1)), int(b.group(2)), int(b.group(3)), 0, int(b.group(4))) if b else (-1, -1, -1, -1, -1)
 
 
-def neueste_version(tags: list[str]) -> str:
-    """Höchste freigegebene Version (vX.Y.Z ohne Vorabversion) aus Tag-Namen; leer, wenn keine."""
-    versionen = [t[1:] for t in tags if SEMVER.match(t) and t.startswith("v")]
+def neueste_version(tags: list[str], beta: bool = False) -> str:
+    """Höchste freigegebene Version (vX.Y.Z ohne Vorabversion) aus Tag-Namen; mit beta auch vX.Y.Z-beta.N; leer,
+    wenn keine."""
+    versionen = [t[1:] for t in tags if t.startswith("v") and (SEMVER.match(t) or (beta and BETA.match(t)))]
     return max(versionen, key=key) if versionen else ""
 
 
@@ -54,6 +63,11 @@ def release_notes(changelog: str, alt: str, neu: str) -> str:
             ende = treffer[i + 1].start() if i + 1 < len(treffer) else len(changelog)
             text = re.sub(r"\n[ \t]+(?=\S)", " ", changelog[m.end():ende].strip())
             teile.append(f"### {v}\n\n" + re.sub(r"^### ", "#### ", text, flags=re.M))
+    if BETA.match(neu):                       # Vorabversion: ihre Einträge stehen noch unter «Unveröffentlicht»
+        m = re.search(r"^## \[Unveröffentlicht\][^\n]*\n(.*?)(?=^## \[|\Z)", changelog, re.M | re.S)
+        if m and m.group(1).strip():
+            text = re.sub(r"\n[ \t]+(?=\S)", " ", m.group(1).strip())
+            teile.insert(0, f"### {neu} (Vorabversion)\n\n" + re.sub(r"^### ", "#### ", text, flags=re.M))
     return "\n\n".join(teile)
 
 
@@ -108,7 +122,8 @@ def main() -> int:
     env = {k: v for k, v in os.environ.items() if k != "GH_TOKEN"}       # Blueprint ist öffentlich: ohne Token
     tags = [l.split("refs/tags/")[-1] for l in git("ls-remote", "--tags", "--refs", f"https://github.com/{source}.git",
                                                     env=env).stdout.splitlines()]
-    neu = neueste_version(tags)
+    kanal = str(cfg.get("aktualisieren", {}).get("kanal", "stabil") or "stabil").lower()
+    neu = neueste_version(tags, beta=kanal == "beta")
     if not neu or key(neu) <= key(alt):
         print(f"Blueprint-Stand {alt or '–'} ist aktuell (neuestes Release {neu or '–'}).")
         summary(f"### Blueprint aktualisieren\n\n✓ Stand {alt or '–'} ist aktuell.")
