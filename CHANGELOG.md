@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **Versionshinweise kompakt und Module mit Core (#133):** Seiten `site/versionen.html` (das Wichtigste je Version,
+  Brüche hervorgehoben) und `site/module.html` (Module, die Core nutzen, mit Core-Version und Anpassungs-Issue), beide
+  von der Hauptseite verlinkt. `VersionenSeiteTest` scheitert, wenn eine Version aus dem CHANGELOG auf der Seite fehlt –
+  beim Release also die kompakte Fassung ergänzen.
 - **Schichten der Bereiche (#127):** `schicht` je Bereich in `tests/bausteine.php` (basis → dienste → fach → einstieg).
   `php bin/bereiche.php check` (`composer bereiche:check`, Teil von `ci:check`, Test `SchichtenTest`) meldet jeden
   Verweis auf eine höhere Schicht und jeden Kreis. Das Schichtenbild der Kurzanleitung zeichnet `site/bereiche.js` im
