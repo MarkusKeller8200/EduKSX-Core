@@ -185,8 +185,13 @@ return [
     | E-Mail-Versand (#85): Verbindungen (SMTP, Microsoft 365 über Graph, Google Workspace über die Gmail-API) mit
     | Standard, aktiv/inaktiv, Signatur und Testmail; Tabelle mit --tag=eduksx-mail-connection-migrations.
     | - environment: true = der Versand ist über die Umgebung eingestellt (MAIL_*), die Administration ist gesperrt
-    | - routes: Endpunkte (JSON) unter path einschalten; Recht über middleware, z. B. ['web', 'auth', 'can:system']
+    | - routes: Endpunkte (JSON) unter path einschalten. Dann ist middleware Pflicht (Lesen) und muss die Rechte prüfen,
+    |   z. B. ['web', 'auth', 'can:mail.view']; middleware_write (Anlegen, Ändern, Löschen, Testmail) ohne Angabe wie
+    |   middleware (#117). [] = bewusst keine Middleware (nur Tests)
+    | - default_requires_test: Standard-Verbindung wird erst nach erfolgreicher Testmail mail.default (#117)
     | - smtp_ca_file: eigene Zertifizierungsstelle für SMTP mit TLS (z. B. interner Mailserver oder Testumgebung, #99)
+    | - smtp_private_hosts: SMTP-Server mit interner Adresse erlauben (Schulnetz, Testdienste); sonst nur öffentliche
+    |   Adressen (#117, SSRF). smtp_ports: erlaubte Ports
     | - endpoints: Adressen von Microsoft und Google; nur für Tests ändern (Attrappe in compose.test.yaml, #99)
     */
     'mail' => [
@@ -194,8 +199,12 @@ return [
         'environment' => (bool) env('EDUKSX_MAIL_ENVIRONMENT', false),
         'routes' => false,
         'path' => 'admin/mail-connections',
-        'middleware' => ['web', 'auth'],
+        'middleware' => null,
+        'middleware_write' => null,
+        'default_requires_test' => true,
         'smtp_ca_file' => env('EDUKSX_MAIL_SMTP_CA_FILE'),
+        'smtp_private_hosts' => (bool) env('EDUKSX_MAIL_SMTP_PRIVATE_HOSTS', false),
+        'smtp_ports' => [25, 465, 587, 2525],
         'endpoints' => [
             'microsoft_login' => 'https://login.microsoftonline.com',
             'microsoft_graph' => 'https://graph.microsoft.com',

@@ -2,7 +2,9 @@
 
 namespace EduKSX\Core\Mail;
 
+use EduKSX\Core\Mail\Transport\OAuthTransport;
 use EduKSX\Core\Problem\ProblemException;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +24,11 @@ use Throwable;
  *   Absender. Übernommen wird erst, wenn Mail gebraucht wird (nicht beim Start: sonst landeten Werte mit
  *   `config:cache` in der Datei); Zugangsdaten gelangen nie in die Konfiguration, die Transportschicht liest sie selbst.
  * - Umgebung hat Vorrang: `eduksx.mail.environment` = true (z. B. MAIL_MAILER auf dem Server) sperrt die Administration.
- * - Jede Änderung setzt «geprüft» zurück; erst nach einer erfolgreichen Testmail gilt der Versand als eingerichtet.
+ * - Jede Änderung setzt «geprüft» zurück; erst nach einer erfolgreichen Testmail gilt der Versand als eingerichtet und
+ *   wird die Standard-Verbindung `mail.default` (#117; abschaltbar mit `eduksx.mail.default_requires_test` = false).
+ *   Bis dahin gilt der Mailer aus der Umgebung.
+ * - Änderungen und Testmails stehen im Sicherheitsprotokoll (`mail.connection_*`), nur mit ID, Anbieter und Namen der
+ *   geänderten Felder, nie mit Adressen oder Zugangsdaten (#117).
  *
  * Rechte, Routen und Seite legt das Modul fest (Controller `Http\Controllers\MailConnectionController`).
  */
@@ -52,6 +58,12 @@ final class MailConnections
             'Hostinger' => ['provider' => 'smtp', 'host' => 'smtp.hostinger.com', 'port' => 465, 'encryption' => 'tls', 'hint' => 'Adresse und Passwort des Postfachs.'],
             'Eigener SMTP-Server' => ['provider' => 'smtp', 'port' => 587, 'encryption' => 'starttls', 'hint' => 'Angaben des eigenen Servers.'],
         ];
+    }
+
+    /** Anbieter «log» schreibt ganze Mails ins Log: nur in Entwicklung und Test (#117). */
+    public static function logProviderAllowed(): bool
+    {
+        return app()->environment(['local', 'testing']);
     }
 
     /** Der Versand ist über die Umgebung eingestellt; die Administration ist gesperrt. */
@@ -108,6 +120,7 @@ final class MailConnections
 
             return $connection;
         });
+        self::protocol('created', $connection);
         self::apply(force: true);
 
         return $connection;
@@ -125,10 +138,14 @@ final class MailConnections
         $connection = self::find($id);
         $connection->assertLockVersion($input['lock_version'] ?? null);
         $data = self::validate($input, $connection);
+        $before = clone $connection;
         self::fill($connection, $data);
         if ($connection->isDirty()) {
+            $fields = array_keys($connection->getDirty());
             $connection->verified_at = null;
             $connection->save();
+            OAuthTransport::forget($connection->id);
+            self::protocol('updated', $connection, ['fields' => $fields, 'provider_before' => $before->provider]);
         }
         self::apply(force: true);
 
@@ -149,6 +166,7 @@ final class MailConnections
             $connection->is_active = true;
             $connection->save();
         });
+        self::protocol('default_set', $connection);
         self::apply(force: true);
 
         return $connection;
@@ -164,6 +182,7 @@ final class MailConnections
         }
         $connection->is_active = $active;
         $connection->save();
+        self::protocol($active ? 'activated' : 'deactivated', $connection);
         self::apply(force: true);
 
         return $connection;
@@ -178,16 +197,20 @@ final class MailConnections
             throw ProblemException::common(409, 'conflict', 'Die Standard-Verbindung kann nicht gelöscht werden. Zuerst eine andere zum Standard machen.');
         }
         $connection->delete();
+        OAuthTransport::forget($connection->id);
+        self::protocol('deleted', $connection);
         self::apply(force: true);
     }
 
     /**
      * Testmail über eine Verbindung senden (sofort, nicht über die Warteschlange), auch über eine inaktive (#109).
+     * Nicht bei gesperrter Administration (#117, 409).
      * Erfolg: «geprüft am» setzen.
-     * Fehler: nur die Art (Klassenname) in der Antwort, Einzelheiten ins Server-Log.
+     * Fehler: nur die Art (Klassenname) in der Antwort und im Server-Log, nie die Rohmeldung des Servers (#117).
      */
     public static function test(string $id, string $to): MailConnection
     {
+        self::assertUnlocked();
         $connection = self::find($id);
         Validator::make(['to' => $to], ['to' => ['required', 'email', 'max:190']])->validate();
         self::apply(force: true);
@@ -196,12 +219,14 @@ final class MailConnections
         $mailer = $connection->mailer();
         $temporary = ! $connection->is_active;
         if ($temporary) {
-            Config::set('mail.mailers.'.$mailer, ['transport' => 'eduksx', 'connection' => $connection->id]);
+            Config::set('mail.mailers.'.$mailer, self::mailerConfig($connection));
         }
         try {
             Mail::mailer($mailer)->to($to)->send(new TestMail($connection->name));
         } catch (Throwable $e) {
-            Log::warning('Testmail fehlgeschlagen', ['connection' => $connection->id, 'exception' => $e::class, 'message' => $e->getMessage()]);
+            // Rohmeldung des Servers kann Adressen, Benutzernamen oder Teile der Mail enthalten: nur Art und Code
+            Log::warning('Testmail fehlgeschlagen', ['connection' => $connection->id, 'exception' => $e::class, 'code' => $e->getCode()]);
+            self::protocol('test_failed', $connection, ['error' => class_basename($e)]);
 
             throw ProblemException::common(422, 'mail_test_failed',
                 'Die Testmail ging nicht durch ('.class_basename($e).'). Angaben prüfen; Einzelheiten im Server-Log.',
@@ -214,6 +239,10 @@ final class MailConnections
         }
         $connection->verified_at = now();
         $connection->save();
+        self::protocol('tested', $connection);
+        if ($connection->is_default) {
+            self::apply(force: true);
+        }
 
         return $connection;
     }
@@ -254,7 +283,8 @@ final class MailConnections
 
     /**
      * Aktive Verbindungen als Mailer in die Konfiguration übernehmen, die Standard-Verbindung als `mail.default` –
-     * einmal je Anwendungsinstanz (nach Änderungen mit $force). Ohne Zugangsdaten.
+     * einmal je Anwendungsinstanz (nach Änderungen mit $force). Ohne Zugangsdaten. Mailer gelöschter oder inaktiver
+     * Verbindungen fallen weg; ohne (geprüfte) Standard-Verbindung gilt wieder der Mailer aus der Umgebung (#117).
      */
     public static function apply(bool $force = false): void
     {
@@ -275,19 +305,54 @@ final class MailConnections
         } catch (Throwable) {
             return;
         }
-        foreach ($connections as $connection) {
-            Config::set('mail.mailers.'.$connection->mailer(), ['transport' => 'eduksx', 'connection' => $connection->id]);
-            if (app()->resolved('mail.manager')) {
-                Mail::purge($connection->mailer());
+
+        // Ausgangslage aus der Umgebung einmal merken, dann jedes Mal von ihr aus aufbauen
+        if (! app()->bound('eduksx.mail.environment_defaults')) {
+            app()->instance('eduksx.mail.environment_defaults', [
+                'mail.default' => config('mail.default'),
+                'mail.from.address' => config('mail.from.address'),
+                'mail.from.name' => config('mail.from.name'),
+            ]);
+        }
+        /** @var array<string, mixed> $defaults */
+        $defaults = app('eduksx.mail.environment_defaults');
+        Config::set($defaults);
+        foreach (array_keys((array) config('mail.mailers', [])) as $name) {
+            if (str_starts_with((string) $name, self::MAILER_PREFIX)) {
+                Config::set('mail.mailers.'.$name, null);
+                if (app()->resolved('mail.manager')) {
+                    Mail::purge((string) $name);
+                }
             }
-            if ($connection->is_default) {
+        }
+
+        $requiresTest = (bool) config('eduksx.mail.default_requires_test', true);
+        foreach ($connections as $connection) {
+            Config::set('mail.mailers.'.$connection->mailer(), self::mailerConfig($connection));
+            if ($connection->is_default && (! $requiresTest || $connection->verified())) {
                 Config::set([
                     'mail.default' => $connection->mailer(),
                     'mail.from.address' => $connection->from_address,
-                    'mail.from.name' => (string) ($connection->from_name ?? '') !== '' ? $connection->from_name : (string) config('app.name'),
+                    'mail.from.name' => self::fromName($connection),
                 ]);
             }
         }
+    }
+
+    /**
+     * Mailer einer Verbindung, mit eigenem Absender: gilt auch, wenn sie (noch) nicht `mail.default` ist.
+     *
+     * @return array{transport: string, connection: string, from: array{address: string, name: string}}
+     */
+    private static function mailerConfig(MailConnection $connection): array
+    {
+        return ['transport' => 'eduksx', 'connection' => (string) $connection->id,
+            'from' => ['address' => (string) $connection->from_address, 'name' => self::fromName($connection)]];
+    }
+
+    private static function fromName(MailConnection $connection): string
+    {
+        return (string) ($connection->from_name ?? '') !== '' ? (string) $connection->from_name : (string) config('app.name');
     }
 
     /** Bezeichnung der Verbindung zu einem Mailer `eduksx-<id>` (für das Mail-Protokoll), sonst der Mailer. */
@@ -303,6 +368,20 @@ final class MailConnections
         }
 
         return is_string($name) ? $name : $mailer;
+    }
+
+    /**
+     * Sicherheitsprotokoll `mail.connection_<aktion>` (#117): nur ID, Anbieter und Angaben ohne Inhalte – nie Adressen,
+     * Server, Benutzernamen oder Zugangsdaten. Ohne Tabelle des Sicherheitsprotokolls entfällt der Eintrag.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    private static function protocol(string $action, MailConnection $connection, array $details = []): void
+    {
+        if (! SecurityLog::installed()) {
+            return;
+        }
+        SecurityLog::record('mail.connection_'.$action, null, ['connection_id' => $connection->id, 'provider' => $connection->provider] + $details);
     }
 
     private static function assertUnlocked(): void
@@ -325,7 +404,7 @@ final class MailConnections
 
         $rules = [
             'name' => ['required', 'string', 'max:100'],
-            'provider' => ['required', Rule::in(self::PROVIDERS)],
+            'provider' => ['required', Rule::in(self::logProviderAllowed() ? self::PROVIDERS : array_values(array_diff(self::PROVIDERS, ['log'])))],
             'from_address' => ['required', ...$email],
             'from_name' => ['nullable', 'string', 'max:100'],
             'reply_to' => ['nullable', ...$email],
@@ -337,7 +416,7 @@ final class MailConnections
         $rules += match ($provider) {
             'smtp' => [
                 'host' => ['required', 'string', 'max:190', 'regex:/^[A-Za-z0-9.-]+$/'],
-                'port' => ['required', 'integer', 'between:1,65535'],
+                'port' => ['required', 'integer', Rule::in(Transport\SmtpHost::ports())],
                 'encryption' => ['required', Rule::in(self::ENCRYPTIONS)],
                 'username' => ['nullable', 'string', 'max:190'],
                 'password' => ['nullable', 'string', 'max:500'],

@@ -190,14 +190,23 @@ final class CoreServiceProvider extends ServiceProvider
         }
         if (config('eduksx.mail.routes', false)) {
             $path = trim((string) config('eduksx.mail.path', 'admin/mail-connections'), '/');
-            Route::middleware((array) config('eduksx.mail.middleware', ['web', 'auth']))->prefix($path)->name('eduksx.mail.')->group(function (): void {
-                Route::get('/', [MailConnectionController::class, 'index'])->name('index');
-                Route::post('/', [MailConnectionController::class, 'store'])->name('store');
-                Route::put('/{connection}', [MailConnectionController::class, 'update'])->name('update');
-                Route::delete('/{connection}', [MailConnectionController::class, 'destroy'])->name('destroy');
-                Route::post('/{connection}/default', [MailConnectionController::class, 'makeDefault'])->name('default');
-                Route::post('/{connection}/active', [MailConnectionController::class, 'activate'])->name('active');
-                Route::post('/{connection}/test', [MailConnectionController::class, 'test'])->middleware('throttle:5,1')->name('test');
+            // keine stille Voreinstellung ohne Rechteprüfung (#117): Lesen und Ändern legt das Modul fest
+            $read = config('eduksx.mail.middleware');
+            if (! is_array($read)) {
+                throw new \LogicException('eduksx.mail.routes ist eingeschaltet, aber eduksx.mail.middleware fehlt (mit Rechteprüfung, z. B. can:…).');
+            }
+            $write = config('eduksx.mail.middleware_write');
+            $write = is_array($write) ? $write : $read;
+            Route::prefix($path)->name('eduksx.mail.')->group(function () use ($read, $write): void {
+                Route::get('/', [MailConnectionController::class, 'index'])->middleware($read)->name('index');
+                Route::middleware($write)->group(function (): void {
+                    Route::post('/', [MailConnectionController::class, 'store'])->name('store');
+                    Route::put('/{connection}', [MailConnectionController::class, 'update'])->name('update');
+                    Route::delete('/{connection}', [MailConnectionController::class, 'destroy'])->name('destroy');
+                    Route::post('/{connection}/default', [MailConnectionController::class, 'makeDefault'])->name('default');
+                    Route::post('/{connection}/active', [MailConnectionController::class, 'activate'])->name('active');
+                    Route::post('/{connection}/test', [MailConnectionController::class, 'test'])->middleware('throttle:5,1')->name('test');
+                });
             });
         }
         if ((array) config('eduksx.events.keys', []) !== []) {

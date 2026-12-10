@@ -29,7 +29,7 @@ return [
 
     // Daten und Betrieb
     'Archive' => ['schicht' => 'fach', 'kurz' => 'Archivangebot', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 67], // Ziel 70 %
-    'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
+    'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung, AHV-Nummer', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
     'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
     'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
     'Logging' => ['schicht' => 'dienste', 'kurz' => 'Protokollierung, Debug', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 59], // Ziel 70 %

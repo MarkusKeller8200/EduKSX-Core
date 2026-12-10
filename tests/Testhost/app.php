@@ -58,6 +58,9 @@ $app = Testbench::create(
         $config->set('eduksx.mail.path', 'admin/mail-connections');
         $config->set('eduksx.mail.middleware', ['api']);
         $config->set('eduksx.mail.smtp_ca_file', $env('EDUKSX_TEST_TLS_CA', $root.'/build/test-tls/ca.crt'));
+        // Mailpit läuft lokal: interne Adresse und Testports erlauben (#117)
+        $config->set('eduksx.mail.smtp_private_hosts', true);
+        $config->set('eduksx.mail.smtp_ports', [25, 465, 587, 2525, (int) $env('EDUKSX_TEST_SMTP_PORT', '1025'), (int) $env('EDUKSX_TEST_SMTPS_PORT', '1465')]);
         $config->set('eduksx.mail.endpoints', [
             'microsoft_login' => $wiremock.'/ms-login',
             'microsoft_graph' => $wiremock.'/graph',

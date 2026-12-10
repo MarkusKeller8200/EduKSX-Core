@@ -4,6 +4,7 @@ namespace EduKSX\Core\Tests\Integration\Mail;
 
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
+use EduKSX\Core\Mail\Transport\SmtpHost;
 use EduKSX\Core\Problem\ProblemException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -113,6 +114,7 @@ final class SmtpTest extends MailIntegrationTestCase
         $this->assertNotFalse($server, $error);
         $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
         $previous = ini_set('default_socket_timeout', '2');
+        config()->set('eduksx.mail.smtp_ports', [...SmtpHost::ports(), $port]);
         $c = $this->connection('none', ['host' => '127.0.0.1', 'port' => $port]);
         $start = microtime(true);
         try {

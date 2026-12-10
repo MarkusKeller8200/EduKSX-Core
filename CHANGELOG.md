@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Neu
+- **AHV-Nummer prüfen (#119):** `EduKSX\Core\Data\SocialSecurityNumber` (`normalize()`, `format()`, `checkDigit()`,
+  `problem()`, `isValid()`) und die Regel `SocialSecurityNumberRule` mit getrennten Meldungen für Format und Prüfziffer
+  in `lang/*/validation.php` (de, en, fr, it); die Meldungen nennen den Wert nie. `checkDigit: false` prüft nur das
+  Format, z. B. für Importe, die eine falsche Prüfziffer als Hinweis behandeln. Ersetzt in Registry
+  `App\Support\SocialSecurityNumber`.
 - **Übersicht der Core-Versionen in den Modulen (#140):** `.github/module.json` listet die Module, die Core einbinden
   (einmal eintragen = registrieren). Der Workflow `module-versionen` (montags, bei jedem Release und von Hand) liest mit
   `php bin/module-versionen.php` composer.json und composer.lock jedes Moduls und zeigt Versionsangabe, gesperrte
@@ -23,6 +28,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   gezeichnete PNG entfällt.
 
 ### Geändert (Bruch)
+- **E-Mail-Versand gehärtet (#117, aus der Einbindung in Registry):**
+  - Endpunkte: `eduksx.mail.middleware` hat keine Voreinstellung mehr (vorher `['web', 'auth']` ohne Rechteprüfung);
+    mit `routes` = true bricht der Start ohne sie ab. Neu `middleware_write` für Anlegen, Ändern, Löschen, Standard,
+    aktiv und Testmail (ohne Angabe wie `middleware`).
+  - Die Standard-Verbindung wird erst nach erfolgreicher Testmail `mail.default` (`default_requires_test`, Vorgabe
+    true); bis dahin, nach einer Änderung und nach dem Löschen gilt wieder der Mailer der Umgebung (vorher blieb
+    `mail.default` auf `eduksx-<gelöscht>`). Jeder Mailer `eduksx-<id>` hat seinen eigenen Absender.
+  - SMTP nur zu öffentlichen Adressen und Ports 25, 465, 587, 2525 (`smtp_private_hosts`, `smtp_ports`); Anbieter
+    `log` nur in `local` und `testing`. Interne Mailserver: `EDUKSX_MAIL_SMTP_PRIVATE_HOSTS=true`.
+  - Testmail bei gesperrter Administration (`EDUKSX_MAIL_ENVIRONMENT=true`) 409. Änderungen und Testmails im
+    Sicherheitsprotokoll (`mail.connection_*`, ohne Adressen und Zugangsdaten); Registry kann die eigene Middleware
+    dafür entfernen. Server-Log der fehlgeschlagenen Testmail ohne Rohmeldung. OAuth-Token verschlüsselt und beim
+    Ändern und Löschen verworfen.
 - **Eigener Bereich `Problem` (#124):** `ProblemException` heisst neu `EduKSX\Core\Problem\ProblemException` (vorher
   `EduKSX\Core\Http\ProblemException`, ohne Alias). Module ändern ihre `use`-Zeile; Verhalten und Fehlerantworten
   bleiben gleich. Der Empfänger der Plattform-Ereignisse liegt neu in `Http\Controllers\ReceivePlatformEvent` (vorher
