@@ -5,6 +5,7 @@ namespace EduKSX\Core\Http;
 use EduKSX\Core\Eloquent\StaleModel;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Module;
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;

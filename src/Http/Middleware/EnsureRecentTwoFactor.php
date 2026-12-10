@@ -5,7 +5,7 @@ namespace EduKSX\Core\Http\Middleware;
 use Closure;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Http\Problem;
-use EduKSX\Core\Http\ProblemException;
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 

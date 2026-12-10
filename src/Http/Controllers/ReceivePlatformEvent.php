@@ -1,9 +1,13 @@
 <?php
 
-namespace EduKSX\Core\Events;
+namespace EduKSX\Core\Http\Controllers;
 
-use EduKSX\Core\Http\ProblemException;
+use EduKSX\Core\Events\InvalidSignature;
+use EduKSX\Core\Events\PlatformEventReceived;
+use EduKSX\Core\Events\ReceivedEvent;
+use EduKSX\Core\Events\Signer;
 use EduKSX\Core\Logging\TraceContext;
+use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Spec\Schemas;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;

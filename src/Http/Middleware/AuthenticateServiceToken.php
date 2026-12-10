@@ -3,8 +3,8 @@
 namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
-use EduKSX\Core\Http\ProblemException;
 use EduKSX\Core\Module;
+use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Service\ServiceAccounts;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

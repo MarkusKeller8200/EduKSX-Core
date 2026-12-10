@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Http;
 
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

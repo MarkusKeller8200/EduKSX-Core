@@ -6,6 +6,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Geändert (Bruch)
+- **Eigener Bereich `Problem` (#124):** `ProblemException` heisst neu `EduKSX\Core\Problem\ProblemException` (vorher
+  `EduKSX\Core\Http\ProblemException`, ohne Alias). Module ändern ihre `use`-Zeile; Verhalten und Fehlerantworten
+  bleiben gleich. Der Empfänger der Plattform-Ereignisse liegt neu in `Http\Controllers\ReceivePlatformEvent` (vorher
+  `Events\ReceivePlatformEvent`). Damit verwenden `Mail` und `Events` nichts mehr aus `Http`.
+
 ### Neu
 - **Kurzanleitung für Module (#120):** Seite `site/anleitung.html` auf GitHub Pages: Einbinden in 4 Schritten,
   Arten von Bausteinen, Bereiche unter `src/`, Bausteine nach Bereich, Migrationen, Befehle und Umgebungsvariablen.

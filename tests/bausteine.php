@@ -41,6 +41,7 @@ return [
 
     // Übriges
     'Codes' => ['suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null],
+    'Problem' => ['suiten' => ['unit'], 'abdeckung' => 90, 'msi' => null], // #124: Fehler nach API A6, ohne Abhängigkeiten
     'Console' => ['suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null],
     'Kern' => ['suiten' => ['unit'], 'pfade' => ['src/CoreServiceProvider.php', 'src/Module.php'], 'abdeckung' => 80, 'msi' => null],
     'Werkzeuge' => ['suiten' => ['unit'], 'pfade' => ['bin/'], 'abdeckung' => null, 'msi' => null],

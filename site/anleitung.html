@@ -163,7 +163,8 @@ Bereiche sind keine getrennt installierbaren Pakete: Ein Modul installiert immer
 sich über mehrere Bereiche verteilen (der E-Mail-Versand z. B. über <code>Mail</code>, <code>Http</code> und <code>Console</code>).</p>
 <div class="table"><table>
   <tr><th>Bereich</th><th>Inhalt</th></tr>
-  <tr><td><code>Http</code></td><td>Problem, CursorPagination, ETag, Middleware, Controller der optionalen Endpunkte</td></tr>
+  <tr><td><code>Problem</code></td><td><code>ProblemException</code>: Fehler mit stabilem Code (API A6), ohne Abhängigkeiten</td></tr>
+  <tr><td><code>Http</code></td><td>Problem (Ausgabe als problem+json), CursorPagination, ETag, Middleware, Controller der Endpunkte</td></tr>
   <tr><td><code>Database</code>, <code>Eloquent</code>, <code>Codes</code></td><td>StrictSchema und Tabellenarten, OptimisticLocking, Codelisten</td></tr>
   <tr><td><code>Data</code></td><td>Datenklassen, Historie, Beschreibungen, Stufe Kanton ZH – Basis für fast alle anderen Bereiche</td></tr>
   <tr><td><code>Settings</code>, <code>Logging</code>, <code>Archive</code></td><td>Einstellungen, Protokollierung, Archivangebot</td></tr>
@@ -173,7 +174,7 @@ sich über mehrere Bereiche verteilen (der E-Mail-Versand z. B. über <code>Mail
   <tr><td><code>Console</code>, <code>Testing</code></td><td>Artisan-Befehle, Konformitätstest und Test-Traits</td></tr>
 </table></div>
 <h3 id="abhaengigkeiten">Abhängigkeiten zwischen den Bereichen</h3>
-<p>Pfeil A → B: A verwendet Klassen aus B (aus den <code>use</code>-Anweisungen im Code, Stand 0.7.0). Nur <code>Codes</code>,
+<p>Pfeil A → B: A verwendet Klassen aus B (aus den <code>use</code>-Anweisungen im Code, Stand 10.12.2026). Nur <code>Problem</code>, <code>Codes</code>,
 <code>Eloquent</code> und <code>Spec</code> stehen ganz für sich; rot sind Rückbezüge auf gleiche oder höhere Schichten.</p>
 <p><a href="core-bereiche-abhaengigkeiten.png"><img src="core-bereiche-abhaengigkeiten.png" width="1600" height="1250" loading="lazy"
   alt="Schichtenbild der Bereiche von Core: Basis (Module, Data, Database, Eloquent, Spec, Codes), Betriebsdienste (Auth, Settings, Security, Logging), Fach-Bausteine (Service, Access, Platform, Events, Mail, Archive), Einstieg und Querschnitt (Http, CoreServiceProvider, Console, Testing) mit Pfeilen für die Abhängigkeiten und vier markierten Rückbezügen."
@@ -202,9 +203,9 @@ Health::register('ident', fn () =&gt; $ok ? HealthResult::ok() : HealthResult::f
 
 <h3 id="problem">Fehler nach RFC 9457 <span class="tag">Klasse</span></h3>
 <p><code>Http\Problem</code> beantwortet alle Fehler unter den API-Pfaden einheitlich – auch 401, 403, 404, 429 und Fehler
-aus dem Framework – ohne Stacktraces, SQL oder Pfade. Eigene Fehler wirft das Modul mit einem stabilen, englischen Code
-in <code>snake_case</code>:</p>
-<pre><code>use EduKSX\Core\Http\ProblemException;
+aus dem Framework – ohne Stacktraces, SQL oder Pfade. Eigene Fehler wirft das Modul mit <code>Problem\ProblemException</code>
+und einem stabilen, englischen Code in <code>snake_case</code>:</p>
+<pre><code>use EduKSX\Core\Problem\ProblemException;
 
 throw new ProblemException(409, 'term_merged', 'Der Begriff wurde zusammengeführt.');
 // type: https://docs.eduksx.ch/problems/glossary/term_merged

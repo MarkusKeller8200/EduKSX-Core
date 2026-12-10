@@ -2,7 +2,7 @@
 
 namespace EduKSX\Core\Tests\Vertrag\Http;
 
-use EduKSX\Core\Http\ProblemException;
+use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
