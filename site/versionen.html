@@ -6,7 +6,7 @@
 <title>Versionshinweise kompakt – EduKSX-Core</title>
 <meta name="description" content="Kompakte Versionshinweise der Bibliothek eduksx/core: je Version das Wichtigste in wenigen Punkten, Brüche hervorgehoben.">
 <!-- Kompakte Fassung des CHANGELOG (#133). Jede Version im CHANGELOG braucht hier einen Abschnitt id="vX.Y.Z" (bzw.
-     id="unveroeffentlicht", solange dort Einträge stehen); das prüft tests/Vertrag/Kern/VersionenSeiteTest.php.
+     Abschnitt «unveroeffentlicht», solange dort Einträge stehen); das prüft tests/Vertrag/Kern/VersionenSeiteTest.php.
      Auch die Pages-Seite eines privaten Repositorys ist öffentlich: nur Inhalte, die alle sehen dürfen. -->
 <style>
   :root { --bg: #f7f9fb; --fg: #13202b; --muted: #526170; --card: #fff; --line: #dde4ea; --brand: #0b3d63; --accent: #f2b705; --code: #eef2f6; --bruch: #b42318; --bruch-bg: #fdecea; }
@@ -50,7 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
-    <a href="#unveroeffentlicht">Kommt als Nächstes</a>
+    <a href="#v0.8.0">0.8.0</a>
     <a href="#v0.7.0">0.7.0</a>
     <a href="#v0.6.0">0.6.0</a>
     <a href="#v0.5.0">0.5.0</a>
@@ -62,9 +62,9 @@
     <a href="#v0.1.0">0.1.0</a>
   </nav>
 
-  <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes <small>noch nicht veröffentlicht</small></h2>
-    <p class="thema">Aufräumen der Bereiche: keine Rückbezüge mehr, Schichten werden geprüft.</p>
+  <section class="version" id="v0.8.0">
+    <h2>0.8.0 <small>10. Dezember 2026</small></h2>
+    <p class="thema">Schichten und Doku: Aufräumen der Bereiche ohne Rückbezüge, AHV-Nummer prüfen, E-Mail-Versand gehärtet.</p>
     <ul>
       <li><span class="tag bruch">Bruch</span><code>ProblemException</code> liegt neu in <code>EduKSX\Core\Problem\</code> (vorher <code>Http\</code>); <code>ReceivePlatformEvent</code> in <code>Http\Controllers\</code>.</li>
       <li><span class="tag bruch">Bruch</span>Organisation der Anfrage über <code>OrganizationContext::set()</code> und <code>::current()</code>; <code>LogPackage</code> liegt neu in <code>Platform\</code>.</li>
@@ -72,6 +72,9 @@
       <li><span class="tag bruch">Bruch</span>Request-ID neu über <code>EduKSX\Core\RequestId</code> (<code>forRequest()</code>, <code>current()</code>, <code>fromContext()</code>); <code>AssignRequestId::forRequest()</code> entfällt.</li>
       <li><span class="tag">Neu</span>Schichten je Bereich, geprüft mit <code>composer bereiche:check</code>; das Schichtenbild der <a href="anleitung.html#abhaengigkeiten">Kurzanleitung</a> entsteht aus dem Code.</li>
       <li><span class="tag">Neu</span>Steckbrief nennt <code>standards.core</code>; Übersicht, welches Modul welche Core-Version nutzt (Workflow <code>module-versionen</code>).</li>
+      <li><span class="tag bruch">Bruch</span>E-Mail-Versand: <code>eduksx.mail.middleware</code> ohne Voreinstellung (Pflicht bei <code>routes</code>), neu <code>middleware_write</code>; Standard-Verbindung erst nach Testmail; SMTP nur zu öffentlichen Adressen und Standard-Ports (<code>EDUKSX_MAIL_SMTP_PRIVATE_HOSTS</code> für interne Server); Anbieter <code>log</code> nur in Entwicklung und Test.</li>
+      <li><span class="tag">Neu</span>AHV-Nummer prüfen: <code>Data\SocialSecurityNumber</code> und Regel <code>SocialSecurityNumberRule</code> mit getrennten Meldungen für Format und Prüfziffer.</li>
+      <li><span class="tag">Neu</span>Änderungen an Mail-Verbindungen und Testmails im Sicherheitsprotokoll; OAuth-Token verschlüsselt.</li>
       <li><span class="tag">Neu</span><a href="anleitung.html">Kurzanleitung für Module</a>, diese Seite und <a href="module.html">Module mit Core</a> auf GitHub Pages.</li>
     </ul>
   </section>

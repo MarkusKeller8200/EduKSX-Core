@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.8.0] – 2026-12-10
+
 ### Neu
 - **AHV-Nummer prüfen (#119):** `EduKSX\Core\Data\SocialSecurityNumber` (`normalize()`, `format()`, `checkDigit()`,
   `problem()`, `isValid()`) und die Regel `SocialSecurityNumberRule` mit getrennten Meldungen für Format und Prüfziffer
