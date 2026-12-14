@@ -10,7 +10,7 @@ f6abcbbda357d29d625580b4be22f7a449b159a0441b547c808565da198f8650  ok  .github/bl
 d2ae79a7178509f21979c08f2afa4850c87975e5d5a82d6b0cdefd7d93611c8f  ok  .github/blueprint/formatieren.py
 326be55e3f3216b80446d2259fbf62257d5a2c11424e086dacbc955824cf7cee  ok  .github/blueprint/issue_milestone.py
 7446883aad9f021d737a4d2f7b497d251b35d869c2661ccb918bef8050c88277  ok  .github/blueprint/issue_status.py
-6674100a459ce932a9f3f98b8311cce1eb28950830130e9f9d9d57bafdccda6c  ok  .github/blueprint/konformitaet.py
+9dccb61a299cb328ac38a39546a277878e6951aaa7241af18bf2adaa21d74e05  ok  .github/blueprint/konformitaet.py
 95f7bdad7a507cda94380986a1bd813899d7e7f7bc1986cee80ae1095d959ae8  ok  .github/blueprint/milestone_admin.py
 074b439597e1ffbd7df72aeb09fce41ff837d3badeb5dfb87af0d302b0df03f2  ok  .github/blueprint/release.py
 b79a0bca700cd60a59fc83d47ecf8da2f1b40be93a1a6ab74e2a8e727d08c437  ok  .github/blueprint/third_party.py

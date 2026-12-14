@@ -330,7 +330,13 @@ def check_renovate(cfg: dict, files) -> list[dict]:
                    "renovate.json fehlt oder ist ungültig – apply.py anwenden" if daten is None else
                    ("nicht in renovate.json: " + ", ".join(fehlt)) if fehlt else ", ".join(pakete))]
     dep = files.read(".github/dependabot.yml") or ""
+    # Nur Ökosysteme ausser github-actions können interne Pakete vorschlagen; ohne sie gibt es keine doppelten PRs (#147)
+    oeko = [o for o in re.findall(r'package-ecosystem:\s*["\']?([\w-]+)', dep) if o != "github-actions"]
     doppelt = [p for p in pakete if f'dependency-name: "{p}"' not in dep and f"dependency-name: {p}" not in dep]
+    if dep and not oeko:
+        out.append(_result(g, "Dependabot nimmt interne Pakete aus", BESTANDEN,
+                           "nicht anwendbar – Dependabot hat (noch) kein Paket-Ökosystem"))
+        return out
     out.append(_result(g, "Dependabot nimmt interne Pakete aus", NICHT if dep and doppelt else BESTANDEN,
                        ("ohne «ignore» in .github/dependabot.yml: " + ", ".join(doppelt) + " – doppelte PRs") if dep and doppelt
                        else ""))
