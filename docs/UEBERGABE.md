@@ -4,6 +4,12 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
+## Rollenkonzept (14.12.2026)
+
+`docs/KONZEPT-ROLLEN.md` (#147) ist beschlossen. Nächste Etappe nur nach Freigabe: #148 (Katalog der Funktionsrollen,
+Prüfung mit Geltungsbereich). Begriff ist «Funktionsrolle», nicht «Schulrolle». Vor #149 klären, ob der Zugang ohne
+Konto in Core oder Ident gehört (Empfehlung Core).
+
 ## Start nächster Chat (Übergabe 07.12.2026, Meilenstein 0.7.0)
 
 **Stand:** Meilenstein #9 «0.7.0 – E-Mail-Versand» umgesetzt und in main gemergt: #85 aufgeteilt in #88–#92 (Freigabe

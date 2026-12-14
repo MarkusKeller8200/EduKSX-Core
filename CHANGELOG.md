@@ -6,6 +6,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Doku
+- **Rollen- und Berechtigungskonzept (#147):** `docs/KONZEPT-ROLLEN.md` mit Funktionsrollen (14 Bereiche, 94 Grundrollen),
+  Geltungsbereichen, Übertritt (Fälle A, B, C), Regeln R1–R14, den Entscheiden vom 14.12.2026 und dem Umsetzungsplan in
+  sieben Etappen (#148, #149, Ident #36–#38, Registry #322). Noch kein Code.
+
 ## [0.8.0] – 2026-12-10
 
 ### Neu
