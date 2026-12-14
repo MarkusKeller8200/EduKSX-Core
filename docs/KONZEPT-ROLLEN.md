@@ -2,7 +2,7 @@
 
 Stand: 2026-12-14 (Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
-Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Die Entscheide E1–E14 sind **BESCHLOSSEN** (Markus, 14.12.2026).
+Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Die Entscheide E1–E15 sind **BESCHLOSSEN** (Markus, 14.12.2026).
 Hinweise mit **OFFEN** oder **ZU PRÜFEN** werden vor der jeweiligen Etappe geklärt. Ein Konzept ist keine
 Freigabe: Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht.
 
@@ -272,13 +272,13 @@ Im Modul sieht das so aus: Das Modul bildet im Code jede Grundrolle auf seine Mo
 
 ## Entscheide
 
-**Alle zwölf Fragen hat Markus am 14.12.2026 entschieden, ebenso den Übertritt und die sieben Punkte aus dem Abgleich mit Registry.**
+**Alle zwölf Fragen hat Markus am 14.12.2026 entschieden, ebenso den Übertritt, die sieben Punkte aus dem Abgleich mit Registry und den Betrieb ohne Ident (E15).**
 
 1. **Begriff:** «Funktionsrolle» (nicht «Schulrolle»).
 2. **Eltern und Lernende:** Zugang ohne Konto mit Link und Einmalcode, beschränkt auf das eigene Kind bzw. sich selbst; ein Konto in Ident erst, wenn ein Modul es braucht.
 3. **Vererbung:** nur eine Elternrolle (Baum); mehrere Funktionen = mehrere Zuweisungen.
 4. **Eigene Rollen:** geben nur Rechte dazu, nehmen keine weg.
-5. **Ort:** Funktionsrollen und Zuweisungen werden zentral in Ident geführt.
+5. **Ort:** Funktionsrollen und Zuweisungen werden zentral in Ident geführt; ein Modul ohne Ident führt sie lokal (E15).
 6. **Auflösung:** Ident rechnet die Modulrollen aus; der Claim enthält je Modul nur dessen Modulrollen mit Geltungsbereich.
 7. **Eigene Modulrollen:** vorerst nur bestehende Modulrollen kombinieren, nicht aus Einzelrechten bauen.
 8. **Stammdaten:** Standorte, Stufen und Klassen kommen aus connect.
@@ -288,6 +288,8 @@ Im Modul sieht das so aus: Das Modul bildet im Code jede Grundrolle auf seine Mo
 12. **Plattformweite Module (Glossary):** behalten ihre globalen Rollen.
 13. **Übertritt:** Bereich Übertritt, Geltungsbereich Stufe, Fälle A, B und C übernommen.
 14. **Abgleich Registry:** Zugang ohne Konto, Servicekonten mit direkten Modulrollen, Auskunft § 20 IDG unter Governance, admin in Technik und Fachliches aufteilen, delegierte Verwaltung mit Bestätigung, Geltungsbereiche abgebende Schulgemeinde und Klasse im Übertritt, Funktionen ohne Modulrechte.
+
+15. **Eigenständige Module ohne Ident:** Katalog, Zuweisungen und Auflösung sind ein Baustein im Core. Ohne Ident (lokale Anmeldung, `eduksx.auth.local`) führt das Modul die Zuweisungen selbst, mit denselben Regeln (Vier-Augen, Enddatum, Geltungsbereich); mit Ident kommen sie aus dem Claim, und Ident nutzt denselben Core-Code. Ein Wechsel von lokal zu Ident übernimmt die Zuweisungen.
 
 Alle Entscheide: **BESCHLOSSEN** (Markus, 14.12.2026).
 
@@ -299,10 +301,10 @@ Sieben Etappen, jede mit eigenem Meilenstein im betroffenen Repo. Jede Etappe is
 | --- | --- | --- | --- | --- |
 | 1 Konzept festschreiben | Core | `docs/KONZEPT-ROLLEN.md` aus diesem Dokument, Issues für Etappen 2–7 | Freigegebenes Konzept im Repo | – |
 | 2 Katalog und Prüfung im Core | Core | Baustein «Funktionsrollen» in `src/Access`: Baum der Grundrollen mit Bereichen und Kennzeichen optional; Typen der Geltungsbereiche; Abbildung Funktionsrolle → Modulrollen im Manifest; Prüfung eines Rechts mit Geltungsbereich; Matrix zeigt Funktionsrollen | Module können ihre Abbildung erklären und Rechte mit Geltungsbereich prüfen | 1 |
-| 3 Zuweisungen in Ident | Ident | Datenmodell Zuweisung (Konto oder Servicekonto, Funktionsrolle, Geltungsbereich, Beginn, Ende, Stellvertretung); eigene Funktionsrollen je Organisation; Vier-Augen; Überprüfung zum Schuljahreswechsel; `org_role` → org_admin/member; Claim `eduksx_roles` mit Geltungsbereich | Ident liefert fertige Modulrollen mit Geltungsbereich | 2 |
+| 3 Zuweisungen in Ident | Ident | Datenmodell Zuweisung (Konto oder Servicekonto, Funktionsrolle, Geltungsbereich, Beginn, Ende, Stellvertretung); eigene Funktionsrollen je Organisation; Vier-Augen; Überprüfung zum Schuljahreswechsel; `org_role` → org_admin/member; Claim `eduksx_roles` mit Geltungsbereich | Ident liefert fertige Modulrollen mit Geltungsbereich (Auflösung mit dem Core-Baustein); Übernahme lokaler Zuweisungen | 2 |
 | 4 Externe Schulgemeinden | Ident | Partner-Organisationen (Fall B): Einladung, delegierte Verwaltung mit Bestätigung, Geltungsbereich abgebende Schulgemeinde; Übertritt als Geltungsbereich mit Ende beim Abschluss; Fall A (automatische Zuweisung) | Übertritt ohne eigene Konten in Registry | 3 |
 | 5 Zugang ohne Konto | Core | Baustein aus Registry verallgemeinert (Link, Einmalcode, Sperre, Befristung, nur Hashes); gebunden an Klasse im Übertritt oder Kind | Module nutzen einen gemeinsamen Gastzugang | 2 |
-| 6 Registry umstellen | Registry | Abbildung Funktionsrollen → Modulrollen; admin aufteilen (fachliche Modulrolle, Technik zum org_admin); mehrere Zuweisungen je Konto; Schulleitung je Schulhaus als Geltungsbereich Standort; primary_office/_admin → Rollen im Übertritt (Ident); subject_access → Auskunft; Lehrpersonen- und Elternzugang auf Baustein aus Etappe 5; Migration bestehender Konten | Registry vollständig im Rollenmodell | 3, 4, 5 |
+| 6 Registry umstellen | Registry | Abbildung Funktionsrollen → Modulrollen; admin aufteilen (fachliche Modulrolle, Technik zum org_admin); mehrere Zuweisungen je Konto; Schulleitung je Schulhaus als Geltungsbereich Standort; primary_office/_admin → Rollen im Übertritt (Ident); subject_access → Auskunft; Lehrpersonen- und Elternzugang auf Baustein aus Etappe 5; Migration bestehender Konten | Registry vollständig im Rollenmodell, mit und ohne Ident | 2 und 5 (lokal); 3 und 4 für den Betrieb mit Ident |
 | 7 Stammdaten und Oberfläche | Ident, connect, UI | Standorte, Stufen, Klassen aus connect; Oberfläche Rollenverwaltung mit Baum; Sek-Schulhäuser in Registry ablösen | Keine Stammdaten mehr in Modulen | 3, connect |
 
 **ZU PRÜFEN vor Etappe 5:** ob der Zugang ohne Konto in den Core oder in Ident gehört. Empfehlung Core, weil die Sitzung im Modul läuft und Ident keine Konten dafür führt.
@@ -322,4 +324,5 @@ Sieben Etappen, jede mit eigenem Meilenstein im betroffenen Repo. Jede Etappe is
 ## Verlauf
 
 - 2026-12-12: Vorschlag erarbeitet (Rollenliste Markus, Funktionen des VSA, Externe, Governance, Dienstleister, ICT).
+- 2026-12-14: E15 Betrieb ohne Ident (Kontrollfrage Markus).
 - 2026-12-14: Übertritt (Fälle A, B, C) und Abgleich mit Registry; alle offenen Fragen entschieden, Begriff «Funktionsrolle»; Umsetzungsplan in sieben Etappen.
