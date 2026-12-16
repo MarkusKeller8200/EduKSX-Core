@@ -1,10 +1,12 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-16 (Version 1.1, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-16 (Version 1.2, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
-Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Alles in diesem Dokument ist **BESCHLOSSEN** (Markus, 16.12.2026),
-ausser dem Abschnitt «Ausblick» (vorbereitet, nicht beschlossen). Ein Konzept ist keine
-Freigabe: Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht.
+Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
+Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
+Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
+Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
+und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
 
 ## Kurzfassung
 
@@ -27,11 +29,11 @@ Der Core liefert einen festen Katalog von Grundrollen in 15 Bereichen mit 84 zuw
 
 ## Modell
 
-**Eine Person erhält Rechte nur über Zuweisung → Funktionsrolle → Modulrolle → Recht; geprüft wird immer das Recht, nie der Name einer Rolle.**
+**Bei organisationsbezogenen Personenzuweisungen lautet die Kette Zuweisung → Funktionsrolle → Modulrolle → Recht. Geprüft wird immer das Recht, nie der Name einer Rolle.** Zugänge ohne Konto, Servicekonten und Plattformrollen haben eigene Zuweisungswege, nutzen aber dieselbe Prüfungslogik.
 
 | Ebene | Inhalt | Wer legt fest | Wo | Beispiel |
 | --- | --- | --- | --- | --- |
-| Zuweisung | Person + Funktionsrolle + Geltungsbereich + Zeitraum | Organisations-Admin der Schule | Ident, ohne Ident lokal im Modul | M. Muster ist Klassenlehrperson der 3a bis 31.07.2027 |
+| Zuweisung | Person + Funktionsrolle + Zielorganisation + Geltungsbereiche + Zeitraum | autorisierte Vergabestelle der Schule | Ident, ohne Ident lokal im Modul | M. Muster ist Klassenlehrperson der 3a bis 31.07.2027 |
 | Funktionsrolle | Was jemand an der Schule ist; gilt in allen Modulen | Core (Grundrollen), Schule (eigene Rollen) | Core-Katalog, Ident bzw. lokal | `pedagogy.class_teacher`, `org.pedagogy.cycle3_head` |
 | Zuordnung | Welche Modulrollen eine Funktionsrolle bekommt | Modul (Vorlage), Schule (Anpassung) | Vorlage im Code des Moduls, Anpassung in Ident bzw. lokal | `pedagogy.teacher` → `registry: reader` |
 | Modulrolle | Bündel von Rechten eines Moduls | Modul | Code des Moduls | `registry: secretariat` |
@@ -46,19 +48,36 @@ Der Core liefert einen festen Katalog von Grundrollen in 15 Bereichen mit 84 zuw
 | Core (`src/Access`) | Rollenkatalog, Register der Rechte, Auflösung von Rechten und Geltungsbereichen, Vererbung je Recht, Bedingungen, Funktionstrennung, Rechte-Inspektor, Protokoll; gemeinsame Oberfläche für die Zuordnung; Zuweisungen und Auflösung für Module ohne Ident |
 | Modul | Rechte mit Eigenschaften, Modulrollen, Vorlage der Zuordnung, fachliche Bedingungen (z. B. Prozessstatus) |
 
-**Mit und ohne Ident:** Katalog, Zuweisungen und Auflösung sind ein Baustein im Core. Ein Modul mit lokaler Anmeldung (`eduksx.auth.local`) führt Zuweisungen und Zuordnungen selbst, mit denselben Regeln. Mit Ident kommen sie aus dem Claim, und Ident nutzt denselben Core-Code. Ein Wechsel von lokal zu Ident übernimmt die Zuweisungen.
+**Mit und ohne Ident:** Katalog, Zuweisungen und Auflösung sind ein Baustein im Core. Ein Modul mit lokaler Anmeldung (`eduksx.auth.local`) führt Zuweisungen und Zuordnungen selbst, mit denselben Regeln. Mit Ident kommen sie aus dem Claim, und Ident nutzt denselben Core-Code. Ein Wechsel von lokal zu Ident übernimmt die Zuweisungen, Zuordnungen, Freigaben und Geltungsbereiche nach Validierung der stabilen Identifikatoren und ihrer Mandantenzugehörigkeit. Die Migration darf keine zusätzlichen Rechte erzeugen. Ident und der lokale Baustein nutzen dieselben Verträge und müssen bei identischen Eingaben dieselbe Entscheidung liefern (R44).
+
+### Plattform- und Organisationsmodule
+
+| Modus | Berechtigungsmodell |
+| --- | --- |
+| `organization` | Organisationsbezogene Funktionsrollen und Zuweisungen mit Mandant und Geltungsbereich |
+| `platform` | Globale Plattformrollen für Plattformfunktionen, beispielsweise die globale Redaktion in Glossary |
+| `hybrid` | Beide Modelle, mit getrennten Namensräumen, Zuweisungen und Prüfungen je Aktion und Ressource |
+
+Das Modul deklariert seinen Modus im Manifest (`access.mode`). Die Registrierung muss für jedes Recht den passenden Kontext eindeutig festlegen; in einem Hybridmodul dürfen Plattformrechte nicht als Ersatz für eine organisationsbezogene Zuweisung dienen. Auch globale Plattformrollen bestehen aus einzeln geprüften Rechten. Öffentliche, nicht authentifizierungspflichtige Funktionen werden vom Modul ausdrücklich als solche ausgewiesen; sie öffnen keinen Zugriff auf geschützte Daten. Der Notfallzugriff bleibt ein separater, befristeter und protokollierter Ausnahmeprozess (R8).
 
 ### Berechtigungsmanifest
 
-**Jedes Modul beschreibt seine Rechte, Modulrollen und die Vorlage der Zuordnung in einem Manifest, das der Core auswertet.** Es steht in `config/eduksx.php` und im Steckbrief des Moduls; eine eigene Datei braucht es nicht. Jedes Recht trägt seine Eigenschaften (R16): vererbbar, delegierbar, Schutzklasse, besonders schützenswert, Freigabe nötig, Step-up nötig, Protokoll nötig, zulässige Geltungsbereiche.
+**Jedes Modul beschreibt seine Rechte, Modulrollen und die Vorlage der Zuordnung in einem Manifest, das der Core auswertet.** Es steht in `config/eduksx.php` und im Steckbrief des Moduls; eine eigene Datei braucht es nicht. Jedes Recht trägt seine Eigenschaften (R16): vererbbar, delegierbar, Schutzklasse, besonders schützenswert, Freigabe nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche, Zweckkategorie und zulässige Akteurstypen. Das Manifest hat ein versioniertes und validiertes Schema; Rechte und Modulrollen besitzen stabile, modulbezogene Schlüssel. Unbekannte oder widersprüchliche Angaben (z. B. ein besonders schützenswertes, zugleich vererbbares Recht) werden abgewiesen. `delegable` bezeichnet die Weitergabe durch Inhaber:innen, nicht die autorisierte Vergabe (R36).
 
 ```php
 'access' => [
+    'mode' => 'organization',
     'abilities' => [
         'pupils.read' => ['inheritable' => true, 'delegable' => true, 'protection' => 'normal',
+                          'category' => 'functional', 'actors' => ['person'],
+                          'sensitive' => false, 'approval' => false, 'step_up' => false,
+                          'expiry_required' => false, 'audit' => true,
                           'scopes' => ['organization', 'site', 'class']],
         'pupils.export_sensitive' => ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged',
-                          'sensitive' => true, 'approval' => true, 'step_up' => true],
+                          'category' => 'functional', 'actors' => ['person'],
+                          'sensitive' => true, 'approval' => true, 'step_up' => true,
+                          'expiry_required' => true, 'audit' => true,
+                          'scopes' => ['organization']],
     ],
     'roles' => [
         'reader'             => ['pupils.read'],
@@ -81,6 +100,8 @@ Der Core liefert einen festen Katalog von Grundrollen in 15 Bereichen mit 84 zuw
 | Update mit entfernten Rechten | betroffene Zuordnungen werden sofort bereinigt, ohne auf eine Freigabe zu warten |
 | Deaktivierung | alle Zugriffe auf das Modul gesperrt |
 | Deinstallation | aktive Zuordnungen entfernt, Historie bleibt erhalten |
+
+Der Core bewertet die freigegebene Version des Manifests und der Zuordnungen gemeinsam. Ein Update darf neue Rechte nicht allein dadurch wirksam machen, dass eine bereits zugewiesene Modulrolle im Code erweitert wurde. Bis zur Veröffentlichung gilt für unveränderte Rechte die freigegebene Konfiguration; entfernte oder sicherheitsbedingt gesperrte Rechte sind sofort unwirksam. Kann eine kompatible Prüfung nicht mehr gewährleistet werden, verweigert der Core die betroffenen Zugriffe. Das gilt auch bei gestaffelten Modul-Updates, Migrationen und Rollbacks.
 
 ## Schlüssel
 
@@ -105,7 +126,7 @@ Der Core liefert einen festen Katalog von Grundrollen in 15 Bereichen mit 84 zuw
 
 ## Rollenkatalog
 
-**Der Core liefert 101 Einträge: die Wurzel, die Gruppe Mitarbeitende, 15 Bereiche und 84 zuweisbare Grundrollen, davon 30 optional.** Oben unter `person` stehen die Bereiche ohne Anstellung (Schulbehörde, Governance, Eltern, Dienstleister, Lernende, Externe, Partnerschulen, Übertritt), unten unter `staff` die Bereiche mit Anstellung (Gesamtleitung, Therapie und Beratung, Pädagogik, Schulverwaltung, ICT, Betrieb, Betreuung). Jede Rolle erbt alle vererbbaren Rechte ihrer Elternrolle; Bereiche und Gruppen ordnen nur und sind nie zuweisbar.
+**Der Core liefert 101 Einträge: die Wurzel, die Gruppe Mitarbeitende, 15 Bereiche und 84 zuweisbare Grundrollen, davon 30 optional.** Oben unter `person` stehen die Bereiche ohne Anstellung (Schulbehörde, Governance, Eltern, Dienstleister, Lernende, Externe, Partnerschulen, Übertritt), unten unter `staff` die Bereiche mit Anstellung (Gesamtleitung, Therapie und Beratung, Pädagogik, Schulverwaltung, ICT, Betrieb, Betreuung). Jede aktive Rolle erbt die vererbbaren Rechte entlang ihrer Elternkette, soweit Sicherheitsbedingungen dies erlauben. Wurzel, Standardbereiche und die Gruppe Mitarbeitende sind nicht zuweisbare Knoten des Vererbungsbaums. Sie dienen der Struktur; etwaige gemeinsame Basisrechte müssen ausdrücklich im Core festgelegt und freigegeben sein, nie über eine beliebige fachliche Zuordnung. Rein visuelle, individuell angelegte Gruppen sind keine Knoten dieses Baums.
 
 | Bereich | Rolle | Schlüssel | erbt von | Hinweis |
 | --- | --- | --- | --- | --- |
@@ -217,11 +238,11 @@ Der Core liefert einen festen Katalog von Grundrollen in 15 Bereichen mit 84 zuw
 
 **Funktionen ohne Modulrechte:** Eine Funktionsrolle braucht nicht in jedem Modul Rechte. Sie kann in einem Modul nur als Adresse, Eingeladene oder Unterzeichnende vorkommen.
 
-**Leitungen:** Der Rollenbaum ist kein Organigramm. Schulleitung, Gesamtleitung, Schulverwaltungsleitung, Leitung ICT und Schulpräsidium erben nur vom Bereich, nicht die Rechte der Personen, die sie führen. Braucht eine Leitung solche Rechte, bekommt sie die Rolle zusätzlich zugewiesen. Nur die Leitung einer Teilgruppe (Fachbereich, Hauswart, Betreuung) erbt die Rolle ihrer Gruppe.
+**Leitungen:** Der Rollenbaum ist kein Organigramm. Schulleitung, Gesamtleitung, Schulverwaltungsleitung und Leitung ICT erben vom jeweiligen Bereich, nicht automatisch die Rechte der Personen, die sie führen. Das Schulpräsidium (`board.president`) erbt als Behördenmitglied ausdrücklich von `board.member`. Leitungen einer Teilgruppe (Fachbereich, Hauswart, Betreuung) erben wie im Katalog festgelegt. Für weitere Aufgaben braucht es zusätzliche Zuweisungen.
 
 ## Geltungsbereiche und Bedingungen
 
-**Jede Zuweisung nennt einen Geltungsbereich; die Rolle gilt dort und in allem, was darin liegt.** Es braucht deshalb keine Rolle «Lehrperson Schulhaus Nord», sondern die Rolle Lehrperson mit dem Geltungsbereich Schulhaus Nord.
+**Jede organisationsbezogene Zuweisung nennt eine Zielorganisation und mindestens einen gültigen Geltungsbereich; sie gilt nur für die fachlich definierten Ressourcen darin und gegebenenfalls deren Nachfolger.** Es braucht deshalb keine Rolle «Lehrperson Schulhaus Nord», sondern die Rolle Lehrperson mit dem Geltungsbereich Schulhaus Nord.
 
 | Geltungsbereich | Beispiel | Hinweis |
 | --- | --- | --- |
@@ -238,7 +259,7 @@ Der Core liefert einen festen Katalog von Grundrollen in 15 Bereichen mit 84 zuw
 | Abgebende Schulgemeinde | Primarschule X | eine externe Gemeinde ist kein Standort der eigenen Schule |
 | Klasse im Übertritt | 6a der Primarschule X | auch mit Stellenteilung |
 
-Organisation ⊃ Standort/Einheit ⊃ Klasse/Gruppe ⊃ Selbst. Standorte, Stufen, Fachstellen und Klassen kommen aus connect. Die Plattform liegt ausserhalb jeder Organisation: Der Super-Admin hat keinen Geltungsbereich in einer Schule, nur den protokollierten Notfallzugriff.
+Organisation, Standort/Einheit und Klasse/Gruppe bilden fachlich definierte Hierarchien; Stufe, Fach, Modul und Beziehungen sind zusätzliche oder unabhängige Dimensionen. «Selbst» und «Beziehung» werden anhand der Identität und aktuellen Zuordnung geprüft, nicht als allgemeiner Nachfolger einer Klasse. Standorte, Stufen, Fachstellen und Klassen kommen aus connect. Jede Referenz nutzt einen stabilen, typisierten und im Zielmandanten validierten Schlüssel statt eines Anzeigenamens. Der Zielmandant wird separat gespeichert; ein organisationsweiter Geltungsbereich wird ausdrücklich als `organization` mit passender ID angegeben und niemals aus einer leeren Scope-Liste abgeleitet. Das Schema legt eindeutige Typen (z. B. `site`, `class`, `group`, `level`) fest. Unbekannte, widersprüchliche oder mandantenfremde Referenzen verweigern den Zugriff; der Core entfernt bei der Auflösung keine einschränkende Dimension. Die Plattform liegt ausserhalb jeder Organisation: Der Super-Admin hat keinen Geltungsbereich in einer Schule, nur den protokollierten Notfallzugriff.
 
 **Kein Ausweiten:** Jedes Recht behält den Geltungsbereich seiner Zuweisung. Wer als PICTS für das ganze Schulhaus und als Klassenlehrperson für die 3a zugewiesen ist, hat die Rechte der Klassenlehrperson trotzdem nur in der 3a. Rechte als Eltern hängen immer an der Beziehung zum eigenen Kind, auch im Elternrat.
 
@@ -256,10 +277,11 @@ Organisation ⊃ Standort/Einheit ⊃ Klasse/Gruppe ⊃ Selbst. Standorte, Stufe
 
 ```json
 {"role": "org.pedagogy.cycle3_head",
- "scopes": {"organization": "org-001", "site": "site-nord", "level": "cycle-3"}}
+ "organization_id": "org-001",
+ "scopes": {"site": "site-nord", "level": "cycle-3"}}
 ```
 
-**Bedingungen:** Fall, Prozessstatus (z. B. Übertritt nur im Entwurf bearbeiten), einzelnes Objekt, Datenkategorie oder Feld sind keine Geltungsbereiche einer Zuweisung. Das Modul prüft sie über einen Haken im Core, nachdem Recht und Geltungsbereich erfüllt sind. Ein Zugriff ist nur erlaubt, wenn Recht, Geltungsbereich und alle Bedingungen erfüllt sind.
+**Bedingungen:** Fall, Prozessstatus (z. B. Übertritt nur im Entwurf bearbeiten), einzelnes Objekt, Datenkategorie oder Feld sind keine Geltungsbereiche einer Zuweisung. Das Modul prüft sie über einen Haken im Core, nachdem Recht und Geltungsbereich erfüllt sind. Ein Zugriff ist nur erlaubt, wenn Recht, Geltungsbereich und alle Bedingungen über denselben Zuweisungsweg erfüllt sind. Nicht vererbbare Rechte, Pflichtfreigaben, Befristung und Step-up werden pro Einzelrecht geprüft; eine Ablehnung eines Zugriffswegs darf nicht durch Vermischung mit einem anderen Zugriffsweg umgangen werden. Übergeordnete Sperren und Funktionstrennung gelten unabhängig von alternativen Zugriffswegen.
 
 ## Zuweisung und Zugang
 
@@ -276,6 +298,8 @@ Organisation ⊃ Standort/Einheit ⊃ Klasse/Gruppe ⊃ Selbst. Standorte, Stufe
 - **Enddatum Pflicht** bei Vikariat, Praktikum, Zivildienst, Stellvertretung und Übertritt. Alle übrigen Zuweisungen werden zum Schuljahreswechsel überprüft.
 - **Besonders schützenswerte Rollen** werden über einen Vier-Augen-Antrag zugewiesen.
 - Ein **Konto in Ident** bekommen Eltern und Lernende erst, wenn ein Modul es wirklich braucht. Der Zugang ohne Konto ist ein Baustein im Core.
+- Zugänge ohne Konto sind an einen konkreten Zielmandanten, Zweck und Sitzung gebunden, nicht frei weitergebbar. Einmalcodes werden atomar verbraucht; Sperren und Ablauf gelten auch für bereits gestartete Sitzungen. Verlangte Freigaben und Schutzbedingungen dürfen nicht über den kontolosen Weg umgangen werden.
+- Servicekonten sind eigenständige technische Identitäten, keine Stellvertretung von Personen. Nur ausdrücklich für technische Identitäten zulässige Rechte dürfen zugewiesen werden; benötigte Freigaben sind einzuhalten. Rechte mit nicht erfüllbaren interaktiven Step-up- oder Funktionstrennungsbedingungen werden verweigert.
 
 ### Übertritt
 
@@ -287,18 +311,20 @@ Organisation ⊃ Standort/Einheit ⊃ Klasse/Gruppe ⊃ Selbst. Standorte, Stufe
 | B | Externe Schulgemeinde, z. B. Primarschule auf Gemeindegebiet und Sekundarschule als Kreisschulgemeinde | Die aufnehmende Schulverwaltung lädt die abgebende ein. Deren Leitung erfasst Personen der eigenen Gemeinde, die aufnehmende Schulverwaltung bestätigt sie. |
 | C | Schulwechsel eines einzelnen Kindes | Zuweisung nur für dieses Kind |
 
-Alle Zuweisungen im Übertritt enden mit seinem Abschluss.
+Alle Zuweisungen im Übertritt enden spätestens mit seinem Abschluss.
+
+**Externe Organisationen:** Herkunftsorganisation und Zielorganisation sind getrennte Angaben. Die aufnehmende Zielorganisation ist Eigentümerin der Zuweisung und bestätigt die betroffene externe Identität, die Rolle, den Übertritt, die abgebende Schulgemeinde und die Klasse bzw. das einzelne Kind. Die abgebende Organisation darf nur innerhalb des ausdrücklich delegierten Bereichs Vorschläge erfassen; daraus entstehen keine selbständigen Rechte im Zielmandanten. Jede Anfrage wird im Kontext genau einer Zielorganisation geprüft. Es gibt keinen direkten Zugriff auf Daten einer fremden Organisation aufgrund einer Rolle im Herkunftsmandanten (R22, R42).
 
 ## Anpassung durch die Schule
 
-**Eine Schule passt das Modell an ihre Organisation an, ohne Code zu ändern; die Grundrollen und ihre Schlüssel bleiben unverändert.** Eine eigene Rolle hängt an genau einer Grundrolle und gibt nur Rechte dazu. Kennt ein Modul die eigene Rolle nicht, gilt die Zuordnung dieser Grundrolle.
+**Eine Schule passt das Modell an ihre Organisation an, ohne Code zu ändern; die Grundrollen und ihre Schlüssel bleiben unverändert.** Eine eigene Rolle hat genau eine Elternrolle und ist unmittelbar oder über weitere eigene Rollen von genau einer Grundrolle abgeleitet. Sie gibt nur Rechte dazu. Kennt ein Modul die eigene Rolle nicht, gelten ausschliesslich die vererbbaren Rechte aus den freigegebenen Zuordnungen ihrer Elternkette; dies ist keine direkte Zuordnung der Eltern-Modulrollen.
 
 | Die Schule darf | Die Schule darf nicht |
 | --- | --- |
 | optionale Grundrollen ein- und ausschalten | Grundrollen ändern oder löschen |
 | Grundrollen eigene Anzeigenamen geben | den Schlüssel einer Grundrolle ändern |
-| eigene Funktionsrollen `org.<bereich>.<rolle>` anlegen, umbenennen, archivieren (Tiefe begrenzt, z. B. 3 Ebenen) | einer Rolle Rechte wegnehmen, die sie von der Elternrolle erbt |
-| eigene Bereiche und Gruppen zum Ordnen anlegen (nicht zuweisbar) | eine Rolle unterordnen, ohne dass sie erbt |
+| eigene Funktionsrollen `org.<bereich>.<rolle>` anlegen, Anzeigenamen ändern, archivieren (begrenzte, vor der Umsetzung festgelegte Tiefe, z. B. 3 eigene Ebenen) | einer Rolle Rechte wegnehmen, die sie von der Elternrolle erbt |
+| eigene visuelle Bereiche und Gruppen zum Ordnen anlegen (nicht zuweisbar) | eine Eltern-Kind-Beziehung im Vererbungsbaum ohne additive Vererbung anlegen |
 | die Zuordnung Funktionsrolle → Modulrollen anpassen, ausgehend von der Vorlage des Moduls | Modulrollen aus einzelnen Rechten zusammenstellen |
 | Rollen mit Geltungsbereich und Enddatum zuweisen | besonders schützenswerte Modulrollen ohne Vier-Augen-Antrag zuweisen |
 | die Rollen-Rechte-Matrix der eigenen Organisation ansehen und exportieren | Rechte der Schutzklasse `system` vergeben; Rollen einer anderen Organisation sehen |
@@ -313,7 +339,9 @@ Alle Zuweisungen im Übertritt enden mit seinem Abschluss.
 | Individuell | verwendet die Zuordnung der Schule |
 | Keine Zuordnung | die Rolle erhält ausdrücklich keine direkten Modulrollen; eine leere Zuordnung aktiviert die Vorlage nicht wieder |
 
-Geerbte Rechte bleiben in allen drei Zuständen erhalten. Jede individuelle Zuordnung lässt sich auf die Vorlage zurücksetzen.
+Geerbte Rechte bleiben in allen drei Zuständen erhalten, soweit sie nach Sicherheitsregeln gültig sind. Jede individuelle Zuordnung lässt sich auf die Vorlage zurücksetzen; auch das Zurücksetzen durchläuft die Wirkungsanalyse und nötige Freigaben.
+
+**Visuelle Gruppierung und Vererbung:** Der Katalog unterscheidet eine Elternreferenz für die Sicherheitsvererbung (`parent_role_id`) und eine separate Referenz für visuelle Gruppen (`category_id`). Die Umgruppierung ändert keine Rechte. Rollenbeziehungen bleiben mandantenbezogen, zyklenfrei und auf die festgelegte Tiefe begrenzt. Schlüssel sind dauerhaft stabil, auch für individuelle Rollen; gleichlautende individuelle Schlüssel sind nur innerhalb desselben Mandanten eindeutig.
 
 ### Lebenszyklus einer Rolle
 
@@ -321,10 +349,11 @@ Geerbte Rechte bleiben in allen drei Zuständen erhalten. Jede individuelle Zuor
 | --- | --- |
 | Entwurf | wird vorbereitet, nicht zuweisbar; Freigabe über den Vier-Augen-Antrag, wo nötig |
 | Aktiv | zuweisbar und wirksam |
-| Abgelöst | bestehende Zuweisungen wirken weiter, keine neuen Zuweisungen |
+| Abgelöst | bestehende Zuweisungen wirken weiter, keine neuen Zuweisungen oder Ableitungen |
+| Gesperrt | sofort unwirksam, keine neuen Zuweisungen oder Ableitungen; reversibel über kontrollierte Freigabe |
 | Archiviert | nicht mehr wirksam, bleibt im Protokoll nachvollziehbar |
 
-Vor dem Ablösen oder Archivieren zeigt der Core die Wirkung auf untergeordnete Rollen, Zuweisungen und Zuordnungen. Eine Rolle mit aktiven Abhängigkeiten wird nur mit einer geführten Migration archiviert.
+Vor dem Ablösen oder Archivieren zeigt der Core die Wirkung auf untergeordnete Rollen, Zuweisungen und Zuordnungen. Eine Rolle mit aktiven Abhängigkeiten wird nur mit einer geführten Migration archiviert. Eine sicherheitsbedingte Sperrung ist jederzeit ohne vorherige Migration möglich. Wird eine Elternrolle gesperrt, sind Zuweisungen an diese Rolle und ihre Nachfolger bis zur kontrollierten Bereinigung unwirksam; unabhängige, weiterhin gültige Zuweisungen bleiben erhalten. Die Reaktivierung muss auch die Auswirkungen auf Nachfolger und zwischenzeitliche Änderungen prüfen. Das Deaktivieren einer optionalen Grundrolle folgt denselben Regeln und darf keine unbemerkte Rechteausweitung verursachen.
 
 ## Administration
 
@@ -341,11 +370,17 @@ Vor dem Ablösen oder Archivieren zeigt der Core die Wirkung auf untergeordnete 
 | ADV (`governance.data_owner`) | fachliche Verantwortung für die Daten eines Moduls, gibt Rollen und Dienstleister-Zugänge frei | nach eigenen Rechten |
 | Datenschutz und ISV | Kontrolle: Protokolle, Matrix, Vorfälle | nein |
 
-Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt.
+Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt. Das Modul kennzeichnet technische, fachliche und Governance-Rechte eindeutig im Register; der Core validiert auch angepasste Zuordnungen und geerbte Rechte gegen die Zweckbindung der Funktionsrolle. Technische und reine Rechteverwaltungsrollen dürfen dadurch keine Fachrechte erhalten; eine Person mit zusätzlicher fachlicher Aufgabe erhält dafür eine separate fachliche Rolle. Der Notfallzugriff ist kein Umgehen dieser Trennung: Er benötigt einen dokumentierten Anlass, begrenzten Umfang, Step-up, maximal 60 Minuten Laufzeit, die Meldung an die zuständigen Admins und nachträgliche Kontrolle; eine vorgängige Zweitfreigabe ist gemäss bestehendem Notfallkonzept nicht erforderlich.
 
 ### Rechte der Rechteverwaltung
 
-**Auch die Verwaltung von Rollen und Rechten läuft über einzelne Rechte des Core.** So kann z. B. eine Applikationsverantwortliche die Zuordnung ihres Moduls bearbeiten, ohne Rollen zuweisen zu dürfen. Wer vergibt, darf nur Rollen und Rechte vergeben, die als delegierbar gekennzeichnet sind und im eigenen Geltungsbereich liegen.
+**Auch die Verwaltung von Rollen und Rechten läuft über einzelne Rechte des Core.** So kann z. B. eine Applikationsverantwortliche die Zuordnung ihres Moduls bearbeiten, ohne Rollen zuweisen zu dürfen. Die Berechtigung zur Verwaltung ersetzt keine fachliche Vergabebefugnis. Sie ist zusätzlich auf erlaubte Zielrollen, Rechte, Module, Mandanten, Geltungsbereiche und Zeiträume zu begrenzen. Der Core unterscheidet drei Vorgänge:
+
+- **Vergabe (Assignment):** Eine ausdrücklich autorisierte Vergabestelle darf innerhalb ihrer Vergabebefugnis Rollen zuweisen, auch wenn ein darin enthaltenes Recht nicht delegierbar ist; in diesem Fall gelten weiterhin die Schutz-, Freigabe- und Befristungsregeln. Die Vergabestelle muss das fachliche Recht nicht selbst besitzen.
+- **Delegation:** Inhaber:innen dürfen nur explizit delegierbare, aktuell wirksame Rechte innerhalb des eigenen Umfangs und der verbleibenden Laufzeit weitergeben. Eine Weiterdelegation setzt eine eigene ausdrückliche Befugnis voraus; der Entzug der Quellzuweisung beendet abhängige Delegationen.
+- **Genehmigung:** Eine berechtigte, unabhängige zweite Person bestätigt eine konkrete Zuweisung oder Änderung. Sie erhält dadurch keine Fachrechte. Der Antrag allein gewährt keinen Zugriff.
+
+Alle Wege (auch Rollenänderungen, Dienstkonten, Kopien, Stellvertretung, Einladungen und automatische Vergabe) prüfen die effektive Rechteausweitung samt geerbten Rechten. Niemand darf sich allein zusätzliche Rechte verschaffen, weder direkt noch über Gruppen, Zuordnungen oder eine andere Identität im eigenen Auftrag.
 
 | Recht | Funktion |
 | --- | --- |
@@ -353,9 +388,11 @@ Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt.
 | `access.roles.create` | eigene Rollen erstellen |
 | `access.roles.update` | Rollen bearbeiten |
 | `access.roles.archive` | Rollen ablösen und archivieren |
+| `access.roles.suspend` | Rollen sofort sperren |
 | `access.assignments.read` | Zuweisungen ansehen |
 | `access.assignments.create` | Rollen zuweisen |
 | `access.assignments.revoke` | Zuweisungen entziehen |
+| `access.assignments.suspend` | Zuweisungen sofort sperren |
 | `access.mappings.read` | Zuordnungen ansehen |
 | `access.mappings.update` | Zuordnungen bearbeiten |
 | `access.approvals.review` | Anträge prüfen |
@@ -366,23 +403,67 @@ Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt.
 | `access.inspector.use` | Rechte-Inspektor verwenden |
 | `access.audit.read` | Sicherheitsprotokoll ansehen |
 
+### Veröffentlichung von Berechtigungskonfigurationen
+
+Änderungen an Rollen, ihren Elternbeziehungen, Modulzuordnungen, Manifesten und Freigaben folgen einem einheitlichen Verfahren:
+
+1. Entwurf auf Basis einer bestimmten aktiven Version erstellen.
+2. Technisch validieren und effektive Rechte einschliesslich aller Nachfolger, Zuweisungen und Delegationen vergleichen.
+3. Die benötigten Freigaben einholen; eine Rechteausweitung mit privilegierten oder besonders schützenswerten Rechten sowie jede eigene Rechteausweitung erfordert eine unabhängige Genehmigung.
+4. Genehmigungen an den unveränderbaren Inhalt, die Basisversion, betroffene Mandanten und den genehmigten Umfang binden. Bei einer materiellen Änderung oder abweichender Basisversion erneut validieren und, sofern nötig, genehmigen.
+5. Die neue Version atomar veröffentlichen, betroffene Berechtigungs- und Sitzungscaches invalidieren und den Vorgang protokollieren.
+
+Zustände: Entwurf, validiert, zur Freigabe, genehmigt, veröffentlicht, abgelehnt, abgelöst. Nur eine veröffentlichte Version darf Rechte gewähren; die Zustandswechsel sind berechtigt und protokolliert. Paralleländerungen dürfen keine Freigabe auf eine andere Version übertragen. Sicherheitsbedingte Entzüge und Sperren sind sofort wirksam und warten nicht auf eine Veröffentlichung oder Wirkungsanalyse. Sie werden unverzüglich protokolliert und dürfen durch Rollback oder Freigabe eines älteren Entwurfs nicht wieder aufgehoben werden.
+
 ### Funktionstrennung
 
 **Eine Person darf mehrere Rollen haben, aber nie zwei Schritte desselben Vorgangs ausführen, die getrennt sein müssen.** Niemand genehmigt den eigenen Antrag, die eigene Rechteausweitung oder die eigene Rechnung, weder direkt noch über eine Stellvertretung. Diese dynamische Trennung gilt von Anfang an und passt auch für kleine Schulen. Verbote bestimmter Rollenkombinationen (statische Trennung, z. B. externe Revision und Sachbearbeitung) sind im Modell vorbereitet und kommen später als Einstellung je Schule.
 
+## Durchsetzung und Auditierung
+
+### Einheitliche serverseitige Prüfung
+
+Jeder Zugriff wird über den gemeinsamen Access-Baustein geprüft. Der Core stellt Verträge für Einzelprüfung, verbindliche Autorisierung, Einschränkung von Abfragen und Erklärung einer Entscheidung bereit; die konkreten PHP-Schnittstellen werden in Etappe 2 festgelegt. Die Prüfung verifiziert den Akteur (Person, Gast oder Servicekonto), Sitzung, Zielmandant bzw. Plattformkontext und Modulstatus; anschliessend werden pro Zugriffsweg Zuweisung, Gültigkeit, Sperren, Manifest- und Konfigurationsversion, Einzelrecht, Vererbbarkeit, sämtliche Geltungsbereiche, Beziehungen, fachliche Bedingungen, Funktionstrennung, Freigaben und Step-up ausgewertet. Ist kein vollständiger Weg zulässig oder eine zwingende Prüfung nicht auflösbar, wird verweigert.
+
+Die Module setzen die Prüfung an jeder geschützten Aktion durch, insbesondere:
+
+| Zugriff | Durchsetzung |
+| --- | --- |
+| Listen, Suche, Dashboards, Statistiken | Datenbank- und Suchabfragen bereits auf erlaubte Datensätze/Felder einschränken, vor Pagination, Aggregation und Ausgabe |
+| Detailansicht, Bearbeitung, API | jede Aktion und jedes konkrete Objekt prüfen; Änderungen an Zielobjekten und deren Beziehungen innerhalb des Schreibvorgangs absichern |
+| Dokumente und Exporte | beim Erstellen, Abrufen und Bekanntgeben prüfen, einschliesslich direkter Downloads |
+| Hintergrundprozesse, Benachrichtigungen und Schnittstellen | definierter Akteur und Mandant; Rechte zum Ausführungs- bzw. Auslieferungszeitpunkt erneut prüfen |
+| Cache | nach Mandant, Akteur bzw. wirksamem Rechtekontext und Version trennen; keine Daten aus fremden oder veralteten Rechtekontexten ausliefern |
+
+Die Abfrageeinschränkung muss zur Einzelprüfung konsistent sein, auch bei Beziehungen und mehreren Zuweisungen. Bedingungen, die nicht sicher in einer Abfrage abgebildet werden können, sind vor Ausgabe sicher auszuwerten oder die betroffene Abfrage ist zu verweigern. Die Oberfläche allein ist nie eine Sicherheitsgrenze.
+
+### Sicherheitsprotokoll
+
+Die Nachvollziehbarkeit jeder Zugriffentscheidung bleibt erhalten. Protokolle dürfen jedoch keine vollständigen Dateninhalte, Zugangscodes, Tokens, Geheimnisse oder unnötige Personendaten enthalten. Soweit nötig werden stabile Referenzen, Zeitpunkt, Akteur, Zielmandant, Modul, Recht, Ergebnis und Grund, Zuweisungs- und Konfigurationsreferenzen sowie eine Korrelations-ID erfasst.
+
+| Kategorie | Erfasste Ereignisse |
+| --- | --- |
+| Zugriffsentscheidungen und Sicherheitsereignisse | erlaubte/verweigerte Entscheidungen, Sperren, fehlgeschlagene Prüfungen, auffällige Zugriffe |
+| Rollenverwaltung und Zuordnungen | Erstellung, Änderung, Vererbung, Versionierung, Zuweisung und Entzug |
+| Freigaben und Delegation | Antrag, Genehmigung, Ablehnung, Stellvertretung, Vergabe und deren Herkunft |
+| Besonders schützenswerte Daten und Bekanntgaben | definierte sensible Zugriffe, Exporte und Weitergaben |
+| Notfallzugriff und technische Sicherheit | Beginn, Ende, Anlass, Umfang und Verwendung des Notfallzugriffs; sicherheitsrelevante Systemereignisse |
+
+Auditdaten sind eigene geschützte Ressourcen mit Mandantentrennung, gesonderten Leserechten, überprüfbarem Integritätsschutz und restriktiver Löschung. Je Kategorie legt die Organisation dokumentiert Zweck, notwendige Details, Aufbewahrung, Zugriff und Löschung fest; die konkrete Konfiguration erfolgt vor Produktivbetrieb nach Datenschutz- und Sicherheitsprüfung. Ein Modul darf eine durch die Policy vorgeschriebene Protokollierung nicht abschalten. Kann ein kritischer Zugriff nicht zuverlässig und dauerhaft protokolliert werden, wird er verweigert.
+
 ## Regeln
 
-**35 Regeln halten das Modell sicher und prüfbar.** Sie folgen dem IDG Kanton Zürich: nur so viele Rechte wie für die Aufgabe nötig, Verwalten getrennt vom Bearbeiten, alles nachvollziehbar.
+**45 Regeln halten das Modell sicher und prüfbar.** Sie unterstützen die Umsetzung der Datenschutz- und Informationssicherheitsanforderungen: nur so viele Rechte wie für die Aufgabe nötig, Verwalten getrennt vom Bearbeiten, alles nachvollziehbar. Die rechtliche und organisatorische Konformität ist je Einsatz zu prüfen.
 
 | Nr. | Regel |
 | --- | --- |
 | R1 | Geprüft wird immer das Recht, nie der Name einer Rolle. |
-| R2 | Vererbung ist nur additiv: Eine Rolle hat alle vererbbaren Rechte der Elternrolle und mehr, es gibt keine Verbote. Eine untergeordnete Rolle erbt immer. |
+| R2 | Vererbung ist nur additiv: Eine aktive Rolle erhält die zulässigen vererbbaren Rechte ihrer Elternkette und kann weitere Rechte erhalten. Es gibt keine frei konfigurierbaren Deny-Rechte; zwingende Schutzregeln und Sperren bleiben wirksam. |
 | R3 | Jede Rolle hat höchstens eine Elternrolle (Baum). Mehrere Aufgaben = mehrere Zuweisungen; die Rechte werden vereinigt. |
-| R4 | Jede eigene Rolle einer Schule hängt an genau einer Grundrolle. Kennt ein Modul die eigene Rolle nicht, gilt die Zuordnung dieser Grundrolle. |
+| R4 | Jede eigene Rolle stammt von genau einer Grundrolle ab und hat genau eine Elternrolle. Ohne eigene Modulzuordnung erhält sie nur zulässige geerbte Rechte aus ihrer Elternkette. |
 | R5 | Besonders schützenswerte Rechte werden nie vererbt: Sie stehen in jeder Rolle ausdrücklich, auch beim Kombinieren und Kopieren, und ihre Zuweisung läuft über den Vier-Augen-Antrag. |
 | R6 | Verwalten ist nicht Sehen: Der Organisations-Admin vergibt Rollen, bekommt dadurch aber keine Fachrechte. Eine sensible Rolle kann er sich nicht selbst geben. |
-| R7 | Keine Rechteausweitung: Wer delegiert, vergibt nur innerhalb des eigenen Geltungsbereichs; privilegierte Rollen nur mit frischem zweitem Faktor (Step-up). |
+| R7 | Keine Rechteausweitung: Delegation liegt vollständig innerhalb der eigenen gültigen delegierbaren Rechte, Geltungsbereiche und Laufzeit. Privilegierte Vergaben und wo verlangt die Nutzung erfordern Step-up. |
 | R8 | Rechte der Schutzklasse `system` hat nur der Plattformbetrieb; der Super-Admin bekommt besonders schützenswerte Rechte nur über den Notfallzugriff. |
 | R9 | Zuweisungen haben ein Enddatum oder werden zum Schuljahreswechsel überprüft; bei befristeten Einsätzen und im Übertritt ist das Enddatum Pflicht. |
 | R10 | Jede Änderung an Rollen, Zuordnungen und Zuweisungen steht im Sicherheitsprotokoll; die Matrix je Organisation lässt sich als ISMS-Nachweis erzeugen. |
@@ -391,9 +472,9 @@ Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt.
 | R13 | Zugänge ohne Konto sind immer befristet und an eine Klasse im Übertritt oder ein Kind gebunden. |
 | R14 | Ohne zugewiesenes oder gültig geerbtes Recht gibt es keinen Zugriff (Default Deny). |
 | R15 | Die Zuordnung Funktionsrolle → Modulrollen ändert nur, wer das eigene Recht dafür hat. Betrifft sie privilegierte oder besonders schützenswerte Rechte, bestätigt eine zweite Person; niemand gibt einer eigenen Rolle allein neue Rechte. |
-| R16 | Jedes Recht trägt Eigenschaften: vererbbar, delegierbar, Schutzklasse (`normal`, `privileged`, `system`), besonders schützenswert, Vier-Augen nötig, Step-up nötig, Befristung nötig, zulässige Geltungsbereiche. |
+| R16 | Jedes Recht trägt Eigenschaften: vererbbar, delegierbar, Schutzklasse (`normal`, `privileged`, `system`), besonders schützenswert, Vier-Augen nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche, Zweckkategorie und zulässige Akteurstypen. |
 | R17 | Jedes Recht behält den Geltungsbereich seiner Zuweisung; Zuweisungen weiten einander nicht aus. Rechte als Eltern hängen an der Beziehung zum Kind. |
-| R18 | Ein Entzug oder eine Änderung wirkt spätestens nach 5 Minuten, auch wenn ein ausgestelltes Token noch gilt; Sperren und Entzüge besonders schützenswerter Rollen wirken sofort. |
+| R18 | Reguläre Änderungen und Entzüge wirken spätestens nach 5 Minuten, auch bei gültigen Tokens. Sperren, sicherheitsbedingte Entzüge, Entzüge privilegierter und besonders schützenswerter Rechte sowie Moduldeaktivierungen wirken ab der nächsten geschützten Prüfung sofort; befristete Zuweisungen enden exakt zum Ablaufzeitpunkt (R38). |
 | R19 | Jede Entscheidung über einen Zugriff lässt sich erklären: Recht, Modulrolle, Funktionsrolle, geerbt von, Geltungsbereich, Gültigkeit, Bedingungen. |
 | R20 | Schlüssel folgen dem Schema S1–S10; eigene Rollen tragen das Präfix `org.`. |
 
@@ -402,20 +483,30 @@ Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt.
 | Nr. | Regel |
 | --- | --- |
 | R21 | Eine Zuweisung kann mehrere Geltungsbereiche haben, die alle zugleich gelten. Ein Geltungsbereich schränkt nur ein und erweitert nie, was ein Recht erlaubt. |
-| R22 | Jede Prüfung berücksichtigt zwingend den Mandanten; Daten und Rollen einer anderen Organisation sind nie erreichbar. |
-| R23 | Rollen haben einen Lebenszyklus: Entwurf, Aktiv, Abgelöst, Archiviert. |
-| R24 | Eine Rolle mit aktiven Abhängigkeiten wird nur mit Wirkungsanzeige und geführter Migration abgelöst oder archiviert. |
+| R22 | Jede organisationsbezogene Prüfung berücksichtigt zwingend genau einen Zielmandanten. Rollen und Daten ausserhalb dieses Mandanten sind nicht erreichbar; externe Personen benötigen eine explizite Zuweisung im Zielmandanten (R42). |
+| R23 | Rollen haben einen Lebenszyklus: Entwurf, Aktiv, Abgelöst, Gesperrt, Archiviert. |
+| R24 | Eine Rolle mit aktiven Abhängigkeiten wird nur mit Wirkungsanzeige und, wenn nötig, geführter Migration abgelöst oder archiviert; sofortige sicherheitsbedingte Sperren bleiben jederzeit möglich. |
 | R25 | Niemand führt zwei Schritte desselben Vorgangs aus, die getrennt sein müssen. Verbote von Rollenkombinationen sind vorbereitet. |
-| R26 | Vergeben darf man nur Rollen und Rechte, die als delegierbar gekennzeichnet sind, im eigenen Geltungsbereich und mit dem passenden `access.*`-Recht. |
+| R26 | Für jede Vergabe oder Delegation braucht es das passende `access.*`-Recht und eine ausdrückliche Befugnis für den Zielmandanten, die Rollen, Rechte, Geltungsbereiche und Laufzeit. Die Inhaberdelegation ist zusätzlich auf delegierbare Rechte beschränkt (R36). |
 | R27 | Die Herkunft jedes wirksamen Rechts bleibt nachvollziehbar: Zuweisung, Funktionsrolle, Quellrolle, Modulrolle, direkt oder geerbt, Geltungsbereich, Gültigkeit, Version, Freigabe. Ob ein Recht vererbt wird, prüft der Core beim einzelnen Recht, nicht bei der Modulrolle. |
 | R28 | Installation, Update, Deaktivierung und Deinstallation eines Moduls berücksichtigen seine Rechte und Zuordnungen. |
-| R29 | Neue oder erweiterte Rechte aus einem Update werden erst nach Vorschau und Freigabe wirksam; Entzüge wirken sofort. |
+| R29 | Neue oder erweiterte Rechte aus einem Update werden erst nach Vorschau und Freigabe wirksam; entfernte Rechte werden ab der nächsten geschützten Prüfung sofort entzogen. |
 | R30 | Jede veröffentlichte Berechtigungskonfiguration hat eine eindeutige Version. |
 | R31 | Sicherheitsrelevante Änderungen werden vor der Freigabe simuliert (Vorschau, wer Rechte gewinnt oder verliert). |
 | R32 | Eigene Rechteausweitungen werden weder direkt noch indirekt selbst genehmigt. |
 | R33 | Rechte werden auf dem Server geprüft; die Oberfläche ist keine Sicherheitsgrenze. |
 | R34 | Fehlen Berechtigungsangaben, sind sie ungültig oder nicht auflösbar, wird der Zugriff verweigert. |
-| R35 | Jede Regel ist durch automatisierte Sicherheitstests geprüft; diese Tests sind Pflicht in jeder Etappe. |
+| R35 | Jede Regel ist durch automatisierte Sicherheitstests zu prüfen; diese Tests sind Pflicht in jeder Etappe. |
+| R36 | Autorisierte Vergabe, Inhaberdelegation und unabhängige Genehmigung sind getrennte Vorgänge. Nicht delegierbare Rechte sind nur über den autorisierten Vergabeweg und unter Einhaltung ihrer Schutzregeln zuweisbar. |
+| R37 | Konten, Zuweisungen und Rollen können sofort und unabhängig von einer Migration gesperrt werden. Abhängige Zugriffswege werden unwirksam; Reaktivierung ist kontrolliert. |
+| R38 | Die maximale Entzugsfrist von R18 ist technisch durchzusetzen; der Core prüft den aktuellen Sperr- und Sicherheitsversionsstand vor geschützten Zugriffen. Ist dieser nicht verfügbar, wird verweigert. |
+| R39 | Berechtigungskonfigurationen werden je betroffener Organisation vollständig und atomar veröffentlicht. Ein Rücksetzen darf keine zwischenzeitlichen Sperren oder Entzüge aufheben. |
+| R40 | Genehmigungen sind an eine unveränderbare Version, Basisversion und den genehmigten Umfang gebunden; relevante Änderungen erfordern eine erneute Prüfung/Freigabe. |
+| R41 | Autorisierung gilt auch für Datenabfragen, Suche, Berichte, statistische Auswertungen, Exporte, Dateien, Hintergrundprozesse und Schnittstellen. |
+| R42 | Externe Personen erhalten explizite, befristete und von der Zielorganisation bestätigte Zuweisungen in dieser Organisation. Die Herkunftsorganisation allein begründet keinen Zugriff. |
+| R43 | Auditdaten unterliegen eigenen Zugriffsrechten, Datenminimierung, Mandantentrennung, Integritätsschutz und dokumentierten Aufbewahrungs- und Löschregeln. |
+| R44 | Betrieb mit Ident und lokaler Betrieb nutzen dieselbe Prüfungslogik und liefern bei identischen Eingaben dasselbe Ergebnis; Migrationen dürfen keine Rechte ausweiten. |
+| R45 | Globale Plattformrechte und organisationsbezogene Rechte werden in getrennten Kontexten geprüft; eine Plattformrolle gewährt keine Fachrechte eines Mandanten. |
 
 ## Beispiel
 
@@ -424,7 +515,7 @@ Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt.
 | Zuweisung | Geltungsbereich | Kette der Funktionsrollen | Modulrollen in Registry |
 | --- | --- | --- | --- |
 | Klassenlehrperson bis 31.07.2027 | Klasse 3a | `pedagogy.class_teacher` ← `pedagogy.teacher` ← `pedagogy` ← `staff` ← `person` | `reader` (aus `pedagogy.teacher`) + `class_teacher` |
-| Stufenleitung Zyklus 3 (eigene Rolle) | Schulhaus Nord | `org.pedagogy.cycle3_head` ← `pedagogy.teacher` ← … | `reader` (aus `pedagogy.teacher`) + `editor` (von der Schule dazugegeben) |
+| Stufenleitung Zyklus 3 (eigene Rolle) | Schulhaus Nord + Zyklus 3 | `org.pedagogy.cycle3_head` ← `pedagogy.teacher` ← … | `reader` (aus `pedagogy.teacher`) + `editor` (von der Schule dazugegeben) |
 
 Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst die Kette mit der angepassten Zuordnung auf und liefert je Modul die Modulrollen mit Geltungsbereich.
 
@@ -441,40 +532,80 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 ```
 
 ```json
-"eduksx_roles": {
-  "version": "org-001/42",
-  "modules": {
-    "registry": [
-      {"role": "reader",        "scopes": {"group": "3a"},   "inherited": true,  "assignment": "a-17", "valid_until": "2027-07-31"},
-      {"role": "class_teacher", "scopes": {"group": "3a"},   "inherited": false, "assignment": "a-17", "valid_until": "2027-07-31"},
-      {"role": "editor",        "scopes": {"unit": "nord", "level": "cycle-3"}, "inherited": false, "assignment": "a-23"}
-    ]
+{
+  "eduksx_roles": {
+    "organization_id": "org-001",
+    "version": "org-001/42",
+    "modules": {
+      "registry": [
+        {"role": "reader", "scopes": {"class": "class-3a"}, "inherited": true, "assignment": "a-17", "source_role": "pedagogy.teacher", "valid_until": "2027-07-31T22:00:00Z"},
+        {"role": "class_teacher", "scopes": {"class": "class-3a"}, "inherited": false, "assignment": "a-17", "source_role": "pedagogy.class_teacher", "valid_until": "2027-07-31T22:00:00Z"},
+        {"role": "reader", "scopes": {"site": "site-nord", "level": "cycle-3"}, "inherited": true, "assignment": "a-23", "source_role": "pedagogy.teacher"},
+        {"role": "editor", "scopes": {"site": "site-nord", "level": "cycle-3"}, "inherited": false, "assignment": "a-23", "source_role": "org.pedagogy.cycle3_head"}
+      ]
+    }
   }
 }
 ```
 
 ## Umsetzung
 
-**Das Konzept wird in zehn Etappen umgesetzt; jede ist für sich lauffähig, und Registry kann ohne Ident umstellen, sobald die Core-Etappen 2 und 5 fertig sind.** Datenschutzprüfung und automatisierte Sicherheitstests (R35) sind in jeder Etappe Pflicht. Kombinierte Geltungsbereiche, Herkunft je Recht, Delegationskontrolle und Mandantentrennung gehören schon in die Etappen 2 und 3.
+**Das Konzept wird in zehn Etappen umgesetzt; jede ist für sich lauffähig, und Registry kann ohne Ident umstellen, sobald die Core-Etappen 2 und 5 fertig sind.** Datenschutzprüfung und automatisierte Sicherheitstests (R35) sind in jeder Etappe Pflicht. Kombinierte Geltungsbereiche, Herkunft je Recht, Delegationskontrolle, Mandantentrennung, Sperren, versionsgebundene Freigabe, minimale Wirkungsanalyse, Funktionstrennung und serverseitige Durchsetzung gehören bereits in die Etappen 2 und 3, einschliesslich des lokalen Betriebs in Etappe 2. Etappen 8 bis 10 ergänzen diese Grundlogik durch erweiterte Analysen, Verwaltung und Benutzeroberflächen; ein Modul darf nicht vor den für seine Rechte nötigen Sicherheitsprüfungen produktiv umgestellt werden.
 
 | Etappe | Repo | Inhalt | hängt ab von | Issue |
 | --- | --- | --- | --- | --- |
 | 1 Konzept | Core | `docs/KONZEPT-ROLLEN.md` | – | Core #147 |
-| 2 Katalog und Prüfung | Core | Katalog mit Schlüsseln und Anzeigenamen; Rechte mit Eigenschaften; Vorlage und anpassbare Zuordnung; Prüfung mit Geltungsbereich und Haken für Bedingungen; Zuweisungen lokal oder aus Ident | 1 | Core #148 |
-| 3 Zuweisungen in Ident | Ident | Zuweisungen, eigene Rollen, angepasste Zuordnungen je Organisation, Vier-Augen, Frist für Entzug, Claim mit Geltungsbereich | 2 | Ident #36 |
-| 4 Externe Schulgemeinden | Ident | Übertritt Fälle A, B, C; Einladung und delegierte Verwaltung | 3 | Ident #37 |
-| 5 Zugang ohne Konto | Core | Link, Einmalcode, Sperre, Befristung; gebunden an Klasse oder Kind | 2 | Core #149 |
-| 6 Registry umstellen | Registry | Vorlage mit neuen Schlüsseln, admin aufteilen, mehrere Zuweisungen, Migration | 2, 5 (lokal); 3, 4 (mit Ident) | Registry #322 |
-| 7 Stammdaten und Oberfläche | Ident, connect, UI | Stammdaten aus connect; Rollenverwaltung mit Baum, Anzeigenamen und Zuordnung | 3, connect | Ident #38 |
-| 8 Rechte-Inspektor | Core, Ident | erklärt jede Entscheidung, Vorschau bei Änderungen | 2, 3 | Core #152 |
-| 9 Lebenszyklus und Funktionstrennung | Core, Ident | Lebenszyklus der Rollen, Schutz vor Abhängigkeiten, dynamische Funktionstrennung, vorbereitete Kombinationsverbote | 2, 3 | Core #153 |
-| 10 Gemeinsame Rechteverwaltung | Core, UI | Standard-Oberfläche für alle Module: Matrix, Zuordnung, Kataloge, Vererbung, Geltungsbereiche, Inspektor, Wirkungsanalyse, Rollenvergleich, Freigaben, Überprüfung, Protokoll, Export, Zurücksetzen | 2, 8 | Core #154 |
+| 2 Katalog und Prüfung | Core | Katalog mit Schlüsseln und Anzeigenamen; Rechte mit Eigenschaften; Vorlage und anpassbare Zuordnung; Vererbung, Mandanten, Geltungsbereiche und Bedingungen; lokale Vergabe, Sperren, Freigaben, Veröffentlichung, Wirkungsanalyse, Audit und Abfrageeinschränkung; gemeinsame Verträge für Ident | 1 | Core #148 |
+| 3 Zuweisungen in Ident | Ident | Zuweisungen, eigene Rollen, angepasste Zuordnungen je Organisation, Vier-Augen, versionsgebundene Freigaben und atomare Veröffentlichung, Claim, Sperr- und Versionsdienst, Entzug und Parität zum lokalen Betrieb | 2 | Ident #36 |
+| 4 Externe Schulgemeinden | Ident | Übertritt Fälle A, B, C; Einladung, Herkunfts- und Zielorganisation, kontrollierte externe Vergabe | 3 | Ident #37 |
+| 5 Zugang ohne Konto | Core | Link, Einmalcode, Sperre, Befristung; gebunden an Zielorganisation und Klasse oder Kind; Sitzungsentzug und Schutz vor Wiederverwendung | 2 | Core #149 |
+| 6 Registry umstellen | Registry | Vorlage mit neuen Schlüsseln, admin aufteilen, mehrere Zuweisungen, Migration; Autorisierung von Listen, Detailzugriffen, Suche, Exporten, Dateien und Prozessen | 2, 5 (lokal); zusätzlich 3, 4 (mit Ident) | Registry #322 |
+| 7 Stammdaten und Oberfläche | Ident, connect, UI | Stammdaten aus connect; Rollenverwaltung mit Vererbungsbaum, separater visueller Gruppierung, Anzeigenamen und Zuordnung | 3, connect | Ident #38 |
+| 8 Rechte-Inspektor | Core, Ident | erklärt jede Entscheidung, erweiterte Wirkungsanalyse und Vorschau (Grundlogik bereits 2 und 3) | 2, 3 | Core #152 |
+| 9 Lebenszyklus und Funktionstrennung | Core, Ident | erweiterte Bedienung des Rollenlebenszyklus, geführte Migration, Abhängigkeitsanalyse, vorbereitete Kombinationsverbote (Sperren und dynamische Funktionstrennung bereits 2 und 3) | 2, 3 | Core #153 |
+| 10 Gemeinsame Rechteverwaltung | Core, UI | Standard-Oberfläche für alle Module: Matrix, Zuordnung, Kataloge, Vererbung, Geltungsbereiche, Inspektor, Wirkungsanalyse, Rollenvergleich, Freigaben, Überprüfung, Protokoll, Export, Zurücksetzen | 2, 8, 9 | Core #154 |
 
 ### Claim und Entzug
 
-**Der Claim `eduksx_roles` nennt je Modul nur die Modulrollen mit kurzer Herkunft; die volle Herkunft fragt der Core bei Bedarf bei Ident ab.** Jeder Eintrag enthält Modulrolle, Geltungsbereiche (kombiniert), geerbt ja/nein, Zuweisungs-ID und, falls befristet, gültig bis; dazu kommt die Version der Konfiguration. Mit «geerbt» filtert der Core nicht vererbbare Rechte einer Modulrolle selbst heraus (R27). Ohne Ident liefert der lokale Baustein dieselbe Struktur.
+**Der Claim `eduksx_roles` nennt je Modul die Modulrollen mit kurzer Herkunft und ausdrücklich die Zielorganisation sowie die freigegebene Konfigurationsversion.** Jeder Eintrag enthält Modulrolle, kombinierte Geltungsbereiche, geerbt ja/nein, Zuweisungs-ID, Quellrolle und, falls befristet, den exakten Ablaufzeitpunkt (UTC, exklusiv). Die vollständige, zur Version passende Herkunft und Freigabereferenz kann der Core anhand dieser Daten bei Ident abfragen. Die eigene Funktionsrolle und Quellrolle müssen eindeutig rekonstruierbar sein. Werden identische Modulrollen über mehrere Pfade gewährt, bleiben die Pfade getrennt; eine direkt zugewiesene Modulrolle darf die Vererbungskennzeichnung einer anderen Zuweisung nicht überschreiben. Mit «geerbt» filtert der Core nicht vererbbare Rechte auf Einzelrechtsebene (R27). Ohne Ident liefert der lokale Baustein dieselbe Struktur.
 
-**Entzug:** Tokens gelten höchstens 5 Minuten. Sperrt die Organisation eine Person oder entzieht sie eine besonders schützenswerte Rolle, meldet Ident das den Modulen sofort, und die Sitzung endet (R18).
+Die Claims werden nur aus vertrauenswürdigen, für das jeweilige Modul bzw. den Empfänger ausgestellten Tokens akzeptiert. Signatur, Aussteller, Empfänger, Identität, Zeitgrenzen, Mandant, Kontext und unterstützte Version werden serverseitig geprüft. Ein organisationsbezogener Claim wird nie mandantenübergreifend wiederverwendet. Der Claim ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstatus und enthält keine vertraulichen Fachdaten. Bei grossen Zuweisungsmengen darf ein kompakter serverseitig auflösbarer Verweis eingesetzt werden, sofern dieselben Prüfungen und Herkunftsinformationen gewährleistet sind.
+
+**Entzug:** Access Tokens gelten höchstens 5 Minuten; eine Erneuerung muss den aktuellen Berechtigungsstand berücksichtigen. Die folgende Tabelle konkretisiert R18 und R29.
+
+| Ereignis | Maximale Wirksamkeitsfrist |
+| --- | --- |
+| Konto-, Rollen-, Zuweisungs- oder Gastsitzungssperre, sicherheitsbedingter Entzug, Entzug privilegierter/besonders schützenswerter Rechte, entfernte Rechte eines Modulupdates, Moduldeaktivierung | sofort ab der nächsten geschützten Prüfung |
+| Ablauf von Zuweisung, Stellvertretung, Gastzugang oder Servicekonto | zum exakten Ablaufzeitpunkt, unabhängig vom Token |
+| reguläre Berechtigungsänderung bzw. Entzug | spätestens nach 5 Minuten |
+
+Ident aktualisiert einen autoritativen Sperr- und Sicherheitsversionsstand und meldet kritische Änderungen den betroffenen Modulen unverzüglich; betroffene Sitzungen, Tokens, Refresh-Vorgänge und Caches sind zu invalidieren. Die Benachrichtigung dient der beschleunigten Invalidierung, ist aber nicht die einzige Sicherheitsgrenze. Vor jeder geschützten Prüfung kontrolliert der Core den aktuellen Sperr- und Sicherheitsversionsstand des Akteurs, Mandanten und Moduls anhand einer autoritativen Quelle; bei kritischen Entzügen ist kein veralteter «erlaubt»-Cache zulässig. Kann dieser Stand nicht verlässlich ermittelt werden, verweigert der Core den geschützten Zugriff. Im lokalen Betrieb gilt der lokale autoritative Zustand. Versions- und Zeitprüfungen werden auch bei länger laufenden Exporten, Streams und Aufträgen vor weiterer Freigabe/Ausgabe durchgeführt; bereits rechtmässig ausgegebene Daten können nicht rückwirkend entzogen werden.
+
+### Verbindliche Sicherheitstests
+
+Vor Freigabe der jeweiligen Etappe sind insbesondere die folgenden negativen und positiven Fälle automatisiert nachzuweisen:
+
+| Testfall | Erwartung |
+| --- | --- |
+| Elternrolle mit vererbbaren und nicht vererbbaren Einzelrechten | Kindrolle erbt nur zulässige Einzelrechte; direkte ausdrückliche Vergabe mit Freigabe bleibt möglich |
+| Klassenlehrperson Klasse 3a und PICTS Standort Nord | keine Erweiterung der Klassenlehrpersonenrechte auf weitere Klassen; Kombination aus Standort und Stufe wirkt als UND |
+| Lernender im Klassenrat bzw. Elternratsmitglied | eigene Daten bzw. eigene Kinder bleiben beziehungsgebunden |
+| Mehrfachzuweisung, Scope- und Mandantenwechsel | jeder Zugriffsweg bleibt getrennt; fremde Zielmandanten und manipulierte Referenzen werden abgewiesen |
+| Externe Lehrperson im Übertritt | Zugriff nur auf bestätigte Zielorganisation, Übertritt und Klasse/Kind; kein Zugriff nach Abschluss |
+| Vergabe eines nicht delegierbaren sensiblen Rechts | nur autorisierte, genehmigte Vergabe zulässig; Inhaberdelegation und Selbstgenehmigung unzulässig |
+| Neue Rechte durch Rollen-, Zuordnungs- oder Manifestupdate | ohne passende Freigabe unwirksam; konkurrierende Änderungen und geänderte Entwürfe machen betroffene Freigaben ungültig |
+| Sperre oder Entzug, auch bei verlorener Benachrichtigung und altem Token | kritischer Zugriff wird ab der nächsten Prüfung verweigert, auch bei nicht erreichbarer Statusquelle; reguläre Änderung spätestens nach 5 Minuten |
+| Gesperrte Elternrolle, unabhängige weitere Zuweisung | abhängige Wege gesperrt; unabhängige zulässige Zuweisung bleibt wirksam |
+| Abfrage, Suche, Aggregation, Export, Download, Hintergrundjob | keine Offenlegung unberechtigter Objekte oder Felder, auch nicht über Cache oder direkte URL |
+| Plattformrolle und Organisationsrolle im Hybridmodul | getrennte Kontexte; Plattformrolle allein gewährt keine Fachrechte |
+| Betrieb lokal und mit Ident | identische Eingaben ergeben identische Entscheidungen inkl. Herkunft und Sperren |
+| Audit-Protokoll | erforderliche Ereignisse nachvollziehbar, keine Geheimnisse; unberechtigtes Lesen oder Manipulieren wird verhindert |
+
+Die Testfälle ergänzen R35 und ersetzen keine modulspezifischen Sicherheits- und Datenschutztests.
+
+## Verlauf
+
+- 16.12.2026 – V1.2: Technische Präzisierungen zu Mandantentrennung und Plattformrollen, Vergabe/Delegation, Sperren und Claim, Versionierung/Freigaben, serverseitiger Abfrageprüfung, Auditierung und Etappenabhängigkeiten; Regeln R36–R45 ergänzt. Grundrollenkatalog, additive Vererbung, Fünf-Minuten-Frist und zehn Etappen beibehalten.
 
 ## Ausblick
 
