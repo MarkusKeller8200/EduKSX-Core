@@ -1,5 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 16.12.2026: Rollen- und Berechtigungskonzept beschlossen und als `docs/KONZEPT-ROLLEN.md` festgeschrieben
+> (#147, Etappe 1; Version 1.1 vom 16.12. mit Schlüsselschema und zwei Reviews). Folge-Etappen freigegeben (`_1 bereit`):
+> Core #148 (Katalog, Prüfung mit Geltungsbereich) und #149 (Zugang ohne Konto), Ident #36–#38, Registry #322;
+> Core #152–#154 (Inspektor, Lebenszyklus, gemeinsame Rechteverwaltung).
+>
 > Stand 10.12.2026: Übersicht der Core-Versionen in den Modulen (#140): Liste `.github/module.json`, Workflow
 > `module-versionen` (montags, bei Releases, von Hand), Steckbrief mit `standards.core`. Teil des Plans «Core-Updates per
 > Renovate»: Renovate in den Modulen (Glossary #656, Registry #173, Ident #32) und im Blueprint (#129) noch in `triage`.
