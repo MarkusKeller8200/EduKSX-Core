@@ -1,7 +1,10 @@
 # EduKSX-Core – Projektstand
 
 > Stand 16.12.2026: Rollen- und Berechtigungskonzept beschlossen und als `docs/KONZEPT-ROLLEN.md` festgeschrieben
-> (#147, Etappe 1; Version 1.1 vom 16.12. mit Schlüsselschema und zwei Reviews). Folge-Etappen freigegeben (`_1 bereit`):
+> (#147, Etappe 1; Version 1.2 mit technischen Sicherheitspräzisierungen R1–R45; unveränderter Katalog).
+> Vergabe/Delegation, Mandanten- und Plattformtrennung, Sperrung, Claim und Entzug, atomare Freigaben, Abfrage-
+> und Audit-Sicherheit sowie Testfälle sind konkretisiert; Sicherheitsgrundlogik in Etappen 2/3. Nur Doku.
+> Folge-Etappen freigegeben (`_1 bereit`):
 > Core #148 (Katalog, Prüfung mit Geltungsbereich) und #149 (Zugang ohne Konto), Ident #36–#38, Registry #322;
 > Core #152–#154 (Inspektor, Lebenszyklus, gemeinsame Rechteverwaltung).
 >
