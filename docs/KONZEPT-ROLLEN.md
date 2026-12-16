@@ -474,7 +474,7 @@ Auditdaten sind eigene geschützte Ressourcen mit Mandantentrennung, gesonderten
 | R15 | Die Zuordnung Funktionsrolle → Modulrollen ändert nur, wer das eigene Recht dafür hat. Betrifft sie privilegierte oder besonders schützenswerte Rechte, bestätigt eine zweite Person; niemand gibt einer eigenen Rolle allein neue Rechte. |
 | R16 | Jedes Recht trägt Eigenschaften: vererbbar, delegierbar, Schutzklasse (`normal`, `privileged`, `system`), besonders schützenswert, Vier-Augen nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche, Zweckkategorie und zulässige Akteurstypen. |
 | R17 | Jedes Recht behält den Geltungsbereich seiner Zuweisung; Zuweisungen weiten einander nicht aus. Rechte als Eltern hängen an der Beziehung zum Kind. |
-| R18 | Reguläre Änderungen und Entzüge wirken spätestens nach 5 Minuten, auch bei gültigen Tokens. Sperren, sicherheitsbedingte Entzüge, Entzüge privilegierter und besonders schützenswerter Rechte sowie Moduldeaktivierungen wirken ab der nächsten geschützten Prüfung sofort; befristete Zuweisungen enden exakt zum Ablaufzeitpunkt (R38). |
+| R18 | Reguläre Änderungen und Entzüge wirken spätestens nach 5 Minuten, auch bei gültigen Tokens. Sperren, sicherheitsbedingte Entzüge, Entzüge privilegierter und besonders schützenswerter Rechte sowie Moduldeaktivierungen wirken sofort ab Eingang der Meldung von Ident, spätestens nach dem nächsten Abgleich; befristete Zuweisungen enden exakt zum Ablaufzeitpunkt (R38). |
 | R19 | Jede Entscheidung über einen Zugriff lässt sich erklären: Recht, Modulrolle, Funktionsrolle, geerbt von, Geltungsbereich, Gültigkeit, Bedingungen. |
 | R20 | Schlüssel folgen dem Schema S1–S10; eigene Rollen tragen das Präfix `org.`. |
 
@@ -499,7 +499,7 @@ Auditdaten sind eigene geschützte Ressourcen mit Mandantentrennung, gesonderten
 | R35 | Jede Regel ist durch automatisierte Sicherheitstests zu prüfen; diese Tests sind Pflicht in jeder Etappe. |
 | R36 | Autorisierte Vergabe, Inhaberdelegation und unabhängige Genehmigung sind getrennte Vorgänge. Nicht delegierbare Rechte sind nur über den autorisierten Vergabeweg und unter Einhaltung ihrer Schutzregeln zuweisbar. |
 | R37 | Konten, Zuweisungen und Rollen können sofort und unabhängig von einer Migration gesperrt werden. Abhängige Zugriffswege werden unwirksam; Reaktivierung ist kontrolliert. |
-| R38 | Die maximale Entzugsfrist von R18 ist technisch durchzusetzen; der Core prüft den aktuellen Sperr- und Sicherheitsversionsstand vor geschützten Zugriffen. Ist dieser nicht verfügbar, wird verweigert. |
+| R38 | Die Fristen von R18 sind technisch durchzusetzen. Der Core hält den Sperr- und Sicherheitsversionsstand lokal, aktualisiert ihn über Meldungen von Ident und einen regelmässigen Abgleich und prüft jeden geschützten Zugriff gegen diesen lokalen Stand. Ist der Stand veraltet, werden privilegierte und besonders schützenswerte Rechte verweigert; übrige Rechte bleiben bis zum Ablauf des Tokens nutzbar. |
 | R39 | Berechtigungskonfigurationen werden je betroffener Organisation vollständig und atomar veröffentlicht. Ein Rücksetzen darf keine zwischenzeitlichen Sperren oder Entzüge aufheben. |
 | R40 | Genehmigungen sind an eine unveränderbare Version, Basisversion und den genehmigten Umfang gebunden; relevante Änderungen erfordern eine erneute Prüfung/Freigabe. |
 | R41 | Autorisierung gilt auch für Datenabfragen, Suche, Berichte, statistische Auswertungen, Exporte, Dateien, Hintergrundprozesse und Schnittstellen. |
@@ -555,7 +555,7 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 | Etappe | Repo | Inhalt | hängt ab von | Issue |
 | --- | --- | --- | --- | --- |
 | 1 Konzept | Core | `docs/KONZEPT-ROLLEN.md` | – | Core #147 |
-| 2 Katalog und Prüfung | Core | Katalog mit Schlüsseln und Anzeigenamen; Rechte mit Eigenschaften; Vorlage und anpassbare Zuordnung; Vererbung, Mandanten, Geltungsbereiche und Bedingungen; lokale Vergabe, Sperren, Freigaben, Veröffentlichung, Wirkungsanalyse, Audit und Abfrageeinschränkung; gemeinsame Verträge für Ident | 1 | Core #148 |
+| 2 Katalog und Prüfung | Core | Katalog mit Schlüsseln und Anzeigenamen; Rechte mit Eigenschaften; Vorlage und anpassbare Zuordnung; Vererbung, Mandanten, Geltungsbereiche und Bedingungen; lokale Vergabe, Sperren, Freigaben, Veröffentlichung, Wirkungsanalyse, Audit und Abfrageeinschränkung; gemeinsame Verträge für Ident | 1 | Core #148 (2a Katalog, Manifest, Prüfung), #156 (2b lokale Zuweisungen, Vergabe, Sperren), #157 (2c Zuordnung, Veröffentlichung, Audit) |
 | 3 Zuweisungen in Ident | Ident | Zuweisungen, eigene Rollen, angepasste Zuordnungen je Organisation, Vier-Augen, versionsgebundene Freigaben und atomare Veröffentlichung, Claim, Sperr- und Versionsdienst, Entzug und Parität zum lokalen Betrieb | 2 | Ident #36 |
 | 4 Externe Schulgemeinden | Ident | Übertritt Fälle A, B, C; Einladung, Herkunfts- und Zielorganisation, kontrollierte externe Vergabe | 3 | Ident #37 |
 | 5 Zugang ohne Konto | Core | Link, Einmalcode, Sperre, Befristung; gebunden an Zielorganisation und Klasse oder Kind; Sitzungsentzug und Schutz vor Wiederverwendung | 2 | Core #149 |
@@ -575,11 +575,11 @@ Die Claims werden nur aus vertrauenswürdigen, für das jeweilige Modul bzw. den
 
 | Ereignis | Maximale Wirksamkeitsfrist |
 | --- | --- |
-| Konto-, Rollen-, Zuweisungs- oder Gastsitzungssperre, sicherheitsbedingter Entzug, Entzug privilegierter/besonders schützenswerter Rechte, entfernte Rechte eines Modulupdates, Moduldeaktivierung | sofort ab der nächsten geschützten Prüfung |
+| Konto-, Rollen-, Zuweisungs- oder Gastsitzungssperre, sicherheitsbedingter Entzug, Entzug privilegierter/besonders schützenswerter Rechte, entfernte Rechte eines Modulupdates, Moduldeaktivierung | sofort ab Eingang der Meldung, spätestens nach dem nächsten Abgleich (höchstens 1 Minute) |
 | Ablauf von Zuweisung, Stellvertretung, Gastzugang oder Servicekonto | zum exakten Ablaufzeitpunkt, unabhängig vom Token |
 | reguläre Berechtigungsänderung bzw. Entzug | spätestens nach 5 Minuten |
 
-Ident aktualisiert einen autoritativen Sperr- und Sicherheitsversionsstand und meldet kritische Änderungen den betroffenen Modulen unverzüglich; betroffene Sitzungen, Tokens, Refresh-Vorgänge und Caches sind zu invalidieren. Die Benachrichtigung dient der beschleunigten Invalidierung, ist aber nicht die einzige Sicherheitsgrenze. Vor jeder geschützten Prüfung kontrolliert der Core den aktuellen Sperr- und Sicherheitsversionsstand des Akteurs, Mandanten und Moduls anhand einer autoritativen Quelle; bei kritischen Entzügen ist kein veralteter «erlaubt»-Cache zulässig. Kann dieser Stand nicht verlässlich ermittelt werden, verweigert der Core den geschützten Zugriff. Im lokalen Betrieb gilt der lokale autoritative Zustand. Versions- und Zeitprüfungen werden auch bei länger laufenden Exporten, Streams und Aufträgen vor weiterer Freigabe/Ausgabe durchgeführt; bereits rechtmässig ausgegebene Daten können nicht rückwirkend entzogen werden.
+Ident führt den massgebenden Sperr- und Sicherheitsversionsstand und meldet jede kritische Änderung den betroffenen Modulen unverzüglich, mit fortlaufender Sicherheitsversion; betroffene Sitzungen, Tokens, Refresh-Vorgänge und Caches sind zu invalidieren. Der Core hält diesen Stand lokal und prüft jeden geschützten Zugriff dagegen, ohne Ident bei jeder Anfrage abzufragen. So bleiben Module nutzbar, wenn Ident kurz nicht erreichbar ist. Damit eine verlorene Meldung nicht unbemerkt bleibt, gleicht der Core den Stand mindestens jede Minute mit Ident ab und lädt ihn neu, sobald er eine Lücke in der Versionsfolge erkennt. Der lokale Stand gilt als veraltet, wenn der letzte erfolgreiche Abgleich mehr als 2 Minuten zurückliegt oder eine erkannte Lücke nicht geschlossen werden konnte. Bei veraltetem Stand verweigert der Core privilegierte und besonders schützenswerte Rechte sowie Notfallzugriff und Vergabe von Rechten; übrige Rechte bleiben bis zum Ablauf des Tokens (höchstens 5 Minuten) nutzbar, eine Erneuerung des Tokens setzt einen aktuellen Stand voraus. Für bekannte Sperren ist nie ein veralteter «erlaubt»-Cache zulässig. Im lokalen Betrieb gilt der lokale Zustand unmittelbar. Versions- und Zeitprüfungen werden auch bei länger laufenden Exporten, Streams und Aufträgen vor weiterer Freigabe/Ausgabe durchgeführt; bereits rechtmässig ausgegebene Daten können nicht rückwirkend entzogen werden.
 
 ### Verbindliche Sicherheitstests
 
@@ -594,7 +594,7 @@ Vor Freigabe der jeweiligen Etappe sind insbesondere die folgenden negativen und
 | Externe Lehrperson im Übertritt | Zugriff nur auf bestätigte Zielorganisation, Übertritt und Klasse/Kind; kein Zugriff nach Abschluss |
 | Vergabe eines nicht delegierbaren sensiblen Rechts | nur autorisierte, genehmigte Vergabe zulässig; Inhaberdelegation und Selbstgenehmigung unzulässig |
 | Neue Rechte durch Rollen-, Zuordnungs- oder Manifestupdate | ohne passende Freigabe unwirksam; konkurrierende Änderungen und geänderte Entwürfe machen betroffene Freigaben ungültig |
-| Sperre oder Entzug, auch bei verlorener Benachrichtigung und altem Token | kritischer Zugriff wird ab der nächsten Prüfung verweigert, auch bei nicht erreichbarer Statusquelle; reguläre Änderung spätestens nach 5 Minuten |
+| Sperre oder Entzug, auch bei verlorener Benachrichtigung und altem Token | Sperre wirkt ab Eingang der Meldung; eine verlorene Meldung wird beim nächsten Abgleich erkannt; bei veraltetem Stand werden privilegierte und besonders schützenswerte Rechte verweigert; reguläre Änderung spätestens nach 5 Minuten |
 | Gesperrte Elternrolle, unabhängige weitere Zuweisung | abhängige Wege gesperrt; unabhängige zulässige Zuweisung bleibt wirksam |
 | Abfrage, Suche, Aggregation, Export, Download, Hintergrundjob | keine Offenlegung unberechtigter Objekte oder Felder, auch nicht über Cache oder direkte URL |
 | Plattformrolle und Organisationsrolle im Hybridmodul | getrennte Kontexte; Plattformrolle allein gewährt keine Fachrechte |
@@ -602,10 +602,6 @@ Vor Freigabe der jeweiligen Etappe sind insbesondere die folgenden negativen und
 | Audit-Protokoll | erforderliche Ereignisse nachvollziehbar, keine Geheimnisse; unberechtigtes Lesen oder Manipulieren wird verhindert |
 
 Die Testfälle ergänzen R35 und ersetzen keine modulspezifischen Sicherheits- und Datenschutztests.
-
-## Verlauf
-
-- 16.12.2026 – V1.2: Technische Präzisierungen zu Mandantentrennung und Plattformrollen, Vergabe/Delegation, Sperren und Claim, Versionierung/Freigaben, serverseitiger Abfrageprüfung, Auditierung und Etappenabhängigkeiten; Regeln R36–R45 ergänzt. Grundrollenkatalog, additive Vererbung, Fünf-Minuten-Frist und zehn Etappen beibehalten.
 
 ## Ausblick
 
