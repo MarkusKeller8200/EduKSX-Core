@@ -11,8 +11,8 @@ Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführe
 sind freigegeben (#148, #149, #152–#154, Ident #36–#38, Registry #322). Begriff ist «Funktionsrolle», nicht «Schulrolle». Schlüssel nur nach Schema S1–S10 (`bereich.rolle`, eigene
 Rollen `org.…`). Die Zuordnung Funktionsrolle → Modulrollen ist eine Vorlage des Moduls, die Schule passt sie an (E17).
 Zugang ohne Konto gehört in den Core (#149). V1.2: Zielmandant und Plattformkontext getrennt, Claim mit Quellrolle und
-Mandant, fünf Minuten reguläre Entzugsfrist, kritische Entzüge ab der nächsten geschützten Prüfung (Fail Secure auch
-bei verlorener Sperrmeldung), getrennte autorisierte Vergabe und Delegation, versionsgebundene Freigaben, Abfrage- und
+Mandant, fünf Minuten reguläre Entzugsfrist, Sperren sofort per Meldung von Ident in einen lokalen Sperrstand (Abgleich
+jede Minute; ist er älter als 2 Minuten, werden nur privilegierte und sensible Rechte verweigert, R38), getrennte autorisierte Vergabe und Delegation, versionsgebundene Freigaben, Abfrage- und
 Audit-Sicherheit. Sicherheitsgrundlogik in Etappen 2/3; spätere Etappen erweitern die Bedienung. Noch kein Code.
 
 ## Start nächster Chat (Übergabe 07.12.2026, Meilenstein 0.7.0)

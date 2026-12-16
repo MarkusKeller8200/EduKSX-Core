@@ -10,14 +10,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
-- **Rollen- und Berechtigungskonzept (#147):** `docs/KONZEPT-ROLLEN.md` Version 1.1 mit Funktionsrollen (15 Bereiche,
+- **Rollen- und Berechtigungskonzept (#147):** `docs/KONZEPT-ROLLEN.md` Version 1.2 mit Funktionsrollen (15 Bereiche,
   84 zuweisbare Grundrollen, Schlüssel `bereich.rolle` nach S1–S10), kombinierten Geltungsbereichen, anpassbarer
   Zuordnung Funktionsrolle → Modulrollen, Berechtigungsmanifest, Lebenszyklus von Rollen und Modulen,
-  Funktionstrennung, Regeln R1–R35 und dem Umsetzungsplan in zehn Etappen (#148, #149, #152–#154, Ident #36–#38,
+  Funktionstrennung, Regeln R1–R45 und dem Umsetzungsplan in zehn Etappen (#148, #149, #152–#154, Ident #36–#38,
   Registry #322). Noch kein Code.
-- **Rollenkonzept V1.2 (#147):** Claim und Entzugsregeln, Vergabe vs. Delegation, Zielmandant, Plattformrollen,
-  Rollen-Sperrung, versionsgebundene Freigaben, atomare Veröffentlichung, Abfrage-Autorisierung, Audit-Schutz,
-  verbindliche Sicherheitstests und Etappenabhängigkeiten präzisiert (R1–R45). Rollenkatalog unverändert; nur Doku.
+  Version 1.2 präzisiert Claim und Entzug (Sperrstand lokal per Meldung von Ident, Abgleich jede Minute, bei veraltetem
+  Stand nur sensible Rechte gesperrt), Vergabe vs. Delegation, Zielmandant, Plattformrollen, Rollen-Sperrung,
+  versionsgebundene Freigaben, Abfrage-Autorisierung, Audit-Schutz und verbindliche Sicherheitstests.
 
 ## [0.8.0] – 2026-12-10
 
