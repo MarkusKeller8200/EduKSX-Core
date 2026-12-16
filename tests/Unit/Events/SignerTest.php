@@ -48,6 +48,33 @@ final class SignerTest extends TestCase
         yield 'veränderter Body' => [Signer::header('body2', self::KEY, 1000), 'mismatch', 1000];
     }
 
+    public function test_too_short_key_is_refused_on_both_sides(): void
+    {
+        $short = str_repeat('k', Signer::MIN_KEY_LENGTH - 1);
+        $header = 't=1000,v1='.hash_hmac('sha256', '1000.body', $short);
+
+        try {
+            Signer::verify($header, 'body', [self::KEY, $short], now: 1000);
+            $this->fail('nicht abgewiesen');
+        } catch (InvalidSignature $e) {
+            $this->assertSame('weak_key', $e->reason);
+        }
+        Signer::verify(Signer::header('body', str_repeat('k', Signer::MIN_KEY_LENGTH), 1000), 'body', [str_repeat('k', Signer::MIN_KEY_LENGTH)], now: 1000);
+
+        $this->expectException(\InvalidArgumentException::class);
+        Signer::header('body', $short);
+    }
+
+    public function test_missing_keys_are_refused(): void
+    {
+        try {
+            Signer::verify(Signer::header('body', self::KEY, 1000), 'body', [], now: 1000);
+            $this->fail('nicht abgewiesen');
+        } catch (InvalidSignature $e) {
+            $this->assertSame('no_key', $e->reason);
+        }
+    }
+
     #[DataProvider('rejected')]
     public function test_rejections(?string $header, string $reason, int $now): void
     {

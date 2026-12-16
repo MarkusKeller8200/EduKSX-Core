@@ -334,8 +334,11 @@ verschlüsseltes Protokollpaket für den Support mit <code>php artisan eduksx:pr
 
 <h3 id="ereignisse">Plattform-Ereignisse empfangen (S4) <span class="tag">Endpunkt</span> <span class="tag">Migration</span></h3>
 <pre><code>php artisan vendor:publish --tag=eduksx-events-migrations   # Tabelle received_events (Idempotenz)</code></pre>
-<pre><code>EDUKSX_EVENTS_KEYS=&lt;Schlüssel von Ident, mindestens 32 Zeichen&gt;</code></pre>
-<p>Ist ein Schlüssel gesetzt, nimmt <code>POST /api/v1/platform-events</code> signierte CloudEvents an. Verarbeiten:</p>
+<pre><code>EDUKSX_EVENTS_KEYS=&lt;Schlüssel von Ident, mindestens 32 Zeichen&gt;
+EDUKSX_EVENTS_SOURCES=https://ident.eduksx.ch</code></pre>
+<p>Ist ein Schlüssel gesetzt, nimmt <code>POST /api/v1/platform-events</code> signierte CloudEvents an. Der Absender muss in
+<code>EDUKSX_EVENTS_SOURCES</code> stehen: ohne Eintrag wird jedes Ereignis mit 403 abgewiesen, <code>*</code> lässt ausdrücklich
+jeden Absender zu. Verarbeiten:</p>
 <pre><code>use EduKSX\Core\Events\PlatformEventReceived;
 
 Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $e) {

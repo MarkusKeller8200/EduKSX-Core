@@ -6,6 +6,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Übernahme nötig – Absender von Plattform-Ereignissen ausdrücklich nennen (#158):** `EDUKSX_EVENTS_SOURCES` ist neu
+  Pflicht. Ohne Eintrag weist `POST /api/v1/platform-events` jedes Ereignis mit 403 ab (bisher: leer = alle); `*` lässt
+  ausdrücklich jeden Absender zu. Module setzen in `.env` den Absender von Ident und in Tests
+  `config(['eduksx.events.sources' => [self::PLATFORM_EVENT_SOURCE]])` (neue Konstante im Trait
+  `Testing\SendsPlatformEvents`). Die Signatur wird wie bisher immer geprüft.
+- **Mindestlänge des Signaturschlüssels auch beim Prüfen (#158):** `Signer::verify()` weist mit `weak_key` ab, sobald ein
+  Schlüssel unter `Signer::MIN_KEY_LENGTH` (32 Zeichen) konfiguriert ist; im Protokoll steht der Grund unter
+  `eduksx.events.signature_rejected`.
+
 ### Behoben
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 

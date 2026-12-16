@@ -97,11 +97,13 @@ return [
     /*
     | Empfang von S4-Ereignissen (Plattform S4, SP6). Aktiv, sobald ein Schlüssel gesetzt ist. Mehrere Schlüssel
     | durch Komma getrennt (Schlüsselwechsel). Tabelle: php artisan vendor:publish --tag=eduksx-events-migrations
+    | Absender (`source` des Ereignisses) müssen genannt sein: ohne Eintrag wird jedes Ereignis mit 403 abgewiesen (#158).
+    | Wer bewusst jeden Absender zulässt, setzt EDUKSX_EVENTS_SOURCES=* – die Signatur wird in jedem Fall geprüft.
     */
     'events' => [
         'path' => 'api/v1/platform-events',
         'keys' => array_values(array_filter(explode(',', (string) env('EDUKSX_EVENTS_KEYS', '')))),
-        'sources' => array_values(array_filter(explode(',', (string) env('EDUKSX_EVENTS_SOURCES', '')))),   // leer = alle
+        'sources' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('EDUKSX_EVENTS_SOURCES', ''))))),   // leer = keiner, * = alle
         'tolerance' => 300,                     // Sekunden
         'max_bytes' => 262144,
         'rate_limit' => 600,                    // je Minute und Absender

@@ -25,6 +25,7 @@ final class PlatformEventsTest extends TestCase
     {
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.events.keys', [self::KEY]);
+        $app['config']->set('eduksx.events.sources', [self::PLATFORM_EVENT_SOURCE]);
     }
 
     protected function defineDatabaseMigrations(): void
@@ -84,6 +85,32 @@ final class PlatformEventsTest extends TestCase
         config(['eduksx.events.sources' => ['https://ident.eduksx.ch']]);
 
         $this->postPlatformEvent('ident.user.deleted', ['user_id' => self::USER, 'subject' => '1'])->assertStatus(403);
+    }
+
+    public function test_without_sources_every_event_is_rejected(): void
+    {
+        config(['eduksx.events.sources' => []]);
+
+        $this->postPlatformEvent('ident.user.deleted', ['user_id' => self::USER, 'subject' => '1'])
+            ->assertStatus(403)->assertJsonPath('code', 'unknown_source');
+
+        $this->assertSame(0, ReceivedEvent::query()->count());
+    }
+
+    public function test_wildcard_source_allows_every_sender_explicitly(): void
+    {
+        config(['eduksx.events.sources' => ['*']]);
+
+        $this->postPlatformEvent('ident.user.deleted', ['user_id' => self::USER, 'subject' => '1'])->assertNoContent();
+    }
+
+    public function test_too_short_key_in_configuration_rejects_everything(): void
+    {
+        config(['eduksx.events.keys' => [self::KEY, 'zu-kurz']]);
+
+        $this->postPlatformEvent('ident.user.deleted', ['user_id' => self::USER, 'subject' => '1'], key: self::KEY)->assertStatus(401);
+
+        $this->assertSame(0, ReceivedEvent::query()->count());
     }
 
     public function test_failing_listener_leaves_event_unprocessed_for_retry(): void

@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 17.12.2026: Empfang von Plattform-Ereignissen verlangt genannte Absender (#158, im PR): ohne
+> `EDUKSX_EVENTS_SOURCES` wird jedes Ereignis abgewiesen, `*` lässt ausdrücklich alle zu; die Mindestlänge des
+> Schlüssels gilt auch beim Prüfen. **Übernahme nötig** in den Modulen beim nächsten Core-Update.
+>
 > Stand 16.12.2026: Rollen- und Berechtigungskonzept beschlossen und als `docs/KONZEPT-ROLLEN.md` festgeschrieben
 > (#147, Etappe 1; Version 1.2 mit technischen Sicherheitspräzisierungen R1–R45; unveränderter Katalog).
 > Vergabe/Delegation, Mandanten- und Plattformtrennung, Sperrung, Claim und Entzug, atomare Freigaben, Abfrage-
