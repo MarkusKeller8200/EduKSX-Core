@@ -10,9 +10,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
-- **Rollen- und Berechtigungskonzept (#147):** `docs/KONZEPT-ROLLEN.md` mit Funktionsrollen (14 Bereiche, 94 Grundrollen),
-  Geltungsbereichen, Übertritt (Fälle A, B, C), Regeln R1–R14, den Entscheiden vom 14.12.2026 und dem Umsetzungsplan in
-  sieben Etappen (#148, #149, Ident #36–#38, Registry #322). Noch kein Code.
+- **Rollen- und Berechtigungskonzept (#147):** `docs/KONZEPT-ROLLEN.md` mit Funktionsrollen (15 Bereiche, 84 zuweisbare
+  Grundrollen, Schlüssel `bereich.rolle` nach S1–S10), Geltungsbereichen, Übertritt (Fälle A, B, C), Regeln R1–R20, den
+  Entscheiden E1–E20 (u. a. anpassbare Zuordnung Funktionsrolle → Modulrollen) und dem Umsetzungsplan in acht Etappen
+  (#148, #149, #152, Ident #36–#38, Registry #322). Noch kein Code.
 
 ## [0.8.0] – 2026-12-10
 
