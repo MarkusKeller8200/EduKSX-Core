@@ -307,22 +307,23 @@ Sieben Etappen, jede mit eigenem Meilenstein im betroffenen Repo. Jede Etappe is
 | 6 Registry umstellen | Registry | Abbildung Funktionsrollen → Modulrollen; admin aufteilen (fachliche Modulrolle, Technik zum org_admin); mehrere Zuweisungen je Konto; Schulleitung je Schulhaus als Geltungsbereich Standort; primary_office/_admin → Rollen im Übertritt (Ident); subject_access → Auskunft; Lehrpersonen- und Elternzugang auf Baustein aus Etappe 5; Migration bestehender Konten | Registry vollständig im Rollenmodell, mit und ohne Ident | 2 und 5 (lokal); 3 und 4 für den Betrieb mit Ident |
 | 7 Stammdaten und Oberfläche | Ident, connect, UI | Standorte, Stufen, Klassen aus connect; Oberfläche Rollenverwaltung mit Baum; Sek-Schulhäuser in Registry ablösen | Keine Stammdaten mehr in Modulen | 3, connect |
 
-**ZU PRÜFEN vor Etappe 5:** ob der Zugang ohne Konto in den Core oder in Ident gehört. Empfehlung Core, weil die Sitzung im Modul läuft und Ident keine Konten dafür führt.
+**Geklärt 16.12.2026 (Etappe 5): Der Zugang ohne Konto gehört in den Core.** Gründe: Module müssen ohne Ident laufen (E15); Ident macht keine eigene Anmeldung (Nichtziel, Anmeldung über Zitadel) und führt für diese Zugänge keine Konten; Sitzung, Frist und Bindung an Klasse oder Kind liegen im Modul. Ident kennt den Zugang nur als Art der Zuweisung, wenn ein Modul Zuweisungen von dort bezieht.
 
 ## Issues
 
 | Issue | Inhalt | Status |
 |---|---|---|
 | #147 | Etappe 1: Konzept festschreiben | `_2 in Arbeit` |
-| #148 | Etappe 2: Katalog der Funktionsrollen und Prüfung mit Geltungsbereich | `triage` |
-| MarkusKeller8200/EduKSX-Ident#36 | Etappe 3: Zuweisungen von Funktionsrollen mit Geltungsbereich | `triage` |
-| MarkusKeller8200/EduKSX-Ident#37 | Etappe 4: Externe Schulgemeinden und Übertritt | `triage` |
-| #149 | Etappe 5: Zugang ohne Konto als Baustein | `triage` |
-| MarkusKeller8200/EduKSX-Registry#322 | Etappe 6: Registry auf das Rollenmodell umstellen | `triage` |
-| MarkusKeller8200/EduKSX-Ident#38 | Etappe 7: Stammdaten aus connect und Oberfläche | `triage` |
+| #148 | Etappe 2: Katalog der Funktionsrollen und Prüfung mit Geltungsbereich | `_1 bereit` |
+| MarkusKeller8200/EduKSX-Ident#36 | Etappe 3: Zuweisungen von Funktionsrollen mit Geltungsbereich | `_1 bereit` |
+| MarkusKeller8200/EduKSX-Ident#37 | Etappe 4: Externe Schulgemeinden und Übertritt | `_1 bereit` |
+| #149 | Etappe 5: Zugang ohne Konto als Baustein (Core, geklärt 16.12.2026) | `_1 bereit` |
+| MarkusKeller8200/EduKSX-Registry#322 | Etappe 6: Registry auf das Rollenmodell umstellen | `_1 bereit` |
+| MarkusKeller8200/EduKSX-Ident#38 | Etappe 7: Stammdaten aus connect und Oberfläche | `_1 bereit` |
 
 ## Verlauf
 
 - 2026-12-12: Vorschlag erarbeitet (Rollenliste Markus, Funktionen des VSA, Externe, Governance, Dienstleister, ICT).
+- 2026-12-16: Ort des Zugangs ohne Konto geklärt (Core); Etappen 2–7 freigegeben (Markus).
 - 2026-12-14: E15 Betrieb ohne Ident (Kontrollfrage Markus).
 - 2026-12-14: Übertritt (Fälle A, B, C) und Abgleich mit Registry; alle offenen Fragen entschieden, Begriff «Funktionsrolle»; Umsetzungsplan in sieben Etappen.
