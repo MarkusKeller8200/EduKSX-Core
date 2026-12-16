@@ -15,6 +15,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Zuordnung Funktionsrolle → Modulrollen, Berechtigungsmanifest, Lebenszyklus von Rollen und Modulen,
   Funktionstrennung, Regeln R1–R35 und dem Umsetzungsplan in zehn Etappen (#148, #149, #152–#154, Ident #36–#38,
   Registry #322). Noch kein Code.
+- **Rollenkonzept V1.2 (#147):** Claim und Entzugsregeln, Vergabe vs. Delegation, Zielmandant, Plattformrollen,
+  Rollen-Sperrung, versionsgebundene Freigaben, atomare Veröffentlichung, Abfrage-Autorisierung, Audit-Schutz,
+  verbindliche Sicherheitstests und Etappenabhängigkeiten präzisiert (R1–R45). Rollenkatalog unverändert; nur Doku.
 
 ## [0.8.0] – 2026-12-10
 
