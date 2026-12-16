@@ -13,7 +13,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollen- und Berechtigungskonzept (#147):** `docs/KONZEPT-ROLLEN.md` Version 1.2 mit Funktionsrollen (15 Bereiche,
   84 zuweisbare Grundrollen, Schlüssel `bereich.rolle` nach S1–S10), kombinierten Geltungsbereichen, anpassbarer
   Zuordnung Funktionsrolle → Modulrollen, Berechtigungsmanifest, Lebenszyklus von Rollen und Modulen,
-  Funktionstrennung, Regeln R1–R45 und dem Umsetzungsplan in zehn Etappen (#148, #149, #152–#154, Ident #36–#38,
+  Funktionstrennung, Regeln R1–R45 und dem Umsetzungsplan in zehn Etappen (#148, #149, #152–#154, #156, #157, Ident #36–#38,
   Registry #322). Noch kein Code.
   Version 1.2 präzisiert Claim und Entzug (Sperrstand lokal per Meldung von Ident, Abgleich jede Minute, bei veraltetem
   Stand nur sensible Rechte gesperrt), Vergabe vs. Delegation, Zielmandant, Plattformrollen, Rollen-Sperrung,

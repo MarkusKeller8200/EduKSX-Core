@@ -555,7 +555,7 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 | Etappe | Repo | Inhalt | hängt ab von | Issue |
 | --- | --- | --- | --- | --- |
 | 1 Konzept | Core | `docs/KONZEPT-ROLLEN.md` | – | Core #147 |
-| 2 Katalog und Prüfung | Core | Katalog mit Schlüsseln und Anzeigenamen; Rechte mit Eigenschaften; Vorlage und anpassbare Zuordnung; Vererbung, Mandanten, Geltungsbereiche und Bedingungen; lokale Vergabe, Sperren, Freigaben, Veröffentlichung, Wirkungsanalyse, Audit und Abfrageeinschränkung; gemeinsame Verträge für Ident | 1 | Core #148 |
+| 2 Katalog und Prüfung | Core | Katalog mit Schlüsseln und Anzeigenamen; Rechte mit Eigenschaften; Vorlage und anpassbare Zuordnung; Vererbung, Mandanten, Geltungsbereiche und Bedingungen; lokale Vergabe, Sperren, Freigaben, Veröffentlichung, Wirkungsanalyse, Audit und Abfrageeinschränkung; gemeinsame Verträge für Ident | 1 | Core #148 (2a Katalog, Manifest, Prüfung), #156 (2b lokale Zuweisungen, Vergabe, Sperren), #157 (2c Zuordnung, Veröffentlichung, Audit) |
 | 3 Zuweisungen in Ident | Ident | Zuweisungen, eigene Rollen, angepasste Zuordnungen je Organisation, Vier-Augen, versionsgebundene Freigaben und atomare Veröffentlichung, Claim, Sperr- und Versionsdienst, Entzug und Parität zum lokalen Betrieb | 2 | Ident #36 |
 | 4 Externe Schulgemeinden | Ident | Übertritt Fälle A, B, C; Einladung, Herkunfts- und Zielorganisation, kontrollierte externe Vergabe | 3 | Ident #37 |
 | 5 Zugang ohne Konto | Core | Link, Einmalcode, Sperre, Befristung; gebunden an Zielorganisation und Klasse oder Kind; Sitzungsentzug und Schutz vor Wiederverwendung | 2 | Core #149 |

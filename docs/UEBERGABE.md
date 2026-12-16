@@ -8,7 +8,7 @@ Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführe
 
 `docs/KONZEPT-ROLLEN.md` (#147) liegt neu als Version 1.2 vor: beschlossenes Grundkonzept mit technischen Präzisierungen im Auftrag von Markus
 (Regeln R1–R45, Rollenkatalog unverändert). Etappen 2–10
-sind freigegeben (#148, #149, #152–#154, Ident #36–#38, Registry #322). Begriff ist «Funktionsrolle», nicht «Schulrolle». Schlüssel nur nach Schema S1–S10 (`bereich.rolle`, eigene
+sind freigegeben (#148, #149, #152–#154, #156, #157; Etappe 2 aufgeteilt in 2a–2c, Ident #36–#38, Registry #322). Begriff ist «Funktionsrolle», nicht «Schulrolle». Schlüssel nur nach Schema S1–S10 (`bereich.rolle`, eigene
 Rollen `org.…`). Die Zuordnung Funktionsrolle → Modulrollen ist eine Vorlage des Moduls, die Schule passt sie an (E17).
 Zugang ohne Konto gehört in den Core (#149). V1.2: Zielmandant und Plattformkontext getrennt, Claim mit Quellrolle und
 Mandant, fünf Minuten reguläre Entzugsfrist, Sperren sofort per Meldung von Ident in einen lokalen Sperrstand (Abgleich
