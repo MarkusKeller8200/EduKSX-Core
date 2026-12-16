@@ -3,7 +3,7 @@
 Stand: 2026-12-16 (Version 1.1, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Alles in diesem Dokument ist **BESCHLOSSEN** (Markus, 16.12.2026),
-ausser dem Abschnitt «Ausblick» (vorbereitet, nicht beschlossen) und den Punkten mit **OFFEN**. Ein Konzept ist keine
+ausser dem Abschnitt «Ausblick» (vorbereitet, nicht beschlossen). Ein Konzept ist keine
 Freigabe: Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht.
 
 ## Kurzfassung
@@ -393,7 +393,7 @@ Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt.
 | R15 | Die Zuordnung Funktionsrolle → Modulrollen ändert nur, wer das eigene Recht dafür hat. Betrifft sie privilegierte oder besonders schützenswerte Rechte, bestätigt eine zweite Person; niemand gibt einer eigenen Rolle allein neue Rechte. |
 | R16 | Jedes Recht trägt Eigenschaften: vererbbar, delegierbar, Schutzklasse (`normal`, `privileged`, `system`), besonders schützenswert, Vier-Augen nötig, Step-up nötig, Befristung nötig, zulässige Geltungsbereiche. |
 | R17 | Jedes Recht behält den Geltungsbereich seiner Zuweisung; Zuweisungen weiten einander nicht aus. Rechte als Eltern hängen an der Beziehung zum Kind. |
-| R18 | Ein Entzug oder eine Änderung wirkt innerhalb einer kurzen, festen Frist, auch wenn ein ausgestelltes Token noch gilt. |
+| R18 | Ein Entzug oder eine Änderung wirkt spätestens nach 5 Minuten, auch wenn ein ausgestelltes Token noch gilt; Sperren und Entzüge besonders schützenswerter Rollen wirken sofort. |
 | R19 | Jede Entscheidung über einen Zugriff lässt sich erklären: Recht, Modulrolle, Funktionsrolle, geerbt von, Geltungsbereich, Gültigkeit, Bedingungen. |
 | R20 | Schlüssel folgen dem Schema S1–S10; eigene Rollen tragen das Präfix `org.`. |
 
@@ -442,12 +442,14 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 
 ```json
 "eduksx_roles": {
-  "registry": [
-    {"role": "reader",        "scope": "group:3a"},
-    {"role": "class_teacher", "scope": "group:3a"},
-    {"role": "reader",        "scope": "unit:nord"},
-    {"role": "editor",        "scope": "unit:nord"}
-  ]
+  "version": "org-001/42",
+  "modules": {
+    "registry": [
+      {"role": "reader",        "scopes": {"group": "3a"},   "inherited": true,  "assignment": "a-17", "valid_until": "2027-07-31"},
+      {"role": "class_teacher", "scopes": {"group": "3a"},   "inherited": false, "assignment": "a-17", "valid_until": "2027-07-31"},
+      {"role": "editor",        "scopes": {"unit": "nord", "level": "cycle-3"}, "inherited": false, "assignment": "a-23"}
+    ]
+  }
 }
 ```
 
@@ -468,7 +470,11 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 | 9 Lebenszyklus und Funktionstrennung | Core, Ident | Lebenszyklus der Rollen, Schutz vor Abhängigkeiten, dynamische Funktionstrennung, vorbereitete Kombinationsverbote | 2, 3 | Core #153 |
 | 10 Gemeinsame Rechteverwaltung | Core, UI | Standard-Oberfläche für alle Module: Matrix, Zuordnung, Kataloge, Vererbung, Geltungsbereiche, Inspektor, Wirkungsanalyse, Rollenvergleich, Freigaben, Überprüfung, Protokoll, Export, Zurücksetzen | 2, 8 | Core #154 |
 
-**OFFEN bis zur jeweiligen Etappe:** Format des Claims `eduksx_roles` und Frist für den Entzug (beides Etappe 3).
+### Claim und Entzug
+
+**Der Claim `eduksx_roles` nennt je Modul nur die Modulrollen mit kurzer Herkunft; die volle Herkunft fragt der Core bei Bedarf bei Ident ab.** Jeder Eintrag enthält Modulrolle, Geltungsbereiche (kombiniert), geerbt ja/nein, Zuweisungs-ID und, falls befristet, gültig bis; dazu kommt die Version der Konfiguration. Mit «geerbt» filtert der Core nicht vererbbare Rechte einer Modulrolle selbst heraus (R27). Ohne Ident liefert der lokale Baustein dieselbe Struktur.
+
+**Entzug:** Tokens gelten höchstens 5 Minuten. Sperrt die Organisation eine Person oder entzieht sie eine besonders schützenswerte Rolle, meldet Ident das den Modulen sofort, und die Sitzung endet (R18).
 
 ## Ausblick
 
