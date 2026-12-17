@@ -42,6 +42,9 @@ final readonly class AccessDecision implements JsonSerializable
     /** Der Sperrstand ist ausgeschaltet (`eduksx.access_state.enabled`); ohne ihn wird alles verweigert (R34). */
     public const STATE_DISABLED = 'state_disabled';
 
+    /** Lokaler Betrieb ohne Ident ist in Produktion nicht eigens bestätigt (E59); verweigert. */
+    public const LOCAL_UNCONFIRMED = 'local_not_confirmed';
+
     /** Das Recht verlangt eine frische Bestätigung mit dem zweiten Faktor (R16). */
     public const STEP_UP = 'step_up_required';
 

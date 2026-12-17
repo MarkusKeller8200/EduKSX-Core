@@ -95,8 +95,26 @@ final class AccessState
         return (bool) config('eduksx.access_state.enabled', false);
     }
 
-    /** Lokaler Betrieb ohne Ident: Der lokale Zustand gilt unmittelbar und veraltet nie. */
+    /**
+     * Lokaler Betrieb ohne Ident: Der lokale Zustand gilt unmittelbar und veraltet nie. In Produktion gilt er nur,
+     * wenn er eigens bestätigt ist (`eduksx.access_state.local_production`, E59).
+     */
     public static function local(): bool
+    {
+        return self::localRequested() && ! self::localUnconfirmed();
+    }
+
+    /**
+     * Lokaler Betrieb ist in Produktion verlangt, aber nicht eigens bestätigt (E59): Die Zugriffsprüfung verweigert
+     * alles, bis `local_production` gesetzt oder Ident angeschlossen ist. Schützt davor, dass eine vergessene Adresse
+     * von Ident den Schutz vor einem veralteten Stand (R38) still aufhebt.
+     */
+    public static function localUnconfirmed(): bool
+    {
+        return self::localRequested() && app()->environment('production') && ! (bool) config('eduksx.access_state.local_production', false);
+    }
+
+    private static function localRequested(): bool
     {
         // mit einer Adresse von Ident führt immer Ident den Stand: ein versehentlich gesetzter Schalter ändert das nicht
         return (bool) config('eduksx.access_state.local', false) && ! is_string(config('eduksx.access_state.ident_url'));

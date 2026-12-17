@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.9, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.10, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -797,6 +797,10 @@ Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eige
 
 Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state` und `spec/v2/access-assignment` liegen im Repo EduKSX-Architektur (EduKSX-Architektur #213); der Core hat sie übernommen.
 
+**Lokaler Betrieb (E59):** Ein Modul ohne Ident führt Sperren und Zuweisungen selbst; der lokale Stand gilt unmittelbar und veraltet nie. Damit eine vergessene Adresse von Ident diesen Schutz (R38) nicht still aufhebt, gilt der lokale Betrieb in Produktion nur, wenn er eigens bestätigt ist (zweite Einstellung neben dem Schalter). Fehlt die Bestätigung, verweigert die Zugriffsprüfung alles und meldet es im Zustandsbefehl. Ausserhalb der Produktion genügt der Schalter. Ist eine Adresse von Ident gesetzt, führt immer Ident den Stand.
+
+**Art des Akteurs (E60):** Ob eine Person, ein Gast oder ein Servicekonto zugreift, schreibt Ident in den Claim `eduksx_roles` (Feld `actor` mit `person`, `guest` oder `service`); der Core liest die Angabe aus dem geprüften Token und nie aus einer Angabe des Moduls. Fehlt das Feld oder ist der Wert unbekannt, wird der Claim abgewiesen. Im lokalen Betrieb setzt der Core die Art aus dem eigenen Konto. Das Schema `oidc-claims` Version 2 wird dafür im Architektur-Repository ergänzt; bis es übernommen ist, nennt das Modul die Art und die Prüfung gilt nicht als produktionsreif.
+
 ## Entscheide 1.9
 
 **Markus hat am 18.12.2026 per Kachel drei Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf entschieden, alle wie empfohlen.** Sie stehen im Abschnitt «Claim und Entzug». Die übrigen Auflagen derselben Prüfung betrafen nur den Code und sind dort behoben.
@@ -806,6 +810,15 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 | E56 | Gesperrte Gastsitzung gilt nie (`sid` gegen den Sperrstand); weicht die Version im Claim von der bekannten Konfigurationsversion ab, gilt das Token nicht und wird erneuert | Claim und Entzug | #148, Ident #36 | Im Test |
 | E57 | Sperrstand bereinigen: Aufgehobenes und Abgelöstes fällt weg, sobald es nicht mehr gebraucht wird; bei gelöschtem Konto oder gelöschter Organisation sofort; täglich vollständiger Abgleich | Claim und Entzug | #148, #159 | Im Test |
 | E58 | Technische IDs zeichengenau vergleichen; Ident schreibt dieselbe ID überall gleich; Organisations-ID klein | Claim und Entzug, Abgrenzung Ident und Core | #159, Ident #36 | Im Test |
+
+## Entscheide 1.10
+
+**Markus hat am 18.12.2026 per Kachel Auflagen aus der Datenschutzprüfung der Zugriffsprüfung entschieden.** Die übrigen Auflagen betrafen nur den Code und sind dort behoben (Step-up aus dem Token, Einschränkung von Abfragen nur mit den Typen des Moduls, Erklärung nie an den Aufrufer).
+
+| Nr. | Entscheid | Abschnitt | betrifft | Status |
+| --- | --- | --- | --- | --- |
+| E59 | Lokaler Betrieb ohne Ident gilt in Produktion nur mit eigener Bestätigung; sonst verweigert die Prüfung alles und meldet es | Claim und Entzug | #148 | Im Test |
+| E60 | Art des Akteurs (Person, Gast, Servicekonto) steht im Claim von Ident; der Core liest sie aus dem Token, nie vom Modul | Claim und Entzug, Einheitliche serverseitige Prüfung | #148, Ident #36, Architektur #216 | Offen |
 
 ### Offen je Etappe
 
@@ -821,8 +834,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53): übernommen; `Access\AccessState`, `Access\IdentAccessClient` | 2a (#159) | Im Test |
 | Anschluss von Claim und Sperrstand an die Zugriffsprüfung (`Access\AccessCheck`) | 2a (#148) | Im Test |
 | Zwischenspeicher der Herkunft (E53) | 2a (#148) | OFFEN |
-| Art des Akteurs (Person, Gast, Servicekonto) aus dem geprüften Token ableiten statt aus einer Angabe des Moduls; Step-up kommt bereits aus dem Token | 2a (#148), Ident #36 | OFFEN |
-| Lokaler Betrieb ohne Ident: Voraussetzungen und Schutz vor Fehlkonfiguration | 2a (#148) | OFFEN |
+| Art des Akteurs aus dem Token (E60): Feld `actor` im Schema `oidc-claims` Version 2 (Architektur #216), danach `Access\RoleClaim` und `AccessRequest` ohne Angabe des Moduls; Step-up kommt bereits aus dem Token | 2a (#148), Ident #36 | OFFEN |
 | Auswertung von `approval` und `audit` bei der Prüfung; Inhalt und Aufbewahrung des Zugriffsprotokolls | 2a/2c (#148, #157) | OFFEN |
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
 | Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |

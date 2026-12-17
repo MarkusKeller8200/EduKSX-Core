@@ -275,4 +275,27 @@ final class AccessCheckTest extends TestCase
 
         $this->assertTrue(AccessCheck::decide(self::claim(), self::request(organization: strtoupper(self::ORG)))->allowed);
     }
+
+    /** E59: Lokaler Betrieb gilt in Produktion nur mit eigener Bestätigung; sonst wird alles verweigert und gemeldet. */
+    public function test_local_mode_in_production_needs_confirmation(): void
+    {
+        config(['eduksx.access_state.local' => true, 'eduksx.access_state.ident_url' => null]);
+        $this->assertTrue(AccessState::local());
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request('pupils.write'))->allowed, 'lokal veraltet der Stand nie');
+
+        $this->app->detectEnvironment(fn (): string => 'production');
+        $this->assertFalse(AccessState::local());
+        $this->assertTrue(AccessState::localUnconfirmed());
+        $this->assertSame(AccessDecision::LOCAL_UNCONFIRMED, AccessCheck::decide(self::claim(), self::request())->reason);
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
+        $this->artisan('eduksx:zugriffsstand')->expectsOutputToContain('nicht bestätigt')->assertFailed();
+
+        config(['eduksx.access_state.local_production' => true]);
+        $this->assertTrue(AccessState::local());
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request('pupils.write'))->allowed);
+
+        config(['eduksx.access_state.local_production' => false, 'eduksx.access_state.ident_url' => 'https://ident.example']);
+        $this->assertFalse(AccessState::localUnconfirmed(), 'mit Ident ist der Schalter ohne Wirkung');
+        $this->assertSame(AccessDecision::STALE, AccessCheck::decide(self::claim(), self::request('pupils.write'))->reason);
+    }
 }

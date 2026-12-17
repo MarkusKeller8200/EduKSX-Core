@@ -16,7 +16,8 @@ use Carbon\CarbonImmutable;
  * Geprüft wird jedes Mal neu gegen den lokalen Sperrstand: gesperrte Konten, Zuweisungen, Rollen, Gastsitzungen und
  * das Modul, die Konfigurationsversion (E56) und ob der Stand veraltet ist (R38). Step-up liest die Prüfung aus dem
  * Token (zweiter Faktor, höchstens 15 Minuten alt, R7). Der Claim muss zur Organisation der
- * Frage gehören (R22). Ohne eingeschalteten Sperrstand (`eduksx.access_state.enabled`) wird alles verweigert (R34). Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
+ * Frage gehören (R22). Ohne eingeschalteten Sperrstand (`eduksx.access_state.enabled`) wird alles verweigert (R34),
+ * ebenso bei lokalem Betrieb in Produktion ohne eigene Bestätigung (E59). Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
  * diese Klasse erst produktiv auf, wenn Etappe 2a abgeschlossen ist.
  *
  * @experimental
@@ -27,6 +28,9 @@ final class AccessCheck
     {
         if (! AccessState::enabled()) {
             return new AccessDecision(false, AccessDecision::STATE_DISABLED, $request->ability);
+        }
+        if (AccessState::localUnconfirmed()) {
+            return new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $request->ability);
         }
         if (strtolower($request->organizationId) !== $claim->organizationId) {
             return new AccessDecision(false, AccessDecision::NO_PATH, $request->ability);
@@ -44,7 +48,7 @@ final class AccessCheck
      */
     public static function scopes(RoleClaim $claim, AccessRequest $request, array $types): array
     {
-        if (! AccessState::enabled() || strtolower($request->organizationId) !== $claim->organizationId) {
+        if (! AccessState::enabled() || AccessState::localUnconfirmed() || strtolower($request->organizationId) !== $claim->organizationId) {
             return [];
         }
 

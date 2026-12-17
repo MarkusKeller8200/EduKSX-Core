@@ -26,6 +26,11 @@ final class AccessStateCommand extends Command
 
             return self::SUCCESS;
         }
+        if (AccessState::localUnconfirmed()) {
+            $this->error('Lokaler Betrieb ist in Produktion nicht bestätigt (EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION): Die Zugriffsprüfung verweigert alles.');
+
+            return self::FAILURE;
+        }
         if (! $this->option('status')) {
             AccessState::purge();
         }
