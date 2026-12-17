@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
+  Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
+  (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird
+  geprüft, aber noch nicht durchgesetzt: Ohne `eduksx.access.schema` gilt das bisherige Modell unverändert (E32); mit
+  `schema` registriert Core keine Gates und verweigert. README «Neues Rollenmodell». Für Module ändert sich nichts.
 - **Paket auf Packagist (#166):** `eduksx/core` ist unter <https://packagist.org/packages/eduksx/core> veröffentlicht
   und wird bei jedem Release von selbst aktualisiert. Module brauchen keinen Eintrag `repositories` mehr; die
   Kurzanleitung ist nachgeführt.
@@ -32,6 +37,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Rollenkonzept 1.8 – Abgrenzung Ident und Core:** Neuer Abschnitt mit den Verträgen zwischen Ident und Core
+  (E52–E55): Meldung über S4 und Abgleich des Sperrstands, Leseschnittstelle für Herkunft und Verweise, Verfahren für
+  den ersten Organisations-Admin, Oberfläche als ein gemeinsamer Baustein. Nur Doku.
+- **Rollenkonzept 1.7 (#191):** Das Glossary steht als Etappe 6b im Umsetzungsplan, unabhängig von der Registry
+  (E51); Modus `hybrid`. Nur Doku.
+- **Schnellere Doku-PRs (#178):** `tests.yml` fragt in jedem Job `ci_plan.py nur-doku`. Ändert ein Push oder Pull
+  Request nur Dokumentation (`*.md`, `docs/**`, `site/**`), überspringen die Jobs Dienste, PHP und Tests und bleiben
+  grün; die Prüfung von Version und CHANGELOG läuft weiter. Kein `paths-ignore`.
 - **Kern und Zusatz (#165):** README nennt je Zusatzbereich Schalter, Migrationen und was dann lädt, und was Core immer
   lädt; ein Test hält fest, dass ohne Schalter keine Routen und keine Zeitplan-Einträge der Zusätze entstehen. Kein
   geändertes Verhalten.

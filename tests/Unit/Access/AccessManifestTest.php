@@ -1,0 +1,296 @@
+<?php
+
+namespace EduKSX\Core\Tests\Unit\Access;
+
+use EduKSX\Core\Access\AccessManifest;
+use PHPUnit\Framework\TestCase;
+
+/** Berechtigungsmanifest nach Schema 2 (docs/KONZEPT-ROLLEN.md «Berechtigungsmanifest»; #148). Je Test die Regel. */
+final class AccessManifestTest extends TestCase
+{
+    /**
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private static function ability(array $override = []): array
+    {
+        return [...[
+            'inheritable' => true, 'delegable' => true, 'protection' => 'normal', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'scope_types' => ['organization', 'site', 'class'],
+            'label' => 'Lernende lesen',
+        ], ...$override];
+    }
+
+    /** @return array<string, mixed> */
+    private static function sensitive(): array
+    {
+        return self::ability([
+            'inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'sensitive' => true,
+            'approval' => true, 'step_up' => true, 'expiry_required' => true, 'scope_types' => ['organization'],
+            'label' => 'Lernende mit besonders schützenswerten Daten exportieren',
+        ]);
+    }
+
+    /**
+     * Das Beispiel aus dem Konzept.
+     *
+     * @return array<string, mixed>
+     */
+    private static function manifest(): array
+    {
+        return [
+            'schema' => 2,
+            'mode' => 'organization',
+            'abilities' => ['pupils.read' => self::ability(), 'pupils.export_sensitive' => self::sensitive()],
+            'roles' => ['reader' => ['pupils.read'], 'sensitive_exporter' => ['pupils.export_sensitive']],
+            'function_roles' => ['pedagogy.teacher' => ['reader']],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $manifest
+     */
+    private function assertProblem(string $needle, array $manifest): void
+    {
+        $problems = AccessManifest::problems($manifest);
+        $this->assertNotSame([], array_filter($problems, fn (string $p): bool => str_contains($p, $needle)), "«{$needle}» fehlt in: ".implode(' | ', $problems));
+    }
+
+    public function test_example_of_the_concept_is_valid(): void
+    {
+        $this->assertSame([], AccessManifest::problems(self::manifest()));
+        $this->assertTrue(AccessManifest::isValid(self::manifest()));
+    }
+
+    /** E32: Ohne `schema` gilt das bisherige Modell; Schema 2 ist dafür nicht zuständig. Andere Versionen: abgewiesen. */
+    public function test_schema_version(): void
+    {
+        $this->assertSame(1, AccessManifest::schema(['abilities' => []]));
+        $this->assertSame(1, AccessManifest::schema(['schema' => null]));
+        $this->assertSame(2, AccessManifest::schema(self::manifest()));
+        $this->assertSame(0, AccessManifest::schema(['schema' => '2']));
+
+        foreach ([['abilities' => []], ['schema' => 3] + self::manifest(), ['schema' => '2'] + self::manifest()] as $manifest) {
+            $this->assertProblem('access.schema', $manifest);
+            $this->assertFalse(AccessManifest::isValid($manifest));
+        }
+    }
+
+    /** R45: Der Modus ist Pflicht und einer von drei Werten. */
+    public function test_mode_is_required(): void
+    {
+        $manifest = self::manifest();
+        unset($manifest['mode']);
+        $this->assertProblem('access.mode', $manifest);
+        $this->assertProblem('access.mode', ['mode' => 'global'] + self::manifest());
+        $this->assertProblem('access.abilities', ['abilities' => 'x'] + self::manifest());
+        $this->assertProblem('access.extra: unbekannte Angabe', self::manifest() + ['extra' => true]);
+    }
+
+    /** R16: Jede Eigenschaft ist Pflicht; ein fehlender oder falsch getypter Wert wird abgewiesen. */
+    public function test_every_property_is_required(): void
+    {
+        foreach ([...AccessManifest::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label'] as $field) {
+            $manifest = self::manifest();
+            unset($manifest['abilities']['pupils.read'][$field]);
+            $this->assertProblem("«{$field}»", $manifest);
+        }
+        foreach (AccessManifest::FLAGS as $flag) {
+            $manifest = self::manifest();
+            $manifest['abilities']['pupils.read'][$flag] = 1;
+            $this->assertProblem("«{$flag}»", $manifest);
+        }
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.read']['label'] = ' ';
+        $this->assertProblem('«label»', $manifest);
+        $manifest['abilities']['pupils.read'] = 'read';
+        $this->assertProblem('Eigenschaften fehlen', $manifest);
+        $manifest['abilities'] = ['Pupils' => self::ability()];
+        $this->assertProblem('Schema <ressource>.<aktion>', $manifest);
+    }
+
+    /** E34: Unbekannte Werte in `category`, `actors`, `protection` und `scope_types` sowie unbekannte Felder. */
+    public function test_unknown_values_are_rejected(): void
+    {
+        foreach ([
+            'category' => ['«category»', 'business'],
+            'protection' => ['«protection»', 'secret'],
+            'actors' => ['«actors»', ['person', 'robot']],
+            'scope_types' => ['unbekannter Geltungsbereich «campus»', ['campus']],
+            'scope_action' => ['scope_action', 'list'],
+            'class' => ['unbekannte Eigenschaft «class»', 'privileged'],
+        ] as $field => [$needle, $value]) {
+            $manifest = self::manifest();
+            $manifest['abilities']['pupils.read'][$field] = $value;
+            $this->assertProblem($needle, $manifest);
+        }
+        foreach ([[], 'person', ['person' => true], [1]] as $actors) {
+            $manifest = self::manifest();
+            $manifest['abilities']['pupils.read']['actors'] = $actors;
+            $this->assertProblem('«actors»', $manifest);
+        }
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.read']['scope_action'] = 'read';
+        $this->assertSame([], AccessManifest::problems($manifest));
+    }
+
+    /** E43, R5: `sensitive` erzwingt `approval` und `audit` und schliesst Vererbung und Delegation aus. */
+    public function test_sensitive_abilities_are_never_inheritable_or_delegable(): void
+    {
+        foreach (['inheritable' => true, 'delegable' => true, 'approval' => false, 'audit' => false] as $flag => $wrong) {
+            $manifest = self::manifest();
+            $manifest['abilities']['pupils.export_sensitive'][$flag] = $wrong;
+            $this->assertProblem("besonders schützenswert: «{$flag}»", $manifest);
+        }
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.export_sensitive']['protection'] = 'system';
+        $manifest['roles']['sensitive_exporter'] = [];
+        $this->assertProblem('kann nicht «system» sein', $manifest);
+    }
+
+    /** E44, R13: Privilegierte und besonders schützenswerte Rechte lassen den Akteurstyp `guest` nicht zu. */
+    public function test_guests_never_get_privileged_or_sensitive_abilities(): void
+    {
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.read']['actors'] = ['person', 'guest'];
+        $this->assertSame([], AccessManifest::problems($manifest), 'Ein normales Recht darf Gäste zulassen.');
+
+        $manifest['abilities']['pupils.read']['protection'] = 'privileged';
+        $this->assertProblem('«guest» nicht zu', $manifest);
+
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.export_sensitive']['actors'] = ['guest'];
+        $this->assertProblem('«guest» nicht zu', $manifest);
+    }
+
+    /** R34: Ein organisationsbezogenes Recht nennt mindestens einen Geltungsbereich; leer heisst nie «ganze Organisation». */
+    public function test_organization_abilities_need_a_scope_type(): void
+    {
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.read']['scope_types'] = [];
+        $this->assertProblem('mindestens ein Geltungsbereich', $manifest);
+    }
+
+    /** E21, R6: Eine Modulrolle mischt Fachrechte nicht mit technischen Rechten oder Rechten der Rechteverwaltung. */
+    public function test_module_roles_do_not_mix_functional_with_technical_or_access_abilities(): void
+    {
+        foreach (['technical', 'access'] as $category) {
+            $manifest = self::manifest();
+            $manifest['abilities']['settings.update'] = self::ability(['category' => $category, 'scope_types' => ['organization'], 'label' => 'Einstellungen']);
+            $manifest['roles']['manager'] = ['settings.update'];
+            $this->assertSame([], AccessManifest::problems($manifest));
+
+            $manifest['roles']['manager'] = ['pupils.read', 'settings.update'];
+            $this->assertProblem('Modulrolle «manager» mischt', $manifest);
+        }
+        $manifest = self::manifest();
+        $manifest['abilities']['audit.read'] = self::ability(['category' => 'governance', 'scope_types' => ['organization'], 'label' => 'Protokoll lesen']);
+        $manifest['roles']['inspector'] = ['audit.read'];
+        $this->assertSame([], AccessManifest::problems($manifest));
+    }
+
+    /** R1, R8: Modulrollen nennen nur bekannte Rechte, nie solche der Schutzklasse `system`, und keine anderen Rollen. */
+    public function test_module_roles_reference_known_abilities_only(): void
+    {
+        $manifest = self::manifest();
+        $manifest['roles']['editor'] = ['reader', 'pupils.read'];
+        $this->assertProblem('Modulrolle «editor»: unbekanntes Recht «reader»', $manifest);
+
+        $manifest = self::manifest();
+        $manifest['roles']['Editor'] = ['pupils.read'];
+        $manifest['roles']['broken'] = 'pupils.read';
+        $manifest['roles']['odd'] = [7];
+        $this->assertProblem('Modulrolle «Editor»: Kleinbuchstaben', $manifest);
+        $this->assertProblem('Modulrolle «broken»: Liste von Rechten', $manifest);
+        $this->assertProblem('Modulrolle «odd»: unbekanntes Recht «?»', $manifest);
+
+        $manifest = self::manifest();
+        $manifest['abilities']['system.admin'] = self::ability(['protection' => 'system', 'category' => 'technical', 'scope_types' => ['organization'], 'label' => 'System']);
+        $this->assertSame([], AccessManifest::problems($manifest), 'Das Recht darf bestehen, aber in keiner Modulrolle stehen.');
+        $manifest['roles']['operator'] = ['system.admin'];
+        $this->assertProblem('Schutzklasse system', $manifest);
+    }
+
+    /** S2: Die Vorlage nennt nur zuweisbare Grundrollen – keine Wurzel, Gruppe, Bereiche oder eigenen Rollen. */
+    public function test_function_roles_are_assignable_base_roles(): void
+    {
+        foreach (['person', 'staff', 'pedagogy', 'org.pedagogy.cycle3_head', 'pedagogy.unknown'] as $key) {
+            $manifest = self::manifest();
+            $manifest['function_roles'][$key] = ['reader'];
+            $this->assertProblem("function_roles «{$key}»: nur zuweisbare Grundrollen", $manifest);
+        }
+        $manifest = self::manifest();
+        $manifest['function_roles']['pedagogy.teacher'] = ['writer'];
+        $this->assertProblem('unbekannte Modulrolle «writer»', $manifest);
+        $manifest['function_roles']['pedagogy.teacher'] = 'reader';
+        $this->assertProblem('Liste von Modulrollen', $manifest);
+        $manifest['function_roles'] = ['org_admin' => [], 'pedagogy.principal' => ['reader', 'sensitive_exporter']];
+        $this->assertSame([], AccessManifest::problems($manifest));
+    }
+
+    /** R45: Im Hybridmodul nennt jedes Recht seinen Kontext; Plattform- und Organisationsrechte bleiben getrennt. */
+    public function test_hybrid_modules_separate_platform_and_organization(): void
+    {
+        $manifest = ['mode' => 'hybrid'] + self::manifest();
+        $this->assertProblem('Im Modus hybrid nennt jedes Recht «context»', $manifest);
+
+        $manifest['abilities']['pupils.read']['context'] = 'organization';
+        $manifest['abilities']['pupils.export_sensitive']['context'] = 'organization';
+        $manifest['abilities']['terms.publish'] = self::ability(['context' => 'platform', 'scope_types' => [], 'label' => 'Begriffe global veröffentlichen']);
+        $manifest['roles']['global_editor'] = ['terms.publish'];
+        $this->assertSame([], AccessManifest::problems($manifest));
+
+        $mixed = $manifest;
+        $mixed['roles']['global_editor'] = ['terms.publish', 'pupils.read'];
+        $this->assertProblem('mischt Plattform- und Organisationsrechte', $mixed);
+
+        $mapped = $manifest;
+        $mapped['function_roles']['pedagogy.teacher'] = ['global_editor'];
+        $this->assertProblem('ist eine Plattformrolle', $mapped);
+
+        $scoped = $manifest;
+        $scoped['abilities']['terms.publish']['scope_types'] = ['organization'];
+        $this->assertProblem('Ein Plattformrecht hat keine Geltungsbereiche', $scoped);
+    }
+
+    /** R45: Ein Plattformmodul hat keine Funktionsrollen; `context` darf dem Modus nicht widersprechen. */
+    public function test_platform_modules_have_no_function_roles(): void
+    {
+        $manifest = [
+            'schema' => 2,
+            'mode' => 'platform',
+            'abilities' => ['terms.publish' => self::ability(['scope_types' => [], 'label' => 'Veröffentlichen'])],
+            'roles' => ['global_editor' => ['terms.publish']],
+        ];
+        $this->assertSame([], AccessManifest::problems($manifest));
+
+        $manifest['function_roles'] = ['pedagogy.teacher' => ['global_editor']];
+        $this->assertProblem('Ein Plattformmodul hat keine Zuordnung', $manifest);
+        $this->assertProblem('ist eine Plattformrolle', $manifest);
+
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.read']['context'] = 'platform';
+        $this->assertProblem('widerspricht dem Modus «organization»', $manifest);
+        $manifest['abilities']['pupils.read']['context'] = 'organization';
+        $this->assertSame([], AccessManifest::problems($manifest));
+    }
+
+    /** E24, R30: Die Version des Manifests hängt am Inhalt, nicht an der Reihenfolge. */
+    public function test_fingerprint_follows_content_not_order(): void
+    {
+        $manifest = self::manifest();
+        $reordered = array_reverse($manifest, true);
+        $reordered['abilities'] = array_reverse($manifest['abilities'], true);
+        $reordered['abilities']['pupils.read']['scope_types'] = ['class', 'site', 'organization'];
+        $this->assertSame(AccessManifest::fingerprint($manifest), AccessManifest::fingerprint($reordered));
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', AccessManifest::fingerprint($manifest));
+
+        $changed = $manifest;
+        $changed['abilities']['pupils.read']['delegable'] = false;
+        $this->assertNotSame(AccessManifest::fingerprint($manifest), AccessManifest::fingerprint($changed));
+        $extended = $manifest;
+        $extended['roles']['reader'][] = 'pupils.export_sensitive';
+        $this->assertNotSame(AccessManifest::fingerprint($manifest), AccessManifest::fingerprint($extended));
+    }
+}

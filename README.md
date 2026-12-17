@@ -254,6 +254,27 @@ Abilities::registerGates(fn ($user) => $user->roleNames(), null, fn ($user) => $
 `$this->assertRolesConform()` im Konformitätstest. Geltungsbereiche (`unit`, `group`, `self`) folgen, sobald ein Modul
 sie braucht.
 
+#### Neues Rollenmodell (Etappe 2a, im Aufbau)
+
+Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Modell oben gilt unverändert, solange
+`eduksx.access.schema` fehlt (E32). Diese Bausteine sind da, **durchgesetzt wird Schema 2 noch nicht**:
+
+| Baustein | Inhalt | Status |
+| --- | --- | --- |
+| `Access\RoleCatalog` | Katalog der Funktionsrollen: 101 Einträge, 84 zuweisbar, Elternkette, Bereich, «Grundlage Pflicht» (E49); Schlüsselprüfung S1–S10, eigene Rollen `org.<bereich>.<rolle>`. Als Daten: `RoleCatalog::export()` und `resources/access/function-roles.json` | Im Test |
+| `Access\ScopeTypes` | 15 Typen der Geltungsbereiche mit «enthält» (E34), je Schuljahr (E35), nie im Token (E45) | Im Test |
+| `Access\AccessManifest` | Prüft das Manifest nach Schema 2 (`problems()`), Version als Fingerabdruck (`fingerprint()`) | Im Test |
+| Prüfung mit Zuweisung, Geltungsbereich und Bedingungen; Claim; Sperrstand | folgt in #148 | Offen |
+
+```php
+AccessManifest::problems(config('eduksx.access'));     // [] = gültig; sonst Liste der Verstösse mit Regel
+RoleCatalog::ancestors('pedagogy.class_teacher');      // ['pedagogy.teacher', 'pedagogy', 'staff', 'person']
+RoleCatalog::keyProblems('org.pedagogy.cycle3_head');  // [] – gültiger Schlüssel einer eigenen Rolle
+```
+
+Module setzen `schema` produktiv erst, wenn Etappe 2a abgeschlossen ist: Mit `schema` registriert
+`Abilities::registerGates()` keine Gates und wirft (Default Deny, R34), und `assertRolesConform()` meldet es.
+
 **Vier-Augen-Vergabe (#49, optional):** Rollen in `role_requests.roles` nur über einen Antrag mit Auftragsreferenz und
 Bestätigung durch eine zweite berechtigte Person (nie sich selbst, nicht frisch ernannt, nicht von der antragstellenden
 Person angelegt); Verfall nach 7 Tagen, Löschung nach 1 Jahr (`eduksx:rollenantraege`, stündlich), jeder Schritt im

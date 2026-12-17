@@ -7,6 +7,7 @@ use EduKSX\Core\Module;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Rechte und Rollen eines Moduls (EduKSX-Architektur KONZEPT-ROLLEN RO1, RO2; Vorbild Glossary `App\Access\Permission`).
@@ -37,6 +38,10 @@ use InvalidArgumentException;
  * `system` (nur Super-Admin). Geltungsbereiche (`unit`, `group`, `self`) folgen nach API G3, sobald ein Modul sie
  * braucht (KONZEPT-ROLLEN §5).
  *
+ * Bisheriges Modell (E32): Diese Klasse gilt, solange `eduksx.access.schema` fehlt. Das Manifest nach Schema 2
+ * (docs/KONZEPT-ROLLEN.md, {@see AccessManifest}) lässt sich bereits prüfen; durchgesetzt wird es erst mit dem Abschluss
+ * von Etappe 2a (#148). Ist `schema` gesetzt, registriert Core deshalb keine Gates und verweigert (R34).
+ *
  * Super-Admin (#52, Entscheid 06.12.2026): Wer Super-Admin ist, bestimmt das Modul (dritter Parameter von
  * registerGates). Er darf alles (`Gate::before`) – **ausser** Rechte, die als besonders schützenswert markiert sind
  * (`'sensitive' => true`, KONZEPT-ROLLEN RO3, z. B. `people.read_sensitive`): dafür braucht auch er eine normale Rolle.
@@ -65,6 +70,11 @@ final class Abilities
     /** @return array<string, array{scope_action: string, label: string, class: string, sensitive: bool}> */
     public static function all(): array
     {
+        if (config('eduksx.access.schema') !== null) {
+            // Default Deny (R34): Schema 2 lässt sich prüfen (AccessManifest), durchgesetzt wird es erst mit dem
+            // Abschluss von Etappe 2a (#148). Bis dahin registriert Core dafür keine Gates.
+            throw new LogicException('eduksx.access.schema ist gesetzt: Das Berechtigungsmanifest nach Schema 2 wird noch nicht durchgesetzt (Etappe 2a, #148). Bis dahin ohne «schema» arbeiten (bisheriges Modell, E32).');
+        }
         $abilities = [];
         /** @var array<string, array<string, mixed>> $config */
         $config = (array) config('eduksx.access.abilities', []);
@@ -215,6 +225,15 @@ final class Abilities
      */
     public static function problems(): array
     {
+        if (config('eduksx.access.schema') !== null) {
+            /** @var array<array-key, mixed> $access */
+            $access = (array) config('eduksx.access', []);
+
+            return [
+                ...AccessManifest::problems($access),
+                'access.schema: Schema 2 wird noch nicht durchgesetzt (Etappe 2a, #148); produktiv ohne «schema» arbeiten (E32).',
+            ];
+        }
         $problems = [];
         try {
             $abilities = self::all();

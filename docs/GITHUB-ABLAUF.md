@@ -172,8 +172,8 @@ Pull Requests anlegen, brauchen das Secret `BLUEPRINT_ADMIN_TOKEN`; ohne Secret 
 `GITHUB_TOKEN` keine Pull Requests anlegen darf. EduKSX-Core prüft mit eigenen Workflows (`tests`, `tests-nacht`)
 statt `pruefungen`. Reine Doku-Änderungen (auch der Pages-Ordner `site/**`) erkennt
 `python3 .github/blueprint/ci_plan.py nur-doku` (Ausgabe `nur_doku`); ein eigener Test-Workflow überspringt damit die
-Tests, ohne `paths-ignore`, und die Pflichtprüfung bleibt grün. `tests.yml` nutzt den Schritt noch nicht
-(«Konformität prüfen» gibt dazu einen Hinweis).
+Tests, ohne `paths-ignore`, und die Pflichtprüfung bleibt grün. `tests.yml` nutzt den Schritt in jedem Job (#178):
+Der Job läuft, überspringt aber Dienste, PHP und Tests; «Run workflow» prüft immer alles.
 
 | Workflow | Was | Schalter |
 | --- | --- | --- |

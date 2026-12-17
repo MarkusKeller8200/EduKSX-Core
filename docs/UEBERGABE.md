@@ -5,7 +5,27 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
-## Paket auf Packagist (17.12.2026, #166)
+## Version 0.9.0 in Arbeit (17.12.2026, Auftrag Markus)
+
+Alle offenen Issues liegen im Meilenstein 0.9.0. Freigegeben sind die Etappen des Rollenkonzepts (#148, #156, #157,
+#149, #152–#154), #86 und seit 17.12.2026 per Kachel #173, #159, #191, #178, #146. Die übrigen zwölf `triage`-Issues
+(#93–#98, #176, #184, #185, #187–#189) bleiben ohne Freigabe; solange sie im Meilenstein offen sind, legt `release.yml`
+kein 0.9.0 an.
+
+| Punkt | Status |
+| --- | --- |
+| #173: Etappen-Issues (Core 148, 156, 157, 149, Ident 36, Registry 322) tragen den Abschnitt «Ergänzung Rollenkonzept 1.3 bis 1.6» | Im Test |
+| #146: Nachtlauf «module» rot, weil Registry (`SitemapTest`, Registry #381) und Glossary (`EDUKSX_EVENTS_SOURCES`, Glossary #717) 0.9.0 noch nicht übernommen haben; im Core nichts zu korrigieren | In Arbeit |
+| #178: `tests.yml` überspringt reine Doku-Änderungen | Im Test |
+| #148, erster Teil: `RoleCatalog`, `ScopeTypes`, `AccessManifest` (Schema 2 prüfen, noch nicht durchsetzen), Festlegungen F1–F8 im Konzept | Im Test |
+| #148, weitere Teile: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung; Quelle der Geltungsbereiche; Auflösung mit Vererbung je Recht; Claim `eduksx_roles` v2; Sperr- und Sicherheitsversionsstand; Nachweis «jede Regel hat einen Test» (R35) | Offen |
+| #159: Verträge für Ident (Claim-Schema v2 aus EduKSX-Architektur `spec/v2` übernehmen, Vertrag Sperr- und Versionsdienst) | Offen |
+| #191: Glossary als Etappe 6b im Umsetzungsplan, unabhängig von der Registry (E51, Kachel 17.12.2026); Konzept Version 1.7 | Im Test |
+| Abgrenzung Ident und Core (Vorgabe Markus: zuerst definieren, dann weiterbauen): Konzept 1.8 mit E52–E55, alle per Kachel wie empfohlen | Im Test |
+| Schemas `ident.access.changed`, `access-state`, `access-assignment` in EduKSX-Architektur `spec/v2` anlegen (Architektur #213, triage); vorher baut der Core diese Verträge nicht | Offen |
+| Erneute Prüfung durch den privacy-reviewer vor Abschluss von Etappe 2a (auch zu E52–E54) | Offen |
+
+PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht installieren; massgebend ist die CI.
 
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
@@ -65,7 +85,7 @@ Vorlagen (PR-Vorlage mit Punkt zum Architekturkonzept, `docs/GITHUB-ABLAUF.md`, 
 | Veralteter Update-PR 151 (0.11.1) geschlossen; Branch `blueprint/0.11.1` löscht «Branch aufräumen» bzw. Markus | Erledigt ✅ |
 | «Preserve this repository» (Archive Program) war schon an, in `von_hand_erledigt` eingetragen | Erledigt ✅ |
 | Gemeinsame Skills aus EduKSX-Registry fehlen in Core: `apply.py` überspringt sie (gleich benannt wie Blueprint-Skills), Blueprint #185 | Offen |
-| `tests.yml`: reine Doku-Änderungen mit `ci_plan.py nur-doku` überspringen, #178 (triage) | Offen |
+| `tests.yml`: reine Doku-Änderungen mit `ci_plan.py nur-doku` überspringen, #178 | Im Test |
 
 ## Rollenkonzept 1.6 (17.12.2026, #172)
 

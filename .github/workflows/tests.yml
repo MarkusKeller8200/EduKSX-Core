@@ -4,6 +4,8 @@ name: tests
 # Pflichtprüfung für Pull Requests (repository.pflicht_pruefungen) und Voraussetzung für Releases (release_nach).
 # Suiten unit, feature, vertrag und integration (#99, docs/TESTEN.md); Dienste für «integration» aus compose.test.yaml.
 # Job «postgres-17» prüft zusätzlich die ältere PostgreSQL-Version (keine Pflichtprüfung).
+# Reine Doku-Änderungen (#178): Jeder Job fragt `ci_plan.py nur-doku` und überspringt dann seine Schritte; der Job
+# selbst läuft und bleibt grün (Pflichtprüfung `tests`), ohne `paths-ignore`. «Run workflow» prüft immer alles.
 on:
   push:
   pull_request:
@@ -33,16 +35,23 @@ jobs:
           # ganze Historie mit Tags: `composer schnittstelle:check` vergleicht mit dem letzten Release (#164)
           fetch-depth: 0
 
+      - name: Nur Doku geändert?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/blueprint/ci_plan.py nur-doku
+
       - name: Version und CHANGELOG prüfen
         run: python3 .github/blueprint/release.py check
 
       - name: Testdienste starten (Mailpit, WireMock)
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         run: |
           bash tests/dienste/zertifikate.sh
           docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
 
       - name: Setup PHP
-        if: ${{ hashFiles('composer.json') != '' }}
+        if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' }}
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
@@ -51,19 +60,19 @@ jobs:
           coverage: pcov
 
       - name: Abhängigkeiten
-        if: ${{ hashFiles('composer.json') != '' }}
+        if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' }}
         run: composer install --no-interaction --no-progress
 
       - name: Prüfungen mit SQLite (Abdeckung je Bereich)
-        if: ${{ hashFiles('composer.json') != '' }}
+        if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' }}
         run: composer ci:check
 
       - name: OpenAPI-Regelsatz eduksx am Beispiel prüfen
-        if: ${{ hashFiles('resources/spectral/eduksx.yaml') != '' }}
+        if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('resources/spectral/eduksx.yaml') != '' }}
         run: npx --yes @stoplight/spectral-cli@6.17.1 lint 'tests/Fixtures/openapi/*.json' --ruleset resources/spectral/eduksx.yaml --fail-severity=warn
 
       - name: Tests mit PostgreSQL
-        if: ${{ hashFiles('composer.json') != '' }}
+        if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' }}
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
@@ -91,12 +100,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Nur Doku geändert?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/blueprint/ci_plan.py nur-doku
+
       - name: Testdienste starten (Mailpit, WireMock)
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         run: |
           bash tests/dienste/zertifikate.sh
           docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
 
       - name: Setup PHP
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
@@ -105,9 +122,11 @@ jobs:
           coverage: none
 
       - name: Abhängigkeiten
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         run: composer install --no-interaction --no-progress
 
       - name: Tests mit PostgreSQL 17
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
@@ -130,12 +149,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Nur Doku geändert?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/blueprint/ci_plan.py nur-doku
+
       - name: Testdienste starten (Mailpit, WireMock)
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         run: |
           bash tests/dienste/zertifikate.sh
           docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
 
       - name: Setup PHP
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
@@ -144,9 +171,11 @@ jobs:
           coverage: pcov
 
       - name: Abhängigkeiten
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         run: composer install --no-interaction --no-progress
 
       - name: Infection für geänderte Dateien
+        if: ${{ steps.plan.outputs.nur_doku != 'true' }}
         shell: bash
         env:
           BASE: origin/${{ github.base_ref }}

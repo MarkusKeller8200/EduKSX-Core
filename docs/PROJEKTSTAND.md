@@ -1,5 +1,13 @@
 # EduKSX-Core – Projektstand
 
+> Stand 17.12.2026 (6): Rollenkonzept Version 1.8: Abschnitt «Abgrenzung Ident und Core» mit E52–E55 (Meldung und
+> Abgleich des Sperrstands, Herkunft und Verweise, erster Organisations-Admin, Oberfläche als ein Baustein) und Version
+> 1.7 mit dem Glossary als Etappe 6b (E51). Nur Doku.
+>
+> Stand 17.12.2026 (5): Version 0.9.0 in Arbeit, alle offenen Issues im Meilenstein. Etappe 2a (#148), erster Teil:
+> Katalog der Funktionsrollen, Typen der Geltungsbereiche und Prüfung des Manifests nach Schema 2; durchgesetzt wird
+> Schema 2 noch nicht, das bisherige Modell gilt unverändert. `tests.yml` überspringt reine Doku-Änderungen (#178).
+>
 > Stand 17.12.2026 (4): Rollenkonzept Version 1.6 (#172): Auflagen aus der Datenschutzprüfung zu Version 1.4 als
 > E42–E50 eingearbeitet. Erneute Prüfung durch den privacy-reviewer vor Etappe 2a. Nur Doku.
 >
