@@ -27,7 +27,9 @@ kein 0.9.0 an.
 | #191: Glossary als Etappe 6b im Umsetzungsplan, unabhängig von der Registry (E51, Kachel 17.12.2026); Konzept Version 1.7 | Im Test |
 | Abgrenzung Ident und Core (Vorgabe Markus: zuerst definieren, dann weiterbauen): Konzept 1.8 mit E52–E55, alle per Kachel wie empfohlen | Im Test |
 | Schemas `ident.access.changed`, `access-state`, `access-assignment` in EduKSX-Architektur `spec/v2` (Architektur #213, PR 214 gemergt) | Im Test |
-| Erneute Prüfung durch den privacy-reviewer vor Abschluss von Etappe 2a (auch zu E52–E54) | Offen |
+| Prüfung durch den privacy-reviewer zu Claim, Sperrstand und Abruf (18.12.2026): unbedenklich mit Auflagen; im Code behobene Auflagen | Im Test |
+| Auflagen, die das Konzept betreffen: Gastsitzung und Konfigurationsversion beim Prüfen des Claims, Bereinigung und Aufbewahrung des Sperrstands, Schreibweise der IDs im Vertrag | Offen |
+| Erneute Prüfung durch den privacy-reviewer nach dem Anschluss an die Zugriffsprüfung, vor Abschluss von Etappe 2a | Offen |
 
 PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht installieren; massgebend ist die CI.
 

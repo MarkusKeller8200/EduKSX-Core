@@ -50,6 +50,23 @@ final class PlatformEventsTest extends TestCase
         $this->assertSame(1, ReceivedEvent::query()->count());
     }
 
+    /** Rollenkonzept E52: Die Art `ident.access.changed` wird gegen spec/v2 geprüft und zugestellt. */
+    public function test_access_changed_is_accepted_by_schema_version_2(): void
+    {
+        $received = [];
+        Event::listen('eduksx:ident.access.changed', function (PlatformEventReceived $e) use (&$received) {
+            $received[] = $e->data;
+        });
+        $data = ['organization_id' => '0193a1b2-0000-7000-8000-00000000a001', 'module' => 'demo', 'security_version' => 7, 'changes' => [['kind' => 'assignment', 'effect' => 'locked', 'id' => 'a-31']]];
+
+        $this->postPlatformEvent('ident.access.changed', $data)->assertNoContent();
+        $this->assertSame(7, $received[0]['security_version'] ?? null);
+
+        $data['changes'][0]['id'] = 'person@schule.example';
+        $this->postPlatformEvent('ident.access.changed', $data)->assertStatus(422);
+        $this->assertCount(1, $received);
+    }
+
     public function test_generic_listener_receives_all_types(): void
     {
         Event::fake([PlatformEventReceived::class]);

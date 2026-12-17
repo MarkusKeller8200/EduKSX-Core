@@ -26,6 +26,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   (`GET /api/v1/access/assignments/{id}`, E53). `AccessState::sync()` gleicht ab, der Befehl `eduksx:zugriffsstand`
   läuft jede Minute, sobald `EDUKSX_IDENT_URL` (https) und `EDUKSX_IDENT_TOKEN` gesetzt sind; bei einer Lücke in den
   Meldungen sofort. Misslingt der Abruf, wird nichts freigegeben. Die Gegenstelle in Ident gibt es noch nicht.
+- **Rollenmodell, Etappe 2a, Auflagen der Datenschutzprüfung (#148, #159):** Ein vollständiger Stand hebt keine
+  neuere, schon gemeldete Sperre mehr auf; `AccessState::record()` gilt nur im lokalen Betrieb, und «lokal» nur ohne
+  Adresse von Ident; alte oder vordatierte Antworten zählen nicht als Abgleich; der Empfang prüft
+  `ident.access.changed` gegen `spec/v2`; Meldungen von `InvalidRoleClaim` und Protokolleinträge des Abgleichs
+  nennen keine IDs mehr (`IdentAccessFailed`); `eduksx:zugriffsstand` endet mit Fehler, wenn Adresse oder Token fehlt.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use RuntimeException;
+use LogicException;
 use Throwable;
 
 /**
@@ -23,7 +23,8 @@ use Throwable;
  * - **Meldung** `ident.access.changed` über S4: `applyEvent()`; Core hängt sich selbst an, wenn der Baustein ein ist
  * - **Abgleich** `GET /api/v1/access/state` bei Ident: `sync()` holt ab (jede Minute und sofort bei einer Lücke) und
  *   übernimmt die Antwort mit `applyState()` (`spec/v2/access-state`)
- * - **Lokaler Betrieb** ohne Ident (`eduksx.access_state.local`): `record()` schreibt unmittelbar
+ * - **Lokaler Betrieb** ohne Ident (`eduksx.access_state.local`, nur ohne Adresse von Ident): `record()` schreibt
+ *   unmittelbar
  *
  *     AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $sub);   // bekannte Sperre: nie erlaubt
  *     AccessState::isStale($organizationId);    // true: privilegierte und besonders schützenswerte Rechte verweigern
@@ -43,6 +44,9 @@ final class AccessState
 
     /** Der Stand gilt als veraltet, wenn der letzte erfolgreiche Abgleich länger zurückliegt (Sekunden). */
     public const STALE_AFTER = 120;
+
+    /** Zulässige Abweichung der Uhren in Sekunden. */
+    public const CLOCK_SKEW = 60;
 
     public const ACCOUNT = 'account';
 
@@ -87,7 +91,8 @@ final class AccessState
     /** Lokaler Betrieb ohne Ident: Der lokale Zustand gilt unmittelbar und veraltet nie. */
     public static function local(): bool
     {
-        return (bool) config('eduksx.access_state.local', false);
+        // mit einer Adresse von Ident führt immer Ident den Stand: ein versehentlich gesetzter Schalter ändert das nicht
+        return (bool) config('eduksx.access_state.local', false) && ! is_string(config('eduksx.access_state.ident_url'));
     }
 
     /**
@@ -146,7 +151,7 @@ final class AccessState
     public static function applyState(mixed $state): bool
     {
         Schemas::assertValid('access-state', $state, 'v2');
-        /** @var array{organization_id: string, module: string, security_version: int, configuration_version: string, complete: bool, since?: int, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
+        /** @var array{organization_id: string, module: string, security_version: int, configuration_version: string, generated_at: string, complete: bool, since?: int, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
         $state = json_decode((string) json_encode($state), true, flags: JSON_THROW_ON_ERROR);
         if ($state['module'] !== Module::key()) {
             throw new InvalidArgumentException("Sperrstand gilt für das Modul «{$state['module']}», nicht für dieses.");
@@ -158,8 +163,14 @@ final class AccessState
             if ($state['security_version'] < $known || (! $state['complete'] && ($state['since'] ?? 0) > $known)) {
                 return false;
             }
+            // eine alte (zwischengespeicherte) oder vordatierte Antwort gilt nicht als Abgleich
+            $age = self::now()->getTimestamp() - CarbonImmutable::parse($state['generated_at'])->getTimestamp();
+            if ($age > self::STALE_AFTER || $age < -self::CLOCK_SKEW) {
+                return false;
+            }
             if ($state['complete']) {
-                DB::table(self::ENTRIES)->where('organization_id', $organizationId)->delete();
+                // was eine Meldung schon mit höherer Version gebracht hat, kennt diese Antwort noch nicht: es bleibt
+                DB::table(self::ENTRIES)->where('organization_id', $organizationId)->where('security_version', '<=', $state['security_version'])->delete();
             }
             foreach ($state['entries'] as $entry) {
                 self::put($organizationId, $entry['kind'], $entry['id'], $entry['effect'], $entry['security_version'], CarbonImmutable::parse($entry['effective_at'])->utc());
@@ -168,10 +179,15 @@ final class AccessState
             DB::table(self::STATES)->where('organization_id', $organizationId)->update([
                 'security_version' => $state['security_version'],
                 'configuration_version' => $state['configuration_version'],
-                'synced_at' => $now,
-                'gap_at' => null,
                 'updated_at' => $now,
             ]);
+            // kennt der lokale Stand schon Neueres als diese Antwort, bleibt die Lücke offen (R39)
+            if (DB::table(self::ENTRIES)->where('organization_id', $organizationId)->where('security_version', '>', $state['security_version'])->exists()) {
+                self::markGap($organizationId);
+
+                return false;
+            }
+            DB::table(self::STATES)->where('organization_id', $organizationId)->update(['synced_at' => $now, 'gap_at' => null]);
 
             return true;
         });
@@ -183,6 +199,9 @@ final class AccessState
      */
     public static function record(string $organizationId, string $kind, string $effect, string $id): int
     {
+        if (! self::local()) {
+            throw new LogicException('Sperrstand: record() gilt nur im lokalen Betrieb; sonst führt Ident den Stand.');
+        }
         $change = self::changes([['kind' => $kind, 'effect' => $effect, 'id' => $id]]);
         if (! Str::isUuid($organizationId) || $change === null) {
             throw new InvalidArgumentException('Sperrstand: Organisation, Art, Wirkung oder ID ungültig.');
@@ -243,9 +262,15 @@ final class AccessState
                 return true;
             }
 
-            return self::applyState(IdentAccessClient::state($organizationId));
+            if (self::applyState(IdentAccessClient::state($organizationId))) {
+                return true;
+            }
+            Log::warning('eduksx.access_state.sync_failed', ['reason' => 'Antwort älter als der lokale Stand oder nicht aktuell.']);
+
+            return false;
         } catch (Throwable $e) {
-            Log::warning('eduksx.access_state.sync_failed', ['reason' => $e instanceof RuntimeException ? $e->getMessage() : class_basename($e)]);
+            // nur die Meldungen des eigenen Clients sind frei von IDs; alles andere (z. B. Datenbankfehler) nur als Art
+            Log::warning('eduksx.access_state.sync_failed', ['reason' => $e instanceof IdentAccessFailed ? $e->getMessage() : class_basename($e)]);
 
             return false;
         }
@@ -282,7 +307,9 @@ final class AccessState
             return true;
         }
 
-        return CarbonImmutable::parse($state['synced_at'], 'UTC')->lessThan(self::now()->subSeconds(self::STALE_AFTER));
+        $synced = CarbonImmutable::parse($state['synced_at'], 'UTC');
+
+        return $synced->lessThan(self::now()->subSeconds(self::STALE_AFTER)) || $synced->greaterThan(self::now()->addSeconds(self::CLOCK_SKEW));
     }
 
     /** Bekannte Sperre oder bekannter Entzug? Gilt immer, auch bei veraltetem Stand. */
