@@ -26,7 +26,9 @@ Grundsätze, in dieser Reihenfolge:
 - Schweizer Schreibweise: ss statt ß, «Guillemets».
 - Tokenkosten mitdenken: Code von günstigeren Agenten lesen lassen, nur Befunde in den Hauptchat holen.
 - Fragen und Entscheide immer als Kachel stellen (Entscheidkarte zum Antippen), mit möglichst vielen sinnvollen Optionen (bis vier) und immer einer markierten Empfehlung. Das gilt auch für: PR mergen, Issue im Test abhaken, Issue schliessen.
+- Geht eine Kachel um ein Issue oder einen PR, steht der vollständige Link dazu in der Nachricht direkt vor der Kachel.
 - Jede Kachel enthält die Option «Eigener Text» (eine der vier Optionen dafür reservieren). Wählt Projektverantwortliche:r sie, nicht nachfragen, sondern auf die Antwort warten; eine Antwort unter einer Kachel gilt für genau diese Frage.
 - Neue Issues starten mit `triage`; umgesetzt wird erst nach Freigabe.
+- Dokumente (Claude Docs und Markdown-Dateien im Chat oder im Repository) mit Punkten, Massnahmen oder Entscheiden erhalten an jedem Punkt einen Status: Offen, In Arbeit, Im Test, Erledigt. «Erledigt» ist grün (im Doc als Dropdown «Status», in Markdown als Status-Spalte oder -Vermerk).
 
 <!-- /blueprint:arbeitsweise -->

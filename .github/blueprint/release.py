@@ -9,6 +9,12 @@
     python3 .github/blueprint/release.py build-info --stufe dev|beta|rc|stabil
                                                               APP_VERSION, APP_STUFE, APP_COMMIT für den Build
                                                               (Zeilen für $GITHUB_ENV, Beta-Stempel #114)
+    python3 .github/blueprint/release.py build-info --laufzeit
+                                                              Stufe zur Laufzeit (#154): ein Image für DEV, TEST und
+                                                              PROD; APP_VERSION (DEV), APP_VERSION_RELEASE, APP_COMMIT;
+                                                              APP_STUFE setzt der Stack je Umgebung
+    python3 .github/blueprint/release.py stufe-pruefen --stufe beta|rc|stabil [--version X.Y.Z]
+                                                              vor dem Ausrollen: passt die Stufe zur Version? (Exit 1)
     python3 .github/blueprint/release.py check                Version, CHANGELOG, Plugin-Versionen prüfen
     python3 .github/blueprint/release.py regel-pruefen [X.Y.Z]
                                                               Release-Regel für einen eigenen Release-Workflow
@@ -302,6 +308,32 @@ def build_info(stufe: str, version: str, commit: str) -> dict[str, str]:
     if stufe in ("beta", "rc") and not vorab:
         raise ValueError(f"{version} ist final – für «{stufe}» zuerst die Vorabversion setzen (z. B. {version}-{stufe}.1)")
     return {"APP_VERSION": version, "APP_STUFE": stufe, "APP_COMMIT": (commit or "")[:7]}
+
+
+def stufe_pruefen(stufe: str, version: str) -> None:
+    """Regel «beta/rc nur mit Vorabversion, stabil nur final» für die Laufzeit-Variante (#154); dev passt immer."""
+    if stufe != "dev":
+        build_info(stufe, version, "")
+
+
+STEMPEL = {"dev": "DEV", "beta": "Beta", "rc": "RC"}
+
+
+def laufzeit_anzeige(stufe: str | None, app_version: str, release_version: str) -> dict[str, str]:
+    """Was die Anwendung bei der Stufe zur Laufzeit zeigt (#154), Vorgabe für die Umsetzung im Projekt.
+
+    APP_STUFE fehlt oder ist unbekannt → dev. dev: APP_VERSION ohne Build-Info nach «+» und Stempel «DEV»;
+    beta/rc: Version aus der Versionsdatei mit Stempel; stabil: finale Version ohne Stempel. Steht bei «stabil» eine
+    Vorabversion in der Versionsdatei, bleibt der Stempel (nie ein Vorab-Stand ohne Stempel)."""
+    stufe = stufe if stufe in STUFEN else "dev"
+    if stufe == "dev":
+        return {"version": app_version.split("+", 1)[0], "stempel": STEMPEL["dev"]}
+    vorab = "-" in release_version.split("+", 1)[0]
+    if stufe == "stabil":
+        if not vorab:
+            return {"version": release_version, "stempel": ""}
+        stufe = "rc" if "-rc" in release_version else "beta"
+    return {"version": release_version, "stempel": STEMPEL[stufe]}
 
 
 def jetzt() -> datetime.datetime:
@@ -737,15 +769,27 @@ def main(argv: list[str]) -> int:
         elif cmd == "planned":
             print(planned(read_version(cfg), changelog()))
         elif cmd == "build-info":
-            stufe = argv[argv.index("--stufe") + 1] if "--stufe" in argv else "dev"
-            version = read_version(cfg)
+            laufzeit = "--laufzeit" in argv
+            stufe = "dev" if laufzeit else (argv[argv.index("--stufe") + 1] if "--stufe" in argv else "dev")
+            version = release_version = read_version(cfg)
             if stufe == "dev":
                 repo = os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY", "")
                 ms = meilensteine_lesen(repo) if repo and shutil.which("gh") else None
                 version = dev_version(kuenftige_version(version, changelog(), ms), build_nummer(), jetzt())
             commit = os.environ.get("GITHUB_SHA") or git("rev-parse", "HEAD") or ""
-            for k, v in build_info(stufe, version, commit).items():
+            werte = build_info(stufe, version, commit)
+            if laufzeit:            # Stufe zur Laufzeit (#154): APP_STUFE kommt je Umgebung aus dem Stack
+                werte = {"APP_VERSION": werte["APP_VERSION"], "APP_VERSION_RELEASE": release_version,
+                         "APP_COMMIT": werte["APP_COMMIT"]}
+            for k, v in werte.items():
                 print(f"{k}={v}")
+        elif cmd == "stufe-pruefen":
+            stufe = argv[argv.index("--stufe") + 1] if "--stufe" in argv else os.environ.get("APP_STUFE", "dev")
+            version = argv[argv.index("--version") + 1] if "--version" in argv else read_version(cfg)
+            stufe_pruefen(stufe, version)
+            anzeige = laufzeit_anzeige(stufe, version, version)
+            print(f"✓ Stufe «{stufe}» passt zu {version} – Anzeige «{anzeige['version']}»"
+                  + (f" mit Stempel «{anzeige['stempel']}»" if anzeige["stempel"] else " ohne Stempel"))
         elif cmd == "dev-version":
             repo = os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY", "")
             ms = meilensteine_lesen(repo) if repo and shutil.which("gh") else None
