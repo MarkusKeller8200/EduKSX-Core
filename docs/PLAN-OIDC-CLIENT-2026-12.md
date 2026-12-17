@@ -20,7 +20,7 @@ und [PLAN-S3-S6-S7-2026-12](https://github.com/MarkusKeller8200/EduKSX-Architekt
 
 ## 2. Baustein `EduKSX\Core\Federation`
 
-Schicht `dienste`, alle Klassen zuerst `@experimental`. Schalter `eduksx.auth.federation.enabled`, Vorgabe **aus**; das
+Schicht `dienste`, alle Klassen zuerst `@experimental`. Schalter `eduksx.federation.routes` mit `eduksx.federation.middleware` (Muster wie `eduksx.step_up.routes`), Vorgabe **aus**; das
 lokale Login bleibt Standard (AN1). Routen entstehen nur bei eingeschaltetem Schalter.
 
 | Klasse | Aufgabe | Status |
@@ -35,7 +35,7 @@ lokale Login bleibt Standard (AN1). Routen entstehen nur bei eingeschaltetem Sch
 | `LinkPolicy` | entscheidet über die Verknüpfung (§3) | Offen |
 | `FederatedLogin` | setzt den Ablauf zusammen, schreibt ins Sicherheitsprotokoll | Offen |
 | `AccountResolver` | Schnittstelle, die das Modul umsetzt: Konto suchen und anmelden. Core führt kein Kontomodell | Offen |
-| `FederationController` | Routen `GET /anmelden/{provider}`, `GET /anmelden/{provider}/rueck`, `POST /abmelden` | Offen |
+| `FederationController` | liegt wie die übrigen Controller in `src/Http/Controllers` (Schicht `einstieg`). Routen unter einem einstellbaren Präfix (Vorgabe `/anmelden/extern`, damit nichts mit `eduksx.auth.login_path` zusammenstösst): `GET {präfix}/{provider}`, `GET {präfix}/{provider}/rueck`, `POST {präfix}/abmelden` | Offen |
 
 **Tabelle `identity_links`** (abschliessende Feldliste; Feinplanung nach den Datenbank-Standards):
 
@@ -76,8 +76,8 @@ Plans, noch nicht beschlossen; sie gilt mit dem Entscheid zu diesem Plan (§5, P
 | 9 | Neue Konten legt nur das Modul an. Ohne Zuweisung entsteht kein Datensatz (Auflage D2 des Plans S3) | Vorschlag | Offen |
 | 10 | Sicherheitsprotokoll mit fester Feldliste: Ereignis (`login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused`), Zeitpunkt, Anbieter, interne Konto-ID, Fehlercode. Nie Subjekt im Klartext, E-Mail-Adresse, Token oder Rohmeldungen des Anbieters. Aufbewahrungsfrist: offen, entscheidet die projektverantwortliche Person | Vorschlag | Offen |
 
-Abmelden: Die Sitzung im Modul endet zuerst, danach folgt die Abmeldung beim Anbieter (RP-initiated Logout, Konzept §4); so bleibt keine Sitzung übrig, wenn der Anbieter ausfällt. Back-Channel-Logout (Rollenkonzept R18, R38) folgt mit
-Ident in EduKSX-Core #184. Status: Offen.
+Abmelden: RP-initiated Logout (Konzept §4). Vorschlag (gehört zu §5, Punkt E): Die Sitzung im Modul endet zuerst, danach folgt die Abmeldung beim Anbieter; so bleibt keine Sitzung übrig, wenn der Anbieter ausfällt. Back-Channel-Logout (Rollenkonzept R18, R38) folgt mit
+EduKSX-Core #184 (S3, Konten). Status: Offen.
 
 ## 4. Grenzen dieses Plans
 
@@ -99,13 +99,13 @@ Ident in EduKSX-Core #184. Status: Offen.
 | B | Moduswechsel (`auth.mode`, Probeanmeldung, Sperre der lokalen Konten nach AN2) | in #162 / als Folge-Issue | Folge-Issue, damit #162 klein bleibt | Offen |
 | C | Erste Anbieter | Entra ID und allgemeines OIDC / zusätzlich Edulog | Entra ID und allgemeines OIDC; Edulog nach #207 | Offen |
 | D | Konten | `AccountResolver` im Modul / Kontotabelle im Core | `AccountResolver`: Core bleibt ohne Kontomodell | Offen |
-| E | Schärfungen aus §3 (Zeilen 5 bis 10) | übernehmen / einzeln besprechen | übernehmen; danach im KONZEPT-ANMELDUNG §4 nachführen (Architektur-Repository) | Offen |
+| E | Schärfungen aus §3 (Zeilen 5 bis 10, Reihenfolge beim Abmelden) | übernehmen / einzeln besprechen | übernehmen; danach im KONZEPT-ANMELDUNG §4 nachführen (Architektur-Repository) | Offen |
 
 ## 6. Etappen
 
 | Nr. | Inhalt | Tests | Status |
 | --- | --- | --- | --- |
-| 1 | Gerüst: Ordner, Zeile in `tests/bausteine.php`, Konfiguration, Migration `identity_links`, Doku berichtigt | Eindeutigkeit, Schicht | Offen |
+| 1 | Gerüst: Ordner, Zeile in `tests/bausteine.php`, Konfiguration, Migration `identity_links` unter `database/migrations/federation/` mit eigenem Publish-Tag (Muster `eduksx-mail-connection-migrations`), Doku berichtigt | Eindeutigkeit, Schicht | Offen |
 | 2 | `Discovery`, `Jwks`, `IdTokenVerifier` | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | Offen |
 | 3 | Ablauf mit PKCE, Routen, Controller | gegen WireMock: falscher `state`, wiederholter Code, falsche Rücksprungadresse | Offen |
 | 4 | `IdentityLinks`, `LinkPolicy`, `FederatedLogin` | keine Verknüpfung über E-Mail, doppelte Verknüpfung, gesperrtes Konto, Mandantenprüfung bei Entra, Löschen des Kontos löscht die Verknüpfung | Offen |
