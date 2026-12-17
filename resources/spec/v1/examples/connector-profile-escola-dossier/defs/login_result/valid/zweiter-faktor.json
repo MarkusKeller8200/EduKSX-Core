@@ -1,0 +1,10 @@
+{
+  "status": "2fa_erforderlich",
+  "session": "Zx81kQ0aB2cD3eF4",
+  "methoden": [
+    {
+      "id": "sms",
+      "label": "SMS"
+    }
+  ]
+}

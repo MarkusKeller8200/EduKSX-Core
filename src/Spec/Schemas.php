@@ -24,6 +24,17 @@ final class Schemas
 
     public const NAMES = ['event', 'health', 'module-manifest', 'oidc-claims', 'signature'];
 
+    /**
+     * Schemas je Version. `v2` gilt parallel zu `v1`: Claims und Verträge nach dem Rollenkonzept (docs/KONZEPT-ROLLEN.md,
+     * «Abgrenzung Ident und Core», E52, E53) – `Schemas::errors('oidc-claims', $claims, 'v2')`.
+     *
+     * @var array<string, list<string>>
+     */
+    public const VERSIONS = [
+        'v1' => self::NAMES,
+        'v2' => ['access-assignment', 'access-state', 'event', 'oidc-claims'],
+    ];
+
     private static ?Validator $validator = null;
 
     public static function directory(): string
@@ -33,8 +44,9 @@ final class Schemas
 
     public static function path(string $name, string $version = 'v1'): string
     {
-        if (! in_array($name, self::NAMES, true)) {
-            throw new InvalidArgumentException("Unbekanntes Schema «{$name}». Bekannt: ".implode(', ', self::NAMES));
+        $names = self::VERSIONS[$version] ?? throw new InvalidArgumentException("Unbekannte Schema-Version «{$version}». Bekannt: ".implode(', ', array_keys(self::VERSIONS)));
+        if (! in_array($name, $names, true)) {
+            throw new InvalidArgumentException("Unbekanntes Schema «{$name}» in {$version}. Bekannt: ".implode(', ', $names));
         }
 
         return self::directory()."/{$version}/{$name}.schema.json";

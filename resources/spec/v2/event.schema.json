@@ -1,0 +1,375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/event.schema.json",
+  "title": "EduKSX S4 – Ereignis (CloudEvents 1.0, JSON, Version 2)",
+  "description": "Ereignisse von Ident an Module (Plattform S4, API B7). Hülle nach CloudEvents 1.0 im strukturierten JSON-Format. Ereignisse tragen nur IDs, keine personenbezogenen Werte; Abnehmer holen Einzelheiten mit Recht über die API. Signatur siehe signature.schema.json. Version 2 ergänzt die Art `ident.access.changed` für Sperren und Entzüge nach dem Rollenkonzept im Core (docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52); alle Arten aus Version 1 gelten unverändert.",
+  "type": "object",
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "time",
+    "datacontenttype",
+    "data"
+  ],
+  "properties": {
+    "specversion": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Ereignis-ID (UUID v7); Empfänger verarbeiten idempotent darüber."
+    },
+    "source": {
+      "type": "string",
+      "format": "uri-reference",
+      "minLength": 1,
+      "examples": [
+        "https://ident.eduksx.ch"
+      ]
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,15}\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "datacontenttype": {
+      "const": "application/json"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "dataschema": {
+      "type": "string",
+      "format": "uri"
+    },
+    "data": {
+      "type": "object"
+    },
+    "traceparent": {
+      "type": "string",
+      "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+      "description": "W3C Trace Context des Absenders (CloudEvents-Erweiterung distributed tracing, KONZEPT-PROTOKOLLIERUNG §7); optional."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "user": {
+      "type": "object",
+      "required": [
+        "user_id",
+        "subject"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "$ref": "#/$defs/uuid",
+          "description": "Plattform-ID der Person."
+        },
+        "subject": {
+          "type": "string",
+          "pattern": "^[^@\\s]+$",
+          "description": "`sub` aus dem ID-Token."
+        }
+      }
+    },
+    "organization": {
+      "type": "object",
+      "required": [
+        "organization_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "organization_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "membership": {
+      "type": "object",
+      "required": [
+        "organization_id",
+        "user_id",
+        "role"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "organization_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "user_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "role": {
+          "enum": [
+            "admin",
+            "member"
+          ]
+        }
+      }
+    },
+    "role_change": {
+      "type": "object",
+      "required": [
+        "user_id",
+        "module",
+        "roles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "organization_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "module": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,15}$"
+        },
+        "roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        }
+      }
+    },
+    "access_change": {
+      "type": "object",
+      "required": [
+        "kind",
+        "effect",
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "Eine kritische Änderung am Berechtigungsstand. Nur technische IDs, keine Namen, Adressen oder Fachdaten (SP7).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "account",
+            "assignment",
+            "role",
+            "guest_session",
+            "configuration",
+            "module"
+          ],
+          "description": "Worauf sich die Änderung bezieht: Konto, Zuweisung, Funktionsrolle, Gastsitzung, Berechtigungskonfiguration oder Modul."
+        },
+        "effect": {
+          "enum": [
+            "locked",
+            "unlocked",
+            "revoked",
+            "replaced"
+          ],
+          "description": "locked = gesperrt, unlocked = Sperre aufgehoben, revoked = entzogen bzw. entfernt, replaced = neue Konfigurationsversion veröffentlicht."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[^@\\s]+$",
+          "description": "Technische ID: bei account das `sub`, bei assignment die Zuweisungs-ID, bei role der Rollenschlüssel, bei guest_session die Sitzungs-ID, bei configuration die neue Version, bei module der Modulschlüssel."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "configuration"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "effect": {
+                "const": "replaced"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "effect": {
+                "enum": [
+                  "locked",
+                  "unlocked",
+                  "revoked"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "access_changed": {
+      "type": "object",
+      "required": [
+        "organization_id",
+        "module",
+        "security_version",
+        "changes"
+      ],
+      "additionalProperties": false,
+      "description": "Meldung über kritische Änderungen am Berechtigungsstand einer Organisation für ein Modul. Der Empfänger führt den lokalen Sperr- und Sicherheitsversionsstand nach; fehlt eine Version in der Folge, holt er den Abgleich (access-state).",
+      "properties": {
+        "organization_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "module": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,15}$",
+          "description": "Empfangendes Modul; ein Ereignis nennt nur Änderungen, die dieses Modul betreffen."
+        },
+        "security_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Fortlaufende Sicherheitsversion der Organisation für dieses Modul nach dieser Änderung; steigt je Meldung um genau 1."
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/access_change"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ident.user.updated",
+              "ident.user.disabled",
+              "ident.user.deleted"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/user"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ident.organization.created",
+              "ident.organization.updated",
+              "ident.organization.deleted"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/organization"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ident.membership.added",
+              "ident.membership.removed"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/membership"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ident.role.changed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/role_change"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ident.access.changed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/access_changed"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "pattern": "^ident\\."
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ident.user.updated",
+              "ident.user.disabled",
+              "ident.user.deleted",
+              "ident.organization.created",
+              "ident.organization.updated",
+              "ident.organization.deleted",
+              "ident.membership.added",
+              "ident.membership.removed",
+              "ident.role.changed",
+              "ident.access.changed"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

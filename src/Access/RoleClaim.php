@@ -1,0 +1,150 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
+use EduKSX\Core\Spec\Schemas;
+use Exception;
+
+/**
+ * Liest und prüft den Claim `eduksx_roles` nach Schema 2 (docs/KONZEPT-ROLLEN.md «Claim und Entzug», Etappe 2a, #148;
+ * Schema `spec/v2/oidc-claims`). Ident stellt ihn aus, der lokale Baustein ohne Ident liefert dieselbe Struktur (R44).
+ *
+ *     $claim = RoleClaim::read($claims, 'registry', $organizationId, audience: 'registry');
+ *     foreach ($claim->entriesAt(now()) as $entry) { … $entry->role, $entry->scopes, $entry->inherited … }
+ *
+ * **Voraussetzung:** Signatur und Aussteller des Tokens sind bereits geprüft (OIDC-Baustein, #162). Diese Klasse
+ * prüft, was danach kommt, und weist im Zweifel ab (R34):
+ *
+ * - Form nach Schema (unbekannte Felder, leere oder unbekannte Geltungsbereiche, Rollenliste aus Version 1)
+ * - Empfänger (`aud`), Zeit (`exp`, `iat`) und Laufzeit des Tokens (höchstens 5 Minuten, R18)
+ * - Zielorganisation: genau die angefragte, nie eine andere (R22, E23)
+ * - Modul: nur Einträge des eigenen Moduls (E22)
+ * - Geltungsbereiche `pupil` und `relation` stehen nie im Token (E45)
+ * - Quellrolle mit gültigem Schlüssel (R20); abgelaufene Einträge zählen nicht (Ablauf exklusiv)
+ *
+ * Der Claim ersetzt nicht die Prüfung gegen den Sperr- und Sicherheitsversionsstand (R38); sie folgt beim Zugriff.
+ *
+ * @experimental
+ */
+final readonly class RoleClaim
+{
+    /** Längste Laufzeit eines Tokens in Sekunden (R18). */
+    public const MAX_LIFETIME = 300;
+
+    /** Zulässige Abweichung der Uhren in Sekunden für `iat`. */
+    public const CLOCK_SKEW = 60;
+
+    /**
+     * @param  string  $subject  `sub` des Tokens
+     * @param  string  $organizationId  Zielorganisation
+     * @param  string  $version  Freigegebene Version der Berechtigungskonfiguration (R30)
+     * @param  DateTimeImmutable  $expiresAt  Ablauf des Tokens
+     * @param  list<ClaimEntry>  $entries  Einträge des eigenen Moduls, wie im Claim (auch befristete)
+     */
+    private function __construct(
+        public string $subject,
+        public string $organizationId,
+        public string $version,
+        public DateTimeImmutable $expiresAt,
+        public array $entries,
+    ) {}
+
+    /**
+     * @param  mixed  $claims  Claims eines bereits verifizierten Tokens (Array oder Objekt)
+     * @param  string  $module  Schlüssel des eigenen Moduls
+     * @param  string  $organizationId  Zielorganisation der laufenden Anfrage
+     * @param  string  $audience  Erwarteter Empfänger (`aud`), in der Regel die Client-ID des Moduls
+     *
+     * @throws InvalidRoleClaim
+     */
+    public static function read(mixed $claims, string $module, string $organizationId, string $audience, ?DateTimeInterface $now = null): self
+    {
+        $now = DateTimeImmutable::createFromInterface($now ?? new DateTimeImmutable)->setTimezone(new DateTimeZone('UTC'));
+        $errors = is_array($claims) || is_object($claims) ? Schemas::errors('oidc-claims', $claims, 'v2') : ['/: Objekt erwartet.'];
+        if ($errors !== []) {
+            throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
+        }
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, eduksx_roles: array{organization_id: string, version: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
+
+        $reasons = [];
+        if (! in_array($audience, (array) $data['aud'], true)) {
+            $reasons[] = 'Empfänger (aud) passt nicht zum Modul.';
+        }
+        $timestamp = $now->getTimestamp();
+        if ($data['exp'] <= $timestamp) {
+            $reasons[] = 'Token abgelaufen (exp).';
+        }
+        if ($data['iat'] > $timestamp + self::CLOCK_SKEW) {
+            $reasons[] = 'Token in der Zukunft ausgestellt (iat).';
+        }
+        if ($data['exp'] - $data['iat'] > self::MAX_LIFETIME) {
+            $reasons[] = 'Token gilt länger als 5 Minuten (R18).';
+        }
+        $roles = $data['eduksx_roles'];
+        if ($organizationId === '' || strtolower($roles['organization_id']) !== strtolower($organizationId)) {
+            $reasons[] = 'Claim gilt für eine andere Organisation (R22).';
+        }
+        foreach (array_keys($roles['modules']) as $key) {
+            $key = (string) $key;
+            if ($key !== $module) {
+                $reasons[] = "Claim enthält Einträge eines anderen Moduls «{$key}» (E22).";
+            }
+        }
+
+        $entries = [];
+        foreach ($roles['modules'][$module] ?? [] as $entry) {
+            foreach (array_keys($entry['scopes']) as $type) {
+                $type = (string) $type;
+                if (! ScopeTypes::has($type)) {
+                    $reasons[] = "Zuweisung «{$entry['assignment']}»: unbekannter Geltungsbereich «{$type}» (E34).";
+                } elseif (! ScopeTypes::allowedInToken($type)) {
+                    $reasons[] = "Zuweisung «{$entry['assignment']}»: Geltungsbereich «{$type}» steht nie im Token (E45).";
+                }
+            }
+            if (RoleCatalog::keyProblems($entry['source_role']) !== []) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: Quellrolle «{$entry['source_role']}» ist kein gültiger Schlüssel (R20).";
+            }
+            try {
+                $validUntil = isset($entry['valid_until']) ? new DateTimeImmutable($entry['valid_until']) : null;
+            } catch (Exception) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: Ablauf (valid_until) ist kein Zeitpunkt.";
+
+                continue;
+            }
+            $entries[] = new ClaimEntry(
+                role: $entry['role'],
+                scopes: $entry['scopes'],
+                inherited: $entry['inherited'],
+                assignment: $entry['assignment'],
+                sourceRole: $entry['source_role'],
+                validUntil: $validUntil,
+                delegated: $entry['delegated'] ?? false,
+                delegatedFrom: $entry['delegated_from'] ?? null,
+            );
+        }
+        if ($reasons !== []) {
+            throw new InvalidRoleClaim($reasons);
+        }
+
+        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries);
+    }
+
+    /**
+     * Einträge, die zum Zeitpunkt gelten: keine nach Ablauf des Tokens, keine abgelaufenen Zuweisungen. Auch bei länger
+     * laufenden Vorgängen (Export, Auftrag) vor jeder weiteren Ausgabe neu abfragen.
+     *
+     * @return list<ClaimEntry>
+     */
+    public function entriesAt(DateTimeInterface $now): array
+    {
+        if ($now >= $this->expiresAt) {
+            return [];
+        }
+
+        return array_values(array_filter($this->entries, fn (ClaimEntry $entry): bool => $entry->validAt($now)));
+    }
+}

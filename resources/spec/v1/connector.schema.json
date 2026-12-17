@@ -1,0 +1,387 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v1/connector.schema.json",
+  "title": "EduKSX Connectors – Beschreibung einer Fremd-API unter /plugin.json",
+  "description": "Ist-Vertrag der EduKSX-Connectors (Architektur #188, Connectors #242): Jede Fremd-API beschreibt sich unter `/plugin.json` im Format der Intranet-Plugins (`api` = 1). Die Beschreibung nennt Endpunkte, Anmeldung und Einstellungen, nie Zugangsdaten und nie Personendaten. Abweichungen vom API-Standard stehen im Ausnahmeregister (API D8). Felder unter `x-eduksx` tragen deutsche Namen aus dem Bestand.",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "api",
+    "category",
+    "author",
+    "description",
+    "service",
+    "settings",
+    "x-eduksx"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^eduksx-[a-z][a-z0-9_-]{1,40}$",
+      "description": "`eduksx-<name>`; `<name>` ist der Ordner der API."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "description": "Version der API (SemVer), nicht des Vertrags."
+    },
+    "api": {
+      "const": 1,
+      "description": "Version des Formats der Intranet-Plugins."
+    },
+    "category": {
+      "enum": [
+        "identity",
+        "devices",
+        "inventory",
+        "school",
+        "other"
+      ]
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "data_notice": {
+      "type": "string",
+      "description": "Hinweis zu den Daten, die die API bearbeitet; ohne Personendaten."
+    },
+    "service": {
+      "type": "object",
+      "required": [
+        "name",
+        "docs",
+        "auth",
+        "endpoints"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base": {
+          "type": "string"
+        },
+        "docs": {
+          "type": "string",
+          "minLength": 1
+        },
+        "auth": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "none",
+                "bearer",
+                "header",
+                "basic",
+                "oauth2_client_credentials",
+                "oauth2_password"
+              ]
+            },
+            "header": {
+              "type": "string",
+              "description": "Kopfzeile bei `header`; die Connectors verwenden `X-API-Key` (Ausnahme zu API C1)."
+            },
+            "setting": {
+              "type": "string",
+              "description": "Schlüssel der Einstellung, die das Geheimnis hält; nie das Geheimnis selbst."
+            }
+          }
+        },
+        "auth_note": {
+          "type": "string"
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/endpoint"
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "type",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "url",
+              "password",
+              "select",
+              "check",
+              "number",
+              "textarea"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "example": {
+            "description": "Beispielwert; bei `password` nie ein echter Wert."
+          },
+          "help": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    "x-eduksx": {
+      "type": "object",
+      "required": [
+        "quelle",
+        "api",
+        "port"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "quelle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "api": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{1,40}$"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "sitzung": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "vertrag": {
+          "type": "string",
+          "pattern": "^[1-9]\\d*\\.\\d+$",
+          "description": "Version dieses Vertrags (`<major>.<minor>`), unabhängig vom Ordner `v1` des Schemas. 1.x: deutsche Pfade; 2.x: englische Pfade unter `/api/v1` (Connectors #250). Heute optional; Pflicht, sobald die Connectors sie führen (Connectors #249)."
+        },
+        "gruppen": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "beschreibung": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "endpoint": {
+      "type": "object",
+      "required": [
+        "id",
+        "method",
+        "path",
+        "label",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Eindeutig je API; bleibt beim Umbenennen des Pfads gleich."
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/",
+          "description": "Pfad relativ zur API. Vertrag 1.x: deutsch und ohne `/api/v1/`; Vertrag 2.x: englisch unter `/api/v1/` (Connectors #250)."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "full",
+            "partial",
+            "planned"
+          ]
+        },
+        "group": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "use": {
+          "type": "string"
+        },
+        "permission": {
+          "type": "string"
+        },
+        "effect": {
+          "enum": [
+            "read",
+            "write"
+          ]
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "danger": {
+          "type": "boolean",
+          "description": "Pflicht `true` bei schreibenden Endpunkten (prüft `pruefen.py`)."
+        },
+        "probelauf": {
+          "type": "boolean",
+          "description": "Endpunkt kennt `?probelauf=true`."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "in": {
+                "enum": [
+                  "query",
+                  "path",
+                  "header"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "default": {},
+              "example": {},
+              "help": {
+                "type": "string"
+              },
+              "choices": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        "body": {
+          "description": "Beispiel des Rumpfs; nur erfundene Werte."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "form": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "file": {
+          "type": "object",
+          "required": [
+            "field"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "x-eduksx-ohne-beschreibung": {
+          "type": "boolean"
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "help": {
+          "type": "string"
+        },
+        "example": {},
+        "choices": {
+          "type": "array"
+        },
+        "multiple": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,220 @@
+<?php
+
+namespace EduKSX\Core\Tests\Unit\Access;
+
+use DateTimeImmutable;
+use EduKSX\Core\Access\ClaimEntry;
+use EduKSX\Core\Access\InvalidRoleClaim;
+use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Spec\Schemas;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Claim `eduksx_roles` nach Schema 2 (docs/KONZEPT-ROLLEN.md «Claim und Entzug»). Jeder Test nennt die Regel, die er
+ * belegt (R35). Grundlage sind die Beispiele aus dem Architektur-Repo unter resources/spec/v2/examples/oidc-claims.
+ */
+final class RoleClaimTest extends TestCase
+{
+    private const ORGANIZATION = '0193a1b2-0000-7000-8000-00000000a001';
+
+    /** Ausstellung der Beispiele: iat 1797500000, exp 1797500300. */
+    private const ISSUED = 1797500000;
+
+    /** @return array<string, mixed> */
+    private static function example(string $name = 'zwei-zuweisungen'): array
+    {
+        return json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/oidc-claims/valid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private static function at(int $offset = 10): DateTimeImmutable
+    {
+        return new DateTimeImmutable('@'.(self::ISSUED + $offset));
+    }
+
+    /**
+     * @param  array<string, mixed>  $claims
+     * @return list<string>
+     */
+    private function reasons(array $claims, string $module = 'registry', string $organization = self::ORGANIZATION, string $audience = 'registry', int $offset = 10): array
+    {
+        try {
+            RoleClaim::read($claims, $module, $organization, $audience, self::at($offset));
+        } catch (InvalidRoleClaim $e) {
+            return $e->reasons;
+        }
+        $this->fail('Der Claim hätte abgewiesen werden müssen.');
+    }
+
+    /** R17, R27: Jede Zuweisung bleibt ein eigener Eintrag mit Herkunft; dieselbe Modulrolle kann mehrfach vorkommen. */
+    public function test_reads_entries_with_origin(): void
+    {
+        $claim = RoleClaim::read(self::example(), 'registry', self::ORGANIZATION, 'registry', self::at());
+
+        $this->assertSame('312845729384756201', $claim->subject);
+        $this->assertSame(self::ORGANIZATION, $claim->organizationId);
+        $this->assertSame('42', $claim->version);
+        $this->assertSame(self::ISSUED + 300, $claim->expiresAt->getTimestamp());
+        $this->assertCount(4, $claim->entries);
+        $this->assertSame(['reader', 'class_teacher', 'reader', 'editor'], array_map(fn (ClaimEntry $e): string => $e->role, $claim->entries));
+        $this->assertSame(['a-17', 'a-17', 'a-23', 'a-23'], array_map(fn (ClaimEntry $e): string => $e->assignment, $claim->entries));
+        $this->assertTrue($claim->entries[0]->inherited);
+        $this->assertFalse($claim->entries[1]->inherited);
+        $this->assertSame(['site' => 'site-nord', 'level' => 'cycle-3'], $claim->entries[3]->scopes);
+        $this->assertSame('org.pedagogy.cycle3_head', $claim->entries[3]->sourceRole);
+        $this->assertNull($claim->entries[2]->validUntil);
+        $this->assertFalse($claim->entries[0]->delegated);
+    }
+
+    /** E38: Ein Eintrag aus einer Delegation ist als solcher erkennbar und nennt die Quellzuweisung. */
+    public function test_reads_delegation(): void
+    {
+        $claim = RoleClaim::read(self::example('delegation'), 'registry', self::ORGANIZATION, 'registry', self::at());
+
+        $this->assertTrue($claim->entries[0]->delegated);
+        $this->assertSame('a-17', $claim->entries[0]->delegatedFrom);
+        $this->assertSame('2027-02-28T23:00:00+00:00', $claim->entries[0]->validUntil?->format(DATE_ATOM));
+    }
+
+    /** R34: Ein Claim ohne Rollen ist gültig und gibt nichts frei. */
+    public function test_claim_without_roles_grants_nothing(): void
+    {
+        $claim = RoleClaim::read(self::example('ohne-rollen'), 'registry', self::ORGANIZATION, 'registry', self::at());
+
+        $this->assertSame([], $claim->entries);
+        $this->assertSame([], $claim->entriesAt(self::at()));
+    }
+
+    /** R22: Die Organisation wird ohne Rücksicht auf Gross- und Kleinschreibung verglichen und klein geführt. */
+    public function test_organization_is_compared_case_insensitive(): void
+    {
+        $claim = RoleClaim::read(self::example(), 'registry', strtoupper(self::ORGANIZATION), 'registry', self::at());
+
+        $this->assertSame(self::ORGANIZATION, $claim->organizationId);
+    }
+
+    /** `aud` darf eine Liste sein; der eigene Empfänger muss darin stehen. */
+    public function test_audience_may_be_a_list(): void
+    {
+        $claims = self::example();
+        $claims['aud'] = ['glossary', 'registry'];
+
+        $this->assertCount(4, RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at())->entries);
+        $this->assertStringContainsString('aud', implode(' ', $this->reasons($claims, audience: 'connectors')));
+    }
+
+    /** R34: Was nicht der Form entspricht, wird abgewiesen – auch etwas, das kein Objekt ist. */
+    public function test_rejects_what_does_not_match_the_schema(): void
+    {
+        foreach (glob(Schemas::directory().'/v2/examples/oidc-claims/invalid/*.json') ?: [] as $file) {
+            $claims = json_decode((string) file_get_contents($file), flags: JSON_THROW_ON_ERROR);
+            try {
+                RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at());
+                $this->fail(basename($file).' hätte abgewiesen werden müssen.');
+            } catch (InvalidRoleClaim $e) {
+                $this->assertStringContainsString('spec/v2/oidc-claims', $e->reasons[0], basename($file));
+            }
+        }
+        foreach (['kein Objekt', 42, null] as $claims) {
+            try {
+                RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at());
+                $this->fail('Kein Objekt hätte abgewiesen werden müssen.');
+            } catch (InvalidRoleClaim $e) {
+                $this->assertStringContainsString('Claim eduksx_roles abgewiesen', $e->getMessage());
+            }
+        }
+    }
+
+    /** Ein Token für einen anderen Empfänger gilt nicht. */
+    public function test_rejects_foreign_audience(): void
+    {
+        $this->assertSame(['Empfänger (aud) passt nicht zum Modul.'], $this->reasons(self::example(), audience: 'glossary'));
+    }
+
+    /** R18: Ein abgelaufenes Token gilt nicht; der Ablauf ist exklusiv. */
+    public function test_rejects_expired_token(): void
+    {
+        $this->assertSame(['Token abgelaufen (exp).'], $this->reasons(self::example(), offset: 300));
+        $this->assertCount(4, RoleClaim::read(self::example(), 'registry', self::ORGANIZATION, 'registry', self::at(299))->entries);
+    }
+
+    /** Ein Token aus der Zukunft gilt nicht; 60 Sekunden Uhrenabweichung sind zulässig. */
+    public function test_rejects_token_issued_in_the_future(): void
+    {
+        $this->assertSame(['Token in der Zukunft ausgestellt (iat).'], $this->reasons(self::example(), offset: -61));
+        $this->assertCount(4, RoleClaim::read(self::example(), 'registry', self::ORGANIZATION, 'registry', self::at(-60))->entries);
+    }
+
+    /** R18: Ein Token gilt höchstens 5 Minuten. */
+    public function test_rejects_token_with_long_lifetime(): void
+    {
+        $claims = self::example();
+        $claims['exp'] = self::ISSUED + 301;
+
+        $this->assertSame(['Token gilt länger als 5 Minuten (R18).'], $this->reasons($claims));
+    }
+
+    /** R22, E23: Ein Claim für eine andere Organisation gilt nie, auch nicht bei leerer Zielorganisation. */
+    public function test_rejects_other_organization(): void
+    {
+        $this->assertSame(['Claim gilt für eine andere Organisation (R22).'], $this->reasons(self::example(), organization: '0193a1b2-0000-7000-8000-00000000a002'));
+        $this->assertSame(['Claim gilt für eine andere Organisation (R22).'], $this->reasons(self::example(), organization: ''));
+    }
+
+    /** E22: Der Claim enthält nur das eigene Modul; Einträge eines anderen Moduls weisen den ganzen Claim ab. */
+    public function test_rejects_entries_of_another_module(): void
+    {
+        $this->assertSame(['Claim enthält Einträge eines anderen Moduls «registry» (E22).'], $this->reasons(self::example(), module: 'glossary', audience: 'registry'));
+    }
+
+    /** E45: `pupil` und `relation` stehen nie im Token. */
+    public function test_rejects_scopes_that_never_belong_in_a_token(): void
+    {
+        foreach (['pupil', 'relation'] as $type) {
+            $claims = self::example();
+            $claims['eduksx_roles']['modules']['registry'][0]['scopes'] = [$type => 'x-1'];
+
+            $this->assertSame(["Zuweisung «a-17»: Geltungsbereich «{$type}» steht nie im Token (E45)."], $this->reasons($claims));
+        }
+    }
+
+    /** R20: Die Quellrolle muss ein gültiger Schlüssel sein (Katalog oder eigene Rolle mit Präfix `org`). */
+    public function test_rejects_invalid_source_role(): void
+    {
+        $claims = self::example();
+        $claims['eduksx_roles']['modules']['registry'][1]['source_role'] = 'pedagogy.gibt_es_nicht';
+
+        $this->assertSame(['Zuweisung «a-17»: Quellrolle «pedagogy.gibt_es_nicht» ist kein gültiger Schlüssel (R20).'], $this->reasons($claims));
+    }
+
+    /** R34: Mehrere Verstösse werden zusammen gemeldet (für das Protokoll), der Claim gilt trotzdem nicht. */
+    public function test_reports_all_reasons(): void
+    {
+        $claims = self::example();
+        $claims['exp'] = self::ISSUED + 900;
+
+        $this->assertCount(3, $this->reasons($claims, organization: 'andere', audience: 'glossary'));
+    }
+
+    /** R18: Abgelaufene Zuweisungen zählen nicht (Ablauf exklusiv); nach Ablauf des Tokens zählt nichts mehr. */
+    public function test_entries_at_drops_expired_assignments(): void
+    {
+        $claims = self::example();
+        $claims['eduksx_roles']['modules']['registry'][0]['valid_until'] = gmdate('Y-m-d\TH:i:s\Z', self::ISSUED + 100);
+        $claim = RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at());
+
+        $this->assertCount(4, $claim->entriesAt(self::at(99)));
+        $this->assertCount(3, $claim->entriesAt(self::at(100)));
+        $this->assertCount(3, $claim->entriesAt(self::at(299)));
+        $this->assertSame([], $claim->entriesAt(self::at(300)));
+    }
+
+    /** Ablauf einer Zuweisung: exklusiv, unbefristet gilt immer. */
+    public function test_entry_validity(): void
+    {
+        $entry = new ClaimEntry('reader', ['class' => 'class-3a'], false, 'a-1', 'pedagogy.teacher', self::at(100));
+
+        $this->assertTrue($entry->validAt(self::at(99)));
+        $this->assertFalse($entry->validAt(self::at(100)));
+        $this->assertTrue((new ClaimEntry('reader', ['class' => 'class-3a'], false, 'a-1', 'pedagogy.teacher'))->validAt(self::at(100000)));
+    }
+}

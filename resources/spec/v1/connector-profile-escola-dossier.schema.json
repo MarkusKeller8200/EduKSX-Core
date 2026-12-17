@@ -1,0 +1,443 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v1/connector-profile-escola-dossier.schema.json",
+  "title": "EduKSX Connectors – Profil «Dokument ins Escola-Dossier legen»",
+  "description": "Profil 1.0 zum Vertrag 2.x der Connectors (Architektur #211, Connectors-Plan Schritt 7). Das Schema prüft, ob die Beschreibung der Escola-API unter `/plugin.json` die sieben Operationen des Ablaufs anbietet: anmelden, Zuordnung prüfen, Ordner lesen, PDF ablegen, Ablage zurücknehmen, abmelden. `x-eduksx-profile` nennt je Operation Methode, Pfad, Probelauf und die Fehlercodes je HTTP-Status (für Clients, maschinenlesbar); `$defs` legt die Feldnamen fest, die ein Abnehmer liest oder sendet. Feldnamen bleiben wie im Bestand (Ausnahme SP9). Weitere Felder der Antworten sind erlaubt und werden ignoriert. Stand: aus dem Code der Connectors und der Registry abgeleitet, am echten System noch nicht geprüft (Connectors #279).",
+  "x-eduksx-profile": {
+    "name": "escola-dossier",
+    "version": "1.0",
+    "api": "escola",
+    "contract": "2",
+    "headers": {
+      "api_key": "X-API-Key",
+      "session": "X-Escola-Session",
+      "request_id": "X-Request-Id"
+    },
+    "default_error": "provider_error",
+    "operations": [
+      {
+        "key": "login",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "login_failed",
+          "403": "forbidden",
+          "404": "not_found",
+          "409": "login_not_possible",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "two_factor",
+        "method": "POST",
+        "path": "/api/v1/auth/2fa",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "code_invalid",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "logout",
+        "method": "POST",
+        "path": "/api/v1/auth/logout",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "student",
+        "method": "GET",
+        "path": "/api/v1/students/{pid}",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited",
+          "503": "session_expired"
+        }
+      },
+      {
+        "key": "folder",
+        "method": "GET",
+        "path": "/api/v1/students/{pid}/documents",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited",
+          "503": "session_expired"
+        }
+      },
+      {
+        "key": "upload",
+        "method": "POST",
+        "path": "/api/v1/students/{pid}/documents/{folder_id}",
+        "effect": "write",
+        "dry_run": true,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited",
+          "503": "session_expired"
+        }
+      },
+      {
+        "key": "delete",
+        "method": "DELETE",
+        "path": "/api/v1/students/{pid}/documents/{file_id}",
+        "effect": "write",
+        "dry_run": true,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited",
+          "503": "session_expired"
+        }
+      }
+    ]
+  },
+  "type": "object",
+  "required": [
+    "service",
+    "x-eduksx"
+  ],
+  "properties": {
+    "x-eduksx": {
+      "type": "object",
+      "required": [
+        "api",
+        "vertrag"
+      ],
+      "properties": {
+        "api": {
+          "const": "escola"
+        },
+        "vertrag": {
+          "type": "string",
+          "pattern": "^2\\.\\d+$",
+          "description": "Das Profil gilt für den Vertrag 2.x (englische Pfade unter `/api/v1`, Connectors #250)."
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": [
+        "endpoints"
+      ],
+      "properties": {
+        "endpoints": {
+          "type": "array",
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  },
+                  "path": {
+                    "const": "/api/v1/auth/login"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  },
+                  "path": {
+                    "const": "/api/v1/auth/2fa"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  },
+                  "path": {
+                    "const": "/api/v1/auth/logout"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "GET"
+                  },
+                  "path": {
+                    "const": "/api/v1/students/{pid}"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "GET"
+                  },
+                  "path": {
+                    "const": "/api/v1/students/{pid}/documents"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  },
+                  "path": {
+                    "const": "/api/v1/students/{pid}/documents/{folder_id}"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "DELETE"
+                  },
+                  "path": {
+                    "const": "/api/v1/students/{pid}/documents/{file_id}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "login_result": {
+      "description": "Antwort von `login` und `two_factor`. Das Token `session` geht bei allen weiteren Aufrufen in die Kopfzeile `X-Escola-Session`; es wird nie protokolliert und nie dauerhaft gespeichert.",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "angemeldet",
+            "2fa_erforderlich",
+            "2fa_einrichtung_noetig",
+            "passwort_aenderung_noetig"
+          ]
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,200}$"
+        },
+        "methoden": {
+          "type": "array"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "angemeldet",
+              "2fa_erforderlich"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "session"
+        ]
+      }
+    },
+    "folder": {
+      "description": "Ein Ordner im Dossier (`folder`); ohne `ordner_id` der Wurzelordner.",
+      "type": "object",
+      "required": [
+        "id",
+        "unterordner",
+        "dateien"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unterordner": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "sichtbar_eltern": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "sichtbar_schueler": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "dateien": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "upload_query": {
+      "description": "Abfrageparameter von `upload`. Der Rumpf ist das rohe PDF (`Content-Type: application/pdf`), kein Formular. Ohne `probelauf=false` wird nichts geschrieben.",
+      "type": "object",
+      "required": [
+        "dateiname"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dateiname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[^/\\\\]+$"
+        },
+        "probelauf": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "upload_result": {
+      "description": "Antwort von `upload`. `probelauf` muss dem gesendeten Wert entsprechen; `datei_id` gibt es nur nach echtem Schreiben.",
+      "type": "object",
+      "required": [
+        "person_id",
+        "ordner_id",
+        "probelauf"
+      ],
+      "properties": {
+        "person_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ordner_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "probelauf": {
+          "type": "boolean"
+        },
+        "datei_id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "if": {
+        "properties": {
+          "probelauf": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "datei_id"
+        ]
+      }
+    }
+  }
+}

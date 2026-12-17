@@ -1,0 +1,497 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v1/connector-profile-deepsign-signature.schema.json",
+  "title": "EduKSX Connectors – Profil «PDF zur Unterschrift geben»",
+  "description": "Profil 1.0 zum Vertrag 2.x der Connectors (Architektur #211, Connectors-Plan Schritt 7). Das Schema prüft, ob die Beschreibung der Deepsign-API unter `/plugin.json` die sechs Operationen des Ablaufs anbietet: Auftrag anlegen (mit Unterzeichnenden, auf Wunsch gleich starten), Stand lesen, unterschriebenes PDF holen, zurückziehen, löschen, Webhook. `x-eduksx-profile` nennt je Operation Methode, Pfad, Probelauf und die Fehlercodes je HTTP-Status (für Clients, maschinenlesbar); `$defs` legt die Feldnamen fest, die ein Abnehmer liest oder sendet. Feldnamen bleiben wie im Bestand (Ausnahme SP9). Weitere Felder der Antworten sind erlaubt und werden ignoriert. Stand: aus dem Code der Connectors und der Registry abgeleitet, am echten System noch nicht geprüft (Connectors #280); die Einheit der Positionen ist dort zu klären.",
+  "x-eduksx-profile": {
+    "name": "deepsign-signature",
+    "version": "1.0",
+    "api": "deepsign",
+    "contract": "2",
+    "headers": {
+      "api_key": "X-API-Key",
+      "request_id": "X-Request-Id",
+      "webhook_signature": "X-DeepSign-Signature-256"
+    },
+    "default_error": "provider_error",
+    "operations": [
+      {
+        "key": "create",
+        "method": "POST",
+        "path": "/api/v1/documents",
+        "effect": "write",
+        "dry_run": true,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "409": "incomplete",
+          "422": "invalid_request",
+          "429": "rate_limited",
+          "501": "not_configured"
+        }
+      },
+      {
+        "key": "status",
+        "method": "GET",
+        "path": "/api/v1/documents/{document_id}",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "signed",
+        "method": "GET",
+        "path": "/api/v1/documents/{document_id}/signed",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "409": "conflict",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "withdraw",
+        "method": "POST",
+        "path": "/api/v1/documents/{document_id}/withdraw",
+        "effect": "write",
+        "dry_run": true,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "409": "conflict",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "delete",
+        "method": "DELETE",
+        "path": "/api/v1/documents/{document_id}",
+        "effect": "write",
+        "dry_run": true,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "409": "conflict",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "webhook",
+        "method": "POST",
+        "path": "/api/v1/webhook",
+        "effect": "read",
+        "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "413": "invalid_request",
+          "422": "invalid_request",
+          "429": "rate_limited",
+          "501": "not_configured"
+        }
+      }
+    ]
+  },
+  "type": "object",
+  "required": [
+    "service",
+    "x-eduksx"
+  ],
+  "properties": {
+    "x-eduksx": {
+      "type": "object",
+      "required": [
+        "api",
+        "vertrag"
+      ],
+      "properties": {
+        "api": {
+          "const": "deepsign"
+        },
+        "vertrag": {
+          "type": "string",
+          "pattern": "^2\\.\\d+$",
+          "description": "Das Profil gilt für den Vertrag 2.x (englische Pfade unter `/api/v1`, Connectors #250)."
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": [
+        "endpoints"
+      ],
+      "properties": {
+        "endpoints": {
+          "type": "array",
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  },
+                  "path": {
+                    "const": "/api/v1/documents"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "GET"
+                  },
+                  "path": {
+                    "const": "/api/v1/documents/{document_id}"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "GET"
+                  },
+                  "path": {
+                    "const": "/api/v1/documents/{document_id}/signed"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  },
+                  "path": {
+                    "const": "/api/v1/documents/{document_id}/withdraw"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "DELETE"
+                  },
+                  "path": {
+                    "const": "/api/v1/documents/{document_id}"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  },
+                  "path": {
+                    "const": "/api/v1/webhook"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "order": {
+      "description": "Feld `auftrag` von `create` (JSON als Text im Formular, daneben die Datei im Feld `datei`, PDF bis 40 MB). `titel` und `referenz` sind neutral: keine Namen, keine AHV-Nummern. Die E-Mail-Adressen der Unterzeichnenden sind Personendaten; sie stehen nur in diesem Aufruf und nie in Protokollen.",
+      "type": "object",
+      "required": [
+        "titel",
+        "unterzeichnende"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "titel": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "referenz": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "modus": {
+          "enum": [
+            "advanced",
+            "qualified"
+          ],
+          "default": "advanced"
+        },
+        "rechtsraum": {
+          "enum": [
+            "zertes",
+            "eidas"
+          ],
+          "default": "zertes"
+        },
+        "unterzeichnende": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": [
+              "email"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "type": "string",
+                "format": "email",
+                "maxLength": 254
+              },
+              "reihenfolge": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50,
+                "default": 1
+              },
+              "position": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y",
+                      "breite",
+                      "hoehe"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "seite": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "breite": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "hoehe": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "starten": {
+          "type": "boolean",
+          "default": false
+        },
+        "vordefinierte_felder": {
+          "type": "boolean",
+          "default": false
+        },
+        "webhook_url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^https://"
+        }
+      }
+    },
+    "create_result": {
+      "description": "Antwort 201 von `create` nach echtem Anlegen. `vollstaendig` muss `true` sein; bei 409 (`incomplete`) ist ein Schritt gescheitert und der Entwurf zurückgebaut.",
+      "type": "object",
+      "required": [
+        "probelauf",
+        "dokument_id",
+        "vollstaendig",
+        "unterzeichnende"
+      ],
+      "properties": {
+        "probelauf": {
+          "const": false
+        },
+        "dokument_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$"
+        },
+        "vollstaendig": {
+          "const": true
+        },
+        "unterzeichnende": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "nr",
+              "signee_id"
+            ],
+            "properties": {
+              "nr": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "signee_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "dry_run_result": {
+      "description": "Antwort 200 eines schreibenden Aufrufs mit `?probelauf=true`: Es wurde nichts angelegt, geändert oder versendet.",
+      "type": "object",
+      "required": [
+        "probelauf"
+      ],
+      "properties": {
+        "probelauf": {
+          "const": true
+        }
+      },
+      "not": {
+        "required": [
+          "signee_id"
+        ]
+      }
+    },
+    "status_result": {
+      "description": "Antwort von `status`. Der Connector fragt Deepsign höchstens alle 15 Minuten ab und liefert dazwischen den gemerkten Stand.",
+      "type": "object",
+      "required": [
+        "dokument_id",
+        "status",
+        "unterzeichnende"
+      ],
+      "properties": {
+        "dokument_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$"
+        },
+        "status": {
+          "enum": [
+            "entwurf",
+            "zur_unterschrift",
+            "unterschrieben",
+            "zurueckgezogen",
+            "abgelehnt"
+          ]
+        },
+        "unterzeichnende": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "signee_id",
+              "status"
+            ],
+            "properties": {
+              "signee_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "enum": [
+                  "wartet",
+                  "eingeladen",
+                  "in_bearbeitung",
+                  "unterschrieben",
+                  "abgelehnt"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "signed_headers": {
+      "description": "Kopfzeilen der Antwort von `signed` (Rumpf: PDF). Der Abnehmer vergleicht `X-Sha256` mit der Prüfsumme des Rumpfs.",
+      "type": "object",
+      "required": [
+        "X-Sha256"
+      ],
+      "properties": {
+        "X-Sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    }
+  }
+}

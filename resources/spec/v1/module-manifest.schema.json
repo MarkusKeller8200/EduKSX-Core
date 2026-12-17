@@ -93,7 +93,7 @@
     "roles": {
       "type": "array",
       "uniqueItems": true,
-      "description": "Rollen, die Ident für dieses Modul vergeben kann (Claim eduksx_roles); mindestens reader, editor, admin (KONZEPT-ROLLEN RO1).",
+      "description": "Modulrollen, die Ident für dieses Modul vergeben kann (Claim eduksx_roles). Das Modul benennt sie selbst; die Standardrollen reader, editor, admin sind keine Pflicht mehr (KONZEPT-ROLLEN RO1 abgelöst, Rollenkonzept im Core E21).",
       "items": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]*$"

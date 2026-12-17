@@ -123,6 +123,11 @@
             "rueckbezug": false
         },
         {
+            "von": "Access",
+            "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
             "von": "Archive",
             "nach": "Data",
             "rueckbezug": false

@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 17.12.2026 (7): Etappe 2a, zweiter Teil (#148, #159): Schemas `spec/v2` übernommen (`Schemas::VERSIONS`),
+> Claim `eduksx_roles` v2 wird gelesen und geprüft (`Access\RoleClaim`). Noch nicht an die Zugriffsprüfung
+> angeschlossen; Sperr- und Sicherheitsversionsstand folgt.
+>
 > Stand 17.12.2026 (6): Rollenkonzept Version 1.8: Abschnitt «Abgrenzung Ident und Core» mit E52–E55 (Meldung und
 > Abgleich des Sperrstands, Herkunft und Verweise, erster Organisations-Admin, Oberfläche als ein Baustein) und Version
 > 1.7 mit dem Glossary als Etappe 6b (E51). Nur Doku.

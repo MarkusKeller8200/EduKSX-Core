@@ -1,0 +1,20 @@
+{
+  "specversion": "1.0",
+  "id": "0193a1b2-1111-7000-8000-0000000000e1",
+  "source": "https://ident.eduksx.ch",
+  "type": "ident.access.changed",
+  "time": "2026-12-17T22:30:00Z",
+  "datacontenttype": "application/json",
+  "data": {
+    "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+    "module": "registry",
+    "security_version": 119,
+    "changes": [
+      {
+        "kind": "configuration",
+        "effect": "replaced",
+        "id": "43"
+      }
+    ]
+  }
+}
