@@ -22,7 +22,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx_http_request_duration_seconds`, `eduksx_logins_total`, `eduksx_queue_jobs`) und dem Modul im Label `module`.
   Ohne Token gibt es den Pfad nicht und es wird nichts gezählt. Eigene Bestandszahlen: `Metrics::gauge()`. Keine
   Personendaten in Namen, Labels oder Werten. **Übernahme:** Module mit eigener Route `/metrics` (Glossary) stellen auf
-  Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)».
+  Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)». Module, die ihre Routen auf
+  Vollständigkeit prüfen (Registry: `SitemapTest`), nehmen `/metrics` in die Ausnahmen auf; der Nachtlauf mit Core aus
+  main meldet das bis dahin.
 
 ### Geändert
 - **Kern und Zusatz (#165):** README nennt je Zusatzbereich Schalter, Migrationen und was dann lädt, und was Core immer
