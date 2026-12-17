@@ -20,7 +20,7 @@ kein 0.9.0 an.
 | #148, erster Teil: `RoleCatalog`, `ScopeTypes`, `AccessManifest` (Schema 2 prüfen, noch nicht durchsetzen), Festlegungen F1–F8 im Konzept | Im Test |
 | #148, weitere Teile: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung; Quelle der Geltungsbereiche; Auflösung mit Vererbung je Recht; Claim `eduksx_roles` v2; Sperr- und Sicherheitsversionsstand; Nachweis «jede Regel hat einen Test» (R35) | Offen |
 | #159: Verträge für Ident (Claim-Schema v2 aus EduKSX-Architektur `spec/v2` übernehmen, Vertrag Sperr- und Versionsdienst) | Offen |
-| #191: Zeile für das Glossary im Umsetzungsplan; Reihenfolge gegenüber Registry per Kachel gefragt | Offen |
+| #191: Glossary als Etappe 6b im Umsetzungsplan, unabhängig von der Registry (E51, Kachel 17.12.2026); Konzept Version 1.7 | Im Test |
 | Erneute Prüfung durch den privacy-reviewer vor Abschluss von Etappe 2a | Offen |
 
 PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht installieren; massgebend ist die CI.

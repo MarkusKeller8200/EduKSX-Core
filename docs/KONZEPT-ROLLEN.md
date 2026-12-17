@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-17 (Version 1.6, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-17 (Version 1.7, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -623,7 +623,7 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 
 ## Umsetzung
 
-**Das Konzept wird in zehn Etappen umgesetzt; jede ist für sich lauffähig, und Registry kann ohne Ident umstellen, sobald die Core-Etappen 2 und 5 fertig sind.** Datenschutzprüfung und automatisierte Sicherheitstests (R35) sind in jeder Etappe Pflicht. Kombinierte Geltungsbereiche, Herkunft je Recht, Delegationskontrolle, Mandantentrennung, Sperren, versionsgebundene Freigabe, minimale Wirkungsanalyse, Funktionstrennung und serverseitige Durchsetzung gehören bereits in die Etappen 2 und 3, einschliesslich des lokalen Betriebs in Etappe 2. Etappen 8 bis 10 ergänzen diese Grundlogik durch erweiterte Analysen, Verwaltung und Benutzeroberflächen; ein Modul darf nicht vor den für seine Rechte nötigen Sicherheitsprüfungen produktiv umgestellt werden.
+**Das Konzept wird in zehn Etappen umgesetzt (dazu 6b für das Glossary); jede ist für sich lauffähig, und Registry kann ohne Ident umstellen, sobald die Core-Etappen 2 und 5 fertig sind.** Datenschutzprüfung und automatisierte Sicherheitstests (R35) sind in jeder Etappe Pflicht. Kombinierte Geltungsbereiche, Herkunft je Recht, Delegationskontrolle, Mandantentrennung, Sperren, versionsgebundene Freigabe, minimale Wirkungsanalyse, Funktionstrennung und serverseitige Durchsetzung gehören bereits in die Etappen 2 und 3, einschliesslich des lokalen Betriebs in Etappe 2. Etappen 8 bis 10 ergänzen diese Grundlogik durch erweiterte Analysen, Verwaltung und Benutzeroberflächen; ein Modul darf nicht vor den für seine Rechte nötigen Sicherheitsprüfungen produktiv umgestellt werden.
 
 **Bestehende Module (E32):** Glossary und Registry arbeiten bis zu ihrer Umstellung mit dem bisherigen Modell weiter. Registry geht mit dem heutigen Rollenmodell in Betrieb; Etappe 6 ist keine Voraussetzung für den Produktivstart. Registry hält vor dem Produktivstart in seiner Datenschutzdokumentation fest, welche Regeln dieses Konzepts bis zur Umstellung nicht gelten und welche Ersatzmassnahmen greifen (E50).
 
@@ -635,6 +635,7 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 | 4 Externe Schulgemeinden | Ident | Übertritt Fälle A, B, C; Einladung, Herkunfts- und Zielorganisation, kontrollierte externe Vergabe | 3 | Ident #37 |
 | 5 Zugang ohne Konto | Core | Link, Einmalcode, Sperre, Befristung; gebunden an Zielorganisation und Klasse oder Kind; Sitzungsentzug und Schutz vor Wiederverwendung | 2 | Core #149 |
 | 6 Registry umstellen | Registry | Vorlage mit neuen Schlüsseln, admin aufteilen, mehrere Zuweisungen, Migration; Autorisierung von Listen, Detailzugriffen, Suche, Exporten, Dateien und Prozessen | 2, 5 (lokal); zusätzlich 3, 4 (mit Ident) | Registry #322 |
+| 6b Glossary umstellen | Glossary | Manifest nach Schema 2 im Modus `hybrid` (globale Redaktion als Plattformrollen, Organisations-Admin in der Organisation); Gates auf die Rechte-Matrix umstellen, zuerst ohne Ident; unabhängig von Etappe 6, die Reihenfolge ergibt sich aus der Kapazität (E51) | 2 (lokal); zusätzlich 3 (mit Ident) | Glossary #682 |
 | 7 Stammdaten und Oberfläche | Ident, connect, UI | Stammdaten aus connect; Rollenverwaltung mit Vererbungsbaum, separater visueller Gruppierung, Anzeigenamen und Zuordnung | 3, connect | Ident #38 |
 | 8 Rechte-Inspektor | Core, Ident | erklärt jede Entscheidung, erweiterte Wirkungsanalyse und Vorschau (Grundlogik bereits 2 und 3) | 2, 3 | Core #152 |
 | 9 Lebenszyklus und Funktionstrennung | Core, Ident | erweiterte Bedienung des Rollenlebenszyklus, geführte Migration, Abhängigkeitsanalyse, vorbereitete Kombinationsverbote (Sperren und dynamische Funktionstrennung bereits 2 und 3) | 2, 3 | Core #153 |
@@ -745,6 +746,14 @@ Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eige
 | E48 | Ausnahme für den letzten Admin höchstens 30 weitere Tage; Meldung auch an ISV und Datenschutzbeauftragte:n; danach Plattformbetrieb nach E25 | Zuweisung und Zugang | #156, Ident #36 |
 | E49 | Pflichtfeld Grundlage auch in den Bereichen `external`, `partner` und `transition` | Rollenkatalog, Zuweisung und Zugang | #148, #156 |
 | E50 | Registry dokumentiert Restrisiko und Ersatzmassnahmen bis zur Umstellung; eine Auskunft weist Ergänzungen aus, wenn die eigenen Leserechte nicht reichen | Umsetzung, Rollenkatalog | Registry #322, #157 |
+
+## Entscheide 1.7
+
+**Markus hat am 17.12.2026 per Kachel entschieden, wie das Glossary in den Umsetzungsplan kommt (#191).**
+
+| Nr. | Entscheid | Abschnitt | betrifft | Status |
+| --- | --- | --- | --- | --- |
+| E51 | Das Glossary stellt als eigene Etappe 6b um, unabhängig von der Registry (Etappe 6). Beide hängen nur an den Etappen 2a bis 2c; eine Reihenfolge legt das Konzept nicht fest. Modus des Glossary: `hybrid`. | Umsetzung | #191, Glossary #682, Registry #322 | Erledigt ✅ |
 
 ### Offen je Etappe
 

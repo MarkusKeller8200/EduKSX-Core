@@ -37,6 +37,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Rollenkonzept 1.7 (#191):** Das Glossary steht als Etappe 6b im Umsetzungsplan, unabhängig von der Registry
+  (E51); Modus `hybrid`. Nur Doku.
 - **Schnellere Doku-PRs (#178):** `tests.yml` fragt in jedem Job `ci_plan.py nur-doku`. Ändert ein Push oder Pull
   Request nur Dokumentation (`*.md`, `docs/**`, `site/**`), überspringen die Jobs Dienste, PHP und Tests und bleiben
   grün; die Prüfung von Version und CHANGELOG läuft weiter. Kein `paths-ignore`.
