@@ -251,17 +251,21 @@ final class AccessCheckTest extends TestCase
         $this->assertFalse(AccessCheck::decide(self::claim(), self::request('pupils.contact'))->allowed);
     }
 
-    /** R18: Eine abgelaufene Zuweisung ist kein Weg mehr, auch wenn das Token noch gilt. */
-    public function test_expired_assignment_is_no_path(): void
+    /** R18: Eine abgelaufene Zuweisung ist kein Weg mehr, auch wenn das Token noch gilt; ein abgelaufenes Token gibt nichts. */
+    public function test_expired_assignment_and_expired_token(): void
     {
         self::state(5);
-        $claim = self::claim();
-        $this->assertNotNull($claim->entries[0]->validUntil, 'Das Beispiel braucht eine befristete Zuweisung.');
+        $roles = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/zwei-zuweisungen.json'), true, flags: JSON_THROW_ON_ERROR)['eduksx_roles'];
+        $roles['modules']['registry'][0]['valid_until'] = $roles['modules']['registry'][1]['valid_until'] = '2026-12-17T22:32:00Z';
+        $claim = self::claim(['eduksx_roles' => $roles]);
+        $this->assertSame(['a-17', 'a-23'], array_column(AccessCheck::decide($claim, self::request())->paths, 'assignment'));
 
-        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-07-31T22:00:00Z'));
-        self::state(6);
-
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17T22:32:00Z'));
         $this->assertSame(['a-23'], array_column(AccessCheck::decide($claim, self::request())->paths, 'assignment'));
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17T22:36:00Z'));
+        $this->assertFalse(AccessCheck::decide($claim, self::request())->allowed);
+        $this->assertSame([], AccessCheck::scopes($claim, self::request(), self::TYPES));
     }
 
     /** E58: Die Organisations-ID wird klein verglichen. */
