@@ -21,6 +21,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   übernommen, Sperren wirken sofort, der Stand geht nie zurück und gilt nach 2 Minuten ohne Abgleich oder bei einer
   Lücke als veraltet. Zusatzbereich, aus bis `eduksx.access_state.enabled`; Tabellen `access_states` und
   `access_state_entries` (`vendor:publish --tag=eduksx-access-state-migrations`). Der Abruf bei Ident folgt.
+- **Rollenmodell, Etappe 2a, Abruf bei Ident (#159):** `Access\IdentAccessClient` holt mit dem Dienst-Token des
+  Moduls den Sperrstand (`GET /api/v1/access/state`, E52) und die Herkunft einer Zuweisung
+  (`GET /api/v1/access/assignments/{id}`, E53). `AccessState::sync()` gleicht ab, der Befehl `eduksx:zugriffsstand`
+  läuft jede Minute, sobald `EDUKSX_IDENT_URL` (https) und `EDUKSX_IDENT_TOKEN` gesetzt sind; bei einer Lücke in den
+  Meldungen sofort. Misslingt der Abruf, wird nichts freigegeben. Die Gegenstelle in Ident gibt es noch nicht.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

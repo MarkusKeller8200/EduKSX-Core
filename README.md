@@ -66,7 +66,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Bestätigung mit zweitem Faktor | `eduksx.step_up.routes` | – | Routen `eduksx.step-up*` |
 | Archivangebot | `eduksx.archive_offers.enabled` | `eduksx-archive-migrations` | Zeitplan `eduksx-archive-offers` |
 | Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
-| Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled` | `eduksx-access-state-migrations` | Listener für `ident.access.changed` |
+| Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token der Zeitplan `eduksx-access-state` (jede Minute) |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
 
@@ -267,7 +267,7 @@ Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Mode
 | `Access\AccessManifest` | Prüft das Manifest nach Schema 2 (`problems()`), Version als Fingerabdruck (`fingerprint()`) | Im Test |
 | `Access\RoleClaim`, `Access\ClaimEntry` | Liest den Claim `eduksx_roles` nach `spec/v2/oidc-claims` und weist im Zweifel ab (`InvalidRoleClaim`): Form, Empfänger, Zeit, höchstens 5 Minuten Laufzeit (R18), Zielorganisation (R22), nur das eigene Modul (E22), `pupil`/`relation` nie im Token (E45), Quellrolle (R20). Signatur und Aussteller prüft vorher der OIDC-Baustein (#162) | Im Test |
 | `Access\AccessState` | Lokaler Sperr- und Sicherheitsversionsstand (R38, E52): übernimmt Meldungen `ident.access.changed` (`applyEvent()`) und Antworten des Abgleichs (`applyState()`), im lokalen Betrieb `record()`. `isBlocked()` gilt immer, `isStale()` nach 2 Minuten ohne Abgleich oder bei einer Lücke, `allowed($claim)` lässt gesperrte Einträge weg. Einschalten mit `eduksx.access_state.enabled`, Tabellen `eduksx-access-state-migrations` | Im Test |
-| Abruf des Abgleichs bei Ident (jede Minute, Dienst-Token), Herkunftsabfrage | folgt in #159 | Offen |
+| `Access\IdentAccessClient`, Befehl `eduksx:zugriffsstand` | Abruf bei Ident mit dem Dienst-Token des Moduls (S2): Abgleich des Sperrstands jede Minute und sofort bei einer Lücke (`AccessState::sync()`, E52), Herkunft einer Zuweisung (`assignment()`, E53). Antworten werden gegen `spec/v2` geprüft; misslingt der Abruf, wird nichts freigegeben. Organisationen nimmt `AccessState::track()` in den Abgleich auf. Die Gegenstelle in Ident folgt mit Ident #36 | Im Test |
 | Prüfung mit Zuweisung, Geltungsbereich und Bedingungen | folgt in #148 | Offen |
 
 ```php

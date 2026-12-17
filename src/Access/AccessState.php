@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
 
 /**
  * Lokaler Sperr- und Sicherheitsversionsstand (docs/KONZEPT-ROLLEN.md «Claim und Entzug» und «Abgrenzung Ident und
@@ -19,7 +21,8 @@ use InvalidArgumentException;
  * Der Stand kommt auf drei Wegen:
  *
  * - **Meldung** `ident.access.changed` über S4: `applyEvent()`; Core hängt sich selbst an, wenn der Baustein ein ist
- * - **Abgleich** `GET /api/v1/access/state` bei Ident: `applyState()` mit der Antwort (`spec/v2/access-state`)
+ * - **Abgleich** `GET /api/v1/access/state` bei Ident: `sync()` holt ab (jede Minute und sofort bei einer Lücke) und
+ *   übernimmt die Antwort mit `applyState()` (`spec/v2/access-state`)
  * - **Lokaler Betrieb** ohne Ident (`eduksx.access_state.local`): `record()` schreibt unmittelbar
  *
  *     AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $sub);   // bekannte Sperre: nie erlaubt
@@ -198,6 +201,54 @@ final class AccessState
 
             return $version;
         });
+    }
+
+    /**
+     * Organisation in den Abgleich aufnehmen (z. B. bei der ersten Anmeldung in dieser Organisation). Ohne Abgleich
+     * bleibt ihr Stand veraltet.
+     */
+    public static function track(string $organizationId): void
+    {
+        if (! Str::isUuid($organizationId)) {
+            throw new InvalidArgumentException('Sperrstand: Organisation ungültig.');
+        }
+        DB::transaction(fn () => self::lock(strtolower($organizationId)));
+    }
+
+    /**
+     * Organisationen im Abgleich: alle mit lokalem Stand.
+     *
+     * @return list<string>
+     */
+    public static function organizations(): array
+    {
+        return array_values(array_map(strval(...), DB::table(self::STATES)->orderBy('organization_id')->pluck('organization_id')->all()));
+    }
+
+    /**
+     * Abgleich mit Ident für eine Organisation (E52): holt die Änderungen seit der bekannten Sicherheitsversion und,
+     * wenn sie nicht anschliessen oder eine Lücke offen ist, den vollständigen Stand. false: nicht gelungen – der
+     * Stand veraltet dann von selbst (R38), es wird nichts freigegeben. Im lokalen Betrieb gibt es keinen Abgleich.
+     */
+    public static function sync(string $organizationId): bool
+    {
+        if (self::local() || ! Str::isUuid($organizationId)) {
+            return false;
+        }
+        $organizationId = strtolower($organizationId);
+        try {
+            $state = (array) DB::table(self::STATES)->where('organization_id', $organizationId)->first(['security_version', 'synced_at', 'gap_at']);
+            $partial = is_string($state['synced_at'] ?? null) && ($state['gap_at'] ?? null) === null;
+            if ($partial && self::applyState(IdentAccessClient::state($organizationId, (int) ($state['security_version'] ?? 0)))) {
+                return true;
+            }
+
+            return self::applyState(IdentAccessClient::state($organizationId));
+        } catch (Throwable $e) {
+            Log::warning('eduksx.access_state.sync_failed', ['reason' => $e instanceof RuntimeException ? $e->getMessage() : class_basename($e)]);
+
+            return false;
+        }
     }
 
     /** Letzte lückenlos bekannte Sicherheitsversion; null, solange es keinen lokalen Stand gibt. */
