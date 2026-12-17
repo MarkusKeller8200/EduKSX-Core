@@ -21,13 +21,14 @@ final class MetricsTest extends TestCase
     {
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.version', '1.4.0');
+        $app['config']->set('cache.default', 'array');
     }
 
     protected function defineRoutes($router): void
     {
         Route::get('/demo', fn () => 'ok');
         Route::post('/demo', fn () => response('', 201));
-        Route::get('/demo/export', fn () => 'ok')->defaults('eduksx_class', 'export');
+        Route::get('/demo/export', ['eduksx_class' => 'export', 'uses' => fn () => 'ok']);
     }
 
     protected function tearDown(): void
@@ -52,6 +53,10 @@ final class MetricsTest extends TestCase
 
         $this->get('/metrics')->assertUnauthorized()->assertHeader('WWW-Authenticate', 'Bearer');
         $this->withToken('falsch')->get('/metrics')->assertUnauthorized();
+
+        // ein zu kurzes Token gilt als nicht gesetzt
+        config(['eduksx.metrics.token' => 'kurz']);
+        $this->withToken('kurz')->get('/metrics')->assertNotFound();
     }
 
     public function test_output_has_fixed_names_and_counts_requests_by_class(): void
@@ -100,12 +105,20 @@ final class MetricsTest extends TestCase
         Metrics::request('irgendwas', 503, 9.0);
         Metrics::login('ok');
         Metrics::login('person@schule.example');
+        Metrics::request('write', 200, 0.2);
+        Metrics::request('write', 200, 0.7);
 
         $text = Metrics::render();
 
         $this->assertStringContainsString('eduksx_http_requests_total{module="demo",class="read",status="5xx"} 1', $text);
         $this->assertStringContainsString('eduksx_http_request_duration_seconds_bucket{module="demo",class="read",le="5"} 0', $text);
+        $this->assertStringContainsString('eduksx_http_request_duration_seconds_bucket{module="demo",class="read",le="+Inf"} 1', $text);
         $this->assertStringContainsString('eduksx_http_request_duration_seconds_sum{module="demo",class="read"} 9', $text);
+        // Grenzen sind zusammengezählt: 0.2 s fällt unter 0.25, 0.7 s unter 1
+        $this->assertStringContainsString('class="write",le="0.1"} 0', $text);
+        $this->assertStringContainsString('class="write",le="0.5"} 1', $text);
+        $this->assertStringContainsString('class="write",le="1"} 2', $text);
+        $this->assertStringContainsString('class="write",le="5"} 2', $text);
         $this->assertStringContainsString('eduksx_logins_total{module="demo",result="ok"} 1', $text);
         $this->assertStringContainsString('eduksx_logins_total{module="demo",result="failed"} 1', $text);
         $this->assertStringNotContainsString('@', $text);

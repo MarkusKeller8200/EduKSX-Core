@@ -5,6 +5,15 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## /metrics in Core (17.12.2026, #161)
+
+| Punkt | Status |
+| --- | --- |
+| `GET /metrics` mit festen Namen, Token `EDUKSX_METRICS_TOKEN`, Middleware `CountRequests`, `Metrics::gauge()` (PR 180) | Im Test |
+| Glossary hat eine eigene Route `/metrics`: Sie überschreibt die von Core; `CountRequests` zählt dort zusätzlich, sobald `EDUKSX_METRICS_TOKEN` gesetzt ist. Glossary stellt mit dem Core-Update auf Core um | Offen |
+| Übrige Module übernehmen `/metrics` mit dem Core-Update (Token setzen, `manifest.urls.metrics`, eigene Bestandszahlen nach README-Regeln) | Offen |
+| Vorgaben an den Betrieb (TLS, Betriebsnetz, Token je Instanz, Aufbewahrung der Zeitreihen) in MarKusSX-Operation festlegen | Offen |
+
 ## Blueprint 0.13.0 (17.12.2026, #177)
 
 Core steht auf Blueprint 0.13.0 (vorher 0.11.0), ausgelöst über den Workflow «Blueprint aktualisieren». Geänderte

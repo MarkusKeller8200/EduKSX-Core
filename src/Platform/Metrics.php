@@ -15,8 +15,8 @@ use Throwable;
 
 /**
  * Messwerte des Moduls `GET /metrics` im Textformat von Prometheus (Plattform S5, API D6, Qualität § 5; Core #161).
- * Herkunft: Glossary #192. Ausgeliefert wird nur mit dem Token aus `EDUKSX_METRICS_TOKEN`; ohne Token gibt es den
- * Pfad nicht (404) und es wird nichts gezählt.
+ * Herkunft: Glossary #192. Ausgeliefert wird nur mit dem Token aus `EDUKSX_METRICS_TOKEN` (mindestens 32 Zeichen);
+ * ohne Token gibt es den Pfad nicht (404) und es wird nichts gezählt.
  *
  * Feste Namen für alle Module, das Modul steht im Label `module`:
  *
@@ -32,7 +32,8 @@ use Throwable;
  *     Metrics::gauge('terms_published', 'Veröffentlichte Begriffe', fn () => Term::published()->count());
  *
  * Sie erscheint als `eduksx_<modul>_terms_published`. Labels und Werte enthalten nie Personendaten: nur feste Wörter
- * und Zahlen.
+ * und Zahlen. Für eigene Bestandszahlen gelten die Regeln im README «/metrics (S5)» (keine Zahlen je Person, Klasse
+ * oder Organisation, nichts über besondere Personendaten, keine kleinen Bestände).
  */
 final class Metrics
 {
@@ -41,6 +42,8 @@ final class Metrics
 
     /** Arten von Anfragen (Qualität § 5) */
     public const CLASSES = ['read_public', 'read', 'write', 'export'];
+
+    public const MIN_TOKEN_LENGTH = 32;
 
     private const PREFIX = 'eduksx:metrics:';
 
@@ -74,9 +77,11 @@ final class Metrics
         }
         $group = intdiv($status, 100).'xx';
         self::increment("http_requests_total|{$class}|{$group}");
+        // nur die kleinste passende Grenze erhöhen; die Ausgabe zählt die Grenzen zusammen
         foreach (self::BUCKETS as $le) {
             if ($seconds <= $le) {
                 self::increment("http_duration_bucket|{$class}|{$le}");
+                break;
             }
         }
         self::increment("http_duration_count|{$class}");
@@ -98,11 +103,6 @@ final class Metrics
             $store = Cache::store();
             $store->add(self::PREFIX.$key, 0, now()->addYear());
             $store->increment(self::PREFIX.$key, $by);
-            $keys = (array) $store->get(self::PREFIX.'keys', []);
-            if (! in_array($key, $keys, true)) {
-                $keys[] = $key;
-                $store->forever(self::PREFIX.'keys', $keys);
-            }
         } catch (Throwable) {
             // Messwerte dürfen nie eine Anfrage scheitern lassen
         }
@@ -114,6 +114,8 @@ final class Metrics
         abort_unless(self::enabled(), 404);
         $token = (string) $request->bearerToken();
         if ($token === '' || ! hash_equals(self::token(), $token)) {
+            Log::warning('eduksx.metrics.unauthorized');
+
             return new Response('Unauthorized', 401, ['WWW-Authenticate' => 'Bearer', 'Content-Type' => 'text/plain; charset=utf-8']);
         }
 
@@ -159,8 +161,10 @@ final class Metrics
         $out[] = '# HELP eduksx_http_request_duration_seconds Antwortzeit nach Art der Anfrage';
         $out[] = '# TYPE eduksx_http_request_duration_seconds histogram';
         foreach ($counts as $class => $count) {
+            $cumulated = 0;
             foreach (self::BUCKETS as $le) {
-                $out[] = 'eduksx_http_request_duration_seconds_bucket'.self::labels(['module' => $module, 'class' => (string) $class, 'le' => (string) $le]).' '.($buckets[$class][(string) $le] ?? 0);
+                $cumulated += $buckets[$class][(string) $le] ?? 0;
+                $out[] = 'eduksx_http_request_duration_seconds_bucket'.self::labels(['module' => $module, 'class' => (string) $class, 'le' => (string) $le]).' '.$cumulated;
             }
             $out[] = 'eduksx_http_request_duration_seconds_bucket'.self::labels(['module' => $module, 'class' => (string) $class, 'le' => '+Inf']).' '.$count;
             $out[] = 'eduksx_http_request_duration_seconds_sum'.self::labels(['module' => $module, 'class' => (string) $class]).' '.round(($sums[$class] ?? 0) / 1000, 3);
@@ -182,7 +186,7 @@ final class Metrics
         foreach (self::$gauges as $name => $gauge) {
             $value = self::measured($name, $gauge['value']);
             if ($value !== null) {
-                $out[] = "# HELP eduksx_{$module}_{$name} ".str_replace(["\\", "\n"], ['\\\\', ' '], $gauge['help']);
+                $out[] = "# HELP eduksx_{$module}_{$name} ".str_replace(['\\', "\n"], ['\\\\', ' '], $gauge['help']);
                 $out[] = "# TYPE eduksx_{$module}_{$name} gauge";
                 $out[] = "eduksx_{$module}_{$name}".self::labels(['module' => $module]).' '.$value;
             }
@@ -194,8 +198,10 @@ final class Metrics
     private static function token(): string
     {
         $token = config('eduksx.metrics.token');
+        $module = config('eduksx.module');
 
-        return is_string($token) ? $token : '';
+        // ohne Modulschlüssel oder mit zu kurzem Token ist /metrics aus (Geheimnis: mindestens MIN_TOKEN_LENGTH Zeichen)
+        return is_string($token) && strlen($token) >= self::MIN_TOKEN_LENGTH && is_string($module) && $module !== '' ? $token : '';
     }
 
     /**
@@ -220,22 +226,37 @@ final class Metrics
         return '{'.implode(',', array_map(fn (string $k, string $v): string => $k.'="'.addcslashes($v, "\"\\\n").'"', array_keys($labels), $labels)).'}';
     }
 
-    /** @return array<string, int> */
+    /**
+     * Die Schlüssel sind endlich (Arten × Statusklassen bzw. Grenzen, Anmeldungen) und werden beim Abruf aufgezählt;
+     * ein Verzeichnis im Cache braucht es nicht. Nur Zähler über 0 erscheinen.
+     *
+     * @return array<string, int>
+     */
     private static function counters(): array
     {
+        $keys = ['logins_total|ok', 'logins_total|failed'];
+        foreach (self::CLASSES as $class) {
+            foreach (['1xx', '2xx', '3xx', '4xx', '5xx'] as $status) {
+                $keys[] = "http_requests_total|{$class}|{$status}";
+            }
+            foreach (self::BUCKETS as $le) {
+                $keys[] = "http_duration_bucket|{$class}|{$le}";
+            }
+            $keys[] = "http_duration_count|{$class}";
+            $keys[] = "http_duration_sum_ms|{$class}";
+        }
         $out = [];
         try {
             $store = Cache::store();
-            foreach ((array) $store->get(self::PREFIX.'keys', []) as $key) {
-                if (is_string($key)) {
-                    $value = $store->get(self::PREFIX.$key, 0);
-                    $out[$key] = is_numeric($value) ? (int) $value : 0;
+            foreach ($keys as $key) {
+                $value = $store->get(self::PREFIX.$key);
+                if (is_numeric($value) && (int) $value > 0) {
+                    $out[$key] = (int) $value;
                 }
             }
         } catch (Throwable) {
             // ohne Cache nur Bestandszahlen
         }
-        ksort($out);
 
         return $out;
     }
