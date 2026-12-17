@@ -4,6 +4,14 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
+## Ereignisempfang (17.12.2026, #158)
+
+Aus der Architekturbewertung (EduKSX-Architektur `docs/ARCHITEKTURBEWERTUNG-2026-12.md`, Phase 1), Auftrag Markus
+«mergen und umsetzen». `EDUKSX_EVENTS_SOURCES` ist Pflicht (leer = kein Absender, `*` = ausdrücklich alle), zu kurze
+Schlüssel weisen beim Prüfen mit `weak_key` ab. Verhalten ändert sich: Module, die Ereignisse empfangen, setzen beim
+nächsten Core-Update den Absender in `.env` und in ihren Tests (`SendsPlatformEvents::PLATFORM_EVENT_SOURCE`).
+Lokal nicht ausgeführt (PHP 8.5 fehlt in der Umgebung); massgebend ist die CI.
+
 ## Rollenkonzept (16.12.2026)
 
 `docs/KONZEPT-ROLLEN.md` (#147) liegt neu als Version 1.2 vor: beschlossenes Grundkonzept mit technischen Präzisierungen im Auftrag von Markus

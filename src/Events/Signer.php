@@ -17,6 +17,12 @@ final class Signer
 
     public const TOLERANCE = 300;
 
+    /** Mindestlänge eines Schlüssels in Zeichen – gilt beim Signieren und beim Prüfen. */
+    public const MIN_KEY_LENGTH = 32;
+
+    /** Eintrag in eduksx.events.sources, der ausdrücklich jeden Absender zulässt. */
+    public const ANY_SOURCE = '*';
+
     /**
      * Kopfzeile für einen Body (Absender).
      *
@@ -35,7 +41,8 @@ final class Signer
     }
 
     /**
-     * Prüft die Kopfzeile (Empfänger). Wirft InvalidSignature mit Grund: missing, malformed, expired, mismatch.
+     * Prüft die Kopfzeile (Empfänger). Wirft InvalidSignature mit Grund: missing, no_key, weak_key, malformed, expired,
+     * mismatch. Ein zu kurzer Schlüssel in der Liste weist alles ab (weak_key), damit die Fehlkonfiguration auffällt.
      *
      * @param  list<string>  $keys  gültige Schlüssel des Empfängers
      */
@@ -46,6 +53,11 @@ final class Signer
         }
         if ($keys === []) {
             throw new InvalidSignature('no_key');
+        }
+        foreach ($keys as $key) {
+            if (strlen($key) < self::MIN_KEY_LENGTH) {
+                throw new InvalidSignature('weak_key');
+            }
         }
         $time = null;
         $signatures = [];
@@ -78,8 +90,8 @@ final class Signer
 
     private static function assertKey(string $key): void
     {
-        if (strlen($key) < 32) {
-            throw new \InvalidArgumentException('Signaturschlüssel zu kurz (mindestens 32 Zeichen).');
+        if (strlen($key) < self::MIN_KEY_LENGTH) {
+            throw new \InvalidArgumentException('Signaturschlüssel zu kurz (mindestens '.self::MIN_KEY_LENGTH.' Zeichen).');
         }
     }
 }

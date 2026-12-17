@@ -11,18 +11,23 @@ use Illuminate\Testing\TestResponse;
  *
  *     use SendsPlatformEvents;
  *
+ *     config(['eduksx.events.sources' => [self::PLATFORM_EVENT_SOURCE]]);
  *     $this->postPlatformEvent('ident.user.deleted', ['user_id' => $id, 'subject' => '123'])->assertNoContent();
  *
- * Signiert mit dem ersten Schlüssel aus eduksx.events.keys, sofern kein anderer angegeben ist.
+ * Signiert mit dem ersten Schlüssel aus eduksx.events.keys, sofern kein anderer angegeben ist. Der Absender ist
+ * {@see self::PLATFORM_EVENT_SOURCE} und muss im Test in eduksx.events.sources stehen (#158).
  */
 trait SendsPlatformEvents
 {
+    /** Absender (`source`) der Test-Ereignisse. */
+    public const PLATFORM_EVENT_SOURCE = 'https://ident.eduksx.example';
+
     /**
      * @param  array<string, mixed>  $data
      */
     public function postPlatformEvent(string $type, array $data, ?string $subject = null, ?string $id = null, ?string $key = null, ?int $time = null): TestResponse
     {
-        $event = CloudEvent::make('https://ident.eduksx.example', $type, $data, $subject, $id);
+        $event = CloudEvent::make(self::PLATFORM_EVENT_SOURCE, $type, $data, $subject, $id);
 
         return $this->postRawPlatformEvent((string) json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $key, $time);
     }

@@ -71,11 +71,14 @@ php artisan vendor:publish --tag=eduksx-events-migrations   # Tabelle received_e
 
 ```dotenv
 EDUKSX_EVENTS_KEYS=<Schlüssel von Ident, ≥ 32 Zeichen>[,<neuer Schlüssel beim Wechsel>]
-EDUKSX_EVENTS_SOURCES=https://ident.eduksx.ch     # optional: nur diese Absender
+EDUKSX_EVENTS_SOURCES=https://ident.eduksx.ch     # Pflicht: erlaubte Absender, mit Komma getrennt
 ```
 
 Danach nimmt `POST /api/v1/platform-events` signierte CloudEvents an (ohne Token; 401 bei falscher, fehlender oder
-über 300 s alter Signatur, 422 bei Verstoss gegen `event.schema.json`, 204 sonst – auch bei Wiederholung). Die Arten,
+über 300 s alter Signatur, 422 bei Verstoss gegen `event.schema.json`, 403 bei einem Absender, der nicht in
+`EDUKSX_EVENTS_SOURCES` steht, 204 sonst – auch bei Wiederholung). Ohne `EDUKSX_EVENTS_SOURCES` wird jedes Ereignis
+abgewiesen; `*` lässt ausdrücklich jeden Absender zu. Ein Schlüssel unter 32 Zeichen weist ebenfalls alles ab (im Protokoll
+`eduksx.events.signature_rejected` mit `reason: weak_key`). Die Arten,
 die Ident zustellen soll, stehen im Steckbrief unter `events_consumed`. Verarbeiten:
 
 ```php

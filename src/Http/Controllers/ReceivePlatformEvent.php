@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Log;
  * Empfang von S4-Ereignissen `POST {eduksx.events.path}` (Plattform S4, SP6). Ohne Token – die Signatur weist den
  * Absender aus. Reihenfolge: Grösse → Signatur → JSON → Schema → Absender → Idempotenz → Laravel-Event.
  *
- * Antworten: 204 verarbeitet (auch bei Wiederholung), 401 Signatur, 403 unbekannter Absender, 413 zu gross,
+ * Antworten: 204 verarbeitet (auch bei Wiederholung), 401 Signatur, 403 Absender nicht in eduksx.events.sources, 413 zu gross,
  * 422 ungültiges Ereignis, 500 Fehler im Listener (Absender wiederholt).
  */
 final class ReceivePlatformEvent
@@ -62,9 +62,10 @@ final class ReceivePlatformEvent
             throw ProblemException::common(422, 'invalid_event', 'Ereignis entspricht nicht spec/v1/event.schema.json.', [], $byField);
         }
 
+        // Absender müssen genannt sein: eine leere Liste lässt niemanden zu, `*` ausdrücklich alle (#158)
         $sources = array_values((array) config('eduksx.events.sources', []));
-        if ($sources !== [] && ! in_array($event->source, $sources, true)) {
-            Log::warning('eduksx.events.unknown_source', ['type' => $event->type]);
+        if (! in_array(Signer::ANY_SOURCE, $sources, true) && ! in_array($event->source, $sources, true)) {
+            Log::warning('eduksx.events.unknown_source', ['type' => $event->type, 'sources_configured' => $sources !== []]);
             throw ProblemException::common(403, 'unknown_source', 'Absender nicht zugelassen.');
         }
 
