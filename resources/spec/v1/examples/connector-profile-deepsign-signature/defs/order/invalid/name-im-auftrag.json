@@ -1,0 +1,22 @@
+{
+  "titel": "Übertrittsformular – Ref. 3F2A",
+  "referenz": "3f2a9c1e",
+  "modus": "advanced",
+  "rechtsraum": "zertes",
+  "starten": true,
+  "unterzeichnende": [
+    {
+      "email": "erste.unterschrift@schule.example",
+      "reihenfolge": 1,
+      "position": {
+        "seite": 1,
+        "x": 60,
+        "y": 700,
+        "breite": 180,
+        "hoehe": 50
+      },
+      "name": "frei erfunden"
+    }
+  ],
+  "webhook_url": "https://registry.example/webhooks/deepsign/abc"
+}

@@ -1,0 +1,99 @@
+{
+  "id": "eduksx-deepsign",
+  "name": "Deepsign-API",
+  "version": "2.0.0",
+  "api": 1,
+  "category": "other",
+  "author": "EduKSX-Connectors",
+  "description": "Auszug für das Profil; erfundene Werte.",
+  "service": {
+    "name": "Deepsign-API",
+    "docs": "/docs",
+    "auth": {
+      "type": "header",
+      "header": "X-API-Key",
+      "setting": "api_key"
+    },
+    "endpoints": [
+      {
+        "id": "post-api-v1-documents",
+        "method": "POST",
+        "path": "/api/v1/documents",
+        "label": "Auftrag anlegen",
+        "status": "partial",
+        "group": "Dokumente",
+        "effect": "write",
+        "danger": true,
+        "probelauf": true
+      },
+      {
+        "id": "api-v1-documents-document_id",
+        "method": "GET",
+        "path": "/api/v1/documents/{document_id}",
+        "label": "Stand lesen",
+        "status": "partial",
+        "group": "Dokumente"
+      },
+      {
+        "id": "api-v1-documents-document_id-signed",
+        "method": "GET",
+        "path": "/api/v1/documents/{document_id}/signed",
+        "label": "Unterschriebenes PDF",
+        "status": "partial",
+        "group": "Dokumente"
+      },
+      {
+        "id": "post-api-v1-documents-document_id-withdr",
+        "method": "POST",
+        "path": "/api/v1/documents/{document_id}/withdraw",
+        "label": "Zurückziehen",
+        "status": "partial",
+        "group": "Dokumente",
+        "effect": "write",
+        "danger": true,
+        "probelauf": true
+      },
+      {
+        "id": "delete-api-v1-documents-document_id",
+        "method": "DELETE",
+        "path": "/api/v1/documents/{document_id}",
+        "label": "Löschen",
+        "status": "partial",
+        "group": "Dokumente",
+        "effect": "write",
+        "danger": true,
+        "probelauf": true
+      },
+      {
+        "id": "post-api-v1-webhook",
+        "method": "POST",
+        "path": "/api/v1/webhook",
+        "label": "Webhook",
+        "status": "partial",
+        "group": "Dokumente"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "key": "base_url",
+      "type": "url",
+      "label": "Adresse der API",
+      "required": true,
+      "example": "http://127.0.0.1:8090"
+    },
+    {
+      "key": "api_key",
+      "type": "password",
+      "label": "API-Key (X-API-Key)",
+      "required": true
+    }
+  ],
+  "x-eduksx": {
+    "quelle": "EduKSX-Connectors",
+    "api": "deepsign",
+    "port": 8094,
+    "sitzung": null,
+    "vertrag": "2.0"
+  }
+}

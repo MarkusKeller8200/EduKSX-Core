@@ -264,12 +264,16 @@ Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Mode
 | `Access\RoleCatalog` | Katalog der Funktionsrollen: 101 Einträge, 84 zuweisbar, Elternkette, Bereich, «Grundlage Pflicht» (E49); Schlüsselprüfung S1–S10, eigene Rollen `org.<bereich>.<rolle>`. Als Daten: `RoleCatalog::export()` und `resources/access/function-roles.json` | Im Test |
 | `Access\ScopeTypes` | 15 Typen der Geltungsbereiche mit «enthält» (E34), je Schuljahr (E35), nie im Token (E45) | Im Test |
 | `Access\AccessManifest` | Prüft das Manifest nach Schema 2 (`problems()`), Version als Fingerabdruck (`fingerprint()`) | Im Test |
-| Prüfung mit Zuweisung, Geltungsbereich und Bedingungen; Claim; Sperrstand | folgt in #148 | Offen |
+| `Access\RoleClaim`, `Access\ClaimEntry` | Liest den Claim `eduksx_roles` nach `spec/v2/oidc-claims` und weist im Zweifel ab (`InvalidRoleClaim`): Form, Empfänger, Zeit, höchstens 5 Minuten Laufzeit (R18), Zielorganisation (R22), nur das eigene Modul (E22), `pupil`/`relation` nie im Token (E45), Quellrolle (R20). Signatur und Aussteller prüft vorher der OIDC-Baustein (#162) | Im Test |
+| Prüfung mit Zuweisung, Geltungsbereich und Bedingungen; Sperrstand; Herkunftsabfrage | folgt in #148 und #159 | Offen |
 
 ```php
 AccessManifest::problems(config('eduksx.access'));     // [] = gültig; sonst Liste der Verstösse mit Regel
 RoleCatalog::ancestors('pedagogy.class_teacher');      // ['pedagogy.teacher', 'pedagogy', 'staff', 'person']
 RoleCatalog::keyProblems('org.pedagogy.cycle3_head');  // [] – gültiger Schlüssel einer eigenen Rolle
+
+$claim = RoleClaim::read($claims, 'registry', $organizationId, audience: 'registry');   // wirft InvalidRoleClaim
+foreach ($claim->entriesAt(now()) as $entry) { /* $entry->role, ->scopes, ->inherited, ->assignment, ->sourceRole */ }
 ```
 
 Module setzen `schema` produktiv erst, wenn Etappe 2a abgeschlossen ist: Mit `schema` registriert
@@ -452,8 +456,10 @@ $bald = $accounts->expiringTokens(30)->with('account')->get();
 
 ### Plattform-Schemas
 
-`resources/spec/v1/` enthält die Schemas aus `spec/` des Repos EduKSX-Architektur unverändert (Herkunft und
-Prüfsummen in `resources/spec/SOURCE.json`). Prüfen: `Schemas::errors('event', $daten)` bzw. `Schemas::assertValid()`.
+`resources/spec/v1/` und `resources/spec/v2/` enthalten die Schemas aus `spec/` des Repos EduKSX-Architektur
+unverändert (Herkunft und Prüfsummen in `resources/spec/SOURCE.json`). Prüfen: `Schemas::errors('event', $daten)` bzw.
+`Schemas::assertValid()`. Ohne Angabe gilt `v1`; die Verträge des Rollenkonzepts liegen in `v2`:
+`Schemas::errors('oidc-claims', $claims, 'v2')` (`Schemas::VERSIONS` nennt die Schemas je Version).
 Leere JSON-Objekte als `(object) []` übergeben. Aktualisieren nur mit
 `php bin/spec.php update <Pfad zum Architektur-Repo> [<Referenz>]`; die CI prüft mit `php bin/spec.php check`.
 

@@ -1,0 +1,15 @@
+{
+  "id": 4100,
+  "name": null,
+  "pfad": [],
+  "unterordner": [
+    {
+      "id": 4101,
+      "name": "Übertritt",
+      "anzahl_dateien": 0,
+      "sichtbar_eltern": false,
+      "sichtbar_schueler": false
+    }
+  ],
+  "dateien": []
+}

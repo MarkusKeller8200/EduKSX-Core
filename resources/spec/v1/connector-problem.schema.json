@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v1/connector-problem.schema.json",
+  "title": "EduKSX Connectors – Fehlerantwort (application/problem+json)",
+  "description": "Fehlerformat der EduKSX-Connectors nach RFC 9457 (Architektur #188, Connectors #247). Pflicht sind `type`, `title`, `status` und `request_id`. Weitere Felder aus dem Bestand bleiben erlaubt, vor allem `detail` (Text, bei 422 die Liste der Felder); deshalb sind zusätzliche Felder hier zugelassen (Ausnahme zu API A6: kein `code`, kein `instance`, kein `errors`). Fehlerantworten enthalten keine Zugangsdaten; Personendaten nur, wo das Fremdsystem sie zur Klärung eines Konflikts liefert.",
+  "type": "object",
+  "required": [
+    "type",
+    "title",
+    "status",
+    "request_id"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Vorgabe `about:blank`."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "integer",
+      "minimum": 400,
+      "maximum": 599
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{8,64}$",
+      "description": "Wert der Kopfzeile `X-Request-Id`."
+    },
+    "detail": {
+      "type": [
+        "string",
+        "array",
+        "object"
+      ]
+    }
+  }
+}

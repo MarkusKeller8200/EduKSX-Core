@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/oidc-claims.schema.json",
+  "title": "EduKSX S1 – Claims im ID-Token (Version 2)",
+  "description": "Claims, die EduKSX-Ident im ID-Token (und Userinfo) an Module liefert (Plattform S1). Version 2 ersetzt die Rollenliste je Modul durch Einträge je Zuweisung nach dem Rollenkonzept im Core (docs/KONZEPT-ROLLEN.md, Abschnitt «Claim und Entzug», E22, E23, E38). Ein Token gilt für genau eine Organisation und ein Modul. Der lokale Baustein ohne Ident liefert dieselbe Struktur. Unbekannte zusätzliche Claims sind erlaubt und werden von Modulen ignoriert.",
+  "type": "object",
+  "required": [
+    "iss",
+    "sub",
+    "aud",
+    "exp",
+    "iat",
+    "eduksx_orgs",
+    "eduksx_roles"
+  ],
+  "properties": {
+    "iss": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "description": "Aussteller (Ident), immer https."
+    },
+    "sub": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^@\\s]+$",
+      "description": "Stabile, pseudonyme Kennung; nie die E-Mail-Adresse (kein @)."
+    },
+    "aud": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "exp": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "iat": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "auth_time": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Zeitpunkt der Anmeldung; für den frischen zweiten Faktor (API C1, höchstens 15 Minuten)."
+    },
+    "nonce": {
+      "type": "string"
+    },
+    "sid": {
+      "type": "string",
+      "description": "Sitzungs-ID für Back-Channel-Logout."
+    },
+    "email": {
+      "type": "string",
+      "format": "email"
+    },
+    "email_verified": {
+      "type": "boolean"
+    },
+    "given_name": {
+      "type": "string"
+    },
+    "family_name": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "locale": {
+      "type": "string",
+      "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+      "examples": [
+        "de-CH",
+        "fr-CH"
+      ]
+    },
+    "acr": {
+      "type": "string",
+      "description": "Stärke der Anmeldung; `mfa` für einen zweiten Faktor."
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "eduksx_orgs": {
+      "type": "array",
+      "description": "Auswahlliste der bestätigten Organisationen der Person. Gewährt keine Rechte.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Plattform-ID der Organisation (DB E3)."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "description": "Reine Anzeige; gewährt keine Rechte. Rechte folgen allein aus eduksx_roles."
+          }
+        }
+      }
+    },
+    "eduksx_roles": {
+      "type": "object",
+      "description": "Wirksame Modulrollen der Person in der Zielorganisation, je Zuweisung mit kurzer Herkunft. Ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstands und enthält keine Fachdaten.",
+      "required": [
+        "organization_id",
+        "version",
+        "modules"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Zielorganisation des Tokens (Plattform-ID, DB E3). Der Claim wird nie für eine andere Organisation verwendet."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Freigegebene Version der Berechtigungskonfiguration der Organisation (R30)."
+        },
+        "modules": {
+          "type": "object",
+          "description": "Einträge des empfangenden Moduls; Schlüssel = Modulschlüssel aus dem Modulregister. Ident gibt nur das Modul aus, das das Token anfordert (E22).",
+          "maxProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9]{1,15}$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/entry"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "description": "Eine Modulrolle aus genau einer Zuweisung. Dieselbe Modulrolle über mehrere Wege ergibt mehrere Einträge.",
+      "required": [
+        "role",
+        "scopes",
+        "inherited",
+        "assignment",
+        "source_role"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Modulrolle aus dem Manifest des Moduls."
+        },
+        "scopes": {
+          "type": "object",
+          "description": "Kombinierte Geltungsbereiche der Zuweisung; je Typ genau ein Wert. Ein organisationsweiter Bereich steht ausdrücklich als organization; eine leere Liste gibt es nicht.",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "organization": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "site": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "level": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "group": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "subject": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "course": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "pupil": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "relation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "self": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "transition": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "sending_organization": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "transition_class": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            }
+          }
+        },
+        "inherited": {
+          "type": "boolean",
+          "description": "true, wenn die Modulrolle über eine Elternrolle kommt; der Core filtert dann nicht vererbbare Rechte am einzelnen Recht (R27)."
+        },
+        "assignment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "ID der Zuweisung."
+        },
+        "source_role": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
+          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt, z. B. pedagogy.teacher oder org.pedagogy.cycle3_head."
+        },
+        "valid_until": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "description": "Ablauf der Zuweisung in UTC, exklusiv; fehlt bei unbefristeten Zuweisungen."
+        },
+        "delegated": {
+          "type": "boolean",
+          "description": "true bei einem Eintrag aus einer Delegation; der Core filtert dann nicht delegierbare Rechte am einzelnen Recht (E38)."
+        },
+        "delegated_from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "ID der Quellzuweisung der Delegation."
+        }
+      },
+      "if": {
+        "properties": {
+          "delegated": {
+            "const": true
+          }
+        },
+        "required": [
+          "delegated"
+        ]
+      },
+      "then": {
+        "required": [
+          "delegated_from"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "delegated_from"
+          ]
+        }
+      }
+    }
+  }
+}

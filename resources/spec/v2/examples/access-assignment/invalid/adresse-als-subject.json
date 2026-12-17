@@ -1,0 +1,31 @@
+{
+  "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+  "module": "registry",
+  "assignment": "a-31",
+  "actor": {
+    "type": "person",
+    "subject": "erika@schule.example"
+  },
+  "function_role": "pedagogy.class_teacher",
+  "scopes": {
+    "site": "site-nord",
+    "class": "class-3a"
+  },
+  "valid_from": "2026-08-16T22:00:00Z",
+  "valid_until": "2027-07-31T22:00:00Z",
+  "state": "active",
+  "configuration_version": "42",
+  "security_version": 118,
+  "entries": [
+    {
+      "role": "class_teacher",
+      "inherited": false,
+      "source_role": "pedagogy.class_teacher"
+    },
+    {
+      "role": "reader",
+      "inherited": true,
+      "source_role": "pedagogy.teacher"
+    }
+  ]
+}

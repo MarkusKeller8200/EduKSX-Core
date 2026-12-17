@@ -12,6 +12,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird
   geprüft, aber noch nicht durchgesetzt: Ohne `eduksx.access.schema` gilt das bisherige Modell unverändert (E32); mit
   `schema` registriert Core keine Gates und verweigert. README «Neues Rollenmodell». Für Module ändert sich nichts.
+- **Rollenmodell, Etappe 2a, Claim (#148, #159):** `Access\RoleClaim` liest den Claim `eduksx_roles` nach Schema 2
+  und weist im Zweifel ab (`InvalidRoleClaim`): Form, Empfänger, Zeit, Laufzeit bis 5 Minuten, Zielorganisation, nur
+  das eigene Modul, `pupil` und `relation` nie im Token, gültige Quellrolle. Je Zuweisung ein `Access\ClaimEntry` mit
+  Herkunft. Noch nicht an die Zugriffsprüfung angeschlossen; für Module ändert sich nichts.
+- **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
+  `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
+  `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt
+  unverändert der Standard.
 - **Paket auf Packagist (#166):** `eduksx/core` ist unter <https://packagist.org/packages/eduksx/core> veröffentlicht
   und wird bei jedem Release von selbst aktualisiert. Module brauchen keinen Eintrag `repositories` mehr; die
   Kurzanleitung ist nachgeführt.

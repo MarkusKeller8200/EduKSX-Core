@@ -1,0 +1,29 @@
+{
+  "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+  "module": "registry",
+  "assignment": "a-52",
+  "actor": {
+    "type": "person",
+    "subject": "312845729384756201"
+  },
+  "function_role": "external.therapist",
+  "scopes": {
+    "pupil": "pupil-0193a1b2"
+  },
+  "valid_from": "2026-08-16T22:00:00Z",
+  "valid_until": "2027-07-31T22:00:00Z",
+  "state": "active",
+  "configuration_version": "42",
+  "security_version": 118,
+  "entries": [
+    {
+      "role": "therapy_reader",
+      "inherited": false,
+      "source_role": "external.therapist"
+    }
+  ],
+  "approval": {
+    "reference": "req-7",
+    "approved_at": "2026-09-01T08:00:00Z"
+  }
+}

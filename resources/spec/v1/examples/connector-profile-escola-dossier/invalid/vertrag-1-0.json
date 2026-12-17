@@ -1,0 +1,107 @@
+{
+  "id": "eduksx-escola",
+  "name": "Escola-API",
+  "version": "2.0.0",
+  "api": 1,
+  "category": "school",
+  "author": "EduKSX-Connectors",
+  "description": "Auszug für das Profil; erfundene Werte.",
+  "service": {
+    "name": "Escola-API",
+    "docs": "/docs",
+    "auth": {
+      "type": "header",
+      "header": "X-API-Key",
+      "setting": "api_key"
+    },
+    "endpoints": [
+      {
+        "id": "post-api-v1-auth-login",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "label": "Anmelden",
+        "status": "partial",
+        "group": "Dokumente"
+      },
+      {
+        "id": "post-api-v1-auth-2fa",
+        "method": "POST",
+        "path": "/api/v1/auth/2fa",
+        "label": "Zweiten Faktor prüfen",
+        "status": "partial",
+        "group": "Dokumente"
+      },
+      {
+        "id": "post-api-v1-auth-logout",
+        "method": "POST",
+        "path": "/api/v1/auth/logout",
+        "label": "Abmelden",
+        "status": "partial",
+        "group": "Dokumente"
+      },
+      {
+        "id": "api-v1-students-pid",
+        "method": "GET",
+        "path": "/api/v1/students/{pid}",
+        "label": "Schüler:in lesen",
+        "status": "partial",
+        "group": "Dokumente"
+      },
+      {
+        "id": "api-v1-students-pid-documents",
+        "method": "GET",
+        "path": "/api/v1/students/{pid}/documents",
+        "label": "Ordner im Dossier lesen",
+        "status": "partial",
+        "group": "Dokumente"
+      },
+      {
+        "id": "post-api-v1-students-pid-documents-folde",
+        "method": "POST",
+        "path": "/api/v1/students/{pid}/documents/{folder_id}",
+        "label": "Dokument ablegen",
+        "status": "partial",
+        "group": "Dokumente",
+        "effect": "write",
+        "danger": true,
+        "probelauf": true
+      },
+      {
+        "id": "delete-api-v1-students-pid-documents-fil",
+        "method": "DELETE",
+        "path": "/api/v1/students/{pid}/documents/{file_id}",
+        "label": "Dokument löschen",
+        "status": "partial",
+        "group": "Dokumente",
+        "effect": "write",
+        "danger": true,
+        "probelauf": true
+      }
+    ]
+  },
+  "settings": [
+    {
+      "key": "base_url",
+      "type": "url",
+      "label": "Adresse der API",
+      "required": true,
+      "example": "http://127.0.0.1:8090"
+    },
+    {
+      "key": "api_key",
+      "type": "password",
+      "label": "API-Key (X-API-Key)",
+      "required": true
+    }
+  ],
+  "x-eduksx": {
+    "quelle": "EduKSX-Connectors",
+    "api": "escola",
+    "port": 8090,
+    "sitzung": {
+      "header": "X-Escola-Session",
+      "feld": "session"
+    },
+    "vertrag": "1.0"
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/access-state.schema.json",
+  "title": "EduKSX – Sperr- und Sicherheitsversionsstand (Abgleich, Version 2)",
+  "description": "Antwort von Ident auf `GET /api/v1/access/state?organization_id=…&since=…` (Rollenkonzept im Core, docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52, R18, R38). Der Core ruft mit seinem Dienst-Token (S2) mindestens jede Minute ab und hält den Stand lokal. Ein Modul erhält nur den Stand der Organisationen, für die es eingetragen ist, und nur Einträge, die es betreffen. Nur technische IDs, keine Personendaten (SP7). Der lokale Baustein ohne Ident führt dieselbe Struktur.",
+  "type": "object",
+  "required": [
+    "organization_id",
+    "module",
+    "security_version",
+    "configuration_version",
+    "generated_at",
+    "complete",
+    "entries"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,15}$"
+    },
+    "security_version": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Aktuelle Sicherheitsversion; 0, solange es keine kritische Änderung gab."
+    },
+    "configuration_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Freigegebene Version der Berechtigungskonfiguration (R30); entspricht `eduksx_roles.version` im Claim."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "true = `entries` nennt alle heute wirksamen Sperren und Entzüge (vollständiger Stand); false = nur die Änderungen nach `since`."
+    },
+    "since": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sicherheitsversion, nach der die Einträge beginnen; nur bei complete = false."
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": [
+        "kind",
+        "effect",
+        "id",
+        "security_version",
+        "effective_at"
+      ],
+      "additionalProperties": false,
+      "description": "Ein Eintrag des Sperr- und Sicherheitsversionsstands.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "account",
+            "assignment",
+            "role",
+            "guest_session",
+            "configuration",
+            "module"
+          ],
+          "description": "Worauf sich die Änderung bezieht: Konto, Zuweisung, Funktionsrolle, Gastsitzung, Berechtigungskonfiguration oder Modul."
+        },
+        "effect": {
+          "enum": [
+            "locked",
+            "unlocked",
+            "revoked",
+            "replaced"
+          ],
+          "description": "locked = gesperrt, unlocked = Sperre aufgehoben, revoked = entzogen bzw. entfernt, replaced = neue Konfigurationsversion veröffentlicht."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[^@\\s]+$",
+          "description": "Technische ID: bei account das `sub`, bei assignment die Zuweisungs-ID, bei role der Rollenschlüssel, bei guest_session die Sitzungs-ID, bei configuration die neue Version, bei module der Modulschlüssel."
+        },
+        "security_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Sicherheitsversion, mit der die Änderung wirksam wurde."
+        },
+        "effective_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "description": "Zeitpunkt der Wirksamkeit in UTC."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "configuration"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "effect": {
+                "const": "replaced"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "effect": {
+                "enum": [
+                  "locked",
+                  "unlocked",
+                  "revoked"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "complete": {
+        "const": false
+      }
+    },
+    "required": [
+      "complete"
+    ]
+  },
+  "then": {
+    "required": [
+      "since"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "since"
+      ]
+    },
+    "properties": {
+      "entries": {
+        "items": {
+          "properties": {
+            "effect": {
+              "enum": [
+                "locked",
+                "revoked"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

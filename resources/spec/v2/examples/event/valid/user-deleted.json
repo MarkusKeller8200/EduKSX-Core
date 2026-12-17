@@ -1,0 +1,12 @@
+{
+  "specversion": "1.0",
+  "id": "0193a1b2-1111-7000-8000-0000000000e1",
+  "source": "https://ident.eduksx.ch",
+  "type": "ident.user.deleted",
+  "time": "2026-12-17T22:30:00Z",
+  "datacontenttype": "application/json",
+  "data": {
+    "user_id": "0193a1b2-0000-7000-8000-0000000000b7",
+    "subject": "312845729384756201"
+  }
+}

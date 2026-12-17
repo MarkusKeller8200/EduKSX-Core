@@ -1,0 +1,71 @@
+{
+  "id": "eduksx-jamf",
+  "name": "Jamf-API",
+  "version": "0.1.0",
+  "api": 1,
+  "category": "devices",
+  "author": "EduKSX-Connectors",
+  "description": "Jamf Pro: Version, iPads und Macs, Geräte einer Person (Filter), Gerät einer Person zuweisen, Inventar aktualisieren (MDM DEVICE_INFORMATION). Übernommen aus dem Intranet-Plugin 1.0; über den Connector-Server nicht live geprüft.",
+  "service": {
+    "name": "Jamf-API 0.1.0 (EduKSX-Connectors)",
+    "docs": "/docs",
+    "auth": {
+      "type": "header",
+      "header": "X-API-Key",
+      "setting": "api_key",
+      "api_key": "erfundener-wert"
+    },
+    "auth_note": "API-Key der Connector-API (JAMF_API_KEY), Kopfzeile X-API-Key. API-Client von Jamf Pro (Client-ID, Secret) nur in der .env des Connector-Servers.",
+    "endpoints": [
+      {
+        "id": "status",
+        "method": "GET",
+        "path": "/status",
+        "label": "Version, eingerichtet ja/nein, Schalter, Aufrufzähler",
+        "status": "partial",
+        "group": "Status"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "key": "base_url",
+      "type": "url",
+      "label": "Adresse der API",
+      "required": true,
+      "example": "http://127.0.0.1:8086"
+    },
+    {
+      "key": "api_key",
+      "type": "password",
+      "label": "API-Key (X-API-Key)",
+      "required": true
+    }
+  ],
+  "x-eduksx": {
+    "quelle": "EduKSX-Connectors",
+    "api": "jamf",
+    "port": 8086,
+    "sitzung": null,
+    "gruppen": [
+      {
+        "name": "Status",
+        "beschreibung": "Version, Einrichtung und Schalter der API."
+      },
+      {
+        "name": "Mobilgeräte",
+        "beschreibung": "iPads: Übersicht, Details, Zuweisung."
+      },
+      {
+        "name": "Computer",
+        "beschreibung": "Macs (Inventar)."
+      },
+      {
+        "name": "MDM",
+        "beschreibung": "MDM-Befehle (nur erlaubte Typen)."
+      }
+    ],
+    "vertrag": "1.0"
+  },
+  "data_notice": "Jamf liefert Seriennummern und zugewiesene Personen. Nur auf dem Connector-Server in der Schweiz mit echten Zugangsdaten betreiben."
+}
