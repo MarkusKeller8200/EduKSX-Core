@@ -238,6 +238,15 @@ uebergabe = true
 projekt_kopie = false             # Kopien als claude/uebergabe.md und claude/projektstand.md im Claude-Projekt führen
 konzepte = true                   # docs/KONZEPT-VORLAGE.md (Verbindlichkeitsstufen BESCHLOSSEN/EMPFOHLEN/OFFEN/ZU PRÜFEN)
 regeln = ["Nichtziel: kein Dienst, keine eigene Datenbank und keine eigene Oberfläche", "Nichtziel: keine Stammdaten von Personen oder Organisationen (gehören zu Ident)", "Nichtziel: kein Fachcode einzelner Module"] # eigene Leitplanken für AGENTS.md, z. B. ["Keine neue Pflicht-Abhängigkeit im Kern"]
+# Architektur-Repository (owner/name, #167): Will das Projekt vom Konzept abweichen, läuft das immer über dieses
+# Repository (Issue bzw. Entscheid dort). Mit Eintrag: Regel in AGENTS.md und Punkt in der PR-Vorlage. Leer = keine.
+architektur_repo = "MarkusKeller8200/EduKSX-Architektur"
+# Gemeinsame Skills (#167) aus einem anderen Repository, z. B. einer Registry: «owner/name» bzw. «owner/name@ref»
+# (Skills dort in .claude/skills/<name>/). Auswahl in skills_gemeinsam, leer = alle. apply.py und der Update-PR holen
+# den aktuellen Stand nach .claude/skills/; geändert werden sie nur in der Quelle. Der Skill «github-ablauf» mit den
+# Abläufen aus AGENTS.md kommt immer.
+skills_quelle = "MarkusKeller8200/EduKSX-Registry"
+skills_gemeinsam = []
 team = false                      # Entwicklungsteam als Claude-Subagents in .claude/agents/
 ohne_rollen = []
 agent_team = false
