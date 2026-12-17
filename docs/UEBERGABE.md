@@ -22,7 +22,7 @@ kein 0.9.0 an.
 | #159: Verträge für Ident (Claim-Schema v2 aus EduKSX-Architektur `spec/v2` übernehmen, Vertrag Sperr- und Versionsdienst) | Offen |
 | #191: Glossary als Etappe 6b im Umsetzungsplan, unabhängig von der Registry (E51, Kachel 17.12.2026); Konzept Version 1.7 | Im Test |
 | Abgrenzung Ident und Core (Vorgabe Markus: zuerst definieren, dann weiterbauen): Konzept 1.8 mit E52–E55, alle per Kachel wie empfohlen | Im Test |
-| Schemas `ident.access.changed`, `access-state`, `access-assignment` in EduKSX-Architektur `spec/v2` anlegen; vorher baut der Core diese Verträge nicht | Offen |
+| Schemas `ident.access.changed`, `access-state`, `access-assignment` in EduKSX-Architektur `spec/v2` anlegen (Architektur #213, triage); vorher baut der Core diese Verträge nicht | Offen |
 | Erneute Prüfung durch den privacy-reviewer vor Abschluss von Etappe 2a (auch zu E52–E54) | Offen |
 
 PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht installieren; massgebend ist die CI.

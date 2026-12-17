@@ -789,7 +789,7 @@ Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eige
 | E54 | Erster Organisations-Admin: Erfassung durch den Plattformbetrieb, Bestätigung der Schule per Link und Einmalcode (14 Tage); lokal ein Installationsbefehl | Abgrenzung Ident und Core, Administration | #149, #156, Ident #36 | Erledigt ✅ |
 | E55 | Oberfläche der Rechteverwaltung als ein gemeinsamer Baustein (Core und UI), den Module und Ident einbinden; Etappe 7 nur noch Stammdaten und Einbindung | Abgrenzung Ident und Core, Umsetzung | #154, Ident #38 | Erledigt ✅ |
 
-Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state` und `spec/v2/access-assignment` entstehen im Repo EduKSX-Architektur; bis sie dort liegen, baut der Core diese Verträge nicht.
+Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state` und `spec/v2/access-assignment` entstehen im Repo EduKSX-Architektur (EduKSX-Architektur #213); bis sie dort liegen, baut der Core diese Verträge nicht.
 
 ### Offen je Etappe
 
