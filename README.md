@@ -63,6 +63,46 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
 
+### /metrics (S5)
+
+Mit `EDUKSX_MODULE` und `EDUKSX_METRICS_TOKEN` antwortet `GET /metrics` im Textformat von Prometheus (#161). Ohne Token
+gibt es den Pfad nicht (404) und es wird nichts gezählt; mit falschem oder fehlendem Token antwortet er mit 401. Das
+Token ist ein Geheimnis (mindestens 32 zufällige Zeichen, kürzere gelten als nicht gesetzt) und gehört nur dem Betrieb. Die Namen sind in allen Modulen
+gleich, das Modul steht im Label `module`:
+
+| Messwert | Art | Labels | Bedeutung |
+| --- | --- | --- | --- |
+| `eduksx_build_info` | gauge | `version`, `core` | Version des Moduls und von `eduksx/core` |
+| `eduksx_http_requests_total` | counter | `class`, `status` | Anfragen nach Art (`read_public`, `read`, `write`, `export`) und Statusklasse (`2xx` …) |
+| `eduksx_http_request_duration_seconds` | histogram | `class`, `le` | Antwortzeit, Grenzen 0.05 bis 5 s |
+| `eduksx_logins_total` | counter | `result` | Anmeldungen `ok` und `failed` (Ereignisse `Login`, `Failed`) |
+| `eduksx_queue_jobs` | gauge | `state` | Aufträge `pending` und `failed`, sofern die Tabellen bestehen |
+| `eduksx_<modul>_<name>` | gauge | – | eigene Bestandszahlen des Moduls |
+
+```php
+// AppServiceProvider des Moduls: eigene Bestandszahl, nur Zahlen, nie Personendaten
+Metrics::gauge('terms_published', 'Veröffentlichte Begriffe', fn () => Term::published()->count());
+// Art einer Route festlegen, wenn die Methode nicht reicht
+Route::get('/api/v1/terms/export', ['eduksx_class' => 'export', 'uses' => ExportTerms::class]);
+```
+
+Die Art folgt sonst der Methode: Lesen ohne Anmeldung `read_public`, mit Anmeldung oder Token `read`, alles andere
+`write`. `/metrics`, `/health` und `/up` werden nicht gezählt. Die Zähler liegen im Cache der Anwendung; er muss
+`increment` über Prozesse hinweg können (Datenbank, Redis, nicht `array`). Abschalten: `eduksx.routes.metrics` auf
+`false`. Im Steckbrief trägt das Modul den Pfad unter `manifest.urls.metrics` ein.
+
+Regeln für eigene Bestandszahlen (Datenschutz): nur Summen über das ganze Modul; keine Zahlen je Person, Klasse oder
+Organisation, auch nicht im Namen; nichts über besondere Personendaten (Massnahmen, Absenzen, Disziplinarfälle); kleine
+Bestände (unter 10) nicht ausweisen; der Hilfetext ist fest, ohne Laufzeitdaten.
+
+Vorgaben an den Betrieb: Abruf nur über TLS und aus dem Betriebsnetz, ein eigenes Token je Modul und Instanz, Token
+bei Verdacht und bei Personalwechsel ersetzen, Aufbewahrung der Zeitreihen festlegen. Restrisiko: Bei kleinen Schulen
+und kurzem Abrufintervall zeigen die Anmeldezähler den Zeitpunkt einzelner Anmeldungen; der Zugriff bleibt deshalb auf
+den Betrieb beschränkt. Abgewiesene Abrufe stehen im Protokoll (`eduksx.metrics.unauthorized`).
+
+Ein Modul mit eigener Route `/metrics` (Glossary) überschreibt die von Core; es stellt auf Core um oder schaltet
+`eduksx.routes.metrics` aus.
+
 ### S4-Ereignisse empfangen
 
 ```bash

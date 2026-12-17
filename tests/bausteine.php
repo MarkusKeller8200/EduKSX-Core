@@ -37,7 +37,7 @@ return [
 
     // Schnittstellen und Prüfungen
     'Http' => ['schicht' => 'einstieg', 'kurz' => 'Problem, Pagination, ETag, Middleware, Controller', 'suiten' => ['feature', 'vertrag'], 'abdeckung' => 80, 'msi' => 60],
-    'Platform' => ['schicht' => 'fach', 'kurz' => 'Steckbrief, /health, Protokollpaket', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 48], // Ziel 60 %
+    'Platform' => ['schicht' => 'fach', 'kurz' => 'Steckbrief, /health, /metrics, Protokollpaket', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 48], // Ziel 60 %
     'Spec' => ['schicht' => 'basis', 'kurz' => 'Plattform-Schemas', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 40], // Ziel 60 %
     'Testing' => ['schicht' => 'einstieg', 'kurz' => 'Konformitätstest, Test-Traits', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 53], // Ziel 60 %
 

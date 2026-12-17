@@ -87,11 +87,20 @@ return [
     ],
 
     /*
-    | Routen von Core. Steckbrief und /health nur, wenn ein Modulschlüssel gesetzt ist.
+    | Routen von Core. Steckbrief, /health und /metrics nur, wenn ein Modulschlüssel gesetzt ist.
     */
     'routes' => [
         'manifest' => true,
         'health' => true,
+        'metrics' => true,
+    ],
+
+    /*
+    | Messwerte `GET /metrics` im Textformat von Prometheus (Plattform S5, #161). Ohne Token gibt es den Pfad nicht
+    | (404) und es wird nichts gezählt. Das Token ist ein Geheimnis: mindestens 32 zufällige Zeichen, nur in der Umgebung.
+    */
+    'metrics' => [
+        'token' => env('EDUKSX_METRICS_TOKEN'),
     ],
 
     /*

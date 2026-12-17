@@ -60,7 +60,7 @@
         },
         "Platform": {
             "schicht": "fach",
-            "kurz": "Steckbrief, /health, Protokollpaket"
+            "kurz": "Steckbrief, /health, /metrics, Protokollpaket"
         },
         "Spec": {
             "schicht": "basis",
@@ -290,6 +290,11 @@
         {
             "von": "Http",
             "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Platform",
             "rueckbezug": false
         },
         {
