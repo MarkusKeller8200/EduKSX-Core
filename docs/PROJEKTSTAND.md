@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (2): Etappe 2a (#159): Abruf bei Ident (`Access\IdentAccessClient`, Abgleich jede Minute,
+> Herkunft einer Zuweisung). Die Gegenstelle in Ident gibt es noch nicht.
+>
 > Stand 18.12.2026 (1): Etappe 2a, dritter Teil (#148): lokaler Sperr- und Sicherheitsversionsstand
 > (`Access\AccessState`, Tabellen `access_states`, `access_state_entries`), als Zusatzbereich aus. Abruf bei Ident
 > und Anschluss an die Zugriffsprüfung folgen.

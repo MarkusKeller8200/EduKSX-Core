@@ -1,0 +1,48 @@
+<?php
+
+namespace EduKSX\Core\Console;
+
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\IdentAccessClient;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Sperr- und Sicherheitsversionsstand mit Ident abgleichen (Rollenkonzept R38, E52; #159). Läuft jede Minute für alle
+ * Organisationen mit lokalem Stand. Ein misslungener Abgleich gibt nichts frei: Der Stand veraltet nach 2 Minuten.
+ *
+ * @internal
+ */
+final class AccessStateCommand extends Command
+{
+    protected $signature = 'eduksx:zugriffsstand {--status : nur den lokalen Stand je Organisation zeigen}';
+
+    protected $description = 'Sperr- und Sicherheitsversionsstand mit Ident abgleichen';
+
+    public function handle(): int
+    {
+        if (! AccessState::enabled() || ! Schema::hasTable('access_states')) {
+            $this->line('Sperrstand nicht eingeschaltet.');
+
+            return self::SUCCESS;
+        }
+        $organizations = AccessState::organizations();
+        if ($this->option('status') || AccessState::local() || ! IdentAccessClient::configured()) {
+            foreach ($organizations as $organizationId) {
+                $this->line($organizationId.': Version '.(AccessState::securityVersion($organizationId) ?? 0).(AccessState::isStale($organizationId) ? ', veraltet' : ', aktuell'));
+            }
+            if (! $this->option('status')) {
+                $this->line(AccessState::local() ? 'Lokaler Betrieb: kein Abgleich.' : 'Kein Abgleich: Adresse oder Dienst-Token von Ident fehlt.');
+            }
+
+            return self::SUCCESS;
+        }
+        $failed = 0;
+        foreach ($organizations as $organizationId) {
+            $failed += AccessState::sync($organizationId) ? 0 : 1;
+        }
+        $this->line(count($organizations).' Organisation(en) abgeglichen, '.$failed.' misslungen.');
+
+        return $failed === 0 ? self::SUCCESS : self::FAILURE;
+    }
+}

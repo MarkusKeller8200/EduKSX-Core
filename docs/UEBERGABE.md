@@ -22,7 +22,7 @@ kein 0.9.0 an.
 | #148, weitere Teile: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung; Quelle der Geltungsbereiche; Auflösung mit Vererbung je Recht; Anschluss von Claim und Sperrstand an die Zugriffsprüfung; Nachweis «jede Regel hat einen Test» (R35) | Offen |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |
 | #148, dritter Teil: lokaler Sperr- und Sicherheitsversionsstand (`AccessState`: Meldung, Antwort des Abgleichs, lokaler Betrieb, veraltet nach 2 Minuten oder bei Lücke) | Im Test |
-| #159, weitere Teile: Abruf des Abgleichs bei Ident (jede Minute, Dienst-Token S2) und Herkunftsabfrage (E53) | Offen |
+| #159, zweiter Teil: Abruf bei Ident (`IdentAccessClient`, `AccessState::sync()`, Befehl `eduksx:zugriffsstand` jede Minute, Herkunftsabfrage E53); Gegenstelle in Ident fehlt noch (Ident #36), Zwischenspeicher der Herkunft noch nicht gebaut | Im Test |
 | Schema `oidc-claims` v2 lässt `pupil` und `relation` zu (Architektur #215, triage); der Core weist sie selbst ab | Offen |
 | #191: Glossary als Etappe 6b im Umsetzungsplan, unabhängig von der Registry (E51, Kachel 17.12.2026); Konzept Version 1.7 | Im Test |
 | Abgrenzung Ident und Core (Vorgabe Markus: zuerst definieren, dann weiterbauen): Konzept 1.8 mit E52–E55, alle per Kachel wie empfohlen | Im Test |

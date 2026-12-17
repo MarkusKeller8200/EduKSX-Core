@@ -4,9 +4,11 @@ namespace EduKSX\Core;
 
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\EmergencyAccess;
+use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
+use EduKSX\Core\Console\AccessStateCommand;
 use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\LogPackageCommand;
@@ -111,7 +113,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ArchiveOffersCommand::class, DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -123,6 +125,9 @@ final class CoreServiceProvider extends ServiceProvider
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
+                if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
+                    $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
+                }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
                 }
@@ -131,7 +136,14 @@ final class CoreServiceProvider extends ServiceProvider
 
         // Sperr- und Sicherheitsversionsstand (#148, E52): Meldungen von Ident übernehmen, wenn der Baustein ein ist
         if (AccessState::enabled()) {
-            Event::listen('eduksx:'.AccessState::EVENT, fn (PlatformEventReceived $event) => AccessState::applyEvent($event->data));
+            Event::listen('eduksx:'.AccessState::EVENT, function (PlatformEventReceived $event): void {
+                $result = AccessState::applyEvent($event->data);
+                $organizationId = $event->data['organization_id'] ?? null;
+                // Lücke oder nicht lesbar: nach der Antwort sofort abgleichen, nicht erst mit dem nächsten Lauf
+                if (in_array($result, [AccessState::GAP, AccessState::INVALID], true) && is_string($organizationId) && IdentAccessClient::configured()) {
+                    $this->app->terminating(fn () => AccessState::sync($organizationId));
+                }
+            });
         }
 
         // Mail-Protokoll ohne Inhalt (#53): schreibt nur, wenn die Tabelle angelegt ist
