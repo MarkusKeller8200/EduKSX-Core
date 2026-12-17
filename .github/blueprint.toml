@@ -273,7 +273,7 @@ startseite_geprueft = true
 melden = true
 # Erledigte Einstellungen «von Hand» (Kennungen aus .github/blueprint/von_hand.py, z. B. ["release_immutability",
 # "push_limit"]). Auch durch einen KI-Agenten im eingebauten Browser – nur mit Zustimmung der verantwortlichen Person.
-von_hand_erledigt = ["release_immutability", "push_limit", "auto_close_issues", "code_review_limits", "sponsorships"]
+von_hand_erledigt = ["release_immutability", "push_limit", "auto_close_issues", "code_review_limits", "sponsorships", "archive_program"]
 # Bewusste Abweichungen mit Begründung (#169): Kennung aus von_hand.py oder Einstellung «abschnitt.schluessel» →
 # Begründung. Erscheinen auf der Seite «Repository-Einstellungen» als bewusste Ausnahme; ein Schalter «von Hand» gilt
 # dann nicht mehr als offen. Z. B. { release_immutability = "Beta-Installer werden ersetzt", "actions.sha_pinning" = "…" }
