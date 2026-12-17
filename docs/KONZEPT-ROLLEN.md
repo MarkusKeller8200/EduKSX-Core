@@ -1,13 +1,14 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-17 (Version 1.4, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-17 (Version 1.5, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
 Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Markus, alle wie empfohlen) und präzisiert
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
-Abschnitt «Entscheide 1.4». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -410,6 +411,8 @@ Vor dem Ablösen oder Archivieren zeigt der Core die Wirkung auf untergeordnete 
 
 Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt. Das Modul kennzeichnet technische, fachliche und Governance-Rechte eindeutig im Register; der Core validiert auch angepasste Zuordnungen und geerbte Rechte gegen die Zweckbindung der Funktionsrolle. Technische und reine Rechteverwaltungsrollen dürfen dadurch keine Fachrechte erhalten; eine Person mit zusätzlicher fachlicher Aufgabe erhält dafür eine separate fachliche Rolle. Der Notfallzugriff ist kein Umgehen dieser Trennung: Er benötigt einen dokumentierten Anlass, begrenzten Umfang, Step-up, maximal 60 Minuten Laufzeit, die Meldung an die zuständigen Admins und nachträgliche Kontrolle; eine vorgängige Zweitfreigabe ist gemäss bestehendem Notfallkonzept nicht erforderlich.
 
+**Plattformrollen (E41):** Globale Plattformrollen (Modus `platform` und `hybrid`, z. B. die globale Redaktion in Glossary) vergibt der Plattformbetrieb. Jede Vergabe braucht eine zweite Person des Plattformbetriebs, nie die begünstigte; gibt es keine zweite Person, bleibt der Antrag offen. Die Vergabe verlangt Step-up, ist auf höchstens 12 Monate befristet und wird protokolliert. Der Plattformbetrieb überprüft alle Plattformrollen halbjährlich; eine nicht bestätigte Rolle wird nach 30 Tagen gesperrt. Die letzte wirksame Super-Admin-Zuweisung lässt sich nicht entziehen. Eine Plattformrolle gewährt keine Fachrechte eines Mandanten (R45).
+
 ### Rechte der Rechteverwaltung
 
 **Auch die Verwaltung von Rollen und Rechten läuft über einzelne Rechte des Core.** So kann z. B. eine Applikationsverantwortliche die Zuordnung ihres Moduls bearbeiten, ohne Rollen zuweisen zu dürfen. Die Berechtigung zur Verwaltung ersetzt keine fachliche Vergabebefugnis. Sie ist zusätzlich auf erlaubte Zielrollen, Rechte, Module, Mandanten, Geltungsbereiche und Zeiträume zu begrenzen. Der Core unterscheidet drei Vorgänge:
@@ -505,7 +508,19 @@ Die Nachvollziehbarkeit jeder Zugriffentscheidung bleibt erhalten. Protokolle d�
 
 **Protokollumfang (E33):** Jede Entscheidung ist erklärbar (R19, Rechte-Inspektor). Protokolliert werden Ablehnungen, Zugriffe mit privilegierten oder besonders schützenswerten Rechten, Bekanntgaben und Exporte, alle Vorgänge der Rechteverwaltung (`access.*`), der Notfallzugriff und Zugriffe mit Rechten, die im Manifest `audit` verlangen. Übrige erlaubte Zugriffe werden nicht einzeln protokolliert; ein lückenloses Verhaltensprotokoll der Mitarbeitenden wäre nicht verhältnismässig.
 
-**Aufbewahrung und Kontrolle:** Der Core liefert je Kategorie eine Vorgabe für Aufbewahrung und Löschung, die Organisation passt sie an. Jeder Notfallzugriff wird der ISV und der bzw. dem Datenschutzbeauftragten gemeldet und innert einer von der Organisation festgelegten Frist gesichtet.
+**Aufbewahrung (E40):** Der Core liefert je Kategorie eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an ihre Vorschriften an und dokumentiert Abweichungen. Nach Ablauf der Frist löscht der Core die Einträge von selbst; die Löschung wird als Zählung ohne Personendaten vermerkt.
+
+| Kategorie | Vorgabe ab Werk | Frist läuft ab |
+| --- | --- | --- |
+| Zugriffsentscheidungen und Sicherheitsereignisse | 12 Monate | Ereignis |
+| Rollenverwaltung und Zuordnungen | 5 Jahre | Ende der Zuweisung bzw. Ablösung der Version |
+| Freigaben und Delegation | 5 Jahre | Ende der freigegebenen Zuweisung oder Delegation |
+| Besonders schützenswerte Daten und Bekanntgaben | 5 Jahre | Ereignis |
+| Notfallzugriff und technische Sicherheit | 5 Jahre (Notfallzugriff), 12 Monate (Systemereignisse) | Ereignis |
+
+Die Werte sind eine Vorgabe des Core und keine Rechtsauskunft. Solange ein Sicherheitsvorfall, ein Auskunftsgesuch oder ein Verfahren läuft, bleiben die betroffenen Einträge über die Frist hinaus erhalten. Protokolle dienen der Nachvollziehbarkeit und Sicherheit, nicht der Leistungs- oder Verhaltenskontrolle.
+
+**Kontrolle:** Jeder Notfallzugriff wird der ISV und der bzw. dem Datenschutzbeauftragten gemeldet und innert einer von der Organisation festgelegten Frist gesichtet.
 
 Auditdaten sind eigene geschützte Ressourcen mit Mandantentrennung, gesonderten Leserechten, überprüfbarem Integritätsschutz und restriktiver Löschung. Je Kategorie legt die Organisation dokumentiert Zweck, notwendige Details, Aufbewahrung, Zugriff und Löschung fest; die konkrete Konfiguration erfolgt vor Produktivbetrieb nach Datenschutz- und Sicherheitsprüfung. Ein Modul darf eine durch die Policy vorgeschriebene Protokollierung nicht abschalten. Kann ein kritischer Zugriff nicht zuverlässig und dauerhaft protokolliert werden, wird er verweigert.
 
@@ -702,6 +717,19 @@ Präzisiert ohne neuen Entscheid: Sperrfrist bei nicht erreichbarem Ident (R18),
 
 Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eigene Ebenen, ein Wert je Typ in einer Zuweisung, Freigabe der ADV bei Zuordnungen der Applikationsverantwortlichen, Alter des zweiten Faktors, Regelnummer in den Tests (R35), Auskunft ohne Paragrafennummer, «abgeleitete Rollen» statt «Nachfolger», Identitätsdienst produktneutral, Instanzen ohne eingehende Verbindung, Vorgabe für Aufbewahrung, Kontrolle des Notfallzugriffs.
 
+## Entscheide 1.5
+
+**Version 1.5 schliesst drei Punkte, die Version 1.4 offen liess.** Sie gilt mit dem Merge als von Markus beschlossen.
+
+| Nr. | Entscheid | Abschnitt | betrifft |
+| --- | --- | --- | --- |
+| E40 | Vorgaben ab Werk für Aufbewahrung und Löschung je Protokollkategorie; die Organisation passt sie an | Sicherheitsprotokoll | #171, #157 |
+| E41 | Plattformrollen: Vergabe durch den Plattformbetrieb mit zweiter Person, Step-up, höchstens 12 Monate, halbjährliche Überprüfung | Administration, R45 | Ident #36 |
+
+**Stand des IDG:** Der Kantonsrat hat die Totalrevision des IDG am 23. März 2026 verabschiedet. Das Inkrafttreten ist noch nicht festgelegt; bis dahin gelten das bisherige IDG und die IDV. Das Konzept nennt deshalb keine Paragrafennummern. Mit dem Inkrafttreten werden Begriffe und Verweise geprüft (Zeile in «Offen je Etappe»).
+
+**Datenschutzprüfung:** Das Urteil des `privacy-reviewer` zu Version 1.4 lautet «unbedenklich mit Auflagen». Die Auflagen werden in #172 geführt; zwei davon gelten vor dem Produktivbetrieb.
+
 ### Offen je Etappe
 
 Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest und dokumentiert sie dort.
@@ -711,10 +739,11 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | PHP-Schnittstellen für Einzelprüfung, Autorisierung, Abfrageeinschränkung und Erklärung | 2a (#148) | OFFEN |
 | Vertrag «Quelle der Geltungsbereiche» und Schema des Manifests (Version 2) | 2a (#148) | OFFEN |
 | Schema des Claims `eduksx_roles` in `spec/` (Architektur) | 2a (#148, #159) | OFFEN |
-| Vorgaben für Aufbewahrung und Löschung je Protokollkategorie | 2c (#157) | OFFEN |
+| Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |
 | Verfahren für den ersten Organisations-Admin (E25) | 3 (Ident #36) | OFFEN |
-| Vergabe, Genehmigung und Überprüfung von Plattformrollen | 3 (Ident #36) | OFFEN |
-| Stand der Totalrevision des IDG und Verweise auf Paragrafen | vor Produktivbetrieb | ZU PRÜFEN |
+| Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | bei Inkrafttreten | OFFEN |
+| Datenschutz-Folgenabschätzung und Vorabkontrolle | vor Produktivbetrieb | OFFEN |
+| Auflagen aus der Datenschutzprüfung zu Version 1.4 (#172) | je Etappe | OFFEN |
 
 ## Ausblick
 
