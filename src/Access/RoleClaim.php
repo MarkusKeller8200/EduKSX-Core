@@ -67,7 +67,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, eduksx_roles: array{organization_id: string, version: string, modules: array<string, list<array<string, mixed>>>}} $data */
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, eduksx_roles: array{organization_id: string, version: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         $reasons = [];
@@ -89,6 +89,7 @@ final readonly class RoleClaim
             $reasons[] = 'Claim gilt für eine andere Organisation (R22).';
         }
         foreach (array_keys($roles['modules']) as $key) {
+            $key = (string) $key;
             if ($key !== $module) {
                 $reasons[] = "Claim enthält Einträge eines anderen Moduls «{$key}» (E22).";
             }
@@ -96,8 +97,8 @@ final readonly class RoleClaim
 
         $entries = [];
         foreach ($roles['modules'][$module] ?? [] as $entry) {
-            /** @var array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string} $entry */
             foreach (array_keys($entry['scopes']) as $type) {
+                $type = (string) $type;
                 if (! ScopeTypes::has($type)) {
                     $reasons[] = "Zuweisung «{$entry['assignment']}»: unbekannter Geltungsbereich «{$type}» (E34).";
                 } elseif (! ScopeTypes::allowedInToken($type)) {
