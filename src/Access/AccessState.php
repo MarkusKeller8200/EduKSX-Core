@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Module;
 use EduKSX\Core\Spec\InvalidSchemaData;
 use EduKSX\Core\Spec\Schemas;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -47,6 +48,12 @@ final class AccessState
 
     /** Zulässige Abweichung der Uhren in Sekunden. */
     public const CLOCK_SKEW = 60;
+
+    /**
+     * Sekunden, nach denen vorgemerkte Einträge gelöschter Konten und Organisationen wegfallen (E57): längste
+     * Tokenlaufzeit plus Uhrenabweichung, damit eine Sperre nie vor dem letzten gültigen Token wegfällt.
+     */
+    public const PURGE_AFTER = RoleClaim::MAX_LIFETIME + self::CLOCK_SKEW;
 
     public const ACCOUNT = 'account';
 
@@ -132,6 +139,7 @@ final class AccessState
             }
             if ($version === $known + 1) {
                 DB::table(self::STATES)->where('organization_id', $organizationId)->update(['security_version' => $version, 'updated_at' => self::now()]);
+                self::prune($organizationId);
 
                 return $state['gap'] ? self::GAP : self::APPLIED;
             }
@@ -188,6 +196,7 @@ final class AccessState
                 return false;
             }
             DB::table(self::STATES)->where('organization_id', $organizationId)->update(['synced_at' => $now, 'gap_at' => null]);
+            self::prune($organizationId);
 
             return true;
         });
@@ -217,6 +226,7 @@ final class AccessState
                 $update['configuration_version'] = $change[0]['id'];
             }
             DB::table(self::STATES)->where('organization_id', $organizationId)->update($update);
+            self::prune($organizationId);
 
             return $version;
         });
@@ -241,15 +251,16 @@ final class AccessState
      */
     public static function organizations(): array
     {
-        return array_values(array_map(strval(...), DB::table(self::STATES)->orderBy('organization_id')->pluck('organization_id')->all()));
+        return array_values(array_map(strval(...), DB::table(self::STATES)->whereNull('purge_at')->orderBy('organization_id')->pluck('organization_id')->all()));
     }
 
     /**
      * Abgleich mit Ident für eine Organisation (E52): holt die Änderungen seit der bekannten Sicherheitsversion und,
-     * wenn sie nicht anschliessen oder eine Lücke offen ist, den vollständigen Stand. false: nicht gelungen – der
+     * wenn sie nicht anschliessen, eine Lücke offen ist oder `$complete` gesetzt ist (täglich, E57), den vollständigen
+     * Stand. false: nicht gelungen – der
      * Stand veraltet dann von selbst (R38), es wird nichts freigegeben. Im lokalen Betrieb gibt es keinen Abgleich.
      */
-    public static function sync(string $organizationId): bool
+    public static function sync(string $organizationId, bool $complete = false): bool
     {
         if (self::local() || ! Str::isUuid($organizationId)) {
             return false;
@@ -257,7 +268,7 @@ final class AccessState
         $organizationId = strtolower($organizationId);
         try {
             $state = (array) DB::table(self::STATES)->where('organization_id', $organizationId)->first(['security_version', 'synced_at', 'gap_at']);
-            $partial = is_string($state['synced_at'] ?? null) && ($state['gap_at'] ?? null) === null;
+            $partial = ! $complete && is_string($state['synced_at'] ?? null) && ($state['gap_at'] ?? null) === null;
             if ($partial && self::applyState(IdentAccessClient::state($organizationId, (int) ($state['security_version'] ?? 0)))) {
                 return true;
             }
@@ -293,8 +304,8 @@ final class AccessState
     }
 
     /**
-     * Veraltet (R38): kein Stand, letzter erfolgreicher Abgleich älter als 2 Minuten oder eine offene Lücke in der
-     * Versionsfolge. Dann privilegierte und besonders schützenswerte Rechte, Notfallzugriff und Vergabe von Rechten
+     * Veraltet (R38): kein Stand, keine bekannte Konfigurationsversion (E56), letzter erfolgreicher Abgleich älter als
+     * 2 Minuten oder eine offene Lücke in der Versionsfolge. Dann privilegierte und besonders schützenswerte Rechte, Notfallzugriff und Vergabe von Rechten
      * verweigern; übrige Rechte bleiben bis zum Ablauf des Tokens nutzbar. Im lokalen Betrieb nie veraltet.
      */
     public static function isStale(string $organizationId): bool
@@ -302,8 +313,8 @@ final class AccessState
         if (self::local()) {
             return false;
         }
-        $state = (array) DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->first(['synced_at', 'gap_at']);
-        if (($state['gap_at'] ?? null) !== null || ! is_string($state['synced_at'] ?? null)) {
+        $state = (array) DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->first(['synced_at', 'gap_at', 'configuration_version']);
+        if (($state['gap_at'] ?? null) !== null || ! is_string($state['synced_at'] ?? null) || ($state['configuration_version'] ?? null) === null) {
             return true;
         }
 
@@ -324,7 +335,8 @@ final class AccessState
     }
 
     /**
-     * Einträge des Claims, die jetzt gelten und nicht gesperrt sind. Leer, wenn das Konto oder das Modul gesperrt ist;
+     * Einträge des Claims, die jetzt gelten und nicht gesperrt sind. Leer, wenn das Konto, das Modul oder die
+     * Gastsitzung (`sid`) gesperrt ist oder die Version im Claim nicht der bekannten Konfigurationsversion entspricht (E56);
      * sonst ohne Einträge, deren Zuweisung, Quellrolle oder (bei einer Delegation) Quellzuweisung gesperrt oder
      * entzogen ist.
      *
@@ -333,13 +345,13 @@ final class AccessState
     public static function allowed(RoleClaim $claim): array
     {
         $entries = $claim->entriesAt(self::now());
-        if ($entries === []) {
+        if ($entries === [] || ! self::versionMatches($claim)) {
             return [];
         }
         $blocked = [];
         $rows = DB::table(self::ENTRIES)
             ->where('organization_id', $claim->organizationId)
-            ->whereIn('kind', [self::ACCOUNT, self::MODULE, self::ASSIGNMENT, self::ROLE])
+            ->whereIn('kind', [self::ACCOUNT, self::MODULE, self::ASSIGNMENT, self::ROLE, self::GUEST_SESSION])
             ->whereIn('effect', self::BLOCKING)
             ->get(['kind', 'entry_id']);
         foreach ($rows as $row) {
@@ -349,13 +361,70 @@ final class AccessState
         if ($blocked === []) {
             return $entries;
         }
-        if (isset($blocked[self::ACCOUNT.' '.$claim->subject]) || isset($blocked[self::MODULE.' '.Module::key()])) {
+        if (isset($blocked[self::ACCOUNT.' '.$claim->subject]) || isset($blocked[self::MODULE.' '.Module::key()])
+            || ($claim->sessionId !== null && isset($blocked[self::GUEST_SESSION.' '.$claim->sessionId]))) {
             return [];
         }
 
         return array_values(array_filter($entries, fn (ClaimEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
             && ! isset($blocked[self::ROLE.' '.$entry->sourceRole])
             && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]))));
+    }
+
+    /**
+     * Entspricht die Version im Claim der bekannten Konfigurationsversion (E56, R29)? Bei einer Abweichung gilt das
+     * Token nicht mehr; der Client holt ein neues. Ohne bekannte Version gibt es nichts zu vergleichen – dann ist der
+     * Stand veraltet (`isStale()`), ausser im lokalen Betrieb.
+     */
+    public static function versionMatches(RoleClaim $claim): bool
+    {
+        $known = self::configurationVersion($claim->organizationId);
+
+        return $known === null || $known === $claim->version;
+    }
+
+    /**
+     * Ident meldet ein Konto als gelöscht (`ident.user.deleted`): seine Einträge in allen Organisationen zur Löschung
+     * vormerken (E57). Gibt die Anzahl zurück.
+     */
+    public static function forgetAccount(string $subject): int
+    {
+        return DB::table(self::ENTRIES)->where('kind', self::ACCOUNT)->where('entry_id', $subject)->whereNull('purge_at')
+            ->update(['purge_at' => self::now()->addSeconds(self::PURGE_AFTER)]);
+    }
+
+    /**
+     * Ident meldet eine Organisation als gelöscht (`ident.organization.deleted`): ihren ganzen Stand zur Löschung
+     * vormerken (E57); sie fällt aus dem Abgleich.
+     */
+    public static function forgetOrganization(string $organizationId): void
+    {
+        $at = self::now()->addSeconds(self::PURGE_AFTER);
+        DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->whereNull('purge_at')->update(['purge_at' => $at]);
+        DB::table(self::ENTRIES)->where('organization_id', strtolower($organizationId))->whereNull('purge_at')->update(['purge_at' => $at]);
+    }
+
+    /** Vorgemerktes löschen, dessen Frist abgelaufen ist (E57). Gibt die Anzahl gelöschter Zeilen zurück. */
+    public static function purge(): int
+    {
+        $now = self::now();
+
+        return DB::table(self::ENTRIES)->where('purge_at', '<=', $now)->delete() + DB::table(self::STATES)->where('purge_at', '<=', $now)->delete();
+    }
+
+    /**
+     * Nicht mehr Gebrauchtes löschen (E57): aufgehobene Sperren und abgelöste Konfigurationsversionen, sobald die
+     * lückenlos bekannte Sicherheitsversion sie erreicht hat. Ältere Meldungen dazu werden ohnehin verworfen.
+     */
+    private static function prune(string $organizationId): void
+    {
+        $state = (array) DB::table(self::STATES)->where('organization_id', $organizationId)->first(['security_version', 'configuration_version']);
+        $current = is_string($state['configuration_version'] ?? null) ? $state['configuration_version'] : '';
+        DB::table(self::ENTRIES)
+            ->where('organization_id', $organizationId)
+            ->where('security_version', '<=', (int) ($state['security_version'] ?? 0))
+            ->where(fn (Builder $query) => $query->where('effect', 'unlocked')->orWhere(fn (Builder $inner) => $inner->where('kind', self::CONFIGURATION)->where('entry_id', '<>', $current)))
+            ->delete();
     }
 
     /**

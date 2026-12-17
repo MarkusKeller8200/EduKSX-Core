@@ -43,6 +43,7 @@ final readonly class RoleClaim
      * @param  string  $version  Freigegebene Version der Berechtigungskonfiguration (R30)
      * @param  DateTimeImmutable  $expiresAt  Ablauf des Tokens
      * @param  list<ClaimEntry>  $entries  Einträge des eigenen Moduls, wie im Claim (auch befristete)
+     * @param  string|null  $sessionId  Sitzungs-ID (`sid`); bei Gästen die ID der Gastsitzung (E56)
      */
     private function __construct(
         public string $subject,
@@ -50,6 +51,7 @@ final readonly class RoleClaim
         public string $version,
         public DateTimeImmutable $expiresAt,
         public array $entries,
+        public ?string $sessionId = null,
     ) {}
 
     /**
@@ -67,7 +69,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, eduksx_roles: array{organization_id: string, version: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, eduksx_roles: array{organization_id: string, version: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         $reasons = [];
@@ -130,7 +132,7 @@ final readonly class RoleClaim
             throw new InvalidRoleClaim($reasons);
         }
 
-        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries);
+        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null);
     }
 
     /**

@@ -23,6 +23,7 @@ return new class extends Migration
             $t->string('configuration_version', 100)->nullable();
             $t->timestamp('synced_at')->nullable();
             $t->timestamp('gap_at')->nullable();
+            $t->timestamp('purge_at')->nullable();
             $t->timestamps();
         });
         StrictSchema::harden('access_states', [
@@ -38,6 +39,7 @@ return new class extends Migration
             $t->string('effect', 10);
             $t->bigInteger('security_version');
             $t->timestamp('effective_at')->nullable();
+            $t->timestamp('purge_at')->nullable();
             $t->timestamps();
             $t->unique(['organization_id', 'kind', 'entry_id'], 'access_state_entries_unique');
         });

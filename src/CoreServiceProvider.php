@@ -127,6 +127,7 @@ final class CoreServiceProvider extends ServiceProvider
                 }
                 if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
+                    $schedule->command('eduksx:zugriffsstand', ['--voll' => true])->dailyAt('03:40')->name('eduksx-access-state-full');
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
@@ -142,6 +143,20 @@ final class CoreServiceProvider extends ServiceProvider
                 // Lücke oder nicht lesbar: nach der Antwort sofort abgleichen, nicht erst mit dem nächsten Lauf
                 if (in_array($result, [AccessState::GAP, AccessState::INVALID], true) && is_string($organizationId) && IdentAccessClient::configured()) {
                     $this->app->terminating(fn () => AccessState::sync($organizationId));
+                }
+            });
+        }
+
+        // Sperrstand bereinigen (E57): Einträge gelöschter Konten und Organisationen zur Löschung vormerken
+        if (AccessState::enabled()) {
+            Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $event): void {
+                if (is_string($event->data['subject'] ?? null)) {
+                    AccessState::forgetAccount($event->data['subject']);
+                }
+            });
+            Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
+                if (is_string($event->data['organization_id'] ?? null)) {
+                    AccessState::forgetOrganization($event->data['organization_id']);
                 }
             });
         }

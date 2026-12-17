@@ -31,6 +31,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Adresse von Ident; alte oder vordatierte Antworten zählen nicht als Abgleich; der Empfang prüft
   `ident.access.changed` gegen `spec/v2`; Meldungen von `InvalidRoleClaim` und Protokolleinträge des Abgleichs
   nennen keine IDs mehr (`IdentAccessFailed`); `eduksx:zugriffsstand` endet mit Fehler, wenn Adresse oder Token fehlt.
+- **Rollenkonzept Version 1.9 (#148, #159):** Entscheide E56–E58 aus der Datenschutzprüfung. Umgesetzt:
+  `AccessState::allowed()` gibt nichts frei, wenn die Gastsitzung (`sid`) gesperrt ist oder die Version im Claim
+  nicht der bekannten Konfigurationsversion entspricht (`versionMatches()`); aufgehobene Sperren und abgelöste
+  Versionen werden gelöscht, Einträge gelöschter Konten und Organisationen nach 6 Minuten
+  (`forgetAccount()`, `forgetOrganization()`, `purge()`); `eduksx:zugriffsstand --voll` holt täglich den vollständigen
+  Stand. `RoleClaim` führt neu `sessionId`.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

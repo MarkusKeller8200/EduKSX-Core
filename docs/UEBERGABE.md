@@ -28,7 +28,7 @@ kein 0.9.0 an.
 | Abgrenzung Ident und Core (Vorgabe Markus: zuerst definieren, dann weiterbauen): Konzept 1.8 mit E52–E55, alle per Kachel wie empfohlen | Im Test |
 | Schemas `ident.access.changed`, `access-state`, `access-assignment` in EduKSX-Architektur `spec/v2` (Architektur #213, PR 214 gemergt) | Im Test |
 | Prüfung durch den privacy-reviewer zu Claim, Sperrstand und Abruf (18.12.2026): unbedenklich mit Auflagen; im Code behobene Auflagen | Im Test |
-| Auflagen, die das Konzept betreffen: Gastsitzung und Konfigurationsversion beim Prüfen des Claims, Bereinigung und Aufbewahrung des Sperrstands, Schreibweise der IDs im Vertrag | Offen |
+| Auflagen, die das Konzept betreffen: per Kachel entschieden (18.12.2026), Konzept Version 1.9 mit E56 (Gastsitzung, Konfigurationsversion), E57 (Bereinigung), E58 (Schreibweise der IDs); im Core umgesetzt | Im Test |
 | Erneute Prüfung durch den privacy-reviewer nach dem Anschluss an die Zugriffsprüfung, vor Abschluss von Etappe 2a | Offen |
 
 PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht installieren; massgebend ist die CI.

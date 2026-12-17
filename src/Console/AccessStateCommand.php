@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Schema;
  */
 final class AccessStateCommand extends Command
 {
-    protected $signature = 'eduksx:zugriffsstand {--status : nur den lokalen Stand je Organisation zeigen}';
+    protected $signature = 'eduksx:zugriffsstand {--status : nur den lokalen Stand je Organisation zeigen} {--voll : den vollständigen Stand holen (täglich, E57)}';
 
     protected $description = 'Sperr- und Sicherheitsversionsstand mit Ident abgleichen';
 
@@ -25,6 +25,9 @@ final class AccessStateCommand extends Command
             $this->line('Sperrstand nicht eingeschaltet.');
 
             return self::SUCCESS;
+        }
+        if (! $this->option('status')) {
+            AccessState::purge();
         }
         $organizations = AccessState::organizations();
         if ($this->option('status') || AccessState::local() || ! IdentAccessClient::configured()) {
@@ -44,7 +47,7 @@ final class AccessStateCommand extends Command
         }
         $failed = 0;
         foreach ($organizations as $organizationId) {
-            $failed += AccessState::sync($organizationId) ? 0 : 1;
+            $failed += AccessState::sync($organizationId, (bool) $this->option('voll')) ? 0 : 1;
         }
         $this->line(count($organizations).' Organisation(en) abgeglichen, '.$failed.' misslungen.');
 
