@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
+  Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
+  (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird
+  geprüft, aber noch nicht durchgesetzt: Ohne `eduksx.access.schema` gilt das bisherige Modell unverändert (E32); mit
+  `schema` registriert Core keine Gates und verweigert. README «Neues Rollenmodell». Für Module ändert sich nichts.
 - **Paket auf Packagist (#166):** `eduksx/core` ist unter <https://packagist.org/packages/eduksx/core> veröffentlicht
   und wird bei jedem Release von selbst aktualisiert. Module brauchen keinen Eintrag `repositories` mehr; die
   Kurzanleitung ist nachgeführt.

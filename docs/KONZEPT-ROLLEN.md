@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-17 (Version 1.6, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-17 (Version 1.6, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -753,13 +753,30 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Punkt | Etappe | Status |
 | --- | --- | --- |
 | PHP-Schnittstellen für Einzelprüfung, Autorisierung, Abfrageeinschränkung und Erklärung | 2a (#148) | OFFEN |
-| Vertrag «Quelle der Geltungsbereiche» und Schema des Manifests (Version 2) | 2a (#148) | OFFEN |
+| Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
+| Vertrag «Quelle der Geltungsbereiche» | 2a (#148) | OFFEN |
 | Schema des Claims `eduksx_roles` in `spec/` (Architektur) | 2a (#148, #159) | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |
 | Verfahren für den ersten Organisations-Admin (E25) | 3 (Ident #36) | OFFEN |
 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | bei Inkrafttreten | OFFEN |
 | Datenschutz-Folgenabschätzung und Vorabkontrolle | vor Produktivbetrieb | OFFEN |
 | Restrisiko und Ersatzmassnahmen von Registry bis zur Umstellung (E50) | vor Produktivstart Registry | OFFEN |
+
+### Festlegungen der Etappe 2a
+
+Einzelheiten zum Manifest nach Schema 2, die das Konzept der Etappe überlässt (#148). Sie gelten mit dem Merge des
+jeweiligen Pull Requests als von Markus bestätigt; geprüft werden sie in `Access\AccessManifest`.
+
+| Nr. | Festlegung | Grund | Status |
+| --- | --- | --- | --- |
+| F1 | `scope_action` ist im Schema 2 freiwillig. Ohne Angabe ist das Recht über ein Token mit Scopes nicht erreichbar. | Das Beispiel im Konzept nennt es nicht; Default Deny (R34) | Im Test |
+| F2 | Im Modus `hybrid` nennt jedes Recht `context` (`organization` oder `platform`); sonst folgt der Kontext dem Modus. | «Die Registrierung muss für jedes Recht den passenden Kontext eindeutig festlegen» (R45) | Im Test |
+| F3 | Plattformrechte haben keine Geltungsbereiche (`scope_types` leer); alle übrigen Rechte nennen mindestens einen. | Die Plattform liegt ausserhalb jeder Organisation; `organization` wird nie aus einer leeren Liste abgeleitet | Im Test |
+| F4 | Eine Modulrolle nennt nur Rechte, keine anderen Modulrollen. Eine Modulrolle mischt Plattform- und Organisationsrechte nicht. | Herkunft je Einzelrecht bleibt eindeutig (R27, R45) | Im Test |
+| F5 | Rechte der Schutzklasse `system` stehen in keiner Modulrolle; ein besonders schützenswertes Recht ist nie `system`. | R8 | Im Test |
+| F6 | Die Vorlage `function_roles` nennt nur Grundrollen des Katalogs, keine eigenen Rollen der Schule und keine Plattformrollen. | Eigene Rollen kennt nur die Schule (S10); R45 | Im Test |
+| F7 | Die Manifestversion (E24) ist ein Fingerabdruck über den Inhalt, unabhängig von der Reihenfolge. | Eindeutig ohne Pflege von Hand (R30) | Im Test |
+| F8 | Solange Schema 2 nicht durchgesetzt wird, registriert Core mit gesetztem `access.schema` keine Gates und verweigert. | R34; kein Modul läuft unbemerkt mit halbem Modell | Im Test |
 
 ## Ausblick
 

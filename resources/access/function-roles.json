@@ -1,0 +1,1021 @@
+{
+    "version": 1,
+    "basis_required_areas": [
+        "provider",
+        "external",
+        "partner",
+        "transition"
+    ],
+    "roles": [
+        {
+            "key": "person",
+            "label": "Person mit Zugang",
+            "parent": null,
+            "kind": "root",
+            "area": null,
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "org_admin",
+            "label": "Organisations-Admin",
+            "parent": "person",
+            "kind": "role",
+            "area": null,
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "staff",
+            "label": "Mitarbeitende",
+            "parent": "person",
+            "kind": "group",
+            "area": null,
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "board",
+            "label": "Schulbehörde / Schulpflege",
+            "parent": "person",
+            "kind": "area",
+            "area": "board",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "board.member",
+            "label": "Behördenmitglied",
+            "parent": "board",
+            "kind": "role",
+            "area": "board",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "board.president",
+            "label": "Schulpräsidium",
+            "parent": "board.member",
+            "kind": "role",
+            "area": "board",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "governance",
+            "label": "Governance",
+            "parent": "person",
+            "kind": "area",
+            "area": "governance",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "governance.data_protection_officer",
+            "label": "Datenschutzbeauftragte:r",
+            "parent": "governance",
+            "kind": "role",
+            "area": "governance",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "governance.security_officer",
+            "label": "Informationssicherheitsverantwortliche:r (ISV)",
+            "parent": "governance",
+            "kind": "role",
+            "area": "governance",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "governance.data_owner",
+            "label": "Anwendungsdatenverantwortliche:r (ADV)",
+            "parent": "governance",
+            "kind": "role",
+            "area": "governance",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "governance.auditor",
+            "label": "Externe Revision",
+            "parent": "governance",
+            "kind": "role",
+            "area": "governance",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "governance.subject_access",
+            "label": "Auskunft über eigene Personendaten (IDG)",
+            "parent": "governance",
+            "kind": "role",
+            "area": "governance",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "parent",
+            "label": "Eltern",
+            "parent": "person",
+            "kind": "area",
+            "area": "parent",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "parent.guardian",
+            "label": "Erziehungsberechtigte",
+            "parent": "parent",
+            "kind": "role",
+            "area": "parent",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "parent.council_member",
+            "label": "Elternrat-Mitglied",
+            "parent": "parent.guardian",
+            "kind": "role",
+            "area": "parent",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "parent.council_president",
+            "label": "Elternrat-Präsidium",
+            "parent": "parent.council_member",
+            "kind": "role",
+            "area": "parent",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "provider",
+            "label": "Dienstleister",
+            "parent": "person",
+            "kind": "area",
+            "area": "provider",
+            "assignable": false,
+            "optional": false,
+            "basis_required": true
+        },
+        {
+            "key": "provider.it_support",
+            "label": "Externer IT-Dienstleister",
+            "parent": "provider",
+            "kind": "role",
+            "area": "provider",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "provider.it_admin",
+            "label": "Externer IT-Dienstleister mit Adminrechten",
+            "parent": "provider.it_support",
+            "kind": "role",
+            "area": "provider",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "provider.processor",
+            "label": "Auftragsbearbeiter",
+            "parent": "provider",
+            "kind": "role",
+            "area": "provider",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "provider.vendor_support",
+            "label": "Software-Hersteller (Support)",
+            "parent": "provider",
+            "kind": "role",
+            "area": "provider",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "pupil",
+            "label": "Lernende",
+            "parent": "person",
+            "kind": "area",
+            "area": "pupil",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pupil.student",
+            "label": "Schülerin, Schüler",
+            "parent": "pupil",
+            "kind": "role",
+            "area": "pupil",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pupil.class_council_member",
+            "label": "Mitglied Klassenrat",
+            "parent": "pupil.student",
+            "kind": "role",
+            "area": "pupil",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pupil.school_parliament_member",
+            "label": "Mitglied Schulparlament",
+            "parent": "pupil.student",
+            "kind": "role",
+            "area": "pupil",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "external",
+            "label": "Externe",
+            "parent": "person",
+            "kind": "area",
+            "area": "external",
+            "assignable": false,
+            "optional": false,
+            "basis_required": true
+        },
+        {
+            "key": "external.school_doctor",
+            "label": "Schulärztin, Schularzt",
+            "parent": "external",
+            "kind": "role",
+            "area": "external",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "external.school_dentist",
+            "label": "Schulzahnärztin, Schulzahnarzt",
+            "parent": "external",
+            "kind": "role",
+            "area": "external",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "external.heritage_language_teacher",
+            "label": "HSK-Lehrperson",
+            "parent": "external",
+            "kind": "role",
+            "area": "external",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "external.specialist",
+            "label": "Externe Fachstelle",
+            "parent": "external",
+            "kind": "role",
+            "area": "external",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "external.therapist",
+            "label": "Externe Therapeutin, externer Therapeut",
+            "parent": "external",
+            "kind": "role",
+            "area": "external",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "external.career_counselor",
+            "label": "Berufsberatung (biz)",
+            "parent": "external",
+            "kind": "role",
+            "area": "external",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "partner",
+            "label": "Partnerschulen",
+            "parent": "person",
+            "kind": "area",
+            "area": "partner",
+            "assignable": false,
+            "optional": false,
+            "basis_required": true
+        },
+        {
+            "key": "partner.special_school",
+            "label": "Sonderschule",
+            "parent": "partner",
+            "kind": "role",
+            "area": "partner",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "partner.special_school_teacher",
+            "label": "Lehrperson Sonderschule (ISS)",
+            "parent": "partner.special_school",
+            "kind": "role",
+            "area": "partner",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "partner.hospital_school",
+            "label": "Spitalschule",
+            "parent": "partner",
+            "kind": "role",
+            "area": "partner",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "partner.private_school",
+            "label": "Privatschule",
+            "parent": "partner",
+            "kind": "role",
+            "area": "partner",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "partner.public_school",
+            "label": "Andere Volksschule",
+            "parent": "partner",
+            "kind": "role",
+            "area": "partner",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "partner.upper_secondary_school",
+            "label": "Weiterführende Schule",
+            "parent": "partner",
+            "kind": "role",
+            "area": "partner",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "transition",
+            "label": "Übertritt",
+            "parent": "person",
+            "kind": "area",
+            "area": "transition",
+            "assignable": false,
+            "optional": false,
+            "basis_required": true
+        },
+        {
+            "key": "transition.administration",
+            "label": "Abgebende Schulverwaltung",
+            "parent": "transition",
+            "kind": "role",
+            "area": "transition",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "transition.administration_head",
+            "label": "Leitung abgebende Schulverwaltung",
+            "parent": "transition.administration",
+            "kind": "role",
+            "area": "transition",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "transition.principal",
+            "label": "Abgebende Schulleitung",
+            "parent": "transition",
+            "kind": "role",
+            "area": "transition",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "transition.teacher",
+            "label": "Abgebende Lehrperson",
+            "parent": "transition",
+            "kind": "role",
+            "area": "transition",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "leadership",
+            "label": "Gesamtleitung",
+            "parent": "staff",
+            "kind": "area",
+            "area": "leadership",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "leadership.executive_board",
+            "label": "Geschäftsleitung",
+            "parent": "leadership",
+            "kind": "role",
+            "area": "leadership",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "leadership.education_head",
+            "label": "Leitung Bildung",
+            "parent": "leadership",
+            "kind": "role",
+            "area": "leadership",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "counseling",
+            "label": "Therapie und Beratung",
+            "parent": "staff",
+            "kind": "area",
+            "area": "counseling",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "counseling.speech_therapist",
+            "label": "Logopädie",
+            "parent": "counseling",
+            "kind": "role",
+            "area": "counseling",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "counseling.psychomotor_therapist",
+            "label": "Psychomotorik",
+            "parent": "counseling",
+            "kind": "role",
+            "area": "counseling",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "counseling.psychotherapist",
+            "label": "Psychotherapie",
+            "parent": "counseling",
+            "kind": "role",
+            "area": "counseling",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "counseling.audio_educator",
+            "label": "Audiopädagogik",
+            "parent": "counseling",
+            "kind": "role",
+            "area": "counseling",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "counseling.school_social_worker",
+            "label": "Schulsozialarbeit",
+            "parent": "counseling",
+            "kind": "role",
+            "area": "counseling",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "counseling.school_psychologist",
+            "label": "Schulpsychologischer Dienst",
+            "parent": "counseling",
+            "kind": "role",
+            "area": "counseling",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy",
+            "label": "Pädagogik",
+            "parent": "staff",
+            "kind": "area",
+            "area": "pedagogy",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.principal",
+            "label": "Schulleitung",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.principal_assistant",
+            "label": "Schulleitungsassistenz",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.teacher",
+            "label": "Lehrperson",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.class_teacher",
+            "label": "Klassenlehrperson",
+            "parent": "pedagogy.teacher",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.subject_teacher",
+            "label": "Fachlehrperson",
+            "parent": "pedagogy.teacher",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.long_term_substitute",
+            "label": "Vikariat lang",
+            "parent": "pedagogy.teacher",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.special_needs_teacher",
+            "label": "Schulische Heilpädagogik / Förderlehrperson",
+            "parent": "pedagogy.teacher",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.second_language_teacher",
+            "label": "DaZ-Lehrperson",
+            "parent": "pedagogy.teacher",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.course_teacher",
+            "label": "Kurslehrperson",
+            "parent": "pedagogy.teacher",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.exam_prep_teacher",
+            "label": "Lehrperson Mittelschulvorbereitung",
+            "parent": "pedagogy.teacher",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.career_coach",
+            "label": "Berufswahl-Coach",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.short_term_substitute",
+            "label": "Kurzvikariat",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.school_assistant",
+            "label": "Schulassistenz",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.class_assistant",
+            "label": "Klassenassistenz",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.civilian_service",
+            "label": "Zivildienstleistende",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.intern",
+            "label": "Praktikantinnen und Praktikanten",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": true,
+            "basis_required": false
+        },
+        {
+            "key": "pedagogy.school_conference_member",
+            "label": "Mitglied Schulkonferenz",
+            "parent": "pedagogy",
+            "kind": "role",
+            "area": "pedagogy",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration",
+            "label": "Schulverwaltung",
+            "parent": "staff",
+            "kind": "area",
+            "area": "administration",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.clerk",
+            "label": "Schulverwaltung allgemein",
+            "parent": "administration",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.head",
+            "label": "Schulverwaltungsleitung",
+            "parent": "administration",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.hr",
+            "label": "Fachbereich Mitarbeitende",
+            "parent": "administration",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.hr_head",
+            "label": "Leitung Fachbereich Mitarbeitende",
+            "parent": "administration.hr",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.pupils",
+            "label": "Fachbereich Lernende",
+            "parent": "administration",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.pupils_head",
+            "label": "Leitung Fachbereich Lernende",
+            "parent": "administration.pupils",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.special_needs",
+            "label": "Fachbereich Sonderpädagogik",
+            "parent": "administration",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.special_needs_head",
+            "label": "Leitung Fachbereich Sonderpädagogik",
+            "parent": "administration.special_needs",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.finance",
+            "label": "Fachbereich Finanzen",
+            "parent": "administration",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.finance_head",
+            "label": "Leitung Fachbereich Finanzen",
+            "parent": "administration.finance",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.facilities",
+            "label": "Fachbereich Infrastruktur / Liegenschaften",
+            "parent": "administration",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "administration.facilities_head",
+            "label": "Leitung Fachbereich Infrastruktur / Liegenschaften",
+            "parent": "administration.facilities",
+            "kind": "role",
+            "area": "administration",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "ict",
+            "label": "ICT",
+            "parent": "staff",
+            "kind": "area",
+            "area": "ict",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "ict.head",
+            "label": "Leitung ICT",
+            "parent": "ict",
+            "kind": "role",
+            "area": "ict",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "ict.pedagogical_support",
+            "label": "Pädagogischer ICT-Support (PICTS)",
+            "parent": "ict",
+            "kind": "role",
+            "area": "ict",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "ict.technical_support",
+            "label": "Technischer ICT-Support (TICTS)",
+            "parent": "ict",
+            "kind": "role",
+            "area": "ict",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "ict.system_admin",
+            "label": "Systemadministration",
+            "parent": "ict",
+            "kind": "role",
+            "area": "ict",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "ict.application_manager",
+            "label": "Applikationsverantwortliche:r",
+            "parent": "ict",
+            "kind": "role",
+            "area": "ict",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "ict.license_manager",
+            "label": "Lizenzverwaltung",
+            "parent": "ict",
+            "kind": "role",
+            "area": "ict",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "operations",
+            "label": "Betrieb",
+            "parent": "staff",
+            "kind": "area",
+            "area": "operations",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "operations.caretaker",
+            "label": "Hauswart / Hausdienst",
+            "parent": "operations",
+            "kind": "role",
+            "area": "operations",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "operations.caretaker_head",
+            "label": "Hauswartleitung",
+            "parent": "operations.caretaker",
+            "kind": "role",
+            "area": "operations",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "operations.hall_caretaker",
+            "label": "Hallenwart",
+            "parent": "operations",
+            "kind": "role",
+            "area": "operations",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "operations.cleaner",
+            "label": "Reinigung",
+            "parent": "operations",
+            "kind": "role",
+            "area": "operations",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "operations.bus_driver",
+            "label": "Schulbusfahrerin, Schulbusfahrer",
+            "parent": "operations",
+            "kind": "role",
+            "area": "operations",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "care",
+            "label": "Betreuung / Tagesstrukturen",
+            "parent": "staff",
+            "kind": "area",
+            "area": "care",
+            "assignable": false,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "care.carer",
+            "label": "Betreuungsperson",
+            "parent": "care",
+            "kind": "role",
+            "area": "care",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        },
+        {
+            "key": "care.head",
+            "label": "Leitung Betreuung",
+            "parent": "care.carer",
+            "kind": "role",
+            "area": "care",
+            "assignable": true,
+            "optional": false,
+            "basis_required": false
+        }
+    ]
+}
