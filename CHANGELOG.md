@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Paket auf Packagist (#166):** `eduksx/core` ist unter <https://packagist.org/packages/eduksx/core> veröffentlicht
+  und wird bei jedem Release von selbst aktualisiert. Module brauchen keinen Eintrag `repositories` mehr; die
+  Kurzanleitung ist nachgeführt.
 - **Plan zum OIDC-Client (#162):** [docs/PLAN-OIDC-CLIENT-2026-12.md](docs/PLAN-OIDC-CLIENT-2026-12.md) beschreibt den
   Baustein `Federation`, Sicherheitsregeln, Etappen und die Auflagen der Datenschutzsichtung. Entscheide A bis E sind gefallen (§5). Noch kein Code.
 - **Öffentliche Schnittstelle gekennzeichnet und geprüft (#164):** Jede Klasse trägt eine Stufe: `@api` (stabil, 54

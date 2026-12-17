@@ -119,11 +119,8 @@ hängen oder eine Migration veröffentlichen.</p>
 
 <h3>1. Paket installieren</h3>
 <pre><code>composer require eduksx/core:^0.7</code></pre>
-<div class="hinweis">Core steht nicht auf Packagist. Das Modul trägt das Repository deshalb in seiner <code>composer.json</code> als
-Quelle ein:
-<pre><code>"repositories": [
-    { "type": "vcs", "url": "https://github.com/MarkusKeller8200/EduKSX-Core" }
-]</code></pre></div>
+<div class="hinweis">Core steht auf <a href="https://packagist.org/packages/eduksx/core">Packagist</a>; ein Eintrag
+<code>repositories</code> in der <code>composer.json</code> des Moduls ist nicht mehr nötig.</div>
 
 <h3>2. Modulschlüssel setzen</h3>
 <p>In der <code>.env</code> des Moduls, Schlüssel aus dem
