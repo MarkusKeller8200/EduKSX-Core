@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
  *
  * - current(): nur bei echten HTTP-Anfragen, sonst null (Befehle, Aufträge).
  * - fromContext(): aus dem Laravel-Context, geht auch in Aufträge der Warteschlange mit.
+ *
+ * @api
  */
 final class RequestId
 {

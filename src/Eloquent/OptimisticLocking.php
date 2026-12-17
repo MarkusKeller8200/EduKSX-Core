@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Builder;
  * entspricht; jede Änderung erhöht sie. Sonst StaleModel – nichts wird überschrieben.
  *
  * @property int $lock_version
+ *
+ * @api
  */
 trait OptimisticLocking
 {

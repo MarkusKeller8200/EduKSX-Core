@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Codes;
 
-/** Kantone der Schweiz mit amtlicher Abkürzung als Wert (DB-Standard E4). */
+/**
+ * Kantone der Schweiz mit amtlicher Abkürzung als Wert (DB-Standard E4).
+ *
+ * @api
+ */
 enum Canton: string
 {
     use CodeList;

@@ -19,6 +19,8 @@ use Symfony\Component\Mime\RawMessage;
 /**
  * Transport einer Verbindung (#88–#92): baut den Weg des Anbieters (SMTP, Graph, Gmail-API, Protokoll) aus der
  * gespeicherten Verbindung und hängt vor dem Versand Signatur und Antwortadresse an. Zugangsdaten liest er erst hier.
+ *
+ * @experimental
  */
 final class ConnectionTransport implements TransportInterface
 {

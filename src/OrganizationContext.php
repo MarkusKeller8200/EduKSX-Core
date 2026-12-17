@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Context;
  * auch in Aufträge der Warteschlange mitgeht.
  *
  *     OrganizationContext::set($organization->id);
+ *
+ * @api
  */
 final class OrganizationContext
 {

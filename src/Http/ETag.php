@@ -17,6 +17,8 @@ use Illuminate\Http\Response;
  *   `Cache-Control: public, max-age=60`, `Vary: Accept-Language`.
  *
  * Antworten mit Organisations- oder Personendaten bekommen keinen öffentlichen ETag, sondern privateHeaders().
+ *
+ * @api
  */
 final class ETag
 {

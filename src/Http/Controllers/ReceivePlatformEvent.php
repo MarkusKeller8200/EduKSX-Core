@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Log;
  *
  * Antworten: 204 verarbeitet (auch bei Wiederholung), 401 Signatur, 403 Absender nicht in eduksx.events.sources, 413 zu gross,
  * 422 ungültiges Ereignis, 500 Fehler im Listener (Absender wiederholt).
+ *
+ * @experimental
  */
 final class ReceivePlatformEvent
 {

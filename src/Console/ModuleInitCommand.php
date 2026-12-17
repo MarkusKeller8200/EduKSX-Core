@@ -11,6 +11,8 @@ use JsonException;
  * Grundgerüst eines Moduls nach der Modulvorlage 4.2 (EduKSX-Architektur, KONZEPT-MODULVORLAGE): schreibt nur
  * Dateien, die es noch nicht gibt, meldet Abweichungen bei bestehenden und ist wiederholbar. Teile aus dem
  * Blueprint (.github, Dockerfile) und das Erzeugen der Rollen-Rechte-Matrix (eduksx:rollen-rechte) gehören nicht dazu.
+ *
+ * @internal
  */
 final class ModuleInitCommand extends Command
 {

@@ -21,6 +21,8 @@ use Throwable;
  * AppServiceProvider (Namen nur aus dem Schema: ident, deletion_register, oder eingebaute ersetzen):
  *
  *     Health::register('ident', fn () => HealthResult::ok());
+ *
+ * @api
  */
 final class Health
 {

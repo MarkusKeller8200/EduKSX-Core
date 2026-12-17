@@ -17,6 +17,8 @@ use Symfony\Component\Mime\Message;
  * verschlüsselt zwischenspeichern, je Verbindung ein Eintrag, den `forget()` beim Ändern und Löschen der Verbindung
  * leert (#117); Mail als MIME übergeben. Bcc fehlt im MIME von Symfony; die
  * Empfänger werden deshalb als Bcc-Kopfzeile ergänzt (der Anbieter entfernt sie vor der Zustellung).
+ *
+ * @internal
  */
 abstract class OAuthTransport extends AbstractTransport
 {

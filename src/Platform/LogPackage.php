@@ -19,6 +19,8 @@ use Throwable;
  *
  * Quellen: Dateien `*.log` unter config('eduksx.logging.package.sources') (Vorgabe storage/logs). JSON-Zeilen werden
  * feldweise maskiert, andere Zeilen nach Mustern; Zeilen ohne Zeitangabe folgen der Zeile davor (Stacktrace).
+ *
+ * @experimental
  */
 final class LogPackage
 {

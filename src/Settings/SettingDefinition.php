@@ -13,6 +13,8 @@ use InvalidArgumentException;
  * `'pattern' => '#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', 'pattern_hint' => 'Form «Besitzer/Repository».'`.
  * `env`: Umgebungsvariable mit Vorrang – ist sie gesetzt, ist die Einstellung in der Administration gesperrt.
  * `default`: fester Wert oder Closure (z. B. aus der Konfiguration des Moduls).
+ *
+ * @api
  */
 final class SettingDefinition
 {

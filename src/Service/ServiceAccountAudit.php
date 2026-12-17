@@ -21,6 +21,8 @@ use LogicException;
  * @property array<mixed>|null $details
  * @property string $result ok | denied
  * @property CarbonImmutable $created_at
+ *
+ * @experimental
  */
 class ServiceAccountAudit extends Model
 {

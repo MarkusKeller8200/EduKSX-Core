@@ -70,13 +70,16 @@
             "python3 .github/blueprint/release.py check",
             "@spec:check",
             "@bereiche:check",
+            "@schnittstelle:check",
             "@lint",
             "@analyse",
             "@test:coverage"
         ],
         "spec:check": "@php bin/spec.php check",
         "bereiche": "@php bin/bereiche.php update",
-        "bereiche:check": "@php bin/bereiche.php check"
+        "bereiche:check": "@php bin/bereiche.php check",
+        "schnittstelle:check": "@php bin/schnittstelle.php check",
+        "schnittstelle": "@php bin/schnittstelle.php liste"
     },
     "config": {
         "sort-packages": true,
@@ -100,6 +103,8 @@
         "dienste:start": "Testdienste starten (PostgreSQL, Mailpit, WireMock)",
         "dienste:stopp": "Testdienste beenden",
         "bereiche": "Daten des Schichtenbilds neu schreiben (site/bereiche.json)",
-        "bereiche:check": "Schichten der Bereiche prüfen: keine Verweise nach oben, keine Kreise"
+        "bereiche:check": "Schichten der Bereiche prüfen: keine Verweise nach oben, keine Kreise",
+        "schnittstelle:check": "Stufe je Klasse prüfen und stabile Klassen mit dem letzten Release vergleichen",
+        "schnittstelle": "Klassen je Stufe ausgeben (stabil, experimentell, intern)"
     }
 }

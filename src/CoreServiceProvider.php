@@ -54,6 +54,8 @@ use Psr\Log\LoggerInterface;
  * alle Anfragen, Abruflimit «api» (API-Standard C5); ab 0.2 Steckbrief und /health (S5) sowie Empfang von
  * S4-Ereignissen. Fehler als problem+json bindet das Modul in bootstrap/app.php ein:
  * ->withExceptions(fn ($e) => \EduKSX\Core\Http\Problem::register($e)).
+ *
+ * @internal
  */
 final class CoreServiceProvider extends ServiceProvider
 {

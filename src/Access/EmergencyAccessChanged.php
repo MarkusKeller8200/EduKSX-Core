@@ -8,6 +8,8 @@ use Illuminate\Foundation\Events\Dispatchable;
 /**
  * Ereignis zum Notfallzugriff (#66): `started`, `ended`, `expired`. Das Modul meldet damit den Admins der Organisation
  * (Entscheid 06.12.2026); Mails gehören dem Modul. `reason` nur bei started/ended, maskiert im Sicherheitsprotokoll.
+ *
+ * @experimental
  */
 final class EmergencyAccessChanged
 {

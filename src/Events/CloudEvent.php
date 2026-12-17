@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
  *     $sig   = Signer::header($body, $schluessel);
  *
  * `data` enthält nur IDs, keine Personendaten (SP7).
+ *
+ * @api
  */
 final class CloudEvent
 {

@@ -8,6 +8,8 @@ use Illuminate\Validation\Rules\In;
 /**
  * Gemeinsame Hilfen für feste Codelisten als Enum (DB-Standard E4, DB-E17): Werte für die Datenbank und die API,
  * deutsche Labels nach A8, Validierung und CHECK-Regel für StrictSchema.
+ *
+ * @api
  */
 trait CodeList
 {

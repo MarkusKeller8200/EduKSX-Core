@@ -7,6 +7,8 @@ use Illuminate\Foundation\Events\Dispatchable;
 /**
  * Ereignis nach jedem Schritt der Vier-Augen-Vergabe (#49): `requested`, `approved`, `rejected`, `withdrawn`,
  * `expired`. Das Modul benachrichtigt damit Zielperson und z. B. die Schulleitung (Mails gehören dem Modul).
+ *
+ * @experimental
  */
 final class RoleRequestChanged
 {

@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Database;
 
-/** Tabellenart nach DB-Standard A3a (DB-E14); bestimmt die Pflichtspalten. */
+/**
+ * Tabellenart nach DB-Standard A3a (DB-E14); bestimmt die Pflichtspalten.
+ *
+ * @api
+ */
 enum TableKind: string
 {
     /** Hauptobjekt der Fachdaten ohne Geltungsbereich Organisation oder Person (z. B. Plattformdaten). */

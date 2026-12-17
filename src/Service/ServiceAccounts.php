@@ -29,6 +29,8 @@ use Illuminate\Support\Str;
  * - Jede Änderung und jeder abgewiesene Zugriff mit bekanntem Token steht im Protokoll `service_account_audit`.
  *
  * Tabellen: php artisan vendor:publish --tag=eduksx-service-account-migrations
+ *
+ * @experimental
  */
 final class ServiceAccounts
 {

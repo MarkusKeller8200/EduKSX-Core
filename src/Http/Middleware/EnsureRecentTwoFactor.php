@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Heikle Aktion nur nach frischer Bestätigung mit TOTP (#50, Alias `eduksx.step-up`). Sonst zur Bestätigungsseite;
  * danach wiederholt die Person die Aktion (nichts wird automatisch nachgeholt). API-Anfragen: 423 als problem+json.
+ *
+ * @experimental
  */
 final class EnsureRecentTwoFactor
 {

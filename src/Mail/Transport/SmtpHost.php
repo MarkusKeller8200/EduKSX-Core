@@ -13,6 +13,8 @@ use Symfony\Component\Mailer\Exception\TransportException;
  *   fc00::/7, fe80::/10 …) nur mit `eduksx.mail.smtp_private_hosts` = true (z. B. eigener Mailserver im Schulnetz).
  * - Ports nur aus `eduksx.mail.smtp_ports` (Vorgabe 25, 465, 587, 2525).
  * - Meldungen nennen weder Name noch Adresse (landen sonst über Ausnahmen im Log).
+ *
+ * @experimental
  */
 final class SmtpHost
 {

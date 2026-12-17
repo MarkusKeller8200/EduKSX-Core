@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Schema;
  *     ]);
  *
  * Der Konformitätstest (assertRequiredColumnsConform) meldet Tabellen ohne Art und fehlende Pflichtspalten.
+ *
+ * @api
  */
 final class TableKinds
 {

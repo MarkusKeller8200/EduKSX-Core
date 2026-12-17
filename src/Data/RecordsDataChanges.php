@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Schreibt jede Änderung des Modells in die Historie (data_changes, DB-Standard A7). Zugriffe am Modell vorbei
  * (DB::table()->update(), Migrationen) schreiben selbst einen Eintrag über DataChanges::write().
+ *
+ * @api
  */
 trait RecordsDataChanges
 {

@@ -24,6 +24,8 @@ use InvalidArgumentException;
  * Standardspalten (STANDARD) beschreibt Core; das Modul wiederholt sie nicht. Die Datenklasse je Spalte steht in
  * DataClasses (B2). Der Konformitätstest (assertDescriptionsComplete) meldet Lücken; StrictSchema::comment() schreibt
  * die Texte unter PostgreSQL als COMMENT ON TABLE/COLUMN («Begriff – Herkunft/Verwendung»).
+ *
+ * @api
  */
 final class Descriptions
 {

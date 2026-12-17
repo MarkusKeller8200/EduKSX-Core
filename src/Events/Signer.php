@@ -10,6 +10,8 @@ namespace EduKSX\Core\Events;
  * v1 = HMAC-SHA256(Schlüssel, "<t>.<roher Body>"). Beim Schlüsselwechsel signiert der Absender mit beiden Schlüsseln
  * (mehrere v1=), der Empfänger akzeptiert jeden seiner Schlüssel. Abweisung nach 300 s, Vergleich in konstanter Zeit.
  * Dieselbe Klasse dient dem Absender (Ident) und dem Empfänger (Module).
+ *
+ * @api
  */
 final class Signer
 {

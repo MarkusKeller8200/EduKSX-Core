@@ -10,6 +10,8 @@ use Symfony\Component\Mailer\SentMessage;
  * Mandant, Client-ID und Client-Secret, Versand mit `POST /users/{absender}/sendMail` als MIME. Die App braucht die
  * Anwendungsberechtigung `Mail.Send`, beschränkt auf das Absenderpostfach (RBAC for Applications bzw. Application
  * Access Policy).
+ *
+ * @internal
  */
 final class GraphTransport extends OAuthTransport
 {

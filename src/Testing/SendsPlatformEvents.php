@@ -16,6 +16,8 @@ use Illuminate\Testing\TestResponse;
  *
  * Signiert mit dem ersten Schlüssel aus eduksx.events.keys, sofern kein anderer angegeben ist. Der Absender ist
  * {@see self::PLATFORM_EVENT_SOURCE} und muss im Test in eduksx.events.sources stehen (#158).
+ *
+ * @experimental
  */
 trait SendsPlatformEvents
 {

@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Platform;
 
-/** Ergebnis einer Prüfung von /health. Meldung höchstens 200 Zeichen, fester Text ohne Hostnamen oder Personendaten. */
+/**
+ * Ergebnis einer Prüfung von /health. Meldung höchstens 200 Zeichen, fester Text ohne Hostnamen oder Personendaten.
+ *
+ * @api
+ */
 final class HealthResult
 {
     private function __construct(public readonly string $status, public readonly ?string $message) {}

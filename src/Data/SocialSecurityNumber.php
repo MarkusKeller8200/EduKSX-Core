@@ -10,6 +10,8 @@ namespace EduKSX\Core\Data;
  *     SocialSecurityNumber::normalize('756 1234 5678 97'); // '7561234567897'
  *     SocialSecurityNumber::format('7561234567897');      // '756.1234.5678.97'
  *     SocialSecurityNumber::problem('756.1234.5678.98');  // SocialSecurityNumber::CHECK_DIGIT
+ *
+ * @api
  */
 final class SocialSecurityNumber
 {

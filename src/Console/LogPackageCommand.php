@@ -9,7 +9,11 @@ use Illuminate\Console\Command;
 use RuntimeException;
 use Throwable;
 
-/** Protokollpaket für den Support (KONZEPT-PROTOKOLLIERUNG §9): maskiert, verschlüsselt, im Sicherheitsprotokoll. */
+/**
+ * Protokollpaket für den Support (KONZEPT-PROTOKOLLIERUNG §9): maskiert, verschlüsselt, im Sicherheitsprotokoll.
+ *
+ * @internal
+ */
 final class LogPackageCommand extends Command
 {
     protected $signature = 'eduksx:protokollpaket

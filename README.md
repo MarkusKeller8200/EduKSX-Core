@@ -512,6 +512,32 @@ Schichten der Bereiche unter `src/` (#127): Jeder Bereich hat in `tests/baustein
 fach, einstieg) und verweist nur auf gleiche oder tiefere Schichten, nie im Kreis (`composer bereiche:check`). Nach
 Änderungen unter `src/` die Daten des Schichtenbilds mit `composer bereiche` nachführen – sonst scheitert die CI.
 
+### Öffentliche Schnittstelle
+
+Jede Klasse unter `src/` trägt im Docblock genau eine Stufe (#164). `composer schnittstelle` listet sie auf.
+
+| Stufe | Marke | Zusage |
+| --- | --- | --- |
+| stabil | `@api` | Öffentliche Methoden, Konstanten, Eigenschaften und Enum-Fälle bleiben, wie sie sind. Was wegfällt, trägt zuerst mindestens ein Release lang `@deprecated` mit dem Ersatz und wird frühestens im Release danach entfernt. |
+| experimentell | `@experimental` | Für Module nutzbar, darf sich aber in jedem Release ändern; Änderungen stehen im CHANGELOG unter «Übernahme nötig». |
+| intern | `@internal` | Nicht für Module; darf sich jederzeit ändern oder entfallen. |
+
+`composer schnittstelle:check` (Teil von `composer ci:check`) vergleicht die stabilen Klassen mit dem letzten Release-Tag
+und scheitert bei einem Bruch: Klasse entfernt oder herabgestuft, öffentliches Mitglied entfernt oder mit anderer
+Signatur, Elternklasse geändert, Interface entfernt, neu `final`, `abstract` oder `readonly`. Neue Klassen, neue Methoden
+und zusätzliche Interfaces sind kein Bruch. Die Prüfung braucht die Tags (`git fetch --tags`).
+
+- **Etwas ablösen:** neues Mitglied ergänzen, altes mit `@deprecated seit X.Y, ersetzt durch …` kennzeichnen, im CHANGELOG
+  nennen. Entfernt wird es frühestens ein Release später.
+- **Gewollter Bruch:** Eintrag mit Begründung und Issue in `tests/schnittstelle-ausnahmen.php`, dazu «Übernahme nötig» im
+  CHANGELOG. Nach dem Release wird die Liste geleert.
+- **Neue Klasse:** beginnt als `@experimental` und wird `@api`, sobald ein Modul sie produktiv nutzt.
+- **Grenzen:** Geprüft werden Klassen. Routen, Schlüssel in `config/eduksx.php`, Tabellen und Befehle gehören ebenfalls zur
+  Schnittstelle, sind aber nur über Tests und CHANGELOG geschützt. Geschützte (`protected`) Mitglieder zählen nicht.
+
+Der Nachtlauf prüft zusätzlich, ob Core mit den niedrigsten Versionen läuft, die `composer.json` erlaubt
+(`composer update --prefer-lowest`).
+
 ## Mitmachen
 
 Fehler, Verbesserungen und Ideen bitte über die Issue-Formulare melden. Wie Meldungen freigegeben und umgesetzt

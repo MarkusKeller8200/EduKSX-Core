@@ -31,6 +31,8 @@ use Throwable;
  *   geänderten Felder, nie mit Adressen oder Zugangsdaten (#117).
  *
  * Rechte, Routen und Seite legt das Modul fest (Controller `Http\Controllers\MailConnectionController`).
+ *
+ * @api
  */
 final class MailConnections
 {

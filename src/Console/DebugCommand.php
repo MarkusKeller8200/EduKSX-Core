@@ -10,6 +10,8 @@ use InvalidArgumentException;
 /**
  * Befristetes Debug je Organisation auf dem Server (KONZEPT-PROTOKOLLIERUNG §5). Wer die Konsole des Servers hat,
  * handelt als Super-Admin; Ein, Aus und Ablauf stehen im Sicherheitsprotokoll.
+ *
+ * @internal
  */
 final class DebugCommand extends Command
 {

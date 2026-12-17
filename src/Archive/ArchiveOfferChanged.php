@@ -7,6 +7,8 @@ use Illuminate\Foundation\Events\Dispatchable;
 /**
  * Ereignis zu einem Archivangebot: `offered`, `reminded`, `taken_over`, `not_archival`, `deleted`. Das Modul
  * benachrichtigt damit die Schule bzw. das Archiv (Mails gehören dem Modul).
+ *
+ * @experimental
  */
 final class ArchiveOfferChanged
 {

@@ -6,7 +6,11 @@ use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use Illuminate\Console\Command;
 
-/** Rollen-Rechte-Matrix erzeugen bzw. prüfen (KONZEPT-ROLLEN §8). */
+/**
+ * Rollen-Rechte-Matrix erzeugen bzw. prüfen (KONZEPT-ROLLEN §8).
+ *
+ * @internal
+ */
 final class RolesMatrixCommand extends Command
 {
     protected $signature = 'eduksx:rollen-rechte

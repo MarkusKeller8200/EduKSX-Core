@@ -24,6 +24,8 @@ use Throwable;
  *
  * Einbinden im Modul (bootstrap/app.php):
  *     ->withExceptions(fn (Exceptions $e) => Problem::register($e))
+ *
+ * @api
  */
 final class Problem
 {

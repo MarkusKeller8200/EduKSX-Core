@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
  * - Nur das Modul selbst darf sich einbetten (X-Frame-Options, CSP frame-ancestors) – gegen Clickjacking.
  * - Keine Plugins/Objekte, kein fremdes base, kein MIME-Raten, gekürzter Referrer, Geräte-Rechte aus, HSTS bei HTTPS.
  * - Was ein Modul einbettet, ergänzt es über config('eduksx.security_headers.frame_src').
+ *
+ * @api
  */
 final class SecurityHeaders
 {

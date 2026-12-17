@@ -5,7 +5,11 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Mail\MailLog;
 use Illuminate\Console\Command;
 
-/** Mail-Protokoll: Einträge älter als die Frist (Vorgabe 90 Tage) löschen (#53). */
+/**
+ * Mail-Protokoll: Einträge älter als die Frist (Vorgabe 90 Tage) löschen (#53).
+ *
+ * @internal
+ */
 final class MailLogCommand extends Command
 {
     protected $signature = 'eduksx:mailprotokoll {--prune : Einträge älter als die Frist löschen}';

@@ -40,6 +40,8 @@ use Illuminate\Support\Facades\Schema;
  * Sicherheitskopfzeilen; Modulschlüssel und Abgleich Routen ↔ OpenAPI. Core 0.2: Steckbrief und /health gegen
  * spec/v1 (S5), Datenklasse für jede Spalte (DB B2). Core 0.6: Pflichtspalten je Tabellenart (DB A3a),
  * deutsche Beschreibungen (DB A8), Stufe Kanton ZH im Steckbrief.
+ *
+ * @api
  */
 trait AssertsConformance
 {

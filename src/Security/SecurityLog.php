@@ -27,6 +27,8 @@ use InvalidArgumentException;
  *   verbliebenen Eintrag.
  *
  *     SecurityLog::record('roles.changed', $organizationId, ['user_id' => $id, 'role' => 'editor'], 'Antrag 12');
+ *
+ * @api
  */
 final class SecurityLog
 {

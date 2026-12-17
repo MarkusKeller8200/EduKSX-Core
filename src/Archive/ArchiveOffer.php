@@ -30,6 +30,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $created_by_id
  * @property string|null $updated_by_id
  * @property int $lock_version
+ *
+ * @experimental
  */
 class ArchiveOffer extends Model
 {

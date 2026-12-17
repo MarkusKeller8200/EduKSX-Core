@@ -7,6 +7,8 @@ use EduKSX\Core\Module;
 /**
  * Rollen-Rechte-Matrix je Modul als Markdown (KONZEPT-ROLLEN §8): Nachweis für das ISMS der Schule, aus dem Code
  * erzeugt mit `php artisan eduksx:rollen-rechte`; `--check` in der CI vergleicht Datei und Code.
+ *
+ * @experimental
  */
 final class AbilityMatrix
 {

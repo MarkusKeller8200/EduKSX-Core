@@ -23,6 +23,8 @@ use InvalidArgumentException;
  *     app(Settings::class)->define('mcp.enabled', ['type' => 'bool', 'label' => 'MCP-Server', 'env' => 'APP_MCP']);
  *
  * Wer ändern darf, prüft das Modul (Recht nach KONZEPT-ROLLEN, z. B. `settings.admin`).
+ *
+ * @api
  */
 final class Settings
 {

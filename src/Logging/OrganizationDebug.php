@@ -21,6 +21,8 @@ use Throwable;
  *     OrganizationContext::set($organization->id);
  *
  * Gespeichert in der Einstellung `eduksx.logging.debug` (Baustein Einstellungen, Historie in data_changes).
+ *
+ * @internal
  */
 final class OrganizationDebug
 {

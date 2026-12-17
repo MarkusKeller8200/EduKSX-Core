@@ -22,6 +22,8 @@ use Illuminate\Support\Str;
  *   (Glossary/Registry); andere Ablage oder zusätzliche Wege (z. B. Testmodus) über `StepUp::verifyUsing()`.
  * - Bestätigung, Fehlversuche und Sperre stehen im Sicherheitsprotokoll (`mfa.step_up`, `login.failed`,
  *   `login.locked` mit `step: step_up`), sofern die Tabelle angelegt ist.
+ *
+ * @experimental
  */
 final class StepUp
 {

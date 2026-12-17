@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Context;
  * W3C Trace Context (KONZEPT-PROTOKOLLIERUNG §7): `traceparent` = 00-<trace-id 32 hex>-<parent-id 16 hex>-<flags>.
  * Die trace_id bleibt über Module, Ereignisse und Aufträge gleich; jeder Schritt bekommt eine eigene span_id.
  * Gespeichert im Laravel-Context – damit steht sie in jedem Protokolleintrag und geht in Aufträge der Warteschlange mit.
+ *
+ * @internal
  */
 final class TraceContext
 {

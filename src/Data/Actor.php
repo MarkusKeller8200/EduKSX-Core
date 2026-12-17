@@ -5,6 +5,8 @@ namespace EduKSX\Core\Data;
 /**
  * Wer eine Änderung ausgelöst hat (Historie). `type` z. B. user, admin, service, system; `id` als UUID (Plattform-ID
  * der Person bzw. lokale ID); `label` nur, wenn das Modul eine Anzeige braucht – sie ist personenbezogen (B2).
+ *
+ * @api
  */
 final class Actor
 {

@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Codes;
 
-/** Schulstufe mit den Werten von Edulog `EdulogPersonLevel` (KONZEPT-IDENT; DB-Standard E4). Nur Information, kein Recht. */
+/**
+ * Schulstufe mit den Werten von Edulog `EdulogPersonLevel` (KONZEPT-IDENT; DB-Standard E4). Nur Information, kein Recht.
+ *
+ * @api
+ */
 enum SchoolLevel: string
 {
     use CodeList;

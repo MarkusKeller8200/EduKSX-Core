@@ -13,6 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Bestätigungsseite für den Step-up (#50): Code aus der Authenticator-App, höchstens 5 Fehlversuche in 5 Minuten.
  * Ansicht `eduksx::step-up` (veröffentlichbar mit --tag=eduksx-views) oder eigene über `step_up.view`.
+ *
+ * @experimental
  */
 final class StepUpController
 {

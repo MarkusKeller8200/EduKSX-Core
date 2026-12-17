@@ -11,6 +11,8 @@ use Illuminate\Support\Str;
  *
  *     if ($wait = LoginThrottle::blockedFor($email, $request->ip())) { … «in $wait Sekunden nochmals» … }
  *     $ok ? LoginThrottle::clear($email, $ip) : LoginThrottle::hit($email, $ip);
+ *
+ * @api
  */
 final class LoginThrottle
 {

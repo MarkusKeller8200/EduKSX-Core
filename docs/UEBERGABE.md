@@ -5,6 +5,16 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Öffentliche Schnittstelle (17.12.2026, #164)
+
+- Stufe je Klasse im Docblock (`@api`, `@experimental`, `@internal`), Prüfung `bin/schnittstelle.php` gegen den letzten
+  Release-Tag, Ausnahmen in `tests/schnittstelle-ausnahmen.php`, Regeln im README «Öffentliche Schnittstelle».
+- Die Zuteilung der Stufen ist ein Vorschlag: stabil ist, was die Module heute nutzen oder was als fester Baustein gilt;
+  `Access` ist experimentell, weil Etappe 2a (#148) das Modell ablöst. Status: Im Test.
+- Offen: Der Lauf mit den niedrigsten Abhängigkeiten (`tests-nacht`, Job «niedrigste Abhängigkeiten») ist neu; schlägt er
+  fehl, sind die Untergrenzen in `composer.json` anzuheben. Status: Offen.
+- Nicht geprüft werden Routen, Konfigurationsschlüssel, Tabellen und Befehle.
+
 ## Kern und Zusatz (17.12.2026, #165)
 
 | Punkt | Status |

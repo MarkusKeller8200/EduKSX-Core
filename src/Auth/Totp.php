@@ -8,6 +8,8 @@ use InvalidArgumentException;
  * Einmalcodes nach RFC 6238 (TOTP, HMAC-SHA1, 30 Sekunden, 6 Stellen) für den zweiten Faktor (KONZEPT-ANMELDUNG §3).
  * Herausgelöst aus dem Glossary (`App\Support\Totp`, #11), Verhalten unverändert; ohne Zusatzpaket, geprüft mit den
  * Testwerten aus RFC 6238 Anhang B. Das Geheimnis speichert das Modul verschlüsselt (Cast `encrypted`).
+ *
+ * @api
  */
 final class Totp
 {
