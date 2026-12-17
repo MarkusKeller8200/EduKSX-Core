@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 17.12.2026 (3): Rollenkonzept Version 1.5 (#171): Aufbewahrung je Protokollkategorie (E40), Plattformrollen
+> (E41), Stand IDG; Datenschutzprüfung zu 1.4 «unbedenklich mit Auflagen» (#172). Nur Doku.
+>
 > Stand 17.12.2026 (2): Rollenkonzept Version 1.4 (#147): Entscheide E31–E39 aus der Zweitmeinung (Gremien-Schlüssel
 > auf `_member`, Schemaversion und Übergang für bestehende Module, Protokollumfang, Wertelisten und Geltungsbereiche
 > mit Schlüssel, Quelle der Geltungsbereiche, keine Selbstzuweisung, letzter Admin, `delegated` im Claim, Freigabe von

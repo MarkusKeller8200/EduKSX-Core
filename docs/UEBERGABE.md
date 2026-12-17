@@ -4,6 +4,14 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
+## Rollenkonzept 1.5 (17.12.2026, #171)
+
+Version 1.5 schliesst die Reste der Zweitmeinung: Vorgaben ab Werk für Aufbewahrung und Löschung je Protokollkategorie
+(E40), Regeln für Plattformrollen (E41) und der Stand des IDG (Totalrevision am 23.03.2026 verabschiedet, Inkrafttreten
+offen, deshalb keine Paragrafennummern). Das Urteil des privacy-reviewer zu 1.4 lautet «unbedenklich mit Auflagen»; die
+Auflagen stehen als Stichworte in #172, zwei gelten vor dem Produktivbetrieb. Das Claim-Schema `v2` liegt im
+Architektur-Repo (EduKSX-Architektur #199). Nur Doku.
+
 ## Rollenkonzept 1.4 (17.12.2026, #147)
 
 Zweitmeinung zu Version 1.3 (Claude Doc «Zweitmeinung Rollenkonzept 1.3 (Core #147)»). Markus hat alle neun
@@ -13,7 +21,7 @@ bisherige Modell mit RO1 weiter (E32); Wertelisten für `category`, `actors`, `p
 Geltungsbereiche mit `site` und `unit` getrennt (E34); Vertrag «Quelle der Geltungsbereiche» (E35); Claim-Eintrag mit
 `delegated` (E38). Was eine Etappe noch festlegen muss, steht unter «Offen je Etappe». Die Widersprüche zum
 Architektur-Repo (RO1, Claim-Schema, `eduksx_orgs.role`, Tokenlaufzeit, Typen der Geltungsbereiche) werden dort
-nachgeführt. Das Urteil des privacy-reviewer zu 1.4 steht aus. Nur Doku.
+nachgeführt. Das Urteil des privacy-reviewer zu 1.4 liegt vor (#172). Nur Doku.
 
 ## Rollenkonzept 1.3 (17.12.2026, #147)
 
