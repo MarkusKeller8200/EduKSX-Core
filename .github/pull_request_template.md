@@ -3,6 +3,7 @@
 <!-- Kurz beschreiben, was der Pull Request tut und warum. -->
 
 Refs #
+
 <!-- bzw. Fixes # – verknüpftes Issue. Umgesetzt wird nur, was mit `_1 bereit` freigegeben ist. -->
 
 ## Art der Änderung
@@ -23,6 +24,7 @@ Refs #
 - [ ] Eintrag in `CHANGELOG.md` unter «Unveröffentlicht» (Neu / Geändert / Behoben)
 - [ ] Doku nachgeführt
 - [ ] Neue Abhängigkeiten in `docs/third-party.json` eingetragen (Lizenz geprüft)
+- [ ] Keine Abweichung vom Architekturkonzept – sonst Entscheid im Architektur-Repository `MarkusKeller8200/EduKSX-Architektur` verlinkt
 - [ ] `VERSION` nicht geändert (Versionen setzt Projektverantwortliche:r)
 
 ## Bildschirmfotos

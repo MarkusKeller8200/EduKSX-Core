@@ -28,7 +28,7 @@ Versionsnummer für einen bewusst freigegebenen Stand steht.
 - Der Workflow `issue-milestone.yml` ordnet neue Issues ohne Meilenstein nach ihrem Label der passenden Sammlung zu.
 - Release-Meilensteine heissen z. B. «0.2.0 – Thema». Jede offizielle Version hat einen gleichlautenden
   Meilenstein. Es gibt kein eigenes Planungs-Issue; die Issues im Meilenstein genügen.
-- Meilensteine lassen sich mit Kommentaren `/milestone list|create|close|reopen` auf dem Admin-Issue verwalten
+- Meilensteine lassen sich mit Kommentaren `/milestone list|create|close|reopen|move` auf dem Admin-Issue verwalten
   (`.github/blueprint/MILESTONE-ADMIN.md`).
 
 ## 2. Versionen
@@ -170,7 +170,10 @@ https://github.com/<owner>/<repo>/issues/new?template=feature_request.yml&title=
 Ins Projekt kommen nur die eingeschalteten Workflows; was sie tun, steht in `.github/blueprint.toml`. Workflows, die
 Pull Requests anlegen, brauchen das Secret `BLUEPRINT_ADMIN_TOKEN`; ohne Secret melden sie nur einen Hinweis, weil der
 `GITHUB_TOKEN` keine Pull Requests anlegen darf. EduKSX-Core prüft mit eigenen Workflows (`tests`, `tests-nacht`)
-statt `pruefungen`.
+statt `pruefungen`. Reine Doku-Änderungen (auch der Pages-Ordner `site/**`) erkennt
+`python3 .github/blueprint/ci_plan.py nur-doku` (Ausgabe `nur_doku`); ein eigener Test-Workflow überspringt damit die
+Tests, ohne `paths-ignore`, und die Pflichtprüfung bleibt grün. `tests.yml` nutzt den Schritt noch nicht
+(«Konformität prüfen» gibt dazu einen Hinweis).
 
 | Workflow | Was | Schalter |
 | --- | --- | --- |
@@ -203,5 +206,7 @@ die Liste eignet sich auch als Quelle für eine Lizenzübersicht in der Anwendun
 **Übergabe zwischen Chats** (`[agenten]`): `CLAUDE.md` zeigt den Einstieg, `docs/UEBERGABE.md` den Stand für den
 nächsten Chat (offene Issues mit Status, Hinweise, Regeln, Sitzungen, Entscheide), `docs/PROJEKTSTAND.md` den
 tatsächlichen Umsetzungsstand. Beide am Ende jeder Sitzung nachführen; Älteres nach `docs/PROJEKTSTAND-ARCHIV.md`.
+Ist in einem Chat oder Thread (z. B. in einem Claude-Projekt) alles erledigt, führt der Agent die Übergabe nach und
+schliesst den Chat bzw. Thread danach; bleibt etwas offen, bleibt er offen.
 Konzepte entstehen aus `docs/KONZEPT-VORLAGE.md` und kennzeichnen jede Aussage als BESCHLOSSEN, EMPFOHLEN, OFFEN oder
 ZU PRÜFEN.

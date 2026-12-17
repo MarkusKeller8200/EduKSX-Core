@@ -250,6 +250,10 @@ skills_gemeinsam = []
 team = false                      # Entwicklungsteam als Claude-Subagents in .claude/agents/
 ohne_rollen = []
 agent_team = false
+# Abschnitt «Arbeitsweise» in CLAUDE.md: Grundsätze (Konzepte, Datenschutz, Bedienbarkeit, Geschwindigkeit,
+# Wartbarkeit), Tokenkosten, Rückfragen als Kachel mit Empfehlung und «Eigener Text», Issues erst nach Freigabe.
+# apply.py bzw. der Update-PR führt ihn zwischen den Marken «blueprint:arbeitsweise» nach.
+arbeitsweise = true
 
 [betrieb]
 # Trennung von Entwicklung, Test und Produktion. [] = bewusst keine: eduksx/core ist eine Bibliothek ohne eigenen
@@ -270,6 +274,10 @@ melden = true
 # Erledigte Einstellungen «von Hand» (Kennungen aus .github/blueprint/von_hand.py, z. B. ["release_immutability",
 # "push_limit"]). Auch durch einen KI-Agenten im eingebauten Browser – nur mit Zustimmung der verantwortlichen Person.
 von_hand_erledigt = ["release_immutability", "push_limit", "auto_close_issues", "code_review_limits", "sponsorships"]
+# Bewusste Abweichungen mit Begründung (#169): Kennung aus von_hand.py oder Einstellung «abschnitt.schluessel» →
+# Begründung. Erscheinen auf der Seite «Repository-Einstellungen» als bewusste Ausnahme; ein Schalter «von Hand» gilt
+# dann nicht mehr als offen. Z. B. { release_immutability = "Beta-Installer werden ersetzt", "actions.sha_pinning" = "…" }
+abweichungen = {}
 
 [einstellungen]
 # Workflow «Einstellungen anwenden»: setzt die Repository-Einstellungen dieser Datei auf GitHub (Secret
@@ -298,6 +306,10 @@ oidc_claims = []                  # leer = Standard-Subject; z. B. ["repo", "con
 [pages]
 aktiv = true                      # GitHub Pages über Workflow pages.yml (Ordner «site» bzw. «docs»)
 ordner = "site"
+# Unterseite «Repository-Einstellungen» (einstellungen.html, #169): Einstellungen nach den Blueprint-Vorgaben, bewusste
+# Ausnahmen und offene Abweichungen; pages.yml erzeugt sie bei jedem Deploy, nach Änderungen an dieser Datei bzw. einem
+# Update und monatlich. Die Seite ist öffentlich, auch bei privaten Repositorys. false = keine Seite.
+einstellungen = true
 
 [sicherheit]
 dependabot_warnungen = true
@@ -422,6 +434,11 @@ kanal = "stabil"
 # Eigene Dateien (#139): Blueprint-Dateien, die das Projekt bewusst selbst pflegt (z. B. nach einem Konflikt von Hand
 # zusammengeführt). Updates ersetzen sie nicht und melden sie nicht als offen, nur als Hinweis im Update-PR.
 eigene_dateien = []               # z. B. [".github/workflows/pruefungen.yml"]
+# Workflows als Referenz statt Kopie (#165): «kopie» (Standard) legt die Workflows des Blueprints ins Projekt;
+# «referenz» legt je Workflow nur einen kurzen Aufruf an (uses: …/my-github-blueprint/.github/workflows/x.yml@Commit),
+# der die Skripte aus demselben Blueprint-Commit holt. Der Update-PR setzt nur noch den Commit. Ausgenommen sind
+# pruefungen.yml und blueprint-aktualisieren.yml (bleiben Kopien). Zuerst in einem Projekt ausprobieren.
+workflows_als = "kopie"
 
 [paket_releases]
 # Pakete, die das Projekt als Datei aus einem GitHub-Release bezieht (Adresse …/releases/download/vX.Y.Z/…tgz in
@@ -440,3 +457,27 @@ pakete = []
 # braucht der vcs-Eintrag in composer.json den Paketnamen («"name": "eduksx/core"»).
 pakete = []                       # z. B. ["eduksx/core"] oder ["@eduksx/ui"]
 intervall = "weekly"              # "daily", "weekly" oder "monthly"
+
+[test_ausrollen]
+# Optional (#155): Test-Stacks auf einem eigenen Server mit Komodo nach dem Push eines Test-Images sofort ausrollen.
+# Erzeugt den wiederverwendbaren Workflow test-ausrollen.yml; eigene Workflows rufen ihn nach dem Push auf
+# (uses: ./.github/workflows/test-ausrollen.yml). apply.py legt die Umgebung «test» (nur main) mit den Variablen
+# KOMODO_URL und KOMODO_TEST_STACKS an. Das Secret KOMODO_WEBHOOK_SECRET (Umgebung «test») setzt nur die
+# Eigentümerin bzw. der Eigentümer; fehlt es, endet der Job grün mit Hinweis. Nur Stacks mit «-test» im Namen.
+aktiv = false
+url = ""                          # Adresse von Komodo, z. B. "https://komodo.example.ch" (nur https)
+stacks = []                       # Namen bzw. IDs der Test-Stacks, z. B. ["projekt-test-app"]
+branch = "main"                   # Branch, den die Stacks in Komodo erwarten (Feld «ref» der Webhook-Nachricht)
+
+[container]
+# Container-Images (#166): Workflow container.yml baut je Modul ein Image, pusht es nach ghcr.io, signiert es mit cosign
+# (ohne Schlüssel, über OIDC) und hängt einen Herkunftsnachweis an; Pull Requests bauen nur und prüfen, dass das Image
+# nicht als root läuft. Ein Image je Modul bleibt das Konzept; gemeinsam ist das Basis-Image.
+aktiv = false
+# Dieses Repository baut das gemeinsame Basis-Image: apply.py legt docker/basis/ an (Dockerfile mit eigenem Benutzer
+# «app», Healthcheck, Entrypoint für web, worker, scheduler) → ghcr.io/<owner>/<repo>-basis. Andere Projekte bauen mit
+# «FROM ghcr.io/<owner>/<repo>-basis@sha256:…» darauf auf und setzen nur WEB_BEFEHL, WORKER_BEFEHL, SCHEDULER_BEFEHL.
+basis = false
+# Module, z. B. [{ name = "web", dockerfile = "Dockerfile", kontext = "." }] → ghcr.io/<owner>/<repo>-web
+images = []
+signieren = true                  # cosign-Signatur und Herkunftsnachweis bei jedem Push (nicht bei Pull Requests)

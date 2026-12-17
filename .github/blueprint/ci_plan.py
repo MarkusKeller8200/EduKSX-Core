@@ -4,6 +4,8 @@
     python3 .github/blueprint/ci_plan.py pruefungen   Betriebssysteme, Sprachversionen, Befehle; nur Doku geändert?
     python3 .github/blueprint/ci_plan.py codeql       aktiv? Sprachen (erkannt oder konfiguriert), Build-Modus, Runner; nur Doku?
     python3 .github/blueprint/ci_plan.py installer    Installer bauen? Betriebssysteme, Bau-Befehl, hochzuladende Dateien
+    python3 .github/blueprint/ci_plan.py nur-doku     nur Doku geändert? (Baustein für eigene Test-Workflows, #157)
+    python3 .github/blueprint/ci_plan.py container    Container-Images (Basis-Image und Module), signieren? (#166)
 
 In GitHub Actions werden die Werte nach $GITHUB_OUTPUT geschrieben, sonst nur angezeigt. Die Workflows selbst
 bleiben unverändert; was passiert, steht allein in [ci] bzw. [codeql] der Konfiguration. Vorgaben je nach
@@ -101,9 +103,28 @@ def only_docs(files: list[str] | None, patterns: list[str]) -> bool:
     return all(any(fnmatch.fnmatch(f, p) or fnmatch.fnmatch(os.path.basename(f), p) for p in patterns) for f in files)
 
 
+def pages_pattern(cfg: dict) -> list[str]:
+    """Der Pages-Ordner (z. B. «site/**») zählt als Doku, wenn GitHub Pages aktiv ist (#157)."""
+    p = cfg.get("pages", {})
+    ordner = str(p.get("ordner", "site") or "").strip().strip("/")
+    return [f"{ordner}/**"] if p.get("aktiv", True) and ordner and ordner not in (".", "docs") else []
+
+
 def doc_patterns(cfg: dict, section: str) -> list[str]:
-    """Doku-Muster: eigene des Abschnitts, sonst die aus [ci], sonst die Vorgabe."""
-    return _list(cfg.get(section, {}).get("doku_muster")) or _list(cfg.get("ci", {}).get("doku_muster")) or DOC_PATTERNS
+    """Doku-Muster: eigene des Abschnitts, sonst die aus [ci], sonst die Vorgabe samt Pages-Ordner."""
+    return (_list(cfg.get(section, {}).get("doku_muster")) or _list(cfg.get("ci", {}).get("doku_muster"))
+            or DOC_PATTERNS + pages_pattern(cfg))
+
+
+def plan_nur_doku(cfg: dict, ev: dict) -> dict:
+    """Baustein für eigene Test-Workflows (#157): Ausgabe nur_doku = true, wenn dieser Push bzw. Pull Request nur
+    Doku ändert (Muster wie [ci]). Der eigene Pflicht-Job bleibt grün und überspringt die Tests – ohne paths-ignore,
+    denn eine ausbleibende Pflichtprüfung blockiert den Merge. Zeitplan und «Run workflow» prüfen immer alles."""
+    if not cfg.get("ci", {}).get("nur_doku_ueberspringen", True):
+        return {"nur_doku": "false", "grund": ""}
+    if only_docs(changed_files(ev), doc_patterns(cfg, "ci")):
+        return {"nur_doku": "true", "grund": "nur Dokumentation geändert – Tests übersprungen"}
+    return {"nur_doku": "false", "grund": ""}
 
 
 def plan_pruefungen(cfg: dict, ev: dict) -> dict:
@@ -182,6 +203,30 @@ def plan_installer(cfg: dict, ev: dict) -> dict:
             "vorbereiten": i.get("vorbereiten", "") or c.get("vorbereiten", ""),
             "dateien": i.get("dateien", "dist/*"), "timeout": str(int(i.get("timeout_minuten", 60))),
             "herkunft": "true" if herkunftsnachweis(cfg) else "false"}
+
+
+def plan_container(cfg: dict, ev: dict) -> dict:
+    """Container-Images (#166): gemeinsames Basis-Image (docker/basis/) und Module aus [container] images."""
+    c = cfg.get("container", {})
+    out = {"aktiv": "false", "matrix": json.dumps({"include": []}), "grund": "", "signieren": "false"}
+    if not c.get("aktiv", False):
+        out["grund"] = "[container] aktiv = false"
+        return out
+    include = [{"name": "basis", "dockerfile": "docker/basis/Dockerfile", "kontext": "docker/basis"}] \
+        if c.get("basis", False) else []
+    for img in c.get("images", []) or []:
+        name = str(img.get("name", "")).strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", name):
+            out["grund"] = f"[container] images: Name «{name}» ungültig (Kleinbuchstaben, Ziffern, . _ -)"
+            out["fehler"] = "true"
+            return out
+        include.append({"name": name, "dockerfile": str(img.get("dockerfile", "Dockerfile")),
+                        "kontext": str(img.get("kontext", "."))})
+    if not include:
+        out["grund"] = "[container] weder basis = true noch images"
+        return out
+    return {"aktiv": "true", "grund": "", "matrix": json.dumps({"include": include}),
+            "signieren": "true" if c.get("signieren", True) else "false"}
 
 
 def herkunftsnachweis(cfg: dict) -> bool:
@@ -308,7 +353,8 @@ def write_outputs(values: dict) -> None:
 
 
 def main(argv: list[str]) -> int:
-    plans = {"pruefungen": plan_pruefungen, "codeql": plan_codeql, "installer": plan_installer}
+    plans = {"pruefungen": plan_pruefungen, "codeql": plan_codeql, "installer": plan_installer, "nur-doku": plan_nur_doku,
+             "container": plan_container}
     if not argv or argv[0] not in plans:
         print(__doc__)
         return 1
@@ -317,6 +363,9 @@ def main(argv: list[str]) -> int:
     failed = values.pop("fehler", "") == "true"
     if values.get("grund"):
         print(f"::{'error' if failed else 'notice'} title={argv[0]} {'fehlgeschlagen' if failed else 'übersprungen'}::{values['grund']}")
+    if argv[0] == "nur-doku" and values.get("grund") and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(f"Tests übersprungen: {values['grund']}\n")
     write_outputs(values)
     return 1 if failed else 0
 

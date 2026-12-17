@@ -1,16 +1,27 @@
 name: pages
 
 # GitHub-Blueprint: Inhalt des Ordners «site» als GitHub Pages veröffentlichen (Quelle: GitHub Actions).
+# Dazu erzeugt konformitaet.py die Unterseite «Repository-Einstellungen» (einstellungen.html, #169): Einstellungen nach
+# den Blueprint-Vorgaben, bewusste Ausnahmen und offene Abweichungen. Darum auch nach Änderungen an der Konfiguration
+# bzw. einem Blueprint-Update und monatlich nach «Konformität prüfen». Ausschalten: [pages] einstellungen = false.
 on:
   push:
     branches: [main]
-    paths: ["site/**"]
+    paths:
+      - "site/**"
+      - ".github/blueprint.toml"
+      - ".github/blueprint/VERSION"
+  schedule:
+    - cron: "17 6 2 * *" # am 2. jedes Monats, nach «Konformität prüfen»
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  issues: read # Labels und Meilensteine für die Einstellungen-Seite
+  actions: read
+  deployments: read
 
 concurrency:
   group: pages
@@ -28,6 +39,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Seite «Repository-Einstellungen» erzeugen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/blueprint/konformitaet.py --seite "site/einstellungen.html"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: "site"
