@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (1): Etappe 2a, dritter Teil (#148): lokaler Sperr- und Sicherheitsversionsstand
+> (`Access\AccessState`, Tabellen `access_states`, `access_state_entries`), als Zusatzbereich aus. Abruf bei Ident
+> und Anschluss an die Zugriffsprüfung folgen.
+>
 > Stand 17.12.2026 (7): Etappe 2a, zweiter Teil (#148, #159): Schemas `spec/v2` übernommen (`Schemas::VERSIONS`),
 > Claim `eduksx_roles` v2 wird gelesen und geprüft (`Access\RoleClaim`). Noch nicht an die Zugriffsprüfung
 > angeschlossen; Sperr- und Sicherheitsversionsstand folgt.

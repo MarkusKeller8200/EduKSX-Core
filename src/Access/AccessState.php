@@ -1,0 +1,350 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Module;
+use EduKSX\Core\Spec\InvalidSchemaData;
+use EduKSX\Core\Spec\Schemas;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+/**
+ * Lokaler Sperr- und Sicherheitsversionsstand (docs/KONZEPT-ROLLEN.md «Claim und Entzug» und «Abgrenzung Ident und
+ * Core»; R18, R38, R39, E52; #148). Ident führt den massgebenden Stand; der Core hält eine Kopie und prüft jeden
+ * geschützten Zugriff dagegen, ohne Ident bei jeder Anfrage zu fragen.
+ *
+ * Der Stand kommt auf drei Wegen:
+ *
+ * - **Meldung** `ident.access.changed` über S4: `applyEvent()`; Core hängt sich selbst an, wenn der Baustein ein ist
+ * - **Abgleich** `GET /api/v1/access/state` bei Ident: `applyState()` mit der Antwort (`spec/v2/access-state`)
+ * - **Lokaler Betrieb** ohne Ident (`eduksx.access_state.local`): `record()` schreibt unmittelbar
+ *
+ *     AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $sub);   // bekannte Sperre: nie erlaubt
+ *     AccessState::isStale($organizationId);    // true: privilegierte und besonders schützenswerte Rechte verweigern
+ *     AccessState::allowed($claim);             // Einträge des Claims ohne gesperrte Konten, Zuweisungen, Rollen
+ *
+ * Regeln: Eine Sperre wirkt ab Eingang, auch wenn die Versionsfolge eine Lücke hat (die Lücke macht den Stand
+ * zusätzlich «veraltet», bis ein Abgleich sie schliesst). Der Stand geht nie zurück: ältere Meldungen und Antworten
+ * werden verworfen (R39). Was nicht der Form entspricht, gibt nichts frei (R34). Einschalten mit
+ * `eduksx.access_state.enabled`; Tabellen: `php artisan vendor:publish --tag=eduksx-access-state-migrations`.
+ *
+ * @experimental
+ */
+final class AccessState
+{
+    /** Art des S4-Ereignisses (`spec/v2/event`). */
+    public const EVENT = 'ident.access.changed';
+
+    /** Der Stand gilt als veraltet, wenn der letzte erfolgreiche Abgleich länger zurückliegt (Sekunden). */
+    public const STALE_AFTER = 120;
+
+    public const ACCOUNT = 'account';
+
+    public const ASSIGNMENT = 'assignment';
+
+    public const ROLE = 'role';
+
+    public const GUEST_SESSION = 'guest_session';
+
+    public const CONFIGURATION = 'configuration';
+
+    public const MODULE = 'module';
+
+    public const KINDS = [self::ACCOUNT, self::ASSIGNMENT, self::ROLE, self::GUEST_SESSION, self::CONFIGURATION, self::MODULE];
+
+    /** Wirkungen, die einen Zugriff verhindern. */
+    public const BLOCKING = ['locked', 'revoked'];
+
+    public const EFFECTS = ['locked', 'unlocked', 'revoked', 'replaced'];
+
+    /** Ergebnis von applyEvent(): angewandt, lückenlos. */
+    public const APPLIED = 'applied';
+
+    /** Angewandt, aber die Versionsfolge hat eine Lücke: sofort abgleichen. */
+    public const GAP = 'gap';
+
+    /** Alt, doppelt oder für ein anderes Modul: nichts geändert. */
+    public const IGNORED = 'ignored';
+
+    /** Nicht lesbar: nichts übernommen, Stand als lückenhaft vermerkt, sofern die Organisation erkennbar ist. */
+    public const INVALID = 'invalid';
+
+    private const STATES = 'access_states';
+
+    private const ENTRIES = 'access_state_entries';
+
+    public static function enabled(): bool
+    {
+        return (bool) config('eduksx.access_state.enabled', false);
+    }
+
+    /** Lokaler Betrieb ohne Ident: Der lokale Zustand gilt unmittelbar und veraltet nie. */
+    public static function local(): bool
+    {
+        return (bool) config('eduksx.access_state.local', false);
+    }
+
+    /**
+     * Meldung von Ident übernehmen (Daten des Ereignisses `ident.access.changed`).
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return self::APPLIED|self::GAP|self::IGNORED|self::INVALID
+     */
+    public static function applyEvent(array $data): string
+    {
+        $organizationId = is_string($data['organization_id'] ?? null) && Str::isUuid($data['organization_id']) ? strtolower($data['organization_id']) : null;
+        $version = $data['security_version'] ?? null;
+        $changes = self::changes($data['changes'] ?? null);
+        if ($organizationId === null || ! is_string($data['module'] ?? null) || ! is_int($version) || $version < 1 || $changes === null) {
+            Log::warning('eduksx.access_state.invalid_event', ['organization_known' => $organizationId !== null]);
+            if ($organizationId !== null) {
+                DB::transaction(function () use ($organizationId): void {
+                    self::lock($organizationId);
+                    self::markGap($organizationId);
+                });
+            }
+
+            return self::INVALID;
+        }
+        if ($data['module'] !== Module::key()) {
+            return self::IGNORED;
+        }
+
+        return DB::transaction(function () use ($organizationId, $version, $changes): string {
+            $state = self::lock($organizationId);
+            $known = $state['security_version'];
+            if ($version <= $known) {
+                return self::IGNORED;
+            }
+            foreach ($changes as $change) {
+                self::put($organizationId, $change['kind'], $change['id'], $change['effect'], $version, null);
+            }
+            if ($version === $known + 1) {
+                DB::table(self::STATES)->where('organization_id', $organizationId)->update(['security_version' => $version, 'updated_at' => self::now()]);
+
+                return $state['gap'] ? self::GAP : self::APPLIED;
+            }
+            self::markGap($organizationId);
+
+            return self::GAP;
+        });
+    }
+
+    /**
+     * Antwort des Abgleichs übernehmen (`spec/v2/access-state`). false: Die Antwort ist älter als der lokale Stand oder
+     * schliesst nicht an ihn an – dann den vollständigen Stand holen. Nur eine übernommene Antwort gilt als Abgleich.
+     *
+     * @throws InvalidSchemaData wenn die Antwort nicht der Form entspricht
+     * @throws InvalidArgumentException wenn die Antwort für ein anderes Modul gilt
+     */
+    public static function applyState(mixed $state): bool
+    {
+        Schemas::assertValid('access-state', $state, 'v2');
+        /** @var array{organization_id: string, module: string, security_version: int, configuration_version: string, complete: bool, since?: int, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
+        $state = json_decode((string) json_encode($state), true, flags: JSON_THROW_ON_ERROR);
+        if ($state['module'] !== Module::key()) {
+            throw new InvalidArgumentException("Sperrstand gilt für das Modul «{$state['module']}», nicht für dieses.");
+        }
+        $organizationId = strtolower($state['organization_id']);
+
+        return DB::transaction(function () use ($organizationId, $state): bool {
+            $known = self::lock($organizationId)['security_version'];
+            if ($state['security_version'] < $known || (! $state['complete'] && ($state['since'] ?? 0) > $known)) {
+                return false;
+            }
+            if ($state['complete']) {
+                DB::table(self::ENTRIES)->where('organization_id', $organizationId)->delete();
+            }
+            foreach ($state['entries'] as $entry) {
+                self::put($organizationId, $entry['kind'], $entry['id'], $entry['effect'], $entry['security_version'], CarbonImmutable::parse($entry['effective_at'])->utc());
+            }
+            $now = self::now();
+            DB::table(self::STATES)->where('organization_id', $organizationId)->update([
+                'security_version' => $state['security_version'],
+                'configuration_version' => $state['configuration_version'],
+                'synced_at' => $now,
+                'gap_at' => null,
+                'updated_at' => $now,
+            ]);
+
+            return true;
+        });
+    }
+
+    /**
+     * Lokaler Betrieb ohne Ident: Sperre, Entzug oder Aufhebung unmittelbar schreiben. Gibt die neue Sicherheitsversion
+     * zurück.
+     */
+    public static function record(string $organizationId, string $kind, string $effect, string $id): int
+    {
+        $change = self::changes([['kind' => $kind, 'effect' => $effect, 'id' => $id]]);
+        if (! Str::isUuid($organizationId) || $change === null) {
+            throw new InvalidArgumentException('Sperrstand: Organisation, Art, Wirkung oder ID ungültig.');
+        }
+        $organizationId = strtolower($organizationId);
+
+        return DB::transaction(function () use ($organizationId, $change): int {
+            $version = self::lock($organizationId)['security_version'] + 1;
+            $now = self::now();
+            self::put($organizationId, $change[0]['kind'], $change[0]['id'], $change[0]['effect'], $version, $now);
+            $update = ['security_version' => $version, 'synced_at' => $now, 'updated_at' => $now];
+            if ($change[0]['kind'] === self::CONFIGURATION) {
+                $update['configuration_version'] = $change[0]['id'];
+            }
+            DB::table(self::STATES)->where('organization_id', $organizationId)->update($update);
+
+            return $version;
+        });
+    }
+
+    /** Letzte lückenlos bekannte Sicherheitsversion; null, solange es keinen lokalen Stand gibt. */
+    public static function securityVersion(string $organizationId): ?int
+    {
+        $version = DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->value('security_version');
+
+        return is_numeric($version) ? (int) $version : null;
+    }
+
+    /** Freigegebene Version der Berechtigungskonfiguration laut letztem Stand (R30). */
+    public static function configurationVersion(string $organizationId): ?string
+    {
+        $version = DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->value('configuration_version');
+
+        return is_string($version) ? $version : null;
+    }
+
+    /**
+     * Veraltet (R38): kein Stand, letzter erfolgreicher Abgleich älter als 2 Minuten oder eine offene Lücke in der
+     * Versionsfolge. Dann privilegierte und besonders schützenswerte Rechte, Notfallzugriff und Vergabe von Rechten
+     * verweigern; übrige Rechte bleiben bis zum Ablauf des Tokens nutzbar. Im lokalen Betrieb nie veraltet.
+     */
+    public static function isStale(string $organizationId): bool
+    {
+        if (self::local()) {
+            return false;
+        }
+        $state = (array) DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->first(['synced_at', 'gap_at']);
+        if (($state['gap_at'] ?? null) !== null || ! is_string($state['synced_at'] ?? null)) {
+            return true;
+        }
+
+        return CarbonImmutable::parse($state['synced_at'], 'UTC')->lessThan(self::now()->subSeconds(self::STALE_AFTER));
+    }
+
+    /** Bekannte Sperre oder bekannter Entzug? Gilt immer, auch bei veraltetem Stand. */
+    public static function isBlocked(string $organizationId, string $kind, string $id): bool
+    {
+        return DB::table(self::ENTRIES)
+            ->where('organization_id', strtolower($organizationId))
+            ->where('kind', $kind)
+            ->where('entry_id', $id)
+            ->whereIn('effect', self::BLOCKING)
+            ->exists();
+    }
+
+    /**
+     * Einträge des Claims, die jetzt gelten und nicht gesperrt sind. Leer, wenn das Konto oder das Modul gesperrt ist;
+     * sonst ohne Einträge, deren Zuweisung, Quellrolle oder (bei einer Delegation) Quellzuweisung gesperrt oder
+     * entzogen ist.
+     *
+     * @return list<ClaimEntry>
+     */
+    public static function allowed(RoleClaim $claim): array
+    {
+        $entries = $claim->entriesAt(self::now());
+        if ($entries === []) {
+            return [];
+        }
+        $blocked = [];
+        $rows = DB::table(self::ENTRIES)
+            ->where('organization_id', $claim->organizationId)
+            ->whereIn('kind', [self::ACCOUNT, self::MODULE, self::ASSIGNMENT, self::ROLE])
+            ->whereIn('effect', self::BLOCKING)
+            ->get(['kind', 'entry_id']);
+        foreach ($rows as $row) {
+            $row = (array) $row;
+            $blocked[$row['kind'].' '.$row['entry_id']] = true;
+        }
+        if ($blocked === []) {
+            return $entries;
+        }
+        if (isset($blocked[self::ACCOUNT.' '.$claim->subject]) || isset($blocked[self::MODULE.' '.Module::key()])) {
+            return [];
+        }
+
+        return array_values(array_filter($entries, fn (ClaimEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
+            && ! isset($blocked[self::ROLE.' '.$entry->sourceRole])
+            && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]))));
+    }
+
+    /**
+     * @return list<array{kind: string, effect: string, id: string}>|null null = nicht lesbar
+     */
+    private static function changes(mixed $changes): ?array
+    {
+        if (! is_array($changes) || $changes === [] || ! array_is_list($changes)) {
+            return null;
+        }
+        $out = [];
+        foreach ($changes as $change) {
+            $kind = is_array($change) ? ($change['kind'] ?? null) : null;
+            $effect = is_array($change) ? ($change['effect'] ?? null) : null;
+            $id = is_array($change) ? ($change['id'] ?? null) : null;
+            if (! is_string($kind) || ! is_string($effect) || ! is_string($id)
+                || ! in_array($kind, self::KINDS, true) || ! in_array($effect, self::EFFECTS, true)
+                || ($kind === self::CONFIGURATION) !== ($effect === 'replaced')
+                || $id === '' || strlen($id) > 255 || preg_match('/[@\s]/', $id) === 1) {
+                return null;
+            }
+            $out[] = ['kind' => $kind, 'effect' => $effect, 'id' => $id];
+        }
+
+        return $out;
+    }
+
+    /** Zeile der Organisation sperren; legt sie an, wenn sie fehlt. Nur in einer Transaktion. */
+    /** @return array{security_version: int, gap: bool} */
+    private static function lock(string $organizationId): array
+    {
+        $now = self::now();
+        DB::table(self::STATES)->insertOrIgnore([
+            'id' => (string) Str::uuid7(), 'organization_id' => $organizationId, 'security_version' => 0, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        $row = (array) DB::table(self::STATES)->where('organization_id', $organizationId)->lockForUpdate()->first(['security_version', 'gap_at']);
+
+        return ['security_version' => (int) ($row['security_version'] ?? 0), 'gap' => ($row['gap_at'] ?? null) !== null];
+    }
+
+    private static function markGap(string $organizationId): void
+    {
+        $now = self::now();
+        DB::table(self::STATES)->where('organization_id', $organizationId)->whereNull('gap_at')->update(['gap_at' => $now, 'updated_at' => $now]);
+    }
+
+    /** Eintrag schreiben, wenn er neuer ist als der bekannte: Je ID gilt die Änderung mit der höchsten Version. */
+    private static function put(string $organizationId, string $kind, string $id, string $effect, int $version, ?CarbonImmutable $effectiveAt): void
+    {
+        $now = self::now();
+        $key = ['organization_id' => $organizationId, 'kind' => $kind, 'entry_id' => $id];
+        $known = DB::table(self::ENTRIES)->where($key)->value('security_version');
+        if ($known === null) {
+            DB::table(self::ENTRIES)->insert($key + [
+                'id' => (string) Str::uuid7(), 'effect' => $effect, 'security_version' => $version, 'effective_at' => $effectiveAt, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        } elseif (is_numeric($known) && $version > (int) $known) {
+            DB::table(self::ENTRIES)->where($key)->update(['effect' => $effect, 'security_version' => $version, 'effective_at' => $effectiveAt, 'updated_at' => $now]);
+        }
+        if ($kind === self::CONFIGURATION && ($known === null || (is_numeric($known) && $version > (int) $known))) {
+            DB::table(self::STATES)->where('organization_id', $organizationId)->update(['configuration_version' => $id, 'updated_at' => $now]);
+        }
+    }
+
+    private static function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now('UTC')->startOfSecond();
+    }
+}

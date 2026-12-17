@@ -16,6 +16,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   und weist im Zweifel ab (`InvalidRoleClaim`): Form, Empfänger, Zeit, Laufzeit bis 5 Minuten, Zielorganisation, nur
   das eigene Modul, `pupil` und `relation` nie im Token, gültige Quellrolle. Je Zuweisung ein `Access\ClaimEntry` mit
   Herkunft. Noch nicht an die Zugriffsprüfung angeschlossen; für Module ändert sich nichts.
+- **Rollenmodell, Etappe 2a, Sperrstand (#148, #159):** `Access\AccessState` hält den Sperr- und
+  Sicherheitsversionsstand lokal (R38, E52): Meldungen `ident.access.changed` und Antworten des Abgleichs werden
+  übernommen, Sperren wirken sofort, der Stand geht nie zurück und gilt nach 2 Minuten ohne Abgleich oder bei einer
+  Lücke als veraltet. Zusatzbereich, aus bis `eduksx.access_state.enabled`; Tabellen `access_states` und
+  `access_state_entries` (`vendor:publish --tag=eduksx-access-state-migrations`). Der Abruf bei Ident folgt.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

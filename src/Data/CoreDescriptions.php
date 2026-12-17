@@ -23,6 +23,8 @@ final class CoreDescriptions
         'service_account_tokens' => ['Token eines Servicekontos', 'wie das Servicekonto', 'erzeugt in der Administration, geprüft bei jedem Aufruf'],
         'service_account_audit' => ['Protokoll der Servicekonten', 'wie das Servicekonto', 'geschrieben bei Verwaltung und abgelehnten Aufrufen'],
         'role_requests' => ['Antrag auf eine sensible Rolle (Vier-Augen-Prinzip)', 'Organisation', 'gestellt und bestätigt in der Kontoverwaltung'],
+        'access_states' => ['Stand der Sperren und Entzüge je Organisation', 'Organisation', 'Kopie des Stands von Ident, nachgeführt durch Meldung und Abgleich (R38)'],
+        'access_state_entries' => ['Sperre oder Entzug', 'Organisation', 'Kopie des Stands von Ident, geprüft bei jedem geschützten Zugriff (R38)'],
     ];
 
     /** Tabelle → Spalte → Begriff | [Begriff, Herkunft/Verwendung, Werte]. */
@@ -139,6 +141,19 @@ final class CoreDescriptions
             'decided_by_id' => ['Entschieden von', 'Verweis auf das Konto der zweiten Person'],
             'decided_at' => ['Entschieden am', 'Zeitpunkt des Entscheids'],
             'expires_at' => ['Verfällt am', 'nach 7 Tagen ohne Entscheid'],
+        ],
+        'access_states' => [
+            'security_version' => ['Sicherheitsversion', 'letzte lückenlos bekannte Version von Ident'],
+            'configuration_version' => ['Konfigurationsversion', 'freigegebene Version der Berechtigungskonfiguration'],
+            'synced_at' => ['Abgeglichen am', 'letzter erfolgreicher Abgleich mit Ident'],
+            'gap_at' => ['Lücke seit', 'Lücke in der Versionsfolge, bis ein Abgleich sie schliesst'],
+        ],
+        'access_state_entries' => [
+            'kind' => ['Art', 'worauf sich der Eintrag bezieht', ['account' => 'Konto', 'assignment' => 'Zuweisung', 'role' => 'Funktionsrolle', 'guest_session' => 'Gastsitzung', 'configuration' => 'Berechtigungskonfiguration', 'module' => 'Modul']],
+            'entry_id' => ['Technische ID', 'Konto-ID, Zuweisungs-ID, Rollenschlüssel, Sitzungs-ID, Version oder Modulschlüssel; nie ein Name'],
+            'effect' => ['Wirkung', 'Meldung von Ident', ['locked' => 'gesperrt', 'unlocked' => 'Sperre aufgehoben', 'revoked' => 'entzogen', 'replaced' => 'neue Version veröffentlicht']],
+            'security_version' => ['Sicherheitsversion', 'Version, mit der die Änderung wirksam wurde'],
+            'effective_at' => ['Wirksam ab', 'Zeitpunkt laut Ident, leer bei einer Meldung ohne Zeitpunkt'],
         ],
     ];
 }
