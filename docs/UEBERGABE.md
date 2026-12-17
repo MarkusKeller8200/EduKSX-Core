@@ -19,7 +19,8 @@ kein 0.9.0 an.
 | #178: `tests.yml` überspringt reine Doku-Änderungen | Im Test |
 | #148, erster Teil: `RoleCatalog`, `ScopeTypes`, `AccessManifest` (Schema 2 prüfen, noch nicht durchsetzen), Festlegungen F1–F8 im Konzept | Im Test |
 | #148, zweiter Teil: Claim `eduksx_roles` v2 lesen und prüfen (`RoleClaim`, `ClaimEntry`, `InvalidRoleClaim`); noch nicht an die Zugriffsprüfung angeschlossen | Im Test |
-| #148, weitere Teile: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung; Quelle der Geltungsbereiche; Auflösung mit Vererbung je Recht; Anschluss von Claim und Sperrstand an die Zugriffsprüfung; Nachweis «jede Regel hat einen Test» (R35) | Offen |
+| #148, vierter Teil: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung (`AccessCheck`, `AccessRequest`, `AccessDecision`), Quelle der Geltungsbereiche, Auflösung mit Vererbung je Recht (`AccessResolver`), Claim und Sperrstand angeschlossen | Im Test |
+| #148, weitere Teile: Anschluss an die Gates von Laravel und an die Anmeldung (F8, #162); Rechte im Plattformkontext; Zwischenspeicher der Herkunft (E53); Nachweis «jede Regel hat einen Test» (R35) | Offen |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |
 | #148, dritter Teil: lokaler Sperr- und Sicherheitsversionsstand (`AccessState`: Meldung, Antwort des Abgleichs, lokaler Betrieb, veraltet nach 2 Minuten oder bei Lücke) | Im Test |
 | #159, zweiter Teil: Abruf bei Ident (`IdentAccessClient`, `AccessState::sync()`, Befehl `eduksx:zugriffsstand` jede Minute, Herkunftsabfrage E53); Gegenstelle in Ident fehlt noch (Ident #36), Zwischenspeicher der Herkunft noch nicht gebaut | Im Test |

@@ -1,0 +1,173 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+/**
+ * Einheitliche Prüfung nach dem neuen Rollenmodell (docs/KONZEPT-ROLLEN.md «Einheitliche serverseitige Prüfung»,
+ * Etappe 2a, #148): entscheidet aus Manifest (Schema 2), den Einträgen des Claims und der Zugriffsfrage, ob ein
+ * vollständiger Weg zulässig ist. Reine Auswertung ohne Datenbank; den Anschluss an Claim und Sperrstand macht
+ * {@see AccessCheck}.
+ *
+ * Reihenfolge: Manifest gültig → Recht bekannt → Kontext → Schutzklasse → Akteur → veralteter Stand → Step-up, danach
+ * je Zugriffsweg (ein Eintrag des Claims): Modulrolle enthält das Recht → vererbbar (R27, je Recht) → delegierbar
+ * (E38) → Befristung → zulässige Typen der Geltungsbereiche → alle Geltungsbereiche der Zuweisung treffen das Objekt
+ * (R17, R21). Wege weiten einander nie aus: Jeder wird für sich geprüft. Im Zweifel wird verweigert (R34).
+ *
+ * `scopes()` liefert dieselben Wege für die Einschränkung von Abfragen: Ein Objekt ist genau dann sichtbar, wenn es
+ * in allen Geltungsbereichen mindestens eines Wegs liegt – deckungsgleich mit `decide()`.
+ *
+ * @experimental
+ */
+final class AccessResolver
+{
+    /**
+     * @param  array<array-key, mixed>  $manifest  Inhalt von `eduksx.access` (Schema 2)
+     * @param  list<ClaimEntry>  $entries  Geltende, nicht gesperrte Einträge des Claims ({@see AccessState::allowed()})
+     * @param  bool  $stale  Sperrstand veraltet ({@see AccessState::isStale()})
+     */
+    public static function decide(array $manifest, array $entries, AccessRequest $request, bool $stale): AccessDecision
+    {
+        $ability = self::ability($manifest, $request, $stale);
+        if (is_string($ability)) {
+            return new AccessDecision(false, $ability, $request->ability);
+        }
+        $paths = [];
+        $rejected = [];
+        foreach (self::candidates($manifest, $entries, $request->ability) as $entry) {
+            $reason = self::pathProblem($ability, $entry) ?? self::scopeProblem($entry, $request);
+            if ($reason !== null) {
+                $rejected[] = ['assignment' => $entry->assignment, 'role' => $entry->role, 'reason' => $reason];
+
+                continue;
+            }
+            $paths[] = [
+                'assignment' => $entry->assignment, 'role' => $entry->role, 'source_role' => $entry->sourceRole,
+                'inherited' => $entry->inherited, 'delegated' => $entry->delegated, 'scopes' => $entry->scopes,
+            ];
+        }
+
+        return new AccessDecision($paths !== [], $paths !== [] ? AccessDecision::ALLOWED : AccessDecision::NO_PATH, $request->ability, $paths, $rejected);
+    }
+
+    /**
+     * Geltungsbereiche je zulässigem Weg, für die Einschränkung von Abfragen: Liste von «Typ → ID», innerhalb eines
+     * Wegs gelten alle zugleich, zwischen den Wegen genügt einer. Leer = nichts sichtbar. Ein Weg nur mit
+     * `organization` steht für die ganze Organisation.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  list<ClaimEntry>  $entries
+     * @return list<array<string, string>>
+     */
+    public static function scopes(array $manifest, array $entries, AccessRequest $request, bool $stale): array
+    {
+        $ability = self::ability($manifest, $request, $stale);
+        if (is_string($ability)) {
+            return [];
+        }
+        $scopes = [];
+        foreach (self::candidates($manifest, $entries, $request->ability) as $entry) {
+            $organization = $entry->scopes['organization'] ?? null;
+            if (self::pathProblem($ability, $entry) !== null || ($organization !== null && strtolower($organization) !== strtolower($request->organizationId))) {
+                continue;
+            }
+            $scopes[] = $entry->scopes;
+        }
+
+        return array_values(array_unique($scopes, SORT_REGULAR));
+    }
+
+    /**
+     * Eigenschaften des Rechts, wenn die Prüfungen vor den Wegen bestehen; sonst der Grund der Verweigerung.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return array<string, mixed>|string
+     */
+    private static function ability(array $manifest, AccessRequest $request, bool $stale): array|string
+    {
+        if (AccessManifest::problems($manifest) !== []) {
+            return AccessDecision::MANIFEST_INVALID;
+        }
+        /** @var array{mode: string, abilities: array<string, array<string, mixed>>} $manifest */
+        $ability = $manifest['abilities'][$request->ability] ?? null;
+        if ($ability === null) {
+            return AccessDecision::UNKNOWN_ABILITY;
+        }
+        if (($ability['context'] ?? ($manifest['mode'] === 'platform' ? 'platform' : 'organization')) !== 'organization') {
+            return AccessDecision::PLATFORM;
+        }
+        if ($ability['protection'] === 'system') {
+            return AccessDecision::SYSTEM;
+        }
+        if (! in_array($request->actor, (array) $ability['actors'], true)) {
+            return AccessDecision::ACTOR;
+        }
+        if ($stale && ($ability['protection'] !== 'normal' || $ability['sensitive'] === true)) {
+            return AccessDecision::STALE;
+        }
+        if ($ability['step_up'] === true && ! $request->stepUp) {
+            return AccessDecision::STEP_UP;
+        }
+
+        return $ability;
+    }
+
+    /**
+     * Einträge, deren Modulrolle das Recht enthält.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  list<ClaimEntry>  $entries
+     * @return list<ClaimEntry>
+     */
+    private static function candidates(array $manifest, array $entries, string $ability): array
+    {
+        /** @var array<string, list<string>> $roles */
+        $roles = $manifest['roles'] ?? [];
+
+        return array_values(array_filter($entries, fn (ClaimEntry $entry): bool => in_array($ability, $roles[$entry->role] ?? [], true)));
+    }
+
+    /**
+     * Grund, warum dieser Weg unabhängig vom Objekt nicht gilt; null, wenn er gilt.
+     *
+     * @param  array<string, mixed>  $ability
+     */
+    private static function pathProblem(array $ability, ClaimEntry $entry): ?string
+    {
+        if ($entry->inherited && $ability['inheritable'] !== true) {
+            return AccessDecision::NOT_INHERITABLE;
+        }
+        if ($entry->delegated && $ability['delegable'] !== true) {
+            return AccessDecision::NOT_DELEGABLE;
+        }
+        if ($ability['expiry_required'] === true && $entry->validUntil === null) {
+            return AccessDecision::EXPIRY_REQUIRED;
+        }
+        if ($entry->scopes === [] || array_diff(array_keys($entry->scopes), (array) $ability['scope_types']) !== []) {
+            return AccessDecision::SCOPE_TYPE;
+        }
+
+        return null;
+    }
+
+    /** Grund, warum das Objekt nicht in allen Geltungsbereichen der Zuweisung liegt; null, wenn es darin liegt. */
+    private static function scopeProblem(ClaimEntry $entry, AccessRequest $request): ?string
+    {
+        foreach ($entry->scopes as $type => $id) {
+            if ($type === 'organization') {
+                if (strtolower($id) !== strtolower($request->organizationId)) {
+                    return AccessDecision::OUT_OF_SCOPE;
+                }
+
+                continue;
+            }
+            if (! array_key_exists($type, $request->scopes)) {
+                return AccessDecision::SCOPE_UNRESOLVED;
+            }
+            if (! in_array($id, $request->scopes[$type], true)) {
+                return AccessDecision::OUT_OF_SCOPE;
+            }
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,84 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+/**
+ * Entscheid der einheitlichen Prüfung mit Erklärung (docs/KONZEPT-ROLLEN.md «Einheitliche serverseitige Prüfung»,
+ * R27, #148). Erlaubt ist ein Zugriff nur, wenn mindestens ein vollständiger Weg zulässig ist; `$paths` nennt die
+ * Herkunft jedes zulässigen Wegs, `$rejected` je verworfenem Weg den Grund. `$reason` ist bei einer Verweigerung der
+ * Grund, der vor allen Wegen griff, sonst `no_path`.
+ *
+ * Die Erklärung ist für die Rechteverwaltung und das Protokoll gedacht. An den Aufrufer geht nur «erlaubt» oder
+ * «verweigert»; sie enthält Zuweisungs-IDs und Rollen, aber keine Namen.
+ *
+ * @experimental
+ */
+final readonly class AccessDecision
+{
+    /** Erlaubt. */
+    public const ALLOWED = 'allowed';
+
+    /** Manifest fehlt oder ist ungültig (R34). */
+    public const MANIFEST_INVALID = 'manifest_invalid';
+
+    /** Das Recht steht nicht im Manifest (R34). */
+    public const UNKNOWN_ABILITY = 'unknown_ability';
+
+    /** Rechte im Plattformkontext werden hier noch nicht geprüft (R45); verweigert. */
+    public const PLATFORM = 'platform_context';
+
+    /** Rechte der Schutzklasse `system` hat nur der Plattformbetrieb, nie über eine Zuweisung (R8). */
+    public const SYSTEM = 'system_protection';
+
+    /** Die Art des Akteurs ist für dieses Recht nicht zugelassen (R16). */
+    public const ACTOR = 'actor_not_allowed';
+
+    /** Der Sperrstand ist veraltet: privilegierte und besonders schützenswerte Rechte werden verweigert (R38). */
+    public const STALE = 'state_stale';
+
+    /** Das Recht verlangt eine frische Bestätigung mit dem zweiten Faktor (R16). */
+    public const STEP_UP = 'step_up_required';
+
+    /** Kein vollständiger Weg ist zulässig. */
+    public const NO_PATH = 'no_path';
+
+    /** Weg verworfen: Die Modulrolle kommt über eine Elternrolle, das Recht ist nicht vererbbar (R27). */
+    public const NOT_INHERITABLE = 'not_inheritable';
+
+    /** Weg verworfen: Eintrag aus einer Delegation, das Recht ist nicht delegierbar (E38). */
+    public const NOT_DELEGABLE = 'not_delegable';
+
+    /** Weg verworfen: Das Recht verlangt eine befristete Zuweisung (R16). */
+    public const EXPIRY_REQUIRED = 'expiry_required';
+
+    /** Weg verworfen: Die Zuweisung trägt einen Geltungsbereich, den das Recht nicht zulässt (R16). */
+    public const SCOPE_TYPE = 'scope_type_not_allowed';
+
+    /** Weg verworfen: Das Modul hat einen Geltungsbereich der Zuweisung für das Objekt nicht genannt (R34). */
+    public const SCOPE_UNRESOLVED = 'scope_unresolved';
+
+    /** Weg verworfen: Das Objekt liegt nicht in allen Geltungsbereichen der Zuweisung (R17, R21). */
+    public const OUT_OF_SCOPE = 'out_of_scope';
+
+    /**
+     * @param  list<array{assignment: string, role: string, source_role: string, inherited: bool, delegated: bool, scopes: array<string, string>}>  $paths
+     * @param  list<array{assignment: string, role: string, reason: string}>  $rejected
+     */
+    public function __construct(
+        public bool $allowed,
+        public string $reason,
+        public string $ability,
+        public array $paths = [],
+        public array $rejected = [],
+    ) {}
+
+    /**
+     * Erklärung als Daten (für Inspektor und Protokoll).
+     *
+     * @return array{allowed: bool, reason: string, ability: string, paths: list<array<string, mixed>>, rejected: list<array<string, string>>}
+     */
+    public function explain(): array
+    {
+        return ['allowed' => $this->allowed, 'reason' => $this->reason, 'ability' => $this->ability, 'paths' => $this->paths, 'rejected' => $this->rejected];
+    }
+}

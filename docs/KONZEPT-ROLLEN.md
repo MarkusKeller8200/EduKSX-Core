@@ -813,12 +813,14 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 
 | Punkt | Etappe | Status |
 | --- | --- | --- |
-| PHP-Schnittstellen für Einzelprüfung, Autorisierung, Abfrageeinschränkung und Erklärung | 2a (#148) | OFFEN |
+| PHP-Schnittstellen für Einzelprüfung, Abfrageeinschränkung und Erklärung: `Access\AccessCheck`, `AccessRequest`, `AccessDecision` | 2a (#148) | Im Test |
+| Autorisierung über die Gates von Laravel und die Anmeldung (F8, #162); Rechte im Plattformkontext | 2a (#148) | OFFEN |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
-| Vertrag «Quelle der Geltungsbereiche» | 2a (#148) | OFFEN |
+| Vertrag «Quelle der Geltungsbereiche»: Das Modul nennt in `Access\AccessRequest` alle Geltungsbereiche des Objekts; fehlt einer, wird verweigert | 2a (#148) | Im Test |
 | Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
 | Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53): übernommen; `Access\AccessState`, `Access\IdentAccessClient` | 2a (#159) | Im Test |
-| Anschluss von Claim und Sperrstand an die Zugriffsprüfung; Zwischenspeicher der Herkunft (E53) | 2a (#148) | OFFEN |
+| Anschluss von Claim und Sperrstand an die Zugriffsprüfung (`Access\AccessCheck`) | 2a (#148) | Im Test |
+| Zwischenspeicher der Herkunft (E53) | 2a (#148) | OFFEN |
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
 | Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |

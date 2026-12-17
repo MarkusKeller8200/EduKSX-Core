@@ -268,7 +268,8 @@ Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Mode
 | `Access\RoleClaim`, `Access\ClaimEntry` | Liest den Claim `eduksx_roles` nach `spec/v2/oidc-claims` und weist im Zweifel ab (`InvalidRoleClaim`): Form, Empfänger, Zeit, höchstens 5 Minuten Laufzeit (R18), Zielorganisation (R22), nur das eigene Modul (E22), `pupil`/`relation` nie im Token (E45), Quellrolle (R20). Signatur und Aussteller prüft vorher der OIDC-Baustein (#162) | Im Test |
 | `Access\AccessState` | Lokaler Sperr- und Sicherheitsversionsstand (R38, E52): übernimmt Meldungen `ident.access.changed` (`applyEvent()`) und Antworten des Abgleichs (`applyState()`), im lokalen Betrieb `record()`. `isBlocked()` gilt immer, `isStale()` nach 2 Minuten ohne Abgleich oder bei einer Lücke, `allowed($claim)` lässt gesperrte Einträge weg und gibt nichts frei, wenn Konto, Modul oder Gastsitzung gesperrt sind oder die Version im Claim nicht der bekannten Konfigurationsversion entspricht (E56). Aufgehobene Sperren und Einträge gelöschter Konten und Organisationen fallen von selbst weg (E57). Einschalten mit `eduksx.access_state.enabled`, Tabellen `eduksx-access-state-migrations` | Im Test |
 | `Access\IdentAccessClient`, Befehl `eduksx:zugriffsstand` | Abruf bei Ident mit dem Dienst-Token des Moduls (S2): Abgleich des Sperrstands jede Minute und sofort bei einer Lücke (`AccessState::sync()`, E52), Herkunft einer Zuweisung (`assignment()`, E53). Antworten werden gegen `spec/v2` geprüft; misslingt der Abruf, wird nichts freigegeben. Organisationen nimmt `AccessState::track()` in den Abgleich auf. Die Gegenstelle in Ident folgt mit Ident #36 | Im Test |
-| Prüfung mit Zuweisung, Geltungsbereich und Bedingungen | folgt in #148 | Offen |
+| `Access\AccessCheck`, `Access\AccessRequest`, `Access\AccessDecision`, `Access\AccessResolver` | Einheitliche Prüfung: `AccessCheck::decide($claim, $request)` entscheidet für ein Objekt, `scopes()` liefert dieselben Wege für die Einschränkung von Abfragen. Das Modul nennt in `AccessRequest` alle Geltungsbereiche des Objekts (Typ → IDs); fehlt einer, den die Zuweisung verlangt, wird verweigert (R34). Geprüft wird je Weg: Modulrolle enthält das Recht, vererbbar (R27), delegierbar (E38), Befristung, zulässige Geltungsbereiche (R16), alle Geltungsbereiche treffen das Objekt (R17, R21); davor Schutzklasse `system` (R8), Akteur, Step-up, veralteter Sperrstand bei privilegierten und besonders schützenswerten Rechten (R38). `AccessDecision::explain()` nennt Herkunft und Gründe ohne Namen | Im Test |
+| Anschluss an die Gates von Laravel und an die Anmeldung (F8, #162), Rechte im Plattformkontext, Zwischenspeicher der Herkunft (E53) | folgt in #148 | Offen |
 
 ```php
 AccessManifest::problems(config('eduksx.access'));     // [] = gültig; sonst Liste der Verstösse mit Regel
@@ -277,6 +278,10 @@ RoleCatalog::keyProblems('org.pedagogy.cycle3_head');  // [] – gültiger Schl�
 
 $claim = RoleClaim::read($claims, 'registry', $organizationId, audience: 'registry');   // wirft InvalidRoleClaim
 foreach ($claim->entriesAt(now()) as $entry) { /* $entry->role, ->scopes, ->inherited, ->assignment, ->sourceRole */ }
+
+$request = new AccessRequest('pupils.read', $organizationId, ['class' => ['class-3a'], 'site' => ['site-nord']]);
+AccessCheck::decide($claim, $request)->allowed;                        // ein Objekt; ->explain() für die Rechteverwaltung
+AccessCheck::scopes($claim, new AccessRequest('pupils.read', $organizationId));   // [['class' => 'class-3a'], …] für die Abfrage
 ```
 
 Module setzen `schema` produktiv erst, wenn Etappe 2a abgeschlossen ist: Mit `schema` registriert

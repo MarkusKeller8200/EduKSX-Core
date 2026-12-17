@@ -37,6 +37,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Versionen werden gelöscht, Einträge gelöschter Konten und Organisationen nach 6 Minuten
   (`forgetAccount()`, `forgetOrganization()`, `purge()`); `eduksx:zugriffsstand --voll` holt täglich den vollständigen
   Stand. `RoleClaim` führt neu `sessionId`.
+- **Rollenmodell, Etappe 2a, Zugriffsprüfung (#148):** `Access\AccessCheck` entscheidet aus Claim, Sperrstand und
+  Manifest (Schema 2), ob ein vollständiger Weg zulässig ist: `decide()` für das einzelne Objekt, `scopes()` für die
+  Einschränkung von Abfragen, beide deckungsgleich. Das Modul nennt mit `Access\AccessRequest` die Geltungsbereiche
+  des Objekts («Quelle der Geltungsbereiche»); `Access\AccessDecision` erklärt den Entscheid mit Herkunft je Weg und
+  Grund je verworfenem Weg (R27). Die reine Auswertung liegt in `Access\AccessResolver`. Im Zweifel wird verweigert.
+  Noch nicht an die Gates und die Anmeldung angeschlossen; für Module ändert sich nichts.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt
