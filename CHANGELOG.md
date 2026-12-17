@@ -20,6 +20,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- `CLAUDE.md` mit Abschnitt «Arbeitsweise»: Grundsätze (Konzepte, Datenschutz, Bedienbarkeit, Geschwindigkeit,
+  Wartbarkeit), Tokenkosten, Fragen und Entscheide als Kachel mit Empfehlung und «Eigener Text»
+  (my-github-blueprint #176).
 - **Rollenkonzept Version 1.4 (#147):** Entscheide E31–E39 aus der Zweitmeinung (Markus, 17.12.2026). Drei Schlüssel
   heissen neu `pedagogy.school_conference_member`, `pupil.class_council_member` und `pupil.school_parliament_member`
   (E31); Manifest mit Schemaversion und Übergangsfrist für das bisherige Modell (E32); fester Protokollumfang (E33);
