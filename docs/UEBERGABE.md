@@ -5,6 +5,21 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Blueprint 0.13.0 (17.12.2026, #177)
+
+Core steht auf Blueprint 0.13.0 (vorher 0.11.0), ausgelöst über den Workflow «Blueprint aktualisieren». Geänderte
+Vorlagen (PR-Vorlage mit Punkt zum Architekturkonzept, `docs/GITHUB-ABLAUF.md`, diese Datei) sind nachgetragen.
+«Einstellungen anwenden» grün, Konformität 39/0 (Hinweis: `tests.yml` ohne `nur-doku`). Neu: Skill
+`.claude/skills/github-ablauf/`, CLAUDE.md-Abschnitt «Arbeitsweise», Pages-Unterseite «Repository-Einstellungen».
+
+| Punkt | Status |
+| --- | --- |
+| Neue Einstellungen mit Vorgabewerten (Entscheid Markus): `arbeitsweise = true`, `pages.einstellungen = true`, `workflows_als = "kopie"`, `[test_ausrollen]` und `[container]` aus | Erledigt ✅ |
+| Veralteter Update-PR 151 (0.11.1) geschlossen; Branch `blueprint/0.11.1` löscht «Branch aufräumen» bzw. Markus | Erledigt ✅ |
+| «Preserve this repository» (Archive Program) war schon an, in `von_hand_erledigt` eingetragen | Erledigt ✅ |
+| Gemeinsame Skills aus EduKSX-Registry fehlen in Core: `apply.py` überspringt sie (gleich benannt wie Blueprint-Skills), Blueprint #185 | Offen |
+| `tests.yml`: reine Doku-Änderungen mit `ci_plan.py nur-doku` überspringen, #178 (triage) | Offen |
+
 ## Rollenkonzept 1.6 (17.12.2026, #172)
 
 Die Auflagen aus der Datenschutzprüfung zu Version 1.4 sind als E42–E50 eingearbeitet (Auftrag Markus). Für die Etappen
@@ -163,3 +178,4 @@ aus #52 als #66 (`triage`).
 
 - Entscheid 13.11.2026: Eigenes Repo, MIT, PHP 8.4 / Laravel 13 (KONZEPT-CORE C2–C4).
 - Entscheid 13.11.2026: Eigener Workflow `tests` statt «pruefungen» (PHP 8.4 und PostgreSQL nötig).
+- Entscheid 17.12.2026: Blueprint 0.13.0 mit Vorgabewerten, Workflows weiter als Kopie (#177).
