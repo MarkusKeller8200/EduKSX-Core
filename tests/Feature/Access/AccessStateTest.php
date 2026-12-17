@@ -382,15 +382,17 @@ final class AccessStateTest extends TestCase
     /** E57: Aufgehobene Sperren und abgelöste Konfigurationsversionen fallen weg, sobald sie nicht mehr gebraucht werden. */
     public function test_lifted_blocks_and_old_versions_are_removed(): void
     {
-        AccessState::applyState(self::state(5, [['account', 'locked', self::SUB, 4], ['configuration', 'replaced', '42', 5]]));
+        AccessState::applyState(self::state(5, [['account', 'locked', self::SUB, 4]]));
         AccessState::applyEvent(self::event(6, [['account', 'unlocked', self::SUB], ['configuration', 'replaced', '43']]));
-
         $this->assertSame(['configuration' => '43'], DB::table('access_state_entries')->pluck('entry_id', 'kind')->all());
+
+        AccessState::applyEvent(self::event(7, [['configuration', 'replaced', '44']]));
+        $this->assertSame(['configuration' => '44'], DB::table('access_state_entries')->pluck('entry_id', 'kind')->all());
 
         // bei einer Lücke bleibt die Aufhebung liegen, bis die lückenlose Version sie erreicht (sie schützt vor älteren Meldungen)
         AccessState::applyEvent(self::event(9, [['assignment', 'unlocked', 'a-1']]));
         $this->assertSame(2, DB::table('access_state_entries')->count());
-        AccessState::applyState(self::state(9, [], since: 6, configuration: '43'));
+        AccessState::applyState(self::state(9, [], since: 7, configuration: '44'));
         $this->assertSame(1, DB::table('access_state_entries')->count());
     }
 
