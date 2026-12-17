@@ -66,6 +66,16 @@ return [
     ],
 
     /*
+    | Sperr- und Sicherheitsversionsstand (Rollenkonzept R38, E52; im Aufbau): lokale Kopie der Sperren und Entzüge.
+    | `enabled` hängt Core an das Ereignis `ident.access.changed`; `local` = Betrieb ohne Ident, der lokale Stand gilt
+    | unmittelbar. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations
+    */
+    'access_state' => [
+        'enabled' => (bool) env('EDUKSX_ACCESS_STATE', false),
+        'local' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL', false),
+    ],
+
+    /*
     | Archivangebot «anbieten, dann löschen» (DB-Standard B3, DB-E20; KONZEPT-DATENSCHUTZ-ZH §5): Pakete auf `disk`
     | unter `path`, Erinnerung nach `reminder_days` ohne Antwort. Nur für Module mit Geschäftsunterlagen; die Löschung
     | registriert das Modul mit ArchiveOffers::deleteUsing(). Tabelle: vendor:publish --tag=eduksx-archive-migrations

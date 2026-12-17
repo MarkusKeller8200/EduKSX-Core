@@ -171,6 +171,27 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'access_states' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'security_version' => DataClass::Internal,
+            'configuration_version' => DataClass::Internal,
+            'synced_at' => DataClass::Internal,
+            'gap_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
+        'access_state_entries' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'entry_id' => DataClass::Personal,     // technische ID; bei einem Konto personenbezogen (gesperrt ja/nein)
+            'effect' => DataClass::Internal,
+            'security_version' => DataClass::Internal,
+            'effective_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
     ];
 
     /** @var array<string, array<string, DataClass>> */

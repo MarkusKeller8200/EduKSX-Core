@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core;
 
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
@@ -14,6 +15,7 @@ use EduKSX\Core\Console\ModuleInitCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
+use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
 use EduKSX\Core\Http\Controllers\ReceivePlatformEvent;
@@ -106,6 +108,7 @@ final class CoreServiceProvider extends ServiceProvider
 
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
 
         if ($this->app->runningInConsole()) {
             $this->commands([ArchiveOffersCommand::class, DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
@@ -124,6 +127,11 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
                 }
             });
+        }
+
+        // Sperr- und Sicherheitsversionsstand (#148, E52): Meldungen von Ident übernehmen, wenn der Baustein ein ist
+        if (AccessState::enabled()) {
+            Event::listen('eduksx:'.AccessState::EVENT, fn (PlatformEventReceived $event) => AccessState::applyEvent($event->data));
         }
 
         // Mail-Protokoll ohne Inhalt (#53): schreibt nur, wenn die Tabelle angelegt ist

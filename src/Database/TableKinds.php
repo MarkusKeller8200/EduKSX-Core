@@ -37,6 +37,8 @@ final class TableKinds
     public const CORE_KINDS = [
         'archive_offers' => TableKind::Main,
         'mail_connections' => TableKind::Main,
+        'access_states' => TableKind::Helper,           // Kopie des Sperrstands von Ident (R38), keine Fachdaten
+        'access_state_entries' => TableKind::Helper,
     ];
 
     /** @var array<string, array{kind: TableKind, immutable: bool}> */
