@@ -13,6 +13,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
  *
  * Wer eine falsche Kontrollziffer nur als Hinweis behandeln will (z. B. beim Import), prüft das Format mit
  * `new SocialSecurityNumberRule(checkDigit: false)` und fragt `SocialSecurityNumber::problem()` getrennt ab.
+ *
+ * @api
  */
 final class SocialSecurityNumberRule implements ValidationRule
 {

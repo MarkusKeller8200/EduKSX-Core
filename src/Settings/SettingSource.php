@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Settings;
 
-/** Herkunft des geltenden Werts einer Einstellung. */
+/**
+ * Herkunft des geltenden Werts einer Einstellung.
+ *
+ * @api
+ */
 enum SettingSource: string
 {
     /** Umgebungsvariable gesetzt – in der Administration gesperrt. */

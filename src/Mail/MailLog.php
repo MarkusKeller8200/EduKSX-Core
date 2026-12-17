@@ -22,6 +22,8 @@ use Throwable;
  * (php artisan vendor:publish --tag=eduksx-mail-migrations). Bezeichnungen der Arten legt das Modul fest:
  *
  *     'mail_log' => ['kinds' => ['InvitationMail' => 'Einladung', 'TestMail' => 'Testmail']],
+ *
+ * @experimental
  */
 final class MailLog
 {

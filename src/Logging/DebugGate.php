@@ -10,6 +10,8 @@ use Monolog\LogRecord;
 /**
  * Lässt Einträge unter der eingestellten Stufe nur durch, wenn für die Organisation der Anfrage befristetes Debug läuft
  * (OrganizationDebug). Die Stufe des Kanals (z. B. LOG_LEVEL=info) gilt sonst unverändert.
+ *
+ * @internal
  */
 final class DebugGate extends HandlerWrapper
 {

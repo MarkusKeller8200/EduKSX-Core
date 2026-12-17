@@ -8,6 +8,8 @@ namespace EduKSX\Core\Data;
  * für Protokolle (Logging), Sicherheitsprotokoll (Security) und Protokollpaket (Platform). Module protokollieren IDs,
  * keine Namen oder Inhalte – die Maskierung ist das Sicherheitsnetz. Weitere Feldnamen:
  * config('eduksx.logging.mask_keys').
+ *
+ * @api
  */
 final class Masking
 {

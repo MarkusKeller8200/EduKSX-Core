@@ -4,6 +4,8 @@ namespace EduKSX\Core\Data;
 
 /**
  * Datenklasse einer Spalte (DB-Standard B2; herausgelöst aus dem Glossary). Daraus folgen Historie, Export und Löschung.
+ *
+ * @api
  */
 enum DataClass: string
 {

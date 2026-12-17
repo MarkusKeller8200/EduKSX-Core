@@ -10,6 +10,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
  * Stammdaten); das Modul bindet eine Umsetzung im ServiceProvider:
  *
  *     $this->app->bind(RoleRequestAccounts::class, UserRoleRequestAccounts::class);
+ *
+ * @experimental
  */
 interface RoleRequestAccounts
 {

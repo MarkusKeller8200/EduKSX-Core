@@ -7,6 +7,8 @@ use InvalidArgumentException;
 /**
  * Feste Codelisten der Plattform (DB-Standard E4, DB-E17): versioniert mit eduksx/core, im Code statt in Tabellen.
  * Neue Werte kommen mit einer neuen Core-Version; entfernt wird nur in einer MAJOR-Version.
+ *
+ * @api
  */
 final class CodeLists
 {

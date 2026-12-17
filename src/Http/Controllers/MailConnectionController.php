@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
  * Endpunkte (JSON) für die Verbindungen des E-Mail-Versands (#85, #88, #89). Routen, Middleware und Recht legt das
  * Modul fest (`eduksx.mail.routes`, `path`, `middleware`); Antworten nie mit Zugangsdaten. Fehler als problem+json,
  * auch ausserhalb der API-Pfade (Administration).
+ *
+ * @experimental
  */
 final class MailConnectionController
 {

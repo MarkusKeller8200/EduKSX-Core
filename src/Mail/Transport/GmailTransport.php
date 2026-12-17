@@ -9,6 +9,8 @@ use Symfony\Component\Mailer\SentMessage;
  * Google Workspace über die Gmail-API (#92, Entscheid 07.12.2026: nur OAuth, kein SMTP): Dienstkonto mit
  * domänenweiter Delegation, nur Bereich `gmail.send`. Das Token gilt für das Postfach des Absenders (JWT mit `sub`),
  * Versand mit `users.messages.send` als MIME (raw).
+ *
+ * @internal
  */
 final class GmailTransport extends OAuthTransport
 {

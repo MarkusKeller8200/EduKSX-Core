@@ -14,6 +14,8 @@ use Throwable;
  * `EDUKSX_METRICS_TOKEN`. Die Art der Anfrage kommt aus der Route (Aktion `'eduksx_class' => 'export'`), sonst aus
  * der Methode: Lesen ohne Anmeldung `read_public`, mit Anmeldung oder Token `read`, alles andere `write`. Nicht gezählt
  * werden `/metrics`, `/health` und `/up`. Gezählt wird nur die Art, nie Pfad, Person oder Adresse.
+ *
+ * @experimental
  */
 final class CountRequests
 {

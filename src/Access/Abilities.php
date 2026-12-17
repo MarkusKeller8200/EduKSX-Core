@@ -43,6 +43,8 @@ use InvalidArgumentException;
  * Ein Token mit Scopes begrenzt auch den Super-Admin.
  *
  *     Abilities::registerGates(fn ($user) => $user->roleNames(), null, fn ($user) => $user->isDeveloper());
+ *
+ * @experimental
  */
 final class Abilities
 {

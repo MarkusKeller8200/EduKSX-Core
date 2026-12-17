@@ -13,6 +13,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * Steckbrief des Moduls `GET /.well-known/eduksx-module.json` (Plattform S5, spec/v1/module-manifest.schema.json).
  * Werte aus config/eduksx.php (`module`, `version`, `manifest.*`); öffentlich, ohne Geheimnisse und ohne Hostnamen
  * (Adressen relativ zur Herkunft des Steckbriefs).
+ *
+ * @api
  */
 final class Manifest
 {

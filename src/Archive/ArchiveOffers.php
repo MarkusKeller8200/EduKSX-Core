@@ -27,6 +27,8 @@ use RuntimeException;
  *
  * Jeder Schritt steht im Sicherheitsprotokoll (nur IDs, Art, Anzahl) und löst ArchiveOfferChanged aus.
  * Fristen und Zuständigkeit je Unterlagenart: ZU PRÜFEN (#22, Architektur).
+ *
+ * @experimental
  */
 final class ArchiveOffers
 {

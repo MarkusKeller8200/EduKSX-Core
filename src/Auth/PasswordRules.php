@@ -12,6 +12,8 @@ use Illuminate\Validation\Rules\Password;
  * `auth.password_breach_check` (Vorgabe aus, AN5) – mit dem externen Dienst von Laravel (`uncompromised`).
  *
  *     $request->validate(['password' => ['required', 'confirmed', PasswordRules::rule($user->hasTwoFactor())]]);
+ *
+ * @api
  */
 final class PasswordRules
 {

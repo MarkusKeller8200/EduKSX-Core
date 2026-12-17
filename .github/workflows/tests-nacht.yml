@@ -1,7 +1,8 @@
 name: tests-nacht
 
 # Nachtlauf (#99, docs/TESTEN.md): echte Anbieter mit Testkonten (Suite «extern»), Mutationstests mit Infection (MSI je
-# Bereich aus tests/bausteine.php) und Verträglichkeit der Module Glossary, Ident und Registry mit Core aus main.
+# Bereich aus tests/bausteine.php), Verträglichkeit der Module Glossary, Ident und Registry mit Core aus main und Tests
+# mit den niedrigsten erlaubten Abhängigkeiten (#164).
 # Läuft auch, wenn VERSION auf main geändert wird: release.yml wartet darauf (versionierung.release_nach).
 # Schlägt ein geplanter Lauf fehl, entsteht ein Issue «Nachtlauf fehlgeschlagen» (bzw. ein Kommentar darin).
 on:
@@ -165,10 +166,33 @@ jobs:
           php artisan key:generate --force
           php artisan test
 
+  niedrigste:
+    name: niedrigste Abhängigkeiten
+    runs-on: ubuntu-latest
+    # #164: Core muss mit den niedrigsten Versionen laufen, die composer.json erlaubt – sonst stimmt die Untergrenze nicht
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite
+          tools: composer:v2
+          coverage: none
+
+      - name: Niedrigste erlaubte Versionen einspielen
+        run: composer update --prefer-lowest --prefer-stable --no-interaction --no-progress
+
+      - name: Tests (unit, feature, vertrag)
+        run: composer test
+
   meldung:
     name: meldung
     runs-on: ubuntu-latest
-    needs: [extern, mutation, module]
+    needs: [extern, mutation, module, niedrigste]
     if: ${{ failure() && github.event_name == 'schedule' }}
     permissions:
       issues: write

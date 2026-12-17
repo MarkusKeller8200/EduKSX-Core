@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $status active | disabled
  * @property list<string> $scopes
  * @property-read Collection<int, ServiceAccountToken> $tokens
+ *
+ * @experimental
  */
 class ServiceAccount extends Model
 {

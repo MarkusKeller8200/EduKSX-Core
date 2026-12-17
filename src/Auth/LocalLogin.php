@@ -10,6 +10,8 @@ use EduKSX\Core\Settings\Settings;
  * Baustein «Anmeldung», Stufe 1 (KONZEPT-ANMELDUNG §3, §5): Einstellungen aus AN5 und Einträge im Sicherheitsprotokoll.
  * Masken, Controller und Konten bleiben vorerst im Modul; Core liefert TOTP, Wiederherstellungscodes, Passwortregeln,
  * Begrenzung der Versuche und die Sitzungsdauer (Middleware SessionTimeout). Aktiv mit `eduksx.auth.local = true`.
+ *
+ * @api
  */
 final class LocalLogin
 {

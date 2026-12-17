@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  * absolut 12 Stunden; kürzer über die Einstellungen `auth.session_*`. Im Modul nach `StartSession` in der Gruppe
  * `web`: `$middleware->web(append: [\EduKSX\Core\Http\Middleware\SessionTimeout::class])`.
  * Administration = Pfade aus config('eduksx.auth.admin_paths') (Vorgabe admin, admin/*).
+ *
+ * @api
  */
 final class SessionTimeout
 {

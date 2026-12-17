@@ -34,6 +34,8 @@ use Throwable;
  * Sie erscheint als `eduksx_<modul>_terms_published`. Labels und Werte enthalten nie Personendaten: nur feste Wörter
  * und Zahlen. Für eigene Bestandszahlen gelten die Regeln im README «/metrics (S5)» (keine Zahlen je Person, Klasse
  * oder Organisation, nichts über besondere Personendaten, keine kleinen Bestände).
+ *
+ * @experimental
  */
 final class Metrics
 {

@@ -31,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  * Jeder Schritt steht im Sicherheitsprotokoll (nur IDs, Rolle, Auftragsreferenz) und löst RoleRequestChanged aus.
  * Fehler kommen als ValidationException mit deutscher Meldung (Feld `role`, `mandate_reference` oder `request`).
  * Geschützte Konten und «letztes Admin-Konto bleibt» prüft die Kontoverwaltung des Moduls.
+ *
+ * @experimental
  */
 final class RoleRequests
 {

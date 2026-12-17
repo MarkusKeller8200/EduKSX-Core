@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Öffentliche Schnittstelle gekennzeichnet und geprüft (#164):** Jede Klasse trägt eine Stufe: `@api` (stabil, 54
+  Klassen), `@experimental` (37) oder `@internal` (15). `composer schnittstelle:check` läuft in `ci:check` und scheitert,
+  wenn eine stabile Klasse gegenüber dem letzten Release bricht; Veraltetes bleibt ein Release lang mit `@deprecated`.
+  Der Nachtlauf testet zusätzlich mit den niedrigsten erlaubten Abhängigkeiten. README «Öffentliche Schnittstelle».
+  **Für Module:** Interne Klassen (Befehle, Mail-Transporte für Graph und Gmail, Hilfsklassen der Protokollierung)
+  nicht direkt verwenden. `Access\*`, `Service\*`, `Archive\*` und `Platform\Metrics` gelten als experimentell.
 - **Dienst-Tokens wechseln ohne Unterbruch (#163, Plattform S2):** `ServiceAccounts::rotateToken()` stellt ein
   Nachfolge-Token aus und lässt das alte nur noch für die Übergangszeit gelten (Vorgabe 24 Stunden, höchstens 7 Tage);
   `expiringTokens()` nennt Tokens, die bald ablaufen. Ablauf (höchstens 365 Tage), Widerruf, Präfix `<modul>_sa_` und
@@ -16,7 +22,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx_http_request_duration_seconds`, `eduksx_logins_total`, `eduksx_queue_jobs`) und dem Modul im Label `module`.
   Ohne Token gibt es den Pfad nicht und es wird nichts gezählt. Eigene Bestandszahlen: `Metrics::gauge()`. Keine
   Personendaten in Namen, Labels oder Werten. **Übernahme:** Module mit eigener Route `/metrics` (Glossary) stellen auf
-  Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)».
+  Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)». Module, die ihre Routen auf
+  Vollständigkeit prüfen (Registry: `SitemapTest`), nehmen `/metrics` in die Ausnahmen auf; der Nachtlauf mit Core aus
+  main meldet das bis dahin.
 
 ### Geändert
 - **Kern und Zusatz (#165):** README nennt je Zusatzbereich Schalter, Migrationen und was dann lädt, und was Core immer

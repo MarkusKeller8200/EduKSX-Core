@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $type
  * @property string $source
  * @property string $received_at
+ *
+ * @api
  */
 final class ReceivedEvent extends Model
 {

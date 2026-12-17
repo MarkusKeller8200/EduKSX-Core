@@ -5,6 +5,8 @@ namespace EduKSX\Core\Data;
 /**
  * Deutsche Beschreibungen der Tabellen von eduksx/core (DB-Standard A8). Standardspalten stehen in
  * Descriptions::STANDARD und werden hier nicht wiederholt.
+ *
+ * @internal
  */
 final class CoreDescriptions
 {

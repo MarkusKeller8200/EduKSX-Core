@@ -6,7 +6,11 @@ use EduKSX\Core\Archive\ArchiveOffer;
 use EduKSX\Core\Archive\ArchiveOffers;
 use Illuminate\Console\Command;
 
-/** Archivangebote: offene auflisten und ohne Antwort erinnern (DB-Standard B3, DB-E20). Löscht nie. */
+/**
+ * Archivangebote: offene auflisten und ohne Antwort erinnern (DB-Standard B3, DB-E20). Löscht nie.
+ *
+ * @internal
+ */
 final class ArchiveOffersCommand extends Command
 {
     protected $signature = 'eduksx:archivangebote

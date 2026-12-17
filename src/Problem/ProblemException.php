@@ -9,6 +9,8 @@ use RuntimeException;
  * Fehler mit stabilem, englischem Code (API-Standard A6). Modul-eigene Codes werden zu
  * `{problem_base_url}/{modul}/{code}`, z. B. `…/problems/glossary/term_merged`; gemeinsame Codes der Plattform
  * (Core) über ProblemException::common() zu `{problem_base_url}/{code}`.
+ *
+ * @api
  */
 class ProblemException extends RuntimeException
 {

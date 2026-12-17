@@ -5,7 +5,11 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
 
-/** Sicherheitsprotokoll prüfen und Prüfpunkt ins Protokoll schreiben (DB-Standard A7); --prune löscht nach Frist. */
+/**
+ * Sicherheitsprotokoll prüfen und Prüfpunkt ins Protokoll schreiben (DB-Standard A7); --prune löscht nach Frist.
+ *
+ * @internal
+ */
 final class SecurityLogCommand extends Command
 {
     protected $signature = 'eduksx:sicherheitsprotokoll {--prune : Einträge älter als die Frist (1 Jahr) löschen}';

@@ -4,7 +4,11 @@ namespace EduKSX\Core\Spec;
 
 use RuntimeException;
 
-/** Daten entsprechen nicht dem Plattform-Schema. */
+/**
+ * Daten entsprechen nicht dem Plattform-Schema.
+ *
+ * @experimental
+ */
 final class InvalidSchemaData extends RuntimeException
 {
     /**

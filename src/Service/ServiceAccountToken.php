@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $last_used_at
  * @property CarbonImmutable|null $revoked_at
  * @property-read ServiceAccount $account
+ *
+ * @experimental
  */
 class ServiceAccountToken extends Model
 {

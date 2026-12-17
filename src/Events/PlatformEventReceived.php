@@ -10,6 +10,8 @@ namespace EduKSX\Core\Events;
  *
  * Läuft in derselben Transaktion wie die Idempotenz-Sperre: Wirft ein Listener, wird das Ereignis nicht als
  * verarbeitet vermerkt, die Antwort ist 500 und der Absender stellt es erneut zu.
+ *
+ * @api
  */
 final class PlatformEventReceived
 {

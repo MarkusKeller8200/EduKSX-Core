@@ -8,6 +8,8 @@ use InvalidArgumentException;
 /**
  * Modulschlüssel nach dem Modulregister (DB-Standard E1, API-Standard G2): englisch, nur Kleinbuchstaben a–z,
  * ohne Bindestrich. Aus ihm leiten sich die Präfixe für Fehlertypen, Tokens, Ereignisse und MCP-Werkzeuge ab.
+ *
+ * @api
  */
 final class Module
 {

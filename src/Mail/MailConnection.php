@@ -37,6 +37,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property string|null $updated_by_id
  * @property int $lock_version
+ *
+ * @api
  */
 final class MailConnection extends Model
 {

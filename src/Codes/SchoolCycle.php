@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Codes;
 
-/** Zyklus nach Lehrplan 21 mit den Werten von Edulog `EdulogPersonCycle` (KONZEPT-IDENT; DB-Standard E4). */
+/**
+ * Zyklus nach Lehrplan 21 mit den Werten von Edulog `EdulogPersonCycle` (KONZEPT-IDENT; DB-Standard E4).
+ *
+ * @api
+ */
 enum SchoolCycle: string
 {
     use CodeList;

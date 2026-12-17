@@ -8,6 +8,8 @@ use InvalidArgumentException;
  * Inhalt eines Archivangebots (KONZEPT-DATENSCHUTZ-ZH §5): Dokumente und Ansichten als PDF/A (erzeugt das Modul),
  * Metadaten und Tabellen als CSV (UTF-8, Kopfzeile mit deutscher Beschreibung nach DB A8). ArchiveOffers schreibt
  * dazu das Verzeichnis `verzeichnis.csv` und die Prüfsummen `pruefsummen.sha256`.
+ *
+ * @experimental
  */
 final class ArchivePackage
 {

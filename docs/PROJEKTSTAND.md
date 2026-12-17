@@ -117,3 +117,4 @@
 
 - Namensraum `EduKSX\Core\`, Quellcode in `src/`, Konfiguration `config/eduksx.php`, Tests in `tests/` (Testbench).
 - Prüfen: `composer ci:check` (Version, Schemas, Pint, PHPStan Stufe 8 mit Larastan, Tests mit Abdeckung ≥ 80 % über `bin/eduksx-coverage`; ohne pcov lokal ohne Abdeckung); PostgreSQL: `DB_CONNECTION=pgsql composer test`. Workflow `tests` (PHP 8.5 × SQLite/PostgreSQL 18).
+- Öffentliche Schnittstelle (#164, gemergt, unveröffentlicht): Stufe je Klasse (`@api`, `@experimental`, `@internal`), `composer schnittstelle:check` vergleicht stabile Klassen mit dem letzten Release; Nachtlauf mit den niedrigsten erlaubten Abhängigkeiten.

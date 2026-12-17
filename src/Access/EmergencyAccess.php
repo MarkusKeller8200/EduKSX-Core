@@ -26,6 +26,8 @@ use Throwable;
  *
  * Welche Organisation eine Anfrage betrifft, setzt das Modul wie beim Debug: OrganizationContext::set(…).
  * Gespeichert in der Einstellung `eduksx.access.emergency` (Baustein Einstellungen).
+ *
+ * @experimental
  */
 final class EmergencyAccess
 {

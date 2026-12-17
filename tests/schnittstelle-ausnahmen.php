@@ -1,0 +1,13 @@
+<?php
+
+/**
+ * Gewollte Brüche an stabilen Klassen seit dem letzten Release (#164, `php bin/schnittstelle.php check`).
+ *
+ * Schlüssel: Klasse (`EduKSX\Core\Data\Actor`) oder Mitglied (`EduKSX\Core\Data\Actor::system()`,
+ * `…::NAME`, `…::$feld`, `…::case Wert`). Wert: Begründung mit Issue. Jeder Eintrag gehört zusätzlich als
+ * «Übernahme nötig» in den CHANGELOG. Nach dem Release wird die Liste geleert.
+ *
+ * @return array<string, string>
+ */
+return [
+];

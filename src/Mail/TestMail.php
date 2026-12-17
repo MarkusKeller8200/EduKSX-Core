@@ -9,6 +9,8 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * Testmail je Verbindung (#89, aus dem Glossary #40): prüft die Einstellung, sofort und ohne Warteschlange.
  * Text mit `php artisan vendor:publish --tag=eduksx-views` anpassbar (`mail/test.blade.php`).
+ *
+ * @experimental
  */
 final class TestMail extends Mailable
 {

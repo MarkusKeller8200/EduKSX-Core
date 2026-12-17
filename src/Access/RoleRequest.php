@@ -25,6 +25,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $decided_at
  * @property Carbon $expires_at
  * @property int $lock_version
+ *
+ * @experimental
  */
 class RoleRequest extends Model
 {

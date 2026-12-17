@@ -11,6 +11,8 @@ use Symfony\Component\Mime\Email;
  * Signatur je Verbindung (#90): als Text oder HTML an jede Mail angehängt. HTML wird bereinigt (nur einfache
  * Auszeichnung, keine Skripte, keine Bilder, Links nur http(s) und mailto); die Textfassung entsteht automatisch.
  * Setzt die Verbindung eine Antwortadresse und die Mail keine, gilt die der Verbindung.
+ *
+ * @experimental
  */
 final class Signature
 {

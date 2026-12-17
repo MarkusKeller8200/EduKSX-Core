@@ -8,6 +8,8 @@ use Illuminate\Validation\Rules\In;
 /**
  * Sprachen nach ISO 639-1 mit deutschem Namen (DB-Standard E4, DB-E17). Die Sprachen der Plattform (Oberfläche und
  * Übersetzungen, DB-Standard D1) stehen in PLATFORM.
+ *
+ * @api
  */
 final class Languages
 {

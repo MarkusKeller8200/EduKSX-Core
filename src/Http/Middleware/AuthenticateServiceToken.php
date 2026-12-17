@@ -13,6 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
  * API nur mit Token eines Servicekontos (#51, Quelle Glossary): «Authorization: Bearer <modul>_sa_…», optional mit
  * Scope (`eduksx.service-token:glossary:terms.read`). Keine Sitzung, kein Cookie; das Token steht danach unter dem
  * Attribut «service_token». Gültiges Token ohne Scope → 403 (RFC 6750), sonst 401 – beides als problem+json.
+ *
+ * @experimental
  */
 final class AuthenticateServiceToken
 {

@@ -9,6 +9,8 @@ use Monolog\Processor\ProcessorInterface;
 /**
  * Monolog-Prozessor: maskiert Meldung, Kontext und Zusatzfelder jedes Protokolleintrags mit Data\Masking (#126).
  * Eingebunden über UseEduksxFormat.
+ *
+ * @internal
  */
 final class MaskPersonalData implements ProcessorInterface
 {

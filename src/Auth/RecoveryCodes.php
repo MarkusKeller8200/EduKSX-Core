@@ -8,6 +8,8 @@ use Illuminate\Support\Str;
 /**
  * Wiederherstellungscodes für den zweiten Faktor (KONZEPT-ANMELDUNG §3): 8 einmalige Codes, gespeichert nur als Hash.
  * Herausgelöst aus dem Glossary (`App\Glossary\TwoFactor`), Format unverändert: `ABCDE-FGHIJ`, Bindestrich optional.
+ *
+ * @api
  */
 final class RecoveryCodes
 {

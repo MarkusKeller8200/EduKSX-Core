@@ -15,6 +15,8 @@ use Opis\JsonSchema\Validator;
  *
  * Achtung: Ein leeres PHP-Array gilt als JSON-Liste. Leere Objekte (z. B. `eduksx_roles` ohne Rollen) als
  * `new \stdClass` bzw. `(object) []` übergeben, rohe JSON-Texte mit json_decode() ohne `true` lesen.
+ *
+ * @experimental
  */
 final class Schemas
 {

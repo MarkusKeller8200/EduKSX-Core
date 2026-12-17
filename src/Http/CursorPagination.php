@@ -15,6 +15,8 @@ use Illuminate\Support\Collection;
  * Filter und Sortierung stecken im Cursor; ein alter Cursor mit anderen Filtern ergibt 422 `invalid_cursor`.
  *
  * Antwort: `{"data": [...], "meta": {"limit", "next_cursor", "has_more"}, "links": {"next"}}`.
+ *
+ * @api
  */
 final class CursorPagination
 {

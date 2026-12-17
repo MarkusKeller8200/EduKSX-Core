@@ -20,6 +20,8 @@ use Illuminate\Support\Str;
  *     DataChanges::resolveActorUsing(fn () => new Actor('editor', auth()->id(), null));
  *
  * Ohne Angabe: angemeldete Person als `user` (ID nur, wenn sie eine UUID ist), sonst `system`.
+ *
+ * @api
  */
 final class DataChanges
 {

@@ -12,6 +12,8 @@ namespace EduKSX\Core\Data;
  *
  * Daraus folgen die Regeln der Historie (data_changes), später Export und Löschung. Unbekannte Spalten gelten
  * vorsichtig als personenbezogen; der Konformitätstest (assertDataClassesComplete) meldet sie.
+ *
+ * @api
  */
 final class DataClasses
 {

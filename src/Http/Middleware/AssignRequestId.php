@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * übernehmen, wenn es ein sicheres Format hat, sonst eine ULID erzeugen. Steht danach im Request-Attribut, im
  * Laravel-Context (damit in jedem Protokolleintrag und in Aufträgen der Warteschlange) und in der Antwort-Kopfzeile. Dazu W3C `traceparent`
  * übernehmen oder neu beginnen (KONZEPT-PROTOKOLLIERUNG §7).
+ *
+ * @api
  */
 final class AssignRequestId
 {

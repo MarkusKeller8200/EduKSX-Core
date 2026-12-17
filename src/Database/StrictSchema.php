@@ -15,6 +15,8 @@ use RuntimeException;
  * für SQLite wird das CREATE TABLE auf die STRICT-Typen (INTEGER, REAL, TEXT, BLOB) abgebildet.
  *
  * Datenbankspezifische Umsetzung gebündelt hier (A5): `if ($driver === 'pgsql')` nur in diesem Helfer.
+ *
+ * @api
  */
 final class StrictSchema
 {

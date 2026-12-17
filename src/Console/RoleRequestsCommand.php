@@ -7,7 +7,11 @@ use EduKSX\Core\Access\RoleRequests;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
-/** Vier-Augen-Vergabe (#49): überfällige Anträge verfallen lassen, entschiedene nach Frist löschen. */
+/**
+ * Vier-Augen-Vergabe (#49): überfällige Anträge verfallen lassen, entschiedene nach Frist löschen.
+ *
+ * @internal
+ */
 final class RoleRequestsCommand extends Command
 {
     protected $signature = 'eduksx:rollenantraege {--prune : entschiedene Anträge älter als die Frist (1 Jahr) löschen}';

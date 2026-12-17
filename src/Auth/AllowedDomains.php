@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
  *
  *     $request->validate(['email' => ['required', 'email', AllowedDomains::rule()]]);
  *     if (! AllowedDomains::allows($email)) { $this->error(AllowedDomains::message()); return self::FAILURE; }
+ *
+ * @experimental
  */
 final class AllowedDomains
 {

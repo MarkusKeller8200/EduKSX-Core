@@ -5,6 +5,8 @@ namespace EduKSX\Core\Data;
 /**
  * Stufe nach der Informationsklassifizierung des Kantons Zürich (KONZEPT-DATENSCHUTZ-ZH §2, DZ1; DB-Standard B2,
  * DB-E19). Die Stufe «geheim» des Kantons wird in EduKSX nicht bearbeitet. Werte wie `classification` im Steckbrief.
+ *
+ * @api
  */
 enum ZhLevel: string
 {

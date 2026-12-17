@@ -20,6 +20,8 @@ use Monolog\LogRecord;
  * Felder: time (UTC, ISO 8601), level, message, module, request_id, trace_id, context. Der Betrieb sammelt die
  * Ausgabe von stdout/stderr bzw. per OTLP (Plattform 7.3a). Einträge unter der Stufe des Kanals kommen nur durch,
  * solange für die Organisation der Anfrage befristetes Debug läuft (OrganizationDebug, §5).
+ *
+ * @api
  */
 final class UseEduksxFormat
 {
