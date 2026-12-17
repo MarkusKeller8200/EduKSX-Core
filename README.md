@@ -524,8 +524,8 @@ Jede Klasse unter `src/` trägt im Docblock genau eine Stufe (#164). `composer s
 
 `composer schnittstelle:check` (Teil von `composer ci:check`) vergleicht die stabilen Klassen mit dem letzten Release-Tag
 und scheitert bei einem Bruch: Klasse entfernt oder herabgestuft, öffentliches Mitglied entfernt oder mit anderer
-Signatur, Elternklasse geändert, Interface entfernt, neu `final`, `abstract` oder `readonly`. Neue Klassen, neue Methoden
-und zusätzliche Interfaces sind kein Bruch. Die Prüfung braucht die Tags (`git fetch --tags`).
+Signatur, Elternklasse geändert, Interface oder Trait entfernt, neu `final`, `abstract` oder `readonly`, neue Methode in
+einem Interface oder neue abstrakte Methode. Neue Klassen, neue Methoden in Klassen und zusätzliche Interfaces sind kein Bruch. Die Prüfung braucht die Tags (`git fetch --tags`).
 
 - **Etwas ablösen:** neues Mitglied ergänzen, altes mit `@deprecated seit X.Y, ersetzt durch …` kennzeichnen, im CHANGELOG
   nennen. Entfernt wird es frühestens ein Release später.
@@ -534,6 +534,9 @@ und zusätzliche Interfaces sind kein Bruch. Die Prüfung braucht die Tags (`git
 - **Neue Klasse:** beginnt als `@experimental` und wird `@api`, sobald ein Modul sie produktiv nutzt.
 - **Grenzen:** Geprüft werden Klassen. Routen, Schlüssel in `config/eduksx.php`, Tabellen und Befehle gehören ebenfalls zur
   Schnittstelle, sind aber nur über Tests und CHANGELOG geschützt. Geschützte (`protected`) Mitglieder zählen nicht.
+  Signaturen werden als Text verglichen: Ein neuer Parameter mit Vorgabewert oder `?int` statt `int|null` wird gemeldet
+  (dann Ausnahme eintragen), ein Typ mit gleichem Kurznamen aus einem anderen Namensraum nicht. Eine Methode, die in ein
+  Trait oder eine Elternklasse wandert, gilt als entfernt.
 
 Der Nachtlauf prüft zusätzlich, ob Core mit den niedrigsten Versionen läuft, die `composer.json` erlaubt
 (`composer update --prefer-lowest`).

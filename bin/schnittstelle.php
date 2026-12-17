@@ -3,9 +3,9 @@
 /**
  * Öffentliche Schnittstelle von Core (#164). Jede Klasse unter src/ trägt in ihrem Docblock genau eine Stufe:
  *
- *   @api           stabil: bricht nur mit Ankündigung (erst `@deprecated`, Entfernen frühestens im Release danach)
- *   @experimental  experimentell: darf sich in jedem Release ändern
- *   @internal      intern: nicht für Module gedacht
+ *   - `@api`: stabil, bricht nur mit Ankündigung (erst `@deprecated`, Entfernen frühestens im Release danach)
+ *   - `@experimental`: experimentell, darf sich in jedem Release ändern
+ *   - `@internal`: intern, nicht für Module gedacht
  *
  *   php bin/schnittstelle.php check   Stufen prüfen und stabile Klassen mit dem letzten Release vergleichen;
  *                                     Exit 1 bei Verstössen, Exit 2 bei fehlender Grundlage
@@ -13,8 +13,8 @@
  *
  * Verglichen wird mit dem letzten Release-Tag (`vX.Y.Z` ohne Vorabversion). Als Bruch gilt bei einer stabilen Klasse:
  * Klasse entfernt oder herabgestuft, öffentliches Mitglied (Methode, Konstante, Eigenschaft, Fall eines Enums) entfernt
- * oder mit geänderter Signatur, Art oder Elternklasse geändert, Interface entfernt, neu `final`, `abstract` oder
- * `readonly`. Erlaubt ist das Entfernen von allem, was im letzten Release `@deprecated` trug, und jede Ausnahme aus
+ * oder mit geänderter Signatur, Art oder Elternklasse geändert, Interface oder Trait entfernt, neu `final`, `abstract`
+ * oder `readonly`, neue Methode in einem Interface, neue abstrakte Methode. Signaturen werden als Text verglichen. Erlaubt ist das Entfernen von allem, was im letzten Release `@deprecated` trug, und jede Ausnahme aus
  * tests/schnittstelle-ausnahmen.php (mit Begründung; wird nach dem Release geleert).
  *
  * Optionen: --root=<Ordner mit src/> --basis=<Ordner mit src/ des letzten Release> --gegen=<Git-Referenz>
@@ -130,7 +130,7 @@ function klassen(string $code, string $datei): array
 
                 continue;
             }
-            if ($token->text === '{') {
+            if ($token->id === ord('{')) {
                 $depth = 1;
                 $current = null;
                 $kindAt = null;
@@ -193,13 +193,13 @@ function klassen(string $code, string $datei): array
 
                 continue;
             }
-            if ($token->text === '}') {
+            if ($token->id === ord('}')) {
                 $depth = 0;
                 $current = null;
 
                 continue;
             }
-            $ends = $token->text === ';' || $token->text === '{';
+            $ends = $token->id === ord(';') || $token->id === ord('{');
             if (! $ends) {
                 if ($statement !== [] || ! $token->is(T_WHITESPACE)) {
                     $statement[] = $token;
@@ -208,17 +208,18 @@ function klassen(string $code, string $datei): array
                 continue;
             }
             if ($current !== null && $statement !== []) {
-                $member = mitglied($statement, $classes[$current]['art'] === 'interface');
-                if ($member !== null) {
-                    $classes[$current]['mitglieder'][$member[0]] = ['signatur' => $member[1], 'veraltet' => veraltet($statementDoc)];
+                foreach (mitglieder($statement) as $key => $signature) {
+                    $classes[$current]['mitglieder'][$key] = ['signatur' => $signature, 'veraltet' => veraltet($statementDoc)];
                 }
             }
             $statement = [];
             $statementDoc = null;
-            if ($token->text === '{') {
+            if ($token->id === ord('{')) {
                 for ($open = 1, $i++; $i < $count && $open > 0; $i++) { // Rumpf überspringen
-                    $open += match ($tokens[$i]->text) {
-                        '{', '${' => 1, '}' => -1, default => $tokens[$i]->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES]) ? 1 : 0
+                    $open += match (true) {
+                        $tokens[$i]->id === ord('{'), $tokens[$i]->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES]) => 1,
+                        $tokens[$i]->id === ord('}') => -1,
+                        default => 0,
                     };
                 }
                 $i--;
@@ -232,72 +233,83 @@ function klassen(string $code, string $datei): array
 }
 
 /**
- * Öffentliches Mitglied aus einer Anweisung im Klassenrumpf: [Schlüssel, Signatur] oder null (privat, geschützt, `use`).
+ * Öffentliche Mitglieder aus einer Anweisung im Klassenrumpf: Schlüssel => Signatur. Leer bei privat und geschützt.
+ * `use Trait` zählt als Mitglied, weil mit dem Trait dessen Methoden wegfallen.
  *
  * @param  list<PhpToken>  $statement
- * @return array{0: string, 1: string}|null
+ * @return array<string, string>
  */
-function mitglied(array $statement, bool $interface): ?array
+function mitglieder(array $statement): array
 {
     $function = null;
     $const = false;
     $case = false;
-    $variable = null;
+    $use = false;
     $level = 0;
+    $names = [];       // Namen von Konstanten bzw. Eigenschaften auf oberster Ebene
+    $previous = null;
+    $firstValue = null;
     foreach ($statement as $j => $t) {
-        if ($t->text === '(') {
+        if (in_array($t->text, ['(', '['], true)) {
             $level++;
-        } elseif ($t->text === ')') {
+        } elseif (in_array($t->text, [')', ']'], true)) {
             $level--;
         }
-        if ($level > 0 || $function !== null) {
+        if ($t->is(T_WHITESPACE) || $level > 0 || $function !== null) {
             continue;
         }
-        if ($t->is([T_PRIVATE, T_PROTECTED]) || $t->is(T_USE)) {
-            return null;
+        if ($t->is([T_PRIVATE, T_PROTECTED])) {
+            return [];
         }
         if ($t->is(T_FUNCTION)) {
             $function = $j;
+        } elseif ($t->is(T_USE)) {
+            $use = true;
         } elseif ($t->is(T_CONST)) {
             $const = true;
         } elseif ($t->is(T_CASE)) {
             $case = true;
-        } elseif ($t->is(T_VARIABLE) && $variable === null) {
-            $variable = $t->text;
+        } elseif ($t->is(T_VARIABLE) && ! $const) {
+            $names[] = $t->text;
+        } elseif ($t->text === '=' && $const && $previous !== null && preg_match('/^[A-Za-z_]\w*$/', $previous->text) === 1) {
+            $names[] = $previous->text;
         }
+        if ($t->text === '=' && $firstValue === null) {
+            $firstValue = $j;
+        }
+        $previous = $t;
     }
-
-    // Wert hinter «=» gehört nicht zur Signatur einer Konstante, Eigenschaft oder eines Falls
-    $beforeValue = function (array $tokens): array {
-        foreach ($tokens as $j => $t) {
-            if ($t->text === '=') {
-                return array_slice($tokens, 0, $j);
-            }
-        }
-
-        return $tokens;
-    };
 
     if ($function !== null) {
         foreach (array_slice($statement, $function + 1) as $t) {
-            if ($t->is(T_STRING) || $t->isIgnorable() === false && preg_match('/^[A-Za-z_]\w*$/', $t->text) === 1) {
-                return [$t->text.'()', text($statement)];
+            if (preg_match('/^[A-Za-z_]\w*$/', $t->text) === 1) {
+                return [$t->text.'()' => text($statement)];
             }
         }
 
-        return null;
+        return [];
     }
-    if ($const || $case) {
-        $head = array_values(array_filter($beforeValue($statement), fn (PhpToken $t): bool => ! $t->is(T_WHITESPACE)));
-        $name = $head === [] ? '' : $head[count($head) - 1]->text;
+    if ($use) {
+        $members = [];
+        foreach ($statement as $t) {
+            if ($t->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
+                $members['use '.ltrim($t->text, '\\')] = 'use';
+            }
+        }
 
-        return [($case ? 'case ' : '').$name, text($beforeValue($statement))];
+        return $members;
     }
-    if ($variable !== null) {
-        return [$variable, text($beforeValue($statement))];
+    // Wert hinter «=» gehört nicht zur Signatur
+    $head = text($firstValue === null ? $statement : array_slice($statement, 0, $firstValue));
+    if ($case) {
+        return [$head => $head];
+    }
+    $members = [];
+    foreach ($names as $n => $name) {
+        $members[$name] = $n === 0 ? $head : ($const ? 'const ' : '').$name;
     }
 
-    return null;
+    return $members;
 }
 
 /**
@@ -357,6 +369,10 @@ if ($basis === null) {
         echo "Schnittstelle: kein Git-Verzeichnis, Vergleich mit dem letzten Release entfällt.\n";
     } else {
         $ref = $options['gegen'] ?? null;
+        if ($ref !== null && preg_match('/^[A-Za-z0-9][\w.\/-]*$/', $ref) !== 1) {
+            fwrite(STDERR, "Schnittstelle: ungültige Referenz bei --gegen.\n");
+            exit(2);
+        }
         if ($ref === null) {
             exec('git -C '.escapeshellarg($root).' tag --list '.escapeshellarg('v[0-9]*').' --sort=-v:refname 2>/dev/null', $tags);
             foreach ($tags as $tag) {
@@ -421,6 +437,12 @@ if ($basis !== null) {
         foreach (array_diff($new['merkmale'], $old['merkmale']) as $flag) {
             $problems[] = $name.': neu '.$flag;
         }
+        foreach (array_diff_key($new['mitglieder'], $old['mitglieder']) as $key => $member) {
+            $abstract = str_ends_with($key, '()') && ($new['art'] === 'interface' || preg_match('/\babstract\b/', $member['signatur']) === 1);
+            if ($abstract && ! $allowed($name.'::'.$key)) {
+                $problems[] = $name.'::'.$key.': neue Methode, die jede Implementierung ergänzen muss';
+            }
+        }
         foreach ($old['mitglieder'] as $key => $member) {
             if ($allowed($name.'::'.$key)) {
                 continue;
@@ -438,7 +460,7 @@ if ($basis !== null) {
 }
 
 if ($problems !== []) {
-    fwrite(STDERR, "Schnittstelle: ".count($problems)." Verstösse\n- ".implode("\n- ", $problems)."\n");
+    fwrite(STDERR, 'Schnittstelle: '.count($problems)." Verstösse\n- ".implode("\n- ", $problems)."\n");
     fwrite(STDERR, "Gewollte Brüche mit Begründung in tests/schnittstelle-ausnahmen.php eintragen (README «Öffentliche Schnittstelle»).\n");
     exit(1);
 }

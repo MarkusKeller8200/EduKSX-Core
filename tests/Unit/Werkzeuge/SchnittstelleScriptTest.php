@@ -168,6 +168,52 @@ final class SchnittstelleScriptTest extends TestCase
         $this->assertStringContainsString('EduKSX\Core\Basis\D braucht genau eine Stufe', $output);
     }
 
+    public function test_interface_trait_und_mehrere_konstanten(): void
+    {
+        $alt = "namespace EduKSX\\Core\\Basis;\n/** @api */\ninterface I { public const A = 1, B = 2; public function eins(): void; }";
+        $this->write('alt', 'I', $alt);
+        $this->write('neu', 'I', str_replace(', B = 2', '', $alt));
+        [$status, $output] = $this->check();
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('I::B: entfernt', $output);
+
+        $this->write('neu', 'I', str_replace('eins(): void;', 'eins(): void; public function zwei(): void;', $alt));
+        [$status, $output] = $this->check();
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('I::zwei(): neue Methode, die jede Implementierung ergänzen muss', $output);
+
+        $this->write('neu', 'I', $alt);
+        $this->neu('public const string ART', "use \\EduKSX\\Core\\Basis\\T;\n    public const string ART");
+        $this->write('alt', 'A', str_replace('public const string ART', "use T;\n    public const string ART", self::STABIL));
+        [$status, $output] = $this->check();
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('A::use T: entfernt', $output);
+    }
+
+    public function test_klammer_in_zeichenkette_verschiebt_die_tiefe_nicht(): void
+    {
+        $alt = "namespace EduKSX\\Core\\Basis;\n/** @api */\nclass S { public function a(string \$x): string { return \"}\$x{\"; } public function b(): void {} }";
+        $this->write('alt', 'S', $alt);
+        $this->write('neu', 'S', str_replace(' public function b(): void {}', '', $alt));
+
+        [$status, $output] = $this->check();
+
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('S::b(): entfernt', $output);
+    }
+
+    public function test_neu_final_ist_ein_bruch(): void
+    {
+        $alt = "namespace EduKSX\\Core\\Basis;\n/** @api */\nclass F { public string \$feld = 'x'; }";
+        $this->write('alt', 'F', $alt);
+        $this->write('neu', 'F', str_replace('class F', 'final class F', $alt));
+
+        [$status, $output] = $this->check();
+
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('F: neu final', $output);
+    }
+
     public function test_core_selbst_besteht_die_pruefung_der_stufen(): void
     {
         $script = dirname(__DIR__, 3).'/bin/schnittstelle.php';

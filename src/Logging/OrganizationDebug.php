@@ -22,7 +22,7 @@ use Throwable;
  *
  * Gespeichert in der Einstellung `eduksx.logging.debug` (Baustein Einstellungen, Historie in data_changes).
  *
- * @internal
+ * @api
  */
 final class OrganizationDebug
 {

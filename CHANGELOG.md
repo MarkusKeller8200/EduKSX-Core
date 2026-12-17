@@ -7,8 +7,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
-- **Öffentliche Schnittstelle gekennzeichnet und geprüft (#164):** Jede Klasse trägt eine Stufe: `@api` (stabil, 52
-  Klassen), `@experimental` (37) oder `@internal` (17). `composer schnittstelle:check` läuft in `ci:check` und scheitert,
+- **Öffentliche Schnittstelle gekennzeichnet und geprüft (#164):** Jede Klasse trägt eine Stufe: `@api` (stabil, 54
+  Klassen), `@experimental` (37) oder `@internal` (15). `composer schnittstelle:check` läuft in `ci:check` und scheitert,
   wenn eine stabile Klasse gegenüber dem letzten Release bricht; Veraltetes bleibt ein Release lang mit `@deprecated`.
   Der Nachtlauf testet zusätzlich mit den niedrigsten erlaubten Abhängigkeiten. README «Öffentliche Schnittstelle».
   **Für Module:** Interne Klassen (Befehle, Mail-Transporte für Graph und Gmail, Hilfsklassen der Protokollierung)

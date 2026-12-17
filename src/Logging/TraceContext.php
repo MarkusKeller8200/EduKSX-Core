@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Context;
  * Die trace_id bleibt über Module, Ereignisse und Aufträge gleich; jeder Schritt bekommt eine eigene span_id.
  * Gespeichert im Laravel-Context – damit steht sie in jedem Protokolleintrag und geht in Aufträge der Warteschlange mit.
  *
- * @internal
+ * @api
  */
 final class TraceContext
 {
