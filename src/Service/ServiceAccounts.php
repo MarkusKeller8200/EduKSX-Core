@@ -212,10 +212,12 @@ final class ServiceAccounts
         $details = ['days' => $days, 'overlap_hours' => $overlapHours];
         try {
             // Prüfen, Ausstellen, Kürzen und Protokoll gehören zusammen; die Sperre verhindert zwei Nachfolger
-            return DB::transaction(function () use ($actor, $account, $token, $days, $overlapHours, $details): array {
+            return DB::transaction(function () use ($actor, $token, $days, $overlapHours, $details): array {
+                // frisch laden: Zustand von Token und Konto, wie er jetzt in der Datenbank steht
+                $locked = ServiceAccountToken::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
+                $account = $locked->account;
                 $this->requireManage($actor, $account);
                 $this->denyPerson($actor);
-                $locked = ServiceAccountToken::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
                 if (! $account->isActive()) {
                     throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
                 }
