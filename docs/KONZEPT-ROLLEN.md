@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-17 (Version 1.5, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-17 (Version 1.6, Meilenstein 0.9.0) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -67,7 +67,7 @@ Das Modul deklariert seinen Modus im Manifest (`access.mode`). Die Registrierung
 
 ### Berechtigungsmanifest
 
-**Jedes Modul beschreibt seine Rechte, Modulrollen und die Vorlage der Zuordnung in einem Manifest, das der Core auswertet.** Es steht in `config/eduksx.php` und im Steckbrief des Moduls; eine eigene Datei braucht es nicht. Jedes Recht trägt seine Eigenschaften (R16): vererbbar, delegierbar, Schutzklasse, besonders schützenswert, Freigabe nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche (`scope_types`), Zweckkategorie und zulässige Akteurstypen, dazu eine Bezeichnung (`label`) für Matrix und Oberfläche. Das Manifest hat ein versioniertes und validiertes Schema; Rechte und Modulrollen besitzen stabile, modulbezogene Schlüssel. Unbekannte oder widersprüchliche Angaben (z. B. ein besonders schützenswertes, zugleich vererbbares Recht) werden abgewiesen. `delegable` bezeichnet die Weitergabe durch Inhaber:innen, nicht die autorisierte Vergabe (R36). Wurzel, Gruppe und Bereiche dürfen in `function_roles` nicht vorkommen; gemeinsame Basisrechte legt nur der Core fest.
+**Jedes Modul beschreibt seine Rechte, Modulrollen und die Vorlage der Zuordnung in einem Manifest, das der Core auswertet.** Es steht in `config/eduksx.php` und im Steckbrief des Moduls; eine eigene Datei braucht es nicht. Jedes Recht trägt seine Eigenschaften (R16): vererbbar, delegierbar, Schutzklasse, besonders schützenswert, Freigabe nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche (`scope_types`), Zweckkategorie und zulässige Akteurstypen, dazu eine Bezeichnung (`label`) für Matrix und Oberfläche. Das Manifest hat ein versioniertes und validiertes Schema; Rechte und Modulrollen besitzen stabile, modulbezogene Schlüssel. Ein besonders schützenswertes Recht (`sensitive`) verlangt immer Freigabe (`approval`) und Protokoll (`audit`) und ist weder vererbbar noch delegierbar (E43). Unbekannte oder widersprüchliche Angaben (z. B. ein besonders schützenswertes, zugleich vererbbares Recht) werden abgewiesen. `delegable` bezeichnet die Weitergabe durch Inhaber:innen, nicht die autorisierte Vergabe (R36). Wurzel, Gruppe und Bereiche dürfen in `function_roles` nicht vorkommen; gemeinsame Basisrechte legt nur der Core fest.
 
 **Modulrollen ohne Standardnamen (E21):** Die bisherigen Standardrollen `reader`, `editor` und `admin` (RO1 im Architektur-Konzept, heute `Abilities::STANDARD_ROLES`) sind keine Pflicht mehr. Ein Modul benennt seine Modulrollen frei; an die Stelle von `assertRolesConform()` tritt die Validierung des Manifests. Sie weist zusätzlich jede Modulrolle ab, die technische oder Rechteverwaltungsrechte mit Fachrechten mischt.
 
@@ -128,7 +128,7 @@ Der Core bewertet die freigegebene Version des Manifests und der Zuordnungen gem
 
 **Register im Plattformbetrieb (E24):** Mit Ident ist Ident das Register der Rechte. Es liest das Manifest aus dem Steckbrief jedes Moduls, speichert es versioniert und lässt neue oder erweiterte Rechte erst nach Vorschau und Freigabe je Organisation wirken (R29). Das Modul nennt bei jeder Prüfung seine Manifestversion; weicht sie von der in Ident freigegebenen ab, gelten die Regeln dieses Abschnitts. Ohne Ident ist der lokale Baustein des Moduls das Register.
 
-**Freigabe von Updates (E39):** Neue oder erweiterte Rechte eines Updates gibt frei, wer `access.mappings.update` für das Modul hat. Jede Organisation kann einstellen (ab Werk aus), dass Rechte der Schutzklasse `normal`, die nicht besonders schützenswert sind, mit einer Meldung an diese Personen von selbst wirksam werden. Privilegierte und besonders schützenswerte Rechte brauchen immer die Freigabe.
+**Freigabe von Updates (E39):** Neue oder erweiterte Rechte eines Updates gibt frei, wer `access.mappings.update` für das Modul hat. Jede Organisation kann einstellen (ab Werk aus), dass Rechte der Schutzklasse `normal`, die nicht besonders schützenswert sind, mit einer Meldung an diese Personen von selbst wirksam werden. Privilegierte und besonders schützenswerte Rechte brauchen immer die Freigabe. Die Einstellung schaltet nur ein, wer `access.mappings.update` hat, und nur mit einer zweiten Person; sie gilt nie für Rechte, die Gäste oder Servicekonten zulassen (E46).
 
 ## Schlüssel
 
@@ -168,7 +168,7 @@ Der Core bewertet die freigegebene Version des Manifests und der Zuordnungen gem
 | Governance | Informationssicherheitsverantwortliche:r (ISV) | `governance.security_officer` | `governance` | Sicherheitsprotokoll, Vorfälle, Matrix; keine Fachdaten |
 | Governance | Anwendungsdatenverantwortliche:r (ADV) | `governance.data_owner` | `governance` | fachlich verantwortlich für die Daten einer Anwendung; Geltungsbereich: Modul; gibt Rollen und Dienstleister-Zugänge frei |
 | Governance | Externe Revision | `governance.auditor` | `governance` | optional; befristet, nur lesend |
-| Governance | Auskunft über eigene Personendaten (IDG) | `governance.subject_access` | `governance` | nur zusätzlich zu einer Rolle der Verwaltung (Voraussetzung wird bei der Vergabe geprüft, Etappe 2b); in keiner Admin-Rolle; Vier-Augen; Inhalt nur nach den eigenen Leserechten |
+| Governance | Auskunft über eigene Personendaten (IDG) | `governance.subject_access` | `governance` | nur zusätzlich zu einer Rolle der Verwaltung (Voraussetzung wird bei der Vergabe geprüft, Etappe 2b); in keiner Admin-Rolle; Vier-Augen; Inhalt nur nach den eigenen Leserechten; reichen sie nicht für eine vollständige Auskunft, ergänzt die zuständige Stelle und die Auskunft weist die Ergänzung aus (E50) |
 | Eltern | Eltern | `parent` | `person` | Bereich |
 | Eltern | Erziehungsberechtigte | `parent.guardian` | `parent` | nur Daten der eigenen Kinder |
 | Eltern | Elternrat-Mitglied | `parent.council_member` | `parent.guardian` | zusätzlich Daten des Gremiums, keine weiteren Daten von Lernenden |
@@ -182,21 +182,21 @@ Der Core bewertet die freigegebene Version des Manifests und der Zuordnungen gem
 | Lernende | Schülerin, Schüler | `pupil.student` | `pupil` | nur eigene Daten (Geltungsbereich Selbst) |
 | Lernende | Mitglied Klassenrat | `pupil.class_council_member` | `pupil.student` | Geltungsbereich: Klasse |
 | Lernende | Mitglied Schulparlament | `pupil.school_parliament_member` | `pupil.student` | Geltungsbereich: Standort |
-| Externe | Externe | `external` | `person` | Bereich; keine Daten von Lernenden ohne ausdrückliche Zuweisung |
+| Externe | Externe | `external` | `person` | Bereich; keine Daten von Lernenden ohne ausdrückliche Zuweisung; Pflichtfeld Grundlage in der Zuweisung (E49) |
 | Externe | Schulärztin, Schularzt | `external.school_doctor` | `external` | optional; nur Klassenlisten und Termine, Befunde bleiben im kantonalen System eSUK |
 | Externe | Schulzahnärztin, Schulzahnarzt | `external.school_dentist` | `external` | optional; wie Schularzt (Schulzahnpflege) |
 | Externe | HSK-Lehrperson | `external.heritage_language_teacher` | `external` | optional; Heimatliche Sprache und Kultur |
 | Externe | Externe Fachstelle | `external.specialist` | `external` | optional; z. B. Stopp Gewalt, Prävention |
 | Externe | Externe Therapeutin, externer Therapeut | `external.therapist` | `external` | optional; im Auftrag der Schule, Geltungsbereich: einzelne Lernende |
 | Externe | Berufsberatung (biz) | `external.career_counselor` | `external` | optional; kantonale Berufs-, Studien- und Laufbahnberatung |
-| Partnerschulen | Partnerschulen | `partner` | `person` | Bereich; Zugriff nur auf einzelne betroffene Lernende |
+| Partnerschulen | Partnerschulen | `partner` | `person` | Bereich; Zugriff nur auf einzelne betroffene Lernende; Pflichtfeld Grundlage in der Zuweisung (E49) |
 | Partnerschulen | Sonderschule | `partner.special_school` | `partner` | optional; Tagessonderschule, HPS, Schulheim |
 | Partnerschulen | Lehrperson Sonderschule (ISS) | `partner.special_school_teacher` | `partner.special_school` | optional; integrierte Sonderschulung in einer eigenen Klasse |
 | Partnerschulen | Spitalschule | `partner.hospital_school` | `partner` | optional |
 | Partnerschulen | Privatschule | `partner.private_school` | `partner` | optional |
 | Partnerschulen | Andere Volksschule | `partner.public_school` | `partner` | optional; Schulwechsel eines Kindes (Fall C) |
 | Partnerschulen | Weiterführende Schule | `partner.upper_secondary_school` | `partner` | optional; Mittel- und Berufsfachschule beim Übertritt |
-| Übertritt | Übertritt | `transition` | `person` | Bereich; nur für Schulen mit Übertritt; alle Zuweisungen enden mit dem Abschluss |
+| Übertritt | Übertritt | `transition` | `person` | Bereich; nur für Schulen mit Übertritt; alle Zuweisungen enden mit dem Abschluss; Pflichtfeld Grundlage in der Zuweisung (E49) |
 | Übertritt | Abgebende Schulverwaltung | `transition.administration` | `transition` | optional; Geltungsbereich abgebende Schulgemeinde |
 | Übertritt | Leitung abgebende Schulverwaltung | `transition.administration_head` | `transition.administration` | optional; erfasst Personen der eigenen Gemeinde (Fall B) |
 | Übertritt | Abgebende Schulleitung | `transition.principal` | `transition` | optional; meist ohne Modulrechte, z. B. nur Unterzeichnende |
@@ -325,7 +325,7 @@ Je Typ steht in einer Zuweisung genau ein Wert. Zwei Klassen sind zwei Zuweisung
 
 | Art | Für wen | Inhalt | Ende |
 | --- | --- | --- | --- |
-| Zuweisung | Personen mit Konto | Funktionsrolle + Geltungsbereich + Beginn und Ende; im Bereich `provider` zusätzlich die Grundlage (Vertragsreferenz) | Enddatum oder Überprüfung zum Schuljahreswechsel |
+| Zuweisung | Personen mit Konto | Funktionsrolle + Geltungsbereich + Beginn und Ende; in den Bereichen `provider`, `external`, `partner` und `transition` zusätzlich die Grundlage (Vertrag, Auftrag oder Verfahren; E49) | Enddatum oder Überprüfung zum Schuljahreswechsel |
 | Zugang ohne Konto | abgebende Lehrpersonen, Eltern, Lernende | Funktionsrolle + Geltungsbereich wie bei einer Zuweisung (E38); Link und Einmalcode, gebunden an eine Klasse im Übertritt oder ein Kind; nur Hashes gespeichert, Sperre nach Fehlversuchen | Frist oder Abschluss, immer befristet |
 | Servicekonto | Schnittstellen | direkt Modulrollen mit Geltungsbereich, keine Funktionsrolle; verwaltet von der Systemadministration (`ict.system_admin`); mit Fachrechten nur nach Freigabe der ADV des Moduls (E36) | Enddatum |
 
@@ -333,12 +333,12 @@ Je Typ steht in einer Zuweisung genau ein Wert. Zwei Klassen sind zwei Zuweisung
 - **Stellvertretung** gibt es auf zwei Wegen (E30): durch die Vergabestelle als befristete Zuweisung nach den Regeln der Vergabe, oder durch die Inhaberin bzw. den Inhaber als Delegation (nur delegierbare, aktuell wirksame Rechte im eigenen Umfang; endet spätestens mit der Quellzuweisung). Bei sensiblen Rollen bestätigt eine zweite Person; die vertretene Person behält ihre Rolle.
 - **Enddatum Pflicht** bei Vikariat, Praktikum, Zivildienst, Stellvertretung und Übertritt. Alle übrigen Zuweisungen werden zum Schuljahreswechsel überprüft.
 - **Versäumte Überprüfung (E28):** Ab 1. Juni erinnert Ident bzw. der lokale Baustein an fällige Überprüfungen. Ist eine Zuweisung 30 Tage nach Schuljahresbeginn nicht bestätigt, wird sie gesperrt, nicht gelöscht; sie lässt sich kontrolliert reaktivieren.
-- **Besonders schützenswerte Rollen** werden über einen Vier-Augen-Antrag zugewiesen. Sensibel ist eine Zuweisung, wenn die wirksame Zuordnung ihrer Funktionsrolle in irgendeinem Modul ein Recht mit `approval` enthält (E37). Mehrere Zuweisungen lassen sich in einem Sammelantrag genehmigen, z. B. zum Schuljahreswechsel. Gibt eine geänderte Zuordnung ein solches Recht dazu, gilt die Freigabe dieser Änderung (R15) für alle bestehenden Zuweisungen der Rolle; die Vorschau nennt die Betroffenen.
+- **Besonders schützenswerte Rollen** werden über einen Vier-Augen-Antrag zugewiesen. Sensibel ist eine Zuweisung, wenn die wirksame Zuordnung ihrer Funktionsrolle in irgendeinem Modul ein Recht mit `sensitive` oder `approval` enthält (E37, E43). Mehrere Zuweisungen lassen sich in einem Sammelantrag genehmigen, z. B. zum Schuljahreswechsel; der Antrag zeigt jede Person mit Rolle und Geltungsbereich einzeln, und jede Zeile lässt sich einzeln ablehnen. Gibt eine geänderte Zuordnung ein solches Recht dazu, gilt die Freigabe dieser Änderung (R15) für alle bestehenden Zuweisungen der Rolle; die Vorschau nennt die Betroffenen.
 - **Keine Zuweisung an die eigene Person** ohne eine zweite Person, auch nicht bei normalen Rollen (E36).
-- **Letzter Admin (E37):** Die letzte wirksame `org_admin`-Zuweisung einer Organisation lässt sich nicht entziehen. Sie und die letzte genehmigende Stelle (E26) werden bei versäumter Überprüfung nicht gesperrt, sondern dem Schulpräsidium gemeldet.
+- **Letzter Admin (E37):** Die letzte wirksame `org_admin`-Zuweisung einer Organisation lässt sich nicht entziehen. Sie und die letzte genehmigende Stelle (E26) werden bei versäumter Überprüfung nicht gesperrt, sondern dem Schulpräsidium, der ISV und der bzw. dem Datenschutzbeauftragten gemeldet. Die Ausnahme gilt höchstens 30 weitere Tage; ist die Zuweisung dann nicht bestätigt, geht der Fall an den Plattformbetrieb, der nach dem Verfahren für den ersten Organisations-Admin (E25) vorgeht (E48).
 - Ein **Konto in Ident** bekommen Eltern und Lernende erst, wenn ein Modul es wirklich braucht; bis dahin weist Ident Anmeldungen von Lernenden ab, und die Einführung bekommt ein eigenes Issue. Der Zugang ohne Konto ist ein Baustein im Core.
-- Zugänge ohne Konto laufen über dieselbe Kette wie Zuweisungen: Der Gast erhält eine Funktionsrolle mit Geltungsbereich, das Modul lässt den Akteurstyp `guest` nur bei dafür vorgesehenen Rechten zu (E38). Sie sind an einen konkreten Zielmandanten, Zweck und Sitzung gebunden, nicht frei weitergebbar. Einmalcodes werden atomar verbraucht; Sperren und Ablauf gelten auch für bereits gestartete Sitzungen. Verlangte Freigaben und Schutzbedingungen dürfen nicht über den kontolosen Weg umgangen werden.
-- Servicekonten sind eigenständige technische Identitäten, keine Stellvertretung von Personen. Wer ein Servicekonto verwaltet, erhält dadurch keine Fachrechte; ein Servicekonto mit Fachrechten gibt die ADV des Moduls frei (E36). Nur ausdrücklich für technische Identitäten zulässige Rechte dürfen zugewiesen werden; benötigte Freigaben sind einzuhalten. Rechte mit nicht erfüllbaren interaktiven Step-up- oder Funktionstrennungsbedingungen werden verweigert.
+- Zugänge ohne Konto laufen über dieselbe Kette wie Zuweisungen: Der Gast erhält eine Funktionsrolle mit Geltungsbereich, das Modul lässt den Akteurstyp `guest` nur bei dafür vorgesehenen Rechten zu (E38), nie bei privilegierten oder besonders schützenswerten Rechten. Link und Einmalcode gehen über getrennte Kanäle. Ein Zugang gilt ab Werk höchstens 90 Tage und endet früher mit Frist oder Abschluss; jeder Zugriff eines Gastes wird protokolliert (E44). Sie sind an einen konkreten Zielmandanten, Zweck und Sitzung gebunden, nicht frei weitergebbar. Einmalcodes werden atomar verbraucht; Sperren und Ablauf gelten auch für bereits gestartete Sitzungen. Verlangte Freigaben und Schutzbedingungen dürfen nicht über den kontolosen Weg umgangen werden.
+- Servicekonten sind eigenständige technische Identitäten, keine Stellvertretung von Personen. Wer ein Servicekonto verwaltet, erhält dadurch keine Fachrechte; ein Servicekonto mit Fachrechten gibt die ADV des Moduls frei (E36). Das Geheimnis eines Servicekontos wird nur einmal angezeigt; Ausstellung, Wechsel und jeder Zugriff mit Fachrechten werden protokolliert (E47). Nur ausdrücklich für technische Identitäten zulässige Rechte dürfen zugewiesen werden; benötigte Freigaben sind einzuhalten. Rechte mit nicht erfüllbaren interaktiven Step-up- oder Funktionstrennungsbedingungen werden verweigert.
 
 ### Übertritt
 
@@ -396,7 +396,7 @@ Vor dem Ablösen oder Archivieren zeigt der Core die Wirkung auf untergeordnete 
 
 ## Administration
 
-**Verwalten und fachlich Bearbeiten sind getrennt: Keine Admin-Rolle sieht dadurch Fachdaten.** In kleinen Schulen kann dieselbe Person mehrere dieser Aufgaben haben; sie bleiben trotzdem getrennte Rollen.
+**Verwalten und fachlich Bearbeiten sind getrennt: Keine Admin-Rolle sieht dadurch Fachdaten.** In kleinen Schulen kann dieselbe Person mehrere dieser Aufgaben haben, ausser Kontrolle und Verwaltung zugleich (E47); sie bleiben trotzdem getrennte Rollen.
 
 | Rolle | Verantwortung | Fachdaten |
 | --- | --- | --- |
@@ -409,7 +409,7 @@ Vor dem Ablösen oder Archivieren zeigt der Core die Wirkung auf untergeordnete 
 | ADV (`governance.data_owner`) | fachliche Verantwortung für die Daten eines Moduls, gibt Rollen und Dienstleister-Zugänge frei | nach eigenen Rechten |
 | Datenschutz und ISV | Kontrolle: Protokolle, Matrix, Vorfälle | nein |
 
-Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt. Das Modul kennzeichnet technische, fachliche und Governance-Rechte eindeutig im Register; der Core validiert auch angepasste Zuordnungen und geerbte Rechte gegen die Zweckbindung der Funktionsrolle. Technische und reine Rechteverwaltungsrollen dürfen dadurch keine Fachrechte erhalten; eine Person mit zusätzlicher fachlicher Aufgabe erhält dafür eine separate fachliche Rolle. Der Notfallzugriff ist kein Umgehen dieser Trennung: Er benötigt einen dokumentierten Anlass, begrenzten Umfang, Step-up, maximal 60 Minuten Laufzeit, die Meldung an die zuständigen Admins und nachträgliche Kontrolle; eine vorgängige Zweitfreigabe ist gemäss bestehendem Notfallkonzept nicht erforderlich.
+Ein Modul hat keine Admin-Rolle, die Technik und Fachliches mischt. Das Modul kennzeichnet technische, fachliche und Governance-Rechte eindeutig im Register; der Core validiert auch angepasste Zuordnungen und geerbte Rechte gegen die Zweckbindung der Funktionsrolle. Technische und reine Rechteverwaltungsrollen dürfen dadurch keine Fachrechte erhalten; eine Person mit zusätzlicher fachlicher Aufgabe erhält dafür eine separate fachliche Rolle. Der Notfallzugriff ist kein Umgehen dieser Trennung: Er benötigt einen dokumentierten Anlass, begrenzten Umfang, Step-up, maximal 60 Minuten Laufzeit, die Meldung an die Organisations-Admins, die ISV und die bzw. den Datenschutzbeauftragten und die nachträgliche Kontrolle (E42); eine vorgängige Zweitfreigabe ist gemäss bestehendem Notfallkonzept nicht erforderlich.
 
 **Plattformrollen (E41):** Globale Plattformrollen (Modus `platform` und `hybrid`, z. B. die globale Redaktion in Glossary) vergibt der Plattformbetrieb. Jede Vergabe braucht eine zweite Person des Plattformbetriebs, nie die begünstigte; gibt es keine zweite Person, bleibt der Antrag offen. Die Vergabe verlangt Step-up, ist auf höchstens 12 Monate befristet und wird protokolliert. Der Plattformbetrieb überprüft alle Plattformrollen halbjährlich; eine nicht bestätigte Rolle wird nach 30 Tagen gesperrt. Die letzte wirksame Super-Admin-Zuweisung lässt sich nicht entziehen. Eine Plattformrolle gewährt keine Fachrechte eines Mandanten (R45).
 
@@ -474,7 +474,7 @@ Zustände: Entwurf, validiert, zur Freigabe, genehmigt, veröffentlicht, abgeleh
 
 ### Funktionstrennung
 
-**Eine Person darf mehrere Rollen haben, aber nie zwei Schritte desselben Vorgangs ausführen, die getrennt sein müssen.** Niemand genehmigt den eigenen Antrag, die eigene Rechteausweitung oder die eigene Rechnung, weder direkt noch über eine Stellvertretung. Diese dynamische Trennung gilt von Anfang an und passt auch für kleine Schulen. Verbote bestimmter Rollenkombinationen (statische Trennung, z. B. externe Revision und Sachbearbeitung) sind im Modell vorbereitet und kommen später als Einstellung je Schule.
+**Eine Person darf mehrere Rollen haben, aber nie zwei Schritte desselben Vorgangs ausführen, die getrennt sein müssen.** Niemand genehmigt den eigenen Antrag, die eigene Rechteausweitung oder die eigene Rechnung, weder direkt noch über eine Stellvertretung. Diese dynamische Trennung gilt von Anfang an und passt auch für kleine Schulen. Eine Kombination ist ab Werk fest ausgeschlossen: Wer eine Rolle im Bereich `governance` hat, erhält weder `org_admin` noch `ict.system_admin`, damit Kontrolle und Verwaltung getrennt bleiben (E47). Weitere Verbote bestimmter Rollenkombinationen (statische Trennung, z. B. externe Revision und Sachbearbeitung) sind im Modell vorbereitet und kommen später als Einstellung je Schule.
 
 ## Durchsetzung und Auditierung
 
@@ -506,7 +506,7 @@ Die Nachvollziehbarkeit jeder Zugriffentscheidung bleibt erhalten. Protokolle d�
 | Besonders schützenswerte Daten und Bekanntgaben | definierte sensible Zugriffe, Exporte und Weitergaben |
 | Notfallzugriff und technische Sicherheit | Beginn, Ende, Anlass, Umfang und Verwendung des Notfallzugriffs; sicherheitsrelevante Systemereignisse |
 
-**Protokollumfang (E33):** Jede Entscheidung ist erklärbar (R19, Rechte-Inspektor). Protokolliert werden Ablehnungen, Zugriffe mit privilegierten oder besonders schützenswerten Rechten, Bekanntgaben und Exporte, alle Vorgänge der Rechteverwaltung (`access.*`), der Notfallzugriff und Zugriffe mit Rechten, die im Manifest `audit` verlangen. Übrige erlaubte Zugriffe werden nicht einzeln protokolliert; ein lückenloses Verhaltensprotokoll der Mitarbeitenden wäre nicht verhältnismässig.
+**Protokollumfang (E33):** Jede Entscheidung ist erklärbar (R19, Rechte-Inspektor). Protokolliert werden Ablehnungen, Zugriffe mit privilegierten oder besonders schützenswerten Rechten, Bekanntgaben und Exporte, alle Vorgänge der Rechteverwaltung (`access.*`), der Notfallzugriff, alle Zugriffe von Gästen und von Servicekonten mit Fachrechten und Zugriffe mit Rechten, die im Manifest `audit` verlangen. Übrige erlaubte Zugriffe werden nicht einzeln protokolliert; ein lückenloses Verhaltensprotokoll der Mitarbeitenden wäre nicht verhältnismässig.
 
 **Aufbewahrung (E40):** Der Core liefert je Kategorie eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an ihre Vorschriften an und dokumentiert Abweichungen. Nach Ablauf der Frist löscht der Core die Einträge von selbst; die Löschung wird als Zählung ohne Personendaten vermerkt.
 
@@ -520,7 +520,7 @@ Die Nachvollziehbarkeit jeder Zugriffentscheidung bleibt erhalten. Protokolle d�
 
 Die Werte sind eine Vorgabe des Core und keine Rechtsauskunft. Solange ein Sicherheitsvorfall, ein Auskunftsgesuch oder ein Verfahren läuft, bleiben die betroffenen Einträge über die Frist hinaus erhalten. Protokolle dienen der Nachvollziehbarkeit und Sicherheit, nicht der Leistungs- oder Verhaltenskontrolle.
 
-**Kontrolle:** Jeder Notfallzugriff wird der ISV und der bzw. dem Datenschutzbeauftragten gemeldet und innert einer von der Organisation festgelegten Frist gesichtet.
+**Kontrolle (E42):** Jeder Notfallzugriff wird den Organisations-Admins, der ISV und der bzw. dem Datenschutzbeauftragten gemeldet. ISV oder Datenschutzbeauftragte:r sichten ihn innert höchstens 5 Arbeitstagen (Vorgabe ab Werk; die Organisation kann die Frist verkürzen, nicht verlängern) und halten das Ergebnis fest. Bleibt die Sichtung aus, geht die Meldung an das Schulpräsidium.
 
 Auditdaten sind eigene geschützte Ressourcen mit Mandantentrennung, gesonderten Leserechten, überprüfbarem Integritätsschutz und restriktiver Löschung. Je Kategorie legt die Organisation dokumentiert Zweck, notwendige Details, Aufbewahrung, Zugriff und Löschung fest; die konkrete Konfiguration erfolgt vor Produktivbetrieb nach Datenschutz- und Sicherheitsprüfung. Ein Modul darf eine durch die Policy vorgeschriebene Protokollierung nicht abschalten. Kann ein kritischer Zugriff nicht zuverlässig und dauerhaft protokolliert werden, wird er verweigert.
 
@@ -625,7 +625,7 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 
 **Das Konzept wird in zehn Etappen umgesetzt; jede ist für sich lauffähig, und Registry kann ohne Ident umstellen, sobald die Core-Etappen 2 und 5 fertig sind.** Datenschutzprüfung und automatisierte Sicherheitstests (R35) sind in jeder Etappe Pflicht. Kombinierte Geltungsbereiche, Herkunft je Recht, Delegationskontrolle, Mandantentrennung, Sperren, versionsgebundene Freigabe, minimale Wirkungsanalyse, Funktionstrennung und serverseitige Durchsetzung gehören bereits in die Etappen 2 und 3, einschliesslich des lokalen Betriebs in Etappe 2. Etappen 8 bis 10 ergänzen diese Grundlogik durch erweiterte Analysen, Verwaltung und Benutzeroberflächen; ein Modul darf nicht vor den für seine Rechte nötigen Sicherheitsprüfungen produktiv umgestellt werden.
 
-**Bestehende Module (E32):** Glossary und Registry arbeiten bis zu ihrer Umstellung mit dem bisherigen Modell weiter. Registry geht mit dem heutigen Rollenmodell in Betrieb; Etappe 6 ist keine Voraussetzung für den Produktivstart.
+**Bestehende Module (E32):** Glossary und Registry arbeiten bis zu ihrer Umstellung mit dem bisherigen Modell weiter. Registry geht mit dem heutigen Rollenmodell in Betrieb; Etappe 6 ist keine Voraussetzung für den Produktivstart. Registry hält vor dem Produktivstart in seiner Datenschutzdokumentation fest, welche Regeln dieses Konzepts bis zur Umstellung nicht gelten und welche Ersatzmassnahmen greifen (E50, Registry #322).
 
 | Etappe | Repo | Inhalt | hängt ab von | Issue |
 | --- | --- | --- | --- | --- |
@@ -646,7 +646,7 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 
 **Ein Modul, eine Organisation je Token (E22, E23):** Ident gibt im Claim nur die Einträge des empfangenden Moduls aus; es erkennt das Modul an der Client-ID der Anfrage. Ein Token gilt für genau eine Organisation: Das Modul fordert sie beim Anmelden an (Organisations-Scope des Identitätsdienstes), ein Wechsel der Organisation holt ein neues Token. Der Claim `eduksx_orgs` bleibt als Auswahlliste der bestätigten Organisationen und gewährt keine Rechte.
 
-Die Claims werden nur aus vertrauenswürdigen, für das jeweilige Modul bzw. den Empfänger ausgestellten Tokens akzeptiert. Signatur, Aussteller, Empfänger, Identität, Zeitgrenzen, Mandant, Kontext und unterstützte Version werden serverseitig geprüft. Ein organisationsbezogener Claim wird nie mandantenübergreifend wiederverwendet. Der Claim ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstatus und enthält keine vertraulichen Fachdaten. Bei grossen Zuweisungsmengen darf ein kompakter serverseitig auflösbarer Verweis eingesetzt werden, sofern dieselben Prüfungen und Herkunftsinformationen gewährleistet sind.
+Die Claims werden nur aus vertrauenswürdigen, für das jeweilige Modul bzw. den Empfänger ausgestellten Tokens akzeptiert. Signatur, Aussteller, Empfänger, Identität, Zeitgrenzen, Mandant, Kontext und unterstützte Version werden serverseitig geprüft. Ein organisationsbezogener Claim wird nie mandantenübergreifend wiederverwendet. Der Claim ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstatus und enthält keine vertraulichen Fachdaten. Einträge mit den Geltungsbereichen `pupil` und `relation` stehen nie im Token: Für sie ist der serverseitig auflösbare Verweis Pflicht, damit ein Token nicht erkennen lässt, welches Kind eine Person betreut (E45). Bei grossen Zuweisungsmengen darf ein kompakter serverseitig auflösbarer Verweis eingesetzt werden, sofern dieselben Prüfungen und Herkunftsinformationen gewährleistet sind.
 
 **Entzug:** Access Tokens gelten höchstens 5 Minuten; eine Erneuerung muss den aktuellen Berechtigungsstand berücksichtigen. Die folgende Tabelle konkretisiert R18 und R29.
 
@@ -728,7 +728,23 @@ Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eige
 
 **Stand des IDG:** Der Kantonsrat hat die Totalrevision des IDG am 23. März 2026 verabschiedet. Das Inkrafttreten ist noch nicht festgelegt; bis dahin gelten das bisherige IDG und die IDV. Das Konzept nennt deshalb keine Paragrafennummern. Mit dem Inkrafttreten werden Begriffe und Verweise geprüft (Zeile in «Offen je Etappe»).
 
-**Datenschutzprüfung:** Das Urteil des `privacy-reviewer` zu Version 1.4 lautet «unbedenklich mit Auflagen». Die Auflagen werden in #172 geführt; zwei davon gelten vor dem Produktivbetrieb.
+**Datenschutzprüfung:** Das Urteil des `privacy-reviewer` zu Version 1.4 lautet «unbedenklich mit Auflagen». Die Auflagen werden in #172 geführt; Version 1.6 arbeitet sie ein.
+
+## Entscheide 1.6
+
+**Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (Auftrag Markus, 17.12.2026, #172).** Die Folgenabschätzung steht seit Version 1.5 in «Offen je Etappe».
+
+| Nr. | Entscheid | Abschnitt | betrifft |
+| --- | --- | --- | --- |
+| E42 | Notfallzugriff: Meldung an Organisations-Admins, ISV und Datenschutzbeauftragte:n; Sichtung innert höchstens 5 Arbeitstagen, sonst Meldung an das Schulpräsidium | Sicherheitsprotokoll, Administration | #157 |
+| E43 | `sensitive` erzwingt `approval` und `audit` und schliesst Vererbung und Delegation aus; sensibel ist eine Zuweisung mit `sensitive` oder `approval`; Sammelanträge zeigen jede Person einzeln ablehnbar | Berechtigungsmanifest, Zuweisung und Zugang | #148, #156 |
+| E44 | Zugang ohne Konto: nie privilegierte oder besonders schützenswerte Rechte, Link und Code über getrennte Kanäle, höchstens 90 Tage, jeder Zugriff protokolliert | Zuweisung und Zugang, Sicherheitsprotokoll | #149 |
+| E45 | Geltungsbereiche `pupil` und `relation` nie im Token, nur als serverseitiger Verweis | Claim und Entzug | #148, Ident #36 |
+| E46 | Automatische Freigabe von Updates (E39) nur mit zweiter Person einschaltbar, nie für Rechte von Gästen und Servicekonten | Lebenszyklus eines Moduls | #157 |
+| E47 | Geheimnis eines Servicekontos nur einmal angezeigt, Wechsel und Zugriffe protokolliert; `governance.*` nie zusammen mit `org_admin` oder `ict.system_admin` | Zuweisung und Zugang, Funktionstrennung | #156 |
+| E48 | Ausnahme für den letzten Admin höchstens 30 weitere Tage; Meldung auch an ISV und Datenschutzbeauftragte:n; danach Plattformbetrieb nach E25 | Zuweisung und Zugang | #156, Ident #36 |
+| E49 | Pflichtfeld Grundlage auch in den Bereichen `external`, `partner` und `transition` | Rollenkatalog, Zuweisung und Zugang | #148, #156 |
+| E50 | Registry dokumentiert Restrisiko und Ersatzmassnahmen bis zur Umstellung; eine Auskunft weist Ergänzungen aus, wenn die eigenen Leserechte nicht reichen | Umsetzung, Rollenkatalog | Registry #322, #157 |
 
 ### Offen je Etappe
 
@@ -743,7 +759,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Verfahren für den ersten Organisations-Admin (E25) | 3 (Ident #36) | OFFEN |
 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | bei Inkrafttreten | OFFEN |
 | Datenschutz-Folgenabschätzung und Vorabkontrolle | vor Produktivbetrieb | OFFEN |
-| Auflagen aus der Datenschutzprüfung zu Version 1.4 (#172) | je Etappe | OFFEN |
+| Erneute Datenschutzprüfung nach Einarbeitung der Auflagen (Version 1.6, #172) | vor Etappe 2a | OFFEN |
 
 ## Ausblick
 

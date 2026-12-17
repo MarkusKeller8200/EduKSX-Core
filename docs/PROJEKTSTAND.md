@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 17.12.2026 (4): Rollenkonzept Version 1.6 (#172): Auflagen aus der Datenschutzprüfung zu Version 1.4 als
+> E42–E50 eingearbeitet. Erneute Prüfung durch den privacy-reviewer vor Etappe 2a. Nur Doku.
+>
 > Stand 17.12.2026 (3): Rollenkonzept Version 1.5 (#171): Aufbewahrung je Protokollkategorie (E40), Plattformrollen
 > (E41), Stand IDG; Datenschutzprüfung zu 1.4 «unbedenklich mit Auflagen» (#172). Nur Doku.
 >

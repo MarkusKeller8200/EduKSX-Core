@@ -4,6 +4,15 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
+## Rollenkonzept 1.6 (17.12.2026, #172)
+
+Die Auflagen aus der Datenschutzprüfung zu Version 1.4 sind als E42–E50 eingearbeitet (Auftrag Markus). Für die Etappen
+wichtig: `sensitive` erzwingt im Manifest `approval` und `audit` und schliesst Vererbung und Delegation aus (E43, #148);
+Geltungsbereiche `pupil` und `relation` stehen nie im Token (E45, #148, Ident #36); Gäste erhalten nie privilegierte
+oder besonders schützenswerte Rechte (E44, #149); `governance.*` nie zusammen mit `org_admin` oder `ict.system_admin`
+(E47, #156); Pflichtfeld Grundlage auch bei `external`, `partner`, `transition` (E49). Offen: erneute Prüfung durch den
+privacy-reviewer und die Folgenabschätzung vor dem Produktivbetrieb. Nur Doku.
+
 ## Rollenkonzept 1.5 (17.12.2026, #171)
 
 Version 1.5 schliesst die Reste der Zweitmeinung: Vorgaben ab Werk für Aufbewahrung und Löschung je Protokollkategorie
