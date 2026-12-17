@@ -1,9 +1,16 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröffentlicht); Release 0.6.0 «Standards und Qualität».
+Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröffentlicht); Release 0.6.0 «Standards und Qualität».
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
+
+## Plan OIDC-Client (17.12.2026, #162)
+
+- [PLAN-OIDC-CLIENT-2026-12.md](PLAN-OIDC-CLIENT-2026-12.md): Baustein `Federation`, fünf Etappen. Status: Offen.
+- Entscheide A bis E (§5 im Plan) am 17.12.2026 gefallen, alle wie empfohlen. Status: 🟢 Erledigt.
+- Die Umsetzung der Etappen braucht je ein eigenes, freigegebenes Issue. Status: Offen.
+- Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)
 

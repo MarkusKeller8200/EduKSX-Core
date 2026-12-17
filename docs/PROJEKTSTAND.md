@@ -112,6 +112,8 @@
 - 0.1.0, 0.1.1 und 0.2.0 veröffentlicht; Meilenstein 0.2.0 geschlossen
 - Lizenz der Schemas geklärt: `spec/` steht zusätzlich unter MIT (Architektur PR #56)
 - Core 0.3 (nach PoC #36): OIDC-Client und Abmelden, JWT-/Scope-Prüfung, Standardtabellen (C7); Ausnahmeregister im Konformitätstest
+  (Nachtrag 17.12.2026: 0.3 erschien ohne OIDC-Client; der Plan dazu steht in
+  [PLAN-OIDC-CLIENT-2026-12.md](PLAN-OIDC-CLIENT-2026-12.md), #162. Status: Offen)
 
 ## Technik
 
