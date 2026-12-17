@@ -20,6 +20,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- **Rollenkonzept Version 1.4 (#147):** Entscheide E31–E39 aus der Zweitmeinung (Markus, 17.12.2026). Drei Schlüssel
+  heissen neu `pedagogy.school_conference_member`, `pupil.class_council_member` und `pupil.school_parliament_member`
+  (E31); Manifest mit Schemaversion und Übergangsfrist für das bisherige Modell (E32); fester Protokollumfang (E33);
+  Wertelisten und Geltungsbereiche mit Schlüssel und «enthält» (E34); Quelle der Geltungsbereiche und Schuljahr (E35);
+  keine Selbstzuweisung, Servicekonten mit Fachrechten nur mit Freigabe der ADV (E36); sensible Zuweisung, Sammelanträge
+  und letzter Admin (E37); `delegated` im Claim und Gastzugang über Funktionsrolle (E38); Freigabe von Updates (E39).
+  Neu die Tabelle «Offen je Etappe». Noch kein Code.
 - **Rollen- und Berechtigungskonzept (#147):** `docs/KONZEPT-ROLLEN.md` Version 1.2 mit Funktionsrollen (15 Bereiche,
   84 zuweisbare Grundrollen, Schlüssel `bereich.rolle` nach S1–S10), kombinierten Geltungsbereichen, anpassbarer
   Zuordnung Funktionsrolle → Modulrollen, Berechtigungsmanifest, Lebenszyklus von Rollen und Modulen,
