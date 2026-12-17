@@ -51,6 +51,7 @@ final class AccessCheckTest extends TestCase
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();
+        $this->app?->detectEnvironment(fn (): string => 'testing');   // sonst fragt das Zurückrollen der Migrationen nach
         parent::tearDown();
     }
 
