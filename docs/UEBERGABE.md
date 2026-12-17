@@ -30,7 +30,8 @@ kein 0.9.0 an.
 | Schemas `ident.access.changed`, `access-state`, `access-assignment` in EduKSX-Architektur `spec/v2` (Architektur #213, PR 214 gemergt) | Im Test |
 | Prüfung durch den privacy-reviewer zu Claim, Sperrstand und Abruf (18.12.2026): unbedenklich mit Auflagen; im Code behobene Auflagen | Im Test |
 | Auflagen, die das Konzept betreffen: per Kachel entschieden (18.12.2026), Konzept Version 1.9 mit E56 (Gastsitzung, Konfigurationsversion), E57 (Bereinigung), E58 (Schreibweise der IDs); im Core umgesetzt | Im Test |
-| Erneute Prüfung durch den privacy-reviewer nach dem Anschluss an die Zugriffsprüfung, vor Abschluss von Etappe 2a | Offen |
+| Erneute Prüfung durch den privacy-reviewer nach dem Anschluss an die Zugriffsprüfung (18.12.2026): unbedenklich mit Auflagen; im Code behoben: Step-up aus dem Token, `scopes()` mit den Typen des Moduls, Entscheid als JSON nur «erlaubt/verweigert», `forLog()` | Im Test |
+| Auflagen daraus, die das Konzept betreffen: Art des Akteurs (Person, Gast, Servicekonto) aus dem Token statt vom Modul; Schutz des lokalen Betriebs vor Fehlkonfiguration; Auswertung von `approval` und `audit`, Inhalt und Aufbewahrung des Zugriffsprotokolls | Offen |
 
 PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht installieren; massgebend ist die CI.
 

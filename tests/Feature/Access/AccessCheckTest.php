@@ -27,6 +27,8 @@ final class AccessCheckTest extends TestCase
 
     private const SUB = '312845729384756201';
 
+    private const TYPES = ['class', 'site', 'level'];
+
     protected function defineDatabaseMigrations(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
@@ -80,17 +82,23 @@ final class AccessCheckTest extends TestCase
                 'pupils.read' => self::ability('Lernende lesen'),
                 'pupils.write' => self::ability('Lernende bearbeiten', ['inheritable' => false, 'protection' => 'privileged']),
                 'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false]),
+                'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write']],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write', 'pupils.merge']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
         ];
     }
 
-    private static function claim(): RoleClaim
+    /**
+     * @param  array<string, mixed>  $override  Abweichungen an den Claims des Tokens
+     */
+    private static function claim(array $override = []): RoleClaim
     {
         $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/zwei-zuweisungen.json'), true, flags: JSON_THROW_ON_ERROR);
         $claims['iat'] = CarbonImmutable::now()->getTimestamp() - 10;
         $claims['exp'] = $claims['iat'] + 300;
+        unset($claims['acr'], $claims['amr'], $claims['auth_time']);
+        $claims = [...$claims, ...$override];
 
         return RoleClaim::read($claims, 'registry', self::ORG, 'registry', CarbonImmutable::now());
     }
@@ -133,7 +141,7 @@ final class AccessCheckTest extends TestCase
 
         $this->assertTrue($decision->allowed);
         $this->assertSame(['a-17', 'a-23'], array_column($decision->paths, 'assignment'));
-        $this->assertSame([['class' => 'class-3a'], ['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(), self::request()));
+        $this->assertSame([['class' => 'class-3a'], ['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
     }
 
     /** R17, R21: Ausserhalb aller Geltungsbereiche der Zuweisungen wird verweigert. */
@@ -156,7 +164,7 @@ final class AccessCheckTest extends TestCase
         $decision = AccessCheck::decide(self::claim(), self::request());
         $this->assertSame(['a-23'], array_column($decision->paths, 'assignment'));
         $this->assertFalse(AccessCheck::decide(self::claim(), self::request('pupils.contact'))->allowed);
-        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(), self::request()));
+        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
     }
 
     /** R38: Ein gesperrtes Konto hat keinen Weg mehr. */
@@ -165,7 +173,7 @@ final class AccessCheckTest extends TestCase
         self::state(6, [['account', 'locked', self::SUB, 6]]);
 
         $this->assertFalse(AccessCheck::decide(self::claim(), self::request())->allowed);
-        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request()));
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
     }
 
     /** E56: Weicht die Konfigurationsversion im Claim vom bekannten Stand ab, gilt das Token nicht. */
@@ -195,7 +203,7 @@ final class AccessCheckTest extends TestCase
         self::state(5);
 
         $this->assertFalse(AccessCheck::decide(self::claim(), self::request(organization: self::OTHER))->allowed);
-        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(organization: self::OTHER)));
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(organization: self::OTHER), self::TYPES));
     }
 
     /** R34: Ohne eingeschalteten Sperrstand oder ohne gültiges Manifest wird alles verweigert. */
@@ -206,10 +214,61 @@ final class AccessCheckTest extends TestCase
 
         config(['eduksx.access' => ['abilities' => [], 'roles' => []]]);
         $this->assertSame(AccessDecision::MANIFEST_INVALID, AccessCheck::decide($claim, self::request())->reason);
-        $this->assertSame([], AccessCheck::scopes($claim, self::request()));
+        $this->assertSame([], AccessCheck::scopes($claim, self::request(), self::TYPES));
 
         config(['eduksx.access' => self::manifest(), 'eduksx.access_state.enabled' => false]);
-        $this->assertSame(AccessDecision::STALE, AccessCheck::decide($claim, self::request())->reason);
-        $this->assertSame([], AccessCheck::scopes($claim, self::request()));
+        $this->assertSame(AccessDecision::STATE_DISABLED, AccessCheck::decide($claim, self::request())->reason);
+        $this->assertSame([], AccessCheck::scopes($claim, self::request(), self::TYPES));
+    }
+
+    /** R7: Step-up stammt aus dem Token – zweiter Faktor, höchstens 15 Minuten alt; das Modul kann ihn nicht behaupten. */
+    public function test_step_up_comes_from_the_token(): void
+    {
+        self::state(5);
+        $now = CarbonImmutable::now()->getTimestamp();
+
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(), self::request('pupils.merge'))->reason);
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['auth_time' => $now - 60]), self::request('pupils.merge'))->reason, 'ohne zweiten Faktor');
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 901]), self::request('pupils.merge'))->reason, 'älter als 15 Minuten');
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa']), self::request('pupils.merge'))->reason, 'ohne Zeitpunkt');
+        $this->assertTrue(AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 900]), self::request('pupils.merge'))->allowed);
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request('pupils.merge'), self::TYPES));
+        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(['acr' => 'mfa', 'auth_time' => $now - 60]), self::request('pupils.merge'), self::TYPES));
+    }
+
+    /** E56, R38: Gesperrte Gastsitzung, gesperrtes Modul und gesperrte Quellrolle geben keinen Weg. */
+    public function test_blocked_session_module_and_source_role(): void
+    {
+        self::state(6, [['guest_session', 'revoked', 's-7', 6]]);
+        $this->assertFalse(AccessCheck::decide(self::claim(['sid' => 's-7']), self::request())->allowed);
+        $this->assertTrue(AccessCheck::decide(self::claim(['sid' => 's-8']), self::request())->allowed);
+
+        self::state(7, [['role', 'locked', 'pedagogy.teacher', 7]]);
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request())->allowed);
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request('pupils.contact'))->allowed, 'andere Quellrolle gilt weiter');
+
+        self::state(8, [['module', 'locked', 'registry', 8]]);
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request('pupils.contact'))->allowed);
+    }
+
+    /** R18: Eine abgelaufene Zuweisung ist kein Weg mehr, auch wenn das Token noch gilt. */
+    public function test_expired_assignment_is_no_path(): void
+    {
+        self::state(5);
+        $claim = self::claim();
+        $this->assertNotNull($claim->entries[0]->validUntil, 'Das Beispiel braucht eine befristete Zuweisung.');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-07-31T22:00:00Z'));
+        self::state(6);
+
+        $this->assertSame(['a-23'], array_column(AccessCheck::decide($claim, self::request())->paths, 'assignment'));
+    }
+
+    /** E58: Die Organisations-ID wird klein verglichen. */
+    public function test_organization_id_is_compared_in_lower_case(): void
+    {
+        self::state(5);
+
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request(organization: strtoupper(self::ORG)))->allowed);
     }
 }

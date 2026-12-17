@@ -67,18 +67,18 @@ final class AccessResolverTest extends TestCase
     /**
      * @param  array<string, list<string>>  $scopes
      */
-    private static function request(array $scopes = ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], string $ability = 'pupils.read', string $actor = 'person', bool $stepUp = false, string $organization = self::ORG): AccessRequest
+    private static function request(array $scopes = ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], string $ability = 'pupils.read', string $actor = 'person', string $organization = self::ORG): AccessRequest
     {
-        return new AccessRequest($ability, $organization, $scopes, $actor, $stepUp);
+        return new AccessRequest($ability, $organization, $scopes, $actor);
     }
 
     /**
      * @param  list<ClaimEntry>  $entries
      * @param  array<string, mixed>|null  $manifest
      */
-    private static function decide(array $entries, ?AccessRequest $request = null, ?array $manifest = null, bool $stale = false): AccessDecision
+    private static function decide(array $entries, ?AccessRequest $request = null, ?array $manifest = null, bool $stale = false, bool $stepUp = false): AccessDecision
     {
-        return AccessResolver::decide($manifest ?? self::manifest(), $entries, $request ?? self::request(), $stale);
+        return AccessResolver::decide($manifest ?? self::manifest(), $entries, $request ?? self::request(), $stale, $stepUp);
     }
 
     public function test_manifests_of_these_tests_are_valid(): void
@@ -215,7 +215,7 @@ final class AccessResolverTest extends TestCase
     public function test_system_abilities_are_never_granted(): void
     {
         $this->assertSame([], AccessManifest::problems(self::systemManifest()));
-        $decision = AccessResolver::decide(self::systemManifest(), [self::entry(['organization' => self::ORG])], self::request([], 'pupils.purge'), false);
+        $decision = AccessResolver::decide(self::systemManifest(), [self::entry(['organization' => self::ORG])], self::request([], 'pupils.purge'), false, true);
 
         $this->assertFalse($decision->allowed);
         $this->assertSame(AccessDecision::SYSTEM, $decision->reason);
@@ -242,11 +242,13 @@ final class AccessResolverTest extends TestCase
     public function test_stale_state_denies_privileged_and_sensitive_abilities(): void
     {
         $exporter = self::entry(['organization' => self::ORG], role: 'sensitive_exporter', until: '2027-07-31T22:00:00Z');
-        $request = self::request([], 'pupils.export_sensitive', stepUp: true);
+        $request = self::request([], 'pupils.export_sensitive');
 
-        $this->assertTrue(self::decide([$exporter], $request)->allowed);
-        $this->assertSame(AccessDecision::STALE, self::decide([$exporter], $request, stale: true)->reason);
+        $this->assertTrue(self::decide([$exporter], $request, stepUp: true)->allowed);
+        $this->assertSame(AccessDecision::STALE, self::decide([$exporter], $request, stale: true, stepUp: true)->reason);
         $this->assertTrue(self::decide([self::entry()], stale: true)->allowed, 'normale Rechte gelten weiter');
+        $this->assertSame(AccessDecision::STALE, self::decide([self::entry()], manifest: self::manifest(['protection' => 'privileged']), stale: true)->reason);
+        $this->assertSame(AccessDecision::STALE, self::decide([self::entry(['organization' => self::ORG], until: '2027-07-31T22:00:00Z')], manifest: self::manifest(['sensitive' => true, 'approval' => true, 'inheritable' => false, 'delegable' => false]), stale: true)->reason, 'besonders schützenswert bei Schutzklasse normal');
     }
 
     /** R16: Step-up – ohne frische Bestätigung des zweiten Faktors verweigert. */
@@ -255,6 +257,7 @@ final class AccessResolverTest extends TestCase
         $exporter = self::entry(['organization' => self::ORG], role: 'sensitive_exporter', until: '2027-07-31T22:00:00Z');
 
         $this->assertSame(AccessDecision::STEP_UP, self::decide([$exporter], self::request([], 'pupils.export_sensitive'))->reason);
+        $this->assertTrue(self::decide([$exporter], self::request([], 'pupils.export_sensitive'), stepUp: true)->allowed);
     }
 
     /** R21, R27: Die Einschränkung von Abfragen nennt dieselben Wege wie die Einzelprüfung. */
@@ -268,16 +271,50 @@ final class AccessResolverTest extends TestCase
             self::entry(['class' => 'class-1b'], 'a-32', role: 'sensitive_exporter'),
         ];
 
-        $this->assertSame([['class' => 'class-3a'], ['site' => 'site-nord', 'level' => 'cycle-3']], AccessResolver::scopes(self::manifest(), $entries, self::request([]), false));
-        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3'], ['class' => 'class-3a']], AccessResolver::scopes(self::manifest(['inheritable' => false]), $entries, self::request([]), false));
-        $this->assertSame([], AccessResolver::scopes(self::manifest(), $entries, self::request([], actor: 'guest'), false));
-        $this->assertSame([], AccessResolver::scopes([], $entries, self::request([]), false));
-        $this->assertSame([], AccessResolver::scopes(self::manifest(), $entries, self::request([], 'pupils.export_sensitive', stepUp: true), true));
+        $types = ['class', 'site', 'level'];
+        $list = fn (array $manifest, AccessRequest $request, array $types, bool $stale = false, bool $stepUp = false): array => AccessResolver::scopes($manifest, $entries, $request, $types, $stale, $stepUp);
 
-        foreach (AccessResolver::scopes(self::manifest(), $entries, self::request([]), false) as $scopes) {
+        $this->assertSame([['class' => 'class-3a'], ['site' => 'site-nord', 'level' => 'cycle-3']], $list(self::manifest(), self::request([]), $types));
+        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3'], ['class' => 'class-3a']], $list(self::manifest(['inheritable' => false]), self::request([]), $types));
+        $this->assertSame([], $list(self::manifest(), self::request([], actor: 'guest'), $types));
+        $this->assertSame([], $list([], self::request([]), $types));
+        $this->assertSame([], $list(self::manifest(), self::request([], 'pupils.export_sensitive'), $types, true, true));
+        $this->assertSame([], $list(self::manifest(), self::request([], 'pupils.export_sensitive'), $types), 'ohne Step-up nichts');
+
+        foreach ($list(self::manifest(), self::request([]), $types) as $scopes) {
             $object = array_map(fn (string $id): array => [$id], $scopes);
             $this->assertTrue(self::decide($entries, self::request($object))->allowed);
         }
+        $this->assertFalse(self::decide($entries, self::request(['class' => ['class-1b'], 'site' => ['site-sued'], 'level' => ['cycle-3']]))->allowed, 'ausserhalb der Liste verweigert auch die Einzelprüfung');
+    }
+
+    /** R21, R34: Ein Weg mit einem Typ, den das Modul nicht in die Abfrage übersetzt, entfällt ganz. */
+    public function test_scopes_drop_paths_the_module_cannot_translate(): void
+    {
+        $entries = [self::entry(['class' => 'class-3a'], 'a-17'), self::entry(['site' => 'site-nord', 'level' => 'cycle-3'], 'a-23'), self::entry(['organization' => self::ORG], 'a-40')];
+        $request = self::request([]);
+
+        $this->assertSame([['class' => 'class-3a'], ['organization' => self::ORG]], AccessResolver::scopes(self::manifest(), $entries, $request, ['class', 'site'], false, false));
+        $this->assertSame([['organization' => self::ORG]], AccessResolver::scopes(self::manifest(), $entries, $request, [], false, false));
+        $this->assertSame(AccessDecision::SCOPE_UNRESOLVED, self::decide([$entries[1]], self::request(['class' => ['class-3a'], 'site' => ['site-nord']]))->rejected[0]['reason'], 'wie die Einzelprüfung');
+    }
+
+    /** R21: IDs werden zeichengenau unterschieden (E58), gleiche Wege nur einmal genannt. */
+    public function test_scopes_keep_ids_apart(): void
+    {
+        $entries = [self::entry(['class' => '10'], 'a-1'), self::entry(['class' => '1e1'], 'a-2'), self::entry(['class' => '10'], 'a-3')];
+
+        $this->assertSame([['class' => '10'], ['class' => '1e1']], AccessResolver::scopes(self::manifest(), $entries, self::request([]), ['class'], false, false));
+    }
+
+    /** Datenminimierung: Als JSON geht nur der Entscheid hinaus; das Protokoll erhält keine verworfenen Wege. */
+    public function test_decision_does_not_leak_its_explanation(): void
+    {
+        $decision = self::decide([self::entry(), self::entry(['class' => 'class-1b'], 'a-50')]);
+
+        $this->assertSame('{"allowed":true}', json_encode($decision));
+        $this->assertSame(['ability' => 'pupils.read', 'allowed' => true, 'reason' => AccessDecision::ALLOWED, 'assignments' => ['a-17']], $decision->forLog());
+        $this->assertCount(1, $decision->rejected);
     }
 
     /** @return array<string, mixed> */

@@ -2,18 +2,21 @@
 
 namespace EduKSX\Core\Access;
 
+use JsonSerializable;
+
 /**
  * Entscheid der einheitlichen Prüfung mit Erklärung (docs/KONZEPT-ROLLEN.md «Einheitliche serverseitige Prüfung»,
  * R27, #148). Erlaubt ist ein Zugriff nur, wenn mindestens ein vollständiger Weg zulässig ist; `$paths` nennt die
  * Herkunft jedes zulässigen Wegs, `$rejected` je verworfenem Weg den Grund. `$reason` ist bei einer Verweigerung der
  * Grund, der vor allen Wegen griff, sonst `no_path`.
  *
- * Die Erklärung ist für die Rechteverwaltung und das Protokoll gedacht. An den Aufrufer geht nur «erlaubt» oder
- * «verweigert»; sie enthält Zuweisungs-IDs und Rollen, aber keine Namen.
+ * Die Erklärung (`explain()`) ist nur für den Inspektor der Rechteverwaltung gedacht; sie enthält Zuweisungs-IDs,
+ * Rollen und Geltungsbereiche, aber keine Namen. Ins Protokoll gehört `forLog()`. An den Aufrufer geht nur «erlaubt»
+ * oder «verweigert» – auch als JSON.
  *
  * @experimental
  */
-final readonly class AccessDecision
+final readonly class AccessDecision implements JsonSerializable
 {
     /** Erlaubt. */
     public const ALLOWED = 'allowed';
@@ -35,6 +38,9 @@ final readonly class AccessDecision
 
     /** Der Sperrstand ist veraltet: privilegierte und besonders schützenswerte Rechte werden verweigert (R38). */
     public const STALE = 'state_stale';
+
+    /** Der Sperrstand ist ausgeschaltet (`eduksx.access_state.enabled`); ohne ihn wird alles verweigert (R34). */
+    public const STATE_DISABLED = 'state_disabled';
 
     /** Das Recht verlangt eine frische Bestätigung mit dem zweiten Faktor (R16). */
     public const STEP_UP = 'step_up_required';
@@ -73,12 +79,33 @@ final readonly class AccessDecision
     ) {}
 
     /**
-     * Erklärung als Daten (für Inspektor und Protokoll).
+     * Erklärung als Daten, nur für den Inspektor der Rechteverwaltung.
      *
      * @return array{allowed: bool, reason: string, ability: string, paths: list<array<string, mixed>>, rejected: list<array<string, string>>}
      */
     public function explain(): array
     {
         return ['allowed' => $this->allowed, 'reason' => $this->reason, 'ability' => $this->ability, 'paths' => $this->paths, 'rejected' => $this->rejected];
+    }
+
+    /**
+     * Angaben für das Protokoll (Datenminimierung): Recht, Entscheid, Grund und die Zuweisungen der zulässigen Wege –
+     * ohne verworfene Wege, Rollen und Geltungsbereiche.
+     *
+     * @return array{ability: string, allowed: bool, reason: string, assignments: list<string>}
+     */
+    public function forLog(): array
+    {
+        return ['ability' => $this->ability, 'allowed' => $this->allowed, 'reason' => $this->reason, 'assignments' => array_values(array_unique(array_column($this->paths, 'assignment')))];
+    }
+
+    /**
+     * Als JSON geht nur «erlaubt» oder «verweigert» hinaus: Die Erklärung erreicht den Aufrufer nie versehentlich.
+     *
+     * @return array{allowed: bool}
+     */
+    public function jsonSerialize(): array
+    {
+        return ['allowed' => $this->allowed];
     }
 }

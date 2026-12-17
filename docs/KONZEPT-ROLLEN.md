@@ -821,6 +821,9 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53): übernommen; `Access\AccessState`, `Access\IdentAccessClient` | 2a (#159) | Im Test |
 | Anschluss von Claim und Sperrstand an die Zugriffsprüfung (`Access\AccessCheck`) | 2a (#148) | Im Test |
 | Zwischenspeicher der Herkunft (E53) | 2a (#148) | OFFEN |
+| Art des Akteurs (Person, Gast, Servicekonto) aus dem geprüften Token ableiten statt aus einer Angabe des Moduls; Step-up kommt bereits aus dem Token | 2a (#148), Ident #36 | OFFEN |
+| Lokaler Betrieb ohne Ident: Voraussetzungen und Schutz vor Fehlkonfiguration | 2a (#148) | OFFEN |
+| Auswertung von `approval` und `audit` bei der Prüfung; Inhalt und Aufbewahrung des Zugriffsprotokolls | 2a/2c (#148, #157) | OFFEN |
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
 | Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |

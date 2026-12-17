@@ -34,6 +34,9 @@ final readonly class RoleClaim
     /** Längste Laufzeit eines Tokens in Sekunden (R18). */
     public const MAX_LIFETIME = 300;
 
+    /** Höchstalter der Anmeldung mit zweitem Faktor für Step-up in Sekunden (R7, API-Guideline C1). */
+    public const STEP_UP_MAX_AGE = 900;
+
     /** Zulässige Abweichung der Uhren in Sekunden für `iat`. */
     public const CLOCK_SKEW = 60;
 
@@ -44,6 +47,8 @@ final readonly class RoleClaim
      * @param  DateTimeImmutable  $expiresAt  Ablauf des Tokens
      * @param  list<ClaimEntry>  $entries  Einträge des eigenen Moduls, wie im Claim (auch befristete)
      * @param  string|null  $sessionId  Sitzungs-ID (`sid`); bei Gästen die ID der Gastsitzung (E56)
+     * @param  int|null  $authenticatedAt  Zeitpunkt der Anmeldung (`auth_time`)
+     * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`acr` = `mfa`)
      */
     private function __construct(
         public string $subject,
@@ -52,7 +57,23 @@ final readonly class RoleClaim
         public DateTimeImmutable $expiresAt,
         public array $entries,
         public ?string $sessionId = null,
+        public ?int $authenticatedAt = null,
+        public bool $secondFactor = false,
     ) {}
+
+    /**
+     * Step-up (R7): Wurde der zweite Faktor frisch bestätigt – Anmeldung mit zweitem Faktor, höchstens
+     * {@see STEP_UP_MAX_AGE} Sekunden alt? Die Angabe stammt aus dem geprüften Token, nie vom Modul.
+     */
+    public function hasFreshSecondFactor(?DateTimeInterface $now = null): bool
+    {
+        if (! $this->secondFactor || $this->authenticatedAt === null) {
+            return false;
+        }
+        $age = ($now ?? new DateTimeImmutable)->getTimestamp() - $this->authenticatedAt;
+
+        return $age >= -self::CLOCK_SKEW && $age <= self::STEP_UP_MAX_AGE;
+    }
 
     /**
      * @param  mixed  $claims  Claims eines bereits verifizierten Tokens (Array oder Objekt)
@@ -132,7 +153,7 @@ final readonly class RoleClaim
             throw new InvalidRoleClaim($reasons);
         }
 
-        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null);
+        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, ($data['acr'] ?? null) === 'mfa');
     }
 
     /**

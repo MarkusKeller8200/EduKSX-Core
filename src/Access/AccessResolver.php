@@ -24,10 +24,11 @@ final class AccessResolver
      * @param  array<array-key, mixed>  $manifest  Inhalt von `eduksx.access` (Schema 2)
      * @param  list<ClaimEntry>  $entries  Geltende, nicht gesperrte Einträge des Claims ({@see AccessState::allowed()})
      * @param  bool  $stale  Sperrstand veraltet ({@see AccessState::isStale()})
+     * @param  bool  $stepUp  Zweiter Faktor frisch bestätigt ({@see RoleClaim::hasFreshSecondFactor()})
      */
-    public static function decide(array $manifest, array $entries, AccessRequest $request, bool $stale): AccessDecision
+    public static function decide(array $manifest, array $entries, AccessRequest $request, bool $stale, bool $stepUp): AccessDecision
     {
-        $ability = self::ability($manifest, $request, $stale);
+        $ability = self::ability($manifest, $request, $stale, $stepUp);
         if (is_string($ability)) {
             return new AccessDecision(false, $ability, $request->ability);
         }
@@ -54,26 +55,34 @@ final class AccessResolver
      * Wegs gelten alle zugleich, zwischen den Wegen genügt einer. Leer = nichts sichtbar. Ein Weg nur mit
      * `organization` steht für die ganze Organisation.
      *
+     * `$types` nennt die Typen, die das Modul in seine Abfrage übersetzt. Ein Weg mit einem anderen Typ entfällt
+     * ganz: Sonst liesse das Modul eine Einschränkung weg und zeigte mehr als die Einzelprüfung erlaubt (R21, R34).
+     * `organization` muss nicht genannt werden.
+     *
      * @param  array<array-key, mixed>  $manifest
      * @param  list<ClaimEntry>  $entries
+     * @param  list<string>  $types
      * @return list<array<string, string>>
      */
-    public static function scopes(array $manifest, array $entries, AccessRequest $request, bool $stale): array
+    public static function scopes(array $manifest, array $entries, AccessRequest $request, array $types, bool $stale, bool $stepUp): array
     {
-        $ability = self::ability($manifest, $request, $stale);
+        $ability = self::ability($manifest, $request, $stale, $stepUp);
         if (is_string($ability)) {
             return [];
         }
         $scopes = [];
         foreach (self::candidates($manifest, $entries, $request->ability) as $entry) {
             $organization = $entry->scopes['organization'] ?? null;
-            if (self::pathProblem($ability, $entry) !== null || ($organization !== null && strtolower($organization) !== strtolower($request->organizationId))) {
+            if (self::pathProblem($ability, $entry) !== null || ($organization !== null && strtolower($organization) !== strtolower($request->organizationId))
+                || array_diff(array_keys($entry->scopes), $types, ['organization']) !== []) {
                 continue;
             }
-            $scopes[] = $entry->scopes;
+            $sorted = $entry->scopes;
+            ksort($sorted);
+            $scopes[json_encode($sorted, JSON_THROW_ON_ERROR)] ??= $entry->scopes;
         }
 
-        return array_values(array_unique($scopes, SORT_REGULAR));
+        return array_values($scopes);
     }
 
     /**
@@ -82,7 +91,7 @@ final class AccessResolver
      * @param  array<array-key, mixed>  $manifest
      * @return array<string, mixed>|string
      */
-    private static function ability(array $manifest, AccessRequest $request, bool $stale): array|string
+    private static function ability(array $manifest, AccessRequest $request, bool $stale, bool $stepUp): array|string
     {
         if (AccessManifest::problems($manifest) !== []) {
             return AccessDecision::MANIFEST_INVALID;
@@ -104,7 +113,7 @@ final class AccessResolver
         if ($stale && ($ability['protection'] !== 'normal' || $ability['sensitive'] === true)) {
             return AccessDecision::STALE;
         }
-        if ($ability['step_up'] === true && ! $request->stepUp) {
+        if ($ability['step_up'] === true && ! $stepUp) {
             return AccessDecision::STEP_UP;
         }
 
