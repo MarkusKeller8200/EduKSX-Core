@@ -4,6 +4,15 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
+## Rollenkonzept 1.3 (17.12.2026, #147)
+
+Review von Version 1.2 (Claude Doc «Review Rollenkonzept 1.2 (Core #147)»). Markus hat alle zehn Empfehlungen
+beschlossen; sie stehen als E21–E30 in `docs/KONZEPT-ROLLEN.md` (Abschnitt «Entscheide 1.3»). Für Etappe 2a (#148)
+wichtig: RO1 (Standardrollen `reader`/`editor`/`admin`) entfällt, die Manifest-Validierung ersetzt
+`assertRolesConform()` (E21); Manifest-Felder `scope_types`, `label`, `protection` statt `class`; Vorlage der
+`access.*`-Rechte (E27). `AbilityMatrix` verweist noch auf «KONZEPT-ROLLEN §8» und RO1–RO3 (Architektur) und wird mit
+#148 umgestellt. Nur Doku.
+
 ## Ereignisempfang (17.12.2026, #158)
 
 Aus der Architekturbewertung (EduKSX-Architektur `docs/ARCHITEKTURBEWERTUNG-2026-12.md`, Phase 1), Auftrag Markus
