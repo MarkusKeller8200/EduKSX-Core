@@ -19,6 +19,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)».
 
 ### Geändert
+- **Kern und Zusatz (#165):** README nennt je Zusatzbereich Schalter, Migrationen und was dann lädt, und was Core immer
+  lädt; ein Test hält fest, dass ohne Schalter keine Routen und keine Zeitplan-Einträge der Zusätze entstehen. Kein
+  geändertes Verhalten.
 - **Übernahme nötig – Absender von Plattform-Ereignissen ausdrücklich nennen (#158):** `EDUKSX_EVENTS_SOURCES` ist neu
   Pflicht. Ohne Eintrag weist `POST /api/v1/platform-events` jedes Ereignis mit 403 ab (bisher: leer = alle); `*` lässt
   ausdrücklich jeden Absender zu. Module setzen in `.env` den Absender von Ident und in Tests
