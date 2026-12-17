@@ -37,6 +37,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Rollenkonzept 1.8 – Abgrenzung Ident und Core:** Neuer Abschnitt mit den Verträgen zwischen Ident und Core
+  (E52–E55): Meldung über S4 und Abgleich des Sperrstands, Leseschnittstelle für Herkunft und Verweise, Verfahren für
+  den ersten Organisations-Admin, Oberfläche als ein gemeinsamer Baustein. Nur Doku.
 - **Rollenkonzept 1.7 (#191):** Das Glossary steht als Etappe 6b im Umsetzungsplan, unabhängig von der Registry
   (E51); Modus `hybrid`. Nur Doku.
 - **Schnellere Doku-PRs (#178):** `tests.yml` fragt in jedem Job `ci_plan.py nur-doku`. Ändert ein Push oder Pull

@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-17 (Version 1.7, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-17 (Version 1.8, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -368,7 +368,7 @@ Alle Zuweisungen im Übertritt enden spätestens mit seinem Abschluss.
 | Rollen mit Geltungsbereich und Enddatum zuweisen | besonders schützenswerte Modulrollen ohne Vier-Augen-Antrag zuweisen |
 | die Rollen-Rechte-Matrix der eigenen Organisation ansehen und exportieren | Rechte der Schutzklasse `system` vergeben; Rollen einer anderen Organisation sehen |
 
-**Zuordnung anpassen:** Ohne Einstellung gilt die Vorlage des Moduls. Jede Anpassung ist versioniert und protokolliert; vor dem Speichern zeigt eine Vorschau, wer Rechte gewinnt oder verliert. Die Oberfläche dafür ist ein gemeinsamer Baustein aus dem Core. Später kann ein Modul zusätzlich erlauben, eigene Modulrollen aus einzelnen Rechten zu bauen; deshalb melden die Module ihre Rechte schon jetzt mit allen Eigenschaften beim Core an.
+**Zuordnung anpassen:** Ohne Einstellung gilt die Vorlage des Moduls. Jede Anpassung ist versioniert und protokolliert; vor dem Speichern zeigt eine Vorschau, wer Rechte gewinnt oder verliert. Die Oberfläche dafür ist ein gemeinsamer Baustein aus dem Core (E55). Später kann ein Modul zusätzlich erlauben, eigene Modulrollen aus einzelnen Rechten zu bauen; deshalb melden die Module ihre Rechte schon jetzt mit allen Eigenschaften beim Core an.
 
 ### Zustände der Zuordnung
 
@@ -458,7 +458,7 @@ Alle Wege (auch Rollenänderungen, Dienstkonten, Kopien, Stellvertretung, Einlad
 
 **Genehmigende Stelle (E26):** Für Vier-Augen-Anträge genehmigt in dieser Reihenfolge eine zweite Person mit `org_admin`, die ADV des betroffenen Moduls oder das Schulpräsidium; nie die antragstellende oder begünstigte Person. Fehlt eine solche Person, bleibt der Antrag offen; der Plattformbetrieb springt bei Anträgen nicht ein. Damit eine Organisation nicht blockiert, bleiben der letzte Organisations-Admin und die letzte genehmigende Stelle für höchstens 30 weitere Tage von der automatischen Sperre ausgenommen (E37, E48).
 
-**Erster Organisations-Admin (E25):** Den ersten `org_admin` einer Organisation setzt der Plattformbetrieb auf schriftlichen Auftrag der Schule, protokolliert. Wirksam wird die Zuweisung erst nach Bestätigung durch eine von der Schule benannte Stelle (z. B. Schulpräsidium); das Verfahren legt Etappe 3 fest. Zulässig ist das, weil `org_admin` keine Fachrechte hat (R6); der Plattformbetrieb erhält dadurch keine Rechte in der Organisation. Weitere `org_admin` vergibt die Schule selbst.
+**Erster Organisations-Admin (E25):** Den ersten `org_admin` einer Organisation setzt der Plattformbetrieb auf schriftlichen Auftrag der Schule, protokolliert. Wirksam wird die Zuweisung erst nach Bestätigung durch eine von der Schule benannte Stelle (z. B. Schulpräsidium); das Verfahren steht im Abschnitt «Abgrenzung Ident und Core» (E54). Zulässig ist das, weil `org_admin` keine Fachrechte hat (R6); der Plattformbetrieb erhält dadurch keine Rechte in der Organisation. Weitere `org_admin` vergibt die Schule selbst.
 
 ### Veröffentlichung von Berechtigungskonfigurationen
 
@@ -636,10 +636,33 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 | 5 Zugang ohne Konto | Core | Link, Einmalcode, Sperre, Befristung; gebunden an Zielorganisation und Klasse oder Kind; Sitzungsentzug und Schutz vor Wiederverwendung | 2 | Core #149 |
 | 6 Registry umstellen | Registry | Vorlage mit neuen Schlüsseln, admin aufteilen, mehrere Zuweisungen, Migration; Autorisierung von Listen, Detailzugriffen, Suche, Exporten, Dateien und Prozessen | 2, 5 (lokal); zusätzlich 3, 4 (mit Ident) | Registry #322 |
 | 6b Glossary umstellen | Glossary | Manifest nach Schema 2 im Modus `hybrid` (globale Redaktion als Plattformrollen, Organisations-Admin in der Organisation); Gates auf die Rechte-Matrix umstellen, zuerst ohne Ident; unabhängig von Etappe 6, die Reihenfolge ergibt sich aus der Kapazität (E51) | 2 (lokal); zusätzlich 3 (mit Ident) | Glossary #682 |
-| 7 Stammdaten und Oberfläche | Ident, connect, UI | Stammdaten aus connect; Rollenverwaltung mit Vererbungsbaum, separater visueller Gruppierung, Anzeigenamen und Zuordnung | 3, connect | Ident #38 |
+| 7 Stammdaten und Einbindung | Ident, connect, UI | Stammdaten aus connect als Quelle der Geltungsbereiche; Ident bindet den gemeinsamen Baustein der Rechteverwaltung ein und ergänzt, was nur Ident hat (Plattformrollen, erster Organisations-Admin); keine eigenen Bildschirme für Zuweisung, Rollen und Zuordnung (E55) | 3, 10, connect | Ident #38 |
 | 8 Rechte-Inspektor | Core, Ident | erklärt jede Entscheidung, erweiterte Wirkungsanalyse und Vorschau (Grundlogik bereits 2 und 3) | 2, 3 | Core #152 |
 | 9 Lebenszyklus und Funktionstrennung | Core, Ident | erweiterte Bedienung des Rollenlebenszyklus, geführte Migration, Abhängigkeitsanalyse, vorbereitete Kombinationsverbote (Sperren und dynamische Funktionstrennung bereits 2 und 3) | 2, 3 | Core #153 |
-| 10 Gemeinsame Rechteverwaltung | Core, UI | Standard-Oberfläche für alle Module: Matrix, Zuordnung, Kataloge, Vererbung, Geltungsbereiche, Inspektor, Wirkungsanalyse, Rollenvergleich, Freigaben, Überprüfung, Protokoll, Export, Zurücksetzen | 2, 8, 9 | Core #154 |
+| 10 Gemeinsame Rechteverwaltung | Core, UI | Standard-Oberfläche, einmal gebaut für alle Module und für Ident (E55): Zuweisungen, Rollen mit Vererbungsbaum, visueller Gruppierung und Anzeigenamen, Matrix, Zuordnung, Kataloge, Geltungsbereiche, Inspektor, Wirkungsanalyse, Rollenvergleich, Freigaben, Überprüfung, Protokoll, Export, Zurücksetzen | 2, 8, 9 | Core #154 |
+
+### Abgrenzung Ident und Core
+
+**Ident führt und liefert, der Core prüft und setzt durch; was beide brauchen, ist ein Vertrag im Architektur-Repo.** Die Tabelle «Zuständigkeiten» im Abschnitt «Modell» nennt die Aufgaben; hier stehen die Schnittstellen dazwischen (E52–E55, Markus, 17.12.2026). Die Schemas liegen in `spec/` im Repo EduKSX-Architektur; der Core übernimmt sie unverändert.
+
+| Vertrag | Ident | Core | Schema | Etappe |
+| --- | --- | --- | --- | --- |
+| Claim `eduksx_roles` | stellt ihn aus (ein Modul, eine Organisation je Token) | liest und prüft ihn; liefert lokal dieselbe Struktur | `spec/v2/oidc-claims` (vorhanden) | 2a, 3 |
+| Manifest der Rechte | liest es aus dem Steckbrief, führt das Register (E24) | prüft es (`AccessManifest`), nennt die Manifestversion | Steckbrief, Abschnitt `access` | 2a, 3 |
+| Katalog der Funktionsrollen | verwendet ihn, führt eigene Rollen der Schule | liefert ihn (`RoleCatalog`, `function-roles.json`) | Core | 2a |
+| Meldung über Sperren und Entzüge (E52) | sendet `ident.access.changed` über S4 | empfängt, führt den lokalen Stand nach | `spec/v2/event` (neu) | 2a, 3 |
+| Abgleich des Sperr- und Sicherheitsversionsstands (E52) | bietet `GET /api/v1/access/state` an | ruft mindestens jede Minute ab, hält die lokale Kopie, prüft jeden Zugriff dagegen | `spec/v2/access-state` (neu) | 2a, 3 |
+| Herkunft und Verweise (E53) | bietet `GET /api/v1/access/assignments/{id}` an | ruft ab für Erklärung (Inspektor) und für Geltungsbereiche, die nie im Token stehen | `spec/v2/access-assignment` (neu) | 2a (Vertrag), 3, 8 |
+| Erster Organisations-Admin (E54) | führt das Verfahren | stellt den Baustein «Zugang ohne Konto» (Link und Code) und für den lokalen Betrieb den Installationsbefehl | – | 3, 5 |
+| Oberfläche der Rechteverwaltung (E55) | bindet den gemeinsamen Baustein ein | liefert Logik und Schnittstellen; die Komponenten liegen im UI-Repo | – | 7, 10 |
+
+**Meldung und Abgleich (E52):** Ident meldet jede kritische Änderung (Tabelle «Entzug», erste Zeile) über den bestehenden Ereigniskanal S4 mit der Art `ident.access.changed`. Das Ereignis nennt die Organisation, die fortlaufende Sicherheitsversion dieser Organisation, die Art der Änderung (Konto, Zuweisung, Rolle, Gastsitzung, Konfiguration, Modul) und die betroffenen technischen IDs. Es enthält keine Namen, keine Adressen und keine Fachdaten. Signatur, Wiederholung und die Ablehnung alter Ereignisse gelten wie für jedes S4-Ereignis. Der Abgleich läuft unabhängig davon: Der Core ruft mit seinem Dienst-Token (S2) `GET /api/v1/access/state` für eine Organisation ab und nennt die letzte bekannte Sicherheitsversion; Ident antwortet mit der aktuellen Version und allen Sperren und Entzügen seither oder, wenn die Folge nicht mehr lückenlos lieferbar ist, mit dem vollständigen Stand. Ein Modul sieht nur den Stand der Organisationen, für die es bei Ident eingetragen ist, und nur Einträge, die das Modul betreffen. Erkennt der Core eine Lücke in der Versionsfolge, holt er sofort ab. Die Fristen und das Verhalten bei veraltetem Stand stehen im Abschnitt «Claim und Entzug» und gelten unverändert. Im lokalen Betrieb gibt es weder Meldung noch Abgleich; der lokale Baustein schreibt denselben Stand unmittelbar.
+
+**Herkunft und Verweise (E53):** Ident liefert je Zuweisungs-ID aus dem Claim die vollständige Herkunft (Funktionsrolle, Quellrolle, Modulrolle, direkt oder geerbt, Geltungsbereiche, Gültigkeit, Konfigurationsversion, Freigabe, bei einer Delegation die Quellzuweisung) über `GET /api/v1/access/assignments/{id}`. Dieselbe Schnittstelle löst den serverseitigen Verweis auf, wenn eine Zuweisung die Geltungsbereiche `pupil` oder `relation` trägt (E45) oder der Claim wegen der Menge nur Verweise enthält. Abrufen darf nur das Modul selbst mit seinem Dienst-Token, nur für Zuweisungen, die es in der angefragten Organisation betreffen; jeder Abruf wird in Ident protokolliert. Der Core darf die Antwort höchstens bis zum Ablauf des Tokens (5 Minuten) und nur getrennt nach Organisation und Akteur zwischenspeichern; eine Sperre aus dem Sperrstand geht immer vor. Ist Ident nicht erreichbar und der Verweis nicht aufgelöst, wird verweigert (R34). Im lokalen Betrieb liefert der lokale Baustein dieselben Angaben aus der eigenen Datenbank.
+
+**Erster Organisations-Admin (E54):** Der Plattformbetrieb erfasst in Ident die Referenz des schriftlichen Auftrags der Schule, die vorgesehene Person und die von der Schule benannte bestätigende Stelle. Die bestätigende Stelle erhält Link und Einmalcode über getrennte Kanäle (Baustein «Zugang ohne Konto», Etappe 5), gültig 14 Tage, einmal verwendbar. Erst mit ihrer Bestätigung wird die Zuweisung wirksam; verfällt die Frist, verfällt der Antrag. Die bestätigende Stelle und die vorgesehene Person sind nie dieselbe Person. Erfassung, Versand, Bestätigung, Ablehnung und Verfall stehen im Sicherheitsprotokoll; Link und Code nur als Hash. Dasselbe Verfahren gilt, wenn nach E48 kein Organisations-Admin mehr wirksam ist. Im lokalen Betrieb ohne Ident setzt ein Installationsbefehl des Core den ersten `org_admin`; er läuft nur, solange die Organisation keinen wirksamen `org_admin` hat, und wird protokolliert.
+
+**Oberfläche (E55):** Die Bildschirme der Rechteverwaltung entstehen genau einmal, als gemeinsamer Baustein: Logik, Schnittstellen und Regeln im Core, Komponenten im UI-Repo (Etappe 10). Ein Modul mit lokaler Anmeldung bindet ihn gegen den lokalen Baustein ein, Ident gegen die eigene Datenhaltung; Bedienung und Regeln sind überall gleich. Ident baut keine eigenen Bildschirme für Zuweisungen, Rollen und Zuordnung, sondern ergänzt nur, was es allein gibt: Plattformrollen (E41) und das Verfahren für den ersten Organisations-Admin (E54). Etappe 7 liefert die Stammdaten aus connect und diese Einbindung; sie hängt deshalb neu auch an Etappe 10. Bis Etappe 10 fertig ist, verwalten Ident und die Module über Befehle und Schnittstellen.
 
 ### Claim und Entzug
 
@@ -755,6 +778,19 @@ Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eige
 | --- | --- | --- | --- | --- |
 | E51 | Das Glossary stellt als eigene Etappe 6b um, unabhängig von der Registry (Etappe 6). Beide hängen nur an den Etappen 2a bis 2c; eine Reihenfolge legt das Konzept nicht fest. Modus des Glossary: `hybrid`. | Umsetzung | #191, Glossary #682, Registry #322 | Erledigt ✅ |
 
+## Entscheide 1.8
+
+**Markus hat am 17.12.2026 per Kachel die vier offenen Punkte der Abgrenzung zwischen Ident und Core entschieden, alle wie empfohlen.** Sie stehen im Abschnitt «Abgrenzung Ident und Core». Die Umsetzung von Etappe 2a ruhte, bis sie entschieden waren.
+
+| Nr. | Entscheid | Abschnitt | betrifft | Status |
+| --- | --- | --- | --- | --- |
+| E52 | Sperren und Entzüge: Meldung über S4 (`ident.access.changed`) und zusätzlich Abgleich, den der Core mindestens jede Minute bei Ident abholt | Abgrenzung Ident und Core, Claim und Entzug | #148, #159, Ident #36 | Erledigt ✅ |
+| E53 | Vollständige Herkunft und Verweise (`pupil`, `relation`) über eine Leseschnittstelle bei Ident; Vertrag in Etappe 2a, Bau in den Etappen 3 und 8 | Abgrenzung Ident und Core | #148, #152, Ident #36 | Erledigt ✅ |
+| E54 | Erster Organisations-Admin: Erfassung durch den Plattformbetrieb, Bestätigung der Schule per Link und Einmalcode (14 Tage); lokal ein Installationsbefehl | Abgrenzung Ident und Core, Administration | #149, #156, Ident #36 | Erledigt ✅ |
+| E55 | Oberfläche der Rechteverwaltung als ein gemeinsamer Baustein (Core und UI), den Module und Ident einbinden; Etappe 7 nur noch Stammdaten und Einbindung | Abgrenzung Ident und Core, Umsetzung | #154, Ident #38 | Erledigt ✅ |
+
+Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state` und `spec/v2/access-assignment` entstehen im Repo EduKSX-Architektur; bis sie dort liegen, baut der Core diese Verträge nicht.
+
 ### Offen je Etappe
 
 Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest und dokumentiert sie dort.
@@ -764,9 +800,10 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | PHP-Schnittstellen für Einzelprüfung, Autorisierung, Abfrageeinschränkung und Erklärung | 2a (#148) | OFFEN |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
 | Vertrag «Quelle der Geltungsbereiche» | 2a (#148) | OFFEN |
-| Schema des Claims `eduksx_roles` in `spec/` (Architektur) | 2a (#148, #159) | OFFEN |
+| Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): vorhanden, Übernahme in den Core | 2a (#148, #159) | OFFEN |
+| Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53) | 2a (#159) | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |
-| Verfahren für den ersten Organisations-Admin (E25) | 3 (Ident #36) | OFFEN |
+| Verfahren für den ersten Organisations-Admin (E25): festgelegt mit E54; Umsetzung | 3 (Ident #36), lokal 2b (#156) | OFFEN |
 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | bei Inkrafttreten | OFFEN |
 | Datenschutz-Folgenabschätzung und Vorabkontrolle | vor Produktivbetrieb | OFFEN |
 | Restrisiko und Ersatzmassnahmen von Registry bis zur Umstellung (E50) | vor Produktivstart Registry | OFFEN |
