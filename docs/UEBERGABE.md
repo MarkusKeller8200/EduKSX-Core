@@ -9,7 +9,8 @@ danach wird er geschlossen.
 
 | Punkt | Status |
 | --- | --- |
-| Zusatzbereiche in README gekennzeichnet, Test `ZusatzbereicheTest`, Zeitplan des Mail-Protokolls am Schalter | Im Test |
+| Zusatzbereiche in README gekennzeichnet, Test `ZusatzbereicheTest` (kein geändertes Verhalten) | Im Test |
+| `eduksx-events-prune` beachtet `eduksx.schedule = false` nicht | Offen |
 | Eigene Pakete je Zusatz prüfen | Offen – erst mit Core 1.0 |
 
 ## Dienst-Tokens wechseln (17.12.2026, #163)

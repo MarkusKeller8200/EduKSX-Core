@@ -41,6 +41,8 @@ final class ZusatzbereicheTest extends TestCase
 
         $scheduled = $this->scheduled();
         $this->assertContains('eduksx-security-checkpoint', $scheduled);
+        // die Löschfrist des Mail-Protokolls läuft immer, auch wenn es ausgeschaltet wird
+        $this->assertContains('eduksx-mail-log-prune', $scheduled);
         $this->assertNotContains('eduksx-archive-offers', $scheduled);
         $this->assertNotContains('eduksx-role-requests', $scheduled);
         $this->assertNotContains('eduksx-events-prune', $scheduled);

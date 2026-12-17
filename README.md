@@ -54,21 +54,26 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 ### Kern und Zusatz
 
 Core bleibt ein Paket (#165). Der **Kern** gilt immer: Fehlerformat, Listen, ETag, Kopfzeilen, Steckbrief, `/health`,
-`/metrics`, Datenklassen, StrictSchema, Rechte, Konformitätstest. Ein **Zusatz** wirkt erst, wenn das Modul ihn
-einschaltet: Ohne Schalter gibt es weder Routen noch Einträge im Zeitplan, und Migrationen werden nie von selbst
-geladen, sondern je Bereich veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
+`/metrics`, Datenklassen, StrictSchema, Rechte, Einstellungen, Sicherheitsprotokoll, Konformitätstest. Ein **Zusatz**
+wirkt erst, wenn das Modul ihn einschaltet: Ohne Schalter gibt es keine Routen und keinen eigenen Eintrag im
+Zeitplan (Ausnahme Mail-Protokoll, siehe Tabelle), und Migrationen werden nie von selbst geladen, sondern je Bereich
+veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 
 | Zusatz | Einschalten | Migrationen (`vendor:publish --tag=`) | Lädt dann |
 | --- | --- | --- | --- |
 | E-Mail-Versand | `eduksx.mail.routes` mit `eduksx.mail.middleware` | `eduksx-mail-connection-migrations` | Routen `eduksx.mail.*` |
-| Mail-Protokoll | `eduksx.mail_log.enabled` (Vorgabe an, schreibt nur mit Tabelle) | `eduksx-mail-migrations` | Listener, Zeitplan `eduksx-mail-log-prune` |
+| Mail-Protokoll | `eduksx.mail_log.enabled` (Vorgabe an, schreibt nur mit Tabelle) | `eduksx-mail-migrations` | Listener; der Zeitplan `eduksx-mail-log-prune` läuft immer, damit die Löschfrist auch nach dem Ausschalten gilt |
 | Bestätigung mit zweitem Faktor | `eduksx.step_up.routes` | – | Routen `eduksx.step-up*` |
 | Archivangebot | `eduksx.archive_offers.enabled` | `eduksx-archive-migrations` | Zeitplan `eduksx-archive-offers` |
 | Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
 
-`tests/Unit/Kern/ZusatzbereicheTest.php` hält das fest.
+Immer geladen und ohne Wirkung, solange nichts sie nutzt: die Artisan-Befehle aller Bereiche, der Mail-Transport
+`eduksx`, die Middleware-Namen `eduksx.step-up` und `eduksx.service-token`, das Abruflimit `eduksx-events`. Zum Kern
+gehören der Zeitplan für Debug-Ablauf, Notfallzugriff, Sicherheitsprotokoll und Protokollpaket (abschaltbar mit
+`eduksx.schedule`) sowie die Migrationen `eduksx-settings-migrations`, `eduksx-security-migrations` und
+`eduksx-history-migrations`. `tests/Unit/Kern/ZusatzbereicheTest.php` hält Routen, Zeitplan und Migrationen fest.
 
 ### Steckbrief und /health (S5)
 
