@@ -1,5 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 17.12.2026 (2): Rollenkonzept Version 1.4 (#147): Entscheide E31–E39 aus der Zweitmeinung (Gremien-Schlüssel
+> auf `_member`, Schemaversion und Übergang für bestehende Module, Protokollumfang, Wertelisten und Geltungsbereiche
+> mit Schlüssel, Quelle der Geltungsbereiche, keine Selbstzuweisung, letzter Admin, `delegated` im Claim, Freigabe von
+> Updates). Offene Einzelheiten stehen in der Tabelle «Offen je Etappe». Nur Doku.
+>
 > Stand 17.12.2026: Rollenkonzept Version 1.3 (#147): Entscheide E21–E30 aus dem Review (RO1 entfällt, Token je Modul
 > und Organisation, Ident als Register der Rechte im Plattformbetrieb, erster Organisations-Admin, genehmigende Stelle,
 > Vorlage `access.*`, versäumte Überprüfung, Edulog ohne Geltungsbereich, Stellvertretung). Nur Doku.

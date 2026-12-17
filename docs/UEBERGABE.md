@@ -4,6 +4,17 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen.
 
+## Rollenkonzept 1.4 (17.12.2026, #147)
+
+Zweitmeinung zu Version 1.3 (Claude Doc «Zweitmeinung Rollenkonzept 1.3 (Core #147)»). Markus hat alle neun
+Empfehlungen beschlossen; sie stehen als E31–E39 in `docs/KONZEPT-ROLLEN.md` (Abschnitt «Entscheide 1.4»). Für Etappe 2a
+(#148) wichtig: drei Schlüssel enden neu auf `_member` (E31); das Manifest nennt `access.schema`, ohne Angabe gilt das
+bisherige Modell mit RO1 weiter (E32); Wertelisten für `category`, `actors`, `protection` und Schlüssel der
+Geltungsbereiche mit `site` und `unit` getrennt (E34); Vertrag «Quelle der Geltungsbereiche» (E35); Claim-Eintrag mit
+`delegated` (E38). Was eine Etappe noch festlegen muss, steht unter «Offen je Etappe». Die Widersprüche zum
+Architektur-Repo (RO1, Claim-Schema, `eduksx_orgs.role`, Tokenlaufzeit, Typen der Geltungsbereiche) werden dort
+nachgeführt. Das Urteil des privacy-reviewer zu 1.4 steht aus. Nur Doku.
+
 ## Rollenkonzept 1.3 (17.12.2026, #147)
 
 Review von Version 1.2 (Claude Doc «Review Rollenkonzept 1.2 (Core #147)»). Markus hat alle zehn Empfehlungen
