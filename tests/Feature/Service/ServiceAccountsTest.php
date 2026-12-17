@@ -202,7 +202,7 @@ final class ServiceAccountsTest extends TestCase
         $this->assertSame([$new->id], $this->accounts()->expiringTokens(90)->pluck('id')->all());
         $this->assertSame(0, $this->accounts()->expiringTokens(1)->count());
         $entry = ServiceAccountAudit::query()->where('action', 'token.rotated')->sole();
-        $this->assertSame([$old->id, $new->id], [$entry->token_id, $entry->details['successor_id']]);
+        $this->assertSame([$old->id, $new->id], [$entry->token_id, $entry->details['successor_id'] ?? null]);
         $this->assertStringNotContainsString($newPlain, (string) json_encode($entry->details));
         // ein zweiter Wechsel desselben Tokens in der Übergangszeit wird abgewiesen
         try {
