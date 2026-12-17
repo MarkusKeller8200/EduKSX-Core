@@ -5,6 +5,14 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Dienst-Tokens wechseln (17.12.2026, #163)
+
+| Punkt | Status |
+| --- | --- |
+| `ServiceAccounts::rotateToken()` und `expiringTokens()` (PR 181) | Im Test |
+| Module bieten den Wechsel in ihrer Oberfläche an und weisen auf ablaufende Tokens hin | Offen |
+| JWT über JWKS als Zusatz, sobald Ident Tokens ausstellt | Offen |
+
 ## /metrics in Core (17.12.2026, #161)
 
 | Punkt | Status |
