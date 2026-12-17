@@ -6,7 +6,6 @@ use EduKSX\Core\Module;
 use EduKSX\Core\Spec\Schemas;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -16,7 +15,7 @@ use Throwable;
  * `eduksx.access_state.ident_url` und `eduksx.access_state.token` (Umgebung, nie im Repository).
  *
  * Jede Antwort wird gegen ihr Schema geprüft und muss zur Anfrage passen (Organisation, Modul, Zuweisung). Alles
- * andere ist ein Fehler (`RuntimeException`), und der Aufrufer verweigert (R34). Fehlermeldungen nennen keine IDs
+ * andere ist ein Fehler (`IdentAccessFailed`), und der Aufrufer verweigert (R34). Fehlermeldungen nennen keine IDs
  * von Personen und nie das Token. Die Antworten werden hier nicht zwischengespeichert.
  *
  * @experimental
@@ -38,7 +37,7 @@ final class IdentAccessClient
      *
      * @return array<string, mixed>
      *
-     * @throws RuntimeException
+     * @throws IdentAccessFailed
      */
     public static function state(string $organizationId, ?int $since = null): array
     {
@@ -48,7 +47,7 @@ final class IdentAccessClient
         }
         $state = self::get('access/state', $query, 'access-state');
         if (strtolower((string) $state['organization_id']) !== $query['organization_id'] || $state['module'] !== Module::key()) {
-            throw new RuntimeException('Ident: Der Sperrstand gilt nicht für die angefragte Organisation und dieses Modul.');
+            throw new IdentAccessFailed('Ident: Der Sperrstand gilt nicht für die angefragte Organisation und dieses Modul.');
         }
 
         return $state;
@@ -60,17 +59,17 @@ final class IdentAccessClient
      *
      * @return array<string, mixed>
      *
-     * @throws RuntimeException
+     * @throws IdentAccessFailed
      */
     public static function assignment(string $organizationId, string $assignmentId): array
     {
-        if ($assignmentId === '' || strlen($assignmentId) > 255 || preg_match('/^[A-Za-z0-9._:-]+$/', $assignmentId) !== 1) {
-            throw new RuntimeException('Ident: Ungültige Zuweisungs-ID.');
+        if ($assignmentId === '' || strlen($assignmentId) > 255 || preg_match('/^[A-Za-z0-9_][A-Za-z0-9._:-]*$/', $assignmentId) !== 1) {
+            throw new IdentAccessFailed('Ident: Ungültige Zuweisungs-ID.');
         }
         $organizationId = self::organization($organizationId);
         $assignment = self::get('access/assignments/'.rawurlencode($assignmentId), ['organization_id' => $organizationId], 'access-assignment');
         if (strtolower((string) $assignment['organization_id']) !== $organizationId || $assignment['module'] !== Module::key() || $assignment['assignment'] !== $assignmentId) {
-            throw new RuntimeException('Ident: Die Herkunft gilt nicht für die angefragte Zuweisung, Organisation und dieses Modul.');
+            throw new IdentAccessFailed('Ident: Die Herkunft gilt nicht für die angefragte Zuweisung, Organisation und dieses Modul.');
         }
 
         return $assignment;
@@ -79,7 +78,7 @@ final class IdentAccessClient
     private static function organization(string $organizationId): string
     {
         if (! Str::isUuid($organizationId)) {
-            throw new RuntimeException('Ident: Ungültige Organisation.');
+            throw new IdentAccessFailed('Ident: Ungültige Organisation.');
         }
 
         return strtolower($organizationId);
@@ -94,19 +93,19 @@ final class IdentAccessClient
         $base = self::baseUrl();
         $token = self::token();
         if ($base === null || $token === null) {
-            throw new RuntimeException('Ident: Adresse (https) oder Dienst-Token fehlt (eduksx.access_state).');
+            throw new IdentAccessFailed('Ident: Adresse (https) oder Dienst-Token fehlt (eduksx.access_state).');
         }
         try {
             $response = Http::withToken($token)->acceptJson()->timeout(self::TIMEOUT)->connectTimeout(self::TIMEOUT)->withoutRedirecting()->get("{$base}/api/v1/{$path}", $query);
         } catch (Throwable $e) {
-            throw new RuntimeException('Ident: nicht erreichbar ('.class_basename($e).').');
+            throw new IdentAccessFailed('Ident: nicht erreichbar ('.class_basename($e).').');
         }
         if ($response->status() !== 200) {
-            throw new RuntimeException('Ident: Antwort '.$response->status().'.');
+            throw new IdentAccessFailed('Ident: Antwort '.$response->status().'.');
         }
         $data = json_decode($response->body());
         if (! is_object($data) || Schemas::errors($schema, $data, 'v2') !== []) {
-            throw new RuntimeException("Ident: Die Antwort entspricht nicht spec/v2/{$schema}.");
+            throw new IdentAccessFailed("Ident: Die Antwort entspricht nicht spec/v2/{$schema}.");
         }
 
         /** @var array<string, mixed> */

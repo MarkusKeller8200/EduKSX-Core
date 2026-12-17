@@ -31,11 +31,16 @@ final class AccessStateCommand extends Command
             foreach ($organizations as $organizationId) {
                 $this->line($organizationId.': Version '.(AccessState::securityVersion($organizationId) ?? 0).(AccessState::isStale($organizationId) ? ', veraltet' : ', aktuell'));
             }
-            if (! $this->option('status')) {
-                $this->line(AccessState::local() ? 'Lokaler Betrieb: kein Abgleich.' : 'Kein Abgleich: Adresse oder Dienst-Token von Ident fehlt.');
-            }
+            if ($this->option('status') || AccessState::local()) {
+                if (! $this->option('status')) {
+                    $this->line('Lokaler Betrieb: kein Abgleich.');
+                }
 
-            return self::SUCCESS;
+                return self::SUCCESS;
+            }
+            $this->error('Kein Abgleich: Adresse (https) oder Dienst-Token von Ident fehlt. Der Stand veraltet.');
+
+            return self::FAILURE;
         }
         $failed = 0;
         foreach ($organizations as $organizationId) {

@@ -53,7 +53,9 @@ final class ReceivePlatformEvent
         if (is_string($event->traceparent ?? null)) {
             TraceContext::start($event->traceparent);
         }
-        $errors = Schemas::errors('event', $event);
+        // Sperren und Entzüge nach dem Rollenkonzept (E52) kennt erst spec/v2; alle anderen Arten bleiben bei v1
+        $version = ($event->type ?? null) === 'ident.access.changed' ? 'v2' : 'v1';
+        $errors = Schemas::errors('event', $event, $version);
         if ($errors !== []) {
             Log::warning('eduksx.events.invalid', ['type' => is_string($event->type ?? null) ? $event->type : null, 'errors' => count($errors)]);
             $byField = [];
@@ -61,7 +63,7 @@ final class ReceivePlatformEvent
                 [$pointer, $message] = array_pad(explode(': ', $error, 2), 2, '');
                 $byField[$pointer][] = $message;
             }
-            throw ProblemException::common(422, 'invalid_event', 'Ereignis entspricht nicht spec/v1/event.schema.json.', [], $byField);
+            throw ProblemException::common(422, 'invalid_event', "Ereignis entspricht nicht spec/{$version}/event.schema.json.", [], $byField);
         }
 
         // Absender müssen genannt sein: eine leere Liste lässt niemanden zu, `*` ausdrücklich alle (#158)

@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Access;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\IdentAccessFailed;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Tests\TestCase;
@@ -13,7 +14,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 /**
  * Abruf bei Ident: Abgleich des Sperr- und Sicherheitsversionsstands (E52) und Herkunft einer Zuweisung (E53),
@@ -71,7 +71,7 @@ final class AccessSyncTest extends TestCase
             'module' => 'registry',
             'security_version' => $version,
             'configuration_version' => '42',
-            'generated_at' => '2026-12-17T22:31:00Z',
+            'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
             'complete' => $since === null,
             'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
         ];
@@ -156,16 +156,19 @@ final class AccessSyncTest extends TestCase
     public function test_no_sync_without_ident(): void
     {
         Http::fake();
-        config(['eduksx.access_state.local' => true]);
+        config(['eduksx.access_state.local' => true, 'eduksx.access_state.ident_url' => null]);
+        $this->assertTrue(AccessState::local());
         $this->assertFalse(AccessState::sync(self::ORG));
+        $this->artisan('eduksx:zugriffsstand')->expectsOutputToContain('Lokaler Betrieb')->assertSuccessful();
 
-        config(['eduksx.access_state.local' => false, 'eduksx.access_state.token' => null]);
+        config(['eduksx.access_state.local' => false, 'eduksx.access_state.ident_url' => 'https://ident.example', 'eduksx.access_state.token' => null]);
         $this->assertFalse(IdentAccessClient::configured());
         $this->assertFalse(AccessState::sync(self::ORG));
 
         config(['eduksx.access_state.token' => self::TOKEN, 'eduksx.access_state.ident_url' => 'http://ident.example']);
         $this->assertFalse(IdentAccessClient::configured(), 'nur https');
         $this->assertFalse(AccessState::sync(self::ORG));
+        $this->artisan('eduksx:zugriffsstand')->assertFailed();
         Http::assertNothingSent();
     }
 
@@ -215,11 +218,11 @@ final class AccessSyncTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://ident.example/api/v1/access/assignments/a-60?organization_id='.self::ORG
             && $request->hasHeader('Authorization', 'Bearer '.self::TOKEN));
 
-        foreach ([[self::ORG, 'a-31'], ['0193a1b2-0000-7000-8000-00000000a002', 'a-60'], [self::ORG, '../state'], ['keine-uuid', 'a-60']] as [$organization, $id]) {
+        foreach ([[self::ORG, 'a-31'], ['0193a1b2-0000-7000-8000-00000000a002', 'a-60'], [self::ORG, '../state'], [self::ORG, '..'], [self::ORG, '.'], ['keine-uuid', 'a-60']] as [$organization, $id]) {
             try {
                 IdentAccessClient::assignment($organization, $id);
                 $this->fail("{$id} hätte abgewiesen werden müssen.");
-            } catch (RuntimeException $e) {
+            } catch (IdentAccessFailed $e) {
                 $this->assertStringNotContainsString(self::TOKEN, $e->getMessage());
             }
         }
@@ -233,7 +236,7 @@ final class AccessSyncTest extends TestCase
             try {
                 IdentAccessClient::assignment(self::ORG, 'a-60');
                 $this->fail('Hätte scheitern müssen.');
-            } catch (RuntimeException $e) {
+            } catch (IdentAccessFailed $e) {
                 $this->assertStringStartsWith('Ident: ', $e->getMessage());
             }
         }

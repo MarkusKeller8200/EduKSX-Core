@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Lokaler Sperr- und Sicherheitsversionsstand (docs/KONZEPT-ROLLEN.md «Claim und Entzug», «Abgrenzung Ident und
@@ -78,7 +79,7 @@ final class AccessStateTest extends TestCase
             'module' => 'registry',
             'security_version' => $version,
             'configuration_version' => $configuration,
-            'generated_at' => '2026-12-17T22:31:00Z',
+            'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
             'complete' => $since === null,
             'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
         ];
@@ -163,6 +164,46 @@ final class AccessStateTest extends TestCase
         $this->assertFalse(AccessState::applyState(self::state(8)));
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::SUB));
         $this->assertSame(9, AccessState::securityVersion(self::ORG));
+    }
+
+    /** R39: Ein vollständiger Stand, der eine schon gemeldete neuere Sperre noch nicht kennt, hebt sie nicht auf. */
+    public function test_complete_state_keeps_newer_blocks_from_events(): void
+    {
+        AccessState::applyState(self::state(5));
+        AccessState::applyEvent(self::event(7, [['account', 'locked', self::SUB]]));
+
+        $this->assertFalse(AccessState::applyState(self::state(6, [['assignment', 'locked', 'a-1', 6]])));
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::SUB));
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ASSIGNMENT, 'a-1'));
+        $this->assertTrue(AccessState::isStale(self::ORG), 'die Lücke bleibt offen');
+
+        $this->assertTrue(AccessState::applyState(self::state(7, [['account', 'locked', self::SUB, 7]])));
+        $this->assertFalse(AccessState::isStale(self::ORG));
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ASSIGNMENT, 'a-1'));
+    }
+
+    /** R38: Eine alte (zwischengespeicherte) oder vordatierte Antwort gilt nicht als Abgleich. */
+    public function test_outdated_answer_is_not_a_sync(): void
+    {
+        foreach (['2026-12-17T22:28:59Z', '2026-12-17T22:32:01Z'] as $generatedAt) {
+            $state = self::state(5, [['account', 'locked', self::SUB, 5]]);
+            $state['generated_at'] = $generatedAt;
+
+            $this->assertFalse(AccessState::applyState($state));
+        }
+        $this->assertTrue(AccessState::isStale(self::ORG));
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::SUB));
+    }
+
+    /** E52: Führt Ident den Stand, schreibt der Core nie selbst; der Schalter «lokal» gilt nur ohne Adresse von Ident. */
+    public function test_record_is_refused_outside_local_operation(): void
+    {
+        config(['eduksx.access_state.local' => true, 'eduksx.access_state.ident_url' => 'https://ident.example']);
+        $this->assertFalse(AccessState::local());
+        $this->assertTrue(AccessState::isStale(self::ORG));
+
+        $this->expectException(LogicException::class);
+        AccessState::record(self::ORG, AccessState::ACCOUNT, 'unlocked', self::SUB);
     }
 
     /** R34: Eine Antwort, die nicht der Form entspricht oder für ein anderes Modul gilt, wird abgewiesen. */
