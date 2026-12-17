@@ -28,6 +28,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Version 1.2 präzisiert Claim und Entzug (Sperrstand lokal per Meldung von Ident, Abgleich jede Minute, bei veraltetem
   Stand nur sensible Rechte gesperrt), Vergabe vs. Delegation, Zielmandant, Plattformrollen, Rollen-Sperrung,
   versionsgebundene Freigaben, Abfrage-Autorisierung, Audit-Schutz und verbindliche Sicherheitstests.
+  Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review: Standardrollen `reader`/`editor`/`admin` keine Pflicht
+  mehr, Token je Modul und Organisation, Ident als Register der Rechte, erster Organisations-Admin, genehmigende
+  Stelle, Vorlage der `access.*`-Rechte, versäumte Überprüfung, Edulog-Vorschläge ohne Geltungsbereich, Stellvertretung.
 
 ## [0.8.0] – 2026-12-10
 
