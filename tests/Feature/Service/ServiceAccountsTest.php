@@ -198,8 +198,19 @@ final class ServiceAccountsTest extends TestCase
         // Übergangszeit: beide gelten
         $this->assertNotNull($this->accounts()->authenticate($oldPlain));
         $this->assertNotNull($this->accounts()->authenticate($newPlain));
-        $this->assertSame(['prod', 'prod'], $this->accounts()->expiringTokens(90)->pluck('name')->all());
-        $this->assertSame(1, $this->accounts()->expiringTokens(1)->count());
+        // das abgelöste Token erscheint nicht mehr als «läuft bald ab», der Nachfolger schon
+        $this->assertSame([$new->id], $this->accounts()->expiringTokens(90)->pluck('id')->all());
+        $this->assertSame(0, $this->accounts()->expiringTokens(1)->count());
+        $entry = ServiceAccountAudit::query()->where('action', 'token.rotated')->sole();
+        $this->assertSame([$old->id, $new->id], [$entry->token_id, $entry->details['successor_id']]);
+        $this->assertStringNotContainsString($newPlain, (string) json_encode($entry->details));
+        // ein zweiter Wechsel desselben Tokens in der Übergangszeit wird abgewiesen
+        try {
+            $this->accounts()->rotateToken($editor, $old, 90, 24);
+            $this->fail('Zweiter Wechsel hätte abgewiesen werden müssen');
+        } catch (ServiceAccountDenied $e) {
+            $this->assertStringContainsString('bereits gewechselt', $e->getMessage());
+        }
 
         $this->travel(25)->hours();
         $this->assertNull($this->accounts()->authenticate($oldPlain));
@@ -215,7 +226,7 @@ final class ServiceAccountsTest extends TestCase
                 // erwartet
             }
         }
-        $this->assertSame(4, ServiceAccountAudit::query()->where('action', 'token.rotated')->where('result', 'denied')->count());
+        $this->assertSame(5, ServiceAccountAudit::query()->where('action', 'token.rotated')->where('result', 'denied')->count());
 
         // ein kurz gültiges Token wird durch den Wechsel nie verlängert
         ['token' => $short] = $this->accounts()->createToken($editor, $account, 'kurz', 1);

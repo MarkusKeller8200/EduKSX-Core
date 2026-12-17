@@ -396,6 +396,9 @@ ServiceAccounts::denyTokensUsing(fn ($user) => TestMode::isPersona($user) ? 'Tes
 `expiringTokens($tage)` liefert gültige Tokens aktiver Konten, die bald ablaufen, für Hinweise an die
 Verantwortlichen. «Zuletzt verwendet» (`last_used_at`) wird höchstens einmal pro Minute nachgeführt. Die Prüfung von
 JWT über JWKS folgt als Zusatz, sobald Ident Tokens ausstellt.
+Bei Verdacht auf Missbrauch nicht wechseln, sondern widerrufen (`revokeToken()`) oder `overlapHours: 0` wählen: sonst
+lebt das alte Token die Übergangszeit weiter. Ein Token lässt sich nur einmal wechseln; `token.rotated` nennt im
+Protokoll altes und neues Token (`successor_id`).
 
 ```php
 ['plain' => $neu] = $accounts->rotateToken($user, $token, 365, overlapHours: 24);   // im Protokoll: token.rotated
