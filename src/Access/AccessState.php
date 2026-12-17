@@ -4,6 +4,7 @@ namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Module;
+use EduKSX\Core\Spec\InvalidSchemaData;
 use EduKSX\Core\Spec\Schemas;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -136,7 +137,7 @@ final class AccessState
      * Antwort des Abgleichs übernehmen (`spec/v2/access-state`). false: Die Antwort ist älter als der lokale Stand oder
      * schliesst nicht an ihn an – dann den vollständigen Stand holen. Nur eine übernommene Antwort gilt als Abgleich.
      *
-     * @throws \EduKSX\Core\Spec\InvalidSchemaData wenn die Antwort nicht der Form entspricht
+     * @throws InvalidSchemaData wenn die Antwort nicht der Form entspricht
      * @throws InvalidArgumentException wenn die Antwort für ein anderes Modul gilt
      */
     public static function applyState(mixed $state): bool
