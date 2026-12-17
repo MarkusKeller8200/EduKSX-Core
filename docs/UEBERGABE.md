@@ -5,6 +5,13 @@ Stand: **07.12.2026** – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröf
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Kern und Zusatz (17.12.2026, #165)
+
+| Punkt | Status |
+| --- | --- |
+| Zusatzbereiche in README gekennzeichnet, Test `ZusatzbereicheTest`, Zeitplan des Mail-Protokolls am Schalter | Im Test |
+| Eigene Pakete je Zusatz prüfen | Offen – erst mit Core 1.0 |
+
 ## Dienst-Tokens wechseln (17.12.2026, #163)
 
 | Punkt | Status |

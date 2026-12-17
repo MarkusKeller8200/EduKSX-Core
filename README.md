@@ -51,6 +51,25 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Deutsche Beschreibungen je Tabelle, Spalte und Wert, Kommentar in PostgreSQL | `Data\Descriptions`, `StrictSchema::comment()` | DB A8 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 
+### Kern und Zusatz
+
+Core bleibt ein Paket (#165). Der **Kern** gilt immer: Fehlerformat, Listen, ETag, Kopfzeilen, Steckbrief, `/health`,
+`/metrics`, Datenklassen, StrictSchema, Rechte, Konformitätstest. Ein **Zusatz** wirkt erst, wenn das Modul ihn
+einschaltet: Ohne Schalter gibt es weder Routen noch Einträge im Zeitplan, und Migrationen werden nie von selbst
+geladen, sondern je Bereich veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
+
+| Zusatz | Einschalten | Migrationen (`vendor:publish --tag=`) | Lädt dann |
+| --- | --- | --- | --- |
+| E-Mail-Versand | `eduksx.mail.routes` mit `eduksx.mail.middleware` | `eduksx-mail-connection-migrations` | Routen `eduksx.mail.*` |
+| Mail-Protokoll | `eduksx.mail_log.enabled` (Vorgabe an, schreibt nur mit Tabelle) | `eduksx-mail-migrations` | Listener, Zeitplan `eduksx-mail-log-prune` |
+| Bestätigung mit zweitem Faktor | `eduksx.step_up.routes` | – | Routen `eduksx.step-up*` |
+| Archivangebot | `eduksx.archive_offers.enabled` | `eduksx-archive-migrations` | Zeitplan `eduksx-archive-offers` |
+| Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
+| Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
+| Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
+
+`tests/Unit/Kern/ZusatzbereicheTest.php` hält das fest.
+
 ### Steckbrief und /health (S5)
 
 Mit gesetztem `EDUKSX_MODULE` antworten `GET /.well-known/eduksx-module.json` und `GET /health`. Die Werte des
