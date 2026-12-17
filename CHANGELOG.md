@@ -6,6 +6,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **`GET /metrics` für alle Module (#161, Plattform S5):** Mit `EDUKSX_METRICS_TOKEN` liefert Core Messwerte im
+  Textformat von Prometheus, mit festen Namen (`eduksx_build_info`, `eduksx_http_requests_total`,
+  `eduksx_http_request_duration_seconds`, `eduksx_logins_total`, `eduksx_queue_jobs`) und dem Modul im Label `module`.
+  Ohne Token gibt es den Pfad nicht und es wird nichts gezählt. Eigene Bestandszahlen: `Metrics::gauge()`. Keine
+  Personendaten in Namen, Labels oder Werten. **Übernahme:** Module mit eigener Route `/metrics` (Glossary) stellen auf
+  Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)».
+
 ### Geändert
 - **Übernahme nötig – Absender von Plattform-Ereignissen ausdrücklich nennen (#158):** `EDUKSX_EVENTS_SOURCES` ist neu
   Pflicht. Ohne Eintrag weist `POST /api/v1/platform-events` jedes Ereignis mit 403 ab (bisher: leer = alle); `*` lässt

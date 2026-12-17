@@ -66,6 +66,7 @@
 | Listen (Cursor, ETag, CORS) | im Beta-Test | 0.1.0 | API-Standard A5, B2, B5, C6 |
 | Prüfungen (Spectral-Regelsatz, Konformitätstest) | im Beta-Test | 0.1.0 | API-Standard D3, D8; DB E5 |
 | Steckbrief und /health (#13) | veröffentlicht | 0.2.0 | Plattform S5 |
+| /metrics im Textformat von Prometheus (#161) | umgesetzt, unveröffentlicht | – | Plattform S5, Qualität § 5 |
 | Empfang S4-Ereignisse, Signer, CloudEvent (#14) | veröffentlicht | 0.2.0 | Plattform S4, SP6 |
 | Historie data_changes mit Datenklassen (#15) | veröffentlicht | 0.2.0 | DB-Standard A7, B2 |
 | Plattform-Schemas aus spec/ (#16) | veröffentlicht | 0.2.0 | Core C11 |

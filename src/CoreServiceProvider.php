@@ -20,6 +20,7 @@ use EduKSX\Core\Http\Controllers\ReceivePlatformEvent;
 use EduKSX\Core\Http\Controllers\StepUpController;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
+use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Logging\OrganizationDebug;
@@ -29,8 +30,11 @@ use EduKSX\Core\Mail\MailLog;
 use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
+use EduKSX\Core\Platform\Metrics;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Settings\Settings;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Http\Kernel;
@@ -153,6 +157,7 @@ final class CoreServiceProvider extends ServiceProvider
         if (method_exists($kernel, 'prependMiddleware')) {   // @phpstan-ignore function.alreadyNarrowedType (Kernel-Vertrag kennt die Methode nicht)
             $kernel->prependMiddleware(AssignRequestId::class);
             $kernel->pushMiddleware(SecurityHeaders::class);
+            $kernel->pushMiddleware(CountRequests::class);
         }
 
         RateLimiter::for('api', function (Request $request) {
@@ -162,6 +167,10 @@ final class CoreServiceProvider extends ServiceProvider
             return $token !== null ? $limit->by('token:'.hash('sha256', $token)) : $limit->by('ip:'.$request->ip());
         });
         RateLimiter::for('eduksx-events', fn (Request $request) => Limit::perMinute((int) config('eduksx.events.rate_limit', 600))->by('ip:'.$request->ip()));
+
+        // Anmeldungen zählen (nur mit EDUKSX_METRICS_TOKEN); gezählt wird das Ergebnis, nie die Person
+        Event::listen(Login::class, fn () => Metrics::login('ok'));
+        Event::listen(Failed::class, fn () => Metrics::login('failed'));
 
         $this->registerRoutes();
     }
@@ -179,6 +188,10 @@ final class CoreServiceProvider extends ServiceProvider
             }
             if (config('eduksx.routes.health', true)) {
                 Route::get('/health', fn () => Health::response())->name('eduksx.health');
+            }
+            if (config('eduksx.routes.metrics', true)) {
+                // ohne Sitzung und Cookies; 404, solange kein EDUKSX_METRICS_TOKEN gesetzt ist (#161)
+                Route::get('/metrics', fn (Request $request) => Metrics::response($request))->middleware('throttle:60,1')->name('eduksx.metrics');
             }
         }
         if (config('eduksx.step_up.routes', false)) {

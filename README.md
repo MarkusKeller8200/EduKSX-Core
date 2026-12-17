@@ -63,6 +63,34 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
 
+### /metrics (S5)
+
+Mit `EDUKSX_MODULE` und `EDUKSX_METRICS_TOKEN` antwortet `GET /metrics` im Textformat von Prometheus (#161). Ohne Token
+gibt es den Pfad nicht (404) und es wird nichts gezählt; mit falschem oder fehlendem Token antwortet er mit 401. Das
+Token ist ein Geheimnis (mindestens 32 zufällige Zeichen) und gehört nur dem Betrieb. Die Namen sind in allen Modulen
+gleich, das Modul steht im Label `module`:
+
+| Messwert | Art | Labels | Bedeutung |
+| --- | --- | --- | --- |
+| `eduksx_build_info` | gauge | `version`, `core` | Version des Moduls und von `eduksx/core` |
+| `eduksx_http_requests_total` | counter | `class`, `status` | Anfragen nach Art (`read_public`, `read`, `write`, `export`) und Statusklasse (`2xx` …) |
+| `eduksx_http_request_duration_seconds` | histogram | `class`, `le` | Antwortzeit, Grenzen 0.05 bis 5 s |
+| `eduksx_logins_total` | counter | `result` | Anmeldungen `ok` und `failed` (Ereignisse `Login`, `Failed`) |
+| `eduksx_queue_jobs` | gauge | `state` | Aufträge `pending` und `failed`, sofern die Tabellen bestehen |
+| `eduksx_<modul>_<name>` | gauge | – | eigene Bestandszahlen des Moduls |
+
+```php
+// AppServiceProvider des Moduls: eigene Bestandszahl, nur Zahlen, nie Personendaten
+Metrics::gauge('terms_published', 'Veröffentlichte Begriffe', fn () => Term::published()->count());
+// Art einer Route festlegen, wenn die Methode nicht reicht
+Route::get('/api/v1/terms/export', …)->defaults('eduksx_class', 'export');
+```
+
+Die Art folgt sonst der Methode: Lesen ohne Anmeldung `read_public`, mit Anmeldung oder Token `read`, alles andere
+`write`. `/metrics`, `/health` und `/up` werden nicht gezählt. Die Zähler liegen im Cache der Anwendung; er muss
+`increment` über Prozesse hinweg können (Datenbank, Redis, nicht `array`). Abschalten: `eduksx.routes.metrics` auf
+`false`. Im Steckbrief trägt das Modul den Pfad unter `manifest.urls.metrics` ein.
+
 ### S4-Ereignisse empfangen
 
 ```bash
