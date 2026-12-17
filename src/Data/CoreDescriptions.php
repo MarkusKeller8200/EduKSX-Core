@@ -147,6 +147,7 @@ final class CoreDescriptions
             'configuration_version' => ['Konfigurationsversion', 'freigegebene Version der Berechtigungskonfiguration'],
             'synced_at' => ['Abgeglichen am', 'letzter erfolgreicher Abgleich mit Ident'],
             'gap_at' => ['Lücke seit', 'Lücke in der Versionsfolge, bis ein Abgleich sie schliesst'],
+            'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident die Organisation als gelöscht meldet (E57)'],
         ],
         'access_state_entries' => [
             'kind' => ['Art', 'worauf sich der Eintrag bezieht', ['account' => 'Konto', 'assignment' => 'Zuweisung', 'role' => 'Funktionsrolle', 'guest_session' => 'Gastsitzung', 'configuration' => 'Berechtigungskonfiguration', 'module' => 'Modul']],
@@ -154,6 +155,7 @@ final class CoreDescriptions
             'effect' => ['Wirkung', 'Meldung von Ident', ['locked' => 'gesperrt', 'unlocked' => 'Sperre aufgehoben', 'revoked' => 'entzogen', 'replaced' => 'neue Version veröffentlicht']],
             'security_version' => ['Sicherheitsversion', 'Version, mit der die Änderung wirksam wurde'],
             'effective_at' => ['Wirksam ab', 'Zeitpunkt laut Ident, leer bei einer Meldung ohne Zeitpunkt'],
+            'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident das Konto oder die Organisation als gelöscht meldet (E57)'],
         ],
     ];
 }

@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-17 (Version 1.8, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.9, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -682,6 +682,12 @@ Die Claims werden nur aus vertrauenswürdigen, für das jeweilige Modul bzw. den
 
 Ident führt den massgebenden Sperr- und Sicherheitsversionsstand und meldet jede kritische Änderung den betroffenen Modulen unverzüglich, mit fortlaufender Sicherheitsversion; betroffene Sitzungen, Tokens, Refresh-Vorgänge und Caches sind zu invalidieren. Der Core hält diesen Stand lokal und prüft jeden geschützten Zugriff dagegen, ohne Ident bei jeder Anfrage abzufragen. So bleiben Module nutzbar, wenn Ident kurz nicht erreichbar ist. Erreicht eine Meldung ein Modul nicht, etwa eine selbst gehostete Instanz, die nur ausgehend verbindet, gilt allein der Abgleich. Damit eine verlorene Meldung nicht unbemerkt bleibt, gleicht der Core den Stand mindestens jede Minute mit Ident ab und lädt ihn neu, sobald er eine Lücke in der Versionsfolge erkennt. Der lokale Stand gilt als veraltet, wenn der letzte erfolgreiche Abgleich mehr als 2 Minuten zurückliegt oder eine erkannte Lücke nicht geschlossen werden konnte. Bei veraltetem Stand verweigert der Core privilegierte und besonders schützenswerte Rechte sowie Notfallzugriff und Vergabe von Rechten; übrige Rechte bleiben bis zum Ablauf des Tokens (höchstens 5 Minuten) nutzbar, eine Erneuerung des Tokens setzt einen aktuellen Stand voraus. Für bekannte Sperren ist nie ein veralteter «erlaubt»-Cache zulässig. Im lokalen Betrieb gilt der lokale Zustand unmittelbar. Versions- und Zeitprüfungen werden auch bei länger laufenden Exporten, Streams und Aufträgen vor weiterer Freigabe/Ausgabe durchgeführt; bereits rechtmässig ausgegebene Daten können nicht rückwirkend entzogen werden.
 
+**Gastsitzung und Konfigurationsversion (E56):** Der Core prüft die Sitzungs-ID des Tokens (`sid`) gegen den Sperrstand; eine gesperrte oder entzogene Gastsitzung gilt nie, auch nicht bis zum Ablauf des Tokens. Ident stellt für Gäste kein Token ohne `sid` aus. Der Core vergleicht ausserdem die Version im Claim (`eduksx_roles.version`) mit der Konfigurationsversion des lokalen Stands: Weicht sie ab, gilt das Token nicht mehr, und der Client holt ein neues. So wirken entfernte Rechte ab der nächsten geschützten Prüfung (R29), nicht erst mit dem Tokenablauf. Kennt der Core noch keine Konfigurationsversion, gilt der Stand als veraltet (R38).
+
+**Bereinigung des lokalen Stands (E57):** Der lokale Sperrstand enthält nur, was für die Prüfung nötig ist. Eine aufgehobene Sperre und eine abgelöste Konfigurationsversion werden gelöscht, sobald die lückenlos bekannte Sicherheitsversion sie erreicht hat; ältere Meldungen dazu werden ohnehin verworfen. Meldet Ident ein Konto oder eine Organisation als gelöscht (`ident.user.deleted`, `ident.organization.deleted`), merkt der Core die zugehörigen Einträge bzw. den ganzen Stand der Organisation sofort zur Löschung vor und löscht sie, sobald kein vorher ausgestelltes Token mehr gelten kann (nach 6 Minuten); so fällt eine Sperre nie vor dem letzten gültigen Token weg. Einmal täglich holt der Core den vollständigen Stand, damit nichts liegen bleibt, was Ident nicht mehr führt. Im lokalen Betrieb gelten dieselben Regeln ohne Abgleich. Die Nachvollziehbarkeit von Sperren und Aufhebungen liegt bei Ident und im Sicherheitsprotokoll (E40), nicht im Sperrstand.
+
+**Schreibweise der IDs (E58):** Technische IDs (Konto `sub`, Zuweisung, Rollenschlüssel, Sitzung, Konfigurationsversion, Modulschlüssel) werden zeichengenau verglichen. Ident schreibt dieselbe ID im Claim, in Meldungen, im Abgleich und in der Herkunftsabfrage gleich. Die Organisations-ID ist eine UUID und wird klein geführt und verglichen.
+
 ### Verbindliche Sicherheitstests
 
 Vor Freigabe der jeweiligen Etappe sind insbesondere die folgenden negativen und positiven Fälle automatisiert nachzuweisen:
@@ -789,7 +795,17 @@ Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eige
 | E54 | Erster Organisations-Admin: Erfassung durch den Plattformbetrieb, Bestätigung der Schule per Link und Einmalcode (14 Tage); lokal ein Installationsbefehl | Abgrenzung Ident und Core, Administration | #149, #156, Ident #36 | Erledigt ✅ |
 | E55 | Oberfläche der Rechteverwaltung als ein gemeinsamer Baustein (Core und UI), den Module und Ident einbinden; Etappe 7 nur noch Stammdaten und Einbindung | Abgrenzung Ident und Core, Umsetzung | #154, Ident #38 | Erledigt ✅ |
 
-Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state` und `spec/v2/access-assignment` entstehen im Repo EduKSX-Architektur (EduKSX-Architektur #213); bis sie dort liegen, baut der Core diese Verträge nicht.
+Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state` und `spec/v2/access-assignment` liegen im Repo EduKSX-Architektur (EduKSX-Architektur #213); der Core hat sie übernommen.
+
+## Entscheide 1.9
+
+**Markus hat am 18.12.2026 per Kachel drei Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf entschieden, alle wie empfohlen.** Sie stehen im Abschnitt «Claim und Entzug». Die übrigen Auflagen derselben Prüfung betrafen nur den Code und sind dort behoben.
+
+| Nr. | Entscheid | Abschnitt | betrifft | Status |
+| --- | --- | --- | --- | --- |
+| E56 | Gesperrte Gastsitzung gilt nie (`sid` gegen den Sperrstand); weicht die Version im Claim von der bekannten Konfigurationsversion ab, gilt das Token nicht und wird erneuert | Claim und Entzug | #148, Ident #36 | Im Test |
+| E57 | Sperrstand bereinigen: Aufgehobenes und Abgelöstes fällt weg, sobald es nicht mehr gebraucht wird; bei gelöschtem Konto oder gelöschter Organisation sofort; täglich vollständiger Abgleich | Claim und Entzug | #148, #159 | Im Test |
+| E58 | Technische IDs zeichengenau vergleichen; Ident schreibt dieselbe ID überall gleich; Organisations-ID klein | Claim und Entzug, Abgrenzung Ident und Core | #159, Ident #36 | Im Test |
 
 ### Offen je Etappe
 
@@ -800,8 +816,11 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | PHP-Schnittstellen für Einzelprüfung, Autorisierung, Abfrageeinschränkung und Erklärung | 2a (#148) | OFFEN |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
 | Vertrag «Quelle der Geltungsbereiche» | 2a (#148) | OFFEN |
-| Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): vorhanden, Übernahme in den Core | 2a (#148, #159) | OFFEN |
-| Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53) | 2a (#159) | OFFEN |
+| Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
+| Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53): übernommen; `Access\AccessState`, `Access\IdentAccessClient` | 2a (#159) | Im Test |
+| Anschluss von Claim und Sperrstand an die Zugriffsprüfung; Zwischenspeicher der Herkunft (E53) | 2a (#148) | OFFEN |
+| Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
+| Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |
 | Verfahren für den ersten Organisations-Admin (E25): festgelegt mit E54; Umsetzung | 3 (Ident #36), lokal 2b (#156) | OFFEN |
 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | bei Inkrafttreten | OFFEN |

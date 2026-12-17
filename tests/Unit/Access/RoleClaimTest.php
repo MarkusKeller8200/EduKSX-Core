@@ -63,6 +63,16 @@ final class RoleClaimTest extends TestCase
         $this->assertSame('org.pedagogy.cycle3_head', $claim->entries[3]->sourceRole);
         $this->assertNull($claim->entries[2]->validUntil);
         $this->assertFalse($claim->entries[0]->delegated);
+        $this->assertNull($claim->sessionId);
+    }
+
+    /** E56: Die Sitzungs-ID (`sid`) wird übernommen; bei Gästen ist sie die ID der Gastsitzung. */
+    public function test_reads_session_id(): void
+    {
+        $claims = self::example();
+        $claims['sid'] = 's-7';
+
+        $this->assertSame('s-7', RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at())->sessionId);
     }
 
     /** E38: Ein Eintrag aus einer Delegation ist als solcher erkennbar und nennt die Quellzuweisung. */

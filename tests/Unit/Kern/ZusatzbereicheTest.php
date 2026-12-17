@@ -46,6 +46,7 @@ final class ZusatzbereicheTest extends TestCase
         $this->assertNotContains('eduksx-archive-offers', $scheduled);
         $this->assertNotContains('eduksx-role-requests', $scheduled);
         $this->assertNotContains('eduksx-access-state', $scheduled);
+        $this->assertNotContains('eduksx-access-state-full', $scheduled);
         $this->assertNotContains('eduksx-events-prune', $scheduled);
     }
 

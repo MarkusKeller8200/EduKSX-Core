@@ -188,6 +188,18 @@ final class AccessSyncTest extends TestCase
 
         $names = array_map(fn ($event): string => (string) $event->description, $this->app->make(Schedule::class)->events());
         $this->assertContains('eduksx-access-state', $names);
+        $this->assertContains('eduksx-access-state-full', $names);
+    }
+
+    /** E57: Der tägliche Lauf holt den vollständigen Stand, auch wenn die Änderungen anschliessen würden. */
+    public function test_full_run_fetches_complete_state(): void
+    {
+        AccessState::applyState(self::state(5, [['assignment', 'locked', 'a-9', 5]]));
+        Http::fake(['ident.example/*' => Http::response(self::state(5))]);
+
+        $this->artisan('eduksx:zugriffsstand', ['--voll' => true])->assertSuccessful();
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ASSIGNMENT, 'a-9'), 'was Ident nicht mehr führt, fällt weg');
+        Http::assertSent(fn (Request $request): bool => ! str_contains($request->url(), 'since='));
     }
 
     /** E52: Erkennt der Core beim Empfang einer Meldung eine Lücke, gleicht er nach der Antwort sofort ab. */

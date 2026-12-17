@@ -87,7 +87,7 @@ final class AccessStateTest extends TestCase
         return $since === null ? $state : $state + ['since' => $since];
     }
 
-    private static function claim(): RoleClaim
+    private static function claim(?string $sid = null): RoleClaim
     {
         $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/zwei-zuweisungen.json'), true, flags: JSON_THROW_ON_ERROR);
         $claims['iat'] = CarbonImmutable::now()->getTimestamp() - 10;
@@ -95,6 +95,9 @@ final class AccessStateTest extends TestCase
         $claims['eduksx_roles']['modules']['registry'][0]['delegated'] = true;
         $claims['eduksx_roles']['modules']['registry'][0]['delegated_from'] = 'a-99';
         $claims['eduksx_roles']['modules']['registry'][0]['assignment'] = 'a-40';
+        if ($sid !== null) {
+            $claims['sid'] = $sid;
+        }
 
         return RoleClaim::read($claims, 'registry', self::ORG, 'registry', CarbonImmutable::now());
     }
@@ -350,6 +353,67 @@ final class AccessStateTest extends TestCase
 
         AccessState::applyState(self::state(4, [['assignment', 'revoked', 'a-23', 1]]));
         $this->assertSame(['a-40 reader', 'a-17 class_teacher'], array_map(fn (ClaimEntry $e): string => $e->assignment.' '.$e->role, AccessState::allowed($claim)));
+    }
+
+    /** E56: Eine gesperrte oder entzogene Gastsitzung (`sid`) gilt nie; andere Sitzungen sind nicht betroffen. */
+    public function test_allowed_is_empty_for_blocked_guest_session(): void
+    {
+        AccessState::applyState(self::state(1, [['guest_session', 'revoked', 's-7', 1]]));
+
+        $this->assertSame([], AccessState::allowed(self::claim('s-7')));
+        $this->assertCount(4, AccessState::allowed(self::claim('s-8')));
+        $this->assertCount(4, AccessState::allowed(self::claim()));
+        $this->assertSame('s-7', self::claim('s-7')->sessionId);
+    }
+
+    /** E56, R29: Weicht die Version im Claim von der bekannten Konfigurationsversion ab, gilt das Token nicht mehr. */
+    public function test_allowed_is_empty_when_configuration_version_differs(): void
+    {
+        $claim = self::claim();
+        AccessState::applyState(self::state(1));
+        $this->assertTrue(AccessState::versionMatches($claim));
+        $this->assertCount(4, AccessState::allowed($claim));
+
+        AccessState::applyEvent(self::event(2, [['configuration', 'replaced', '43']]));
+        $this->assertFalse(AccessState::versionMatches($claim));
+        $this->assertSame([], AccessState::allowed($claim));
+    }
+
+    /** E57: Aufgehobene Sperren und abgelöste Konfigurationsversionen fallen weg, sobald sie nicht mehr gebraucht werden. */
+    public function test_lifted_blocks_and_old_versions_are_removed(): void
+    {
+        AccessState::applyState(self::state(5, [['account', 'locked', self::SUB, 4], ['configuration', 'replaced', '42', 5]]));
+        AccessState::applyEvent(self::event(6, [['account', 'unlocked', self::SUB], ['configuration', 'replaced', '43']]));
+
+        $this->assertSame(['configuration' => '43'], DB::table('access_state_entries')->pluck('entry_id', 'kind')->all());
+
+        // bei einer Lücke bleibt die Aufhebung liegen, bis die lückenlose Version sie erreicht (sie schützt vor älteren Meldungen)
+        AccessState::applyEvent(self::event(9, [['assignment', 'unlocked', 'a-1']]));
+        $this->assertSame(2, DB::table('access_state_entries')->count());
+        AccessState::applyState(self::state(9, [], since: 6, configuration: '43'));
+        $this->assertSame(1, DB::table('access_state_entries')->count());
+    }
+
+    /** E57: Einträge gelöschter Konten und Organisationen werden vorgemerkt und fallen weg, sobald kein altes Token mehr gilt. */
+    public function test_deleted_accounts_and_organizations_are_purged(): void
+    {
+        AccessState::applyState(self::state(5, [['account', 'locked', self::SUB, 4], ['assignment', 'locked', 'a-1', 5]]));
+        $event = new PlatformEventReceived('0193a1b2-1111-7000-8000-0000000000e2', 'ident.user.deleted', 'https://ident.example', '2026-12-17T22:30:00Z', null, ['user_id' => '0193a1b2-0000-7000-8000-00000000b001', 'subject' => self::SUB]);
+        Event::dispatch($event->eventName(), $event);
+
+        $this->assertSame(0, AccessState::purge());
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::SUB), 'die Sperre bleibt, solange ein altes Token gelten kann');
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(AccessState::PURGE_AFTER));
+        $this->assertSame(1, AccessState::purge());
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::SUB));
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ASSIGNMENT, 'a-1'));
+
+        $event = new PlatformEventReceived('0193a1b2-1111-7000-8000-0000000000e3', 'ident.organization.deleted', 'https://ident.example', '2026-12-17T22:30:00Z', null, ['organization_id' => self::ORG]);
+        Event::dispatch($event->eventName(), $event);
+        $this->assertSame([], AccessState::organizations(), 'fällt sofort aus dem Abgleich');
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(AccessState::PURGE_AFTER));
+        $this->assertSame(2, AccessState::purge());
+        $this->assertNull(AccessState::securityVersion(self::ORG));
     }
 
     /** R18: Ist das Konto oder das Modul gesperrt, gilt kein Eintrag des Claims; nach Ablauf des Tokens ohnehin keiner. */
