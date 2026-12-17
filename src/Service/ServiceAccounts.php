@@ -22,6 +22,8 @@ use Illuminate\Support\Str;
  * - Anlegen mit dem Recht `ability` (falls gesetzt); verwalten die verantwortliche Person oder wer `manage_all_ability`
  *   hat. Ein Konto kann einer Organisation gehören (`organization_id`); wer sie verwaltet, entscheidet das Modul über
  *   `manageUsing()`.
+ * - Wechsel ohne Unterbruch (#163): `rotateToken()` stellt ein Nachfolge-Token aus; das alte gilt noch für die
+ *   Übergangszeit (Vorgabe 24 Stunden, höchstens 7 Tage) und läuft dann ab. `expiringTokens()` nennt, was bald abläuft.
  * - Das Modul kann Personen von Tokens ausschliessen (`denyTokensUsing()`, z. B. Testpersonen des Registry-Testmodus).
  * - Jede Änderung und jeder abgewiesene Zugriff mit bekanntem Token steht im Protokoll `service_account_audit`.
  *
@@ -30,6 +32,9 @@ use Illuminate\Support\Str;
 final class ServiceAccounts
 {
     public const MAX_DAYS = 365;
+
+    /** Längste Zeit in Stunden, in der beim Wechsel altes und neues Token nebeneinander gelten */
+    public const MAX_OVERLAP_HOURS = 168;
 
     /** @var (Closure(Authenticatable): ?string)|null Grund, warum diese Person keine Tokens erhält, sonst null */
     private static ?Closure $denyTokens = null;
@@ -176,6 +181,12 @@ final class ServiceAccounts
             }
         }, ['name' => $name, 'days' => $days]);
 
+        return $this->issue($account, $name, $days);
+    }
+
+    /** @return array{token: ServiceAccountToken, plain: string} */
+    private function issue(ServiceAccount $account, string $name, int $days): array
+    {
         $plain = self::prefix().Str::random(40);
         $token = $account->tokens()->create([
             // Anfang des zufälligen Teils zum Wiedererkennen (Anzeige mit Präfix)
@@ -184,6 +195,58 @@ final class ServiceAccounts
         ]);
 
         return ['token' => $token, 'plain' => $plain];
+    }
+
+    /**
+     * Token wechseln ohne Unterbruch (#163): stellt ein Nachfolge-Token mit demselben Namen aus und kürzt die Gültigkeit
+     * des alten auf die Übergangszeit. In dieser Zeit gelten beide; danach läuft das alte ab. Ein widerrufenes oder
+     * abgelaufenes Token kann nicht gewechselt werden (dafür ein neues ausstellen).
+     *
+     * @return array{token: ServiceAccountToken, plain: string, previous: ServiceAccountToken}
+     */
+    public function rotateToken(Authenticatable $actor, ServiceAccountToken $token, int $days, int $overlapHours = 24): array
+    {
+        $account = $token->account;
+        $this->guard($actor, $account, $token, 'token.rotated', function () use ($actor, $account, $token, $days, $overlapHours): void {
+            $this->requireManage($actor, $account);
+            $this->denyPerson($actor);
+            if (! $account->isActive()) {
+                throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
+            }
+            if (! $token->isUsable()) {
+                throw new ServiceAccountDenied('Das Token ist widerrufen oder abgelaufen; bitte ein neues ausstellen.');
+            }
+            if ($days < 1 || $days > self::MAX_DAYS) {
+                throw new ServiceAccountDenied('Gültigkeit 1 bis '.self::MAX_DAYS.' Tage.');
+            }
+            if ($overlapHours < 0 || $overlapHours > self::MAX_OVERLAP_HOURS) {
+                throw new ServiceAccountDenied('Übergangszeit 0 bis '.self::MAX_OVERLAP_HOURS.' Stunden.');
+            }
+        }, ['days' => $days, 'overlap_hours' => $overlapHours]);
+
+        $new = $this->issue($account, $token->name, $days);
+        // das alte Token nie verlängern: es gilt höchstens noch die Übergangszeit
+        $until = now()->addHours($overlapHours);
+        if ($token->expires_at->gt($until)) {
+            $token->forceFill(['expires_at' => $until])->save();
+        }
+
+        return $new + ['previous' => $token];
+    }
+
+    /**
+     * Gültige Tokens aktiver Konten, die in den nächsten $days Tagen ablaufen (für Hinweise an die Verantwortlichen).
+     *
+     * @return Builder<ServiceAccountToken>
+     */
+    public function expiringTokens(int $days = 30): Builder
+    {
+        return ServiceAccountToken::query()
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
+            ->where('expires_at', '<=', now()->addDays($days))
+            ->whereHas('account', fn (Builder $q) => $q->where('status', 'active'))
+            ->orderBy('expires_at');
     }
 
     public function revokeToken(Authenticatable $actor, ServiceAccountToken $token): void

@@ -184,6 +184,52 @@ final class ServiceAccountsTest extends TestCase
         ServiceAccountAudit::query()->where('result', 'ok')->firstOrFail()->update(['result' => 'denied']);
     }
 
+    public function test_token_wechseln_ohne_unterbruch(): void
+    {
+        $editor = $this->user(self::EDITOR);
+        $account = $this->accounts()->create($editor, 'X', 'Y', ['demo:terms.read']);
+        ['token' => $old, 'plain' => $oldPlain] = $this->accounts()->createToken($editor, $account, 'prod', 200);
+
+        ['token' => $new, 'plain' => $newPlain, 'previous' => $previous] = $this->accounts()->rotateToken($editor, $old, 90, 24);
+
+        $this->assertSame('prod', $new->name);
+        $this->assertNotSame($oldPlain, $newPlain);
+        $this->assertTrue($previous->is($old));
+        // Übergangszeit: beide gelten
+        $this->assertNotNull($this->accounts()->authenticate($oldPlain));
+        $this->assertNotNull($this->accounts()->authenticate($newPlain));
+        $this->assertSame(['prod', 'prod'], $this->accounts()->expiringTokens(90)->pluck('name')->all());
+        $this->assertSame(1, $this->accounts()->expiringTokens(1)->count());
+
+        $this->travel(25)->hours();
+        $this->assertNull($this->accounts()->authenticate($oldPlain));
+        $this->assertNotNull($this->accounts()->authenticate($newPlain));
+        $this->assertSame(1, ServiceAccountAudit::query()->where('action', 'token.rotated')->where('result', 'ok')->count());
+
+        // abgelaufen, fremde Person, falsche Angaben: abgewiesen und protokolliert
+        foreach ([[$editor, $old->refresh(), 30, 24], [$this->user(self::TEST_PERSON), $new, 30, 24], [$editor, $new, 400, 24], [$editor, $new, 30, 200]] as [$actor, $token, $days, $overlap]) {
+            try {
+                $this->accounts()->rotateToken($actor, $token, $days, $overlap);
+                $this->fail('Wechsel hätte abgewiesen werden müssen');
+            } catch (ServiceAccountDenied) {
+                // erwartet
+            }
+        }
+        $this->assertSame(4, ServiceAccountAudit::query()->where('action', 'token.rotated')->where('result', 'denied')->count());
+
+        // ein kurz gültiges Token wird durch den Wechsel nie verlängert
+        ['token' => $short] = $this->accounts()->createToken($editor, $account, 'kurz', 1);
+        $before = $short->expires_at;
+        $this->accounts()->rotateToken($editor, $short, 30, 72);
+        $this->assertTrue($short->refresh()->expires_at->equalTo($before));
+
+        // gesperrtes Konto: kein Wechsel, nichts in der Liste
+        $this->accounts()->setStatus($editor, $account, false);
+        $this->assertSame(0, $this->accounts()->expiringTokens(365)->count());
+        $this->expectException(ServiceAccountDenied::class);
+        $this->accounts()->rotateToken($editor, $new, 30);
+    }
+
     public function test_scopes_aendern_und_alte_namen(): void
     {
         $editor = $this->user(self::EDITOR);

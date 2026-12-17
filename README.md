@@ -391,6 +391,17 @@ Route::middleware('eduksx.service-token:glossary:terms.read')->get('/api/v1/term
 ServiceAccounts::denyTokensUsing(fn ($user) => TestMode::isPersona($user) ? 'Testpersonen erhalten keine Tokens.' : null);
 ```
 
+**Token wechseln ohne Unterbruch (#163):** `rotateToken()` stellt ein Nachfolge-Token aus; das alte gilt noch für die
+Übergangszeit (Vorgabe 24 Stunden, höchstens 7 Tage) und läuft dann von selbst ab. Verlängert wird das alte nie.
+`expiringTokens($tage)` liefert gültige Tokens aktiver Konten, die bald ablaufen, für Hinweise an die
+Verantwortlichen. «Zuletzt verwendet» (`last_used_at`) wird höchstens einmal pro Minute nachgeführt. Die Prüfung von
+JWT über JWKS folgt als Zusatz, sobald Ident Tokens ausstellt.
+
+```php
+['plain' => $neu] = $accounts->rotateToken($user, $token, 365, overlapHours: 24);   // im Protokoll: token.rotated
+$bald = $accounts->expiringTokens(30)->with('account')->get();
+```
+
 ### Plattform-Schemas
 
 `resources/spec/v1/` enthält die Schemas aus `spec/` des Repos EduKSX-Architektur unverändert (Herkunft und

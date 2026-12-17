@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Dienst-Tokens wechseln ohne Unterbruch (#163, Plattform S2):** `ServiceAccounts::rotateToken()` stellt ein
+  Nachfolge-Token aus und lässt das alte nur noch für die Übergangszeit gelten (Vorgabe 24 Stunden, höchstens 7 Tage);
+  `expiringTokens()` nennt Tokens, die bald ablaufen. Ablauf (höchstens 365 Tage), Widerruf, Präfix `<modul>_sa_` und
+  «zuletzt verwendet» gab es bereits. JWT über JWKS folgt mit Ident.
 - **`GET /metrics` für alle Module (#161, Plattform S5):** Mit `EDUKSX_METRICS_TOKEN` liefert Core Messwerte im
   Textformat von Prometheus, mit festen Namen (`eduksx_build_info`, `eduksx_http_requests_total`,
   `eduksx_http_request_duration_seconds`, `eduksx_logins_total`, `eduksx_queue_jobs`) und dem Modul im Label `module`.
