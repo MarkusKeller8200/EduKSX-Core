@@ -65,7 +65,7 @@ Vorlagen (PR-Vorlage mit Punkt zum Architekturkonzept, `docs/GITHUB-ABLAUF.md`, 
 | Veralteter Update-PR 151 (0.11.1) geschlossen; Branch `blueprint/0.11.1` löscht «Branch aufräumen» bzw. Markus | Erledigt ✅ |
 | «Preserve this repository» (Archive Program) war schon an, in `von_hand_erledigt` eingetragen | Erledigt ✅ |
 | Gemeinsame Skills aus EduKSX-Registry fehlen in Core: `apply.py` überspringt sie (gleich benannt wie Blueprint-Skills), Blueprint #185 | Offen |
-| `tests.yml`: reine Doku-Änderungen mit `ci_plan.py nur-doku` überspringen, #178 (triage) | Offen |
+| `tests.yml`: reine Doku-Änderungen mit `ci_plan.py nur-doku` überspringen, #178 | Im Test |
 
 ## Rollenkonzept 1.6 (17.12.2026, #172)
 

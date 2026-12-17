@@ -32,6 +32,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Schnellere Doku-PRs (#178):** `tests.yml` fragt in jedem Job `ci_plan.py nur-doku`. Ändert ein Push oder Pull
+  Request nur Dokumentation (`*.md`, `docs/**`, `site/**`), überspringen die Jobs Dienste, PHP und Tests und bleiben
+  grün; die Prüfung von Version und CHANGELOG läuft weiter. Kein `paths-ignore`.
 - **Kern und Zusatz (#165):** README nennt je Zusatzbereich Schalter, Migrationen und was dann lädt, und was Core immer
   lädt; ein Test hält fest, dass ohne Schalter keine Routen und keine Zeitplan-Einträge der Zusätze entstehen. Kein
   geändertes Verhalten.
