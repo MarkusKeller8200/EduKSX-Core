@@ -1,0 +1,215 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Access;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessCheck;
+use EduKSX\Core\Access\AccessDecision;
+use EduKSX\Core\Access\AccessManifest;
+use EduKSX\Core\Access\AccessRequest;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Spec\Schemas;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+/**
+ * Zugriffsprüfung aus Claim, Sperrstand und Manifest (docs/KONZEPT-ROLLEN.md «Einheitliche serverseitige Prüfung»,
+ * «Claim und Entzug»; #148). Jeder Test nennt die Regel, die er belegt (R35).
+ */
+final class AccessCheckTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
+
+    private const OTHER = '0193a1b2-0000-7000-8000-00000000a002';
+
+    private const SUB = '312845729384756201';
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('eduksx.module', 'registry');
+        $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access', self::manifest());
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17T22:31:00Z'));
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    /**
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private static function ability(string $label, array $override = []): array
+    {
+        return [...[
+            'inheritable' => true, 'delegable' => true, 'protection' => 'normal', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'scope_types' => ['organization', 'site', 'level', 'class'],
+            'label' => $label,
+        ], ...$override];
+    }
+
+    /**
+     * Passend zum Beispiel «zwei-zuweisungen» des Claims: Modulrollen `reader`, `class_teacher`, `editor`.
+     *
+     * @return array<string, mixed>
+     */
+    private static function manifest(): array
+    {
+        return [
+            'schema' => 2,
+            'mode' => 'organization',
+            'abilities' => [
+                'pupils.read' => self::ability('Lernende lesen'),
+                'pupils.write' => self::ability('Lernende bearbeiten', ['inheritable' => false, 'protection' => 'privileged']),
+                'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false]),
+            ],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write']],
+            'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
+        ];
+    }
+
+    private static function claim(): RoleClaim
+    {
+        $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/zwei-zuweisungen.json'), true, flags: JSON_THROW_ON_ERROR);
+        $claims['iat'] = CarbonImmutable::now()->getTimestamp() - 10;
+        $claims['exp'] = $claims['iat'] + 300;
+
+        return RoleClaim::read($claims, 'registry', self::ORG, 'registry', CarbonImmutable::now());
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: string, 3: int}>  $entries  [Art, Wirkung, ID, Version]
+     */
+    private static function state(int $version, array $entries = [], string $configuration = '42'): void
+    {
+        AccessState::applyState([
+            'organization_id' => self::ORG,
+            'module' => 'registry',
+            'security_version' => $version,
+            'configuration_version' => $configuration,
+            'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
+            'complete' => true,
+            'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
+        ]);
+    }
+
+    /**
+     * @param  array<string, list<string>>  $scopes
+     */
+    private static function request(string $ability = 'pupils.read', array $scopes = ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], string $organization = self::ORG): AccessRequest
+    {
+        return new AccessRequest($ability, $organization, $scopes);
+    }
+
+    public function test_manifest_of_these_tests_is_valid(): void
+    {
+        $this->assertSame([], AccessManifest::problems(self::manifest()));
+    }
+
+    /** R27: Mit aktuellem Stand gilt jeder Weg des Claims; die Erklärung nennt beide Zuweisungen. */
+    public function test_allows_with_current_state_and_names_both_paths(): void
+    {
+        self::state(5);
+
+        $decision = AccessCheck::decide(self::claim(), self::request());
+
+        $this->assertTrue($decision->allowed);
+        $this->assertSame(['a-17', 'a-23'], array_column($decision->paths, 'assignment'));
+        $this->assertSame([['class' => 'class-3a'], ['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(), self::request()));
+    }
+
+    /** R17, R21: Ausserhalb aller Geltungsbereiche der Zuweisungen wird verweigert. */
+    public function test_denies_outside_the_scopes(): void
+    {
+        self::state(5);
+
+        $decision = AccessCheck::decide(self::claim(), self::request(scopes: ['class' => ['class-1b'], 'site' => ['site-sued'], 'level' => ['cycle-1']]));
+
+        $this->assertFalse($decision->allowed);
+        $this->assertSame(AccessDecision::NO_PATH, $decision->reason);
+        $this->assertCount(2, $decision->rejected);
+    }
+
+    /** R38: Eine gesperrte Zuweisung fällt als Weg sofort weg, die andere gilt weiter. */
+    public function test_blocked_assignment_is_no_path(): void
+    {
+        self::state(6, [['assignment', 'revoked', 'a-17', 6]]);
+
+        $decision = AccessCheck::decide(self::claim(), self::request());
+        $this->assertSame(['a-23'], array_column($decision->paths, 'assignment'));
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request('pupils.contact'))->allowed);
+        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(), self::request()));
+    }
+
+    /** R38: Ein gesperrtes Konto hat keinen Weg mehr. */
+    public function test_blocked_account_is_denied(): void
+    {
+        self::state(6, [['account', 'locked', self::SUB, 6]]);
+
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request())->allowed);
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request()));
+    }
+
+    /** E56: Weicht die Konfigurationsversion im Claim vom bekannten Stand ab, gilt das Token nicht. */
+    public function test_other_configuration_version_is_denied(): void
+    {
+        self::state(5, configuration: '43');
+
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request())->allowed);
+    }
+
+    /** R38: Ohne Abgleich ist der Stand veraltet – normale Rechte gelten weiter, privilegierte nicht. */
+    public function test_stale_state_denies_privileged_abilities(): void
+    {
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request())->allowed);
+        $this->assertSame(AccessDecision::STALE, AccessCheck::decide(self::claim(), self::request('pupils.write'))->reason);
+
+        self::state(5);
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request('pupils.write'))->allowed);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(AccessState::STALE_AFTER + 1));
+        $this->assertSame(AccessDecision::STALE, AccessCheck::decide(self::claim(), self::request('pupils.write'))->reason);
+    }
+
+    /** R22: Ein Claim gilt nur in seiner Organisation. */
+    public function test_claim_of_another_organization_is_denied(): void
+    {
+        self::state(5);
+
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request(organization: self::OTHER))->allowed);
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(organization: self::OTHER)));
+    }
+
+    /** R34: Ohne eingeschalteten Sperrstand oder ohne gültiges Manifest wird alles verweigert. */
+    public function test_denies_without_state_or_manifest(): void
+    {
+        self::state(5);
+        $claim = self::claim();
+
+        config(['eduksx.access' => ['abilities' => [], 'roles' => []]]);
+        $this->assertSame(AccessDecision::MANIFEST_INVALID, AccessCheck::decide($claim, self::request())->reason);
+        $this->assertSame([], AccessCheck::scopes($claim, self::request()));
+
+        config(['eduksx.access' => self::manifest(), 'eduksx.access_state.enabled' => false]);
+        $this->assertSame(AccessDecision::STALE, AccessCheck::decide($claim, self::request())->reason);
+        $this->assertSame([], AccessCheck::scopes($claim, self::request()));
+    }
+}
