@@ -1,0 +1,131 @@
+# Plan: OIDC-Client für die Anmeldung (#162)
+
+**Stand:** 17.12.2026. Plan, noch kein Code. Grundlage sind im Architektur-Repository
+[KONZEPT-ANMELDUNG](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-ANMELDUNG.md) §2 und §4
+(AN1 bis AN5, beschlossen), KONZEPT-PLATTFORM §5 S1, die Auflage Z1 aus
+[VERGLEICH-IDENT-2026-12](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/VERGLEICH-IDENT-2026-12.md)
+und [PLAN-S3-S6-S7-2026-12](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/PLAN-S3-S6-S7-2026-12.md)
+§1 und §5. Der Plan ändert keine beschlossene Regel; was einen Entscheid braucht, steht in §5.
+
+**Status je Punkt:** Offen, In Arbeit, Im Test, 🟢 Erledigt.
+
+## 1. Ausgangslage
+
+| Punkt | Befund | Status |
+| --- | --- | --- |
+| Anmeldung | Core kennt nur das lokale Login (`src/Auth/LocalLogin.php`, Schalter `eduksx.auth.local`). Konten, Anmelderouten und Controller liegen im Modul | 🟢 Erledigt |
+| OIDC | Weder OIDC-Ablauf noch Prüfung von JWT; `composer.json` verlangt nur `laravel/framework` und `opis/json-schema` | Offen |
+| Nutzbar | `SecurityLog`, `Settings`, `Masking` (maskiert JWT), `Problem`, Einstellung `auth.federation_grace_days`, WireMock in `compose.test.yaml` | 🟢 Erledigt |
+| Doku | `docs/PROJEKTSTAND.md` nennt «Core 0.3: OIDC-Client»; 0.3 erschien ohne. Wird mit Etappe 1 berichtigt | Offen |
+
+## 2. Baustein `EduKSX\Core\Federation`
+
+Schicht `dienste`, alle Klassen zuerst `@experimental`. Schalter `eduksx.auth.federation.enabled`, Vorgabe **aus**; das
+lokale Login bleibt Standard (AN1). Routen entstehen nur bei eingeschaltetem Schalter.
+
+| Klasse | Aufgabe | Status |
+| --- | --- | --- |
+| `Provider` | Wertobjekt: Aussteller, Client-ID, Geheimnis (verschlüsselt), Scopes; Arten `entra`, `generic`, später `ident` | Offen |
+| `Discovery` | lädt `.well-known/openid-configuration`, prüft den Aussteller, Zwischenspeicher | Offen |
+| `Jwks` | Schlüsselmenge mit Zwischenspeicher (1 Stunde); bei unbekannter `kid` ein Neuabruf mit Sperrfrist | Offen |
+| `AuthorizationRequest` | Weiterleitung mit PKCE (S256), `state`, `nonce`; Zustand in der Sitzung, einmalig | Offen |
+| `IdTokenVerifier` | Signatur, `iss`, `aud`, `azp`, `exp`, `nbf`, `nonce`; nur RS256 und ES256 | Offen |
+| `Identity` | Wertobjekt: `issuer`, `subject`, optional `acr`, `amr`, `sid`, bei Entra `tid`, `oid` | Offen |
+| `IdentityLinks` | Verknüpfung nachschlagen, anlegen, lösen | Offen |
+| `LinkPolicy` | entscheidet über die Verknüpfung (§3) | Offen |
+| `FederatedLogin` | setzt den Ablauf zusammen, schreibt ins Sicherheitsprotokoll | Offen |
+| `AccountResolver` | Schnittstelle, die das Modul umsetzt: Konto suchen und anmelden. Core führt kein Kontomodell | Offen |
+| `FederationController` | Routen `GET /anmelden/{provider}`, `GET /anmelden/{provider}/rueck`, `POST /abmelden` | Offen |
+
+**Tabelle `identity_links`** (abschliessende Feldliste; Feinplanung nach den Datenbank-Standards):
+
+| Feld | Zweck | Status |
+| --- | --- | --- |
+| Aussteller, Subjekt | Schlüssel der Verknüpfung (KONZEPT-ANMELDUNG §4), eindeutig | Offen |
+| Verweis auf das Konto des Moduls | Anmeldung dem Konto zuordnen | Offen |
+| `tid`, `oid` | nur bei Entra: Mandant prüfen | Offen |
+| Zeitpunkt der Verknüpfung | Übergangsfrist nach AN5 (nicht verknüpfte Konten erkennen), Nachvollziehbarkeit | Offen |
+
+Kein Name, keine E-Mail-Adresse, keine Tokens, kein Zeitpunkt der letzten Anmeldung (Auflage D1 des Plans S3). Wird ein
+Konto gelöscht, löscht das Modul die Verknüpfung über `IdentityLinks` mit; ein Verweis ohne Konto darf nicht bleiben.
+
+**Scopes und Claims:** Angefordert wird `openid`; `profile` oder `email` nur, wenn das Modul die Angaben fachlich braucht
+und das begründet. Nicht benötigte Claims werden nach der Prüfung verworfen. Core ruft weder UserInfo noch Graph ab.
+Status: Offen.
+
+**Tokens:** ID-, Access- und Refresh-Token werden nicht gespeichert; nach der Prüfung bleibt nur die Identität. `state`,
+`nonce` und der PKCE-Wert liegen nur in der Sitzung und gelten einmal. Die Sitzung folgt AN5. Das Client-Geheimnis liegt
+verschlüsselt in den Einstellungen, nie im Code oder Protokoll; Rücksprungadressen mit `code` und `state` werden nicht
+protokolliert. Status: Offen.
+
+## 3. Sicherheit
+
+«Konzept» heisst: so beschlossen in KONZEPT-ANMELDUNG §2 oder §4. «Vorschlag» heisst: sinnvolle Schärfung dieses
+Plans, noch nicht beschlossen; sie gilt mit dem Entscheid zu diesem Plan (§5, Punkt E).
+
+| Nr. | Regel | Herkunft | Status |
+| --- | --- | --- | --- |
+| 1 | Authorization Code mit PKCE und vertraulichem Client; Prüfung von `state`, `nonce`, Signatur, Aussteller, Audience, Ablauf und Rücksprungadresse | Konzept §4 | Offen |
+| 2 | Schlüssel des Kontos ist Aussteller und Subjekt, bei Entra ergänzend `tid` und `oid`. Eine gleiche E-Mail-Adresse allein verknüpft nie | Konzept §4 | Offen |
+| 3 | Bestehende Konten werden einmalig mit dem lokalen Passwort bestätigt | Konzept §2 | Offen |
+| 4 | `acr` und `amr` gelten nur als zweiter Faktor, wenn das für den Anbieter freigegeben ist | Konzept §4 | Offen |
+| 5 | `state` und `nonce` einmalig und an die Sitzung gebunden; Sitzungs-ID nach der Anmeldung erneuert | Vorschlag | Offen |
+| 6 | Algorithmen fest (RS256, ES256); `none` und HS* abgelehnt; `kid` muss in der Schlüsselmenge stehen; Toleranz bei `exp` höchstens 60 Sekunden | Vorschlag | Offen |
+| 7 | Entra: Aussteller aus der Konfiguration wird gegen `tid` geprüft, «common» ist nicht erlaubt | Vorschlag | Offen |
+| 8 | Konten mit Verwaltungsrechten bestätigen die Verknüpfung zusätzlich mit dem zweiten Faktor; Bestätigung mit Ratenbegrenzung; die Antwort verrät nicht, ob ein Konto besteht | Vorschlag | Offen |
+| 9 | Neue Konten legt nur das Modul an. Ohne Zuweisung entsteht kein Datensatz (Auflage D2 des Plans S3) | Vorschlag | Offen |
+| 10 | Sicherheitsprotokoll mit fester Feldliste: Ereignis (`login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused`), Zeitpunkt, Anbieter, interne Konto-ID, Fehlercode. Nie Subjekt im Klartext, E-Mail-Adresse, Token oder Rohmeldungen des Anbieters. Aufbewahrungsfrist: offen, entscheidet die projektverantwortliche Person | Vorschlag | Offen |
+
+Abmelden: Die Sitzung im Modul endet zuerst, danach folgt die Abmeldung beim Anbieter (RP-initiated Logout, Konzept §4); so bleibt keine Sitzung übrig, wenn der Anbieter ausfällt. Back-Channel-Logout (Rollenkonzept R18, R38) folgt mit
+Ident in EduKSX-Core #184. Status: Offen.
+
+## 4. Grenzen dieses Plans
+
+| Punkt | Festlegung | Status |
+| --- | --- | --- |
+| Claims | `spec/v2/oidc-claims.schema.json` (`eduksx_orgs`, `eduksx_roles`) gilt nur für Tokens von Ident. Mit Entra kommen Organisation und Rollen weiter aus dem Modul | Offen |
+| Edulog | Ident I13 nimmt OIDC an (ZU PRÜFEN); die Anfrage läuft über EduKSX-Architektur #207. Bis dahin ist Edulog nicht Teil der Umsetzung | Offen |
+| Tokenlaufzeit | S1 verlangt höchstens 5 Minuten für Tokens von Ident; der PoC liess 15. Für Entra bestimmt der Anbieter die Laufzeit, die Sitzung des Moduls folgt AN5 | Offen |
+| Google | In AN1 als Anbieter genannt; läuft über die Art `generic`, eine eigene Art entsteht erst bei Bedarf | Offen |
+| Passkeys | eigenes Folge-Issue | Offen |
+| Datenschutz | Sichtung durch den `privacy-reviewer` am 17.12.2026: «unbedenklich mit Auflagen», siehe §7. Das ist keine Freigabe der Umsetzung | Offen |
+| Bekanntgabe | Der Anbieter erfährt bei jeder Anmeldung Zeitpunkt, Modul und Person; auch der Abruf von Discovery und Schlüsseln ist ein Zugriff nach aussen. Je Anbieter sind Datenstandort, Zugriff aus dem Ausland und Vertrag (Bearbeiten im Auftrag) zu klären: entscheidet die projektverantwortliche Person, vor dem Einschalten bei einem Kunden | Offen |
+
+## 5. Braucht Entscheid
+
+| Nr. | Frage | Optionen | Empfehlung | Status |
+| --- | --- | --- | --- | --- |
+| A | Prüfung der Signatur | `firebase/php-jwt` (BSD-3-Clause) / eigener Code / `web-token/jwt-framework` | `firebase/php-jwt`: nur dieser Teil kommt aus einer Bibliothek, Ablauf und Discovery bleiben eigener Code | Offen |
+| B | Moduswechsel (`auth.mode`, Probeanmeldung, Sperre der lokalen Konten nach AN2) | in #162 / als Folge-Issue | Folge-Issue, damit #162 klein bleibt | Offen |
+| C | Erste Anbieter | Entra ID und allgemeines OIDC / zusätzlich Edulog | Entra ID und allgemeines OIDC; Edulog nach #207 | Offen |
+| D | Konten | `AccountResolver` im Modul / Kontotabelle im Core | `AccountResolver`: Core bleibt ohne Kontomodell | Offen |
+| E | Schärfungen aus §3 (Zeilen 5 bis 10) | übernehmen / einzeln besprechen | übernehmen; danach im KONZEPT-ANMELDUNG §4 nachführen (Architektur-Repository) | Offen |
+
+## 6. Etappen
+
+| Nr. | Inhalt | Tests | Status |
+| --- | --- | --- | --- |
+| 1 | Gerüst: Ordner, Zeile in `tests/bausteine.php`, Konfiguration, Migration `identity_links`, Doku berichtigt | Eindeutigkeit, Schicht | Offen |
+| 2 | `Discovery`, `Jwks`, `IdTokenVerifier` | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | Offen |
+| 3 | Ablauf mit PKCE, Routen, Controller | gegen WireMock: falscher `state`, wiederholter Code, falsche Rücksprungadresse | Offen |
+| 4 | `IdentityLinks`, `LinkPolicy`, `FederatedLogin` | keine Verknüpfung über E-Mail, doppelte Verknüpfung, gesperrtes Konto, Mandantenprüfung bei Entra, Löschen des Kontos löscht die Verknüpfung | Offen |
+| 5 | Abmelden, Sicherheitsprotokoll ohne Tokens, README, Befehl für die Probeanmeldung | Maskierung; lokales Login unverändert | Offen |
+
+Jede Etappe ist ein eigener PR; vor jedem Abschluss prüfen `reviewer` und `privacy-reviewer`.
+
+## 7. Auflagen aus der Datenschutzsichtung (17.12.2026)
+
+Rechtsgrundlagen, Fristen, Verträge und die Frage einer Datenschutz-Folgenabschätzung sind nicht geprüft und bleiben bei
+der projektverantwortlichen Person.
+
+| Nr. | Auflage | Wo im Plan | Status |
+| --- | --- | --- | --- |
+| P1 | Abschliessende Feldliste mit Zweck; `tid` und `oid` nur bei Entra; kein Zeitpunkt der letzten Anmeldung | §2 | Offen |
+| P2 | Scopes und Claims begrenzen, nichts nachladen | §2 | Offen |
+| P3 | Keine Tokens speichern; Zustand nur in der Sitzung; Geheimnis verschlüsselt | §2 | Offen |
+| P4 | Feste Feldliste im Protokoll; Aufbewahrungsfrist klären | §3 Zeile 10 | Offen |
+| P5 | Verknüpfung wird mit dem Konto gelöscht, auch in Sicherungen nach Löschkonzept des Moduls; Test in Etappe 4 | §2, §6 | Offen |
+| P6 | Bekanntgabe an den Anbieter: Standort, Zugriff aus dem Ausland, Vertrag klären | §4 | Offen |
+| P7 | Ratenbegrenzung bei der Bestätigung, keine Auskunft über bestehende Konten, Verknüpfen protokollieren | §3 Zeilen 8 und 10 | Offen |
+| P8 | Sitzung im Modul endet vor der Abmeldung beim Anbieter | §3 | Offen |
+| P9 | Tests nur mit erfundenen Daten | §6 | Offen |
