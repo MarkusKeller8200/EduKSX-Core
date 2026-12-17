@@ -8,7 +8,8 @@ danach wird er geschlossen.
 ## Plan OIDC-Client (17.12.2026, #162)
 
 - [PLAN-OIDC-CLIENT-2026-12.md](PLAN-OIDC-CLIENT-2026-12.md): Baustein `Federation`, fünf Etappen. Status: Offen.
-- Vor der Umsetzung braucht es die Entscheide A bis E (§5 im Plan). Status: Offen.
+- Entscheide A bis E (§5 im Plan) am 17.12.2026 gefallen, alle wie empfohlen. Status: 🟢 Erledigt.
+- Die Umsetzung der Etappen braucht je ein eigenes, freigegebenes Issue. Status: Offen.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)

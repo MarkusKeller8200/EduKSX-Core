@@ -5,7 +5,7 @@
 (AN1 bis AN5, beschlossen), KONZEPT-PLATTFORM §5 S1, die Auflage Z1 aus
 [VERGLEICH-IDENT-2026-12](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/VERGLEICH-IDENT-2026-12.md)
 und [PLAN-S3-S6-S7-2026-12](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/PLAN-S3-S6-S7-2026-12.md)
-§1 und §5. Der Plan ändert keine beschlossene Regel; was einen Entscheid braucht, steht in §5.
+§1 und §5. Der Plan ändert keine beschlossene Regel; die Entscheide dazu stehen in §5.
 
 **Status je Punkt:** Offen, In Arbeit, Im Test, 🟢 Erledigt.
 
@@ -60,8 +60,8 @@ protokolliert. Status: Offen.
 
 ## 3. Sicherheit
 
-«Konzept» heisst: so beschlossen in KONZEPT-ANMELDUNG §2 oder §4. «Vorschlag» heisst: sinnvolle Schärfung dieses
-Plans, noch nicht beschlossen; sie gilt mit dem Entscheid zu diesem Plan (§5, Punkt E).
+«Konzept» heisst: so beschlossen in KONZEPT-ANMELDUNG §2 oder §4. «Vorschlag» heisst: Schärfung dieses
+Plans, beschlossen am 17.12.2026 mit dem Entscheid E (§5).
 
 | Nr. | Regel | Herkunft | Status |
 | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Plans, noch nicht beschlossen; sie gilt mit dem Entscheid zu diesem Plan (§5, P
 | 9 | Neue Konten legt nur das Modul an. Ohne Zuweisung entsteht kein Datensatz (Auflage D2 des Plans S3) | Vorschlag | Offen |
 | 10 | Sicherheitsprotokoll mit fester Feldliste: Ereignis (`login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused`), Zeitpunkt, Anbieter, interne Konto-ID, Fehlercode. Nie Subjekt im Klartext, E-Mail-Adresse, Token oder Rohmeldungen des Anbieters. Aufbewahrungsfrist: offen, entscheidet die projektverantwortliche Person | Vorschlag | Offen |
 
-Abmelden: RP-initiated Logout (Konzept §4). Vorschlag (gehört zu §5, Punkt E): Die Sitzung im Modul endet zuerst, danach folgt die Abmeldung beim Anbieter; so bleibt keine Sitzung übrig, wenn der Anbieter ausfällt. Back-Channel-Logout (Rollenkonzept R18, R38) folgt mit
+Abmelden: RP-initiated Logout (Konzept §4). Beschlossen mit §5, Punkt E: Die Sitzung im Modul endet zuerst, danach folgt die Abmeldung beim Anbieter; so bleibt keine Sitzung übrig, wenn der Anbieter ausfällt. Back-Channel-Logout (Rollenkonzept R18, R38) folgt mit
 EduKSX-Core #184 (S3, Konten). Status: Offen.
 
 ## 4. Grenzen dieses Plans
@@ -91,15 +91,17 @@ EduKSX-Core #184 (S3, Konten). Status: Offen.
 | Datenschutz | Sichtung durch den `privacy-reviewer` am 17.12.2026: «unbedenklich mit Auflagen», siehe §7. Das ist keine Freigabe der Umsetzung | Offen |
 | Bekanntgabe | Der Anbieter erfährt bei jeder Anmeldung Zeitpunkt, Modul und Person; auch der Abruf von Discovery und Schlüsseln ist ein Zugriff nach aussen. Je Anbieter sind Datenstandort, Zugriff aus dem Ausland und Vertrag (Bearbeiten im Auftrag) zu klären: entscheidet die projektverantwortliche Person, vor dem Einschalten bei einem Kunden | Offen |
 
-## 5. Braucht Entscheid
+## 5. Entscheide
 
-| Nr. | Frage | Optionen | Empfehlung | Status |
-| --- | --- | --- | --- | --- |
-| A | Prüfung der Signatur | `firebase/php-jwt` (BSD-3-Clause) / eigener Code / `web-token/jwt-framework` | `firebase/php-jwt`: nur dieser Teil kommt aus einer Bibliothek, Ablauf und Discovery bleiben eigener Code | Offen |
-| B | Moduswechsel (`auth.mode`, Probeanmeldung, Sperre der lokalen Konten nach AN2) | in #162 / als Folge-Issue | Folge-Issue, damit #162 klein bleibt | Offen |
-| C | Erste Anbieter | Entra ID und allgemeines OIDC / zusätzlich Edulog | Entra ID und allgemeines OIDC; Edulog nach #207 | Offen |
-| D | Konten | `AccountResolver` im Modul / Kontotabelle im Core | `AccountResolver`: Core bleibt ohne Kontomodell | Offen |
-| E | Schärfungen aus §3 (Zeilen 5 bis 10, Reihenfolge beim Abmelden) | übernehmen / einzeln besprechen | übernehmen; danach im KONZEPT-ANMELDUNG §4 nachführen (Architektur-Repository) | Offen |
+Entschieden von der projektverantwortlichen Person am 17.12.2026: alle fünf Punkte wie empfohlen.
+
+| Nr. | Frage | Entscheid | Status |
+| --- | --- | --- | --- |
+| A | Prüfung der Signatur | `firebase/php-jwt` (BSD-3-Clause). Nur dieser Teil kommt aus einer Bibliothek, Ablauf und Discovery bleiben eigener Code | 🟢 Erledigt |
+| B | Moduswechsel (`auth.mode`, Probeanmeldung, Sperre der lokalen Konten nach AN2) | Eigenes Folge-Issue, nicht Teil von #162 | 🟢 Erledigt |
+| C | Erste Anbieter | Entra ID und allgemeines OIDC. Edulog erst nach EduKSX-Architektur #207 | 🟢 Erledigt |
+| D | Konten | `AccountResolver` im Modul. Core führt kein Kontomodell | 🟢 Erledigt |
+| E | Schärfungen aus §3 (Zeilen 5 bis 10, Reihenfolge beim Abmelden) | Übernommen. Sie werden im KONZEPT-ANMELDUNG §4 nachgeführt (Architektur-Repository) | 🟢 Erledigt |
 
 ## 6. Etappen
 
