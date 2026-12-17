@@ -20,6 +20,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- **Rollenkonzept Version 1.6 (#172):** Auflagen aus der Datenschutzprüfung zu Version 1.4 eingearbeitet (E42–E50):
+  Kontrolle des Notfallzugriffs mit Frist, Pflichtkombinationen für besonders schützenswerte Rechte, Regeln für den
+  Zugang ohne Konto, Geltungsbereiche einzelner Personen nicht im Token, Einschalten der automatischen Freigabe,
+  Servicekonten und feste Trennung von Kontrolle und Verwaltung, Frist beim letzten Admin, Pflichtfeld Grundlage in
+  weiteren Bereichen. Noch kein Code.
 - `CLAUDE.md` mit Abschnitt «Arbeitsweise»: Grundsätze (Konzepte, Datenschutz, Bedienbarkeit, Geschwindigkeit,
   Wartbarkeit), Tokenkosten, Fragen und Entscheide als Kachel mit Empfehlung und «Eigener Text»
   (my-github-blueprint #176).
