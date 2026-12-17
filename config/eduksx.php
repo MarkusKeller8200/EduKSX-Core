@@ -68,11 +68,12 @@ return [
     /*
     | Sperr- und Sicherheitsversionsstand (Rollenkonzept R38, E52; im Aufbau): lokale Kopie der Sperren und Entzüge.
     | `enabled` hängt Core an das Ereignis `ident.access.changed`; `local` = Betrieb ohne Ident, der lokale Stand gilt
-    | unmittelbar. Mit `ident_url` und `token` gleicht Core jede Minute mit Ident ab. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations
+    | unmittelbar; in Produktion nur zusammen mit `local_production` (E59), sonst verweigert die Zugriffsprüfung. Mit `ident_url` und `token` gleicht Core jede Minute mit Ident ab. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations
     */
     'access_state' => [
         'enabled' => (bool) env('EDUKSX_ACCESS_STATE', false),
         'local' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL', false),
+        'local_production' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION', false),   // E59: lokal in Produktion eigens bestätigen
         'ident_url' => env('EDUKSX_IDENT_URL'),             // https://…; Abgleich jede Minute und Herkunftsabfrage
         'token' => env('EDUKSX_IDENT_TOKEN'),               // Dienst-Token des Moduls bei Ident (S2), nur in der Umgebung
     ],

@@ -12,7 +12,8 @@ namespace EduKSX\Core\Access;
  *     new AccessRequest('pupils.read', $organizationId, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']]);
  *
  * Die Organisation selbst muss nicht genannt werden. Fehlt ein Typ, den eine Zuweisung verlangt, gilt dieser Weg als
- * nicht auflösbar und wird verweigert (R34). Ein Geltungsbereich schränkt nur ein und erweitert nie (R21).
+ * nicht auflösbar und wird verweigert (R34). Ein Geltungsbereich schränkt nur ein und erweitert nie (R21). Ob der zweite
+ * Faktor frisch bestätigt ist (Step-up), nennt nicht das Modul: Das liest {@see AccessCheck} aus dem geprüften Token.
  *
  * @experimental
  */
@@ -23,13 +24,11 @@ final readonly class AccessRequest
      * @param  string  $organizationId  Zielorganisation der laufenden Anfrage
      * @param  array<string, list<string>>  $scopes  Geltungsbereiche des Objekts: Typ → IDs
      * @param  string  $actor  Art des Akteurs: `person`, `guest` oder `service`
-     * @param  bool  $stepUp  true: Der zweite Faktor wurde frisch bestätigt (Step-up)
      */
     public function __construct(
         public string $ability,
         public string $organizationId,
         public array $scopes = [],
         public string $actor = 'person',
-        public bool $stepUp = false,
     ) {}
 }
