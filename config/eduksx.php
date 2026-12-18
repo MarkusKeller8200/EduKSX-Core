@@ -43,7 +43,7 @@ return [
     */
     'modules_from_ident' => [               // S7 Stufe 2 (#232): Liste bei der Anmeldung über den Ident-Anbieter abrufen
         'url' => null,                      // Basisadresse von Ident (https); null = nur Stufe 1
-        'timeout' => 2,                     // Sekunden; die Anmeldung wartet höchstens so lange
+        'timeout' => 2,                     // Sekunden (1 bis 2); die Anmeldung wartet höchstens so lange
     ],
 
     'modules' => [

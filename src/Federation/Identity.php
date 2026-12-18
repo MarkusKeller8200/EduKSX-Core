@@ -11,7 +11,7 @@ namespace EduKSX\Core\Federation;
  * - `sid`: Sitzung beim Anbieter, für das Abmelden
  * - `tenantId`, `objectId`: nur bei Entra (`tid`, `oid`)
  * - `organizationId`: Zielorganisation des Tokens (`eduksx_roles.organization_id`), nur beim Anbieter für Ident (#232);
- *   nur im Speicher, nie in der Sitzung (Auflage Q7 aus #184)
+ *   nur im Speicher, nie als UUID in der Sitzung (Auflage Q7 aus #184; die Modulliste hält nur ihren Hash)
  *
  * @experimental
  */

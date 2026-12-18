@@ -10,6 +10,7 @@ use EduKSX\Core\Platform\IdentModules;
 use EduKSX\Core\Tests\TestCase;
 use Firebase\JWT\JWT;
 use Illuminate\Auth\GenericUser;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
@@ -94,6 +95,7 @@ final class IdentModulesTest extends TestCase
                     'other_org' => Http::response(['organization' => '0193a1b2-0000-7000-8000-0000000b0002', 'modules' => $modules]),
                     'error' => Http::response(['detail' => 'Fehler für '.self::ORG], 500),
                     'redirect' => Http::response('', 302, ['Location' => 'https://andere.example.test/']),
+                    'down' => throw new ConnectionException('Verbindung abgebrochen'),
                     default => Http::response(['organization' => self::ORG, 'modules' => $modules]),
                 };
             },
@@ -146,7 +148,7 @@ final class IdentModulesTest extends TestCase
 
     public function test_ungueltige_antworten_lassen_keine_liste_zurueck(): void
     {
-        foreach (['role', 'other_org', 'error', 'redirect'] as $mode) {
+        foreach (['role', 'other_org', 'error', 'redirect', 'down'] as $mode) {
             $this->identMode = 'ok';
             $this->login();
             $this->assertNotNull($this->stored(), $mode);
@@ -156,6 +158,32 @@ final class IdentModulesTest extends TestCase
             $this->login();
             $this->assertNull($this->stored(), $mode);
         }
+        Http::assertNotSent(fn (ClientRequest $r) => str_starts_with($r->url(), 'https://andere.example.test'));
+    }
+
+    public function test_ohne_aktuelle_organisation_gilt_stufe_eins_und_die_sitzung_kennt_nur_den_hash(): void
+    {
+        $this->login();
+
+        $this->assertNull(IdentModules::fromSession(session()->driver(), null));
+        $this->assertStringNotContainsString(self::ORG, (string) json_encode(session()->all()));
+    }
+
+    public function test_abschluss_ohne_neue_anmeldung_fuellt_nicht_die_sitzung_der_angemeldeten_person(): void
+    {
+        $this->login();
+        $this->assertNotNull($this->stored());
+
+        $this->loginSucceeds = false;
+        $this->login();
+
+        $this->assertSame(1, $this->identCalls());
+        $this->assertNull($this->stored());
+    }
+
+    private function identCalls(): int
+    {
+        return Http::recorded(fn (ClientRequest $r) => str_starts_with($r->url(), self::IDENT))->count();
     }
 
     public function test_fehler_protokolliert_nur_den_grund(): void

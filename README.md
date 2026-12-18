@@ -109,7 +109,10 @@ oder bis zur nächsten Anmeldung, ein Entzug zeigt sich also erst dann (Entschei
 `PLAN-S3-S6-S7` §3). Fällt Ident aus oder ist die Antwort ungültig, gilt die Liste aus `modules`. Voraussetzung beim
 Anbieter: Zielgruppe der Ident-API anfordern, bei Zitadel mit dem Scope
 `urn:zitadel:iam:org:project:id:<Ident-Projekt>:aud` in `scopes` (Ausnahme zu P2, nur für diesen Zweck). Symbole in der
-Kopfzeile mit `referrerpolicy="no-referrer"` laden.
+Kopfzeile mit `referrerpolicy="no-referrer"` laden. Die Liste gilt nur, wenn `OrganizationContext` die Organisation des
+Tokens nennt; in der Sitzung steht die Organisation nur als Hash. Längste Verzögerung eines Entzugs in der Kopfzeile ist
+die Lebensdauer der Sitzung (`session.lifetime` des Moduls). Werkzeuge, die ausgehende Anfragen aufzeichnen (Telescope,
+Debugbar), sehen Token und Organisation: im Betrieb nicht einschalten.
 
 ### /metrics (S5)
 

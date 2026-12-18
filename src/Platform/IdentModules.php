@@ -27,7 +27,10 @@ use Throwable;
  */
 final class IdentModules
 {
-    /** Schlüssel in der Sitzung: `['organization' => UUID, 'modules' => list<…>]`. */
+    /**
+     * Schlüssel in der Sitzung: `['organization' => SHA-256 der Organisations-ID, 'modules' => list<…>]`. Die
+     * Organisation steht nur als Vergleichswert in der Sitzung, nie als UUID (Auflage Q7 aus #184).
+     */
     public const SESSION = 'eduksx.modules.ident';
 
     public const REASONS = ['unreachable', 'status', 'invalid'];
@@ -49,18 +52,31 @@ final class IdentModules
      * Nach erfolgreicher Anmeldung abrufen und in der (schon erneuerten) Sitzung ablegen. Ohne Token, Organisation oder
      * Adresse geschieht nichts.
      */
-    public static function refresh(Session $session, Identity $identity, TokenSet $tokens): void
+    public static function refresh(Session $session, Identity $identity, #[\SensitiveParameter] TokenSet $tokens): void
     {
         self::forget($session);
+        try {
+            self::fetch($session, $identity, $tokens);
+        } catch (Throwable) {
+            // nie an den Handler: Argumente und Texte könnten Token oder Organisation enthalten (Auflage N5)
+            self::forget($session);
+            self::failed('invalid');
+        }
+    }
+
+    private static function fetch(Session $session, Identity $identity, #[\SensitiveParameter] TokenSet $tokens): void
+    {
         $url = self::url();
         $token = $tokens->accessToken;
         $organization = $identity->organizationId;
         if ($url === null || $token === null || $organization === null || $identity->provider !== config('eduksx.federation.ident_provider')) {
             return;
         }
+        // 1 bis 2 Sekunden: 0 hiesse bei Guzzle «ohne Zeitlimit», und die Anmeldung soll nie lange warten
+        $timeout = max(1, min(2, (int) config('eduksx.modules_from_ident.timeout', 2)));
         try {
             $response = Http::acceptJson()->withToken($token)
-                ->timeout((int) config('eduksx.modules_from_ident.timeout', 2))->connectTimeout((int) config('eduksx.modules_from_ident.timeout', 2))
+                ->timeout($timeout)->connectTimeout($timeout)
                 ->withoutRedirecting()
                 ->get($url.'/api/v1/me/modules', ['organization' => $organization]);
         } catch (Throwable) {
@@ -81,13 +97,14 @@ final class IdentModules
             return;
         }
         $session->put(self::SESSION, [
-            'organization' => $organization,
+            'organization' => hash('sha256', $organization),
             'modules' => ModuleList::sanitize(json_decode((string) json_encode($data->modules), true) ?? []),
         ]);
     }
 
     /**
-     * Liste aus der Sitzung, wenn sie zur aktuellen Organisation passt; sonst null (dann Stufe 1).
+     * Liste aus der Sitzung, wenn sie zur aktuellen Organisation passt; ohne aktuelle Organisation oder bei einer anderen
+     * null (dann Stufe 1, Plan M9).
      *
      * @return list<array{module: string, name: string, url: string, icon?: string}>|null
      */
@@ -97,7 +114,7 @@ final class IdentModules
         if (! is_array($stored) || ! is_array($stored['modules'] ?? null)) {
             return null;
         }
-        if ($organizationId !== null && ($stored['organization'] ?? null) !== strtolower($organizationId)) {
+        if ($organizationId === null || ! hash_equals((string) ($stored['organization'] ?? ''), hash('sha256', strtolower($organizationId)))) {
             return null;
         }
 

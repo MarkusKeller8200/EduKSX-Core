@@ -91,9 +91,13 @@ final class FederationController
         IdentModules::forget($request->session());
 
         try {
+            $guard = Auth::guard(config('eduksx.federation.guard'));
+            $before = $guard->user();
             $response = Federation::complete($request, $identity);
-            // Modulliste aus Ident nur nach erfolgreicher Anmeldung, nie bei offener Verknüpfung (#232, N4)
-            if (Auth::guard(config('eduksx.federation.guard'))->check() && FederatedLogin::pending($request) === null) {
+            // Modulliste aus Ident nur nach einer neuen, erfolgreichen Anmeldung, nie bei offener Verknüpfung und nie in die
+            // Sitzung einer schon angemeldeten Person, wenn der Abschluss niemanden angemeldet hat (#232, N4)
+            $after = $guard->user();
+            if ($after !== null && $after !== $before && FederatedLogin::pending($request) === null) {
                 IdentModules::refresh($request->session(), $identity, $tokens);
             }
 
