@@ -88,7 +88,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Herkunft, Auflagen der Datenschutzprüfung (#148, #159; E53):** `AccessOrigin` hält nur noch die Geltungsbereiche
   vor (`scopes()`), nie die ganze Antwort; `of()` fragt immer bei Ident. Jeder Treffer wird erneut gegen den Claim
   geprüft; getrennt auch nach Modul und Konfigurationsversion; bei Gästen zählt die Gastsitzung; Gültigkeit der
-  Zuweisung wird beachtet; bei veraltetem Sperrstand gibt es keine Herkunft. Neuer Schalter
+  Zuweisung wird beachtet; bei veraltetem Sperrstand gibt es keine Herkunft (E66, Konzept 1.14). Neuer Schalter
   `EDUKSX_ACCESS_ORIGIN_STORE` (`eduksx.access_state.origin_store`) für einen eigenen Cache-Store.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:

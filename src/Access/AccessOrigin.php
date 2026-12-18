@@ -23,7 +23,7 @@ use Throwable;
  *
  * - Nur für Zuweisungen, die im Claim stehen, jetzt gelten und im Sperrstand nicht gesperrt sind: Eine Sperre geht
  *   immer vor, auch wenn etwas vorgehalten ist ({@see AccessState::allowed()}). Ist der Sperrstand veraltet, gibt es
- *   keine Herkunft (R38).
+ *   keine Herkunft (R38, E66).
  * - Die Antwort muss zum Claim passen: derselbe Akteur (bei Gästen die Gastsitzung), Zustand `active`, dieselbe
  *   Konfigurationsversion, jetzt gültig. Sonst gilt sie nicht.
  * - Vorgehalten werden nur die Geltungsbereiche und was es braucht, um sie erneut gegen den Claim zu prüfen

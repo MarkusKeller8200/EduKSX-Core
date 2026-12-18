@@ -177,7 +177,7 @@ final class AccessOriginTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    /** R38: Ist der Sperrstand veraltet, gibt es keine Herkunft, auch keine vorgehaltene; Ident wird nicht gefragt. */
+    /** R38, E66: Ist der Sperrstand veraltet, gibt es keine Herkunft, auch keine vorgehaltene; Ident wird nicht gefragt. */
     public function test_no_origin_with_stale_state(): void
     {
         Http::fake(['ident.example/*' => Http::response(self::origin())]);
