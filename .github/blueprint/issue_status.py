@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Status-Labels beim Schliessen eines Issues abräumen (GitHub-Blueprint, #113).
+"""Status-Labels nachführen (GitHub-Blueprint, #113, #187).
 
 Ein geschlossenes Issue hat kein Status-Label mehr: «geschlossen» ist der Status «erledigt».
 
@@ -9,7 +9,15 @@ Ein geschlossenes Issue hat kein Status-Label mehr: «geschlossen» ist der Stat
   Labels bleiben.
 - Geschlossen als «Nicht geplant» oder «Duplikat» → Status-Labels entfernen, sonst nichts.
 
-Aus dem Issue-Text wird nur gezählt, ob offene Kästchen vorkommen; nichts daraus wird ausgeführt oder übernommen.
+Pull Requests (#187), nur aus demselben Repository; verknüpft sind Issues mit `Refs #n` (auch `Refs #1, #2`):
+
+- Pull Request geöffnet, wieder geöffnet oder bearbeitet → verknüpfte offene Issues mit `_1 bereit` wechseln auf
+  `_2 in Arbeit`. Issues mit `triage` bleiben unverändert (nicht freigegeben).
+- Pull Request in den Standard-Branch gemergt → verknüpfte offene Issues mit `_2 in Arbeit` wechseln auf
+  `_3 Beta-Test`. Steht ein Issue als `Teil von #n` im Text (Vorhaben mit mehreren Pull Requests), bleibt es auf
+  `_2 in Arbeit`. Geschlossen ohne Merge → nichts.
+
+Aus dem Issue- bzw. PR-Text werden nur offene Kästchen gezählt bzw. Issue-Nummern gelesen, ob offene Kästchen vorkommen; nichts daraus wird ausgeführt oder übernommen.
 Nur Standardbibliothek und gh.
 """
 from __future__ import annotations
@@ -46,14 +54,86 @@ def entscheiden(issue: dict) -> tuple[str, list[str], int]:
     return ("abraeumen" if weg else "nichts"), weg, 0
 
 
+CODEBLOCK = re.compile(r"^\s*(```|~~~).*?^\s*\1", re.MULTILINE | re.DOTALL)
+HTML_KOMMENTAR = re.compile(r"<!--.*?-->", re.DOTALL)
+VERWEIS = re.compile(r"(?i)(?<![\w-])(refs?|teil\s+von)\b[ \t:]*((?:#\d+(?:[ \t]*(?:,|;|&|und|and)?[ \t]*))+)")
+
+
+def verweise(body: str | None) -> tuple[list[int], list[int]]:
+    """(Refs-Nummern, Teil-von-Nummern) aus einem PR-Text; Codeblöcke und HTML-Kommentare zählen nicht. Nur «#n» im
+    selben Repository (kein «owner/repo#n»). Steht eine Nummer auch unter «Teil von», gilt sie nur dort."""
+    text = HTML_KOMMENTAR.sub("", CODEBLOCK.sub("", body or ""))
+    refs: list[int] = []
+    teil: list[int] = []
+    for m in VERWEIS.finditer(text):
+        ziel = teil if m.group(1).lower().startswith("teil") else refs
+        for n in re.findall(r"#(\d+)", m.group(2)):
+            if int(n) not in ziel:
+                ziel.append(int(n))
+    return [n for n in refs if n not in teil], teil
+
+
+def pr_wechsel(aktion: str, pr: dict, standard_branch: str, issue: dict) -> tuple[str, str] | None:
+    """(entfernen, setzen) für ein verknüpftes Issue nach einem PR-Ereignis, None = nichts tun. Rein, ohne API."""
+    if issue.get("state") != "open" or "pull_request" in issue:
+        return None
+    labels = {l.get("name") for l in issue.get("labels") or []}
+    if "triage" in labels:
+        return None                                       # nicht freigegeben: bleibt bei der verantwortlichen Person
+    if aktion in ("opened", "reopened", "edited", "ready_for_review") and pr.get("state") == "open":
+        return ("_1 bereit", "_2 in Arbeit") if "_1 bereit" in labels else None
+    if aktion == "closed" and pr.get("merged") and (pr.get("base") or {}).get("ref") == standard_branch:
+        return ("_2 in Arbeit", "_3 Beta-Test") if "_2 in Arbeit" in labels else None
+    return None
+
+
 def gh(*args: str) -> None:
     subprocess.run(["gh", "api", *args, "--silent"], check=True)
 
 
+def gh_json(*args: str) -> dict:
+    r = subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True, encoding="utf-8")
+    return json.loads(r.stdout)
+
+
+def pull_request(ereignis: dict, repo: str) -> int:
+    pr = ereignis.get("pull_request") or {}
+    if ((pr.get("head") or {}).get("repo") or {}).get("full_name") != repo:
+        print("Pull Request aus einem Fork: Status-Labels bleiben")
+        return 0
+    aktion = ereignis.get("action") or ""
+    standard = (ereignis.get("repository") or {}).get("default_branch") or "main"
+    refs, teil = verweise(pr.get("body"))
+    if aktion == "closed":
+        nummern = refs                                    # «Teil von» bleibt beim Merge auf _2 in Arbeit
+        for n in teil:
+            print(f"Issue #{n}: «Teil von» – bleibt auf «_2 in Arbeit»")
+    else:
+        nummern = refs + teil
+    for nr in nummern[:20]:                               # Obergrenze gegen ausufernde Texte
+        try:
+            issue = gh_json(f"repos/{repo}/issues/{nr}")
+        except subprocess.CalledProcessError:
+            print(f"Issue #{nr}: nicht gefunden")
+            continue
+        wechsel = pr_wechsel(aktion, pr, standard, issue)
+        if not wechsel:
+            print(f"Issue #{nr}: unverändert")
+            continue
+        weg, neu = wechsel
+        gh("-X", "POST", f"repos/{repo}/issues/{nr}/labels", "-f", f"labels[]={neu}")
+        gh("-X", "DELETE", f"repos/{repo}/issues/{nr}/labels/{quote(weg, safe='')}")
+        print(f"Issue #{nr}: «{weg}» → «{neu}»")
+    return 0
+
+
 def main() -> int:
     with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as fh:
-        issue = json.load(fh).get("issue") or {}
+        ereignis = json.load(fh)
     repo = os.environ["GITHUB_REPOSITORY"]
+    if ereignis.get("pull_request"):
+        return pull_request(ereignis, repo)
+    issue = ereignis.get("issue") or {}
     nr = issue["number"]
     aktion, weg, offen = entscheiden(issue)
     if aktion == "oeffnen":

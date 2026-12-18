@@ -204,6 +204,8 @@ timeout_minuten = 30
 nur_doku_ueberspringen = true     # reine Doku-Änderungen ohne Tests (Job «pruefungen» bleibt grün)
 doku_muster = []                  # leer = *.md, docs/**, LICENSE, .github/ISSUE_TEMPLATE/**
 umgebung = {}                     # Umgebungsvariablen für Vorbereiten und Prüfen, z. B. { TAGSTUDIO_SECRETS = "file" } (#92)
+entwurf_schnell = true            # Entwurfs-PR: nur erstes System bzw. befehl_entwurf; alles bei «Bereit zur Prüfung» (#201)
+befehl_entwurf = ""               # schneller Prüfbefehl für Entwürfe, z. B. "composer test -- --exclude-group=langsam"; leer = befehl
 
 [codeql]
 # Workflow «CodeQL erweitert»: Funde zusätzlich als Issues. auto: an, wenn Code Scanning verfügbar ist
@@ -217,6 +219,8 @@ bau_befehl = ""                   # nur für build_modus «manual»
 runner = {}                       # z. B. { "csharp" = "windows-latest" } (Swift läuft immer auf macOS)
 nur_doku_ueberspringen = true     # PRs/Pushes nur mit Doku: keine Analyse (Job «plan» bleibt grün); Zeitplan prüft weiter alles
 doku_muster = []                  # leer = ci.doku_muster bzw. *.md, docs/**, LICENSE, .github/ISSUE_TEMPLATE/**
+nur_bei_code = true               # PR/Push ohne Code- oder Workflow-Datei: keine Analyse (#201); main und wöchentlich prüfen
+entwurf_ueberspringen = true      # Entwurfs-PR: CodeQL erst bei «Bereit zur Prüfung» (#201)
 
 [fremdkomponenten]
 # Monatliche Prüfung der verwendeten Bibliotheken, Werkzeuge und Dienste (neue Version, Lizenzwechsel, archiviert).
