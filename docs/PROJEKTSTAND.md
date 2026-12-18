@@ -238,6 +238,9 @@
 | Löschregister ausserhalb der DB, verschlüsselt und verkettet (#276) | gemergt, unveröffentlicht | – | DB-Standard B3, KONZEPT-DATENSICHERUNG SI15, SI16 |
 | Sicherungen: Liste, Schalter, Systemprüfung (#277) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI1, SI9, SI14 |
 | Sicherungen: verschlüsselter Dump mit öffentlichem Schlüssel (#278) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI3, SI6 |
+| Sicherungen: Wiederherstellen per Befehl, Sperren und Löschregister bleiben wirksam (#281) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI15–SI18 |
+| Sicherungen: Download nur für den Umzug, einmaliger Link (#280) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI10 |
+| Nachtrag DSFA/ISDS und Regel für Kopien (#279) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG, Vorabkontrolle F4 |
 
 ## Offen bzw. geplant
 
