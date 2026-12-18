@@ -85,6 +85,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2a, Herkunft (#148, #159; E53):** `Access\AccessOrigin` holt die vollständige Herkunft einer
   Zuweisung aus dem Claim bei Ident und hält sie höchstens bis zum Ablauf des Tokens vor, getrennt nach Organisation,
   Konto und Zuweisung. Eine Sperre aus dem Sperrstand geht vor; ohne passende Antwort wird nichts freigegeben.
+- **Herkunft, Auflagen der Datenschutzprüfung (#148, #159; E53):** `AccessOrigin` hält nur noch die Geltungsbereiche
+  vor (`scopes()`), nie die ganze Antwort; `of()` fragt immer bei Ident. Jeder Treffer wird erneut gegen den Claim
+  geprüft; getrennt auch nach Modul und Konfigurationsversion; bei Gästen zählt die Gastsitzung; Gültigkeit der
+  Zuweisung wird beachtet; bei veraltetem Sperrstand gibt es keine Herkunft (E66, Konzept 1.14). Neuer Schalter
+  `EDUKSX_ACCESS_ORIGIN_STORE` (`eduksx.access_state.origin_store`) für einen eigenen Cache-Store.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt
