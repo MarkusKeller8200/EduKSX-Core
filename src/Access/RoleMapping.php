@@ -134,7 +134,7 @@ final class RoleMapping
         $defined = self::table($manifest, 'abilities');
         $roles = self::table($manifest, 'roles');
         $abilities = [];
-        foreach (CustomRole::sources($role, CustomRole::of($manifest)) as $source) {
+        foreach (CustomRole::sources($role, CustomRole::of($manifest), CustomRole::cut($manifest)) as $source) {
             foreach (self::strings($mapping[$source] ?? null) as $moduleRole) {
                 foreach (self::strings($roles[$moduleRole] ?? null) as $key) {
                     $ability = $defined[$key] ?? null;

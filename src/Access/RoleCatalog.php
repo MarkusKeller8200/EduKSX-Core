@@ -167,6 +167,24 @@ final class RoleCatalog
         return $all;
     }
 
+    /**
+     * Elternrolle jedes Eintrags ausser der Wurzel, nach Schlüssel sortiert.
+     *
+     * @return array<string, string>
+     */
+    public static function parents(): array
+    {
+        $parents = [];
+        foreach (self::ENTRIES as $key => $entry) {
+            if ($entry[1] !== null) {
+                $parents[$key] = $entry[1];
+            }
+        }
+        ksort($parents);
+
+        return $parents;
+    }
+
     public static function has(string $key): bool
     {
         return isset(self::ENTRIES[$key]);

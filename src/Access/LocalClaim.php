@@ -56,8 +56,9 @@ final class LocalClaim
     public static function forAccount(string $organizationId, string $subject, ?int $secondFactorAt = null, ?string $sessionId = null): RoleClaim
     {
         $entries = [];
+        [$mapping, $parents, $cut] = self::lineage($organizationId);
         foreach (Assignments::effective($organizationId, $subject) as $id => $assignment) {
-            $entries = [...$entries, ...self::entries((string) $id, $assignment, self::mapping($organizationId), self::parents($organizationId))];
+            $entries = [...$entries, ...self::entries((string) $id, $assignment, $mapping, $parents, $cut)];
         }
 
         return self::issue($organizationId, $subject, RoleClaim::PERSON, $entries, $sessionId, $secondFactorAt);
@@ -81,7 +82,7 @@ final class LocalClaim
         $entries = [];
         if ($functionRole !== null && RoleCatalog::keyProblems($functionRole) === []) {
             $guest = new Assignment(Assignment::PERSON, $sessionId, $organizationId, $functionRole, [], $scopes, new DateTimeImmutable('@0'), $expiresAt);
-            $entries = self::entries($accessId, $guest, self::mapping($organizationId), self::parents($organizationId));
+            $entries = self::entries($accessId, $guest, ...self::lineage($organizationId));
         }
 
         return self::issue($organizationId, $sessionId, RoleClaim::GUEST, $entries, $sessionId, null);
@@ -92,9 +93,10 @@ final class LocalClaim
      *
      * @param  array<array-key, mixed>  $mapping  Zuordnung Funktionsrolle → Modulrollen (`function_roles` im Manifest)
      * @param  array<array-key, mixed>  $parents  eigene Rollen der Organisation → Elternrolle ({@see CustomRole})
+     * @param  list<string>  $cut  Grundrollen, deren Elternrolle noch nicht freigegeben ist ({@see CustomRole::cut()})
      * @return list<array<string, mixed>>
      */
-    public static function entries(string $id, Assignment $assignment, array $mapping, array $parents = []): array
+    public static function entries(string $id, Assignment $assignment, array $mapping, array $parents = [], array $cut = []): array
     {
         $role = $assignment->functionRole;
         if ($assignment->actor !== Assignment::PERSON || $role === null || $assignment->scopes === []) {
@@ -107,7 +109,7 @@ final class LocalClaim
         }
         $entries = [];
         $seen = [];
-        $sources = CustomRole::sources($role, $parents);
+        $sources = CustomRole::sources($role, $parents, $cut);
         foreach ($sources as $source) {
             $moduleRoles = $mapping[$source] ?? [];
             foreach (is_array($moduleRoles) ? $moduleRoles : [] as $moduleRole) {
@@ -173,7 +175,7 @@ final class LocalClaim
             'security_version' => AccessState::securityVersion($organizationId) ?? 0,
             'entries' => array_map(
                 fn (array $entry): array => ['role' => $entry['role'], 'inherited' => $entry['inherited'], 'source_role' => $entry['source_role']],
-                self::entries($id, $assignment, self::mapping($assignment->organizationId), self::parents($assignment->organizationId)),
+                self::entries($id, $assignment, ...self::lineage($assignment->organizationId)),
             ),
         ];
         if ($assignment->validUntil !== null) {
@@ -229,22 +231,17 @@ final class LocalClaim
     }
 
     /**
-     * Eigene Rollen der Organisation → Elternrolle.
+     * Was für die Organisation gilt: Zuordnung (Vorlage, überschrieben durch die veröffentlichte Anpassung), eigene
+     * Rollen und Grundrollen, über die hinaus noch nichts geerbt wird (Etappe 2c).
      *
-     * @return array<string, string>
+     * @return array{0: array<array-key, mixed>, 1: array<string, string>, 2: list<string>}
      */
-    private static function parents(string $organizationId): array
+    private static function lineage(string $organizationId): array
     {
-        return CustomRoles::parents($organizationId);
-    }
+        $manifest = RoleMappings::manifest($organizationId);
+        $mapping = $manifest['function_roles'] ?? null;
 
-    /** @return array<array-key, mixed> */
-    private static function mapping(string $organizationId): array
-    {
-        // Vorlage des Manifests, überschrieben durch die veröffentlichte Anpassung der Organisation (Etappe 2c)
-        $mapping = RoleMappings::manifest($organizationId)['function_roles'] ?? null;
-
-        return is_array($mapping) ? $mapping : [];
+        return [is_array($mapping) ? $mapping : [], CustomRole::of($manifest), CustomRole::cut($manifest)];
     }
 
     private static function assertLocal(): void

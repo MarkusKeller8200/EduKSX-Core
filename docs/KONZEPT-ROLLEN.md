@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.18, Meilenstein 0.9.0; Festlegungen der Etappen 2a und 2b ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.19, Meilenstein 0.9.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -899,6 +899,14 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | --- | --- | --- | --- |
 | E73 | Jede Delegation durch die Inhaberin bzw. den Inhaber ist ein Antrag und wird erst wirksam, wenn eine unabhängige zweite Person mit `access.delegations.manage` und der Befugnis für den Geltungsbereich sie bestätigt (R26 wörtlich); nie die delegierende oder die begünstigte Person. Bei sensiblen Rollen braucht die bestätigende Person zusätzlich `access.approvals.approve` (E30, E43). Begründung: Die strengere Lesart lässt sich später lockern, eine bereits wirksame Delegation nicht zurücknehmen | Zuweisung und Zugang, R7, R26, R36; #156, Ident #36 | Im Test (nach Empfehlung, Bestätigung Markus offen) |
 
+## Entscheide 1.19
+
+**Offene Stelle in R11: wie ein Update geerbte Rechte im lokalen Betrieb wirksam macht.** Die Kachel dazu steht im Projekt-Thread vom 18.12.2026; gewählt ist die Empfehlung gemäss Auftrag von Markus vom selben Tag.
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E74 | Geerbte Rechte folgen derselben Regel wie neue Rechte eines Updates (R29): Gibt ein Update einer Funktionsrolle in der Vorlage eine weitere Modulrolle oder einer Grundrolle des Katalogs eine andere Elternrolle, sieht die Schule das als wartende Änderung und gibt es frei; bis dahin gilt die neue Modulrolle nicht, und über die Grundrolle hinaus wird nichts geerbt. Freigegeben wird immer durch eine zweite Person, nie von selbst. Entferntes ist sofort weg. Verworfen: nur anzeigen und sofort wirken lassen; R11 lokal offen lassen | Anpassung durch die Schule, Lebenszyklus eines Moduls, R11, R29; #157, Ident #36 | Im Test (nach Empfehlung, Bestätigung Markus offen) |
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -1018,6 +1026,7 @@ Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen 
 | F51 | Eigene Rollen lassen sich lokal wie Grundrollen sperren; die Sperre einer Rolle der Elternkette gilt auch für sie (R37, F26). Zugewiesen wird nur eine Rolle, die die Organisation führt und die nicht archiviert ist. Eine Zuordnung, die eine nicht geführte Rolle nennt, wird weder angenommen noch veröffentlicht | Im Test |
 | F52 | Deaktivierung lokal (R28): `AccessLocks::suspendModule()` sperrt das Modul für die Organisation im Sperrstand, sofort und auch gegen einen schon ausgestellten Claim (R18); verlangt `access.roles.suspend` für die ganze Organisation. Zuweisungen, Zuordnung und eigene Rollen bleiben; die Rechteverwaltung bleibt erreichbar, damit sich die Sperre aufheben lässt. Eine Deinstallation gibt es lokal nicht als eigenen Schritt: Die Daten der Rechteverwaltung liegen im Modul und folgen dessen Löschkonzept; «Zuordnungen entfernt, Historie bleibt» setzt Ident um | Im Test |
 | F53 | Die Rollen-Rechte-Matrix (R10) erzeugt lokal `MatrixExport::create()` aus dem, was jetzt gilt: freigegebener Stand des Manifests, veröffentlichte Zuordnung, eigene Rollen. Sie nennt je Funktionsrolle die Rechte, direkt oder geerbt, mit ihren Eigenschaften, und keine Personen. Verlangt `access.matrix.export` für die ganze Organisation; jeder Export steht im Sicherheitsprotokoll mit der Version der Zuordnung und dem Fingerabdruck des Manifests | Im Test |
+| F54 | E74 lokal: Der freigegebene Stand je Organisation (F45) hält zusätzlich die Vorlage der Zuordnung und die Elternrolle jeder Grundrolle fest. `ManifestReleases::pending()` zeigt Abweichungen unter `@template` (`<funktionsrolle>/<modulrolle>`) und `@parents` (Grundrolle); `release()` verlangt dafür immer die zweite Person. Eine Anpassung der Schule (F42) geht der Vorlage wie bisher vor. Eine Freigabe der Zuordnung (R40) ist an das Manifest und an den freigegebenen Stand gebunden. Ein Stand aus der Zeit vor dieser Festlegung hält nichts zurück; der nächste Stand hält Vorlage und Katalog fest | Im Test |
 
 ## Ausblick
 
