@@ -39,6 +39,7 @@ final class AssignmentReviewCommand extends Command
         }
         $result = AssignmentReview::run();
         $pruned = Assignments::prune();
+        Assignments::closeExpired();
         if (RoleMappings::enabled() && Schema::hasTable('access_manifest_releases')) {
             $released = ManifestReleases::sync();
             $this->line("Organisationen mit von selbst freigegebenen Rechten: {$released}.");

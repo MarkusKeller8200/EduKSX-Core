@@ -268,7 +268,22 @@ return [
     */
     'security_log' => [
         'table' => 'security_events',
+        // Grundfrist in Tagen (Kategorie `security`)
         'retention_days' => 365,
+        // Fristen je Kategorie in Tagen (DB-Standard B9, Rollenkonzept E40): Vorgaben ab Werk, keine Rechtsauskunft.
+        // `roles` und `approvals` laufen ab dem Eintrag, der das Ende desselben Ziels festhält.
+        'retention' => [
+            'roles' => 1825,
+            'approvals' => 1825,
+            'sensitive' => 1825,
+            'emergency' => 1825,
+        ],
+        // Eigene Aktionen des Moduls: Anfang der Aktion → Kategorie (security, roles, approvals, sensitive, emergency)
+        'categories' => [],
+        // Eigene Aktionen des Moduls, die das Ende ihres Ziels festhalten
+        'end_actions' => [],
+        // Obergrenze in Tagen für Einträge, deren Ziel noch kein Ende hat
+        'max_days' => 3650,
     ],
 
     /*

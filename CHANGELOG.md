@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sicherheitsprotokoll, Aufbewahrung (#188, zweiter Teil):** Fristen je Kategorie (`Security\SecurityRetention`,
+  Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre, einstellbar unter `eduksx.security_log.retention`). Abgelaufene Einträge
+  werden zur leeren Hülle (DB-Standard A7a), Hüllen am Anfang der Kette entfernt; jeder Lauf schreibt
+  `security_log.pruned` mit der Anzahl je Kategorie. Neu `Security\SecurityHolds` (Halt auf einer Auswahl von
+  Einträgen mit Geschäftsnummer und Überprüfung). `SecurityLog::forget()` leert auch Einträge mit dem Konto in den
+  Angaben und schreibt `security_log.forgotten`. Neue Migration `2026_12_18_000800` (Tag
+  `eduksx-security-migrations`). Festlegungen F76 bis F80.
 - **Vorlagen für die Vorabkontrolle (#241, #243):** `docs/VORLAGE-RECHTSGRUNDLAGENANALYSE.md` (Rechtsgrundlagen je
   Bearbeitung, vom Organ auszufüllen) und `docs/MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md` (Information für Eltern und
   abgebende Lehrpersonen, abgeglichen mit `GuestAccess`).
@@ -313,6 +320,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **`SecurityLog::prune()` löscht nicht mehr ganze Einträge** (#188): Mit der Migration `2026_12_18_000800` bleibt
+  von einem abgelaufenen Eintrag die leere Hülle, und `verify()` liefert zusätzlich `erased`. Ohne die Migration
+  bleibt es beim bisherigen Löschen nach der Grundfrist. Die Kopie eines Eintrags im Anwendungsprotokoll enthält aus
+  den Angaben nur noch Zählwerte.
 - **Rollenkonzept 1.8 – Abgrenzung Ident und Core:** Neuer Abschnitt mit den Verträgen zwischen Ident und Core
   (E52–E55): Meldung über S4 und Abgleich des Sperrstands, Leseschnittstelle für Herkunft und Verweise, Verfahren für
   den ersten Organisations-Admin, Oberfläche als ein gemeinsamer Baustein. Nur Doku.

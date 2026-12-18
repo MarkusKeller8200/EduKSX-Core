@@ -145,7 +145,8 @@ final class SecurityLogTest extends TestCase
         SecurityLog::record('new.entry');
 
         $this->assertSame(1, SecurityLog::prune());
-        $this->artisan('eduksx:sicherheitsprotokoll')->expectsOutputToContain('1 Einträge, Kette gültig.')->assertSuccessful();
+        // der neue Eintrag und der Löschnachweis
+        $this->artisan('eduksx:sicherheitsprotokoll')->expectsOutputToContain('2 Einträge, Kette gültig.')->assertSuccessful();
     }
 
     public function test_tabelle_entspricht_dem_db_standard(): void
