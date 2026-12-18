@@ -1,0 +1,6 @@
+{
+  "organization": "0193a5b2-7c41-7d3e-9a10-2f6b8c4d1e01",
+  "modules": [
+    {"module": "glossary", "name": "Glossar", "url": "https://glossary.schule.example", "roles": ["editor"]}
+  ]
+}
