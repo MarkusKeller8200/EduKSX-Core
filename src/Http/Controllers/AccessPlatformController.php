@@ -10,9 +10,13 @@ use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,7 +26,8 @@ use Symfony\Component\HttpFoundation\Response;
  * dazu die Vorschläge für Plattformrollen aus der Übernahme ({@see RoleProposals}, E83). Die Regeln setzt der Baustein
  * durch; die Seite ruft nur auf und zeigt an.
  *
- * - Den frischen zweiten Faktor prüft der Core hier selbst ({@see StepUp}); ohne ihn zeigt die Seite keine Daten.
+ * - Die Frische des zweiten Faktors prüft der Core hier selbst ({@see StepUp}), bei jedem Schritt; ohne sie zeigt die
+ *   Seite keine Daten. Die Bestätigung selbst nimmt weiterhin das Modul entgegen.
  * - Wer die wirksame Betriebsrolle nicht hat, erhält 403; der Versuch steht im Sicherheitsprotokoll.
  * - Eingaben stehen weder in der Adresse noch in der Sitzung: Nach einem Fehler ist das Formular leer.
  *
@@ -62,7 +67,10 @@ final class AccessPlatformController
     public function store(Request $request): RedirectResponse
     {
         $account = $this->who($request, 'access.platform.requested');
-        $data = $request->validate([
+        if (($stop = $this->factor($request, $account, 'access.platform.requested')) !== null) {
+            return $stop;
+        }
+        $check = Validator::make($request->only(['konto', 'rolle', 'gueltig_bis']), [
             'konto' => ['required', 'string', 'max:255', 'regex:/^[^@\s]+$/'],
             'rolle' => ['required', 'string', Rule::in(PlatformAssignments::roles())],
             'gueltig_bis' => ['required', 'date_format:Y-m-d'],
@@ -70,9 +78,12 @@ final class AccessPlatformController
             'konto' => __('eduksx::access.assignment_account'), 'rolle' => __('eduksx::access.platform_role'),
             'gueltig_bis' => __('eduksx::access.assignment_until'),
         ]);
+        if ($check->fails()) {
+            return $this->back()->withErrors($check);   // ohne die Eingaben: Sie stehen nie in der Sitzung
+        }
+        $data = $check->validated();
         try {
-            PlatformAssignments::request(Assignment::PERSON, (string) $data['konto'], (string) $data['rolle'], self::endOf((string) $data['gueltig_bis']),
-                $account, StepUp::isFresh($request));
+            PlatformAssignments::request(Assignment::PERSON, (string) $data['konto'], (string) $data['rolle'], self::endOf((string) $data['gueltig_bis']), $account, true);
         } catch (AssignmentRefused $e) {
             return $this->back()->withErrors(['schritt' => $e->problems]);
         }
@@ -82,19 +93,22 @@ final class AccessPlatformController
 
     public function step(Request $request, string $id, string $step): RedirectResponse
     {
-        $account = $this->who($request, self::STEPS[$step] ?? abort(404));
+        $action = self::STEPS[$step] ?? abort(404);
+        $account = $this->who($request, $action);
+        if (($stop = $this->factor($request, $account, $action)) !== null) {
+            return $stop;
+        }
         if (in_array($step, ['ablehnen', 'entziehen'], true) && ! $request->boolean('bestaetigt')) {
             // endgültige Schritte verlangen eine ausdrückliche Bestätigung (WCAG 3.3.4)
             return $this->back()->withErrors(['bestaetigt' => __('eduksx::access.confirm_required')]);
         }
-        $fresh = StepUp::isFresh($request);
         try {
             match ($step) {
-                'bestaetigen' => PlatformAssignments::approve($id, $account, $fresh),
+                'bestaetigen' => PlatformAssignments::approve($id, $account, true),
                 'ablehnen' => PlatformAssignments::reject($id, $account),
-                'ueberpruefen' => PlatformAssignments::review($id, $account, $fresh),
-                'fortsetzen' => PlatformAssignments::resume($id, $account, $fresh),
-                default => PlatformAssignments::revoke($id, $account, $fresh),
+                'ueberpruefen' => PlatformAssignments::review($id, $account, true),
+                'fortsetzen' => PlatformAssignments::resume($id, $account, true),
+                default => PlatformAssignments::revoke($id, $account, true),
             };
         } catch (AssignmentRefused $e) {
             return $this->back()->withErrors(['schritt' => $e->problems]);
@@ -108,14 +122,25 @@ final class AccessPlatformController
         if (! in_array($step, ['bestaetigen', 'ablehnen'], true) || ! RoleProposals::installed()) {
             abort(404);
         }
-        $account = $this->who($request, $step === 'bestaetigen' ? 'access.proposal.confirmed' : 'access.proposal.rejected');
+        $action = $step === 'bestaetigen' ? 'access.proposal.confirmed' : 'access.proposal.rejected';
+        $account = $this->who($request, $action);
+        if (($stop = $this->factor($request, $account, $action)) !== null) {
+            return $stop;
+        }
         if (! RoleProposals::belongsTo($id, null)) {
-            abort(404);   // Vorschläge einer Organisation bearbeitet deren Seite
+            // Vorschläge einer Organisation bearbeitet deren Seite; der Versuch steht ohne Ziel im Protokoll
+            SecurityLog::step($action, null, 'denied', null, ['reason' => 'not_found', ...PlatformAssignments::by($account)], null,
+                new Actor('user', Str::isUuid($account) ? $account : null));
+            abort(404);
         }
         try {
             if ($step === 'bestaetigen') {
-                $data = $request->validate(['gueltig_bis' => ['required', 'date_format:Y-m-d']], [], ['gueltig_bis' => __('eduksx::access.assignment_until')]);
-                RoleProposals::confirmPlatform($id, $account, self::endOf((string) $data['gueltig_bis']), StepUp::isFresh($request));
+                $check = Validator::make($request->only(['gueltig_bis']), ['gueltig_bis' => ['required', 'date_format:Y-m-d']], [],
+                    ['gueltig_bis' => __('eduksx::access.assignment_until')]);
+                if ($check->fails()) {
+                    return $this->back()->withErrors($check);
+                }
+                RoleProposals::confirmPlatform($id, $account, self::endOf((string) $check->validated()['gueltig_bis']), true);
             } else {
                 RoleProposals::reject($id, $account);
             }
@@ -124,6 +149,24 @@ final class AccessPlatformController
         }
 
         return $this->back()->with('status', __($step === 'bestaetigen' ? 'eduksx::access.proposal_confirmed_platform' : 'eduksx::access.proposal_rejected'));
+    }
+
+    /**
+     * Jeder Schritt verlangt eine frische Bestätigung mit dem zweiten Faktor, auch das Ablehnen; ohne sie steht der
+     * Versuch mit der Aktion des Pfads im Sicherheitsprotokoll, ohne Eingaben.
+     */
+    private function factor(Request $request, string $account, string $action): ?RedirectResponse
+    {
+        if (StepUp::isFresh($request)) {
+            return null;
+        }
+        try {
+            PlatformAssignments::assertOperator($account, false, $action);
+        } catch (AssignmentRefused) {
+            // die Antwort nennt nur den fehlenden Faktor
+        }
+
+        return $this->back()->withErrors(['schritt' => __('eduksx::access.hold_step_up')]);
     }
 
     /** Der genannte Tag gilt noch ganz. */

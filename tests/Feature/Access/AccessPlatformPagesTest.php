@@ -96,7 +96,7 @@ final class AccessPlatformPagesTest extends TestCase
         return [StepUp::SESSION => now()->getTimestamp()];
     }
 
-    private static function count(string $action, string $result): int
+    private static function logged(string $action, string $result): int
     {
         return DB::table('security_events')->where('action', $action)->where('result', $result)->count();
     }
@@ -112,8 +112,8 @@ final class AccessPlatformPagesTest extends TestCase
         $this->withSession([StepUp::SESSION => 0])->post('/rechte/plattform', $form, self::as('betrieb-1'))->assertRedirect('/rechte/plattform')->assertSessionHasErrors('schritt');
         $this->withSession(self::fresh())->post('/rechte/plattform', $form, self::as('konto-1'))->assertForbidden();
         $this->assertSame(0, DB::table(PlatformAssignments::TABLE)->where('subject', 'redaktion-3')->count());
-        $this->assertSame([1, 1, 1], [self::count('access.platform.viewed', 'denied'), self::count('access.platform.requested', 'denied') - 1,
-            self::count('access.platform.viewed', 'ok')]);
+        $this->assertSame([1, 1, 1], [self::logged('access.platform.viewed', 'denied'), self::logged('access.platform.requested', 'denied') - 1,
+            self::logged('access.platform.viewed', 'ok')]);
     }
 
     /** E82 (P3–P5): Antrag, Bestätigung nur durch eine zweite Person, Überprüfung, Entzug mit ausdrücklicher Bestätigung. */
@@ -137,6 +137,53 @@ final class AccessPlatformPagesTest extends TestCase
         $this->withSession($fresh)->post("/rechte/plattform/{$id}/entziehen", ['bestaetigt' => '1'], self::as('betrieb-1'))->assertSessionHasNoErrors();
         $this->assertSame(PlatformAssignments::REVOKED, PlatformAssignments::state($id));
         $this->withSession($fresh)->post("/rechte/plattform/{$id}/loeschen", [], self::as('betrieb-1'))->assertNotFound();
+        $this->withSession($fresh)->post('/rechte/plattform/0193a1b2-0000-7000-8000-00000000ffff/bestaetigen', [], self::as('betrieb-1'))->assertSessionHasErrors('schritt');
+        $this->withSession($fresh)->post('/rechte/plattform/keine-id/bestaetigen', [], self::as('betrieb-1'))->assertNotFound();
+    }
+
+    /** F84 a: Auch das Ablehnen verlangt den frischen zweiten Faktor; Eingaben stehen nach einem Fehler nie in der Sitzung. */
+    public function test_reject_needs_fresh_factor_and_input_is_not_kept(): void
+    {
+        $fresh = self::fresh();
+        $this->withSession($fresh)->post('/rechte/plattform', ['konto' => 'vorname.name@schule.example', 'rolle' => 'global_editor', 'gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))
+            ->assertRedirect('/rechte/plattform')->assertSessionHasErrors('konto')->assertSessionMissing('_old_input')->assertHeader('Cache-Control', 'no-store, private');
+        $this->withSession($fresh)->post('/rechte/plattform', ['konto' => 'redaktion-3', 'rolle' => 'global_editor', 'gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))->assertSessionHasNoErrors();
+        $id = (string) DB::table(PlatformAssignments::TABLE)->where('subject', 'redaktion-3')->value('id');
+
+        $this->withSession([StepUp::SESSION => 0])->post("/rechte/plattform/{$id}/ablehnen", ['bestaetigt' => '1'], self::as('betrieb-2'))->assertSessionHasErrors('schritt');
+        $this->assertSame(PlatformAssignments::REQUESTED, PlatformAssignments::state($id));
+        $this->assertSame(1, self::logged('access.platform.rejected', 'denied'));
+        $this->withSession($fresh)->post("/rechte/plattform/{$id}/ablehnen", ['bestaetigt' => '1'], self::as('betrieb-2'))->assertSessionHasNoErrors();
+        $this->assertSame(PlatformAssignments::REJECTED, PlatformAssignments::state($id));
+        // im Protokoll stehen Ziel-IDs und Zählwerte, nie das Konto der betroffenen Person oder eine Eingabe
+        $details = DB::table('security_events')->where('action', 'like', 'access.platform.%')->pluck('details')->implode(' ');
+        $this->assertStringNotContainsString('redaktion-3', $details);
+        $this->assertStringNotContainsString('schule.example', $details);
+    }
+
+    /** E82 (P5): Eine gesperrte Plattformrolle nimmt eine andere Person des Plattformbetriebs wieder auf. */
+    public function test_suspended_role_is_resumed(): void
+    {
+        $ids = DB::table(PlatformAssignments::TABLE)->pluck('id', 'subject');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-07-01T08:00:00Z'));
+        PlatformAssignments::review((string) $ids['betrieb-2'], 'betrieb-1', true);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-07-20T08:00:00Z'));
+        PlatformAssignments::lockOverdue();
+        $this->assertSame(PlatformAssignments::SUSPENDED, PlatformAssignments::state((string) $ids['betrieb-1']));
+
+        $this->withSession(self::fresh())->get('/rechte/plattform', self::as('betrieb-1'))->assertForbidden();
+        $this->withSession(self::fresh())->get('/rechte/plattform', self::as('betrieb-2'))->assertOk()->assertSee('Gesperrt')->assertSee('Wieder aufnehmen');
+        $this->withSession(self::fresh())->post('/rechte/plattform/'.$ids['betrieb-1'].'/fortsetzen', [], self::as('betrieb-2'))->assertSessionHasNoErrors();
+        $this->assertTrue(PlatformAssignments::isOperator('betrieb-1'));
+    }
+
+    /** E55: Ohne eingeschaltete Rechteverwaltung oder ohne lokalen Plattformbetrieb gibt es die Seiten nicht. */
+    public function test_pages_do_not_exist_without_the_building_block(): void
+    {
+        config()->set('eduksx.access_platform.operator_role', null);
+        $this->withSession(self::fresh())->get('/rechte/plattform', self::as('betrieb-1'))->assertNotFound();
+        AccessAdmin::using(null);
+        $this->get('/rechte/vorschlaege', self::as('konto-1'))->assertNotFound();
     }
 
     /** E83 (U2, U3): Der Organisations-Admin bestätigt mit Geltungsbereich oder lehnt ab; fremde Vorschläge gibt es für ihn nicht. */
@@ -161,7 +208,27 @@ final class AccessPlatformPagesTest extends TestCase
         $this->assertSame(RoleProposals::REJECTED, DB::table(RoleProposals::TABLE)->where('subject', 'konto-22')->value('state'));
         $this->post('/rechte/vorschlaege/'.$id('konto-31').'/bestaetigen', ['bereich_typ' => 'organization'], self::as('konto-1'))->assertNotFound();
         $this->post('/rechte/vorschlaege/'.$id('redaktion-3').'/ablehnen', [], self::as('konto-1'))->assertNotFound();
-        $this->get('/rechte/vorschlaege', self::as('konto-1'))->assertOk()->assertSee('Es ist kein Vorschlag offen.');
+        $this->post('/rechte/vorschlaege/0193a1b2-0000-7000-8000-00000000ffff/ablehnen', [], self::as('konto-1'))->assertNotFound();
+        $this->post('/rechte/vorschlaege/'.$id('konto-22').'/ablehnen', [], self::as('konto-21'))->assertForbidden();
+        $this->get('/rechte/vorschlaege', self::as('konto-1'))->assertOk()->assertSee('Es ist kein Vorschlag offen.')
+            ->assertSee('/rechte/vorschlaege"', false)->assertDontSee('/rechte/plattform"', false);
+        // abgewiesene Versuche stehen unter der eigenen Organisation im Protokoll, ohne Ziel
+        $this->assertSame([1, 1, 3], [self::logged('access.proposal.viewed', 'denied'), self::logged('access.proposal.confirmed', 'denied'),
+            self::logged('access.proposal.rejected', 'denied')]);
+        $this->assertSame(0, DB::table('security_events')->where('result', 'denied')->where('action', 'like', 'access.proposal.%')->where('organization_id', self::OTHER)->count());
+    }
+
+    /** E83 (U3), R19: Niemand bestätigt einen Vorschlag für sich selbst; ein Fehler in der Eingabe bleibt nicht in der Sitzung. */
+    public function test_own_proposal_is_refused_and_input_is_not_kept(): void
+    {
+        RoleProposals::propose([['organization_id' => self::ORG, 'subject' => 'konto-1', 'role' => 'lehrperson'],
+            ['organization_id' => self::ORG, 'subject' => 'konto-21', 'role' => 'lehrperson']], 'GS-2026-18');
+        $id = fn (string $subject): string => (string) DB::table(RoleProposals::TABLE)->where('subject', $subject)->value('id');
+
+        $this->post('/rechte/vorschlaege/'.$id('konto-1').'/bestaetigen', ['bereich_typ' => 'organization'], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->assertSame(RoleProposals::OPEN, DB::table(RoleProposals::TABLE)->where('subject', 'konto-1')->value('state'));
+        $this->post('/rechte/vorschlaege/'.$id('konto-21').'/bestaetigen', ['bereich_typ' => 'class', 'grundlage' => 'Beschluss vom Montag'], self::as('konto-1'))
+            ->assertRedirect('/rechte/vorschlaege')->assertSessionHasErrors('bereich_wert')->assertSessionMissing('_old_input');
     }
 
     /** E83 (U3): Ein Vorschlag für eine Plattformrolle erscheint nur beim Plattformbetrieb und wird dort zum Antrag. */
@@ -176,6 +243,8 @@ final class AccessPlatformPagesTest extends TestCase
 
         $this->withSession($fresh)->get('/rechte/plattform', self::as('betrieb-1'))->assertOk()->assertSee('redaktion-3')->assertDontSee('konto-21');
         $this->withSession($fresh)->post('/rechte/plattform/vorschlag/'.$id('konto-21').'/bestaetigen', ['gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))->assertNotFound();
+        $this->withSession([StepUp::SESSION => 0])->post('/rechte/plattform/vorschlag/'.$id('redaktion-3').'/ablehnen', [], self::as('betrieb-1'))->assertSessionHasErrors('schritt');
+        $this->assertSame(RoleProposals::OPEN, DB::table(RoleProposals::TABLE)->where('subject', 'redaktion-3')->value('state'));
         $this->withSession([StepUp::SESSION => 0])->post('/rechte/plattform/vorschlag/'.$id('redaktion-3').'/bestaetigen', ['gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))
             ->assertSessionHasErrors('schritt');
         $this->withSession($fresh)->post('/rechte/plattform/vorschlag/'.$id('redaktion-3').'/bestaetigen', ['gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))

@@ -103,8 +103,11 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
   höchstens 12 Monate und werden halbjährlich überprüft (`review()`).
 - **Seite «Plattformbetrieb» (#321):** Mit `eduksx.access_admin.enabled` bringt der Core die Seite `rechte/plattform`
   mit (Übersicht, Antrag, Bestätigung, Überprüfung, Wiederaufnahme, Entzug, Vorschläge für Plattformrollen). Sie prüft
-  die Betriebsrolle und den frischen zweiten Faktor selbst (`Auth\StepUp`); das Modul muss dafür nichts übergeben.
-  Status: Im Test.
+  die Betriebsrolle und die Frische des zweiten Faktors bei jedem Schritt selbst (`Auth\StepUp`). Status: Im Test.
+- **Echtheit der Bestätigung:** Die Bestätigung mit dem zweiten Faktor nimmt weiterhin das Modul entgegen
+  (`StepUp::verifyUsing()`); dass sie echt ist, gehört in Test und Review des Moduls. Status: Offen.
+- **Kennungen:** Beide Seiten zeigen die stabile Referenz des Kontos und die bisherige Rolle. Das Modul liefert als
+  Referenz nie einen Namen oder eine Adresse. Status: Offen (Prüfung je Modul).
 - **Zweiter Faktor bei eigenen Aufrufen:** Wer die Methoden ausserhalb der Seite aufruft, übergibt bei `$freshFactor`
   ausschliesslich `StepUp::isFresh($request)`, nie einen festen Wert. Produktiv ist dafür die Seite des Core
   vorgesehen. Status: Im Test.

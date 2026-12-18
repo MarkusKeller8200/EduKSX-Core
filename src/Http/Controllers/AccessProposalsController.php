@@ -7,10 +7,15 @@ use DateTimeZone;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Access\ScopeTypes;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,16 +33,16 @@ final class AccessProposalsController
 
     public function index(Request $request): Response
     {
-        $who = $this->who($request);
+        $who = $this->who($request, 'access.proposal.viewed');
         try {
             $proposals = RoleProposals::open($who['organization'], $who['account']);
         } catch (AssignmentRefused) {
+            $this->note($who, 'access.proposal.viewed', 'not_allowed');
             abort(403);
         }
 
         return response()->view('eduksx::access.proposals', [
-            'proposals' => $proposals, 'days' => RoleProposals::validDays(),
-            'scopeTypes' => array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN)),
+            'proposals' => $proposals, 'days' => RoleProposals::validDays(), 'scopeTypes' => self::scopeTypes(),
         ])->withHeaders(self::HEADERS);
     }
 
@@ -46,9 +51,12 @@ final class AccessProposalsController
         if (! in_array($step, ['bestaetigen', 'ablehnen'], true)) {
             abort(404);
         }
-        $who = $this->who($request);
+        $action = $step === 'bestaetigen' ? 'access.proposal.confirmed' : 'access.proposal.rejected';
+        $who = $this->who($request, $action);
         if (! RoleProposals::belongsTo($id, $who['organization'])) {
-            abort(404);   // nur Vorschläge der eigenen Organisation
+            $this->note($who, $action, 'not_found');   // nur Vorschläge der eigenen Organisation; ohne Ziel im Protokoll
+
+            abort(404);
         }
         $back = redirect()->route('eduksx.access.proposals')->withHeaders(self::HEADERS);
         try {
@@ -57,8 +65,8 @@ final class AccessProposalsController
 
                 return $back->with('status', __('eduksx::access.proposal_rejected'));
             }
-            $data = $request->validate([
-                'bereich_typ' => ['required', 'string', Rule::in(array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN)))],
+            $check = Validator::make($request->only(['bereich_typ', 'bereich_wert', 'gueltig_bis', 'grundlage']), [
+                'bereich_typ' => ['required', 'string', Rule::in(self::scopeTypes())],
                 'bereich_wert' => ['nullable', 'required_unless:bereich_typ,organization', 'string', 'max:255'],
                 'gueltig_bis' => ['nullable', 'date_format:Y-m-d'],
                 'grundlage' => ['nullable', 'string', 'max:200'],
@@ -66,6 +74,10 @@ final class AccessProposalsController
                 'bereich_typ' => __('eduksx::access.assignment_scope_type'), 'bereich_wert' => __('eduksx::access.assignment_scope_value'),
                 'gueltig_bis' => __('eduksx::access.assignment_until'), 'grundlage' => __('eduksx::access.assignment_basis'),
             ]);
+            if ($check->fails()) {
+                return $back->withErrors($check);   // ohne die Eingaben: Sie stehen nie in der Sitzung
+            }
+            $data = $check->validated();
             $type = (string) $data['bereich_typ'];
             $until = is_string($data['gueltig_bis'] ?? null) && $data['gueltig_bis'] !== ''
                 ? new DateTimeImmutable($data['gueltig_bis'].' 23:59:59', new DateTimeZone('UTC')) : null;   // der genannte Tag gilt noch ganz
@@ -78,13 +90,40 @@ final class AccessProposalsController
         return $back->with('status', __('eduksx::access.proposal_confirmed'));
     }
 
-    /** @return array{organization: string, account: string} */
-    private function who(Request $request): array
+    /** @return list<string> */
+    private static function scopeTypes(): array
     {
-        if (! RoleProposals::installed()) {
+        return array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN));
+    }
+
+    /**
+     * Wer handelt; ohne das Recht steht der abgewiesene Versuch mit der Aktion des Pfads im Protokoll, die Antwort
+     * bleibt 403.
+     *
+     * @return array{organization: string, account: string}
+     */
+    private function who(Request $request, string $action): array
+    {
+        if (! AccessAdmin::available() || ! RoleProposals::installed() || ! $request->hasSession()) {
             abort(404);
         }
+        $who = AccessAdmin::context($request) ?? abort(403);
+        if (! AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_CREATE)) {
+            $this->note($who, $action, 'not_allowed');
+            abort(403);
+        }
 
-        return AccessAdmin::require($request, [AccessAdministration::ASSIGNMENTS_CREATE]);
+        return $who;
+    }
+
+    /**
+     * Abgewiesenen Versuch festhalten: unter der Organisation der handelnden Person, ohne Ziel und ohne Eingaben.
+     *
+     * @param  array{organization: string, account: string}  $who
+     */
+    private function note(array $who, string $action, string $reason): void
+    {
+        SecurityLog::step($action, null, 'denied', $who['organization'], ['reason' => $reason, ...PlatformAssignments::by($who['account'])], null,
+            new Actor('user', Str::isUuid($who['account']) ? $who['account'] : null));
     }
 }
