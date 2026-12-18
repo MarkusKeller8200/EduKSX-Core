@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -32,10 +33,13 @@ use stdClass;
  * - Sperren, Entsperren und Entziehen stehen sofort im lokalen Sperrstand ({@see AccessState}); entsperren darf nie
  *   die begünstigte Person.
  * - Jeder Schritt steht im Sicherheitsprotokoll, sofern es eingerichtet ist: nur Zuweisungs-ID und Schritt.
+ * - Jeder Schritt braucht das passende Recht der Rechteverwaltung und die Befugnis für Organisation und
+ *   Geltungsbereich ({@see GrantAuthority}, R26): erfassen `access.assignments.create`, genehmigen und fremde Anträge
+ *   ablehnen `access.approvals.approve`, sperren und entsperren `access.assignments.suspend`, entziehen
+ *   `access.assignments.revoke`. Den ersten Organisations-Admin setzt installFirstAdmin() (E25).
  *
- * Nicht hier (folgt in Etappe 2b): ob die handelnde Person das Recht und die Befugnis für diesen Schritt hat (R26,
- * Rechte `access.*`) – das prüft bis dahin der Aufrufer –, ob eine Zuweisung sensibel ist (aus der wirksamen
- * Zuordnung, E43), Delegation (R36), Überprüfung zum Schuljahreswechsel (E28) und der lokale Claim.
+ * Nicht hier (folgt in Etappe 2b): ob eine Zuweisung sensibel ist (aus der wirksamen Zuordnung, E43), Delegation
+ * (R36), Überprüfung zum Schuljahreswechsel (E28) und der lokale Claim.
  *
  * Nur im lokalen Betrieb (`eduksx.access_state.local`); mit Ident führt Ident die Zuweisungen. Tabelle:
  * `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`.
@@ -84,6 +88,7 @@ final class Assignments
         $organizationId = strtolower($assignment->organizationId);
 
         return DB::transaction(function () use ($assignment, $grantor, $sensitive, $organizationId): string {
+            self::authorize($grantor, AccessAdministration::ASSIGNMENTS_CREATE, $assignment);
             $held = self::heldRoles($organizationId, $assignment->subject, null);
             $problems = AssignmentRules::combinationProblems($assignment, $held);
             if ($problems !== []) {
@@ -133,6 +138,7 @@ final class Assignments
             if ($assignment->validUntil !== null && $assignment->validUntil <= self::now()) {
                 throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.']);
             }
+            self::authorize($approver, AccessAdministration::APPROVALS_APPROVE, $assignment);
             $problems = [
                 ...AssignmentRules::grantProblems($assignment, (string) $row->requested_by_id, $approver, (bool) $row->sensitive),
                 ...AssignmentRules::combinationProblems($assignment, self::heldRoles((string) $row->organization_id, $assignment->subject, (string) $row->id)),
@@ -153,9 +159,12 @@ final class Assignments
      */
     public static function reject(string $id, string $by): void
     {
-        self::change($id, $by, function (stdClass $row) use ($by): array {
+        self::change($id, $by, function (stdClass $row, Assignment $assignment) use ($by): array {
             if ($row->state !== self::REQUESTED) {
                 throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.']);
+            }
+            if ($by !== $row->requested_by_id && $by !== $assignment->subject) {
+                self::authorize($by, AccessAdministration::APPROVALS_APPROVE, $assignment);
             }
 
             return ['state' => self::REJECTED, 'decided_by_id' => $by, 'decided_at' => self::now()];
@@ -172,10 +181,11 @@ final class Assignments
     public static function suspend(string $id, string $by): void
     {
         $last = false;
-        self::change($id, $by, function (stdClass $row, Assignment $assignment) use (&$last): array {
+        self::change($id, $by, function (stdClass $row, Assignment $assignment) use (&$last, $by): array {
             if ($row->state !== self::ACTIVE) {
                 throw new AssignmentRefused(['Nur eine wirksame Zuweisung lässt sich sperren.']);
             }
+            self::authorize($by, AccessAdministration::ASSIGNMENTS_SUSPEND, $assignment);
             $last = $assignment->functionRole === self::ORG_ADMIN && $assignment->validAt(self::now())
                 && self::otherAdmins((string) $row->organization_id, (string) $row->id) === 0;
             AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'locked', (string) $row->id);
@@ -207,6 +217,7 @@ final class Assignments
             if ($by === $assignment->subject) {
                 throw new AssignmentRefused(['Die eigene Sperre hebt niemand selbst auf (R32, R37).']);
             }
+            self::authorize($by, AccessAdministration::ASSIGNMENTS_SUSPEND, $assignment);
             AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
 
             return ['state' => self::ACTIVE];
@@ -226,6 +237,7 @@ final class Assignments
             if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
                 throw new AssignmentRefused(['Nur eine wirksame oder gesperrte Zuweisung lässt sich entziehen.']);
             }
+            self::authorize($by, AccessAdministration::ASSIGNMENTS_REVOKE, $assignment);
             $organizationId = (string) $row->organization_id;
             if ($assignment->functionRole === self::ORG_ADMIN && $row->state === self::ACTIVE && $assignment->validAt(self::now())
                 && self::otherAdmins($organizationId, (string) $row->id) === 0) {
@@ -242,6 +254,60 @@ final class Assignments
 
             return ['state' => self::REVOKED, 'ended_by_id' => $by, 'ended_at' => self::now()];
         }, 'access.assignment.revoked');
+    }
+
+    /**
+     * Ersten Organisations-Admin einer Organisation setzen (E25, E54: lokal ein Installationsbefehl). Nur solange die
+     * Organisation keine beantragte, wirksame oder gesperrte `org_admin`-Zuweisung hat; alle weiteren vergibt die
+     * Schule selbst. Steht als Schritt des Systems im Sicherheitsprotokoll.
+     *
+     * @throws AssignmentRefused
+     */
+    public static function installFirstAdmin(string $organizationId, string $subject): string
+    {
+        self::assertLocal();
+        $organizationId = strtolower($organizationId);
+        $assignment = new Assignment(Assignment::PERSON, $subject, $organizationId, self::ORG_ADMIN, [], ['organization' => $organizationId],
+            new DateTimeImmutable(self::store(self::now()), new DateTimeZone('UTC')));
+        $problems = [...AssignmentRules::problems($assignment), ...self::idProblems($subject)];
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+
+        return DB::transaction(function () use ($assignment, $organizationId): string {
+            $now = self::now();
+            $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('function_role', self::ORG_ADMIN)
+                ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->lockForUpdate()->get();
+            foreach ($rows as $row) {
+                if ($row->valid_until === null || $now < self::read((string) $row->valid_until)) {
+                    throw new AssignmentRefused(['Die Organisation hat bereits einen Organisations-Admin; weitere vergibt die Schule selbst (E25).']);
+                }
+            }
+            $problems = AssignmentRules::combinationProblems($assignment, self::heldRoles($organizationId, $assignment->subject, null));
+            if ($problems !== []) {
+                throw new AssignmentRefused($problems);
+            }
+            $id = (string) Str::uuid7();
+            DB::table(self::TABLE)->insert([
+                'id' => $id,
+                'organization_id' => $organizationId,
+                'actor' => Assignment::PERSON,
+                'subject' => $assignment->subject,
+                'function_role' => self::ORG_ADMIN,
+                'scopes' => json_encode((object) $assignment->scopes),
+                'valid_from' => self::store($assignment->validFrom),
+                'state' => self::ACTIVE,
+                'sensitive' => false,
+                'requested_by_id' => self::SYSTEM,
+                'created_at' => $now,
+                'created_by_id' => self::SYSTEM,
+                'updated_at' => $now,
+                'updated_by_id' => self::SYSTEM,
+            ]);
+            self::log('access.assignment.installed', $organizationId, $id, self::SYSTEM);
+
+            return $id;
+        });
     }
 
     /** Zustand einer Zuweisung oder null, wenn es sie nicht gibt. */
@@ -396,10 +462,23 @@ final class Assignments
         );
     }
 
+    /**
+     * Hat das handelnde Konto das Recht und die Befugnis für diesen Schritt an dieser Zuweisung (R26)?
+     *
+     * @throws AssignmentRefused
+     */
+    private static function authorize(string $by, string $right, Assignment $target): void
+    {
+        $problems = GrantAuthority::problems($right, self::effective($target->organizationId, $by), $target, Module::key());
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+    }
+
     /** @return list<string> */
     private static function idProblems(string $account): array
     {
-        return $account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1
+        return $account === '' || $account === self::SYSTEM || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1
             ? ['Das handelnde Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']
             : [];
     }

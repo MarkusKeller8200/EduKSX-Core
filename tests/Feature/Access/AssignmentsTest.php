@@ -53,6 +53,9 @@ final class AssignmentsTest extends TestCase
     {
         parent::setUp();
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
+        // Ausgangslage: zwei Organisations-Admins (konto-1 vergibt, konto-2 genehmigt)
+        Assignments::installFirstAdmin(self::ORG, 'konto-1');
+        self::admin('konto-2');
     }
 
     protected function tearDown(): void
@@ -86,9 +89,16 @@ final class AssignmentsTest extends TestCase
         return [];
     }
 
-    private static function admin(string $subject, string $grantor = 'konto-1'): string
+    private static function admin(string $subject, string $grantor = 'konto-1', string $organization = self::ORG): string
     {
-        return Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => 'org_admin', 'scopes' => ['organization' => self::ORG]]), $grantor);
+        return self::role($subject, 'org_admin', $grantor, $organization);
+    }
+
+    /** Organisationsweite Rolle ohne zweite Person vergeben. */
+    private static function role(string $subject, string $role, string $grantor = 'konto-1', string $organization = self::ORG): string
+    {
+        return Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => $role, 'organizationId' => $organization,
+            'scopes' => ['organization' => $organization]]), $grantor);
     }
 
     /** R1, R17: Eine zulässige Zuweisung durch eine andere Person ist sofort wirksam und kommt unverändert zurück. */
@@ -109,10 +119,11 @@ final class AssignmentsTest extends TestCase
     /** R34: Eine unzulässige Zuweisung wird abgewiesen und nicht gespeichert. */
     public function test_invalid_assignment_is_refused(): void
     {
+        $before = DB::table('access_assignments')->count();
         $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment(['scopes' => []]), 'konto-1')));
         $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment(), 'vorname.name@schule.example')));
         $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment(['delegatedFrom' => self::OTHER, 'validUntil' => new DateTimeImmutable('2027-08-01T00:00:00Z')]), 'konto-1')));
-        $this->assertSame(0, DB::table('access_assignments')->count());
+        $this->assertSame($before, DB::table('access_assignments')->count());
     }
 
     /** E49: Eine Zuweisung im Bereich `provider` ohne Grundlage wird abgewiesen, mit Grundlage angenommen. */
@@ -128,16 +139,16 @@ final class AssignmentsTest extends TestCase
     /** E36, R6: Wer sich selbst eine Rolle gibt, erhält nur einen Antrag; wirksam wird er erst mit einer zweiten Person. */
     public function test_own_assignment_needs_a_second_person(): void
     {
-        $id = Assignments::request(self::assignment(), 'konto-17');
+        $id = Assignments::request(self::assignment(['subject' => 'konto-1']), 'konto-1');
 
         $this->assertSame(Assignments::REQUESTED, Assignments::state($id));
-        $this->assertSame([], Assignments::effective(self::ORG, 'konto-17'));
-        $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-17')));   // R32
+        $this->assertCount(1, Assignments::effective(self::ORG, 'konto-1'));
+        $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-1')));   // R32
         $this->assertSame(Assignments::REQUESTED, Assignments::state($id));
 
         Assignments::approve($id, 'konto-2');
         $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
-        $this->assertCount(1, Assignments::effective(self::ORG, 'konto-17'));
+        $this->assertCount(2, Assignments::effective(self::ORG, 'konto-1'));
         $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-3')));   // nicht mehr offen
     }
 
@@ -164,28 +175,37 @@ final class AssignmentsTest extends TestCase
         $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
     }
 
-    /** E36: Ein Servicekonto erhält Modulrollen nie ohne zweite Person; wer es erfasst, genehmigt nicht. */
+    /** E36: Ein Servicekonto erfasst nur die Systemadministration, und es wird nie ohne Freigabe der ADV wirksam. */
     public function test_service_account_always_needs_approval(): void
     {
         $service = self::assignment(['actor' => 'service', 'subject' => 'dienst-export', 'functionRole' => null, 'moduleRoles' => ['reader'],
             'scopes' => ['organization' => self::ORG], 'validUntil' => new DateTimeImmutable('2027-08-01T00:00:00Z'), 'basis' => 'Auftrag 2026-031']);
-        $id = Assignments::request($service, 'konto-1');
+        self::role('konto-4', 'ict.system_admin');
+        self::role('konto-5', 'governance.data_owner');
+        $this->assertNotSame([], self::refused(fn () => Assignments::request($service, 'konto-1')));   // nicht der Organisations-Admin
+        $id = Assignments::request($service, 'konto-4');
 
         $this->assertSame(Assignments::REQUESTED, Assignments::state($id));
-        $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-1')));
-        Assignments::approve($id, 'konto-2');
+        $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-4')));
+        $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-2')));   // nur die ADV gibt frei
+        Assignments::approve($id, 'konto-5');
         $this->assertSame(['reader'], Assignments::effective(self::ORG, 'dienst-export')[$id]->moduleRoles);
     }
 
     /** Ein Antrag lässt sich ablehnen oder zurückziehen; danach wird er nie mehr wirksam. */
     public function test_request_can_be_rejected(): void
     {
-        $id = Assignments::request(self::assignment(), 'konto-17');
-        Assignments::reject($id, 'konto-17');
+        $id = Assignments::request(self::assignment(), 'konto-1', sensitive: true);
+        $this->assertNotSame([], self::refused(fn () => Assignments::reject($id, 'konto-30')));   // Unbeteiligte ohne Recht
+        Assignments::reject($id, 'konto-17');   // die begünstigte Person lehnt ab
 
         $this->assertSame(Assignments::REJECTED, Assignments::state($id));
         $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-2')));
         $this->assertSame([], Assignments::effective(self::ORG, 'konto-17'));
+
+        $own = Assignments::request(self::assignment(['subject' => 'konto-1']), 'konto-1');
+        Assignments::reject($own, 'konto-1');   // zurückziehen
+        $this->assertSame(Assignments::REJECTED, Assignments::state($own));
     }
 
     /** R9: Eine befristete Zuweisung beginnt und endet exakt (Beginn inklusiv, Ende exklusiv). */
@@ -218,7 +238,8 @@ final class AssignmentsTest extends TestCase
 
         Assignments::request(self::assignment([...$officer, 'subject' => 'konto-20']), 'konto-1');
         $this->assertNotSame([], self::refused(fn () => self::admin('konto-20')));
-        $this->assertSame(Assignments::ACTIVE, Assignments::state(Assignments::request(self::assignment([...$officer, 'subject' => 'konto-20', 'organizationId' => self::OTHER, 'scopes' => ['organization' => self::OTHER]]), 'konto-1')));
+        Assignments::installFirstAdmin(self::OTHER, 'konto-60');
+        $this->assertSame(Assignments::ACTIVE, Assignments::state(self::admin('konto-20', 'konto-60', self::OTHER)));   // je Organisation
 
         // zwei offene Anträge: der zweite scheitert bei der Genehmigung am inzwischen wirksamen ersten
         $first = Assignments::request(self::assignment([...$officer, 'subject' => 'konto-30']), 'konto-1', sensitive: true);
@@ -289,35 +310,87 @@ final class AssignmentsTest extends TestCase
     /** E37: Die letzte wirksame Zuweisung des Organisations-Admins lässt sich nicht entziehen; mit einer zweiten schon. */
     public function test_last_org_admin_is_protected(): void
     {
-        $first = self::admin('konto-17');
-        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($first, 'konto-1')));
+        $first = Assignments::installFirstAdmin(self::OTHER, 'konto-50');
+        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($first, 'konto-50')));
 
-        $second = self::admin('konto-18');
-        AccessState::record(self::ORG, AccessState::ACCOUNT, 'locked', 'konto-18');
-        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($first, 'konto-1')));   // gesperrtes Konto zählt nicht
-        AccessState::record(self::ORG, AccessState::ACCOUNT, 'unlocked', 'konto-18');
+        $second = self::admin('konto-51', 'konto-50', self::OTHER);
+        AccessState::record(self::OTHER, AccessState::ACCOUNT, 'locked', 'konto-51');
+        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($first, 'konto-50')));   // gesperrtes Konto zählt nicht
+        AccessState::record(self::OTHER, AccessState::ACCOUNT, 'unlocked', 'konto-51');
 
-        Assignments::revoke($first, 'konto-1');
-        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($second, 'konto-1')));
+        Assignments::revoke($first, 'konto-51');
+        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($second, 'konto-51')));
         $this->assertSame(Assignments::ACTIVE, Assignments::state($second));
     }
 
-    /** E69, R37: Auch der letzte Organisations-Admin lässt sich sofort sperren; das wird gemeldet, entsperren darf nur eine zweite Person. */
+    /** E69, R37: Auch der letzte Organisations-Admin lässt sich sofort sperren; das wird gemeldet, entsperren darf nur eine zweite Person mit dem Recht. */
     public function test_last_org_admin_can_be_suspended_with_notice(): void
     {
         Event::fake([LastOrgAdminSuspended::class]);
-        $first = self::admin('konto-17');
-        $second = self::admin('konto-18');
+        $first = Assignments::installFirstAdmin(self::OTHER, 'konto-50');
+        $second = self::admin('konto-51', 'konto-50', self::OTHER);
+        self::role('konto-52', 'governance.security_officer', 'konto-50', self::OTHER);
 
-        Assignments::suspend($first, 'konto-1');
+        Assignments::suspend($first, 'konto-51');
         Event::assertNotDispatched(LastOrgAdminSuspended::class);   // es gibt noch einen zweiten
 
-        Assignments::suspend($second, 'konto-1');
-        Event::assertDispatched(LastOrgAdminSuspended::class, fn (LastOrgAdminSuspended $e): bool => $e->organizationId === self::ORG && $e->assignmentId === $second);
+        Assignments::suspend($second, 'konto-52');
+        Event::assertDispatched(LastOrgAdminSuspended::class, fn (LastOrgAdminSuspended $e): bool => $e->organizationId === self::OTHER && $e->assignmentId === $second);
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.last_admin_suspended')->count());
-        $this->assertNotSame([], self::refused(fn () => Assignments::resume($second, 'konto-18')));
-        Assignments::resume($second, 'konto-2');
-        $this->assertCount(1, Assignments::effective(self::ORG, 'konto-18'));
+        $this->assertNotSame([], self::refused(fn () => Assignments::resume($second, 'konto-51')));
+        $this->assertNotSame([], self::refused(fn () => Assignments::resume($second, 'konto-50')));   // selbst gesperrt: kein Recht mehr
+        Assignments::resume($second, 'konto-52');
+        $this->assertCount(1, Assignments::effective(self::OTHER, 'konto-51'));
+    }
+
+    /** R26: Ohne das Recht der Rechteverwaltung und die Befugnis für Organisation und Geltungsbereich geht kein Schritt. */
+    public function test_steps_need_right_and_authority(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1');
+        $open = Assignments::request(self::assignment(['subject' => 'konto-18']), 'konto-1', sensitive: true);
+        self::role('konto-6', 'board.president');
+        self::role('konto-7', 'governance.security_officer');
+        Assignments::installFirstAdmin(self::OTHER, 'konto-60');
+
+        foreach (['konto-17', 'konto-6', 'konto-7', 'konto-60'] as $by) {   // ohne Rolle, nur Genehmigung, nur Kontrolle, fremde Organisation
+            $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment(['subject' => 'konto-19']), $by)), $by);
+            $this->assertNotSame([], self::refused(fn () => Assignments::revoke($id, $by)), $by);
+        }
+        foreach (['konto-17', 'konto-6', 'konto-60'] as $by) {
+            $this->assertNotSame([], self::refused(fn () => Assignments::suspend($id, $by)), $by);
+        }
+        foreach (['konto-17', 'konto-7', 'konto-60'] as $by) {
+            $this->assertNotSame([], self::refused(fn () => Assignments::approve($open, $by)), $by);
+        }
+
+        Assignments::suspend($id, 'konto-7');    // ISV sperrt bei einem Sicherheitsvorfall (E27)
+        Assignments::approve($open, 'konto-6');  // Schulpräsidium genehmigt (E26)
+        $this->assertSame(Assignments::SUSPENDED, Assignments::state($id));
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($open));
+    }
+
+    /** R6: Wer vergibt, hat das Recht verloren, sobald die eigene Zuweisung gesperrt ist oder abläuft. */
+    public function test_authority_ends_with_own_assignment(): void
+    {
+        $admin = (string) DB::table('access_assignments')->where('subject', 'konto-2')->value('id');
+        Assignments::suspend($admin, 'konto-1');
+
+        $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment(), 'konto-2')));
+        Assignments::resume($admin, 'konto-1');
+        $this->assertSame(Assignments::ACTIVE, Assignments::state(Assignments::request(self::assignment(), 'konto-2')));
+    }
+
+    /** E25, E54: Den ersten Organisations-Admin setzt die Installation, jeden weiteren die Schule selbst. */
+    public function test_first_admin_is_installed_once(): void
+    {
+        $this->assertNotSame([], self::refused(fn () => Assignments::installFirstAdmin(self::ORG, 'konto-40')));
+        $this->assertNotSame([], self::refused(fn () => Assignments::installFirstAdmin(self::OTHER, 'vorname.name@schule.example')));
+
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60'])->assertSuccessful();
+        $this->assertSame(['organization' => self::OTHER], array_values(Assignments::effective(self::OTHER, 'konto-60'))[0]->scopes);
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-61'])->assertFailed();
+        $this->assertSame([], Assignments::effective(self::OTHER, 'konto-61'));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.installed')->where('organization_id', self::OTHER)->count());
     }
 
     /** Jeder Schritt steht im Sicherheitsprotokoll, nur mit der ID der Zuweisung – ohne Rolle, Konto der Zielperson oder Grundlage. */
@@ -330,7 +403,7 @@ final class AssignmentsTest extends TestCase
         Assignments::resume($id, 'konto-2');
         Assignments::revoke($id, 'konto-2');
 
-        $events = DB::table('security_events')->orderBy('id')->get();
+        $events = DB::table('security_events')->orderBy('id')->get()->filter(fn (object $e): bool => str_contains((string) $e->details, $id))->values();
         $this->assertSame(['access.assignment.requested', 'access.assignment.approved', 'access.assignment.suspended',
             'access.assignment.resumed', 'access.assignment.revoked'], $events->pluck('action')->all());
         foreach ($events as $event) {
@@ -345,12 +418,12 @@ final class AssignmentsTest extends TestCase
     /** Die Datenbank hält die Kernregeln selbst: keine Selbstgenehmigung, keine wirksame sensible Zuweisung ohne zweite Person. */
     public function test_database_enforces_four_eyes(): void
     {
-        $own = Assignments::request(self::assignment(), 'konto-17');
+        $own = Assignments::request(self::assignment(['subject' => 'konto-1']), 'konto-1');
         $sensitive = Assignments::request(self::assignment(['subject' => 'konto-18']), 'konto-1', sensitive: true);
 
         foreach ([
             [$own, ['state' => 'active']],
-            [$own, ['state' => 'active', 'decided_by_id' => 'konto-17', 'decided_at' => '2026-12-18 08:00:00']],
+            [$own, ['state' => 'active', 'decided_by_id' => 'konto-1', 'decided_at' => '2026-12-18 08:00:00']],
             [$sensitive, ['state' => 'active']],
             [$sensitive, ['state' => 'active', 'decided_by_id' => 'konto-1', 'decided_at' => '2026-12-18 08:00:00']],
             [$sensitive, ['state' => 'unbekannt']],

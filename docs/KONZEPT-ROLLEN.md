@@ -921,7 +921,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
 | Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |
-| Verfahren für den ersten Organisations-Admin (E25): festgelegt mit E54; Umsetzung | 3 (Ident #36), lokal 2b (#156) | OFFEN |
+| Verfahren für den ersten Organisations-Admin (E25): festgelegt mit E54; lokal Befehl `eduksx:erster-admin` (F22, im Test); Umsetzung in Ident | 3 (Ident #36), lokal 2b (#156) | OFFEN |
 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | bei Inkrafttreten | OFFEN |
 | Datenschutz-Folgenabschätzung und Vorabkontrolle: Entwurf in [DATENSCHUTZ-FOLGENABSCHAETZUNG.md](DATENSCHUTZ-FOLGENABSCHAETZUNG.md) (#176); Prüfung durch Fachperson, Entscheid über die Vorabkontrolle und Einreichung durch das öffentliche Organ stehen aus | vor Produktivbetrieb | Im Test |
 | Restrisiko und Ersatzmassnahmen von Registry bis zur Umstellung (E50) | vor Produktivstart Registry | OFFEN |
@@ -957,6 +957,11 @@ Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen 
 | F15 | Bei der Funktionstrennung (E47) zählen auch gesperrte Zuweisungen des Kontos, weil sie sich entsperren lassen; offene Anträge zählen erst bei der Genehmigung. Die letzte Rolle der Schulverwaltung lässt sich nicht entziehen, solange das Konto `governance.subject_access` hat oder beantragt hat (F13) | Im Test |
 | F16 | Die Datenbank hält die Kernregeln der Vergabe selbst: keine Genehmigung durch die antragstellende oder begünstigte Person, keine wirksame eigene oder sensible Zuweisung ohne zweite Person (R32, E36, E43) | Im Test |
 | F17 | Sperre des letzten Organisations-Admins: entschieden mit E69 (sperrbar mit Meldung, nicht entziehbar) | Im Test |
+| F18 | Bis Zuordnungen anpassbar sind (Etappe 2c), gilt die Vorlage der Rechteverwaltung (E27) im lokalen Betrieb fest und nur für den genauen Rollenschlüssel; eigene Rollen und Unterrollen erben sie nicht | Im Test |
+| F19 | Befugnis (R26): Die Vergabestelle handelt nur in ihrer Organisation und nur an Zuweisungen, die jeden Geltungsbereich ihrer eigenen Zuweisung selbst nennen. Organisationsweit deckt alles ab, ein Modulbereich nur das eigene Modul. Ob eine Klasse in einem Standort liegt, prüft der Core ohne Stammdaten nicht | Im Test |
+| F20 | Schritte und Rechte im lokalen Betrieb: erfassen `access.assignments.create`, genehmigen und fremde Anträge ablehnen `access.approvals.approve`, sperren und entsperren `access.assignments.suspend`, entziehen `access.assignments.revoke`. Den eigenen Antrag zieht die antragstellende Person zurück, und die begünstigte lehnt ihn ab, ohne eigenes Recht. Servicekonten erfasst nur `ict.system_admin` und gibt nur `governance.data_owner` frei (E36) | Im Test |
+| F21 | Genehmigende Stelle (E26): Jede der drei Stellen darf genehmigen; die Reihenfolge im Konzept ist die Reihenfolge der Anfrage, keine Sperre für die späteren Stellen | Im Test |
+| F22 | Erster Organisations-Admin im lokalen Betrieb (E25, E54): Befehl `eduksx:erster-admin`, nur solange die Organisation keine beantragte, wirksame oder gesperrte `org_admin`-Zuweisung hat. Sind alle Organisations-Admins gesperrt und gibt es keine ISV, die entsperrt, ist nicht festgelegt, wer entsperrt | OFFEN |
 
 ## Ausblick
 
