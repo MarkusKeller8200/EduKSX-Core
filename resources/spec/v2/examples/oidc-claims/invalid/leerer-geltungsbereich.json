@@ -13,6 +13,7 @@
   "eduksx_roles": {
     "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
     "version": "42",
+    "actor": "person",
     "modules": {
       "registry": [
         {

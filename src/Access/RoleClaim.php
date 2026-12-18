@@ -34,6 +34,12 @@ final readonly class RoleClaim
     /** Längste Laufzeit eines Tokens in Sekunden (R18). */
     public const MAX_LIFETIME = 300;
 
+    public const PERSON = 'person';
+
+    public const GUEST = 'guest';
+
+    public const SERVICE = 'service';
+
     /** Höchstalter der Anmeldung mit zweitem Faktor für Step-up in Sekunden (R7, API-Guideline C1). */
     public const STEP_UP_MAX_AGE = 900;
 
@@ -49,6 +55,7 @@ final readonly class RoleClaim
      * @param  string|null  $sessionId  Sitzungs-ID (`sid`); bei Gästen die ID der Gastsitzung (E56)
      * @param  int|null  $authenticatedAt  Zeitpunkt der Anmeldung (`auth_time`)
      * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`acr` = `mfa`)
+     * @param  string  $actor  Art des Akteurs aus dem Token: `person`, `guest` oder `service` (E60)
      */
     private function __construct(
         public string $subject,
@@ -59,6 +66,7 @@ final readonly class RoleClaim
         public ?string $sessionId = null,
         public ?int $authenticatedAt = null,
         public bool $secondFactor = false,
+        public string $actor = self::PERSON,
     ) {}
 
     /**
@@ -90,7 +98,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_roles: array{organization_id: string, version: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_roles: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         $reasons = [];
@@ -149,11 +157,14 @@ final readonly class RoleClaim
                 delegatedFrom: $entry['delegated_from'] ?? null,
             );
         }
+        if ($roles['actor'] === self::GUEST && ! isset($data['sid'])) {
+            $reasons[] = 'Ein Gast braucht die ID der Gastsitzung (sid), sonst lässt sich der Zugang nicht sperren (E56, E60).';
+        }
         if ($reasons !== []) {
             throw new InvalidRoleClaim($reasons);
         }
 
-        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, ($data['acr'] ?? null) === 'mfa');
+        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, ($data['acr'] ?? null) === 'mfa', $roles['actor']);
     }
 
     /**

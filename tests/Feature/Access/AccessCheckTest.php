@@ -82,7 +82,7 @@ final class AccessCheckTest extends TestCase
             'abilities' => [
                 'pupils.read' => self::ability('Lernende lesen'),
                 'pupils.write' => self::ability('Lernende bearbeiten', ['inheritable' => false, 'protection' => 'privileged']),
-                'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false]),
+                'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false, 'actors' => ['person', 'guest']]),
                 'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
             ],
             'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write', 'pupils.merge']],
@@ -298,5 +298,20 @@ final class AccessCheckTest extends TestCase
         config(['eduksx.access_state.local_production' => false, 'eduksx.access_state.ident_url' => 'https://ident.example']);
         $this->assertFalse(AccessState::localUnconfirmed(), 'mit Ident ist der Schalter ohne Wirkung');
         $this->assertSame(AccessDecision::STALE, AccessCheck::decide(self::claim(), self::request('pupils.write'))->reason);
+    }
+
+    /** E60, R16: Die Art des Akteurs stammt aus dem Token; ein Recht gilt nur für die Arten, die es nennt. */
+    public function test_actor_comes_from_the_token(): void
+    {
+        self::state(5);
+        $roles = fn (string $actor): array => ['eduksx_roles' => ['actor' => $actor] + json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/zwei-zuweisungen.json'), true, flags: JSON_THROW_ON_ERROR)['eduksx_roles']];
+
+        $this->assertSame('person', self::claim()->actor);
+        $guest = self::claim($roles('guest') + ['sid' => 's-9']);
+        $this->assertSame('guest', $guest->actor);
+        $this->assertSame(AccessDecision::ACTOR, AccessCheck::decide($guest, self::request())->reason);
+        $this->assertSame([], AccessCheck::scopes($guest, self::request(), self::TYPES));
+        $this->assertTrue(AccessCheck::decide($guest, self::request('pupils.contact'))->allowed, 'für Gäste zugelassenes Recht');
+        $this->assertSame(AccessDecision::ACTOR, AccessCheck::decide(self::claim($roles('service')), self::request('pupils.contact'))->reason);
     }
 }

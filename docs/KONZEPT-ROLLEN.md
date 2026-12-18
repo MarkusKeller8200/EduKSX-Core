@@ -799,7 +799,7 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 
 **Lokaler Betrieb (E59):** Ein Modul ohne Ident führt Sperren und Zuweisungen selbst; der lokale Stand gilt unmittelbar und veraltet nie. Damit eine vergessene Adresse von Ident diesen Schutz (R38) nicht still aufhebt, gilt der lokale Betrieb in Produktion nur, wenn er eigens bestätigt ist (zweite Einstellung neben dem Schalter). Fehlt die Bestätigung, verweigert die Zugriffsprüfung alles und meldet es im Zustandsbefehl. Ausserhalb der Produktion genügt der Schalter. Ist eine Adresse von Ident gesetzt, führt immer Ident den Stand.
 
-**Art des Akteurs (E60):** Ob eine Person, ein Gast oder ein Servicekonto zugreift, schreibt Ident in den Claim `eduksx_roles` (Feld `actor` mit `person`, `guest` oder `service`); der Core liest die Angabe aus dem geprüften Token und nie aus einer Angabe des Moduls. Fehlt das Feld oder ist der Wert unbekannt, wird der Claim abgewiesen. Im lokalen Betrieb setzt der Core die Art aus dem eigenen Konto. Das Schema `oidc-claims` Version 2 wird dafür im Architektur-Repository ergänzt; bis es übernommen ist, nennt das Modul die Art und die Prüfung gilt nicht als produktionsreif.
+**Art des Akteurs (E60):** Ob eine Person, ein Gast oder ein Servicekonto zugreift, schreibt Ident in den Claim `eduksx_roles` (Feld `actor` mit `person`, `guest` oder `service`); der Core liest die Angabe aus dem geprüften Token und nie aus einer Angabe des Moduls. Fehlt das Feld oder ist der Wert unbekannt, wird der Claim abgewiesen. Im lokalen Betrieb setzt der Core die Art aus dem eigenen Konto. Das Schema `oidc-claims` Version 2 wird dafür im Architektur-Repository ergänzt; ein Gast ohne Sitzungs-ID (`sid`) wird abgewiesen, weil sich sein Zugang sonst nicht sperren liesse.
 
 ## Entscheide 1.9
 
@@ -818,7 +818,7 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 | Nr. | Entscheid | Abschnitt | betrifft | Status |
 | --- | --- | --- | --- | --- |
 | E59 | Lokaler Betrieb ohne Ident gilt in Produktion nur mit eigener Bestätigung; sonst verweigert die Prüfung alles und meldet es | Claim und Entzug | #148 | Im Test |
-| E60 | Art des Akteurs (Person, Gast, Servicekonto) steht im Claim von Ident; der Core liest sie aus dem Token, nie vom Modul | Claim und Entzug, Einheitliche serverseitige Prüfung | #148, Ident #36, Architektur #216 | Offen |
+| E60 | Art des Akteurs (Person, Gast, Servicekonto) steht im Claim von Ident; der Core liest sie aus dem Token, nie vom Modul | Claim und Entzug, Einheitliche serverseitige Prüfung | #148, Ident #36, Architektur #216 | Im Test |
 
 ### Offen je Etappe
 
@@ -834,7 +834,8 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53): übernommen; `Access\AccessState`, `Access\IdentAccessClient` | 2a (#159) | Im Test |
 | Anschluss von Claim und Sperrstand an die Zugriffsprüfung (`Access\AccessCheck`) | 2a (#148) | Im Test |
 | Zwischenspeicher der Herkunft (E53) | 2a (#148) | OFFEN |
-| Art des Akteurs aus dem Token (E60): Feld `actor` im Schema `oidc-claims` Version 2 (Architektur #216), danach `Access\RoleClaim` und `AccessRequest` ohne Angabe des Moduls; Step-up kommt bereits aus dem Token | 2a (#148), Ident #36 | OFFEN |
+| Art des Akteurs aus dem Token (E60): Feld `actor` im Schema `oidc-claims` Version 2 (Architektur #216) übernommen, `Access\RoleClaim` liest es, `AccessRequest` ohne Angabe des Moduls; ein Gast ohne `sid` wird abgewiesen | 2a (#148) | Im Test |
+| Ident setzt `actor` im Claim (E60); Art des Akteurs im lokalen Betrieb aus dem eigenen Konto | 3 (Ident #36), 2b (#156) | OFFEN |
 | Auswertung von `approval` und `audit` bei der Prüfung; Inhalt und Aufbewahrung des Zugriffsprotokolls | 2a/2c (#148, #157) | OFFEN |
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
 | Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
