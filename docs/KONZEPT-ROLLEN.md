@@ -827,7 +827,8 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Punkt | Etappe | Status |
 | --- | --- | --- |
 | PHP-Schnittstellen für Einzelprüfung, Abfrageeinschränkung und Erklärung: `Access\AccessCheck`, `AccessRequest`, `AccessDecision` | 2a (#148) | Im Test |
-| Autorisierung über die Gates von Laravel und die Anmeldung (F8, #162); Rechte im Plattformkontext | 2a (#148) | OFFEN |
+| Autorisierung über die Gates von Laravel: `Access\AccessGates`, Objekte nennen ihre Geltungsbereiche über `Access\AccessScoped` (F8) | 2a (#148) | Im Test |
+| Claim aus dem geprüften Token der Anmeldung an die Gates übergeben (#162); Rechte im Plattformkontext | 2a (#148) | OFFEN |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
 | Vertrag «Quelle der Geltungsbereiche»: Das Modul nennt in `Access\AccessRequest` alle Geltungsbereiche des Objekts; fehlt einer, wird verweigert | 2a (#148) | Im Test |
 | Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
@@ -859,7 +860,7 @@ jeweiligen Pull Requests als von Markus bestätigt; geprüft werden sie in `Acce
 | F5 | Rechte der Schutzklasse `system` stehen in keiner Modulrolle; ein besonders schützenswertes Recht ist nie `system`. | R8 | Im Test |
 | F6 | Die Vorlage `function_roles` nennt nur Grundrollen des Katalogs, keine eigenen Rollen der Schule und keine Plattformrollen. | Eigene Rollen kennt nur die Schule (S10); R45 | Im Test |
 | F7 | Die Manifestversion (E24) ist ein Fingerabdruck über den Inhalt, unabhängig von der Reihenfolge. | Eindeutig ohne Pflege von Hand (R30) | Im Test |
-| F8 | Solange Schema 2 nicht durchgesetzt wird, registriert Core mit gesetztem `access.schema` keine Gates und verweigert. | R34; kein Modul läuft unbemerkt mit halbem Modell | Im Test |
+| F8 | Mit gesetztem `access.schema` registriert das bisherige Modell keine Gates und verweigert. Gates nach Schema 2 entstehen nur über `Access\AccessGates` aus einem gültigen Manifest; sie entscheiden je Aufruf über Claim, Geltungsbereich und Sperrstand, ohne Super-Admin daran vorbei. | R34; kein Modul läuft unbemerkt mit halbem Modell | Im Test |
 
 ## Ausblick
 

@@ -54,6 +54,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `person`, `guest`, `service`) aus dem Claim; ein Gast ohne `sid` wird abgewiesen. `AccessRequest` hat kein Feld
   `actor` mehr, `AccessCheck` nimmt die Art aus dem Token. Schema `spec/v2/oidc-claims` aus EduKSX-Architektur
   übernommen (Pflichtfeld `eduksx_roles.actor`).
+- **Rollenmodell, Etappe 2a, Gates (#148, F8):** `Access\AccessGates::register()` legt je Recht des Manifests nach
+  Schema 2 ein Gate von Laravel an, das über `AccessCheck` entscheidet. Das Objekt nennt seine Geltungsbereiche über
+  `Access\AccessScoped` oder als Liste; ohne Claim, ohne verständliches Objekt oder ohne gültiges Manifest wird
+  verweigert. Kein Super-Admin an der Prüfung vorbei. Das bisherige Modell (`Abilities::registerGates()`) bleibt.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

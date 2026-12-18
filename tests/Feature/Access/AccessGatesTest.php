@@ -1,0 +1,200 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Access;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessDecision;
+use EduKSX\Core\Access\AccessGates;
+use EduKSX\Core\Access\AccessScoped;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Spec\Schemas;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Auth\GenericUser;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
+use LogicException;
+
+/**
+ * Gates von Laravel nach dem neuen Rollenmodell (docs/KONZEPT-ROLLEN.md «Einheitliche serverseitige Prüfung», F8;
+ * #148). Jeder Test nennt die Regel, die er belegt (R35).
+ */
+final class AccessGatesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
+
+    private const SUB = '312845729384756201';
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('eduksx.module', 'registry');
+        $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access', self::manifest());
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17T22:31:00Z'));
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    /**
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private static function ability(string $label, array $override = []): array
+    {
+        return [...[
+            'inheritable' => true, 'delegable' => true, 'protection' => 'normal', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'scope_types' => ['organization', 'site', 'level', 'class'],
+            'label' => $label,
+        ], ...$override];
+    }
+
+    /**
+     * Passend zum Beispiel «zwei-zuweisungen» des Claims: Modulrollen `reader`, `class_teacher`, `editor`.
+     *
+     * @return array<string, mixed>
+     */
+    private static function manifest(): array
+    {
+        return [
+            'schema' => 2,
+            'mode' => 'organization',
+            'abilities' => [
+                'pupils.read' => self::ability('Lernende lesen'),
+                'pupils.write' => self::ability('Lernende bearbeiten', ['inheritable' => false, 'protection' => 'privileged']),
+                'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false, 'actors' => ['person', 'guest']]),
+                'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
+            ],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write', 'pupils.merge']],
+            'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $override  Abweichungen an den Claims des Tokens
+     */
+    private static function claim(array $override = []): RoleClaim
+    {
+        $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/zwei-zuweisungen.json'), true, flags: JSON_THROW_ON_ERROR);
+        $claims['iat'] = CarbonImmutable::now()->getTimestamp() - 10;
+        $claims['exp'] = $claims['iat'] + 300;
+        unset($claims['acr'], $claims['amr'], $claims['auth_time']);
+        $claims = [...$claims, ...$override];
+
+        return RoleClaim::read($claims, 'registry', self::ORG, 'registry', CarbonImmutable::now());
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: string, 3: int}>  $entries  [Art, Wirkung, ID, Version]
+     */
+    private static function state(int $version, array $entries = [], string $configuration = '42'): void
+    {
+        AccessState::applyState([
+            'organization_id' => self::ORG,
+            'module' => 'registry',
+            'security_version' => $version,
+            'configuration_version' => $configuration,
+            'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
+            'complete' => true,
+            'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
+        ]);
+    }
+
+    private static function user(): GenericUser
+    {
+        return new GenericUser(['id' => 1]);
+    }
+
+    /** @param  array<string, list<string>>  $scopes */
+    private static function object(array $scopes): AccessScoped
+    {
+        return new class($scopes) implements AccessScoped
+        {
+            /** @param  array<string, list<string>>  $scopes */
+            public function __construct(private array $scopes) {}
+
+            public function accessScopes(): array
+            {
+                return $this->scopes;
+            }
+        };
+    }
+
+    /** R27: Das Gate entscheidet über Claim, Geltungsbereich und Sperrstand; das Objekt nennt seine Geltungsbereiche. */
+    public function test_gate_decides_by_claim_and_scopes(): void
+    {
+        self::state(5);
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $gate = Gate::forUser(self::user());
+
+        $this->assertTrue($gate->allows('pupils.read', self::object(['class' => ['class-3a']])));
+        $this->assertTrue($gate->allows('pupils.read', [['site' => ['site-nord'], 'level' => ['cycle-3']]]));
+        $this->assertFalse($gate->allows('pupils.read', self::object(['class' => ['class-1b']])), 'R17, R21: ausserhalb');
+        $this->assertFalse($gate->allows('pupils.read'), 'R34: ohne Objekt nur Wege für die ganze Organisation');
+        $this->assertFalse($gate->allows('pupils.delete', self::object(['class' => ['class-3a']])), 'R34: unbekanntes Recht');
+
+        $decision = AccessGates::decide(fn (): RoleClaim => $claim, self::user(), 'pupils.read', self::object(['class' => ['class-3a']]));
+        $this->assertSame(['a-17'], array_column($decision->paths, 'assignment'));
+    }
+
+    /** R38: Eine Sperre wirkt beim nächsten Aufruf des Gates. */
+    public function test_gate_follows_the_block_state(): void
+    {
+        self::state(5);
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $object = self::object(['class' => ['class-3a']]);
+        $this->assertTrue(Gate::forUser(self::user())->allows('pupils.read', $object));
+
+        self::state(6, [['account', 'locked', self::SUB, 6]]);
+        $this->assertFalse(Gate::forUser(self::user())->allows('pupils.read', $object));
+    }
+
+    /** R34: Ohne Claim, ohne Person oder mit einem Argument, das keine Geltungsbereiche nennt, wird verweigert. */
+    public function test_gate_denies_without_claim_or_with_unknown_subject(): void
+    {
+        self::state(5);
+        $claim = self::claim();
+        AccessGates::register(fn (mixed $user): ?RoleClaim => $user instanceof GenericUser && $user->getAuthIdentifier() === 1 ? $claim : null);
+
+        $this->assertFalse(Gate::forUser(new GenericUser(['id' => 2]))->allows('pupils.read', self::object(['class' => ['class-3a']])));
+        $this->assertFalse(Gate::forUser(null)->allows('pupils.read', self::object(['class' => ['class-3a']])));
+        $gate = Gate::forUser(self::user());
+        foreach (['class-3a', 7, new \stdClass, [['class' => 'class-3a']], [['klasse' => ['class-3a']]], [['class' => [3]]], [[['class-3a']]]] as $subject) {
+            $this->assertFalse($gate->allows('pupils.read', $subject));
+        }
+        $this->assertSame(AccessDecision::NO_PATH, AccessGates::decide(fn (): ?RoleClaim => null, self::user(), 'pupils.read')->reason);
+    }
+
+    /** F8, R34: Gates entstehen nur aus einem gültigen Manifest nach Schema 2; es gibt keinen Super-Admin daran vorbei. */
+    public function test_gates_need_a_valid_manifest(): void
+    {
+        config(['eduksx.access' => ['abilities' => ['terms.read' => ['scope_action' => 'read', 'label' => 'Begriffe lesen']], 'roles' => ['reader' => ['terms.read']]]]);
+
+        try {
+            AccessGates::register(fn (): ?RoleClaim => null);
+            $this->fail('Ohne Schema 2 dürfen keine Gates nach dem neuen Modell entstehen.');
+        } catch (LogicException $e) {
+            $this->assertStringContainsString('access.schema', $e->getMessage());
+        }
+        $this->assertFalse(Gate::has('terms.read'));
+    }
+}
