@@ -125,6 +125,8 @@ final class IdentAccountEvents
     {
         $organizationId = $event->data['organization_id'] ?? null;
         if (! is_string($organizationId)) {
+            Log::info('eduksx.federation.event_unmatched', ['type' => $event->type]);
+
             return;
         }
         [$provider, $accountId] = self::account($event);
