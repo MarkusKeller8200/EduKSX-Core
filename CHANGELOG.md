@@ -75,6 +75,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   alten; ein Token nennt in beiden Claims dieselbe Art des Akteurs; Plattformrollen gelten höchstens 12 Monate ab
   jetzt (E41). Die Meldung von `InvalidRoleClaim` lautet neu «Claim abgewiesen.». Entscheid E63 (Token nur mit
   Plattformrollen) im Konzept; das Schema folgt über EduKSX-Architektur.
+- **Rollenmodell, Plattformkontext geschärft (#148; Konzept 1.13, E64, E65):** Ein Recht der Plattform ist im Manifest
+  nur gültig, wenn es mindestens `privileged` ist und `step_up` verlangt; Gäste sind damit nie Akteur, und
+  `PlatformClaim` weist die Art `guest` ab. Personen brauchen den frischen zweiten Faktor, Servicekonten sind im
+  Plattformkontext vom Step-up ausgenommen. **Übernahme nötig** für Module mit Plattformrechten im Manifest.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

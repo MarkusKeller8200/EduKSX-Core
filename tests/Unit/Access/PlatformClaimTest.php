@@ -113,13 +113,15 @@ final class PlatformClaimTest extends TestCase
         $this->assertSame([], PlatformClaim::read(self::example(), 'registry', 'registry', self::at())->entriesAt(self::at(300)));
     }
 
-    /** E56, E60: Ein Gast ohne ID der Gastsitzung wird abgewiesen. */
-    public function test_guest_needs_session_id(): void
+    /** E64: Ein Gast erhält im Plattformkontext keine Rechte; der Claim wird abgewiesen (schon nach Schema). */
+    public function test_guest_is_rejected(): void
     {
         $claims = self::example();
         $claims['eduksx_platform']['actor'] = 'guest';
+        $claims['eduksx_roles']['actor'] = 'guest';
+        $claims['sid'] = 'gast-sitzung-1';
 
-        $this->assertStringContainsString('sid', implode(' ', $this->reasons($claims)));
+        $this->assertNotSame([], $this->reasons($claims));
     }
 
     /** R7: Step-up kommt aus dem Token (zweiter Faktor, höchstens 15 Minuten alt). */

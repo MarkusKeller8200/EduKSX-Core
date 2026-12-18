@@ -46,7 +46,7 @@ final class PlatformResolverTest extends TestCase
                 'pupils.read' => self::ability(),
                 'tenants.manage' => self::ability([
                     'inheritable' => false, 'delegable' => false, 'category' => 'technical', 'expiry_required' => true,
-                    'scope_types' => [], 'label' => 'Mandanten verwalten', 'context' => 'platform', ...$manage,
+                    'protection' => 'privileged', 'step_up' => true, 'actors' => ['person', 'service'], 'scope_types' => [], 'label' => 'Mandanten verwalten', 'context' => 'platform', ...$manage,
                 ]),
             ],
             'roles' => ['reader' => ['pupils.read'], 'operator' => ['tenants.manage']],
@@ -63,7 +63,7 @@ final class PlatformResolverTest extends TestCase
      * @param  list<PlatformEntry>  $entries
      * @param  array<string, mixed>|null  $manifest
      */
-    private static function decide(array $entries, string $ability = 'tenants.manage', ?array $manifest = null, string $actor = 'person', bool $stale = false, bool $stepUp = false): AccessDecision
+    private static function decide(array $entries, string $ability = 'tenants.manage', ?array $manifest = null, string $actor = 'person', bool $stale = false, bool $stepUp = true): AccessDecision
     {
         return AccessResolver::decidePlatform($manifest ?? self::manifest(), $entries, $ability, $actor, $stale, $stepUp);
     }
@@ -125,12 +125,19 @@ final class PlatformResolverTest extends TestCase
         $this->assertSame(AccessDecision::STALE, $decision->reason);
     }
 
-    /** R16, R8: Akteur, Step-up und Schutzklasse `system` gelten im Plattformkontext wie in der Organisation. */
-    public function test_actor_step_up_and_system_apply(): void
+    /** E65, R7: Personen brauchen im Plattformkontext immer den frischen zweiten Faktor; Servicekonten sind ausgenommen. */
+    public function test_persons_need_step_up_service_accounts_do_not(): void
     {
-        $this->assertSame(AccessDecision::ACTOR, self::decide([self::entry()], actor: 'service')->reason);
-        $stepUp = self::manifest(['step_up' => true]);
-        $this->assertSame(AccessDecision::STEP_UP, self::decide([self::entry()], manifest: $stepUp)->reason);
-        $this->assertTrue(self::decide([self::entry()], manifest: $stepUp, stepUp: true)->allowed);
+        $this->assertSame(AccessDecision::STEP_UP, self::decide([self::entry()], stepUp: false)->reason);
+        $this->assertTrue(self::decide([self::entry()], stepUp: true)->allowed);
+        $this->assertTrue(self::decide([self::entry()], actor: 'service', stepUp: false)->allowed);
+    }
+
+    /** R16, E64: Nur die Akteure, die das Recht nennt; ein Gast erhält nie ein Recht der Plattform. */
+    public function test_actor_must_be_allowed(): void
+    {
+        $this->assertSame(AccessDecision::ACTOR, self::decide([self::entry()], actor: 'guest')->reason);
+        $this->assertSame(AccessDecision::ACTOR, self::decide([self::entry()], manifest: self::manifest(['actors' => ['person']]), actor: 'service')->reason);
+        $this->assertSame(AccessDecision::MANIFEST_INVALID, self::decide([self::entry()], manifest: self::manifest(['protection' => 'normal']))->reason);
     }
 }

@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.12, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.13, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Version 1.12 arbeitet die Datenschutzprüfung des Plattformkontexts ein (E63, F10); siehe Abschnitt «Entscheide 1.12». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Version 1.12 arbeitet die Datenschutzprüfung des Plattformkontexts ein (E63, F10); siehe Abschnitt «Entscheide 1.12». Version 1.13 schliesst zwei Punkte daraus (E64, E65); siehe Abschnitt «Entscheide 1.13». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -840,12 +840,21 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 | Nr. | Entscheid oder Punkt | betrifft | Status |
 | --- | --- | --- | --- |
 | E63 | Ein Token braucht `eduksx_roles` oder `eduksx_platform`, nicht beide. Ein Konto des Plattformbetriebs braucht keine Mitgliedschaft in einer Organisation; `eduksx_orgs` ist nur mit `eduksx_roles` Pflicht | #148, Ident #36, Architektur #225 | Offen (Schema in EduKSX-Architektur, danach Übernahme im Core) |
-| – | Gäste und Servicekonten im Plattformkontext: Sind sie zugelassen? Die Sperre einer Gastsitzung in einer Organisation erreicht den Stand der Plattform heute nicht | #148, Ident #36 | OFFEN (Kachel gestellt) |
-| – | Schutz der Plattformrechte: E62 nennt sie alle privilegiert, das Manifest erzwingt weder die Schutzklasse noch Step-up | #148 | OFFEN (Kachel gestellt) |
+| – | Gäste und Servicekonten im Plattformkontext: Sind sie zugelassen? Die Sperre einer Gastsitzung in einer Organisation erreicht den Stand der Plattform heute nicht | #148, Ident #36 | Im Test (entschieden als E64) |
+| – | Schutz der Plattformrechte: E62 nennt sie alle privilegiert, das Manifest erzwingt weder die Schutzklasse noch Step-up | #148 | Im Test (entschieden als E65) |
 | – | Protokoll der Zugriffe im Plattformkontext (Inhalt, Ort, Frist) | 2c (#157) | OFFEN (mit dem Zugriffsprotokoll der Etappe 2c) |
 | – | Löschung von Einträgen gelöschter Konten nach einem vollständigen Abgleich hängt daran, dass Ident das Konto nicht mehr führt | Ident #36 | OFFEN (Gegenstelle in Ident) |
 
 Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuweisung unerreichbar (R8).
+
+## Entscheide 1.13
+
+**Markus hat am 18.12.2026 per Kachel zwei Punkte aus der Datenschutzprüfung des Plattformkontexts entschieden, beide wie empfohlen.**
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E64 | Im Plattformkontext erhalten nur Personen und Servicekonten Rechte. Gäste sind ausgeschlossen: Der Claim `eduksx_platform` kennt die Art `guest` nicht, und kein Plattformrecht nennt sie als Akteur. Damit braucht der Stand der Plattform keine Gastsitzungen | #148, Ident #36, Architektur #225 | Im Test |
+| E65 | Jedes Recht der Plattform ist mindestens `privileged` und verlangt Step-up; das Manifest ist sonst ungültig. Personen bestätigen mit dem zweiten Faktor (höchstens 15 Minuten alt, R7); Servicekonten haben keinen zweiten Faktor und sind im Plattformkontext vom Step-up ausgenommen | #148, Glossary #682 | Im Test |
 
 ### Nachweis je Regel (R35)
 

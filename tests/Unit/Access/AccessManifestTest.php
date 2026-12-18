@@ -237,7 +237,7 @@ final class AccessManifestTest extends TestCase
 
         $manifest['abilities']['pupils.read']['context'] = 'organization';
         $manifest['abilities']['pupils.export_sensitive']['context'] = 'organization';
-        $manifest['abilities']['terms.publish'] = self::ability(['context' => 'platform', 'scope_types' => [], 'label' => 'Begriffe global veröffentlichen']);
+        $manifest['abilities']['terms.publish'] = self::ability(['context' => 'platform', 'scope_types' => [], 'protection' => 'privileged', 'step_up' => true, 'label' => 'Begriffe global veröffentlichen']);
         $manifest['roles']['global_editor'] = ['terms.publish'];
         $this->assertSame([], AccessManifest::problems($manifest));
 
@@ -254,13 +254,41 @@ final class AccessManifestTest extends TestCase
         $this->assertProblem('Ein Plattformrecht hat keine Geltungsbereiche', $scoped);
     }
 
+    /** E64, E65: Ein Plattformrecht ist mindestens privilegiert und verlangt Step-up; Gäste sind nie Akteur. */
+    public function test_platform_abilities_are_privileged_with_step_up(): void
+    {
+        $manifest = [
+            'schema' => 2,
+            'mode' => 'platform',
+            'abilities' => ['terms.publish' => self::ability(['scope_types' => [], 'protection' => 'privileged', 'step_up' => true, 'label' => 'Veröffentlichen'])],
+            'roles' => ['global_editor' => ['terms.publish']],
+        ];
+        $this->assertSame([], AccessManifest::problems($manifest));
+
+        $normal = $manifest;
+        $normal['abilities']['terms.publish']['protection'] = 'normal';
+        $this->assertProblem('mindestens «privileged»', $normal);
+
+        $noStepUp = $manifest;
+        $noStepUp['abilities']['terms.publish']['step_up'] = false;
+        $this->assertProblem('verlangt «step_up» (E65)', $noStepUp);
+
+        $guest = $manifest;
+        $guest['abilities']['terms.publish']['actors'] = ['person', 'guest'];
+        $this->assertProblem('lässt «guest» nicht zu', $guest);
+
+        $service = $manifest;
+        $service['abilities']['terms.publish']['actors'] = ['person', 'service'];
+        $this->assertSame([], AccessManifest::problems($service));
+    }
+
     /** R45: Ein Plattformmodul hat keine Funktionsrollen; `context` darf dem Modus nicht widersprechen. */
     public function test_platform_modules_have_no_function_roles(): void
     {
         $manifest = [
             'schema' => 2,
             'mode' => 'platform',
-            'abilities' => ['terms.publish' => self::ability(['scope_types' => [], 'label' => 'Veröffentlichen'])],
+            'abilities' => ['terms.publish' => self::ability(['scope_types' => [], 'protection' => 'privileged', 'step_up' => true, 'label' => 'Veröffentlichen'])],
             'roles' => ['global_editor' => ['terms.publish']],
         ];
         $this->assertSame([], AccessManifest::problems($manifest));

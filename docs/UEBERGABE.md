@@ -24,7 +24,8 @@ kein 0.9.0 an.
 | Plattformkontext festgelegt (Kacheln 18.12.2026, Konzept 1.11): eigener Claim `eduksx_platform` (E61), eigener Sperrstand der Plattform (E62); Schemas in `spec/v2` (Architektur #218); im Core `PlatformClaim`, `AccessCheck::decidePlatform()`, Sperrstand unter `AccessState::PLATFORM`, Gates (F9) | Im Test |
 | Token nur mit Plattformrollen (E63, Kachel «Schema lockern»): Schema über EduKSX-Architektur #225 (triage), danach im Core übernehmen | Offen |
 | Datenschutzprüfung des Plattformkontexts («unbedenklich mit Auflagen»): Code-Auflagen behoben (F9, F10, Konzept 1.12) | Im Test |
-| Plattformkontext: Gäste und Servicekonten, Schutzklasse und Step-up der Plattformrechte (Kacheln gestellt); Protokoll der Plattformzugriffe (2c) | Offen |
+| Plattformkontext: keine Gäste (E64), Plattformrechte mindestens privilegiert mit Step-up, Servicekonten ausgenommen (E65); Konzept 1.13 | Im Test |
+| Protokoll der Plattformzugriffe (mit dem Zugriffsprotokoll der Etappe 2c, #157) | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162); Zwischenspeicher der Herkunft (E53) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |

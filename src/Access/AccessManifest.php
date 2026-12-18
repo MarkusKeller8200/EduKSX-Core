@@ -32,6 +32,8 @@ namespace EduKSX\Core\Access;
  * - `scope_action` (OAuth-Scope) ist freiwillig. Ohne Angabe ist das Recht über ein Token mit Scopes nicht erreichbar.
  * - `context` (`organization` oder `platform`) je Recht ist im Modus `hybrid` Pflicht; sonst folgt er dem Modus.
  * - Rechte im Kontext `platform` haben keine Geltungsbereiche (`scope_types` leer), alle übrigen mindestens einen.
+ * - Rechte im Kontext `platform` sind mindestens `privileged` und verlangen `step_up` (E65); `guest` ist damit nie
+ *   Akteur eines Plattformrechts (E64).
  * - Eine Modulrolle nennt nur Rechte, keine anderen Modulrollen.
  *
  * @experimental
@@ -254,6 +256,9 @@ final class AccessManifest
             $isPlatform = self::contextOf($definition, $mode) === 'platform';
             if ($isPlatform && $scopeTypes !== []) {
                 $problems[] = "Recht «{$name}»: Ein Plattformrecht hat keine Geltungsbereiche einer Organisation (R45).";
+            }
+            if ($isPlatform && (($definition['protection'] ?? null) === 'normal' || ($definition['step_up'] ?? null) !== true)) {
+                $problems[] = "Recht «{$name}»: Ein Plattformrecht ist mindestens «privileged» und verlangt «step_up» (E65); Gäste sind damit ausgeschlossen (E64).";
             }
             if (! $isPlatform && $scopeTypes === []) {
                 $problems[] = "Recht «{$name}»: mindestens ein Geltungsbereich; «organization» wird nie aus einer leeren Liste abgeleitet (R34).";

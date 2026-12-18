@@ -89,7 +89,7 @@ final class PlatformAccessTest extends TestCase
                 'pupils.read' => self::ability('Lernende lesen'),
                 'tenants.manage' => self::ability('Mandanten verwalten', [
                     'inheritable' => false, 'delegable' => false, 'category' => 'technical', 'expiry_required' => true,
-                    'scope_types' => [], 'context' => 'platform',
+                    'protection' => 'privileged', 'step_up' => true, 'scope_types' => [], 'context' => 'platform',
                 ]),
             ],
             'roles' => ['reader' => ['pupils.read'], 'editor' => ['tenants.manage']],
@@ -97,11 +97,15 @@ final class PlatformAccessTest extends TestCase
         ];
     }
 
-    private static function claim(): PlatformClaim
+    private static function claim(bool $secondFactor = true): PlatformClaim
     {
         $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/plattformrolle.json'), true, flags: JSON_THROW_ON_ERROR);
         $claims['iat'] = CarbonImmutable::now()->getTimestamp() - 10;
         $claims['exp'] = $claims['iat'] + 300;
+        if ($secondFactor) {
+            $claims['acr'] = 'mfa';
+            $claims['auth_time'] = $claims['iat'] - 60;
+        }
 
         return PlatformClaim::read($claims, 'registry', 'registry', CarbonImmutable::now());
     }
@@ -153,6 +157,14 @@ final class PlatformAccessTest extends TestCase
         $decision = AccessCheck::decidePlatform(self::claim(), 'tenants.manage');
         $this->assertTrue($decision->allowed);
         $this->assertSame(['p-4'], $decision->forLog()['assignments']);
+    }
+
+    /** E65, R7: Ohne frischen zweiten Faktor erhält eine Person kein Recht der Plattform. */
+    public function test_person_needs_fresh_second_factor(): void
+    {
+        AccessState::applyState(self::state(3));
+
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decidePlatform(self::claim(secondFactor: false), 'tenants.manage')->reason);
     }
 
     /** R45: Die Plattformrolle gilt nie für ein Recht einer Organisation. */
