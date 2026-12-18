@@ -7,6 +7,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Leichte Stufe der Vergabe für fachliche Plattformrollen (#326, E87, E88; Architektur RO13):** Das Manifest
+  kennzeichnet Plattformrollen wie die Moderation mit `functional_platform_roles`; das Schema weist die Kennzeichnung
+  ab, wenn ein Recht nicht fachlich ist oder `sensitive`, `elevated`, `approval` oder `system` trägt.
+  `PlatformAssignments::grant()` vergibt eine solche Rolle ohne zweite Person durch eine Person mit dem Plattformrecht
+  der Rechteverwaltung (`eduksx.access_platform.grant_ability`), mit zweitem Faktor, nie an sich selbst, nur an
+  Personen und nicht durch jemanden mit einem Kontrollrecht; höchstens 12 Monate, jährliche Überprüfung, Sperre
+  30 Tage danach. Ereignis `PlatformRoleGranted` meldet jede Vergabe dem Plattformbetrieb, der sie mit `sight()`
+  sichtet; `overview()` nennt `tier` und `sighted`. Migration `2026_12_18_002000` ergänzt `tier`, `sighted_at`,
+  `sighted_by_id` und lockert die Regel der zweiten Person nur für die leichte Stufe; dafür neu
+  `StrictSchema::replaceChecks()` (SQLite baut die Tabelle neu auf). Alle übrigen Plattformrollen bleiben bei E41.
 - **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
   Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
   solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr
