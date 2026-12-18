@@ -7,6 +7,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Passkeys (#351, KONZEPT-ANMELDUNG §3a PK1–PK8, Plan Core 86 Paket B):** `Auth\Passkeys` richtet Passkeys ein und
+  prüft sie zur Anmeldung ohne Passwort (nur mit Benutzerverifikation, gilt als beide Faktoren, ohne Liste der
+  Passkeys), als zweiten Faktor nach dem Passwort und für Step-up (`StepUp::confirmed`). Die Aufgabe liegt nur in der
+  Sitzung, gilt einmal, 5 Minuten und für genau einen Schritt. Tabelle `auth_passkeys` (Tag
+  `eduksx-passkey-migrations`) mit abschliessender Feldliste: Konto, zufällige Benutzerkennung, Kennung, öffentlicher
+  Schlüssel, Zähler, Transportwege, «synchronisierbar», Bezeichnung (höchstens 40 Zeichen), Einrichtung, letzte
+  Nutzung als Datum; kein AAGUID, keine Attestation, kein User-Agent. Nur Attestation `none`, kein Metadatendienst.
+  Gerätegebundene Passkeys für Notfallkonten erzwingbar (`deviceBoundOnly`, NK3). Die letzte Nutzung gibt nur
+  `forOwner()` heraus, die Verwaltung erhält nur `count()`. Der letzte Faktor bei Pflicht zum zweiten Faktor lässt
+  sich nicht entfernen. Passkeys gehen mit dem Konto (`forgetAccount()`, auch über `SecurityLog::forget`).
+  Sicherheitsprotokoll `passkey.added`, `passkey.removed`, Anmeldung als `login.succeeded`/`login.failed` und Step-up
+  als `mfa.step_up` mit `method: passkey`, nie Kennung, Benutzerkennung oder Bezeichnung (Frist 1 Jahr). Bibliothek
+  `web-auth/webauthn-lib` ab 5.3.18 als optionale Abhängigkeit (`suggest`, `conflict` mit älteren Ständen, 17 weitere
+  Pakete, alle MIT, unter PHP 8.5 geprüft); Texte `passkey_*` in vier Sprachen.
 - **Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH BA1–BA16):** Befehl `eduksx:bestandsabgleich` und
   `Events\IdentReconciliation` holen verpasste Löschungen und Entzüge nach. Neue Schnittstelle
   `Federation\AccountReconciliation` (erweitert `AccountLifecycle`: `memberships()`, `hasLocalAssignment()`,

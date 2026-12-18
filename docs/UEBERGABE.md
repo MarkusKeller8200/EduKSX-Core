@@ -118,6 +118,23 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
 
+## Passkeys (18.12.2026, #351)
+
+Paket B aus dem Plan zu Core 86 (Projektdateien `core-86/plan-86.md`), Regeln KONZEPT-ANMELDUNG §3a PK1–PK8.
+
+| Punkt | Stand | Status |
+| --- | --- | --- |
+| Bibliothek `web-auth/webauthn-lib` 5.3.19 unter PHP 8.5 | löst auf, Unit-Tests der Kapsel laufen unter PHP 8.5.14; 17 weitere Pakete, alle MIT; `suggest` und `conflict <5.3.18`, in `require-dev` für die Tests | Im Test |
+| Tabelle `auth_passkeys` (R2) | Feldliste nach PK2, Zweck je Spalte in `DataClasses` und `CoreDescriptions`; kein `backup_state` (keine Regel wertet ihn aus) | Im Test |
+| Anmeldung, zweiter Faktor, Step-up (PK1, PK6) | ohne Liste bei der Anmeldung ohne Passwort, UV Pflicht; Aufgabe einmal, 5 Minuten, je Schritt und Konto | Im Test |
+| Löschen mit dem Konto (R3, PK7) | `Passkeys::forgetAccount()`, zusätzlich Schritt in `SecurityLog::forget` | Im Test |
+| Nichts von Gerät und Attestation (R4, PK8) | nur `none`, AAGUID/Trust-Path nie gespeichert (Tests), kein Metadatendienst; Text `passkey_biometrics_hint` für die Information | Im Test |
+| Protokoll (R12) | `passkey.added/removed`, `login.*` und `mfa.step_up` mit `method: passkey`; Präfix `passkey.` in `SecurityRetention` (1 Jahr) | Im Test |
+| Notfallkonten nur gerätegebunden (Q6, NK3) | `registrationOptions(…, deviceBoundOnly: true)`, `count(…, deviceBoundOnly: true)`; Anschluss in Paket C (#352) | Offen |
+| Masken in `@eduksx/ui`, Umstellung der Module | später, nicht 0.9.0 | Offen |
+
+Hinweis: Lokal fehlte `orchestra/testbench` (Download gesperrt); die Feature-Tests liefen deshalb nur in der CI.
+
 ## Datensicherung, erster Block (18.12.2026, #276, #277, #278)
 
 Grundlage: EduKSX-Architektur `docs/KONZEPT-DATENSICHERUNG.md` (SI1–SI21, BESCHLOSSEN). Freigabe Markus per Kachel

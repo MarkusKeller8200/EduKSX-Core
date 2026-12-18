@@ -261,6 +261,19 @@ final class DataClasses
             'reason' => DataClass::Internal,
             'changed_at' => DataClass::Internal,
         ],
+        'auth_passkeys' => [
+            'id' => DataClass::Internal,
+            'account_id' => DataClass::Internal,
+            'user_handle' => DataClass::Personal,     // zufällige Benutzerkennung je Konto, pseudonym (PK2)
+            'credential_id' => DataClass::Personal,   // Kennung des Passkeys, pseudonym
+            'public_key' => DataClass::Personal,      // öffentlicher Schlüssel, an die Person gebunden
+            'sign_count' => DataClass::Internal,
+            'transports' => DataClass::Internal,
+            'backup_eligible' => DataClass::Internal,
+            'label' => DataClass::Personal,           // Bezeichnung der Person; kurz, ohne Personendaten gedacht (PK4)
+            'created_at' => DataClass::Internal,
+            'last_used_on' => DataClass::Personal,    // Nutzungsverhalten, nur für die Inhaberin sichtbar (PK4)
+        ],
         'identity_links' => [
             'id' => DataClass::Internal,
             'issuer' => DataClass::Internal,

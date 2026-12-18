@@ -505,6 +505,13 @@ return [
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
         'step_up_minutes' => 10,                // Step-up (#50): Bestätigung höchstens so alt, 1 bis 10 Minuten
+        // Passkeys (#351, KONZEPT-ANMELDUNG §3a): braucht web-auth/webauthn-lib und die Tabelle auth_passkeys.
+        // rp_id: Domain ohne Schema (Vorgabe Host von app.url); origins: erlaubte Herkunft (Vorgabe aus app.url)
+        'passkeys' => [
+            'rp_id' => env('EDUKSX_PASSKEYS_RP_ID'),
+            'rp_name' => null,                  // Vorgabe: Name im Steckbrief
+            'origins' => [],
+        ],
     ],
 
     /*

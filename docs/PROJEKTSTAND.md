@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (46): Passkeys im Test (#351, KONZEPT-ANMELDUNG §3a, Plan Core 86 Paket B): `Auth\Passkeys` mit
+> Tabelle `auth_passkeys`, Anmeldung ohne Passwort, zweiter Faktor, Step-up; Bibliothek `web-auth/webauthn-lib` optional.
+>
 > Stand 18.12.2026 (45): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
 > zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
 > zusätzlich ausgeschaltet bis zur Klärung der Subjekte.

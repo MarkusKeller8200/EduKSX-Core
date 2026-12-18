@@ -23,4 +23,8 @@ return [
     'federation_link_code_hint' => 'Nur nötig, wenn Ihr Konto Verwaltungsrechte hat.',
     'federation_link_submit' => 'Bestätigen und verknüpfen',
     'federation_link_failed' => 'Die Angaben passen nicht. Bitte prüfen und nochmals versuchen.',
+    'passkey_failed' => 'Die Anmeldung mit dem Passkey hat nicht geklappt. Bitte nochmals versuchen oder anders anmelden.',
+    'passkey_label_hint' => 'Kurze Bezeichnung des Geräts, z. B. «Laptop» (höchstens 40 Zeichen). Bitte keine Namen oder andere Personendaten.',
+    'passkey_biometrics_hint' => 'Der Fingerabdruck oder das Gesicht wird nur auf Ihrem Gerät geprüft; die Anwendung erhält keine biometrischen Daten. Synchronisierte Passkeys liegen beim Anbieter Ihres Geräts (z. B. Apple, Google oder Microsoft).',
+    'passkey_last_factor' => 'Der letzte Faktor lässt sich nicht entfernen. Richten Sie zuerst einen anderen ein.',
 ];

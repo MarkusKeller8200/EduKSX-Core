@@ -23,4 +23,8 @@ return [
     'federation_link_code_hint' => 'Nécessaire uniquement si votre compte a des droits d\'administration.',
     'federation_link_submit' => 'Confirmer et lier',
     'federation_link_failed' => 'Les indications ne correspondent pas. Veuillez vérifier et réessayer.',
+    'passkey_failed' => 'La connexion avec la clé d’accès n’a pas abouti. Veuillez réessayer ou vous connecter autrement.',
+    'passkey_label_hint' => 'Nom court de l’appareil, p. ex. « Portable » (40 caractères au plus). Pas de noms ni d’autres données personnelles.',
+    'passkey_biometrics_hint' => 'L’empreinte ou le visage n’est vérifié que sur votre appareil ; l’application ne reçoit aucune donnée biométrique. Les clés d’accès synchronisées sont conservées par le fournisseur de votre appareil (p. ex. Apple, Google ou Microsoft).',
+    'passkey_last_factor' => 'Le dernier facteur ne peut pas être supprimé. Configurez-en d’abord un autre.',
 ];
