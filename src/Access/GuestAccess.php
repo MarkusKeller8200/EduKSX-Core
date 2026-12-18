@@ -15,7 +15,8 @@ use stdClass;
 
 /**
  * Zugang ohne Konto per Link und Einmalcode (docs/KONZEPT-ROLLEN.md «Zuweisung und Zugang», R13, E38, E44, E54;
- * #149). Für abgebende Lehrpersonen, Eltern, Lernende und die bestätigende Stelle beim ersten Organisations-Admin.
+ * #149). Für abgebende Lehrpersonen, Eltern und die bestätigende Stelle beim ersten Organisations-Admin. Lernende
+ * erhalten vorerst keinen Zugang ohne Konto (E80, #314).
  *
  *     ['id' => $id, 'token' => $token] = GuestAccess::issue($org, 'transition.teacher', 'transition.teacher',
  *         ['transition' => $t, 'sending_organization' => $s, 'transition_class' => $c], $until, 'Übertritt 2027',
@@ -58,6 +59,9 @@ use stdClass;
  *   Auswertungen geben (z. B. im Fragment der Adresse führen), Zustelladressen nicht länger als nötig halten, beim
  *   Abschluss `revokePurpose()` aufrufen, Abmelden (`end()`) anbieten, die Betroffenen informieren. Link und Code
  *   müssen verschiedene Empfangswege haben; der Baustein prüft nur die Art des Kanals.
+ * - Lernende vorerst nicht (E80): Funktionsrollen aus dem Bereich `pupil` (auch eigene Rollen `org.pupil.…`) stellt
+ *   `issue()` nicht aus. Ein bestehender Zugang mit einer solchen Rolle lässt sich nicht mehr einlösen, erhält keine
+ *   Codes, und laufende Sitzungen gelten nicht mehr ({@see excluded()}).
  * - Rechte entstehen hier keine: Der Zugang liefert Funktionsrolle, Geltungsbereiche und Sitzungs-ID; die Kette bis
  *   zum Recht und die Prüfung laufen wie bei jeder Zuweisung (`AccessCheck`, Akteur `guest`).
  *
@@ -99,6 +103,9 @@ final class GuestAccess
     /** Längste Gültigkeit eines Codes, der über denselben Kanal geht wie der Link (E70), in Sekunden. */
     public const ON_DEMAND_TTL = 600;
 
+    /** Bereiche, deren Funktionsrollen vorerst keinen Zugang ohne Konto erhalten (E80: Lernende). */
+    public const EXCLUDED_AREAS = ['pupil'];
+
     /** Ein Zugang mit Funktionsrolle ist an eine Klasse im Übertritt oder ein Kind gebunden (R13). */
     public const BINDING_SCOPES = ['transition_class', 'pupil', 'relation'];
 
@@ -121,6 +128,23 @@ final class GuestAccess
     public static function enabled(): bool
     {
         return (bool) config('eduksx.guest_access.enabled', false);
+    }
+
+    /**
+     * Ist die Funktionsrolle vom Zugang ohne Konto ausgenommen (E80)? Gilt für Grundrollen des Bereichs und für
+     * eigene Rollen der Schule darin (`org.pupil.…`); unbekannte Schlüssel sind nicht ausgenommen, sie weist
+     * {@see issue()} ohnehin ab.
+     */
+    public static function excluded(?string $functionRole): bool
+    {
+        if ($functionRole === null) {
+            return false;
+        }
+        if (RoleCatalog::isCustomKey($functionRole)) {
+            return in_array(explode('.', $functionRole)[1] ?? '', self::EXCLUDED_AREAS, true);
+        }
+
+        return RoleCatalog::has($functionRole) && in_array(RoleCatalog::area($functionRole), self::EXCLUDED_AREAS, true);
     }
 
     /**
@@ -152,6 +176,9 @@ final class GuestAccess
         } else {
             if (! RoleCatalog::isAssignable($functionRole) && ! (RoleCatalog::isCustomKey($functionRole) && RoleCatalog::keyProblems($functionRole) === [])) {
                 throw new InvalidArgumentException('Die Funktionsrolle ist nicht zuweisbar.');
+            }
+            if (self::excluded($functionRole)) {
+                throw new InvalidArgumentException('Lernende erhalten vorerst keinen Zugang ohne Konto; er bleibt abgebenden Lehrpersonen und Eltern vorbehalten (E80).');
             }
             self::assertScopes($scopes);
             if ($basis === null || preg_match(self::BASIS_PATTERN, $basis) !== 1) {
@@ -216,7 +243,7 @@ final class GuestAccess
      * Funktionsrolle und nicht für einmalige Zugänge. Ein neuer Zugangscode ersetzt jeden früheren Code und beendet
      * laufende Sitzungen (Verlust des Briefs). Fehlversuche sperren den Zugang wie beim Einmalcode (`lock_after`).
      * Auch bei gesperrtem Zugang möglich (die Sperre bleibt): So lässt sich ein bekannt gewordener Code ersetzen,
-     * bevor entsperrt wird. Liefert null, wenn der Zugang widerrufen, abgelaufen oder unbekannt ist.
+     * bevor entsperrt wird. Liefert null, wenn der Zugang widerrufen, abgelaufen, unbekannt oder nach E80 ausgenommen ist.
      *
      * @return string|null der einzige Klartext des Zugangscodes
      */
@@ -236,7 +263,8 @@ final class GuestAccess
 
         $issued = DB::transaction(function () use ($organizationId, $accessId, $channel, $code, $now): bool {
             $access = DB::table(self::ACCESSES)->where('id', $accessId)->where('organization_id', $organizationId)->lockForUpdate()->first();
-            if (! $access instanceof stdClass || $access->revoked_at !== null || (string) $access->expires_at <= self::stamp($now)) {
+            if (! $access instanceof stdClass || $access->revoked_at !== null || (string) $access->expires_at <= self::stamp($now)
+                || self::excluded($access->function_role !== null ? (string) $access->function_role : null)) {
                 return false;
             }
             if ($channel === $access->link_channel || $access->function_role === null || (bool) $access->single_use) {
@@ -464,7 +492,8 @@ final class GuestAccess
             || (int) $access->session_version !== (int) $session->session_version
             || (string) $access->expires_at <= self::stamp($now)
             || (string) $session->expires_at <= self::stamp($now)
-            || $idle > self::setting('session_idle', 1800)) {
+            || $idle > self::setting('session_idle', 1800)
+            || self::excluded($access->function_role !== null ? (string) $access->function_role : null)) {   // E80
             return null;
         }
         if ($idle >= 60) {
@@ -579,7 +608,9 @@ final class GuestAccess
     /**
      * Aufräumen (täglich im Zeitplan): verbrauchte und abgelaufene Codes nach einem Tag; bei abgelaufenen Zugängen
      * fallen Funktionsrolle, Geltungsbereiche und Grundlage sofort weg; die leere Hülle, beendete und abgelaufene
-     * Sitzungen werden nach `retention_days` gelöscht. Die Löschung wird als Zählung vermerkt (E40).
+     * Sitzungen werden nach `retention_days` gelöscht. Zugänge mit einer Rolle von Lernenden aus der Zeit vor E80
+     * werden widerrufen; Funktionsrolle, Geltungsbereiche und Grundlage fallen sofort weg. Die Löschung wird als Zählung
+     * vermerkt (E40).
      *
      * @return int gelöschte Zugänge
      */
@@ -590,6 +621,16 @@ final class GuestAccess
         }
         $now = CarbonImmutable::now('UTC');
         DB::table(self::CODES)->where('expires_at', '<', self::stamp($now->subDay()))->delete();
+        // E80: Bestand vor dem Entscheid nicht nur sperren, sondern auch die Angaben zum Kind entfernen (Datenminimierung)
+        $excluded = DB::table(self::ACCESSES)->whereNull('revoked_at')->where(function (Builder $q): void {
+            foreach (self::EXCLUDED_AREAS as $area) {
+                $q->orWhere('function_role', 'like', $area.'.%')->orWhere('function_role', 'like', RoleCatalog::CUSTOM_PREFIX.'.'.$area.'.%');
+            }
+        })->update(['revoked_at' => self::stamp($now), 'function_role' => null, 'scopes' => null, 'basis' => null,
+            'session_version' => DB::raw('"session_version" + 1'), 'updated_at' => self::stamp($now)]);
+        if ($excluded > 0 && SecurityLog::installed()) {
+            SecurityLog::record('guest_access.excluded_revoked', null, ['count' => $excluded]);
+        }
         DB::table(self::ACCESSES)->where('expires_at', '<=', self::stamp($now))->whereNotNull('function_role')
             ->update(['function_role' => null, 'scopes' => null, 'basis' => null, 'updated_at' => self::stamp($now)]);
         $before = self::stamp($now->subDays(self::setting('retention_days', 30)));
@@ -660,6 +701,7 @@ final class GuestAccess
     {
         return $access->revoked_at === null && $access->locked_at === null
             && (string) $access->expires_at > self::stamp($now)
+            && ! self::excluded($access->function_role !== null ? (string) $access->function_role : null)   // E80
             && ! ((bool) $access->single_use && $access->used_at !== null);
     }
 

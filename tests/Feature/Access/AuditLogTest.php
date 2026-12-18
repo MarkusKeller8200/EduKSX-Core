@@ -276,6 +276,26 @@ final class AuditLogTest extends TestCase
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 
+    /** E81, R43: Ein erlaubter Zugriff mit einem `sensitive`-Recht steht als eigene Aktion in der Kategorie mit 5 Jahren; eine Ablehnung bleibt `denied`. */
+    public function test_sensitive_decisions_have_their_own_action(): void
+    {
+        AccessAudit::toSecurityLog();
+        $entry = ['ability' => 'pupils.support', 'allowed' => true, 'reason' => 'allowed', 'assignments' => ['a-1'], 'actor' => 'person',
+            'subject' => self::PERSON, 'organization_id' => self::ORG, 'configuration_version' => 3, 'context' => 'organization', 'sensitive' => true];
+
+        $this->assertTrue(AccessAudit::write($entry));
+        $this->assertTrue(AccessAudit::write(['allowed' => false, 'reason' => 'no_path', 'assignments' => []] + $entry));
+
+        $sensitive = DB::table('security_events')->where('action', 'access.decision.sensitive')->sole();
+        $this->assertSame('ok', $sensitive->result);
+        $this->assertSame(['ability' => 'pupils.support', 'reason' => 'allowed', 'assignments' => ['a-1'], 'configuration_version' => 3, 'context' => 'organization'],
+            json_decode((string) $sensitive->details, true));
+        $this->assertSame('sensitive', SecurityRetention::category($sensitive->action));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.decision.denied')->count());
+        $this->assertSame(0, DB::table('security_events')->where('action', 'access.decision.allowed')->count());
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
     /** F81 d, R43: Gleiche Ablehnungen desselben Kontos sind je Zeitfenster ein Eintrag; die Anzahl der Wiederholungen folgt beim Abschluss. */
     public function test_repeated_denials_are_summarised(): void
     {

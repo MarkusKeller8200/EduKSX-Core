@@ -61,6 +61,8 @@ final class AccessCheck
             return self::audited(new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $claim, 'organization', $extra);
         }
 
+        $extra += self::sensitiveDetails($manifest, $request->ability);
+
         return self::audited(AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor), $claim, 'organization', $extra);
     }
 
@@ -121,7 +123,8 @@ final class AccessCheck
         $decision = new AccessDecision($allowed, $allowed ? AccessDecision::ALLOWED : AccessDecision::NO_PATH, $request->ability, audit: true);
 
         // protokollpflichtige Abfrage: ohne Nachweis nichts sichtbar (E68)
-        return AccessAudit::record($decision, $claim, 'organization', [...self::elevatedDetails($manifest, $request, true), 'assignments' => $paths['assignments'], 'query' => true]) ? $paths['scopes'] : [];
+        return AccessAudit::record($decision, $claim, 'organization', [...self::elevatedDetails($manifest, $request, true), ...($allowed ? self::sensitiveDetails($manifest, $request->ability) : []),
+            'assignments' => $paths['assignments'], 'query' => true]) ? $paths['scopes'] : [];
     }
 
     /**
@@ -137,6 +140,11 @@ final class AccessCheck
             return $decision;
         }
         $decision = new AccessDecision($decision->allowed, $decision->reason, $decision->ability, $decision->paths, $decision->rejected, true);
+        if (! $decision->allowed) {
+            unset($extra['sensitive']);   // Ablehnungen bleiben bei 12 Monaten (E81)
+        } elseif ($context === 'platform') {
+            $extra += self::sensitiveDetails(self::manifest(), $decision->ability);   // Organisation: schon in decide() und scopes()
+        }
         if (AccessAudit::record($decision, $claim, $context, $extra) || ! $decision->allowed) {
             return $decision;
         }
@@ -163,6 +171,18 @@ final class AccessCheck
         $action = substr($request->ability, (int) strrpos($request->ability, '.') + 1);
 
         return ['elevated' => true, 'category' => is_string($definition['category'] ?? null) ? $definition['category'] : '', 'records' => $records, 'export' => str_starts_with($action, 'export')];
+    }
+
+    /**
+     * Merkmal für das Protokoll bei besonders schützenswerten Rechten (E81): Ein erlaubter Zugriff steht dann als
+     * `access.decision.sensitive` in der Kategorie «Besonders schützenswerte Daten und Bekanntgaben» (ab Werk 5 Jahre).
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return array{sensitive: true}|array{}
+     */
+    private static function sensitiveDetails(array $manifest, string $ability): array
+    {
+        return AccessManifest::sensitive($manifest, $ability) ? ['sensitive' => true] : [];
     }
 
     /**

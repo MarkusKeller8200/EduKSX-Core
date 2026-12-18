@@ -27,7 +27,8 @@ use Throwable;
  *
  * Solange kein Protokoll angeschlossen ist oder das Schreiben misslingt, wird ein protokollpflichtiger Zugriff
  * verweigert (E68, R34): kein solcher Zugriff ohne Nachweis. Das Protokoll selbst ist das Sicherheitsprotokoll
- * ({@see toSecurityLog()}; Aufbewahrung 12 Monate nach E40); der Eintrag hier ist {@see AccessDecision::forLog()} mit Art des Akteurs und Kontext – ohne
+ * ({@see toSecurityLog()}; Aufbewahrung 12 Monate nach E40, erlaubte Zugriffe mit `sensitive`-Rechten und Exporte mit
+ * erhöhtem Schutz 5 Jahre nach E77 l und E81); der Eintrag hier ist {@see AccessDecision::forLog()} mit Art des Akteurs und Kontext – ohne
  * Namen, Rollen und Geltungsbereiche.
  *
  * @experimental
@@ -52,7 +53,7 @@ final class AccessAudit
     /**
      * Sicherheitsprotokoll anschliessen (R43, #188): Jeder protokollpflichtige Entscheid wird ein Eintrag
      * `access.decision.allowed` bzw. `access.decision.denied` (Export mit erhöhtem Schutz: `access.decision.exported`,
-     * E77 l) mit Recht, Grund, Zuweisungen, Konfigurationsversion und
+     * E77 l; erlaubter Zugriff mit einem besonders schützenswerten Recht: `access.decision.sensitive`, E81) mit Recht, Grund, Zuweisungen, Konfigurationsversion und
      * Kontext. Ist das Protokoll nicht eingerichtet, wirft der Schreiber, und der Zugriff wird verweigert (E68).
      * Aufruf im ServiceProvider des Moduls.
      */
@@ -86,8 +87,14 @@ final class AccessAudit
                 return;   // gleiche Ablehnung im laufenden Zeitfenster: nur gezählt (F81 d)
             }
             try {
-                // ein erlaubter Export von Feldern mit erhöhtem Schutz gehört zu den Bekanntgaben (5 Jahre, E77 l)
-                $action = $allowed ? ((($entry['export'] ?? false) === true && ($entry['elevated'] ?? false) === true) ? 'exported' : 'allowed') : 'denied';
+                // ein erlaubter Export von Feldern mit erhöhtem Schutz gehört zu den Bekanntgaben (5 Jahre, E77 l),
+                // ein erlaubter Zugriff mit einem besonders schützenswerten Recht ebenso (5 Jahre, E81)
+                $action = match (true) {
+                    ! $allowed => 'denied',
+                    ($entry['export'] ?? false) === true && ($entry['elevated'] ?? false) === true => 'exported',
+                    ($entry['sensitive'] ?? false) === true => 'sensitive',
+                    default => 'allowed',
+                };
                 SecurityLog::step('access.decision.'.$action, null, $allowed ? 'ok' : 'denied', $organization, $details, null, new Actor(...$actor));
             } catch (Throwable $e) {
                 if ($key !== null) {
