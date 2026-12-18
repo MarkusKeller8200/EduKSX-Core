@@ -55,6 +55,7 @@ use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
+use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Settings\Settings;
@@ -257,9 +258,11 @@ final class CoreServiceProvider extends ServiceProvider
             $limit = Limit::perMinute((int) config('eduksx.rate_limit.api', 120));
             $token = $request->bearerToken();
 
-            return $token !== null ? $limit->by('token:'.hash('sha256', $token)) : $limit->by('ip:'.$request->ip());
+            // IP-Adresse nie im Klartext oder als einfacher Hash im Cache (#309)
+            return $token !== null ? $limit->by('token:'.hash('sha256', $token)) : $limit->by('ip:'.PseudonymousKey::of('eduksx-api', (string) $request->ip()));
         });
-        RateLimiter::for('eduksx-events', fn (Request $request) => Limit::perMinute((int) config('eduksx.events.rate_limit', 600))->by('ip:'.$request->ip()));
+        RateLimiter::for('eduksx-events', fn (Request $request) => Limit::perMinute((int) config('eduksx.events.rate_limit', 600))
+            ->by('ip:'.PseudonymousKey::of('eduksx-events', (string) $request->ip())));
 
         // Anmeldungen zählen (nur mit EDUKSX_METRICS_TOKEN); gezählt wird das Ergebnis, nie die Person
         Event::listen(Login::class, fn () => Metrics::login('ok'));

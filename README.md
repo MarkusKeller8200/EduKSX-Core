@@ -390,7 +390,8 @@ liefert die Regeln. Einschalten mit `EDUKSX_AUTH_LOCAL=true` (Einstellungen `aut
 `LoginThrottle` bildet die Schlüssel im Cache als HMAC-SHA-256 mit `APP_KEY` (#305), damit sich Konten und Adressen
 aus dem Cache nicht durchprobieren lassen (eigener, von `APP_KEY` abgeleiteter Teilschlüssel); ohne App-Schlüssel
 bricht die Prüfung mit `LogicException` ab. Der Schutz hängt am Geheimhalten von `APP_KEY`: Jede Umgebung
-(Entwicklung, Test, Produktion) braucht ihren eigenen.
+(Entwicklung, Test, Produktion) braucht ihren eigenen. Dieselbe Bildung (`Security\PseudonymousKey::of($zweck, $wert)`) gilt
+für die Drosselung von API und Ereignissen (#309).
 
 ```php
 $request->validate(['password' => ['required', 'confirmed', PasswordRules::rule($user->hasTwoFactor())]]);

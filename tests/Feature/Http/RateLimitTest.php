@@ -2,8 +2,13 @@
 
 namespace EduKSX\Core\Tests\Feature\Http;
 
+use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use LogicException;
 
 final class RateLimitTest extends TestCase
 {
@@ -33,5 +38,25 @@ final class RateLimitTest extends TestCase
         $this->getJson('/api/v1/ping')->assertOk();
         $this->getJson('/api/v1/ping')->assertOk();
         $this->getJson('/api/v1/ping', ['Authorization' => 'Bearer demo_sa_test'])->assertOk();
+    }
+
+    public function test_ip_adresse_nur_pseudonym_im_schluessel(): void
+    {
+        $request = Request::create('/api/v1/ping', server: ['REMOTE_ADDR' => '192.0.2.7']);
+        foreach (['api' => 'eduksx-api', 'eduksx-events' => 'eduksx-events'] as $name => $purpose) {
+            $limiter = RateLimiter::limiter($name);
+            $this->assertNotNull($limiter);
+            $limit = $limiter($request);
+            $this->assertInstanceOf(Limit::class, $limit);
+            $this->assertSame('ip:'.PseudonymousKey::of($purpose, '192.0.2.7'), $limit->key);
+            $this->assertStringNotContainsString('192.0.2.7', (string) $limit->key);
+            $this->assertStringNotContainsString(hash('sha256', '192.0.2.7'), (string) $limit->key);
+            $this->assertStringNotContainsString(md5('192.0.2.7'), (string) $limit->key);
+        }
+        $this->assertNotSame(PseudonymousKey::of('eduksx-api', '192.0.2.7'), PseudonymousKey::of('eduksx-events', '192.0.2.7'), 'je Zweck eigener Schlüssel');
+
+        config()->set('app.key', '');
+        $this->expectException(LogicException::class);
+        PseudonymousKey::of('eduksx-api', '192.0.2.7');
     }
 }

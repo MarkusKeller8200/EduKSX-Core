@@ -386,6 +386,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   HMAC-SHA-256 mit dem App-Schlüssel statt als einfachen SHA-256-Hash; Konten und Adressen lassen sich aus dem Cache
   nicht mehr durchprobieren (§ 7 IDG). Laufende Sperren (höchstens 60 Sekunden) beginnen beim Update neu; ohne
   `APP_KEY` bricht die Prüfung ab.
+- **Drosselung von API und Ereignissen ohne IP im Klartext (#309):** Die Limiter `api` und `eduksx-events` bilden den
+  Schlüssel aus der IP-Adresse mit dem neuen `Security\PseudonymousKey` (HMAC-SHA-256, Teilschlüssel je Zweck aus
+  `APP_KEY`); bisher stand die Adresse im Klartext im Schlüssel, im Cache nur als einfacher MD5-Hash.
+  `Auth\LoginThrottle` nutzt denselben Baustein.
 - **`SecurityLog::prune()` löscht nicht mehr ganze Einträge** (#188): Mit der Migration `2026_12_18_000800` bleibt
   von einem abgelaufenen Eintrag die leere Hülle, und `verify()` liefert zusätzlich `erased`. Ohne die Migration
   bleibt es beim bisherigen Löschen nach der Grundfrist. Die Kopie eines Eintrags im Anwendungsprotokoll enthält aus
