@@ -13,6 +13,7 @@ use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
+use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Testing\FakeIdent;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
@@ -22,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -348,6 +350,108 @@ final class IdentClaimsTest extends TestCase
         $this->get('/claim')->assertOk();
         $this->assertInstanceOf(RoleClaim::class, $claim);
         $this->assertFalse($claim->secondFactor);
+    }
+
+    public function test_erneuerung_ohne_neues_refresh_token_behaelt_das_bisherige(): void
+    {
+        $this->login();
+        $this->ident->rotate = false;
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->assertTrue($this->probe()['allowed']);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->assertTrue($this->probe()['allowed']);
+        $this->assertSame(2, $this->ident->refreshes);
+    }
+
+    public function test_abweichende_version_erneuert_hoechstens_einmal_je_minute(): void
+    {
+        $this->login();
+        self::state('43', 2);   // Ident liefert noch die alte Version 42
+
+        $this->probe();
+        $this->probe();
+        $this->assertSame(1, $this->ident->refreshes);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(61));
+        self::state('43', 2);
+        $this->probe();
+        $this->assertSame(2, $this->ident->refreshes);
+    }
+
+    public function test_step_up_widerruft_das_alte_refresh_token(): void
+    {
+        $this->login();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->mfa = true;
+        $this->get($this->ident->authorize($location))->assertRedirect();
+
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertSame(1, self::cacheEntries());
+    }
+
+    public function test_loeschung_der_organisation_in_ident_loescht_den_zustand(): void
+    {
+        $this->login();
+        IdentClaims::forgetOrganization(self::ORG);
+
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertFalse($this->probe()['allowed']);
+    }
+
+    public function test_ablauf_der_sitzung_loescht_den_zustand(): void
+    {
+        Route::middleware(['web', SessionTimeout::class])->get('/timeout', fn () => response('ok'));
+        $this->login();
+        $old = CarbonImmutable::now()->subHours(9)->getTimestamp();   // Leerlauf über 8 Stunden
+        $this->withSession([SessionTimeout::STARTED => $old, SessionTimeout::SEEN => $old])->get('/timeout');
+
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertCount(1, $this->ident->revoked);
+    }
+
+    public function test_protokoll_und_sitzung_ohne_token_und_subjekt(): void
+    {
+        Log::spy();
+        $this->login();
+        $this->ident->revokeAll();
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(301));
+        self::state('42');
+        $this->probe();
+
+        Log::shouldNotHaveReceived('error');
+        $session = json_encode(session()->all());
+        $this->assertStringNotContainsString('fake-refresh-', $session);
+        $this->assertStringNotContainsString($this->ident->subject, $session);
+    }
+
+    public function test_hoechstens_ein_anbieter_der_art_ident(): void
+    {
+        config(['eduksx.federation.providers.zweit' => ['kind' => 'ident', 'issuer' => 'https://ident2.eduksx.invalid', 'client_id' => 'c2']]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        Federation::provider('ident');
+    }
+
+    public function test_ident_provider_muss_auf_den_anbieter_der_art_ident_zeigen(): void
+    {
+        config(['eduksx.federation.ident_provider' => 'anderer']);
+
+        $this->expectException(\InvalidArgumentException::class);
+        Federation::providers();
+    }
+
+    public function test_test_anbieter_in_produktion_abgewiesen(): void
+    {
+        $this->app->detectEnvironment(fn () => 'production');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            Federation::provider('ident');
+        } finally {
+            $this->app->detectEnvironment(fn () => 'testing');
+        }
     }
 }
 

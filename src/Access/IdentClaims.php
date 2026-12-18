@@ -31,7 +31,8 @@ use Illuminate\Support\Facades\Cache;
  * **Zustand je Sitzung (P3a, Auflagen P221-2 bis P221-8):** Nach der Anmeldung über den Anbieter der Art `ident`
  * liegen die geprüften Claims (nur {@see KEEP}, nie `eduksx_orgs`) und das Refresh-Token verschlüsselt im Cache. Der
  * Schlüssel ist aus `APP_KEY` und einem zufälligen Griff (256 Bit) abgeleitet; in der Sitzung steht nur der Griff, nie
- * ein Token, das Subjekt oder die Organisation (P3, Q7). Ein Cache-Abzug allein gibt nichts preis. Der Griff wechselt
+ * ein Token, das Subjekt oder die Organisation (P3, Q7). Ein Cache-Abzug allein gibt nichts preis; auch die
+ * Verzeichnisse je Subjekt und Organisation tragen nur HMAC-Werte. Der Griff wechselt
  * bei jeder Anmeldung und jedem Step-up; der alte Eintrag wird sofort gelöscht. Gelöscht wird ausserdem beim Abmelden
  * (mit Widerruf beim Anbieter), beim Ablauf der Sitzung, bei gescheiterter Erneuerung, bei gesperrtem Konto, bei
  * Löschung von Konto oder Organisation in Ident und wenn eine andere Person angemeldet ist. Die Lebensdauer im Cache
@@ -67,6 +68,12 @@ final class IdentClaims
     /** Längste Lebensdauer im Cache in Sekunden (absolute Sitzungsdauer, AN5). */
     public const MAX_TTL = 720 * 60;
 
+    /** Höchstdauer der Sperre beim Erneuern: Token-Endpunkt und Schlüsselmenge je bis 10 s, mit Reserve. */
+    public const LOCK_SECONDS = 40;
+
+    /** Frühestens nach so vielen Sekunden erneut erneuern, wenn nur die Version abweicht (E56). */
+    public const VERSION_RETRY = 60;
+
     private const PREFIX = 'eduksx.ident_claims.';
 
     /**
@@ -79,6 +86,7 @@ final class IdentClaims
         if (! $provider->isIdent() || ! $request->hasSession()) {
             return;
         }
+        $old = ($oldHandle = self::handle($request)) !== null ? self::load($oldHandle) : null;
         self::discard($request, revoke: false);
         $handle = JWT::urlsafeB64Encode(random_bytes(32));
         $state = [
@@ -87,10 +95,14 @@ final class IdentClaims
             'claims' => self::minimize($claims),
             'refresh' => $tokens->refreshToken,
             'nonce_hash' => $nonce !== null ? hash('sha256', $nonce) : null,
+            'renewed_at' => null,
         ];
         self::save($handle, $state);
         self::index($handle, $provider, $state['claims']);
         $request->session()->put(self::SESSION, $handle);
+        if ($old !== null && $old['refresh'] !== null && $old['refresh'] !== $tokens->refreshToken && ($oldProvider = self::provider($old)) !== null) {
+            TokenClient::revoke($oldProvider, $old['refresh']);   // altes Refresh-Token braucht niemand mehr (D1)
+        }
         $organization = self::organizationOf($state['claims']);
         if ($organization !== null && AccessState::enabled() && ! AccessState::local()) {
             AccessState::track($organization);   // Abgleich für diese Organisation aufnehmen (R38)
@@ -129,7 +141,7 @@ final class IdentClaims
             return;
         }
 
-        if (self::needsRenewal($state['claims'])) {
+        if (self::needsRenewal($state)) {
             if (! self::stateCurrent($state['claims'])) {
                 // Erneuerung nur bei aktuellem Sperrstand (R38); bis zum Ablauf gilt das Token wie ausgestellt
                 $request->attributes->set(self::FAILURE, 'state_stale');
@@ -202,32 +214,37 @@ final class IdentClaims
     /** Ident löscht oder sperrt ein Konto (P221-5): alle Zustände dieses Subjekts löschen. */
     public static function forgetSubject(string $issuer, string $subject): void
     {
-        self::forgetIndex(self::PREFIX.'subject.'.hash('sha256', $issuer."\n".$subject));
+        self::forgetIndex(self::indexKey('subject', $issuer."\n".$subject));
     }
 
     /** Ident löscht eine Organisation (P221-5): alle Zustände mit Claims dieser Organisation löschen. */
     public static function forgetOrganization(string $organizationId): void
     {
-        self::forgetIndex(self::PREFIX.'organization.'.hash('sha256', strtolower($organizationId)));
+        self::forgetIndex(self::indexKey('organization', strtolower($organizationId)));
     }
 
     /**
      * Erneuern unter Sperre, damit parallele Anfragen das rotierte Refresh-Token nicht doppelt verwenden.
      *
-     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string}|null
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null
      */
     private static function renew(Request $request, string $handle, Provider $provider): ?array
     {
         $key = self::key($handle);
         try {
-            return Cache::lock($key.'.lock', 15)->block(6, function () use ($request, $handle, $provider): ?array {
+            $metadata = Discovery::metadata($provider);   // vor der Sperre: Abruf beim Anbieter zählt nicht zur Sperrdauer
+        } catch (FederationFailed) {
+            return self::stillValid($request, $handle, 'refresh_failed');
+        }
+        try {
+            return Cache::lock($key.'.lock', self::LOCK_SECONDS)->block(8, function () use ($request, $handle, $provider, $metadata): ?array {
                 $state = self::load($handle);
                 if ($state === null) {
                     $request->session()->forget(self::SESSION);
 
                     return null;
                 }
-                if (! self::needsRenewal($state['claims'])) {
+                if (! self::needsRenewal($state)) {
                     return $state;   // eine parallele Anfrage hat schon erneuert
                 }
                 if ($state['refresh'] === null) {
@@ -236,7 +253,7 @@ final class IdentClaims
                     return null;
                 }
                 try {
-                    $tokens = TokenClient::refresh($provider, Discovery::metadata($provider), $state['refresh']);
+                    $tokens = TokenClient::refresh($provider, $metadata, $state['refresh']);
                     $claims = IdTokenVerifier::verifyWithClaims($provider, $tokens->idToken, null, $state['nonce_hash'])[2];
                 } catch (FederationFailed $e) {
                     self::fail($request, in_array($e->reason, ['refresh_failed', 'not_configured', 'discovery_failed', 'jwks_failed'], true) ? 'refresh_failed' : 'claims_invalid', $provider, $state['account']);
@@ -251,15 +268,29 @@ final class IdentClaims
                 }
                 $state['claims'] = self::minimize($claims);
                 $state['refresh'] = $tokens->refreshToken;
+                $state['renewed_at'] = CarbonImmutable::now()->getTimestamp();
                 self::save($handle, $state);
 
                 return $state;
             });
         } catch (LockTimeoutException) {
-            $request->attributes->set(self::FAILURE, 'refresh_failed');   // nicht gelöscht: die andere Anfrage erneuert
-
-            return null;
+            // nicht gelöscht: die andere Anfrage erneuert; bis zum Ablauf gilt das Token wie ausgestellt
+            return self::stillValid($request, $handle, 'refresh_failed');
         }
+    }
+
+    /**
+     * Erneuerung jetzt nicht möglich: den Zustand weiter verwenden, solange das Token nicht abgelaufen ist.
+     *
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null
+     */
+    private static function stillValid(Request $request, string $handle, string $reason): ?array
+    {
+        $request->attributes->set(self::FAILURE, $reason);
+        $state = self::load($handle);
+        $exp = $state['claims']['exp'] ?? null;
+
+        return $state !== null && is_int($exp) && $exp > CarbonImmutable::now()->getTimestamp() ? $state : null;
     }
 
     /** @param  array<string, mixed>  $claims */
@@ -292,14 +323,21 @@ final class IdentClaims
         }
     }
 
-    /** @param  array<string, mixed>  $claims */
-    private static function needsRenewal(array $claims): bool
+    /**
+     * Erneuern? Bei Ablauf immer; bei abweichender Version (E56) höchstens alle {@see VERSION_RETRY} Sekunden, damit
+     * eine noch nicht nachgeführte Version bei Ident nicht jede Anfrage erneuert.
+     *
+     * @param  array{claims: array<string, mixed>, renewed_at?: ?int}  $state
+     */
+    private static function needsRenewal(array $state): bool
     {
+        $claims = $state['claims'];
         $exp = $claims['exp'] ?? null;
         if (! is_int($exp) || $exp - CarbonImmutable::now()->getTimestamp() < self::RENEW_BEFORE) {
             return true;
         }
-        if (! AccessState::enabled()) {
+        $renewed = $state['renewed_at'] ?? null;
+        if (! AccessState::enabled() || (is_int($renewed) && CarbonImmutable::now()->getTimestamp() - $renewed < self::VERSION_RETRY)) {
             return false;
         }
         // E56: abweichende Konfigurationsversion → neues Token
@@ -448,12 +486,7 @@ final class IdentClaims
     /** Schlüssel aus APP_KEY und Griff (HKDF, Auflage P221-3). */
     private static function encrypter(string $handle): Encrypter
     {
-        $appKey = (string) config('app.key');
-        if (str_starts_with($appKey, 'base64:')) {
-            $appKey = (string) base64_decode(substr($appKey, 7), true);
-        }
-
-        return new Encrypter(hash_hkdf('sha256', $appKey, 32, 'eduksx.ident_claims.v1', $handle), 'aes-256-gcm');
+        return new Encrypter(hash_hkdf('sha256', self::appKey(), 32, 'eduksx.ident_claims.v1', $handle), 'aes-256-gcm');
     }
 
     /** @param  array<string, mixed>  $state */
@@ -463,7 +496,7 @@ final class IdentClaims
         Cache::put(self::key($handle), self::encrypter($handle)->encryptString((string) json_encode($state, JSON_THROW_ON_ERROR)), $ttl);
     }
 
-    /** @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string}|null */
+    /** @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null */
     private static function load(string $handle): ?array
     {
         $payload = Cache::get(self::key($handle));
@@ -479,7 +512,7 @@ final class IdentClaims
             return null;
         }
 
-        /** @var array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string} $state */
+        /** @var array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int} $state */
         return $state;
     }
 
@@ -490,16 +523,36 @@ final class IdentClaims
      */
     private static function index(string $handle, Provider $provider, array $claims): void
     {
-        $keys = [self::PREFIX.'subject.'.hash('sha256', $provider->issuer."\n".$claims['sub'])];
+        $keys = [self::indexKey('subject', $provider->issuer."\n".$claims['sub'])];
         $organization = self::organizationOf($claims);
         if ($organization !== null) {
-            $keys[] = self::PREFIX.'organization.'.hash('sha256', $organization);
+            $keys[] = self::indexKey('organization', $organization);
         }
         foreach ($keys as $index) {
-            $entries = array_values(array_filter((array) Cache::get($index, []), fn ($k): bool => is_string($k) && Cache::has($k)));
-            $entries[] = self::key($handle);
-            Cache::put($index, array_values(array_unique($entries)), self::MAX_TTL);
+            $add = function () use ($index, $handle): void {
+                $entries = array_values(array_filter((array) Cache::get($index, []), fn ($k): bool => is_string($k) && Cache::has($k)));
+                $entries[] = self::key($handle);
+                Cache::put($index, array_values(array_unique($entries)), self::MAX_TTL);
+            };
+            try {
+                Cache::lock($index.'.lock', 5)->block(3, $add);   // gleichzeitige Anmeldungen verlieren keinen Eintrag (D3)
+            } catch (LockTimeoutException) {
+                $add();
+            }
         }
+    }
+
+    /** Schlüssel des Verzeichnisses: HMAC mit einem aus APP_KEY abgeleiteten Schlüssel, nie ein blosser Hash (D2). */
+    private static function indexKey(string $kind, string $value): string
+    {
+        return self::PREFIX.$kind.'.'.hash_hmac('sha256', $value, hash_hkdf('sha256', self::appKey(), 32, 'eduksx.ident_claims.index'));
+    }
+
+    private static function appKey(): string
+    {
+        $appKey = (string) config('app.key');
+
+        return str_starts_with($appKey, 'base64:') ? (string) base64_decode(substr($appKey, 7), true) : $appKey;
     }
 
     private static function forgetIndex(string $index): void

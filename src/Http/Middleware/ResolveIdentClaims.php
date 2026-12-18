@@ -36,8 +36,16 @@ final class ResolveIdentClaims
         if ($provider === null || $request->expectsJson()) {
             return Problem::fromThrowable(ProblemException::common(423, 'step_up_required', (string) __('eduksx::auth.step_up_required'), ['Cache-Control' => 'no-store']), $request);
         }
-        $request->session()->put('url.intended', $request->isMethod('GET') ? $request->fullUrl() : url()->previous());
+        $request->session()->put('url.intended', $request->isMethod('GET') ? $request->fullUrl() : self::sameOrigin(url()->previous()));
 
         return redirect()->route('eduksx.federation.step-up', ['provider' => $provider]);
+    }
+
+    /** Nur Adressen der eigenen Anwendung als Ziel nach der Bestätigung (keine offene Weiterleitung über den Referer). */
+    private static function sameOrigin(string $url): string
+    {
+        $base = url('/');
+
+        return $url === $base || str_starts_with($url, rtrim($base, '/').'/') ? $url : $base;
     }
 }

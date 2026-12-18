@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Token von Ident an die Zugriffsprüfung (#221; KONZEPT-ROLLEN R7, R18, R38, E56; PLAN-OIDC §10):** Anbieterart
+  `ident` (`Federation\ProviderKind::Ident`, verlangt `offline_access`), `Access\IdentClaims` mit Middleware
+  `Http\Middleware\ResolveIdentClaims` (Alias `eduksx.ident-claims`) und `AccessGates::registerFromRequest()`: Claims
+  `eduksx_roles`/`eduksx_platform` je Anfrage, Erneuerung über das Refresh-Token vor Ablauf und bei neuer
+  Konfigurationsversion, Step-up beim Anbieter (`GET {präfix}/{anbieter}/bestaetigen`). Refresh-Token und Claims liegen
+  verschlüsselt im Cache, in der Sitzung nur ein Griff (Ausnahme P3a, Entscheid 18.12.2026, Auflagen P221). Test-Anbieter
+  `Testing\FakeIdent`.
 - **Helfer für `robots.txt` und `sitemap.xml` (#209; Architektur #177, KONZEPT-MODULVORLAGE §4.5 S5/S6):**
   `Http\SearchIndex` und Middleware `Http\Middleware\SearchIndexHeaders`, eingeschaltet mit
   `eduksx.search_index.enabled` (ab Werk aus). Nur in der Produktion mit einer `https`-Adresse in `APP_URL` stehen die

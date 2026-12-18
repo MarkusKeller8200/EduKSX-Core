@@ -167,7 +167,7 @@ return [
     /*
     | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
     | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
-    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | generic), `issuer`
+    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | generic | ident; ident höchstens einmal, #221), `issuer`
     | (https; bei Entra aus `tenant_id` gebildet, «common» verboten), `client_id`, `scopes` (nur openid, profile, email;
     | profile und email nur mit fachlichem Grund), `second_factor` (acr/amr des Anbieters zählen als zweiter Faktor,
     | Vorgabe false), `label`. Das Client-Geheimnis steht nie hier, sondern verschlüsselt in den Einstellungen unter

@@ -61,6 +61,9 @@ final class FakeIdent
     /** Token-Endpunkt: `ok`, `invalid_grant` (Refresh-Token abgelehnt) oder `down` (Fehler 503). */
     public string $mode = 'ok';
 
+    /** false: Erneuerung liefert kein neues Refresh-Token (ohne Rotation). */
+    public bool $rotate = true;
+
     /** Anzahl Erneuerungen über das Refresh-Token. */
     public int $refreshes = 0;
 
@@ -182,8 +185,11 @@ final class FakeIdent
             if ($this->mode === 'invalid_grant' || ! isset($this->validRefresh[$presented])) {
                 return Http::response(['error' => 'invalid_grant'], 400);
             }
-            unset($this->validRefresh[$presented]);   // Rotation
             $this->refreshes++;
+            if (! $this->rotate) {
+                return Http::response(['id_token' => JWT::encode($this->claims(), self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID), 'token_type' => 'Bearer', 'expires_in' => $this->lifetime]);
+            }
+            unset($this->validRefresh[$presented]);   // Rotation
         } elseif ($grant === 'authorization_code') {
             $nonce = $this->nonce;
             $this->authTime ??= CarbonImmutable::now()->getTimestamp();
