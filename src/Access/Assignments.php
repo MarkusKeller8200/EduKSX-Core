@@ -89,7 +89,7 @@ final class Assignments
     public static function request(Assignment $assignment, string $grantor, bool $sensitive = false): string
     {
         self::assertWritable();
-        $sensitive = $sensitive || $assignment->actor !== Assignment::PERSON || AssignmentRules::sensitive($assignment, self::manifest());
+        $sensitive = $sensitive || $assignment->actor !== Assignment::PERSON || AssignmentRules::sensitive($assignment, self::manifest($assignment->organizationId));
         $problems = [...AssignmentRules::problems($assignment), ...self::idProblems($grantor)];
         if ($assignment->delegatedFrom !== null) {
             $problems[] = 'Eine Delegation erfasst die Inhaberin bzw. der Inhaber selbst (delegate()).';
@@ -163,14 +163,14 @@ final class Assignments
             if ($until <= self::now()) {
                 $problems[] = 'Das Ende der Delegation liegt in der Vergangenheit.';
             }
-            if (! AssignmentRules::delegable($delegation, self::manifest())) {
+            if (! AssignmentRules::delegable($delegation, self::manifest($source->organizationId))) {
                 $problems[] = 'Diese Rolle gibt in diesem Modul kein delegierbares Recht (R36).';
             }
             $problems = [...$problems, ...AssignmentRules::combinationProblems($delegation, self::heldRoles($source->organizationId, $to, null))];
             if ($problems !== []) {
                 throw new AssignmentRefused($problems);
             }
-            $id = self::insert($delegation, $by, self::REQUESTED, AssignmentRules::sensitive($delegation, self::manifest()));
+            $id = self::insert($delegation, $by, self::REQUESTED, AssignmentRules::sensitive($delegation, self::manifest($source->organizationId)));
             self::log('access.delegation.requested', $source->organizationId, $id, $by);
 
             return $id;
@@ -566,11 +566,9 @@ final class Assignments
     }
 
     /** @return array<array-key, mixed> */
-    private static function manifest(): array
+    private static function manifest(string $organizationId): array
     {
-        $manifest = config('eduksx.access');
-
-        return is_array($manifest) ? $manifest : [];
+        return RoleMappings::manifest($organizationId);
     }
 
     /** Zeile schreiben; die Regeln hat der Aufrufer geprüft. */

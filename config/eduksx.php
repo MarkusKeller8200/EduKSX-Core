@@ -99,6 +99,15 @@ return [
     ],
 
     /*
+    | Anpassbare Zuordnung Funktionsrolle → Modulrollen je Organisation (docs/KONZEPT-ROLLEN.md «Anpassung durch die
+    | Schule»; Access\RoleMappings). Nur im lokalen Betrieb; braucht die Tabelle `access_mappings`
+    | (php artisan vendor:publish --tag=eduksx-access-assignment-migrations) und das Sicherheitsprotokoll.
+    */
+    'access_mappings' => [
+        'enabled' => (bool) env('EDUKSX_ACCESS_MAPPINGS', false),
+    ],
+
+    /*
     | Zugang ohne Konto per Link und Einmalcode (docs/KONZEPT-ROLLEN.md R13, E38, E44; Access\GuestAccess). Nur Hashes;
     | der Baustein verschickt nichts, das Modul stellt Link und Code über verschiedene Kanäle zu. `max_days` kann die
     | 90 Tage nur kürzen; auch die übrigen Werte lassen sich nur strenger einstellen (Obergrenzen in GuestAccess).

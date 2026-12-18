@@ -182,6 +182,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2b, vierter Teil (#156):** `Access\LocalClaim` stellt im lokalen Betrieb aus den wirksamen
   Zuweisungen denselben Claim aus, den sonst Ident liefert (`forAccount()`, für Gastsitzungen `forGuest()`); die
   Zugriffsprüfung und die Gates arbeiten damit unverändert. Festlegungen F23 und F24 im Konzept.
+- **Rollenmodell, Etappe 2c, zweiter Teil (#157):** `Access\RoleMappings` speichert die Anpassung der Zuordnung je
+  Organisation als Versionen (Tabelle `access_mappings`, Tag `eduksx-access-assignment-migrations`) und
+  veröffentlicht sie nach Wirkungsanalyse und, wo nötig, Freigabe durch eine zweite Person (R15, R31, R39, R40).
+  Die veröffentlichte Anpassung wirkt im lokalen Claim; einschalten mit `EDUKSX_ACCESS_MAPPINGS=true`.
+  Festlegungen F42–F44.
 - **Rollenmodell, Etappe 2c, erster Teil (#157):** `Access\RoleMapping` – anpassbare Zuordnung Funktionsrolle →
   Modulrollen als reine Regeln: drei Zustände (Standard, Individuell, Keine Zuordnung), geltende Zuordnung,
   Rechte einer Rolle samt geerbten (R2), Wirkungsanalyse (R31) mit Kennzeichen für die zweite Person (R15) und
