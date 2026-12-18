@@ -18,8 +18,13 @@ use Throwable;
  * - `honeypot` (Vorgabe): ohne externen Dienst. Ein verstecktes Feld muss leer bleiben, und zwischen Anzeige und
  *   Absenden müssen mindestens `min_seconds` und höchstens `max_seconds` liegen (Zeitpunkt verschlüsselt im Formular).
  *   Keine Cookies, keine Daten an Dritte.
- * - `turnstile`: Cloudflare Turnstile, nur mit `site_key` und `secret`. Übermittelt das Prüf-Token an Cloudflare, aber
- *   keine IP-Adresse; bei Ausfall wird abgewiesen. Braucht einen Hinweis in der Datenschutzerklärung des Moduls.
+ * - `turnstile`: Cloudflare Turnstile, nur mit `site_key` und `secret`. Der Server sendet nur das Prüf-Token, keine
+ *   IP-Adresse; das Widget im Browser verbindet sich aber direkt mit Cloudflare (IP-Adresse und Browserangaben der
+ *   Person). Bei Ausfall wird abgewiesen. Bearbeiten im Auftrag durch einen US-Anbieter: nur nach Freigabe je Instanz
+ *   und mit Hinweis in der Datenschutzerklärung des Moduls.
+ *
+ * Der Zeitpunkt beim Honeypot ist nicht einmalig: Er hält einfache Bots ab, nicht gezielte Angriffe. Dafür zusätzlich
+ * ein Abruflimit auf die Route setzen.
  * - `none`: aus (z. B. hinter der Anmeldung oder in Tests).
  *
  *     return view('kontakt', ['spam' => SpamGuard::fields()]);   // Anzeige
@@ -45,7 +50,7 @@ final class SpamGuard
 
     public static function provider(): string
     {
-        $provider = (string) config('eduksx.spam.provider', 'honeypot');
+        $provider = (string) config('eduksx.spam.provider') ?: 'honeypot';
         if (! in_array($provider, self::PROVIDERS, true)) {
             throw new InvalidArgumentException("Unbekannter Spam-Schutz «{$provider}». Erlaubt: ".implode(', ', self::PROVIDERS));
         }
@@ -123,7 +128,8 @@ final class SpamGuard
 
     private static function honeypot(Request $request): bool
     {
-        if ((string) $request->input(self::HONEYPOT_FIELD, '') !== '') {
+        $trap = $request->input(self::HONEYPOT_FIELD, '');
+        if (! is_string($trap) || $trap !== '') {
             return false;
         }
         $encrypted = $request->input(self::TIME_FIELD);

@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Spam;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Spam\SpamGuard;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -12,7 +13,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Spam-Schutz für öffentliche Formulare (#97). */
@@ -48,6 +48,8 @@ final class SpamGuardTest extends TestCase
         $this->assertFalse(SpamGuard::passes($this->request($this->honeypotData(7201))), 'zu alt');
         $this->assertFalse(SpamGuard::passes($this->request([SpamGuard::TIME_FIELD => 'gefälscht'])), 'nicht entschlüsselbar');
         $this->assertFalse(SpamGuard::passes($this->request([])), 'Zeitpunkt fehlt');
+        $this->assertFalse(SpamGuard::passes($this->request([SpamGuard::HONEYPOT_FIELD => ['x']] + $this->honeypotData(10))), 'Feld als Liste');
+        $this->assertFalse(SpamGuard::passes($this->request([SpamGuard::TIME_FIELD => ['x']])), 'Zeitpunkt als Liste');
     }
 
     public function test_zeitpunkt_aus_fields_gilt_nach_wartezeit(): void
@@ -90,11 +92,11 @@ final class SpamGuardTest extends TestCase
     public function test_turnstile_nicht_erreichbar(): void
     {
         config(['eduksx.spam.provider' => 'turnstile', 'eduksx.spam.turnstile.site_key' => 'site', 'eduksx.spam.turnstile.secret' => 'geheim']);
-        Http::fake(fn () => throw new RuntimeException('Netz weg mit token'));
+        Http::fake(fn () => throw new ConnectionException('Netz weg mit token'));
         Log::spy();
 
         $this->assertFalse(SpamGuard::passes($this->request([SpamGuard::TURNSTILE_FIELD => 'token'])));
-        Log::shouldHaveReceived('warning')->with('eduksx.spam.turnstile_unreachable', ['exception' => RuntimeException::class]);
+        Log::shouldHaveReceived('warning')->with('eduksx.spam.turnstile_unreachable', ['exception' => ConnectionException::class]);
     }
 
     public function test_turnstile_ohne_schluessel_faellt_auf_honeypot_zurueck(): void
@@ -110,6 +112,9 @@ final class SpamGuardTest extends TestCase
         config(['eduksx.spam.provider' => 'none']);
         $this->assertTrue(SpamGuard::passes($this->request([])));
         $this->assertSame(['provider' => 'none'], SpamGuard::fields());
+
+        config(['eduksx.spam.provider' => '']);
+        $this->assertSame('honeypot', SpamGuard::active());
 
         config(['eduksx.spam.provider' => 'captcha']);
         $this->assertSame([], SpamGuard::frameSources());

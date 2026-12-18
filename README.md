@@ -403,7 +403,7 @@ er nötig ist; der Anbieter steht in `eduksx.spam.provider` (`EDUKSX_SPAM_PROVID
 | Anbieter | Prüft | Daten an Dritte |
 | --- | --- | --- |
 | `honeypot` (Vorgabe) | verstecktes Feld leer, Formular frühestens nach 3 s und spätestens nach 2 h abgesendet (`EDUKSX_SPAM_MIN_SECONDS`, `EDUKSX_SPAM_MAX_SECONDS`) | keine, keine Cookies |
-| `turnstile` | Token des Widgets bei Cloudflare (Siteverify), nur mit `TURNSTILE_SITE_KEY` und `TURNSTILE_SECRET_KEY`, sonst `honeypot` | Token an Cloudflare, keine IP-Adresse; Hinweis in der Datenschutzerklärung nötig |
+| `turnstile` | Token des Widgets bei Cloudflare (Siteverify), nur mit `TURNSTILE_SITE_KEY` und `TURNSTILE_SECRET_KEY`, sonst `honeypot` | Server sendet nur das Token; das Widget im Browser lädt direkt von Cloudflare (IP-Adresse, Browserangaben). Bearbeiten im Auftrag durch US-Anbieter: nur nach Freigabe je Instanz, Hinweis in der Datenschutzerklärung |
 | `none` | nichts | keine |
 
 ```php
@@ -414,7 +414,8 @@ SpamGuard::check($request);   // ValidationException am Feld «form» mit festem
 Bei `honeypot` sendet das Formular beide Felder versteckt mit: `honeypot_field` leer (mit `aria-hidden="true"`,
 `tabindex="-1"`, `autocomplete="off"`) und `time_field` mit dem Wert `time`. Bei aktivem Turnstile ergänzen die
 Sicherheitskopfzeilen `frame-src` selbst um `https://challenges.cloudflare.com`; bei einem Ausfall von Cloudflare wird
-abgewiesen. Die Anzeige im Formular gehört zu `@eduksx/ui`.
+abgewiesen. Der Honeypot hält einfache Bots ab, nicht gezielte Angriffe (der Zeitpunkt ist nicht einmalig); die Route
+zusätzlich mit einem Abruflimit schützen. Die Anzeige im Formular gehört zu `@eduksx/ui`.
 
 ### Sicherheitsprotokoll
 
