@@ -17,6 +17,16 @@ namespace EduKSX\Core\Data;
  */
 final class DataClasses
 {
+    /**
+     * Tabellen des Frameworks ohne Fachdaten (Sitzungen, Warteschlange, Zwischenspeicher). Sie brauchen weder
+     * Datenklassen noch einen Zweck; die Konformitätstests und `Purposes` überspringen sie.
+     *
+     * @experimental seit #187, Umfang mit dem Glossary abgeglichen
+     */
+    public const FRAMEWORK = [
+        'migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'sessions', 'password_reset_tokens',
+    ];
+
     /** Tabellen von eduksx/core selbst. */
     public const CORE = [
         'data_changes' => [

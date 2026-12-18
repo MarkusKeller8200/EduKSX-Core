@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Datenklassen aus dem Glossary (#187):** `DataClasses::FRAMEWORK` (Tabellen des Frameworks, auch von den
+  Konformitätstests genutzt) und `Data\Purposes` (Zwecke festlegen, `of()`, `problems()`, `highestClass()`), beide
+  `@experimental`. `PersonalData` und `Anonymizer` bleiben vorerst im Glossary (Frage an Markus offen).
+- **Modulliste für die Kopfzeile (#185, S7 Stufe 1):** Konfiguration `eduksx.modules` und `Platform\ModuleList`
+  (`build()`, `forSwitcher()`, `problems()`); Schema `me-modules` in `Schemas::NAMES`. Stufe 2 (Ident) folgt mit #162.
 - **Anmeldung über OIDC, Etappe 1 (#216):** Gerüst des Bausteins `Federation` (`@experimental`): Anbieter als
   Wertobjekt `Federation\Provider` (Arten `entra` und `generic`, bei Entra feste Mandanten-ID, Scopes nur `openid`,
   `profile`, `email`, Geheimnis nur verschlüsselt in den Einstellungen), Konfiguration `eduksx.federation` (Vorgabe aus)
