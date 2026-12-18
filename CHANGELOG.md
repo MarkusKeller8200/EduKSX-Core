@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rechte-Inspektor (#152, Etappe 8):** `Access\AccessInspector::explain()` erklärt im lokalen Betrieb, warum ein
+  Konto ein Recht hat oder nicht; `affected()` nennt vor einer Änderung die betroffenen Konten. Beides verlangt
+  `access.inspector.use` und steht im Sicherheitsprotokoll. Festlegung F61.
 - **Rollenmodell, Auflagen der Datenschutzprüfung zur Etappe 2c (#157):** `ManifestReleases::impact()` (Wirkung der
   Freigabe je Funktionsrolle), `ManifestRelease::complete()`; Schritte prüfen zuerst das Recht; ein älterer Stand wird
   mit zweiter Person nachgezogen; die Sperre einer zugewiesenen Rolle gilt auch für geerbte Einträge eines schon

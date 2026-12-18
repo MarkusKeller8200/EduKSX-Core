@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (24): Rechte-Inspektor und Vorschau der betroffenen Konten im lokalen Betrieb (#152,
+> `Access\AccessInspector`).
+>
 > Stand 18.12.2026 (23): Datenschutzprüfung der Etappe 2c: «unbedenklich mit Auflagen»; Auflagen im Code
 > eingearbeitet (F55), fünf Punkte offen für den Entscheid (F56–F60).
 >
