@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Security;
 
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityHoldOverdue;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
@@ -10,6 +11,7 @@ use EduKSX\Core\Testing\AssertsConformance;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
@@ -210,6 +212,41 @@ final class SecurityRetentionTest extends TestCase
         $this->assertSame(1, SecurityHolds::overdue());
         $this->assertTrue(SecurityHolds::open(self::ORG)[0]['overdue']);
         $this->artisan('eduksx:sicherheitsprotokoll')->expectsOutputToContain('1 Halt(e) mit fälliger Überprüfung')->assertSuccessful();
+    }
+
+    /** F78 b: Ein überfälliger Halt wirkt weiter und wird nach 30 Tagen einmal gemeldet; nach 5 Jahren endet jeder Halt. */
+    public function test_halt_wird_gemeldet_und_endet_nach_der_hoechstdauer(): void
+    {
+        Event::fake([SecurityHoldOverdue::class]);
+        SecurityLog::record('login.failed', self::ORG, [], null, new Actor('user', self::PERSON));
+        $hold = SecurityHolds::place(self::ORG, 'ISV-2', SecurityHolds::INCIDENT, ['actor_id' => self::PERSON], now()->addMonth());
+
+        $this->travel(45)->days();   // Überprüfung seit 15 Tagen fällig
+        $this->assertSame(0, SecurityHolds::escalate());
+        $this->travel(30)->days();   // seit 45 Tagen fällig
+        $this->assertSame(1, SecurityHolds::escalate());
+        $this->assertSame(0, SecurityHolds::escalate(), 'je fälligem Datum nur einmal');
+        Event::assertDispatchedTimes(SecurityHoldOverdue::class, 1);
+        Event::assertDispatched(SecurityHoldOverdue::class, fn (SecurityHoldOverdue $event): bool => $event->holdId === $hold && $event->organizationId === self::ORG);
+        $this->assertSame(1, DB::table('security_hold_entries')->count(), 'der Halt wirkt weiter');
+        $this->assertStringNotContainsString('ISV-2', (string) DB::table('security_events')->where('action', 'security_log.hold_escalated')->value('details'));
+
+        $this->travelBack();
+        $this->travel(4)->years();
+        SecurityHolds::extend(self::ORG, $hold, now()->addMonths(11));
+        $this->travel(6)->months();
+        try {
+            SecurityHolds::extend(self::ORG, $hold, now()->addMonths(11));
+            $this->fail('Über die Höchstdauer hinaus lässt sich kein Halt verlängern.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame(0, SecurityHolds::expire());
+        }
+        $this->travel(7)->months();
+        $this->assertSame(1, SecurityHolds::expire());
+        $this->assertSame(0, DB::table('security_hold_entries')->count());
+        $released = DB::table('security_events')->where('action', 'security_log.hold_released')->sole();
+        $this->assertSame('max_duration', json_decode((string) $released->details, true)['cause']);
+        $this->assertSame('console', $released->actor_type);
     }
 
     /** Entscheid 4 (18.12.2026), K5: Beim Vergessen werden Einträge mit dem Konto in den Angaben zur Hülle. */
