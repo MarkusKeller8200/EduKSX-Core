@@ -45,6 +45,7 @@ final class ZusatzbereicheTest extends TestCase
         $this->assertContains('eduksx-mail-log-prune', $scheduled);
         $this->assertNotContains('eduksx-archive-offers', $scheduled);
         $this->assertNotContains('eduksx-role-requests', $scheduled);
+        $this->assertNotContains('eduksx-account-requests', $scheduled);
         $this->assertNotContains('eduksx-access-state', $scheduled);
         $this->assertNotContains('eduksx-access-state-full', $scheduled);
         $this->assertNotContains('eduksx-assignment-review', $scheduled);
@@ -61,6 +62,7 @@ final class ZusatzbereicheTest extends TestCase
 
         $this->assertSame([], array_values(array_filter($paths, fn (string $path): bool => str_contains($path, 'database/migrations/mail')
             || str_contains($path, 'database/migrations/archive') || str_contains($path, 'database/migrations/role-requests')
+            || str_contains($path, 'database/migrations/account-requests')
             || str_contains($path, 'database/migrations/access-state') || str_contains($path, 'database/migrations/guest-access')
             || str_contains($path, 'database/migrations/access-assignments')
             || str_contains($path, 'database/migrations/federation')

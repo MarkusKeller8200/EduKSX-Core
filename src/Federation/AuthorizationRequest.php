@@ -25,15 +25,18 @@ final class AuthorizationRequest
 
     public const TTL = 600;
 
-    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. */
-    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri): string
+    /** Bestätigung mit dem zweiten Faktor beim Anbieter (R7, #221): frische Anmeldung verlangen. */
+    public const STEP_UP_PARAMETERS = ['prompt' => 'login', 'max_age' => '0', 'acr_values' => 'mfa'];
+
+    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7). */
+    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false): string
     {
         $state = self::random();
         $nonce = self::random();
         $verifier = self::random();
 
         $pending = self::pending($request);
-        $pending[$state] = ['provider' => $provider->key, 'nonce' => $nonce, 'verifier' => $verifier, 'redirect_uri' => $redirectUri, 'at' => CarbonImmutable::now()->getTimestamp()];
+        $pending[$state] = ['provider' => $provider->key, 'nonce' => $nonce, 'verifier' => $verifier, 'redirect_uri' => $redirectUri, 'at' => CarbonImmutable::now()->getTimestamp(), 'step_up' => $stepUp];
         $request->session()->put(self::SESSION, array_slice($pending, -self::MAX_PENDING, null, true));
 
         $query = http_build_query([
@@ -45,7 +48,7 @@ final class AuthorizationRequest
             'nonce' => $nonce,
             'code_challenge' => self::challenge($verifier),
             'code_challenge_method' => 'S256',
-        ], '', '&', PHP_QUERY_RFC3986);
+        ] + ($stepUp ? self::STEP_UP_PARAMETERS : []), '', '&', PHP_QUERY_RFC3986);
 
         return $metadata->authorizationEndpoint.(str_contains($metadata->authorizationEndpoint, '?') ? '&' : '?').$query;
     }
@@ -53,7 +56,7 @@ final class AuthorizationRequest
     /**
      * Zustand zu `state` holen und sofort entfernen (einmalig). Null, wenn unbekannt oder abgelaufen.
      *
-     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string}|null
+     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool}|null
      */
     public static function pull(Request $request, #[\SensitiveParameter] string $state): ?array
     {
@@ -70,6 +73,8 @@ final class AuthorizationRequest
             'nonce' => (string) $entry['nonce'],
             'verifier' => (string) $entry['verifier'],
             'redirect_uri' => (string) $entry['redirect_uri'],
+            'at' => (int) ($entry['at'] ?? 0),
+            'step_up' => ($entry['step_up'] ?? false) === true,
         ];
     }
 

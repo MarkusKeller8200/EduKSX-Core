@@ -56,6 +56,9 @@ final class SecurityRetention
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',
         'access.processing.' => 'sensitive',   // eingeschränkte Bearbeitung (E84 g)
+        'accounts.request_approved' => 'roles',   // Freigabe und Ablehnung wie Rollenentscheide 5 Jahre (RG10)
+        'accounts.request_rejected' => 'roles',
+        'passkey.' => 'security',              // Passkeys einrichten und entfernen (#351, R12): 1 Jahr wie die Anmeldung
     ];
 
     /** Einträge, die das Ende ihres Ziels festhalten. */
@@ -64,6 +67,7 @@ final class SecurityRetention
         'access.platform.revoked', 'access.platform.rejected', 'access.platform.expired',
         'access.proposal.confirmed', 'access.proposal.rejected', 'access.proposal.expired',
         'access.mapping.rejected', 'access.manifest.rejected', 'access.role.archived', 'security_log.hold_released',
+        'accounts.request_approved', 'accounts.request_rejected',
     ];
 
     /** Obergrenze ohne Ende-Eintrag: 10 Jahre; zugleich die längste einstellbare Frist. */

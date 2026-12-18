@@ -21,6 +21,9 @@ use Throwable;
  * - `exp` und `iat` Pflicht, `nbf` falls vorhanden; Toleranz `eduksx.federation.leeway` Sekunden, höchstens 60.
  * - `nonce` Pflicht und gleich dem Wert aus der Sitzung.
  * - Entra: `tid` gleich der eingerichteten Mandanten-ID, `oid` Pflicht.
+ * - Google: `hd` Pflicht und eine der freigegebenen Domänen (#353); `hd` wird nur geprüft, nie gespeichert (Auflage R6).
+ *   Die E-Mail-Adresse spielt dafür keine Rolle.
+ * - Faktor des Anbieters aus `acr`/`amr` nur als Ergebnis ({@see ProviderFactor}); frisch nur mit geprüfter `auth_time`.
  *
  * Ergebnis ist nur eine Identity; alle übrigen Claims werden verworfen (Auflage P2). Token und `nonce` sind
  * `#[\SensitiveParameter]` und erscheinen nie in Fehlerspuren (P3).
@@ -42,9 +45,13 @@ final class IdTokenVerifier
      * Wie verify(); zusätzlich die freigegebenen Profilangaben ({@see ProfileClaims}, #184 F2), getrennt von der
      * Identität, damit sie nie mit ihr in die Sitzung gelangen (Auflage Q2).
      *
+     * `$freshSince`: Start einer Anmeldung mit `max_age` (Unix-Zeit, #353). Dann ist `Identity::$freshFactor` nur wahr,
+     * wenn `auth_time` vorliegt, nicht vor diesem Start (abzüglich Toleranz) und nicht in der Zukunft liegt. Fehlt der
+     * Beleg, scheitert die Anmeldung nicht; die Bestätigung gilt dann nur nicht als frisch.
+     *
      * @return array{0: Identity, 1: array<string, ?string>}
      */
-    public static function verifyWithProfile(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] string $expectedNonce): array
+    public static function verifyWithProfile(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] string $expectedNonce, ?int $freshSince = null): array
     {
         $header = self::header($idToken);
         $algorithm = $header['alg'] ?? null;
@@ -97,16 +104,19 @@ final class IdTokenVerifier
             }
         }
 
-        // acr/amr nur, wenn der Anbieter als zweiter Faktor freigegeben ist (Plan §3 Regel 4); sonst verworfen
-        $amr = $provider->secondFactor ? array_values(array_filter((array) ($claims['amr'] ?? []), 'is_string')) : [];
-        $acr = $provider->secondFactor && is_string($claims['acr'] ?? null) ? $claims['acr'] : null;
+        if ($provider->kind === ProviderKind::Google) {
+            $hd = $claims['hd'] ?? null;
+            if (! is_string($hd) || ! in_array(strtolower($hd), $provider->domains, true)) {
+                throw FederationFailed::because('domain');
+            }
+        }
 
         return [new Identity(
             $provider->key,
             $provider->issuer,
             $subject,
-            $acr,
-            $amr,
+            ProviderFactor::proven($provider, $claims),
+            $freshSince !== null && self::fresh($claims['auth_time'] ?? null, $freshSince),
             is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $claims['sid'] : null,
             $tenantId,
             $objectId,
@@ -129,6 +139,17 @@ final class IdTokenVerifier
         $id = is_array($roles) ? ($roles['organization_id'] ?? null) : null;
 
         return is_string($id) && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/', strtolower($id)) === 1 ? strtolower($id) : null;
+    }
+
+    /** `auth_time` liegt nach dem Start der Anmeldung (Toleranz leeway()) und nicht in der Zukunft. */
+    private static function fresh(mixed $authTime, int $since): bool
+    {
+        if (! is_int($authTime) && ! (is_float($authTime) && floor($authTime) === $authTime)) {
+            return false;
+        }
+        $authTime = (int) $authTime;
+
+        return $authTime >= $since - self::leeway() && $authTime <= CarbonImmutable::now()->getTimestamp() + self::leeway();
     }
 
     public static function leeway(): int

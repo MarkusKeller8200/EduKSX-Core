@@ -32,7 +32,8 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Gehört dazu | Gehört nicht dazu | Wo es steht |
 | --- | --- | --- |
 | Regeln, nach denen jemand Zugriff erhält oder verliert | Fachdaten der Module (z. B. Lernende, Förderung, Übertritt) | Folgenabschätzung des jeweiligen Moduls |
-| Daten, die das Modell selbst erzeugt (Abschnitt 1.3) | Konten, Mitgliedschaften und Anmeldung | Folgenabschätzung von Ident |
+| Daten, die das Modell selbst erzeugt (Abschnitt 1.3) | Konten, Mitgliedschaften und Anmeldung über Ident | Folgenabschätzung von Ident |
+| Anmeldung Stufe 2 im Core: Passkeys, offene Einladungen und Registrierungen, Notfallkonten, Zurücksetzen des zweiten Faktors (Nachtrag Abschnitt 7a) | Kontomodell des Moduls (Name, Adresse, Passwort) | Folgenabschätzung des jeweiligen Moduls |
 | Zugang ohne Konto (Link und Einmalcode) | Stammdaten (Standorte, Klassen, Beziehungen) | connect bzw. Modul |
 | Sicherheitsprotokoll der Zugriffe und der Rechteverwaltung | Betrieb, Hosting, Sicherung des Betriebs (restic, Litestream) | Betriebskonzept, Vertrag Bearbeiten im Auftrag |
 | Datensicherung im Core: Löschregister, verschlüsselter Dump, Liste, Download, Wiederherstellen (Nachtrag #279, Risiken 24 bis 28) | Inhalt der Dumps (Fachdaten der Module) | Folgenabschätzung des jeweiligen Moduls |
@@ -81,7 +82,9 @@ werden sie wie besonders schützenswert behandelt (DB B10, B11; Risiko 7).
   protokollierten Notfallzugriff (R8).
 - Beim Übertritt arbeiten Personen einer anderen Schulgemeinde mit; Eigentümerin der Zuweisung ist die aufnehmende
   Organisation (R42).
-- Bekanntgaben ins Ausland sieht das Modell nicht vor. Anbieter und Standorte regelt
+- Föderierte Anmeldung über Google Workspace oder Microsoft Entra ID (optional, ab Werk aus): Bekanntgabe an den
+  Anbieter siehe Abschnitt 7a, AS5 und AO3.
+- Bekanntgaben ins Ausland sieht das Rollenmodell nicht vor. Anbieter und Standorte regelt
   [KONZEPT-DATENSCHUTZ-ZH](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-DATENSCHUTZ-ZH.md).
 
 ### 1.5 Stand der Umsetzung
@@ -127,7 +130,7 @@ Projekts und wird von der Fachperson geprüft.
 | 5 | Zugriff mit gestohlenem Konto oder Token | alle | mittel | hoch | Tokens höchstens 5 Minuten; zweiter Faktor, höchstens 15 Minuten alt, bei privilegierten Vergaben und wo das Recht ihn verlangt (R7); Kontosperre wirkt ab Eingang der Meldung (R18, R37), eine gesperrte Gastsitzung gilt nie (E56); Anmeldung und zweiter Faktor liegen bei Ident | mittel | Im Test (Core), Offen (Anmeldung, Ident, 3) |
 | 6 | Link und Code eines Zugangs ohne Konto geraten in falsche Hände | Eltern, abgebende Lehrpersonen; Lernende als Kinder, auf die sich ein Zugang bezieht (eigener Zugang vorerst nicht, E80) | mittel | mittel | Link und Code über getrennte Kanäle; über denselben Kanal nur ein Einmalcode, der erst in der laufenden Anmeldung entsteht und höchstens 10 Minuten gilt (E70, je Zugang wählbar: wer das Postfach hat, hat dann beides; wer nur den Link hat, kann begrenzt viele Nachrichten auslösen und einen früheren Code verdrängen, Module begrenzen Anfragen je Adresse); Zugangscode nur per Brief oder persönlich, 12 Zeichen, gilt mehrfach bis zur Frist (E71: wer Brief und Link hat, kommt bis zur Frist hinein; Ersatz und Widerruf durch die Verwaltung; Fehlversuche zählen nach jeder erfolgreichen Anmeldung neu; Link und Zugangscode nie in derselben Sendung; bei Verdacht wird der Zugangscode vor dem Entsperren ersetzt); nur Hashes gespeichert; Sperre nach Fehlversuchen; Einmalcode einmal verwendbar; höchstens 90 Tage; gebunden an Organisation, Zweck und eine Klasse bzw. ein Kind; nie privilegierte oder besonders schützenswerte Rechte; jeder Zugriff protokolliert (R13, E38, E44) | mittel | Offen (#149) |
 | 7 | Aus einer Zuweisung lässt sich auf besondere Personendaten schliessen (z. B. Therapie oder Sonderschulung eines Kindes) | Lernende | mittel | hoch | Geltungsbereiche `pupil` und `relation` nie im Token, nur als Verweis auf dem Server (E45); Zwischenspeicher getrennt je Akteur und nur bis Tokenablauf (E53); Zuweisungen sieht nur, wer das Recht dazu hat, nur in der eigenen Organisation; Grundlage als Pflichtfeld bei Externen (E49) | mittel | Im Test (Token, Zwischenspeicher), Offen (Verwaltung, 2b, 3) |
-| 8 | Missbrauch des Notfallzugriffs durch den Plattformbetrieb | alle, vor allem Lernende | mittel | hoch | Dokumentierter Anlass, begrenzter Umfang, zweiter Faktor, höchstens 60 Minuten (Konzept, Abschnitt «Administration», R8); Meldung an Organisations-Admins, Informationssicherheit und Datenschutz; Sichtung innert 5 Arbeitstagen, sonst Meldung an das Schulpräsidium (E42); keine vorgängige Zweitfreigabe (O7) | mittel | Offen (2c) |
+| 8 | Missbrauch des Notfallzugriffs durch den Plattformbetrieb | alle, vor allem Lernende | mittel | hoch | Dokumentierter Anlass, begrenzter Umfang, zweiter Faktor, höchstens 60 Minuten (Konzept, Abschnitt «Administration», R8); Meldung an Organisations-Admins, Informationssicherheit und Datenschutz; Sichtung innert 5 Arbeitstagen, sonst Meldung an das Schulpräsidium (E42); keine vorgängige Zweitfreigabe (O7). Umsetzung #316 (`Access\EmergencyGrants`, F90): nur einzelne Rechte mit `sensitive`/`elevated`, nie Exporte; Anlass aus festem Satz und Auftragsreferenz ohne Leerzeichen; keine Verlängerung, ein laufender Zugriff je Konto und Organisation, mehr als drei Starts in 24 Stunden gemeldet; jede Nutzung mit Recht und Referenzen der Datensätze im Protokoll, ohne Eintrag kein Zugriff; Sperre oder Entzug der Startrolle beendet sofort; Sichtung durch ISV oder Datenschutz, nie durch das auslösende Konto, Ergebnis aus festem Satz, Bedenken gehen ans Präsidium mit Hinweis auf einen Halt | mittel | In Arbeit (#316; «Im Test» erst nach der Datenschutzprüfung des Codes) |
 | 9 | Protokolle werden zur Leistungs- oder Verhaltenskontrolle der Mitarbeitenden | Mitarbeitende | mittel | mittel | Begrenzter Protokollumfang, kein lückenloses Protokoll erlaubter Zugriffe (E33); Zweckbindung; eigene Leserechte, getrennt von der Verwaltung (R43, E47); feste Fristen und selbsttätige Löschung (E40); erlaubte Zugriffe mit besonders schützenswerten Rechten bleiben 5 Jahre (E81), deshalb informiert die Organisation die Mitarbeitenden darüber und bestätigt die Frist (O4) | tief | Offen (2c) |
 | 10 | Ein heikler Zugriff lässt sich nicht nachvollziehen, weil das Protokoll fehlt oder verändert wurde | alle | tief | hoch | Ohne angeschlossenes Protokoll wird ein protokollpflichtiger Zugriff verweigert (E68); Integritätsschutz und restriktive Löschung (R43); ein Modul kann die Protokollierung nicht abschalten | tief | Im Test (Verweigern), Offen (Protokoll, 2c) |
 | 11 | Externe, Partnerschulen und Dienstleister erhalten Daten ohne Grundlage oder über das Auftragsende hinaus | Lernende, Mitarbeitende | mittel | hoch | Grundlage bzw. Vertragsreferenz als Pflichtfeld (E49); immer befristet und von der Zielorganisation bestätigt (R42); Dienstleister mit Adminrechten nur mit Freigabe der ADV; Dienstleister-Zugriffe protokolliert; Zuweisungen im Übertritt enden mit dem Abschluss | mittel | Offen (2b, 3, 4) |
@@ -238,6 +241,45 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O23 | Empfänger der Meldung `PlatformAuditReported` (Plattformbetrieb und «auftraggebende Stelle» bei Einträgen ohne Organisation) und Frist der Exportdateien (PP7, PP11) | Betreiber, Module | Systemprüfung meldet fehlenden Empfänger als Fehler | Architektur RO16 | Offen |
 | O24 | Auskunft zu zweit: Personen des Plattformbetriebs erhalten Protokolldaten einer betroffenen Person (Ausnahme zu E47, begründet mit PP6); Vorgänge mit Konto und Geschäftsnummer können bis zu 24 Stunden und in Sicherungen länger bestehen; Namen in Geschäftsnummer oder Begründung lassen sich technisch nicht ausschliessen (Hinweis «nie Namen») | Fachperson | Nur ohne dritte Person, Bestätigung durch eine zweite Person, Vorgang gelöscht | Architektur RO16 | Offen |
 
+## 7a. Nachtrag: Anmeldung Stufe 2 (#86, #95)
+
+Grundlage: [KONZEPT-ANMELDUNG](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-ANMELDUNG.md)
+AN7 bis AN11 (§2 NK, §3a PK, §3b RG, §3c ZF, §4 FA), beschlossen am 18.12.2026. Der Nachtrag ist vor dem Bau
+geschrieben; der Status nennt den Stand im Core und wird mit den Issues #351 bis #354 und #95 nachgeführt. Die
+Bewertung ist ein Vorschlag des Projekts (O1). Bisher verwies Abschnitt 1.1 die Anmeldung ganz an Ident; mit der
+Stufe 2 führt der Core selbst zwei Tabellen mit Personendaten.
+
+**Daten, die neu im Core liegen**
+
+| Bestand | Inhalt | Löschung | Status |
+| --- | --- | --- | --- |
+| Passkeys (`auth_passkeys`, #351) | Konto, zufällige Benutzerkennung, Kennung und öffentlicher Schlüssel des Passkeys, Zähler, Transportwege, Merkmal «synchronisierbar», Bezeichnung, Datum der Einrichtung und der letzten Nutzung. Keine biometrischen Daten, kein Gerätemodell | mit dem Konto; einzeln durch die Person | Offen |
+| Offene Einladungen und Registrierungen (`account_requests`, #354) | Adresse (verschlüsselt) und Schlüssel-Hash, bei Selbstregistrierung allenfalls der Name, Rolle, Fristen, handelnde Konten, Version des Datenschutzhinweises, Hash des Links | Adresse, Name und Hashes sofort nach Annahme, Ablehnung, Widerruf oder Verfall; Rest nach höchstens 30 Tagen; unbestätigte Anfragen ganz | Offen |
+| Sicherheitsprotokoll, neue Ereignisse | Abmelden, Notfallkonto, Passkey eingerichtet oder entfernt, Einladung, Freigabe, Ablehnung, Sperren, Zurücksetzen; feste Feldliste, nie Adresse, Hash, Kennung des Passkeys oder Token | 1 Jahr; Freigabe und Ablehnung 5 Jahre | Offen |
+
+**Risiken und Massnahmen**
+
+| Nr. | Risiko | W | S | Massnahmen | Restrisiko | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| AS1 | **Kontoübernahme durch eine einzelne Admin:** Sie setzt den zweiten Faktor eines Kontos zurück und verschafft sich danach Zugang. Die Datenschutzprüfung zum Plan verlangte eine zweite Person; entschieden ist «eine Person genügt» (AN10) | mittel | hoch | ZF1 bis ZF7: frischer eigener Faktor; nicht für sich selbst, Notfallkonten oder Konten mit gleichen oder höheren Rechten; Sitzungen enden; neuer Faktor nur durch die Person über einen Link an ihre bisherige Adresse; wer zurücksetzt, kann 24 Stunden lang weder Adresse noch Passwort desselben Kontos ändern; Meldung an die Person und an eine Funktionsadresse; Begrenzung je handelnder Person; Protokoll | mittel (bewusst getragen; nachgelagerte statt vorgängige Kontrolle) | Offen |
+| AS2 | Einladungen oder Registrierungen werden missbraucht, um fremden Adressen Mails zu schicken | mittel | tief | RG7: Begrenzung je Adresse, Herkunft, einladender Person und Organisation; kein Freitext und kein Name in Mails; keine Erinnerungen; erlaubte Domänen | tief | Offen |
+| AS3 | Antworten verraten, ob jemand ein Konto hat (Aufzählung) | mittel | mittel | RG7, PK6: gleiche Antwort, nicht unterscheidbare Antwortzeit; keine Liste der Passkeys vor geprüftem Passwort; Auskunft «Adresse vergeben» nur in der eigenen Organisation (RG9) | tief | Offen |
+| AS4 | Adressen von Personen, die nie ein Konto erhalten, bleiben liegen | mittel | mittel | RG4 bis RG6: Konto erst nach Annahme bzw. Freigabe; sofortige Löschung nach Abschluss; unbestätigte Anfragen ganz gelöscht | tief | Offen |
+| AS5 | Bekanntgabe an Google oder Microsoft bei der Anmeldung (Zeitpunkt und Dienst der Anmeldung, bei `max_age` auch die erneute Anmeldung) | hoch | mittel | FA1 bis FA5: minimale Scopes, kein `login_hint`, `hd` und `acr`/`amr` nur geprüft und nicht gespeichert; Anerkennung des Faktors ab Werk aus; Vertrag und Standort vor dem Einschalten (FA7). Umgesetzt mit Core #353 | mittel, abhängig vom Vertrag der Schule | Im Test |
+| AS6 | Synchronisierte Passkeys liegen beim Anbieter der Plattform; wer dessen Konto übernimmt, erhält den Passkey | tief | hoch | PK3, PK5, NK3: Information der Betroffenen; Notfallkonten nur gerätegebunden, soweit das Gerät es meldet; Benutzerverifikation Pflicht für die Anrechnung als zweiter Faktor | mittel | Offen |
+| AS7 | Notfallkonten werden im Alltag genutzt, oder ihre Nutzung bleibt unbemerkt | tief | hoch | NK1 bis NK6: genau zwei, nicht personengebunden, Zugang versiegelt; Meldung an zwei Funktionsadressen ohne Personendaten; Protokoll; Versandfehler sichtbar | tief | Offen |
+| AS8 | Die Benutzerverwaltung zeigt mehr als nötig (z. B. letzte Anmeldung) oder dient der Überwachung von Mitarbeitenden | mittel | mittel | feste Feldliste für `accounts.view` ohne letzte Anmeldung, ohne Einzelheiten zu Passkeys, ohne Export; Rechte `accounts.*` privilegiert | tief | Offen |
+
+**Offene Punkte zum Nachtrag**
+
+| Nr. | Punkt | Wer | Läuft weiter in | Status |
+| --- | --- | --- | --- | --- |
+| AO1 | Muss der Nachtrag in die Vorabkontrolle (zusammen mit O2)? | Datenschutzbeauftragte:r | #244 | Offen |
+| AO2 | Rechtsgrundlage der Selbstregistrierung je Schule (RG11) | öffentliches Organ, Fachperson | Architektur #22 | Offen |
+| AO3 | Vertrag, Datenstandort und Zugriff aus dem Ausland bei Google und Microsoft (FA7); bei Spam-Schutz über einen fremden Dienst ebenso | öffentliches Organ | Vorlage Rechtsgrundlagenanalyse (O3) | Offen |
+| AO4 | Beurteilung von AS1: Genügt die nachgelagerte Kontrolle (ZF7), oder verlangt die Fachperson eine zweite Person? | Fachperson | Architektur #22 | Offen |
+| AO5 | Information der Betroffenen um Passkeys (PK3), Registrierung und Anmeldung über Google bzw. Microsoft ergänzen | öffentliches Organ, Modul | je Modul | Offen |
+
 ## 8. Nachführen
 
 Diese Abschätzung wird nachgeführt, wenn eine Etappe in den Test geht, wenn das Konzept eine neue Datenkategorie,
@@ -255,10 +297,12 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 ## 10. Verlauf
 
 - 2026-12-18: Protokoll der Plattform mit festen Rechten, Zweck und Funktionstrennung (#343, RO16): Risiko 29, O21–O24.
+- 2026-12-18: Nachtrag 7a Anmeldung Stufe 2 (#86, #95): neue Bestände, Risiken AS1 bis AS8, offene Punkte AO1 bis AO5; Abschnitt 1.1 angepasst.
 - 2026-12-18: Bekanntgaben an Stellen ohne Anmeldung (F89, #317): Datenbestand und O15.
 - 2026-12-18: O18 Bestandsabgleich mit Ident (#310).
 - 2026-12-18: Lernende vorerst ohne Zugang ohne Konto (E80, #314); Zugriffe mit besonders schützenswerten Rechten 5 Jahre im Sicherheitsprotokoll (E81, #315).
 - 2026-12-18: Nachtrag Datensicherung im Core: Risiken 24 bis 28, O13, O14 (#279).
+- 2026-12-18: Risiko 8 um die Umsetzung des Notfallzugriffs im neuen Rollenmodell ergänzt (#316, Auflagen Q1–Q14); O7 bleibt offen.
 - 2026-12-18: O5 verweist auf die Musterinformation Protokollierung (#242).
 - 2026-12-18: O9 als Entwurf vorbereitet: Unterlagen für die Vorabkontrolle unter [vorabkontrolle/](vorabkontrolle/README.md) (#244).
 - 2026-12-18: O3 und O6 verweisen auf die Vorlage Rechtsgrundlagenanalyse (#241) und die Musterinformation Zugang ohne Konto (#243).

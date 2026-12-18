@@ -100,7 +100,10 @@ die übliche Verwaltung hat es nicht:
   Vorgesetzte zur Leistungsbeurteilung weitergegeben. [Das Organ regelt, wann es Vorgesetzten oder der Personalstelle
   offensteht, etwa bei einem Verdacht auf Missbrauch.]
 - Den **Notfallzugriff** des Plattformbetriebs melden wir [den Organisations-Admins, der ISV und der bzw. dem
-  Datenschutzbeauftragten]; er wird innert 5 Arbeitstagen gesichtet.
+  Datenschutzbeauftragten]; er wird innert 5 Arbeitstagen gesichtet. Er dauert höchstens 60 Minuten und umfasst nur
+  einzelne, ausdrücklich genannte Rechte, nie einen Export. Jede Nutzung steht mit dem Recht und den Referenzen der
+  eingesehenen Datensätze im Protokoll. Bleibt die Sichtung aus oder ergibt sie Bedenken, erfährt es [das
+  Schulpräsidium].
 
 #### 5. Ihre Rechte
 
@@ -147,6 +150,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Export höchstens 5000 Einträge | F81 | Im Test |
 | Notfallzugriff: Meldung und Sichtung innert 5 Arbeitstagen | E42 | Im Test |
 | Kontrolle und Vergabe nie bei derselben Person | E47 | Im Test |
+| Anmeldung über einen Anbieter (OIDC): `login.*`, `identity.*`, `logout.succeeded`, `step_up.*` mit Zeitpunkt, Anbieter, interner Konto-ID, Fehlercode und «Faktor vom Anbieter ja/nein»; nie Subjekt, Domäne, `acr`/`amr`, E-Mail-Adresse, Token oder IP; Aufbewahrung 1 Jahr | Core #220, #353; `FederationAudit` | Im Test |
 
 ## Offene Punkte
 
