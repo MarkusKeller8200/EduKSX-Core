@@ -1,7 +1,9 @@
 # EduKSX-Core – Projektstand
 
-> Stand 18.12.2026 (46): Passkeys im Test (#351, KONZEPT-ANMELDUNG §3a, Plan Core 86 Paket B): `Auth\Passkeys` mit
+> Stand 18.12.2026 (47): Passkeys im Test (#351, KONZEPT-ANMELDUNG §3a, Plan Core 86 Paket B): `Auth\Passkeys` mit
 > Tabelle `auth_passkeys`, Anmeldung ohne Passwort, zweiter Faktor, Step-up; Bibliothek `web-auth/webauthn-lib` optional.
+> Stand 18.12.2026 (46): Berechtigungsmanifest nach Schema 2 im Steckbrief als `access` (#344, E24) für das Register
+> der Rechte in Ident (#36). Schema-Kopie aus EduKSX-Architektur main (PR 268, e528d70).
 >
 > Stand 18.12.2026 (45): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
 > zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
@@ -250,7 +252,8 @@
 | Archivangebot «anbieten, dann löschen» (#62) | gemergt, unveröffentlicht | – | DB-Standard B3, DB-E20 |
 | Deutsche Beschreibungen, DB-Standard 1.5 mit Versionsbindung (#62) | gemergt, unveröffentlicht | – | DB-Standard A8, E5 |
 | ci:check: PHPStan Stufe 8, Abdeckung 80 % (#61) | gemergt, unveröffentlicht | – | KONZEPT-QUALITAET QZ3 |
-| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht, veraltet ab Rollenmodell | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff im neuen Rollenmodell mit Meldung und Sichtung (`Access\EmergencyGrants`, #316) | in Arbeit | 0.9.0 | KONZEPT-ROLLEN R8, E42, E79, F90 |
 | E-Mail-Versand: Verbindungen, Standard, aktiv/inaktiv, verschlüsselte Zugangsdaten (#88) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: SMTP, Vorlagen, Testmail je Verbindung (#89) | gemergt, unveröffentlicht | – | Issue #85, Glossary #219, #40 |
 | E-Mail-Versand: Signatur (Text/HTML) und Antwortadresse (#90) | gemergt, unveröffentlicht | – | Issue #85 |

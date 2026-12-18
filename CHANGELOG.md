@@ -22,6 +22,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   als `mfa.step_up` mit `method: passkey`, nie Kennung, Benutzerkennung oder Bezeichnung (Frist 1 Jahr). Bibliothek
   `web-auth/webauthn-lib` ab 5.3.18 als optionale Abhängigkeit (`suggest`, `conflict` mit älteren Ständen, 17 weitere
   Pakete, alle MIT, unter PHP 8.5 geprüft); Texte `passkey_*` in vier Sprachen.
+- **Notfallzugriff im neuen Rollenmodell mit Meldung und Sichtung (#316; Rollenkonzept R8, E42, E79, F90):**
+  `Access\EmergencyGrants` mit `start()` (Plattformrolle aus `eduksx.emergency.start_roles`, ab Werk die Betriebsrolle;
+  frischer zweiter Faktor; 1–60 Minuten; Anlass aus festem Satz; Auftragsreferenz ohne Leerzeichen; einzelne Rechte mit
+  `sensitive` oder `elevated`, nie Exporte; keine Verlängerung), `end()`, `expire()` (jede Minute, auch Entzug bei
+  gesperrtem Plattformkonto), `review()` und `overview()` mit dem neuen Recht `access.emergency.review` (ab Werk ISV
+  und Datenschutz, nie das auslösende Konto), `escalate()` (täglich 07:45, überfällige Sichtung ans Präsidium),
+  `prune()` (5 Jahre nach Ende, nicht bei laufendem Halt). `AccessCheck::decideEmergency()` prüft jede Nutzung und
+  protokolliert sie mit den Referenzen der Datensätze (`access.emergency_used`); ohne Eintrag kein Zugriff. Ereignis
+  `EmergencyGrantChanged` mit Empfängerrollen und nicht besetzten Rollen. Tabelle `access_emergency_grants`
+  (`eduksx-access-assignment-migrations`), Einstellungen `eduksx.emergency.*`.
 - **Google, Entra und Faktor des Anbieters (#353, Teil von #86; KONZEPT-ANMELDUNG §4 FA1–FA7):** Anbieterart
   `google` mit festem Aussteller `https://accounts.google.com` und Pflichtliste `domains`; das ID-Token braucht `hd` aus
   dieser Liste (nur geprüft, nie gespeichert; die E-Mail-Adresse zählt nicht). `Federation\ProviderFactor` wertet
@@ -77,6 +87,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   die Anzahl (mindestens 5). Grundlage als `<quelle>:<verweis>` (z. B. `zgb:314c`), nie ein Name oder eine Kennzahl
   einer Person. Ohne diese Angaben, mit weiteren Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
   `failed()` vermerkt eine danach gescheiterte Herausgabe derselben Organisation. Konzept: F89 in Version 1.29 (folgt). Kategorie `sensitive` (ab Werk 5 Jahre).
+- **Berechtigungsmanifest im Steckbrief (#344; Rollenkonzept E24, E32; Ident #36):** `Platform\Manifest` gibt ein
+  gültiges Manifest nach Schema 2 (`eduksx.access`, `AccessManifest::problems()` leer) als `access` aus; Ident liest
+  es als Register der Rechte. Ohne Schema 2 bleibt alles wie bisher; ein ungültiges oder anderes Schema erscheint
+  nicht. Mit Schema 2 entfällt die alte Liste `abilities`, und `roles` kommt aus `access.roles`. Kopie von
+  `spec/v1/module-manifest.schema.json` nachgeführt (EduKSX-Architektur #268); das Update bringt die noch
+  ungenutzten Schemas `v2/account-status*` aus dem Architektur-Repository mit. `access` enthält nur die
+  Werkseinstellung des Moduls, nie Werte einer Instanz oder Schule.
 - **Sicherheitsprotokoll ohne Organisation (#329):** `SecurityLogReader::platformPage()`, `platformAll()` und
   `platformSubject()` lesen nur Einträge ohne Organisation (Plattformkontext), nie mehrere Organisationen zugleich.
   `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` verlangen ein Plattformrecht des Moduls
@@ -539,6 +556,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)». Module, die ihre Routen auf
   Vollständigkeit prüfen (Registry: `SitemapTest`), nehmen `/metrics` in die Ausnahmen auf; der Nachtlauf mit Core aus
   main meldet das bis dahin.
+
+### Veraltet
+- `Access\EmergencyAccess` (Notfallzugriff des Super-Admins im alten Modell) gilt nur noch bis zum Umstieg des Moduls
+  auf das Rollenmodell; danach `Access\EmergencyGrants` (#316, Entscheid 18.12.2026).
 
 ### Geändert
 - **Eingeschränkte Bearbeitung, Schulpräsidium (#330 a/b, F87):** `confirmLiftAsApprovingAuthority()` nimmt statt
