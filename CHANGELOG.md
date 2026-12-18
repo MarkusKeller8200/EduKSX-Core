@@ -36,6 +36,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ### Doku
 
+- Rollenkonzept 1.38 (#346): E101 (Konto nur mit Schreibrecht erhält `processing_restricted`; Datensatz-Referenz im
+  Protokoll wird beim Löschen geleert; der Core protokolliert abgewiesene Schreibversuche) und F101 (geschärfter
+  Konformitätstest). Folgenabschätzung: Risiko 29 und O20 nachgeführt. Umsetzung von E101 b und c in #372 und #373.
 - Rollenkonzept: E73 (Delegation erst nach Bestätigung durch eine zweite Person) und E74 (geerbte Rechte eines
   Updates warten auf die Freigabe) sind von der Projektverantwortung bestätigt; Status in `docs/KONZEPT-ROLLEN.md`,
   `docs/UEBERGABE.md` und `docs/PROJEKTSTAND.md` nachgeführt. Kein Wechsel der Konzeptversion, keine Änderung am Code.
