@@ -171,6 +171,13 @@ final class BackupStore
                 @unlink($partial);
             }
         }
+        // Kopien für den Download (SI13): höchstens 1 Stunde
+        $downloads = self::directory().'/'.BackupDownload::FOLDER;
+        foreach (is_dir($downloads) ? array_diff(scandir($downloads) ?: [], ['.', '..']) : [] as $name) {
+            if (filemtime($downloads.'/'.$name) < $limit) {
+                @unlink($downloads.'/'.$name);
+            }
+        }
         $work = self::workDirectory();
         foreach (is_dir($work) ? array_diff(scandir($work) ?: [], ['.', '..']) : [] as $name) {
             $path = $work.'/'.$name;

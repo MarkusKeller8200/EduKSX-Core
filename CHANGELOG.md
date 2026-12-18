@@ -7,6 +7,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Datensicherung, zweiter Block (#279, #280, #281):**
+  - `Backup\BackupRestore` und Befehl `eduksx:wiederherstellen` (Schalter `restore_command`, ab Werk aus): Probelauf,
+    Bestätigung mit der Kennung, Schlüsselpaar verdeckt oder über die Standardeingabe, Vorher-Sicherung, Wartungsmodus,
+    Tabellen in einer Transaktion in der Reihenfolge der Fremdschlüssel; Sicherheitsprotokoll, Halte und Sperrstand
+    bleiben im laufenden System (`eduksx.backups.keep_tables` ergänzt sie); danach Löschregister und Schritte der Module
+    (`BackupRestore::after()`). Abgewiesen: anderer Migrationsstand, nicht anonymisierte Daten aus einer anderen
+    Umgebung auf dev oder test, fehlendes Löschregister, Sicherung vor dem Stichtag, falscher Schlüssel, Prüfsumme.
+  - `Backup\BackupDownload`: Download nur für den Umzug einer Instanz (Schalter `download`, ab Werk aus). Auftrag mit
+    Zweck und Geschäftsnummer, einmaliger persönlicher Link für höchstens 1 Stunde, Kopie nach dem Versand gelöscht,
+    Obergrenze je 24 Stunden (`download_limit`), jeder Versuch im Sicherheitsprotokoll und als Alarm. Routen nur mit
+    `eduksx.backups.download_middleware` (Anmeldung, `can:`, `eduksx.step-up`).
+  - Unterlagen: Nachtrag Folgenabschätzung (Risiken 24 bis 28, O13, O14), ISDS-Konzept (M20 bis M22), Frage F4 für die
+    Vorabkontrolle, `docs/DATENSICHERUNG-KOPIEN.md` (Regel für heruntergeladene Kopien, Textbausteine).
 - **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
   nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
   Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).

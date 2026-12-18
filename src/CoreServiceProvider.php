@@ -387,6 +387,23 @@ final class CoreServiceProvider extends ServiceProvider
                 ->group(function (): void {
                     Route::get('/', [BackupController::class, 'index'])->middleware('throttle:60,1')->name('index');
                 });
+            // Download (#280, E78): eigenes Recht und frischer zweiter Faktor; ist der Schalter aus, antworten beide 404
+            $download = config('eduksx.backups.download_middleware');
+            $downloadNames = is_array($download) ? array_map('strval', $download) : [];
+            $downloadChecked = array_filter($downloadNames, fn (string $m): bool => str_starts_with($m, 'auth')) !== []
+                && array_filter($downloadNames, fn (string $m): bool => str_starts_with($m, 'can:')) !== []
+                && in_array('eduksx.step-up', $downloadNames, true);
+            // ohne Angabe gibt es keine Download-Routen (ab Werk); eine unvollständige Angabe hält den Start an
+            if ($download !== null && (! is_array($download) || (! $downloadChecked && ! ($download === [] && $this->app->runningUnitTests())))) {
+                throw new \LogicException('eduksx.backups.download_middleware fehlt oder prüft Anmeldung, Recht und zweiten Faktor nicht (z. B. [\'web\', \'auth\', \'can:backups.download\', \'eduksx.step-up\']).');
+            }
+            if (is_array($download)) {
+                Route::prefix(trim((string) config('eduksx.backups.route_path', 'admin/sicherungen'), '/'))->name('eduksx.backups.')->middleware($download)
+                    ->group(function (): void {
+                        Route::post('{id}/download', [BackupController::class, 'requestDownload'])->whereUuid('id')->middleware('throttle:5,1')->name('download.request');
+                        Route::get('download/{token}', [BackupController::class, 'download'])->where('token', '[A-Za-z0-9_-]{43}')->middleware('throttle:10,1')->name('download');
+                    });
+            }
         }
         if ((array) config('eduksx.events.keys', []) !== []) {
             Route::post((string) config('eduksx.events.path', 'api/v1/platform-events'), ReceivePlatformEvent::class)
