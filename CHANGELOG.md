@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, Datenschutz-Folgenabschätzung (#176):** `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md` beurteilt das
+  Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 17 Risiken mit Massnahmen, Merkmale für
+  die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
+  Einreichung liegen beim öffentlichen Organ. Nur Doku.
 - **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
   Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
   (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird
