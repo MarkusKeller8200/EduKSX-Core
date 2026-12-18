@@ -23,4 +23,5 @@ return [
     'unknown_source' => 'Absender nicht zugelassen.',
     'event_failed' => 'Ereignis nicht verarbeitet.',
     'step_up_required' => 'Bestätigung mit dem zweiten Faktor nötig.',
+    'processing_restricted' => 'Die Bearbeitung dieses Datensatzes ist eingeschränkt.',
 ];
