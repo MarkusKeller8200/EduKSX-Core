@@ -405,6 +405,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- **Rollenkonzept Version 1.24 (#195, #293):** Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer`
+  («unbedenklich mit Auflagen») eingearbeitet: Notfallzugriff auch für Felder mit erhöhtem Schutz (E79), Lernende
+  vorerst ohne Zugang ohne Konto (E80), Zugriffe mit `sensitive` 5 Jahre im Protokoll (E81); ältere Abschnitte an
+  E65 bis E77 angeglichen, Statusspalte für E42–E50. E77 um die Festlegungen aus #282 und die Verweise auf den
+  DB-Standard B2b ergänzt. Noch kein Code.
 - **Rollenkonzept Version 1.22 (#211):** Feldgruppe für Felder mit «erhöhtem Schutz» (`*_protected`, Entscheid zu
   EduKSX-Architektur #129): eigene Eigenschaft `elevated` im Berechtigungsmanifest, privilegiert und
   protokollpflichtig, nie vererbbar, Delegation ab Werk aus, Zuweisung ohne Vier-Augen-Antrag (E77). Noch kein Code;

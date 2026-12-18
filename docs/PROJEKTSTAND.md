@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (38): Rollenkonzept Version 1.24 (E79–E81, #195, #293): Schlussprüfung des ganzen Konzepts
+> eingearbeitet, E77 nachgeführt; offene Punkte daraus in «Entscheide 1.24».
+>
 > Stand 18.12.2026 (36): Sicherheitsprotokoll: Frist ab dem Ende auch für Zuordnung, Stand des Manifests und eigene
 > Rolle (#287); Einträge zu einem Halt bleiben bis zu dessen Ende und danach 12 Monate (EduKSX-Architektur #250).
 >
