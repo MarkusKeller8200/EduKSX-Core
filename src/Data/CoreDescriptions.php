@@ -291,7 +291,7 @@ final class CoreDescriptions
         ],
         'access_role_proposals' => [
             'subject' => ['Konto', 'stabile Referenz des Kontos; nie ein Name oder eine Adresse'],
-            'previous_role' => ['Bisherige Rolle', 'Schlüssel der Rolle im bisherigen Modell des Moduls'],
+            'previous_role' => ['Bisherige Rolle', 'Schlüssel der Rolle im bisherigen Modell des Moduls; entfernt mit dem Entscheid oder Verfall'],
             'role' => ['Vorgeschlagene Rolle', 'Funktionsrolle des Katalogs oder, ohne Organisation, Plattformrolle des Moduls'],
             'state' => ['Zustand', 'Stand des Vorschlags', ['open' => 'offen', 'confirmed' => 'bestätigt', 'rejected' => 'abgelehnt', 'expired' => 'verfallen']],
             'reference' => ['Auftrag', 'Geschäfts- oder Beschlussnummer des Auftrags zur Umstellung; keine Namen'],

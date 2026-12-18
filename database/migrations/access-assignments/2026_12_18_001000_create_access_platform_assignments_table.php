@@ -63,7 +63,7 @@ return new class extends Migration
             $t->uuid('id')->primary();
             $t->uuid('organization_id')->nullable();
             $t->string('subject', 255);
-            $t->string('previous_role', 100);
+            $t->string('previous_role', 100)->nullable();
             $t->string('role', 100);
             $t->string('state', 12)->default('open');
             $t->string('reference', 50);
@@ -84,6 +84,8 @@ return new class extends Migration
             'access_role_proposals_decided_check' => '("state" in (\'confirmed\', \'rejected\')) = ("decided_by_id" is not null)',
             'access_role_proposals_decided_at_check' => '("state" = \'open\') = ("decided_at" is null)',
             'access_role_proposals_assignment_check' => '("state" = \'confirmed\') = ("assignment_id" is not null)',
+            // die bisherige Rolle bleibt nur, solange der Vorschlag offen ist (Datenminimierung)
+            'access_role_proposals_previous_check' => '("state" = \'open\') = ("previous_role" is not null)',
             // niemand bestätigt den Vorschlag für sich selbst
             'access_role_proposals_own_check' => '"state" <> \'confirmed\' or "decided_by_id" <> "subject"',
         ]);

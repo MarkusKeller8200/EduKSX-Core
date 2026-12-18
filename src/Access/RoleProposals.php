@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
@@ -28,8 +29,9 @@ use stdClass;
  *   mit der Bestätigung einer zweiten Person des Plattformbetriebs.
  * - Offene Vorschläge verfallen nach `eduksx.access_takeover.valid_days` (30 Tagen); entschiedene und verfallene
  *   werden nach einem Jahr gelöscht.
- * - Anlegen, Bestätigen, Ablehnen und Verfall stehen im Sicherheitsprotokoll: nur die ID des Vorschlags und die
- *   Auftragsreferenz, keine bisherige Rolle und kein Konto.
+ * - Anlegen, Einsehen, Bestätigen, Ablehnen, Verfall und abgewiesene Versuche stehen im Sicherheitsprotokoll: nur
+ *   die ID des Vorschlags und die Auftragsreferenz, keine bisherige Rolle und kein Konto der betroffenen Person.
+ * - Die bisherige Rolle wird mit dem Entscheid oder Verfall aus dem Vorschlag entfernt.
  *
  * Nur im lokalen Betrieb. Tabelle: `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`.
  *
@@ -98,7 +100,8 @@ final class RoleProposals
 
     /**
      * Vorschläge anlegen. Übersprungen wird, was keine gültige Zuordnung hat, und was für Konto, Organisation und
-     * Rolle schon offen oder bestätigt ist (der Befehl lässt sich gefahrlos wiederholen).
+     * Rolle schon offen oder bestätigt ist oder unter demselben Auftrag abgelehnt wurde (der Befehl lässt sich
+     * wiederholen, ohne Abgelehntes zurückzubringen).
      *
      * @param  iterable<array{organization_id?: string|null, subject: string, role: string}>  $accounts  Konten mit ihrer bisherigen Rolle; die Organisation fehlt bei Rollen der Plattform
      * @param  string  $reference  Geschäfts- oder Beschlussnummer des Auftrags zur Umstellung, keine Namen
@@ -111,8 +114,8 @@ final class RoleProposals
     {
         self::assertWritable();
         $reference = trim($reference);
-        if (preg_match(RoleRequest::REFERENCE_PATTERN, $reference) !== 1) {
-            throw new AssignmentRefused(['Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich; höchstens 50 Zeichen).']);
+        if (preg_match(PlatformAssignments::REFERENCE_PATTERN, $reference) !== 1) {
+            throw new AssignmentRefused([PlatformAssignments::REFERENCE_HINT]);
         }
         $map = self::map();
         $result = ['created' => 0, 'known' => 0, 'skipped' => 0];
@@ -130,7 +133,9 @@ final class RoleProposals
 
                     continue;
                 }
-                $known = DB::table(self::TABLE)->where('subject', $subject)->where('role', $target['role'])->whereIn('state', [self::OPEN, self::CONFIRMED])
+                $known = DB::table(self::TABLE)->where('subject', $subject)->where('role', $target['role'])
+                    ->where(fn ($q) => $q->whereIn('state', [self::OPEN, self::CONFIRMED])
+                        ->orWhere(fn ($q) => $q->where('state', self::REJECTED)->where('reference', $reference)))   // Abgelehntes kommt mit demselben Auftrag nicht wieder
                     ->when($organizationId === null, fn ($q) => $q->whereNull('organization_id'), fn ($q) => $q->where('organization_id', $organizationId))->exists();
                 if ($known) {
                     $result['known']++;
@@ -157,7 +162,7 @@ final class RoleProposals
     /**
      * Offene Vorschläge einer Organisation oder, ohne Organisation, der Plattform. Sehen darf sie, wer sie bestätigen
      * dürfte: in der Organisation mit `access.assignments.create` für die ganze Organisation, für die Plattform der
-     * Plattformbetrieb.
+     * Plattformbetrieb. Die Abfrage steht im Sicherheitsprotokoll.
      *
      * @return list<array{id: string, subject: string, previous_role: string, role: string, expires_at: DateTimeImmutable}>
      *
@@ -176,6 +181,10 @@ final class RoleProposals
             ->orderBy('subject')->orderBy('id')->get() as $row) {
             $out[] = ['id' => (string) $row->id, 'subject' => (string) $row->subject, 'previous_role' => (string) $row->previous_role,
                 'role' => (string) $row->role, 'expires_at' => self::read((string) $row->expires_at)];
+        }
+        if (SecurityLog::installed()) {
+            SecurityLog::step('access.proposal.viewed', null, 'ok', $organizationId, ['count' => count($out), ...PlatformAssignments::by($by)], null,
+                new Actor('user', Str::isUuid($by) ? $by : null));
         }
 
         return $out;
@@ -209,6 +218,8 @@ final class RoleProposals
      */
     public static function confirmPlatform(string $id, string $by, DateTimeImmutable $validUntil, bool $freshFactor): string
     {
+        PlatformAssignments::assertOperator($by, $freshFactor, 'access.proposal.confirmed');   // vor der Transaktion: Die Abweisung bleibt im Protokoll
+
         return self::decide($id, $by, true, fn (stdClass $row): string => PlatformAssignments::request(Assignment::PERSON, (string) $row->subject, (string) $row->role, $validUntil, $by, $freshFactor));
     }
 
@@ -221,12 +232,14 @@ final class RoleProposals
     public static function reject(string $id, string $by): void
     {
         self::assertWritable();
-        DB::transaction(function () use ($id, $by): void {
+        self::guarded('access.proposal.rejected', $id, $by, function () use ($id, $by): string {
             $row = self::locked($id);
             if ($by !== $row->subject && ! self::allowed($row->organization_id !== null ? (string) $row->organization_id : null, $by)) {
                 throw new AssignmentRefused([self::NOT_ALLOWED]);
             }
             self::close($row, self::REJECTED, $by, null);
+
+            return (string) $row->id;
         });
     }
 
@@ -239,13 +252,15 @@ final class RoleProposals
      */
     public static function expire(?DateTimeImmutable $now = null): array
     {
-        self::assertWritable();
+        if (! SecurityLog::installed() || ! self::installed()) {
+            return ['expired' => 0, 'pruned' => 0];   // verfällt und gelöscht wird auch nach dem Wechsel zu Ident
+        }
         $now = CarbonImmutable::instance($now ?? self::now());
 
         return DB::transaction(function () use ($now): array {
             $expired = 0;
             foreach (DB::table(self::TABLE)->where('state', self::OPEN)->where('expires_at', '<=', self::store($now))->orderBy('id')->lockForUpdate()->get() as $row) {
-                DB::table(self::TABLE)->where('id', $row->id)->update(['state' => self::EXPIRED, 'decided_at' => self::store($now), 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM]);
+                DB::table(self::TABLE)->where('id', $row->id)->update(['state' => self::EXPIRED, 'previous_role' => null, 'decided_at' => self::store($now), 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM]);
                 SecurityLog::step('access.proposal.expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
                     $row->organization_id !== null ? (string) $row->organization_id : null, ['proposal_id' => (string) $row->id], null, Actor::system());
                 $expired++;
@@ -268,7 +283,7 @@ final class RoleProposals
     {
         self::assertWritable();
 
-        return DB::transaction(function () use ($id, $by, $platform, $assign): string {
+        return self::guarded('access.proposal.confirmed', $id, $by, function () use ($id, $by, $platform, $assign): string {
             $row = self::locked($id);
             if (($row->organization_id === null) !== $platform) {
                 throw new AssignmentRefused([self::GONE]);
@@ -281,6 +296,28 @@ final class RoleProposals
 
             return $assignmentId;
         });
+    }
+
+    /**
+     * Schritt in einer Transaktion; eine Abweisung steht nach dem Zurückrollen im Sicherheitsprotokoll (nur ID des
+     * Vorschlags, kein Konto der betroffenen Person).
+     *
+     * @param  Closure(): string  $step
+     *
+     * @throws AssignmentRefused
+     */
+    private static function guarded(string $action, string $id, string $by, Closure $step): string
+    {
+        try {
+            return DB::transaction($step);
+        } catch (AssignmentRefused $e) {
+            $known = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->first(['id', 'organization_id']) : null;
+            SecurityLog::step($action, $known !== null ? ['type' => self::TARGET, 'id' => (string) $known->id] : null, 'denied',
+                $known !== null && $known->organization_id !== null ? (string) $known->organization_id : null,
+                [...($known !== null ? ['proposal_id' => (string) $known->id] : []), ...PlatformAssignments::by($by)], null,
+                new Actor('user', Str::isUuid($by) ? $by : null));
+            throw $e;
+        }
     }
 
     /** @throws AssignmentRefused */
@@ -297,11 +334,11 @@ final class RoleProposals
     private static function close(stdClass $row, string $state, string $by, ?string $assignmentId): void
     {
         $now = self::store(self::now());
-        DB::table(self::TABLE)->where('id', $row->id)->update(['state' => $state, 'decided_by_id' => $by, 'decided_at' => $now, 'assignment_id' => $assignmentId,
+        DB::table(self::TABLE)->where('id', $row->id)->update(['state' => $state, 'previous_role' => null, 'decided_by_id' => $by, 'decided_at' => $now, 'assignment_id' => $assignmentId,
             'updated_at' => $now, 'updated_by_id' => $by]);
         SecurityLog::step('access.proposal.'.$state, ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
             $row->organization_id !== null ? (string) $row->organization_id : null,
-            ['proposal_id' => (string) $row->id, ...($assignmentId !== null ? ['assignment_id' => $assignmentId] : []), ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+            ['proposal_id' => (string) $row->id, ...($assignmentId !== null ? ['assignment_id' => $assignmentId] : []), ...PlatformAssignments::by($by)], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
     }
 

@@ -30,6 +30,12 @@ final class AssignmentReviewCommand extends Command
 
     public function handle(): int
     {
+        // Löschen und Verfall hängen nicht am lokalen Betrieb: Auch nach dem Wechsel zu Ident bleibt nichts liegen
+        $platformPruned = PlatformAssignments::prune();
+        $proposals = RoleProposals::expire();
+        if ($platformPruned + $proposals['expired'] + $proposals['pruned'] > 0) {
+            $this->line("Plattformrollen gelöscht: {$platformPruned}. Vorschläge aus der Übernahme: verfallen {$proposals['expired']}, gelöscht {$proposals['pruned']}.");
+        }
         if (! AccessState::enabled() || ! AccessState::local() || ! Schema::hasTable('access_assignments')) {
             $this->line('Nichts zu tun: nur im lokalen Betrieb mit eingeschaltetem Sperrstand und den Tabellen der Zuweisungen.');
 
@@ -46,12 +52,7 @@ final class AssignmentReviewCommand extends Command
         if (PlatformAssignments::enabled()) {
             $platform = PlatformAssignments::lockOverdue();
             PlatformAssignments::closeExpired();
-            $platformPruned = PlatformAssignments::prune();
-            $this->line("Plattformrollen: gesperrt {$platform['suspended']}, gemeldet {$platform['reported']}, gelöscht {$platformPruned}.");
-        }
-        if (RoleProposals::installed()) {
-            $proposals = RoleProposals::expire();
-            $this->line("Vorschläge aus der Übernahme: verfallen {$proposals['expired']}, gelöscht {$proposals['pruned']}.");
+            $this->line("Plattformrollen: gesperrt {$platform['suspended']}, gemeldet {$platform['reported']}.");
         }
         if (RoleMappings::enabled() && Schema::hasTable('access_manifest_releases')) {
             $released = ManifestReleases::sync();

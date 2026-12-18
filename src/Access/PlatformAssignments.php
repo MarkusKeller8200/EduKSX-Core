@@ -66,6 +66,11 @@ final class PlatformAssignments
     /** Der Installationsbefehl gilt, solange weniger als so viele Betriebsrollen wirksam sind. */
     public const OPERATORS_BY_ORDER = 2;
 
+    /** Auftragsreferenz: Geschäfts- oder Beschlussnummer ohne Leerzeichen und mit mindestens einer Ziffer, damit kein Name hineinpasst. */
+    public const REFERENCE_PATTERN = '/^(?=[^0-9]*[0-9])[A-Za-z0-9][A-Za-z0-9.\/_-]{0,49}$/';
+
+    public const REFERENCE_HINT = 'Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich, ohne Leerzeichen, mit mindestens einer Ziffer; höchstens 50 Zeichen).';
+
     private const SYSTEM = 'system';
 
     private const NOT_OPERATOR = 'Für diesen Schritt fehlt die wirksame Betriebsrolle der Plattform (E41).';
@@ -90,10 +95,15 @@ final class PlatformAssignments
         $manifest = (array) config('eduksx.access', []);
         $roles = [];
         foreach ((array) ($manifest['roles'] ?? []) as $role => $abilities) {
-            $first = is_array($abilities) ? ($abilities[array_key_first($abilities) ?? 0] ?? null) : null;
-            if (is_string($role) && is_string($first) && AccessManifest::context($manifest, $first) === 'platform') {
-                $roles[] = $role;
+            if (! is_string($role) || ! is_array($abilities) || $abilities === []) {
+                continue;
             }
+            foreach ($abilities as $ability) {
+                if (! is_string($ability) || AccessManifest::context($manifest, $ability) !== 'platform') {
+                    continue 2;   // gemischte oder unklare Rolle: nie eine Plattformrolle (R45)
+                }
+            }
+            $roles[] = $role;
         }
 
         return $roles;
@@ -122,8 +132,8 @@ final class PlatformAssignments
         $role = (string) self::operatorRole();
         $reference = trim($reference);
         $problems = self::subjectProblems($subject);
-        if (preg_match(RoleRequest::REFERENCE_PATTERN, $reference) !== 1) {
-            $problems[] = 'Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich; höchstens 50 Zeichen).';
+        if (preg_match(self::REFERENCE_PATTERN, $reference) !== 1) {
+            $problems[] = self::REFERENCE_HINT;
         }
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
@@ -245,13 +255,14 @@ final class PlatformAssignments
     }
 
     /**
-     * Wirksame Plattformrolle überprüfen und bestätigen (halbjährlich, E41). Nie die begünstigte Person selbst.
+     * Wirksame Plattformrolle überprüfen und bestätigen (halbjährlich, E41), mit frischem zweitem Faktor. Nie die
+     * begünstigte Person selbst.
      *
      * @throws AssignmentRefused
      */
-    public static function review(string $id, string $by): void
+    public static function review(string $id, string $by, bool $freshFactor): void
     {
-        self::authorize($by, true, 'access.platform.reviewed', $id);
+        self::authorize($by, $freshFactor, 'access.platform.reviewed', $id);
         self::change($id, function (stdClass $row) use ($by): array {
             self::recheck($by);
             if ($row->state !== self::ACTIVE || $by === $row->subject) {
@@ -381,7 +392,9 @@ final class PlatformAssignments
      */
     public static function prune(?DateTimeImmutable $now = null): int
     {
-        self::assertWritable();
+        if (! SecurityLog::installed() || ! Schema::hasTable(self::TABLE)) {
+            return 0;   // gelöscht wird auch nach dem Wechsel zu Ident, solange die Tabelle besteht
+        }
         $years = config('eduksx.access_assignments.retention_years', 5);
         $before = self::store(CarbonImmutable::instance($now ?? self::now())->subYears(is_int($years) && $years >= 1 ? $years : 5));
 
@@ -440,10 +453,10 @@ final class PlatformAssignments
      *
      * @throws AssignmentRefused
      */
-    public static function overview(string $by): array
+    public static function overview(string $by, bool $freshFactor): array
     {
         self::assertWritable();
-        self::authorize($by, true, 'access.platform.viewed');
+        self::authorize($by, $freshFactor, 'access.platform.viewed');
         $now = self::now();
         $out = [];
         foreach (DB::table(self::TABLE)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
@@ -455,7 +468,7 @@ final class PlatformAssignments
                     ? CarbonImmutable::instance(self::read((string) $row->reviewed_at))->addMonths(self::REVIEW_MONTHS) : null,
             ];
         }
-        SecurityLog::step('access.platform.viewed', null, 'ok', null, ['count' => count($out), ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+        SecurityLog::step('access.platform.viewed', null, 'ok', null, ['count' => count($out), ...self::by($by)], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
 
         return $out;
@@ -503,9 +516,36 @@ final class PlatformAssignments
         }
         $known = $id !== null && Str::isUuid($id);
         SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null,
-            ['reason' => $problem === self::NO_FACTOR ? 'step_up' : 'not_operator', ...(Str::isUuid($by) || $by === '' ? [] : ['by' => substr($by, 0, 255)])], null,
+            ['reason' => $problem === self::NO_FACTOR ? 'step_up' : 'not_operator', ...self::by($by)], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
         throw new AssignmentRefused([$problem]);
+    }
+
+    /**
+     * Handelndes Konto für die Angaben im Protokoll: nur eine stabile Referenz ohne «@» und Leerzeichen; eine UUID
+     * steht schon als Akteur im Eintrag.
+     *
+     * @internal
+     *
+     * @return array{by?: string}
+     */
+    public static function by(string $by): array
+    {
+        return Str::isUuid($by) || $by === '' || strlen($by) > 255 || preg_match('/[@\s]/', $by) === 1 ? [] : ['by' => $by];
+    }
+
+    /**
+     * Für {@see RoleProposals}: Betriebsrolle und zweiten Faktor vor einer eigenen Transaktion prüfen, damit ein
+     * abgewiesener Versuch im Protokoll bleibt.
+     *
+     * @internal
+     *
+     * @throws AssignmentRefused
+     */
+    public static function assertOperator(string $by, bool $freshFactor, string $action): void
+    {
+        self::assertWritable();
+        self::authorize($by, $freshFactor, $action);
     }
 
     /**
@@ -532,16 +572,23 @@ final class PlatformAssignments
             throw new AssignmentRefused(['Die Zuweisung gibt es nicht.']);
         }
         $id = strtolower($id);
-        DB::transaction(function () use ($id, $decide, $action, $by): void {
-            AccessState::hold(AccessState::PLATFORM);
-            $row = DB::table(self::TABLE)->where('id', $id)->lockForUpdate()->first();
-            if ($row === null) {
-                throw new AssignmentRefused(['Die Zuweisung gibt es nicht.']);
-            }
-            $values = $decide($row);
-            DB::table(self::TABLE)->where('id', $id)->update([...$values, 'updated_at' => self::store(self::now()), 'updated_by_id' => $by]);
-            self::log($action, $id, $by);
-        });
+        try {
+            DB::transaction(function () use ($id, $decide, $action, $by): void {
+                AccessState::hold(AccessState::PLATFORM);
+                $row = DB::table(self::TABLE)->where('id', $id)->lockForUpdate()->first();
+                if ($row === null) {
+                    throw new AssignmentRefused(['Die Zuweisung gibt es nicht.']);
+                }
+                $values = $decide($row);
+                DB::table(self::TABLE)->where('id', $id)->update([...$values, 'updated_at' => self::store(self::now()), 'updated_by_id' => $by]);
+                self::log($action, $id, $by);
+            });
+        } catch (AssignmentRefused $e) {
+            // nach dem Zurückrollen festhalten: auch der Versuch, die zweite Person zu umgehen, steht im Protokoll
+            SecurityLog::step($action, ['type' => self::TARGET, 'id' => $id], 'denied', null, ['assignment_id' => $id, 'reason' => 'rule', ...self::by($by)], null,
+                new Actor('user', Str::isUuid($by) ? $by : null));
+            throw $e;
+        }
     }
 
     private static function insert(string $actor, string $subject, string $role, DateTimeImmutable $from, DateTimeImmutable $until, string $state, string $by, ?string $reference): string
@@ -575,7 +622,7 @@ final class PlatformAssignments
 
             return;
         }
-        SecurityLog::step($action, $target, null, null, ['assignment_id' => $id, ...(Str::isUuid($by) ? [] : ['by' => $by])], $reason,
+        SecurityLog::step($action, $target, null, null, ['assignment_id' => $id, ...self::by($by)], $reason,
             new Actor('user', Str::isUuid($by) ? $by : null));
     }
 

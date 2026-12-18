@@ -171,6 +171,8 @@ final class PlatformAssignmentsTest extends TestCase
                 $this->assertSame(PlatformAssignments::REQUESTED, PlatformAssignments::state($id));
             }
         }
+        // auch der Versuch, die zweite Person zu umgehen, steht im Protokoll
+        $this->assertSame(3, DB::table(SecurityLog::table())->where('action', 'access.platform.approved')->where('result', 'denied')->count());
         PlatformAssignments::approve($id, 'betrieb-2', true);
 
         $this->assertSame(PlatformAssignments::ACTIVE, PlatformAssignments::state($id));
@@ -284,7 +286,7 @@ final class PlatformAssignmentsTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-07-01T08:00:00Z'));   // 6 Monate + 13 Tage: noch in der Nachfrist
         $this->assertSame(['suspended' => 0, 'reported' => 0], PlatformAssignments::lockOverdue());
         $ids = DB::table(PlatformAssignments::TABLE)->orderBy('id')->pluck('id', 'subject');
-        PlatformAssignments::review((string) $ids['betrieb-2'], 'betrieb-1');
+        PlatformAssignments::review((string) $ids['betrieb-2'], 'betrieb-1', true);
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-07-20T08:00:00Z'));   // 6 Monate + 32 Tage
         // nicht überprüft: die Redaktion und betrieb-1; betrieb-2 ist überprüft und bleibt als Betrieb übrig
@@ -384,6 +386,11 @@ final class PlatformAssignmentsTest extends TestCase
         $this->assertContains('access.proposal.confirmed', self::actions());
         RoleProposals::reject($byAccount['admin-1'], 'admin-1');   // die betroffene Person lehnt für sich ab
         $this->assertSame([], RoleProposals::open(self::ORG, 'admin-1'));
+        $this->assertSame(0, DB::table(RoleProposals::TABLE)->whereNotNull('previous_role')->count());   // Datenminimierung
+        $this->assertSame(3, DB::table(SecurityLog::table())->where('action', 'access.proposal.confirmed')->where('result', 'denied')->count());
+        // Abgelehntes kommt mit demselben Auftrag nicht wieder
+        $again = RoleProposals::propose([['organization_id' => self::ORG, 'subject' => 'admin-1', 'role' => 'lehrperson']], 'GS-2026-20');
+        $this->assertSame(['created' => 0, 'known' => 1, 'skipped' => 0], $again);
     }
 
     /** E83 (U2): Ein Vorschlag für eine Plattformrolle wird zum Antrag, den die zweite Person bestätigt (E41). */

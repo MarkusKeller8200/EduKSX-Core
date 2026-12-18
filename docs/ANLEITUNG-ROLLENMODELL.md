@@ -101,6 +101,11 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
   weitere Plattformrolle beantragt der Plattformbetrieb (`PlatformAssignments::request()`), und eine zweite Person
   bestätigt sie (`approve()`); beides verlangt eine frische Bestätigung mit dem zweiten Faktor. Plattformrollen gelten
   höchstens 12 Monate und werden halbjährlich überprüft (`review()`).
+- **Zweiter Faktor:** Die Methoden nehmen `$freshFactor` entgegen. Das Modul übergibt dort ausschliesslich
+  `StepUp::isFresh($request)`, nie einen festen Wert. Solange der Core dafür keine eigene Seite mitbringt, gehört
+  dieser Aufruf in die Prüfung des Moduls (Test und Review); vorher ist ein produktiver Einsatz lokaler
+  Plattformrollen nicht vorgesehen. Status: Offen.
+- Die Auftragsnummer enthält keine Leerzeichen und mindestens eine Ziffer, z. B. `GS-2026-17`.
 
 ## 7. Bestehende Rollen übernehmen
 
@@ -111,7 +116,8 @@ Keine bisherige Rolle wird still übernommen (E83):
 2. Quelle binden: eine Klasse, die `Access\RoleTakeoverSource` erfüllt und je Konto und bisheriger Rolle einen Eintrag
    liefert (Organisation, stabile Referenz des Kontos, Schlüssel der bisherigen Rolle).
 3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --probe` nennt nur Anzahlen.
-4. Anlegen: derselbe Befehl ohne `--probe`. Er lässt sich gefahrlos wiederholen.
+4. Anlegen: derselbe Befehl ohne `--probe`. Er lässt sich wiederholen: Was schon offen oder bestätigt ist oder unter
+   demselben Auftrag abgelehnt wurde, legt er nicht nochmals an.
 5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge (`RoleProposals::open()`), bestätigt jeden einzeln
    und wählt dabei den Geltungsbereich (`confirm()`); daraus entsteht eine gewöhnliche Zuweisung mit allen Regeln.
    Vorschläge für Plattformrollen bestätigt der Plattformbetrieb (`confirmPlatform()`), danach eine zweite Person.
@@ -124,7 +130,7 @@ Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgab
 `php artisan eduksx:zuweisungen-pruefen` täglich einplanen: Überprüfung zum Schuljahreswechsel, Sperre nach versäumter
 Überprüfung (auch der Plattformrollen), Verfall offener Vorschläge, Löschung nach Ablauf der Aufbewahrung. Das Modul
 hört auf die Ereignisse `AssignmentReviewOverdue`, `LastOrgAdminSuspended` und `PlatformReviewOverdue` und verschickt
-die Meldungen.
+die Meldungen. Löschen und Verfall laufen auch nach einem späteren Wechsel zu Ident weiter, bis die Tabellen leer sind.
 
 ## 9. Bisheriges Modell entfernen
 
