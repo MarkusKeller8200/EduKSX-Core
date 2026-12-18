@@ -2,18 +2,23 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\TokenClient;
 use EduKSX\Core\Platform\IdentModules;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -25,6 +30,14 @@ use Throwable;
  * - `GET {präfix}/{anbieter}/rueck` (`eduksx.federation.callback`): Rücksprung; prüft `state` (einmalig),
  *   Rücksprungadresse und `iss`, tauscht den Code, prüft das ID-Token, erneuert die Sitzungs-ID und übergibt die
  *   Identity an Federation::complete().
+ * - `GET {präfix}/{anbieter}/bestaetigen` (`eduksx.federation.step-up`): frische Bestätigung des zweiten Faktors beim
+ *   Anbieter (#353), nur für Anbieter mit `second_factor` und nur in einer Sitzung, die über diesen Anbieter angemeldet
+ *   ist. Anfrage mit `prompt=login` und `max_age=0`; gültig nur mit `amr` = `mfa` und `auth_time` nach dem Start, und nur
+ *   für das Konto der laufenden Sitzung. Danach gilt `Auth\StepUp` als bestätigt; sonst bleibt der eigene Faktor (Hinweis
+ *   unter `status` auf der Bestätigungsseite). Grenze: `prompt=login` belegt eine frische Anmeldung; ob der zweite
+ *   Faktor dabei neu eingegeben wurde, bestimmt der Anbieter (z. B. gemerkte MFA bei Entra). Toleranz bei `auth_time`
+ *   wie beim Token (höchstens 60 Sekunden). `acr_values=mfa` kommt aus der gemeinsamen Anfrage für Ident (#221).
+ *   Das Modul bietet den Weg auf seiner Bestätigungsseite an, wenn `Federation::provider()` `second_factor` hat.
  *
  * Fehler führen zurück zur Anmeldeseite (`eduksx.auth.login_path`) mit einem allgemeinen Hinweis; der Grund steht nur
  * als fester Code in FederationFailed. Keine Tokens in Sitzung, Datenbank oder Protokoll (Auflage P3).
@@ -45,6 +58,22 @@ final class FederationController
         return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]))));
     }
 
+    /** Frische Bestätigung des zweiten Faktors beim Anbieter (#353). */
+    public function stepUp(Request $request, string $provider): Response
+    {
+        $config = $this->provider($provider);
+        if (! $config->secondFactor || self::user() === null || $request->session()->get(Federation::SESSION_PROVIDER) !== $config->key) {
+            abort(403);
+        }
+        try {
+            $metadata = Discovery::metadata($config);
+        } catch (FederationFailed $e) {
+            return $this->stepUpFailed($request, $config, $e);
+        }
+
+        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]), stepUp: true)));
+    }
+
     /** `code` und `state` stehen in der Adresse: nie als Referrer weitergeben. */
     private static function noReferrer(Response $response): Response
     {
@@ -62,6 +91,7 @@ final class FederationController
         // Sitzung (Auflage P3); die Rücksprungadresse wird ohne Abfrage verglichen
         $request->query->replace([]);
         $request->server->set('QUERY_STRING', '');
+        $pending = null;
         try {
             $pending = AuthorizationRequest::pull($request, is_string($query['state'] ?? null) ? $query['state'] : '');
             if ($pending === null || ! hash_equals($pending['provider'], $config->key)) {
@@ -83,9 +113,12 @@ final class FederationController
             }
             $metadata = Discovery::metadata($config);
             $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
-            [$identity, $profile] = IdTokenVerifier::verifyWithProfile($config, $tokens->idToken, $pending['nonce']);
+            [$identity, $profile] = IdTokenVerifier::verifyWithProfile($config, $tokens->idToken, $pending['nonce'], $pending['step_up'] ? $pending['at'] : null);
         } catch (FederationFailed $e) {
-            return $this->failed($request, $e);
+            return $pending !== null && $pending['step_up'] ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
+        }
+        if ($pending['step_up']) {
+            return $this->completeStepUp($request, $config, $identity);
         }
         $request->session()->regenerate();
         IdentModules::forget($request->session());
@@ -107,6 +140,52 @@ final class FederationController
         }
     }
 
+    /**
+     * Bestätigung abschliessen (#353): gleiche Person wie in der Sitzung, Faktor belegt und frisch. Keine neue Anmeldung,
+     * nur `StepUp::confirmed()` und eine neue Sitzungs-ID.
+     */
+    private function completeStepUp(Request $request, Provider $config, Identity $identity): Response
+    {
+        $user = self::user();
+        $accountId = $user !== null ? (string) $user->getAuthIdentifier() : null;
+        try {
+            if ($accountId === null || $request->session()->get(Federation::SESSION_PROVIDER) !== $config->key) {
+                throw FederationFailed::because('step_up_failed');
+            }
+            $linked = IdentityLinks::accountFor($identity);
+            if ($linked === null || ! hash_equals($accountId, $linked)) {
+                throw FederationFailed::because('subject_mismatch');
+            }
+            if (! $identity->providerFactor || ! $identity->freshFactor) {
+                throw FederationFailed::because('step_up_failed');
+            }
+        } catch (FederationFailed $e) {
+            return $this->stepUpFailed($request, $config, $e);
+        }
+        $request->session()->regenerate();
+        StepUp::confirmed($request);
+        FederationAudit::record('step_up.succeeded', $config->key, $accountId, providerFactor: true);
+
+        return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed')));
+    }
+
+    /** Bestätigung gescheitert: angemeldet bleiben, zurück zur Bestätigung des Moduls (eigener Faktor). */
+    private function stepUpFailed(Request $request, Provider $config, FederationFailed $e): Response
+    {
+        $user = self::user();
+        FederationAudit::record('step_up.failed', $config->key, $user !== null ? (string) $user->getAuthIdentifier() : null, $e->reason);
+        $target = Route::has('eduksx.step-up') ? route('eduksx.step-up') : url('/');
+
+        return self::noReferrer(redirect($target)->with('status', __('eduksx::auth.federation_step_up_failed')));
+    }
+
+    private static function user(): ?Authenticatable
+    {
+        $guard = config('eduksx.federation.guard');
+
+        return Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->user();
+    }
+
     private function provider(string $key): Provider
     {
         return Federation::provider($key) ?? abort(404);
@@ -121,6 +200,12 @@ final class FederationController
     public function logout(Request $request): Response
     {
         $key = $request->session()->get(Federation::SESSION_PROVIDER);
+        $user = self::user();
+        // Abmelden protokollieren (#353, FA6): Anbieter und Konto-ID; gilt für diesen Weg. Module, die eine über einen
+        // Anbieter angemeldete Sitzung anders beenden, schreiben `logout.succeeded` mit FederationAudit::record() selbst.
+        if (is_string($key) && $user !== null) {
+            FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier());
+        }
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();
         $request->session()->invalidate();

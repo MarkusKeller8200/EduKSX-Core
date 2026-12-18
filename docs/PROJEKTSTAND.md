@@ -1,5 +1,12 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (45): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
+> zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
+> zusätzlich ausgeschaltet bis zur Klärung der Subjekte.
+>
+> Stand 18.12.2026 (44): Helfer für `robots.txt`, `sitemap.xml` und `X-Robots-Tag` im Test (#209, Architektur #177
+> S5/S6): `Http\SearchIndex`, ab Werk aus. Die Registry baut ihn noch selbst; Umstieg in EduKSX-Registry #394.
+>
 > Stand 18.12.2026 (43): Fachliche Plattformrollen in der leichten Stufe im Test (#326): Kennzeichnung im Manifest
 > (`functional_platform_roles`), Vergabe ohne zweite Person (`PlatformAssignments::grant()`), Sichtung durch den
 > Plattformbetrieb (`sight()`). Rollenkonzept Version 1.28 (E87–E89, F88).
@@ -211,6 +218,7 @@
 | Bereich | Stand | Seit Version | Konzept |
 |---|---|---|---|
 | Grundgerüst Paket | im Beta-Test | 0.1.0 | EduKSX-Architektur `docs/KONZEPT-CORE.md` |
+| Bestandsabgleich mit Ident (`Events\IdentReconciliation`, `eduksx:bestandsabgleich`, #310) | im Test | unveröffentlicht | EduKSX-Architektur `docs/KONZEPT-BESTANDSABGLEICH.md` |
 | HTTP-Basis (problem+json, Request-ID, Kopfzeilen, Abruflimit) | im Beta-Test | 0.1.0 | API-Standard A6, C5–C7 |
 | DB-Basis (StrictSchema, lock_version) | im Beta-Test | 0.1.0 | DB-Standard A4, A6 |
 | Listen (Cursor, ETag, CORS) | im Beta-Test | 0.1.0 | API-Standard A5, B2, B5, C6 |

@@ -14,6 +14,7 @@ kein 0.9.0 an.
 
 | Punkt | Status |
 | --- | --- |
+| #310: Bestandsabgleich mit Ident (`eduksx:bestandsabgleich`, `Events\IdentReconciliation`, `Federation\AccountReconciliation`), zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen, Systemprüfung, Kennzahlen; ab Werk aus. Offen: Löschung bei `unknown` (`delete_unknown`) erst nach Klärung der Stabilität der Subjekte in Zitadel (Konzept §4.4, Auflage C10); Module müssen `AccountReconciliation` umsetzen und `isSuspended()`/`loginBlocked()` bei Sitzung und «Angemeldet bleiben» prüfen; Ident #91/#84 vor dem Einschalten | Im Test |
 | #317 (F89, Version 1.29 nach Merge von 1.28): `Security\Disclosures`, Pflichtangaben je Bekanntgabe; Plan und Auflagen P1–P8 in der Datenschutzprüfung. Offen: Durchsetzung über Manifest `audit` (Etappe 2c), Auskunft nach Referenz (O15, #299) | Im Test (PR 328) |
 | #326 (E87–E89, F88): fachliche Plattformrolle mit leichter Stufe der Vergabe (`functional_platform_roles`, `PlatformAssignments::grant()`/`sight()`, Ereignis `PlatformRoleGranted`, Migration `2026_12_18_002000`, `StrictSchema::replaceChecks()`). Grundrechte des Kontos und selbst gegründete Organisation stehen nur im Konzept (E89; Umsetzung im Modul). Offen: F88 a–h | Im Test |
 | #314 (E80): `GuestAccess` weist Rollen von Lernenden ab, Bestand wird im täglichen Lauf widerrufen. #315 (E81): erlaubte Zugriffe mit `sensitive`-Rechten als `access.decision.sensitive`, 5 Jahre. Status von E80/E81 in KONZEPT-ROLLEN «Entscheide 1.24» nachführen (Nummern über den Koordinator) | Im Test (PR 322) |

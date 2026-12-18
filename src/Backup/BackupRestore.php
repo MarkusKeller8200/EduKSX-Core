@@ -41,6 +41,7 @@ final class BackupRestore
     public const KEEP = [
         'security_events', 'security_holds', 'security_hold_entries', 'security_hold_requests', 'security_target_ends',
         'access_states', 'access_state_entries',
+        'ident_reconciliation_marks', 'ident_reconciliation_runs', 'ident_reconciliation_settings',   // Bestandsabgleich (#310)
     ];
 
     private const CHUNK = 500;
