@@ -7,6 +7,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Erhöhter Schutz im Berechtigungsmanifest (#282, E77, Konzept 1.22):** `Access\AccessManifest` kennt die freiwillige
+  Eigenschaft `elevated` (Schema bleibt 2) und weist Widersprüche ab: ohne `privileged` oder `audit`, mit `sensitive`
+  oder `inheritable`, Schlüssel auf `_protected` ohne `elevated` und umgekehrt, Servicekonten ohne Befristung, Export
+  ohne `step_up`, Geltungsbereiche weiter als beim Grundrecht. Das Grundrecht ist `<ressource>.read` (für
+  `read_protected`) bzw. `<ressource>.read_protected` (für alle übrigen) oder wird mit `base_ability` genannt (nur
+  dieselbe Ressource).
+  `Access\AccessCheck` und `AccessResolver` verlangen dafür die Anmeldung mit zweitem Faktor
+  (`second_factor_required`), ein wirksames Grundrecht im selben Geltungsbereich (`base_not_effective`), bei Delegation
+  ein Ende, und die Referenzen der Datensätze in `AccessRequest::$records` (nur UUID oder ULID, höchstens 100 je
+  Prüfung, sonst `records_missing`); das Gate nimmt sie über die neue Schnittstelle `Access\AccessRecord`.
+  `AccessCheck::scopes()` verweigert solche Rechte: Das Modul grenzt mit dem Grundrecht ein und prüft je Datensatz. Im Sicherheitsprotokoll stehen Merkmal,
+  Zweckkategorie und Referenzen, nie Feldinhalte; ein Export ist `access.decision.exported` (Frist 5 Jahre).
+  Rollen-Rechte-Matrix (Seite und Export), Seite der Zuordnungsversion und Inspektor zeigen «erhöhter Schutz» als
+  eigenes Merkmal (Texte de, en, fr, it). Datenschutzprüfung: «unbedenklich mit Auflagen» (P1–P8).
 - **Servicekonten für Module erweitert (#291, Glossary #697):** Eigene Modellklassen über
   `eduksx.service_accounts.models` (Unterklassen der Core-Modelle; eigener Änderungsverlauf und Beziehungen bleiben).
   Alte Scope-Namen (`legacy_scopes`) werden transitiv aufgelöst, mit Schutz gegen Zyklen. `stored_aliases`

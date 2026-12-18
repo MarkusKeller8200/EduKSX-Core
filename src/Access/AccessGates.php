@@ -19,7 +19,8 @@ use LogicException;
  * `$claimOf` liefert den geprüften Claim der laufenden Anfrage oder null (dann verweigert). Die Zielorganisation ist
  * die des Claims (R22). Es gibt keinen Super-Admin, der an der Prüfung vorbeikommt, und kein `Gate::before`: Jedes
  * Recht läuft über Zuweisung, Geltungsbereich und Sperrstand. Ein Argument, das weder {@see AccessScoped} noch eine
- * Liste von Geltungsbereichen ist, wird verweigert (R34).
+ * Liste von Geltungsbereichen ist, wird verweigert (R34). Für ein Recht mit erhöhtem Schutz (E77 k) nennt das Objekt
+ * zusätzlich über {@see AccessRecord} seine stabile Referenz; sonst wird verweigert.
  *
  * Gilt nur mit `eduksx.access.schema` = 2 und gültigem Manifest; das bisherige Modell registriert seine Gates weiter
  * über {@see Abilities::registerGates()} (E32). Produktiv erst, wenn Etappe 2a abgeschlossen ist (Anmeldung, #162).
@@ -74,7 +75,9 @@ final class AccessGates
             return AccessCheck::denied($ability, $claim instanceof RoleClaim ? $claim : null, 'organization');
         }
 
-        return AccessCheck::decide($claim, new AccessRequest($ability, $claim->organizationId, $scopes));
+        $records = $subject instanceof AccessRecord ? [$subject->accessRecord()] : [];
+
+        return AccessCheck::decide($claim, new AccessRequest($ability, $claim->organizationId, $scopes, $records));
     }
 
     /**

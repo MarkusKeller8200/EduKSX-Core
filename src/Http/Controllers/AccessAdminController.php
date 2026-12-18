@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
+use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Access\MappingRefused;
 use EduKSX\Core\Access\MatrixExport;
 use EduKSX\Core\Access\RoleMapping;
@@ -140,7 +141,8 @@ final class AccessAdminController
         $abilities = [];
         foreach (is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [] as $key => $ability) {
             $label = is_array($ability) && is_string($ability['label'] ?? null) && $ability['label'] !== '' ? $ability['label'] : (string) $key;
-            $abilities[(string) $key] = ['label' => $label, 'sensitive' => is_array($ability) && ($ability['sensitive'] ?? false) === true];
+            $abilities[(string) $key] = ['label' => $label, 'sensitive' => is_array($ability) && ($ability['sensitive'] ?? false) === true,
+                'elevated' => is_array($ability) && ($ability[AccessManifest::ELEVATED] ?? false) === true];
         }
 
         return $this->page('eduksx::access.version', ['version' => $version, 'steps' => $steps, 'abilities' => $abilities]);

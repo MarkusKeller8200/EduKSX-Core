@@ -8,13 +8,17 @@ namespace EduKSX\Core\Access;
  * vollständiger Weg zulässig ist. Reine Auswertung ohne Datenbank; den Anschluss an Claim und Sperrstand macht
  * {@see AccessCheck}.
  *
- * Reihenfolge: Manifest gültig → Recht bekannt → Kontext (je Kontext ein eigener Claim, R45) → Schutzklasse → Akteur → veralteter Stand → Step-up, danach
+ * Reihenfolge: Manifest gültig → Recht bekannt → Kontext (je Kontext ein eigener Claim, R45) → Schutzklasse → Akteur → veralteter Stand → Step-up
+ * → zweiter Faktor bei erhöhtem Schutz (E77 d), danach
  * je Zugriffsweg (ein Eintrag des Claims): Modulrolle enthält das Recht → vererbbar (R27, je Recht) → delegierbar
  * (E38) → Befristung → zulässige Typen der Geltungsbereiche → alle Geltungsbereiche der Zuweisung treffen das Objekt
- * (R17, R21). Wege weiten einander nie aus: Jeder wird für sich geprüft. Im Zweifel wird verweigert (R34).
+ * (R17, R21). Wege weiten einander nie aus: Jeder wird für sich geprüft. Im Zweifel wird verweigert (R34). Ein Recht
+ * mit erhöhtem Schutz (`elevated`, E77) gilt zudem nur, wenn im selben Geltungsbereich sein Grundrecht gilt
+ * ({@see AccessManifest::baseOf()}, E77 h); ein delegierter Weg dafür braucht ein Ende (E77 f).
  *
  * `scopes()` liefert dieselben Wege für die Einschränkung von Abfragen: Ein Objekt ist genau dann sichtbar, wenn es
- * in allen Geltungsbereichen mindestens eines Wegs liegt – deckungsgleich mit `decide()`.
+ * in allen Geltungsbereichen mindestens eines Wegs liegt – deckungsgleich mit `decide()`; bei erhöhtem Schutz
+ * höchstens strenger (siehe `scopePaths()`).
  *
  * Module rufen diese Klasse nicht direkt auf: Sie kennt weder Sperrstand noch Protokollpflicht. Der Weg für Module
  * ist {@see AccessCheck} oder das Gate ({@see AccessGates}).
@@ -29,10 +33,11 @@ final class AccessResolver
      * @param  string  $actor  Art des Akteurs aus dem Token ({@see RoleClaim::$actor})
      * @param  bool  $stale  Sperrstand veraltet ({@see AccessState::isStale()})
      * @param  bool  $stepUp  Zweiter Faktor frisch bestätigt ({@see RoleClaim::hasFreshSecondFactor()})
+     * @param  bool  $secondFactor  Mit zweitem Faktor angemeldet ({@see RoleClaim::$secondFactor}); Step-up schliesst es ein
      */
-    public static function decide(array $manifest, array $entries, AccessRequest $request, string $actor, bool $stale, bool $stepUp): AccessDecision
+    public static function decide(array $manifest, array $entries, AccessRequest $request, string $actor, bool $stale, bool $stepUp, bool $secondFactor = false): AccessDecision
     {
-        $ability = self::ability($manifest, $request->ability, 'organization', $actor, $stale, $stepUp);
+        $ability = self::ability($manifest, $request->ability, 'organization', $actor, $stale, $stepUp, $secondFactor);
         if (is_string($ability)) {
             return new AccessDecision(false, $ability, $request->ability);
         }
@@ -49,6 +54,12 @@ final class AccessResolver
                 'assignment' => $entry->assignment, 'role' => $entry->role, 'source_role' => $entry->sourceRole,
                 'inherited' => $entry->inherited, 'delegated' => $entry->delegated, 'scopes' => $entry->scopes,
             ];
+        }
+        $base = AccessManifest::baseOf($request->ability, (array) $manifest['abilities']);
+        if ($paths !== [] && $base !== null
+            && ! self::decide($manifest, $entries, new AccessRequest($base, $request->organizationId, $request->scopes), $actor, $stale, $stepUp, $secondFactor)->allowed) {
+            // erhöhter Schutz wirkt nur, wo im selben Geltungsbereich das Grundrecht wirkt (E77 h)
+            return new AccessDecision(false, AccessDecision::BASE_MISSING, $request->ability, [], $rejected);
         }
 
         return new AccessDecision($paths !== [], $paths !== [] ? AccessDecision::ALLOWED : AccessDecision::NO_PATH, $request->ability, $paths, $rejected);
@@ -95,22 +106,26 @@ final class AccessResolver
      * @param  list<string>  $types
      * @return list<array<string, string>>
      */
-    public static function scopes(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp): array
+    public static function scopes(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp, bool $secondFactor = false): array
     {
-        return self::scopePaths($manifest, $entries, $request, $types, $actor, $stale, $stepUp)['scopes'];
+        return self::scopePaths($manifest, $entries, $request, $types, $actor, $stale, $stepUp, $secondFactor)['scopes'];
     }
 
     /**
      * Wie `scopes()`, dazu die Zuweisungen der zulässigen Wege (für das Protokoll, E33).
+     *
+     * Bei erhöhtem Schutz (E77 h) ist ein Weg nur so weit sichtbar, wie zugleich ein Weg des Grundrechts reicht: Je
+     * Paar aus einem Weg des Rechts und einem des Grundrechts entsteht ein Weg mit den Geltungsbereichen beider.
+     * Nennen beide denselben Typ mit verschiedenen IDs, entfällt das Paar (im Zweifel weniger sichtbar, R34).
      *
      * @param  array<array-key, mixed>  $manifest
      * @param  list<ClaimEntry>  $entries
      * @param  list<string>  $types
      * @return array{scopes: list<array<string, string>>, assignments: list<string>}
      */
-    public static function scopePaths(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp): array
+    public static function scopePaths(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp, bool $secondFactor = false): array
     {
-        $ability = self::ability($manifest, $request->ability, 'organization', $actor, $stale, $stepUp);
+        $ability = self::ability($manifest, $request->ability, 'organization', $actor, $stale, $stepUp, $secondFactor);
         if (is_string($ability)) {
             return ['scopes' => [], 'assignments' => []];
         }
@@ -127,8 +142,47 @@ final class AccessResolver
             $scopes[json_encode($sorted, JSON_THROW_ON_ERROR)] ??= $entry->scopes;
             $assignments[$entry->assignment] = true;
         }
+        $base = AccessManifest::baseOf($request->ability, (array) $manifest['abilities']);
+        if ($base !== null && $scopes !== []) {
+            $basePaths = self::scopePaths($manifest, $entries, new AccessRequest($base, $request->organizationId, $request->scopes), $types, $actor, $stale, $stepUp, $secondFactor);
+            $joined = [];
+            foreach ($scopes as $own) {
+                foreach ($basePaths['scopes'] as $other) {
+                    $merged = self::merge($own, $other);
+                    if ($merged !== null) {
+                        ksort($merged);
+                        $joined[json_encode($merged, JSON_THROW_ON_ERROR)] ??= $merged;
+                    }
+                }
+            }
+            if ($joined === []) {
+                return ['scopes' => [], 'assignments' => []];
+            }
+            $scopes = $joined;
+            // fürs Protokoll: die Zuweisungen beider Rechte, auch solche ohne passendes Paar (grob, nie zu wenig)
+            $assignments += array_fill_keys($basePaths['assignments'], true);
+        }
 
         return ['scopes' => array_values($scopes), 'assignments' => array_map(strval(...), array_keys($assignments))];
+    }
+
+    /**
+     * Geltungsbereiche zweier Wege zugleich; null, wenn ein Typ in beiden mit verschiedenen IDs steht.
+     *
+     * @param  array<string, string>  $one
+     * @param  array<string, string>  $other
+     * @return array<string, string>|null
+     */
+    private static function merge(array $one, array $other): ?array
+    {
+        foreach ($other as $type => $id) {
+            if (isset($one[$type]) && ($type === 'organization' ? strtolower($one[$type]) !== strtolower($id) : $one[$type] !== $id)) {
+                return null;
+            }
+            $one[$type] ??= $id;
+        }
+
+        return $one;
     }
 
     /**
@@ -137,7 +191,7 @@ final class AccessResolver
      * @param  array<array-key, mixed>  $manifest
      * @return array<string, mixed>|string
      */
-    private static function ability(array $manifest, string $name, string $context, string $actor, bool $stale, bool $stepUp): array|string
+    private static function ability(array $manifest, string $name, string $context, string $actor, bool $stale, bool $stepUp, bool $secondFactor = false): array|string
     {
         if (AccessManifest::problems($manifest) !== []) {
             return AccessDecision::MANIFEST_INVALID;
@@ -163,6 +217,10 @@ final class AccessResolver
         // Servicekonten haben keinen zweiten Faktor: Im Plattformkontext sind sie vom Step-up ausgenommen (E65)
         if ($ability['step_up'] === true && ! $stepUp && ! ($context === 'platform' && $actor === RoleClaim::SERVICE)) {
             return AccessDecision::STEP_UP;
+        }
+        // erhöhter Schutz (E77 d): Personen sind mit zweitem Faktor angemeldet; Servicekonten nur, wenn das Manifest sie zulässt
+        if (($ability[AccessManifest::ELEVATED] ?? false) === true && $actor !== RoleClaim::SERVICE && ! $secondFactor && ! $stepUp) {
+            return AccessDecision::SECOND_FACTOR;
         }
 
         return $ability;
@@ -196,7 +254,8 @@ final class AccessResolver
         if ($entry->delegated && $ability['delegable'] !== true) {
             return AccessDecision::NOT_DELEGABLE;
         }
-        if ($ability['expiry_required'] === true && $entry->validUntil === null) {
+        // eine Delegation eines Rechts mit erhöhtem Schutz ist immer befristet (E77 f)
+        if (($ability['expiry_required'] === true || ($entry->delegated && ($ability[AccessManifest::ELEVATED] ?? false) === true)) && $entry->validUntil === null) {
             return AccessDecision::EXPIRY_REQUIRED;
         }
         if ($entry->scopes === [] || array_diff(array_keys($entry->scopes), (array) $ability['scope_types']) !== []) {

@@ -249,4 +249,29 @@ final class AssignmentRulesTest extends TestCase
         $this->assertNotSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], [['pedagogy.teacher', 'tippfehler']]));
         $this->assertSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], [['pedagogy.teacher', 'org.ict.aide']]));
     }
+
+    /** E77 g, E43, F30: Ein Recht mit erhöhtem Schutz macht die Zuweisung nicht zum Vier-Augen-Antrag; `approval` schon. */
+    public function test_elevated_right_is_no_four_eyes_request(): void
+    {
+        $ability = [
+            'inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'elevated' => true, 'scope_types' => ['organization', 'site'],
+            'label' => 'Lernende: Felder mit erhöhtem Schutz lesen',
+        ];
+        $manifest = [
+            'schema' => 2, 'mode' => 'organization',
+            'abilities' => ['pupils.read_protected' => $ability],
+            'roles' => ['protected_reader' => ['pupils.read_protected']],
+            'function_roles' => ['pedagogy.principal' => ['protected_reader']],
+        ];
+        $assignment = self::assignment();
+
+        $this->assertFalse(AssignmentRules::sensitive($assignment, $manifest));
+        $this->assertSame([], AssignmentRules::grantProblems($assignment, 'konto-1', null, AssignmentRules::sensitive($assignment, $manifest)));
+        $this->assertNotSame([], AssignmentRules::grantProblems($assignment, 'konto-17', null, false), 'nie an die eigene Person (E36)');
+
+        $manifest['abilities']['pupils.read_protected']['approval'] = true;
+        $this->assertTrue(AssignmentRules::sensitive($assignment, $manifest), 'ein Modul darf strenger sein (E77 c)');
+    }
 }

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessDecision;
 use EduKSX\Core\Access\AccessGates;
+use EduKSX\Core\Access\AccessRecord;
 use EduKSX\Core\Access\AccessScoped;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\RoleClaim;
@@ -84,8 +85,9 @@ final class AccessGatesTest extends TestCase
                 'pupils.write' => self::ability('Lernende bearbeiten', ['inheritable' => false, 'protection' => 'privileged']),
                 'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false, 'actors' => ['person', 'guest']]),
                 'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
+                'pupils.read_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz lesen', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true]),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write', 'pupils.merge']],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'pupils.read_protected'], 'editor' => ['pupils.write', 'pupils.merge']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
         ];
     }
@@ -199,5 +201,31 @@ final class AccessGatesTest extends TestCase
             $this->assertStringContainsString('access.schema', $e->getMessage());
         }
         $this->assertFalse(Gate::has('terms.read'));
+    }
+
+    /** E77 k, E77 d: Für erhöhten Schutz nennt das Objekt seine Referenz; ohne sie oder ohne zweiten Faktor verweigert das Gate. */
+    public function test_gate_passes_the_record_for_elevated_rights(): void
+    {
+        self::state(5);
+        $claim = self::claim(['acr' => 'mfa']);
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $gate = Gate::forUser(self::user());
+        $record = new class implements AccessRecord, AccessScoped
+        {
+            public function accessScopes(): array
+            {
+                return ['class' => ['class-3a']];
+            }
+
+            public function accessRecord(): string
+            {
+                return '0193a1b2-0000-7000-8000-0000000c0193';
+            }
+        };
+
+        $this->assertTrue($gate->allows('pupils.read_protected', $record));
+        $this->assertFalse($gate->allows('pupils.read_protected', self::object(['class' => ['class-3a']])), 'ohne Referenz');
+        $plain = self::claim();
+        $this->assertSame(AccessDecision::SECOND_FACTOR, AccessGates::decide(fn (): RoleClaim => $plain, self::user(), 'pupils.read_protected', $record)->reason);
     }
 }
