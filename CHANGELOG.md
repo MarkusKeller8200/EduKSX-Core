@@ -29,6 +29,39 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Module mit Plattformkontext registrieren einen Empfänger für `PlatformAuditReported` (Meldung an Plattformbetrieb und
   auftraggebende Stelle), legen eine Frist für Exportdateien fest (PP11) und entfernen eigene Leserechte für das
   Protokoll der Plattform aus dem Manifest.
+- **Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH BA1–BA16):** Befehl `eduksx:bestandsabgleich` und
+  `Events\IdentReconciliation` holen verpasste Löschungen und Entzüge nach. Neue Schnittstelle
+  `Federation\AccountReconciliation` (erweitert `AccountLifecycle`: `memberships()`, `hasLocalAssignment()`,
+  `suspend()`, `release()`). Der Lauf fragt `POST /api/v1/accounts/status` (`spec/v2/account-status`, übernommen aus
+  EduKSX-Architektur #258) in Blöcken zu 500 Paaren, prüft Aussteller, Stand-Kennung und Vollständigkeit und ändert bei
+  einer ungültigen Antwort nichts. Schritt 1 sofort (Konto gesperrt bzw. Zugehörigkeit ruhend, Vermerk in
+  `ident_reconciliation_marks`), Schritt 2 frühestens 24 Stunden später mit gleicher Stand-Kennung über denselben Weg
+  wie die Ereignisse (`account.deleted_by_ident` bzw. `membership.removed_by_ident` mit `origin: reconciliation`).
+  Notbremse (nur neue Abweichungen, `unknown` strenger) mit Freigabe und Verwerfen durch den Betrieb (Person als UUID,
+  Grund, Zahlen je Organisation in `--status`), Schwellen bis zum Vierfachen. Wechsel der Stand-Kennung: nichts
+  anwenden, Bestätigungen neu. Pflichtlauf nach dem Zurückspielen (`BackupRestore::after`), bis dahin verweigert
+  `FederatedLogin` die Anmeldung über Ident; ebenso bei Vermerk `unknown`. Zeitplan alle 15 Minuten
+  `--falls-faellig` (täglich ab fester Zeit je Instanz 01:00–05:00, `hourly` für Instanzen ohne eingehende
+  Verbindungen). Systemprüfung `ident_reconciliation` (3 bzw. 7 Tage ohne Lauf, Notbremse 7 Tage, Token), Kennzahlen
+  `ident_reconciliation_*`. Ab Werk aus (`EDUKSX_IDENT_RECONCILIATION`); Löschung bei `unknown` zusätzlich erst mit
+  `EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN` (Auflage C10, Stabilität der Subjekte). Die Tabellen des Abgleichs
+  kommen nie aus einer Sicherung (`BackupRestore::KEEP`). Entscheide nennen den Lauf (`--lauf`), danach werden die
+  Zahlen je Organisation gelöscht; `--vermerke-aufheben` räumt nach dem Ausschalten auf. Datenschutz: privacy-reviewer,
+  Auflagen C1–C11 (Plan) und D1–D5 (Code). **Übernahme nötig:** Module mit `eduksx.federation.ident_provider` zeigen
+  in der Systemprüfung neu einen Fehler, bis der Bestandsabgleich eingerichtet ist (`AccountReconciliation`, Tabellen,
+  Token) oder `ident_reconciliation` aus `eduksx.system.checks` genommen wird.
+- **Helfer für `robots.txt` und `sitemap.xml` (#209; Architektur #177, KONZEPT-MODULVORLAGE §4.5 S5/S6):**
+  `Http\SearchIndex` und Middleware `Http\Middleware\SearchIndexHeaders`, eingeschaltet mit
+  `eduksx.search_index.enabled` (ab Werk aus). Nur in der Produktion mit einer `https`-Adresse in `APP_URL` stehen die
+  öffentlichen Seiten aus `public_paths` in `sitemap.xml` und als `Allow` in `robots.txt` (dazu `asset_paths`, ab Werk
+  `/build/`); sonst sperrt `robots.txt` alles und `sitemap.xml` antwortet 404. `X-Robots-Tag: noindex, nofollow`
+  trägt ausserhalb der Produktion jede Antwort, **auch ohne eingeschalteten Helfer**; in der Produktion jede ausser
+  erfolgreichen GET-Antworten ohne Parameter auf die öffentlichen Seiten. Pfade mit Platzhaltern, Parametern oder
+  Endungen, Anmeldung, Zugänge, Demo, API, Administration, Downloads und die Seiten von Core weist der Helfer beim
+  Start ab; zur Laufzeit fällt eine falsche Liste auf «alles gesperrt» zurück. Abschalten je Instanz über eine
+  Einstellung vom Typ Wahr/Falsch (`setting`) oder eine Bedingung des Moduls (`SearchIndex::when()`); unlesbar heisst
+  gesperrt. `SearchIndex::meta()` liefert den Wert für `<meta name="robots">`. Module löschen `public/robots.txt` des
+  Laravel-Gerüsts. Übernommen aus der Registry (#238).
 - **Bekanntgaben an Stellen ohne Anmeldung (#317, F89):** `Security\Disclosures::record()` hält eine Bekanntgabe vor
   der Herausgabe als `disclosure.made` fest: Kanal, Recht, Typ (`law`, `order`, `consent`, `contract`) und Verweis der
   Grundlage, Kategorie der empfangenden Stelle aus festem Katalog (Modul ergänzt nur unter `module.<modul>.…`,

@@ -95,6 +95,24 @@ return [
     ],
 
     /*
+    | Bestandsabgleich mit Ident (EduKSX-Architektur docs/KONZEPT-BESTANDSABGLEICH.md, #310): holt verpasste Löschungen
+    | und Entzüge nach, in zwei Schritten (sofort sperren, nach 24 Stunden Bestätigung ausführen). Nur mit
+    | `federation.ident_provider` und einem Kontomodell mit Federation\AccountReconciliation. Täglich ab einer je Instanz
+    | festen Zeit zwischen 01:00 und 05:00 Uhr; `hourly` für Instanzen ohne eingehende Verbindungen (BA13). Eigenes
+    | Dienst-Token mit Scope ident:accounts.status empfohlen; ohne gilt das Token des Sperrstands (braucht den Scope
+    | dann zusätzlich). `delete_unknown`: Schritt 2 für «unknown» (Löschung) erst einschalten, wenn die Stabilität der
+    | Subjekte in Ident geklärt ist (Konzept §4.4, Auflage C10); bis dahin bleiben diese Konten gesperrt.
+    | Tabellen: php artisan vendor:publish --tag=eduksx-ident-reconciliation-migrations
+    */
+    'ident_reconciliation' => [
+        'enabled' => (bool) env('EDUKSX_IDENT_RECONCILIATION', false),
+        'ident_url' => env('EDUKSX_IDENT_RECONCILIATION_URL'),     // null = access_state.ident_url
+        'token' => env('EDUKSX_IDENT_RECONCILIATION_TOKEN'),       // Dienst-Token der Instanz (BA5), nur in der Umgebung
+        'hourly' => (bool) env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false),
+        'delete_unknown' => (bool) env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false),
+    ],
+
+    /*
     | Lokale Zuweisungen (docs/KONZEPT-ROLLEN.md E40; Access\Assignments): Beendete Zuweisungen löscht der Core nach
     | dieser Frist ab Ende der Zuweisung. Vorgabe ab Werk, keine Rechtsauskunft; die Organisation passt sie vor dem
     | Produktivbetrieb an ihre Vorschriften an.
@@ -546,10 +564,28 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit'],
         'environment' => [],
         'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
+    ],
+
+    /*
+    | Suchmaschinen (EduKSX-Architektur#177, KONZEPT-MODULVORLAGE §4.5 S5/S6, #209), ab Werk aus. Eingeschaltet liefert
+    | Core `/robots.txt` und `/sitemap.xml` und setzt `X-Robots-Tag: noindex, nofollow` auf jede Antwort, die nicht in
+    | den Suchindex darf. Indexiert wird nur in der Produktion und nur public_paths: Seiten ohne Anmeldung, Token oder
+    | Code (Startseite, Info-, Hilfe-, Rechtsseiten), ohne Platzhalter oder Parameter. Adressen aus APP_URL.
+    | asset_paths: Ordner mit Stilen und Skripten, die Suchmaschinen zum Darstellen der Seiten lesen dürfen.
+    | setting: optional eine Einstellung (Wahr/Falsch) des Moduls, mit der die Instanz das Indexieren abschaltet.
+    | Bewusst ohne env(): was öffentlich ist, legt das Modul fest, nicht die Instanz. Ausserhalb der Produktion trägt
+    | jede Antwort `noindex` auch ohne enabled. Wichtig: `public/robots.txt` des Laravel-Gerüsts löschen, sonst liefert
+    | der Webserver diese Datei statt der Route aus.
+    */
+    'search_index' => [
+        'enabled' => false,
+        'public_paths' => [],      // z. B. ['/', '/info', '/hilfe', '/rechtliches']
+        'asset_paths' => ['/build/'],
+        'setting' => null,
     ],
 
     /*

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/account-status.schema.json",
+  "title": "EduKSX – Bestandsabgleich, Antwort (Version 2)",
+  "description": "Antwort von Ident auf `POST /api/v1/accounts/status` (docs/KONZEPT-BESTANDSABGLEICH.md §4.1). Je angefragtes Paar genau ein Eintrag mit dem Status. Nur Kennungen, die das Modul selbst gesendet hat; keine Rollen, Namen, Gründe oder Zeitpunkte zu Personen (SP7, BA3). Ident antwortet vollständig oder mit einem Fehler, nie mit einer Teilantwort. Das Modul prüft `issuer` und `state_id`, bevor es etwas anwendet (BA12, BA15).",
+  "type": "object",
+  "required": [
+    "issuer",
+    "state_id",
+    "generated_at",
+    "accounts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "issuer": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 255,
+      "description": "Aussteller, für den Ident geantwortet hat; das Modul vergleicht ihn mit dem eigenen."
+    },
+    "state_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Stand-Kennung von Ident ohne Personenbezug (BA15). Ident erzeugt sie bei der Einrichtung und nach jedem Zurückspielen seiner Daten neu. Ändert sie sich, wendet das Modul in diesem Lauf nichts an."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "Zeitpunkt der Antwort in UTC; kein Zeitpunkt zu einer Person."
+    },
+    "accounts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/account"
+      }
+    }
+  },
+  "$defs": {
+    "account": {
+      "type": "object",
+      "required": [
+        "subject",
+        "organization_id",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[^@\\s]+$",
+          "description": "`sub` aus dem Token von Ident; pseudonym, nie eine E-Mail-Adresse."
+        },
+        "organization_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Organisation, in der das Modul die Zugehörigkeit führt."
+        },
+        "status": {
+          "enum": [
+            "active",
+            "unassigned",
+            "removed",
+            "unknown"
+          ],
+          "description": "active = Konto besteht, Zugehörigkeit bestätigt, dem Modul zugewiesen. unassigned = Konto und Zugehörigkeit bestehen, in Ident keine Zuweisung zum Modul (BA10). removed = Konto besteht, aber keine bestätigte Zugehörigkeit zu dieser Organisation; ebenso, wenn die Organisation nicht besteht oder nicht zur anfragenden Instanz gehört (BA9). unknown = kein Konto zu Aussteller und Subjekt (gelöscht oder nie bekannt)."
+        }
+      }
+    }
+  }
+}

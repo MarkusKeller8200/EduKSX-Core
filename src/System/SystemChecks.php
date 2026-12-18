@@ -6,6 +6,7 @@ use Closure;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Backup\BackupHealth;
 use EduKSX\Core\Erasure\ErasureRegister;
+use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Platform\Health;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ use Throwable;
  *
  * Eingebaute Prüfungen (Auswahl in `eduksx.system.checks`): app_key, debug, url, secure_cookies, database, storage,
  * mail, queue, health (die Prüfungen von `/health` als eigener Bereich), backup (Datensicherung, #277), erasure
- * (Löschregister, #276). Eigene
+ * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310). Eigene
  * Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -121,6 +122,7 @@ final class SystemChecks
             'erasure' => array_map(fn (array $row): SystemCheck => new SystemCheck('Löschregister', $row['name'], $row['status'], $row['hint']), ErasureRegister::health()),
             'backup' => array_map(fn (array $row): SystemCheck => new SystemCheck('Sicherung', $row['name'], $row['status'], $row['hint']), BackupHealth::checks()),
             'platform_audit' => self::platformAudit(),
+            'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1]), IdentReconciliation::health()),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }
