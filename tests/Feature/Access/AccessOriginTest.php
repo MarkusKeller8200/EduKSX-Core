@@ -275,7 +275,7 @@ final class AccessOriginTest extends TestCase
         $this->assertNull(AccessOrigin::scopes(self::claim(), 'a-17'));
     }
 
-    /** R34: Ohne eingeschalteten Sperrstand und im lokalen Betrieb (bis Etappe 2b) gibt es keine Herkunft. */
+    /** R34: Ohne eingeschalteten Sperrstand gibt es keine Herkunft; lokal nur für Zuweisungen des lokalen Bestands, nie von Ident. */
     public function test_no_origin_without_state_or_in_local_operation(): void
     {
         Http::fake();

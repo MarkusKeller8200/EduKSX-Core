@@ -33,7 +33,8 @@ use Throwable;
  * - Der Speicher ist wählbar (`eduksx.access_state.origin_store`); ohne Angabe der Standard-Cache der Anwendung. Er
  *   darf nicht ohne getrennte Präfixe mit anderen Anwendungen geteilt werden.
  * - Ist Ident nicht erreichbar oder die Antwort unpassend, gibt es keine Herkunft; nichts davon wird vorgehalten.
- * - Im lokalen Betrieb ohne Ident liefert erst der lokale Baustein der Etappe 2b die Herkunft; bis dahin null.
+ * - Im lokalen Betrieb ohne Ident kommt die Herkunft in derselben Struktur aus den lokalen Zuweisungen
+ *   ({@see LocalClaim::origin()}, R44) und wird nicht vorgehalten.
  *
  * @experimental
  */
@@ -63,6 +64,12 @@ final class AccessOrigin
     {
         if (! self::current($claim, $assignmentId)) {
             return null;
+        }
+        if (AccessState::local()) {
+            // lokal liegt die Zuweisung in der eigenen Datenbank: nichts vorhalten
+            $origin = self::fetch($claim, $assignmentId);
+
+            return $origin === null ? null : self::cleanScopes($origin['scopes'] ?? null);
         }
         $key = self::key($claim, $assignmentId);
         $kept = self::store()->get($key);
@@ -97,17 +104,20 @@ final class AccessOrigin
     }
 
     /**
-     * Herkunft bei Ident holen und gegen den Claim prüfen; null, wenn sie nicht verfügbar ist oder nicht passt.
+     * Herkunft bei Ident (lokal: aus den eigenen Zuweisungen) holen und gegen den Claim prüfen; null, wenn sie nicht verfügbar ist oder nicht passt.
      *
      * @return array<string, mixed>|null
      */
     private static function fetch(RoleClaim $claim, string $assignmentId): ?array
     {
         try {
-            $origin = IdentAccessClient::assignment($claim->organizationId, $assignmentId);
+            $origin = AccessState::local() ? LocalClaim::origin($claim->organizationId, $assignmentId) : IdentAccessClient::assignment($claim->organizationId, $assignmentId);
         } catch (IdentAccessFailed $e) {
             Log::warning('eduksx.access_origin.failed', ['reason' => $e->getMessage()]);
 
+            return null;
+        }
+        if ($origin === null) {
             return null;
         }
         if (! self::fits($origin, $claim)) {
@@ -120,12 +130,12 @@ final class AccessOrigin
     }
 
     /**
-     * Darf es für diese Zuweisung jetzt eine Herkunft geben: Sperrstand ein, aktuell und nicht lokal; die Zuweisung
+     * Darf es für diese Zuweisung jetzt eine Herkunft geben: Sperrstand ein und aktuell (lokal bestätigt); die Zuweisung
      * steht im Claim, gilt und ist nicht gesperrt?
      */
     private static function current(RoleClaim $claim, string $assignmentId): bool
     {
-        if (! AccessState::enabled() || AccessState::localUnconfirmed() || AccessState::local() || AccessState::isStale($claim->organizationId)) {
+        if (! AccessState::enabled() || AccessState::localUnconfirmed() || AccessState::isStale($claim->organizationId)) {
             return false;
         }
         foreach (AccessState::allowed($claim) as $entry) {

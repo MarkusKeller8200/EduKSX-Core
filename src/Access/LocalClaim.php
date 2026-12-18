@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Module;
+use EduKSX\Core\Spec\Schemas;
 use LogicException;
 
 /**
@@ -126,6 +127,66 @@ final class LocalClaim
         }
 
         return $entries;
+    }
+
+    /**
+     * Herkunft einer lokalen Zuweisung in der Struktur von `spec/v2/access-assignment` (E53, R27, R44): Funktionsrolle,
+     * Geltungsbereiche, Gültigkeit, Zustand, Freigabe, Quellzuweisung einer Delegation und die Modulrollen dieses
+     * Moduls mit ihrer Quellrolle. null, wenn es die Zuweisung in dieser Organisation nicht gibt, sie ein Antrag
+     * geblieben ist oder einem Servicekonto gehört. Ob jemand die Herkunft sehen darf, prüft {@see AccessOrigin}.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function origin(string $organizationId, string $assignmentId): ?array
+    {
+        self::assertLocal();
+        $organizationId = strtolower($organizationId);
+        $assignment = Assignments::find($assignmentId);
+        $state = Assignments::state($assignmentId);
+        if ($assignment === null || $assignment->functionRole === null || strtolower($assignment->organizationId) !== $organizationId
+            || ! in_array($state, [Assignments::ACTIVE, Assignments::SUSPENDED, Assignments::REVOKED], true)) {
+            return null;
+        }
+        $id = strtolower($assignmentId);
+        $now = CarbonImmutable::now('UTC');
+        $utc = fn (DateTimeImmutable $time): string => $time->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+        $blocked = $state === Assignments::SUSPENDED
+            || AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $assignment->subject)
+            || AccessLocks::roleBlocked($organizationId, $assignment->functionRole);
+        $origin = [
+            'organization_id' => $organizationId,
+            'module' => Module::key(),
+            'assignment' => $id,
+            'actor' => ['type' => RoleClaim::PERSON, 'subject' => $assignment->subject],
+            'function_role' => $assignment->functionRole,
+            'scopes' => $assignment->scopes,
+            'valid_from' => $utc($assignment->validFrom),
+            'state' => match (true) {
+                $state === Assignments::REVOKED => 'revoked',
+                $blocked => 'locked',
+                $assignment->validUntil !== null && $assignment->validUntil <= $now => 'expired',
+                default => 'active',
+            },
+            'configuration_version' => AccessState::configurationVersion($organizationId) ?? self::VERSION,
+            'security_version' => AccessState::securityVersion($organizationId) ?? 0,
+            'entries' => array_map(
+                fn (array $entry): array => ['role' => $entry['role'], 'inherited' => $entry['inherited'], 'source_role' => $entry['source_role']],
+                self::entries($id, $assignment, self::mapping()),
+            ),
+        ];
+        if ($assignment->validUntil !== null) {
+            $origin['valid_until'] = $utc($assignment->validUntil);
+        }
+        $approved = Assignments::approvedAt($id);
+        if ($approved !== null) {
+            $origin['approval'] = ['reference' => $id, 'approved_at' => $utc($approved)];
+        }
+        if ($assignment->delegatedFrom !== null) {
+            $origin['delegated'] = true;
+            $origin['delegated_from'] = strtolower($assignment->delegatedFrom);
+        }
+
+        return Schemas::errors('access-assignment', $origin, 'v2') === [] ? $origin : null;
     }
 
     /**

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessCheck;
+use EduKSX\Core\Access\AccessOrigin;
 use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
@@ -203,6 +204,71 @@ final class LocalClaimTest extends TestCase
         $this->assertSame([], $empty->entries);
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T09:00:00Z'));
         $this->assertFalse(self::allowed($claim, 'pupils.contact', ['class' => 'class-3a']));   // Sitzung abgelaufen
+    }
+
+    /** E53, R27, R44: Die lokale Herkunft hat die Struktur von Ident: Rolle, Geltungsbereiche, Gültigkeit und Modulrollen mit Quellrolle. */
+    public function test_local_origin_has_the_structure_of_idents(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1');
+        $claim = LocalClaim::forAccount(self::ORG, 'konto-17');
+
+        $origin = AccessOrigin::of($claim, $id);
+
+        $this->assertNotNull($origin);
+        $this->assertSame('pedagogy.class_teacher', $origin['function_role']);
+        $this->assertSame(['type' => 'person', 'subject' => 'konto-17'], $origin['actor']);
+        $this->assertSame(['class' => 'class-3a'], $origin['scopes']);
+        $this->assertSame('2027-08-01T00:00:00Z', $origin['valid_until']);
+        $this->assertSame('active', $origin['state']);
+        $this->assertSame(LocalClaim::VERSION, $origin['configuration_version']);
+        $this->assertSame([
+            ['role' => 'class_teacher', 'inherited' => false, 'source_role' => 'pedagogy.class_teacher'],
+            ['role' => 'reader', 'inherited' => true, 'source_role' => 'pedagogy.teacher'],
+        ], $origin['entries']);
+        $this->assertArrayNotHasKey('approval', $origin);
+        $this->assertSame(['class' => 'class-3a'], AccessOrigin::scopes($claim, $id));
+    }
+
+    /** R19, R22, R34: Herkunft gibt es nur für Zuweisungen des eigenen Claims und der eigenen Organisation. */
+    public function test_local_origin_only_for_own_assignments(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1');
+        $other = Assignments::request(self::assignment(['subject' => 'konto-18']), 'konto-1');
+        $claim = LocalClaim::forAccount(self::ORG, 'konto-17');
+
+        $this->assertNull(AccessOrigin::of($claim, $other));
+        $this->assertNull(AccessOrigin::scopes($claim, $other));
+        $this->assertNull(AccessOrigin::of($claim, '0193a1b2-0000-7000-8000-0000000000ff'));
+        $this->assertNull(LocalClaim::origin(self::OTHER, $id));
+        $this->assertNull(LocalClaim::origin(self::ORG, 'keine-uuid'));
+    }
+
+    /** R37, E66: Eine Sperre geht vor; die Herkunft nennt den Zustand, gibt aber nichts mehr frei. */
+    public function test_local_origin_stops_with_a_lock(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1');
+        $issued = LocalClaim::forAccount(self::ORG, 'konto-17');
+        Assignments::suspend($id, 'konto-1');
+
+        $this->assertNull(AccessOrigin::of($issued, $id));
+        $this->assertNull(AccessOrigin::scopes($issued, $id));
+        $this->assertSame('locked', LocalClaim::origin(self::ORG, $id)['state'] ?? null);
+
+        Assignments::revoke($id, 'konto-1');
+        $this->assertSame('revoked', LocalClaim::origin(self::ORG, $id)['state'] ?? null);
+    }
+
+    /** E43, R27: Die Herkunft einer genehmigten Zuweisung nennt die Freigabe; ein offener Antrag hat keine Herkunft. */
+    public function test_local_origin_names_the_approval(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1', true);
+        $this->assertNull(LocalClaim::origin(self::ORG, $id));
+
+        Assignments::approve($id, 'konto-2');
+
+        $origin = LocalClaim::origin(self::ORG, $id);
+        $this->assertNotNull($origin);
+        $this->assertSame(['reference' => $id, 'approved_at' => '2026-12-18T08:00:00Z'], $origin['approval']);
     }
 
     /** Mit Ident kommt der Claim aus dem Token: Der lokale Baustein stellt dann nichts aus. */

@@ -182,6 +182,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2b, vierter Teil (#156):** `Access\LocalClaim` stellt im lokalen Betrieb aus den wirksamen
   Zuweisungen denselben Claim aus, den sonst Ident liefert (`forAccount()`, für Gastsitzungen `forGuest()`); die
   Zugriffsprüfung und die Gates arbeiten damit unverändert. Festlegungen F23 und F24 im Konzept.
+- **Rollenmodell, Etappe 2b, siebter Teil (#156):** Lokale Herkunft: `Access\AccessOrigin` liefert im lokalen
+  Betrieb die Herkunft einer Zuweisung aus dem eigenen Bestand (`LocalClaim::origin()`, Struktur wie bei Ident; E53,
+  R27, R44). Festlegung F33.
 - **Rollenmodell, Etappe 2b, sechster Teil (#156):** Sensible Zuweisungen erkennt der Core lokal aus dem Manifest
   (`AssignmentRules::sensitive()`, E43): `Assignments::request()` speichert sie von selbst als Vier-Augen-Antrag.
   Delegation durch die Inhaberin bzw. den Inhaber (`Assignments::delegate()`; E30, R7, R36): immer ein Antrag,
