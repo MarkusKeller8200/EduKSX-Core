@@ -100,7 +100,10 @@ die übliche Verwaltung hat es nicht:
   Vorgesetzte zur Leistungsbeurteilung weitergegeben. [Das Organ regelt, wann es Vorgesetzten oder der Personalstelle
   offensteht, etwa bei einem Verdacht auf Missbrauch.]
 - Den **Notfallzugriff** des Plattformbetriebs melden wir [den Organisations-Admins, der ISV und der bzw. dem
-  Datenschutzbeauftragten]; er wird innert 5 Arbeitstagen gesichtet.
+  Datenschutzbeauftragten]; er wird innert 5 Arbeitstagen gesichtet. Er dauert höchstens 60 Minuten und umfasst nur
+  einzelne, ausdrücklich genannte Rechte, nie einen Export. Jede Nutzung steht mit dem Recht und den Referenzen der
+  eingesehenen Datensätze im Protokoll. Bleibt die Sichtung aus oder ergibt sie Bedenken, erfährt es [das
+  Schulpräsidium].
 
 #### 5. Ihre Rechte
 

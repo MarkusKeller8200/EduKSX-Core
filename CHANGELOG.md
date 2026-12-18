@@ -7,6 +7,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Notfallzugriff im neuen Rollenmodell mit Meldung und Sichtung (#316; Rollenkonzept R8, E42, E79, F90):**
+  `Access\EmergencyGrants` mit `start()` (Plattformrolle aus `eduksx.emergency.start_roles`, ab Werk die Betriebsrolle;
+  frischer zweiter Faktor; 1–60 Minuten; Anlass aus festem Satz; Auftragsreferenz ohne Leerzeichen; einzelne Rechte mit
+  `sensitive` oder `elevated`, nie Exporte; keine Verlängerung), `end()`, `expire()` (jede Minute, auch Entzug bei
+  gesperrtem Plattformkonto), `review()` und `overview()` mit dem neuen Recht `access.emergency.review` (ab Werk ISV
+  und Datenschutz, nie das auslösende Konto), `escalate()` (täglich 07:45, überfällige Sichtung ans Präsidium),
+  `prune()` (5 Jahre nach Ende, nicht bei laufendem Halt). `AccessCheck::decideEmergency()` prüft jede Nutzung und
+  protokolliert sie mit den Referenzen der Datensätze (`access.emergency_used`); ohne Eintrag kein Zugriff. Ereignis
+  `EmergencyGrantChanged` mit Empfängerrollen und nicht besetzten Rollen. Tabelle `access_emergency_grants`
+  (`eduksx-access-assignment-migrations`), Einstellungen `eduksx.emergency.*`.
 - **Bekanntgaben an Stellen ohne Anmeldung (#317, F89):** `Security\Disclosures::record()` hält eine Bekanntgabe vor
   der Herausgabe als `disclosure.made` fest: Kanal, Recht, Typ (`law`, `order`, `consent`, `contract`) und Verweis der
   Grundlage, Kategorie der empfangenden Stelle aus festem Katalog (Modul ergänzt nur unter `module.<modul>.…`,
@@ -476,6 +486,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Core um oder schalten `eduksx.routes.metrics` aus; README «/metrics (S5)». Module, die ihre Routen auf
   Vollständigkeit prüfen (Registry: `SitemapTest`), nehmen `/metrics` in die Ausnahmen auf; der Nachtlauf mit Core aus
   main meldet das bis dahin.
+
+### Veraltet
+- `Access\EmergencyAccess` (Notfallzugriff des Super-Admins im alten Modell) gilt nur noch bis zum Umstieg des Moduls
+  auf das Rollenmodell; danach `Access\EmergencyGrants` (#316, Entscheid 18.12.2026).
 
 ### Geändert
 - **Plattform-Schemas aus EduKSX-Architektur @ 12400cc:** S4 `event` v1/v2 mit optionalem `subject` in
