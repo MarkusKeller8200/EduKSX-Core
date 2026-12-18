@@ -81,4 +81,19 @@ final class LocalClaimEntriesTest extends TestCase
 
         $this->assertSame([], LocalClaim::entries(self::ID, $service, self::MAPPING));
     }
+
+    /** R36: Ein Eintrag aus einer Delegation trägt das Kennzeichen und die Quellzuweisung, damit nur delegierbare Rechte gelten. */
+    public function test_delegation_is_marked(): void
+    {
+        $source = '0193A1B2-0000-7000-8000-0000000000A9';
+        $delegation = new Assignment('person', 'konto-19', self::ORG, 'pedagogy.teacher', [], ['class' => 'class-3a'],
+            new DateTimeImmutable('2026-12-01T00:00:00Z'), new DateTimeImmutable('2027-02-01T00:00:00Z'), null, null, $source);
+
+        $entries = LocalClaim::entries(self::ID, $delegation, self::MAPPING);
+
+        $this->assertCount(1, $entries);
+        $this->assertTrue($entries[0]['delegated']);
+        $this->assertSame(strtolower($source), $entries[0]['delegated_from']);
+        $this->assertFalse(isset(LocalClaim::entries(self::ID, self::person('pedagogy.teacher'), self::MAPPING)[0]['delegated']));
+    }
 }

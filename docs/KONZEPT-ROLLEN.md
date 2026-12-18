@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.17, Meilenstein 0.9.0; Festlegungen der Etappen 2a und 2b ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.18, Meilenstein 0.9.0; Festlegungen der Etappen 2a und 2b ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -891,6 +891,14 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | E70 | Link und Einmalcode dürfen über denselben Kanal an dieselbe Adresse gehen, wenn der Code erst auf Anforderung in der laufenden Anmeldung erzeugt wird (wer den Link vorweist, löst ihn aus) und höchstens 10 Minuten gilt. Das Modul legt je Zugang beim Ausstellen fest, ob das erlaubt ist. Stellt die Verwaltung den Code im Voraus aus, bleibt es bei zwei Kanälen (E44). Die Bestätigung ohne Funktionsrolle (erster Organisations-Admin, E54) braucht immer zwei Kanäle. Wer das Postfach hat, hat damit Link und Code: Das Restrisiko steht in der Folgenabschätzung (Risiko 6) | Zuweisung und Zugang, R13, E44, #149, Registry #322 | Im Test |
 | E71 | Neben dem Einmalcode gibt es den Zugangscode, z. B. im Brief an die Eltern: länger als der Einmalcode (12 Zeichen), mehrfach verwendbar bis zur Frist des Zugangs, zugestellt nur per Brief oder persönlich und nie über den Kanal des Links, nur für Zugänge mit Funktionsrolle, gespeichert nur als Hash. Fehlversuche sperren den Zugang; nach dem Entsperren gilt der Zugangscode weiter. Ein neuer Zugangscode ersetzt den alten und beendet laufende Sitzungen; das geht auch bei gesperrtem Zugang, damit ein bekannt gewordener Code vor dem Entsperren ersetzt wird. Link und Zugangscode gehen nie in derselben Sendung hinaus. Solange ein Zugangscode gilt, gibt es für diesen Zugang keine Einmalcodes | Zuweisung und Zugang, R13, E44, #149, Registry #322 | Im Test |
 
+## Entscheide 1.18
+
+**Offene Stelle zwischen R26 und E30: wann eine Delegation durch die Inhaberin bzw. den Inhaber wirksam wird.** Markus hat am 18.12.2026 den Auftrag gegeben, offene Fragen bis zu seinem Test nach Empfehlung zu beantworten; die Kachel dazu steht im Projekt-Thread. Der Entscheid ist so umgesetzt und wartet auf seine Bestätigung.
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E73 | Jede Delegation durch die Inhaberin bzw. den Inhaber ist ein Antrag und wird erst wirksam, wenn eine unabhängige zweite Person mit `access.delegations.manage` und der Befugnis für den Geltungsbereich sie bestätigt (R26 wörtlich); nie die delegierende oder die begünstigte Person. Bei sensiblen Rollen braucht die bestätigende Person zusätzlich `access.approvals.approve` (E30, E43). Begründung: Die strengere Lesart lässt sich später lockern, eine bereits wirksame Delegation nicht zurücknehmen | Zuweisung und Zugang, R7, R26, R36; #156, Ident #36 | Im Test (nach Empfehlung, Bestätigung Markus offen) |
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -981,6 +989,9 @@ Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen 
 | F27 | Rolle sperren und entsperren verlangt `access.roles.suspend`, Konto sperren und entsperren `access.assignments.suspend`, je für die ganze Organisation. Entsperren darf nie, wer selbst profitiert: beim Konto die Person selbst, bei der Rolle wer eine Zuweisung an diese Rolle oder eine Rolle darunter hat. Das Konto eines Organisations-Admins entsperrt auch das Schulpräsidium; der Befehl nach E72 hebt auch die Kontosperre auf. Trifft eine Kontosperre den letzten wirksamen Organisations-Admin, wird sie wie in E69 gemeldet | Im Test |
 | F28 | Bestätigen verlangt `access.reviews.manage` und die Befugnis für die Zuweisung; nie bestätigt die begünstigte Person. Die Zuweisung eines Organisations-Admins oder einer genehmigenden Stelle bestätigt auch das Schulpräsidium (E48: lokal entscheidet das Schulpräsidium). Eine kontrolliert entsperrte Zuweisung gilt als überprüft | Im Test |
 | F29 | Letzte genehmigende Stelle (E26) ist die letzte wirksame Zuweisung an `org_admin`, `governance.data_owner` oder `board.president`. Sie und der letzte Organisations-Admin werden bei versäumter Überprüfung gemeldet statt gesperrt: je Stufe einmal (nach der Frist, nach den 30 weiteren Tagen), als Ereignis für das Modul und im Sicherheitsprotokoll. Danach bleibt die Zuweisung wirksam, bis das Schulpräsidium sie bestätigt oder jemand sie sperrt; fehlt ein Schulpräsidium, bleibt sie gemeldet | Im Test |
+| F30 | Sensibel (E43) leitet der Core lokal aus dem Manifest des eigenen Moduls ab: Gibt die Funktionsrolle über ihre Modulrollen ein Recht mit `sensitive` oder `approval`, ist die Zuweisung ein Vier-Augen-Antrag; über Elternrollen zählen nur vererbbare Rechte (R27). Was andere Module zuordnen, kennt der lokale Baustein nicht; das Modul kann die Zuweisung zusätzlich als sensibel kennzeichnen | Im Test |
+| F31 | Lokale Delegation (E30, R7, R36): dieselbe Funktionsrolle und dieselben Geltungsbereiche wie die Quellzuweisung, innerhalb ihrer Laufzeit und immer mit Enddatum; nur aus einer eigenen, jetzt wirksamen Zuweisung und nur, wenn die Rolle im Modul mindestens ein delegierbares Recht gibt. Engere Geltungsbereiche und Weiterdelegation gibt es lokal nicht. Der Claim kennzeichnet die Einträge als delegiert, sodass nur delegierbare Rechte gelten | Im Test |
+| F32 | Eine Delegation gilt nur, solange die Quellzuweisung wirksam und das Konto der Inhaberin bzw. des Inhabers nicht gesperrt ist; mit dem Entzug der Quelle wird sie entzogen, ein offener Antrag abgelehnt. Die eigene Delegation beendet die Inhaberin bzw. der Inhaber selbst; die begünstigte Person kann den Antrag ablehnen | Im Test |
 
 ## Ausblick
 

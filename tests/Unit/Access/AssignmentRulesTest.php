@@ -168,4 +168,65 @@ final class AssignmentRulesTest extends TestCase
         }
         $this->assertSame([], AssignmentRules::grantProblems($assignment, 'konto-2', 'konto-3', true));
     }
+
+    /** @return array<string, mixed> */
+    private static function manifest(): array
+    {
+        $ability = fn (array $flags): array => [...['inheritable' => false, 'delegable' => false, 'sensitive' => false, 'approval' => false], ...$flags];
+
+        return [
+            'abilities' => [
+                'pupils.read' => $ability(['inheritable' => true, 'delegable' => true]),
+                'pupils.contact' => $ability([]),
+                'reports.read' => $ability(['approval' => true, 'delegable' => true]),
+                'health.read' => $ability(['sensitive' => true, 'approval' => true]),
+                'notes.archive' => $ability(['approval' => true]),
+            ],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'notes.archive'], 'counsellor' => ['reports.read'], 'nurse' => ['health.read']],
+            'function_roles' => [
+                'pedagogy.teacher' => ['reader', 'class_teacher'], 'pedagogy.principal' => ['counsellor'],
+                'pedagogy.special_needs_teacher' => ['nurse'], 'pedagogy.subject_teacher' => [],
+            ],
+        ];
+    }
+
+    /** E37, E43: Sensibel ist eine Zuweisung, wenn die Zuordnung ihrer Rolle ein Recht mit `sensitive` oder `approval` gibt. */
+    public function test_sensitivity_follows_the_mapping(): void
+    {
+        $this->assertTrue(AssignmentRules::sensitive(self::assignment(), self::manifest()));   // approval
+        $this->assertTrue(AssignmentRules::sensitive(self::assignment(['functionRole' => 'pedagogy.special_needs_teacher']), self::manifest()));   // sensitive
+        $this->assertTrue(AssignmentRules::sensitive(self::assignment(['functionRole' => 'pedagogy.teacher']), self::manifest()));
+        $this->assertFalse(AssignmentRules::sensitive(self::assignment(['functionRole' => 'administration.clerk']), self::manifest()));
+        $this->assertFalse(AssignmentRules::sensitive(self::assignment(), []));
+        $this->assertFalse(AssignmentRules::sensitive(self::assignment(), ['abilities' => 'x', 'roles' => 7, 'function_roles' => null]));
+    }
+
+    /** R27, E43: Über eine Elternrolle zählen nur vererbbare Rechte; ein nicht vererbbares Freigaberecht der Elternrolle macht die Unterrolle nicht sensibel. */
+    public function test_inherited_sensitivity_needs_inheritable_rights(): void
+    {
+        $this->assertFalse(AssignmentRules::sensitive(self::assignment(['functionRole' => 'pedagogy.subject_teacher']), self::manifest()));
+        $manifest = self::manifest();
+        $manifest['abilities']['notes.archive']['inheritable'] = true;
+        $this->assertTrue(AssignmentRules::sensitive(self::assignment(['functionRole' => 'pedagogy.subject_teacher']), $manifest));
+    }
+
+    /** E36, E43: Bei einem Servicekonto zählen die direkt vergebenen Modulrollen. */
+    public function test_service_account_sensitivity_follows_its_module_roles(): void
+    {
+        $service = ['actor' => 'service', 'functionRole' => null, 'validUntil' => new DateTimeImmutable('2027-08-01T00:00:00Z'), 'basis' => 'Auftrag 2026-031'];
+
+        $this->assertTrue(AssignmentRules::sensitive(self::assignment([...$service, 'moduleRoles' => ['nurse']]), self::manifest()));
+        $this->assertFalse(AssignmentRules::sensitive(self::assignment([...$service, 'moduleRoles' => ['reader']]), self::manifest()));
+    }
+
+    /** R36, E43: Delegieren lässt sich nur eine Rolle mit mindestens einem delegierbaren, nicht besonders schützenswerten Recht. */
+    public function test_delegable_needs_a_delegable_right(): void
+    {
+        $this->assertTrue(AssignmentRules::delegable(self::assignment(['functionRole' => 'pedagogy.teacher']), self::manifest()));
+        $this->assertTrue(AssignmentRules::delegable(self::assignment(['functionRole' => 'pedagogy.subject_teacher']), self::manifest()));   // geerbt
+        $this->assertTrue(AssignmentRules::delegable(self::assignment(), self::manifest()));
+        $this->assertFalse(AssignmentRules::delegable(self::assignment(['functionRole' => 'pedagogy.special_needs_teacher']), ['abilities' => self::manifest()['abilities'], 'roles' => self::manifest()['roles'], 'function_roles' => ['pedagogy.special_needs_teacher' => ['nurse']]]));
+        $this->assertFalse(AssignmentRules::delegable(self::assignment(['functionRole' => 'org_admin', 'scopes' => ['organization' => self::ORG]]), self::manifest()));
+        $this->assertFalse(AssignmentRules::delegable(self::assignment(), []));
+    }
 }
