@@ -648,7 +648,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `access.platform_audit.*`, Plattformrolle «Informationssicherheit der Plattform», nie zusammen mit der Betriebsrolle
   (Karenz 12 Monate), ohne dritte Person nur Auskunft zu zweit, Merkmal `organization_invalid`, Auskunft zu
   Plattformrollen über die Zuweisungen (EduKSX-Architektur RO16). Folgenabschätzung ergänzt (Risiken 35 bis 40, O23 bis
-  O25). Umsetzung in #343.
+  O25). Umsetzung in #343 (F96, Version 1.34).
 - **Eingeschränkte Bearbeitung, offene Punkte F87 (#330):** Rollenkonzept Version 1.32 mit E93: Reihenfolge der Prüfung
   (Mandant und Leserecht vor `processing_restricted`), gestufte Fristen des Protokolls (5 Jahre bzw. 12 Monate), Weg über
   das Schulpräsidium im Betrieb mit Ident (EduKSX-Architektur DB-E30 und RO15). F87 a und b nachgeführt (PR 342).
