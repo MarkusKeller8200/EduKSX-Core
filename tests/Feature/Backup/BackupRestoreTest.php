@@ -223,4 +223,46 @@ final class BackupRestoreTest extends TestCase
             ->expectsQuestion('Schlüsselpaar des Betriebs (wird nicht angezeigt)', BackupCipher::generateKeypair()['keypair'])
             ->assertExitCode(1);
     }
+
+    public function test_maintenance_stays_on_when_a_later_step_fails(): void
+    {
+        $manifest = $this->backup();
+        BackupRestore::after('kaputt', function (): void {
+            throw new \RuntimeException('Schritt gescheitert');
+        });
+
+        try {
+            BackupRestore::run($manifest['id'], self::$keys['keypair'], false, Actor::console());
+            $this->fail('Der Fehler des Schritts muss durchschlagen.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Wartungsmodus bleibt an', $e->getMessage());
+        }
+        $this->assertTrue(app()->maintenanceMode()->active());
+        $this->assertTrue(DB::table('security_events')->where('action', 'backup.restored')->where('result', 'failed')->exists());
+    }
+
+    public function test_move_only_into_an_empty_system(): void
+    {
+        $manifest = $this->backup();
+
+        $result = BackupRestore::run($manifest['id'], self::$keys['keypair'], false, Actor::console(), null, true);
+
+        $this->assertContains('security_events', $result['restored']);
+        $this->assertNull($result['pre_backup']);
+        $this->assertTrue(SecurityLog::verify()['valid'], 'Kette aus der Sicherung, Eintrag angehängt');
+        $this->assertTrue(DB::table('security_events')->where('action', 'backup.restored')->where('result', 'ok')->exists());
+
+        SecurityLog::record('access.test');
+        $this->refusedWith('move', fn () => BackupRestore::run($manifest['id'], self::$keys['keypair'], true, Actor::console(), null, true));
+    }
+
+    public function test_manifest_without_time_is_refused(): void
+    {
+        $manifest = $this->backup();
+        $without = $manifest;
+        unset($without['created_at']);
+        BackupStore::saveManifest($without);
+
+        $this->refusedWith('manifest', fn () => BackupRestore::run($manifest['id'], self::$keys['keypair'], true, Actor::console()));
+    }
 }

@@ -51,7 +51,7 @@ der Einreichung stellen kann.
 | F1 | Ist die Vorabkontrolle nötig, und können Ident und Rollenmodell gemeinsam eingereicht werden? | O2 | Im Plattformbetrieb voraussichtlich nötig; ein Paket | Offen |
 | F2 | Genügt beim Notfallzugriff des Plattformbetriebs die nachträgliche Sichtung, ohne vorgängige Freigabe durch eine zweite Person? | O7, E42 | E42 bleibt, bis die Antwort vorliegt | Offen |
 | F3 | Treffen die Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» zu? | O8 | Beide eher nein | Offen |
-| F4 | Erweitert die Datensicherung im Core (verschlüsselter Dump, Download nur für den Umzug einer Instanz, Löschregister) die Vorabkontrolle? Genügen 30 Tage Verbleib gelöschter Daten in Snapshots? | O13 | Ja, als Nachtrag im selben Paket; Download auf `prod` bis zur Antwort gesperrt | Offen |
+| F4 | Erweitert die Datensicherung im Core (verschlüsselter Dump, Download nur für den Umzug einer Instanz, Löschregister) die Vorabkontrolle? Genügen 30 Tage Verbleib gelöschter Daten in Snapshots? | O13 | Ja, als Nachtrag im selben Paket; Download auf `prod` bleibt bis zur Antwort ausgeschaltet | Offen |
 
 ## 3. Was das Organ vor der Einreichung tut
 

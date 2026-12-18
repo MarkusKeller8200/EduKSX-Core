@@ -94,8 +94,10 @@ final class BackupDownload
     public static function take(string $token, Actor $actor): ?array
     {
         $copy = BackupStore::directory().'/'.self::FOLDER.'/'.hash('sha256', $token);
-        $meta = is_file($copy.'.json') ? json_decode((string) file_get_contents($copy.'.json'), true) : null;
-        @unlink($copy.'.json');
+        // den Link zuerst atomar beanspruchen: zwei gleichzeitige Abrufe lösen ihn nie beide ein
+        $taken = $copy.'.taken';
+        $meta = is_file($copy.'.json') && @rename($copy.'.json', $taken) ? json_decode((string) file_get_contents($taken), true) : null;
+        @unlink($taken);
         $id = is_array($meta) && is_string($meta['id'] ?? null) ? $meta['id'] : null;
         $valid = $id !== null && is_file($copy)
             && hash_equals((string) ($meta['actor'] ?? ''), (string) $actor->id)

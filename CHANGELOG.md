@@ -34,7 +34,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   - `Backup\BackupFeatures`, `BackupStore`, `BackupEntry`, `BackupHealth`: Schalter je Modul (`list` an, `create`,
     `download`, `restore_command` aus; `download` bei besonders schützenswerten Daten nur mit zweitem Schalter, beim
     Selbst-Hosting nie), Liste aus Manifesten und dem Ordner des Betriebs (nur lesend, ohne Dateinamen und Pfade),
-    Fristen 30 Tage bzw. Manifest 1 Jahr (`eduksx:sicherungen --prune`, täglich 02:50), Seite «Sicherungen»
+    Fristen 30 Tage bzw. Manifest 1 Jahr (`eduksx:sicherungen --prune`, stündlich, damit Kopien für den Download höchstens 1 Stunde liegen), Seite «Sicherungen»
     (`eduksx.backups.routes`, Middleware mit Rechteprüfung Pflicht) und eingebaute Systemprüfung `backup`.
   - `Backup\BackupWriter`, `BackupCipher`, `BackupArchive`: Dump von SQLite und PostgreSQL als JSON Lines, gepackt und
     mit dem öffentlichen Schlüssel des Betriebs verschlüsselt (libsodium, Strom); konsistenter Schnappschuss, Manifest

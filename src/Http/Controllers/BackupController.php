@@ -55,7 +55,7 @@ final class BackupController
         return response()->json([
             'url' => route('eduksx.backups.download', ['token' => $download['token']]),
             'expires_at' => $download['expires_at'],
-        ], 201, self::HEADERS);
+        ], 201, self::HEADERS + ['Referrer-Policy' => 'no-referrer']);
     }
 
     /** Einmaligen Link einlösen; die Kopie ist nach dem Versand gelöscht, auch bei Abbruch protokolliert. */
@@ -67,6 +67,8 @@ final class BackupController
         abort_if($copy === null, 404);
 
         return response()->streamDownload(function () use ($copy, $actor): void {
+            // auch bei Abbruch der Gegenstelle zu Ende laufen: Kopie löschen, protokollieren, Alarm (SI12)
+            ignore_user_abort(true);
             $complete = false;
             try {
                 $in = fopen($copy['path'], 'rb');
@@ -81,7 +83,7 @@ final class BackupController
             } finally {
                 BackupDownload::finish($copy['path'], $copy['id'], $complete, $actor);
             }
-        }, $copy['id'].BackupStore::EXTENSION, self::HEADERS + ['Content-Type' => 'application/octet-stream']);
+        }, $copy['id'].BackupStore::EXTENSION, self::HEADERS + ['Content-Type' => 'application/octet-stream', 'Referrer-Policy' => 'no-referrer']);
     }
 
     private static function actor(Request $request): Actor

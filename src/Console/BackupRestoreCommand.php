@@ -21,7 +21,8 @@ final class BackupRestoreCommand extends Command
         {id : Kennung der Sicherung (eduksx:sicherungen)}
         {--probelauf : nur prüfen, nichts ändern}
         {--bestaetigen= : Kennung der Sicherung noch einmal, als Bestätigung}
-        {--schluessel-stdin : Schlüsselpaar aus der Standardeingabe lesen (z. B. aus dem Geheimnisspeicher weitergeleitet)}';
+        {--schluessel-stdin : Schlüsselpaar aus der Standardeingabe lesen (z. B. aus dem Geheimnisspeicher weitergeleitet)}
+        {--umzug : Umzug in ein leeres System: auch Sicherheitsprotokoll, Halte und Sperrstand aus der Sicherung}';
 
     protected $description = 'Sicherung zurückspielen (Probelauf, Vorher-Sicherung, Wartungsmodus, Löschregister)';
 
@@ -43,7 +44,7 @@ final class BackupRestoreCommand extends Command
         }
 
         try {
-            $result = BackupRestore::run($id, $keypair, $dryRun, Actor::console());
+            $result = BackupRestore::run($id, $keypair, $dryRun, Actor::console(), null, (bool) $this->option('umzug'));
         } catch (BackupRefused $e) {
             $this->error($e->getMessage());
 
@@ -71,7 +72,7 @@ final class BackupRestoreCommand extends Command
 
             return self::SUCCESS;
         }
-        $this->info("Zurückgespielt: {$rows} Zeilen in ".count($result['restored']).' Tabellen. Vorher-Sicherung: '.$result['pre_backup'].'.');
+        $this->info("Zurückgespielt: {$rows} Zeilen in ".count($result['restored']).' Tabellen. Vorher-Sicherung: '.($result['pre_backup'] ?? 'keine (Umzug)').'.');
         $this->line('Löschregister angewendet: '.$result['erased'].' Datensätze entfernt. Dateien ausserhalb der Datenbank kommen aus der Sicherung des Betriebs.');
 
         return self::SUCCESS;

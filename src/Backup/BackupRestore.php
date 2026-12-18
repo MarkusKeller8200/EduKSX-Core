@@ -23,8 +23,15 @@ use Throwable;
  * Löschregister und Löschläufe, erst dann wieder Anfragen. Sicherheitsprotokoll, Halte und Sperrstand ({@see KEEP})
  * kommen im laufenden System nie aus der Sicherung; nur in ein leeres Zielsystem (Umzug) werden sie übernommen.
  *
+ * Umzug in ein leeres System nur ausdrücklich ($move): Dann kommen auch die Tabellen aus {@see KEEP} aus der Sicherung;
+ * das Zielsystem darf ausser Einträgen `backup.*` im Sicherheitsprotokoll nichts davon enthalten. Den Abgleich des
+ * Sperrstands mit Ident und den Löschlauf nach A7a Regel 9 trägt jedes Modul mit {@see after()} ein.
+ *
+ * Scheitert ein Schritt nach dem Ersetzen der Tabellen (Löschregister, Schritte der Module), bleibt der Wartungsmodus
+ * an, damit keine wieder aufgelebten Daten ausgeliefert werden.
+ *
  * Der private Schlüssel kommt nur als Argument im Arbeitsspeicher an (Befehl: Standardeingabe), nie aus einer Datei
- * oder der Umgebung.
+ * oder der Umgebung. PHP kopiert Zeichenketten; vollständig löschen lässt er sich im Speicher nicht.
  *
  * @experimental
  */
@@ -68,7 +75,7 @@ final class BackupRestore
      *
      * @return array{id: string, dry_run: bool, tables: array<string, int>, restored: list<string>, kept: list<string>, pre_backup: string|null, erased: int}
      */
-    public static function run(string $id, string $keypair, bool $dryRun, Actor $actor, ?string $connection = null): array
+    public static function run(string $id, string $keypair, bool $dryRun, Actor $actor, ?string $connection = null, bool $move = false): array
     {
         if (! SecurityLog::installed()) {
             throw new BackupRefused('Ohne Sicherheitsprotokoll kein Zurückspielen.', 'security_log');
@@ -87,7 +94,7 @@ final class BackupRestore
             if ($verified['tables'] != (array) $manifest['tables']) {
                 throw new BackupRefused('Die Tabellen der Sicherung passen nicht zum Manifest.', 'archive');
             }
-            [$restore, $kept] = self::plan(array_keys($verified['tables']), $db);
+            [$restore, $kept] = self::plan(array_keys($verified['tables']), $db, $move);
         } catch (BackupRefused $e) {
             SecurityLog::step('backup.restored', $target, 'denied', null, ['rule' => $e->rule, 'dry_run' => $dryRun], null, $actor);
 
@@ -101,11 +108,13 @@ final class BackupRestore
             return $result;
         }
 
-        // vor jedem Zurückspielen eine Sicherung des heutigen Stands; ohne sie kein Zurückspielen
-        $pre = BackupWriter::create('pre_restore', $actor, null, $connection);
-        $result['pre_backup'] = (string) $pre['id'];
+        // vor jedem Zurückspielen eine Sicherung des heutigen Stands; ohne sie kein Zurückspielen (beim Umzug ist das Ziel leer)
+        if (! $move) {
+            $pre = BackupWriter::create('pre_restore', $actor, null, $connection);
+            $result['pre_backup'] = (string) $pre['id'];
+        }
 
-        $logIntoLive = ! in_array(SecurityLog::table(), $restore, true);
+        $logIntoLive = ! $move;
         if ($logIntoLive) {
             SecurityLog::step('backup.restore_started', $target, 'ok', null, ['pre_backup' => $result['pre_backup']], null, $actor);
         }
@@ -115,10 +124,12 @@ final class BackupRestore
         if (! $wasDown) {
             $maintenance->activate(['retry' => 60, 'status' => 503]);
         }
+        $replaced = false;
         try {
             $db->transaction(function () use ($db, $file, $keypair, $restore): void {
                 self::replace($db, $file, $keypair, $restore);
             });
+            $replaced = true;
             if (! $logIntoLive) {
                 // Umzug in ein leeres System: abgelaufene Einträge des übernommenen Protokolls zuerst leeren (SI15)
                 SecurityLog::prune();
@@ -130,14 +141,18 @@ final class BackupRestore
                 $step($createdAt);
             }
         } catch (Throwable $e) {
-            Log::error('eduksx.backup.restore_failed', ['exception' => $e::class]);
-            SecurityLog::step('backup.restored', $target, 'failed', null, ['pre_backup' => $result['pre_backup']], null, $actor);
-
-            throw new RuntimeException('Zurückspielen fehlgeschlagen; Einzelheiten im Protokoll. Vorher-Sicherung: '.$result['pre_backup'], 0, $e);
-        } finally {
-            if (! $wasDown) {
+            Log::error('eduksx.backup.restore_failed', ['exception' => $e::class, 'replaced' => $replaced]);
+            SecurityLog::step('backup.restored', $target, 'failed', null, ['pre_backup' => $result['pre_backup'], 'replaced' => $replaced], null, $actor);
+            if (! $replaced && ! $wasDown) {
                 $maintenance->deactivate();
             }
+
+            throw new RuntimeException($replaced
+                ? 'Tabellen zurückgespielt, aber ein Schritt danach ist gescheitert (Löschregister oder Modul). Der Wartungsmodus bleibt an; erst nach Behebung aufheben. Vorher-Sicherung: '.($result['pre_backup'] ?? '–')
+                : 'Zurückspielen fehlgeschlagen, nichts geändert; Einzelheiten im Protokoll. Vorher-Sicherung: '.($result['pre_backup'] ?? '–'), 0, $e);
+        }
+        if (! $wasDown) {
+            $maintenance->deactivate();
         }
 
         SecurityLog::step('backup.restored', $target, 'ok', null, [
@@ -186,7 +201,15 @@ final class BackupRestore
         if ((array) ($manifest['migrations'] ?? []) != BackupWriter::migrationState($db)) {
             throw new BackupRefused('Der Migrationsstand der Sicherung weicht vom heutigen ab.', 'migrations');
         }
-        $createdAt = CarbonImmutable::parse((string) ($manifest['created_at'] ?? ''))->utc();
+        try {
+            $createdAt = is_string($manifest['created_at'] ?? null) && $manifest['created_at'] !== ''
+                ? CarbonImmutable::parse($manifest['created_at'])->utc() : null;
+        } catch (Throwable) {
+            $createdAt = null;
+        }
+        if ($createdAt === null) {
+            throw new BackupRefused('Dem Manifest fehlt der Zeitpunkt der Sicherung.', 'manifest');
+        }
         // SI16: ohne erreichbares Löschregister kein Zurückspielen; Sicherungen vor dem Stichtag nur über N3
         if (! ErasureRegister::enabled()) {
             throw new BackupRefused('Ohne Löschregister kein Zurückspielen (EDUKSX_ERASURE_KEY).', 'erasure');
@@ -209,15 +232,31 @@ final class BackupRestore
     }
 
     /**
-     * Welche Tabellen kommen zurück, welche bleiben aus dem laufenden System?
+     * Welche Tabellen kommen zurück, welche bleiben aus dem laufenden System? Beim Umzug ($move) kommen alle zurück,
+     * sofern das Ziel leer ist.
      *
      * @param  list<string>  $tables
      * @return array{0: list<string>, 1: list<string>}
      */
-    private static function plan(array $tables, Connection $db): array
+    private static function plan(array $tables, Connection $db, bool $move): array
     {
         $schema = $db->getSchemaBuilder();
         $keep = [...self::KEEP, ...array_map('strval', (array) config('eduksx.backups.keep_tables', []))];
+        if ($move) {
+            foreach ($keep as $table) {
+                if (! $schema->hasTable($table)) {
+                    continue;
+                }
+                $query = $db->table($table);
+                if ($table === SecurityLog::table()) {
+                    $query->where('action', 'not like', 'backup.%');
+                }
+                if ($query->exists()) {
+                    throw new BackupRefused('Umzug nur in ein leeres System: Sicherheitsprotokoll, Halte oder Sperrstand enthalten schon Daten.', 'move');
+                }
+            }
+            $keep = [];
+        }
         $restore = [];
         $kept = [];
         foreach ($tables as $table) {
@@ -227,13 +266,20 @@ final class BackupRestore
             if ($table === BackupWriter::migrationTable()) {
                 continue;
             }
-            // im laufenden System bleiben sie; nur ein leeres Ziel (Umzug) übernimmt sie aus der Sicherung
-            if (in_array($table, $keep, true) && $db->table($table)->exists()) {
+            if (in_array($table, $keep, true)) {
                 $kept[] = $table;
 
                 continue;
             }
             $restore[] = $table;
+        }
+        // eine behaltene Tabelle darf nicht auf eine ersetzte zeigen (Leeren schlüge fehl oder löschte mit)
+        foreach ($kept as $table) {
+            foreach ($schema->getForeignKeys($table) as $key) {
+                if (in_array((string) ($key['foreign_table'] ?? ''), $restore, true)) {
+                    throw new BackupRefused('Eine behaltene Tabelle verweist auf eine zurückgespielte; Zurückspielen nicht möglich.', 'schema');
+                }
+            }
         }
 
         return [$restore, $kept];
@@ -252,6 +298,16 @@ final class BackupRestore
                 $db->table($table)->delete();
             }
         }
+        $binary = [];
+        if ($db->getDriverName() === 'pgsql') {
+            foreach ($tables as $table) {
+                foreach ($db->getSchemaBuilder()->getColumns($table) as $column) {
+                    if (($column['type_name'] ?? null) === 'bytea') {
+                        $binary[$table][] = (string) $column['name'];
+                    }
+                }
+            }
+        }
         foreach ($levels as $level) {
             $buffer = [];
             $flush = function (string $table) use (&$buffer, $db): void {
@@ -260,9 +316,15 @@ final class BackupRestore
                     $buffer[$table] = [];
                 }
             };
-            BackupArchive::read($file, $keypair, function (string $table, array $row) use (&$buffer, $level, $flush): void {
+            BackupArchive::read($file, $keypair, function (string $table, array $row) use (&$buffer, $level, $flush, $binary): void {
                 if (! in_array($table, $level, true)) {
                     return;
+                }
+                // bytea in PostgreSQL als Text im Hex-Format, sonst scheitern Bytes ausserhalb von UTF-8
+                foreach ($binary[$table] ?? [] as $column) {
+                    if (is_string($row[$column] ?? null)) {
+                        $row[$column] = '\\x'.bin2hex($row[$column]);
+                    }
                 }
                 $buffer[$table][] = $row;
                 if (count($buffer[$table]) >= self::CHUNK) {

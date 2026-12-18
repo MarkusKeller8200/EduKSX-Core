@@ -160,7 +160,7 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
-                $schedule->command('eduksx:sicherungen', ['--prune' => true])->dailyAt('02:50')->name('eduksx-backups-prune')->withoutOverlapping();
+                $schedule->command('eduksx:sicherungen', ['--prune' => true])->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
@@ -391,11 +391,11 @@ final class CoreServiceProvider extends ServiceProvider
             $download = config('eduksx.backups.download_middleware');
             $downloadNames = is_array($download) ? array_map('strval', $download) : [];
             $downloadChecked = array_filter($downloadNames, fn (string $m): bool => str_starts_with($m, 'auth')) !== []
-                && array_filter($downloadNames, fn (string $m): bool => str_starts_with($m, 'can:')) !== []
+                && in_array('can:backups.download', $downloadNames, true)
                 && in_array('eduksx.step-up', $downloadNames, true);
             // ohne Angabe gibt es keine Download-Routen (ab Werk); eine unvollständige Angabe hält den Start an
             if ($download !== null && (! is_array($download) || (! $downloadChecked && ! ($download === [] && $this->app->runningUnitTests())))) {
-                throw new \LogicException('eduksx.backups.download_middleware fehlt oder prüft Anmeldung, Recht und zweiten Faktor nicht (z. B. [\'web\', \'auth\', \'can:backups.download\', \'eduksx.step-up\']).');
+                throw new \LogicException('eduksx.backups.download_middleware fehlt oder prüft Anmeldung, Recht `can:backups.download` und zweiten Faktor nicht (z. B. [\'web\', \'auth\', \'can:backups.download\', \'eduksx.step-up\']).');
             }
             if (is_array($download)) {
                 Route::prefix(trim((string) config('eduksx.backups.route_path', 'admin/sicherungen'), '/'))->name('eduksx.backups.')->middleware($download)

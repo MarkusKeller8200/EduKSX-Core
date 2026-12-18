@@ -15,7 +15,7 @@ Selbst-Hosting bleibt er aus, weil die Schule dort auch den Schlüssel hält.
 
 | Nr. | Regel | Wer | Status |
 | --- | --- | --- | --- |
-| K1 | **Zweck:** Eine Kopie wird nur für den Umzug einer Instanz heruntergeladen. Der Grund steht mit Geschäftsnummer im Sicherheitsprotokoll, ohne Personendaten (SI12) | Betrieb | Offen (mit #280) |
+| K1 | **Zweck:** Eine Kopie wird nur für den Umzug einer Instanz heruntergeladen. Der Grund steht mit Geschäftsnummer im Sicherheitsprotokoll; das Feld nimmt nur eine Nummer oder einen kurzen Text auf und darf keine Namen enthalten (die Prüfung weist Adressen ab, Namen kann sie nicht erkennen) | Betrieb | Im Test (#280), Offen (Anleitung) |
 | K2 | **Ablageort:** nur auf einem verschlüsselten Datenträger des Betriebs bzw. direkt im Zielsystem des Umzugs, nie in E-Mail, Chat, Ticket, privatem Speicher oder einem nicht freigegebenen Cloud-Dienst | Betrieb | Offen |
 | K3 | **Frist:** Die Kopie wird gelöscht, sobald der Umzug geprüft ist, spätestens nach 30 Tagen | Betrieb | Offen |
 | K4 | **Vernichtungsnachweis:** Datum, Kennung der Sicherung (aus der Liste, ohne Pfad), Geschäftsnummer und vernichtende Person im 1Password-Eintrag des Umzugs bzw. im Betriebsjournal | Betrieb | Offen |
@@ -44,9 +44,11 @@ Selbst-Hosting bleibt er aus, weil die Schule dort auch den Schlüssel hält.
 
 > Das Modul erstellt regelmässig verschlüsselte Sicherungen seiner Datenbank. Sie enthalten die Daten aller
 > Organisationen der Instanz und werden höchstens 30 Tage aufbewahrt; die Sicherung des Plattformbetriebs höchstens
-> [Frist des Betriebs, heute 6 Monate]. Gelöschte Daten können bis dahin in einer Sicherung enthalten sein; nach einem Zurückspielen werden gelöschte Personen sofort wieder gelöscht. Nur der
-> Plattformbetrieb kann Sicherungen sehen, erstellen und zurückspielen, nie die Organisation selbst. Eine Kopie verlässt
-> den Server nur beim Umzug einer Instanz und wird danach vernichtet. Tritt Ihre Organisation aus, sind ihre Daten nach
+> [Frist des Betriebs, heute 6 Monate]. Gelöschte Daten können bis dahin in einer Sicherung enthalten sein; nach einem Zurückspielen werden endgültig gelöschte Personen (Eintrag im
+> Löschregister) vor der ersten Anfrage wieder gelöscht. Nur der
+> Plattformbetrieb kann Sicherungen sehen, erstellen und zurückspielen, nie die Organisation selbst. Ein Abzug des
+> Moduls verlässt den Server nur beim Umzug einer Instanz und wird danach vernichtet; die Sicherung des Betriebs liegt
+> verschlüsselt bei [Anbieter des Betriebs, heute Infomaniak Swiss Backup, Schweiz]. Tritt Ihre Organisation aus, sind ihre Daten nach
 > Ablauf dieser Fristen auch aus den Sicherungen entfernt.
 
 | Punkt | Status |

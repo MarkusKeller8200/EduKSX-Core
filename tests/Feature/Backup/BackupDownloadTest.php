@@ -88,6 +88,7 @@ final class BackupDownloadTest extends TestCase
         $response = $this->get($answer['url']);
         $response->assertOk();
         $response->assertHeader('Cache-Control');
+        $response->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertSame($original, $response->streamedContent());
         $this->assertSame([], array_values(array_diff(scandir(BackupStore::directory().'/'.BackupDownload::FOLDER) ?: [], ['.', '..'])), 'Kopie gelöscht');
         $this->assertTrue(DB::table('security_events')->where('action', 'backup.downloaded')->where('result', 'ok')->exists());
