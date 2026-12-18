@@ -7,6 +7,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Plattformrollen ohne Ident, Übernahme bestehender Rollen, Anleitung (#292, EduKSX-Architektur #254):**
+  `Access\PlatformAssignments` führt Plattformrollen im lokalen Betrieb nach den Regeln von E41 (Tabelle
+  `access_platform_assignments`): Betriebsrolle per `php artisan eduksx:plattformbetrieb <konto> --auftrag=…`, solange
+  weniger als zwei bestehen; jede weitere Vergabe als Antrag mit Bestätigung durch eine zweite Person, frischem zweitem
+  Faktor, höchstens 12 Monaten und halbjährlicher Überprüfung (`eduksx.access_platform.operator_role`).
+  `LocalClaim::forPlatform()` stellt daraus den Claim der Plattform aus, für `AccessGates::register()`.
+  `Access\RoleProposals` übernimmt bestehende Rollen als Vorschläge (Tabelle `access_role_proposals`, Befehl
+  `eduksx:rollen-uebernehmen`, Quelle `Access\RoleTakeoverSource`, `eduksx.access_takeover`): Wirksam wird nichts von
+  selbst; wer bestätigt, wählt den Geltungsbereich. Neue Anleitung `docs/ANLEITUNG-ROLLENMODELL.md`.
 - **Servicekonten für Module erweitert (#291, Glossary #697):** Eigene Modellklassen über
   `eduksx.service_accounts.models` (Unterklassen der Core-Modelle; eigener Änderungsverlauf und Beziehungen bleiben).
   Alte Scope-Namen (`legacy_scopes`) werden transitiv aufgelöst, mit Schutz gegen Zyklen. `stored_aliases`

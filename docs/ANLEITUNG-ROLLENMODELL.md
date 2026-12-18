@@ -1,0 +1,145 @@
+# Anleitung: Modul auf das Rollenmodell umstellen (ohne Ident)
+
+Stand: 18.12.2026 · gehört zu [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) (Etappen 6 und 6b, E32, E82, E83) · #292
+
+Diese Anleitung führt ein Modul vom bisherigen Rollenmodell (Standardrollen, `Abilities`) auf das Rollenmodell nach
+Schema 2, im lokalen Betrieb ohne Ident. Sie ist eine Arbeitsanleitung, kein Konzept: Die Regeln stehen im
+Rollenkonzept. Kein Schritt hier ersetzt die Datenschutzprüfung des Moduls (Rechtsgrundlage, Information der
+Betroffenen, Folgenabschätzung).
+
+Jeder Schritt hat einen Status für das eigene Umstellungs-Issue des Moduls: Offen, In Arbeit, Im Test, Erledigt.
+
+## Übersicht
+
+| Nr. | Schritt | Ergebnis | Status |
+| --- | --- | --- | --- |
+| 1 | Manifest unter `eduksx.access` schreiben | `AccessManifest::problems()` liefert `[]` | Offen |
+| 2 | Tabellen veröffentlichen und migrieren | Sicherheitsprotokoll, Sperrstand, Zuweisungen | Offen |
+| 3 | Schalter setzen | lokaler Betrieb eingeschaltet, in Produktion eigens bestätigt | Offen |
+| 4 | Sicherheitsprotokoll anschliessen | `AccessAudit::toSecurityLog()` | Offen |
+| 5 | Gates registrieren | `AccessGates::register()` mit lokalem Claim | Offen |
+| 6 | Erste Rollen auf schriftlichen Auftrag setzen | Organisations-Admin, Plattformbetrieb | Offen |
+| 7 | Bestehende Rollen als Vorschläge übernehmen | Vorschläge, von der Schule bestätigt | Offen |
+| 8 | Täglichen Befehl einplanen | Überprüfung, Sperren, Verfall | Offen |
+| 9 | Bisheriges Modell entfernen | nur noch Schema 2 | Offen |
+
+## 1. Manifest
+
+Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Klasse `Access\AccessManifest`).
+
+- `schema` ist `2`. Solange die Angabe fehlt, gilt das bisherige Modell unverändert weiter (E32).
+- `mode`: `organization` für Module, die nur in einer Organisation arbeiten; `hybrid`, wenn es daneben Rechte der
+  Plattform gibt (z. B. die globale Redaktion); `platform` für reine Plattformmodule.
+- Im Modus `hybrid` nennt jedes Recht seinen `context` (`organization` oder `platform`). Rechte der Plattform haben
+  keine Geltungsbereiche, sind mindestens `privileged` und verlangen `step_up` (E65).
+- Eine Modulrolle mischt Rechte der Plattform und der Organisation nie (R45).
+- `function_roles` ordnet Funktionsrollen des Katalogs den Modulrollen zu; Plattformrollen stehen dort nie.
+
+Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern; ein Test im Modul hält das fest.
+
+## 2. Tabellen
+
+```bash
+php artisan vendor:publish --tag=eduksx-security-migrations
+php artisan vendor:publish --tag=eduksx-access-state-migrations
+php artisan vendor:publish --tag=eduksx-access-assignment-migrations
+php artisan migrate
+```
+
+Ohne Sicherheitsprotokoll ändert die Rechteverwaltung nichts (E33). Die Tabellen der Zuweisungen enthalten nur
+technische Referenzen der Konten, nie Namen oder Adressen.
+
+## 3. Schalter
+
+| Schlüssel | Bedeutung |
+| --- | --- |
+| `EDUKSX_ACCESS_STATE=true` | Sperrstand einschalten |
+| `EDUKSX_ACCESS_STATE_LOCAL=true` | lokaler Betrieb ohne Ident |
+| `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` | lokalen Betrieb in Produktion eigens bestätigen (E59) |
+| `EDUKSX_ACCESS_MAPPINGS=true` | anpassbare Zuordnung, eigene Rollen und Freigabe des Manifests (freiwillig) |
+| `eduksx.access_platform.operator_role` | Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
+| `eduksx.access_takeover.map` | Zuordnung der bisherigen Rollen für Schritt 7 |
+
+Zugangsdaten und Schlüssel trägt die oder der Projektverantwortliche selbst ein; sie stehen nie im Repository.
+
+## 4. Sicherheitsprotokoll anschliessen
+
+Im `AppServiceProvider` des Moduls: `AccessAudit::toSecurityLog();`. Ohne angeschlossenes Protokoll verweigert die
+Zugriffsprüfung protokollpflichtige Zugriffe (E68); dazu gehört jedes Recht der Plattform.
+
+## 5. Gates registrieren
+
+```php
+$faktor = fn (): ?int => ((int) session(StepUp::SESSION)) ?: null;   // Zeitpunkt der letzten Bestätigung, Unix-Zeit
+AccessGates::register(
+    fn ($user) => LocalClaim::forAccount($organisation, $konto($user), $faktor()),
+    fn ($user) => LocalClaim::forPlatform($konto($user), $faktor()),   // nur hybrid und platform
+);
+```
+
+- `$konto($user)` liefert die stabile Referenz, die das Modul auch in den Zuweisungen verwendet, nie die Adresse;
+  `$organisation` ist die Organisation der laufenden Anfrage.
+- Der zweite Wert ist der Zeitpunkt der letzten Bestätigung mit dem zweiten Faktor in dieser Sitzung (Unix-Zeit);
+  der Baustein `Auth\StepUp` führt ihn in der Sitzung. Ohne ihn gibt kein privilegiertes Recht frei.
+- Der Claim gilt höchstens fünf Minuten und wird je Anfrage neu ausgestellt; er wird nie gespeichert.
+- Ein Recht der Plattform prüft das Gate ohne Objekt: `Gate::allows('terms.publish_global')`. Ein Recht der
+  Organisation nimmt das Objekt oder seine Geltungsbereiche: `Gate::allows('terms.update', $term)`.
+
+## 6. Erste Rollen
+
+Beide Befehle verlangen die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags; sie steht im
+Sicherheitsprotokoll und enthält keine Namen.
+
+```bash
+php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer>
+php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
+```
+
+- `eduksx:erster-admin` setzt den ersten Organisations-Admin einer Organisation (E25, E54); alle weiteren vergibt
+  die Schule selbst.
+- `eduksx:plattformbetrieb` setzt die Betriebsrolle der Plattform, solange weniger als zwei wirksam sind (E82). Jede
+  weitere Plattformrolle beantragt der Plattformbetrieb (`PlatformAssignments::request()`), und eine zweite Person
+  bestätigt sie (`approve()`); beides verlangt eine frische Bestätigung mit dem zweiten Faktor. Plattformrollen gelten
+  höchstens 12 Monate und werden halbjährlich überprüft (`review()`).
+
+## 7. Bestehende Rollen übernehmen
+
+Keine bisherige Rolle wird still übernommen (E83):
+
+1. Zuordnung nennen, z. B. `'admin' => 'org_admin'`, `'editor' => 'pedagogy.teacher'`,
+   `'global_editor' => ['platform' => 'global_editor']`.
+2. Quelle binden: eine Klasse, die `Access\RoleTakeoverSource` erfüllt und je Konto und bisheriger Rolle einen Eintrag
+   liefert (Organisation, stabile Referenz des Kontos, Schlüssel der bisherigen Rolle).
+3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --probe` nennt nur Anzahlen.
+4. Anlegen: derselbe Befehl ohne `--probe`. Er lässt sich gefahrlos wiederholen.
+5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge (`RoleProposals::open()`), bestätigt jeden einzeln
+   und wählt dabei den Geltungsbereich (`confirm()`); daraus entsteht eine gewöhnliche Zuweisung mit allen Regeln.
+   Vorschläge für Plattformrollen bestätigt der Plattformbetrieb (`confirmPlatform()`), danach eine zweite Person.
+6. Offene Vorschläge verfallen nach 30 Tagen. Bis das Modul umgeschaltet ist, gilt das bisherige Modell weiter.
+
+Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgaben; das ist nicht Teil des Core.
+
+## 8. Täglicher Befehl
+
+`php artisan eduksx:zuweisungen-pruefen` täglich einplanen: Überprüfung zum Schuljahreswechsel, Sperre nach versäumter
+Überprüfung (auch der Plattformrollen), Verfall offener Vorschläge, Löschung nach Ablauf der Aufbewahrung. Das Modul
+hört auf die Ereignisse `AssignmentReviewOverdue`, `LastOrgAdminSuspended` und `PlatformReviewOverdue` und verschickt
+die Meldungen.
+
+## 9. Bisheriges Modell entfernen
+
+Erst wenn die Tests je Rolle zeigen, dass niemand mehr Rechte hat als vorher: `Abilities::registerGates()` und
+`assertRolesConform()` entfernen, die Rollen-Rechte-Matrix neu erzeugen (`php artisan eduksx:rollen-rechte`) und die
+Datenschutzdokumentation des Moduls nachführen.
+
+## Prüfliste vor dem Umschalten
+
+| Punkt | Status |
+| --- | --- |
+| Manifest gültig, Test im Modul | Offen |
+| Jede Rolle hat höchstens die Rechte wie vorher (Test je Rolle) | Offen |
+| Sicherheitsprotokoll angeschlossen, `php artisan eduksx:sicherheitsprotokoll` läuft | Offen |
+| Erste Rollen mit Auftragsnummer gesetzt | Offen |
+| Vorschläge angelegt und von der Schule bestätigt | Offen |
+| Täglicher Befehl eingeplant | Offen |
+| Datenschutzdokumentation des Moduls nachgeführt | Offen |

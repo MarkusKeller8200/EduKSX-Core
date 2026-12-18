@@ -1,0 +1,354 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use DateTimeZone;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Module;
+use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use LogicException;
+use stdClass;
+
+/**
+ * Übernahme bestehender Rollen als Vorschlag (docs/KONZEPT-ROLLEN.md E83; Architektur KONZEPT-ROLLEN RO10; #292).
+ * Stellt ein Modul auf das Rollenmodell um, wird keine bisherige Rolle still übernommen:
+ *
+ * - Das Modul nennt die Zuordnung «bisherige Rolle → Funktionsrolle» oder «→ Plattformrolle»
+ *   (`eduksx.access_takeover.map`) und liefert die Konten mit ihren bisherigen Rollen. propose() legt daraus je Konto
+ *   und Rolle einen Vorschlag an; wirksam wird nichts von selbst.
+ * - Ein Vorschlag hat keinen Geltungsbereich. Wer ihn bestätigt, wählt den Geltungsbereich; daraus entsteht eine
+ *   gewöhnliche Zuweisung mit allen Regeln von {@see Assignments::request()} (Recht, Befugnis, Funktionstrennung,
+ *   zweite Person bei sensiblen Rollen). Niemand bestätigt den Vorschlag für sich selbst.
+ * - Ein Vorschlag für eine Plattformrolle wird zum Antrag nach {@see PlatformAssignments::request()}: Er wirkt erst
+ *   mit der Bestätigung einer zweiten Person des Plattformbetriebs.
+ * - Offene Vorschläge verfallen nach `eduksx.access_takeover.valid_days` (30 Tagen); entschiedene und verfallene
+ *   werden nach einem Jahr gelöscht.
+ * - Anlegen, Bestätigen, Ablehnen und Verfall stehen im Sicherheitsprotokoll: nur die ID des Vorschlags und die
+ *   Auftragsreferenz, keine bisherige Rolle und kein Konto.
+ *
+ * Nur im lokalen Betrieb. Tabelle: `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`.
+ *
+ * @experimental
+ */
+final class RoleProposals
+{
+    public const OPEN = 'open';
+
+    public const CONFIRMED = 'confirmed';
+
+    public const REJECTED = 'rejected';
+
+    public const EXPIRED = 'expired';
+
+    public const TABLE = 'access_role_proposals';
+
+    /** Art des Ziels im Sicherheitsprotokoll. */
+    public const TARGET = 'role_proposal';
+
+    /** So lange bleiben entschiedene und verfallene Vorschläge als Nachweis (Tage). */
+    public const KEEP_DAYS = 365;
+
+    private const SYSTEM = 'system';
+
+    private const NOT_ALLOWED = 'Für diesen Schritt fehlt das Recht oder die Befugnis (R26).';
+
+    private const GONE = 'Den Vorschlag gibt es nicht oder er ist nicht mehr offen.';
+
+    public static function installed(): bool
+    {
+        return Schema::hasTable(self::TABLE);
+    }
+
+    /** Frist für offene Vorschläge in Tagen (Vorgabe 30, höchstens 90). */
+    public static function validDays(): int
+    {
+        $days = config('eduksx.access_takeover.valid_days', 30);
+
+        return is_int($days) && $days >= 1 && $days <= 90 ? $days : 30;
+    }
+
+    /**
+     * Zuordnung des Moduls, geprüft: bisherige Rolle → Ziel. Ein Text ist eine zuweisbare Funktionsrolle des Katalogs,
+     * `['platform' => 'rolle']` eine Plattformrolle des Manifests. Ungültige Einträge fehlen im Ergebnis.
+     *
+     * @return array<string, array{platform: bool, role: string}>
+     */
+    public static function map(): array
+    {
+        $out = [];
+        $platform = AccessState::platformNeeded() ? PlatformAssignments::roles() : [];
+        foreach ((array) config('eduksx.access_takeover.map', []) as $previous => $target) {
+            if (! is_string($previous) || $previous === '' || strlen($previous) > 100) {
+                continue;
+            }
+            if (is_string($target) && RoleCatalog::isAssignable($target)) {
+                $out[$previous] = ['platform' => false, 'role' => $target];
+            } elseif (is_array($target) && is_string($target['platform'] ?? null) && in_array($target['platform'], $platform, true)) {
+                $out[$previous] = ['platform' => true, 'role' => $target['platform']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Vorschläge anlegen. Übersprungen wird, was keine gültige Zuordnung hat, und was für Konto, Organisation und
+     * Rolle schon offen oder bestätigt ist (der Befehl lässt sich gefahrlos wiederholen).
+     *
+     * @param  iterable<array{organization_id?: string|null, subject: string, role: string}>  $accounts  Konten mit ihrer bisherigen Rolle; die Organisation fehlt bei Rollen der Plattform
+     * @param  string  $reference  Geschäfts- oder Beschlussnummer des Auftrags zur Umstellung, keine Namen
+     * @param  bool  $dryRun  nur zählen, nichts schreiben
+     * @return array{created: int, known: int, skipped: int}
+     *
+     * @throws AssignmentRefused
+     */
+    public static function propose(iterable $accounts, string $reference, bool $dryRun = false): array
+    {
+        self::assertWritable();
+        $reference = trim($reference);
+        if (preg_match(RoleRequest::REFERENCE_PATTERN, $reference) !== 1) {
+            throw new AssignmentRefused(['Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich; höchstens 50 Zeichen).']);
+        }
+        $map = self::map();
+        $result = ['created' => 0, 'known' => 0, 'skipped' => 0];
+
+        return DB::transaction(function () use ($accounts, $reference, $dryRun, $map, $result): array {
+            $now = self::now();
+            foreach ($accounts as $account) {
+                $subject = $account['subject'] ?? null;
+                $target = is_string($account['role'] ?? null) ? ($map[$account['role']] ?? null) : null;
+                $organizationId = $account['organization_id'] ?? null;
+                $organizationId = is_string($organizationId) && Str::isUuid($organizationId) && strtolower($organizationId) !== AccessState::PLATFORM ? strtolower($organizationId) : null;
+                if (! is_string($subject) || $subject === '' || $subject === self::SYSTEM || strlen($subject) > 255 || preg_match('/[@\s]/', $subject) === 1
+                    || $target === null || ($target['platform'] ? ($account['organization_id'] ?? null) !== null : $organizationId === null)) {
+                    $result['skipped']++;
+
+                    continue;
+                }
+                $known = DB::table(self::TABLE)->where('subject', $subject)->where('role', $target['role'])->whereIn('state', [self::OPEN, self::CONFIRMED])
+                    ->when($organizationId === null, fn ($q) => $q->whereNull('organization_id'), fn ($q) => $q->where('organization_id', $organizationId))->exists();
+                if ($known) {
+                    $result['known']++;
+
+                    continue;
+                }
+                $result['created']++;
+                if ($dryRun) {
+                    continue;
+                }
+                $id = (string) Str::uuid7();
+                DB::table(self::TABLE)->insert([
+                    'id' => $id, 'organization_id' => $organizationId, 'subject' => $subject, 'previous_role' => (string) $account['role'], 'role' => $target['role'],
+                    'state' => self::OPEN, 'reference' => $reference, 'expires_at' => self::store($now->addDays(self::validDays())),
+                    'created_at' => self::store($now), 'created_by_id' => self::SYSTEM, 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM,
+                ]);
+                SecurityLog::step('access.proposal.created', ['type' => self::TARGET, 'id' => $id], null, $organizationId, ['proposal_id' => $id], $reference, Actor::system());
+            }
+
+            return $result;
+        });
+    }
+
+    /**
+     * Offene Vorschläge einer Organisation oder, ohne Organisation, der Plattform. Sehen darf sie, wer sie bestätigen
+     * dürfte: in der Organisation mit `access.assignments.create` für die ganze Organisation, für die Plattform der
+     * Plattformbetrieb.
+     *
+     * @return list<array{id: string, subject: string, previous_role: string, role: string, expires_at: DateTimeImmutable}>
+     *
+     * @throws AssignmentRefused
+     */
+    public static function open(?string $organizationId, string $by): array
+    {
+        self::assertLocal();
+        $organizationId = $organizationId !== null ? strtolower($organizationId) : null;
+        if (! self::installed() || ! self::allowed($organizationId, $by)) {
+            throw new AssignmentRefused([self::NOT_ALLOWED]);
+        }
+        $out = [];
+        foreach (DB::table(self::TABLE)->where('state', self::OPEN)->where('expires_at', '>', self::store(self::now()))
+            ->when($organizationId === null, fn ($q) => $q->whereNull('organization_id'), fn ($q) => $q->where('organization_id', $organizationId))
+            ->orderBy('subject')->orderBy('id')->get() as $row) {
+            $out[] = ['id' => (string) $row->id, 'subject' => (string) $row->subject, 'previous_role' => (string) $row->previous_role,
+                'role' => (string) $row->role, 'expires_at' => self::read((string) $row->expires_at)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Vorschlag in einer Organisation bestätigen und dabei den Geltungsbereich wählen (E29). Daraus entsteht eine
+     * Zuweisung nach den Regeln von {@see Assignments::request()}; braucht sie eine zweite Person, bleibt sie ein Antrag.
+     *
+     * @param  array<string, string>  $scopes  Geltungsbereiche, Typ → ID
+     * @param  DateTimeImmutable|null  $validUntil  Ende der Zuweisung, exklusiv
+     * @return string ID der Zuweisung
+     *
+     * @throws AssignmentRefused
+     */
+    public static function confirm(string $id, string $by, array $scopes, ?DateTimeImmutable $validUntil = null, ?string $basis = null): string
+    {
+        return self::decide($id, $by, false, function (stdClass $row) use ($by, $scopes, $validUntil, $basis): string {
+            return Assignments::request(new Assignment(Assignment::PERSON, (string) $row->subject, (string) $row->organization_id, (string) $row->role, [], $scopes,
+                new DateTimeImmutable(self::store(self::now()), new DateTimeZone('UTC')), $validUntil, $basis), $by);
+        });
+    }
+
+    /**
+     * Vorschlag für eine Plattformrolle bestätigen: wird zum Antrag, den eine zweite Person des Plattformbetriebs
+     * bestätigt (E41).
+     *
+     * @return string ID der Zuweisung der Plattformrolle (Zustand beantragt)
+     *
+     * @throws AssignmentRefused
+     */
+    public static function confirmPlatform(string $id, string $by, DateTimeImmutable $validUntil, bool $freshFactor): string
+    {
+        return self::decide($id, $by, true, fn (stdClass $row): string => PlatformAssignments::request(Assignment::PERSON, (string) $row->subject, (string) $row->role, $validUntil, $by, $freshFactor));
+    }
+
+    /**
+     * Vorschlag ablehnen. Ablehnen darf, wer bestätigen dürfte, und die betroffene Person selbst (niemand muss eine
+     * Rolle annehmen).
+     *
+     * @throws AssignmentRefused
+     */
+    public static function reject(string $id, string $by): void
+    {
+        self::assertWritable();
+        DB::transaction(function () use ($id, $by): void {
+            $row = self::locked($id);
+            if ($by !== $row->subject && ! self::allowed($row->organization_id !== null ? (string) $row->organization_id : null, $by)) {
+                throw new AssignmentRefused([self::NOT_ALLOWED]);
+            }
+            self::close($row, self::REJECTED, $by, null);
+        });
+    }
+
+    /**
+     * Offene Vorschläge nach Ablauf der Frist verfallen lassen; entschiedene und verfallene nach einem Jahr löschen.
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     *
+     * @return array{expired: int, pruned: int}
+     */
+    public static function expire(?DateTimeImmutable $now = null): array
+    {
+        self::assertWritable();
+        $now = CarbonImmutable::instance($now ?? self::now());
+
+        return DB::transaction(function () use ($now): array {
+            $expired = 0;
+            foreach (DB::table(self::TABLE)->where('state', self::OPEN)->where('expires_at', '<=', self::store($now))->orderBy('id')->lockForUpdate()->get() as $row) {
+                DB::table(self::TABLE)->where('id', $row->id)->update(['state' => self::EXPIRED, 'decided_at' => self::store($now), 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM]);
+                SecurityLog::step('access.proposal.expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
+                    $row->organization_id !== null ? (string) $row->organization_id : null, ['proposal_id' => (string) $row->id], null, Actor::system());
+                $expired++;
+            }
+            $pruned = DB::table(self::TABLE)->where('state', '<>', self::OPEN)->where('decided_at', '<', self::store($now->subDays(self::KEEP_DAYS)))->delete();
+            if ($pruned > 0) {
+                SecurityLog::record('access.proposal.pruned', null, ['count' => $pruned], null, Actor::system());
+            }
+
+            return ['expired' => $expired, 'pruned' => $pruned];
+        });
+    }
+
+    /**
+     * @param  callable(stdClass): string  $assign  legt Zuweisung oder Antrag an und liefert die ID
+     *
+     * @throws AssignmentRefused
+     */
+    private static function decide(string $id, string $by, bool $platform, callable $assign): string
+    {
+        self::assertWritable();
+
+        return DB::transaction(function () use ($id, $by, $platform, $assign): string {
+            $row = self::locked($id);
+            if (($row->organization_id === null) !== $platform) {
+                throw new AssignmentRefused([self::GONE]);
+            }
+            if ($by === $row->subject) {
+                throw new AssignmentRefused(['Niemand bestätigt einen Vorschlag für sich selbst.']);
+            }
+            $assignmentId = $assign($row);
+            self::close($row, self::CONFIRMED, $by, $assignmentId);
+
+            return $assignmentId;
+        });
+    }
+
+    /** @throws AssignmentRefused */
+    private static function locked(string $id): stdClass
+    {
+        $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
+        if ($row === null || $row->state !== self::OPEN || self::read((string) $row->expires_at) <= self::now()) {
+            throw new AssignmentRefused([self::GONE]);
+        }
+
+        return $row;
+    }
+
+    private static function close(stdClass $row, string $state, string $by, ?string $assignmentId): void
+    {
+        $now = self::store(self::now());
+        DB::table(self::TABLE)->where('id', $row->id)->update(['state' => $state, 'decided_by_id' => $by, 'decided_at' => $now, 'assignment_id' => $assignmentId,
+            'updated_at' => $now, 'updated_by_id' => $by]);
+        SecurityLog::step('access.proposal.'.$state, ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
+            $row->organization_id !== null ? (string) $row->organization_id : null,
+            ['proposal_id' => (string) $row->id, ...($assignmentId !== null ? ['assignment_id' => $assignmentId] : []), ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+            new Actor('user', Str::isUuid($by) ? $by : null));
+    }
+
+    /** Dürfte das Konto Vorschläge dieser Organisation bzw. der Plattform bestätigen? */
+    private static function allowed(?string $organizationId, string $by): bool
+    {
+        if ($by === '' || $by === self::SYSTEM) {
+            return false;
+        }
+        if ($organizationId === null) {
+            return PlatformAssignments::enabled() && PlatformAssignments::isOperator($by);
+        }
+        if (! Str::isUuid($organizationId) || $organizationId === AccessState::PLATFORM) {
+            return false;
+        }
+        $whole = new Assignment(Assignment::PERSON, 'vorschlag', $organizationId, Assignments::ORG_ADMIN, [], ['organization' => $organizationId], self::now());
+
+        return GrantAuthority::problems(AccessAdministration::ASSIGNMENTS_CREATE, Assignments::effective($organizationId, $by), $whole, Module::key()) === [];
+    }
+
+    private static function assertLocal(): void
+    {
+        if (! AccessState::enabled() || ! AccessState::local()) {
+            throw new LogicException('Vorschläge zur Übernahme: nur im lokalen Betrieb mit eingeschaltetem Sperrstand.');
+        }
+    }
+
+    private static function assertWritable(): void
+    {
+        self::assertLocal();
+        if (! SecurityLog::installed() || ! self::installed()) {
+            throw new LogicException('Vorschläge zur Übernahme: Tabelle oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations).');
+        }
+    }
+
+    private static function store(DateTimeImmutable $time): string
+    {
+        return $time->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    private static function read(string $time): DateTimeImmutable
+    {
+        return new DateTimeImmutable(substr($time, 0, 19), new DateTimeZone('UTC'));
+    }
+
+    private static function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now('UTC');
+    }
+}

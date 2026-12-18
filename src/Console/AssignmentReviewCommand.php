@@ -6,7 +6,9 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentReview;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\ManifestReleases;
+use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\RoleMappings;
+use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
@@ -15,7 +17,8 @@ use Illuminate\Support\Facades\Schema;
  * Überprüfung der lokalen Zuweisungen zum Schuljahreswechsel (Rollenkonzept R9, E28, E48; #156): erinnert ab
  * 1. Juni, sperrt nicht bestätigte Zuweisungen 30 Tage nach Schuljahresbeginn und meldet den letzten
  * Organisations-Admin und die letzte genehmigende Stelle, statt sie zu sperren. Löscht beendete Zuweisungen nach der
- * Aufbewahrungsfrist (E40). Läuft täglich über den Zeitplan.
+ * Aufbewahrungsfrist (E40). Sperrt Plattformrollen nach versäumter halbjährlicher Überprüfung (E41, E82) und lässt
+ * offene Vorschläge aus der Übernahme verfallen (E83). Läuft täglich über den Zeitplan.
  *
  * @internal
  */
@@ -40,6 +43,16 @@ final class AssignmentReviewCommand extends Command
         $result = AssignmentReview::run();
         $pruned = Assignments::prune();
         Assignments::closeExpired();
+        if (PlatformAssignments::enabled()) {
+            $platform = PlatformAssignments::lockOverdue();
+            PlatformAssignments::closeExpired();
+            $platformPruned = PlatformAssignments::prune();
+            $this->line("Plattformrollen: gesperrt {$platform['suspended']}, gemeldet {$platform['reported']}, gelöscht {$platformPruned}.");
+        }
+        if (RoleProposals::installed()) {
+            $proposals = RoleProposals::expire();
+            $this->line("Vorschläge aus der Übernahme: verfallen {$proposals['expired']}, gelöscht {$proposals['pruned']}.");
+        }
         if (RoleMappings::enabled() && Schema::hasTable('access_manifest_releases')) {
             $released = ManifestReleases::sync();
             $this->line("Organisationen mit von selbst freigegebenen Rechten: {$released}.");

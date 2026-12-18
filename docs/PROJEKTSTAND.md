@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (37): Plattformrollen im lokalen Betrieb (`Access\PlatformAssignments`, `LocalClaim::forPlatform()`),
+> Übernahme bestehender Rollen als Vorschlag (`Access\RoleProposals`) und Anleitung für Module im Test (#292,
+> EduKSX-Architektur #254). Seite für den Plattformbetrieb und die Vorschläge: offen.
+>
 > Stand 18.12.2026 (36): Sicherheitsprotokoll: Frist ab dem Ende auch für Zuordnung, Stand des Manifests und eigene
 > Rolle (#287); Einträge zu einem Halt bleiben bis zu dessen Ende und danach 12 Monate (EduKSX-Architektur #250).
 >
