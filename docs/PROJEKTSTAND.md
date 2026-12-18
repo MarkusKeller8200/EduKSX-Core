@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (39): Lernende vorerst ohne Zugang ohne Konto (E80, #314); erlaubte Zugriffe mit `sensitive`-Rechten
+> 5 Jahre im Sicherheitsprotokoll (`access.decision.sensitive`, E81, #315).
+>
 > Stand 18.12.2026 (38): Rollenkonzept Version 1.24 (E79–E81, E84; #195, #293, #303): Schlussprüfung des ganzen Konzepts
 > eingearbeitet, E77 nachgeführt; offene Punkte daraus in «Entscheide 1.24».
 >

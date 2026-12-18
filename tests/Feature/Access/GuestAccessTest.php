@@ -714,5 +714,14 @@ final class GuestAccessTest extends TestCase
         $this->assertNull(GuestAccess::redeem($access['token'], (string) $code));
         $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS));
         $this->assertNull(GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER));
+
+        // der tägliche Lauf widerruft den Zugang und entfernt Rolle, Kind und Grundlage sofort (Datenminimierung)
+        $other = self::issue();
+        GuestAccess::purge();
+        $row = DB::table('guest_accesses')->where('id', $access['id'])->sole();
+        $this->assertNotNull($row->revoked_at);
+        $this->assertSame([null, null, null], [$row->function_role, $row->scopes, $row->basis]);
+        $this->assertSame('transition.teacher', DB::table('guest_accesses')->where('id', $other['id'])->value('function_role'));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'guest_access.excluded_revoked')->count());
     }
 }

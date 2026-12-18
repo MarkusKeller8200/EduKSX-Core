@@ -142,8 +142,8 @@ final class AccessCheck
         $decision = new AccessDecision($decision->allowed, $decision->reason, $decision->ability, $decision->paths, $decision->rejected, true);
         if (! $decision->allowed) {
             unset($extra['sensitive']);   // Ablehnungen bleiben bei 12 Monaten (E81)
-        } elseif (! isset($extra['sensitive'])) {
-            $extra += self::sensitiveDetails(self::manifest(), $decision->ability);   // Plattformkontext
+        } elseif ($context === 'platform') {
+            $extra += self::sensitiveDetails(self::manifest(), $decision->ability);   // Organisation: schon in decide() und scopes()
         }
         if (AccessAudit::record($decision, $claim, $context, $extra) || ! $decision->allowed) {
             return $decision;

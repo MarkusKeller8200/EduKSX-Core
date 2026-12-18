@@ -72,10 +72,10 @@ wie folgt angepasst hat: ...]:
 
 | Art des Eintrags | Aufbewahrung | Die Frist beginnt |
 | --- | --- | --- |
-| Zugriffsentscheide, Sperren und Sicherheitsereignisse (auch Zugriffe mit erhöhtem Schutz) | 12 Monate | mit dem Ereignis |
+| Zugriffsentscheide, Sperren und Sicherheitsereignisse (auch Zugriffe mit erhöhtem Schutz, ausser Exporten) | 12 Monate | mit dem Ereignis |
 | Rollen und Zuweisungen | 5 Jahre | mit dem Ende der Zuweisung bzw. der Ablösung der Version |
 | Freigaben und Stellvertretungen | 5 Jahre | mit dem Ende der freigegebenen Zuweisung oder Stellvertretung |
-| Bekanntgaben, Exporte, Zugriffe mit besonders schützenswerten Rechten | 5 Jahre | mit dem Ereignis |
+| Bekanntgaben, Exporte, erlaubte Zugriffe mit besonders schützenswerten Rechten (z. B. Einsicht in Förderplanung oder Gesundheitsangaben) | 5 Jahre | mit dem Ereignis |
 | Notfallzugriff | 5 Jahre | mit dem Ereignis |
 | Systemereignisse | 12 Monate | mit dem Ereignis |
 

@@ -70,7 +70,6 @@ final class AccessAudit
             // nur bekannte Angaben: Was ein Aufrufer sonst mitgibt, gelangt nicht ins Protokoll
             // erhöhter Schutz (E77 k): Merkmal, Zweckkategorie und Referenzen der Datensätze, nie Feldinhalte
             $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query', 'elevated', 'category', 'records']));
-            $sensitive = $allowed && ($entry['sensitive'] ?? false) === true;
             $uuid = $subject !== null && Str::isUuid($subject);
             if ($subject !== null && ! $uuid) {
                 // Kennung ohne UUID (lokales Konto, Sitzung): als Angabe; eine UUID steht als handelnde Stelle im Eintrag
@@ -93,7 +92,7 @@ final class AccessAudit
                 $action = match (true) {
                     ! $allowed => 'denied',
                     ($entry['export'] ?? false) === true && ($entry['elevated'] ?? false) === true => 'exported',
-                    $sensitive => 'sensitive',
+                    ($entry['sensitive'] ?? false) === true => 'sensitive',
                     default => 'allowed',
                 };
                 SecurityLog::step('access.decision.'.$action, null, $allowed ? 'ok' : 'denied', $organization, $details, null, new Actor(...$actor));

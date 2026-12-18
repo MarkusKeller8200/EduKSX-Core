@@ -608,7 +608,9 @@ final class GuestAccess
     /**
      * Aufräumen (täglich im Zeitplan): verbrauchte und abgelaufene Codes nach einem Tag; bei abgelaufenen Zugängen
      * fallen Funktionsrolle, Geltungsbereiche und Grundlage sofort weg; die leere Hülle, beendete und abgelaufene
-     * Sitzungen werden nach `retention_days` gelöscht. Die Löschung wird als Zählung vermerkt (E40).
+     * Sitzungen werden nach `retention_days` gelöscht. Zugänge mit einer Rolle von Lernenden aus der Zeit vor E80
+     * werden widerrufen; Funktionsrolle, Geltungsbereiche und Grundlage fallen sofort weg. Die Löschung wird als Zählung
+     * vermerkt (E40).
      *
      * @return int gelöschte Zugänge
      */
@@ -619,6 +621,16 @@ final class GuestAccess
         }
         $now = CarbonImmutable::now('UTC');
         DB::table(self::CODES)->where('expires_at', '<', self::stamp($now->subDay()))->delete();
+        // E80: Bestand vor dem Entscheid nicht nur sperren, sondern auch die Angaben zum Kind entfernen (Datenminimierung)
+        $excluded = DB::table(self::ACCESSES)->whereNull('revoked_at')->where(function (Builder $q): void {
+            foreach (self::EXCLUDED_AREAS as $area) {
+                $q->orWhere('function_role', 'like', $area.'.%')->orWhere('function_role', 'like', RoleCatalog::CUSTOM_PREFIX.'.'.$area.'.%');
+            }
+        })->update(['revoked_at' => self::stamp($now), 'function_role' => null, 'scopes' => null, 'basis' => null,
+            'session_version' => DB::raw('"session_version" + 1'), 'updated_at' => self::stamp($now)]);
+        if ($excluded > 0 && SecurityLog::installed()) {
+            SecurityLog::record('guest_access.excluded_revoked', null, ['count' => $excluded]);
+        }
         DB::table(self::ACCESSES)->where('expires_at', '<=', self::stamp($now))->whereNotNull('function_role')
             ->update(['function_role' => null, 'scopes' => null, 'basis' => null, 'updated_at' => self::stamp($now)]);
         $before = self::stamp($now->subDays(self::setting('retention_days', 30)));

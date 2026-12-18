@@ -146,7 +146,7 @@ Zur Prüfung der Aussagen im Mustertext. Quelle: `src/Access/GuestAccess.php`, `
 | Link und Codes nur als Hash gespeichert | `tokenHash()`, `codeHash()` | Im Test |
 | Nach Ende entfallen Rolle, Bereich und Grundlage; Hülle bleibt 30 Tage | `purge()`, `retention_days = 30` | Im Test |
 | Löschung auf Verlangen sofort | `forget()`, `forgetOrganization()` | Im Test |
-| Lernende ohne eigenen Zugang | E80; `GuestAccess::excluded()`, `issue()` weist Rollen des Bereichs `pupil` ab, bestehende Zugänge laufen nicht weiter (#314) | Im Test |
+| Lernende ohne eigenen Zugang | E80; `GuestAccess::excluded()`, `issue()` weist Rollen des Bereichs `pupil` ab, bestehende Zugänge laufen nicht weiter und werden im täglichen Lauf widerrufen (#314) | Im Test |
 
 Die Aufbewahrungsfrist des Protokolls (Ziffer 3) und die Rechtsgrundlage (Ziffer 1) hängen vom Organ ab (O3, O4) und
 bleiben im Text offen. Die Folgenabschätzung (O6, Risiko 6) verweist auf diesen Text.
