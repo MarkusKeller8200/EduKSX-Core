@@ -186,6 +186,7 @@ final class CoreDescriptions
             'ended_by_id' => ['Entzogen von', 'Konto, das die Zuweisung entzogen hat'],
             'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
             'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
+            'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung (E48)'],
         ],
     ];
 }

@@ -38,8 +38,9 @@ kein 0.9.0 an.
 | #156, dritter Teil: Vergabebefugnis (`Access\AccessAdministration`, `Access\GrantAuthority`; R26, E26, E27, E36), Befehl `eduksx:erster-admin` (F18–F21) | Im Test |
 | #156: Sind alle Organisations-Admins gesperrt, entsperrt das Schulpräsidium, sonst der Betrieb mit `eduksx:admin-entsperren` und Auftragsreferenz (E72) | Im Test |
 | #156, vierter Teil: `Access\LocalClaim` (lokaler Claim aus Zuweisungen, Gastsitzungen über `forGuest()`; F23) | Im Test |
+| #156, fünfter Teil: Rollen und Konten sperren (`Access\AccessLocks`, R37), Überprüfung zum Schuljahreswechsel (`Assignments::review()`, `Access\AssignmentReview`, Befehl `eduksx:zuweisungen-pruefen`; E28, E37, E48; F25–F29) | Im Test |
 | #156: lokal noch ohne Wirkung sind Zuweisungen mit `pupil`/`relation`, eigene Rollen und Servicekonten (F24; Quellrolle für Servicekonten über EduKSX-Architektur klären) | Offen |
-| #156, weitere Teile: Sperren von Rollen und Konten (R37), sensibel aus der Zuordnung (E43), Delegation (R36), Überprüfung (E28), letzter Admin bei versäumter Überprüfung (E37, E48), lokaler Claim und lokale Herkunft, Übernahme nach Ident (R44) | Offen |
+| #156, weitere Teile: sensibel aus der Zuordnung (E43), Delegation (R36), lokale Herkunft, Übernahme nach Ident (R44), Datenschutzprüfung zum Abschluss | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162, eigene Issues); lokale Herkunft (2b); Protokoll anschliessen (2c, #157) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |

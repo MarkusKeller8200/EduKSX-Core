@@ -21,6 +21,7 @@ use stdClass;
  *     $id = Assignments::request($assignment, $vergibt, $sensibel);   // wirksam oder Antrag, je nach Vier-Augen
  *     Assignments::approve($id, $zweitePerson);                       // nie die antragstellende oder begünstigte Person
  *     Assignments::suspend($id, $wer);                                // sofort, steht im Sperrstand (R37)
+ *     Assignments::review($id, $zweitePerson);                        // zum Schuljahreswechsel bestätigt (E28)
  *     Assignments::effective($organizationId, $konto);                // was jetzt gilt: ID → Assignment
  *
  * Regeln:
@@ -38,8 +39,11 @@ use stdClass;
  *   ablehnen `access.approvals.approve`, sperren und entsperren `access.assignments.suspend`, entziehen
  *   `access.assignments.revoke`. Den ersten Organisations-Admin setzt installFirstAdmin() (E25).
  *
- * Nicht hier (folgt in Etappe 2b): ob eine Zuweisung sensibel ist (aus der wirksamen Zuordnung, E43), Delegation
- * (R36), Überprüfung zum Schuljahreswechsel (E28) und der lokale Claim.
+ * - Unbefristete Zuweisungen werden zum Schuljahreswechsel bestätigt (review(), R9); was offen bleibt, sperrt
+ *   {@see AssignmentReview} (E28). Rollen und Konten sperrt {@see AccessLocks}.
+ *
+ * Nicht hier (folgt in Etappe 2b): ob eine Zuweisung sensibel ist (aus der wirksamen Zuordnung, E43) und Delegation
+ * (R36).
  *
  * Nur im lokalen Betrieb (`eduksx.access_state.local`); mit Ident führt Ident die Zuweisungen. Tabelle:
  * `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`.
@@ -225,13 +229,39 @@ final class Assignments
             }
             AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
 
-            return ['state' => self::ACTIVE];
+            // kontrolliert reaktiviert heisst auch überprüft (F28): sonst sperrt der nächste Lauf sie wieder
+            return ['state' => self::ACTIVE, 'reviewed_at' => self::now()];
         }, 'access.assignment.resumed');
     }
 
     /**
-     * Letzter Weg (E72): die Sperre eines Organisations-Admins auf schriftlichen Auftrag der Schule aufheben, wenn die
-     * Organisation keinen wirksamen Organisations-Admin mehr hat. Für den Betrieb (Befehl `eduksx:admin-entsperren`),
+     * Zuweisung zum Schuljahreswechsel bestätigen (R9, E28): nie durch die begünstigte Person. Braucht
+     * `access.reviews.manage`; die Zuweisung eines Organisations-Admins oder einer genehmigenden Stelle bestätigt
+     * auch das Schulpräsidium (E48: lokal entscheidet das Schulpräsidium). Gilt für wirksame und gesperrte
+     * Zuweisungen; eine gesperrte bleibt gesperrt, bis jemand sie entsperrt.
+     *
+     * @throws AssignmentRefused
+     */
+    public static function review(string $id, string $by): void
+    {
+        self::change($id, $by, function (stdClass $row, Assignment $assignment) use ($by): array {
+            if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
+                throw new AssignmentRefused(['Nur eine wirksame oder gesperrte Zuweisung lässt sich bestätigen.']);
+            }
+            if ($by === $assignment->subject) {
+                throw new AssignmentRefused(['Die eigene Zuweisung bestätigt niemand selbst (R32).']);
+            }
+            if (! self::presidentFor($by, $assignment, ReviewCycle::APPROVING_ROLES)) {
+                self::authorize($by, AccessAdministration::REVIEWS_MANAGE, $assignment);
+            }
+
+            return ['reviewed_at' => self::now()];
+        }, 'access.assignment.reviewed');
+    }
+
+    /**
+     * Letzter Weg (E72): die Sperre eines Organisations-Admins (Zuweisung, Konto oder beides) auf schriftlichen Auftrag
+     * der Schule aufheben, wenn die Organisation keinen wirksamen Organisations-Admin mehr hat. Für den Betrieb (Befehl `eduksx:admin-entsperren`),
      * nie aus der Anwendung; steht mit der Auftragsreferenz als Schritt des Systems im Sicherheitsprotokoll.
      *
      * @param  string  $reference  Geschäfts- oder Beschlussnummer des Auftrags, keine Namen
@@ -247,16 +277,23 @@ final class Assignments
         }
         DB::transaction(function () use ($id, $reference): void {
             $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
-            if ($row === null || $row->state !== self::SUSPENDED || $row->function_role !== self::ORG_ADMIN) {
-                throw new AssignmentRefused(['Nur die gesperrte Zuweisung eines Organisations-Admins lässt sich so entsperren.']);
+            $account = $row !== null && AccessState::isBlocked((string) $row->organization_id, AccessState::ACCOUNT, (string) $row->subject);
+            if ($row === null || $row->function_role !== self::ORG_ADMIN || ! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)
+                || ($row->state === self::ACTIVE && ! $account)) {
+                throw new AssignmentRefused(['Nur die gesperrte Zuweisung oder das gesperrte Konto eines Organisations-Admins lässt sich so entsperren.']);
             }
             if (self::otherAdmins((string) $row->organization_id, (string) $row->id) > 0) {
                 throw new AssignmentRefused(['Die Organisation hat einen wirksamen Organisations-Admin; er oder die ISV hebt die Sperre auf.']);
             }
-            AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
+            if ($account) {
+                AccessState::record((string) $row->organization_id, AccessState::ACCOUNT, 'unlocked', (string) $row->subject);
+            }
+            if ($row->state === self::SUSPENDED) {
+                AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
+            }
             $now = self::now();
             DB::table(self::TABLE)->where('id', $row->id)->update([
-                'state' => self::ACTIVE, 'updated_at' => $now, 'updated_by_id' => self::SYSTEM, 'lock_version' => (int) $row->lock_version + 1,
+                'state' => self::ACTIVE, 'reviewed_at' => $now, 'updated_at' => $now, 'updated_by_id' => self::SYSTEM, 'lock_version' => (int) $row->lock_version + 1,
             ]);
             self::log('access.assignment.resumed_by_order', (string) $row->organization_id, (string) $row->id, self::SYSTEM, $reference);
         });
@@ -368,7 +405,8 @@ final class Assignments
 
     /**
      * Was für dieses Konto in dieser Organisation jetzt gilt: genehmigt, nicht gesperrt, nicht entzogen, innerhalb der
-     * Gültigkeit (Beginn inklusiv, Ende exklusiv). Ist das Konto im Sperrstand gesperrt, gilt nichts.
+     * Gültigkeit (Beginn inklusiv, Ende exklusiv). Ist das Konto im Sperrstand gesperrt, gilt nichts; ist die Rolle oder
+     * eine Rolle darüber gesperrt, gilt die Zuweisung nicht ({@see AccessLocks}).
      *
      * @return array<string, Assignment> ID der Zuweisung → Zuweisung
      */
@@ -389,7 +427,7 @@ final class Assignments
         foreach ($rows as $row) {
             $assignment = self::assignment($row);
             if ($assignment->validAt($at) && ! AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, (string) $row->id)
-                && ($assignment->functionRole === null || ! AccessState::isBlocked($organizationId, AccessState::ROLE, $assignment->functionRole))) {
+                && ($assignment->functionRole === null || ! AccessLocks::roleBlocked($organizationId, $assignment->functionRole))) {
                 $out[(string) $row->id] = $assignment;
             }
         }
@@ -454,18 +492,45 @@ final class Assignments
     /** Anzahl anderer jetzt wirksamer `org_admin`-Zuweisungen der Organisation (Konto nicht gesperrt). */
     private static function otherAdmins(string $organizationId, string $exceptId): int
     {
+        return self::others($organizationId, $exceptId, [self::ORG_ADMIN]);
+    }
+
+    /**
+     * Anzahl anderer jetzt wirksamer Zuweisungen der Organisation an eine dieser Funktionsrollen (Konto und Rolle
+     * nicht gesperrt). Innerhalb einer Transaktion aufrufen.
+     *
+     * @internal
+     *
+     * @param  list<string>  $roles
+     */
+    public static function others(string $organizationId, string $exceptId, array $roles): int
+    {
         $now = self::now();
-        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('function_role', self::ORG_ADMIN)
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->whereIn('function_role', $roles)
             ->where('state', self::ACTIVE)->lockForUpdate()->get();
         $count = 0;
         foreach ($rows as $row) {
             if ($row->id !== $exceptId && self::assignment($row)->validAt($now)
-                && ! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, (string) $row->subject)) {
+                && ! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, (string) $row->subject)
+                && ! AccessLocks::roleBlocked($organizationId, (string) $row->function_role)) {
                 $count++;
             }
         }
 
         return $count;
+    }
+
+    /**
+     * Funktionsrollen, die das Konto in der Organisation hat: wirksam oder gesperrt und nicht abgelaufen. Innerhalb
+     * einer Transaktion aufrufen.
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    public static function rolesOf(string $organizationId, string $subject): array
+    {
+        return self::heldRoles(strtolower($organizationId), $subject, null);
     }
 
     /** Gedachte Zuweisung von `governance.subject_access` an dasselbe Konto: gilt ihre Voraussetzung noch? */
@@ -528,10 +593,14 @@ final class Assignments
         }
     }
 
-    /** Das Schulpräsidium hebt die Sperre eines Organisations-Admins auf (E72); sperren darf es damit nicht. */
-    private static function presidentFor(string $by, Assignment $target): bool
+    /**
+     * Das Schulpräsidium hebt die Sperre eines Organisations-Admins auf (E72); sperren darf es damit nicht.
+     *
+     * @param  list<string>  $roles  Funktionsrollen, bei denen das Schulpräsidium entscheiden darf
+     */
+    private static function presidentFor(string $by, Assignment $target, array $roles = [self::ORG_ADMIN]): bool
     {
-        if ($target->functionRole !== self::ORG_ADMIN) {
+        if (! in_array($target->functionRole, $roles, true)) {
             return false;
         }
         foreach (self::effective($target->organizationId, $by) as $own) {
