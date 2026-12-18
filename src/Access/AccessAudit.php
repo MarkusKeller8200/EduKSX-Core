@@ -143,6 +143,27 @@ final class AccessAudit
     }
 
     /**
+     * Für Seiten und Bausteine des Core, die abgewiesene Versuche selbst protokollieren: Ist dieselbe Ablehnung
+     * (Aktion, Organisation, Akteur, Grund) im laufenden Zeitfenster schon festgehalten? Dann wird sie nur gezählt, und
+     * der Aufrufer schreibt keinen Eintrag; die Anzahl folgt beim Abschluss des Fensters unter derselben Aktion (F81 d,
+     * E91). Ohne eingerichtetes Protokoll immer false.
+     *
+     * @internal
+     *
+     * @param  array{0: string, 1: string|null}  $actor
+     * @param  array<string, mixed>  $details  nur Grund und stabile Referenz, keine Eingaben
+     */
+    public static function deniedAgain(string $action, ?string $organization, array $actor, array $details): bool
+    {
+        $key = SecurityLog::installed() ? self::deniedKey($organization, $actor, $details, $action) : null;
+        if ($key !== null) {
+            SecurityLog::forgetting(self::dropDenied(...), 'denied');   // wird das Konto vergessen, verfällt auch dieser Zähler
+        }
+
+        return $key !== null && self::repeated($key, $organization, $actor, $details, $action);
+    }
+
+    /**
      * Offene Zähler eines Kontos verwerfen, ohne Eintrag (Kontolöschung; `SecurityLog::forget()` ruft das auf).
      *
      * @return int Anzahl der verworfenen Zähler
@@ -170,6 +191,8 @@ final class AccessAudit
 
     private const DENIED_INDEX = 'eduksx.access.denied.open';
 
+    private const DENIED = 'access.decision.denied';
+
     /** Sekunden, die ein Zähler höchstens im Cache liegt: länger als jedes Fenster und als der Abstand des Befehls. */
     private const DENIED_TTL = 172800;
 
@@ -183,7 +206,7 @@ final class AccessAudit
      * @param  array{0: string, 1: string|null}  $actor
      * @param  array<string, mixed>  $details
      */
-    private static function deniedKey(?string $organization, array $actor, array $details): ?string
+    private static function deniedKey(?string $organization, array $actor, array $details, string $action = self::DENIED): ?string
     {
         if (self::deniedWindow() === 0) {
             return null;
@@ -191,7 +214,8 @@ final class AccessAudit
         $same = array_intersect_key($details, array_flip(['ability', 'reason', 'context', 'by', 'session']));
         ksort($same);
 
-        return 'eduksx.access.denied.'.hash('sha256', (string) json_encode([$organization, $actor, $same], JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        return 'eduksx.access.denied.'.hash('sha256', (string) json_encode($action === self::DENIED ? [$organization, $actor, $same] : [$organization, $actor, $same, $action],
+            JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /**
@@ -203,12 +227,12 @@ final class AccessAudit
      * @param  array{0: string, 1: string|null}  $actor
      * @param  array<string, mixed>  $details
      */
-    private static function repeated(string $key, ?string $organization, array $actor, array $details): bool
+    private static function repeated(string $key, ?string $organization, array $actor, array $details, string $action = self::DENIED): bool
     {
         $window = self::deniedWindow() * 60;
         $repeated = false;
         $opened = false;
-        self::locked($key, function () use ($key, $window, $organization, $actor, $details, &$repeated, &$opened): void {
+        self::locked($key, function () use ($key, $window, $organization, $actor, $details, $action, &$repeated, &$opened): void {
             $state = Cache::get($key);
             $now = now()->getTimestamp();
             if (is_array($state) && is_int($state['from'] ?? null) && $now - $state['from'] < $window) {
@@ -222,7 +246,7 @@ final class AccessAudit
             if ($state === null && count(self::openDenied()) >= self::DENIED_MAX) {
                 return;   // zu viele offene Zähler: einzeln schreiben
             }
-            Cache::put($key, ['from' => $now, 'count' => 0, 'organization' => $organization, 'actor' => $actor, 'details' => $details], self::DENIED_TTL);
+            Cache::put($key, ['from' => $now, 'count' => 0, 'organization' => $organization, 'actor' => $actor, 'details' => $details, 'action' => $action], self::DENIED_TTL);
             $opened = true;
         });
         if ($opened) {
@@ -273,7 +297,7 @@ final class AccessAudit
         foreach ($state['details'] as $name => $value) {
             $details[(string) $name] = $value;
         }
-        SecurityLog::step('access.decision.denied', null, 'denied', $organization, [...$details, 'repeated' => $count, 'window_from' => $from], null,
+        SecurityLog::step(is_string($state['action'] ?? null) ? $state['action'] : self::DENIED, null, 'denied', $organization, [...$details, 'repeated' => $count, 'window_from' => $from], null,
             new Actor($actor[0], is_string($actor[1] ?? null) ? $actor[1] : null));
 
         return 1;

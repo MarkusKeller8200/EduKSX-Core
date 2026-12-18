@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Seite «Plattformbetrieb» ohne Organisation, Ablehnungen zusammengefasst (#334, Entscheide zu F86 b und e):** Die
+  Seite verlangt nur noch das angemeldete Konto (`AccessAdmin::account()`); das Modul darf im Kontext der
+  Rechteverwaltung die Organisation leer lassen. Gleiche abgewiesene Aufrufe desselben Kontos stehen je Zeitfenster
+  (`eduksx.security_log.denied_window_minutes`) einmal im Sicherheitsprotokoll, die Wiederholungen danach als ein
+  Eintrag mit Anzahl, wie bei den Zugriffsentscheiden (F81 d).
 - **Eingeschränkte Bearbeitung (#318; Rollenkonzept E84, DB-Standard B13):** `Access\ProcessingRestrictions` mit
   Setzen, Überprüfen, Aufheben auf Antrag mit zweiter Person, Einsicht mit Zweckkategorie und – ohne zweite Person,
   nur lokal – Bestätigung durch das Schulpräsidium (E84 h). Tabelle `processing_restrictions`

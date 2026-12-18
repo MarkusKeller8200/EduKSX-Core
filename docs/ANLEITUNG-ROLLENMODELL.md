@@ -104,6 +104,8 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
 - **Seite «Plattformbetrieb» (#321):** Mit `eduksx.access_admin.enabled` bringt der Core die Seite `rechte/plattform`
   mit (Übersicht, Antrag, Bestätigung, Überprüfung, Wiederaufnahme, Entzug, Vorschläge für Plattformrollen). Sie prüft
   die Betriebsrolle und die Frische des zweiten Faktors bei jedem Schritt selbst (`Auth\StepUp`). Status: Im Test.
+- **Ohne Organisation (#334):** Für die Seite «Plattformbetrieb» darf `AccessAdmin::using()` die Organisation leer
+  lassen (`'organization' => null`); alle anderen Seiten der Rechteverwaltung verlangen sie weiterhin. Status: Im Test.
 - **Echtheit der Bestätigung:** Die Bestätigung mit dem zweiten Faktor nimmt weiterhin das Modul entgegen
   (`StepUp::verifyUsing()`); dass sie echt ist, gehört in Test und Review des Moduls. Status: Offen.
 - **Kennungen:** Beide Seiten zeigen die stabile Referenz des Kontos und die bisherige Rolle. Das Modul liefert als

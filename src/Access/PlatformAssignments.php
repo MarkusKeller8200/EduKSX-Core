@@ -515,9 +515,12 @@ final class PlatformAssignments
             return;
         }
         $known = $id !== null && Str::isUuid($id);
-        SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null,
-            ['reason' => $problem === self::NO_FACTOR ? 'step_up' : 'not_operator', ...self::by($by)], null,
-            new Actor('user', Str::isUuid($by) ? $by : null));
+        $details = ['reason' => $problem === self::NO_FACTOR ? 'step_up' : 'not_operator', ...self::by($by)];
+        // ohne Ziel (Aufruf einer Seite): gleiche Ablehnungen desselben Kontos je Zeitfenster ein Eintrag mit Anzahl (F81 d, E91)
+        if ($known || ! AccessAudit::deniedAgain($action, null, ['user', Str::isUuid($by) ? $by : null], $details)) {
+            SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null, $details, null,
+                new Actor('user', Str::isUuid($by) ? $by : null));
+        }
         throw new AssignmentRefused([$problem]);
     }
 

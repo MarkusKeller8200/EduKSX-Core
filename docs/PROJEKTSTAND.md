@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (43): Seite «Plattformbetrieb» ohne Organisation erreichbar, abgewiesene Aufrufe je Zeitfenster
+> zusammengefasst (#334, Entscheide zu F86 b, d, e) im Test. Nachtrag im Rollenkonzept (Version 1.31) folgt.
+>
 > Stand 18.12.2026 (42): Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung im Test (#321):
 > Der Core prüft den frischen zweiten Faktor für Plattformrollen selbst. Rollenkonzept Version 1.27 (F86).
 >
