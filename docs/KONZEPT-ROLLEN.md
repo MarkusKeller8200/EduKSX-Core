@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.15, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.15, Meilenstein 0.9.0; Festlegungen der Etappen 2a und 2b ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -935,6 +935,16 @@ jeweiligen Pull Requests als von Markus bestätigt; geprüft werden sie in `Acce
 | F8 | Mit gesetztem `access.schema` registriert das bisherige Modell keine Gates und verweigert. Gates nach Schema 2 entstehen nur über `Access\AccessGates` aus einem gültigen Manifest; sie entscheiden je Aufruf über Claim, Geltungsbereich und Sperrstand, ohne Super-Admin daran vorbei. | R34; kein Modul läuft unbemerkt mit halbem Modell | Im Test |
 | F9 | Der Sperrstand der Plattform liegt im Core in denselben Tabellen wie der einer Organisation, unter der Null-UUID an der Stelle der Organisation (`AccessState::PLATFORM`); als Organisation wird sie nie angenommen, weder in Meldung und Abgleich noch in einem Claim oder beim Aufnehmen in den Abgleich. Ein Modul ohne Rechte der Plattform führt diesen Stand nicht und löscht einen alten. Im Stand der Plattform meint die Art `role` die Modulrolle des Eintrags (es gibt keine Quellrolle). Gates für Rechte der Plattform fragen nur den Claim der Plattform und nehmen kein Objekt mit Geltungsbereichen an. | E61, E62, R45; keine zweite Tabellenfamilie, kein Weg von einem Kontext in den anderen | Im Test |
 | F10 | Trägt ein Token beide Claims (`eduksx_roles`, `eduksx_platform`), nennen beide dieselbe Art des Akteurs; sonst gilt keiner der beiden. Eine Plattformrolle im Claim gilt höchstens 12 Monate ab jetzt (E41). | E60, E41; ein Token steht für genau einen Akteur | Im Test |
+
+### Festlegungen der Etappe 2b
+
+Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen Entscheid.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| F11 | Enddatum Pflicht (R9) gilt für die Grundrollen `pedagogy.long_term_substitute`, `pedagogy.short_term_substitute`, `pedagogy.intern` und `pedagogy.civilian_service`, für jede Rolle im Bereich `transition` (auch eigene), für jede Stellvertretung und Delegation, für Servicekonten und für Zuweisungen mit Geltungsbereich Klasse, Gruppe oder Kurs (E35) | Im Test |
+| F12 | Eine lokale Zuweisung nennt das Konto nur über eine stabile Referenz, nie über eine Adresse. Servicekonten brauchen immer eine Grundlage (Auftrag) und erhalten weder Stellvertretung noch Delegation | Im Test |
+| F13 | Bei der Trennung von Kontrolle und Verwaltung (E47) zählt `governance.subject_access` nicht als Kontrollrolle: Sie gibt nur Auskunft über eigene Daten und setzt eine Rolle der Schulverwaltung (Bereich `administration`) voraus | Im Test |
 
 ## Ausblick
 
