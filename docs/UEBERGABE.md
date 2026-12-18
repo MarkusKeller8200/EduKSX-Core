@@ -42,6 +42,7 @@ kein 0.9.0 an.
 | #156: Sind alle Organisations-Admins gesperrt, entsperrt das Schulpräsidium, sonst der Betrieb mit `eduksx:admin-entsperren` und Auftragsreferenz (E72) | Im Test |
 | #156, vierter Teil: `Access\LocalClaim` (lokaler Claim aus Zuweisungen, Gastsitzungen über `forGuest()`; F23) | Im Test |
 | #156, fünfter Teil: Rollen und Konten sperren (`Access\AccessLocks`, R37), Überprüfung zum Schuljahreswechsel (`Assignments::review()`, `Access\AssignmentReview`, Befehl `eduksx:zuweisungen-pruefen`; E28, E37, E48; F25–F29) | Im Test |
+| #156 / Ident #36: Mit Ident sperrt der Core nur die Rollen, die Ident im Sperrstand nennt; die Rollen unter einer gesperrten Rolle muss Ident mitnennen (F26) | Offen |
 | #156: lokal noch ohne Wirkung sind Zuweisungen mit `pupil`/`relation`, eigene Rollen und Servicekonten (F24; Quellrolle für Servicekonten über EduKSX-Architektur klären) | Offen |
 | #156, weitere Teile: sensibel aus der Zuordnung (E43), Delegation (R36), lokale Herkunft, Übernahme nach Ident (R44), Datenschutzprüfung zum Abschluss | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162, eigene Issues); lokale Herkunft (2b); Protokoll anschliessen (2c, #157) | Offen |
