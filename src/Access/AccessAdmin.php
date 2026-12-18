@@ -107,7 +107,7 @@ final class AccessAdmin
     /**
      * Welche Seiten die Navigation dieser Person zeigt: nur, was sie mit ihren Rechten auch öffnen kann.
      *
-     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool}
+     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool}
      */
     public static function navigation(Request $request): array
     {
@@ -131,6 +131,8 @@ final class AccessAdmin
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
             'audit' => $any(AccessAdministration::AUDIT_READ),
             'holds' => $any(AccessAdministration::AUDIT_HOLD),
+            'platform' => $who !== null && PlatformAssignments::enabled() && PlatformAssignments::isOperator($who['account']),
+            'proposals' => RoleProposals::installed() && $any(AccessAdministration::ASSIGNMENTS_CREATE),
         ];
     }
 }

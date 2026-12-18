@@ -1,5 +1,16 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (43): Fachliche Plattformrollen in der leichten Stufe im Test (#326): Kennzeichnung im Manifest
+> (`functional_platform_roles`), Vergabe ohne zweite Person (`PlatformAssignments::grant()`), Sichtung durch den
+> Plattformbetrieb (`sight()`). Rollenkonzept Version 1.28 (E87–E89, F88).
+>
+> Stand 18.12.2026 (42): Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung im Test (#321):
+> Der Core prüft den frischen zweiten Faktor für Plattformrollen selbst. Rollenkonzept Version 1.27 (F86).
+>
+> Stand 18.12.2026 (41): Eingeschränkte Bearbeitung (`Access\ProcessingRestrictions`, Recht `<ressource>.restrict_processing`)
+> im Test (#318, E84, F87); Rollenkonzept Version 1.26 (E84 h, Verweise F83 a/c auf Ident #93). Weg über das Schulpräsidium
+> mit Ident und Halt im Betrieb mit Ident (#320): offen.
+>
 > Stand 18.12.2026 (40): Lernende vorerst ohne Zugang ohne Konto (E80, #314); erlaubte Zugriffe mit `sensitive`-Rechten
 > 5 Jahre im Sicherheitsprotokoll (`access.decision.sensitive`, E81, #315).
 >
@@ -238,6 +249,9 @@
 | Löschregister ausserhalb der DB, verschlüsselt und verkettet (#276) | gemergt, unveröffentlicht | – | DB-Standard B3, KONZEPT-DATENSICHERUNG SI15, SI16 |
 | Sicherungen: Liste, Schalter, Systemprüfung (#277) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI1, SI9, SI14 |
 | Sicherungen: verschlüsselter Dump mit öffentlichem Schlüssel (#278) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI3, SI6 |
+| Sicherungen: Wiederherstellen per Befehl, Sperren und Löschregister bleiben wirksam (#281) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI15–SI18 |
+| Sicherungen: Download nur für den Umzug, einmaliger Link (#280) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI10 |
+| Nachtrag DSFA/ISDS und Regel für Kopien (#279) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG, Vorabkontrolle F4 |
 
 ## Offen bzw. geplant
 

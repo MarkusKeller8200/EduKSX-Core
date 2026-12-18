@@ -14,6 +14,23 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   die Anzahl (mindestens 5). Grundlage als `<quelle>:<verweis>` (z. B. `zgb:314c`), nie ein Name oder eine Kennzahl
   einer Person. Ohne diese Angaben, mit weiteren Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
   `failed()` vermerkt eine danach gescheiterte Herausgabe derselben Organisation. Konzept: F89 in Version 1.29 (folgt). Kategorie `sensitive` (ab Werk 5 Jahre).
+- **Leichte Stufe der Vergabe für fachliche Plattformrollen (#326, E87, E88; Architektur RO13):** Das Manifest
+  kennzeichnet Plattformrollen wie die Moderation mit `functional_platform_roles`; das Schema weist die Kennzeichnung
+  ab, wenn ein Recht nicht fachlich ist oder `sensitive`, `elevated`, `approval` oder `system` trägt.
+  `PlatformAssignments::grant()` vergibt eine solche Rolle ohne zweite Person durch eine Person mit dem Plattformrecht
+  der Rechteverwaltung (`eduksx.access_platform.grant_ability`), mit zweitem Faktor, nie an sich selbst, nur an
+  Personen und nicht durch jemanden mit einem Kontrollrecht; höchstens 12 Monate, jährliche Überprüfung, Sperre
+  30 Tage danach. Ereignis `PlatformRoleGranted` meldet jede Vergabe dem Plattformbetrieb, der sie mit `sight()`
+  sichtet; `overview()` nennt `tier` und `sighted`. Migration `2026_12_18_002000` ergänzt `tier`, `sighted_at`,
+  `sighted_by_id` und lockert die Regel der zweiten Person nur für die leichte Stufe; dafür neu
+  `StrictSchema::replaceChecks()` (SQLite baut die Tabelle neu auf). Alle übrigen Plattformrollen bleiben bei E41.
+- **Eingeschränkte Bearbeitung (#318; Rollenkonzept E84, DB-Standard B13):** `Access\ProcessingRestrictions` mit
+  Setzen, Überprüfen, Aufheben auf Antrag mit zweiter Person, Einsicht mit Zweckkategorie und – ohne zweite Person,
+  nur lokal – Bestätigung durch das Schulpräsidium (E84 h). Tabelle `processing_restrictions`
+  (`eduksx-processing-restriction-migrations`), Ereignisse `ProcessingRestricted`, `ProcessingRestrictionLifted`,
+  `ProcessingRestrictionReviewDue`, Fehlercode `processing_restricted` (403), Zeitplan 03:55 und 07:35, Protokoll
+  `access.processing.*` (Kategorie `sensitive`, 5 Jahre). Das Manifest prüft die feste Kombination des Rechts
+  `<ressource>.restrict_processing`; die Zuordnung gibt es nie `org_admin` oder `ict.system_admin`.
 - **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
   Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
   solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr
@@ -41,6 +58,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   (30 Tage, K2/K6). Ereignis ohne `subject` oder mit unbekanntem Subjekt bleibt ohne Wirkung. Sicherheitsprotokoll
   `membership.removed_by_ident` mit Konto und Organisation. **Bruch für Module**, die `AccountLifecycle` schon umsetzen
   (Schnittstelle `@experimental`): Methode ergänzen. Vertrag EduKSX-Architektur PR 257.
+- **Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung (#321, E82, E83):** Unter
+  `rechte/plattform` beantragt, bestätigt, überprüft und entzieht der Plattformbetrieb Plattformrollen und bearbeitet
+  Vorschläge für Plattformrollen; den frischen zweiten Faktor prüft der Core dabei selbst (`Auth\StepUp`), ohne ihn
+  zeigt die Seite keine Daten. Unter `rechte/vorschlaege` bestätigt der Organisations-Admin Vorschläge aus der
+  Übernahme mit Geltungsbereich und Frist oder lehnt sie ab; nur Vorschläge der eigenen Organisation. Navigation und
+  Texte in vier Sprachen. Rollenkonzept Version 1.27 (F86).
 - **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
   nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
   Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).

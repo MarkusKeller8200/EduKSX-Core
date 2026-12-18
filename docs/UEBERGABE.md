@@ -15,6 +15,7 @@ kein 0.9.0 an.
 | Punkt | Status |
 | --- | --- |
 | #317 (F89, Version 1.29 nach Merge von 1.28): `Security\Disclosures`, Pflichtangaben je Bekanntgabe; Plan und Auflagen P1–P8 in der Datenschutzprüfung. Offen: Durchsetzung über Manifest `audit` (Etappe 2c), Auskunft nach Referenz (O15, #299) | In Arbeit |
+| #326 (E87–E89, F88): fachliche Plattformrolle mit leichter Stufe der Vergabe (`functional_platform_roles`, `PlatformAssignments::grant()`/`sight()`, Ereignis `PlatformRoleGranted`, Migration `2026_12_18_002000`, `StrictSchema::replaceChecks()`). Grundrechte des Kontos und selbst gegründete Organisation stehen nur im Konzept (E89; Umsetzung im Modul). Offen: F88 a–h | Im Test |
 | #314 (E80): `GuestAccess` weist Rollen von Lernenden ab, Bestand wird im täglichen Lauf widerrufen. #315 (E81): erlaubte Zugriffe mit `sensitive`-Rechten als `access.decision.sensitive`, 5 Jahre. Status von E80/E81 in KONZEPT-ROLLEN «Entscheide 1.24» nachführen (Nummern über den Koordinator) | In Arbeit (PR 322) |
 | #195: Schlussprüfung des Rollenkonzepts (Stand 1.22) durch den `privacy-reviewer`, Urteil «unbedenklich mit Auflagen»; eingearbeitet als Version 1.24 (E79–E81), offene Punkte mit Status im Abschnitt «Entscheide 1.24». #293: E77 d, m, q, r verweisen auf DB-Standard B2b. #303: Recht `<ressource>.restrict_processing` für die eingeschränkte Bearbeitung (E84) | Im Test |
 | #282: Eigenschaft `elevated` im Code (Manifest, Zugriffsprüfung, Gate mit `AccessRecord`, Protokoll mit Referenzen der Datensätze, Matrix, Inspektor). Offen: E77 p (Wechsel der Einstufung, Meldung an die Organisation) und s (auffällige Zugriffe, **ZU PRÜFEN**); Status in KONZEPT-ROLLEN «Entscheide 1.22» nachführen | In Arbeit |
@@ -65,7 +66,10 @@ kein 0.9.0 an.
 | #188, Entscheide 18.12.2026: Halt endet nach 5 Jahren und wird nach 30 Tagen Überfälligkeit gemeldet (`SecurityHolds::expire()/escalate()`, Ereignis `SecurityHoldOverdue`); gleiche Ablehnungen je Stunde ein Eintrag (`AccessAudit::flushDenied()`); F78 b, F81 d | Im Test |
 | #188, letzter Teil: Halt mit eigenem Recht `access.audit.hold` und Bestätigung durch eine zweite Person (`Access\AuditHolds`, Tabelle `security_hold_requests`, Seite «Halt» unter `protokoll/halt`); E76, F83, Konzept 1.21 | Im Test |
 | #287 und EduKSX-Architektur #250: Frist ab dem Ende für Zuordnung, Stand des Manifests und eigene Rolle; Einträge zum Halt bis zu dessen Ende und danach 12 Monate (Kategorie `holds`); F77 b, F83 b und d | Im Test |
+| #292 und EduKSX-Architektur #254: Plattformrollen ohne Ident (`Access\PlatformAssignments`, `LocalClaim::forPlatform()`, Befehl `eduksx:plattformbetrieb`), Übernahme bestehender Rollen als Vorschlag (`Access\RoleProposals`, Befehl `eduksx:rollen-uebernehmen`), `docs/ANLEITUNG-ROLLENMODELL.md`. Datenschutzprüfung: «unbedenklich mit Auflagen», zehn Code-Auflagen eingearbeitet. Seite: siehe #321. Offen: Auskunft und Löschung je Konto in beiden Tabellen (Abfrage nach `subject` und den `*_by_id`-Feldern); Auftragsreferenz von `eduksx:erster-admin` lässt noch Leerzeichen zu (`RoleRequest::REFERENCE_PATTERN`); Folgenabschätzung nennt die neuen Tabellen noch nicht; Nachtrag im Rollenkonzept (Version 1.25, E82, E83) | Im Test |
+| #321: Seiten «Plattformbetrieb» (`Http\Controllers\AccessPlatformController`, Adresse `plattform`) und «Vorschläge» (`AccessProposalsController`, Adresse `vorschlaege`) der gemeinsamen Rechteverwaltung; der Core prüft den frischen zweiten Faktor selbst. Rollenkonzept Version 1.27 (F86). Offen: F86 a–e, F84 b–d und F85 a, b als Kacheln | Im Test |
 | #292 und EduKSX-Architektur #254: Plattformrollen ohne Ident (`Access\PlatformAssignments`, `LocalClaim::forPlatform()`, Befehl `eduksx:plattformbetrieb`), Übernahme bestehender Rollen als Vorschlag (`Access\RoleProposals`, Befehl `eduksx:rollen-uebernehmen`), `docs/ANLEITUNG-ROLLENMODELL.md`. Datenschutzprüfung: «unbedenklich mit Auflagen», zehn Code-Auflagen eingearbeitet. Offen: Seite für Plattformbetrieb und Vorschläge (bis dahin übergibt das Modul `StepUp::isFresh()`; vorher kein produktiver Einsatz lokaler Plattformrollen); Auskunft und Löschung je Konto in beiden Tabellen (Abfrage nach `subject` und den `*_by_id`-Feldern); Auftragsreferenz von `eduksx:erster-admin` lässt noch Leerzeichen zu (`RoleRequest::REFERENCE_PATTERN`); Folgenabschätzung nennt die neuen Tabellen noch nicht; Nachtrag im Rollenkonzept (Version 1.25, E82, E83) | Im Test |
+| #318: Eingeschränkte Bearbeitung (`Access\ProcessingRestrictions`, Tabelle `processing_restrictions`, Fehlercode `processing_restricted`), Schulpräsidium nur lokal (E84 h); F87, Rollenkonzept 1.26 | Im Test |
 | #188, offen aus F80, F81, F82 und F83: Abgleich der Hüllen, Folgenabschätzung, Umfang der Auskunft, Exportdatei, Weg zur Bestätigung mit dem zweiten Faktor | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
 | #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |
@@ -126,11 +130,27 @@ Grundlage: EduKSX-Architektur `docs/KONZEPT-DATENSICHERUNG.md` (SI1–SI21, BESC
 | #278 verschlüsselter Dump `BackupWriter`/`BackupCipher`/`BackupArchive`, Befehle `eduksx:sicherung`, `eduksx:sicherungen` | Im Test |
 | Rechte `backups.read`, `backups.create`, `backups.download` im Rollenkonzept (E78) | 🟢 Erledigt |
 | Rechte im Manifest der Module eintragen (Modus `hybrid`, E78 a) | Offen |
-| Ablage des Löschregisters: Entscheid Markus «Eigenes Volume, eigene Sicherung» → MarKusSX-Operation #211 (`triage`), vor dem ersten Modul im Betrieb | Offen |
-| Kette erkennt fehlende letzte Zeilen nicht; Schutz nur über die getrennte Ablage | Offen (mit Operation #211) |
+| Ablage des Löschregisters: eigenes Volume `*_eduksx-loeschregister`, eigene restic-Sicherung (MarKusSX-Operation #211, PR 213 gemergt) | Im Test |
+| Kette erkennt fehlende letzte Zeilen nicht; Schutz nur über die getrennte Ablage (Operation #211), Objektsperre noch offen | Offen |
 | Ereignisname für abgelehnte Sicherungen mit KONZEPT-PROTOKOLLIERUNG abgleichen (E78 d, ZU PRÜFEN) | Offen |
-| Nicht freigegeben (`triage`): #279 DSFA/ISDS, #280 Download, #281 Restore, Registry #389, Glossary #741 | Offen |
+| Zweiter Block (#279–#281) siehe unten; Registry #389 und Glossary #741 laufen in eigenen Threads | In Arbeit |
 | #94 (Plan) geschlossen; Punkt 3 lebt in Registry #389 und Glossary #741 | 🟢 Erledigt |
+
+## Datensicherung, zweiter Block (18.12.2026, #279, #280, #281)
+
+Freigabe Markus per Kachel «Alle fünf freigeben». PR #319 gemergt (Squash c8bc195), Betrieb MarKusSX-Operation PR 213
+(#211). reviewer und privacy-reviewer: «unbedenklich mit Auflagen», blockierende Auflagen behoben (Wartungsmodus bleibt
+nach Fehlern an, Umzug nur mit `--umzug` und nur in ein leeres System).
+
+| Punkt | Status |
+| --- | --- |
+| #279 Nachtrag DSFA (Risiken 24–28, O13, O14), ISDS M20–M22, Frage F4, `docs/DATENSICHERUNG-KOPIEN.md` (K1–K8) | Im Test |
+| #281 `Backup\BackupRestore`, Befehl `eduksx:wiederherstellen` (Schalter `restore_command`, ab Werk aus) | Im Test |
+| #280 `Backup\BackupDownload`, Download nur für den Umzug (Schalter `download`, ab Werk aus, `download_middleware` Pflicht) | Im Test |
+| Alarm bei Abweisung eines Downloads durch die Middleware (ISDS M22) | Offen |
+| Abgleich Sperrstand und Löschlauf je Modul über `BackupRestore::after()` (Pflicht je Modul) | Offen |
+| Tabellenpräfix beim Zurücksetzen der PostgreSQL-Sequenzen | Offen |
+| Vorabkontrolle F4 bei der Datenschutzstelle; Download auf Produktion bleibt bis dahin aus | Offen |
 
 ## Kleine Bausteine aus dem Glossary (18.12.2026, #96, #97, #93)
 

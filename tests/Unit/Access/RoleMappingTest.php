@@ -146,4 +146,18 @@ final class RoleMappingTest extends TestCase
         $this->assertNotSame($a, RoleMapping::fingerprint(['pedagogy.teacher' => ['reader'], 'pedagogy.intern' => []]));
         $this->assertSame(64, strlen($a));
     }
+
+    /** E84 f, E47: Organisations-Admin und Systemadministration erhalten das Recht der eingeschränkten Bearbeitung nie, auch nicht angepasst. */
+    public function test_restriction_never_for_administrators(): void
+    {
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.restrict_processing'] = self::ability(['protection' => 'privileged']);
+        $manifest['roles']['restrictor'] = ['pupils.restrict_processing'];
+
+        $this->assertSame([], RoleMapping::problems($manifest, ['administration.clerk' => ['restrictor']]));
+        foreach (['org_admin', 'ict.system_admin'] as $role) {
+            $problems = RoleMapping::problems($manifest, [$role => ['restrictor']]);
+            $this->assertNotSame([], array_filter($problems, fn (string $p): bool => str_contains($p, 'E84 f')), $role.': '.implode(' | ', $problems));
+        }
+    }
 }
