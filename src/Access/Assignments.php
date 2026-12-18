@@ -747,6 +747,81 @@ final class Assignments
     }
 
     /**
+     * Zuweisungen eines Kontos ansehen, für die Rechteverwaltung ({@see AccessAdmin}): Inhalt wie {@see overview()}.
+     * Verlangt `access.assignments.read` für die ganze Organisation und steht mit dem Konto als Ziel im
+     * Sicherheitsprotokoll (E33).
+     *
+     * @return list<array{id: string, function_role: string|null, scopes: array<string, string>, valid_until: string|null, status: string}>
+     *
+     * @throws AssignmentRefused
+     */
+    public static function listFor(string $organizationId, string $subject, string $by): array
+    {
+        self::assertWritable();
+        $problems = [...self::idProblems($by), ...(Str::isUuid($organizationId) ? [] : ['Die Organisation fehlt.'])];
+        if ($subject === '' || strlen($subject) > 255 || preg_match('/[@\s]/', $subject) === 1) {
+            $problems[] = 'Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».';
+        }
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+        $organizationId = strtolower($organizationId);
+        self::authorize($by, AccessAdministration::ASSIGNMENTS_READ, self::whole($organizationId, $by));
+        SecurityLog::step('access.assignments.viewed', ['type' => 'account', 'id' => $subject], 'ok', $organizationId,
+            Str::isUuid($by) ? [] : ['by' => $by], null, new Actor('user', Str::isUuid($by) ? $by : null));
+
+        return self::overview($organizationId, $subject);
+    }
+
+    /**
+     * Offene Anträge der Organisation, älteste zuerst, für die Person, die genehmigt ({@see AccessAdmin}). Verlangt
+     * `access.approvals.review` oder `access.approvals.approve` für die ganze Organisation; im Protokoll steht die
+     * Anzahl. Verweise auf einzelne Lernende oder Beziehungen erscheinen nicht.
+     *
+     * @return list<array{id: string, subject: string, function_role: string|null, scopes: array<string, string>, valid_until: string|null, sensitive: bool, own: bool}> `own`: selbst beantragt oder selbst begünstigt
+     *
+     * @throws AssignmentRefused
+     */
+    public static function pending(string $organizationId, string $by): array
+    {
+        self::assertWritable();
+        $problems = [...self::idProblems($by), ...(Str::isUuid($organizationId) ? [] : ['Die Organisation fehlt.'])];
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+        $organizationId = strtolower($organizationId);
+        try {
+            self::authorize($by, AccessAdministration::APPROVALS_APPROVE, self::whole($organizationId, $by));
+        } catch (AssignmentRefused) {
+            self::authorize($by, AccessAdministration::APPROVALS_REVIEW, self::whole($organizationId, $by));
+        }
+        $now = self::now();
+        $out = [];
+        foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::REQUESTED)->orderBy('id')->get() as $row) {
+            $assignment = self::assignment($row);
+            if ($assignment->validUntil !== null && $assignment->validUntil <= $now) {
+                continue;
+            }
+            $out[] = [
+                'id' => (string) $row->id, 'subject' => $assignment->subject, 'function_role' => $assignment->functionRole,
+                'scopes' => self::shown($assignment->scopes, true),
+                'valid_until' => $assignment->validUntil?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+                'sensitive' => (bool) $row->sensitive, 'own' => $row->requested_by_id === $by || $assignment->subject === $by,
+            ];
+        }
+        SecurityLog::step('access.approvals.viewed', null, 'ok', $organizationId,
+            ['requests' => count($out), ...(Str::isUuid($by) ? [] : ['by' => $by])], null, new Actor('user', Str::isUuid($by) ? $by : null));
+
+        return $out;
+    }
+
+    /** Die ganze Organisation als Ziel einer Rechteprüfung (R26). */
+    private static function whole(string $organizationId, string $by): Assignment
+    {
+        return new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
+    }
+
+    /**
      * Wirksame Zuweisungen an diese Funktionsrollen, für die Vorschau einer Änderung ({@see AccessInspector}).
      * Prüft kein Recht und protokolliert nichts: nur über den Inspektor aufrufen.
      *

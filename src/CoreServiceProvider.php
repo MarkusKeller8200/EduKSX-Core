@@ -28,6 +28,7 @@ use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
+use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
@@ -290,6 +291,10 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('zuordnung/zuruecksetzen', [AccessAdminController::class, 'reset'])->middleware('throttle:30,1')->name('mapping.reset');
                     Route::get('zuordnung/{id}', [AccessAdminController::class, 'show'])->name('version');
                     Route::post('zuordnung/{id}/{step}', [AccessAdminController::class, 'step'])->middleware('throttle:30,1')->name('version.step');
+                    Route::get('zuweisungen', [AccessAssignmentsController::class, 'index'])->name('assignments');
+                    Route::post('zuweisungen', [AccessAssignmentsController::class, 'store'])->middleware('throttle:30,1')->name('assignments.store');
+                    Route::post('zuweisungen/konto', [AccessAssignmentsController::class, 'account'])->middleware('throttle:30,1')->name('assignments.account');
+                    Route::post('zuweisungen/{id}/{step}', [AccessAssignmentsController::class, 'step'])->middleware('throttle:30,1')->name('assignment.step');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
                     Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('throttle:30,1')->name('roles.store');
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');
