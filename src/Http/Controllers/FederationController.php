@@ -52,22 +52,27 @@ final class FederationController
     public function callback(Request $request, string $provider): Response
     {
         $config = $this->provider($provider);
+        $query = $request->query->all();
+        // `code` und `state` nicht weitertragen: Laravel merkt sich sonst die volle Adresse als «vorherige URL» in der
+        // Sitzung (Auflage P3); die Rücksprungadresse wird ohne Abfrage verglichen
+        $request->query->replace([]);
+        $request->server->set('QUERY_STRING', '');
         try {
-            $pending = AuthorizationRequest::pull($request, (string) $request->query('state', ''));
+            $pending = AuthorizationRequest::pull($request, is_string($query['state'] ?? null) ? $query['state'] : '');
             if ($pending === null || ! hash_equals($pending['provider'], $config->key)) {
                 throw FederationFailed::because('state');
             }
             if (! hash_equals($pending['redirect_uri'], $request->url())) {
                 throw FederationFailed::because('redirect_uri');
             }
-            if ($request->query->has('error')) {
+            if (array_key_exists('error', $query)) {
                 throw FederationFailed::because('denied');
             }
-            $iss = $request->query('iss');
+            $iss = $query['iss'] ?? null;
             if ($iss !== null && $iss !== $config->issuer) {
                 throw FederationFailed::because('issuer');   // RFC 9207: Antwort eines anderen Anbieters
             }
-            $code = $request->query('code');
+            $code = $query['code'] ?? null;
             if (! is_string($code) || $code === '' || strlen($code) > 4096) {
                 throw FederationFailed::because('malformed');
             }
