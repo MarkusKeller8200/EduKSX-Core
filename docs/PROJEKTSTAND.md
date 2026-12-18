@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (44): Helfer für `robots.txt`, `sitemap.xml` und `X-Robots-Tag` im Test (#209, Architektur #177
+> S5/S6): `Http\SearchIndex`, ab Werk aus. Die Registry baut ihn noch selbst; Umstieg als eigenes Registry-Issue.
+>
 > Stand 18.12.2026 (43): Fachliche Plattformrollen in der leichten Stufe im Test (#326): Kennzeichnung im Manifest
 > (`functional_platform_roles`), Vergabe ohne zweite Person (`PlatformAssignments::grant()`), Sichtung durch den
 > Plattformbetrieb (`sight()`). Rollenkonzept Version 1.28 (E87–E89, F88).

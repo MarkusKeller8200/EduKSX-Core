@@ -57,7 +57,9 @@ use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
+use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
+use EduKSX\Core\Http\SearchIndex;
 use EduKSX\Core\Logging\OrganizationDebug;
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
@@ -281,6 +283,10 @@ final class CoreServiceProvider extends ServiceProvider
             $kernel->prependMiddleware(AssignRequestId::class);
             $kernel->pushMiddleware(SecurityHeaders::class);
             $kernel->pushMiddleware(CountRequests::class);
+            // S6: ausserhalb der Produktion immer noindex; in der Produktion nur mit eingeschaltetem Helfer (#209)
+            if (SearchIndex::active() || ! $this->app->isProduction()) {
+                $kernel->pushMiddleware(SearchIndexHeaders::class);
+            }
         }
 
         RateLimiter::for('api', function (Request $request) {
@@ -325,6 +331,17 @@ final class CoreServiceProvider extends ServiceProvider
                 // ohne Sitzung und Cookies; 404, solange kein EDUKSX_METRICS_TOKEN gesetzt ist (#161)
                 Route::get('/metrics', fn (Request $request) => Metrics::response($request))->middleware('throttle:eduksx-metrics')->name('eduksx.metrics');
             }
+        }
+        if (SearchIndex::active()) {
+            SearchIndex::assertConfigured();   // falsche Pfade fallen beim Start auf, nicht erst in der Produktion
+            // ohne Sitzung und Cookies; sitemap.xml nur in der Produktion und nur mit öffentlichen Seiten (#209)
+            Route::get('/robots.txt', fn () => response(SearchIndex::robots(), 200, ['Content-Type' => 'text/plain; charset=UTF-8']))->name('eduksx.robots');
+            Route::get('/sitemap.xml', function () {
+                $xml = SearchIndex::sitemapXml();
+                abort_if($xml === null, 404);
+
+                return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+            })->name('eduksx.sitemap');
         }
         if (Federation::enabled()) {
             Route::middleware((array) config('eduksx.federation.middleware', ['web']))->prefix(Federation::prefix())->name('eduksx.federation.')
