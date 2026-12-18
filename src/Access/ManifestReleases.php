@@ -9,6 +9,7 @@ use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
 use stdClass;
@@ -378,7 +379,38 @@ final class ManifestReleases
     {
         self::endTargets($organizationId, self::ACTIVE);
         DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::ACTIVE)
-            ->update(['state' => self::SUPERSEDED, 'updated_at' => self::now(), 'updated_by_id' => $by]);
+            ->update(['state' => self::SUPERSEDED, ...RoleMappings::supersededAt(self::TABLE, self::now()), 'updated_at' => self::now(), 'updated_by_id' => $by]);
+    }
+
+    /**
+     * Stände, die seit `$since` abgelöst wurden (F100 a, #340): je der Schnappschuss. Liest die Tabelle auch, wenn die
+     * anpassbare Zuordnung inzwischen ausgeschaltet ist.
+     *
+     * @return list<array<array-key, mixed>>
+     *
+     * @internal Sperrfrist des Schulpräsidiums (E84 h)
+     */
+    public static function formerSnapshots(string $organizationId, string $since): array
+    {
+        if (! Str::isUuid($organizationId) || ! Schema::hasTable(self::TABLE)) {
+            return [];
+        }
+        $rows = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('state', self::SUPERSEDED)
+            ->where(RoleMappings::supersededSince(self::TABLE), '>=', $since)->orderBy('created_at')->get();
+
+        return array_values(array_map(fn (stdClass $row): array => self::decode($row), $rows->all()));
+    }
+
+    /**
+     * Aktiver Stand der Organisation, auch wenn die anpassbare Zuordnung ausgeschaltet ist; leer ohne Stand.
+     *
+     * @return array<array-key, mixed>
+     *
+     * @internal Sperrfrist des Schulpräsidiums (E84 h, #340)
+     */
+    public static function activeSnapshot(string $organizationId): array
+    {
+        return Str::isUuid($organizationId) && Schema::hasTable(self::TABLE) ? self::released($organizationId) : [];
     }
 
     /** @param  array<array-key, mixed>  $snapshot */

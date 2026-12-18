@@ -154,6 +154,9 @@ final class ManifestReleasesTest extends TestCase
         $this->assertTrue(self::allowed('reports.read'));
         $this->assertSame([], ManifestReleases::pending(self::ORG));
         $this->assertSame(1, DB::table('access_manifest_releases')->where('state', 'active')->count());
+        // F100 d (#340): der Zeitpunkt der Ablösung steht in einem eigenen Feld
+        $this->assertSame([CarbonImmutable::now('UTC')->toDateTimeString()], array_map(fn ($t) => CarbonImmutable::parse((string) $t, 'UTC')->toDateTimeString(),
+            DB::table('access_manifest_releases')->where('state', 'superseded')->pluck('superseded_at')->all()));
         $this->assertSame(['access.manifest.installed', 'access.manifest.requested', 'access.manifest.approved'],
             DB::table('security_events')->where('action', 'like', 'access.manifest.%')->orderBy('id')->pluck('action')->all());
     }

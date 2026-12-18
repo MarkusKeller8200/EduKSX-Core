@@ -7,6 +7,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Sperrfrist des Schulpräsidiums erkennt weitere Entzugswege (#340; E84 h, F87 b, F100):**
+  `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` sperrt den Weg über das Schulpräsidium 30 Tage auch nach
+  einem abgelösten Stand der Manifest-Freigabe, nach einem Wechsel von `eduksx.access_mappings.enabled` oder einer
+  Änderung der Rechte `<ressource>.restrict_processing` im Manifest (Modul-Update) und nach dem Ablauf einer Zuweisung
+  (`valid_until`); im Zweifel gesperrt. Neue interne Klasse `Access\RestrictionWithdrawals`; der tägliche Lauf
+  `eduksx-processing-expire` beobachtet Schalter und Manifest. Die Meldung ist neutral; der technische Sperrgrund steht im
+  Protokoll als `block` (`withdrawn`, `configuration_changed`, `unobserved`). `access_mappings` und `access_manifest_releases`
+  erhalten `superseded_at`. **Übernahme nötig:** Migrationen neu veröffentlichen
+  (`eduksx-access-assignment-migrations`, `eduksx-processing-restriction-migrations`) und ausführen; ohne die Tabelle
+  `processing_restriction_watch` bleibt der Weg über das Schulpräsidium gesperrt.
 - **Eingeschränkte Bearbeitung, Reihenfolge und Fristen (#338; DB-Standard B13 EB7, DB-E30; E84 g):**
   `ProcessingRestrictions::assertWritable()`, `assertWritableFor()` und `refusedForWrite()` geben die Reihenfolge vor:
   ohne Lese- und Schreibrecht nie `processing_restricted`, mit Leserecht oder nur Schreibrecht nie geschrieben, je
@@ -14,6 +24,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `access.processing.*`: abgewiesene Versuche, Erinnerungen und `authority_viewed` 12 Monate, die Schritte 5 Jahre
   (`category()` nimmt das Ergebnis). `access.processing.removed` nennt den gelöschten Datensatz nicht mehr. Der
   Problemcode bleibt `processing_restricted` (snake_case wie alle Codes).
+
+### Abgekündigt
+- `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` mit Unix-Zeit für den zweiten Faktor (F100 e): entfällt
+  mit 0.11.0; bitte die Anfrage mit Sitzung übergeben.
 
 ### Doku
 

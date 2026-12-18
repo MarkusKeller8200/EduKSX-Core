@@ -39,7 +39,8 @@ use Throwable;
  *   Aufhebung wird die Zeile gelöscht; der Nachweis steht im Sicherheitsprotokoll.
  * - Fehlt an der Schule eine zweite Person mit dem Recht, bestätigt das Schulpräsidium (E84 h, genehmigende Stelle
  *   nach E26): {@see confirmLiftAsApprovingAuthority()}, nur im lokalen Betrieb, nur ohne andere Person mit dem Recht
- *   und ohne Entzug in den letzten {@see AUTHORITY_BLOCK_DAYS} Tagen. Es sieht nur Antrag und Geschäftsnummer.
+ *   und ohne Entzug oder Änderung der Konfiguration in den letzten {@see AUTHORITY_BLOCK_DAYS} Tagen
+ *   ({@see RestrictionWithdrawals}). Es sieht nur Antrag und Geschäftsnummer.
  * - Einsicht nur auf ausdrückliche Anfrage mit fester Zweckkategorie (E84 e); {@see inspect()} nennt die Leserechte,
  *   die gelten. Das Modul liefert nur Felder dieser Rechte (`*_sensitive`, `*_protected` nur mit dem jeweiligen Recht).
  * - Schreibzugriffe des Moduls in der Reihenfolge nach B13 EB7 (DB-E30): {@see assertWritable()}; ohne Lese- und
@@ -402,7 +403,11 @@ final class ProcessingRestrictions
      * eigenen Sitzung stammen, nie aus einer Eingabe; sie darf höchstens {@see RoleClaim::STEP_UP_MAX_AGE} Sekunden alt
      * und nicht in der Zukunft liegen.
      *
-     * @param  int|Request|null  $secondFactorAt  Anfrage mit Sitzung (empfohlen) oder Zeitpunkt der letzten Bestätigung mit zweitem Faktor (Unix-Zeit)
+     * Gesperrt ist der Weg auch nach einem Entzug über die Freigabe des Manifests, nach einem Wechsel des Schalters
+     * `eduksx.access_mappings.enabled` oder einer Änderung der Rechte im Manifest und nach dem Ablauf einer Zuweisung
+     * ({@see RestrictionWithdrawals}, F100). Der technische Sperrgrund steht nur im Protokoll (`block`).
+     *
+     * @param  int|Request|null  $secondFactorAt  Anfrage mit Sitzung; die Unix-Zeit ist abgekündigt (F100 e) und entfällt mit 0.11.0
      *
      * @throws ProcessingRestrictionRefused
      */
@@ -425,8 +430,13 @@ final class ProcessingRestrictions
         if (self::othersHold($organizationId, $right, [(string) $row->lift_requested_by_id, $by])) {
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Eine zweite Person mit dem Recht bestätigt die Aufhebung; das Schulpräsidium nur, wenn es sie nicht gibt.', $details);
         }
-        if (self::recentlyWithdrawn($organizationId, $right)) {
-            self::refuseAuthority($organizationId, $target, $actor, $by, 'Das Recht wurde in den letzten '.self::AUTHORITY_BLOCK_DAYS.' Tagen einer Person entzogen oder gesperrt; die Bestätigung durch das Schulpräsidium ist so lange gesperrt.', $details);
+        $reason = self::withdrawalReason($organizationId, $right);
+        if ($reason !== null) {
+            // neutral, ohne Datum und ohne Weg, mit Ausweg (A5); der Grund steht nur im Protokoll
+            $problem = $reason === RestrictionWithdrawals::UNOBSERVED
+                ? 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich; bitte den Betrieb benachrichtigen. Eine zweite Person mit dem Recht kann die Aufhebung bestätigen.'
+                : 'Das Recht oder die Konfiguration der Rechte hat sich in den letzten '.self::AUTHORITY_BLOCK_DAYS.' Tagen geändert; so lange bestätigt das Schulpräsidium nicht. Eine zweite Person mit dem Recht kann die Aufhebung bestätigen, sonst später erneut versuchen.';
+            self::refuseAuthority($organizationId, $target, $actor, $by, $problem, [...$details, 'block' => $reason]);
         }
         self::lift(self::typed($row), null, 'access.processing.lift_confirmed', $actor, [...$details, 'authority' => true, ...self::by($by)]);
     }
@@ -484,6 +494,7 @@ final class ProcessingRestrictions
      */
     public static function expire(): int
     {
+        RestrictionWithdrawals::observe(true);   // Schalter und Manifest beobachten, auch ohne Einschränkungen (F100 c)
         if (! self::installed()) {
             return 0;
         }
@@ -701,36 +712,23 @@ final class ProcessingRestrictions
         if ($secondFactor === null) {
             return false;
         }
+        // abgekündigt (F100 e): ohne Bindung an die bestätigende Person; entfällt mit 0.11.0. Nie `$by` oder die Zeit ins Log
+        @trigger_error('ProcessingRestrictions::confirmLiftAsApprovingAuthority() mit Unix-Zeit ist abgekündigt und entfällt mit 0.11.0; bitte die Anfrage mit Sitzung übergeben.', E_USER_DEPRECATED);
+        Log::warning('Eingeschränkte Bearbeitung: zweiter Faktor als Unix-Zeit übergeben (abgekündigt, entfällt mit 0.11.0).');
         $age = CarbonImmutable::now('UTC')->getTimestamp() - $secondFactor;
 
         return $age >= -RoleClaim::CLOCK_SKEW && $age <= RoleClaim::STEP_UP_MAX_AGE;
     }
 
     /**
-     * Wurde das Recht in den letzten Tagen einer Person entzogen oder gesperrt? Über die Zuweisung (beendet oder
-     * gesperrt) oder über die Zuordnung (F87 b): Eine Funktionsrolle, die das Recht in einer seither abgelösten
-     * Zuordnung gab und heute nicht mehr gibt, zählt, solange jemand sie hat oder hatte.
+     * Grund, aus dem der Weg über das Schulpräsidium in den letzten {@see AUTHORITY_BLOCK_DAYS} Tagen gesperrt ist
+     * ({@see RestrictionWithdrawals}); null, wenn keiner.
      */
-    private static function recentlyWithdrawn(string $organizationId, string $right): bool
+    private static function withdrawalReason(string $organizationId, string $right): ?string
     {
         $since = CarbonImmutable::now('UTC')->subDays(self::AUTHORITY_BLOCK_DAYS)->toDateTimeString();
-        $roles = self::rolesWith(RoleMappings::manifest($organizationId), $right);
-        $lost = [];
-        foreach (RoleMappings::formerManifests($organizationId, $since) as $former) {
-            $lost = [...$lost, ...array_diff(self::rolesWith($former, $right), $roles)];
-        }
-        $lost = array_values(array_unique($lost));
-        if ($lost !== [] && Assignments::holders($organizationId, $lost) !== []) {
-            return true;
-        }
-        $all = [...$roles, ...$lost];
-        if ($all === []) {
-            return false;
-        }
 
-        return DB::table('access_assignments')->where('organization_id', $organizationId)->whereIn('function_role', $all)
-            ->where(fn ($q) => $q->where('ended_at', '>=', $since)->orWhere(fn ($q) => $q->where('state', 'suspended')->where('updated_at', '>=', $since)))
-            ->exists();
+        return RestrictionWithdrawals::reason($organizationId, $right, self::rolesWith(RoleMappings::manifest($organizationId), $right), $since);
     }
 
     /**
@@ -741,15 +739,7 @@ final class ProcessingRestrictions
      */
     private static function rolesWith(array $manifest, string $right): array
     {
-        $mapping = RoleMapping::effective($manifest, []);
-        $roles = [];
-        foreach (array_keys($mapping) as $role) {
-            if (in_array($right, RoleMapping::abilities($manifest, $mapping, $role), true)) {
-                $roles[] = $role;
-            }
-        }
-
-        return $roles;
+        return RestrictionWithdrawals::rolesWith($manifest, $right);
     }
 
     /**

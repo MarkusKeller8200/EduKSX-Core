@@ -19,6 +19,7 @@ final class CoreDescriptions
         'security_holds' => ['Halt im Sicherheitsprotokoll', 'Organisation', 'gesetzt bei Vorfall, Auskunftsgesuch oder Verfahren; endet durch ausdrückliches Aufheben, die Zeile bleibt 1 Jahr als Nachweis'],
         'security_hold_entries' => ['Eintrag unter einem Halt', 'Organisation', 'Auswahl beim Setzen des Halts, gelöscht beim Aufheben'],
         'security_hold_requests' => ['Antrag auf einen Halt im Sicherheitsprotokoll', 'Organisation', 'gestellt von einer Person mit dem Recht für den Halt, entschieden von einer zweiten; offene Anträge verfallen nach 30 Tagen, entschiedene bleiben 1 Jahr, bestätigte mindestens bis zum Ende ihres Halts, als Nachweis'],
+        'processing_restriction_watch' => ['Beobachtung von Schalter und Manifest für die Sperrfrist des Schulpräsidiums', 'Modul', 'geschrieben im täglichen Lauf und bei jeder Bestätigung durch das Schulpräsidium (E84 h, F100); eine Zeile, keine Personendaten'],
         'processing_restrictions' => ['Eingeschränkte Bearbeitung eines Datensatzes', 'Organisation', 'gesetzt auf Gesuch oder bei bestrittener Richtigkeit (E84), gelöscht mit dem Aufheben oder mit dem Datensatz; der Nachweis bleibt 5 Jahre im Sicherheitsprotokoll'],
         'security_target_ends' => ['Ende eines Ziels im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben mit dem Ende des Ziels (Ende-Eintrag oder Ablösung), gelöscht nach Ablauf der längsten Frist'],
         'mail_log' => ['Versand einer Mail ohne Inhalt', 'Plattform', 'geschrieben beim Versand, Übersicht der Systemseite, Frist 90 Tage'],
@@ -113,6 +114,14 @@ final class CoreDescriptions
             'requested_by_id' => ['Beantragt von', 'Konto, das den Antrag gestellt hat'],
             'decided_by_id' => ['Entschieden von', 'Konto der zweiten Person; beim Zurückziehen das eigene'],
             'decided_at' => ['Entschieden am', 'Zeitpunkt der Bestätigung oder Ablehnung'],
+        ],
+        'processing_restriction_watch' => [
+            'key' => ['Schlüssel', 'immer «module»: eine Zeile für das ganze Modul'],
+            'mappings_enabled' => ['Zuordnung eingeschaltet', 'zuletzt beobachteter Wert von eduksx.access_mappings.enabled'],
+            'mappings_switched_at' => ['Schalter gewechselt am', 'erste Beobachtung nach einem Wechsel; sperrt das Schulpräsidium 30 Tage'],
+            'restrict_fingerprint' => ['Fingerabdruck', 'Rechte für die eingeschränkte Bearbeitung im Manifest: Modulrollen und Vorlage'],
+            'restrict_changed_at' => ['Manifest geändert am', 'erste Beobachtung nach einer Änderung; sperrt das Schulpräsidium 30 Tage'],
+            'observed_at' => ['Beobachtet am', 'letzte Beobachtung'],
         ],
         'processing_restrictions' => [
             'resource' => ['Ressource', 'Art des Datensatzes im Manifest des Moduls, z. B. pupils'],
@@ -428,6 +437,7 @@ final class CoreDescriptions
             'decided_by_id' => ['Entschieden von', 'Konto der zweiten Person'],
             'decided_at' => ['Entschieden am', 'Zeitpunkt der Bestätigung oder Ablehnung'],
             'reference' => ['Auftrag', 'Geschäfts- oder Beschlussnummer bei der Installation; keine Namen'],
+            'superseded_at' => ['Abgelöst am', 'ab dann galt der Stand nicht mehr (#340)'],
         ],
         'access_mappings' => [
             'version' => ['Version', 'fortlaufende Nummer je Organisation'],
@@ -440,6 +450,7 @@ final class CoreDescriptions
             'approved_by_id' => ['Genehmigt von', 'Konto der zweiten Person'],
             'approved_at' => ['Genehmigt am', 'Zeitpunkt der Freigabe'],
             'published_at' => ['Veröffentlicht am', 'ab dann galt die Version'],
+            'superseded_at' => ['Abgelöst am', 'ab dann galt die Version nicht mehr (#340)'],
         ],
     ];
 }
