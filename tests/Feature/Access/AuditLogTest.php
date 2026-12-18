@@ -75,7 +75,7 @@ final class AuditLogTest extends TestCase
     protected function tearDown(): void
     {
         AccessAudit::using(null);
-        SecurityLog::forgetting(null);
+        SecurityLog::forgetting(null, 'denied');
         CarbonImmutable::setTestNow();
         parent::tearDown();
     }

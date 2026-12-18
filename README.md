@@ -502,6 +502,8 @@ $hold = SecurityHolds::place($organizationId, 'ISV-2026-014', SecurityHolds::INC
 SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch oder Verfahren: nur auf einer Auswahl, mit Geschäftsnummer
 $seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
 $export = AuditLog::export($organizationId, $wer, ['from' => $von], 'Auftrag ISV-2026-014');   // eigenes Recht `access.audit.export`
+$antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold_id' => $hold]);   // Recht `access.audit.hold`
+AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
 ```
 
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur
