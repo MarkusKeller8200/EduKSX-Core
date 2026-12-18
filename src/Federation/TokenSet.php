@@ -16,12 +16,13 @@ final class TokenSet
     public function __construct(
         #[\SensitiveParameter] public readonly string $idToken,
         #[\SensitiveParameter] public readonly ?string $accessToken = null,
+        #[\SensitiveParameter] public readonly ?string $refreshToken = null,
     ) {}
 
     /** @return array<string, string> */
     public function __debugInfo(): array
     {
-        return ['idToken' => '***', 'accessToken' => $this->accessToken === null ? 'null' : '***'];
+        return ['idToken' => '***', 'accessToken' => $this->accessToken === null ? 'null' : '***', 'refreshToken' => $this->refreshToken === null ? 'null' : '***'];
     }
 
     public function __toString(): string

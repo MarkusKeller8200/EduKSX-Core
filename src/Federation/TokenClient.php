@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Http;
 /**
  * Tauscht den Code beim Anbieter gegen das ID-Token (vertraulicher Client, PKCE; docs/PLAN-OIDC-CLIENT-2026-12.md §3
  * Regel 1; #218). Das Client-Geheimnis kommt verschlüsselt aus den Einstellungen (Auflage P3). Das Refresh-Token wird
- * sofort verworfen. Das Access-Token behält nur `exchangeTokens()` beim Anbieter für Ident, im Speicher für den einmaligen
+ * sofort verworfen, ausser bei der Art `ident`: dort geht es an `Access\IdentClaims` für die Erneuerung (#221, P3a). Das Access-Token behält nur `exchangeTokens()` beim Anbieter für Ident, im Speicher für den einmaligen
  * Abruf der Modulliste (#232, Entscheid 18.12.2026); bei allen anderen Anbietern wird es ebenfalls verworfen.
  *
  * @experimental
@@ -50,6 +50,64 @@ final class TokenClient
         $accessToken = $data['access_token'] ?? null;
         $keep = $provider->key === config('eduksx.federation.ident_provider') && is_string($accessToken) && $accessToken !== '' && strlen($accessToken) <= 16384;
 
-        return new TokenSet($idToken, $keep ? $accessToken : null);
+        return new TokenSet($idToken, $keep ? $accessToken : null, self::refreshToken($provider, $data));
+    }
+
+    /**
+     * Erneuerung mit dem Refresh-Token (nur Art `ident`, #221). Liefert das neue ID-Token und ein rotiertes Refresh-Token
+     * (ohne Rotation das bisherige). Kein Access-Token. Wirft `refresh_failed` (Anbieter lehnt ab oder antwortet nicht).
+     */
+    public static function refresh(Provider $provider, Metadata $metadata, #[\SensitiveParameter] string $refreshToken): TokenSet
+    {
+        if (! $provider->isIdent() || $refreshToken === '') {
+            throw FederationFailed::because('refresh_failed');
+        }
+        $secret = (string) app(Settings::class)->get($provider->secretSetting());
+        if ($secret === '') {
+            throw FederationFailed::because('not_configured');
+        }
+        try {
+            $response = Http::asForm()->acceptJson()
+                ->withBasicAuth(rawurlencode($provider->clientId), rawurlencode($secret))
+                ->timeout(Discovery::TIMEOUT)->connectTimeout(Discovery::TIMEOUT)->withoutRedirecting()
+                ->post($metadata->tokenEndpoint, ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken]);
+        } catch (ConnectionException) {
+            throw FederationFailed::because('refresh_failed');
+        }
+        $data = $response->successful() && strlen($response->body()) <= Discovery::MAX_BYTES ? $response->json() : null;
+        $idToken = is_array($data) ? ($data['id_token'] ?? null) : null;
+        if (! is_string($idToken) || $idToken === '') {
+            throw FederationFailed::because('refresh_failed');
+        }
+
+        return new TokenSet($idToken, null, self::refreshToken($provider, $data) ?? $refreshToken);
+    }
+
+    /**
+     * Refresh-Token beim Anbieter widerrufen (RFC 7009), nach dem Ende der Sitzung im Modul (Auflage P221-6). Fehler
+     * bleiben ohne Folge: Die Sitzung im Modul ist schon beendet, der Zustand gelöscht.
+     */
+    public static function revoke(Provider $provider, #[\SensitiveParameter] string $refreshToken): void
+    {
+        try {
+            $endpoint = Discovery::metadata($provider)->revocationEndpoint;
+            $secret = (string) app(Settings::class)->get($provider->secretSetting());
+            if ($endpoint === null || $secret === '' || $refreshToken === '') {
+                return;
+            }
+            Http::asForm()->withBasicAuth(rawurlencode($provider->clientId), rawurlencode($secret))
+                ->timeout(Discovery::TIMEOUT)->connectTimeout(Discovery::TIMEOUT)->withoutRedirecting()
+                ->post($endpoint, ['token' => $refreshToken, 'token_type_hint' => 'refresh_token']);
+        } catch (\Throwable) {
+            // bewusst still: nichts über den Anbieter in Protokoll oder Ausnahme (P3)
+        }
+    }
+
+    /** @param  array<mixed>  $data */
+    private static function refreshToken(Provider $provider, array $data): ?string
+    {
+        $token = $data['refresh_token'] ?? null;
+
+        return $provider->isIdent() && is_string($token) && $token !== '' && strlen($token) <= 16384 ? $token : null;
     }
 }

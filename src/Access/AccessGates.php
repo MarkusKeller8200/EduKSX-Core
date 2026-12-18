@@ -10,6 +10,7 @@ use LogicException;
  * Gates von Laravel für das neue Rollenmodell (docs/KONZEPT-ROLLEN.md «Einheitliche serverseitige Prüfung»,
  * Festlegung F8, Etappe 2a, #148): Je Recht des Manifests (Schema 2) ein Gate, das über {@see AccessCheck} entscheidet.
  *
+ *     AccessGates::registerFromRequest();   // Claims von Ident über die Middleware ResolveIdentClaims (#221)
  *     AccessGates::register(fn (mixed $user): ?RoleClaim => $request->attributes->get('eduksx.role_claim'));
  *
  *     Gate::allows('pupils.read', $pupil);                              // $pupil implements AccessScoped
@@ -29,6 +30,42 @@ use LogicException;
  */
 final class AccessGates
 {
+    /** Anfrage-Attribut mit dem geprüften {@see RoleClaim} (gesetzt von `ResolveIdentClaims` oder vom Modul). */
+    public const ROLE_CLAIM = 'eduksx.role_claim';
+
+    /** Anfrage-Attribut mit dem geprüften {@see PlatformClaim}. */
+    public const PLATFORM_CLAIM = 'eduksx.platform_claim';
+
+    /**
+     * Gates mit den Claims aus der laufenden Anfrage (#221): Mit der Middleware `ResolveIdentClaims` braucht ein Modul
+     * keinen eigenen Code zum Lesen des Tokens. Ohne Claim in der Anfrage wird verweigert.
+     *
+     * @throws LogicException wenn das Manifest nicht Schema 2 oder ungültig ist
+     */
+    public static function registerFromRequest(): void
+    {
+        self::register(
+            fn (mixed $user): ?RoleClaim => self::fromRequest(self::ROLE_CLAIM, RoleClaim::class),
+            fn (mixed $user): ?PlatformClaim => self::fromRequest(self::PLATFORM_CLAIM, PlatformClaim::class),
+        );
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param  class-string<T>  $class
+     * @return T|null
+     */
+    private static function fromRequest(string $attribute, string $class): ?object
+    {
+        if (! app()->bound('request')) {
+            return null;
+        }
+        $claim = request()->attributes->get($attribute);
+
+        return $claim instanceof $class ? $claim : null;
+    }
+
     /**
      * @param  Closure(mixed): (RoleClaim|null)  $claimOf  Geprüfter Claim der laufenden Anfrage zur Person
      * @param  (Closure(mixed): (PlatformClaim|null))|null  $platformClaimOf  Geprüfter Claim der Plattform (E61); ohne

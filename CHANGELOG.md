@@ -29,6 +29,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Module mit Plattformkontext registrieren einen Empfänger für `PlatformAuditReported` (Meldung an Plattformbetrieb und
   auftraggebende Stelle), legen eine Frist für Exportdateien fest (PP11) und entfernen eigene Leserechte für das
   Protokoll der Plattform aus dem Manifest.
+- **Token von Ident an die Zugriffsprüfung (#221; KONZEPT-ROLLEN R7, R18, R38, E56; PLAN-OIDC §10):** Anbieterart
+  `ident` (`Federation\ProviderKind::Ident`, verlangt `offline_access`), `Access\IdentClaims` mit Middleware
+  `Http\Middleware\ResolveIdentClaims` (Alias `eduksx.ident-claims`) und `AccessGates::registerFromRequest()`: Claims
+  `eduksx_roles`/`eduksx_platform` je Anfrage, Erneuerung über das Refresh-Token vor Ablauf und bei neuer
+  Konfigurationsversion, Step-up beim Anbieter (`GET {präfix}/{anbieter}/bestaetigen`). Refresh-Token und Claims liegen
+  verschlüsselt im Cache, in der Sitzung nur ein Griff (Ausnahme P3a, Entscheid 18.12.2026, Auflagen P221). Test-Anbieter
+  `Testing\FakeIdent`.
 - **Registrierung mit Einladung und Freigabe (#354, KONZEPT-ANMELDUNG §3b, RG1–RG10):** Neuer Bereich `Accounts` mit
   `Accounts\AccountRequests` und Tabelle `account_requests` (Tag `eduksx-account-request-migrations`). Stufe über die
   Einstellung `auth.registration` (`off` ab Werk, `invitation`, `approval`, `open`); wirkt nur mit hinterlegter Version

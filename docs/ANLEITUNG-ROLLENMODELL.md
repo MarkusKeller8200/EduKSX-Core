@@ -85,6 +85,27 @@ AccessGates::register(
 - Ein Recht der Plattform prüft das Gate ohne Objekt: `Gate::allows('terms.publish_global')`. Ein Recht der
   Organisation nimmt das Objekt oder seine Geltungsbereiche: `Gate::allows('terms.update', $term)`.
 
+### Mit Anmeldung über Ident (#221)
+
+```php
+// config/eduksx.php: Anbieter der Art ident (verlangt offline_access selbst)
+'providers' => ['ident' => ['kind' => 'ident', 'issuer' => env('EDUKSX_IDENT_ISSUER'), 'client_id' => env('EDUKSX_IDENT_CLIENT'), 'second_factor' => true]],
+// bootstrap/app.php: nach StartSession und SessionTimeout
+$middleware->web(append: [\EduKSX\Core\Http\Middleware\ResolveIdentClaims::class]);
+// AppServiceProvider::boot()
+AccessGates::registerFromRequest();
+```
+
+- Der Core liest die Claims aus dem Token von Ident, erneuert sie nach höchstens 5 Minuten (R18) und bei einer neuen
+  Konfigurationsversion (E56) und legt sie in die Anfrage. Das Modul braucht keinen eigenen Code zum Lesen des Tokens.
+- Scheitert die Erneuerung, verweigern die Gates; `request()->attributes->get(IdentClaims::FAILURE)` nennt den festen
+  Code (zum Beispiel für den Hinweis «bitte neu anmelden»).
+- Meldet die Prüfung `step_up_required`, gibt `ResolveIdentClaims::stepUp($request)` die Antwort: im Browser zur
+  Bestätigung bei Ident, bei API-Aufrufen 423.
+- Pflicht im Modul (Auflage P221-7): den Cache-Store im eigenen Datenschutzdokument nennen; ist es ein Datenbank-Cache,
+  gehört er ins Löschkonzept. Kein Cache mit Klartext-Sicherung.
+- Tests: `Testing\FakeIdent` stellt Ident nach (nur erfundene Werte, nur in Tests).
+
 ## 6. Erste Rollen
 
 Beide Befehle verlangen die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags; sie steht im
