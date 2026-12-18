@@ -1,0 +1,127 @@
+@extends('eduksx::access.layout')
+@section('title', __('eduksx::access.platform'))
+@section('content')
+    <p>{{ __('eduksx::access.platform_intro', ['months' => $maxMonths, 'review' => $reviewMonths]) }}</p>
+    @if (! $fresh)
+        <p>{{ __('eduksx::access.platform_step_up') }}</p>
+        @if ($stepUp !== null)
+            <p><a href="{{ $stepUp }}">{{ __('eduksx::access.platform_step_up_link') }}</a></p>
+        @endif
+    @else
+        <h2>{{ __('eduksx::access.platform_list') }}</h2>
+        @if ($items === [])
+            <p>{{ __('eduksx::access.platform_none') }}</p>
+        @else
+            <table>
+                <caption>{{ __('eduksx::access.platform_caption') }}</caption>
+                <thead>
+                <tr>
+                    <th scope="col">{{ __('eduksx::access.assignment_account') }}</th>
+                    <th scope="col">{{ __('eduksx::access.platform_role') }}</th>
+                    <th scope="col">{{ __('eduksx::access.platform_state') }}</th>
+                    <th scope="col">{{ __('eduksx::access.assignment_until') }}</th>
+                    <th scope="col">{{ __('eduksx::access.platform_review_due') }}</th>
+                    <th scope="col">{{ __('eduksx::access.assignment_steps') }}</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach ($items as $item)
+                    @php
+                        $own = $item['subject'] === $account || $item['requested_by'] === $account;
+                        $steps = match ($item['state']) {
+                            'requested' => $own ? ['ablehnen'] : ['bestaetigen', 'ablehnen'],
+                            'active' => $item['subject'] === $account ? ['entziehen'] : ['ueberpruefen', 'entziehen'],
+                            'suspended' => $item['subject'] === $account ? ['entziehen'] : ['fortsetzen', 'entziehen'],
+                            default => [],
+                        };
+                    @endphp
+                    <tr>
+                        <th scope="row" id="p-{{ $item['id'] }}">{{ $item['subject'] }}</th>
+                        <td>{{ $item['role'] }}</td>
+                        <td>{{ __('eduksx::access.platform_state_'.$item['state']) }}</td>
+                        <td>{{ $item['valid_until']->format('Y-m-d') }}</td>
+                        <td>{{ $item['review_due']?->format('Y-m-d') ?? '–' }}</td>
+                        <td>
+                            @if ($item['state'] === 'requested' && $own)
+                                {{ __('eduksx::access.assignment_second_person') }}
+                            @endif
+                            @foreach ($steps as $step)
+                                <form method="post" action="{{ route('eduksx.access.platform.step', ['id' => $item['id'], 'step' => $step]) }}">
+                                    @csrf
+                                    @if (in_array($step, ['ablehnen', 'entziehen'], true))
+                                        <label><input type="checkbox" name="bestaetigt" value="1" required> {{ __('eduksx::access.confirm_final') }}</label>
+                                    @endif
+                                    <button type="submit" id="pb-{{ $item['id'] }}-{{ $step }}" aria-labelledby="pb-{{ $item['id'] }}-{{ $step }} p-{{ $item['id'] }}">{{ __('eduksx::access.platform_step_'.$step) }}</button>
+                                </form>
+                            @endforeach
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        @if ($proposals !== [])
+            <h2>{{ __('eduksx::access.platform_proposals') }}</h2>
+            <table>
+                <caption>{{ __('eduksx::access.platform_proposals_caption') }}</caption>
+                <thead>
+                <tr>
+                    <th scope="col">{{ __('eduksx::access.assignment_account') }}</th>
+                    <th scope="col">{{ __('eduksx::access.proposal_previous') }}</th>
+                    <th scope="col">{{ __('eduksx::access.platform_role') }}</th>
+                    <th scope="col">{{ __('eduksx::access.proposal_expires') }}</th>
+                    <th scope="col">{{ __('eduksx::access.assignment_steps') }}</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach ($proposals as $item)
+                    <tr>
+                        <th scope="row" id="v-{{ $item['id'] }}">{{ $item['subject'] }}</th>
+                        <td>{{ $item['previous_role'] }}</td>
+                        <td>{{ $item['role'] }}</td>
+                        <td>{{ $item['expires_at']->format('Y-m-d') }}</td>
+                        <td>
+                            <form method="post" action="{{ route('eduksx.access.platform.proposal', ['id' => $item['id'], 'step' => 'bestaetigen']) }}">
+                                @csrf
+                                <label for="vb-{{ $item['id'] }}">{{ __('eduksx::access.assignment_until') }}</label>
+                                <input type="date" id="vb-{{ $item['id'] }}" name="gueltig_bis" required>
+                                <button type="submit" id="vs-{{ $item['id'] }}" aria-labelledby="vs-{{ $item['id'] }} v-{{ $item['id'] }}">{{ __('eduksx::access.proposal_confirm') }}</button>
+                            </form>
+                            <form method="post" action="{{ route('eduksx.access.platform.proposal', ['id' => $item['id'], 'step' => 'ablehnen']) }}">
+                                @csrf
+                                <button type="submit" id="va-{{ $item['id'] }}" aria-labelledby="va-{{ $item['id'] }} v-{{ $item['id'] }}">{{ __('eduksx::access.proposal_reject') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        <h2>{{ __('eduksx::access.platform_new') }}</h2>
+        <p>{{ __('eduksx::access.platform_new_intro') }}</p>
+        <form method="post" action="{{ route('eduksx.access.platform.store') }}">
+            @csrf
+            <p>
+                <label for="konto">{{ __('eduksx::access.assignment_account') }}</label>
+                <input type="text" id="konto" name="konto" required maxlength="255" autocomplete="off" aria-describedby="konto-hinweis">
+                <span id="konto-hinweis">{{ __('eduksx::access.assignment_lookup_hint') }}</span>
+            </p>
+            <p>
+                <label for="rolle">{{ __('eduksx::access.platform_role') }}</label>
+                <select id="rolle" name="rolle" required>
+                    @foreach ($roles as $role)
+                        <option value="{{ $role }}">{{ $role }}</option>
+                    @endforeach
+                </select>
+            </p>
+            <p>
+                <label for="gueltig_bis">{{ __('eduksx::access.assignment_until') }}</label>
+                <input type="date" id="gueltig_bis" name="gueltig_bis" required aria-describedby="bis-hinweis">
+                <span id="bis-hinweis">{{ __('eduksx::access.platform_until_hint', ['months' => $maxMonths]) }}</span>
+            </p>
+            <button type="submit">{{ __('eduksx::access.platform_request') }}</button>
+        </form>
+    @endif
+@endsection

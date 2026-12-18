@@ -245,6 +245,23 @@ final class RoleProposals
     }
 
     /**
+     * Gehört der Vorschlag zu dieser Organisation (ohne Organisation: zur Plattform)? Für die Seiten, die nur den
+     * eigenen Bestand bearbeiten.
+     *
+     * @internal
+     */
+    public static function belongsTo(string $id, ?string $organizationId): bool
+    {
+        if (! self::installed() || ! Str::isUuid($id)) {
+            return false;
+        }
+        $row = DB::table(self::TABLE)->where('id', strtolower($id))->first(['organization_id']);
+
+        return $row !== null && ($row->organization_id === null ? $organizationId === null
+            : $organizationId !== null && strtolower((string) $row->organization_id) === strtolower($organizationId));
+    }
+
+    /**
      * Offene Vorschläge nach Ablauf der Frist verfallen lassen; entschiedene und verfallene nach einem Jahr löschen.
      *
      * @internal täglich mit `eduksx:zuweisungen-pruefen`
