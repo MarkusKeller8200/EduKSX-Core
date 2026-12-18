@@ -88,7 +88,9 @@ final class AccessCheck
      * für das Konto des Zugriffs, nur in seiner Organisation und mit den Rechten seines Umfangs, mit frischem zweitem
      * Faktor, aktuellem Sperrstand der Plattform und den Referenzen der Datensätze. Jede erlaubte Nutzung steht als
      * `access.emergency_used` im Sicherheitsprotokoll; kann sie nicht geschrieben werden, wird verweigert (E68). Ohne
-     * laufenden Notfallzugriff hat ein Plattformkonto keinen Weg zu Rechten einer Organisation (R45).
+     * laufenden Notfallzugriff hat ein Plattformkonto keinen Weg zu Rechten einer Organisation (R45). Abgelehnte
+     * Nutzungen schreibt diese Prüfung nicht ins Protokoll (kein Weg über {@see AccessAudit}); Beginn, Ende und Entzug
+     * stehen dort ohnehin.
      */
     public static function decideEmergency(PlatformClaim $claim, AccessRequest $request): AccessDecision
     {

@@ -213,9 +213,9 @@ final class EmergencyGrantsTest extends TestCase
         $this->assertSame(AccessDecision::RECORDS_MISSING, self::use('pupils.read_protected', ['Anna Muster'])->reason);
         $this->assertSame(AccessDecision::STEP_UP, self::use('pupils.support', claim: self::claim(factor: false))->reason);
 
-        $entry = DB::table(SecurityLog::table())->where('action', 'access.emergency_used')->first();
+        $entry = DB::table(SecurityLog::table())->where('action', 'access.emergency_used')->orderBy('id')->first();
         $this->assertNotNull($entry);
-        $this->assertSame([EmergencyGrants::TARGET, $id], [$entry->target_type, $entry->target_ref]);
+        $this->assertSame([EmergencyGrants::TARGET, $id], [$entry->target_type, $entry->target_id]);
         $details = json_decode((string) $entry->details, true);
         $this->assertSame(['pupils.support', [self::PUPIL]], [$details['ability'] ?? null, $details['records'] ?? null]);
         $this->assertSame(0, DB::table(SecurityLog::table())->where('details', 'like', '%'.self::REF.'%')->orWhere('reason', self::REF)->count(), 'Auftragsreferenz nur in der Tabelle (N7)');
@@ -294,8 +294,9 @@ final class EmergencyGrantsTest extends TestCase
 
         $second = self::start(subject: 'betrieb-2');
         config()->set('eduksx.emergency.start_roles', ['andere_rolle']);
-        $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.support', claim: self::claim('betrieb-2'))->reason);
+        $this->assertSame(1, EmergencyGrants::expire(), 'Entzug der Startrolle wirkt schon im Minutenlauf');
         $this->assertSame('revoked', self::grant($second)['end_kind']);
+        $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.support', claim: self::claim('betrieb-2'))->reason);
         $this->assertSame(2, self::count('access.emergency_revoked'));
     }
 

@@ -9,6 +9,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -161,28 +162,11 @@ final class EmergencyGrants
         }
 
         $now = self::now();
-        /** @var array{id: string, ends: CarbonImmutable, starts: int}|null $result */
-        $result = DB::transaction(function () use ($claim, $organization, $scope, $cause, $reference, $minutes, $now, $actor): ?array {
-            $running = DB::table(self::TABLE)->where('organization_id', $organization)->where('subject', $claim->subject)
-                ->whereNull('ended_at')->lockForUpdate()->exists();
-            if ($running) {
-                return null;
-            }
-            $id = strtolower((string) Str::uuid7());
-            $ends = $now->addMinutes($minutes);
-            DB::table(self::TABLE)->insert([
-                'id' => $id, 'organization_id' => $organization, 'subject' => $claim->subject, 'abilities' => json_encode($scope, JSON_THROW_ON_ERROR),
-                'cause' => $cause, 'reference' => $reference, 'started_at' => self::store($now), 'ends_at' => self::store($ends),
-                'created_at' => self::store($now), 'created_by_id' => $claim->subject, 'updated_at' => self::store($now), 'updated_by_id' => $claim->subject,
-            ]);
-            // ohne Eintrag kein Zugriff: Fehler hier rollt den Start zurück
-            SecurityLog::step('access.emergency_started', ['type' => self::TARGET, 'id' => $id], 'ok', $organization,
-                ['abilities' => $scope, 'cause' => $cause, 'minutes' => $minutes, ...PlatformAssignments::by($claim->subject)], null, $actor);
-            $starts = DB::table(self::TABLE)->where('organization_id', $organization)->where('subject', $claim->subject)
-                ->where('started_at', '>', self::store($now->subDay()))->count();
-
-            return ['id' => $id, 'ends' => $ends, 'starts' => $starts];
-        });
+        try {
+            $result = self::insert($claim, $organization, $scope, $cause, $reference, $minutes, $now, $actor);
+        } catch (UniqueConstraintViolationException) {
+            $result = null;   // gleichzeitiger Start: der Index lässt nur einen laufenden Zugriff zu
+        }
         if ($result === null) {
             self::refuse($claim, $organization, 'running', 'Für diese Organisation läuft schon ein Notfallzugriff; erst beenden, dann neu starten (Q5).');
         }
@@ -205,6 +189,8 @@ final class EmergencyGrants
         self::assertInstalled();
         $row = Str::isUuid($grantId) ? DB::table(self::TABLE)->where('id', strtolower($grantId))->first() : null;
         if (! $row instanceof stdClass || (string) $row->subject !== $claim->subject || $row->ended_at !== null) {
+            SecurityLog::step('access.emergency_end_denied', Str::isUuid($grantId) ? ['type' => self::TARGET, 'id' => strtolower($grantId)] : null, 'denied',
+                $row instanceof stdClass ? (string) $row->organization_id : null, PlatformAssignments::by($claim->subject), null, self::actor($claim->subject));
             throw new AssignmentRefused(['Kein laufender Notfallzugriff dieses Kontos.']);
         }
         self::finish($row, self::ENDED, self::actor($claim->subject));
@@ -220,12 +206,13 @@ final class EmergencyGrants
         if (! self::installed()) {
             return 0;
         }
-        $at = self::store($now ?? self::now());
+        $now = CarbonImmutable::instance($now ?? self::now());
+        $at = self::store($now);
         $count = 0;
         foreach (DB::table(self::TABLE)->whereNull('ended_at')->orderBy('id')->get() as $row) {
-            $blocked = AccessState::enabled() && AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject);
-            if ($blocked || (string) $row->ends_at <= $at) {
-                $count += self::finish($row, $blocked ? self::REVOKED : self::EXPIRED, Actor::system()) ? 1 : 0;
+            $lost = self::lostRole((string) $row->subject);
+            if ($lost || (string) $row->ends_at <= $at) {
+                $count += self::finish($row, $lost ? self::REVOKED : self::EXPIRED, Actor::system(), $now) ? 1 : 0;
             }
         }
 
@@ -260,9 +247,11 @@ final class EmergencyGrants
         }
         $permission = self::permission($claim);
         if ($permission === 'role') {
-            self::finish($row, self::REVOKED, Actor::system());   // Sperre oder Entzug der Startrolle beendet den Zugriff (Q3)
+            if (self::lostRole($claim->subject)) {
+                self::finish($row, self::REVOKED, Actor::system());   // bekannte Sperre oder Entzug der Startrolle beendet den Zugriff (Q3)
+            }
 
-            return $deny(AccessDecision::NO_PATH);
+            return $deny(AccessDecision::NO_PATH);   // sonst nur verweigert, z. B. bei einem veralteten Token
         }
         if ($permission !== null) {
             return $deny($permission === 'stale' ? AccessDecision::STALE : AccessDecision::STEP_UP);
@@ -434,6 +423,38 @@ final class EmergencyGrants
     }
 
     /**
+     * Zugriff anlegen und protokollieren, in einer Transaktion; null, wenn schon einer läuft.
+     *
+     * @param  list<string>  $scope
+     * @return array{id: string, ends: CarbonImmutable, starts: int}|null
+     */
+    private static function insert(PlatformClaim $claim, string $organization, array $scope, string $cause, string $reference, int $minutes, CarbonImmutable $now, Actor $actor): ?array
+    {
+        /** @var array{id: string, ends: CarbonImmutable, starts: int}|null */
+        return DB::transaction(function () use ($claim, $organization, $scope, $cause, $reference, $minutes, $now, $actor): ?array {
+            $running = DB::table(self::TABLE)->where('organization_id', $organization)->where('subject', $claim->subject)
+                ->whereNull('ended_at')->lockForUpdate()->exists();
+            if ($running) {
+                return null;
+            }
+            $id = strtolower((string) Str::uuid7());
+            $ends = $now->addMinutes($minutes);
+            DB::table(self::TABLE)->insert([
+                'id' => $id, 'organization_id' => $organization, 'subject' => $claim->subject, 'abilities' => json_encode($scope, JSON_THROW_ON_ERROR),
+                'cause' => $cause, 'reference' => $reference, 'started_at' => self::store($now), 'ends_at' => self::store($ends),
+                'created_at' => self::store($now), 'created_by_id' => $claim->subject, 'updated_at' => self::store($now), 'updated_by_id' => $claim->subject,
+            ]);
+            // ohne Eintrag kein Zugriff: Fehler hier rollt den Start zurück
+            SecurityLog::step('access.emergency_started', ['type' => self::TARGET, 'id' => $id], 'ok', $organization,
+                ['abilities' => $scope, 'cause' => $cause, 'minutes' => $minutes, ...PlatformAssignments::by($claim->subject)], null, $actor);
+            $starts = DB::table(self::TABLE)->where('organization_id', $organization)->where('subject', $claim->subject)
+                ->where('started_at', '>', self::store($now->subDay()))->count();
+
+            return ['id' => $id, 'ends' => $ends, 'starts' => $starts];
+        });
+    }
+
+    /**
      * Abgewiesener Start: im Sicherheitsprotokoll festhalten, dann abweisen.
      *
      * @throws AssignmentRefused
@@ -465,6 +486,27 @@ final class EmergencyGrants
     }
 
     /**
+     * Ist bekannt, dass das Plattformkonto gesperrt ist oder keine Startrolle mehr hat? Mit Ident: Sperre des Kontos
+     * oder aller Startrollen im Sperrstand der Plattform; im lokalen Betrieb zusätzlich keine wirksame Startrolle.
+     */
+    private static function lostRole(string $subject): bool
+    {
+        if (! AccessState::enabled()) {
+            return false;
+        }
+        $roles = self::startRoles();
+        if (AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, $subject) || $roles === []
+            || array_filter($roles, fn (string $role): bool => ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ROLE, $role)) === []) {
+            return true;
+        }
+        if (! AccessState::local() || ! Schema::hasTable(PlatformAssignments::TABLE)) {
+            return false;
+        }
+
+        return array_filter(PlatformAssignments::effective($subject), fn (array $entry): bool => in_array($entry['role'], $roles, true)) === [];
+    }
+
+    /**
      * Geprüfter Umfang oder null: einzelne, bekannte Rechte im Kontext der Organisation mit `sensitive` oder
      * `elevated`, kein Export.
      *
@@ -481,7 +523,7 @@ final class EmergencyGrants
         foreach ($abilities as $ability) {
             if (! is_string($ability) || AccessManifest::context($manifest, $ability) !== 'organization'
                 || ! (AccessManifest::sensitive($manifest, $ability) || AccessManifest::elevated($manifest, $ability))
-                || str_starts_with(substr($ability, (int) strrpos($ability, '.') + 1), 'export')) {
+                || preg_match('/(^|\.)export/', $ability) === 1) {
                 return null;
             }
             $clean[] = $ability;
@@ -493,10 +535,10 @@ final class EmergencyGrants
     /**
      * Zugriff beenden (beendet, abgelaufen, entzogen), Frist der Sichtung setzen, protokollieren und melden.
      */
-    private static function finish(stdClass $row, string $kind, Actor $actor): bool
+    private static function finish(stdClass $row, string $kind, Actor $actor, ?CarbonImmutable $now = null): bool
     {
-        $now = self::now();
-        $ended = $kind === self::EXPIRED ? min($now, CarbonImmutable::instance(self::read((string) $row->ends_at))) : $now;
+        $now ??= self::now();
+        $ended = min($now, CarbonImmutable::instance(self::read((string) $row->ends_at)));   // nie nach dem geplanten Ende
         $done = DB::transaction(function () use ($row, $kind, $ended, $now, $actor): bool {
             $changed = DB::table(self::TABLE)->where('id', $row->id)->whereNull('ended_at')->update([
                 'ended_at' => self::store($ended), 'end_kind' => $kind, 'review_due_on' => self::reviewDue($ended),
@@ -538,7 +580,12 @@ final class EmergencyGrants
             }
             $unstaffed = array_values(array_intersect($unstaffed, $recipients));
         }
-        EmergencyGrantChanged::dispatch($organizationId, $grantId, $kind, $subject, $abilities, $startedAt, $endsAt, $endedAt, array_values($recipients), $unstaffed, $result);
+        try {
+            EmergencyGrantChanged::dispatch($organizationId, $grantId, $kind, $subject, $abilities, $startedAt, $endsAt, $endedAt, array_values($recipients), $unstaffed, $result);
+        } catch (Throwable) {
+            // Zustellung gehört dem Modul; ein Fehler dort hält Ablauf und Meldung der übrigen Zugriffe nicht auf
+            SecurityLog::step('access.emergency_notice_failed', ['type' => self::TARGET, 'id' => $grantId], 'failed', $organizationId, ['kind' => $kind], null, Actor::system());
+        }
     }
 
     /**

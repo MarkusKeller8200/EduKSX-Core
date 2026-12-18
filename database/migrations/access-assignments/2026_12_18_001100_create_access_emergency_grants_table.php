@@ -3,6 +3,7 @@
 use EduKSX\Core\Database\StrictSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -44,7 +45,7 @@ return new class extends Migration
         StrictSchema::harden('access_emergency_grants', [
             'access_emergency_grants_subject_check' => 'length("subject") between 1 and 255',
             'access_emergency_grants_cause_check' => "\"cause\" in ('incident', 'outage', 'data_recovery', 'support_request')",
-            // höchstens 60 Minuten, keine Verlängerung (Q5)
+            // Ende nach Beginn; die höchstens 60 Minuten setzt EmergencyGrants::start() durch (Q5)
             'access_emergency_grants_window_check' => '"ends_at" > "started_at"',
             'access_emergency_grants_end_check' => '("ended_at" is null) = ("end_kind" is null)',
             'access_emergency_grants_end_kind_check' => '"end_kind" is null or "end_kind" in (\'ended\', \'expired\', \'revoked\')',
@@ -54,6 +55,8 @@ return new class extends Migration
             // nie durch das auslösende Konto gesichtet (Q1), nur nach dem Ende
             'access_emergency_grants_reviewer_check' => '"reviewed_by_id" is null or ("reviewed_by_id" <> "subject" and "ended_at" is not null)',
         ]);
+        // je Konto und Organisation höchstens ein laufender Zugriff, auch bei gleichzeitigen Starts (Q5)
+        DB::statement('create unique index "access_emergency_grants_running_unique" on "access_emergency_grants" ("organization_id", "subject") where "ended_at" is null');
         StrictSchema::comment('access_emergency_grants');
     }
 
