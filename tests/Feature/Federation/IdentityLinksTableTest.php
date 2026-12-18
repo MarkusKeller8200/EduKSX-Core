@@ -39,7 +39,8 @@ final class IdentityLinksTableTest extends TestCase
     /** @param  array<string, mixed>  $values */
     private function link(array $values = []): void
     {
-        DB::table(Federation::TABLE)->insert($values + [
+        // eigene Teil-Transaktion: unter PostgreSQL bricht ein abgewiesener Eintrag sonst die Testtransaktion ab
+        DB::transaction(fn () => DB::table(Federation::TABLE)->insert($values + [
             'id' => (string) Str::uuid7(),
             'issuer' => self::ISSUER,
             'subject' => 'sub-0001',
@@ -47,7 +48,7 @@ final class IdentityLinksTableTest extends TestCase
             'tenant_id' => null,
             'object_id' => null,
             'linked_at' => now(),
-        ]);
+        ]));
     }
 
     public function test_abschliessende_feldliste(): void
