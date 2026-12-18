@@ -109,7 +109,7 @@ final class ProcessingRestrictionsTest extends TestCase
             }
             $refused = ProcessingRestrictions::refusedForWrite(self::ORG, 'pupils', $readable, false);
             if ($refused !== []) {
-                throw ProblemException::common(403, 'processing_restricted', '', [], array_map(fn (string $id): array => ['id' => $id], $refused));
+                throw ProblemException::common(403, 'processing_restricted', '', [], ['ids' => $refused]);
             }
 
             return ['data' => array_map(fn (string $id, bool $read): array => ['id' => $id, 'result' => $read ? 'updated' : 'not_found'],
@@ -613,7 +613,7 @@ final class ProcessingRestrictionsTest extends TestCase
                 return $response;
             },
             $withReadInvalid,
-        ), 'Kopfzeile ETag');
+        ), 'Kopfzeile etag');
 
         // Abweisung mit Location
         $fails(fn () => $this->assertProcessingRestrictionOrderConforms(
@@ -625,6 +625,19 @@ final class ProcessingRestrictionsTest extends TestCase
                 return $response;
             },
         ), 'Kopfzeile Location');
+
+        // Abweisung mit Geschäftsnummer
+        $fails(fn () => $this->assertProcessingRestrictionOrderConforms(
+            $withoutRead,
+            function (bool $on) use ($withReadInvalid) {
+                $response = $withReadInvalid($on);
+                if ($on) {
+                    $response->setContent((string) json_encode([...(array) json_decode((string) $response->getContent(), true), 'case_ref' => 'DS-2026-031']));
+                }
+
+                return $response;
+            },
+        ), 'keine weiteren Felder');
 
         // nur Schreibrecht: Das Modul schreibt, ohne die Einschränkung zu prüfen
         $fails(fn () => $this->assertProcessingRestrictionOrderConforms($withoutRead, $withReadInvalid,

@@ -586,8 +586,9 @@ ProcessingRestrictions::confirmLiftAsApprovingAuthority($organisation, $id, $kon
   sonst verraten Zeitverhalten oder Protokoll, was die Antwort verbirgt. `assertWritableFor()` nimmt die Ergebnisse
   der eigenen Rechteprüfung (ohne Claim). Der Konformitätstest
   `assertProcessingRestrictionOrderConforms()` belegt die Reihenfolge an einem Endpunkt: Ohne Lese- und Schreibrecht
-  sind Status, Inhalt und Kopfzeilen (`ETag`, `Location` usw.) mit und ohne Einschränkung gleich; eine Abweisung trägt
-  weder `ETag` noch `Location`. Zwei weitere, freiwillige Angaben prüfen den Schreibzugriff nur mit Schreibrecht
+  sind Status, Inhalt und alle Kopfzeilen (`ETag`, `Location` usw.; ohne `Date`, `X-Request-Id`, Cookies und Zähler
+  der Ratenbegrenzung) mit und ohne Einschränkung gleich; eine Abweisung trägt weder `ETag` noch `Location` und nur
+  die Felder des Fehlerformats. Zeitverhalten und «nichts geschrieben» belegt das Modul selbst. Zwei weitere, freiwillige Angaben prüfen den Schreibzugriff nur mit Schreibrecht
   (Import, Servicekonto) und einen Sammelaufruf je Element (#346):
 ```php
 $this->assertProcessingRestrictionOrderConforms(
