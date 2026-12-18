@@ -225,6 +225,9 @@
 | E-Mail-Versand: Microsoft 365 über Graph mit OAuth (#91) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: Google Workspace über Gmail-API mit OAuth (#92) | gemergt, unveröffentlicht | – | Issue #85 |
 | Testsuite: Suiten je Bereich, Bausteinmatrix, Abdeckung und MSI je Bereich, Testdienste, Nachtlauf (#99) | gemergt, unveröffentlicht | – | Issue #99, `docs/TESTEN.md` |
+| Löschregister ausserhalb der DB, verschlüsselt und verkettet (#276) | gemergt, unveröffentlicht | – | DB-Standard B3, KONZEPT-DATENSICHERUNG SI15, SI16 |
+| Sicherungen: Liste, Schalter, Systemprüfung (#277) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI1, SI9, SI14 |
+| Sicherungen: verschlüsselter Dump mit öffentlichem Schlüssel (#278) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI3, SI6 |
 
 ## Offen bzw. geplant
 
