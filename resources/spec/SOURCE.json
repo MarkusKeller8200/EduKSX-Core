@@ -2,7 +2,7 @@
     "note": "Unverändert übernommen aus spec/ (Core C11). Nicht von Hand ändern: php bin/spec.php update",
     "repository": "MarkusKeller8200/EduKSX-Architektur",
     "release": "unveröffentlicht",
-    "commit": "fdd97791b3b1f33c23a53446c8d7278456fdf30d",
+    "commit": "e528d7009012ab3150e939810e4f3ea12c7fb2c3",
     "date": "2026-12-18",
     "files": {
         "v1/connector-problem.schema.json": "add3c3e2e944880e5dec03893c250d88cc73db2bbf447998b16cf0618fbda1ca",

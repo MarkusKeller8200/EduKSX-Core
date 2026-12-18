@@ -1,7 +1,7 @@
 # EduKSX-Core – Projektstand
 
 > Stand 18.12.2026 (45): Berechtigungsmanifest nach Schema 2 im Steckbrief als `access` (#344, E24) für das Register
-> der Rechte in Ident (#36). Schema-Kopie vorläufig aus EduKSX-Architektur PR 268; nach dessen Merge aus main erneuern.
+> der Rechte in Ident (#36). Schema-Kopie aus EduKSX-Architektur main (PR 268, e528d70).
 >
 > Stand 18.12.2026 (44): Helfer für `robots.txt`, `sitemap.xml` und `X-Robots-Tag` im Test (#209, Architektur #177
 > S5/S6): `Http\SearchIndex`, ab Werk aus. Die Registry baut ihn noch selbst; Umstieg in EduKSX-Registry #394.
