@@ -59,8 +59,10 @@ final class BackupSnapshotTest extends TestCase
     {
         Schema::dropIfExists('snapshot_people');
         Schema::dropIfExists('snapshot_broken');
-        BackupStore::remove($this->root);
+        $root = $this->root;
+        // erst zurückrollen, dann den Ordner samt Datenbankdatei entfernen
         parent::tearDown();
+        BackupStore::remove($root);
     }
 
     public function test_snapshot_without_open_transaction_leaves_no_plaintext(): void
