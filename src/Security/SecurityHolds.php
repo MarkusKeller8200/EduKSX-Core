@@ -4,7 +4,6 @@ namespace EduKSX\Core\Security;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
-use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -50,7 +49,7 @@ final class SecurityHolds
     public const ENTRIES = 'security_hold_entries';
 
     /** Höchstdauer eines Halts in Jahren ab dem Setzen (Entscheid 18.12.2026, F78 b). */
-    /** Anträge auf einen Halt ({@see AuditHolds}). */
+    /** Anträge auf einen Halt (Baustein `Access\AuditHolds`). */
     public const REQUESTS = 'security_hold_requests';
 
     /** Art des Ziels in den Einträgen zu einem Antrag. */

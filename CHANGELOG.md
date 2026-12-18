@@ -11,6 +11,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
   abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach
   12 Monate (DB-E25). Festlegungen F77 b, F83 b und d.
+- **Konten aus Ident, Etappe 1 (#184):** Neue optionale Schnittstelle `Federation\AccountLifecycle`. Mit
+  `eduksx.federation.ident_provider` gibt Core Sperre (`ident.user.disabled`), Löschung (`ident.user.deleted`) und
+  gelöschte Organisation (`ident.organization.deleted`) über S4 an das Kontomodell des Moduls weiter, entfernt nach
+  einer Löschung Verknüpfung und Konto-ID im Sicherheitsprotokoll (Pseudonym bleibt) und protokolliert ohne Subjekt.
+  Plan mit Auflagen Q1–Q8 des privacy-reviewer und Entscheiden K1–K7 vom 18.12.2026.
 - **Halt mit eigenem Recht und zweiter Person (#188, letzter Teil):** Neues Recht `access.audit.hold` (E76, Konzept
   1.21; ab Werk nur Informationssicherheit und Datenschutz). `Access\AuditHolds` nimmt Anträge zum Setzen, Verschieben
   und Aufheben eines Halts entgegen; sie wirken erst nach Bestätigung durch eine zweite Person mit demselben Recht.
@@ -371,6 +376,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.events.signature_rejected`.
 
 ### Behoben
+- **Mail-Protokoll ohne Fehlertext (#214):** Gespeichert und angezeigt wird bei Fehlern nur noch ein fester
+  Fehlerschlüssel (Kurzname der Ausnahme, sonst «Fehler»; neu `MailLog::errorKind()`), nie Freitext. Die Übersicht
+  bereinigt auch den Altbestand beim Lesen: Fehlertexte werden zu Schlüsseln, unmaskierte Adressen werden maskiert.
+  Ausnahmen ohne Meldung zeigen keinen Pfad mehr. Alte Einträge laufen mit der Frist von 90 Tagen aus.
+- **Nachtlauf, Mutationstests Servicekonten (#146):** Der Bereich Service lag mit 66,0 % unter der Grenze von 68 %.
+  Neue Tests für Anlegen, Ausstellen, Widerruf, Scopes, «zuletzt genutzt», alte Präfixe, Protokoll der Nutzung,
+  Sichtbarkeit und Grenzen beim Wechsel.
 - **Test ES256 (#250):** Die Testhilfe füllt die EC-Koordinaten auf 32 Bytes auf (RFC 7518 §6.2.1.2); bisher schlug
   `IdTokenVerifierTest` in etwa 2 von 256 Läufen fehl. Neuer Test mit führender Null.
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).

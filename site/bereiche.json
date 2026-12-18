@@ -111,7 +111,7 @@
         {
             "von": "Access",
             "nach": "Auth",
-            "rueckbezug": true
+            "rueckbezug": false
         },
         {
             "von": "Access",
@@ -166,7 +166,7 @@
         {
             "von": "Auth",
             "nach": "Security",
-            "rueckbezug": true
+            "rueckbezug": false
         },
         {
             "von": "Auth",
@@ -186,6 +186,11 @@
         {
             "von": "Console",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Events",
             "rueckbezug": false
         },
         {
@@ -291,6 +296,21 @@
         {
             "von": "Database",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Security",
             "rueckbezug": false
         },
         {
@@ -470,11 +490,6 @@
         },
         {
             "von": "Security",
-            "nach": "Access",
-            "rueckbezug": true
-        },
-        {
-            "von": "Security",
             "nach": "Data",
             "rueckbezug": false
         },
@@ -549,8 +564,5 @@
             "rueckbezug": false
         }
     ],
-    "verstoesse": [
-        "Security → Access: verweist auf eine höhere Schicht (dienste → fach)",
-        "Kreis: Access → Auth → Security → Access"
-    ]
+    "verstoesse": []
 }
