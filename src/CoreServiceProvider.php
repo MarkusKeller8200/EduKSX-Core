@@ -25,9 +25,11 @@ use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\ManifestBaselineCommand;
 use EduKSX\Core\Console\ModuleInitCommand;
+use EduKSX\Core\Console\PlatformOperatorCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
+use EduKSX\Core\Console\RoleTakeoverCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentAccountEvents;
@@ -60,6 +62,7 @@ use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
+use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Settings\Settings;
@@ -67,6 +70,7 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
@@ -150,7 +154,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, ResumeAdminCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -271,9 +275,18 @@ final class CoreServiceProvider extends ServiceProvider
             $limit = Limit::perMinute((int) config('eduksx.rate_limit.api', 120));
             $token = $request->bearerToken();
 
-            return $token !== null ? $limit->by('token:'.hash('sha256', $token)) : $limit->by('ip:'.$request->ip());
+            // IP-Adresse nie im Klartext oder als einfacher Hash im Cache (#309)
+            return $token !== null ? $limit->by('token:'.hash('sha256', $token)) : $limit->by('ip:'.PseudonymousKey::of('eduksx-api', (string) $request->ip()));
         });
-        RateLimiter::for('eduksx-events', fn (Request $request) => Limit::perMinute((int) config('eduksx.events.rate_limit', 600))->by('ip:'.$request->ip()));
+        RateLimiter::for('eduksx-events', fn (Request $request) => Limit::perMinute((int) config('eduksx.events.rate_limit', 600))
+            ->by('ip:'.PseudonymousKey::of('eduksx-events', (string) $request->ip())));
+        // statt «throttle:N,1» (Laravel: einfacher SHA-1 über Domain und IP): Anmeldung über Ident und /metrics (#309)
+        $person = fn (Request $request, string $purpose): string => ($user = $request->user()) instanceof Authenticatable
+            ? 'user:'.PseudonymousKey::of($purpose, (string) $user->getAuthIdentifier())
+            : 'ip:'.PseudonymousKey::of($purpose, (string) $request->ip());
+        RateLimiter::for('eduksx-federation', fn (Request $request) => Limit::perMinute(20)->by($person($request, 'eduksx-federation')));
+        RateLimiter::for('eduksx-federation-link', fn (Request $request) => Limit::perMinute(10)->by($person($request, 'eduksx-federation-link')));
+        RateLimiter::for('eduksx-metrics', fn (Request $request) => Limit::perMinute(60)->by('ip:'.PseudonymousKey::of('eduksx-metrics', (string) $request->ip())));
 
         // Anmeldungen zählen (nur mit EDUKSX_METRICS_TOKEN); gezählt wird das Ergebnis, nie die Person
         Event::listen(Login::class, fn () => Metrics::login('ok'));
@@ -298,18 +311,18 @@ final class CoreServiceProvider extends ServiceProvider
             }
             if (config('eduksx.routes.metrics', true)) {
                 // ohne Sitzung und Cookies; 404, solange kein EDUKSX_METRICS_TOKEN gesetzt ist (#161)
-                Route::get('/metrics', fn (Request $request) => Metrics::response($request))->middleware('throttle:60,1')->name('eduksx.metrics');
+                Route::get('/metrics', fn (Request $request) => Metrics::response($request))->middleware('throttle:eduksx-metrics')->name('eduksx.metrics');
             }
         }
         if (Federation::enabled()) {
             Route::middleware((array) config('eduksx.federation.middleware', ['web']))->prefix(Federation::prefix())->name('eduksx.federation.')
                 ->where(['provider' => '[a-z][a-z0-9]{1,30}'])->group(function (): void {
                     // vor {provider}, damit «verknuepfen» und «abmelden» nicht als Anbieter gelten
-                    Route::post('abmelden', [FederationController::class, 'logout'])->middleware('throttle:20,1')->name('logout');
+                    Route::post('abmelden', [FederationController::class, 'logout'])->middleware('throttle:eduksx-federation')->name('logout');
                     Route::get('verknuepfen', [FederationLinkController::class, 'show'])->name('link');
-                    Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:10,1')->name('link.confirm');
-                    Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:20,1')->name('redirect');
-                    Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
+                    Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('link.confirm');
+                    Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:eduksx-federation')->name('redirect');
+                    Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:eduksx-federation')->name('callback');
                 });
         }
         if (config('eduksx.access_admin.enabled', false) === true) {

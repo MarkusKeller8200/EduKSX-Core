@@ -36,6 +36,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
     Herkunft im Manifest mit eigener Stufe `staging` (SI18); keine Sicherung in einer offenen Transaktion; Fristen auf
     30 Tage bzw. 365 Tage begrenzt; liegengebliebene Zwischenstände räumt `--prune` nach 1 Stunde weg. Vorgänge im Sicherheitsprotokoll
     (`backup.created`, `backup.deleted`, `erasure.applied`).
+- **Plattformrollen ohne Ident, Übernahme bestehender Rollen, Anleitung (#292, EduKSX-Architektur #254):**
+  `Access\PlatformAssignments` führt Plattformrollen im lokalen Betrieb nach den Regeln von E41 (Tabelle
+  `access_platform_assignments`): Betriebsrolle per `php artisan eduksx:plattformbetrieb <konto> --auftrag=…`, solange
+  weniger als zwei bestehen; jede weitere Vergabe als Antrag mit Bestätigung durch eine zweite Person, frischem zweitem
+  Faktor, höchstens 12 Monaten und halbjährlicher Überprüfung (`eduksx.access_platform.operator_role`).
+  `LocalClaim::forPlatform()` stellt daraus den Claim der Plattform aus, für `AccessGates::register()`.
+  `Access\RoleProposals` übernimmt bestehende Rollen als Vorschläge (Tabelle `access_role_proposals`, Befehl
+  `eduksx:rollen-uebernehmen`, Quelle `Access\RoleTakeoverSource`, `eduksx.access_takeover`): Wirksam wird nichts von
+  selbst; wer bestätigt, wählt den Geltungsbereich. Neue Anleitung `docs/ANLEITUNG-ROLLENMODELL.md`.
+  Rollenkonzept Version 1.25 (E82, E83; Festlegungen F84, F85).
 - **Erhöhter Schutz im Berechtigungsmanifest (#282, E77, Konzept 1.22):** `Access\AccessManifest` kennt die freiwillige
   Eigenschaft `elevated` (Schema bleibt 2) und weist Widersprüche ab: ohne `privileged` oder `audit`, mit `sensitive`
   oder `inheritable`, Schlüssel auf `_protected` ohne `elevated` und umgekehrt, Servicekonten ohne Befristung, Export
@@ -411,10 +421,22 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Plattform-Schemas aus EduKSX-Architektur @ 12400cc:** S4 `event` v1/v2 mit optionalem `subject` in
+  `ident.membership.*` und `ident.role.changed` (Plan S3 K5, EduKSX-Ident #87; braucht Core #184 zum Zuordnen des
+  Entzugs). Mitgekommen: Beschreibung S7 `me-modules` (#232) und in `oidc-claims` v2 stehen `pupil` und `relation`
+  nicht mehr im Token (E45, E53).
 - **Anmelde-Drosselung mit HMAC (#305, Glossary #699):** `Auth\LoginThrottle` bildet die Schlüssel im Cache als
   HMAC-SHA-256 mit dem App-Schlüssel statt als einfachen SHA-256-Hash; Konten und Adressen lassen sich aus dem Cache
   nicht mehr durchprobieren (§ 7 IDG). Laufende Sperren (höchstens 60 Sekunden) beginnen beim Update neu; ohne
   `APP_KEY` bricht die Prüfung ab.
+- **Drosselung von API und Ereignissen ohne IP im Klartext (#309):** Die Limiter `api` und `eduksx-events` bilden den
+  Schlüssel aus der IP-Adresse mit dem neuen `Security\PseudonymousKey` (HMAC-SHA-256, Teilschlüssel je Zweck aus
+  `APP_KEY`); bisher stand die Adresse im Klartext im Schlüssel, im Cache nur als einfacher MD5-Hash.
+  `Auth\LoginThrottle` nutzt denselben Baustein, ebenso neu die Anmeldung über Ident (benannte Limiter
+  `eduksx-federation`, `eduksx-federation-link` statt `throttle:N,1`), `/metrics` (`eduksx-metrics`), die Zähler der
+  Kontoverknüpfung (Sitzung und Adresse, Anmeldekennung, Identität) und des Step-up (Auflagen privacy-reviewer).
+  **Ohne `APP_KEY` antworten gedrosselte Routen (API, Ereignisse, Anmeldung) mit 500**; die Systemprüfung `app_key`
+  meldet den fehlenden Schlüssel.
 - **`SecurityLog::prune()` löscht nicht mehr ganze Einträge** (#188): Mit der Migration `2026_12_18_000800` bleibt
   von einem abgelaufenen Eintrag die leere Hülle, und `verify()` liefert zusätzlich `erased`. Ohne die Migration
   bleibt es beim bisherigen Löschen nach der Grundfrist. Die Kopie eines Eintrags im Anwendungsprotokoll enthält aus
@@ -452,6 +474,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- **Rollenkonzept Version 1.24 (#195, #293, #303):** Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer`
+  («unbedenklich mit Auflagen») eingearbeitet: Notfallzugriff auch für Felder mit erhöhtem Schutz (E79), Lernende
+  vorerst ohne Zugang ohne Konto (E80), Zugriffe mit `sensitive` 5 Jahre im Protokoll (E81), eigenes Recht für die eingeschränkte Bearbeitung (E84, #303); ältere Abschnitte an
+  E65 bis E77 angeglichen, Statusspalte für E42–E50. E77 um die Festlegungen aus #282 und die Verweise auf den
+  DB-Standard B2b ergänzt. Noch kein Code.
 - **Rollenkonzept Version 1.22 (#211):** Feldgruppe für Felder mit «erhöhtem Schutz» (`*_protected`, Entscheid zu
   EduKSX-Architektur #129): eigene Eigenschaft `elevated` im Berechtigungsmanifest, privilegiert und
   protokollpflichtig, nie vererbbar, Delegation ab Werk aus, Zuweisung ohne Vier-Augen-Antrag (E77). Noch kein Code;

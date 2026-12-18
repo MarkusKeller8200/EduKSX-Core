@@ -6,6 +6,7 @@ use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -48,11 +49,12 @@ final class FederationLinkController
         if ($accounts === null || $identity === null) {
             return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
         }
-        // Zähler je Sitzung und Adresse, je Anmeldekennung und je Identität: auch mit neuen Sitzungen nicht zu umgehen
+        // Zähler je Sitzung und Adresse, je Anmeldekennung und je Identität: auch mit neuen Sitzungen nicht zu umgehen;
+        // Schlüssel pseudonym, damit sich Kennung und Identität aus dem Cache nicht durchprobieren lassen (#309)
         $keys = [
-            'eduksx-federation-link:'.sha1($request->session()->getId().'|'.$request->ip()),
-            'eduksx-federation-link-login:'.sha1(mb_strtolower(trim((string) $data['login']))),
-            'eduksx-federation-link-identity:'.sha1($identity->issuer.'|'.$identity->subject),
+            'eduksx-federation-link:'.PseudonymousKey::of('eduksx-federation-link', $request->session()->getId().'|'.$request->ip()),
+            'eduksx-federation-link-login:'.PseudonymousKey::of('eduksx-federation-link-login', mb_strtolower(trim((string) $data['login']))),
+            'eduksx-federation-link-identity:'.PseudonymousKey::of('eduksx-federation-link-identity', $identity->issuer.'|'.$identity->subject),
         ];
         foreach ($keys as $key) {
             if (RateLimiter::tooManyAttempts($key, self::ATTEMPTS)) {

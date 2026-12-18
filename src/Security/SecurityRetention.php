@@ -36,6 +36,8 @@ final class SecurityRetention
     /** Anfang der Aktion → Kategorie; der längste Treffer gilt. */
     public const PREFIXES = [
         'access.assignment.' => 'roles',
+        'access.platform.' => 'roles',
+        'access.proposal.' => 'roles',
         'access.role.' => 'roles',
         'access.mapping.' => 'roles',
         'access.manifest.' => 'roles',
@@ -55,6 +57,8 @@ final class SecurityRetention
     /** Einträge, die das Ende ihres Ziels festhalten. */
     public const END_ACTIONS = [
         'access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended',
+        'access.platform.revoked', 'access.platform.rejected', 'access.platform.expired',
+        'access.proposal.confirmed', 'access.proposal.rejected', 'access.proposal.expired',
         'access.mapping.rejected', 'access.manifest.rejected', 'access.role.archived', 'security_log.hold_released',
     ];
 

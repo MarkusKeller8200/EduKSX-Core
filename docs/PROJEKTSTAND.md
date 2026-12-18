@@ -1,5 +1,12 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (39): Plattformrollen im lokalen Betrieb (`Access\PlatformAssignments`, `LocalClaim::forPlatform()`),
+> Übernahme bestehender Rollen als Vorschlag (`Access\RoleProposals`) und Anleitung für Module im Test (#292,
+> EduKSX-Architektur #254); Rollenkonzept Version 1.25 (E82, E83). Seite für den Plattformbetrieb und die Vorschläge: offen.
+>
+> Stand 18.12.2026 (38): Rollenkonzept Version 1.24 (E79–E81, E84; #195, #293, #303): Schlussprüfung des ganzen Konzepts
+> eingearbeitet, E77 nachgeführt; offene Punkte daraus in «Entscheide 1.24».
+>
 > Stand 18.12.2026 (37): Eigenschaft `elevated` im Code (#282, E77): Manifest prüft die feste Kombination und das
 > Grundrecht, Prüfung verlangt zweiten Faktor, Grundrecht und Referenzen der Datensätze; Protokoll, Matrix, Inspektor.
 >
@@ -225,6 +232,9 @@
 | E-Mail-Versand: Microsoft 365 über Graph mit OAuth (#91) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: Google Workspace über Gmail-API mit OAuth (#92) | gemergt, unveröffentlicht | – | Issue #85 |
 | Testsuite: Suiten je Bereich, Bausteinmatrix, Abdeckung und MSI je Bereich, Testdienste, Nachtlauf (#99) | gemergt, unveröffentlicht | – | Issue #99, `docs/TESTEN.md` |
+| Löschregister ausserhalb der DB, verschlüsselt und verkettet (#276) | gemergt, unveröffentlicht | – | DB-Standard B3, KONZEPT-DATENSICHERUNG SI15, SI16 |
+| Sicherungen: Liste, Schalter, Systemprüfung (#277) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI1, SI9, SI14 |
+| Sicherungen: verschlüsselter Dump mit öffentlichem Schlüssel (#278) | gemergt, unveröffentlicht | – | KONZEPT-DATENSICHERUNG SI3, SI6 |
 
 ## Offen bzw. geplant
 
