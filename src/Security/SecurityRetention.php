@@ -1,0 +1,224 @@
+<?php
+
+namespace EduKSX\Core\Security;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Data\Actor;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+
+/**
+ * Aufbewahrung im Sicherheitsprotokoll (#188, K4, K5, K8; DB-Standard A7a und B9, Rollenkonzept E40).
+ *
+ * - Jede Aktion gehört über ihren Anfang zu einer Kategorie; ohne Treffer gilt `security` mit der Grundfrist.
+ * - Fristen sind Vorgaben ab Werk und keine Rechtsauskunft; die Organisation stellt sie unter
+ *   `eduksx.security_log.retention` ein, eigene Aktionen ordnet das Modul unter `eduksx.security_log.categories` zu.
+ * - In den Kategorien `roles` und `approvals` läuft die Frist ab dem Eintrag, der das Ende desselben Ziels festhält
+ *   (`eduksx.security_log.end_actions`). Fehlt er noch, bleibt der Eintrag, höchstens `max_days`.
+ * - Abgelaufene Einträge werden zur leeren Hülle, Hüllen am Anfang der Kette werden entfernt. Einträge unter einem
+ *   Halt ({@see SecurityHolds}) bleiben.
+ * - Jeder Lauf mit Wirkung schreibt einen Eintrag `security_log.pruned`: Anzahl je Kategorie, ohne IDs.
+ *
+ * @internal
+ */
+final class SecurityRetention
+{
+    /** Kategorie → Frist in Tagen (E40: 12 Monate bzw. 5 Jahre). */
+    public const DAYS = ['security' => 365, 'roles' => 1825, 'approvals' => 1825, 'sensitive' => 1825, 'emergency' => 1825];
+
+    /** Kategorien, deren Frist ab dem Ende des Ziels läuft. */
+    public const FROM_END = ['roles', 'approvals'];
+
+    /** Anfang der Aktion → Kategorie; der längste Treffer gilt. */
+    public const PREFIXES = [
+        'access.assignment.' => 'roles',
+        'access.role.' => 'roles',
+        'access.mapping.' => 'roles',
+        'access.manifest.' => 'roles',
+        'access.module.' => 'roles',
+        'access.account.' => 'roles',
+        'roles.' => 'roles',
+        'access.delegation.' => 'approvals',
+        'access.matrix.exported' => 'sensitive',
+        'access.emergency_' => 'emergency',
+    ];
+
+    /** Einträge, die das Ende ihres Ziels festhalten. */
+    public const END_ACTIONS = ['access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended'];
+
+    /** Obergrenze ohne Ende-Eintrag: 10 Jahre; zugleich die längste einstellbare Frist. */
+    public const MAX_DAYS = 3650;
+
+    public const ENDS = 'security_target_ends';
+
+    /** Inhalt eines Eintrags; in einer Hülle sind alle diese Spalten leer. */
+    public const CONTENT = ['event_id', 'occurred_at', 'organization_id', 'action', 'actor_type', 'actor_id', 'actor_ref', 'reason', 'details', 'request_id'];
+
+    /** Inhalt seit Hash-Version 2. */
+    public const CONTENT_V2 = ['target_type', 'target_id', 'target_ref', 'result'];
+
+    public static function category(string $action): string
+    {
+        $extra = config('eduksx.security_log.categories', []);
+        $prefixes = [...self::PREFIXES, ...(is_array($extra) ? $extra : [])];
+        $found = 'security';
+        $length = 0;
+        foreach ($prefixes as $prefix => $category) {
+            if (is_string($prefix) && is_string($category) && strlen($prefix) > $length && str_starts_with($action, $prefix) && isset(self::DAYS[$category])) {
+                $found = $category;
+                $length = strlen($prefix);
+            }
+        }
+
+        return $found;
+    }
+
+    public static function days(string $category): int
+    {
+        $days = config('eduksx.security_log.retention.'.$category);
+        if (is_int($days) && $days >= 1) {
+            return min($days, self::MAX_DAYS);
+        }
+        if ($category === 'security') {
+            $base = config('eduksx.security_log.retention_days', 365);
+
+            return is_int($base) && $base >= 1 ? min($base, self::MAX_DAYS) : 365;
+        }
+
+        return self::DAYS[$category] ?? self::DAYS['security'];
+    }
+
+    /** Spalten für die Löschmarke vorhanden (Migration 2026_12_18_000800)? */
+    public static function installed(): bool
+    {
+        return Schema::hasColumn(SecurityLog::table(), 'erased_at');
+    }
+
+    /**
+     * Löschlauf. Mit `$days` gilt diese eine Frist ab Ereignis für alle Kategorien.
+     *
+     * @return int Anzahl der geleerten Einträge
+     */
+    public static function run(?int $days = null): int
+    {
+        $table = SecurityLog::table();
+        $now = CarbonImmutable::now('UTC');
+        $shortest = $days ?? min(array_map(self::days(...), array_keys(self::DAYS)));
+        $max = config('eduksx.security_log.max_days', self::MAX_DAYS);
+        $max = is_int($max) && $max >= 1 ? min($max, self::MAX_DAYS) : self::MAX_DAYS;
+        $ends = self::endActions();
+        $withTarget = Schema::hasColumn($table, 'hash_version');
+        $held = SecurityHolds::installed();
+        /** @var array<string, int> $erased */
+        $erased = [];
+        /** @var array<string, ?string> $ended */
+        $ended = [];
+
+        DB::table($table)->whereNull('erased_at')->where('occurred_at', '<', $now->subDays($shortest)->toDateTimeString())
+            ->when($held, fn ($q) => $q->whereNotIn('id', fn ($sub) => $sub->select('security_event_id')->from(SecurityHolds::ENTRIES)))
+            ->orderBy('id')
+            ->chunkById(500, function ($rows) use ($table, $now, $days, $max, $ends, $withTarget, &$erased, &$ended): void {
+                $due = [];
+                foreach ($rows as $row) {
+                    $category = self::category((string) $row->action);
+                    $occurred = CarbonImmutable::parse(substr((string) $row->occurred_at, 0, 19), 'UTC');
+                    $deadline = $occurred->addDays($days ?? self::days($category));
+                    if ($days === null && $withTarget && in_array($category, self::FROM_END, true) && $row->target_id !== null && $row->target_type !== null) {
+                        $key = $row->target_type.'|'.$row->target_id;
+                        if (! array_key_exists($key, $ended)) {
+                            // das festgehaltene Ende gilt auch, wenn der Ende-Eintrag selbst schon geleert ist
+                            $end = Schema::hasTable(self::ENDS)
+                                ? DB::table(self::ENDS)->where('target_type', $row->target_type)->where('target_id', $row->target_id)->value('ended_at')
+                                : null;
+                            $end ??= DB::table($table)->where('target_type', $row->target_type)->where('target_id', $row->target_id)
+                                ->whereIn('action', $ends)->max('occurred_at');
+                            $ended[$key] = is_string($end) ? $end : null;
+                        }
+                        $deadline = $ended[$key] !== null
+                            ? CarbonImmutable::parse(substr($ended[$key], 0, 19), 'UTC')->addDays(self::days($category))
+                            : $occurred->addDays(max($max, self::days($category)));
+                    }
+                    if ($deadline < $now) {
+                        $due[] = (int) $row->id;
+                        $erased[$category] = ($erased[$category] ?? 0) + 1;
+                    }
+                }
+                self::erase($due, $now);
+            });
+
+        $removed = self::trim();
+        if ($held) {
+            // aufgehobene Halte bleiben ein Jahr als Nachweis
+            DB::table(SecurityHolds::TABLE)->whereNotNull('released_at')->where('released_at', '<', $now->subYear()->toDateTimeString())->delete();
+        }
+        if (Schema::hasTable(self::ENDS)) {
+            DB::table(self::ENDS)->where('ended_at', '<', $now->subDays(2 * self::MAX_DAYS)->toDateTimeString())->delete();
+        }
+        if ($erased !== [] || $removed > 0) {
+            ksort($erased);
+            SecurityLog::step('security_log.pruned', null, 'ok', null, ['erased' => $erased, 'removed' => $removed], null, Actor::system());
+        }
+
+        return array_sum($erased);
+    }
+
+    /**
+     * Einträge zur leeren Hülle machen: Hash, Verweis auf den Vorgänger und Hash-Version bleiben.
+     *
+     * @param  array<int>  $ids
+     */
+    public static function erase(array $ids, ?CarbonImmutable $now = null): int
+    {
+        if ($ids === []) {
+            return 0;
+        }
+        $table = SecurityLog::table();
+        $columns = [...self::CONTENT, ...(Schema::hasColumn($table, 'hash_version') ? self::CONTENT_V2 : [])];
+        $hull = array_fill_keys($columns, null);
+        $hull['erased_at'] = ($now ?? CarbonImmutable::now('UTC'))->toDateTimeString();
+        $count = 0;
+        foreach (array_chunk(array_values($ids), 500) as $chunk) {
+            $count += DB::table($table)->whereIn('id', $chunk)->whereNull('erased_at')->update($hull);
+        }
+
+        return $count;
+    }
+
+    /** Hüllen am Anfang der Kette entfernen; die Kette beginnt danach beim ältesten Eintrag mit Inhalt. */
+    public static function trim(): int
+    {
+        $table = SecurityLog::table();
+        $first = DB::table($table)->whereNull('erased_at')->min('id');
+        if ($first === null) {
+            // nur Hüllen: die letzte bleibt, damit der nächste Eintrag an die Kette anschliesst
+            $first = DB::table($table)->max('id');
+        }
+
+        return $first === null ? 0 : DB::table($table)->whereNotNull('erased_at')->where('id', '<', $first)->delete();
+    }
+
+    /**
+     * Ende eines Ziels festhalten, sobald ein Ende-Eintrag geschrieben wird.
+     *
+     * @param  array{type: string, id: string}  $target
+     */
+    public static function ended(string $action, array $target, string $occurredAt): void
+    {
+        if (! in_array($action, self::endActions(), true) || ! Schema::hasTable(self::ENDS)) {
+            return;
+        }
+        $key = ['target_type' => $target['type'], 'target_id' => strtolower($target['id'])];
+        if (DB::table(self::ENDS)->where($key)->update(['ended_at' => $occurredAt, 'updated_at' => $occurredAt]) === 0) {
+            DB::table(self::ENDS)->insertOrIgnore([...$key, 'id' => (string) Str::uuid7(), 'ended_at' => $occurredAt, 'created_at' => $occurredAt, 'updated_at' => $occurredAt]);
+        }
+    }
+
+    /** @return list<string> */
+    private static function endActions(): array
+    {
+        $extra = config('eduksx.security_log.end_actions', []);
+
+        return array_values(array_unique([...self::END_ACTIONS, ...array_filter(is_array($extra) ? $extra : [], is_string(...))]));
+    }
+}

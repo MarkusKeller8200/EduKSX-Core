@@ -496,7 +496,10 @@ Frist 1 Jahr. Angaben werden maskiert, jeder Eintrag geht als Kopie ins Protokol
 ```php
 SecurityLog::record('roles.changed', $organizationId, ['user_id' => $id, 'role' => 'editor'], 'Antrag 12');
 SecurityLog::step('access.assignment.revoked', ['type' => 'assignment', 'id' => $id], 'ok', $organizationId);
-SecurityLog::forget($actorId);   // Kontolöschung: Pseudonym hält die Kette gültig
+SecurityLog::forget($actorId);   // Kontolöschung: Pseudonym hält die Kette gültig; Einträge mit dem Konto in den Angaben werden zur leeren Hülle
+SecurityLog::prune();            // Fristen je Kategorie (1 Jahr, Rechteverwaltung 5 Jahre): leere Hülle statt Löschen (DB-Standard A7a)
+$hold = SecurityHolds::place($organizationId, 'ISV-2026-014', SecurityHolds::INCIDENT, ['actor_id' => $accountId], now()->addMonths(3));
+SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch oder Verfahren: nur auf einer Auswahl, mit Geschäftsnummer
 ```
 
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur
