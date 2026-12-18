@@ -1,0 +1,325 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Access;
+
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\Assignment;
+use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\LocalClaim;
+use EduKSX\Core\Access\ProcessingRestricted;
+use EduKSX\Core\Access\ProcessingRestrictionLifted;
+use EduKSX\Core\Access\ProcessingRestrictionRefused;
+use EduKSX\Core\Access\ProcessingRestrictionReviewDue;
+use EduKSX\Core\Access\ProcessingRestrictions;
+use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Security\SecurityRetention;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+
+/**
+ * Eingeschränkte Bearbeitung (docs/KONZEPT-ROLLEN.md E84; DB-Standard B13 EB1–EB8; #318) im lokalen Betrieb. Jeder
+ * Test nennt die Regel, die er belegt (R35). Nur erfundene Referenzen.
+ */
+final class ProcessingRestrictionsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
+
+    private const RECORD = '0193a1b2-0000-7000-8000-0000000000e1';
+
+    private const SCOPES = ['class' => ['class-3a']];
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-assignments');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/processing-restrictions');
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('eduksx.module', 'registry');
+        $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access_state.local', true);
+        $app['config']->set('eduksx.access_state.ident_url', null);
+        $app['config']->set('eduksx.access', self::manifest());
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
+        AccessAudit::using(function (array $entry): void {});   // Protokoll angeschlossen (E68)
+        Assignments::installFirstAdmin(self::ORG, 'konto-1');
+        self::role('konto-10', 'administration.clerk');
+        self::role('konto-10', 'governance.subject_access');
+        self::role('konto-12', 'pedagogy.teacher');
+        self::role('konto-30', 'board.president');
+    }
+
+    protected function tearDown(): void
+    {
+        AccessAudit::using(null);
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    /** @return array<string, mixed> */
+    private static function manifest(): array
+    {
+        $ability = [
+            'inheritable' => true, 'delegable' => true, 'protection' => 'normal', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'scope_types' => ['organization', 'site', 'level', 'class'],
+            'label' => 'Lernende lesen',
+        ];
+
+        return [
+            'schema' => 2,
+            'mode' => 'organization',
+            'abilities' => [
+                'pupils.read' => $ability,
+                'pupils.restrict_processing' => [...$ability, 'inheritable' => false, 'delegable' => false, 'protection' => 'privileged',
+                    'step_up' => true, 'label' => 'Bearbeitung von Lernenden einschränken'],
+            ],
+            'roles' => ['reader' => ['pupils.read'], 'restrictor' => ['pupils.restrict_processing', 'pupils.read']],
+            'function_roles' => ['pedagogy.teacher' => ['reader'], 'governance.subject_access' => ['restrictor']],
+        ];
+    }
+
+    private static function role(string $subject, string $role): string
+    {
+        return Assignments::request(new Assignment(Assignment::PERSON, $subject, self::ORG, $role, [], ['organization' => self::ORG],
+            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1');
+    }
+
+    /** Claim mit frischem zweitem Faktor (E84 b). */
+    private static function claim(string $subject, bool $fresh = true): RoleClaim
+    {
+        return LocalClaim::forAccount(self::ORG, $subject, $fresh ? CarbonImmutable::now()->getTimestamp() - 60 : null);
+    }
+
+    private static function restrict(string $subject = 'konto-10'): string
+    {
+        return ProcessingRestrictions::restrict(self::claim($subject), 'pupils', self::RECORD, self::SCOPES, 'DS-2026-031', '2027-03-01');
+    }
+
+    private function assertRefused(callable $step, string $needle = ''): void
+    {
+        try {
+            $step();
+            $this->fail('Der Schritt hätte abgewiesen werden müssen.');
+        } catch (ProcessingRestrictionRefused $e) {
+            $this->assertStringContainsString($needle, implode(' ', $e->problems));
+        }
+    }
+
+    /** @return list<array{result: string, details: array<string, mixed>}> */
+    private static function logged(string $action): array
+    {
+        return array_values(array_map(fn (object $row): array => [
+            'result' => (string) $row->result,
+            'details' => (array) json_decode((string) $row->details, true),
+        ], DB::table('security_events')->where('action', $action)->orderBy('id')->get()->all()));
+    }
+
+    /** E84 c, g: Setzen wirkt sofort, steht mit Geschäftsnummer, Ressource und Datensatz im Protokoll und meldet nur IDs. */
+    public function test_restrict_takes_effect_immediately(): void
+    {
+        Event::fake([ProcessingRestricted::class]);
+        $id = self::restrict();
+
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        $this->assertSame([self::RECORD], ProcessingRestrictions::restricted(self::ORG, 'pupils', [self::RECORD, 'anderer-datensatz']));
+        $this->assertSame($id, ProcessingRestrictions::find(self::ORG, 'pupils', self::RECORD));
+        Event::assertDispatched(ProcessingRestricted::class, fn (ProcessingRestricted $e): bool => $e->restrictionId === $id && $e->recordId === self::RECORD);
+        $entry = self::logged('access.processing.restricted')[0];
+        $this->assertSame('ok', $entry['result']);
+        $this->assertSame(['pupils', self::RECORD, 'DS-2026-031', '2027-03-01', 'konto-10'],
+            [$entry['details']['resource'], $entry['details']['record_id'], $entry['details']['case_ref'], $entry['details']['review_on'], $entry['details']['by']]);
+        $this->assertSame('approvals', SecurityRetention::category('access.processing.restricted'));   // 5 Jahre ab dem Aufheben
+    }
+
+    /** B13 EB3: Schreibzugriffe auf einen eingeschränkten Datensatz beantwortet das Modul mit 403 «processing_restricted». */
+    public function test_problem_for_write_access(): void
+    {
+        $problem = ProcessingRestrictions::problem();
+
+        $this->assertSame([403, 'processing_restricted', true], [$problem->status, $problem->problemCode, $problem->common]);
+        $this->assertStringNotContainsString('DS-', $problem->getMessage());
+    }
+
+    /** E84 b, f: Nur mit dem Recht und frischem zweitem Faktor; Lehrpersonen mit Leserecht nie. Jede Ablehnung steht im Protokoll. */
+    public function test_restrict_needs_the_right_and_step_up(): void
+    {
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict(self::claim('konto-10', false), 'pupils', self::RECORD, self::SCOPES, 'DS-1', '2027-03-01'), 'zweite Faktor');
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict(self::claim('konto-12'), 'pupils', self::RECORD, self::SCOPES, 'DS-1', '2027-03-01'));
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict(self::claim('konto-1'), 'pupils', self::RECORD, self::SCOPES, 'DS-1', '2027-03-01'));   // E84 f
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict(self::claim('konto-10'), 'reports', self::RECORD, self::SCOPES, 'DS-1', '2027-03-01'));   // kein Recht im Manifest
+
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        $this->assertSame(['denied', 'denied', 'denied', 'denied'], array_column(self::logged('access.processing.restricted'), 'result'));
+    }
+
+    /** E84 c, g: Geschäftsnummer ohne Namen, Überprüfung in der Zukunft und höchstens ein Jahr voraus; je Datensatz eine Einschränkung. */
+    public function test_restrict_checks_its_input(): void
+    {
+        $claim = self::claim('konto-10');
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', self::RECORD, self::SCOPES, 'Gesuch von Anna Muster', '2027-03-01'), 'Geschäftsnummer');
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', self::RECORD, self::SCOPES, 'DS-1', '2026-12-18'), 'Überprüfung');
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', self::RECORD, self::SCOPES, 'DS-1', '2028-01-01'), 'Überprüfung');
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', 'anna@example.org', self::SCOPES, 'DS-1', '2027-03-01'), 'ungültig');
+
+        self::restrict();
+        $this->assertRefused(fn () => self::restrict(), 'bereits');
+        // ungültige Angaben stehen nie im Protokoll (E84 g)
+        $this->assertStringNotContainsString('example.org', (string) json_encode(self::logged('access.processing.restricted')));
+        $this->assertStringNotContainsString('Muster', (string) json_encode(self::logged('access.processing.restricted')));
+    }
+
+    /** E84 d: Aufheben ist ein Antrag; bestätigen kann nur eine zweite Person mit demselben Recht. */
+    public function test_lift_needs_a_second_person(): void
+    {
+        self::role('konto-11', 'administration.clerk');
+        self::role('konto-11', 'governance.subject_access');
+        Event::fake([ProcessingRestrictionLifted::class]);
+        $id = self::restrict();
+
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $this->assertRefused(fn () => ProcessingRestrictions::requestLift(self::claim('konto-11'), $id, self::SCOPES), 'bereits beantragt');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLift(self::claim('konto-10'), $id, self::SCOPES), 'zweite Person');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLift(self::claim('konto-12'), $id, self::SCOPES));
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+
+        ProcessingRestrictions::confirmLift(self::claim('konto-11'), $id, self::SCOPES);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        Event::assertDispatched(ProcessingRestrictionLifted::class, fn (ProcessingRestrictionLifted $e): bool => $e->restrictionId === $id);
+        $this->assertContains('ok', array_column(self::logged('access.processing.lift_confirmed'), 'result'));
+    }
+
+    /** E84 d: Zurückziehen oder Ablehnen lässt die Einschränkung bestehen; offene Anträge verfallen nach 30 Tagen. */
+    public function test_withdraw_and_expiry_keep_the_restriction(): void
+    {
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        ProcessingRestrictions::rejectLift(self::claim('konto-10'), $id, self::SCOPES);
+        $this->assertTrue(self::logged('access.processing.lift_rejected')[0]['details']['withdrawn']);
+        $this->assertNull(DB::table(ProcessingRestrictions::TABLE)->where('id', $id)->value('lift_requested_at'));
+
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-18T08:00:00Z'));
+        $this->assertSame(1, ProcessingRestrictions::expire());
+        $this->assertSame(0, ProcessingRestrictions::expire());
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        $this->assertNull(DB::table(ProcessingRestrictions::TABLE)->where('id', $id)->value('lift_requested_by_id'));
+    }
+
+    /** E84 e: Einsicht nur mit fester Zweckkategorie; sie nennt die Leserechte, die gelten, und steht mit dem Zweck im Protokoll. */
+    public function test_inspect_needs_a_purpose(): void
+    {
+        $id = self::restrict();
+
+        $this->assertRefused(fn () => ProcessingRestrictions::inspect(self::claim('konto-10'), $id, self::SCOPES, 'neugier'), 'Zweck');
+        $this->assertRefused(fn () => ProcessingRestrictions::inspect(self::claim('konto-12'), $id, self::SCOPES, ProcessingRestrictions::PURPOSE_SUBJECT));
+        $this->assertSame(['pupils.read'], ProcessingRestrictions::inspect(self::claim('konto-10'), $id, self::SCOPES, ProcessingRestrictions::PURPOSE_SUBJECT));
+
+        $entries = self::logged('access.processing.inspected');
+        $this->assertSame(['denied', 'denied', 'ok'], array_column($entries, 'result'));
+        $this->assertSame(ProcessingRestrictions::PURPOSE_SUBJECT, $entries[2]['details']['purpose']);
+    }
+
+    /** E84 h: Ohne zweite Person bestätigt das Schulpräsidium; es sieht nur Antrag, Geschäftsnummer und Datum. */
+    public function test_approving_authority_confirms_without_a_second_person(): void
+    {
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $now = CarbonImmutable::now()->getTimestamp();
+
+        $open = ProcessingRestrictions::openForAuthority(self::ORG, 'konto-30');
+        $this->assertSame([['id', 'case_ref', 'requested_at']], array_map(array_keys(...), $open));
+        $this->assertSame([$id, 'DS-2026-031'], [$open[0]['id'], $open[0]['case_ref']]);
+        $this->assertRefused(fn () => ProcessingRestrictions::openForAuthority(self::ORG, 'konto-12'), 'Schulpräsidium');
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', null), 'zweiten Faktor');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-12', $now - 60), 'Schulpräsidium');
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - 60);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        $confirmed = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'ok'));
+        $this->assertTrue($confirmed[0]['details']['authority']);
+        $this->assertSame('konto-30', $confirmed[0]['details']['by']);
+    }
+
+    /** E84 h: Gibt es eine zweite Person mit dem Recht, oder wurde es in den letzten 30 Tagen entzogen, bestätigt das Schulpräsidium nicht. */
+    public function test_approving_authority_only_as_last_resort(): void
+    {
+        self::role('konto-11', 'administration.clerk');
+        $other = self::role('konto-11', 'governance.subject_access');
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $now = CarbonImmutable::now()->getTimestamp();
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - 60), 'zweite Person');
+
+        Assignments::revoke($other, 'konto-1');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - 60), '30 Tagen');
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** E84 h: Mit Ident ist der Weg über das Schulpräsidium noch nicht festgelegt; die Einschränkung bleibt. */
+    public function test_approving_authority_only_in_local_operation(): void
+    {
+        $id = self::restrict();
+        config(['eduksx.access_state.local' => false]);
+
+        $this->assertRefused(fn () => ProcessingRestrictions::openForAuthority(self::ORG, 'konto-30'), 'lokalen Betrieb');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp()), 'lokalen Betrieb');
+    }
+
+    /** E84 c: Am Datum meldet der Lauf die Überprüfung einmal, nach 30 weiteren Tagen ein zweites Mal; die Einschränkung endet nie von selbst. */
+    public function test_reviews_are_reported_and_escalated(): void
+    {
+        Event::fake([ProcessingRestrictionReviewDue::class]);
+        $id = self::restrict();
+        $this->assertSame(0, ProcessingRestrictions::reviewsDue());
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-03-01T07:35:00Z'));
+        $this->assertSame(1, ProcessingRestrictions::reviewsDue());
+        $this->assertSame(0, ProcessingRestrictions::reviewsDue());
+        Event::assertDispatched(ProcessingRestrictionReviewDue::class, fn (ProcessingRestrictionReviewDue $e): bool => $e->restrictionId === $id && ! $e->escalated);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-03-31T07:35:00Z'));
+        $this->assertSame(1, ProcessingRestrictions::reviewsDue());
+        Event::assertDispatched(ProcessingRestrictionReviewDue::class, fn (ProcessingRestrictionReviewDue $e): bool => $e->escalated);
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+
+        ProcessingRestrictions::review(self::claim('konto-10'), $id, self::SCOPES, '2027-09-01');
+        $this->assertNull(DB::table(ProcessingRestrictions::TABLE)->where('id', $id)->value('review_reported_at'));
+    }
+
+    /** B13 EB6, DB-Standard B3: Mit dem Datensatz entfällt die Einschränkung; mit dem Konto der Bezug auf die Person. */
+    public function test_deletion_of_record_and_account(): void
+    {
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+
+        $this->assertSame(2, ProcessingRestrictions::forget('konto-10'));
+        $row = DB::table(ProcessingRestrictions::TABLE)->where('id', $id)->first();
+        $this->assertNotNull($row);
+        $this->assertNull($row->restricted_by_id);
+        $this->assertNull($row->lift_requested_by_id);
+
+        $this->assertTrue(ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD));
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        $this->assertSame('ok', self::logged('access.processing.removed')[0]['result']);
+        $this->assertFalse(ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD));
+    }
+}

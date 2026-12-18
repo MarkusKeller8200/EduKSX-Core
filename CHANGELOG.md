@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Eingeschränkte Bearbeitung (#318; Rollenkonzept E84, DB-Standard B13):** `Access\ProcessingRestrictions` mit
+  Setzen, Überprüfen, Aufheben auf Antrag mit zweiter Person, Einsicht mit Zweckkategorie und – ohne zweite Person,
+  nur lokal – Bestätigung durch das Schulpräsidium (E84 h). Tabelle `processing_restrictions`
+  (`eduksx-processing-restriction-migrations`), Ereignisse `ProcessingRestricted`, `ProcessingRestrictionLifted`,
+  `ProcessingRestrictionReviewDue`, Fehlercode `processing_restricted` (403), Zeitplan 03:55 und 07:35, Protokoll
+  `access.processing.*` (5 Jahre ab dem Aufheben). Das Manifest prüft die feste Kombination des Rechts
+  `<ressource>.restrict_processing`; die Zuordnung gibt es nie `org_admin` oder `ict.system_admin`.
 - **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
   nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
   Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).

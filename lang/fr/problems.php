@@ -23,4 +23,5 @@ return [
     'unknown_source' => 'Expéditeur non autorisé.',
     'event_failed' => 'Événement non traité.',
     'step_up_required' => 'Confirmation avec le deuxième facteur requise.',
+    'processing_restricted' => 'Le traitement de cet enregistrement est limité.',
 ];

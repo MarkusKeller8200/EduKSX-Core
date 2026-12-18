@@ -94,6 +94,9 @@ final class RoleMapping
                 if (! in_array($moduleRole, self::strings($template[$role] ?? null), true) && self::hasSystemAbility($manifest, $moduleRole)) {
                     $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» enthält ein Recht der Schutzklasse «system»; die Schule vergibt sie nicht.";
                 }
+                if (in_array($role, AssignmentRules::NOT_WITH_GOVERNANCE, true) && AccessManifest::grantsRestriction($roles, $moduleRole)) {
+                    $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» enthält das Recht für die eingeschränkte Bearbeitung; «{$role}» erhält es nie (E84 f, E47).";
+                }
             }
         }
 

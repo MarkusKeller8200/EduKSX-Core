@@ -47,6 +47,11 @@ namespace EduKSX\Core\Access;
  *   Grundrecht steht im Manifest, gehört zur selben Ressource, hat denselben Kontext, und die Kette der Grundrechte endet bei einem Recht ohne
  *   `elevated`. `scope_types` ist eine Teilmenge der Geltungsbereiche des Grundrechts.
  *
+ * Eingeschränkte Bearbeitung (E84, #318): Ein Recht mit der Aktion `restrict_processing` hat die feste Kombination
+ * `protection: privileged`, `step_up`, `audit`, nicht `sensitive`, nicht `elevated`, nicht vererbbar, nicht
+ * delegierbar, nur Personen als Akteur und den Kontext `organization` (E84 b). Das Leserecht `<ressource>.read` steht
+ * im Manifest; `scope_types` ist eine Teilmenge davon. Ab Werk erhält es nur `governance.subject_access` (E84 f).
+ *
  * @experimental
  */
 final class AccessManifest
@@ -68,6 +73,12 @@ final class AccessManifest
 
     /** Freiwillige Eigenschaft «erhöhter Schutz» (E77); ohne Angabe false. */
     public const ELEVATED = 'elevated';
+
+    /** Aktion des Rechts für die eingeschränkte Bearbeitung (E84 a). */
+    public const RESTRICT_ACTION = 'restrict_processing';
+
+    /** Einzige Grundrolle, die das Recht ab Werk erhält (E84 f). */
+    public const RESTRICT_DEFAULT_ROLE = 'governance.subject_access';
 
     /** Endung der Aktion eines Rechts mit erhöhtem Schutz (E77 b). */
     public const PROTECTED_SUFFIX = '_protected';
@@ -142,6 +153,9 @@ final class AccessManifest
             if (is_array($abilities[$name]) && ($abilities[$name][self::ELEVATED] ?? false) === true) {
                 $problems = [...$problems, ...self::baseProblems($name, $abilities, $contexts)];
             }
+            if (self::restrictsProcessing($name)) {
+                $problems = [...$problems, ...self::restrictReadProblems($name, $abilities, $contexts)];
+            }
         }
 
         $roleContexts = [];   // Modulrolle → Kontexte ihrer Rechte
@@ -199,6 +213,8 @@ final class AccessManifest
                     $problems[] = "function_roles «{$functionRole}»: unbekannte Modulrolle «".(is_string($role) ? $role : '?').'».';
                 } elseif (isset($roleContexts[$role]['platform'])) {
                     $problems[] = "function_roles «{$functionRole}»: «{$role}» ist eine Plattformrolle und kein Ersatz für eine Zuweisung in der Organisation (R45).";
+                } elseif ($functionRole !== self::RESTRICT_DEFAULT_ROLE && self::grantsRestriction($roles, $role)) {
+                    $problems[] = "function_roles «{$functionRole}»: «{$role}» enthält das Recht für die eingeschränkte Bearbeitung; ab Werk erhält es nur «".self::RESTRICT_DEFAULT_ROLE.'» (E84 f).';
                 }
             }
         }
@@ -302,7 +318,89 @@ final class AccessManifest
             $problems[] = "Recht «{$name}»: Ein privilegiertes oder besonders schützenswertes Recht lässt «guest» nicht zu (E44, R13).";
         }
 
-        return [...$problems, ...self::elevatedProblems($name, $definition, $actors ?? [])];
+        return [...$problems, ...self::elevatedProblems($name, $definition, $actors ?? []), ...self::restrictProblems($name, $definition, $actors ?? [], $mode)];
+    }
+
+    /** Recht für die eingeschränkte Bearbeitung (E84 a): Aktion `restrict_processing`. */
+    public static function restrictsProcessing(string $ability): bool
+    {
+        return self::action($ability) === self::RESTRICT_ACTION;
+    }
+
+    /**
+     * Enthält die Modulrolle ein Recht für die eingeschränkte Bearbeitung?
+     *
+     * @param  array<array-key, mixed>  $roles  `roles` des Manifests
+     */
+    public static function grantsRestriction(array $roles, string $role): bool
+    {
+        foreach (is_array($roles[$role] ?? null) ? $roles[$role] : [] as $ability) {
+            if (is_string($ability) && self::restrictsProcessing($ability)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Eingeschränkte Bearbeitung (E84 b): feste Kombination der Eigenschaften.
+     *
+     * @param  array<array-key, mixed>  $definition
+     * @param  list<string>  $actors
+     * @return list<string>
+     */
+    private static function restrictProblems(string $name, array $definition, array $actors, string $mode): array
+    {
+        if (! self::restrictsProcessing($name)) {
+            return [];
+        }
+        $problems = [];
+        $fixed = ['protection' => 'privileged', 'step_up' => true, 'audit' => true, 'sensitive' => false, 'inheritable' => false, 'delegable' => false];
+        foreach ($fixed as $key => $value) {
+            if (($definition[$key] ?? null) !== $value) {
+                $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung verlangt «{$key}: ".json_encode($value).'» (E84 b).';
+            }
+        }
+        if (($definition[self::ELEVATED] ?? false) === true) {
+            $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung ist kein Recht mit erhöhtem Schutz (E84 b).";
+        }
+        if ($actors !== [RoleClaim::PERSON]) {
+            $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung setzen und aufheben nur Personen, nie Gäste oder Servicekonten (E84 b).";
+        }
+        if (self::contextOf($definition, $mode) !== 'organization') {
+            $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung gilt in der Organisation, nicht im Plattformkontext (E84 b).";
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Eingeschränkte Bearbeitung (E84 b): Das Leserecht der Ressource steht im Manifest, und der Geltungsbereich geht
+     * nie weiter als dieses.
+     *
+     * @param  array<array-key, mixed>  $abilities
+     * @param  array<string, string>  $contexts
+     * @return list<string>
+     */
+    private static function restrictReadProblems(string $name, array $abilities, array $contexts): array
+    {
+        $read = self::resourceOf($name).'.read';
+        if (! isset($contexts[$read]) || ! is_array($abilities[$read] ?? null)) {
+            return ["Recht «{$name}»: Das Leserecht «{$read}» fehlt im Manifest (E84 b)."];
+        }
+        $own = is_array($abilities[$name]['scope_types'] ?? null) ? $abilities[$name]['scope_types'] : [];
+        $base = is_array($abilities[$read]['scope_types'] ?? null) ? $abilities[$read]['scope_types'] : [];
+
+        return array_diff($own, $base) === [] ? [] : ["Recht «{$name}»: Die Geltungsbereiche gehen nie weiter als die von «{$read}» (E84 b)."];
+    }
+
+    /** Ressource eines Rechts (Teil vor dem letzten Punkt). */
+    public static function resourceOf(string $name): string
+    {
+        $dot = strrpos($name, '.');
+
+        return $dot === false ? $name : substr($name, 0, $dot);
     }
 
     /**
