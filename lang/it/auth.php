@@ -24,4 +24,8 @@ return [
     'federation_link_code_hint' => 'Necessario solo se l\'account ha diritti di amministrazione.',
     'federation_link_submit' => 'Confermare e collegare',
     'federation_link_failed' => 'I dati non corrispondono. Verificare e riprovare.',
+    'passkey_failed' => 'L’accesso con la passkey non è riuscito. Riprovare o accedere in un altro modo.',
+    'passkey_label_hint' => 'Nome breve del dispositivo, p. es. «Portatile» (al massimo 40 caratteri). Niente nomi né altri dati personali.',
+    'passkey_biometrics_hint' => 'L’impronta o il volto vengono verificati solo sul suo dispositivo; l’applicazione non riceve dati biometrici. Le passkey sincronizzate sono conservate dal fornitore del dispositivo (p. es. Apple, Google o Microsoft).',
+    'passkey_last_factor' => 'L’ultimo fattore non può essere rimosso. Configurarne prima un altro.',
 ];

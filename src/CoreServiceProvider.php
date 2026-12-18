@@ -12,10 +12,13 @@ use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
+use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
+use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Console\AccessStateCommand;
+use EduKSX\Core\Console\AccountRequestsCommand;
 use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\AssignmentReviewCommand;
 use EduKSX\Core\Console\AuthModeCommand;
@@ -117,6 +120,7 @@ final class CoreServiceProvider extends ServiceProvider
             AllowedDomains::register($settings);
             if (config('eduksx.auth.local', false)) {
                 LocalLogin::register($settings);
+                AccountRequests::registerSettings($settings);
             }
             if (Federation::enabled()) {
                 Federation::register($settings);
@@ -151,6 +155,10 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(AuditHolds::forget(...), 'holds');
         // ebenso entfällt der Bezug auf das Konto bei eingeschränkter Bearbeitung (E84)
         SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
+        // und der Verweis auf einladende bzw. freigebende Konten in offenen Anfragen (#354, R7)
+        SecurityLog::forgetting(AccountRequests::forgetAccount(...), 'account-requests');
+        // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
+        SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
@@ -163,15 +171,17 @@ final class CoreServiceProvider extends ServiceProvider
 
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/account-requests' => database_path('migrations')], 'eduksx-account-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/passkeys' => database_path('migrations')], 'eduksx-passkey-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -212,6 +222,10 @@ final class CoreServiceProvider extends ServiceProvider
                 if (rescue(fn (): bool => ProcessingRestrictions::installed(), false, false)) {
                     $schedule->call(fn () => ProcessingRestrictions::reviewsDue())->dailyAt('07:35')->name('eduksx-processing-reviews');
                     $schedule->call(fn () => ProcessingRestrictions::expire())->dailyAt('03:55')->name('eduksx-processing-expire');
+                }
+                // Einladung und Registrierung (#354): Verfall und Aufräumen, nur mit Tabelle (RG6)
+                if (AccountRequests::installed()) {
+                    $schedule->command('eduksx:kontoanfragen', ['--prune' => true])->hourlyAt(15)->name('eduksx-account-requests')->withoutOverlapping();
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
