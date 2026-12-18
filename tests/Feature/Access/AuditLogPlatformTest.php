@@ -194,8 +194,9 @@ final class AuditLogPlatformTest extends TestCase
     public function test_invalid_actor_is_refused_without_log(): void
     {
         // Ein gelesener Claim trägt nie eine solche Kennung (Schema); die Prüfung im Protokoll ist die zweite Sperre.
-        $claim = self::claim('pruefer-1');
-        $claim->subject = 'anna@example.org';
+        $valid = self::claim('pruefer-1');
+        $claim = (new \ReflectionClass(PlatformClaim::class))->newInstanceWithoutConstructor();
+        (new \ReflectionMethod(PlatformClaim::class, '__construct'))->invoke($claim, 'anna@example.org', $valid->version, $valid->expiresAt, $valid->entries, null, $valid->authenticatedAt, $valid->secondFactor, $valid->actor);
         try {
             AuditLog::platformEntries($claim, 'audit.read');
             $this->fail('Erwartet: abgewiesen.');
