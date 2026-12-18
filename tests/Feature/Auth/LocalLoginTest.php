@@ -12,7 +12,6 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use LogicException;
@@ -93,16 +92,28 @@ final class LocalLoginTest extends TestCase
     public function test_schluessel_der_drosselung_sind_hmac_ohne_adresse(): void
     {
         LoginThrottle::hit('anna@example.org', '192.0.2.1');
-        $key = (string) config('app.key');
+        $mac = fn (string $value): string => hash_hmac('sha256', $value, hash_hmac('sha256', 'eduksx-login-throttle', (string) config('app.key'), true));
 
-        $this->assertTrue(Cache::has('eduksx-login:'.hash_hmac('sha256', 'anna@example.org|192.0.2.1', $key)));
-        $this->assertTrue(Cache::has('eduksx-login-ip:'.hash_hmac('sha256', '192.0.2.1', $key)));
+        $this->assertTrue(Cache::has('eduksx-login:'.$mac('anna@example.org|192.0.2.1')));
+        $this->assertTrue(Cache::has('eduksx-login-ip:'.$mac('192.0.2.1')));
         $this->assertFalse(Cache::has('eduksx-login:'.hash('sha256', 'anna@example.org|192.0.2.1')), 'kein einfacher Hash');
         $this->assertFalse(Cache::has('eduksx-login-ip:'.hash('sha256', '192.0.2.1')), 'kein einfacher Hash');
+    }
 
-        // anderer App-Schlüssel: andere Schlüssel, Zählung beginnt neu
+    public function test_drosselung_haengt_am_app_schluessel(): void
+    {
+        $original = (string) config('app.key');
+        for ($i = 0; $i < LoginThrottle::PER_ACCOUNT; $i++) {
+            LoginThrottle::hit('anna@example.org', '192.0.2.1');
+        }
+        $this->assertGreaterThan(0, LoginThrottle::blockedFor('anna@example.org', '192.0.2.1'));
+
+        // anderer App-Schlüssel: andere Schlüssel, die Zählung beginnt neu
         config()->set('app.key', 'base64:'.base64_encode(str_repeat('x', 32)));
-        $this->assertFalse(RateLimiter::tooManyAttempts('eduksx-login-ip:'.hash_hmac('sha256', '192.0.2.1', (string) config('app.key')), 1));
+        $this->assertSame(0, LoginThrottle::blockedFor('anna@example.org', '192.0.2.1'));
+
+        config()->set('app.key', $original);
+        $this->assertGreaterThan(0, LoginThrottle::blockedFor('anna@example.org', '192.0.2.1'));
 
         config()->set('app.key', '');
         $this->expectException(LogicException::class);

@@ -67,6 +67,7 @@ final class LoginThrottle
             throw new LogicException('Die Anmelde-Drosselung braucht den App-Schlüssel (APP_KEY).');
         }
 
-        return hash_hmac('sha256', $value, $key);
+        // eigener Teilschlüssel: trennt den Zweck von der Verschlüsselung mit demselben App-Schlüssel
+        return hash_hmac('sha256', $value, hash_hmac('sha256', 'eduksx-login-throttle', $key, true));
     }
 }
