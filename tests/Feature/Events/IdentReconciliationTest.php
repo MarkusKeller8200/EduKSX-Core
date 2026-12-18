@@ -600,6 +600,56 @@ final class IdentReconciliationTest extends TestCase
         $this->expectException(IdentReconciliationFailed::class);
         IdentAccountStatusClient::status(self::ISSUER, []);
     }
+
+    public function test_client_meldet_fehlende_einrichtung_und_herkunft_des_tokens(): void
+    {
+        $this->assertTrue(IdentAccountStatusClient::configured());
+        $this->assertSame('own', IdentAccountStatusClient::tokenSource());
+
+        config(['eduksx.ident_reconciliation.token' => null, 'eduksx.access_state.token' => 'sperrstand-token-erfunden-0123']);
+        $this->assertSame('access_state', IdentAccountStatusClient::tokenSource());
+        $this->assertContains('warning', array_column(IdentReconciliation::health(), 0));
+
+        config(['eduksx.access_state.token' => null]);
+        $this->assertSame('none', IdentAccountStatusClient::tokenSource());
+        config(['eduksx.ident_reconciliation.ident_url' => 'http://ident.example.test']);
+        $this->assertFalse(IdentAccountStatusClient::configured());
+        try {
+            IdentAccountStatusClient::status(self::ISSUER, [['subject' => 'sub-0001', 'organization_id' => self::ORG]]);
+            $this->fail('nicht eingerichtet');
+        } catch (IdentReconciliationFailed $e) {
+            $this->assertSame('not_configured', $e->reason);
+        }
+    }
+
+    public function test_client_prueft_anfrage_und_antwort(): void
+    {
+        try {
+            IdentAccountStatusClient::status(self::ISSUER, [['subject' => 'sub-0001', 'organization_id' => self::ORG, 'name' => 'nicht erlaubt']]);
+            $this->fail('ungültige Anfrage');
+        } catch (IdentReconciliationFailed $e) {
+            $this->assertSame('request_invalid', $e->reason);
+        }
+
+        $this->httpStatus = 503;
+        try {
+            IdentAccountStatusClient::status(self::ISSUER, [['subject' => 'sub-0001', 'organization_id' => self::ORG]]);
+            $this->fail('nicht erreichbar');
+        } catch (IdentReconciliationFailed $e) {
+            $this->assertSame('unreachable', $e->reason);
+            $this->assertStringNotContainsString('sub-0001', $e->getMessage());
+        }
+    }
+
+    public function test_notbremse_rechnet_mit_anzahl_und_anteil(): void
+    {
+        $this->assertFalse(IdentReconciliation::tripped(2, 0, 100), 'höchstens zwei neue unknown halten nicht');
+        $this->assertTrue(IdentReconciliation::tripped(3, 0, 100));
+        $this->assertFalse(IdentReconciliation::tripped(3, 0, 1000), 'unter 1 %');
+        $this->assertFalse(IdentReconciliation::tripped(0, 5, 50));
+        $this->assertTrue(IdentReconciliation::tripped(0, 6, 50));
+        $this->assertSame(0, IdentReconciliation::openHolds());
+    }
 }
 
 /** Kontomodell ohne Bestandsabgleich: nur Ereignisse. */
