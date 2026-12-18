@@ -1,0 +1,88 @@
+<?php
+
+namespace EduKSX\Core\Http\Controllers;
+
+use EduKSX\Core\Federation\FederatedLogin;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Einmalige Bestätigung eines bestehenden Kontos nach der ersten Anmeldung über OIDC (KONZEPT-ANMELDUNG §2,
+ * docs/PLAN-OIDC-CLIENT-2026-12.md §3 Regeln 3 und 8, Auflage P7; #219). Routen `eduksx.federation.link` (GET) und
+ * `eduksx.federation.link.confirm` (POST) unter `eduksx.federation.prefix`, Pfad `verknuepfen`. Ansicht
+ * `eduksx::federation-link` (veröffentlichbar mit --tag=eduksx-views).
+ *
+ * Höchstens 5 Versuche in 5 Minuten je Sitzung und Adresse; jede Ablehnung hat denselben Text, damit nichts über
+ * bestehende Konten verraten wird.
+ *
+ * @experimental
+ */
+final class FederationLinkController
+{
+    private const ATTEMPTS = 5;
+
+    public function show(Request $request): Response
+    {
+        if (FederatedLogin::pending($request) === null || Federation::accounts() === null) {
+            return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
+        }
+
+        return response()->view((string) config('eduksx.federation.link_view', 'eduksx::federation-link'), [
+            'action' => route('eduksx.federation.link.confirm'),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function confirm(Request $request): Response
+    {
+        $data = $request->validate([
+            'login' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'max:1000'],
+            'code' => ['nullable', 'string', 'max:20'],
+        ]);
+        $accounts = Federation::accounts();
+        if ($accounts === null || FederatedLogin::pending($request) === null) {
+            return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
+        }
+        // Zähler je Sitzung und Adresse, je Anmeldekennung und je Identität: auch mit neuen Sitzungen nicht zu umgehen
+        $identity = FederatedLogin::pending($request);
+        $keys = [
+            'eduksx-federation-link:'.sha1($request->session()->getId().'|'.$request->ip()),
+            'eduksx-federation-link-login:'.sha1(mb_strtolower(trim((string) $data['login']))),
+            'eduksx-federation-link-identity:'.sha1($identity === null ? '' : $identity->issuer.'|'.$identity->subject),
+        ];
+        foreach ($keys as $key) {
+            if (RateLimiter::tooManyAttempts($key, self::ATTEMPTS)) {
+                return $this->refused($request, __('eduksx::auth.step_up_locked', ['seconds' => RateLimiter::availableIn($key)]));
+            }
+        }
+        try {
+            $response = FederatedLogin::confirm($request, $accounts, (string) $data['login'], (string) $data['password'], isset($data['code']) ? (string) $data['code'] : null);
+        } catch (FederationFailed $e) {
+            $request->attributes->set(Federation::FAILURE, $e->reason);
+            if ($e->reason === 'link_refused') {
+                foreach ($keys as $key) {
+                    RateLimiter::hit($key, 300);
+                }
+
+                return $this->refused($request, __('eduksx::auth.federation_link_failed'));
+            }
+            $request->session()->forget(FederatedLogin::SESSION);
+
+            return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
+        }
+        foreach ($keys as $key) {
+            RateLimiter::clear($key);
+        }
+
+        return $response;
+    }
+
+    /** Zurück zur Seite; nur die Anmeldekennung bleibt im Formular, nie Passwort oder Code. */
+    private function refused(Request $request, string $message): Response
+    {
+        return redirect()->route('eduksx.federation.link')->withErrors(['login' => $message])->withInput($request->only('login'));
+    }
+}

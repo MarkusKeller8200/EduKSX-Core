@@ -46,6 +46,7 @@ final class ProviderTest extends TestCase
         return [
             'Schlüssel mit Bindestrich' => ['ms-entra', $entra],
             'Schlüssel zu kurz' => ['e', $entra],
+            'Schlüssel wie der Pfad der Bestätigung' => ['verknuepfen', $entra],
             'Art unbekannt' => ['x1', ['kind' => 'ident', 'issuer' => 'https://id.example.test', 'client_id' => 'c']],
             'ohne Client-ID' => ['entra', ['kind' => 'entra', 'tenant_id' => self::TENANT, 'client_id' => ' ']],
             'Entra common' => ['entra', ['kind' => 'entra', 'tenant_id' => 'common', 'client_id' => 'c']],

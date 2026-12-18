@@ -1,0 +1,98 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Setzt die Anmeldung über OIDC zusammen (docs/PLAN-OIDC-CLIENT-2026-12.md §2 und §3 Regeln 2, 3, 8, 9; #219):
+ *
+ * 1. Verknüpfte Identität: Konto des Moduls laden; gesperrt → abgewiesen; Konto weg → Verknüpfung gelöst, abgewiesen.
+ * 2. Ohne Verknüpfung: das Modul darf ein Konto anlegen, wenn es eine Zuweisung kennt (`AccountResolver::provision`).
+ * 3. Sonst einmalige Bestätigung mit dem lokalen Passwort (bei Verwaltungsrechten zusätzlich zweiter Faktor), danach
+ *    Verknüpfung. Bis dahin liegt nur der Schlüssel der Identität (Anbieter, Aussteller, Subjekt, bei Entra `tid`/`oid`)
+ *    höchstens 10 Minuten verschlüsselt in der Sitzung; nie `acr`, `amr` oder `sid`. Das Subjekt ist für die
+ *    Verknüpfung nötig (begründete Ausnahme von «nie `subject` in der Sitzung», Datenschutzprüfung Etappe 4).
+ *
+ * Eine gleiche E-Mail-Adresse verknüpft nie (Core kennt sie nicht).
+ *
+ * @experimental
+ */
+final class FederatedLogin
+{
+    public const SESSION = 'eduksx.federation.link';
+
+    public const TTL = 600;
+
+    public static function complete(Request $request, Identity $identity, AccountResolver $accounts): Response
+    {
+        $accountId = IdentityLinks::accountFor($identity);
+        if ($accountId !== null) {
+            $account = $accounts->find($accountId);
+            if ($account === null) {
+                IdentityLinks::forgetAccount($accountId);
+
+                throw FederationFailed::because('account_missing');
+            }
+            if ($accounts->isLocked($account)) {
+                throw FederationFailed::because('account_locked');
+            }
+
+            return $accounts->login($request, $account, $identity);
+        }
+
+        $account = $accounts->provision($identity);
+        if ($account !== null) {
+            if ($accounts->isLocked($account)) {
+                throw FederationFailed::because('account_locked');
+            }
+            IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+
+            return $accounts->login($request, $account, $identity);
+        }
+
+        $request->session()->put(self::SESSION, Crypt::encryptString((string) json_encode([
+            'provider' => $identity->provider,
+            'issuer' => $identity->issuer,
+            'subject' => $identity->subject,
+            'tenant_id' => $identity->tenantId,
+            'object_id' => $identity->objectId,
+            'at' => CarbonImmutable::now()->getTimestamp(),
+        ])));
+
+        return redirect()->route('eduksx.federation.link');
+    }
+
+    /** Wartet eine Identität auf die Bestätigung? */
+    public static function pending(Request $request): ?Identity
+    {
+        try {
+            $data = json_decode(Crypt::decryptString((string) $request->session()->get(self::SESSION, '')), true);
+        } catch (DecryptException) {
+            $data = null;
+        }
+        if (! is_array($data) || CarbonImmutable::now()->getTimestamp() - (int) ($data['at'] ?? 0) > self::TTL) {
+            $request->session()->forget(self::SESSION);
+
+            return null;
+        }
+
+        return new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
+    }
+
+    /** Bestätigung prüfen, verknüpfen und anmelden; wirft `link_expired` oder `link_refused`. */
+    public static function confirm(Request $request, AccountResolver $accounts, string $login, #[\SensitiveParameter] string $password, #[\SensitiveParameter] ?string $code): Response
+    {
+        $identity = self::pending($request) ?? throw FederationFailed::because('link_expired');
+        $account = LinkPolicy::confirm($accounts, $login, $password, $code);
+        IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+        $request->session()->forget(self::SESSION);
+        $request->session()->regenerate();
+
+        return $accounts->login($request, $account, $identity);
+    }
+}

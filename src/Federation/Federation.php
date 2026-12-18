@@ -32,9 +32,22 @@ final class Federation
     /** @var (Closure(Request, Identity): Response)|null */
     private static ?Closure $completer = null;
 
+    private static ?AccountResolver $accounts = null;
+
+    /** Kontomodell des Moduls einbinden (Entscheid D); dann übernimmt FederatedLogin die Anmeldung und Verknüpfung. */
+    public static function accountsUsing(?AccountResolver $accounts): void
+    {
+        self::$accounts = $accounts;
+    }
+
+    public static function accounts(): ?AccountResolver
+    {
+        return self::$accounts;
+    }
+
     /**
-     * Was nach geprüfter Identität geschieht (Konto suchen, anmelden). Bis Etappe 4 (#219) setzt das Modul es selbst;
-     * ohne Angabe wird die Anmeldung mit `not_configured` abgewiesen. Die Identity gehört nicht in die Sitzung: dort
+     * Eigener Abschluss nach geprüfter Identität statt FederatedLogin (selten nötig). Vorrang: completeUsing(), dann
+     * FederatedLogin mit accountsUsing(); ohne beides wird die Anmeldung mit `not_configured` abgewiesen. Die Identity gehört nicht in die Sitzung: dort
      * steht nur die Konto-ID, nie `subject`, `sid` oder `amr` (Datenschutzprüfung Etappe 2 und 3).
      *
      * @param  (Closure(Request, Identity): Response)|null  $completer
@@ -47,11 +60,14 @@ final class Federation
     /** Geprüfte Identität übergeben; wirft FederationFailed, wenn nichts eingerichtet ist. */
     public static function complete(Request $request, Identity $identity): Response
     {
-        if (self::$completer === null) {
-            throw FederationFailed::because('not_configured');
+        if (self::$completer !== null) {
+            return (self::$completer)($request, $identity);
+        }
+        if (self::$accounts !== null) {
+            return FederatedLogin::complete($request, $identity, self::$accounts);
         }
 
-        return (self::$completer)($request, $identity);
+        throw FederationFailed::because('not_configured');
     }
 
     /**

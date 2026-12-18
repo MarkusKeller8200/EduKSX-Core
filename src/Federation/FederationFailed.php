@@ -18,7 +18,8 @@ final class FederationFailed extends RuntimeException
     public const REASONS = [
         'discovery_failed', 'jwks_failed', 'malformed', 'algorithm', 'unknown_key', 'signature', 'issuer', 'audience',
         'azp', 'expired', 'not_yet_valid', 'nonce', 'claims', 'tenant', 'state', 'redirect_uri', 'denied', 'token_failed',
-        'not_configured', 'unknown_provider',
+        'not_configured', 'unknown_provider', 'already_linked', 'link_refused', 'link_expired', 'account_locked',
+        'account_missing',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)
