@@ -216,11 +216,15 @@ return [
     /*
     | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
     | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
-    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | generic), `issuer`
-    | (https; bei Entra aus `tenant_id` gebildet, «common» verboten), `client_id`, `scopes` (nur openid, profile, email;
-    | profile und email nur mit fachlichem Grund), `second_factor` (acr/amr des Anbieters zählen als zweiter Faktor,
-    | Vorgabe false), `label`. Das Client-Geheimnis steht nie hier, sondern verschlüsselt in den Einstellungen unter
-    | `federation.{anbieter}.client_secret`. Tabelle: php artisan vendor:publish --tag=eduksx-federation-migrations
+    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | google | generic),
+    | `issuer` (https; bei Entra aus `tenant_id` gebildet, «common» verboten; bei Google fest https://accounts.google.com),
+    | `client_id`, `scopes` (nur openid, profile, email; profile und email nur mit fachlichem Grund), `domains` (nur und
+    | Pflicht bei Google: Workspace-Domänen, deren `hd` angenommen wird), `second_factor` (Faktor des Anbieters anerkennen,
+    | Vorgabe false, bei Google nicht möglich; Entra: `amr` = `mfa`, dafür `amr` und `auth_time` als optionale Claims in der
+    | App-Registrierung eintragen; KONZEPT-ANMELDUNG FA1–FA7), `label`. Das Client-Geheimnis steht nie hier, sondern
+    | verschlüsselt in den Einstellungen unter `federation.{anbieter}.client_secret`. Vor dem Einschalten von Google oder
+    | Entra bei einer Schule: Vertrag, Datenstandort und Zugriff aus dem Ausland klären (FA7, ZU PRÜFEN).
+    | Tabelle: php artisan vendor:publish --tag=eduksx-federation-migrations
     */
     'federation' => [
         'routes' => false,
@@ -237,6 +241,7 @@ return [
         'ident_provider' => null,               // Schlüssel des Anbieters für Ident (#184): Sperre, Löschung, Organisation aus S4 ans Modul (AccountLifecycle)
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
+            // 'google' => ['kind' => 'google', 'client_id' => env('EDUKSX_GOOGLE_CLIENT'), 'domains' => env('EDUKSX_GOOGLE_DOMAINS'), 'label' => 'Google'],
         ],
     ],
 

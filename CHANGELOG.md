@@ -23,6 +23,17 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `accounts.request_revoked`, `accounts.request_expired`, `accounts.created`, ohne Adresse, Hash oder Token.
   Mails ohne Freitext und Namen (`mail/account-request.blade.php`). Datenschutz: privacy-reviewer, Auflagen R7–R10,
   R12. Masken baut das Modul; die Benutzerverwaltung folgt mit #95.
+- **Google, Entra und Faktor des Anbieters (#353, Teil von #86; KONZEPT-ANMELDUNG §4 FA1–FA7):** Anbieterart
+  `google` mit festem Aussteller `https://accounts.google.com` und Pflichtliste `domains`; das ID-Token braucht `hd` aus
+  dieser Liste (nur geprüft, nie gespeichert; die E-Mail-Adresse zählt nicht). `Federation\ProviderFactor` wertet
+  `amr` aus, wenn `second_factor` für den Anbieter eingeschaltet ist (ab Werk aus): Entra und allgemeines OIDC mit
+  `mfa` in `amr` (bei Entra v2.0 `amr` als optionalen Claim eintragen), Google nie, `acr` zählt nicht. In der Sitzung
+  steht nur das Ergebnis (`Federation::providerFactor($request)`); ohne Beleg verlangt das Modul seinen eigenen Faktor.
+  Frische Bestätigung über den Anbieter: Route `GET {präfix}/{anbieter}/bestaetigen` (`eduksx.federation.step-up`,
+  `prompt=login`, `max_age=0`), gültig nur mit `mfa`, `auth_time` nach dem Start und demselben Konto; danach gilt
+  `Auth\StepUp` als bestätigt. Sicherheitsprotokoll: `logout.succeeded`, `step_up.succeeded`, `step_up.failed`, Zusatzangabe
+  `factor: provider` bei `login.succeeded`. **Bruch (experimentell):** `Identity` trägt statt `acr`/`amr` die Felder
+  `providerFactor` und `freshFactor`.
 - **Folgenabschätzung: Nachtrag Anmeldung Stufe 2 (#86, #95):** Abschnitt 7a nennt die neuen Bestände (Passkeys,
   offene Einladungen und Registrierungen), die Risiken AS1 bis AS8 mit Massnahmen aus KONZEPT-ANMELDUNG AN7 bis AN11 und
   die offenen Punkte AO1 bis AO5. Das Zurücksetzen des zweiten Faktors durch eine einzelne Person ist als bewusst
@@ -531,6 +542,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Eingeschränkte Bearbeitung, Schulpräsidium (#330 a/b, F87):** `confirmLiftAsApprovingAuthority()` nimmt statt
+  einer Unix-Zeit auch die Anfrage und liest den zweiten Faktor dann aus der Sitzung (`StepUp::isFresh()`); eine
+  Unix-Zeit in der Zukunft gilt nicht mehr. Die Sperre von 30 Tagen greift auch, wenn das Recht über eine neue
+  Zuordnung entzogen wurde (`RoleMappings::formerManifests()`: seither abgelöste Versionen, bei der ersten Version die
+  Vorlage), solange jemand die betroffene Funktionsrolle hat oder in der Frist hatte.
 - **Plattform-Schemas aus EduKSX-Architektur @ 12400cc:** S4 `event` v1/v2 mit optionalem `subject` in
   `ident.membership.*` und `ident.role.changed` (Plan S3 K5, EduKSX-Ident #87; braucht Core #184 zum Zuordnen des
   Entzugs). Mitgekommen: Beschreibung S7 `me-modules` (#232) und in `oidc-claims` v2 stehen `pupil` und `relation`
