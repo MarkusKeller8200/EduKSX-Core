@@ -38,7 +38,8 @@ use LogicException;
  * Einträge ohne Organisation (Plattformkontext, #329) lesen `platformEntries()`, `platformSubject()` und
  * `platformExport()`, mit und ohne Ident: mit dem Claim der Plattform ({@see PlatformClaim}, lokal aus
  * {@see LocalClaim::forPlatform()}) und einem Plattformrecht des Moduls, das {@see AccessCheck::decidePlatform()} prüft.
- * Die Betriebsrolle, die Plattformrollen vergibt, hat dieses Recht nie (E47). Gelesen werden nur Einträge ohne
+ * Wer die Betriebsrolle hat, die Plattformrollen vergibt, liest nie (E47, je Person). Der Export verlangt ein eigenes
+ * Recht mit der Aktion «export». Gelesen werden nur Einträge ohne
  * Organisation; jede Abfrage steht ohne Organisation im Protokoll.
  *
  *     $seite = AuditLog::platformEntries($claim, 'audit.read', ['action' => 'auth.'], 1);
@@ -196,12 +197,20 @@ final class AuditLog
             throw new LogicException('Protokoll: Das Sicherheitsprotokoll ist nicht eingerichtet.');
         }
         $by = $claim->subject;
-        $actor = new Actor('user', Str::isUuid($by) ? strtolower($by) : null);
+        if ($by === '' || $by === 'system' || strlen($by) > 255 || preg_match('/[@\s]/', $by) === 1 || (Str::isUuid($by) && $by !== strtolower($by))) {
+            throw new AssignmentRefused(['Das handelnde Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
+        }
+        $actor = new Actor('user', Str::isUuid($by) ? $by : null);
         $operator = PlatformAssignments::operatorRole();
         $roles = (array) config('eduksx.access.roles', []);
         $operatorRights = $operator !== null && is_array($roles[$operator] ?? null) ? $roles[$operator] : [];
+        $held = array_map(fn (PlatformEntry $entry): string => $entry->role, $claim->entries);
         $problem = match (true) {
-            in_array($right, $operatorRights, true) => 'Das Recht zum Lesen des Protokolls gehört nie zur Betriebsrolle, die Plattformrollen vergibt (E47).',
+            // Funktionstrennung je Person: wer Plattformrollen vergibt, liest das Protokoll nie, auch nicht über eine zweite Rolle
+            in_array($right, $operatorRights, true) || ($operator !== null && in_array($operator, $held, true))
+                => 'Wer Plattformrollen vergibt, liest das Protokoll der Plattform nie (E47).',
+            $freshFactor && ! str_ends_with($right, '.export')
+                => 'Der Export verlangt ein eigenes Recht mit der Aktion «export» (wie access.audit.export, E75).',
             ! AccessCheck::decidePlatform($claim, $right)->allowed => 'Für diesen Schritt fehlt das Recht der Plattform (R45).',
             $freshFactor && ! $claim->hasFreshSecondFactor() => 'Der Export verlangt eine frische Bestätigung mit dem zweiten Faktor.',
             default => null,

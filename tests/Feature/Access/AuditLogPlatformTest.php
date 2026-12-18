@@ -88,9 +88,10 @@ final class AuditLogPlatformTest extends TestCase
                     'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false, 'expiry_required' => false,
                     'audit' => true, 'scope_types' => ['organization'], 'label' => 'Begriffe lesen', 'context' => 'organization'],
                 'audit.read' => [...$platform, 'label' => 'Protokoll der Plattform lesen'],
+                'audit.export' => [...$platform, 'label' => 'Protokoll der Plattform exportieren'],
                 'platform.manage' => [...$platform, 'label' => 'Plattform verwalten'],
             ],
-            'roles' => ['reader' => ['terms.read'], 'auditor' => ['audit.read'], 'platform_admin' => ['platform.manage']],
+            'roles' => ['reader' => ['terms.read'], 'auditor' => ['audit.read', 'audit.export'], 'platform_admin' => ['platform.manage']],
             'function_roles' => ['pedagogy.teacher' => ['reader']],
         ];
     }
@@ -143,7 +144,7 @@ final class AuditLogPlatformTest extends TestCase
         $page = AuditLog::platformEntries(self::claim('pruefer-1'), 'audit.read', ['action' => 'auth.']);
         $this->assertCount(2, $page['entries']);
         $this->assertCount(2, AuditLog::platformSubject(self::claim('pruefer-1'), 'audit.read', self::PERSON)['entries']);
-        $export = AuditLog::platformExport(self::claim('pruefer-1'), 'audit.read', ['action' => 'auth.'], 'ISV-2026-014');
+        $export = AuditLog::platformExport(self::claim('pruefer-1'), 'audit.export', ['action' => 'auth.'], 'ISV-2026-014');
         $this->assertCount(2, $export['rows']);
         $this->assertCount(count(AuditLog::HEADER), $export['rows'][0]);
 
@@ -160,7 +161,8 @@ final class AuditLogPlatformTest extends TestCase
         foreach ([fn () => AuditLog::platformEntries(self::claim('fremd-9'), 'audit.read'),
             fn () => AuditLog::platformEntries(self::claim('pruefer-1', false), 'audit.read'),
             fn () => AuditLog::platformEntries(self::claim('pruefer-1'), 'terms.read'),            // Recht einer Organisation
-            fn () => AuditLog::platformExport(self::claim('pruefer-1', false), 'audit.read', [], 'ISV-2026-014'),
+            fn () => AuditLog::platformExport(self::claim('pruefer-1', false), 'audit.export', [], 'ISV-2026-014'),
+            fn () => AuditLog::platformExport(self::claim('pruefer-1'), 'audit.read', [], 'ISV-2026-014'),   // E75: eigenes Recht
         ] as $step) {
             try {
                 $step();
@@ -169,7 +171,35 @@ final class AuditLogPlatformTest extends TestCase
             }
         }
         $this->assertSame(['denied', 'denied', 'denied'], self::results('access.audit.viewed'));
-        $this->assertSame(['denied'], self::results('access.audit.exported'));
+        $this->assertSame(['denied', 'denied'], self::results('access.audit.exported'));
+    }
+
+    /** E47 je Person: Wer die Betriebsrolle hat, liest das Protokoll auch über eine zweite Plattformrolle nicht. */
+    public function test_operator_never_reads_through_a_second_role(): void
+    {
+        $third = PlatformAssignments::request(Assignment::PERSON, 'betrieb-3', 'platform_admin', CarbonImmutable::now('UTC')->addMonths(6), 'betrieb-1', true);
+        PlatformAssignments::approve($third, 'betrieb-2', true);
+        $auditor = PlatformAssignments::request(Assignment::PERSON, 'betrieb-1', 'auditor', CarbonImmutable::now('UTC')->addMonths(6), 'betrieb-2', true);
+        PlatformAssignments::approve($auditor, 'betrieb-3', true);
+
+        $this->expectException(AssignmentRefused::class);
+        try {
+            AuditLog::platformEntries(self::claim('betrieb-1'), 'audit.read');
+        } finally {
+            $this->assertSame(['denied'], self::results('access.audit.viewed'));
+        }
+    }
+
+    /** Datenminimierung: Eine handelnde Kennung mit «@» oder Leerzeichen kommt nie ins Protokoll. */
+    public function test_invalid_actor_is_refused_without_log(): void
+    {
+        try {
+            AuditLog::platformEntries(LocalClaim::forPlatform('anna@example.org'), 'audit.read');
+            $this->fail('Erwartet: abgewiesen.');
+        } catch (AssignmentRefused) {
+        }
+        $this->assertSame([], self::results('access.audit.viewed'));
+        $this->assertStringNotContainsString('example.org', (string) json_encode(DB::table(SecurityLog::table())->pluck('details')->all()));
     }
 
     /** E47: Die Betriebsrolle, die Plattformrollen vergibt, liest das Protokoll nie, auch wenn das Manifest es ihr gibt. */

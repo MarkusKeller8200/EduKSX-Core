@@ -12,7 +12,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` verlangen ein Plattformrecht des Moduls
   über den Claim der Plattform (auch mit Ident), der Export zusätzlich einen frischen zweiten Faktor; jede Abfrage und
   jede Ablehnung steht ohne Organisation im Protokoll. Die Betriebsrolle, die Plattformrollen vergibt, liest das
-  Protokoll nie (E47).
+  Protokoll nie (E47, je Person); der Export verlangt ein eigenes Recht mit der Aktion `export`.
 - **Eingeschränkte Bearbeitung (#318; Rollenkonzept E84, DB-Standard B13):** `Access\ProcessingRestrictions` mit
   Setzen, Überprüfen, Aufheben auf Antrag mit zweiter Person, Einsicht mit Zweckkategorie und – ohne zweite Person,
   nur lokal – Bestätigung durch das Schulpräsidium (E84 h). Tabelle `processing_restrictions`
