@@ -237,7 +237,11 @@ final class SearchIndex
         return str_starts_with($url, 'https://') && $host !== '' && $host !== 'localhost' && filter_var($host, FILTER_VALIDATE_IP) === false;
     }
 
-    /** Seiten von Core: Anmeldung, Rechteverwaltung, Bestätigung, Mail, Sicherungen, Dienste @return list<string> */
+    /**
+     * Seiten von Core: Anmeldung, Rechteverwaltung, Bestätigung, Mail, Sicherungen, Dienste.
+     *
+     * @return list<string>
+     */
     private static function corePaths(): array
     {
         return array_map(fn ($path): string => trim((string) $path, '/'), [

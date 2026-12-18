@@ -33,6 +33,7 @@ final class SearchIndexTest extends TestCase
         $app['config']->set('eduksx.search_index', [
             'enabled' => true,
             'public_paths' => ['/', '/info', '/info/eltern', '/hilfe'],
+            'asset_paths' => ['/build/'],
             'setting' => null,
         ]);
         $app['config']->set('eduksx.settings.definitions', [
