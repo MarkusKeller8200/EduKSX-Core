@@ -121,7 +121,7 @@ final class SecurityLog
         // Gleichzeitige Einträge: previous_hash ist eindeutig – wer verliert, hängt sich an den neuen letzten Eintrag
         for ($attempt = 1; ; $attempt++) {
             try {
-                DB::transaction(function () use (&$row, $target): void {
+                DB::transaction(function () use (&$row, $target, $result): void {
                     $last = DB::table(self::table())->orderByDesc('id')->lockForUpdate()->value('hash');
                     $row['previous_hash'] = is_string($last) ? $last : null;
                     $row['hash'] = self::hash($row);
