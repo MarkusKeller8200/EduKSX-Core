@@ -6,6 +6,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Doku
+
+- Rollenkonzept: E73 (Delegation erst nach Bestätigung durch eine zweite Person) und E74 (geerbte Rechte eines
+  Updates warten auf die Freigabe) sind von der Projektverantwortung bestätigt; Status in `docs/KONZEPT-ROLLEN.md`,
+  `docs/UEBERGABE.md` und `docs/PROJEKTSTAND.md` nachgeführt. Kein Wechsel der Konzeptversion, keine Änderung am Code.
+
 ## [0.9.0] – 2026-12-18
 
 ### Hinzugefügt
