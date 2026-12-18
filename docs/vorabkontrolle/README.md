@@ -26,7 +26,7 @@ Einreichung vier Unterlagen.
 | --- | --- | --- | --- | --- |
 | 1 | Datenschutz-Folgenabschätzung auf dem Formular der Datenschutzbeauftragten | [FORMULAR-DSFA.md](FORMULAR-DSFA.md) (Inhalte je Feld, zum Übertragen) | Projekt bereitet vor, Organ übernimmt, ergänzt und unterschreibt | Im Test |
 | 2 | Informationssicherheits- und Datenschutzkonzept (ISDS-Konzept, nach Hermes) | [ISDS-KONZEPT.md](ISDS-KONZEPT.md) | Projekt bereitet vor, Organ und Betrieb ergänzen | Im Test |
-| 3 | Rechtsgrundlagenanalyse | Vorlage des Projekts, #241 | Organ | Offen |
+| 3 | Rechtsgrundlagenanalyse | [VORLAGE-RECHTSGRUNDLAGENANALYSE.md](../VORLAGE-RECHTSGRUNDLAGENANALYSE.md) (Vorlage des Projekts, #241) | Organ | Offen |
 | 4 | Bei Auslagerung: Nachweis der Geheimhaltungspflichten und Vertragsentwurf | [Vorlage Auftragsbearbeitung](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/vorlagen/AUFTRAGSBEARBEITUNG-ZH.md) (EduKSX-Architektur) | Organ mit Betrieb | Offen |
 
 Als Beilagen dienen die ausführlichen Fassungen, aus denen das Formular zusammengezogen ist:
@@ -37,7 +37,8 @@ Als Beilagen dienen die ausführlichen Fassungen, aus denen das Formular zusamme
 | Folgenabschätzung von Ident | [EduKSX-Ident, DATENSCHUTZ-FOLGENABSCHAETZUNG.md](https://github.com/MarkusKeller8200/EduKSX-Ident/blob/main/docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md) | Offen (Abschnitte 2, 4 und 5 und die Bewertung von fünf Risiken sind noch leer, Ident #68) |
 | Verzeichnis der Bearbeitungen von Ident | [EduKSX-Ident, DATENSCHUTZ-VERZEICHNIS.md](https://github.com/MarkusKeller8200/EduKSX-Ident/blob/main/docs/DATENSCHUTZ-VERZEICHNIS.md) | In Arbeit (Rechtsgrundlagen, Löschfristen und Datenort offen) |
 | Rollenkonzept | [KONZEPT-ROLLEN.md](../KONZEPT-ROLLEN.md) | Im Test |
-| Musterinformationen für Mitarbeitende und zum Zugang ohne Konto | #242, #243 | Offen |
+| Musterinformation zum Zugang ohne Konto | [MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md](../MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md) (#243) | Im Test |
+| Musterinformation für Mitarbeitende | #242 | Offen |
 
 ## 2. Fragen an die Datenschutzbeauftragte
 
@@ -59,7 +60,7 @@ der Einreichung stellen kann.
 | 2 | Felder in eckigen Klammern ausfüllen: Organ, Kontaktperson, Anzahl Betroffene, Termine, Unterschriften | Offen |
 | 3 | Bewertung der Risiken mit einer Fachperson prüfen und zur eigenen machen (O1) | Offen |
 | 4 | ISDS-Konzept mit dem Betrieb ergänzen: Systeme und Netz, Sicherung, Wiederherstellung, Notfallorganisation (nicht öffentliche Fassung) | Offen |
-| 5 | Rechtsgrundlagenanalyse ausfüllen (#241) | Offen |
+| 5 | Rechtsgrundlagenanalyse ausfüllen ([Vorlage](../VORLAGE-RECHTSGRUNDLAGENANALYSE.md), #241) | Offen |
 | 6 | Vertrag über das Bearbeiten im Auftrag und Nachweis der Geheimhaltungspflichten beilegen | Offen |
 | 7 | Zeitpunkt mit der Datenschutzbeauftragten vereinbaren: Die Vorabkontrolle findet in der Konzeptphase statt, spätestens vor dem Produktivbetrieb | Offen |
 

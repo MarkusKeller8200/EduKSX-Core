@@ -11,6 +11,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Paket: Inhalte für das Formular «Datenschutz-Folgenabschätzung» der Datenschutzbeauftragten des Kantons Zürich,
   ISDS-Konzept (öffentliche Fassung ohne Einzelheiten zur Absicherung) und die drei Fragen an die
   Datenschutzbeauftragte (O2, O7, O8). Einreichen und rechtliche Wertung bleiben beim öffentlichen Organ.
+- **Vorlagen für die Vorabkontrolle (#241, #243):** `docs/VORLAGE-RECHTSGRUNDLAGENANALYSE.md` (Rechtsgrundlagen je
+  Bearbeitung, vom Organ auszufüllen) und `docs/MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md` (Information für Eltern und
+  abgebende Lehrpersonen, abgeglichen mit `GuestAccess`).
 - **Gemeinsame Rechteverwaltung, erster Teil (#154, Etappe 10):** Seiten für Matrix und Zuordnung aus dem Core
   (`Access\AccessAdmin`, Ansichten `eduksx::access.*`, Texte in vier Sprachen): Zuordnung ändern, Vorschau der
   Wirkung, einreichen, freigeben, veröffentlichen und auf die Vorlage zurücksetzen. Einschalten mit
