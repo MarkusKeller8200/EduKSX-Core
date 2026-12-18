@@ -8,6 +8,7 @@ use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
@@ -84,6 +85,7 @@ use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LoggerInterface;
@@ -192,6 +194,10 @@ final class CoreServiceProvider extends ServiceProvider
                 if (rescue(fn (): bool => ProcessingRestrictions::installed(), false, false)) {
                     $schedule->call(fn () => ProcessingRestrictions::reviewsDue())->dailyAt('07:35')->name('eduksx-processing-reviews');
                     $schedule->call(fn () => ProcessingRestrictions::expire())->dailyAt('03:55')->name('eduksx-processing-expire');
+                }
+                // Auskunft zu zweit (RO16 PP6, Auflage G3): Vorgänge nach 24 Stunden löschen
+                if (rescue(fn (): bool => Schema::hasTable(PlatformAudit::REQUESTS), false, false)) {
+                    $schedule->call(fn () => PlatformAudit::prune())->hourlyAt(25)->name('eduksx-platform-audit-requests');
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');

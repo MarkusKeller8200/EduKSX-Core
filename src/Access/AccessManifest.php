@@ -237,7 +237,8 @@ final class AccessManifest
             }
         }
 
-        return $problems;
+        // Rolle und Rechte für das Protokoll der Plattform gehören dem Core (RO16, PP1, PP4)
+        return [...$problems, ...PlatformAudit::reservedProblems($access)];
     }
 
     /**

@@ -110,10 +110,14 @@ return [
     | `grant_ability` nennt das Plattformrecht der Rechteverwaltung (category access), mit dem eine Person fachliche
     | Plattformrollen (`functional_platform_roles` im Manifest) ohne zweite Person vergibt (E87, E88); ohne Angabe gibt
     | es die leichte Stufe nicht. Wer ein Kontrollrecht (category governance) hat, vergibt nicht.
+    | `audit_enabled` schaltet das Lesen des Sicherheitsprotokolls der Plattform ein (Access\PlatformAudit, Architektur
+    | RO16; #343): erst, wenn Aufgabe und Grundlage des Lesens geklärt sind und die Folgenabschätzung nachgeführt ist
+    | (PP12). Ab Werk aus; dann gibt es keine Liste, keine Auskunft und keinen Export der Plattform.
     */
     'access_platform' => [
         'operator_role' => null,
         'grant_ability' => null,
+        'audit_enabled' => (bool) env('EDUKSX_PLATFORM_AUDIT_ENABLED', false),
     ],
 
     /*
@@ -542,7 +546,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit'],
         'environment' => [],
         'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

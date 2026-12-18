@@ -2,7 +2,6 @@
 
 namespace EduKSX\Core\Access;
 
-use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
@@ -38,18 +37,20 @@ use LogicException;
  *
  * Einträge ohne Organisation (Plattformkontext, #329) lesen `platformEntries()`, `platformSubject()` und
  * `platformExport()`, mit und ohne Ident: mit dem Claim der Plattform ({@see PlatformClaim}, lokal aus
- * {@see LocalClaim::forPlatform()}) und einem Plattformrecht des Moduls, das {@see AccessCheck::decidePlatform()} prüft.
- * Wer die Betriebsrolle hat, die Plattformrollen vergibt, liest nie (E47, je Person). Der Export verlangt ein eigenes
- * Recht mit der Aktion «export». Gelesen werden nur Einträge ohne
- * Organisation; jede Abfrage steht ohne Organisation im Protokoll.
+ * {@see LocalClaim::forPlatform()}) und den festen Rechten des Core aus {@see PlatformAudit} (RO16, #343): Rolle
+ * «Informationssicherheit der Plattform», Zweckkategorie und Geschäftsnummer je Abfrage, Liste ohne Suche nach
+ * Personen. Wer die Betriebsrolle hat oder in den letzten 12 Monaten hatte, liest nie (E47, PP5). Ab Werk aus (PP12).
  *
- *     $seite = AuditLog::platformEntries($claim, 'audit.read', ['action' => 'auth.'], 1);
- *     $auskunft = AuditLog::platformSubject($claim, 'audit.read', $konto);   // dazu AuditLog::subject() je Organisation
+ *     $seite = AuditLog::platformEntries($claim, PlatformAudit::INCIDENT, 'ISV-2026-0042', ['action' => 'auth.']);
+ *     $auskunft = AuditLog::platformSubject($claim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);
  *
  * @experimental
  */
 final class AuditLog
 {
+    /** Angaben, die Liste und Export der Plattform nie zeigen: Kennungen ohne UUID und Geschäftsnummern (PP3, Auflage G1). */
+    private const PLATFORM_HIDDEN = ['by', 'session', 'subject', 'login', 'case'];
+
     /** Spalten des Exports, passend zu {@see export()}. */
     public const HEADER = ['Zeitpunkt (UTC)', 'Aktion', 'Kategorie', 'Art der handelnden Stelle', 'Handelnde Person', 'Art des Ziels', 'Ziel', 'Ergebnis', 'Begründung', 'Angaben', 'Eintrag'];
 
@@ -119,80 +120,89 @@ final class AuditLog
     }
 
     /**
-     * Einträge ohne Organisation, neueste zuerst (#329).
+     * Einträge ohne Organisation, neueste zuerst (#329; RO16, #343). Recht {@see PlatformAudit::READ}; Filter nur
+     * `action`, `result`, `from`, `to`: keine Suche nach Personen (PP3, dafür dient die Auskunft). Kennungen ohne
+     * technische ID erscheinen nur als Art der handelnden Stelle.
      *
-     * @param  string  $right  Plattformrecht des Moduls zum Lesen des Protokolls
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  string  $purpose  Zweckkategorie aus {@see PlatformAudit::PURPOSES} (PP2)
+     * @param  string  $case  Geschäftsnummer des Vorgangs, nie Namen (PP2)
+     * @param  array{action?: string, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
      *
-     * @throws AssignmentRefused ohne das Recht
-     * @throws InvalidArgumentException bei unbekanntem Filter
+     * @throws AssignmentRefused ohne das Recht, ohne Zweck oder Geschäftsnummer
+     * @throws InvalidArgumentException bei unbekanntem Filter oder einer Suche nach Personen
      */
-    public static function platformEntries(PlatformClaim $claim, string $right, array $filter = [], int $page = 1): array
+    public static function platformEntries(PlatformClaim $claim, string $purpose, string $case, array $filter = [], int $page = 1): array
     {
-        $searched = self::searched($filter);
-        [$actor, $by] = self::authorizePlatform($claim, $right, 'access.audit.viewed', $searched);
+        self::platformFilter($filter);
+        [$actor, $by] = self::authorizePlatform($claim, PlatformAudit::READ, 'access.audit.viewed', null, $purpose, $case);
         $result = SecurityLogReader::platformPage($filter, $page);
-        SecurityLog::step('access.audit.viewed', $searched, 'ok', null, [...self::by($by), 'platform' => true, 'filter' => self::describe($filter), 'page' => $result['page']], null, $actor);
+        SecurityLog::step('access.audit.viewed', null, 'ok', null,
+            [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'filter' => self::describe($filter), 'page' => $result['page']], null, $actor);
 
-        return $result;
+        return ['entries' => array_map(self::platformEntry(...), $result['entries']), 'page' => $result['page'], 'more' => $result['more']];
     }
 
     /**
-     * Auskunft zu einem Konto aus den Einträgen ohne Organisation, ohne Angaben zu Dritten (#329).
+     * Auskunft zu einem Konto aus den Einträgen ohne Organisation, ohne Angaben zu Dritten (#329; RO16, #343). Recht
+     * {@see PlatformAudit::DISCLOSE}; enthält die Schritte zu den Plattformrollen des Kontos (PP9). Gemeldet (PP7).
      *
      * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
      *
-     * @throws AssignmentRefused ohne das Recht
+     * @throws AssignmentRefused ohne das Recht, ohne Zweck oder Geschäftsnummer
      */
-    public static function platformSubject(PlatformClaim $claim, string $right, string $account): array
+    public static function platformSubject(PlatformClaim $claim, string $purpose, string $case, string $account): array
     {
         if ($account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
             throw new AssignmentRefused(['Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
         }
         $target = ['type' => 'account', 'id' => $account];
-        [$actor, $by] = self::authorizePlatform($claim, $right, 'access.audit.disclosed', $target);
+        [$actor, $by] = self::authorizePlatform($claim, PlatformAudit::DISCLOSE, 'access.audit.disclosed', $target, $purpose, $case);
         $result = SecurityLogReader::platformSubject($account);
         SecurityLog::step('access.audit.disclosed', $target, 'ok', null,
-            [...self::by($by), 'platform' => true, 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
+            [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
+        PlatformAudit::report('disclosure', $purpose, count($result['entries']));
 
         return $result;
     }
 
     /**
-     * Export der Einträge ohne Organisation, älteste zuerst (#329). Verlangt zusätzlich einen frischen zweiten Faktor.
+     * Export der Einträge ohne Organisation, älteste zuerst (#329; RO16, #343). Recht {@see PlatformAudit::EXPORT}, frischer
+     * zweiter Faktor, Zweck, Geschäftsnummer und Begründung; Filter wie {@see platformEntries()}. Gemeldet (PP7).
      *
-     * @param  string  $right  Plattformrecht des Moduls für den Export
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
-     * @param  string  $reason  Begründung oder Auftragsreferenz, Pflicht
+     * @param  array{action?: string, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  string  $reason  Begründung, Pflicht (PP2)
      * @return array{rows: list<list<string>>, complete: bool, generated_at: string}
      *
-     * @throws AssignmentRefused ohne das Recht, ohne frischen zweiten Faktor oder ohne Begründung
-     * @throws InvalidArgumentException bei unbekanntem Filter
+     * @throws AssignmentRefused ohne das Recht, ohne frischen zweiten Faktor, Zweck, Geschäftsnummer oder Begründung
+     * @throws InvalidArgumentException bei unbekanntem Filter oder einer Suche nach Personen
      */
-    public static function platformExport(PlatformClaim $claim, string $right, array $filter, string $reason): array
+    public static function platformExport(PlatformClaim $claim, string $purpose, string $case, array $filter, string $reason): array
     {
         if (trim($reason) === '') {
-            throw new AssignmentRefused(['Der Export braucht eine Begründung oder Auftragsreferenz.']);
+            throw new AssignmentRefused(['Der Export braucht eine Begründung.']);
         }
-        $searched = self::searched($filter);
-        [$actor, $by] = self::authorizePlatform($claim, $right, 'access.audit.exported', $searched, true);
+        self::platformFilter($filter);
+        [$actor, $by] = self::authorizePlatform($claim, PlatformAudit::EXPORT, 'access.audit.exported', null, $purpose, $case);
         $result = SecurityLogReader::platformAll($filter);
-        $rows = self::rows($result['entries']);
-        SecurityLog::step('access.audit.exported', $searched, 'ok', null,
-            [...self::by($by), 'platform' => true, 'filter' => self::describe($filter), 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
+        $rows = self::rows(array_map(self::platformEntry(...), $result['entries']));
+        SecurityLog::step('access.audit.exported', null, 'ok', null,
+            [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'filter' => self::describe($filter), 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
+        PlatformAudit::report('export', $purpose, count($rows));
 
         return ['rows' => $rows, 'complete' => $result['complete'], 'generated_at' => gmdate('Y-m-d\TH:i:s\Z')];
     }
 
     /**
-     * Plattformrecht prüfen (R45, E61, E62): über den Claim der Plattform, nie aus einer Organisation. Die Betriebsrolle,
-     * die Plattformrollen vergibt, liest das Protokoll nie (E47). Jede Ablehnung steht ohne Organisation im Protokoll.
+     * Feste Rechte des Core prüfen (RO16, PP1–PP5): Schalter (PP12), Zweck und Geschäftsnummer (PP2), Funktionstrennung
+     * mit Karenz je Konto (PP5, E47), dann das Recht über {@see AccessCheck::decidePlatformAudit()} (Person, frischer
+     * zweiter Faktor, Rolle {@see PlatformAudit::ROLE}). Jede Ablehnung steht ohne Organisation und ohne die
+     * abgewiesenen Werte im Protokoll.
      *
      * @param  array{type: string, id: string}|null  $target
      * @return array{0: Actor, 1: string}
      */
-    private static function authorizePlatform(PlatformClaim $claim, string $right, string $action, ?array $target, bool $freshFactor = false): array
+    private static function authorizePlatform(PlatformClaim $claim, string $right, string $action, ?array $target, string $purpose, string $case): array
     {
         if (! SecurityLog::installed()) {
             throw new LogicException('Protokoll: Das Sicherheitsprotokoll ist nicht eingerichtet.');
@@ -203,16 +213,15 @@ final class AuditLog
         }
         $actor = new Actor('user', Str::isUuid($by) ? $by : null);
         $operator = PlatformAssignments::operatorRole();
-        $roles = (array) config('eduksx.access.roles', []);
-        $operatorRights = $operator !== null && is_array($roles[$operator] ?? null) ? $roles[$operator] : [];
         $held = array_map(fn (PlatformEntry $entry): string => $entry->role, $claim->entries);
-        // Funktionstrennung je Person: wer Plattformrollen vergibt, liest das Protokoll nie, auch nicht über eine zweite Rolle
-        $operates = in_array($right, $operatorRights, true) || ($operator !== null && in_array($operator, $held, true));
+        // Funktionstrennung je Konto: wer Plattformrollen vergibt oder bis vor 12 Monaten vergab, liest nie (E47, PP5)
+        $operates = ($operator !== null && in_array($operator, $held, true)) || PlatformAudit::operatedRecently($by);
+        $purposeProblems = PlatformAudit::purposeProblems($purpose, $case);
         $problem = match (true) {
-            $operates => 'Wer Plattformrollen vergibt, liest das Protokoll der Plattform nie (E47).',
-            $freshFactor && ! str_ends_with($right, '.export') => 'Der Export verlangt ein eigenes Recht mit der Aktion «export» (wie access.audit.export, E75).',
-            ! AccessCheck::decidePlatform($claim, $right)->allowed => 'Für diesen Schritt fehlt das Recht der Plattform (R45).',
-            $freshFactor && ! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')) => 'Der Export verlangt eine frische Bestätigung mit dem zweiten Faktor.',
+            ! PlatformAudit::enabled() => PlatformAudit::DISABLED,
+            $purposeProblems !== [] => implode(' ', $purposeProblems),
+            $operates => 'Wer die Betriebsrolle hat oder in den letzten '.PlatformAudit::KARENZ_MONTHS.' Monaten hatte, liest das Protokoll der Plattform nie (E47, PP5).',
+            ! AccessCheck::decidePlatformAudit($claim, $right)->allowed => 'Für diesen Schritt fehlt das Recht «'.$right.'» der Rolle «'.PlatformAudit::ROLE_LABEL.'» oder die frische Bestätigung mit dem zweiten Faktor (PP1).',
             default => null,
         };
         if ($problem !== null) {
@@ -221,6 +230,49 @@ final class AuditLog
         }
 
         return [$actor, $by];
+    }
+
+    /**
+     * Liste und Export ohne Suche nach Personen (PP3).
+     *
+     * @param  array<string, mixed>  $filter
+     */
+    private static function platformFilter(array $filter): void
+    {
+        foreach (array_keys($filter) as $key) {
+            if (! in_array($key, ['action', 'result', 'from', 'to'], true)) {
+                throw new InvalidArgumentException("Protokoll der Plattform: Filter «{$key}» nicht zulässig; nach Personen sucht nur die Auskunft (PP3).");
+            }
+        }
+    }
+
+    /**
+     * Eintrag für Liste und Export der Plattform (PP3, Auflage G1): nur technische IDs; Kennungen ohne UUID erscheinen nur
+     * als Art. Angaben nur mit Schlüsseln und Werten in Form von Codes, nie `by`, `session` oder freier Text; die Begründung
+     * nur bei Zugriffen auf das Protokoll selbst.
+     *
+     * @param  array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}  $entry
+     * @return array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}
+     */
+    private static function platformEntry(array $entry): array
+    {
+        $details = [];
+        foreach ($entry['details'] as $key => $value) {
+            if (! is_string($key) || in_array($key, self::PLATFORM_HIDDEN, true) || preg_match('/^[a-z][a-z0-9_]{0,39}$/', $key) !== 1) {
+                continue;
+            }
+            if (is_bool($value) || is_int($value) || (is_string($value) && (Str::isUuid($value) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $value) === 1))) {
+                $details[$key] = $value;
+            }
+        }
+
+        return [
+            ...$entry,
+            'actor_id' => $entry['actor_id'] !== null && Str::isUuid($entry['actor_id']) ? $entry['actor_id'] : null,
+            'target_id' => $entry['target_id'] !== null && Str::isUuid($entry['target_id']) ? $entry['target_id'] : null,
+            'reason' => str_starts_with($entry['action'], 'access.audit.') ? $entry['reason'] : null,
+            'details' => $details,
+        ];
     }
 
     /**

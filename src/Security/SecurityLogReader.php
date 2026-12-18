@@ -117,11 +117,39 @@ final class SecurityLogReader
      */
     public static function platformSubject(string $accountId): array
     {
-        return self::disclosure(null, $accountId);
+        // Schritte zu den Plattformrollen des Kontos über die Zuweisungen (Architektur RO16 PP9, #343): das Protokoll
+        // nennt dort nur die Zuweisung; kein neues Feld, keine Kennungen der beantragenden oder bestätigenden Person
+        $ids = [];
+        $complete = true;
+        if ($accountId !== '' && Schema::hasTable(self::PLATFORM_ASSIGNMENTS)) {
+            $ids = array_map(strval(...), DB::table(self::PLATFORM_ASSIGNMENTS)->whereRaw('lower(subject) = ?', [strtolower($accountId)])->pluck('id')->all());
+            // Zuweisungen, die vor ihren Einträgen gelöscht werden, machen die Auskunft unvollständig (Auflage G8)
+            $complete = (int) config('eduksx.access_assignments.retention_years', 5) * 365 >= SecurityRetention::days('roles');
+        }
+        $result = self::disclosure(null, $accountId, $ids);
+
+        return ['entries' => $result['entries'], 'complete' => $result['complete'] && $complete];
     }
 
-    /** @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} */
-    private static function disclosure(?string $organizationId, string $accountId): array
+    /** Hat dieses Konto den Schritt selbst getan (als UUID oder als Angabe `by`)? */
+    private static function actedBy(stdClass $row, string $id, bool $uuid): bool
+    {
+        if ($uuid) {
+            return ($row->actor_id ?? null) === $id;
+        }
+        $details = json_decode((string) ($row->details ?? ''), true);
+
+        return is_array($details) && is_string($details['by'] ?? null) && strtolower($details['by']) === $id;
+    }
+
+    /** Zuweisungen der Plattformrollen (Access, #321); nur über den Tabellennamen, ohne Abhängigkeit vom Bereich. */
+    private const PLATFORM_ASSIGNMENTS = 'access_platform_assignments';
+
+    /**
+     * @param  list<string>  $assignmentIds  Zuweisungen von Plattformrollen dieses Kontos (nur ohne Organisation, PP9)
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
+     */
+    private static function disclosure(?string $organizationId, string $accountId, array $assignmentIds = []): array
     {
         $id = strtolower($accountId);
         if ($id === '') {
@@ -131,10 +159,14 @@ final class SecurityLogReader
         $withTarget = Schema::hasColumn(SecurityLog::table(), 'hash_version');
         $by = '%'.addcslashes((string) json_encode(['by' => $id], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '%_\\');
         $by = substr($by, 0, 1).substr($by, 2, -1).'%';   // ohne die Klammern des Objekts: `"by":"…"`
-        $rows = self::query($organizationId, [])->where(function ($q) use ($id, $uuid, $withTarget, $by): void {
+        $assignmentIds = array_values(array_filter(array_map(strtolower(...), $assignmentIds), Str::isUuid(...)));
+        $rows = self::query($organizationId, [])->where(function ($q) use ($id, $uuid, $withTarget, $by, $assignmentIds): void {
             $uuid ? $q->where('actor_id', $id) : $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$by]);
             if ($withTarget) {
                 $q->orWhere(fn ($t) => $t->whereIn('target_type', self::ACCOUNT_TARGETS)->where('target_id', $id));
+                if ($assignmentIds !== []) {
+                    $q->orWhere(fn ($t) => $t->where('target_type', 'platform_assignment')->whereIn('target_id', $assignmentIds));
+                }
             }
         })->orderByDesc('id')->limit(self::MAX_ROWS + 1)->get()->all();
 
@@ -142,7 +174,12 @@ final class SecurityLogReader
             'entries' => array_map(fn (stdClass $row): array => [
                 'occurred_at' => self::time((string) $row->occurred_at),
                 'action' => (string) $row->action,
-                'role' => ($row->target_id ?? null) === $id && in_array($row->target_type ?? null, self::ACCOUNT_TARGETS, true) ? 'target' : 'actor',
+                'role' => match (true) {
+                    ($row->target_id ?? null) === $id && in_array($row->target_type ?? null, self::ACCOUNT_TARGETS, true) => 'target',
+                    ($row->target_type ?? null) === 'platform_assignment' && in_array($row->target_id ?? null, $assignmentIds, true)
+                        && ! self::actedBy($row, $id, $uuid) => 'subject',
+                    default => 'actor',
+                },
                 'result' => isset($row->result) ? (string) $row->result : null,
             ], array_slice($rows, 0, self::MAX_ROWS)),
             'complete' => count($rows) <= self::MAX_ROWS,

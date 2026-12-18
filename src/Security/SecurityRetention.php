@@ -48,6 +48,7 @@ final class SecurityRetention
         'access.matrix.exported' => 'sensitive',
         'access.audit.exported' => 'sensitive',
         'access.audit.disclosed' => 'sensitive',
+        'access.audit.disclosure_' => 'sensitive',   // Auskunft zu zweit (Architektur RO16 PP6, Auflage G4)
         'access.decision.exported' => 'sensitive',
         'access.decision.sensitive' => 'sensitive',
         'disclosure.' => 'sensitive',

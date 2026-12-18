@@ -354,6 +354,14 @@ final class DataClasses
             'updated_at' => DataClass::Internal,
             'updated_by_id' => DataClass::Personal,
         ],
+        'access_platform_audit_requests' => [   // Auskunft zu zweit (RO16 PP6): Konto bis zur Bestätigung, höchstens 24 h
+            'id' => DataClass::Internal,
+            'account' => DataClass::Personal,
+            'case_number' => DataClass::Internal,
+            'requested_by' => DataClass::Personal,
+            'created_at' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+        ],
         'access_role_proposals' => [   // Vorschlag aus einer bisherigen Rolle: personenbezogen, nur technische Referenzen
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,

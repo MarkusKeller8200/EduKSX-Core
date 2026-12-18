@@ -135,6 +135,10 @@ final class PlatformAssignments
             }
             $roles[] = $role;
         }
+        // Rolle des Core für das Protokoll der Plattform (RO16, PP4): in jedem Modul mit Plattformkontext
+        if (PlatformAudit::available() && ! in_array(PlatformAudit::ROLE, $roles, true)) {
+            $roles[] = PlatformAudit::ROLE;
+        }
 
         return $roles;
     }
@@ -144,7 +148,7 @@ final class PlatformAssignments
     {
         $role = config('eduksx.access_platform.operator_role');
 
-        return is_string($role) && in_array($role, self::roles(), true) && ! in_array($role, self::lightRoles(), true) ? $role : null;
+        return is_string($role) && $role !== PlatformAudit::ROLE && in_array($role, self::roles(), true) && ! in_array($role, self::lightRoles(), true) ? $role : null;
     }
 
     /**
@@ -318,6 +322,10 @@ final class PlatformAssignments
         if (preg_match(self::REFERENCE_PATTERN, $reference) !== 1) {
             $problems[] = self::REFERENCE_HINT;
         }
+        $separation = PlatformAudit::separationProblem($subject, $role);
+        if ($separation !== null) {
+            $problems[] = $separation;
+        }
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
@@ -368,6 +376,13 @@ final class PlatformAssignments
         } elseif ($validUntil > $now->addMonths(self::MAX_MONTHS)) {
             $problems[] = 'Plattformrollen gelten höchstens 12 Monate (E41).';
         }
+        if ($role === PlatformAudit::ROLE && $actor !== Assignment::PERSON) {
+            $problems[] = 'Die Rolle «'.PlatformAudit::ROLE_LABEL.'» erhalten nur Personen (PP1).';
+        }
+        $separation = PlatformAudit::separationProblem($subject, $role);
+        if ($separation !== null) {
+            $problems[] = $separation;
+        }
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
@@ -410,6 +425,10 @@ final class PlatformAssignments
             }
             if (! in_array((string) $row->role, self::roles(), true)) {
                 throw new AssignmentRefused(['Die Rolle ist keine Plattformrolle dieses Moduls mehr (R45).']);
+            }
+            $separation = PlatformAudit::separationProblem((string) $row->subject, (string) $row->role);
+            if ($separation !== null) {
+                throw new AssignmentRefused([$separation]);   // Karenz erneut bei der Bestätigung (PP5)
             }
             $now = self::store(self::now());
 
