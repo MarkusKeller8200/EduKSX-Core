@@ -17,7 +17,7 @@ kein 0.9.0 an.
 | #173: Etappen-Issues (Core 148, 156, 157, 149, Ident 36, Registry 322) tragen den Abschnitt «Ergänzung Rollenkonzept 1.3 bis 1.6» | Im Test |
 | #146: Nachtlauf «module» rot, weil Registry (`SitemapTest`, Registry #381) und Glossary (`EDUKSX_EVENTS_SOURCES`, Glossary #717) 0.9.0 noch nicht übernommen haben; im Core nichts zu korrigieren | In Arbeit |
 | #178: `tests.yml` überspringt reine Doku-Änderungen | Im Test |
-| #241 und #243: `docs/VORLAGE-RECHTSGRUNDLAGENANALYSE.md` und `docs/MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md` (Vorabkontrolle O3, O6); #242 (Musterinformation Protokollierung) erst nach #157 (Zugriffsprotokoll R43) | Im Test |
+| #241 und #243: `docs/VORLAGE-RECHTSGRUNDLAGENANALYSE.md` und `docs/MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md` (Vorabkontrolle O3, O6); #242 `docs/MUSTERINFORMATION-PROTOKOLLIERUNG.md` nach #157 (Zugriffsprotokoll R43) | Im Test |
 | #148, erster Teil: `RoleCatalog`, `ScopeTypes`, `AccessManifest` (Schema 2 prüfen, noch nicht durchsetzen), Festlegungen F1–F8 im Konzept | Im Test |
 | #148, zweiter Teil: Claim `eduksx_roles` v2 lesen und prüfen (`RoleClaim`, `ClaimEntry`, `InvalidRoleClaim`); noch nicht an die Zugriffsprüfung angeschlossen | Im Test |
 | #148, vierter Teil: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung (`AccessCheck`, `AccessRequest`, `AccessDecision`), Quelle der Geltungsbereiche, Auflösung mit Vererbung je Recht (`AccessResolver`), Claim und Sperrstand angeschlossen | Im Test |
