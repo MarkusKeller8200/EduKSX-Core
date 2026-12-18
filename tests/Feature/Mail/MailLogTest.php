@@ -5,13 +5,17 @@ namespace EduKSX\Core\Tests\Feature\Mail;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Mail\MailLog;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Mailable;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 /** Mail-Protokoll ohne Inhalt (#53), Verhalten wie im Glossary (#463). */
 final class MailLogTest extends TestCase
@@ -84,6 +88,59 @@ final class MailLogTest extends TestCase
         $this->assertStringNotContainsString('lea@schule.example', (string) json_encode($overview));
         $this->assertTrue(MailLog::isFailedMail($uuid));
         $this->assertFalse(MailLog::isFailedMail($andere));
+    }
+
+    /** #214: Fehlertext mit Adresse erscheint weder in der Tabelle noch in der Übersicht. */
+    public function test_fehlgeschlagene_mail_im_protokoll_ohne_adresse(): void
+    {
+        config()->set('eduksx.mail_log.namespaces', ['App\\Mail\\']);
+        $job = $this->createMock(Job::class);
+        $job->method('payload')->willReturn(['displayName' => 'App\\Mail\\GeheimeMail']);
+        $fehler = new TransportException('550 Postfach lea.muster@schule.example unbekannt');
+
+        MailLog::failed(new JobFailed('database', $job, $fehler));
+
+        $row = DB::table('mail_log')->first();
+        $this->assertNotNull($row);
+        $this->assertSame('TransportException', $row->error);
+        $this->assertStringNotContainsString('lea.muster', (string) json_encode((array) $row));
+        $this->assertStringNotContainsString('lea.muster', (string) json_encode(MailLog::overview()));
+    }
+
+    /** #214: nur feste Fehlerschlüssel, nie Freitext. */
+    public function test_fehlerschluessel_statt_freitext(): void
+    {
+        $this->assertNull(MailLog::errorKind(null));
+        $this->assertSame('RuntimeException', MailLog::errorKind(new RuntimeException('an lea@schule.example')));
+        $this->assertSame('TransportException', MailLog::errorKind('Symfony\\Component\\Mailer\\Exception\\TransportException: an lea@schule.example'));
+        // Ausnahme ohne Meldung: Text beginnt mit «Klasse in /pfad:12» – nur die Klasse zählt
+        $this->assertSame('TransportException', MailLog::errorKind("Symfony\\Component\\Mailer\\Exception\\TransportException in /var/www/vendor/x.php:12\n#0 ..."));
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('lea@schule.example konnte nicht zugestellt werden'));
+        // erstes Wort einer Meldung (etwa ein Name) wird nie zum Schlüssel; Kurznamen von Ausnahmen bleiben
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('Muster konnte nicht erreicht werden'));
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('Zustellung an lea@schule.example abgelehnt'));
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('App\\Muster: Meldung'));
+        $this->assertSame('AuthenticationFailed', MailLog::errorKind('AuthenticationFailed'));
+        $this->assertSame('ConnectionError', MailLog::errorKind('ConnectionError'));
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind(''));
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind(str_repeat('A', 81)));
+    }
+
+    /** #214: Altbestand mit Meldung oder unmaskierter Adresse wird in der Übersicht nie gezeigt. */
+    public function test_altbestand_wird_beim_lesen_bereinigt(): void
+    {
+        DB::table('mail_log')->insert(['created_at' => now(), 'kind' => 'GeheimeMail', 'recipient' => 'Lea.Muster@Schule.example, m***@schule.example',
+            'status' => 'failed', 'mailer' => 'smtp', 'error' => 'Zustellung an lea.muster@schule.example abgelehnt']);
+        DB::table('mail_log')->insert(['created_at' => now(), 'kind' => 'GeheimeMail', 'recipient' => '–',
+            'status' => 'failed', 'mailer' => 'smtp', 'error' => 'TransportException']);
+
+        $versendet = MailLog::overview()['versendet'];
+
+        $this->assertSame('–', $versendet[0]['an']);
+        $this->assertSame('TransportException', $versendet[0]['fehler']);
+        $this->assertSame('l***@schule.example, m***@schule.example', $versendet[1]['an']);
+        $this->assertSame(MailLog::UNKNOWN_ERROR, $versendet[1]['fehler']);
+        $this->assertStringNotContainsString('lea.muster', mb_strtolower((string) json_encode($versendet)));
     }
 
     public function test_frist_90_tage_und_befehl(): void

@@ -41,6 +41,11 @@ return [
     | Angaben zum Modul, keine zur Person und keine Rollen. `Platform\ModuleList::build()` liefert sie nach
     | spec/v1/me-modules sortiert; ungültige Einträge fallen weg (die Kopfzeile bleibt bedienbar).
     */
+    'modules_from_ident' => [               // S7 Stufe 2 (#232): Liste bei der Anmeldung über den Ident-Anbieter abrufen
+        'url' => null,                      // Basisadresse von Ident (https); null = nur Stufe 1
+        'timeout' => 2,                     // Sekunden (1 bis 2); die Anmeldung wartet höchstens so lange
+    ],
+
     'modules' => [
         // ['module' => 'glossary', 'name' => 'Glossary', 'url' => 'https://glossary.example.ch', 'icon' => 'https://…'],
     ],
@@ -155,6 +160,7 @@ return [
         'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
+        'ident_provider' => null,               // Schlüssel des Anbieters für Ident (#184): Sperre, Löschung, Organisation aus S4 ans Modul (AccountLifecycle)
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
         ],

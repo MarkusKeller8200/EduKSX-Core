@@ -14,9 +14,10 @@ use Throwable;
  * was wurde wann an wen (maskiert) versendet, was wartet oder ist fehlgeschlagen.
  *
  * Gespeichert: Zeitpunkt, Art (Klassenname der Mail), maskierte Adresse, Ergebnis, Versandweg (Mailer bzw. Bezeichnung
- * der Verbindung, #89) und bei Fehlern nur die
- * Art des Fehlers. **Nie** gespeichert oder angezeigt: Inhalt, Betreff, Links, volle Adressen, Fehlermeldungen (können
- * Adressen enthalten). Frist 90 Tage (`eduksx:mailprotokoll --prune`, täglich im Zeitplan von Core).
+ * der Verbindung, #89) und bei Fehlern nur ein fester Fehlerschlüssel (Kurzname der Ausnahme, `errorKind()`, #214).
+ * **Nie** gespeichert oder angezeigt: Inhalt, Betreff, Links, volle Adressen, Fehlermeldungen (können Adressen
+ * enthalten). Auch beim Lesen gilt das: Altbestand (Tabelle stammt ursprünglich aus dem Glossary) zeigt nur
+ * Fehlerschlüssel und maskierte Adressen. Frist 90 Tage (`eduksx:mailprotokoll --prune`, täglich im Zeitplan von Core).
  *
  * Core hört auf `MessageSent` und `JobFailed`, sobald die Tabelle angelegt ist
  * (php artisan vendor:publish --tag=eduksx-mail-migrations). Bezeichnungen der Arten legt das Modul fest:
@@ -28,6 +29,15 @@ use Throwable;
 final class MailLog
 {
     public const STATUSES = ['sent', 'failed'];
+
+    /** Fehlerschlüssel, wenn sich die Art des Fehlers nicht sicher bestimmen lässt. */
+    public const UNKNOWN_ERROR = 'Fehler';
+
+    /** Erlaubte Form eines Fehlerschlüssels: Kurzname einer Klasse, kein Freitext (#214). */
+    private const ERROR_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]{0,79}$/';
+
+    /** Endung eines Klassennamens, der ohne Namensraum als Ausnahme gilt (Altbestand, Kurznamen). */
+    private const ERROR_SUFFIX = '/(Exception|Error|Failed|Rejected|Denied)$/';
 
     private static ?bool $installed = null;
 
@@ -47,7 +57,29 @@ final class MailLog
         if (! self::isMailJob($name)) {
             return;
         }
-        self::write(class_basename($name), '–', 'failed', class_basename($event->exception), MailConnections::labelForMailer((string) config('mail.default')));
+        self::write(class_basename($name), '–', 'failed', self::errorKind($event->exception), MailConnections::labelForMailer((string) config('mail.default')));
+    }
+
+    /**
+     * Fester Fehlerschlüssel statt Fehlermeldung (#214): Kurzname der Ausnahmeklasse, sonst `Fehler`. Aus einem Text
+     * (z. B. `failed_jobs.exception` oder Altbestand) zählt nur das erste Wort, und nur wenn es eine Ausnahmeklasse
+     * ist (bekannte Klasse) oder wie eine heisst (endet auf Exception, Error, Failed, Rejected oder Denied). So wird
+     * nie ein Wort aus einer Meldung, etwa ein Name, zum Schlüssel.
+     */
+    public static function errorKind(Throwable|string|null $error): ?string
+    {
+        if ($error === null) {
+            return null;
+        }
+        $class = $error instanceof Throwable ? $error::class : strtok(trim($error), ": \t\r\n");
+        $class = is_string($class) ? $class : '';
+        $kind = class_basename($class);
+        if (preg_match(self::ERROR_PATTERN, $kind) !== 1) {
+            return self::UNKNOWN_ERROR;
+        }
+        $isThrowable = $error instanceof Throwable || (str_contains($class, '\\') && is_a($class, Throwable::class, true));
+
+        return $isThrowable || preg_match(self::ERROR_SUFFIX, $kind) === 1 ? $kind : self::UNKNOWN_ERROR;
     }
 
     /** m***@schule.ch */
@@ -56,6 +88,18 @@ final class MailLog
         [$local, $domain] = array_pad(explode('@', mb_strtolower(trim($email)), 2), 2, '');
 
         return mb_substr($local, 0, 1).'***@'.$domain;
+    }
+
+    /** Empfänger für die Anzeige: schon maskierte Adressen bleiben, alles andere (Altbestand) wird maskiert (#214). */
+    private static function maskedRecipients(string $recipients): string
+    {
+        $parts = array_map(function (string $part): string {
+            $part = trim($part);
+
+            return $part === '' || $part === '–' || preg_match('/^.?\*\*\*@[^@\s]*$/u', $part) === 1 ? $part : self::mask($part);
+        }, explode(',', $recipients));
+
+        return implode(', ', $parts);
     }
 
     /** Bezeichnung einer Art für die Anzeige (`eduksx.mail_log.kinds`), sonst der Klassenname. */
@@ -107,16 +151,15 @@ final class MailLog
                 $n = $name((string) $job->payload);
                 if (self::isMailJob($n)) {
                     // nur die Art des Fehlers (Klassenname), nicht die Meldung – sie kann Adressen enthalten
-                    $type = strtok((string) $job->exception, ':') ?: 'Fehler';
                     $failed[] = ['uuid' => (string) $job->uuid, 'art' => self::label(class_basename($n)),
-                        'fehler' => class_basename(trim($type)), 'am' => (string) $job->failed_at];
+                        'fehler' => self::errorKind((string) $job->exception) ?? self::UNKNOWN_ERROR, 'am' => (string) $job->failed_at];
                 }
             }
         }
         $sent = DB::table(self::table())->orderByDesc('id')->limit($limit)->get()->map(fn (object $r): array => [
             'id' => (int) $r->id, 'am' => (string) $r->created_at, 'art' => self::label((string) $r->kind),
-            'an' => (string) $r->recipient, 'ergebnis' => (string) $r->status, 'weg' => (string) $r->mailer,
-            'fehler' => $r->error,
+            'an' => self::maskedRecipients((string) $r->recipient), 'ergebnis' => (string) $r->status,
+            'weg' => (string) $r->mailer, 'fehler' => self::errorKind($r->error === null ? null : (string) $r->error),
         ])->all();
 
         return ['wartend' => $waiting, 'fehlgeschlagen' => $failed, 'versendet' => array_values($sent)];
@@ -164,6 +207,7 @@ final class MailLog
         return (string) config('eduksx.mail_log.table', 'mail_log');
     }
 
+    /** @param  string|null  $error  nur ein Schlüssel aus `errorKind()` */
     private static function write(string $kind, string $recipient, string $status, ?string $error, string $mailer): void
     {
         if (! config('eduksx.mail_log.enabled', true) || ! self::installed()) {
@@ -173,7 +217,7 @@ final class MailLog
             DB::table(self::table())->insert([
                 'created_at' => now(), 'kind' => mb_substr($kind, 0, 80), 'recipient' => mb_substr($recipient, 0, 255),
                 'status' => $status, 'mailer' => mb_substr($mailer, 0, 20),
-                'error' => $error === null ? null : mb_substr($error, 0, 120),
+                'error' => $error,
             ]);
         } catch (Throwable) {
             // Protokoll darf den Versand nie stören

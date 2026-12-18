@@ -29,6 +29,17 @@ final class IdentityLinks
         return (string) $row->account_id;
     }
 
+    /**
+     * Konto-ID zu Aussteller und Subjekt, für Ereignisse von Ident (#184); null ohne Verknüpfung. Ohne Prüfung von
+     * `tid`/`oid`: Ident-Ereignisse kommen nie von Entra.
+     */
+    public static function accountForSubject(string $issuer, string $subject): ?string
+    {
+        $accountId = DB::table(Federation::TABLE)->where('issuer', $issuer)->where('subject', $subject)->value('account_id');
+
+        return $accountId === null ? null : (string) $accountId;
+    }
+
     /** Verknüpfung anlegen; eine schon verknüpfte Identität wird abgewiesen (`already_linked`). */
     public static function link(Identity $identity, string $accountId): void
     {

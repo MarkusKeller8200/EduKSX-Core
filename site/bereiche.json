@@ -223,6 +223,11 @@
         },
         {
             "von": "Console",
+            "nach": "Events",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
             "nach": "Federation",
             "rueckbezug": false
         },
@@ -308,6 +313,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Service",
             "rueckbezug": false
         },
@@ -328,6 +338,21 @@
         },
         {
             "von": "Erasure",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
             "nach": "Security",
             "rueckbezug": false
         },
@@ -494,6 +519,11 @@
         {
             "von": "Platform",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Federation",
             "rueckbezug": false
         },
         {

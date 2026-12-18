@@ -94,13 +94,25 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
 
-### Modulliste für die Kopfzeile (S7, Stufe 1)
+### Modulliste für die Kopfzeile (S7, Stufen 1 und 2)
 
 `config/eduksx.php` → `modules` nennt die Module (`module`, `name`, `url`, optional `icon`, alles https).
 `Platform\ModuleList::build()` liefert sie nach `spec/v1/me-modules` sortiert, `forSwitcher()` in der Form des Bausteins
 `ModuleSwitcher` (`key`, `name`, `url`, `icon`); ungültige und doppelte Einträge fallen weg, `problems()` nennt sie. Nur
-Angaben zum Modul, keine zur Person. Stufe 2 (Abruf bei Ident mit Zwischenspeicher) folgt mit dem OIDC-Client (#162).
-`@experimental`.
+Angaben zum Modul, keine zur Person. `@experimental`.
+
+Stufe 2 (#232): Mit `eduksx.federation.ident_provider` und `eduksx.modules_from_ident.url` holt Core die Liste bei jeder
+Anmeldung über den Ident-Anbieter einmal bei Ident (`GET /api/v1/me/modules?organization=…` mit dem Access-Token dieser
+Anmeldung, höchstens 2 Sekunden) und legt sie in der Sitzung der Person ab (`Platform\IdentModules`). Das Token wird
+nicht gespeichert; die Organisation kommt aus `eduksx_roles.organization_id`. Die Liste gilt bis zum Ende der Sitzung
+oder bis zur nächsten Anmeldung, ein Entzug zeigt sich also erst dann (Entscheid 18.12.2026, EduKSX-Architektur
+`PLAN-S3-S6-S7` §3). Fällt Ident aus oder ist die Antwort ungültig, gilt die Liste aus `modules`. Voraussetzung beim
+Anbieter: Zielgruppe der Ident-API anfordern, bei Zitadel mit dem Scope
+`urn:zitadel:iam:org:project:id:<Ident-Projekt>:aud` in `scopes` (Ausnahme zu P2, nur für diesen Zweck). Symbole in der
+Kopfzeile mit `referrerpolicy="no-referrer"` laden. Die Liste gilt nur, wenn `OrganizationContext` die Organisation des
+Tokens nennt; in der Sitzung steht die Organisation nur als Hash. Längste Verzögerung eines Entzugs in der Kopfzeile ist
+die Lebensdauer der Sitzung (`session.lifetime` des Moduls). Werkzeuge, die ausgehende Anfragen aufzeichnen (Telescope,
+Debugbar), sehen Token und Organisation: im Betrieb nicht einschalten.
 
 ### /metrics (S5)
 
@@ -368,6 +380,7 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 | Verknüpfung mit dem Konto: Schnittstelle `Federation\AccountResolver` setzt das Modul um und bindet sie mit `Federation::accountsUsing()` ein; `Federation\IdentityLinks` (nachschlagen, anlegen, lösen, `forgetAccount()` Pflicht beim Löschen eines Kontos), `Federation\LinkPolicy` (einmalige Bestätigung mit lokalem Passwort, bei Verwaltungsrechten zusätzlich zweiter Faktor, gleiche Antwort für jede Ablehnung), `Federation\FederatedLogin`, Bestätigungsseite `eduksx.federation.link` (`{präfix}/verknuepfen`, Ansicht `eduksx::federation-link`, 5 Versuche in 5 Minuten). Neue Konten nur über `AccountResolver::provision()` mit Zuweisung | #219 | In Arbeit |
 | Abmelden `POST {präfix}/abmelden` (`eduksx.federation.logout`): zuerst endet die Sitzung im Modul, dann RP-initiated Logout beim Anbieter mit `client_id` und `post_logout_redirect_uri` (`eduksx.federation.after_logout`); antwortet der Anbieter nicht, bleibt es dabei. `Federation\FederationAudit` schreibt `login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused` mit Anbieter, interner Konto-ID und Fehlercode ins Sicherheitsprotokoll, nie Subjekt, E-Mail-Adresse oder Token. Befehl `php artisan eduksx:anmeldung-pruefen {anbieter}` prüft Einstellungen, Discovery, Schlüssel und Geheimnis und nennt die Adresse für die Anmeldung im Browser | #220 | In Arbeit |
 | Anmeldemodus `auth.mode` (`local`, `federated`, `mixed` nur mit `eduksx.federation.mixed_allowed`): `Federation\AuthMode::switchTo()` verlangt Verwaltungsrecht, frischen zweiten Faktor und in Richtung Anbieter die Probeanmeldung desselben Kontos (höchstens 10 Minuten, einmalig) sowie ein bereites Notfallkonto; beim Umschalten enden lokale Sitzungen normaler Konten. Das Modul setzt dazu `Federation\ModeAccounts` um und ruft im lokalen Login `AuthMode::attemptLocal()` und danach `AuthMode::localLoginSucceeded()` auf – ohne diesen Aufruf gibt es keine Sperre. Konto-IDs sind UUIDs; wer den Resolver später nicht mehr einbindet, sperrt auch die Notfallkonten (zuerst `eduksx:anmeldemodus local`). Tabelle `auth_mode_changes` (ohne Konto-ID, 1 Jahr). Ereignisse `AuthModeChanged`, `BreakGlassLogin`, `FederationGraceEnding` (7 Tage vor Fristende), `UnlinkedAccountsDeactivated`; das Modul informiert die Betroffenen. Befehl `php artisan eduksx:anmeldemodus` (Stand, `--deaktivieren` als Probelauf, mit `--bestaetigt` wirksam, Notfall zurück: `local --konto=<id>`) | #189 | In Arbeit |
+| Konten aus Ident (S3): Mit `eduksx.federation.ident_provider` (Schlüssel des Anbieters) gibt Core die S4-Ereignisse `ident.user.disabled` (sperren, Sitzungen beenden), `ident.user.deleted` (löschen nach Löschkonzept, danach Verknüpfung und Konto-ID im Sicherheitsprotokoll entfernt) und `ident.organization.deleted` an `Federation\AccountLifecycle` des Moduls weiter. Zuordnung über Aussteller und Subjekt in `identity_links`; unbekanntes Subjekt ohne Wirkung; Fehler im Modul → 500, Ident wiederholt; Methoden müssen idempotent sein. Sicherheitsprotokoll `account.locked_by_ident`, `account.deleted_by_ident`, `organization.removed_by_ident` | #184 | In Arbeit |
 
 ### Anmeldung (Stufe 1)
 
@@ -502,6 +515,8 @@ $hold = SecurityHolds::place($organizationId, 'ISV-2026-014', SecurityHolds::INC
 SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch oder Verfahren: nur auf einer Auswahl, mit Geschäftsnummer
 $seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
 $export = AuditLog::export($organizationId, $wer, ['from' => $von], 'Auftrag ISV-2026-014');   // eigenes Recht `access.audit.export`
+$antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold_id' => $hold]);   // Recht `access.audit.hold`
+AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
 ```
 
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur

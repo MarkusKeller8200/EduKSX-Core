@@ -2,8 +2,11 @@
 
 namespace EduKSX\Core\Platform;
 
+use EduKSX\Core\OrganizationContext;
+
 /**
- * Modulliste für die gemeinsame Kopfzeile (Plattform S7 Stufe 1, #185): Module aus `eduksx.modules`, ohne Ident.
+ * Modulliste für die gemeinsame Kopfzeile (Plattform S7, #185 und #232): nach einer Anmeldung über Ident die Liste aus
+ * Ident in der Sitzung ({@see IdentModules}, Stufe 2), sonst Module aus `eduksx.modules` (Stufe 1).
  * Die Form entspricht `modules` in spec/v1/me-modules (Stufe 2 liefert dieselbe Form von Ident). Die Liste enthält
  * nur Angaben zum Modul (Schlüssel, Name, Adresse, Symbol), keine zur Person und keine Rollen (Auflage D5).
  * Ungültige und doppelte Einträge fallen weg, damit die Kopfzeile bedienbar bleibt (Auflage Z2); `problems()` nennt sie.
@@ -19,8 +22,25 @@ final class ModuleList
      */
     public static function build(): array
     {
+        $session = app()->bound('session.store') && request()->hasSession() ? request()->session() : null;
+        $fromIdent = IdentModules::fromSession($session, OrganizationContext::current());
+        if ($fromIdent !== null) {
+            return $fromIdent;
+        }
+
+        return self::sanitize(self::entries());
+    }
+
+    /**
+     * Gültige Einträge, ohne Doppel, nur Felder des Schemas, nach Name sortiert (auch für die Liste aus Ident, N7).
+     *
+     * @param  array<int|string, mixed>  $entries
+     * @return list<array{module: string, name: string, url: string, icon?: string}>
+     */
+    public static function sanitize(array $entries): array
+    {
         $modules = [];
-        foreach (self::entries() as $entry) {
+        foreach (array_filter($entries, 'is_array') as $entry) {
             if (self::problem($entry) === null && ! isset($modules[$entry['module']])) {
                 $modules[$entry['module']] = self::clean($entry);
             }

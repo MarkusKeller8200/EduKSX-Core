@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
+  nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
+  Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).
 - **Datensicherung, erster Block (#276, #277, #278; KONZEPT-DATENSICHERUNG in EduKSX-Architektur):**
   - `Erasure\ErasureRegister`: Löschregister ausserhalb der Datenbank nach DB-Standard B3 – nur Art, ID, Zeitpunkt und
     Grund, nur anhängend in Monatsdateien, jede Zeile verschlüsselt (`EDUKSX_ERASURE_KEY`) und hash-verkettet;
@@ -27,6 +30,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
     Herkunft im Manifest mit eigener Stufe `staging` (SI18); keine Sicherung in einer offenen Transaktion; Fristen auf
     30 Tage bzw. 365 Tage begrenzt; liegengebliebene Zwischenstände räumt `--prune` nach 1 Stunde weg. Vorgänge im Sicherheitsprotokoll
     (`backup.created`, `backup.deleted`, `erasure.applied`).
+- **Modulliste aus Ident (#232, S7 Stufe 2):** `Platform\IdentModules` holt die Module bei der Anmeldung über den
+  Ident-Anbieter einmal bei Ident (`eduksx.modules_from_ident`) und hält sie in der Sitzung; `ModuleList::build()`
+  nimmt sie, sonst die Konfiguration (Stufe 1). Access-Token nur im Speicher (`Federation\TokenSet`), Organisation aus
+  `eduksx_roles` (`Identity::$organizationId`). Entscheid 18.12.2026, Auflagen N1–N8 des privacy-reviewer.
+- **Konten aus Ident, Etappe 1 (#184):** Neue optionale Schnittstelle `Federation\AccountLifecycle`. Mit
+  `eduksx.federation.ident_provider` gibt Core Sperre (`ident.user.disabled`), Löschung (`ident.user.deleted`) und
+  gelöschte Organisation (`ident.organization.deleted`) über S4 an das Kontomodell des Moduls weiter, entfernt nach
+  einer Löschung Verknüpfung und Konto-ID im Sicherheitsprotokoll (Pseudonym bleibt) und protokolliert ohne Subjekt.
+  Plan mit Auflagen Q1–Q8 des privacy-reviewer und Entscheiden K1–K7 vom 18.12.2026.
+- **Halt mit eigenem Recht und zweiter Person (#188, letzter Teil):** Neues Recht `access.audit.hold` (E76, Konzept
+  1.21; ab Werk nur Informationssicherheit und Datenschutz). `Access\AuditHolds` nimmt Anträge zum Setzen, Verschieben
+  und Aufheben eines Halts entgegen; sie wirken erst nach Bestätigung durch eine zweite Person mit demselben Recht.
+  Seite «Halt» der Rechteverwaltung unter `protokoll/halt`, Migration `security/2026_12_18_000900`
+  (`security_hold_requests`). Festlegung F83.
 - **Halt und Zugriffsentscheide (#188, Entscheide 18.12.2026):** Ein Halt endet spätestens nach 5 Jahren
   (`SecurityHolds::expire()`), ein 30 Tage überfälliger Halt wird einmal als Ereignis `Security\SecurityHoldOverdue`
   gemeldet (`escalate()`). Gleiche abgelehnte Zugriffe desselben Kontos sind je Stunde ein Eintrag mit Anzahl
@@ -382,11 +399,22 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.events.signature_rejected`.
 
 ### Behoben
+- **Mail-Protokoll ohne Fehlertext (#214):** Gespeichert und angezeigt wird bei Fehlern nur noch ein fester
+  Fehlerschlüssel (Kurzname der Ausnahme, sonst «Fehler»; neu `MailLog::errorKind()`), nie Freitext. Die Übersicht
+  bereinigt auch den Altbestand beim Lesen: Fehlertexte werden zu Schlüsseln, unmaskierte Adressen werden maskiert.
+  Ausnahmen ohne Meldung zeigen keinen Pfad mehr. Alte Einträge laufen mit der Frist von 90 Tagen aus.
+- **Nachtlauf, Mutationstests Servicekonten (#146):** Der Bereich Service lag mit 66,0 % unter der Grenze von 68 %.
+  Neue Tests für Anlegen, Ausstellen, Widerruf, Scopes, «zuletzt genutzt», alte Präfixe, Protokoll der Nutzung,
+  Sichtbarkeit und Grenzen beim Wechsel.
 - **Test ES256 (#250):** Die Testhilfe füllt die EC-Koordinaten auf 32 Bytes auf (RFC 7518 §6.2.1.2); bisher schlug
   `IdTokenVerifierTest` in etwa 2 von 256 Läufen fehl. Neuer Test mit führender Null.
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- **Rollenkonzept Version 1.22 (#211):** Feldgruppe für Felder mit «erhöhtem Schutz» (`*_protected`, Entscheid zu
+  EduKSX-Architektur #129): eigene Eigenschaft `elevated` im Berechtigungsmanifest, privilegiert und
+  protokollpflichtig, nie vererbbar, Delegation ab Werk aus, Zuweisung ohne Vier-Augen-Antrag (E77). Noch kein Code;
+  die Umsetzung folgt mit #282.
 - **Rollenkonzept Version 1.6 (#172):** Auflagen aus der Datenschutzprüfung zu Version 1.4 eingearbeitet (E42–E50):
   Kontrolle des Notfallzugriffs mit Frist, Pflichtkombinationen für besonders schützenswerte Rechte, Regeln für den
   Zugang ohne Konto, Geltungsbereiche einzelner Personen nicht im Token, Einschalten der automatischen Freigabe,

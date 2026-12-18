@@ -14,6 +14,7 @@ kein 0.9.0 an.
 
 | Punkt | Status |
 | --- | --- |
+| #211: Feldgruppe «erhöhter Schutz» im Rollenkonzept (Version 1.22, E77): Eigenschaft `elevated`, nicht vererbbar, Delegation ab Werk aus. Umsetzung im Code: #282 (`triage`). Vorgaben an die Module (Sperrvermerke, Ressourcenschnitt): EduKSX-Architektur #247 (`triage`). Danach #195: Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer` | Im Test |
 | #173: Etappen-Issues (Core 148, 156, 157, 149, Ident 36, Registry 322) tragen den Abschnitt «Ergänzung Rollenkonzept 1.3 bis 1.6» | Im Test |
 | #146: Nachtlauf «module» rot, weil Registry (`SitemapTest`, Registry #381) und Glossary (`EDUKSX_EVENTS_SOURCES`, Glossary #717) 0.9.0 noch nicht übernommen haben; im Core nichts zu korrigieren | In Arbeit |
 | #178: `tests.yml` überspringt reine Doku-Änderungen | Im Test |
@@ -58,7 +59,8 @@ kein 0.9.0 an.
 | #188, dritter Teil (K3, K6): `Security\SecurityLogReader`, `Access\AuditLog` (Lesen, Auskunft, Export mit `access.audit.export`, E75), `AccessAudit::toSecurityLog()` (R43); F81. `2c` steht in `umgesetzt` | Im Test |
 | #188, Seite «Protokoll» der Rechteverwaltung (`Http\Controllers\AccessAuditController`, Ansicht `access/audit`, Adresse `protokoll`): Liste, Auskunft zu einem Konto, Export mit zweitem Faktor; F82 | Im Test |
 | #188, Entscheide 18.12.2026: Halt endet nach 5 Jahren und wird nach 30 Tagen Überfälligkeit gemeldet (`SecurityHolds::expire()/escalate()`, Ereignis `SecurityHoldOverdue`); gleiche Ablehnungen je Stunde ein Eintrag (`AccessAudit::flushDenied()`); F78 b, F81 d | Im Test |
-| #188, offen aus F77, F78, F80 und F81: Obergrenze, Ziel bei Zuordnung und Rollen, Recht, Seite und Höchstdauer für den Halt, Abgleich der Hüllen, Folgenabschätzung, zweiter Faktor vor dem Export, Seite «Protokoll» | Offen |
+| #188, letzter Teil: Halt mit eigenem Recht `access.audit.hold` und Bestätigung durch eine zweite Person (`Access\AuditHolds`, Tabelle `security_hold_requests`, Seite «Halt» unter `protokoll/halt`); E76, F83, Konzept 1.21 | Im Test |
+| #188, offen aus F77 b, F80, F81 und F82: Ziel bei Zuordnung und Rollen, Abgleich der Hüllen, Folgenabschätzung, Umfang der Auskunft, Exportdatei, Weg zur Bestätigung mit dem zweiten Faktor | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
 | #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |
 | #157, sechster Teil: geerbte Rechte eines Updates warten auf die Freigabe (Vorlage und Elternrollen im freigegebenen Stand; R11, E74, F54). E74 nach Empfehlung gewählt, Bestätigung Markus offen | Im Test |
@@ -163,6 +165,12 @@ Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; opens
   Verfahren des Moduls, Test «gesperrt wie unbekannt», `eduksx:anmeldung-pruefen` meldet Modus und Resolver). Offen:
   Konto-IDs in Ereignissen der Warteschlange (`jobs`, `failed_jobs`) – Aufbewahrung festlegen; Notfallweg im
   Betriebshandbuch, falls der Resolver fehlt; Prüfung der Verknüpfung je Anbieter bei der Probe. Status: Offen.
+
+- Mail-Protokoll (#214, 18.12.2026): Datenschutzprüfung des Plans «mit Auflagen». Umgesetzt: feste Fehlerschlüssel
+  statt Fehlertext, Altbestand beim Lesen bereinigt (Fehler und Adressen), Frist 90 Tage (täglich 02:30 im Zeitplan
+  von Core; Glossary zusätzlich über `ApplyRetention`). Status: Im Test. Offen: Domain-Anteil der maskierten Adresse
+  (private Domains), Frist und Rechte für `failed_jobs` (volle Meldung und Payload), Backups nicht geprüft; Freigabe
+  der begründeten Ausnahme «keine Rohprotokolle auf Systemseiten» durch Projektverantwortliche:r. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)
 
