@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (46): Berechtigungsmanifest nach Schema 2 im Steckbrief als `access` (#344, E24) für das Register
+> der Rechte in Ident (#36). Schema-Kopie aus EduKSX-Architektur main (PR 268, e528d70).
+>
 > Stand 18.12.2026 (45): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
 > zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
 > zusätzlich ausgeschaltet bis zur Klärung der Subjekte.

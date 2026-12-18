@@ -72,6 +72,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   die Anzahl (mindestens 5). Grundlage als `<quelle>:<verweis>` (z. B. `zgb:314c`), nie ein Name oder eine Kennzahl
   einer Person. Ohne diese Angaben, mit weiteren Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
   `failed()` vermerkt eine danach gescheiterte Herausgabe derselben Organisation. Konzept: F89 in Version 1.29 (folgt). Kategorie `sensitive` (ab Werk 5 Jahre).
+- **Berechtigungsmanifest im Steckbrief (#344; Rollenkonzept E24, E32; Ident #36):** `Platform\Manifest` gibt ein
+  gültiges Manifest nach Schema 2 (`eduksx.access`, `AccessManifest::problems()` leer) als `access` aus; Ident liest
+  es als Register der Rechte. Ohne Schema 2 bleibt alles wie bisher; ein ungültiges oder anderes Schema erscheint
+  nicht. Mit Schema 2 entfällt die alte Liste `abilities`, und `roles` kommt aus `access.roles`. Kopie von
+  `spec/v1/module-manifest.schema.json` nachgeführt (EduKSX-Architektur #268); das Update bringt die noch
+  ungenutzten Schemas `v2/account-status*` aus dem Architektur-Repository mit. `access` enthält nur die
+  Werkseinstellung des Moduls, nie Werte einer Instanz oder Schule.
 - **Sicherheitsprotokoll ohne Organisation (#329):** `SecurityLogReader::platformPage()`, `platformAll()` und
   `platformSubject()` lesen nur Einträge ohne Organisation (Plattformkontext), nie mehrere Organisationen zugleich.
   `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` verlangen ein Plattformrecht des Moduls
