@@ -186,6 +186,8 @@ final class SecurityRetentionTest extends TestCase
         $this->assertSame('roles', SecurityRetention::category('access.assignment.revoked'));
         $this->assertSame('security', SecurityRetention::category('access.assignments.viewed'));
         $this->assertSame('sensitive', SecurityRetention::category('access.matrix.exported'));
+        $this->assertSame('sensitive', SecurityRetention::category('access.decision.exported'), 'Export mit erhöhtem Schutz (E77 l)');
+        $this->assertSame('security', SecurityRetention::category('access.decision.allowed'));
         $this->assertSame('emergency', SecurityRetention::category('access.emergency_started'));
         $this->assertSame('security', SecurityRetention::category('reports.read'));
         $this->assertSame([365, 1825], [SecurityRetention::days('security'), SecurityRetention::days('roles')]);

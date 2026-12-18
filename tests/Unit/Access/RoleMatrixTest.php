@@ -27,8 +27,9 @@ final class RoleMatrixTest extends TestCase
                 'pupils.read' => $ability('Lernende lesen', true),
                 'pupils.contact' => $ability('Erziehungsberechtigte kontaktieren', false),
                 'reports.read' => $ability('Berichte lesen', false, true),
+                'pupils.read_protected' => ['protection' => 'privileged', 'elevated' => true] + $ability('Lernende: Felder mit erhöhtem Schutz lesen', false),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'contact' => ['pupils.contact'], 'counsellor' => ['reports.read']],
+            'roles' => ['reader' => ['pupils.read'], 'contact' => ['pupils.contact', 'pupils.read_protected'], 'counsellor' => ['reports.read']],
             'function_roles' => ['pedagogy.teacher' => ['reader', 'contact'], 'org.pedagogy.cycle3_head' => ['counsellor']],
             CustomRole::MANIFEST_KEY => ['org.pedagogy.cycle3_head' => 'pedagogy.teacher'],
         ];
@@ -39,7 +40,7 @@ final class RoleMatrixTest extends TestCase
     {
         $rows = array_column(RoleMatrix::rows(self::manifest(), ['org.pedagogy.cycle3_head' => ['counsellor']]), null, 'function_role');
 
-        $this->assertSame(['pupils.contact' => 'direct', 'pupils.read' => 'direct'], array_column($rows['pedagogy.teacher']['abilities'], 'origin', 'key'));
+        $this->assertSame(['pupils.contact' => 'direct', 'pupils.read' => 'direct', 'pupils.read_protected' => 'direct'], array_column($rows['pedagogy.teacher']['abilities'], 'origin', 'key'));
         $this->assertSame(RoleMapping::STANDARD, $rows['pedagogy.teacher']['state']);
         $this->assertSame(['pupils.read' => 'inherited'], array_column($rows['pedagogy.class_teacher']['abilities'], 'origin', 'key'));
         $head = $rows['org.pedagogy.cycle3_head'];
@@ -58,9 +59,25 @@ final class RoleMatrixTest extends TestCase
             $this->assertCount(count(RoleMatrix::HEADER), $line);
         }
         $this->assertTrue(in_array(
-            ['org.pedagogy.cycle3_head', 'pedagogy.teacher', 'angepasst', 'counsellor', 'reports.read', 'Berichte lesen', 'direkt', 'normal', 'ja', 'ja', 'nein'],
+            ['org.pedagogy.cycle3_head', 'pedagogy.teacher', 'angepasst', 'counsellor', 'reports.read', 'Berichte lesen', 'direkt', 'normal', 'ja', 'nein', 'ja', 'nein'],
             $table,
             true,
         ));
+    }
+
+    /** E77 n, R10: Matrix und Export zeigen «erhöhter Schutz» als eigenes Merkmal, getrennt von «besonders schützenswert». */
+    public function test_elevated_is_its_own_column(): void
+    {
+        $rows = array_column(RoleMatrix::rows(self::manifest()), null, 'function_role');
+        $flags = array_column($rows['pedagogy.teacher']['abilities'], null, 'key');
+        $this->assertTrue($flags['pupils.read_protected']['elevated']);
+        $this->assertFalse($flags['pupils.read_protected']['sensitive']);
+        $this->assertFalse($flags['pupils.read']['elevated']);
+
+        $this->assertContains('Erhöhter Schutz', RoleMatrix::HEADER);
+        $column = array_search('Erhöhter Schutz', RoleMatrix::HEADER, true);
+        $lines = array_column(RoleMatrix::table([$rows['pedagogy.teacher']]), null, 4);
+        $this->assertSame('ja', $lines['pupils.read_protected'][$column]);
+        $this->assertSame('nein', $lines['pupils.read'][$column]);
     }
 }

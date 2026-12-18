@@ -48,8 +48,9 @@ final class AccessInspectorTest extends TestCase
                 'pupils.read' => self::ability('Lernende lesen'),
                 'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false]),
                 'reports.read' => self::ability('Berichte lesen', ['inheritable' => false, 'approval' => true]),
+                'pupils.read_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz lesen', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true]),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'contact' => ['pupils.contact'], 'counsellor' => ['reports.read']],
+            'roles' => ['reader' => ['pupils.read'], 'contact' => ['pupils.contact'], 'counsellor' => ['reports.read'], 'protected_reader' => ['pupils.read_protected']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['contact']],
         ]);
     }
@@ -227,5 +228,15 @@ final class AccessInspectorTest extends TestCase
         config(['eduksx.access_state.local' => false]);
         $this->expectException(LogicException::class);
         AccessInspector::explain(self::ORG, 'konto-17', $request, 'konto-8');
+    }
+
+    /** E77 n, R19: Der Inspektor nennt «erhöhter Schutz» als eigenes Merkmal, auch wenn das Recht fehlt. */
+    public function test_elevated_is_named_as_its_own_condition(): void
+    {
+        $result = AccessInspector::explain(self::ORG, 'konto-17', new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-3a']]), 'konto-8');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertSame([AccessInspector::AUDIT, AccessInspector::ELEVATED], $result['conditions']);
+        $this->assertNotContains(AccessInspector::STEP_UP, $result['conditions']);
     }
 }

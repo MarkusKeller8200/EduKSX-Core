@@ -30,7 +30,8 @@ use LogicException;
  * - Er rechnet mit dem, was jetzt gilt (Zuweisungen, Zuordnung, freigegebener Stand, Sperren), und löst keinen
  *   Zugriff aus: Im Zugriffsprotokoll des geprüften Kontos entsteht kein Eintrag.
  * - Der zweite Faktor des geprüften Kontos ist dem Inspektor nicht bekannt: Er rechnet, als wäre er bestätigt, und
- *   nennt unter `conditions`, wenn das Recht ihn verlangt.
+ *   nennt unter `conditions`, wenn das Recht ihn verlangt. Ein Recht mit erhöhtem Schutz (E77 n) steht dort als
+ *   eigenes Merkmal `elevated`, getrennt von «besonders schützenswert».
  *
  * Nur im lokalen Betrieb; mit Ident liefert Ident die Herkunft (E53).
  *
@@ -43,6 +44,9 @@ final class AccessInspector
 
     /** Bedingung: Der Zugriff wird protokolliert. */
     public const AUDIT = 'audit';
+
+    /** Bedingung: Das Recht hat erhöhten Schutz (E77 n): Anmeldung mit zweitem Faktor, Referenz der Datensätze. */
+    public const ELEVATED = 'elevated';
 
     private const REFUSED = 'Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).';
 
@@ -70,7 +74,7 @@ final class AccessInspector
             $decision = new AccessDecision(false, AccessDecision::NO_PATH, $request->ability);
         } else {
             $claim = LocalClaim::forAccount($organizationId, $subject);
-            $decision = AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($organizationId), true);
+            $decision = AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($organizationId), true, true);
         }
         $conditions = [];
         if (is_array($ability) && ($ability['step_up'] ?? false) === true) {
@@ -78,6 +82,9 @@ final class AccessInspector
         }
         if (is_array($ability) && ($ability['audit'] ?? false) === true) {
             $conditions[] = self::AUDIT;
+        }
+        if (is_array($ability) && ($ability[AccessManifest::ELEVATED] ?? false) === true) {
+            $conditions[] = self::ELEVATED;
         }
         SecurityLog::step('access.inspector.used', ['type' => 'account', 'id' => $subject], 'ok', $organizationId,
             ['ability' => $request->ability, 'allowed' => $decision->allowed, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,

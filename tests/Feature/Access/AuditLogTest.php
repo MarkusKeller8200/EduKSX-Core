@@ -13,6 +13,7 @@ use EduKSX\Core\Access\AuditLog;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
+use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -251,6 +252,27 @@ final class AuditLogTest extends TestCase
         $denied = DB::table('security_events')->where('action', 'access.decision.denied')->sole();
         $this->assertSame([null, 'guest', 'denied'], [$denied->actor_id, $denied->actor_type, $denied->result]);
         $this->assertSame(['ability' => 'pupils.read', 'reason' => 'no_path', 'context' => 'organization', 'session' => 'sitzung-1'], json_decode((string) $denied->details, true));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** E77 k, E77 l, R43: Erhöhter Schutz steht mit Merkmal, Zweckkategorie und Referenzen im Protokoll; ein Export als Bekanntgabe. */
+    public function test_elevated_decisions_name_records_and_exports(): void
+    {
+        AccessAudit::toSecurityLog();
+        $record = '0193a1b2-0000-7000-8000-0000000c0193';
+        $entry = ['ability' => 'pupils.read_protected', 'allowed' => true, 'reason' => 'allowed', 'assignments' => ['a-1'], 'actor' => 'person',
+            'subject' => self::PERSON, 'organization_id' => self::ORG, 'configuration_version' => 3, 'context' => 'organization',
+            'elevated' => true, 'category' => 'functional', 'records' => [$record], 'export' => false];
+
+        $this->assertTrue(AccessAudit::write($entry));
+        $this->assertTrue(AccessAudit::write(['ability' => 'pupils.export_protected', 'export' => true] + $entry));
+
+        $read = DB::table('security_events')->where('action', 'access.decision.allowed')->sole();
+        $this->assertSame(['ability' => 'pupils.read_protected', 'reason' => 'allowed', 'assignments' => ['a-1'], 'configuration_version' => 3, 'context' => 'organization',
+            'elevated' => true, 'category' => 'functional', 'records' => [$record]], json_decode((string) $read->details, true));
+        $export = DB::table('security_events')->where('action', 'access.decision.exported')->sole();
+        $this->assertSame('ok', $export->result);
+        $this->assertSame('sensitive', SecurityRetention::category($export->action));
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 
