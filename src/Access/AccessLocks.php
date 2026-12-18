@@ -52,14 +52,15 @@ final class AccessLocks
     public static function suspendRole(string $organizationId, string $role, string $by): void
     {
         $organizationId = self::prepare($organizationId, $by);
-        if ((! RoleCatalog::has($role) && ! CustomRoles::has($organizationId, $role)) || $role === RoleCatalog::ROOT) {
-            throw new AccessLockRefused(['Diese Rolle gibt es weder im Katalog noch als eigene Rolle der Organisation.']);
-        }
         if (in_array($role, [Assignments::ORG_ADMIN, ...RoleCatalog::ancestors(Assignments::ORG_ADMIN)], true)) {
             throw new AccessLockRefused(['Diese Rolle lässt sich nicht als Ganzes sperren: Die Organisation hätte keinen Organisations-Admin mehr. Bitte einzelne Zuweisungen oder Konten sperren.']);
         }
         DB::transaction(function () use ($organizationId, $role, $by): void {
+            // zuerst das Recht: Ohne Befugnis erfährt niemand, welche eigenen Rollen die Organisation führt
             self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
+            if ((! RoleCatalog::has($role) && ! CustomRoles::has($organizationId, $role)) || $role === RoleCatalog::ROOT) {
+                throw new AccessLockRefused(['Diese Rolle gibt es weder im Katalog noch als eigene Rolle der Organisation.']);
+            }
             if (AccessState::isBlocked($organizationId, AccessState::ROLE, $role)) {
                 throw new AccessLockRefused(['Die Rolle ist bereits gesperrt.']);
             }

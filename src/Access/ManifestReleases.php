@@ -67,6 +67,56 @@ final class ManifestReleases
     }
 
     /**
+     * Wirkungsanalyse der Freigabe (R31): Welche Funktionsrollen gewinnen oder verlieren Rechte, wenn der jetzige
+     * Stand des Manifests freigegeben wird? Gerechnet mit der veröffentlichten Zuordnung und den eigenen Rollen der
+     * Organisation. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`).
+     *
+     * @return array<string, array{gained: list<string>, lost: list<string>}>
+     */
+    public static function impact(string $organizationId): array
+    {
+        if (! RoleMappings::enabled()) {
+            return [];
+        }
+        $manifest = self::manifest();
+        $custom = RoleMappings::current($organizationId);
+        $own = CustomRoles::parents($organizationId);
+        $before = self::applied($manifest, self::released($organizationId), $custom, $own);
+        $after = self::applied($manifest, ManifestRelease::snapshot($manifest), $custom, $own);
+        $roles = [];
+        foreach ([...RoleCatalog::assignable(), ...array_keys($own)] as $role) {
+            $had = RoleMapping::abilities($before, is_array($before['function_roles']) ? $before['function_roles'] : [], $role);
+            $has = RoleMapping::abilities($after, is_array($after['function_roles']) ? $after['function_roles'] : [], $role);
+            $gained = array_values(array_diff($has, $had));
+            $lost = array_values(array_diff($had, $has));
+            if ($gained !== [] || $lost !== []) {
+                $roles[$role] = ['gained' => $gained, 'lost' => $lost];
+            }
+        }
+
+        return $roles;
+    }
+
+    /**
+     * Manifest, wie es mit diesem Stand, dieser Anpassung und diesen eigenen Rollen gälte.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  array<array-key, mixed>  $released
+     * @param  array<string, list<string>>  $custom
+     * @param  array<string, string>  $own
+     * @return array<array-key, mixed>
+     */
+    private static function applied(array $manifest, array $released, array $custom, array $own): array
+    {
+        $effective = ManifestRelease::filter($manifest, $released);
+        $effective['function_roles'] = RoleMapping::effective($effective, $custom);
+        $effective[CustomRole::MANIFEST_KEY] = $own;
+        $effective[CustomRole::CUT_KEY] = ManifestRelease::heldParents($released);
+
+        return $effective;
+    }
+
+    /**
      * Grundrollen, über die hinaus für die Organisation noch nichts geerbt wird ({@see ManifestRelease::heldParents()}).
      *
      * @return list<string>
@@ -149,7 +199,10 @@ final class ManifestReleases
             $auto = $autoRelease ?? (bool) $active->auto_release;
             $second = $auto && ! (bool) $active->auto_release;   // einschalten nur mit zweiter Person (E46)
             $pending = ManifestRelease::pending($manifest, self::decode($active));
-            if ($pending === [] && $auto === (bool) $active->auto_release) {
+            // Stand aus der Zeit vor Vorlage und Katalog (F54): festhalten ist eine Freigabe mit zweiter Person
+            $older = ! ManifestRelease::complete(self::decode($active));
+            $second = $second || $older;
+            if ($pending === [] && ! $older && $auto === (bool) $active->auto_release) {
                 throw new MappingRefused(['Es wartet nichts auf eine Freigabe.']);
             }
             foreach ($pending as $abilities) {
@@ -245,10 +298,11 @@ final class ManifestReleases
         return $count;
     }
 
-    /** Zustand eines Stands oder null. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`). */
-    public static function state(string $id): ?string
+    /** Zustand eines Stands dieser Organisation oder null. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`). */
+    public static function state(string $organizationId, string $id): ?string
     {
-        $state = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('state') : null;
+        $state = Str::isUuid($id) && Str::isUuid($organizationId)
+            ? DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('id', strtolower($id))->value('state') : null;
 
         return is_string($state) ? $state : null;
     }

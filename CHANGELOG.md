@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, Auflagen der Datenschutzprüfung zur Etappe 2c (#157):** `ManifestReleases::impact()` (Wirkung der
+  Freigabe je Funktionsrolle), `ManifestRelease::complete()`; Schritte prüfen zuerst das Recht; ein älterer Stand wird
+  mit zweiter Person nachgezogen; die Sperre einer zugewiesenen Rolle gilt auch für geerbte Einträge eines schon
+  ausgestellten Claims. **Übernahme nötig (nur wer die Etappe 2c schon nutzt):** `RoleMappings::state()` und
+  `ManifestReleases::state()` verlangen als ersten Parameter die Organisation. Festlegungen F55–F60 (F56–F60 offen).
 - **Rollenmodell, geerbte Rechte nach einem Update (#157, Etappe 2c, sechster Teil):** Der freigegebene Stand je
   Organisation (`Access\ManifestReleases`) hält auch die Vorlage der Zuordnung und die Elternrollen des Katalogs
   fest. Gibt ein Update einer Funktionsrolle eine weitere Modulrolle oder einer Grundrolle eine andere Elternrolle,

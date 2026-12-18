@@ -45,7 +45,8 @@ final class MatrixExport
         if (! SecurityLog::installed()) {
             throw new LogicException('Matrix: Das Sicherheitsprotokoll ist nicht eingerichtet; ohne Protokoll gibt es keinen Export (E33).');
         }
-        if (! Str::isUuid($organizationId) || $by === '' || $by === 'system' || strlen($by) > 255 || preg_match('/[@\s]/', $by) === 1) {
+        if (! Str::isUuid($organizationId) || $by === '' || $by === 'system' || strlen($by) > 255 || preg_match('/[@\s]/', $by) === 1
+            || (Str::isUuid($by) && $by !== strtolower($by))) {
             throw new MappingRefused(['Organisation oder handelndes Konto fehlt.']);
         }
         $organizationId = strtolower($organizationId);

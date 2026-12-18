@@ -134,6 +134,16 @@ final class ManifestRelease
     }
 
     /**
+     * Hält der Stand auch die Vorlage und die Elternrollen fest? Ein Stand aus der Zeit davor hält nichts zurück.
+     *
+     * @param  array<array-key, mixed>  $released
+     */
+    public static function complete(array $released): bool
+    {
+        return is_array($released[self::TEMPLATE] ?? null) && is_array($released[self::PARENTS] ?? null);
+    }
+
+    /**
      * Grundrollen, deren Elternrolle sich gegenüber dem freigegebenen Stand geändert hat (R11): Über sie hinaus wird
      * nichts geerbt, bis die Schule freigibt ({@see CustomRole::CUT_KEY}).
      *

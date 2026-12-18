@@ -152,7 +152,7 @@ final class RoleMappingsTest extends TestCase
         RoleMappings::publish($id, 'konto-8');
 
         $this->assertSame(['reader', 'contact'], self::claimed()['direct']);
-        $this->assertSame(RoleMappings::PUBLISHED, RoleMappings::state($id));
+        $this->assertSame(RoleMappings::PUBLISHED, RoleMappings::state(self::ORG, $id));
         $this->assertSame(1, RoleMappings::version(self::ORG));
         $this->assertSame($template, config('eduksx.access'));
         $this->assertSame(['access.mapping.drafted', 'access.mapping.validated', 'access.mapping.published'],
@@ -184,8 +184,8 @@ final class RoleMappingsTest extends TestCase
         $second = self::published([]);
 
         $this->assertSame(['direct' => ['contact'], 'inherited' => ['reader']], self::claimed());
-        $this->assertSame(RoleMappings::SUPERSEDED, RoleMappings::state($first));
-        $this->assertSame(RoleMappings::PUBLISHED, RoleMappings::state($second));
+        $this->assertSame(RoleMappings::SUPERSEDED, RoleMappings::state(self::ORG, $first));
+        $this->assertSame(RoleMappings::PUBLISHED, RoleMappings::state(self::ORG, $second));
         $this->assertSame(2, RoleMappings::version(self::ORG));
         $this->assertSame(1, DB::table('access_mappings')->where('state', 'published')->count());
     }
@@ -204,11 +204,11 @@ final class RoleMappingsTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => RoleMappings::approve($id, 'konto-5')));   // nie selbst
         $this->assertNotSame([], self::refused(fn () => RoleMappings::approve($id, 'konto-8')));   // ohne das Recht
         RoleMappings::approve($id, 'konto-1');
-        $this->assertSame(RoleMappings::APPROVED, RoleMappings::state($id));
+        $this->assertSame(RoleMappings::APPROVED, RoleMappings::state(self::ORG, $id));
 
         $this->assertNotSame([], self::refused(fn () => RoleMappings::change($id, ['pedagogy.teacher' => ['counsellor']], 'konto-8')));   // nicht der eigene Entwurf
         RoleMappings::change($id, ['pedagogy.teacher' => ['counsellor']], 'konto-5');
-        $this->assertSame(RoleMappings::DRAFT, RoleMappings::state($id));
+        $this->assertSame(RoleMappings::DRAFT, RoleMappings::state(self::ORG, $id));
         $this->assertNull(DB::table('access_mappings')->where('id', $id)->value('approved_by_id'));
         $this->assertNotSame([], self::refused(fn () => RoleMappings::publish($id, 'konto-5')));
 
@@ -243,7 +243,7 @@ final class RoleMappingsTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => RoleMappings::publish($id, 'konto-8')));
         RoleMappings::validate($id, 'konto-8');
         RoleMappings::publish($id, 'konto-8');
-        $this->assertSame(RoleMappings::PUBLISHED, RoleMappings::state($id));
+        $this->assertSame(RoleMappings::PUBLISHED, RoleMappings::state(self::ORG, $id));
     }
 
     /** R39: Das Zurückgehen auf einen älteren Inhalt hebt keine zwischenzeitliche Sperre auf. */
@@ -275,7 +275,7 @@ final class RoleMappingsTest extends TestCase
         $this->assertTrue(RoleMappings::validate($id, 'konto-8')['approval']);   // eigene Rolle gewinnt: zweite Person
         RoleMappings::submit($id, 'konto-8');
         RoleMappings::reject($id, 'konto-1');
-        $this->assertSame(RoleMappings::REJECTED, RoleMappings::state($id));
+        $this->assertSame(RoleMappings::REJECTED, RoleMappings::state(self::ORG, $id));
         $this->assertNotSame([], self::refused(fn () => RoleMappings::publish($id, 'konto-8')));
         $this->assertSame([], RoleMappings::current(self::ORG));
     }

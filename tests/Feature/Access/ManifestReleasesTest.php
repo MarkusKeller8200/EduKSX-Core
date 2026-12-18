@@ -145,7 +145,7 @@ final class ManifestReleasesTest extends TestCase
         $this->assertSame(['contact' => ['reports.read']], ManifestReleases::pending(self::ORG));
 
         $id = ManifestReleases::release(self::ORG, 'konto-8');
-        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state($id));
+        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state(self::ORG, $id));
         $this->assertFalse(self::allowed('reports.read'));
         $this->assertNotSame([], self::refused(fn () => ManifestReleases::approve($id, 'konto-8')));    // ohne das Recht, und der eigene Antrag
         $this->assertNotSame([], self::refused(fn () => ManifestReleases::approve($id, 'konto-17')));
@@ -169,7 +169,7 @@ final class ManifestReleasesTest extends TestCase
         $this->assertFalse(self::allowed('pupils.list'));
         $id = ManifestReleases::release(self::ORG, 'konto-8');
 
-        $this->assertSame(ManifestReleases::ACTIVE, ManifestReleases::state($id));
+        $this->assertSame(ManifestReleases::ACTIVE, ManifestReleases::state(self::ORG, $id));
         $this->assertTrue(self::allowed('pupils.list'));
         $this->assertNotSame([], self::refused(fn () => ManifestReleases::release(self::ORG, 'konto-8')));   // es wartet nichts
     }
@@ -180,7 +180,7 @@ final class ManifestReleasesTest extends TestCase
         Event::fake([ManifestRightsReleased::class]);
         $this->assertSame(0, ManifestReleases::sync());
         $id = ManifestReleases::release(self::ORG, 'konto-8', autoRelease: true);
-        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state($id));
+        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state(self::ORG, $id));
         $this->assertFalse(ManifestReleases::autoRelease(self::ORG));
         ManifestReleases::approve($id, 'konto-1');
         $this->assertTrue(ManifestReleases::autoRelease(self::ORG));
@@ -226,7 +226,7 @@ final class ManifestReleasesTest extends TestCase
         $this->assertSame($missing, self::refused(fn () => ManifestReleases::approve($id, 'konto-17')));
         $this->assertNotSame([], self::refused(fn () => ManifestReleases::approve($id, 'konto-5')));   // nie selbst
         ManifestReleases::reject($id, 'konto-1');
-        $this->assertSame(ManifestReleases::REJECTED, ManifestReleases::state($id));
+        $this->assertSame(ManifestReleases::REJECTED, ManifestReleases::state(self::ORG, $id));
         $this->assertFalse(self::allowed('reports.read'));
     }
 
@@ -243,12 +243,38 @@ final class ManifestReleasesTest extends TestCase
         $this->assertSame(['@template' => ['pedagogy.class_teacher/counsellor']], ManifestReleases::pending(self::ORG));
 
         $id = ManifestReleases::release(self::ORG, 'konto-8');
-        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state($id));
+        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state(self::ORG, $id));
         $this->assertFalse(self::allowed('reports.read'));
         ManifestReleases::approve($id, 'konto-1');
 
         $this->assertTrue(self::allowed('reports.read'));
         $this->assertSame([], ManifestReleases::pending(self::ORG));
+    }
+
+    /** R31: Vor der Freigabe zeigt die Wirkungsanalyse, welche Funktionsrollen Rechte gewinnen. */
+    public function test_impact_names_the_function_roles(): void
+    {
+        $this->assertSame([], ManifestReleases::impact(self::ORG));
+
+        self::update(['contact' => ['pupils.contact', 'reports.read']]);
+
+        $this->assertSame(['pedagogy.class_teacher' => ['gained' => ['reports.read'], 'lost' => []]], ManifestReleases::impact(self::ORG));
+    }
+
+    /** R11: Ein Stand aus der Zeit vor Vorlage und Katalog lässt sich nur mit zweiter Person nachziehen; danach wartet nichts mehr. */
+    public function test_older_snapshot_is_captured_with_a_second_person(): void
+    {
+        $row = DB::table('access_manifest_releases')->where('state', 'active')->first();
+        $snapshot = (array) json_decode((string) $row->snapshot, true);
+        unset($snapshot['@template'], $snapshot['@parents']);
+        DB::table('access_manifest_releases')->where('id', $row->id)->update(['snapshot' => json_encode((object) $snapshot)]);
+
+        $id = ManifestReleases::release(self::ORG, 'konto-8');
+        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state(self::ORG, $id));
+        ManifestReleases::approve($id, 'konto-1');
+
+        $this->assertNotSame([], self::refused(fn () => ManifestReleases::release(self::ORG, 'konto-8')));   // nichts wartet mehr
+        $this->assertNull(ManifestReleases::state('0193a1b2-0000-7000-8000-00000000b002', $id));   // andere Organisation
     }
 
     /** Tabelle nach den Datenbank-Standards: Hauptobjekt der Organisation, jede Spalte mit Datenklasse und Beschreibung. */

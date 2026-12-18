@@ -695,6 +695,28 @@ final class Assignments
     }
 
     /**
+     * Funktionsrolle je Zuweisung, für die Sperrprüfung eines schon ausgestellten Claims.
+     *
+     * @internal
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string> ID der Zuweisung → Funktionsrolle
+     */
+    public static function functionRoles(string $organizationId, array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, Str::isUuid(...))));
+        if ($ids === [] || ! Str::isUuid($organizationId)) {
+            return [];
+        }
+        $roles = [];
+        foreach (DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->whereIn('id', $ids)->whereNotNull('function_role')->get(['id', 'function_role']) as $row) {
+            $roles[(string) $row->id] = (string) $row->function_role;
+        }
+
+        return $roles;
+    }
+
+    /**
      * Anzahl offener Zuweisungen an diese Rolle: beantragt, aktiv oder gesperrt und nicht abgelaufen.
      *
      * @internal
