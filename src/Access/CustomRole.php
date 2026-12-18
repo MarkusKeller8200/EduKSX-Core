@@ -26,7 +26,7 @@ final class CustomRole
 
     /**
      * Schlüssel im Manifest der Organisation: Grundrollen, deren Elternrolle sich mit einem Update geändert hat und
-     * noch nicht freigegeben ist ({@see ManifestRelease::filter()}, R11). Über sie hinaus wird nichts geerbt.
+     * noch nicht freigegeben ist ({@see ManifestRelease::heldParents()}, R11). Über sie hinaus wird nichts geerbt.
      */
     public const CUT_KEY = 'pending_parents';
 

@@ -103,8 +103,7 @@ final class ManifestRelease
     public static function filter(array $manifest, array $released): array
     {
         $roles = [];
-        $snapshot = self::snapshot($manifest);
-        foreach ($snapshot as $role => $abilities) {
+        foreach (self::snapshot($manifest) as $role => $abilities) {
             if (str_starts_with($role, '@')) {
                 continue;
             }
@@ -130,18 +129,31 @@ final class ManifestRelease
             }
             $manifest['function_roles'] = $mapping;
         }
-        $parents = $released[self::PARENTS] ?? null;
-        if (is_array($parents)) {
-            $cut = [];
-            foreach ($snapshot[self::PARENTS] as $role => $parent) {
-                if (($parents[$role] ?? null) !== $parent) {
-                    $cut[] = $role;
-                }
-            }
-            $manifest[CustomRole::CUT_KEY] = $cut;
-        }
 
         return $manifest;
+    }
+
+    /**
+     * Grundrollen, deren Elternrolle sich gegenüber dem freigegebenen Stand geändert hat (R11): Über sie hinaus wird
+     * nichts geerbt, bis die Schule freigibt ({@see CustomRole::CUT_KEY}).
+     *
+     * @param  array<array-key, mixed>  $released
+     * @return list<string>
+     */
+    public static function heldParents(array $released): array
+    {
+        $parents = $released[self::PARENTS] ?? null;
+        if (! is_array($parents)) {
+            return [];
+        }
+        $held = [];
+        foreach (RoleCatalog::parents() as $role => $parent) {
+            if (($parents[$role] ?? null) !== $parent) {
+                $held[] = $role;
+            }
+        }
+
+        return $held;
     }
 
     /**

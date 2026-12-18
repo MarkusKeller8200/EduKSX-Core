@@ -388,6 +388,7 @@ final class RoleMappings
         $manifest = self::released($organizationId);
         if (self::enabled()) {
             $manifest[CustomRole::MANIFEST_KEY] = CustomRoles::parents($organizationId);
+            $manifest[CustomRole::CUT_KEY] = ManifestReleases::heldParents($organizationId);
         }
 
         return $manifest;
@@ -395,11 +396,11 @@ final class RoleMappings
 
     /**
      * Woran eine Validierung und eine Freigabe gebunden sind (R40): das Manifest des Moduls und der Stand, der für
-     * die Organisation freigegeben ist. Ändert sich eines davon, wird neu validiert.
+     * die Organisation gilt (freigegebene Rechte, Vorlage und Elternrollen, eigene Rollen). Ändert sich eines davon, wird neu validiert.
      */
     private static function binding(string $organizationId): string
     {
-        return hash('sha256', AccessManifest::fingerprint(self::template()).AccessManifest::fingerprint(self::released($organizationId)));
+        return hash('sha256', AccessManifest::fingerprint(self::template()).AccessManifest::fingerprint(self::base($organizationId)));
     }
 
     /** @return array<array-key, mixed> */

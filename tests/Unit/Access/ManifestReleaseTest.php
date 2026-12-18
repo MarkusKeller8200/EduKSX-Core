@@ -124,14 +124,14 @@ final class ManifestReleaseTest extends TestCase
         $released[ManifestRelease::PARENTS]['pedagogy.class_teacher'] = 'pedagogy';   // vor dem Update hing die Rolle direkt am Bereich
 
         $this->assertSame([ManifestRelease::PARENTS => ['pedagogy.class_teacher']], ManifestRelease::pending($manifest, $released));
-        $held = ManifestRelease::filter($manifest, $released);
+        $held = [...ManifestRelease::filter($manifest, $released), CustomRole::CUT_KEY => ManifestRelease::heldParents($released)];
         $this->assertSame(['pedagogy.class_teacher'], CustomRole::cut($held));
         $this->assertSame(['pedagogy.class_teacher'], CustomRole::sources('pedagogy.class_teacher', [], CustomRole::cut($held)));
         $this->assertSame([], RoleMapping::abilities($held, $held['function_roles'], 'pedagogy.class_teacher'));
         $this->assertSame(['pupils.read'], RoleMapping::abilities($held, $held['function_roles'], 'pedagogy.teacher'));   // andere Rollen bleiben
 
         $after = ManifestRelease::filter($manifest, ManifestRelease::snapshot($manifest));
-        $this->assertSame([], CustomRole::cut($after));
+        $this->assertSame([], ManifestRelease::heldParents(ManifestRelease::snapshot($manifest)));
         $this->assertSame(['pupils.read'], RoleMapping::abilities($after, $after['function_roles'], 'pedagogy.class_teacher'));
     }
 
@@ -144,7 +144,7 @@ final class ManifestReleaseTest extends TestCase
 
         $this->assertSame([], ManifestRelease::pending($manifest, $older));
         $this->assertSame(['pedagogy.teacher' => ['reader']], ManifestRelease::filter($manifest, $older)['function_roles']);
-        $this->assertSame([], CustomRole::cut(ManifestRelease::filter($manifest, $older)));
+        $this->assertSame([], ManifestRelease::heldParents($older));
         $this->assertSame(ManifestRelease::snapshot($manifest), ManifestRelease::withAutoReleased($manifest, $older));
     }
 }
