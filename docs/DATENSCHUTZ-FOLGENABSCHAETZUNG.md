@@ -216,6 +216,7 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Als Entwurf vorbereitet, gemeinsam mit Ident: [vorabkontrolle/](vorabkontrolle/README.md) (Formular, ISDS-Konzept, Fragen F1–F3 zu O2, O7 und O8). Das Organ überträgt, ergänzt und reicht ein | #244 | Im Test |
 | O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Für alle Repos an einem Ort vorgemerkt | Architektur #234 | Offen |
 | O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Dauerhaft wie besonders schützenswert, mit Leseprotokoll nach B11; im Code schon so eingestuft (`DataClass::Sensitive`) | Architektur #235 | In Arbeit |
+| O12 | Sicherheitsprotokoll enthält bei Feldern mit erhöhtem Schutz (E77, #282) je Zugriff die technischen Referenzen der betroffenen Datensätze (meist Lernende, nur UUID oder ULID), Merkmal und Zweckkategorie; Aufbewahrung 12 Monate, Exporte 5 Jahre. Datentabelle (Abschnitt 2) ergänzen; Auskunft nach Datensatz-Referenz (§ 20 IDG) und Erkennung auffälliger Zugriffe (E77 s) klären | Fachperson | Referenzen nur als UUID oder ULID; Auskunft und Auswertung als Folge-Issue | #282 | Offen |
 
 ## 8. Nachführen
 

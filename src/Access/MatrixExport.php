@@ -33,7 +33,7 @@ use LogicException;
 final class MatrixExport
 {
     /**
-     * @return array{organization_id: string, module: string, generated_at: string, mapping_version: int, manifest: string, rows: list<array{function_role: string, base: string|null, state: string, module_roles: list<string>, abilities: list<array{key: string, label: string, origin: string, protection: string, sensitive: bool, approval: bool, step_up: bool}>}>}
+     * @return array{organization_id: string, module: string, generated_at: string, mapping_version: int, manifest: string, rows: list<array{function_role: string, base: string|null, state: string, module_roles: list<string>, abilities: list<array{key: string, label: string, origin: string, protection: string, sensitive: bool, elevated: bool, approval: bool, step_up: bool}>}>}
      *
      * @throws MappingRefused
      */

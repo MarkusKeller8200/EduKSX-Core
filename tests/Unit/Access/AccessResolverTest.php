@@ -326,4 +326,98 @@ final class AccessResolverTest extends TestCase
 
         return $manifest;
     }
+
+    /**
+     * Manifest mit erhöhtem Schutz (E77): `pupils.read_protected` in der Modulrolle `protected_reader`,
+     * `pupils.write_protected` in `protected_editor`.
+     *
+     * @param  array<string, mixed>  $override  Abweichungen an `pupils.read_protected`
+     * @return array<string, mixed>
+     */
+    private static function elevatedManifest(array $override = []): array
+    {
+        $manifest = self::manifest();
+        $elevated = self::ability(['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true, 'label' => 'Felder mit erhöhtem Schutz']);
+        $manifest['abilities']['pupils.read_protected'] = [...$elevated, ...$override];
+        $manifest['abilities']['pupils.write_protected'] = $elevated;
+        $manifest['roles']['protected_reader'] = ['pupils.read_protected'];
+        $manifest['roles']['protected_editor'] = ['pupils.write_protected'];
+
+        return $manifest;
+    }
+
+    /** E77 d, R16: Ein Recht mit erhöhtem Schutz verlangt die Anmeldung mit zweitem Faktor; frisches Step-up genügt auch. */
+    public function test_elevated_needs_a_second_factor(): void
+    {
+        $entries = [self::entry(), self::entry(role: 'protected_reader')];
+        $request = self::request(ability: 'pupils.read_protected');
+        $manifest = self::elevatedManifest();
+        $this->assertSame([], AccessManifest::problems($manifest));
+
+        $this->assertSame(AccessDecision::SECOND_FACTOR, AccessResolver::decide($manifest, $entries, $request, 'person', false, false)->reason);
+        $this->assertTrue(AccessResolver::decide($manifest, $entries, $request, 'person', false, false, true)->allowed);
+        $this->assertTrue(AccessResolver::decide($manifest, $entries, $request, 'person', false, true)->allowed);
+        $this->assertSame([], AccessResolver::scopes($manifest, $entries, $request, ['class'], 'person', false, false));
+        // das Grundrecht selbst bleibt ohne zweiten Faktor erreichbar
+        $this->assertTrue(AccessResolver::decide($manifest, $entries, self::request(), 'person', false, false)->allowed);
+        // Servicekonten nur, wenn das Manifest sie zulässt; sie haben keinen zweiten Faktor
+        $service = self::elevatedManifest(['actors' => ['person', 'service'], 'expiry_required' => true]);
+        $service['abilities']['pupils.read']['actors'] = ['person', 'service'];
+        $serviceEntries = [self::entry(), self::entry(role: 'protected_reader', until: '2027-01-31T00:00:00Z')];
+        $this->assertSame(AccessDecision::ACTOR, AccessResolver::decide($manifest, $entries, $request, 'service', false, false)->reason);
+        $this->assertTrue(AccessResolver::decide($service, $serviceEntries, $request, 'service', false, false)->allowed);
+    }
+
+    /** E77 h, R21: Erhöhter Schutz wirkt nur dort, wo im selben Geltungsbereich das Grundrecht wirkt; schreiben nur mit lesen. */
+    public function test_elevated_needs_its_base_in_the_same_scope(): void
+    {
+        $manifest = self::elevatedManifest();
+        $request = self::request(ability: 'pupils.read_protected');
+
+        $alone = AccessResolver::decide($manifest, [self::entry(role: 'protected_reader')], $request, 'person', false, false, true);
+        $this->assertFalse($alone->allowed);
+        $this->assertSame(AccessDecision::BASE_MISSING, $alone->reason);
+        $this->assertSame([], $alone->paths);
+
+        // Leserecht nur für eine andere Klasse: kein Zugriff auf die Felder der Klasse 3a
+        $elsewhere = [self::entry(['class' => 'class-4b']), self::entry(role: 'protected_reader', assignment: 'a-18')];
+        $this->assertSame(AccessDecision::BASE_MISSING, AccessResolver::decide($manifest, $elsewhere, $request, 'person', false, false, true)->reason);
+
+        // write_protected braucht read_protected, das wiederum das Leserecht
+        $write = self::request(ability: 'pupils.write_protected');
+        $this->assertSame(AccessDecision::BASE_MISSING, AccessResolver::decide($manifest, [self::entry(), self::entry(role: 'protected_editor')], $write, 'person', false, false, true)->reason);
+        $this->assertTrue(AccessResolver::decide($manifest, [self::entry(), self::entry(role: 'protected_reader'), self::entry(role: 'protected_editor')], $write, 'person', false, false, true)->allowed);
+    }
+
+    /** E77 e, E77 f, R27, E38: nie vererbt; Delegation nur, wenn das Modul sie zulässt, und immer befristet. */
+    public function test_elevated_is_never_inherited_and_delegated_only_with_an_end(): void
+    {
+        $request = self::request(ability: 'pupils.read_protected');
+        $inherited = AccessResolver::decide(self::elevatedManifest(), [self::entry(), self::entry(role: 'protected_reader', inherited: true)], $request, 'person', false, false, true);
+        $this->assertFalse($inherited->allowed);
+        $this->assertSame(AccessDecision::NOT_INHERITABLE, $inherited->rejected[0]['reason']);
+
+        $delegated = [self::entry(), self::entry(role: 'protected_reader', delegated: true)];
+        $this->assertSame(AccessDecision::NOT_DELEGABLE, AccessResolver::decide(self::elevatedManifest(), $delegated, $request, 'person', false, false, true)->rejected[0]['reason']);
+        $delegable = self::elevatedManifest(['delegable' => true]);
+        $this->assertSame(AccessDecision::EXPIRY_REQUIRED, AccessResolver::decide($delegable, $delegated, $request, 'person', false, false, true)->rejected[0]['reason']);
+        $limited = [self::entry(), self::entry(role: 'protected_reader', delegated: true, until: '2027-01-31T00:00:00Z')];
+        $this->assertTrue(AccessResolver::decide($delegable, $limited, $request, 'person', false, false, true)->allowed);
+    }
+
+    /** E77 h, R21, R34: In der Abfrage ist nur sichtbar, was zugleich ein Weg des Grundrechts erreicht. */
+    public function test_elevated_query_is_limited_to_the_base(): void
+    {
+        $manifest = self::elevatedManifest();
+        $request = self::request([], 'pupils.read_protected');
+        $entries = [self::entry(['class' => 'class-3a']), self::entry(['organization' => self::ORG], 'a-30', 'protected_reader')];
+
+        $paths = AccessResolver::scopePaths($manifest, $entries, $request, ['class'], 'person', false, false, true);
+        $this->assertSame([['class' => 'class-3a', 'organization' => self::ORG]], $paths['scopes']);
+        $this->assertSame(['a-30', 'a-17'], $paths['assignments']);
+
+        // ohne Grundrecht nichts; widersprüchliche Wege entfallen
+        $this->assertSame([], AccessResolver::scopes($manifest, [self::entry(role: 'protected_reader')], $request, ['class'], 'person', false, false, true));
+        $this->assertSame([], AccessResolver::scopes($manifest, [self::entry(['class' => 'class-4b']), self::entry(['class' => 'class-3a'], 'a-30', 'protected_reader')], $request, ['class'], 'person', false, false, true));
+    }
 }

@@ -30,6 +30,9 @@ final class AccessCheckTest extends TestCase
 
     private const TYPES = ['class', 'site', 'level'];
 
+    /** Erfundene Referenz eines Datensatzes (UUID). */
+    private const RECORD = '0193a1b2-0000-7000-8000-0000000c0193';
+
     protected function defineDatabaseMigrations(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
@@ -87,8 +90,10 @@ final class AccessCheckTest extends TestCase
                 'pupils.write' => self::ability('Lernende bearbeiten', ['inheritable' => false, 'protection' => 'privileged']),
                 'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false, 'actors' => ['person', 'guest']]),
                 'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
+                'pupils.read_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz lesen', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true]),
+                'pupils.export_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz exportieren', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true, 'step_up' => true]),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write', 'pupils.merge']],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'pupils.read_protected'], 'editor' => ['pupils.write', 'pupils.merge', 'pupils.export_protected']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
         ];
     }
@@ -380,5 +385,73 @@ final class AccessCheckTest extends TestCase
         $this->assertFalse($denied->allowed);
         $this->assertSame(AccessDecision::NO_PATH, $denied->reason);
         $this->assertTrue($denied->audit);
+    }
+
+    /**
+     * E77 d, E77 k, E68: Erhöhter Schutz verlangt den zweiten Faktor und die Referenzen der Datensätze; das Protokoll
+     * nennt Merkmal, Zweckkategorie und Referenzen, nie einen Feldinhalt.
+     */
+    public function test_elevated_needs_second_factor_and_records_and_is_logged(): void
+    {
+        self::state(5);
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = $entry;
+        });
+        $request = fn (array $records): AccessRequest => new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], $records);
+        $mfa = self::claim(['acr' => 'mfa']);
+
+        $this->assertSame(AccessDecision::SECOND_FACTOR, AccessCheck::decide(self::claim(), $request([self::RECORD]))->reason, 'ohne zweiten Faktor');
+        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request([]))->reason);
+        // nur UUID oder ULID: keine Namen, Daten oder Versichertennummern als «Referenz» ins Protokoll (erfundene Werte)
+        foreach (['Muster Anna', 'anna.muster', '2014-03-05', '756.0000.0000.00', '7560000000000', 'p-0193'] as $value) {
+            $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request([$value]))->reason, $value);
+        }
+        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request(array_map(fn (int $i): string => sprintf('0193a1b2-0000-7000-8000-%012d', $i), range(1, AccessCheck::MAX_RECORDS + 1))))->reason);
+        $this->assertTrue(AccessCheck::decide($mfa, $request(['01JFA7Z8QW3X5Y6Z7A8B9C0D1E']))->allowed, 'ULID');
+        $this->assertSame([], array_filter(array_column($entries, 'records'), fn (array $r): bool => ! in_array($r, [[], [self::RECORD], ['01JFA7Z8QW3X5Y6Z7A8B9C0D1E']], true)), 'ungültige Werte gelangen nie ins Protokoll');
+
+        $entries = [];
+        $decision = AccessCheck::decide($mfa, $request([self::RECORD, self::RECORD]));
+        $this->assertTrue($decision->allowed);
+        $this->assertTrue($decision->audit);
+        $this->assertCount(1, $entries);
+        $this->assertTrue($entries[0]['elevated']);
+        $this->assertSame('functional', $entries[0]['category']);
+        $this->assertSame([self::RECORD], $entries[0]['records']);
+        $this->assertFalse($entries[0]['export']);
+
+        // das Leserecht allein gibt keine Felder mit erhöhtem Schutz frei; ausserhalb der Klasse kein Weg
+        $this->assertFalse(AccessCheck::decide($mfa, new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-4b'], 'site' => ['site-sued'], 'level' => ['cycle-2']], ['0193a1b2-0000-7000-8000-0000000c0200']))->allowed);
+        $this->assertFalse($entries[1]['allowed']);
+        $this->assertSame(['0193a1b2-0000-7000-8000-0000000c0200'], $entries[1]['records']);
+
+        // keine Abfrage über Geltungsbereiche: sie nennt keine Datensätze (E77 k); die Ablehnung steht im Protokoll
+        $this->assertSame([], AccessCheck::scopes($mfa, $request([]), self::TYPES));
+        $this->assertFalse(end($entries)['allowed']);
+        $this->assertSame(AccessDecision::RECORDS_MISSING, end($entries)['reason']);
+        $this->assertTrue(end($entries)['query']);
+
+        // E68: ohne Protokoll kein Zugriff
+        AccessAudit::using(null);
+        $this->assertSame(AccessDecision::AUDIT_UNAVAILABLE, AccessCheck::decide($mfa, $request([self::RECORD]))->reason);
+    }
+
+    /** E77 d, E77 l: Ein Export mit erhöhtem Schutz verlangt Step-up und ist im Protokoll als Export gekennzeichnet. */
+    public function test_elevated_export_needs_step_up_and_is_marked(): void
+    {
+        self::state(5);
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = $entry;
+        });
+        $now = CarbonImmutable::now()->getTimestamp();
+        $request = new AccessRequest('pupils.export_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], [self::RECORD]);
+
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa']), $request)->reason);
+        $decision = AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 60]), $request);
+        $this->assertTrue($decision->allowed);
+        $this->assertTrue(end($entries)['export']);
+        $this->assertSame(['a-23'], end($entries)['assignments']);
     }
 }

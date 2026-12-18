@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (37): Eigenschaft `elevated` im Code (#282, E77): Manifest prüft die feste Kombination und das
+> Grundrecht, Prüfung verlangt zweiten Faktor, Grundrecht und Referenzen der Datensätze; Protokoll, Matrix, Inspektor.
+>
 > Stand 18.12.2026 (36): Sicherheitsprotokoll: Frist ab dem Ende auch für Zuordnung, Stand des Manifests und eigene
 > Rolle (#287); Einträge zu einem Halt bleiben bis zu dessen Ende und danach 12 Monate (EduKSX-Architektur #250).
 >

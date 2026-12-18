@@ -51,7 +51,8 @@ final class AccessAudit
 
     /**
      * Sicherheitsprotokoll anschliessen (R43, #188): Jeder protokollpflichtige Entscheid wird ein Eintrag
-     * `access.decision.allowed` bzw. `access.decision.denied` mit Recht, Grund, Zuweisungen, Konfigurationsversion und
+     * `access.decision.allowed` bzw. `access.decision.denied` (Export mit erhöhtem Schutz: `access.decision.exported`,
+     * E77 l) mit Recht, Grund, Zuweisungen, Konfigurationsversion und
      * Kontext. Ist das Protokoll nicht eingerichtet, wirft der Schreiber, und der Zugriff wird verweigert (E68).
      * Aufruf im ServiceProvider des Moduls.
      */
@@ -66,7 +67,8 @@ final class AccessAudit
             $kind = is_string($entry['actor'] ?? null) ? $entry['actor'] : null;
             $organization = is_string($entry['organization_id'] ?? null) && Str::isUuid($entry['organization_id']) ? $entry['organization_id'] : null;
             // nur bekannte Angaben: Was ein Aufrufer sonst mitgibt, gelangt nicht ins Protokoll
-            $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query']));
+            // erhöhter Schutz (E77 k): Merkmal, Zweckkategorie und Referenzen der Datensätze, nie Feldinhalte
+            $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query', 'elevated', 'category', 'records']));
             $uuid = $subject !== null && Str::isUuid($subject);
             if ($subject !== null && ! $uuid) {
                 // Kennung ohne UUID (lokales Konto, Sitzung): als Angabe; eine UUID steht als handelnde Stelle im Eintrag
@@ -84,7 +86,9 @@ final class AccessAudit
                 return;   // gleiche Ablehnung im laufenden Zeitfenster: nur gezählt (F81 d)
             }
             try {
-                SecurityLog::step('access.decision.'.($allowed ? 'allowed' : 'denied'), null, $allowed ? 'ok' : 'denied', $organization, $details, null, new Actor(...$actor));
+                // ein erlaubter Export von Feldern mit erhöhtem Schutz gehört zu den Bekanntgaben (5 Jahre, E77 l)
+                $action = $allowed ? ((($entry['export'] ?? false) === true && ($entry['elevated'] ?? false) === true) ? 'exported' : 'allowed') : 'denied';
+                SecurityLog::step('access.decision.'.$action, null, $allowed ? 'ok' : 'denied', $organization, $details, null, new Actor(...$actor));
             } catch (Throwable $e) {
                 if ($key !== null) {
                     Cache::forget($key);   // ohne ersten Eintrag kein Fenster: die nächste Ablehnung wird wieder geschrieben

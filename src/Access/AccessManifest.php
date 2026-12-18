@@ -36,6 +36,17 @@ namespace EduKSX\Core\Access;
  *   Akteur eines Plattformrechts (E64).
  * - Eine Modulrolle nennt nur Rechte, keine anderen Modulrollen.
  *
+ * Erhöhter Schutz (E77, #282): `elevated` ist freiwillig und gilt ohne Angabe als `false`; die Schemaversion bleibt 2.
+ * - Ein Recht trägt `elevated` genau dann, wenn seine Aktion auf `_protected` endet (`pupils.read_protected`).
+ * - `elevated` verlangt `protection: privileged`, `audit: true`, `sensitive: false` und `inheritable: false`. Gäste
+ *   sind damit ausgeschlossen (E44). Lässt es Servicekonten zu, verlangt es `expiry_required` (E77 j). Ein Recht,
+ *   dessen Aktion mit `export` beginnt (`pupils.export_protected`), verlangt zusätzlich `step_up` (E77 d).
+ * - Jedes solche Recht hat ein Grundrecht, das im selben Geltungsbereich wirken muss (E77 h): für
+ *   `<ressource>.read_protected` ist es `<ressource>.read`, für alle übrigen `<ressource>.read_protected`. Nennt ein
+ *   Modul sein Leserecht anders, gibt es das Grundrecht mit `base_ability` an (nur zusammen mit `elevated`). Das
+ *   Grundrecht steht im Manifest, gehört zur selben Ressource, hat denselben Kontext, und die Kette der Grundrechte endet bei einem Recht ohne
+ *   `elevated`. `scope_types` ist eine Teilmenge der Geltungsbereiche des Grundrechts.
+ *
  * @experimental
  */
 final class AccessManifest
@@ -55,7 +66,13 @@ final class AccessManifest
     /** Eigenschaften eines Rechts mit Ja/Nein (R16); alle sind Pflicht. */
     public const FLAGS = ['inheritable', 'delegable', 'sensitive', 'approval', 'step_up', 'expiry_required', 'audit'];
 
-    private const ABILITY_FIELDS = [...self::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label', 'scope_action', 'context'];
+    /** Freiwillige Eigenschaft «erhöhter Schutz» (E77); ohne Angabe false. */
+    public const ELEVATED = 'elevated';
+
+    /** Endung der Aktion eines Rechts mit erhöhtem Schutz (E77 b). */
+    public const PROTECTED_SUFFIX = '_protected';
+
+    private const ABILITY_FIELDS = [...self::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label', 'scope_action', 'context', self::ELEVATED, 'base_ability'];
 
     private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles'];
 
@@ -120,6 +137,11 @@ final class AccessManifest
             }
             $problems = [...$problems, ...self::abilityProblems($name, $definition, $mode)];
             $contexts[$name] = self::contextOf($definition, $mode);
+        }
+        foreach (array_keys($contexts) as $name) {
+            if (is_array($abilities[$name]) && ($abilities[$name][self::ELEVATED] ?? false) === true) {
+                $problems = [...$problems, ...self::baseProblems($name, $abilities, $contexts)];
+            }
         }
 
         $roleContexts = [];   // Modulrolle → Kontexte ihrer Rechte
@@ -280,7 +302,138 @@ final class AccessManifest
             $problems[] = "Recht «{$name}»: Ein privilegiertes oder besonders schützenswertes Recht lässt «guest» nicht zu (E44, R13).";
         }
 
+        return [...$problems, ...self::elevatedProblems($name, $definition, $actors ?? [])];
+    }
+
+    /**
+     * Erhöhter Schutz (E77): feste Kombination der Eigenschaften und Schlüssel, der zur Eigenschaft passt.
+     *
+     * @param  array<array-key, mixed>  $definition
+     * @param  list<string>  $actors
+     * @return list<string>
+     */
+    private static function elevatedProblems(string $name, array $definition, array $actors): array
+    {
+        $problems = [];
+        if (array_key_exists(self::ELEVATED, $definition) && ! is_bool($definition[self::ELEVATED])) {
+            $problems[] = "Recht «{$name}»: «elevated» ist true oder false (E77 o).";
+        }
+        $elevated = ($definition[self::ELEVATED] ?? false) === true;
+        $suffix = str_ends_with($name, self::PROTECTED_SUFFIX);
+        if ($suffix && ! $elevated) {
+            $problems[] = "Recht «{$name}»: Ein Recht auf «_protected» trägt «elevated: true» (E77 b).";
+        }
+        if ($elevated && ! $suffix) {
+            $problems[] = "Recht «{$name}»: Ein Recht mit «elevated» heisst <ressource>.<aktion>_protected (E77 b).";
+        }
+        if (! $elevated) {
+            if (array_key_exists('base_ability', $definition)) {
+                $problems[] = "Recht «{$name}»: «base_ability» gibt es nur zusammen mit «elevated» (E77 h).";
+            }
+
+            return $problems;
+        }
+        foreach (['protection' => 'privileged', 'audit' => true, 'sensitive' => false, 'inheritable' => false] as $field => $expected) {
+            if (($definition[$field] ?? null) !== $expected) {
+                $problems[] = "Recht «{$name}» hat erhöhten Schutz: «{$field}» muss ".var_export($expected, true).' sein (E77 c).';
+            }
+        }
+        if (in_array(RoleClaim::SERVICE, $actors, true) && ($definition['expiry_required'] ?? null) !== true) {
+            $problems[] = "Recht «{$name}» hat erhöhten Schutz und lässt Servicekonten zu: «expiry_required» muss true sein (E77 j).";
+        }
+        if (str_starts_with(self::action($name), 'export') && ($definition['step_up'] ?? null) !== true) {
+            $problems[] = "Recht «{$name}» exportiert Felder mit erhöhtem Schutz: «step_up» muss true sein (E77 d).";
+        }
+        if (array_key_exists('base_ability', $definition) && (! is_string($definition['base_ability']) || preg_match(Abilities::PATTERN, $definition['base_ability']) !== 1)) {
+            $problems[] = "Recht «{$name}»: «base_ability» nennt ein Recht <ressource>.<aktion> (E77 h).";
+        }
+
         return $problems;
+    }
+
+    /**
+     * Grundrecht (E77 h): steht im Manifest, gleicher Kontext, Kette ohne Kreis bis zu einem Recht ohne `elevated`,
+     * Geltungsbereiche nie weiter als beim Grundrecht.
+     *
+     * @param  array<array-key, mixed>  $abilities
+     * @param  array<string, string>  $contexts
+     * @return list<string>
+     */
+    private static function baseProblems(string $name, array $abilities, array $contexts): array
+    {
+        $base = self::baseOf($name, $abilities);
+        if ($base === null || ! isset($contexts[$base])) {
+            return ["Recht «{$name}»: Das Grundrecht «".($base ?? '?').'» fehlt im Manifest; ein Recht mit erhöhtem Schutz wirkt nur zusammen mit ihm (E77 h).'];
+        }
+        $problems = [];
+        if (substr($base, 0, (int) strrpos($base, '.')) !== substr($name, 0, (int) strrpos($name, '.'))) {
+            $problems[] = "Recht «{$name}»: Das Grundrecht «{$base}» gehört zu einer anderen Ressource (E77 h).";
+        }
+        if ($contexts[$base] !== $contexts[$name]) {
+            $problems[] = "Recht «{$name}»: Das Grundrecht «{$base}» hat einen anderen Kontext (E77 h, R45).";
+        }
+        /** @var array<array-key, mixed> $own */
+        $own = $abilities[$name];
+        /** @var array<array-key, mixed> $baseDefinition */
+        $baseDefinition = $abilities[$base];
+        $ownTypes = self::stringList($own['scope_types'] ?? null) ?? [];
+        $baseTypes = self::stringList($baseDefinition['scope_types'] ?? null) ?? [];
+        if (array_diff($ownTypes, $baseTypes) !== []) {
+            $problems[] = "Recht «{$name}»: Geltungsbereiche nie weiter als beim Grundrecht «{$base}» (E77 h).";
+        }
+        $seen = [$name => true];
+        $current = $name;
+        while (($next = self::baseOf($current, $abilities)) !== null && is_array($abilities[$next] ?? null) && ($abilities[$next][self::ELEVATED] ?? false) === true) {
+            if (isset($seen[$next])) {
+                $problems[] = "Recht «{$name}»: Die Kette der Grundrechte bildet einen Kreis (E77 h).";
+
+                break;
+            }
+            $seen[$next] = true;
+            $current = $next;
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Grundrecht eines Rechts mit erhöhtem Schutz (E77 h): `base_ability`, sonst `<ressource>.read` für
+     * `read_protected` und `<ressource>.read_protected` für alle übrigen. Null ohne `elevated`.
+     *
+     * @param  array<array-key, mixed>  $abilities  Rechte des Manifests
+     */
+    public static function baseOf(string $name, array $abilities): ?string
+    {
+        $definition = $abilities[$name] ?? null;
+        if (! is_array($definition) || ($definition[self::ELEVATED] ?? false) !== true) {
+            return null;
+        }
+        if (array_key_exists('base_ability', $definition)) {
+            return is_string($definition['base_ability']) ? $definition['base_ability'] : null;
+        }
+        $resource = substr($name, 0, (int) strrpos($name, '.'));
+
+        return self::action($name) === 'read'.self::PROTECTED_SUFFIX ? $resource.'.read' : $resource.'.read'.self::PROTECTED_SUFFIX;
+    }
+
+    /**
+     * Hat das Recht erhöhten Schutz (E77)?
+     *
+     * @param  array<array-key, mixed>  $manifest
+     */
+    public static function elevated(array $manifest, string $ability): bool
+    {
+        $definition = is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
+
+        return is_array($definition) && ($definition[self::ELEVATED] ?? false) === true;
+    }
+
+    /** Aktion eines Rechts (Teil nach dem letzten Punkt). */
+    private static function action(string $name): string
+    {
+        $dot = strrpos($name, '.');
+
+        return $dot === false ? $name : substr($name, $dot + 1);
     }
 
     /**
