@@ -50,6 +50,10 @@
             "schicht": "dienste",
             "kurz": "Protokollierung, Debug"
         },
+        "Spreadsheet": {
+            "schicht": "basis",
+            "kurz": "Excel und CSV lesen und schreiben"
+        },
         "Settings": {
             "schicht": "dienste",
             "kurz": "Einstellungen, Schalter"

@@ -13,6 +13,9 @@
         "laravel/framework": "^13.46",
         "opis/json-schema": "^2.6"
     },
+    "suggest": {
+        "ext-zip": "Excel-Dateien (.xlsx) lesen und schreiben (Spreadsheet, #96)"
+    },
     "require-dev": {
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.20",
