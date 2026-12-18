@@ -133,7 +133,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rechte der Rechteverwaltung und ihre Vorlage je Funktionsrolle (E27), `Access\GrantAuthority` prüft Recht und
   Befugnis für Organisation und Geltungsbereich. `Access\Assignments` verlangt sie neu bei jedem Schritt; den ersten
   Organisations-Admin setzt `php artisan eduksx:erster-admin` (E25, E54). Servicekonten erfasst nur die
-  Systemadministration und gibt nur die ADV frei (E36). Festlegungen F18–F22 im Konzept.
+  Systemadministration und gibt nur die ADV frei (E36). Sind alle Organisations-Admins gesperrt, entsperrt das
+  Schulpräsidium, sonst der Betrieb mit `php artisan eduksx:admin-entsperren <zuweisung> --auftrag=<referenz>` (E72).
+  Festlegungen F18–F22 im Konzept.
 - **Protokollpflicht, Auflagen der Abschlussprüfung 2a (#148; E33, E68):** Der Eintrag ans Protokoll nennt neu
   Referenz des Akteurs, Organisation und Konfigurationsversion (`AccessAudit::record()`); auch frühe Ablehnungen
   (Sperrstand aus, fremde Organisation, leere Abfrage, Gate ohne Claim) werden gekennzeichnet und vermerkt; der

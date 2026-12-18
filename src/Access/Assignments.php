@@ -60,6 +60,8 @@ final class Assignments
 
     public const ORG_ADMIN = 'org_admin';
 
+    public const PRESIDENT = 'board.president';
+
     private const TABLE = 'access_assignments';
 
     private const SYSTEM = 'system';
@@ -204,7 +206,8 @@ final class Assignments
     }
 
     /**
-     * Sperre aufheben: nie durch die begünstigte Person (R37 «Reaktivierung ist kontrolliert», R32).
+     * Sperre aufheben: nie durch die begünstigte Person (R37 «Reaktivierung ist kontrolliert», R32). Die Sperre eines
+     * Organisations-Admins hebt auch das Schulpräsidium auf (E72).
      *
      * @throws AssignmentRefused
      */
@@ -217,11 +220,46 @@ final class Assignments
             if ($by === $assignment->subject) {
                 throw new AssignmentRefused(['Die eigene Sperre hebt niemand selbst auf (R32, R37).']);
             }
-            self::authorize($by, AccessAdministration::ASSIGNMENTS_SUSPEND, $assignment);
+            if (! self::presidentFor($by, $assignment)) {
+                self::authorize($by, AccessAdministration::ASSIGNMENTS_SUSPEND, $assignment);
+            }
             AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
 
             return ['state' => self::ACTIVE];
         }, 'access.assignment.resumed');
+    }
+
+    /**
+     * Letzter Weg (E72): die Sperre eines Organisations-Admins auf schriftlichen Auftrag der Schule aufheben, wenn die
+     * Organisation keinen wirksamen Organisations-Admin mehr hat. Für den Betrieb (Befehl `eduksx:admin-entsperren`),
+     * nie aus der Anwendung; steht mit der Auftragsreferenz als Schritt des Systems im Sicherheitsprotokoll.
+     *
+     * @param  string  $reference  Geschäfts- oder Beschlussnummer des Auftrags, keine Namen
+     *
+     * @throws AssignmentRefused
+     */
+    public static function resumeByOrder(string $id, string $reference): void
+    {
+        self::assertLocal();
+        $reference = trim($reference);
+        if (preg_match(RoleRequest::REFERENCE_PATTERN, $reference) !== 1) {
+            throw new AssignmentRefused(['Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich; höchstens 50 Zeichen).']);
+        }
+        DB::transaction(function () use ($id, $reference): void {
+            $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
+            if ($row === null || $row->state !== self::SUSPENDED || $row->function_role !== self::ORG_ADMIN) {
+                throw new AssignmentRefused(['Nur die gesperrte Zuweisung eines Organisations-Admins lässt sich so entsperren.']);
+            }
+            if (self::otherAdmins((string) $row->organization_id, (string) $row->id) > 0) {
+                throw new AssignmentRefused(['Die Organisation hat einen wirksamen Organisations-Admin; er oder die ISV hebt die Sperre auf.']);
+            }
+            AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
+            $now = self::now();
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'state' => self::ACTIVE, 'updated_at' => $now, 'updated_by_id' => self::SYSTEM, 'lock_version' => (int) $row->lock_version + 1,
+            ]);
+            self::log('access.assignment.resumed_by_order', (string) $row->organization_id, (string) $row->id, self::SYSTEM, $reference);
+        });
     }
 
     /**
@@ -490,14 +528,29 @@ final class Assignments
         }
     }
 
-    private static function log(string $action, string $organizationId, string $id, string $by): void
+    /** Das Schulpräsidium hebt die Sperre eines Organisations-Admins auf (E72); sperren darf es damit nicht. */
+    private static function presidentFor(string $by, Assignment $target): bool
+    {
+        if ($target->functionRole !== self::ORG_ADMIN) {
+            return false;
+        }
+        foreach (self::effective($target->organizationId, $by) as $own) {
+            if ($own->functionRole === self::PRESIDENT && GrantAuthority::covers($own, $target, Module::key())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function log(string $action, string $organizationId, string $id, string $by, ?string $reason = null): void
     {
         if (! SecurityLog::installed()) {
             return;
         }
         // nur IDs: wer, an welcher Zuweisung; Rolle, Konto und Grundlage stehen in der Zuweisung selbst
         if ($by === self::SYSTEM) {
-            SecurityLog::record($action, $organizationId, ['assignment_id' => $id], null, Actor::system());
+            SecurityLog::record($action, $organizationId, ['assignment_id' => $id], $reason, Actor::system());
 
             return;
         }

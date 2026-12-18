@@ -343,6 +343,48 @@ final class AssignmentsTest extends TestCase
         $this->assertCount(1, Assignments::effective(self::OTHER, 'konto-51'));
     }
 
+    /** E72: Sind alle Organisations-Admins gesperrt, entsperrt das Schulpräsidium; sperren darf es damit nicht. */
+    public function test_president_resumes_suspended_admin(): void
+    {
+        $first = Assignments::installFirstAdmin(self::OTHER, 'konto-50');
+        self::role('konto-53', 'board.president', 'konto-50', self::OTHER);
+        $teacher = Assignments::request(self::assignment(['organizationId' => self::OTHER]), 'konto-50');
+        Assignments::suspend($teacher, 'konto-50');
+        Assignments::suspend($first, 'konto-50');
+
+        $this->assertNotSame([], self::refused(fn () => Assignments::resume($teacher, 'konto-53')));   // nur Organisations-Admins
+        $this->assertNotSame([], self::refused(fn () => Assignments::resume($first, 'konto-6')));      // ohne Rolle in dieser Organisation
+        Assignments::resume($first, 'konto-53');
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($first));
+        $this->assertNotSame([], self::refused(fn () => Assignments::suspend($first, 'konto-53')));
+    }
+
+    /** E72: Letzter Weg ist der Befehl des Betriebs mit Auftragsreferenz, nur ohne wirksamen Organisations-Admin, protokolliert. */
+    public function test_operator_resumes_by_order(): void
+    {
+        $first = Assignments::installFirstAdmin(self::OTHER, 'konto-50');
+        $second = self::admin('konto-51', 'konto-50', self::OTHER);
+        Assignments::suspend($first, 'konto-51');
+
+        $this->artisan('eduksx:admin-entsperren', ['zuweisung' => $first, '--auftrag' => 'SP-2026/118'])->assertFailed();   // es gibt noch einen
+        Assignments::suspend($second, 'konto-51');
+        $this->artisan('eduksx:admin-entsperren', ['zuweisung' => $first])->assertFailed();   // ohne Auftrag
+        $this->assertNotSame([], self::refused(fn () => Assignments::resumeByOrder($first, 'Auftrag von vorname.name@schule.example')));
+        $this->assertSame(Assignments::SUSPENDED, Assignments::state($first));
+
+        $this->artisan('eduksx:admin-entsperren', ['zuweisung' => $first, '--auftrag' => 'SP-2026/118'])->assertSuccessful();
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($first));
+        $this->assertFalse(AccessState::isBlocked(self::OTHER, AccessState::ASSIGNMENT, $first));
+        $event = DB::table('security_events')->where('action', 'access.assignment.resumed_by_order')->first();
+        $this->assertNotNull($event);
+        $this->assertSame('SP-2026/118', $event->reason);
+        $this->assertSame('system', $event->actor_type);
+
+        $teacher = Assignments::request(self::assignment(['organizationId' => self::OTHER]), 'konto-50');
+        Assignments::suspend($teacher, 'konto-50');
+        $this->assertNotSame([], self::refused(fn () => Assignments::resumeByOrder($teacher, 'SP-2026/119')));   // nur Organisations-Admins
+    }
+
     /** R26: Ohne das Recht der Rechteverwaltung und die Befugnis für Organisation und Geltungsbereich geht kein Schritt. */
     public function test_steps_need_right_and_authority(): void
     {

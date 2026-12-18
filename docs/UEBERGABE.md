@@ -36,7 +36,7 @@ kein 0.9.0 an.
 | #156, zweiter Teil: `Access\Assignments` (Tabelle `access_assignments`; erfassen, genehmigen, sperren, entziehen; letzter Organisations-Admin beim Entzug geschützt; F14–F16) | Im Test |
 | #156: Der letzte Organisations-Admin lässt sich sofort sperren, mit Meldung (E69, Konzept 1.16; Ereignis `LastOrgAdminSuspended`) | Im Test |
 | #156, dritter Teil: Vergabebefugnis (`Access\AccessAdministration`, `Access\GrantAuthority`; R26, E26, E27, E36), Befehl `eduksx:erster-admin` (F18–F21) | Im Test |
-| #156: Wer entsperrt, wenn alle Organisations-Admins gesperrt sind und es keine ISV gibt (F22)? | Offen |
+| #156: Sind alle Organisations-Admins gesperrt, entsperrt das Schulpräsidium, sonst der Betrieb mit `eduksx:admin-entsperren` und Auftragsreferenz (E72) | Im Test |
 | #156, weitere Teile: Sperren von Rollen und Konten (R37), sensibel aus der Zuordnung (E43), Delegation (R36), Überprüfung (E28), letzter Admin bei versäumter Überprüfung (E37, E48), lokaler Claim und lokale Herkunft, Übernahme nach Ident (R44) | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162, eigene Issues); lokale Herkunft (2b); Protokoll anschliessen (2c, #157) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
