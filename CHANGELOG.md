@@ -31,7 +31,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `federation.{anbieter}.client_secret` bzw. `EDUKSX_FEDERATION_{ANBIETER}_SECRET`), Prüfung von Rücksprungadresse und
   `iss`, neue Sitzungs-ID nach der Anmeldung. Routen `eduksx.federation.redirect` und `.callback` unter
   `eduksx.federation.prefix`; was nach der Anmeldung geschieht, legt das Modul mit `Federation::completeUsing()` fest.
-  Access- und Refresh-Token werden verworfen, nichts vom Token bleibt in Sitzung, Datenbank oder Protokoll.
+  Access- und Refresh-Token werden verworfen, nichts vom Token bleibt in Sitzung, Datenbank oder Protokoll. `Http\Middleware\SecurityHeaders`
+  lässt eine strengere `Referrer-Policy` einer Route stehen (hier `no-referrer`).
 - **Anmeldung über OIDC, Etappe 2 (#217):** `Federation\Discovery`, `Federation\Jwks` und `Federation\IdTokenVerifier`
   prüfen das ID-Token: nur RS256 und ES256 (`none` und HS* abgewiesen), Schlüssel nur aus der Schlüsselmenge des
   Anbieters (Neuabruf bei Schlüsselwechsel mit Sperrfrist), Aussteller, Audience, `azp`, Zeit mit höchstens 60 Sekunden
