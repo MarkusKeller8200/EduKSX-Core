@@ -10,6 +10,8 @@ use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\MappingRefused;
+use EduKSX\Core\Access\MatrixExport;
+use EduKSX\Core\Access\RoleMapping;
 use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Data\CoreDescriptions;
 use EduKSX\Core\Data\DataClasses;
@@ -155,6 +157,22 @@ final class RoleMappingsTest extends TestCase
         $this->assertSame($template, config('eduksx.access'));
         $this->assertSame(['access.mapping.drafted', 'access.mapping.validated', 'access.mapping.published'],
             DB::table('security_events')->where('action', 'like', 'access.mapping.%')->orderBy('id')->pluck('action')->all());
+    }
+
+    /** R10: Die Matrix der Organisation zeigt, was jetzt gilt, direkt und geerbt; der Export verlangt das Recht und steht im Protokoll. */
+    public function test_matrix_shows_what_applies(): void
+    {
+        self::published(['pedagogy.class_teacher' => ['reader', 'contact']]);
+
+        $matrix = MatrixExport::create(self::ORG, 'konto-8');
+        $rows = array_column($matrix['rows'], null, 'function_role');
+
+        $this->assertSame(1, $matrix['mapping_version']);
+        $this->assertSame(RoleMapping::INDIVIDUAL, $rows['pedagogy.class_teacher']['state']);
+        $this->assertSame(['pupils.contact' => 'direct', 'pupils.read' => 'direct'], array_column($rows['pedagogy.class_teacher']['abilities'], 'origin', 'key'));
+        $this->assertSame(RoleMapping::STANDARD, $rows['pedagogy.teacher']['state']);
+        $this->assertNotSame([], self::refused(fn () => MatrixExport::create(self::ORG, 'konto-17')));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.matrix.exported')->count());
     }
 
     /** R2: «Keine Zuordnung» aktiviert die Vorlage nicht; Geerbtes bleibt, und das Zurücksetzen stellt die Vorlage wieder her. */

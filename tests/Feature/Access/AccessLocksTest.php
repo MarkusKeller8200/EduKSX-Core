@@ -105,6 +105,28 @@ final class AccessLocksTest extends TestCase
         return [];
     }
 
+    /** R28, R18: Die Deaktivierung des Moduls sperrt sofort jeden Zugriff der Organisation, auch mit einem schon ausgestellten Claim; Zuweisungen bleiben. */
+    public function test_module_deactivation_blocks_all_access(): void
+    {
+        $issued = LocalClaim::forAccount(self::ORG, 'konto-17');
+        $this->assertNotSame([], self::refused(fn () => AccessLocks::suspendModule(self::ORG, 'konto-17')));
+        $this->assertFalse(AccessLocks::moduleBlocked(self::ORG));
+
+        AccessLocks::suspendModule(self::ORG, 'konto-1');
+
+        $this->assertTrue(AccessLocks::moduleBlocked(self::ORG));
+        $this->assertSame([], AccessState::allowed($issued));
+        $this->assertSame([], AccessState::allowed(LocalClaim::forAccount(self::ORG, 'konto-17')));
+        $this->assertNotSame([], Assignments::effective(self::ORG, 'konto-17'));   // nichts gelöscht, nichts entzogen
+        $this->assertNotSame([], self::refused(fn () => AccessLocks::suspendModule(self::ORG, 'konto-1')));
+
+        AccessLocks::resumeModule(self::ORG, 'konto-1');
+
+        $this->assertNotSame([], AccessState::allowed(LocalClaim::forAccount(self::ORG, 'konto-17')));
+        $this->assertSame(['access.module.suspended', 'access.module.resumed'],
+            DB::table('security_events')->where('action', 'like', 'access.module.%')->orderBy('id')->pluck('action')->all());
+    }
+
     /** R37, «Lebenszyklus einer Rolle»: Die Sperre einer Rolle gilt sofort, auch für die Rollen darunter; unabhängige bleiben. */
     public function test_role_lock_covers_derived_roles(): void
     {

@@ -53,7 +53,8 @@ kein 0.9.0 an.
 | #188, erster Teil (K1, K2, K7): `SecurityLog::step()` mit Ziel und Ergebnis, Hash-Version 2, `Actor::console()`; Plan K1–K8 mit fünf offenen Entscheiden liegt als Kachel bei Markus | Im Test |
 | #188, weitere Teile (K3–K6, K8): Fristen je Kategorie, Halt, Lesezugriff, Export; erst nach Entscheid | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
-| #157, weitere Teile: Deaktivierung und Deinstallation eines Moduls (R28); Abweichung nach Update der Grundrollen (R11); geführte Migration beim Archivieren (R24); Zugriffsprotokoll nach #188 (R10, R43); Datenschutzprüfung zum Abschluss | Offen |
+| #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |
+| #157, weitere Teile: Abweichung nach Update der Grundrollen (R11); geführte Migration beim Archivieren (R24); Zugriffsprotokoll nach #188 (R43); Datenschutzprüfung zum Abschluss | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
 | #156: Aufbewahrungsfrist der Zuweisungen (5 Jahre nach E40) ist eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an | Offen |
