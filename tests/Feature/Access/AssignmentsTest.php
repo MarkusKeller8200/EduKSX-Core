@@ -4,6 +4,7 @@ namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
+use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
@@ -165,7 +166,7 @@ final class AssignmentsTest extends TestCase
         $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
     }
 
-    /** E26: Bei einer Stellvertretung genehmigt auch die vertretene Person nicht. */
+    /** R12, E26: Eine Stellvertretung ist eine befristete Zuweisung durch die Vergabestelle; bei einer sensiblen genehmigt eine zweite Person, nie die vertretene. */
     public function test_substituted_person_does_not_approve(): void
     {
         $id = Assignments::request(self::assignment(['substituteFor' => 'konto-9', 'validUntil' => new DateTimeImmutable('2027-02-01T00:00:00Z')]), 'konto-1', sensitive: true);
@@ -428,11 +429,16 @@ final class AssignmentsTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => Assignments::installFirstAdmin(self::ORG, 'konto-40')));
         $this->assertNotSame([], self::refused(fn () => Assignments::installFirstAdmin(self::OTHER, 'vorname.name@schule.example')));
 
-        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60'])->assertSuccessful();
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60'])->assertFailed();   // ohne Auftrag
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'Auftrag von vorname.name@schule.example'])->assertFailed();
+        $this->assertSame([], Assignments::effective(self::OTHER, 'konto-60'));
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'SP-2026/101'])->assertSuccessful();
         $this->assertSame(['organization' => self::OTHER], array_values(Assignments::effective(self::OTHER, 'konto-60'))[0]->scopes);
-        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-61'])->assertFailed();
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-61', '--auftrag' => 'SP-2026/102'])->assertFailed();
         $this->assertSame([], Assignments::effective(self::OTHER, 'konto-61'));
-        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.installed')->where('organization_id', self::OTHER)->count());
+        $events = DB::table('security_events')->where('action', 'access.assignment.installed')->where('organization_id', self::OTHER)->get();
+        $this->assertCount(1, $events);
+        $this->assertSame('SP-2026/101', $events[0]->reason);
     }
 
     /** Jeder Schritt steht im Sicherheitsprotokoll, nur mit der ID der Zuweisung – ohne Rolle, Konto der Zielperson oder Grundlage. */
@@ -478,6 +484,88 @@ final class AssignmentsTest extends TestCase
                 $this->assertNotInstanceOf(AssertionFailedError::class, $e);
             }
         }
+    }
+
+    /** E72: Solange ein anderer Organisations-Admin wirksam ist, entsperrt das Schulpräsidium nicht. */
+    public function test_president_only_acts_without_effective_admin(): void
+    {
+        $first = Assignments::installFirstAdmin(self::OTHER, 'konto-50');
+        $second = self::admin('konto-51', 'konto-50', self::OTHER);
+        self::role('konto-52', 'governance.security_officer', 'konto-50', self::OTHER);
+        self::role('konto-53', 'board.president', 'konto-50', self::OTHER);
+        Assignments::suspend($first, 'konto-51');
+
+        $this->assertNotSame([], self::refused(fn () => Assignments::resume($first, 'konto-53')));   // konto-51 ist wirksam
+        Assignments::suspend($second, 'konto-52');
+        Assignments::resume($first, 'konto-53');
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($first));
+    }
+
+    /** E37, R26: Eine Zuweisung mit engerem Geltungsbereich ersetzt keinen Organisations-Admin der ganzen Organisation. */
+    public function test_narrow_admin_does_not_replace_the_last_admin(): void
+    {
+        $first = Assignments::installFirstAdmin(self::OTHER, 'konto-50');
+        Assignments::request(self::assignment(['subject' => 'konto-51', 'functionRole' => 'org_admin', 'organizationId' => self::OTHER]), 'konto-50');
+
+        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($first, 'konto-50')));
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($first));
+    }
+
+    /** R37: Eine gesperrte Rolle nimmt keine neuen Zuweisungen an, auch keine Rolle darunter. */
+    public function test_suspended_role_takes_no_new_assignments(): void
+    {
+        $open = Assignments::request(self::assignment(['subject' => 'konto-18']), 'konto-1', sensitive: true);
+        AccessLocks::suspendRole(self::ORG, 'pedagogy.principal', 'konto-1');
+
+        $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment(), 'konto-1')));
+        $this->assertNotSame([], self::refused(fn () => Assignments::approve($open, 'konto-2')));
+        AccessLocks::resumeRole(self::ORG, 'pedagogy.principal', 'konto-2');
+        $this->assertSame(Assignments::ACTIVE, Assignments::state(Assignments::request(self::assignment(), 'konto-1')));
+    }
+
+    /** R26: Wer mit einer Zuweisung nichts zu tun hat, erfährt nicht, ob es sie gibt; ein Konto hat nur eine Schreibweise. */
+    public function test_refusal_does_not_reveal_assignments(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1');
+        Assignments::installFirstAdmin(self::OTHER, 'konto-60');
+        $unknown = '0193a1b2-0000-7000-8000-0000000000ff';
+
+        foreach (['konto-60', 'konto-99'] as $by) {   // fremde Organisation, ohne Rolle
+            $missing = self::refused(fn () => Assignments::revoke($unknown, $by));
+            $this->assertNotSame([], $missing);
+            $this->assertSame($missing, self::refused(fn () => Assignments::revoke($id, $by)), $by);
+            $this->assertSame($missing, self::refused(fn () => Assignments::resume($id, $by)), $by);
+        }
+        $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment(['subject' => '0193A1B2-0000-7000-8000-00000000B001']), 'konto-1')));
+        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($id, '0193A1B2-0000-7000-8000-00000000B001')));
+    }
+
+    /** E40: Beendete Zuweisungen löscht der Core nach der Aufbewahrungsfrist; vermerkt wird nur die Anzahl. */
+    public function test_ended_assignments_are_pruned_after_retention(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1');
+        $kept = Assignments::request(self::assignment(['subject' => 'konto-18']), 'konto-1');
+        Assignments::revoke($id, 'konto-1');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2031-12-17T08:00:00Z'));
+        $this->assertSame(0, Assignments::prune());
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2031-12-19T08:00:00Z'));
+        $this->assertSame(1, Assignments::prune());
+
+        $this->assertNull(Assignments::state($id));
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($kept));
+        $this->assertSame('{"count":1}', DB::table('security_events')->where('action', 'access.assignment.pruned')->value('details'));
+        config(['eduksx.access_assignments.retention_years' => 0]);   // unzulässig: es gilt die Vorgabe
+        $this->assertSame(0, Assignments::prune());
+    }
+
+    /** E33: Ohne Sicherheitsprotokoll ändert der Baustein nichts. */
+    public function test_without_security_log_nothing_changes(): void
+    {
+        Schema::drop('security_events');
+
+        $this->expectException(LogicException::class);
+        Assignments::request(self::assignment(), 'konto-1');
     }
 
     /** Mit Ident führt Ident die Zuweisungen: Der lokale Baustein verweigert dann jeden Schritt. */

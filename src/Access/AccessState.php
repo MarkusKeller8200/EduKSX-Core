@@ -581,8 +581,21 @@ final class AccessState
         return $out;
     }
 
-    /** Zeile der Organisation sperren; legt sie an, wenn sie fehlt. Nur in einer Transaktion. */
-    /** @return array{security_version: int, gap: bool} */
+    /**
+     * Zeile der Organisation für diese Transaktion sperren, damit Schritte der Vergabe nacheinander laufen.
+     *
+     * @internal
+     */
+    public static function hold(string $organizationId): void
+    {
+        self::lock(strtolower($organizationId));
+    }
+
+    /**
+     * Zeile der Organisation sperren; legt sie an, wenn sie fehlt. Nur in einer Transaktion.
+     *
+     * @return array{security_version: int, gap: bool}
+     */
     private static function lock(string $organizationId): array
     {
         $now = self::now();

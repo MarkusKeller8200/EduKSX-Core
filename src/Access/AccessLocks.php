@@ -29,11 +29,13 @@ use LogicException;
  * - Rolle sperren und entsperren verlangt `access.roles.suspend`, Konto sperren und entsperren
  *   `access.assignments.suspend` (F27), je für die ganze Organisation ({@see GrantAuthority}).
  * - Entsperren darf nie, wer selbst davon profitiert: beim Konto die Person selbst, bei der Rolle wer eine Zuweisung
- *   an diese Rolle oder eine Rolle darunter hat (R32, R37). Das Konto eines Organisations-Admins entsperrt auch das
- *   Schulpräsidium (E72).
+ *   an diese Rolle oder eine Rolle darunter hat (R32, R37). Hat die Organisation keinen wirksamen Organisations-Admin mehr,
+ *   entsperrt das Schulpräsidium das Konto eines Organisations-Admins (E72).
  * - Trifft die Kontosperre den letzten wirksamen Organisations-Admin, wird das gemeldet
  *   ({@see LastOrgAdminSuspended}, E69).
- * - Jeder Schritt steht im Sicherheitsprotokoll, sofern es eingerichtet ist: Schritt und Rolle bzw. Konto.
+ * - Jeder Schritt steht im Sicherheitsprotokoll: Schritt und Rolle bzw. Konto. Ohne eingerichtetes Protokoll
+ *   ändert der Baustein nichts (E33).
+ * - Rechte der Rechteverwaltung aus einer Delegation zählen nicht ({@see GrantAuthority}).
  *
  * Nur im lokalen Betrieb; mit Ident führt Ident die Sperren. Eigene Rollen einer Organisation folgen mit Etappe 2c.
  *
@@ -74,10 +76,11 @@ final class AccessLocks
     {
         $organizationId = self::prepare($organizationId, $by);
         DB::transaction(function () use ($organizationId, $role, $by): void {
+            // zuerst das Recht: Ohne Befugnis erfährt niemand, ob eine Rolle gesperrt ist
+            self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
             if (! RoleCatalog::has($role) || ! AccessState::isBlocked($organizationId, AccessState::ROLE, $role)) {
                 throw new AccessLockRefused(['Die Rolle ist nicht gesperrt.']);
             }
-            self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
             foreach (Assignments::rolesOf($organizationId, $by) as $own) {
                 if ($own === $role || (RoleCatalog::has($own) && in_array($role, RoleCatalog::ancestors($own), true))) {
                     throw new AccessLockRefused(['Wer selbst eine Zuweisung an diese Rolle oder eine Rolle darunter hat, hebt die Sperre nicht auf (R32, R37).']);
@@ -133,11 +136,12 @@ final class AccessLocks
             throw new AccessLockRefused(['Die eigene Sperre hebt niemand selbst auf (R32, R37).']);
         }
         DB::transaction(function () use ($organizationId, $subject, $by): void {
-            if (! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)) {
-                throw new AccessLockRefused(['Das Konto ist nicht gesperrt.']);
-            }
+            // zuerst das Recht: Ohne Befugnis erfährt niemand, ob ein Konto gesperrt ist
             if (! self::presidentFor($organizationId, $subject, $by)) {
                 self::authorize($organizationId, $by, AccessAdministration::ASSIGNMENTS_SUSPEND);
+            }
+            if (! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)) {
+                throw new AccessLockRefused(['Das Konto ist nicht gesperrt.']);
             }
             AccessState::record($organizationId, AccessState::ACCOUNT, 'unlocked', $subject);
             self::log('access.account.resumed', $organizationId, ['account' => $subject], $by);
@@ -162,8 +166,12 @@ final class AccessLocks
         if (! AccessState::enabled() || ! AccessState::local()) {
             throw new LogicException('Sperren: nur im lokalen Betrieb mit eingeschaltetem Sperrstand; sonst führt Ident die Sperren.');
         }
+        if (! SecurityLog::installed()) {
+            throw new LogicException('Sperren: Das Sicherheitsprotokoll ist nicht eingerichtet (php artisan vendor:publish --tag=eduksx-security-migrations); ohne Protokoll ändert der Baustein nichts (E33).');
+        }
         foreach ($subject === null ? [$by] : [$by, $subject] as $account) {
-            if ($account === '' || $account === 'system' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
+            if ($account === '' || $account === 'system' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1
+                || (Str::isUuid($account) && $account !== strtolower($account))) {
                 throw new AccessLockRefused(['Ein Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
             }
         }
@@ -186,14 +194,15 @@ final class AccessLocks
         }
     }
 
-    /** Das Schulpräsidium entsperrt das Konto eines Organisations-Admins (E72). */
+    /** Das Schulpräsidium entsperrt das Konto eines Organisations-Admins, wenn die Organisation sonst keinen wirksamen hat (E72); nie aus einer Delegation. */
     private static function presidentFor(string $organizationId, string $subject, string $by): bool
     {
-        if (! in_array(Assignments::ORG_ADMIN, Assignments::rolesOf($organizationId, $subject), true)) {
+        if (! in_array(Assignments::ORG_ADMIN, Assignments::rolesOf($organizationId, $subject), true)
+            || Assignments::others($organizationId, '', [Assignments::ORG_ADMIN]) > 0) {
             return false;
         }
         foreach (Assignments::effective($organizationId, $by) as $own) {
-            if ($own->functionRole === Assignments::PRESIDENT && GrantAuthority::covers($own, self::whole($organizationId, $by), Module::key())) {
+            if ($own->functionRole === Assignments::PRESIDENT && $own->delegatedFrom === null && GrantAuthority::covers($own, self::whole($organizationId, $by), Module::key())) {
                 return true;
             }
         }

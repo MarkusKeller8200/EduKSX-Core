@@ -47,7 +47,10 @@ kein 0.9.0 an.
 | #156, sechster Teil: sensibel aus dem Manifest (`AssignmentRules::sensitive()`, E43), Delegation (`Assignments::delegate()`; E30, R36; F30–F32) | Im Test |
 | #156: E73 (Delegation erst nach Bestätigung durch eine zweite Person mit `access.delegations.manage`) ist nach Empfehlung umgesetzt; Bestätigung durch Projektverantwortliche:n steht aus | Offen |
 | #156, siebter Teil: lokale Herkunft (`LocalClaim::origin()`, `AccessOrigin` im lokalen Betrieb; F33) | Im Test |
-| #156, weitere Teile: Austauschformat für die Übernahme nach Ident (R44; über EduKSX-Architektur), Datenschutzprüfung zum Abschluss | Offen |
+| #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
+| #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
+| #156: Aufbewahrungsfrist der Zuweisungen (5 Jahre nach E40) ist eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an | Offen |
+| #156, weitere Teile: Austauschformat für die Übernahme nach Ident (R44; EduKSX-Architektur #236), Quellrolle für Servicekonten (F24; EduKSX-Architektur #237) | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162, eigene Issues); lokale Herkunft (2b); Protokoll anschliessen (2c, #157) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |

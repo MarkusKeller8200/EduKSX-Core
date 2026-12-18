@@ -182,6 +182,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2b, vierter Teil (#156):** `Access\LocalClaim` stellt im lokalen Betrieb aus den wirksamen
   Zuweisungen denselben Claim aus, den sonst Ident liefert (`forAccount()`, für Gastsitzungen `forGuest()`); die
   Zugriffsprüfung und die Gates arbeiten damit unverändert. Festlegungen F23 und F24 im Konzept.
+- **Rollenmodell, Etappe 2b, achter Teil (#156):** Abschluss nach der Datenschutzprüfung. Ohne eingerichtetes
+  Sicherheitsprotokoll ändert die lokale Rechteverwaltung nichts (E33). `eduksx:erster-admin` verlangt neu
+  `--auftrag=<referenz>`. Rechte der Rechteverwaltung gelten nie aus einer Delegation; als letzter
+  Organisations-Admin zählt nur eine Zuweisung für die ganze Organisation. Eine gesperrte Rolle nimmt keine neuen
+  Zuweisungen an. `Assignments::prune()` löscht beendete Zuweisungen nach der Aufbewahrungsfrist
+  (`eduksx.access_assignments.retention_years`, ab Werk 5 Jahre, E40), täglich mit `eduksx:zuweisungen-pruefen`.
+  Etappe 2b steht im Regelnachweis als umgesetzt (R35). Festlegungen F34–F39.
 - **Rollenmodell, Etappe 2b, siebter Teil (#156):** Lokale Herkunft: `Access\AccessOrigin` liefert im lokalen
   Betrieb die Herkunft einer Zuweisung aus dem eigenen Bestand (`LocalClaim::origin()`, Struktur wie bei Ident; E53,
   R27, R44). Festlegung F33.

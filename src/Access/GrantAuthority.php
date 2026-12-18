@@ -17,6 +17,7 @@ namespace EduKSX\Core\Access;
  *
  * Servicekonten (E36): erfassen darf nur die Systemadministration, genehmigen nur die ADV.
  *
+ * Zuweisungen aus einer Delegation zählen nie: Rechte der Rechteverwaltung lassen sich nicht delegieren (R36).
  * Das Recht allein gibt keine Fachrechte, und die Vergabestelle muss das vergebene Recht nicht selbst haben (R6).
  *
  * @experimental
@@ -34,7 +35,8 @@ final class GrantAuthority
     {
         $service = $target->actor !== Assignment::PERSON;
         foreach ($held as $own) {
-            if ($own->actor !== Assignment::PERSON || $own->functionRole === null || ! self::covers($own, $target, $module)) {
+            // eine Delegation gibt nie Rechte der Rechteverwaltung weiter (R36)
+            if ($own->actor !== Assignment::PERSON || $own->functionRole === null || $own->delegatedFrom !== null || ! self::covers($own, $target, $module)) {
                 continue;
             }
             $allowed = match (true) {

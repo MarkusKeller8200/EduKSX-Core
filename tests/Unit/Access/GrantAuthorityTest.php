@@ -67,6 +67,17 @@ final class GrantAuthorityTest extends TestCase
         $this->assertSame([], GrantAuthority::problems(AccessAdministration::APPROVALS_APPROVE, [self::person('board.president', ['organization' => self::ORG])], $target, 'registry'));
     }
 
+    /** R36: Eine Delegation gibt nie Rechte der Rechteverwaltung weiter. */
+    public function test_delegation_gives_no_right(): void
+    {
+        $target = self::person('pedagogy.class_teacher', ['class' => 'class-3a']);
+        $delegated = new Assignment('person', 'konto-1', self::ORG, 'org_admin', [], ['organization' => self::ORG],
+            new DateTimeImmutable('2026-08-17T00:00:00Z'), new DateTimeImmutable('2027-01-01T00:00:00Z'), null, null, 'a-4');
+
+        $this->assertNotSame([], GrantAuthority::problems(AccessAdministration::ASSIGNMENTS_CREATE, [$delegated], $target, 'registry'));
+        $this->assertNotSame([], GrantAuthority::problems(AccessAdministration::ASSIGNMENTS_SUSPEND, [$delegated], $target, 'registry'));
+    }
+
     /** R22, R26: Die Befugnis gilt nur in der eigenen Organisation und im eigenen Geltungsbereich. */
     public function test_authority_is_limited_to_organization_and_scope(): void
     {
