@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (25): Lebenszyklus eigener Rollen (#153): Entwurf, Ablösen, geführte Migration, Wirkung vor dem
+> Aufheben einer Rollensperre, vorbereitete Kombinationsverbote (`Access\CustomRoles`, `Access\AccessLocks`).
+>
 > Stand 18.12.2026 (24): Rechte-Inspektor und Vorschau der betroffenen Konten im lokalen Betrieb (#152,
 > `Access\AccessInspector`).
 >

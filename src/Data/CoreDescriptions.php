@@ -246,6 +246,10 @@ final class CoreDescriptions
             'name' => ['Anzeigename', 'Bezeichnung der Funktion an der Schule; kein Personenname'],
             'archived_at' => ['Archiviert am', 'ab dann nicht mehr zuweisbar'],
             'archived_by_id' => ['Archiviert von', 'Konto, das die Rolle archiviert hat'],
+            'draft' => ['Entwurf', 'in Vorbereitung: nicht zuweisbar und ohne Wirkung (R23)'],
+            'retired_at' => ['Abgelöst am', 'ab dann keine neuen Zuweisungen und Ableitungen; bestehende wirken weiter (R23)'],
+            'retired_by_id' => ['Abgelöst von', 'Konto, das die Rolle abgelöst hat'],
+            'successor' => ['Nachfolgerolle', 'Rolle, die diese ablöst; Ziel der geführten Migration (R24)'],
         ],
         'access_manifest_releases' => [
             'snapshot' => ['Stand', 'Modulrolle → Rechte mit Fingerabdruck der Eigenschaften'],

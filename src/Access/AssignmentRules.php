@@ -111,6 +111,39 @@ final class AssignmentRules
     }
 
     /**
+     * Vorbereitete Kombinationsverbote (R25, statische Funktionstrennung): Paare von Funktionsrollen, die dieselbe
+     * Person nicht zugleich haben darf, aus `eduksx.access_combinations`. Ab Werk leer; später eine Einstellung je
+     * Schule. Ein ungültiger Eintrag (auch ein unbekannter Rollenschlüssel) gilt als Verbot für alles: lieber abweisen
+     * als ein Verbot übersehen.
+     *
+     * @param  list<string>  $roles  die neue Rolle mit ihrer Elternkette
+     * @param  list<string>  $held  die übrigen Rollen des Kontos mit ihren Elternketten
+     * @param  array<array-key, mixed>  $pairs  Liste von Paaren `[rolle, rolle]`
+     * @return list<string>
+     */
+    public static function pairProblems(string $actor, array $roles, array $held, array $pairs): array
+    {
+        if ($actor !== Assignment::PERSON) {
+            return [];
+        }
+        foreach ($pairs as $pair) {
+            $first = is_array($pair) ? ($pair[0] ?? null) : null;
+            $second = is_array($pair) ? ($pair[1] ?? null) : null;
+            if (! is_array($pair) || count($pair) !== 2 || ! is_string($first) || ! is_string($second) || $first === $second
+                || ! (RoleCatalog::has($first) || RoleCatalog::isCustomKey($first)) || ! (RoleCatalog::has($second) || RoleCatalog::isCustomKey($second))) {
+                return ['Die Kombinationsverbote sind ungültig eingerichtet; bis zur Korrektur ist keine Vergabe möglich (R25).'];
+            }
+            foreach ([[$first, $second], [$second, $first]] as [$one, $two]) {
+                if (in_array($one, $roles, true) && in_array($two, $held, true)) {
+                    return ['Diese Rollen darf dieselbe Person nicht zugleich haben (R25).'];
+                }
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * Funktionstrennung bei der Vergabe (R25, E47): Wer eine Rolle im Bereich `governance` hat, erhält weder
      * `org_admin` noch `ict.system_admin` und umgekehrt; `governance.subject_access` gibt es nur zusätzlich zu einer
      * Rolle der Schulverwaltung.

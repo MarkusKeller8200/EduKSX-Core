@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Lebenszyklus eigener Rollen (#153, Etappe 9):** `CustomRoles::draft()`/`activate()` (Entwurf, Freigabe durch eine
+  zweite Person), `retire()`/`reinstate()` (abgelöst: keine neuen Zuweisungen und Ableitungen), `migrate()` (geführte
+  Migration der Zuweisungen an eine Zielrolle vor dem Archivieren), `AccessLocks::resumeImpact()` (Wirkung vor dem
+  Aufheben einer Rollensperre) und vorbereitete Kombinationsverbote (`eduksx.access_combinations`). Neue Migration im
+  Ordner `access-assignments` (Spalten `draft`, `retired_at`, `retired_by_id`, `successor`). Festlegung F63; offene
+  Punkte in F64.
 - **Rechte-Inspektor (#152, Etappe 8):** `Access\AccessInspector::explain()` erklärt im lokalen Betrieb, warum ein
   Konto ein Recht hat oder nicht; `affected()` nennt vor einer Änderung die betroffenen Konten. Beides verlangt
   `access.inspector.use` und steht im Sicherheitsprotokoll, auch der abgewiesene Versuch. Frühere Zuweisungen

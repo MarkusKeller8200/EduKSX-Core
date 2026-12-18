@@ -58,8 +58,149 @@ final class CustomRoles
      */
     public static function create(string $organizationId, string $key, string $parent, string $name, string $by): void
     {
+        self::add($organizationId, $key, $parent, $name, $by, false);
+    }
+
+    /**
+     * Eigene Rolle als Entwurf anlegen (R23): Sie ist vorbereitet, aber nicht zuweisbar, nicht zuordenbar und ohne
+     * Wirkung, bis {@see activate()} sie freigibt.
+     *
+     * @throws CustomRoleRefused
+     */
+    public static function draft(string $organizationId, string $key, string $parent, string $name, string $by): void
+    {
+        self::add($organizationId, $key, $parent, $name, $by, true);
+    }
+
+    /**
+     * Entwurf freigeben: Die Rolle wird aktiv. Nicht durch das Konto, das den Entwurf angelegt hat (R25).
+     *
+     * @throws CustomRoleRefused
+     */
+    public static function activate(string $organizationId, string $key, string $by): void
+    {
         $organizationId = self::prepare($organizationId, $by);
-        DB::transaction(function () use ($organizationId, $key, $parent, $name, $by): void {
+        DB::transaction(function () use ($organizationId, $key, $by): void {
+            AccessState::hold($organizationId);
+            self::authorize($organizationId, $by, AccessAdministration::ROLES_CREATE);
+            $row = self::active($organizationId, $key);
+            if (! (bool) $row->draft) {
+                throw new CustomRoleRefused(['Die Rolle ist kein Entwurf.']);
+            }
+            if ($row->created_by_id === $by) {
+                throw new CustomRoleRefused(['Den eigenen Entwurf gibt eine zweite Person frei (R25).']);
+            }
+            $problems = CustomRole::problems($key, (string) $row->parent, (string) $row->name, self::parents($organizationId));
+            if ($problems !== []) {
+                throw new CustomRoleRefused($problems);   // z. B. die Elternrolle ist inzwischen archiviert
+            }
+            self::assertParentOpen($organizationId, (string) $row->parent);
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'draft' => false, 'updated_at' => self::now(), 'updated_by_id' => $by, 'lock_version' => (int) $row->lock_version + 1,
+            ]);
+            self::log('access.role.activated', $organizationId, ['role' => $key], $by);
+        });
+    }
+
+    /**
+     * Rolle ablösen (R23): Bestehende Zuweisungen wirken weiter, neue Zuweisungen und Ableitungen nimmt sie nicht
+     * mehr an; schon abgeleitete Rollen bleiben zuweisbar. Die Nachfolgerolle ist das einzige Ziel der geführten
+     * Migration ({@see migrate()}).
+     *
+     * @param  string|null  $successor  Grundrolle des Katalogs oder aktive eigene Rolle, die diese ablöst
+     *
+     * @throws CustomRoleRefused
+     */
+    public static function retire(string $organizationId, string $key, string $by, ?string $successor = null): void
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        DB::transaction(function () use ($organizationId, $key, $by, $successor): void {
+            AccessState::hold($organizationId);
+            self::authorize($organizationId, $by, AccessAdministration::ROLES_ARCHIVE);
+            $row = self::active($organizationId, $key);
+            if ((bool) $row->draft || $row->retired_at !== null) {
+                throw new CustomRoleRefused(['Nur eine aktive Rolle lässt sich ablösen.']);
+            }
+            if ($successor !== null) {
+                self::assertTarget($organizationId, $key, $successor);
+            }
+            $now = self::now();
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'retired_at' => $now, 'retired_by_id' => $by, 'successor' => $successor, 'updated_at' => $now, 'updated_by_id' => $by,
+                'lock_version' => (int) $row->lock_version + 1,
+            ]);
+            self::log('access.role.retired', $organizationId, ['role' => $key, ...($successor !== null ? ['successor' => $successor] : [])], $by);
+        });
+    }
+
+    /**
+     * Ablösung zurücknehmen: Die Rolle ist wieder aktiv und zuweisbar. Nicht durch ein Konto, das selbst eine
+     * Zuweisung an die Rolle oder eine Rolle darunter hat (R32).
+     *
+     * @throws CustomRoleRefused
+     */
+    public static function reinstate(string $organizationId, string $key, string $by): void
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        DB::transaction(function () use ($organizationId, $key, $by): void {
+            AccessState::hold($organizationId);
+            self::authorize($organizationId, $by, AccessAdministration::ROLES_UPDATE);
+            $row = self::active($organizationId, $key);
+            if ($row->retired_at === null) {
+                throw new CustomRoleRefused(['Die Rolle ist nicht abgelöst.']);
+            }
+            foreach (Assignments::rolesOf($organizationId, $by) as $own) {
+                if (in_array($key, self::sources($organizationId, $own), true)) {
+                    throw new CustomRoleRefused(['Wer selbst eine Zuweisung an diese Rolle oder eine Rolle darunter hat, nimmt die Ablösung nicht zurück (R32).']);
+                }
+            }
+            self::assertParentOpen($organizationId, (string) $row->parent);
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'retired_at' => null, 'retired_by_id' => null, 'successor' => null, 'updated_at' => self::now(), 'updated_by_id' => $by,
+                'lock_version' => (int) $row->lock_version + 1,
+            ]);
+            self::log('access.role.reinstated', $organizationId, ['role' => $key], $by);
+        });
+    }
+
+    /**
+     * Geführte Migration vor dem Archivieren (R24): Jede wirksame Zuweisung an die abgelöste Rolle wird an ihrer
+     * Nachfolgerolle ({@see retire()}) neu beantragt, mit denselben Geltungsbereichen und derselben Laufzeit und
+     * nach allen Regeln einer Vergabe ({@see Assignments::request()}: Befugnis, Funktionstrennung, Vier-Augen; was als
+     * sensibel erfasst war, bleibt es). Wirkt die neue Zuweisung sofort, endet die alte; wartet sie auf die zweite
+     * Person, bleibt die alte bis dahin wirksam. Der Schritt lässt sich wiederholen, bis nichts mehr offen ist.
+     * Delegationen enden mit ihrer Quelle; gesperrte und beantragte Zuweisungen bleiben. Was der Lauf bewirken
+     * würde, zeigt vorher {@see impact()}.
+     *
+     * @return array{moved: int, pending: int, refused: int, left: int} verschoben, wartet auf die zweite Person, abgewiesen, übrig (gesperrt oder beantragt)
+     *
+     * @throws CustomRoleRefused
+     */
+    public static function migrate(string $organizationId, string $key, string $by): array
+    {
+        $organizationId = self::prepare($organizationId, $by);
+
+        return DB::transaction(function () use ($organizationId, $key, $by): array {
+            AccessState::hold($organizationId);
+            self::authorize($organizationId, $by, AccessAdministration::ROLES_ARCHIVE);
+            $row = self::active($organizationId, $key);
+            if ($row->retired_at === null || $row->successor === null) {
+                throw new CustomRoleRefused(['Zuerst die Rolle mit einer Nachfolgerolle ablösen: Sonst kommen während der Migration neue Zuweisungen dazu (R24).']);
+            }
+            $target = (string) $row->successor;
+            self::assertTarget($organizationId, $key, $target);
+            $result = Assignments::migrate($organizationId, $key, $target, $by);
+            self::log('access.role.migrated', $organizationId, ['role' => $key, 'target' => $target, ...array_map(strval(...), $result)], $by);
+
+            return $result;
+        });
+    }
+
+    /** @throws CustomRoleRefused */
+    private static function add(string $organizationId, string $key, string $parent, string $name, string $by, bool $draft): void
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        DB::transaction(function () use ($organizationId, $key, $parent, $name, $by, $draft): void {
             AccessState::hold($organizationId);
             self::authorize($organizationId, $by, AccessAdministration::ROLES_CREATE);
             if (DB::table(self::TABLE)->where('organization_id', $organizationId)->where('key', $key)->exists()) {
@@ -69,15 +210,13 @@ final class CustomRoles
             if ($problems !== []) {
                 throw new CustomRoleRefused($problems);
             }
-            if (AccessLocks::roleBlocked($organizationId, $parent)) {
-                throw new CustomRoleRefused(['Die Elternrolle ist gesperrt (R37).']);
-            }
+            self::assertParentOpen($organizationId, $parent);
             $now = self::now();
             DB::table(self::TABLE)->insert([
-                'id' => (string) Str::uuid7(), 'organization_id' => $organizationId, 'key' => $key, 'parent' => $parent, 'name' => $name,
+                'id' => (string) Str::uuid7(), 'organization_id' => $organizationId, 'key' => $key, 'parent' => $parent, 'name' => $name, 'draft' => $draft,
                 'created_at' => $now, 'created_by_id' => $by, 'updated_at' => $now, 'updated_by_id' => $by,
             ]);
-            self::log('access.role.created', $organizationId, ['role' => $key, 'parent' => $parent], $by);
+            self::log($draft ? 'access.role.drafted' : 'access.role.created', $organizationId, ['role' => $key, 'parent' => $parent], $by);
         });
     }
 
@@ -139,7 +278,7 @@ final class CustomRoles
         $organizationId = strtolower($organizationId);
 
         return [
-            'roles' => CustomRole::descendants($key, self::parents($organizationId)),
+            'roles' => CustomRole::descendants($key, self::parents($organizationId, true)),   // auch Entwürfe hängen an der Rolle
             'assignments' => Assignments::openFor($organizationId, $key),
             'mapped' => array_key_exists($key, RoleMappings::current($organizationId)),
         ];
@@ -147,26 +286,36 @@ final class CustomRoles
 
     /**
      * Eigene, nicht archivierte Rollen der Organisation: Schlüssel → Elternrolle. Leer, wenn der Core sie nicht führt.
+     * Entwürfe zählen nur mit `$withDrafts` (für die Wirkungsanzeige); sie haben keine Wirkung (R23).
      *
      * @return array<string, string>
      */
-    public static function parents(string $organizationId): array
+    public static function parents(string $organizationId, bool $withDrafts = false): array
     {
         if (! self::enabled()) {
             return [];
         }
         $parents = [];
-        foreach (DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->whereNull('archived_at')->orderBy('key')->get(['key', 'parent']) as $row) {
+        $rows = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->whereNull('archived_at')
+            ->when(! $withDrafts, fn ($q) => $q->where('draft', false))->orderBy('key')->get(['key', 'parent']);
+        foreach ($rows as $row) {
             $parents[(string) $row->key] = (string) $row->parent;
         }
 
         return $parents;
     }
 
-    /** Führt die Organisation diese eigene Rolle, nicht archiviert? */
+    /** Führt die Organisation diese eigene Rolle, weder Entwurf noch archiviert? */
     public static function has(string $organizationId, string $key): bool
     {
         return array_key_exists($key, self::parents($organizationId));
+    }
+
+    /** Ist die eigene Rolle abgelöst? Dann nimmt sie keine neuen Zuweisungen und Ableitungen an (R23). */
+    public static function retired(string $organizationId, string $key): bool
+    {
+        return self::enabled() && DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('key', $key)
+            ->whereNull('archived_at')->whereNotNull('retired_at')->exists();
     }
 
     /**
@@ -183,7 +332,7 @@ final class CustomRoles
      * Alle eigenen Rollen der Organisation, auch archivierte, für die Rechteverwaltung des Moduls. Ohne
      * Rechteprüfung: Wer fragen darf, prüft das Modul (`access.roles.read`).
      *
-     * @return list<array{key: string, parent: string, name: string, archived: bool}>
+     * @return list<array{key: string, parent: string, name: string, archived: bool, state: string, successor: string|null}> `state`: draft, active, retired oder archived; ob eine Rolle gesperrt ist, sagt {@see AccessLocks::roleBlocked()}
      */
     public static function all(string $organizationId): array
     {
@@ -192,10 +341,44 @@ final class CustomRoles
         }
         $roles = [];
         foreach (DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->orderBy('key')->get() as $row) {
-            $roles[] = ['key' => (string) $row->key, 'parent' => (string) $row->parent, 'name' => (string) $row->name, 'archived' => $row->archived_at !== null];
+            $roles[] = ['key' => (string) $row->key, 'parent' => (string) $row->parent, 'name' => (string) $row->name, 'archived' => $row->archived_at !== null,
+                'state' => match (true) {
+                    $row->archived_at !== null => 'archived',
+                    $row->retired_at !== null => 'retired',
+                    (bool) $row->draft => 'draft',
+                    default => 'active',
+                },
+                'successor' => $row->successor !== null ? (string) $row->successor : null,
+            ];
         }
 
         return $roles;
+    }
+
+    /** @throws CustomRoleRefused */
+    private static function assertParentOpen(string $organizationId, string $parent): void
+    {
+        if (AccessLocks::roleBlocked($organizationId, $parent)) {
+            throw new CustomRoleRefused(['Die Elternrolle ist gesperrt (R37).']);
+        }
+        if (self::retired($organizationId, $parent)) {
+            throw new CustomRoleRefused(['Die Elternrolle ist abgelöst und nimmt keine Ableitungen mehr an (R23).']);
+        }
+    }
+
+    /**
+     * Nachfolge- oder Zielrolle: zuweisbare Grundrolle des Katalogs oder aktive eigene Rolle, nicht die Rolle selbst
+     * und keine Rolle darunter.
+     *
+     * @throws CustomRoleRefused
+     */
+    private static function assertTarget(string $organizationId, string $key, string $target): void
+    {
+        $custom = RoleCatalog::isCustomKey($target);
+        if ($target === $key || ($custom ? ! self::has($organizationId, $target) || self::retired($organizationId, $target) : ! RoleCatalog::isAssignable($target))
+            || in_array($key, self::sources($organizationId, $target), true) || AccessLocks::roleBlocked($organizationId, $target)) {
+            throw new CustomRoleRefused(['Die Zielrolle muss eine andere, zuweisbare und nicht gesperrte Rolle sein, die nicht von dieser abstammt (R24).']);
+        }
     }
 
     /** @throws CustomRoleRefused */

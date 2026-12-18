@@ -233,4 +233,20 @@ final class AssignmentRulesTest extends TestCase
         $this->assertFalse(AssignmentRules::delegable(self::assignment(['functionRole' => 'org_admin', 'scopes' => ['organization' => self::ORG]]), self::manifest()));
         $this->assertFalse(AssignmentRules::delegable(self::assignment(), []));
     }
+
+    /** R25: Vorbereitete Kombinationsverbote gelten in beide Richtungen, nur für Personen; ein ungültiger Eintrag weist alles ab. */
+    public function test_forbidden_pairs_work_both_ways(): void
+    {
+        $pairs = [['pedagogy.teacher', 'ict.application_manager']];
+
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], ['ict.application_manager'], $pairs));
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['org.ict.aide', 'ict.application_manager'], ['pedagogy.teacher'], $pairs));
+        $this->assertSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], ['pedagogy.class_teacher'], $pairs));
+        $this->assertSame([], AssignmentRules::pairProblems('service', ['pedagogy.teacher'], ['ict.application_manager'], $pairs));
+        $this->assertSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], ['ict.application_manager'], []));
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], [['pedagogy.teacher']]));
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], ['pedagogy.teacher']));
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], [['pedagogy.teacher', 'tippfehler']]));
+        $this->assertSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], [['pedagogy.teacher', 'org.ict.aide']]));
+    }
 }
