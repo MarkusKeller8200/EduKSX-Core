@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (8): Etappe 2a im Test (#148, #159). Etappe 2b begonnen (#156): Regeln der lokalen Vergabe
+> (`Access\Assignment`, `Access\AssignmentRules`).
+>
 > Stand 18.12.2026 (7): Protokollpflicht in der Zugriffsprüfung (`Access\AccessAudit`, E68); Freigabe nur bei der
 > Zuweisung (E67); Konzept 1.15.
 >

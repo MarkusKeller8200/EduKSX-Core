@@ -1,0 +1,230 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+/**
+ * Regeln der lokalen Vergabe (docs/KONZEPT-ROLLEN.md «Zuweisung und Zugang», «Rechte der Rechteverwaltung»,
+ * «Funktionstrennung»; Etappe 2b, #156). Reine Prüfung ohne Datenbank; jede Methode liefert die Verstösse als Texte,
+ * leer heisst zulässig. Im Zweifel ist eine Zuweisung unzulässig (R34).
+ *
+ *     AssignmentRules::problems($assignment);                              // Form, Rolle, Bereiche, Frist, Grundlage
+ *     AssignmentRules::combinationProblems($assignment, $rollenDerPerson); // Funktionstrennung (E47)
+ *     AssignmentRules::grantProblems($assignment, $vergibt, $genehmigt, $sensibel);   // Vier-Augen (E36, R32)
+ *
+ * Nicht hier: ob die vergebende Person das Recht und die Befugnis hat (R26), ob die Rolle sensibel ist (aus der
+ * wirksamen Zuordnung, E43) und der Schutz des letzten Organisations-Admins (E37) – das braucht den Bestand.
+ *
+ * @experimental
+ */
+final class AssignmentRules
+{
+    /** Grundrollen befristeter Einsätze: Enddatum Pflicht (R9). Dazu jede Rolle im Bereich `transition`. */
+    public const EXPIRY_REQUIRED_ROLES = [
+        'pedagogy.long_term_substitute', 'pedagogy.short_term_substitute', 'pedagogy.intern', 'pedagogy.civilian_service',
+    ];
+
+    /** Bereich, dessen Rollen immer ein Enddatum brauchen (Übertritt, R9). */
+    public const EXPIRY_REQUIRED_AREA = 'transition';
+
+    /** Kontrolle und Verwaltung liegen nie bei derselben Person (E47): Rollen, die neben `governance` ausgeschlossen sind. */
+    public const NOT_WITH_GOVERNANCE = ['org_admin', 'ict.system_admin'];
+
+    /** Diese Rolle gibt es nur zusätzlich zu einer Rolle der Schulverwaltung. */
+    public const SUBJECT_ACCESS = 'governance.subject_access';
+
+    private const ID_PATTERN = '/^[^@\s]{1,255}$/';
+
+    private const MODULE_ROLE_PATTERN = '/^[a-z][a-z0-9_]*$/';
+
+    /**
+     * Ist die Zuweisung für sich zulässig: Akteur, Rolle, Organisation, Geltungsbereiche, Gültigkeit, Grundlage?
+     *
+     * @return list<string>
+     */
+    public static function problems(Assignment $assignment): array
+    {
+        $problems = [];
+        if (preg_match(self::ID_PATTERN, $assignment->subject) !== 1) {
+            $problems[] = 'Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».';
+        }
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $assignment->organizationId) !== 1
+            || $assignment->organizationId === PlatformClaim::STATE_KEY) {
+            $problems[] = 'Die Zielorganisation fehlt oder ist ungültig (R22).';
+        }
+        $problems = [...$problems, ...self::roleProblems($assignment), ...self::scopeProblems($assignment)];
+
+        if ($assignment->validUntil !== null && $assignment->validUntil <= $assignment->validFrom) {
+            $problems[] = 'Das Ende liegt nicht nach dem Beginn.';
+        }
+        foreach ([$assignment->validFrom, $assignment->validUntil] as $time) {
+            if ($time !== null && $time->getOffset() !== 0) {
+                $problems[] = 'Beginn und Ende stehen in UTC.';
+                break;
+            }
+        }
+        if ($assignment->validUntil === null && self::expiryRequired($assignment)) {
+            $problems[] = 'Diese Zuweisung braucht ein Enddatum (R9).';
+        }
+        if (self::basisRequired($assignment) && trim((string) $assignment->basis) === '') {
+            $problems[] = 'Diese Zuweisung braucht eine Grundlage: Vertrag, Auftrag oder Verfahren (E49).';
+        }
+        if ($assignment->basis !== null && mb_strlen($assignment->basis) > 200) {
+            $problems[] = 'Die Grundlage ist höchstens 200 Zeichen lang.';
+        }
+        if ($assignment->substituteFor !== null && $assignment->substituteFor === $assignment->subject) {
+            $problems[] = 'Niemand vertritt sich selbst (E30).';
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Verlangt die Zuweisung ein Enddatum (R9, E35)? Servicekonten, befristete Einsätze, Übertritt, Stellvertretung,
+     * Delegation und Geltungsbereiche, die mit dem Schuljahr wechseln (Klasse, Gruppe, Kurs).
+     */
+    public static function expiryRequired(Assignment $assignment): bool
+    {
+        if ($assignment->actor !== Assignment::PERSON || $assignment->substituteFor !== null || $assignment->delegatedFrom !== null) {
+            return true;
+        }
+        $role = (string) $assignment->functionRole;
+        if (in_array($role, self::EXPIRY_REQUIRED_ROLES, true) || self::areaOf($role) === self::EXPIRY_REQUIRED_AREA) {
+            return true;
+        }
+        foreach (array_keys($assignment->scopes) as $type) {
+            if (ScopeTypes::has($type) && ScopeTypes::perSchoolYear($type)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Funktionstrennung bei der Vergabe (R25, E47): Wer eine Rolle im Bereich `governance` hat, erhält weder
+     * `org_admin` noch `ict.system_admin` und umgekehrt; `governance.subject_access` gibt es nur zusätzlich zu einer
+     * Rolle der Schulverwaltung.
+     *
+     * @param  list<string>  $held  Funktionsrollen, die das Konto in dieser Organisation sonst wirksam hat
+     * @return list<string>
+     */
+    public static function combinationProblems(Assignment $assignment, array $held): array
+    {
+        $role = $assignment->functionRole;
+        if ($assignment->actor !== Assignment::PERSON || $role === null) {
+            return [];
+        }
+        $problems = [];
+        $governance = fn (string $key): bool => $key !== self::SUBJECT_ACCESS && self::areaOf($key) === 'governance';
+        $managing = fn (string $key): bool => in_array($key, self::NOT_WITH_GOVERNANCE, true);
+        foreach ($held as $other) {
+            if (($governance($role) && $managing($other)) || ($managing($role) && $governance($other))) {
+                $problems[] = 'Kontrolle und Verwaltung liegen nie bei derselben Person (E47).';
+                break;
+            }
+        }
+        if ($role === self::SUBJECT_ACCESS && array_filter($held, fn (string $other): bool => self::areaOf($other) === 'administration') === []) {
+            $problems[] = 'Diese Rolle gibt es nur zusätzlich zu einer Rolle der Schulverwaltung.';
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Vier-Augen bei der Vergabe (R6, R32, E26, E36): Eine Zuweisung an die eigene Person und jede sensible Zuweisung
+     * braucht eine zweite Person; genehmigen darf weder die vergebende noch die begünstigte Person, bei einer
+     * Stellvertretung auch nicht die vertretene.
+     *
+     * @param  string  $grantor  Konto, das die Zuweisung erfasst
+     * @param  string|null  $approver  Konto, das genehmigt; null = noch niemand
+     * @param  bool  $sensitive  Sensible Zuweisung (E43), aus der wirksamen Zuordnung der Rolle
+     * @return list<string>
+     */
+    public static function grantProblems(Assignment $assignment, string $grantor, ?string $approver, bool $sensitive): array
+    {
+        $own = $grantor === $assignment->subject;
+        if ($approver === null) {
+            return match (true) {
+                $own => ['Niemand gibt sich selbst eine Rolle ohne eine zweite Person (E36).'],
+                $sensitive => ['Eine sensible Zuweisung braucht die Genehmigung einer zweiten Person (E43).'],
+                default => [],
+            };
+        }
+        if ($approver === $grantor || $approver === $assignment->subject || $approver === $assignment->substituteFor) {
+            return ['Genehmigen darf nur eine unabhängige zweite Person, nie die antragstellende, begünstigte oder vertretene (R32, E26).'];
+        }
+
+        return [];
+    }
+
+    /** Braucht die Zuweisung das Pflichtfeld Grundlage (E49)? Servicekonten immer. */
+    public static function basisRequired(Assignment $assignment): bool
+    {
+        if ($assignment->actor !== Assignment::PERSON) {
+            return true;
+        }
+        $role = (string) $assignment->functionRole;
+
+        return RoleCatalog::keyProblems($role) === [] && RoleCatalog::basisRequired($role);
+    }
+
+    /** @return list<string> */
+    private static function roleProblems(Assignment $assignment): array
+    {
+        if ($assignment->actor === Assignment::PERSON) {
+            if ($assignment->functionRole === null || $assignment->moduleRoles !== []) {
+                return ['Eine Person erhält genau eine Funktionsrolle und keine Modulrollen direkt (R1).'];
+            }
+
+            return RoleCatalog::keyProblems($assignment->functionRole);
+        }
+        if ($assignment->actor !== Assignment::SERVICE) {
+            return ['Zuweisungen gibt es nur für Personen und Servicekonten.'];
+        }
+        if ($assignment->functionRole !== null || $assignment->moduleRoles === []) {
+            return ['Ein Servicekonto erhält Modulrollen direkt und keine Funktionsrolle.'];
+        }
+        foreach ($assignment->moduleRoles as $role) {
+            if (preg_match(self::MODULE_ROLE_PATTERN, $role) !== 1) {
+                return ['Modulrollen in Kleinbuchstaben, Wörter mit «_».'];
+            }
+        }
+        if ($assignment->substituteFor !== null || $assignment->delegatedFrom !== null) {
+            return ['Ein Servicekonto ist keine Stellvertretung und erhält nichts delegiert.'];
+        }
+
+        return [];
+    }
+
+    /** @return list<string> */
+    private static function scopeProblems(Assignment $assignment): array
+    {
+        if ($assignment->scopes === []) {
+            return ['Eine Zuweisung braucht mindestens einen Geltungsbereich; organisationsweit steht ausdrücklich als «organization» (R17).'];
+        }
+        foreach ($assignment->scopes as $type => $id) {
+            if (! ScopeTypes::has((string) $type)) {
+                return ['Unbekannter Typ eines Geltungsbereichs (R34).'];
+            }
+            if ($id === '' || strlen($id) > 100 || trim($id) !== $id) {
+                return ["Der Geltungsbereich «{$type}» braucht eine stabile ID."];
+            }
+        }
+        $organization = $assignment->scopes['organization'] ?? null;
+        if ($organization !== null && strtolower($organization) !== strtolower($assignment->organizationId)) {
+            return ['Der Geltungsbereich «organization» nennt eine andere Organisation als die Zielorganisation (R22).'];
+        }
+
+        return [];
+    }
+
+    /** Bereich einer Grundrolle oder einer eigenen Rolle (`org.<bereich>.<rolle>`); null, wenn unbekannt. */
+    private static function areaOf(string $role): ?string
+    {
+        if (RoleCatalog::isCustomKey($role)) {
+            return explode('.', $role)[1] ?? null;
+        }
+
+        return RoleCatalog::has($role) ? RoleCatalog::area($role) : null;
+    }
+}

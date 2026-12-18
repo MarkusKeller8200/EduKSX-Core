@@ -34,6 +34,7 @@ return [
     'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
     'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
     'Logging' => ['schicht' => 'dienste', 'kurz' => 'Protokollierung, Debug', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 59], // Ziel 70 %
+    'Spreadsheet' => ['schicht' => 'basis', 'kurz' => 'Excel und CSV lesen und schreiben', 'suiten' => ['unit', 'feature'], 'abdeckung' => 85, 'msi' => null], // #96
     'Settings' => ['schicht' => 'dienste', 'kurz' => 'Einstellungen, Schalter', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 66], // Ziel 70 %
 
     // Schnittstellen und Prüfungen
