@@ -8,6 +8,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Tests\TestCase;
 use Firebase\JWT\JWT;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
@@ -23,6 +24,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FederationFlowTest extends TestCase
 {
+    // Fehlversuche landen im Sicherheitsprotokoll, falls eine frühere Testklasse dessen Tabelle angelegt hat: unter
+    // PostgreSQL bleibt sie bestehen, ohne Transaktion blieben die Einträge für spätere Klassen stehen (#310).
+    use DatabaseTransactions;
+
     private const ISSUER = 'https://id.example.test';
 
     private static ?OpenSSLAsymmetricKey $key = null;

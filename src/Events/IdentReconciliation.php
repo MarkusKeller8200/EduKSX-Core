@@ -523,7 +523,7 @@ final class IdentReconciliation
                 foreach ($rows as $row) {
                     $accountId = (string) $row->account_id;
                     $linked[$accountId] = true;
-                    $organizations = array_values(array_unique(array_map(strtolower(...), array_filter($memberships[$accountId] ?? [], fn ($org): bool => is_string($org) && Str::isUuid($org) && strtolower($org) !== self::ACCOUNT_SCOPE))));
+                    $organizations = array_values(array_unique(array_map(strtolower(...), array_filter($memberships[$accountId] ?? [], fn (string $org): bool => Str::isUuid($org) && strtolower($org) !== self::ACCOUNT_SCOPE))));
                     if ($organizations === []) {
                         $without++;
                     }
@@ -808,7 +808,10 @@ final class IdentReconciliation
             return $out;
         }
         foreach (DB::table(self::MARKS)->selectRaw('status, count(*) as n')->groupBy('status')->get() as $row) {
-            $out[(string) $row->status] = (int) $row->n;
+            $status = (string) $row->status;
+            if ($status === 'unknown' || $status === 'removed' || $status === 'unassigned') {
+                $out[$status] = (int) $row->n;
+            }
         }
         $out['unconfirmed'] = DB::table(self::MARKS)->where('first_seen_at', '>', self::now()->subSeconds(self::CONFIRM_AFTER))->count();
         $out['without_membership'] = (int) (DB::table(self::RUNS)->whereIn('result', ['ok', 'held', 'state_changed'])->orderByDesc('started_at')->value('without_membership') ?? 0);
@@ -888,7 +891,7 @@ final class IdentReconciliation
             return [['warning', 'Noch kein erfolgreicher Lauf des Bestandsabgleichs.']];
         }
 
-        return $out === [] ? [['ok', 'letzter erfolgreicher Lauf '.$last?->toDateTimeString().' UTC']] : $out;
+        return $out === [] ? [['ok', 'letzter erfolgreicher Lauf '.$last->toDateTimeString().' UTC']] : $out;
     }
 
     // ── Hilfen ──────────────────────────────────────────────────────────────────────────────────────────────────────
