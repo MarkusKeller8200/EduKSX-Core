@@ -8,6 +8,7 @@ use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
@@ -137,6 +138,8 @@ final class CoreServiceProvider extends ServiceProvider
         // Navigation der gemeinsamen Rechteverwaltung: nur Seiten, die die Person öffnen kann (#154)
         // wird ein Konto vergessen, verfallen offene Anträge auf einen Halt, die es als Auswahl nennen
         SecurityLog::forgetting(AuditHolds::forget(...), 'holds');
+        // ebenso entfällt der Bezug auf das Konto bei eingeschränkter Bearbeitung (E84)
+        SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
@@ -153,6 +156,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
 
         if ($this->app->runningInConsole()) {
             $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
@@ -181,6 +185,11 @@ final class CoreServiceProvider extends ServiceProvider
                 }
                 if (GuestAccess::enabled()) {
                     $schedule->call(fn () => GuestAccess::purge())->dailyAt('03:50')->name('eduksx-guest-access-prune');
+                }
+                // eingeschränkte Bearbeitung (E84): nur mit Tabelle; fällige Überprüfungen melden, offene Anträge verfallen lassen
+                if (rescue(fn (): bool => ProcessingRestrictions::installed(), false, false)) {
+                    $schedule->call(fn () => ProcessingRestrictions::reviewsDue())->dailyAt('07:35')->name('eduksx-processing-reviews');
+                    $schedule->call(fn () => ProcessingRestrictions::expire())->dailyAt('03:55')->name('eduksx-processing-expire');
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');

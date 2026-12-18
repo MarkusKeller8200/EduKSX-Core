@@ -53,6 +53,7 @@ final class TableKinds
         'security_hold_entries' => TableKind::Helper,
         'security_hold_requests' => TableKind::Helper,  // Antrag auf einen Halt, bestätigt durch eine zweite Person (E76)
         'security_target_ends' => TableKind::Helper,    // Ende eines Ziels für die Frist im Sicherheitsprotokoll (#188)
+        'processing_restrictions' => TableKind::Helper,   // eingeschränkte Bearbeitung (E84): technische ID und Geschäftsnummer, keine Fachdaten
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
     ];
 

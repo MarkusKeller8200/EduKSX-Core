@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Eingeschränkte Bearbeitung (#318; Rollenkonzept E84, DB-Standard B13):** `Access\ProcessingRestrictions` mit
+  Setzen, Überprüfen, Aufheben auf Antrag mit zweiter Person, Einsicht mit Zweckkategorie und – ohne zweite Person,
+  nur lokal – Bestätigung durch das Schulpräsidium (E84 h). Tabelle `processing_restrictions`
+  (`eduksx-processing-restriction-migrations`), Ereignisse `ProcessingRestricted`, `ProcessingRestrictionLifted`,
+  `ProcessingRestrictionReviewDue`, Fehlercode `processing_restricted` (403), Zeitplan 03:55 und 07:35, Protokoll
+  `access.processing.*` (Kategorie `sensitive`, 5 Jahre). Das Manifest prüft die feste Kombination des Rechts
+  `<ressource>.restrict_processing`; die Zuordnung gibt es nie `org_admin` oder `ict.system_admin`.
 - **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
   Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
   solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr

@@ -23,4 +23,5 @@ return [
     'unknown_source' => 'Mittente non autorizzato.',
     'event_failed' => 'Evento non elaborato.',
     'step_up_required' => 'Conferma con il secondo fattore necessaria.',
+    'processing_restricted' => 'Il trattamento di questo record è limitato.',
 ];

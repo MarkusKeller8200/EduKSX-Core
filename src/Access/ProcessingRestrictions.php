@@ -1,0 +1,752 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Module;
+use EduKSX\Core\Problem\ProblemException;
+use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use LogicException;
+use Throwable;
+
+/**
+ * Eingeschränkte Bearbeitung (docs/KONZEPT-ROLLEN.md E84, DB-Standard B13 EB1–EB8; #318): Setzen, Aufheben und
+ * Einsicht mit dem eigenen Recht `<ressource>.restrict_processing` des Moduls.
+ *
+ *     $id = ProcessingRestrictions::restrict($claim, 'pupils', $schuelerId, ['class' => ['class-3a']], 'DS-2026-031', '2027-03-01');
+ *     ProcessingRestrictions::isRestricted($organisation, 'pupils', $schuelerId);          // vor Sperre und Recht (EB7)
+ *     ProcessingRestrictions::requestLift($claimA, $id, $bereiche);                         // Antrag
+ *     ProcessingRestrictions::confirmLift($claimB, $id, $bereiche);                         // zweite Person: aufgehoben
+ *     $rechte = ProcessingRestrictions::inspect($claim, $id, $bereiche, ProcessingRestrictions::PURPOSE_LIFT);
+ *
+ * Regeln:
+ *
+ * - Jeder Schritt prüft das Recht über {@see AccessCheck} im Geltungsbereich des Datensatzes; das Manifest verlangt
+ *   dafür den frischen zweiten Faktor (`step_up`, E84 b). Das Recht `<ressource>.read` muss ebenfalls gelten.
+ * - Setzen wirkt sofort, mit Geschäftsnummer und Datum der Überprüfung (E84 c). Am Datum meldet der tägliche Lauf
+ *   ({@see reviewsDue()}) das Ereignis {@see ProcessingRestrictionReviewDue}; nach {@see ESCALATE_DAYS} Tagen ein
+ *   zweites Mal für das Schulpräsidium. Die Einschränkung endet nie von selbst.
+ * - Aufheben ist ein Antrag; er wirkt erst, wenn eine zweite Person mit demselben Recht bestätigt, nie die
+ *   antragstellende (E84 d). Offene Anträge verfallen nach {@see OPEN_DAYS} Tagen ({@see expire()}). Mit der
+ *   Aufhebung wird die Zeile gelöscht; der Nachweis steht im Sicherheitsprotokoll.
+ * - Fehlt an der Schule eine zweite Person mit dem Recht, bestätigt das Schulpräsidium (E84 h, genehmigende Stelle
+ *   nach E26): {@see confirmLiftAsApprovingAuthority()}, nur im lokalen Betrieb, nur ohne andere Person mit dem Recht
+ *   und ohne Entzug in den letzten {@see AUTHORITY_BLOCK_DAYS} Tagen. Es sieht nur Antrag und Geschäftsnummer.
+ * - Einsicht nur auf ausdrückliche Anfrage mit fester Zweckkategorie (E84 e); {@see inspect()} nennt die Leserechte,
+ *   die gelten. Das Modul liefert nur Felder dieser Rechte (`*_sensitive`, `*_protected` nur mit dem jeweiligen Recht).
+ * - Jeder Schritt und jede Ablehnung steht im Sicherheitsprotokoll (`access.processing.*`, Kategorie «Besonders
+ *   schützenswerte Daten und Bekanntgaben», 5 Jahre): wer, wann, Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht
+ *   der Zweck; nie Freitext (E84 g).
+ *
+ * Tabelle: php artisan vendor:publish --tag=eduksx-processing-restriction-migrations
+ *
+ * @experimental
+ */
+final class ProcessingRestrictions
+{
+    public const TABLE = 'processing_restrictions';
+
+    /** Ziel im Sicherheitsprotokoll. */
+    public const TARGET = 'processing_restriction';
+
+    /** Tage, nach denen ein offener Antrag auf Aufhebung verfällt (E84 d, wie F83). */
+    public const OPEN_DAYS = 30;
+
+    /** Tage nach dem Datum der Überprüfung, nach denen das Schulpräsidium benachrichtigt wird (wie F78 b). */
+    public const ESCALATE_DAYS = 30;
+
+    /** Tage, in denen ein Entzug des Rechts den Weg über das Schulpräsidium sperrt (E84 h). */
+    public const AUTHORITY_BLOCK_DAYS = 30;
+
+    /** Prüfung, ob die Einschränkung aufgehoben werden kann. */
+    public const PURPOSE_LIFT = 'lift_review';
+
+    /** Auskunft an die betroffene Person (B13 EB6). */
+    public const PURPOSE_SUBJECT = 'subject_request';
+
+    /** Berichtigung der Angaben, deren Richtigkeit bestritten ist. */
+    public const PURPOSE_CORRECTION = 'correction';
+
+    public const PURPOSES = [self::PURPOSE_LIFT, self::PURPOSE_SUBJECT, self::PURPOSE_CORRECTION];
+
+    /** Geschäftsnummer: Aktenzeichen ohne Leerzeichen und ohne `@`, keine Namen (wie F78). */
+    public const CASE_PATTERN = '/^(?=[^0-9]*[0-9])[A-Za-z0-9][A-Za-z0-9._\/-]{0,99}$/D';
+
+    private const RESOURCE_PATTERN = '/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/D';
+
+    /** Tabelle angelegt? */
+    public static function installed(): bool
+    {
+        return Schema::hasTable(self::TABLE);
+    }
+
+    /**
+     * Einschränkung setzen; wirkt sofort.
+     *
+     * @param  array<string, list<string>>  $scopes  Geltungsbereiche des Datensatzes (Typ → IDs), wie bei {@see AccessRequest}
+     * @param  string  $reviewOn  Datum der Überprüfung (JJJJ-MM-TT), in der Zukunft, höchstens ein Jahr voraus
+     * @return string ID der Einschränkung
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function restrict(RoleClaim $claim, string $resource, string $recordId, array $scopes, string $caseRef, string $reviewOn): string
+    {
+        self::ready();
+        $details = self::record($resource, $recordId);
+        self::authorize($claim, $resource, $recordId, $scopes, 'access.processing.restricted', null, $details);
+        $problems = [];
+        if (! self::validRecord($resource, $recordId)) {
+            $problems[] = 'Ressource oder Datensatz ist ungültig: Der Datensatz wird mit seiner technischen ID (UUID oder Zahl) genannt.';
+        }
+        if (preg_match(self::CASE_PATTERN, $caseRef) !== 1) {
+            $problems[] = 'Die Geschäftsnummer besteht aus Buchstaben, Ziffern, Punkt, Strich und Schrägstrich, enthält mindestens eine Ziffer (höchstens 100 Zeichen, keine Namen).';
+        }
+        $review = self::reviewDate($reviewOn);
+        if ($review === null) {
+            $problems[] = 'Das Datum der Überprüfung liegt in der Zukunft und höchstens ein Jahr voraus.';
+        }
+        if ($problems !== []) {
+            self::log('access.processing.restricted', null, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused($problems);
+        }
+
+        $id = (string) Str::uuid7();
+        $now = CarbonImmutable::now('UTC')->toDateTimeString();
+        // eigener Sicherungspunkt: PostgreSQL bricht sonst die Transaktion des Aufrufers beim doppelten Eintrag ab
+        $inserted = DB::transaction(fn (): bool => DB::table(self::TABLE)->insertOrIgnore([
+            'id' => $id, 'organization_id' => $claim->organizationId, 'resource' => $resource, 'record_id' => $recordId,
+            'case_ref' => $caseRef, 'review_on' => $review, 'review_reported_at' => null, 'escalated_at' => null,
+            'restricted_by_id' => self::account($claim), 'lift_requested_by_id' => null, 'lift_requested_at' => null,
+            'created_at' => $now, 'updated_at' => $now,
+        ]) === 1);
+        if (! $inserted) {
+            self::log('access.processing.restricted', null, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Für diesen Datensatz besteht bereits eine Einschränkung.']);
+        }
+        self::log('access.processing.restricted', $id, 'ok', $claim, [...$details, 'case_ref' => $caseRef, 'review_on' => $review]);
+        self::dispatch(new ProcessingRestricted($claim->organizationId, $id, $resource, $recordId));
+
+        return $id;
+    }
+
+    /** Ist die Bearbeitung des Datensatzes eingeschränkt? Vor Sperre und Recht prüfen (B13 EB7). */
+    public static function isRestricted(string $organizationId, string $resource, string $recordId): bool
+    {
+        return self::restricted($organizationId, $resource, [$recordId]) !== [];
+    }
+
+    /**
+     * Welche dieser Datensätze sind eingeschränkt (für Listen, B13 EB4)?
+     *
+     * @param  list<string>  $recordIds
+     * @return list<string>
+     */
+    public static function restricted(string $organizationId, string $resource, array $recordIds): array
+    {
+        if ($recordIds === [] || ! Str::isUuid($organizationId) || ! self::installed()) {
+            return [];
+        }
+
+        return array_values(array_map(strval(...), DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))
+            ->where('resource', $resource)->whereIn('record_id', $recordIds)->pluck('record_id')->all()));
+    }
+
+    /**
+     * Antwort für einen Schreibzugriff auf einen eingeschränkten Datensatz (B13 EB3): 403 mit dem gemeinsamen Code
+     * `processing_restricted`, ohne Geschäftsnummer und ohne Grund. Das Modul wirft sie vor der Rechteprüfung (EB7).
+     */
+    public static function problem(): ProblemException
+    {
+        return ProblemException::common(403, 'processing_restricted', (string) __('eduksx::problems.processing_restricted'));
+    }
+
+    /**
+     * ID der Einschränkung eines Datensatzes, sonst null.
+     */
+    public static function find(string $organizationId, string $resource, string $recordId): ?string
+    {
+        if (! Str::isUuid($organizationId) || ! self::installed()) {
+            return null;
+        }
+        $id = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('resource', $resource)->where('record_id', $recordId)->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
+    /**
+     * Datum der Überprüfung neu setzen, nachdem die Einschränkung überprüft ist; die Meldungen beginnen neu.
+     *
+     * @param  array<string, list<string>>  $scopes
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function review(RoleClaim $claim, string $restrictionId, array $scopes, string $reviewOn): void
+    {
+        $row = self::row($claim, $restrictionId, 'access.processing.reviewed');
+        $details = self::record($row->resource, $row->record_id);
+        self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.reviewed', $row->id, $details);
+        $review = self::reviewDate($reviewOn);
+        if ($review === null) {
+            self::log('access.processing.reviewed', $row->id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Das Datum der Überprüfung liegt in der Zukunft und höchstens ein Jahr voraus.']);
+        }
+        DB::table(self::TABLE)->where('id', $row->id)->update([
+            'review_on' => $review, 'review_reported_at' => null, 'escalated_at' => null, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString(),
+        ]);
+        self::log('access.processing.reviewed', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref, 'review_on' => $review]);
+    }
+
+    /**
+     * Aufhebung beantragen; wirkt erst mit der Bestätigung einer zweiten Person.
+     *
+     * @param  array<string, list<string>>  $scopes
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function requestLift(RoleClaim $claim, string $restrictionId, array $scopes): void
+    {
+        $row = self::row($claim, $restrictionId, 'access.processing.lift_requested');
+        $details = self::record($row->resource, $row->record_id);
+        self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.lift_requested', $row->id, $details);
+        $now = CarbonImmutable::now('UTC')->toDateTimeString();
+        $changed = DB::table(self::TABLE)->where('id', $row->id)->whereNull('lift_requested_at')
+            ->update(['lift_requested_by_id' => self::account($claim), 'lift_requested_at' => $now, 'updated_at' => $now]);
+        if ($changed === 0) {
+            self::log('access.processing.lift_requested', $row->id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Für diese Einschränkung ist die Aufhebung bereits beantragt.']);
+        }
+        self::log('access.processing.lift_requested', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref]);
+    }
+
+    /**
+     * Aufhebung bestätigen: zweite Person mit demselben Recht für den Datensatz, nie die antragstellende.
+     *
+     * @param  array<string, list<string>>  $scopes
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function confirmLift(RoleClaim $claim, string $restrictionId, array $scopes): void
+    {
+        $row = self::row($claim, $restrictionId, 'access.processing.lift_confirmed');
+        $details = self::record($row->resource, $row->record_id);
+        self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.lift_confirmed', $row->id, $details);
+        self::requireOpen($row, $claim, 'access.processing.lift_confirmed', $details);
+        if (self::same($row->lift_requested_by_id, self::account($claim))) {
+            self::log('access.processing.lift_confirmed', $row->id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Den eigenen Antrag bestätigt eine zweite Person.']);
+        }
+        self::lift($row, $claim, 'access.processing.lift_confirmed', new Actor('user', self::uuidOrNull($claim->subject)), $details);
+    }
+
+    /**
+     * Antrag ablehnen (zweite Person) oder zurückziehen (antragstellende Person). Die Einschränkung bleibt.
+     *
+     * @param  array<string, list<string>>  $scopes
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function rejectLift(RoleClaim $claim, string $restrictionId, array $scopes): void
+    {
+        $row = self::row($claim, $restrictionId, 'access.processing.lift_rejected');
+        $details = self::record($row->resource, $row->record_id);
+        self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.lift_rejected', $row->id, $details);
+        self::requireOpen($row, $claim, 'access.processing.lift_rejected', $details);
+        self::clearRequest($row->id);
+        self::log('access.processing.lift_rejected', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref,
+            'withdrawn' => self::same($row->lift_requested_by_id, self::account($claim))]);
+    }
+
+    /**
+     * Ausgeblendete Angaben ansehen, nur auf ausdrückliche Anfrage und mit fester Zweckkategorie (E84 e). Gibt die
+     * Leserechte der Ressource zurück, die für den Datensatz gelten (`<ressource>.read`, `.read_sensitive`,
+     * `.read_protected`, soweit im Manifest); das Modul liefert nur deren Felder.
+     *
+     * @param  array<string, list<string>>  $scopes
+     * @return list<string>
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function inspect(RoleClaim $claim, string $restrictionId, array $scopes, string $purpose): array
+    {
+        $row = self::row($claim, $restrictionId, 'access.processing.inspected');
+        $details = self::record($row->resource, $row->record_id);
+        if (! in_array($purpose, self::PURPOSES, true)) {
+            self::log('access.processing.inspected', $row->id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Der Zweck der Einsicht ist Prüfung der Aufhebung, Auskunft an die Person oder Berichtigung.']);
+        }
+        self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.inspected', $row->id, [...$details, 'purpose' => $purpose]);
+        $abilities = (array) config('eduksx.access.abilities', []);
+        $rights = [];
+        foreach (['read', 'read_sensitive', 'read_protected'] as $action) {
+            $ability = $row->resource.'.'.$action;
+            if (array_key_exists($ability, $abilities)
+                && AccessCheck::decide($claim, new AccessRequest($ability, $claim->organizationId, $scopes, [$row->record_id]))->allowed) {
+                $rights[] = $ability;
+            }
+        }
+        self::log('access.processing.inspected', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref, 'purpose' => $purpose, 'rights' => $rights]);
+
+        return $rights;
+    }
+
+    /**
+     * Offene Anträge für das Schulpräsidium (E84 h): nur ID, Geschäftsnummer und Datum des Antrags, weder Ressource
+     * noch Datensatz. Nur im lokalen Betrieb; die Abfrage steht im Protokoll.
+     *
+     * @return list<array{id: string, case_ref: string, requested_at: string}>
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function openForAuthority(string $organizationId, string $by): array
+    {
+        [$organizationId, $actor] = self::authority($organizationId, $by, 'access.processing.authority_viewed', null);
+        $out = [];
+        foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->whereNotNull('lift_requested_at')->orderBy('lift_requested_at')->get() as $row) {
+            $out[] = ['id' => (string) $row->id, 'case_ref' => (string) $row->case_ref, 'requested_at' => (string) $row->lift_requested_at];
+        }
+        SecurityLog::step('access.processing.authority_viewed', null, 'ok', $organizationId, ['count' => count($out), ...self::by($by)], null, $actor);
+
+        return $out;
+    }
+
+    /**
+     * Aufhebung durch das Schulpräsidium bestätigen (E84 h): nur im lokalen Betrieb, mit frischem zweitem Faktor, nie
+     * den eigenen Antrag, und nur, wenn ausser der antragstellenden Person niemand das Recht hat und in den letzten
+     * {@see AUTHORITY_BLOCK_DAYS} Tagen keiner Person das Recht entzogen oder gesperrt wurde.
+     *
+     * @param  int|null  $secondFactorAt  Zeitpunkt der letzten Bestätigung mit zweitem Faktor (Unix-Zeit)
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function confirmLiftAsApprovingAuthority(string $organizationId, string $restrictionId, string $by, ?int $secondFactorAt): void
+    {
+        $target = Str::isUuid($restrictionId) ? ['type' => self::TARGET, 'id' => strtolower($restrictionId)] : null;
+        [$organizationId, $actor] = self::authority($organizationId, $by, 'access.processing.lift_confirmed', $target);
+        if ($secondFactorAt === null || CarbonImmutable::now('UTC')->getTimestamp() - $secondFactorAt > RoleClaim::STEP_UP_MAX_AGE) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Dafür ist eine frische Bestätigung mit dem zweiten Faktor nötig.');
+        }
+        $row = $target === null ? null : DB::table(self::TABLE)->where('id', $target['id'])->where('organization_id', $organizationId)->first();
+        if ($row === null || $row->lift_requested_at === null) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Für diese Einschränkung ist keine Aufhebung beantragt.');
+        }
+        $details = self::record((string) $row->resource, (string) $row->record_id);
+        if (self::same($row->lift_requested_by_id, $by)) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Den eigenen Antrag bestätigt eine zweite Person.', $details);
+        }
+        $right = $row->resource.'.'.AccessManifest::RESTRICT_ACTION;
+        if (self::othersHold($organizationId, $right, [(string) $row->lift_requested_by_id, $by])) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Eine zweite Person mit dem Recht bestätigt die Aufhebung; das Schulpräsidium nur, wenn es sie nicht gibt.', $details);
+        }
+        if (self::recentlyWithdrawn($organizationId, $right)) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Das Recht wurde in den letzten '.self::AUTHORITY_BLOCK_DAYS.' Tagen einer Person entzogen oder gesperrt; die Bestätigung durch das Schulpräsidium ist so lange gesperrt.', $details);
+        }
+        self::lift(self::typed($row), null, 'access.processing.lift_confirmed', $actor, [...$details, 'authority' => true, ...self::by($by)]);
+    }
+
+    /**
+     * Der Datensatz wird gelöscht (Löschfristen laufen weiter, B13 EB6): Einschränkung entfernen, ohne Ereignis an
+     * Fremdsysteme. Ruft das Modul beim Löschen auf.
+     */
+    public static function forgetRecord(string $organizationId, string $resource, string $recordId): bool
+    {
+        $id = self::find($organizationId, $resource, $recordId);
+        if ($id === null) {
+            return false;
+        }
+        DB::table(self::TABLE)->where('id', $id)->delete();
+        if (SecurityLog::installed()) {
+            SecurityLog::step('access.processing.removed', ['type' => self::TARGET, 'id' => $id], 'ok', strtolower($organizationId), self::record($resource, $recordId), null, Actor::system());
+        }
+
+        return true;
+    }
+
+    /**
+     * Kontolöschung: das Konto als setzende Person entfernen; offene Anträge, die es gestellt hat, verfallen.
+     *
+     * @return int Anzahl der bereinigten Einschränkungen
+     */
+    public static function forget(string $accountId): int
+    {
+        if ($accountId === '' || ! self::installed()) {
+            return 0;
+        }
+        $ids = array_values(array_unique([$accountId, strtolower($accountId)]));
+        $now = CarbonImmutable::now('UTC')->toDateTimeString();
+        $count = 0;
+        // offene Anträge des Kontos verfallen; das Protokoll nennt den Antrag, nie das Konto
+        foreach (DB::table(self::TABLE)->whereIn('lift_requested_by_id', $ids)->get() as $row) {
+            if (self::clearRequest((string) $row->id) > 0) {
+                $count++;
+                if (SecurityLog::installed()) {
+                    SecurityLog::step('access.processing.lift_expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
+                        [...self::record((string) $row->resource, (string) $row->record_id), 'account_deleted' => true], null, Actor::system());
+                }
+            }
+        }
+
+        return $count + DB::table(self::TABLE)->whereIn('restricted_by_id', $ids)->update(['restricted_by_id' => null, 'updated_at' => $now]);
+    }
+
+    /**
+     * Täglicher Lauf: offene Anträge, die seit {@see OPEN_DAYS} Tagen niemand bestätigt hat, verfallen.
+     *
+     * @return int Anzahl der verfallenen Anträge
+     */
+    public static function expire(): int
+    {
+        if (! self::installed()) {
+            return 0;
+        }
+        $limit = CarbonImmutable::now('UTC')->subDays(self::OPEN_DAYS)->toDateTimeString();
+        $count = 0;
+        foreach (DB::table(self::TABLE)->whereNotNull('lift_requested_at')->where('lift_requested_at', '<', $limit)->get() as $row) {
+            if (self::clearRequest((string) $row->id) > 0) {
+                $count++;
+                if (SecurityLog::installed()) {
+                    SecurityLog::step('access.processing.lift_expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
+                        [...self::record((string) $row->resource, (string) $row->record_id), 'case_ref' => (string) $row->case_ref], null, Actor::system());
+                }
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Täglicher Lauf: Überprüfung fällig melden (einmal je Datum), und nach {@see ESCALATE_DAYS} Tagen ein zweites Mal
+     * für das Schulpräsidium. Schlägt ein Ereignis fehl, versucht es der nächste Lauf wieder.
+     *
+     * @return int Anzahl der Meldungen
+     */
+    public static function reviewsDue(): int
+    {
+        if (! self::installed()) {
+            return 0;
+        }
+        $today = CarbonImmutable::now('UTC')->startOfDay();
+        $now = CarbonImmutable::now('UTC')->toDateTimeString();
+        $count = 0;
+        $rows = DB::table(self::TABLE)->where('review_on', '<=', $today->toDateString())
+            ->where(fn ($q) => $q->whereNull('review_reported_at')->orWhere(fn ($q) => $q->whereNull('escalated_at')
+                ->where('review_on', '<=', $today->subDays(self::ESCALATE_DAYS)->toDateString())))
+            ->orderBy('review_on')->get();
+        foreach ($rows as $row) {
+            $reviewOn = substr((string) $row->review_on, 0, 10);
+            $escalate = $row->review_reported_at !== null;
+            if (! self::dispatch(new ProcessingRestrictionReviewDue((string) $row->organization_id, (string) $row->id, $reviewOn, $escalate))) {
+                continue;
+            }
+            DB::table(self::TABLE)->where('id', $row->id)->update([$escalate ? 'escalated_at' : 'review_reported_at' => $now, 'updated_at' => $now]);
+            if (SecurityLog::installed()) {
+                SecurityLog::step($escalate ? 'access.processing.review_escalated' : 'access.processing.review_due', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
+                    (string) $row->organization_id, ['review_on' => $reviewOn], null, Actor::system());
+            }
+            $count++;
+        }
+
+        return $count;
+    }
+
+    // ---------- Regeln ----------
+
+    private static function ready(): void
+    {
+        if (! SecurityLog::installed() || ! self::installed()) {
+            throw new LogicException('Eingeschränkte Bearbeitung: Sicherheitsprotokoll oder Tabelle fehlen (php artisan vendor:publish --tag=eduksx-processing-restriction-migrations).');
+        }
+    }
+
+    /**
+     * Einschränkung der Organisation des Claims laden; sonst abweisen und protokollieren.
+     *
+     * @return object{id: string, organization_id: string, resource: string, record_id: string, case_ref: string, lift_requested_by_id: string|null, lift_requested_at: string|null}
+     */
+    private static function row(RoleClaim $claim, string $restrictionId, string $action): object
+    {
+        self::ready();
+        $row = Str::isUuid($restrictionId)
+            ? DB::table(self::TABLE)->where('id', strtolower($restrictionId))->where('organization_id', $claim->organizationId)->first()
+            : null;
+        if ($row === null) {
+            self::log($action, null, 'denied', $claim, []);
+
+            throw new ProcessingRestrictionRefused(['Die Einschränkung ist unbekannt oder bereits aufgehoben.']);
+        }
+
+        return self::typed($row);
+    }
+
+    /** @return object{id: string, organization_id: string, resource: string, record_id: string, case_ref: string, lift_requested_by_id: string|null, lift_requested_at: string|null} */
+    private static function typed(object $row): object
+    {
+        return (object) [
+            'id' => (string) ($row->id ?? ''), 'organization_id' => (string) ($row->organization_id ?? ''), 'resource' => (string) ($row->resource ?? ''),
+            'record_id' => (string) ($row->record_id ?? ''), 'case_ref' => (string) ($row->case_ref ?? ''),
+            'lift_requested_by_id' => is_string($row->lift_requested_by_id ?? null) ? $row->lift_requested_by_id : null,
+            'lift_requested_at' => is_string($row->lift_requested_at ?? null) ? $row->lift_requested_at : null,
+        ];
+    }
+
+    /**
+     * @param  object{id: string, lift_requested_at: string|null}  $row
+     * @param  array<string, string>  $details
+     */
+    private static function requireOpen(object $row, RoleClaim $claim, string $action, array $details): void
+    {
+        if ($row->lift_requested_at === null) {
+            self::log($action, $row->id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Für diese Einschränkung ist keine Aufhebung beantragt.']);
+        }
+    }
+
+    /**
+     * Recht für die eingeschränkte Bearbeitung und Leserecht der Ressource im Geltungsbereich des Datensatzes.
+     *
+     * @param  array<string, list<string>>  $scopes
+     * @param  array<string, mixed>  $details
+     */
+    private static function authorize(RoleClaim $claim, string $resource, string $recordId, array $scopes, string $action, ?string $id, array $details): void
+    {
+        $right = $resource.'.'.AccessManifest::RESTRICT_ACTION;
+        $abilities = (array) config('eduksx.access.abilities', []);
+        $allowed = array_key_exists($right, $abilities) && $claim->actor === RoleClaim::PERSON
+            && AccessCheck::decide($claim, new AccessRequest($right, $claim->organizationId, $scopes, [$recordId]))->allowed
+            && AccessCheck::decide($claim, new AccessRequest($resource.'.read', $claim->organizationId, $scopes, [$recordId]))->allowed;
+        if (! $allowed) {
+            self::log($action, $id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Dafür fehlt das Recht für die eingeschränkte Bearbeitung dieses Datensatzes, oder der zweite Faktor ist nicht frisch.']);
+        }
+    }
+
+    /**
+     * Schulpräsidium (E26, E84 h): nur im lokalen Betrieb, Funktionsrolle `board.president` für die ganze Organisation,
+     * nicht delegiert, mit dem Recht, Anträge zu genehmigen.
+     *
+     * @param  array{type: string, id: string}|null  $target
+     * @return array{0: string, 1: Actor}
+     */
+    private static function authority(string $organizationId, string $by, string $action, ?array $target): array
+    {
+        self::ready();
+        $validBy = $by !== '' && strlen($by) <= 255 && preg_match('/[@\s]/', $by) !== 1;
+        // jede Ablehnung steht im Protokoll (E84 g); ein ungültiges Konto nie
+        $refuse = function (string $problem) use ($organizationId, $by, $validBy, $action, $target): never {
+            if (Str::isUuid($organizationId)) {
+                SecurityLog::step($action, $target, 'denied', strtolower($organizationId), ['authority' => true, ...($validBy ? self::by($by) : [])], null,
+                    new Actor('user', $validBy ? self::uuidOrNull($by) : null));
+            }
+
+            throw new ProcessingRestrictionRefused([$problem]);
+        };
+        if (! AccessState::enabled() || ! AccessState::local()) {
+            $refuse('Die Bestätigung durch das Schulpräsidium gibt es nur im lokalen Betrieb; mit Ident ist sie noch nicht festgelegt, die Einschränkung bleibt bestehen.');
+        }
+        if (! Str::isUuid($organizationId) || ! $validBy) {
+            $refuse('Organisation oder handelndes Konto fehlt.');
+        }
+        $organizationId = strtolower($organizationId);
+        $actor = new Actor('user', self::uuidOrNull($by));
+        $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new \DateTimeImmutable('@0'));
+        $president = false;
+        foreach (Assignments::effective($organizationId, $by) as $assignment) {
+            if ($assignment->functionRole === Assignments::PRESIDENT && $assignment->delegatedFrom === null && ($assignment->scopes['organization'] ?? null) === $organizationId) {
+                $president = true;
+            }
+        }
+        if (! $president || GrantAuthority::problems(AccessAdministration::APPROVALS_APPROVE, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+            SecurityLog::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
+
+            throw new ProcessingRestrictionRefused(['Das kann nur das Schulpräsidium für die ganze Organisation.']);
+        }
+
+        return [$organizationId, $actor];
+    }
+
+    /**
+     * Schritt des Schulpräsidiums abweisen: protokollieren und ablehnen.
+     *
+     * @param  array{type: string, id: string}|null  $target
+     * @param  array<string, mixed>  $details
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    private static function refuseAuthority(string $organizationId, ?array $target, Actor $actor, string $by, string $problem, array $details = []): never
+    {
+        SecurityLog::step('access.processing.lift_confirmed', $target, 'denied', $organizationId, ['authority' => true, ...$details, ...self::by($by)], null, $actor);
+
+        throw new ProcessingRestrictionRefused([$problem]);
+    }
+
+    /**
+     * Hat ausser den genannten Konten jemand das Recht (wirksame, nicht gesperrte Zuweisung einer Funktionsrolle,
+     * deren Zuordnung es enthält)? Im Zweifel ja.
+     *
+     * @param  list<string>  $except
+     */
+    private static function othersHold(string $organizationId, string $right, array $except): bool
+    {
+        $manifest = RoleMappings::manifest($organizationId);
+        $mapping = RoleMapping::effective($manifest, []);
+        $roles = [];
+        foreach (array_keys($mapping) as $role) {
+            if (in_array($right, RoleMapping::abilities($manifest, $mapping, $role), true)) {
+                $roles[] = $role;
+            }
+        }
+        foreach (Assignments::holders($organizationId, $roles) as $holder) {
+            if (! self::inList($holder['subject'], $except)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Wurde in den letzten Tagen eine Zuweisung beendet oder gesperrt, die das Recht gab? */
+    private static function recentlyWithdrawn(string $organizationId, string $right): bool
+    {
+        $manifest = RoleMappings::manifest($organizationId);
+        $mapping = RoleMapping::effective($manifest, []);
+        $roles = [];
+        foreach (array_keys($mapping) as $role) {
+            if (in_array($right, RoleMapping::abilities($manifest, $mapping, $role), true)) {
+                $roles[] = $role;
+            }
+        }
+        if ($roles === []) {
+            return false;
+        }
+        $since = CarbonImmutable::now('UTC')->subDays(self::AUTHORITY_BLOCK_DAYS)->toDateTimeString();
+
+        return DB::table('access_assignments')->where('organization_id', $organizationId)->whereIn('function_role', $roles)
+            ->where(fn ($q) => $q->where('ended_at', '>=', $since)->orWhere(fn ($q) => $q->where('state', 'suspended')->where('updated_at', '>=', $since)))
+            ->exists();
+    }
+
+    /**
+     * Aufhebung ausführen: Zeile löschen, protokollieren, Ereignis.
+     *
+     * @param  object{id: string, organization_id: string, resource: string, record_id: string, case_ref: string, lift_requested_at: string|null}  $row
+     * @param  array<string, mixed>  $details
+     */
+    private static function lift(object $row, ?RoleClaim $claim, string $action, Actor $actor, array $details): void
+    {
+        // nur genau den gelesenen Antrag bestätigen, nie einen inzwischen neu gestellten
+        $deleted = DB::table(self::TABLE)->where('id', $row->id)->where('lift_requested_at', $row->lift_requested_at)->delete();
+        if ($deleted === 0) {
+            SecurityLog::step($action, ['type' => self::TARGET, 'id' => $row->id], 'denied', $row->organization_id, $details, null, $actor);
+
+            throw new ProcessingRestrictionRefused(['Für diese Einschränkung ist keine Aufhebung beantragt.']);
+        }
+        SecurityLog::step($action, ['type' => self::TARGET, 'id' => $row->id], 'ok', $row->organization_id, [...$details, 'case_ref' => $row->case_ref], null, $actor);
+        self::dispatch(new ProcessingRestrictionLifted($row->organization_id, $row->id, $row->resource, $row->record_id));
+    }
+
+    private static function clearRequest(string $id): int
+    {
+        return DB::table(self::TABLE)->where('id', $id)->whereNotNull('lift_requested_at')
+            ->update(['lift_requested_by_id' => null, 'lift_requested_at' => null, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString()]);
+    }
+
+    /** @param  array<string, mixed>  $details */
+    private static function log(string $action, ?string $id, string $result, RoleClaim $claim, array $details): void
+    {
+        $target = $id !== null ? ['type' => self::TARGET, 'id' => $id] : null;
+        SecurityLog::step($action, $target, $result, $claim->organizationId, [...$details, ...self::by($claim->subject)], null, new Actor('user', self::uuidOrNull($claim->subject)));
+    }
+
+    /**
+     * Stabile Referenz des Datensatzes für das Protokoll (DB-Standard B11); ungültige Angaben nie (Freitext).
+     *
+     * @return array<string, string>
+     */
+    private static function record(string $resource, string $recordId): array
+    {
+        return self::validRecord($resource, $recordId) ? ['resource' => $resource, 'record_id' => $recordId] : [];
+    }
+
+    private static function validRecord(string $resource, string $recordId): bool
+    {
+        return strlen($resource) <= 100 && preg_match(self::RESOURCE_PATTERN, $resource) === 1
+            && (Str::isUuid($recordId) || preg_match('/^[1-9][0-9]{0,18}$/D', $recordId) === 1);
+    }
+
+    private static function reviewDate(string $value): ?string
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) !== 1) {
+            return null;
+        }
+        try {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, 'UTC');
+        } catch (Throwable) {
+            return null;
+        }
+        if (! $date instanceof CarbonImmutable || $date->toDateString() !== $value) {
+            return null;
+        }
+        $today = CarbonImmutable::now('UTC')->startOfDay();
+
+        return $date > $today && $date <= $today->addYear() ? $value : null;
+    }
+
+    private static function account(RoleClaim $claim): string
+    {
+        return Str::isUuid($claim->subject) ? strtolower($claim->subject) : $claim->subject;
+    }
+
+    private static function same(?string $a, ?string $b): bool
+    {
+        return $a !== null && $b !== null && strtolower($a) === strtolower($b);
+    }
+
+    /** @param  list<string>  $list */
+    private static function inList(string $value, array $list): bool
+    {
+        foreach ($list as $item) {
+            if (self::same($value, $item)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function uuidOrNull(string $id): ?string
+    {
+        return Str::isUuid($id) ? strtolower($id) : null;
+    }
+
+    /** @return array<string, string> */
+    private static function by(string $subject): array
+    {
+        return Str::isUuid($subject) ? [] : ['by' => $subject];
+    }
+
+    /** Ereignis senden; ein Fehler darf den Schritt nicht rückgängig machen. */
+    private static function dispatch(object $event): bool
+    {
+        try {
+            event($event);
+
+            return true;
+        } catch (Throwable $e) {
+            Log::warning('Eingeschränkte Bearbeitung: Ereignis nicht zugestellt', ['event' => $event::class, 'error' => $e::class]);
+
+            return false;
+        }
+    }
+}

@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (41): Eingeschränkte Bearbeitung (`Access\ProcessingRestrictions`, Recht `<ressource>.restrict_processing`)
+> im Test (#318, E84, F87); Rollenkonzept Version 1.26 (E84 h, Verweise F83 a/c auf Ident #93). Weg über das Schulpräsidium
+> mit Ident und Halt im Betrieb mit Ident (#320): offen.
+>
 > Stand 18.12.2026 (40): Lernende vorerst ohne Zugang ohne Konto (E80, #314); erlaubte Zugriffe mit `sensitive`-Rechten
 > 5 Jahre im Sicherheitsprotokoll (`access.decision.sensitive`, E81, #315).
 >
