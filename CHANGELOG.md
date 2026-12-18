@@ -133,6 +133,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   sichtet; `overview()` nennt `tier` und `sighted`. Migration `2026_12_18_002000` ergänzt `tier`, `sighted_at`,
   `sighted_by_id` und lockert die Regel der zweiten Person nur für die leichte Stufe; dafür neu
   `StrictSchema::replaceChecks()` (SQLite baut die Tabelle neu auf). Alle übrigen Plattformrollen bleiben bei E41.
+- **Seite «Plattformbetrieb» ohne Organisation, Ablehnungen zusammengefasst (#334, Entscheide zu F86 b und e):** Die
+  Seite verlangt nur noch das angemeldete Konto (`AccessAdmin::account()`); das Modul darf im Kontext der
+  Rechteverwaltung die Organisation leer lassen. Gleiche abgewiesene Aufrufe desselben Kontos stehen je Zeitfenster
+  (`eduksx.security_log.denied_window_minutes`) einmal im Sicherheitsprotokoll, die Wiederholungen danach als ein
+  Eintrag mit Anzahl, wie bei den Zugriffsentscheiden (F81 d). Rollenkonzept Version 1.31 (E91, F91).
 - **Eingeschränkte Bearbeitung (#318; Rollenkonzept E84, DB-Standard B13):** `Access\ProcessingRestrictions` mit
   Setzen, Überprüfen, Aufheben auf Antrag mit zweiter Person, Einsicht mit Zweckkategorie und – ohne zweite Person,
   nur lokal – Bestätigung durch das Schulpräsidium (E84 h). Tabelle `processing_restrictions`
@@ -645,6 +650,17 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+
+- **Sicherheitsprotokoll der Plattform (#333):** Rollenkonzept Version 1.33 mit E95: drei feste Rechte
+  `access.platform_audit.*`, Plattformrolle «Informationssicherheit der Plattform», nie zusammen mit der Betriebsrolle
+  (Karenz 12 Monate), ohne dritte Person nur Auskunft zu zweit, Merkmal `organization_invalid`, Auskunft zu
+  Plattformrollen über die Zuweisungen (EduKSX-Architektur RO16). Folgenabschätzung ergänzt (Risiken 35 bis 40, O23 bis
+  O25). Umsetzung in #343 (F96, Version 1.34).
+- **Eingeschränkte Bearbeitung, offene Punkte F87 (#330):** Rollenkonzept Version 1.32 mit E93: Reihenfolge der Prüfung
+  (Mandant und Leserecht vor `processing_restricted`), gestufte Fristen des Protokolls (5 Jahre bzw. 12 Monate), Weg über
+  das Schulpräsidium im Betrieb mit Ident (EduKSX-Architektur DB-E30 und RO15). F87 a und b nachgeführt (PR 342).
+  Folgenabschätzung um die eingeschränkte Bearbeitung ergänzt (Risiken 29 bis 34, O20 bis O22). Umsetzung von E93 in
+  #338 und #339.
 - **Rollenkonzept Version 1.24 (#195, #293, #303):** Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer`
   («unbedenklich mit Auflagen») eingearbeitet: Notfallzugriff auch für Felder mit erhöhtem Schutz (E79), Lernende
   vorerst ohne Zugang ohne Konto (E80), Zugriffe mit `sensitive` 5 Jahre im Protokoll (E81), eigenes Recht für die eingeschränkte Bearbeitung (E84, #303); ältere Abschnitte an
