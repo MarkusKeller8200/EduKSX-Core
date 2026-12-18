@@ -59,10 +59,10 @@ final class GuestAccessTest extends TestCase
     }
 
     /** @return array{id: string, token: string} */
-    private static function issue(int $days = 30, bool $singleUse = false, string $organization = self::ORG): array
+    private static function issue(int $days = 30, bool $singleUse = false, string $organization = self::ORG, bool $codeOnDemand = false): array
     {
         return GuestAccess::issue($organization, 'transition.teacher', 'transition.teacher', self::SCOPES,
-            CarbonImmutable::now('UTC')->addDays($days), 'uebertritt-2027', GuestAccess::MAIL, $singleUse);
+            CarbonImmutable::now('UTC')->addDays($days), 'uebertritt-2027', GuestAccess::MAIL, $singleUse, $codeOnDemand);
     }
 
     private static function open(array $access): GuestSession
@@ -124,7 +124,8 @@ final class GuestAccessTest extends TestCase
     public function test_code_on_demand_may_use_the_channel_of_the_link(): void
     {
         config(['eduksx.guest_access.code_ttl' => 900]);
-        $access = self::issue();
+        $this->assertNull(GuestAccess::requestCode(self::issue()['token'], GuestAccess::MAIL), 'nur für Zugänge mit Code auf Anforderung');
+        $access = self::issue(codeOnDemand: true);
         $requested = GuestAccess::requestCode($access['token'], GuestAccess::MAIL);
 
         $this->assertSame($access['id'], $requested['id'] ?? null);
@@ -133,7 +134,13 @@ final class GuestAccessTest extends TestCase
         $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL), 'kein zweiter Code in derselben Minute');
         $this->assertNull(GuestAccess::requestCode('eduksx_ga_unbekannt', GuestAccess::MAIL));
         $this->assertNotNull(GuestAccess::redeem($access['token'], (string) ($requested['code'] ?? '')));
+        $this->assertStringNotContainsString((string) ($requested['code'] ?? '-'), (string) json_encode(DB::table('security_events')->get()));
+        $this->assertStringNotContainsString($access['token'], (string) json_encode(DB::table('security_events')->get()));
 
+        self::later(61);
+        GuestAccess::lock(self::ORG, $access['id']);
+        $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL));
+        GuestAccess::unlock(self::ORG, $access['id']);
         GuestAccess::revoke(self::ORG, $access['id']);
         self::later(61);
         $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL));
@@ -142,7 +149,7 @@ final class GuestAccessTest extends TestCase
     /** E54, E70: Eine Bestätigung ohne Funktionsrolle braucht immer zwei Kanäle, auch auf Anforderung. */
     public function test_confirmation_always_needs_two_channels(): void
     {
-        $access = GuestAccess::issue(self::ORG, 'access.first_admin', null, [], CarbonImmutable::now('UTC')->addDays(14), null, GuestAccess::MAIL, true);
+        $access = GuestAccess::issue(self::ORG, 'access.first_admin', null, [], CarbonImmutable::now('UTC')->addDays(14), null, GuestAccess::MAIL, true, true);
 
         $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL));
         $this->assertIsArray(GuestAccess::requestCode($access['token'], GuestAccess::SMS));
@@ -252,10 +259,28 @@ final class GuestAccessTest extends TestCase
         $this->assertNotNull(GuestAccess::accessCode(self::ORG, $letter['id'], GuestAccess::IN_PERSON));
     }
 
+    /** E71: Ein Zugangscode lässt sich auch bei gesperrtem Zugang ersetzen; die Sperre bleibt, bis die Verwaltung entsperrt. */
+    public function test_access_code_can_be_replaced_while_locked(): void
+    {
+        $access = self::issue();
+        $sms = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
+        $old = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        $this->assertNull(GuestAccess::redeem($access['token'], $sms), 'der Einmalcode verfällt mit dem Zugangscode');
+        $this->assertNull(GuestAccess::accessCode('018f0000-0000-7000-8000-00000000ffff', $access['id'], GuestAccess::LETTER));
+
+        $this->assertTrue(GuestAccess::lock(self::ORG, $access['id']));
+        $new = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        $this->assertNull(GuestAccess::redeem($access['token'], $new), 'die Sperre bleibt');
+        $this->assertTrue(GuestAccess::unlock(self::ORG, $access['id']));
+        GuestAccess::purge();
+        $this->assertNull(GuestAccess::redeem($access['token'], $old));
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $new));
+    }
+
     /** E71: Solange ein Zugangscode gilt, gibt es keine Einmalcodes; wer nur den Link hat, verdrängt ihn nicht. */
     public function test_access_code_is_not_displaced_by_one_time_codes(): void
     {
-        $access = self::issue();
+        $access = self::issue(codeOnDemand: true);
         $code = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
         self::later(120);
 

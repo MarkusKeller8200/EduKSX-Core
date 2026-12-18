@@ -49,6 +49,11 @@ use stdClass;
  *   (E44, E68). Protokolliert werden nur IDs, nie Link, Code oder Adresse.
  * - Mit Widerruf und Ablauf fallen Funktionsrolle, Geltungsbereiche und Grundlage weg; die leere Hülle bleibt
  *   `retention_days` für die Nachvollziehbarkeit und wird dann gelöscht. `forget()` löscht sofort.
+ * - Code auf Anforderung gibt es nur für Zugänge, die mit `$codeOnDemand` ausgestellt sind. Wer dort den Link hat,
+ *   kann Nachrichten an die hinterlegte Adresse auslösen (begrenzt durch `code_interval` und `codes_per_day`) und
+ *   einen früheren Code verdrängen; das Modul begrenzt zusätzlich je Adresse.
+ * - Link und Zugangscode gehen nie in derselben Sendung hinaus. Bei Verdacht, dass ein Zugangscode bekannt wurde,
+ *   stellt die Verwaltung zuerst einen neuen aus (auch bei gesperrtem Zugang möglich) und entsperrt erst danach.
  * - Pflichten des Moduls: Anfragen je Adresse begrenzen (Rate-Limit), den Link nie in Protokolle, Referrer oder
  *   Auswertungen geben (z. B. im Fragment der Adresse führen), Zustelladressen nicht länger als nötig halten, beim
  *   Abschluss `revokePurpose()` aufrufen, Abmelden (`end()`) anbieten, die Betroffenen informieren. Link und Code
@@ -127,9 +132,10 @@ final class GuestAccess
      *                              nie ein Name oder eine Adresse
      * @param  string  $linkChannel  Kanal, über den das Modul den Link zustellt
      * @param  bool  $singleUse  true: Der Zugang lässt sich genau einmal einlösen (z. B. Bestätigung nach E54)
+     * @param  bool  $codeOnDemand  true: {@see requestCode()} ist für diesen Zugang erlaubt (E70)
      * @return array{id: string, token: string} `token` ist der einzige Klartext des Links
      */
-    public static function issue(string $organizationId, string $purpose, ?string $functionRole, array $scopes, DateTimeInterface $expiresAt, ?string $basis, string $linkChannel, bool $singleUse = false): array
+    public static function issue(string $organizationId, string $purpose, ?string $functionRole, array $scopes, DateTimeInterface $expiresAt, ?string $basis, string $linkChannel, bool $singleUse = false, bool $codeOnDemand = false): array
     {
         self::assertEnabled();
         $organizationId = self::organization($organizationId);
@@ -171,6 +177,7 @@ final class GuestAccess
             'link_channel' => $linkChannel,
             'token_hash' => self::tokenHash($token),
             'single_use' => $singleUse,
+            'code_on_demand' => $codeOnDemand,
             'expires_at' => self::stamp($expires),
             'failed_attempts' => 0,
             'session_version' => 1,
@@ -208,7 +215,8 @@ final class GuestAccess
      * Brief oder persönlich ({@see ACCESS_CODE_CHANNELS}), nie über den Kanal des Links, nur für Zugänge mit
      * Funktionsrolle und nicht für einmalige Zugänge. Ein neuer Zugangscode ersetzt jeden früheren Code und beendet
      * laufende Sitzungen (Verlust des Briefs). Fehlversuche sperren den Zugang wie beim Einmalcode (`lock_after`).
-     * Liefert null, wenn der Zugang nicht (mehr) nutzbar ist.
+     * Auch bei gesperrtem Zugang möglich (die Sperre bleibt): So lässt sich ein bekannt gewordener Code ersetzen,
+     * bevor entsperrt wird. Liefert null, wenn der Zugang widerrufen, abgelaufen oder unbekannt ist.
      *
      * @return string|null der einzige Klartext des Zugangscodes
      */
@@ -228,7 +236,7 @@ final class GuestAccess
 
         $issued = DB::transaction(function () use ($organizationId, $accessId, $channel, $code, $now): bool {
             $access = DB::table(self::ACCESSES)->where('id', $accessId)->where('organization_id', $organizationId)->lockForUpdate()->first();
-            if (! $access instanceof stdClass || ! self::usable($access, $now)) {
+            if (! $access instanceof stdClass || $access->revoked_at !== null || (string) $access->expires_at <= self::stamp($now)) {
                 return false;
             }
             if ($channel === $access->link_channel || $access->function_role === null || (bool) $access->single_use) {
@@ -266,7 +274,7 @@ final class GuestAccess
     /**
      * Einmalcode auf Anforderung in der laufenden Anmeldung (E70): Wer den Link vorweist, löst einen Code aus, den
      * das Modul an die hinterlegte Adresse zustellt. Nur dann darf der Code über denselben Kanal gehen wie der Link;
-     * er gilt höchstens {@see ON_DEMAND_TTL} Sekunden. Eine reine Bestätigung ohne Funktionsrolle (E54) braucht
+     * er gilt höchstens {@see ON_DEMAND_TTL} Sekunden. Nur für Zugänge, die mit `$codeOnDemand` ausgestellt sind. Eine reine Bestätigung ohne Funktionsrolle (E54) braucht
      * immer zwei Kanäle. Liefert null, wenn der Link nicht nutzbar ist oder die Grenzen von {@see code()} greifen;
      * das Modul antwortet in jedem Fall gleich.
      *
@@ -299,6 +307,9 @@ final class GuestAccess
         $access = DB::transaction(function () use ($find, $channel, $onDemand, $code, $now): ?stdClass {
             $access = $find()->lockForUpdate()->first();
             if (! $access instanceof stdClass || ! self::usable($access, $now)) {
+                return null;
+            }
+            if ($onDemand && ! (bool) $access->code_on_demand) {
                 return null;
             }
             $sameChannel = $channel === $access->link_channel;
@@ -377,8 +388,9 @@ final class GuestAccess
             return null;
         }
         $reusable = (bool) $current->reusable;
-        // Versuch zuerst zählen, atomar: Parallele Anfragen können die Grenze nicht überschreiten. Beim Zugangscode
-        // (E71) begrenzt allein die Sperre des Zugangs nach `lock_after` Fehlversuchen.
+        // Versuch zuerst zählen, atomar: Parallele Anfragen können die Grenze je Einmalcode nicht überschreiten. Beim
+        // Zugangscode (E71) begrenzt allein die Sperre des Zugangs nach `lock_after` Fehlversuchen; gleichzeitige
+        // Anfragen können sie um ihre Anzahl überschreiten, was bei 60 Bit nicht ins Gewicht fällt.
         $counted = $reusable ? 1 : DB::table(self::CODES)->where('id', $current->id)->whereNull('consumed_at')
             ->where('attempts', '<', self::setting('code_attempts', 5))->increment('attempts', 1, ['updated_at' => self::stamp($now)]);
         if ($counted !== 1 || ! hash_equals((string) $current->code_hash, self::codeHash($access->id, $code))) {

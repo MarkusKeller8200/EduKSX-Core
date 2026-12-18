@@ -178,6 +178,7 @@ final class CoreDescriptions
             'link_channel' => ['Kanal des Links', 'der Code geht über einen anderen Kanal (E44)', ['mail' => 'E-Mail', 'sms' => 'SMS', 'letter' => 'Brief', 'in_person' => 'persönlich', 'phone' => 'Telefon']],
             'token_hash' => ['Hash des Links', 'SHA-256; der Link selbst wird nie gespeichert'],
             'single_use' => ['Einmalig', 'lässt sich genau einmal einlösen'],
+            'code_on_demand' => ['Code auf Anforderung', 'wer den Link vorweist, darf in der Anmeldung einen Einmalcode auslösen (E70)'],
             'expires_at' => ['Gültig bis', 'höchstens 90 Tage nach dem Ausstellen (E44)'],
             'revoked_at' => ['Widerrufen am', 'endgültig, beendet laufende Sitzungen'],
             'locked_at' => ['Gesperrt am', 'nach zu vielen Fehlversuchen oder durch die Verwaltung'],

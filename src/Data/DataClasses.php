@@ -225,6 +225,7 @@ final class DataClasses
             'link_channel' => DataClass::Internal,
             'token_hash' => DataClass::Secret,
             'single_use' => DataClass::Internal,
+            'code_on_demand' => DataClass::Internal,
             'expires_at' => DataClass::Internal,
             'revoked_at' => DataClass::Internal,
             'locked_at' => DataClass::Internal,

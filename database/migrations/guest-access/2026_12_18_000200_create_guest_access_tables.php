@@ -25,6 +25,7 @@ return new class extends Migration
             $t->string('link_channel', 20);
             $t->char('token_hash', 64)->unique();
             $t->boolean('single_use')->default(false);
+            $t->boolean('code_on_demand')->default(false);
             $t->timestamp('expires_at');
             $t->timestamp('revoked_at')->nullable();
             $t->timestamp('locked_at')->nullable();
@@ -39,6 +40,7 @@ return new class extends Migration
         StrictSchema::harden('guest_accesses', [
             'guest_accesses_channel_check' => "\"link_channel\" in ('mail', 'sms', 'letter', 'in_person', 'phone')",
             'guest_accesses_single_use_check' => '"single_use" in (0, 1)',
+            'guest_accesses_code_on_demand_check' => '"code_on_demand" in (0, 1)',
             'guest_accesses_attempts_check' => '"failed_attempts" >= 0',
             'guest_accesses_version_check' => '"session_version" >= 1',
             'guest_accesses_role_check' => '("function_role" is null) = ("scopes" is null)',
