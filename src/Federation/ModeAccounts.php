@@ -7,6 +7,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 /**
  * Ergänzung zum `AccountResolver` für den Moduswechsel (KONZEPT-ANMELDUNG §2, Core #189). Nur ein Resolver, der auch
  * diese Schnittstelle umsetzt, erlaubt das Umschalten auf `federated` oder `mixed`; sonst bleibt das Modul bei `local`.
+ * Verbindlich: Konto-IDs sind UUIDs, damit das Sicherheitsprotokoll die handelnde Person nachweist. Wer den Resolver
+ * nach dem Umschalten nicht mehr einbindet, sperrt auch die Notfallkonten: dann zuerst `eduksx:anmeldemodus local`.
  *
  * @experimental
  */

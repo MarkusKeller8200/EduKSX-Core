@@ -86,10 +86,11 @@ final class AuthModeTest extends TestCase
         parent::tearDown();
     }
 
-    private function request(): Request
+    private function request(string $userId = self::ADMIN): Request
     {
         $request = Request::create('/verwaltung/anmeldung');
         $request->setLaravelSession($this->app['session.store']);
+        $request->setUserResolver(fn (): ?Authenticatable => $this->accounts->find($userId));
 
         return $request;
     }
@@ -101,7 +102,7 @@ final class AuthModeTest extends TestCase
         if (IdentityLinks::accountFor($identity) === null) {
             IdentityLinks::link($identity, $accountId);
         }
-        $request = $this->request();
+        $request = $this->request($accountId);
         FederatedLogin::complete($request, $identity, $this->accounts);
         StepUp::confirmed($request);
 
@@ -159,6 +160,7 @@ final class AuthModeTest extends TestCase
     {
         $this->accounts->add(['id' => '0f1e2d3c-0000-4000-8000-000000000006', 'password' => 'x', 'privileged' => true]);
         $request = $this->probe('0f1e2d3c-0000-4000-8000-000000000006');
+        $request->setUserResolver(fn (): Authenticatable => $this->admin());
         $this->refusedWith('probe_missing', fn () => AuthMode::switchTo($request, 'federated', $this->admin()));
 
         $request = $this->probe();
@@ -172,6 +174,7 @@ final class AuthModeTest extends TestCase
         $this->accounts->add(['id' => '0f1e2d3c-0000-4000-8000-000000000007', 'password' => 'x']);
         $request = $this->probe('0f1e2d3c-0000-4000-8000-000000000007');
         $this->refusedWith('not_privileged', fn () => AuthMode::switchTo($request, 'federated', $this->admin('0f1e2d3c-0000-4000-8000-000000000007')));
+        $this->refusedWith('not_privileged', fn () => AuthMode::switchTo($request, 'federated', $this->admin()));
 
         $request = $this->probe();
         StepUp::forget($request);
@@ -205,6 +208,9 @@ final class AuthModeTest extends TestCase
         $this->assertFalse(AuthMode::attemptLocal($this->admin(self::TEACHER), 'Passwort-0002'), 'normale Konten gesperrt');
         $this->assertFalse(AuthMode::attemptLocal($this->admin(self::EXTERNAL), 'Passwort-0004'), 'Externe nur in mixed');
         $this->assertFalse(AuthMode::attemptLocal(null, 'Passwort-0002'));
+        $this->accounts->deactivated[] = self::EMERGENCY;
+        $this->assertFalse(AuthMode::attemptLocal($this->admin(self::EMERGENCY), 'Passwort-0003'), 'gesperrt wie unbekannt');
+        $this->accounts->deactivated = [];
 
         $changed = collect($this->events())->firstWhere('action', 'auth.mode_changed');
         $this->assertSame(['from' => 'local', 'to' => 'federated', 'provider' => 'gen'], $changed['details'] ?? null);
@@ -292,6 +298,7 @@ final class AuthModeTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-10T08:00:00Z'));
         Event::fake([FederationGraceEnding::class, UnlinkedAccountsDeactivated::class]);
         $this->assertTrue(AuthMode::remindIfDue());
+        $this->assertFalse(AuthMode::remindIfDue(), 'nur einmal');
         Event::assertDispatched(FederationGraceEnding::class, fn (FederationGraceEnding $e): bool => $e->accountIds === [self::TEACHER]);
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-18T08:00:00Z'));
@@ -303,6 +310,19 @@ final class AuthModeTest extends TestCase
         $this->assertSame([self::TEACHER], $this->accounts->deactivated, 'Notfallkonto, Externe und verknüpfte Konten bleiben');
         Event::assertDispatched(UnlinkedAccountsDeactivated::class);
         $this->assertSame(['count' => 1], collect($this->events())->firstWhere('action', 'auth.grace_ended')['details'] ?? null);
+    }
+
+    public function test_erinnerung_bei_kurzer_frist_sofort(): void
+    {
+        Event::fake([FederationGraceEnding::class]);
+        $this->switchToFederated();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-09T08:00:00Z'));
+        $this->assertFalse(AuthMode::remindIfDue(), 'mehr als 7 Tage vor Fristende');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-12T08:00:00Z'));
+        $this->assertTrue(AuthMode::remindIfDue(), 'Zeitplan war ausgefallen: Erinnerung beim nächsten Lauf');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-18T08:00:00Z'));
+        $this->assertFalse(AuthMode::remindIfDue(), 'nach Fristende nicht mehr');
+        Event::assertDispatchedTimes(FederationGraceEnding::class, 1);
     }
 
     public function test_bereinigung_behaelt_den_laufenden_modus(): void

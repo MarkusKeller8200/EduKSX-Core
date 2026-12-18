@@ -14,7 +14,9 @@ use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -28,7 +30,8 @@ use Illuminate\Support\Str;
  * Der Modus steht nicht in den allgemeinen Einstellungen, sondern in der Hilfstabelle `auth_mode_changes` (nur anhängen,
  * ohne Konto-ID): so lässt er sich nie ohne Probeanmeldung setzen. Fehlt die Tabelle oder eine Zeile, gilt `local`;
  * ein Lesefehler der Datenbank wird nicht verschluckt. Das Modul ruft `attemptLocal()` (oder `allowsLocal()`) in seinem
- * lokalen Login auf; ohne diesen Aufruf gibt es keine Sperre.
+ * lokalen Login auf; ohne diesen Aufruf gibt es keine Sperre. Konto-IDs sind UUIDs (DB-Standard): nur dann steht die
+ * handelnde Person im Sicherheitsprotokoll.
  *
  * @experimental
  */
@@ -52,8 +55,8 @@ final class AuthMode
     /** Feste Ereignisse im Sicherheitsprotokoll. */
     public const EVENTS = ['auth.mode_changed', 'auth.mode_refused', 'breakglass.login', 'auth.grace_ended', 'account.deactivated'];
 
-    /** Fälschungssicherer Ersatz-Hash für gleiche Antwortzeiten (Auflage 6). */
-    private const BLIND_HASH = '$2y$12$WtbeFceA7GiSFuFsKkmfVOVwpn8ogFF1dWZcL2ZzfHGEKygiTaYr.';
+    /** Ersatz-Hash mit dem Hash-Verfahren des Moduls, damit die Antwortzeiten gleich bleiben (Auflage 6). */
+    private static ?string $blindHash = null;
 
     public static function installed(): bool
     {
@@ -124,7 +127,9 @@ final class AuthMode
         $accountId = (string) $admin->getAuthIdentifier();
         try {
             $accounts = self::modeAccounts($mode);
-            if ($accounts->isLocked($admin) || ! $accounts->isPrivileged($admin)) {
+            $user = $request->user();
+            $sameAccount = $user instanceof Authenticatable && (string) $user->getAuthIdentifier() === $accountId;
+            if (! $sameAccount || $accounts->isLocked($admin) || ! $accounts->isPrivileged($admin)) {
                 throw AuthModeRefused::because('not_privileged');
             }
             if (! StepUp::isFresh($request)) {
@@ -201,7 +206,7 @@ final class AuthMode
     {
         $accounts = Federation::accounts();
         if ($account === null || $accounts === null || $accounts->isLocked($account) || ! self::allowsLocal($account)) {
-            password_verify($password, self::BLIND_HASH);
+            Hash::check($password, self::$blindHash ??= Hash::make(bin2hex(random_bytes(16))));
 
             return false;
         }
@@ -269,11 +274,17 @@ final class AuthMode
         return $ids;
     }
 
-    /** Täglich: genau am Tag REMINDER_DAYS vor Fristende das Modul anstossen (Entscheid 18.12.2026). */
+    /**
+     * Täglich: ab REMINDER_DAYS vor Fristende einmal das Modul anstossen (Entscheid 18.12.2026). Fällt der Zeitplan an
+     * einem Tag aus oder ist die Frist kürzer, folgt die Erinnerung beim nächsten Lauf; eine Marke im Cache verhindert
+     * Wiederholungen.
+     */
     public static function remindIfDue(): bool
     {
         $end = self::graceEndsAt();
-        if ($end === null || ! CarbonImmutable::now()->isSameDay($end->subDays(self::REMINDER_DAYS))) {
+        $now = CarbonImmutable::now();
+        if ($end === null || $now->lessThan($end->subDays(self::REMINDER_DAYS)) || ! $now->lessThan($end)
+            || ! Cache::add('eduksx.auth_mode.reminded.'.$end->getTimestamp(), true, $end->addDay())) {
             return false;
         }
         event(new FederationGraceEnding($end, self::unlinked()));

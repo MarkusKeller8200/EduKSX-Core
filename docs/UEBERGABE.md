@@ -117,6 +117,11 @@ Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; opens
   Kachel am 18.12.2026 (Notfallkonto fehlt → abweisen; Sitzungen sofort beenden; Deaktivierung von Hand; Core stösst
   an, Modul informiert; Tabelle 1 Jahr). Offen: Rechtsgrundlage und Information durch die Schule, Löschfrist
   deaktivierter Konten im Modul, Umsetzung von `ModeAccounts` und `attemptLocal()` in den Modulen. Status: Offen.
+- Aus der Datenschutzprüfung zum Code von #189 (18.12.2026, «mit Auflagen», behoben: Wechsel nur durch das angemeldete
+  Konto selbst, Erinnerung einmal ab 7 Tagen vor Fristende auch nach Ausfall des Zeitplans, Ersatz-Hash mit dem
+  Verfahren des Moduls, Test «gesperrt wie unbekannt», `eduksx:anmeldung-pruefen` meldet Modus und Resolver). Offen:
+  Konto-IDs in Ereignissen der Warteschlange (`jobs`, `failed_jobs`) – Aufbewahrung festlegen; Notfallweg im
+  Betriebshandbuch, falls der Resolver fehlt; Prüfung der Verknüpfung je Anbieter bei der Probe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)
 

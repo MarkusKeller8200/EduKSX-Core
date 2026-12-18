@@ -2,10 +2,12 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Jwks;
+use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
@@ -32,6 +34,7 @@ final class FederationCheckCommand extends Command
 
             return self::FAILURE;
         }
+        $this->line('Anmeldemodus: '.AuthMode::current().'; Moduswechsel '.(Federation::accounts() instanceof ModeAccounts ? 'möglich' : 'nicht möglich (Resolver ohne ModeAccounts)').'.');
         try {
             $provider = Federation::provider($key);
         } catch (InvalidArgumentException $e) {
