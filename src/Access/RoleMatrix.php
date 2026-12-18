@@ -22,7 +22,7 @@ final class RoleMatrix
     /** Spalten von {@see table()}. */
     public const HEADER = [
         'Funktionsrolle', 'Grundrolle', 'Zuordnung', 'Modulrollen', 'Recht', 'Bezeichnung', 'Herkunft', 'Schutzklasse',
-        'Besonders schützenswert', 'Freigabe nötig', 'Zweiter Faktor',
+        'Besonders schützenswert', 'Erhöhter Schutz', 'Freigabe nötig', 'Zweiter Faktor',
     ];
 
     /**
@@ -30,7 +30,7 @@ final class RoleMatrix
      *
      * @param  array<array-key, mixed>  $manifest  Manifest der Organisation: `function_roles` ist die geltende Zuordnung, `custom_roles` nennt die eigenen Rollen
      * @param  array<array-key, mixed>  $custom  veröffentlichte Anpassung; bestimmt nur den Zustand der Zuordnung
-     * @return list<array{function_role: string, base: string|null, state: string, module_roles: list<string>, abilities: list<array{key: string, label: string, origin: string, protection: string, sensitive: bool, approval: bool, step_up: bool}>}>
+     * @return list<array{function_role: string, base: string|null, state: string, module_roles: list<string>, abilities: list<array{key: string, label: string, origin: string, protection: string, sensitive: bool, elevated: bool, approval: bool, step_up: bool}>}>
      */
     public static function rows(array $manifest, array $custom = []): array
     {
@@ -64,6 +64,7 @@ final class RoleMatrix
                     'origin' => isset($direct[$key]) ? self::DIRECT : self::INHERITED,
                     'protection' => is_string($ability['protection'] ?? null) ? $ability['protection'] : 'system',
                     'sensitive' => ($ability['sensitive'] ?? true) !== false,
+                    'elevated' => ($ability[AccessManifest::ELEVATED] ?? false) === true,
                     'approval' => ($ability['approval'] ?? true) !== false,
                     'step_up' => ($ability['step_up'] ?? true) !== false,
                 ];
@@ -83,7 +84,7 @@ final class RoleMatrix
     /**
      * Matrix als Tabelle, eine Zeile je Funktionsrolle und Recht, passend zu {@see HEADER}.
      *
-     * @param  list<array{function_role: string, base: string|null, state: string, module_roles: list<string>, abilities: list<array{key: string, label: string, origin: string, protection: string, sensitive: bool, approval: bool, step_up: bool}>}>  $rows
+     * @param  list<array{function_role: string, base: string|null, state: string, module_roles: list<string>, abilities: list<array{key: string, label: string, origin: string, protection: string, sensitive: bool, elevated: bool, approval: bool, step_up: bool}>}>  $rows
      * @return list<list<string>>
      */
     public static function table(array $rows): array
@@ -96,7 +97,7 @@ final class RoleMatrix
                 $table[] = [
                     $row['function_role'], $row['base'] ?? '', $states[$row['state']] ?? $row['state'], implode(', ', $row['module_roles']),
                     $ability['key'], $ability['label'], $ability['origin'] === self::DIRECT ? 'direkt' : 'geerbt', $ability['protection'],
-                    $yes($ability['sensitive']), $yes($ability['approval']), $yes($ability['step_up']),
+                    $yes($ability['sensitive']), $yes($ability['elevated']), $yes($ability['approval']), $yes($ability['step_up']),
                 ];
             }
         }

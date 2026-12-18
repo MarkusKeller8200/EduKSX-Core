@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (36): Eigenschaft `elevated` im Code (#282, E77): Manifest prüft die feste Kombination und das
+> Grundrecht, Prüfung verlangt zweiten Faktor, Grundrecht und Referenzen der Datensätze; Protokoll, Matrix, Inspektor.
+>
 > Stand 18.12.2026 (35): Rollenkonzept Version 1.22 (E77, #211): Feldgruppe «erhöhter Schutz» mit der Eigenschaft
 > `elevated` im Berechtigungsmanifest; nur Konzept, Umsetzung im Code mit #282 (`triage`).
 >

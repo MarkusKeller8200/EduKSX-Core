@@ -87,8 +87,10 @@ final class AccessCheckTest extends TestCase
                 'pupils.write' => self::ability('Lernende bearbeiten', ['inheritable' => false, 'protection' => 'privileged']),
                 'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false, 'actors' => ['person', 'guest']]),
                 'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
+                'pupils.read_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz lesen', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true]),
+                'pupils.export_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz exportieren', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true, 'step_up' => true]),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact'], 'editor' => ['pupils.write', 'pupils.merge']],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'pupils.read_protected'], 'editor' => ['pupils.write', 'pupils.merge', 'pupils.export_protected']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
         ];
     }
@@ -380,5 +382,58 @@ final class AccessCheckTest extends TestCase
         $this->assertFalse($denied->allowed);
         $this->assertSame(AccessDecision::NO_PATH, $denied->reason);
         $this->assertTrue($denied->audit);
+    }
+
+    /**
+     * E77 d, E77 k, E68: Erhöhter Schutz verlangt den zweiten Faktor und die Referenzen der Datensätze; das Protokoll
+     * nennt Merkmal, Zweckkategorie und Referenzen, nie einen Feldinhalt.
+     */
+    public function test_elevated_needs_second_factor_and_records_and_is_logged(): void
+    {
+        self::state(5);
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = $entry;
+        });
+        $request = fn (array $records): AccessRequest => new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], $records);
+        $mfa = self::claim(['acr' => 'mfa']);
+
+        $this->assertSame(AccessDecision::SECOND_FACTOR, AccessCheck::decide(self::claim(), $request(['p-0193']))->reason, 'ohne zweiten Faktor');
+        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request([]))->reason);
+        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request(['Muster Anna']))->reason, 'nur technische Referenzen');
+        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request(array_map(fn (int $i): string => 'p-'.$i, range(1, AccessCheck::MAX_RECORDS + 1))))->reason);
+
+        $entries = [];
+        $decision = AccessCheck::decide($mfa, $request(['p-0193', 'p-0193']));
+        $this->assertTrue($decision->allowed);
+        $this->assertTrue($decision->audit);
+        $this->assertCount(1, $entries);
+        $this->assertTrue($entries[0]['elevated']);
+        $this->assertSame('functional', $entries[0]['category']);
+        $this->assertSame(['p-0193'], $entries[0]['records']);
+        $this->assertFalse($entries[0]['export']);
+
+        // das Leserecht allein gibt keine Felder mit erhöhtem Schutz frei; ausserhalb der Klasse kein Weg
+        $this->assertFalse(AccessCheck::decide($mfa, new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-4b'], 'site' => ['site-sued'], 'level' => ['cycle-2']], ['p-0200']))->allowed);
+        $this->assertFalse($entries[1]['allowed']);
+        $this->assertSame(['p-0200'], $entries[1]['records']);
+    }
+
+    /** E77 d, E77 l: Ein Export mit erhöhtem Schutz verlangt Step-up und ist im Protokoll als Export gekennzeichnet. */
+    public function test_elevated_export_needs_step_up_and_is_marked(): void
+    {
+        self::state(5);
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = $entry;
+        });
+        $now = CarbonImmutable::now()->getTimestamp();
+        $request = new AccessRequest('pupils.export_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], ['p-0193']);
+
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa']), $request)->reason);
+        $decision = AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 60]), $request);
+        $this->assertTrue($decision->allowed);
+        $this->assertTrue(end($entries)['export']);
+        $this->assertSame(['a-23'], end($entries)['assignments']);
     }
 }

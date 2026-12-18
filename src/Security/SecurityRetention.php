@@ -43,6 +43,7 @@ final class SecurityRetention
         'access.matrix.exported' => 'sensitive',
         'access.audit.exported' => 'sensitive',
         'access.audit.disclosed' => 'sensitive',
+        'access.decision.exported' => 'sensitive',
         'access.emergency_' => 'emergency',
     ];
 

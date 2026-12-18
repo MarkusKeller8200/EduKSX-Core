@@ -53,6 +53,15 @@ final readonly class AccessDecision implements JsonSerializable
     /** Das Recht verlangt eine frische Bestätigung mit dem zweiten Faktor (R16). */
     public const STEP_UP = 'step_up_required';
 
+    /** Das Recht hat erhöhten Schutz (E77): Die Person ist nicht mit dem zweiten Faktor angemeldet. */
+    public const SECOND_FACTOR = 'second_factor_required';
+
+    /** Das Recht hat erhöhten Schutz (E77 h): Im selben Geltungsbereich wirkt sein Grundrecht nicht. */
+    public const BASE_MISSING = 'base_not_effective';
+
+    /** Das Recht hat erhöhten Schutz (E77 k): Die Anfrage nennt keine gültigen Referenzen der Datensätze. */
+    public const RECORDS_MISSING = 'records_missing';
+
     /** Der Zugriff ist protokollpflichtig, aber kein Protokoll ist angeschlossen oder es konnte nicht schreiben (E68). */
     public const AUDIT_UNAVAILABLE = 'audit_unavailable';
 

@@ -16,6 +16,10 @@ namespace EduKSX\Core\Access;
  * Akteurs (E60) und ob der zweite Faktor frisch bestätigt ist (Step-up), nennt nicht das Modul: Beides liest
  * {@see AccessCheck} aus dem geprüften Token.
  *
+ * `$records` nennt die stabilen Referenzen der betroffenen Datensätze (DB-Standard B11), keine Namen und keine
+ * Feldinhalte. Für ein Recht mit erhöhtem Schutz (`elevated`, E77 k) ist die Angabe Pflicht: Sie steht im
+ * Sicherheitsprotokoll; fehlt sie, wird verweigert. Bei anderen Rechten bleibt sie unbeachtet.
+ *
  * @experimental
  */
 final readonly class AccessRequest
@@ -24,10 +28,12 @@ final readonly class AccessRequest
      * @param  string  $ability  Recht aus dem Manifest, z. B. `pupils.read`
      * @param  string  $organizationId  Zielorganisation der laufenden Anfrage
      * @param  array<string, list<string>>  $scopes  Geltungsbereiche des Objekts: Typ → IDs
+     * @param  list<string>  $records  Stabile Referenzen der betroffenen Datensätze (E77 k)
      */
     public function __construct(
         public string $ability,
         public string $organizationId,
         public array $scopes = [],
+        public array $records = [],
     ) {}
 }

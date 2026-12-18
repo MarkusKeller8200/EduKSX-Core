@@ -20,26 +20,37 @@ use Carbon\CarbonImmutable;
  * Frage gehören (R22). Rechte im Plattformkontext prüft `decidePlatform()` gegen den eigenen Claim und den eigenen
  * Sperrstand (R45, E61, E62). Ohne eingeschalteten Sperrstand (`eduksx.access_state.enabled`) wird alles verweigert (R34),
  * ebenso bei lokalem Betrieb in Produktion ohne eigene Bestätigung (E59). Protokollpflichtige Zugriffe (E33) gehen an
- * {@see AccessAudit}; ohne angeschlossenes Protokoll werden sie verweigert (E68). Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
+ * {@see AccessAudit}; ohne angeschlossenes Protokoll werden sie verweigert (E68). Ein Recht mit erhöhtem Schutz (`elevated`,
+ * E77) verlangt die Anmeldung mit zweitem Faktor und die Referenzen der Datensätze in {@see AccessRequest::$records};
+ * sie stehen mit dem Merkmal und der Zweckkategorie im Protokoll, nie ein Feldinhalt. Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
  * diese Klasse erst produktiv auf, wenn Etappe 2a abgeschlossen ist.
  *
  * @experimental
  */
 final class AccessCheck
 {
+    /** Höchstzahl der Datensätze je Zugriff mit erhöhtem Schutz (E77 k); mehr ist ein Export und braucht dessen Recht. */
+    public const MAX_RECORDS = 100;
+
     public static function decide(RoleClaim $claim, AccessRequest $request): AccessDecision
     {
+        $manifest = self::manifest($claim->organizationId);
+        $extra = self::elevatedDetails($manifest, $request, false);
         if (! AccessState::enabled()) {
-            return self::audited(new AccessDecision(false, AccessDecision::STATE_DISABLED, $request->ability), $claim, 'organization');
+            return self::audited(new AccessDecision(false, AccessDecision::STATE_DISABLED, $request->ability), $claim, 'organization', $extra);
         }
         if (AccessState::localUnconfirmed()) {
-            return self::audited(new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $request->ability), $claim, 'organization');
+            return self::audited(new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $request->ability), $claim, 'organization', $extra);
         }
         if (strtolower($request->organizationId) !== $claim->organizationId) {
-            return self::audited(new AccessDecision(false, AccessDecision::NO_PATH, $request->ability), $claim, 'organization');
+            return self::audited(new AccessDecision(false, AccessDecision::NO_PATH, $request->ability), $claim, 'organization', $extra);
+        }
+        if ($extra !== [] && $extra['records'] === []) {
+            // erhöhter Schutz: ohne Referenz der Datensätze kein vollständiger Nachweis, also kein Zugriff (E77 k, E68)
+            return self::audited(new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $claim, 'organization', $extra);
         }
 
-        return self::audited(AccessResolver::decide(self::manifest($claim->organizationId), AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))), $claim, 'organization');
+        return self::audited(AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor), $claim, 'organization', $extra);
     }
 
     /**
@@ -80,8 +91,9 @@ final class AccessCheck
     public static function scopes(RoleClaim $claim, AccessRequest $request, array $types): array
     {
         $paths = ['scopes' => [], 'assignments' => []];
+        $manifest = self::manifest($claim->organizationId);
         if (AccessState::enabled() && ! AccessState::localUnconfirmed() && strtolower($request->organizationId) === $claim->organizationId) {
-            $paths = AccessResolver::scopePaths(self::manifest($claim->organizationId), AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
+            $paths = AccessResolver::scopePaths($manifest, AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor);
         }
         $allowed = $paths['scopes'] !== [];
         if (! AccessAudit::required(self::manifest(), $request->ability, $claim->actor, $allowed)) {
@@ -90,25 +102,70 @@ final class AccessCheck
         $decision = new AccessDecision($allowed, $allowed ? AccessDecision::ALLOWED : AccessDecision::NO_PATH, $request->ability, audit: true);
 
         // protokollpflichtige Abfrage: ohne Nachweis nichts sichtbar (E68)
-        return AccessAudit::record($decision, $claim, 'organization', ['assignments' => $paths['assignments'], 'query' => true]) ? $paths['scopes'] : [];
+        return AccessAudit::record($decision, $claim, 'organization', [...self::elevatedDetails($manifest, $request, true), 'assignments' => $paths['assignments'], 'query' => true]) ? $paths['scopes'] : [];
     }
 
     /**
      * Protokollpflicht (E33, E68): Der Entscheid wird gekennzeichnet und an das angeschlossene Protokoll gegeben. Ein
      * erlaubter, protokollpflichtiger Zugriff wird verweigert, wenn kein Protokoll angeschlossen ist oder es nicht
      * schreiben konnte. Ablehnungen bleiben Ablehnungen, auch ohne Protokoll.
+     *
+     * @param  array<string, mixed>  $extra  Zusätzliche Angaben für das Protokoll ({@see elevatedDetails()})
      */
-    private static function audited(AccessDecision $decision, RoleClaim|PlatformClaim|null $claim, string $context): AccessDecision
+    private static function audited(AccessDecision $decision, RoleClaim|PlatformClaim|null $claim, string $context, array $extra = []): AccessDecision
     {
         if (! AccessAudit::required(self::manifest(), $decision->ability, $claim === null ? '' : $claim->actor, $decision->allowed)) {
             return $decision;
         }
         $decision = new AccessDecision($decision->allowed, $decision->reason, $decision->ability, $decision->paths, $decision->rejected, true);
-        if (AccessAudit::record($decision, $claim, $context) || ! $decision->allowed) {
+        if (AccessAudit::record($decision, $claim, $context, $extra) || ! $decision->allowed) {
             return $decision;
         }
 
         return new AccessDecision(false, AccessDecision::AUDIT_UNAVAILABLE, $decision->ability, [], $decision->rejected, true);
+    }
+
+    /**
+     * Angaben für das Protokoll bei erhöhtem Schutz (E77 k): Merkmal, Zweckkategorie, Referenzen der Datensätze und
+     * ob das Recht exportiert (dann Kategorie «Besonders schützenswerte Daten und Bekanntgaben», E77 l). Leer, wenn
+     * das Recht keinen erhöhten Schutz hat. `records` ist leer, wenn die Anfrage keine gültigen Referenzen nennt.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return array{elevated: true, category: string, records: list<string>, export: bool}|array{}
+     */
+    private static function elevatedDetails(array $manifest, AccessRequest $request, bool $query): array
+    {
+        if (! AccessManifest::elevated($manifest, $request->ability)) {
+            return [];
+        }
+        /** @var array<string, mixed> $definition */
+        $definition = $manifest['abilities'][$request->ability];
+        $records = $query ? [] : self::records($request->records);
+        $action = substr($request->ability, (int) strrpos($request->ability, '.') + 1);
+
+        return ['elevated' => true, 'category' => is_string($definition['category'] ?? null) ? $definition['category'] : '', 'records' => $records, 'export' => str_starts_with($action, 'export')];
+    }
+
+    /**
+     * Gültige Referenzen der Datensätze (DB-Standard B11): 1 bis {@see MAX_RECORDS} technische Kennungen ohne
+     * Leerzeichen und ohne «@»; sonst leer, und das Recht mit erhöhtem Schutz wird verweigert.
+     *
+     * @param  array<array-key, mixed>  $records
+     * @return list<string>
+     */
+    private static function records(array $records): array
+    {
+        if ($records === [] || count($records) > self::MAX_RECORDS || ! array_is_list($records)) {
+            return [];
+        }
+        foreach ($records as $record) {
+            if (! is_string($record) || preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/', $record) !== 1) {
+                return [];
+            }
+        }
+
+        /** @var list<string> $records */
+        return array_values(array_unique($records));
     }
 
     /**

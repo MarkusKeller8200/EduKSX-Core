@@ -321,4 +321,113 @@ final class AccessManifestTest extends TestCase
         $extended['roles']['reader'][] = 'pupils.export_sensitive';
         $this->assertNotSame(AccessManifest::fingerprint($manifest), AccessManifest::fingerprint($extended));
     }
+
+    /**
+     * Recht mit erhöhtem Schutz, passend zum Konzept (E77).
+     *
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private static function elevated(array $override = []): array
+    {
+        return self::ability([
+            'inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true,
+            'label' => 'Lernende: Felder mit erhöhtem Schutz lesen', ...$override,
+        ]);
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $abilities  zusätzliche Rechte
+     * @return array<string, mixed>
+     */
+    private static function withElevated(array $abilities): array
+    {
+        $manifest = self::manifest();
+        $manifest['abilities'] = [...$manifest['abilities'], ...$abilities];
+
+        return $manifest;
+    }
+
+    /** E77 o, R16: `elevated` ist freiwillig; das Beispiel des Konzepts mit `read_protected` und `write_protected` ist gültig. */
+    public function test_elevated_example_is_valid_and_optional(): void
+    {
+        $manifest = self::withElevated([
+            'pupils.read_protected' => self::elevated(),
+            'pupils.write_protected' => self::elevated(['scope_types' => ['organization', 'class'], 'label' => 'Lernende: Felder mit erhöhtem Schutz ändern']),
+            'pupils.export_protected' => self::elevated(['step_up' => true, 'scope_types' => ['organization'], 'label' => 'Lernende: Felder mit erhöhtem Schutz exportieren']),
+        ]);
+        $this->assertSame([], AccessManifest::problems($manifest));
+        $this->assertTrue(AccessManifest::elevated($manifest, 'pupils.read_protected'));
+        $this->assertFalse(AccessManifest::elevated($manifest, 'pupils.read'));
+        $this->assertSame('pupils.read', AccessManifest::baseOf('pupils.read_protected', $manifest['abilities']));
+        $this->assertSame('pupils.read_protected', AccessManifest::baseOf('pupils.write_protected', $manifest['abilities']));
+        $this->assertNull(AccessManifest::baseOf('pupils.read', $manifest['abilities']));
+
+        $plain = self::manifest();
+        $plain['abilities']['pupils.read']['elevated'] = false;
+        $this->assertSame([], AccessManifest::problems($plain));
+        $plain['abilities']['pupils.read']['elevated'] = 'ja';
+        $this->assertProblem('«elevated» ist true oder false', $plain);
+    }
+
+    /** E77 c, E43, E44, R16: feste Kombination – privileged, audit, nie sensitive, nie vererbbar; Gäste ausgeschlossen. */
+    public function test_elevated_rejects_contradicting_properties(): void
+    {
+        $cases = [
+            '«protection» muss \'privileged\'' => ['protection' => 'normal'],
+            '«audit» muss true' => ['audit' => false],
+            '«sensitive» muss false' => ['sensitive' => true, 'approval' => true],
+            '«inheritable» muss false' => ['inheritable' => true],
+            'lässt «guest» nicht zu' => ['actors' => ['person', 'guest']],
+            '«expiry_required» muss true' => ['actors' => ['person', 'service']],
+        ];
+        foreach ($cases as $needle => $override) {
+            $this->assertProblem($needle, self::withElevated(['pupils.read_protected' => self::elevated($override)]));
+        }
+        // ein Modul darf strenger sein: Vier-Augen-Antrag und Befristung sind erlaubt
+        $this->assertSame([], AccessManifest::problems(self::withElevated(['pupils.read_protected' => self::elevated(['approval' => true, 'expiry_required' => true, 'actors' => ['person', 'service']])])));
+    }
+
+    /** E77 b, E77 d: Schlüssel und Eigenschaft passen zusammen; ein Export verlangt Step-up. */
+    public function test_elevated_key_and_export(): void
+    {
+        $this->assertProblem('Ein Recht auf «_protected» trägt «elevated: true»', self::withElevated(['pupils.read_protected' => self::elevated(['elevated' => false])]));
+        $this->assertProblem('Ein Recht auf «_protected» trägt «elevated: true»', self::withElevated(['pupils.read_protected' => self::ability(['inheritable' => false])]));
+        $this->assertProblem('heisst <ressource>.<aktion>_protected', self::withElevated(['pupils.notes' => self::elevated()]));
+        $this->assertProblem('«step_up» muss true', self::withElevated([
+            'pupils.read_protected' => self::elevated(),
+            'pupils.export_protected' => self::elevated(['scope_types' => ['organization']]),
+        ]));
+        $this->assertProblem('«base_ability» gibt es nur zusammen mit «elevated»', self::withElevated(['pupils.list' => self::ability(['base_ability' => 'pupils.read'])]));
+    }
+
+    /** E77 h: Grundrecht vorhanden, gleicher Kontext, kein Kreis; Geltungsbereiche nie weiter als beim Leserecht. */
+    public function test_elevated_needs_its_base_with_wider_scopes(): void
+    {
+        $this->assertProblem('Geltungsbereiche nie weiter als beim Grundrecht «pupils.read»', self::withElevated(['pupils.read_protected' => self::elevated(['scope_types' => ['organization', 'level']])]));
+        $this->assertProblem('Das Grundrecht «persons.read» fehlt', self::withElevated(['persons.read_protected' => self::elevated()]));
+        $this->assertProblem('Das Grundrecht «pupils.read_protected» fehlt', self::withElevated(['pupils.write_protected' => self::elevated()]));
+
+        // anderes Leserecht über base_ability
+        $manifest = self::withElevated(['pupils.view' => self::ability(['scope_types' => ['organization', 'class']]), 'pupils.read_protected' => self::elevated(['base_ability' => 'pupils.view', 'scope_types' => ['organization', 'class']])]);
+        $this->assertSame([], AccessManifest::problems($manifest));
+        $this->assertSame('pupils.view', AccessManifest::baseOf('pupils.read_protected', $manifest['abilities']));
+        $manifest['abilities']['pupils.read_protected']['scope_types'][] = 'site';
+        $this->assertProblem('Geltungsbereiche nie weiter als beim Grundrecht «pupils.view»', $manifest);
+
+        $this->assertProblem('«base_ability» nennt ein Recht', self::withElevated(['pupils.read_protected' => self::elevated(['base_ability' => 'Lesen'])]));
+        $this->assertProblem('bildet einen Kreis', self::withElevated([
+            'pupils.read_protected' => self::elevated(['base_ability' => 'pupils.write_protected']),
+            'pupils.write_protected' => self::elevated(),
+        ]));
+
+        $hybrid = self::withElevated(['pupils.read_protected' => self::elevated(['context' => 'organization'])]);
+        $hybrid['mode'] = 'hybrid';
+        foreach ($hybrid['abilities'] as $name => $definition) {
+            $hybrid['abilities'][$name]['context'] = 'organization';
+        }
+        $this->assertSame([], AccessManifest::problems($hybrid));
+        $hybrid['abilities']['pupils.read'] = self::ability(['context' => 'platform', 'scope_types' => [], 'protection' => 'privileged', 'step_up' => true, 'inheritable' => false]);
+        $this->assertProblem('hat einen anderen Kontext', $hybrid);
+    }
 }
