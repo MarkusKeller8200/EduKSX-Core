@@ -7,6 +7,29 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
+  nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
+  Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).
+- **Datensicherung, erster Block (#276, #277, #278; KONZEPT-DATENSICHERUNG in EduKSX-Architektur):**
+  - `Erasure\ErasureRegister`: Löschregister ausserhalb der Datenbank nach DB-Standard B3 – nur Art, ID, Zeitpunkt und
+    Grund, nur anhängend in Monatsdateien, jede Zeile verschlüsselt (`EDUKSX_ERASURE_KEY`) und hash-verkettet;
+    `apply()` löscht nach einer Wiederherstellung alle registrierten IDs aus den Zielen der Art und bricht ohne
+    erreichbares Register oder bei einer Sicherung vor dem Stichtag ab. Konten, die Ident löscht, trägt der Core selbst
+    ein. Ziele mit Bedingung («tabelle.spalte[spalte=wert]»), Löschen in einer Transaktion, eine Sperre für das ganze
+    Register; die Kette erkennt keine fehlenden letzten Zeilen, davor schützt nur die getrennte Ablage. Eingebaute
+    Systemprüfung `erasure`. Befehl `eduksx:loeschregister` (`--einrichten`, `--pruefen`, `--anwenden`, `--schluessel`).
+  - `Backup\BackupFeatures`, `BackupStore`, `BackupEntry`, `BackupHealth`: Schalter je Modul (`list` an, `create`,
+    `download`, `restore_command` aus; `download` bei besonders schützenswerten Daten nur mit zweitem Schalter, beim
+    Selbst-Hosting nie), Liste aus Manifesten und dem Ordner des Betriebs (nur lesend, ohne Dateinamen und Pfade),
+    Fristen 30 Tage bzw. Manifest 1 Jahr (`eduksx:sicherungen --prune`, täglich 02:50), Seite «Sicherungen»
+    (`eduksx.backups.routes`, Middleware mit Rechteprüfung Pflicht) und eingebaute Systemprüfung `backup`.
+  - `Backup\BackupWriter`, `BackupCipher`, `BackupArchive`: Dump von SQLite und PostgreSQL als JSON Lines, gepackt und
+    mit dem öffentlichen Schlüssel des Betriebs verschlüsselt (libsodium, Strom); konsistenter Schnappschuss, Manifest
+    mit Prüfsumme und Zeilen je Tabelle, ohne Akteur und Grund; ohne Schlüssel keine Sicherung. Befehl
+    `eduksx:sicherung` (`--ausloeser`, `--grund` als Geschäftsnummer, `--schluesselpaar` nur ausserhalb von Servern).
+    Herkunft im Manifest mit eigener Stufe `staging` (SI18); keine Sicherung in einer offenen Transaktion; Fristen auf
+    30 Tage bzw. 365 Tage begrenzt; liegengebliebene Zwischenstände räumt `--prune` nach 1 Stunde weg. Vorgänge im Sicherheitsprotokoll
+    (`backup.created`, `backup.deleted`, `erasure.applied`).
 - **Erhöhter Schutz im Berechtigungsmanifest (#282, E77, Konzept 1.22):** `Access\AccessManifest` kennt die freiwillige
   Eigenschaft `elevated` (Schema bleibt 2) und weist Widersprüche ab: ohne `privileged` oder `audit`, mit `sensitive`
   oder `inheritable`, Schlüssel auf `_protected` ohne `elevated` und umgekehrt, Servicekonten ohne Befristung, Export
