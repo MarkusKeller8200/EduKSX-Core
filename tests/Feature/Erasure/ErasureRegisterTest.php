@@ -316,4 +316,69 @@ final class ErasureRegisterTest extends TestCase
         config(['eduksx.erasure.key' => null]);
         $this->artisan('eduksx:loeschregister', ['--pruefen' => true])->assertFailed();
     }
+
+    public function test_unreadable_lines_and_header_are_refused(): void
+    {
+        ErasureRegister::record('person', self::PERSON, 'retention');
+        $file = (glob($this->dir.'/register-*.jsonl') ?: [])[0];
+        $line = (file($file, FILE_IGNORE_NEW_LINES) ?: [])[0];
+
+        $row = json_decode($line, true);
+        $row['b'] = base64_encode(random_bytes(64));
+        file_put_contents($file, json_encode($row)."\n");
+        $this->assertRefused('entschlüsseln');
+
+        file_put_contents($file, "{\"v\":2}\n");
+        $this->assertRefused('unlesbare Zeile');
+
+        $row['k'] = 'ffffffffffffffff';
+        file_put_contents($file, json_encode($row)."\n");
+        $this->assertRefused('Schlüssel einer Zeile fehlt');
+
+        file_put_contents($this->dir.'/register.json', '{"format":"eduksx-erasure-register/1","since":"kein Datum"}');
+        $this->assertRefused('Kopf ungültig');
+
+        file_put_contents($this->dir.'/register.json', '[]');
+        $this->assertRefused('Kopf ungültig');
+    }
+
+    public function test_initialize_keeps_header_and_needs_key(): void
+    {
+        $first = ErasureRegister::initialize();
+        $second = ErasureRegister::initialize();
+        $this->assertTrue($first['created']);
+        $this->assertFalse($second['created']);
+        $this->assertSame($first['since'], $second['since']);
+
+        config(['eduksx.erasure.key' => null]);
+        $this->expectException(ErasureRegisterUnavailable::class);
+        ErasureRegister::initialize();
+    }
+
+    public function test_callback_can_be_removed_and_bad_targets_are_refused(): void
+    {
+        $calls = 0;
+        ErasureRegister::onApply('person', function (array $ids) use (&$calls): int {
+            $calls++;
+
+            return count($ids);
+        });
+        ErasureRegister::onApply('person', null);
+        ErasureRegister::record('person', self::PERSON, 'retention');
+        ErasureRegister::apply();
+        $this->assertSame(0, $calls);
+
+        $this->expectException(InvalidArgumentException::class);
+        ErasureRegister::targets('person', ['keine-tabelle']);
+    }
+
+    private function assertRefused(string $message): void
+    {
+        try {
+            ErasureRegister::verify();
+            $this->fail('Löschregister hätte abgelehnt werden müssen: '.$message);
+        } catch (ErasureRegisterUnavailable $e) {
+            $this->assertStringContainsString($message, $e->getMessage());
+        }
+    }
 }
