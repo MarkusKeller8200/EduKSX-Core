@@ -50,6 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
+    <a href="#v0.9.0">0.9.0</a>
     <a href="#v0.8.0">0.8.0</a>
     <a href="#v0.7.0">0.7.0</a>
     <a href="#v0.6.0">0.6.0</a>
@@ -62,11 +63,17 @@
     <a href="#v0.1.0">0.1.0</a>
   </nav>
 
-  <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes <small>noch nicht veröffentlicht</small></h2>
-    <p class="thema">Rollenmodell: Funktionsrollen über alle Module.</p>
+  <section class="version" id="v0.9.0">
+    <h2>0.9.0 <small>18. Dezember 2026</small></h2>
+    <p class="thema">Rollenmodell und Anmeldung: Zugriffsprüfung mit Rollen aus Ident oder lokal, Anmeldung über OIDC mit Passkeys und Registrierung, Datensicherung, Sicherheitsprotokoll der Plattform.</p>
     <ul>
-      <li><span class="tag">Neu</span>Rollen- und Berechtigungskonzept <code>docs/KONZEPT-ROLLEN.md</code>: Version 1.2 mit Funktionsrollen in 15 Bereichen (Schlüssel <code>bereich.rolle</code>), anpassbarer Zuordnung zu Modulrollen, kombinierten Geltungsbereichen, Sperren sofort per Meldung, Regeln R1–R45 und Umsetzungsplan in zehn Etappen (noch kein Code).</li>
+      <li><span class="tag bruch">Bruch</span><code>EDUKSX_EVENTS_SOURCES</code> ist Pflicht: ohne Eintrag weist <code>POST /api/v1/platform-events</code> jedes Ereignis mit 403 ab (<code>*</code> lässt jeden Absender zu).</li>
+      <li><span class="tag">Neu</span>Rollenmodell: Rollenkatalog, Berechtigungsmanifest (im Steckbrief als <code>access</code>), Zugriffsprüfung mit Gates, Sperrstand und Herkunft, lokale Zuweisungen, eigene Rollen der Schule, Rechte-Inspektor und gemeinsame Rechteverwaltung.</li>
+      <li><span class="tag">Neu</span>Anmeldung über OIDC mit Ident, Google und Entra, Passkeys, Moduswechsel mit Probeanmeldung, Registrierung mit Einladung und Freigabe, Notfallzugriff mit Meldung und Sichtung.</li>
+      <li><span class="tag">Neu</span>Sicherheitsprotokoll: Lesen, Auskunft und Export, Aufbewahrung je Kategorie, Halt mit zweiter Person, Plattformprotokoll mit festen Rechten.</li>
+      <li><span class="tag">Neu</span>Eingeschränkte Bearbeitung, Zugang ohne Konto, Bestandsabgleich mit Ident, Datensicherung (Liste, verschlüsselter Dump, Download, Wiederherstellen), Löschregister.</li>
+      <li><span class="tag">Neu</span>Bausteine <code>Spreadsheet</code>, <code>Spam</code>, <code>System</code>, Modulliste und Helfer für <code>robots.txt</code> und <code>sitemap.xml</code>.</li>
+      <li><span class="tag">Geändert</span>Mail-Protokoll speichert bei Fehlern keinen Fehltext mehr; Anmelde-Drosselung und Limiter ohne IP im Klartext.</li>
     </ul>
   </section>
 

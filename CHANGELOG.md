@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.9.0] – 2026-12-18
+
 ### Hinzugefügt
 - **Sicherheitsprotokoll der Plattform: feste Rechte, Zweck, Funktionstrennung (#343; Architektur KONZEPT-ROLLEN §8d,
   RO16 PP1–PP12):** Neue Klasse `Access\PlatformAudit` mit den festen Rechten `access.platform_audit.read`, `.disclose`,
