@@ -18,6 +18,7 @@ use EduKSX\Core\Console\AssignmentReviewCommand;
 use EduKSX\Core\Console\AuthModeCommand;
 use EduKSX\Core\Console\BackupCommand;
 use EduKSX\Core\Console\BackupListCommand;
+use EduKSX\Core\Console\BackupRestoreCommand;
 use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
@@ -158,7 +159,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -167,7 +168,7 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
-                $schedule->command('eduksx:sicherungen', ['--prune' => true])->dailyAt('02:50')->name('eduksx-backups-prune')->withoutOverlapping();
+                $schedule->command('eduksx:sicherungen', ['--prune' => true])->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
@@ -408,6 +409,23 @@ final class CoreServiceProvider extends ServiceProvider
                 ->group(function (): void {
                     Route::get('/', [BackupController::class, 'index'])->middleware('throttle:60,1')->name('index');
                 });
+            // Download (#280, E78): eigenes Recht und frischer zweiter Faktor; ist der Schalter aus, antworten beide 404
+            $download = config('eduksx.backups.download_middleware');
+            $downloadNames = is_array($download) ? array_map('strval', $download) : [];
+            $downloadChecked = array_filter($downloadNames, fn (string $m): bool => str_starts_with($m, 'auth')) !== []
+                && in_array('can:backups.download', $downloadNames, true)
+                && in_array('eduksx.step-up', $downloadNames, true);
+            // ohne Angabe gibt es keine Download-Routen (ab Werk); eine unvollständige Angabe hält den Start an
+            if ($download !== null && (! is_array($download) || (! $downloadChecked && ! ($download === [] && $this->app->runningUnitTests())))) {
+                throw new \LogicException('eduksx.backups.download_middleware fehlt oder prüft Anmeldung, Recht `can:backups.download` und zweiten Faktor nicht (z. B. [\'web\', \'auth\', \'can:backups.download\', \'eduksx.step-up\']).');
+            }
+            if (is_array($download)) {
+                Route::prefix(trim((string) config('eduksx.backups.route_path', 'admin/sicherungen'), '/'))->name('eduksx.backups.')->middleware($download)
+                    ->group(function (): void {
+                        Route::post('{id}/download', [BackupController::class, 'requestDownload'])->whereUuid('id')->middleware('throttle:5,1')->name('download.request');
+                        Route::get('download/{token}', [BackupController::class, 'download'])->where('token', '[A-Za-z0-9_-]{43}')->middleware('throttle:10,1')->name('download');
+                    });
+            }
         }
         if ((array) config('eduksx.events.keys', []) !== []) {
             Route::post((string) config('eduksx.events.path', 'api/v1/platform-events'), ReceivePlatformEvent::class)

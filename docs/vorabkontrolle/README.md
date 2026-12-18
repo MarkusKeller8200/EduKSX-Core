@@ -33,7 +33,7 @@ Als Beilagen dienen die ausführlichen Fassungen, aus denen das Formular zusamme
 
 | Beilage | Wo | Status |
 | --- | --- | --- |
-| Folgenabschätzung zum Rollenmodell (23 Risiken, offene Punkte O1–O11) | [DATENSCHUTZ-FOLGENABSCHAETZUNG.md](../DATENSCHUTZ-FOLGENABSCHAETZUNG.md) | Im Test |
+| Folgenabschätzung zum Rollenmodell (28 Risiken, offene Punkte O1–O14) | [DATENSCHUTZ-FOLGENABSCHAETZUNG.md](../DATENSCHUTZ-FOLGENABSCHAETZUNG.md) | Im Test |
 | Folgenabschätzung von Ident | [EduKSX-Ident, DATENSCHUTZ-FOLGENABSCHAETZUNG.md](https://github.com/MarkusKeller8200/EduKSX-Ident/blob/main/docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md) | Im Test (Entwurf mit den Risiken I1 bis I14, Ident #68) |
 | Verzeichnis der Bearbeitungen von Ident | [EduKSX-Ident, DATENSCHUTZ-VERZEICHNIS.md](https://github.com/MarkusKeller8200/EduKSX-Ident/blob/main/docs/DATENSCHUTZ-VERZEICHNIS.md) | In Arbeit (Rechtsgrundlagen, Löschfristen und Datenort offen) |
 | Rollenkonzept | [KONZEPT-ROLLEN.md](../KONZEPT-ROLLEN.md) | Im Test |
@@ -51,6 +51,7 @@ der Einreichung stellen kann.
 | F1 | Ist die Vorabkontrolle nötig, und können Ident und Rollenmodell gemeinsam eingereicht werden? | O2 | Im Plattformbetrieb voraussichtlich nötig; ein Paket | Offen |
 | F2 | Genügt beim Notfallzugriff des Plattformbetriebs die nachträgliche Sichtung, ohne vorgängige Freigabe durch eine zweite Person? | O7, E42 | E42 bleibt, bis die Antwort vorliegt | Offen |
 | F3 | Treffen die Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» zu? | O8 | Beide eher nein | Offen |
+| F4 | Erweitert die Datensicherung im Core (verschlüsselter Dump, Download nur für den Umzug einer Instanz, Löschregister) die Vorabkontrolle? Genügen 30 Tage Verbleib gelöschter Daten in Snapshots? | O13 | Ja, als Nachtrag im selben Paket; Download auf `prod` bleibt bis zur Antwort ausgeschaltet | Offen |
 
 ## 3. Was das Organ vor der Einreichung tut
 
