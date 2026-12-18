@@ -18,6 +18,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `Auth\StepUp` als bestätigt. Sicherheitsprotokoll: `logout`, `step_up.succeeded`, `step_up.failed`, Zusatzangabe
   `factor: provider` bei `login.succeeded`. **Bruch (experimentell):** `Identity` trägt statt `acr`/`amr` die Felder
   `providerFactor` und `freshFactor`.
+- **Folgenabschätzung: Nachtrag Anmeldung Stufe 2 (#86, #95):** Abschnitt 7a nennt die neuen Bestände (Passkeys,
+  offene Einladungen und Registrierungen), die Risiken AS1 bis AS8 mit Massnahmen aus KONZEPT-ANMELDUNG AN7 bis AN11 und
+  die offenen Punkte AO1 bis AO5. Das Zurücksetzen des zweiten Faktors durch eine einzelne Person ist als bewusst
+  getragenes Restrisiko ausgewiesen. Noch kein Code; der Status wird mit #351 bis #354 und #95 nachgeführt.
 - **Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH BA1–BA16):** Befehl `eduksx:bestandsabgleich` und
   `Events\IdentReconciliation` holen verpasste Löschungen und Entzüge nach. Neue Schnittstelle
   `Federation\AccountReconciliation` (erweitert `AccountLifecycle`: `memberships()`, `hasLocalAssignment()`,
