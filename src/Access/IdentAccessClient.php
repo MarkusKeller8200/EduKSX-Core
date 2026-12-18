@@ -116,7 +116,8 @@ final class IdentAccessClient
     public static function staffing(string $organizationId, array $what, string $nonce): array
     {
         $body = ['organization_id' => self::organization($organizationId), 'nonce' => $nonce, ...$what];
-        if (count($what) !== 1 || Schemas::errors('access-staffing-request', json_decode((string) json_encode($body)), 'v2') !== []) {
+        // genau eines von `roles` oder `rights` prüft das Schema der Anfrage (oneOf)
+        if (Schemas::errors('access-staffing-request', json_decode((string) json_encode($body)), 'v2') !== []) {
             throw new IdentAccessFailed('Ident: Die Anfrage zur Besetzung entspricht nicht spec/v2/access-staffing-request.');
         }
         $answer = self::send('post', 'access/staffing', $body, 'access-staffing');

@@ -216,7 +216,7 @@ final class AssignmentRules
         }
         foreach (self::abilities($assignment, $manifest) as $name => $ability) {
             if (($ability['sensitive'] ?? false) === true || ($ability['approval'] ?? false) === true
-                || (is_string($name) && AccessManifest::restrictsProcessing($name))) {
+                || AccessManifest::restrictsProcessing($name)) {
                 return true;
             }
         }
