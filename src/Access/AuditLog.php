@@ -206,12 +206,11 @@ final class AuditLog
         $roles = (array) config('eduksx.access.roles', []);
         $operatorRights = $operator !== null && is_array($roles[$operator] ?? null) ? $roles[$operator] : [];
         $held = array_map(fn (PlatformEntry $entry): string => $entry->role, $claim->entries);
+        // Funktionstrennung je Person: wer Plattformrollen vergibt, liest das Protokoll nie, auch nicht über eine zweite Rolle
+        $operates = in_array($right, $operatorRights, true) || ($operator !== null && in_array($operator, $held, true));
         $problem = match (true) {
-            // Funktionstrennung je Person: wer Plattformrollen vergibt, liest das Protokoll nie, auch nicht über eine zweite Rolle
-            in_array($right, $operatorRights, true) || ($operator !== null && in_array($operator, $held, true))
-                => 'Wer Plattformrollen vergibt, liest das Protokoll der Plattform nie (E47).',
-            $freshFactor && ! str_ends_with($right, '.export')
-                => 'Der Export verlangt ein eigenes Recht mit der Aktion «export» (wie access.audit.export, E75).',
+            $operates => 'Wer Plattformrollen vergibt, liest das Protokoll der Plattform nie (E47).',
+            $freshFactor && ! str_ends_with($right, '.export') => 'Der Export verlangt ein eigenes Recht mit der Aktion «export» (wie access.audit.export, E75).',
             ! AccessCheck::decidePlatform($claim, $right)->allowed => 'Für diesen Schritt fehlt das Recht der Plattform (R45).',
             $freshFactor && ! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')) => 'Der Export verlangt eine frische Bestätigung mit dem zweiten Faktor.',
             default => null,
