@@ -97,4 +97,63 @@ final class StrictSchemaTest extends TestCase
         $this->expectException(RuntimeException::class);
         StrictSchema::addColumns('items', fn (Blueprint $t) => $t->dropColumn('position'));
     }
+
+    public function test_replace_checks_keeps_rows_and_indexes(): void
+    {
+        DB::table('items')->insert(['status' => 'draft', 'position' => 1, 'active' => true]);
+        StrictSchema::addColumns('items', fn (Blueprint $t) => $t->string('kind', 10)->default('a'), ['kind' => ['items_kind_check', "\"kind\" in ('a', 'b')"]]);
+        StrictSchema::replaceChecks('items', [
+            'items_status_check' => "\"status\" in ('draft', 'published', 'archived') and (\"kind\" = 'b' or \"status\" <> 'archived')",
+            'items_position_check' => '"position" > 0',
+        ]);
+
+        $this->assertSame(1, DB::table('items')->count());
+        $this->assertTrue(Schema::hasIndex('items', ['status']));
+        DB::table('items')->insert(['status' => 'archived', 'position' => 2, 'active' => true, 'kind' => 'b']);   // neue Regel erlaubt es
+        foreach ([['status' => 'archived', 'position' => 3, 'kind' => 'a'], ['status' => 'draft', 'position' => 0, 'kind' => 'a'], ['status' => 'draft', 'position' => 4, 'kind' => 'x']] as $row) {
+            try {
+                DB::table('items')->insert([...$row, 'active' => true]);
+                $this->fail('Erwartet: abgewiesen.');
+            } catch (QueryException) {
+                $this->assertSame(2, DB::table('items')->count());
+            }
+        }
+        if (DB::getDriverName() === 'sqlite') {
+            $this->assertStringEndsWith(') strict', strtolower((string) DB::scalar("select sql from sqlite_master where type = 'table' and name = 'items'")));
+        }
+    }
+
+    public function test_replace_checks_leaves_table_when_a_row_breaks_the_rule(): void
+    {
+        DB::table('items')->insert(['status' => 'draft', 'position' => 0, 'active' => true]);
+        try {
+            StrictSchema::replaceChecks('items', ['items_position_check' => '"position" > 0']);
+            $this->fail('Erwartet: abgewiesen.');
+        } catch (QueryException) {
+            $this->assertSame(1, DB::table('items')->count());
+            $this->assertTrue(Schema::hasTable('items'));
+        }
+    }
+
+    public function test_replace_checks_refuses_trigger_and_reference_on_sqlite(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('nur SQLite');
+        }
+        Schema::create('tags', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('item_id')->nullable()->constrained('items');
+        });
+        try {
+            StrictSchema::replaceChecks('items', ['items_position_check' => '"position" > 0']);
+            $this->fail('Erwartet: abgewiesen.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('verweist', $e->getMessage());
+        }
+        Schema::drop('tags');
+        DB::statement('create trigger "items_touch" after insert on "items" begin select 1; end');
+
+        $this->expectException(RuntimeException::class);
+        StrictSchema::replaceChecks('items', ['items_position_check' => '"position" > 0']);
+    }
 }

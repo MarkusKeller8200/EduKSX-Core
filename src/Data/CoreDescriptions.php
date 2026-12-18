@@ -286,7 +286,7 @@ final class CoreDescriptions
             'decided_at' => ['Entschieden am', 'Zeitpunkt der Bestätigung, Ablehnung oder Vergabe'],
             'ended_by_id' => ['Entzogen von', 'Konto, das die Rolle entzogen hat'],
             'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
-            'reviewed_at' => ['Überprüft am', 'letzte halbjährliche Bestätigung (E41)'],
+            'reviewed_at' => ['Überprüft am', 'letzte Bestätigung: halbjährlich (E41), in der leichten Stufe jährlich (E88)'],
             'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung der letzten Betriebsrolle'],
             'tier' => ['Stufe der Vergabe', 'wie die Rolle vergeben wurde', ['standard' => 'mit zweiter Person (E41)', 'light' => 'fachliche Plattformrolle ohne zweite Person (E88)']],
             'sighted_at' => ['Gesichtet am', 'Zeitpunkt, zu dem der Plattformbetrieb die Vergabe der leichten Stufe nachträglich gesichtet hat (E88)'],

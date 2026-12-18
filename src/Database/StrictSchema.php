@@ -130,12 +130,18 @@ final class StrictSchema
         /** @var Connection $db */
         $db = Schema::getConnection();
         if ($db->getDriverName() !== 'sqlite') {
-            foreach ($checks as $name => $expression) {
-                $db->statement("alter table \"{$table}\" drop constraint if exists \"{$name}\"");
-                $db->statement("alter table \"{$table}\" add constraint \"{$name}\" check ({$expression})");
-            }
+            $db->transaction(function () use ($db, $table, $checks): void {   // eine verletzte Regel: alles bleibt, wie es war
+                foreach ($checks as $name => $expression) {
+                    $db->statement("alter table \"{$table}\" drop constraint if exists \"{$name}\"");
+                    $db->statement("alter table \"{$table}\" add constraint \"{$name}\" check ({$expression})");
+                }
+            });
 
             return;
+        }
+        if ($db->table('sqlite_master')->where('type', 'trigger')->where('tbl_name', $table)->exists()
+            || $db->table('sqlite_master')->where('type', 'view')->where('sql', 'like', '%'.$table.'%')->exists()) {
+            throw new RuntimeException("replaceChecks({$table}): Trigger oder View auf der Tabelle; Neuaufbau würde sie verlieren.");
         }
         foreach ($db->select("select name from sqlite_master where type = 'table' and name <> ?", [$table]) as $other) {
             foreach ($db->select('select "table" from pragma_foreign_key_list(?)', [$other->name]) as $reference) {
@@ -159,13 +165,15 @@ final class StrictSchema
         /** @var list<object{sql: string}> $indexes */
         $indexes = $db->select("select sql from sqlite_master where type = 'index' and tbl_name = ? and sql is not null", [$table]);
         $columns = implode(', ', array_map(fn (string $c): string => "\"{$c}\"", Schema::getColumnListing($table)));
-        $db->statement($sql);
-        $db->statement("insert into \"{$temporary}\" ({$columns}) select {$columns} from \"{$table}\"");
-        $db->statement("drop table \"{$table}\"");
-        $db->statement("alter table \"{$temporary}\" rename to \"{$table}\"");
-        foreach ($indexes as $index) {
-            $db->statement($index->sql);
-        }
+        $db->transaction(function () use ($db, $sql, $temporary, $table, $columns, $indexes): void {
+            $db->statement($sql);
+            $db->statement("insert into \"{$temporary}\" ({$columns}) select {$columns} from \"{$table}\"");   // ungültige Zeile: Abbruch, Tabelle bleibt
+            $db->statement("drop table \"{$table}\"");
+            $db->statement("alter table \"{$temporary}\" rename to \"{$table}\"");
+            foreach ($indexes as $index) {
+                $db->statement($index->sql);
+            }
+        });
     }
 
     /** Eine benannte Regel «constraint "name" check (…)» aus einem CREATE TABLE entfernen (Klammern und Texte beachtet). */

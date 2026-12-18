@@ -111,7 +111,7 @@ final class PlatformAssignments
     public static function enabled(): bool
     {
         return AccessState::enabled() && AccessState::local() && AccessState::platformNeeded()
-            && self::operatorRole() !== null && self::ready();
+            && self::operatorRole() !== null && Schema::hasTable(self::TABLE);   // fehlt die Spalte `tier`, scheitert der tägliche Lauf laut (assertWritable)
     }
 
     /**
@@ -267,8 +267,8 @@ final class PlatformAssignments
             if ($taken) {
                 throw new AssignmentRefused(['Dieses Konto hat die Rolle bereits oder ein Antrag dafür ist offen.']);
             }
-            $id = self::insert(Assignment::PERSON, $subject, $role, $now, $validUntil, self::ACTIVE, $by, null, self::TIER_LIGHT);
-            DB::table(self::TABLE)->where('id', $id)->update(['decided_by_id' => $by, 'decided_at' => self::store($now), 'reviewed_at' => self::store($now)]);
+            $id = self::insert(Assignment::PERSON, $subject, $role, $now, $validUntil, self::ACTIVE, $by, null, self::TIER_LIGHT,
+                ['decided_by_id' => $by, 'decided_at' => self::store($now), 'reviewed_at' => self::store($now)]);
             self::log('access.platform.granted', $id, $by);
 
             return $id;
@@ -451,6 +451,9 @@ final class PlatformAssignments
             if ($row->state !== self::ACTIVE || $by === $row->subject) {
                 throw new AssignmentRefused(['Überprüfen lässt sich nur eine wirksame Plattformrolle, und nie die eigene (E41).']);
             }
+            if (self::grantedBy($row, $by)) {
+                throw new AssignmentRefused(['Eine Vergabe der leichten Stufe überprüft jemand anderes als die Person, die vergeben hat (FP5).']);
+            }
 
             return ['reviewed_at' => self::store(self::now()), 'review_reported_at' => null];
         }, 'access.platform.reviewed', $by);
@@ -468,6 +471,9 @@ final class PlatformAssignments
             self::recheckFor($row, $by);
             if ($row->state !== self::SUSPENDED || $by === $row->subject) {
                 throw new AssignmentRefused(['Entsperren lässt sich nur eine gesperrte Plattformrolle, und nie die eigene (E41).']);
+            }
+            if (self::grantedBy($row, $by)) {
+                throw new AssignmentRefused(['Eine Vergabe der leichten Stufe entsperrt jemand anderes als die Person, die vergeben hat (FP5).']);
             }
 
             AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
@@ -730,6 +736,12 @@ final class PlatformAssignments
             ['reason' => $reason, ...self::by($by)], null, new Actor('user', Str::isUuid($by) ? $by : null));
     }
 
+    /** Hat diese Person die Rolle in der leichten Stufe selbst vergeben? Dann überprüft und entsperrt sie sie nicht. */
+    private static function grantedBy(stdClass $row, string $by): bool
+    {
+        return ($row->tier ?? self::TIER_STANDARD) === self::TIER_LIGHT && $by === $row->requested_by_id;
+    }
+
     /** Gehört die Zuweisung zur leichten Stufe? Ohne Sperre gelesen; recheckFor() prüft unter der Sperre nochmals. */
     private static function isLight(string $id): bool
     {
@@ -820,14 +832,15 @@ final class PlatformAssignments
         }
     }
 
-    private static function insert(string $actor, string $subject, string $role, DateTimeImmutable $from, DateTimeImmutable $until, string $state, string $by, ?string $reference, string $tier = self::TIER_STANDARD): string
+    /** @param  array<string, string>  $extra  weitere Werte derselben Zeile (leichte Stufe: Entscheid und Überprüfung beim Anlegen) */
+    private static function insert(string $actor, string $subject, string $role, DateTimeImmutable $from, DateTimeImmutable $until, string $state, string $by, ?string $reference, string $tier = self::TIER_STANDARD, array $extra = []): string
     {
         $id = (string) Str::uuid7();
         $now = self::store(self::now());
         DB::table(self::TABLE)->insert([
             'id' => $id, 'actor' => $actor, 'subject' => $subject, 'role' => $role, 'valid_from' => self::store($from), 'valid_until' => self::store($until),
             'state' => $state, 'reference' => $reference, 'requested_by_id' => $by, 'tier' => $tier,
-            'created_at' => $now, 'created_by_id' => $by, 'updated_at' => $now, 'updated_by_id' => $by,
+            'created_at' => $now, 'created_by_id' => $by, 'updated_at' => $now, 'updated_by_id' => $by, ...$extra,
         ]);
 
         return $id;

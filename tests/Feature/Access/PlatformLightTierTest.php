@@ -305,6 +305,7 @@ final class PlatformLightTierTest extends TestCase
         $standard = PlatformAssignments::request(Assignment::PERSON, 'redaktion-1', 'global_editor', self::until(), 'betrieb-1', true);
         PlatformAssignments::approve($standard, 'betrieb-2', true);
 
+        $this->refused(fn () => PlatformAssignments::review($light, 'verwaltung-1', true));   // nicht, wer vergeben hat
         PlatformAssignments::review($light, 'verwaltung-2', true);
         $this->refused(fn () => PlatformAssignments::review($standard, 'verwaltung-2', true));
         $this->refused(fn () => PlatformAssignments::revoke($standard, 'verwaltung-2', true));
