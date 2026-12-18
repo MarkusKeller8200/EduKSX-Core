@@ -34,6 +34,29 @@ final class ClaimAuthority
     /** Entzug in den letzten 30 Tagen (EA7; im Protokoll). */
     public const WITHDRAWN = 'withdrawn';
 
+    /**
+     * Warnung für `eduksx:anmeldung-pruefen` (E102 h, P5): Mit Ident kommt `access.audit.hold` nur an, wenn das Modul
+     * den Funktionsrollen der Vorlage mit diesem Recht mindestens eine Modulrolle zuordnet. Geprüft wird die Vorlage
+     * des Manifests (`function_roles`); eine veröffentlichte Zuordnung kann davon abweichen. Null, wenn alles passt.
+     */
+    public static function holdMappingWarning(): ?string
+    {
+        $template = config('eduksx.access.function_roles', []);
+        $missing = [];
+        foreach (AccessAdministration::roles() as $role) {
+            if (! AccessAdministration::grants($role, AccessAdministration::AUDIT_HOLD)) {
+                continue;
+            }
+            $roles = is_array($template) ? ($template[$role] ?? []) : [];
+            if (! is_array($roles) || $roles === []) {
+                $missing[] = $role;
+            }
+        }
+
+        return $missing === [] ? null : 'Halt mit Ident (E102 h): Die Vorlage des Manifests ordnet '.implode(' und ', $missing)
+            .' keine Modulrolle zu. Ohne Modulrolle kommt das Recht access.audit.hold nicht im Token an, und niemand kann einen Halt beantragen. Eine Modulrolle zuordnen (z. B. eine Rolle mit Leserecht) und die Zuordnung veröffentlichen.';
+    }
+
     /** Betrieb mit Ident mit eingeschaltetem Sperrstand? */
     public static function identMode(): bool
     {

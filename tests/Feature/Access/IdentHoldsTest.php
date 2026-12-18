@@ -350,6 +350,16 @@ final class IdentHoldsTest extends TestCase
         $this->assertStringContainsString('Kleinbuchstaben', implode(' ', self::refused(fn () => AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, $upper))));
     }
 
+    /** E102 h, P5: Ordnet die Vorlage einer Funktionsrolle mit `access.audit.hold` keine Modulrolle zu, warnt die Prüfung der Anmeldung. */
+    public function test_check_warns_when_the_template_gives_hold_roles_no_module_role(): void
+    {
+        $this->assertNull(ClaimAuthority::holdMappingWarning());
+        config(['eduksx.access.function_roles' => ['governance.security_officer' => ['reader'], 'board.president' => ['reader']]]);
+        $warning = (string) ClaimAuthority::holdMappingWarning();
+        $this->assertStringContainsString('governance.data_protection_officer', $warning);
+        $this->assertStringNotContainsString('governance.security_officer', $warning);
+    }
+
     /** HI8, P2: Meldet Ident die Löschung eines Kontos, fallen seine offenen Anträge weg, auch ohne lokale Verknüpfung. */
     public function test_deletion_in_ident_forgets_requests(): void
     {
