@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (18): Etappe 2c, dritter Teil (#157): freigegebener Stand des Manifests je Organisation
+> (`Access\ManifestReleases`), neue Rechte eines Updates wirken erst nach Freigabe.
+>
 > Stand 18.12.2026 (17): Etappe 2c, zweiter Teil (#157): `Access\RoleMappings` (Versionen der Zuordnung je
 > Organisation, Freigabe und Veröffentlichung, Tabelle `access_mappings`).
 >

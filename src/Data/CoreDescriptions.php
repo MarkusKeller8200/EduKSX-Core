@@ -29,6 +29,7 @@ final class CoreDescriptions
         'guest_access_codes' => ['Einmalcode eines Zugangs ohne Konto', 'Organisation', 'ausgestellt auf Anfrage, einmal verwendbar'],
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
+        'access_manifest_releases' => ['Freigegebener Stand des Berechtigungsmanifests', 'Organisation', 'festgehalten bei der Installation, danach freigegeben in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'access_mappings' => ['Version der Zuordnung Funktionsrolle → Modulrollen', 'Organisation', 'entworfen, freigegeben und veröffentlicht in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
@@ -232,6 +233,15 @@ final class CoreDescriptions
             'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
             'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
             'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung (E48)'],
+        ],
+        'access_manifest_releases' => [
+            'snapshot' => ['Stand', 'Modulrolle → Rechte mit Fingerabdruck der Eigenschaften'],
+            'auto_release' => ['Von selbst freigeben', 'normale Rechte eines Updates werden mit Meldung von selbst wirksam (E39)'],
+            'state' => ['Zustand', 'Stand der Freigabe', ['requested' => 'beantragt', 'active' => 'aktiv', 'rejected' => 'abgelehnt', 'superseded' => 'abgelöst']],
+            'requested_by_id' => ['Beantragt von', 'Konto, das freigegeben oder die Freigabe beantragt hat; «system» bei der Installation'],
+            'decided_by_id' => ['Entschieden von', 'Konto der zweiten Person'],
+            'decided_at' => ['Entschieden am', 'Zeitpunkt der Bestätigung oder Ablehnung'],
+            'reference' => ['Auftrag', 'Geschäfts- oder Beschlussnummer bei der Installation; keine Namen'],
         ],
         'access_mappings' => [
             'version' => ['Version', 'fortlaufende Nummer je Organisation'],

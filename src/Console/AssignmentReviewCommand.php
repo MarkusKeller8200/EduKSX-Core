@@ -5,6 +5,8 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentReview;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\ManifestReleases;
+use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
@@ -37,6 +39,10 @@ final class AssignmentReviewCommand extends Command
         }
         $result = AssignmentReview::run();
         $pruned = Assignments::prune();
+        if (RoleMappings::enabled() && Schema::hasTable('access_manifest_releases')) {
+            $released = ManifestReleases::sync();
+            $this->line("Organisationen mit von selbst freigegebenen Rechten: {$released}.");
+        }
         $this->line("Offen: {$result['due']}, gesperrt: {$result['suspended']}, gemeldet: {$result['reported']}, nach Ablauf der Aufbewahrung gelöscht: {$pruned}.");
 
         return self::SUCCESS;

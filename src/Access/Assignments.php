@@ -449,6 +449,9 @@ final class Assignments
                 'updated_by_id' => self::SYSTEM,
             ]);
             self::log('access.assignment.installed', $organizationId, $id, self::SYSTEM, $reference);
+            if (RoleMappings::enabled() && ! ManifestReleases::installed($organizationId)) {
+                ManifestReleases::baseline($organizationId, $reference);   // Installation: Stand des Manifests festhalten (R28)
+            }
 
             return $id;
         });
