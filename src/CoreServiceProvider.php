@@ -310,7 +310,7 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('inspektor', [AccessInspectorController::class, 'explain'])->middleware('throttle:30,1')->name('inspector.explain');
                     Route::get('protokoll', [AccessAuditController::class, 'index'])->middleware('throttle:60,1')->name('audit');
                     Route::post('protokoll/auskunft', [AccessAuditController::class, 'disclose'])->middleware('throttle:30,1')->name('audit.disclose');
-                    Route::post('protokoll/export', [AccessAuditController::class, 'export'])->middleware('throttle:10,1')->name('audit.export');
+                    Route::post('protokoll/export', [AccessAuditController::class, 'export'])->middleware('throttle:30,1')->name('audit.export');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
                     Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('throttle:30,1')->name('roles.store');
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');
