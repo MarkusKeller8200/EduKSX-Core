@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 /**
- * Konten aus Ident (S3, Core #184): S4-Ereignisse zu Konten und Organisationen an das Modul weitergeben
+ * Konten aus Ident (S3, Core #184 und #302): S4-Ereignisse zu Konten, Zugehörigkeiten und Organisationen an das Modul weitergeben
  * ({@see AccountLifecycle}). Eingeschaltet mit `eduksx.federation.ident_provider` (Schlüssel des Anbieters, über den
  * Ident anmeldet); dessen Aussteller ergibt mit dem `subject` des Ereignisses die Verknüpfung in `identity_links`.
  *
@@ -33,6 +33,8 @@ final class IdentAccountEvents
     public const USER_DISABLED = 'ident.user.disabled';
 
     public const USER_DELETED = 'ident.user.deleted';
+
+    public const MEMBERSHIP_REMOVED = 'ident.membership.removed';
 
     public const ORGANIZATION_DELETED = 'ident.organization.deleted';
 
@@ -86,6 +88,7 @@ final class IdentAccountEvents
     {
         Event::listen('eduksx:'.self::USER_DISABLED, fn (PlatformEventReceived $e) => self::userDisabled($e));
         Event::listen('eduksx:'.self::USER_DELETED, fn (PlatformEventReceived $e) => self::userDeleted($e));
+        Event::listen('eduksx:'.self::MEMBERSHIP_REMOVED, fn (PlatformEventReceived $e) => self::membershipRemoved($e));
         Event::listen('eduksx:'.self::ORGANIZATION_DELETED, fn (PlatformEventReceived $e) => self::organizationDeleted($e));
     }
 
@@ -112,6 +115,26 @@ final class IdentAccountEvents
         if (SecurityLog::installed()) {
             SecurityLog::forget($accountId);
         }
+    }
+
+    /**
+     * Zugehörigkeit entzogen (#302). Ohne `subject` (Konto in Ident noch ohne Anmeldung) kennt kein Modul die Person:
+     * keine Wirkung, wie bei einem unbekannten Subjekt.
+     */
+    public static function membershipRemoved(PlatformEventReceived $event): void
+    {
+        $organizationId = $event->data['organization_id'] ?? null;
+        if (! is_string($organizationId)) {
+            Log::info('eduksx.federation.event_unmatched', ['type' => $event->type]);
+
+            return;
+        }
+        [$provider, $accountId] = self::account($event);
+        if ($accountId === null) {
+            return;
+        }
+        self::run($event, fn (AccountLifecycle $accounts) => $accounts->removeMembership($accountId, $organizationId));
+        FederationAudit::lifecycle('membership.removed_by_ident', $provider, 'account', $accountId, $organizationId);
     }
 
     public static function organizationDeleted(PlatformEventReceived $event): void
