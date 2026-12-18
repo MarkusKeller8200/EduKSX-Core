@@ -302,8 +302,8 @@ final class BackupRestore
         if ($db->getDriverName() === 'pgsql') {
             foreach ($tables as $table) {
                 foreach ($db->getSchemaBuilder()->getColumns($table) as $column) {
-                    if (($column['type_name'] ?? null) === 'bytea') {
-                        $binary[$table][] = (string) $column['name'];
+                    if ($column['type_name'] === 'bytea') {
+                        $binary[$table][] = $column['name'];
                     }
                 }
             }
