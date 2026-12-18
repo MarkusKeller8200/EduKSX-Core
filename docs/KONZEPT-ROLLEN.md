@@ -915,7 +915,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |
 | Verfahren für den ersten Organisations-Admin (E25): festgelegt mit E54; Umsetzung | 3 (Ident #36), lokal 2b (#156) | OFFEN |
 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | bei Inkrafttreten | OFFEN |
-| Datenschutz-Folgenabschätzung und Vorabkontrolle | vor Produktivbetrieb | OFFEN |
+| Datenschutz-Folgenabschätzung und Vorabkontrolle: Entwurf in [DATENSCHUTZ-FOLGENABSCHAETZUNG.md](DATENSCHUTZ-FOLGENABSCHAETZUNG.md) (#176); Prüfung durch Fachperson, Entscheid über die Vorabkontrolle und Einreichung durch das öffentliche Organ stehen aus | vor Produktivbetrieb | Im Test |
 | Restrisiko und Ersatzmassnahmen von Registry bis zur Umstellung (E50) | vor Produktivstart Registry | OFFEN |
 
 ### Festlegungen der Etappe 2a
