@@ -2,6 +2,7 @@
 
 > Stand 18.12.2026 (38): Rollenkonzept Version 1.24 (E79–E81, #195, #293): Schlussprüfung des ganzen Konzepts
 > eingearbeitet, E77 nachgeführt; offene Punkte daraus in «Entscheide 1.24».
+>
 > Stand 18.12.2026 (37): Eigenschaft `elevated` im Code (#282, E77): Manifest prüft die feste Kombination und das
 > Grundrecht, Prüfung verlangt zweiten Faktor, Grundrecht und Referenzen der Datensätze; Protokoll, Matrix, Inspektor.
 >
