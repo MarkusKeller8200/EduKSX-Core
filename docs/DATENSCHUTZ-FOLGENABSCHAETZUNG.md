@@ -204,10 +204,10 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | --- | --- | --- | --- | --- | --- |
 | O1 | Bewertung der Risiken und Restrisiken (Abschnitt 3) durch eine Fachperson prüfen | Fachperson | Die Bewertung des Projekts gilt als Arbeitsstand, bis die Fachperson geprüft hat | Architektur #22 | In Arbeit |
 | O2 | Bestätigen, ob die Vorabkontrolle nötig ist, und ob Ident und Rollenmodell gemeinsam eingereicht werden | Datenschutzbeauftragte:r | Das Projekt geht im Plattformbetrieb von einer Vorabkontrolle aus und bereitet Ident und Rollenmodell als ein Paket vor | #244, Ident #42 | In Arbeit |
-| O3 | Rechtsgrundlagenanalyse je einsetzendem Organ (Zuweisungen, Protokolle, Zugang ohne Konto, Übertritt zwischen Gemeinden) | öffentliches Organ | Das Projekt liefert eine Vorlage; das Organ füllt sie aus und verantwortet sie | #241 | Offen |
+| O3 | Rechtsgrundlagenanalyse je einsetzendem Organ (Zuweisungen, Protokolle, Zugang ohne Konto, Übertritt zwischen Gemeinden) | öffentliches Organ | Das Projekt liefert eine Vorlage ([VORLAGE-RECHTSGRUNDLAGENANALYSE.md](VORLAGE-RECHTSGRUNDLAGENANALYSE.md)); das Organ füllt sie aus und verantwortet sie | #241 | Im Test |
 | O4 | Aufbewahrungsfristen der Protokolle (E40: 12 Monate bzw. 5 Jahre) und Verhältnis zur Löschung nach Kontolöschung (Risiko 17) | öffentliches Organ, Fachperson | Die Fristen nach E40 bleiben; nach einer Kontolöschung bleibt in Protokollen und Zuweisungshistorie nur eine nicht rückführbare Referenz. Das Organ bestätigt die Fristen | Architektur #235 | Offen |
 | O5 | Protokollierung der Mitarbeitenden: Vereinbarkeit mit dem Personalrecht und Information der Mitarbeitenden (Risiko 9) | öffentliches Organ | Das Projekt liefert eine Musterinformation; das Organ prüft das Personalrecht und passt an | #242 | Offen |
-| O6 | Zugang ohne Konto für Eltern und Lernende: zulässige Kanäle für Link und Code, Information der Betroffenen, Umgang mit Minderjährigen (Risiko 6) | öffentliches Organ, Fachperson | Die Kanäle gelten mit E44, E70 und E71 als entschieden. Lernende erhalten vorerst keinen eigenen Zugang, er läuft über die Eltern. Das Projekt liefert eine Musterinformation | #243, Architektur #235 | Offen |
+| O6 | Zugang ohne Konto für Eltern und Lernende: zulässige Kanäle für Link und Code, Information der Betroffenen, Umgang mit Minderjährigen (Risiko 6) | öffentliches Organ, Fachperson | Die Kanäle gelten mit E44, E70 und E71 als entschieden. Lernende erhalten vorerst keinen eigenen Zugang, er läuft über die Eltern. Das Projekt liefert eine Musterinformation ([MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md](MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md)); das Organ passt sie an | #243, Architektur #235 | Im Test |
 | O7 | Notfallzugriff ohne vorgängige Zweitfreigabe (nachträgliche Sichtung nach E42): genügt das? (Risiko 8) | Datenschutzbeauftragte:r | E42 bleibt; die Frage geht ausdrücklich in die Unterlagen der Vorabkontrolle | #244 | Offen |
 | O8 | Einordnung der Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» (Abschnitt 4) | Datenschutzbeauftragte:r | Beide eher nein, mit der Begründung aus Abschnitt 4; die Frage geht in die Unterlagen der Vorabkontrolle | #244 | Offen |
 | O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Als Issue vorgemerkt, gemeinsam mit Ident; umgesetzt wird nach Freigabe | #244 | Offen |
@@ -230,6 +230,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: O3 und O6 verweisen auf die Vorlage Rechtsgrundlagenanalyse (#241) und die Musterinformation Zugang ohne Konto (#243).
 - 2026-12-18: Zeile «Zugang ohne Konto» an den Baustein angeglichen (#149).
 - 2026-12-18: Risiko 6 um E70 (Code auf Anforderung über denselben Kanal) und E71 (Zugangscode) ergänzt; O6 bleibt offen.
 - 2026-12-18: O1 bis O11 mit Projektverantwortliche:r durchgesehen; Haltung des Projekts und Ort der Weiterarbeit je Punkt eingetragen (#176).
