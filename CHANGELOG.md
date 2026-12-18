@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sicherheitsprotokoll ohne Organisation (#329):** `SecurityLogReader::platformPage()`, `platformAll()` und
+  `platformSubject()` lesen nur Einträge ohne Organisation (Plattformkontext), nie mehrere Organisationen zugleich.
+  `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` verlangen ein Plattformrecht des Moduls
+  über den Claim der Plattform (auch mit Ident), der Export zusätzlich einen frischen zweiten Faktor; jede Abfrage und
+  jede Ablehnung steht ohne Organisation im Protokoll. Die Betriebsrolle, die Plattformrollen vergibt, liest das
+  Protokoll nie (E47, je Person); der Export verlangt ein eigenes Recht mit der Aktion `export`.
 - **Leichte Stufe der Vergabe für fachliche Plattformrollen (#326, E87, E88; Architektur RO13):** Das Manifest
   kennzeichnet Plattformrollen wie die Moderation mit `functional_platform_roles`; das Schema weist die Kennzeichnung
   ab, wenn ein Recht nicht fachlich ist oder `sensitive`, `elevated`, `approval` oder `system` trägt.
