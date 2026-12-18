@@ -6,9 +6,11 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Halt im Sicherheitsprotokoll (#188, K4; DB-Standard A7a Regel 8, Rollenkonzept E40): Solange ein Sicherheitsvorfall,
@@ -20,6 +22,9 @@ use InvalidArgumentException;
  * - Setzen, Verlängern und Aufheben stehen im Sicherheitsprotokoll, ohne Geschäftsnummer.
  * - Wird ein Konto gelöscht, während seine Einträge gehalten sind, bleiben sie bis zum Ende des Halts; beim
  *   Aufheben wird nachgeholt, was ohne Halt geschehen wäre (Bezug entfernen oder Eintrag leeren).
+ * - Ein Halt dauert höchstens {@see MAX_YEARS} Jahre ab dem Setzen ({@see expire()} hebt ihn danach auf; wer länger
+ *   braucht, setzt einen neuen Halt mit neuer Begründung). Ist die Überprüfung fällig, wirkt der Halt weiter; nach
+ *   {@see ESCALATE_DAYS} Tagen meldet {@see escalate()} ihn als Ereignis {@see SecurityHoldOverdue} (F78 b).
  * - Der Baustein prüft keine Rechte: Die aufrufende Stelle stellt sicher, dass nur befugte Personen einen Halt
  *   setzen oder aufheben.
  *
@@ -42,6 +47,12 @@ final class SecurityHolds
     public const TABLE = 'security_holds';
 
     public const ENTRIES = 'security_hold_entries';
+
+    /** Höchstdauer eines Halts in Jahren ab dem Setzen (Entscheid 18.12.2026, F78 b). */
+    public const MAX_YEARS = 5;
+
+    /** Tage nach der fälligen Überprüfung, bis der Halt dem Schulpräsidium gemeldet wird (F78 b). */
+    public const ESCALATE_DAYS = 30;
 
     /** Geschäftsnummer: ein Aktenzeichen ohne Leerzeichen, damit kein Name hineingerät. */
     public const CASE_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,99}$/';
@@ -126,12 +137,17 @@ final class SecurityHolds
     /**
      * Datum der Überprüfung neu setzen, nachdem der Halt erneut geprüft wurde.
      *
-     * @throws InvalidArgumentException bei unbekanntem oder aufgehobenem Halt
+     * @throws InvalidArgumentException bei unbekanntem oder aufgehobenem Halt oder über die Höchstdauer hinaus
      */
     public static function extend(string $organizationId, string $holdId, DateTimeInterface $reviewOn, ?Actor $actor = null): void
     {
         self::assertInstalled();
         $review = self::reviewDate($reviewOn);
+        $created = DB::table(self::TABLE)->where('id', strtolower($holdId))->where('organization_id', strtolower($organizationId))
+            ->whereNull('released_at')->value('created_at');
+        if (is_string($created) && $review > CarbonImmutable::parse($created, 'UTC')->addYears(self::MAX_YEARS)->toDateString()) {
+            throw new InvalidArgumentException('Halt: Ein Halt dauert höchstens '.self::MAX_YEARS.' Jahre; danach braucht es einen neuen Halt mit neuer Begründung.');
+        }
         $changed = DB::table(self::TABLE)->where('id', strtolower($holdId))->where('organization_id', strtolower($organizationId))
             ->whereNull('released_at')->update(['review_on' => $review, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString()]);
         if ($changed !== 1) {
@@ -150,6 +166,73 @@ final class SecurityHolds
      * @throws InvalidArgumentException bei unbekanntem oder aufgehobenem Halt
      */
     public static function release(string $organizationId, string $holdId, ?Actor $actor = null): int
+    {
+        return self::end($organizationId, $holdId, $actor, null);
+    }
+
+    /**
+     * Halte aufheben, die die Höchstdauer von {@see MAX_YEARS} Jahren erreicht haben (für den täglichen Befehl).
+     *
+     * @return int Anzahl der aufgehobenen Halte
+     */
+    public static function expire(): int
+    {
+        if (! self::installed() || ! SecurityRetention::installed()) {
+            return 0;
+        }
+        $limit = CarbonImmutable::now('UTC')->subYears(self::MAX_YEARS)->toDateTimeString();
+        $count = 0;
+        foreach (DB::table(self::TABLE)->whereNull('released_at')->where('created_at', '<=', $limit)->orderBy('created_at')->get(['id', 'organization_id']) as $row) {
+            try {
+                self::end((string) $row->organization_id, (string) $row->id, Actor::console(), 'max_duration');
+                $count++;
+            } catch (InvalidArgumentException) {
+                // inzwischen von Hand aufgehoben
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Halte melden, deren Überprüfung seit {@see ESCALATE_DAYS} Tagen überfällig ist: einmal je fälligem Datum ein
+     * Eintrag `security_log.hold_escalated` und das Ereignis {@see SecurityHoldOverdue} (für den täglichen Befehl).
+     * Der Eintrag ist der Merker: Ist er nach seiner Frist geleert, wird ein immer noch überfälliger Halt erneut gemeldet.
+     *
+     * @return int Anzahl der neu gemeldeten Halte
+     */
+    public static function escalate(): int
+    {
+        if (! self::installed()) {
+            return 0;
+        }
+        $limit = CarbonImmutable::now('UTC')->subDays(self::ESCALATE_DAYS)->toDateString();
+        $count = 0;
+        foreach (DB::table(self::TABLE)->whereNull('released_at')->where('review_on', '<', $limit)->orderBy('review_on')->get(['id', 'organization_id', 'review_on']) as $row) {
+            $review = substr((string) $row->review_on, 0, 10);
+            $known = DB::table(SecurityLog::table())->where('organization_id', (string) $row->organization_id)
+                ->where('action', 'security_log.hold_escalated')->where('target_type', 'security_hold')
+                ->where('target_id', (string) $row->id)->where('occurred_at', '>=', $review.' 00:00:00')->exists();
+            if ($known) {
+                continue;   // für dieses Datum schon gemeldet; nach einer Verlängerung beginnt es neu
+            }
+            try {
+                SecurityHoldOverdue::dispatch((string) $row->organization_id, (string) $row->id, $review);
+            } catch (Throwable $e) {
+                // die Meldung kam nicht an: kein Eintrag, der nächste Lauf versucht es wieder
+                Log::warning('eduksx.security.hold_escalation_failed', ['exception' => $e::class]);
+
+                continue;
+            }
+            SecurityLog::step('security_log.hold_escalated', ['type' => 'security_hold', 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
+                ['review_on' => $review], null, Actor::console());
+            $count++;
+        }
+
+        return $count;
+    }
+
+    private static function end(string $organizationId, string $holdId, ?Actor $actor, ?string $cause): int
     {
         self::assertInstalled();
         $holdId = strtolower($holdId);
@@ -179,7 +262,7 @@ final class SecurityHolds
             return [$released, $erased];
         });
         SecurityLog::step('security_log.hold_released', ['type' => 'security_hold', 'id' => $holdId], 'ok', $organizationId,
-            ['entries' => $released, 'erased' => $erased], null, $actor);
+            ['entries' => $released, 'erased' => $erased] + ($cause !== null ? ['cause' => $cause] : []), null, $actor);
 
         return $released;
     }
