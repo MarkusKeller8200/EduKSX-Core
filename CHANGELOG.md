@@ -63,6 +63,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   umgesetzten Etappe (heute 2a) mindestens einen Test hat, der sie nennt.
 - **Rollenkonzept Version 1.11 (#148):** Plattformkontext festgelegt: Plattformrollen in einem eigenen Claim
   `eduksx_platform` (E61), eigener Sperrstand der Plattform je Modul (E62). Nur Konzept; die Umsetzung folgt.
+- **Rollenmodell, Etappe 2a, Plattformkontext (#148, #159; R45, E61, E62):** `Access\PlatformClaim` liest den Claim
+  `eduksx_platform`; `AccessCheck::decidePlatform()` prüft Rechte der Plattform nur gegen ihn, Rechte einer
+  Organisation nur gegen `eduksx_roles` (Gründe `platform_context`, `organization_context`). `AccessState` führt den
+  Sperrstand der Plattform je Modul unter `AccessState::PLATFORM` (Meldung und Abgleich mit `context: platform`,
+  `IdentAccessClient::platformState()`); veraltet verweigert er alle Plattformrechte. `eduksx:zugriffsstand` gleicht
+  ihn ab, sobald das Manifest Rechte der Plattform kennt; `AccessGates::register()` nimmt dafür einen zweiten Abruf
+  des Claims. Schemas `spec/v2` aus EduKSX-Architektur übernommen (#218 dort). Festlegung F9 im Konzept.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

@@ -27,8 +27,11 @@ final readonly class AccessDecision implements JsonSerializable
     /** Das Recht steht nicht im Manifest (R34). */
     public const UNKNOWN_ABILITY = 'unknown_ability';
 
-    /** Rechte im Plattformkontext werden hier noch nicht geprüft (R45); verweigert. */
+    /** Recht des Plattformkontexts: gilt nur mit dem Claim der Plattform, nie aus einer Organisation (R45, E61). */
     public const PLATFORM = 'platform_context';
+
+    /** Recht einer Organisation: gilt nie mit dem Claim der Plattform (R45, E61). */
+    public const ORGANIZATION = 'organization_context';
 
     /** Rechte der Schutzklasse `system` hat nur der Plattformbetrieb, nie über eine Zuweisung (R8). */
     public const SYSTEM = 'system_protection';
@@ -36,7 +39,8 @@ final readonly class AccessDecision implements JsonSerializable
     /** Die Art des Akteurs ist für dieses Recht nicht zugelassen (R16). */
     public const ACTOR = 'actor_not_allowed';
 
-    /** Der Sperrstand ist veraltet: privilegierte und besonders schützenswerte Rechte werden verweigert (R38). */
+    /** Der Sperrstand ist veraltet: privilegierte und besonders schützenswerte Rechte werden verweigert (R38),
+     * im Plattformkontext alle (E62). */
     public const STALE = 'state_stale';
 
     /** Der Sperrstand ist ausgeschaltet (`eduksx.access_state.enabled`); ohne ihn wird alles verweigert (R34). */

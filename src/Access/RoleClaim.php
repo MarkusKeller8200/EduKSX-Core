@@ -101,20 +101,7 @@ final readonly class RoleClaim
         /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_roles: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
-        $reasons = [];
-        if (! in_array($audience, (array) $data['aud'], true)) {
-            $reasons[] = 'Empfänger (aud) passt nicht zum Modul.';
-        }
-        $timestamp = $now->getTimestamp();
-        if ($data['exp'] <= $timestamp) {
-            $reasons[] = 'Token abgelaufen (exp).';
-        }
-        if ($data['iat'] > $timestamp + self::CLOCK_SKEW) {
-            $reasons[] = 'Token in der Zukunft ausgestellt (iat).';
-        }
-        if ($data['exp'] - $data['iat'] > self::MAX_LIFETIME) {
-            $reasons[] = 'Token gilt länger als 5 Minuten (R18).';
-        }
+        $reasons = self::tokenProblems($data, $audience, $now);
         $roles = $data['eduksx_roles'];
         if ($organizationId === '' || strtolower($roles['organization_id']) !== strtolower($organizationId)) {
             $reasons[] = 'Claim gilt für eine andere Organisation (R22).';
@@ -165,6 +152,34 @@ final readonly class RoleClaim
         }
 
         return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, ($data['acr'] ?? null) === 'mfa', $roles['actor']);
+    }
+
+    /**
+     * Prüfungen am Token, die für beide Claims gelten ({@see PlatformClaim}): Empfänger, Zeit und Laufzeit (R18).
+     *
+     * @internal
+     *
+     * @param  array{aud: string|list<string>, exp: int, iat: int}  $data
+     * @return list<string>
+     */
+    public static function tokenProblems(array $data, string $audience, DateTimeInterface $now): array
+    {
+        $reasons = [];
+        if (! in_array($audience, (array) $data['aud'], true)) {
+            $reasons[] = 'Empfänger (aud) passt nicht zum Modul.';
+        }
+        $timestamp = $now->getTimestamp();
+        if ($data['exp'] <= $timestamp) {
+            $reasons[] = 'Token abgelaufen (exp).';
+        }
+        if ($data['iat'] > $timestamp + self::CLOCK_SKEW) {
+            $reasons[] = 'Token in der Zukunft ausgestellt (iat).';
+        }
+        if ($data['exp'] - $data['iat'] > self::MAX_LIFETIME) {
+            $reasons[] = 'Token gilt länger als 5 Minuten (R18).';
+        }
+
+        return $reasons;
     }
 
     /**

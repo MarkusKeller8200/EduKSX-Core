@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Sperr- und Sicherheitsversionsstand mit Ident abgleichen (Rollenkonzept R38, E52; #159). Läuft jede Minute für alle
- * Organisationen mit lokalem Stand. Ein misslungener Abgleich gibt nichts frei: Der Stand veraltet nach 2 Minuten.
+ * Organisationen mit lokalem Stand und, wenn das Manifest Rechte der Plattform kennt, für die Plattform (E62). Ein misslungener Abgleich gibt nichts frei: Der Stand veraltet nach 2 Minuten.
  *
  * @internal
  */
@@ -35,9 +35,12 @@ final class AccessStateCommand extends Command
             AccessState::purge();
         }
         $organizations = AccessState::organizations();
+        if (AccessState::platformNeeded()) {
+            $organizations[] = AccessState::PLATFORM;   // Stand der Plattform für dieses Modul (E62)
+        }
         if ($this->option('status') || AccessState::local() || ! IdentAccessClient::configured()) {
             foreach ($organizations as $organizationId) {
-                $this->line($organizationId.': Version '.(AccessState::securityVersion($organizationId) ?? 0).(AccessState::isStale($organizationId) ? ', veraltet' : ', aktuell'));
+                $this->line(($organizationId === AccessState::PLATFORM ? 'Plattform' : $organizationId).': Version '.(AccessState::securityVersion($organizationId) ?? 0).(AccessState::isStale($organizationId) ? ', veraltet' : ', aktuell'));
             }
             if ($this->option('status') || AccessState::local()) {
                 if (! $this->option('status')) {
@@ -54,7 +57,7 @@ final class AccessStateCommand extends Command
         foreach ($organizations as $organizationId) {
             $failed += AccessState::sync($organizationId, (bool) $this->option('voll')) ? 0 : 1;
         }
-        $this->line(count($organizations).' Organisation(en) abgeglichen, '.$failed.' misslungen.');
+        $this->line(count($organizations).' Stand/Stände abgeglichen, '.$failed.' misslungen.');
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }

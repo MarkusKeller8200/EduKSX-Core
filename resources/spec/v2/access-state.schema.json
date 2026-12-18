@@ -2,10 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v2/access-state.schema.json",
   "title": "EduKSX – Sperr- und Sicherheitsversionsstand (Abgleich, Version 2)",
-  "description": "Antwort von Ident auf `GET /api/v1/access/state?organization_id=…&since=…` (Rollenkonzept im Core, docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52, R18, R38). Der Core ruft mit seinem Dienst-Token (S2) mindestens jede Minute ab und hält den Stand lokal. Ein Modul erhält nur den Stand der Organisationen, für die es eingetragen ist, und nur Einträge, die es betreffen. Nur technische IDs, keine Personendaten (SP7). Der lokale Baustein ohne Ident führt dieselbe Struktur.",
+  "description": "Antwort von Ident auf `GET /api/v1/access/state?organization_id=…&since=…` (Rollenkonzept im Core, docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52, R18, R38). Der Core ruft mit seinem Dienst-Token (S2) mindestens jede Minute ab und hält den Stand lokal. Ein Modul erhält nur den Stand der Organisationen, für die es eingetragen ist, und nur Einträge, die es betreffen. Nur technische IDs, keine Personendaten (SP7). Der lokale Baustein ohne Ident führt dieselbe Struktur. Mit `context` = platform ist es der Stand der Plattform für das Modul (E62), Abruf mit `GET /api/v1/access/state?context=platform`.",
   "type": "object",
   "required": [
-    "organization_id",
     "module",
     "security_version",
     "configuration_version",
@@ -15,6 +14,13 @@
   ],
   "additionalProperties": false,
   "properties": {
+    "context": {
+      "enum": [
+        "organization",
+        "platform"
+      ],
+      "description": "Kontext des Stands (Rollenkonzept im Core, R45, E62): organization (Vorgabe) = Stand einer Organisation, `organization_id` ist Pflicht; platform = Stand der Plattform für dieses Modul, ohne `organization_id`."
+    },
     "organization_id": {
       "type": "string",
       "format": "uuid"
@@ -177,5 +183,31 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "context"
+        ],
+        "properties": {
+          "context": {
+            "const": "platform"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "organization_id"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "organization_id"
+        ]
+      }
+    }
+  ]
 }

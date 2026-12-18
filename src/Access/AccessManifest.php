@@ -279,6 +279,22 @@ final class AccessManifest
     }
 
     /**
+     * Kontext eines Rechts im Manifest (`organization` oder `platform`, R45); null, wenn Manifest oder Recht fehlen.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     */
+    public static function context(array $manifest, string $ability): ?string
+    {
+        $mode = $manifest['mode'] ?? null;
+        $definition = is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
+        if (! is_string($mode) || ! in_array($mode, self::MODES, true) || ! is_array($definition)) {
+            return null;
+        }
+
+        return self::contextOf($definition, $mode);
+    }
+
+    /**
      * Kontext eines Rechts: im Modus hybrid die Angabe des Rechts (ohne gültige Angabe: organization, der strengere
      * Kontext mit Mandant und Geltungsbereich), sonst der Modus.
      *

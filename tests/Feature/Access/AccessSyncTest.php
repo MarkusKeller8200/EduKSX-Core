@@ -180,7 +180,7 @@ final class AccessSyncTest extends TestCase
         $this->assertTrue(AccessState::isStale(self::ORG));
         Http::fake(['ident.example/*' => Http::sequence()->push(self::example('access-state', 'vollstaendiger-stand'))->pushStatus(503)->pushStatus(503)]);
 
-        $this->artisan('eduksx:zugriffsstand')->expectsOutputToContain('1 Organisation(en) abgeglichen, 0 misslungen.')->assertSuccessful();
+        $this->artisan('eduksx:zugriffsstand')->expectsOutputToContain('1 Stand/Stände abgeglichen, 0 misslungen.')->assertSuccessful();
         $this->assertFalse(AccessState::isStale(self::ORG));
         $this->artisan('eduksx:zugriffsstand', ['--status' => true])->expectsOutputToContain(self::ORG.': Version 118, aktuell')->assertSuccessful();
 

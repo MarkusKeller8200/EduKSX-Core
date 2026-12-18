@@ -220,7 +220,6 @@
     "access_changed": {
       "type": "object",
       "required": [
-        "organization_id",
         "module",
         "security_version",
         "changes"
@@ -228,6 +227,13 @@
       "additionalProperties": false,
       "description": "Meldung über kritische Änderungen am Berechtigungsstand einer Organisation für ein Modul. Der Empfänger führt den lokalen Sperr- und Sicherheitsversionsstand nach; fehlt eine Version in der Folge, holt er den Abgleich (access-state).",
       "properties": {
+        "context": {
+          "enum": [
+            "organization",
+            "platform"
+          ],
+          "description": "Kontext der Meldung (Rollenkonzept im Core, R45, E62): organization (Vorgabe) = Stand einer Organisation, `organization_id` ist Pflicht; platform = Stand der Plattform für dieses Modul, ohne `organization_id`."
+        },
         "organization_id": {
           "$ref": "#/$defs/uuid"
         },
@@ -249,7 +255,33 @@
             "$ref": "#/$defs/access_change"
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "context"
+            ],
+            "properties": {
+              "context": {
+                "const": "platform"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "organization_id"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "organization_id"
+            ]
+          }
+        }
+      ]
     }
   },
   "allOf": [

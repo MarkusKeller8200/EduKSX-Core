@@ -830,8 +830,8 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 
 | Nr. | Entscheid | Abschnitt | betrifft | Status |
 | --- | --- | --- | --- | --- |
-| E61 | Plattformrollen in einem eigenen Claim `eduksx_platform` ohne Organisation und Geltungsbereiche; getrennte Prüfung je Kontext | Claim und Entzug, R45 | #148, Ident #36, Glossary #682, Architektur #218 | Offen |
-| E62 | Eigener Sperrstand der Plattform je Modul; Entzug und Sperre einer Plattformrolle wirken sofort; veraltet = verweigert | Claim und Entzug, R18, R38 | #148, #159, Ident #36, Architektur #218 | Offen |
+| E61 | Plattformrollen in einem eigenen Claim `eduksx_platform` ohne Organisation und Geltungsbereiche; getrennte Prüfung je Kontext | Claim und Entzug, R45 | #148, Ident #36, Glossary #682, Architektur #218 | Im Test (Core: `Access\PlatformClaim`; Gegenstelle in Ident offen) |
+| E62 | Eigener Sperrstand der Plattform je Modul; Entzug und Sperre einer Plattformrolle wirken sofort; veraltet = verweigert | Claim und Entzug, R18, R38 | #148, #159, Ident #36, Architektur #218 | Im Test (Core: `Access\AccessState::PLATFORM`; Gegenstelle in Ident offen) |
 
 ### Nachweis je Regel (R35)
 
@@ -856,7 +856,8 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | PHP-Schnittstellen für Einzelprüfung, Abfrageeinschränkung und Erklärung: `Access\AccessCheck`, `AccessRequest`, `AccessDecision` | 2a (#148) | Im Test |
 | Autorisierung über die Gates von Laravel: `Access\AccessGates`, Objekte nennen ihre Geltungsbereiche über `Access\AccessScoped` (F8) | 2a (#148) | Im Test |
 | Claim aus dem geprüften Token der Anmeldung an die Gates übergeben (#162) | 2a (#148) | OFFEN |
-| Rechte im Plattformkontext (E61, E62): Schemas in `spec/v2` (Architektur #218), danach Claim `eduksx_platform`, Sperrstand der Plattform und Prüfung im Core | 2a (#148, #159) | OFFEN |
+| Rechte im Plattformkontext (E61, E62): Schemas in `spec/v2` (Architektur #218), Claim `eduksx_platform` (`Access\PlatformClaim`), Sperrstand der Plattform und Prüfung je Kontext im Core (F9) | 2a (#148, #159) | Im Test |
+| Token nur mit Plattformrollen: `spec/v2/oidc-claims` verlangt heute immer auch `eduksx_orgs` und `eduksx_roles`; ein Konto des Plattformbetriebs ohne Organisation bekäme so kein gültiges Token | 2a (#148, Architektur) | OFFEN |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
 | Vertrag «Quelle der Geltungsbereiche»: Das Modul nennt in `Access\AccessRequest` alle Geltungsbereiche des Objekts; fehlt einer, wird verweigert | 2a (#148) | Im Test |
 | Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
@@ -889,6 +890,7 @@ jeweiligen Pull Requests als von Markus bestätigt; geprüft werden sie in `Acce
 | F6 | Die Vorlage `function_roles` nennt nur Grundrollen des Katalogs, keine eigenen Rollen der Schule und keine Plattformrollen. | Eigene Rollen kennt nur die Schule (S10); R45 | Im Test |
 | F7 | Die Manifestversion (E24) ist ein Fingerabdruck über den Inhalt, unabhängig von der Reihenfolge. | Eindeutig ohne Pflege von Hand (R30) | Im Test |
 | F8 | Mit gesetztem `access.schema` registriert das bisherige Modell keine Gates und verweigert. Gates nach Schema 2 entstehen nur über `Access\AccessGates` aus einem gültigen Manifest; sie entscheiden je Aufruf über Claim, Geltungsbereich und Sperrstand, ohne Super-Admin daran vorbei. | R34; kein Modul läuft unbemerkt mit halbem Modell | Im Test |
+| F9 | Der Sperrstand der Plattform liegt im Core in denselben Tabellen wie der einer Organisation, unter der Null-UUID an der Stelle der Organisation (`AccessState::PLATFORM`); als Organisation wird sie von aussen nie angenommen. Im Stand der Plattform meint die Art `role` die Modulrolle des Eintrags (es gibt keine Quellrolle). Gates für Rechte der Plattform fragen nur den Claim der Plattform und nehmen kein Objekt mit Geltungsbereichen an. | E61, E62, R45; keine zweite Tabellenfamilie, kein Weg von einem Kontext in den anderen | Im Test |
 
 ## Ausblick
 

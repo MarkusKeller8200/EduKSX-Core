@@ -172,6 +172,46 @@
           }
         }
       }
+    },
+    "eduksx_platform": {
+      "type": "object",
+      "description": "Wirksame Plattformrollen des Kontos für das empfangende Modul (Rollenkonzept im Core, E41, E61, R45). Eigener Kontext: keine Organisation, keine Geltungsbereiche; gilt nie für Rechte einer Organisation. Ersetzt nicht die Prüfung des Sperrstands der Plattform (E62).",
+      "required": [
+        "version",
+        "actor",
+        "modules"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Freigegebene Version der Berechtigungskonfiguration der Plattform (R30)."
+        },
+        "actor": {
+          "enum": [
+            "person",
+            "guest",
+            "service"
+          ],
+          "description": "Art des Akteurs: person = Konto einer Person, guest = Zugang ohne Konto (Gastsitzung), service = Servicekonto. Der Core liest die Art nur hier, nie aus einer Angabe des Moduls (Rollenkonzept im Core, E60)."
+        },
+        "modules": {
+          "type": "object",
+          "description": "Einträge des empfangenden Moduls; Schlüssel = Modulschlüssel aus dem Modulregister.",
+          "maxProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9]{1,15}$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/platform_entry"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -342,6 +382,35 @@
           "required": [
             "delegated_from"
           ]
+        }
+      }
+    },
+    "platform_entry": {
+      "type": "object",
+      "description": "Eine Modulrolle im Plattformkontext aus genau einer Zuweisung des Plattformbetriebs.",
+      "required": [
+        "role",
+        "assignment",
+        "valid_until"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Modulrolle aus dem Manifest des Moduls."
+        },
+        "assignment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "ID der Zuweisung."
+        },
+        "valid_until": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "description": "Ablauf der Zuweisung in UTC, exklusiv; Plattformrollen sind immer befristet (E41, höchstens 12 Monate)."
         }
       }
     }

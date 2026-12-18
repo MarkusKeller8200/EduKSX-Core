@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (4): Etappe 2a, Plattformkontext (#148, #159): eigener Claim `eduksx_platform`
+> (`Access\PlatformClaim`), Sperrstand der Plattform je Modul, Prüfung je Kontext (R45, E61, E62).
+>
 > Stand 18.12.2026 (3): Etappe 2a, fünfter Teil (#148): Gates von Laravel für Schema 2 (`Access\AccessGates`,
 > `AccessScoped`); Akteur und Step-up aus dem Token, lokaler Betrieb in Produktion nur bestätigt (E59, E60).
 >

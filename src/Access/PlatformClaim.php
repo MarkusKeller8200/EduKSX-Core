@@ -1,0 +1,120 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
+use EduKSX\Core\Spec\Schemas;
+use Exception;
+
+/**
+ * Liest und prüft den Claim `eduksx_platform` (docs/KONZEPT-ROLLEN.md «Plattformkontext», R45, E61; Schema
+ * `spec/v2/oidc-claims`; #148): die Rollen des Plattformbetriebs für das eigene Modul. Eigener Kontext, getrennt vom
+ * Claim `eduksx_roles`: keine Organisation, keine Geltungsbereiche. Er gilt nie für Rechte einer Organisation, und
+ * {@see RoleClaim} gilt nie für Rechte der Plattform.
+ *
+ *     $claim = PlatformClaim::read($claims, 'registry', audience: 'registry');
+ *     AccessCheck::decidePlatform($claim, 'tenants.manage')->allowed;
+ *
+ * **Voraussetzung:** Signatur und Aussteller des Tokens sind bereits geprüft (OIDC-Baustein, #162). Geprüft werden
+ * Form, Empfänger, Zeit und Laufzeit wie bei {@see RoleClaim}, dazu: nur Einträge des eigenen Moduls (E22), jeder
+ * Eintrag befristet (E41). Ein Token ohne diesen Claim wird abgewiesen (R34). Der Claim ersetzt nicht die Prüfung
+ * gegen den Sperrstand der Plattform (E62).
+ *
+ * @experimental
+ */
+final readonly class PlatformClaim
+{
+    /**
+     * @param  string  $subject  `sub` des Tokens
+     * @param  string  $version  Freigegebene Version der Berechtigungskonfiguration der Plattform (R30)
+     * @param  DateTimeImmutable  $expiresAt  Ablauf des Tokens
+     * @param  list<PlatformEntry>  $entries  Einträge des eigenen Moduls, wie im Claim
+     * @param  string|null  $sessionId  Sitzungs-ID (`sid`)
+     * @param  int|null  $authenticatedAt  Zeitpunkt der Anmeldung (`auth_time`)
+     * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`acr` = `mfa`)
+     * @param  string  $actor  Art des Akteurs aus dem Token: `person`, `guest` oder `service` (E60)
+     */
+    private function __construct(
+        public string $subject,
+        public string $version,
+        public DateTimeImmutable $expiresAt,
+        public array $entries,
+        public ?string $sessionId,
+        public ?int $authenticatedAt,
+        public bool $secondFactor,
+        public string $actor,
+    ) {}
+
+    /** Step-up (R7) wie bei {@see RoleClaim::hasFreshSecondFactor()}: aus dem geprüften Token, nie vom Modul. */
+    public function hasFreshSecondFactor(?DateTimeInterface $now = null): bool
+    {
+        if (! $this->secondFactor || $this->authenticatedAt === null) {
+            return false;
+        }
+        $age = ($now ?? new DateTimeImmutable)->getTimestamp() - $this->authenticatedAt;
+
+        return $age >= -RoleClaim::CLOCK_SKEW && $age <= RoleClaim::STEP_UP_MAX_AGE;
+    }
+
+    /**
+     * @param  mixed  $claims  Claims eines bereits verifizierten Tokens (Array oder Objekt)
+     * @param  string  $module  Schlüssel des eigenen Moduls
+     * @param  string  $audience  Erwarteter Empfänger (`aud`), in der Regel die Client-ID des Moduls
+     *
+     * @throws InvalidRoleClaim
+     */
+    public static function read(mixed $claims, string $module, string $audience, ?DateTimeInterface $now = null): self
+    {
+        $now = DateTimeImmutable::createFromInterface($now ?? new DateTimeImmutable)->setTimezone(new DateTimeZone('UTC'));
+        $errors = is_array($claims) || is_object($claims) ? Schemas::errors('oidc-claims', $claims, 'v2') : ['/: Objekt erwartet.'];
+        if ($errors !== []) {
+            throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
+        }
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_platform?: array{version: string, actor: string, modules: array<string, list<array{role: string, assignment: string, valid_until: string}>>}} $data */
+        $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
+        if (! isset($data['eduksx_platform'])) {
+            throw new InvalidRoleClaim(['Das Token trägt keine Rollen der Plattform (eduksx_platform, E61).']);
+        }
+
+        $reasons = RoleClaim::tokenProblems($data, $audience, $now);
+        $platform = $data['eduksx_platform'];
+        foreach (array_keys($platform['modules']) as $key) {
+            $key = (string) $key;
+            if ($key !== $module) {
+                $reasons[] = "Claim enthält Einträge eines anderen Moduls «{$key}» (E22).";
+            }
+        }
+        $entries = [];
+        foreach ($platform['modules'][$module] ?? [] as $entry) {
+            try {
+                $entries[] = new PlatformEntry($entry['role'], $entry['assignment'], new DateTimeImmutable($entry['valid_until']));
+            } catch (Exception) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: Ablauf (valid_until) ist kein Zeitpunkt.";
+            }
+        }
+        if ($platform['actor'] === RoleClaim::GUEST && ! isset($data['sid'])) {
+            $reasons[] = 'Ein Gast braucht die ID der Gastsitzung (sid), sonst lässt sich der Zugang nicht sperren (E56, E60).';
+        }
+        if ($reasons !== []) {
+            throw new InvalidRoleClaim($reasons);
+        }
+
+        return new self($data['sub'], $platform['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, ($data['acr'] ?? null) === 'mfa', $platform['actor']);
+    }
+
+    /**
+     * Einträge, die zum Zeitpunkt gelten: keine nach Ablauf des Tokens, keine abgelaufenen Zuweisungen.
+     *
+     * @return list<PlatformEntry>
+     */
+    public function entriesAt(DateTimeInterface $now): array
+    {
+        if ($now >= $this->expiresAt) {
+            return [];
+        }
+
+        return array_values(array_filter($this->entries, fn (PlatformEntry $entry): bool => $entry->validAt($now)));
+    }
+}
