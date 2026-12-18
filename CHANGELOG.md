@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung (#321, E82, E83):** Unter
+  `rechte/plattform` beantragt, bestätigt, überprüft und entzieht der Plattformbetrieb Plattformrollen und bearbeitet
+  Vorschläge für Plattformrollen; den frischen zweiten Faktor prüft der Core dabei selbst (`Auth\StepUp`), ohne ihn
+  zeigt die Seite keine Daten. Unter `rechte/vorschlaege` bestätigt der Organisations-Admin Vorschläge aus der
+  Übernahme mit Geltungsbereich und Frist oder lehnt sie ab; nur Vorschläge der eigenen Organisation. Navigation und
+  Texte in vier Sprachen.
 - **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
   nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
   Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).

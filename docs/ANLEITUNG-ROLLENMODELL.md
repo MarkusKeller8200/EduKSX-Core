@@ -101,10 +101,13 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
   weitere Plattformrolle beantragt der Plattformbetrieb (`PlatformAssignments::request()`), und eine zweite Person
   bestätigt sie (`approve()`); beides verlangt eine frische Bestätigung mit dem zweiten Faktor. Plattformrollen gelten
   höchstens 12 Monate und werden halbjährlich überprüft (`review()`).
-- **Zweiter Faktor:** Die Methoden nehmen `$freshFactor` entgegen. Das Modul übergibt dort ausschliesslich
-  `StepUp::isFresh($request)`, nie einen festen Wert. Solange der Core dafür keine eigene Seite mitbringt, gehört
-  dieser Aufruf in die Prüfung des Moduls (Test und Review); vorher ist ein produktiver Einsatz lokaler
-  Plattformrollen nicht vorgesehen. Status: Offen.
+- **Seite «Plattformbetrieb» (#321):** Mit `eduksx.access_admin.enabled` bringt der Core die Seite `rechte/plattform`
+  mit (Übersicht, Antrag, Bestätigung, Überprüfung, Wiederaufnahme, Entzug, Vorschläge für Plattformrollen). Sie prüft
+  die Betriebsrolle und den frischen zweiten Faktor selbst (`Auth\StepUp`); das Modul muss dafür nichts übergeben.
+  Status: Im Test.
+- **Zweiter Faktor bei eigenen Aufrufen:** Wer die Methoden ausserhalb der Seite aufruft, übergibt bei `$freshFactor`
+  ausschliesslich `StepUp::isFresh($request)`, nie einen festen Wert. Produktiv ist dafür die Seite des Core
+  vorgesehen. Status: Im Test.
 - Die Auftragsnummer enthält keine Leerzeichen und mindestens eine Ziffer, z. B. `GS-2026-17`.
 
 ## 7. Bestehende Rollen übernehmen
@@ -118,9 +121,10 @@ Keine bisherige Rolle wird still übernommen (E83):
 3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --probe` nennt nur Anzahlen.
 4. Anlegen: derselbe Befehl ohne `--probe`. Er lässt sich wiederholen: Was schon offen oder bestätigt ist oder unter
    demselben Auftrag abgelehnt wurde, legt er nicht nochmals an.
-5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge (`RoleProposals::open()`), bestätigt jeden einzeln
-   und wählt dabei den Geltungsbereich (`confirm()`); daraus entsteht eine gewöhnliche Zuweisung mit allen Regeln.
-   Vorschläge für Plattformrollen bestätigt der Plattformbetrieb (`confirmPlatform()`), danach eine zweite Person.
+5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge auf der Seite `rechte/vorschlaege`
+   (`RoleProposals::open()`), bestätigt jeden einzeln und wählt dabei den Geltungsbereich (`confirm()`); daraus entsteht
+   eine gewöhnliche Zuweisung mit allen Regeln. Vorschläge für Plattformrollen bestätigt der Plattformbetrieb auf der
+   Seite `rechte/plattform` (`confirmPlatform()`), danach eine zweite Person.
 6. Offene Vorschläge verfallen nach 30 Tagen. Bis das Modul umgeschaltet ist, gilt das bisherige Modell weiter.
 
 Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgaben; das ist nicht Teil des Core.
