@@ -1,8 +1,19 @@
 # EduKSX-Core – Projektstand
 
-> Stand 18.12.2026 (41): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
+> Stand 18.12.2026 (44): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
 > zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
 > zusätzlich ausgeschaltet bis zur Klärung der Subjekte.
+>
+> Stand 18.12.2026 (43): Fachliche Plattformrollen in der leichten Stufe im Test (#326): Kennzeichnung im Manifest
+> (`functional_platform_roles`), Vergabe ohne zweite Person (`PlatformAssignments::grant()`), Sichtung durch den
+> Plattformbetrieb (`sight()`). Rollenkonzept Version 1.28 (E87–E89, F88).
+>
+> Stand 18.12.2026 (42): Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung im Test (#321):
+> Der Core prüft den frischen zweiten Faktor für Plattformrollen selbst. Rollenkonzept Version 1.27 (F86).
+>
+> Stand 18.12.2026 (41): Eingeschränkte Bearbeitung (`Access\ProcessingRestrictions`, Recht `<ressource>.restrict_processing`)
+> im Test (#318, E84, F87); Rollenkonzept Version 1.26 (E84 h, Verweise F83 a/c auf Ident #93). Weg über das Schulpräsidium
+> mit Ident und Halt im Betrieb mit Ident (#320): offen.
 >
 > Stand 18.12.2026 (40): Lernende vorerst ohne Zugang ohne Konto (E80, #314); erlaubte Zugriffe mit `sensitive`-Rechten
 > 5 Jahre im Sicherheitsprotokoll (`access.decision.sensitive`, E81, #315).

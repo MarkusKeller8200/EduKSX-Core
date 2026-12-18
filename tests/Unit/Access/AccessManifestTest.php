@@ -431,4 +431,60 @@ final class AccessManifestTest extends TestCase
         $hybrid['abilities']['pupils.read'] = self::ability(['context' => 'platform', 'scope_types' => [], 'protection' => 'privileged', 'step_up' => true, 'inheritable' => false]);
         $this->assertProblem('hat einen anderen Kontext', $hybrid);
     }
+
+    /** @return array<string, mixed> */
+    private static function restriction(array $override = []): array
+    {
+        return self::ability([...[
+            'inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'step_up' => true,
+            'label' => 'Bearbeitung einschränken',
+        ], ...$override]);
+    }
+
+    /** E84 a, b: Das Recht der eingeschränkten Bearbeitung hat eine feste Kombination und das Leserecht daneben. */
+    public function test_restriction_has_a_fixed_combination(): void
+    {
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.restrict_processing'] = self::restriction();
+        $manifest['roles']['restrictor'] = ['pupils.restrict_processing', 'pupils.read'];
+        $manifest['function_roles']['governance.subject_access'] = ['restrictor'];
+        $this->assertSame([], AccessManifest::problems($manifest));
+        $this->assertTrue(AccessManifest::restrictsProcessing('pupils.restrict_processing'));
+        $this->assertFalse(AccessManifest::restrictsProcessing('pupils.read'));
+        $this->assertSame('pupils', AccessManifest::resourceOf('pupils.restrict_processing'));
+
+        foreach ([
+            ['step_up' => false], ['protection' => 'normal'], ['audit' => false], ['inheritable' => true],
+            ['delegable' => true], ['sensitive' => true, 'approval' => true, 'expiry_required' => true],
+        ] as $override) {
+            $changed = $manifest;
+            $changed['abilities']['pupils.restrict_processing'] = self::restriction($override);
+            $this->assertProblem('eingeschränkte Bearbeitung verlangt', $changed);
+        }
+
+        $guest = $manifest;
+        $guest['abilities']['pupils.restrict_processing'] = self::restriction(['actors' => ['person', 'service']]);
+        $this->assertProblem('nur Personen', $guest);
+
+        $wider = $manifest;
+        $wider['abilities']['pupils.restrict_processing'] = self::restriction(['scope_types' => ['organization', 'site', 'class', 'level']]);
+        $this->assertProblem('gehen nie weiter', $wider);
+
+        $noRead = $manifest;
+        $noRead['abilities']['reports.restrict_processing'] = self::restriction();
+        $noRead['roles']['restrictor'][] = 'reports.restrict_processing';
+        $this->assertProblem('«reports.read» fehlt', $noRead);
+    }
+
+    /** E84 f: Ab Werk erhält das Recht nur `governance.subject_access`. */
+    public function test_restriction_only_for_subject_access_by_default(): void
+    {
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.restrict_processing'] = self::restriction();
+        $manifest['roles']['restrictor'] = ['pupils.restrict_processing'];
+        $manifest['function_roles']['governance.subject_access'] = ['restrictor'];
+        $manifest['function_roles']['pedagogy.principal'] = ['restrictor'];
+
+        $this->assertProblem('ab Werk erhält es nur «governance.subject_access»', $manifest);
+    }
 }

@@ -47,6 +47,24 @@ namespace EduKSX\Core\Access;
  *   Grundrecht steht im Manifest, gehört zur selben Ressource, hat denselben Kontext, und die Kette der Grundrechte endet bei einem Recht ohne
  *   `elevated`. `scope_types` ist eine Teilmenge der Geltungsbereiche des Grundrechts.
  *
+ * Fachliche Plattformrolle (E87, #326; Architektur KONZEPT-ROLLEN RO13): `functional_platform_roles` ist freiwillig
+ * und nennt Plattformrollen, die in der leichten Stufe vergeben werden dürfen ({@see PlatformAssignments::grant()}):
+ *
+ *         'roles' => ['moderation' => ['proposals.moderate'], …],
+ *         'functional_platform_roles' => ['moderation'],
+ *
+ * - Ohne Kennzeichnung gilt für jede Plattformrolle E41 mit zweiter Person (FP1).
+ * - Gekennzeichnet werden nur Modulrollen, deren Rechte alle im Kontext `platform` liegen. Jedes Recht ist fachlich
+ *   (`category: functional`) und weder `sensitive` noch `elevated`, noch mit `approval`, noch mit Schutzklasse
+ *   `system` (FP2). Was das Schema nicht prüfen kann (keine Personendaten Dritter über den Anzeigenamen hinaus, keine
+ *   Suche oder Liste über Beitragende, kein endgültiges Löschen, keine Aussenwirkung), hält die Datenschutzprüfung
+ *   des Moduls je Rolle fest.
+ *
+ * Eingeschränkte Bearbeitung (E84, #318): Ein Recht mit der Aktion `restrict_processing` hat die feste Kombination
+ * `protection: privileged`, `step_up`, `audit`, nicht `sensitive`, nicht `elevated`, nicht vererbbar, nicht
+ * delegierbar, nur Personen als Akteur und den Kontext `organization` (E84 b). Das Leserecht `<ressource>.read` steht
+ * im Manifest; `scope_types` ist eine Teilmenge davon. Ab Werk erhält es nur `governance.subject_access` (E84 f).
+ *
  * @experimental
  */
 final class AccessManifest
@@ -69,12 +87,21 @@ final class AccessManifest
     /** Freiwillige Eigenschaft «erhöhter Schutz» (E77); ohne Angabe false. */
     public const ELEVATED = 'elevated';
 
+    /** Aktion des Rechts für die eingeschränkte Bearbeitung (E84 a). */
+    public const RESTRICT_ACTION = 'restrict_processing';
+
+    /** Einzige Grundrolle, die das Recht ab Werk erhält (E84 f). */
+    public const RESTRICT_DEFAULT_ROLE = 'governance.subject_access';
+
     /** Endung der Aktion eines Rechts mit erhöhtem Schutz (E77 b). */
     public const PROTECTED_SUFFIX = '_protected';
 
     private const ABILITY_FIELDS = [...self::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label', 'scope_action', 'context', self::ELEVATED, 'base_ability'];
 
-    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles'];
+    /** Freiwillige Liste der fachlichen Plattformrollen (E87, Architektur RO13 FP1); ohne Angabe leer. */
+    public const FUNCTIONAL_PLATFORM_ROLES = 'functional_platform_roles';
+
+    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES];
 
     /**
      * Schemaversion eines Manifests: 1 = bisheriges Modell (kein `schema`, E32), sonst die genannte Zahl; 0, wenn die
@@ -142,6 +169,9 @@ final class AccessManifest
             if (is_array($abilities[$name]) && ($abilities[$name][self::ELEVATED] ?? false) === true) {
                 $problems = [...$problems, ...self::baseProblems($name, $abilities, $contexts)];
             }
+            if (self::restrictsProcessing($name)) {
+                $problems = [...$problems, ...self::restrictReadProblems($name, $abilities, $contexts)];
+            }
         }
 
         $roleContexts = [];   // Modulrolle → Kontexte ihrer Rechte
@@ -181,6 +211,8 @@ final class AccessManifest
             }
         }
 
+        $problems = [...$problems, ...self::functionalProblems($access[self::FUNCTIONAL_PLATFORM_ROLES] ?? [], $roles, $abilities, $contexts)];
+
         if ($mode === 'platform' && $functionRoles !== []) {
             $problems[] = 'access.function_roles: Ein Plattformmodul hat keine Zuordnung von Funktionsrollen (R45).';
         }
@@ -199,11 +231,74 @@ final class AccessManifest
                     $problems[] = "function_roles «{$functionRole}»: unbekannte Modulrolle «".(is_string($role) ? $role : '?').'».';
                 } elseif (isset($roleContexts[$role]['platform'])) {
                     $problems[] = "function_roles «{$functionRole}»: «{$role}» ist eine Plattformrolle und kein Ersatz für eine Zuweisung in der Organisation (R45).";
+                } elseif ($functionRole !== self::RESTRICT_DEFAULT_ROLE && self::grantsRestriction($roles, $role)) {
+                    $problems[] = "function_roles «{$functionRole}»: «{$role}» enthält das Recht für die eingeschränkte Bearbeitung; ab Werk erhält es nur «".self::RESTRICT_DEFAULT_ROLE.'» (E84 f).';
                 }
             }
         }
 
         return $problems;
+    }
+
+    /**
+     * Fachliche Plattformrollen (E87, FP1, FP2): bekannte Modulrollen, alle Rechte im Kontext der Plattform, fachlich,
+     * ohne `sensitive`, `elevated`, `approval` und Schutzklasse `system`.
+     *
+     * @param  array<array-key, mixed>  $roles
+     * @param  array<array-key, mixed>  $abilities
+     * @param  array<string, string>  $contexts  Recht → Kontext
+     * @return list<string>
+     */
+    private static function functionalProblems(mixed $marked, array $roles, array $abilities, array $contexts): array
+    {
+        $list = self::stringList($marked);
+        if ($list === null) {
+            return ['access.'.self::FUNCTIONAL_PLATFORM_ROLES.': Liste von Modulrollen erwartet (E87).'];
+        }
+        $problems = [];
+        if (count(array_unique($list)) !== count($list)) {
+            $problems[] = 'access.'.self::FUNCTIONAL_PLATFORM_ROLES.': jede Modulrolle nur einmal.';
+        }
+        foreach (array_unique($list) as $role) {
+            $granted = $roles[$role] ?? null;
+            if (! is_array($granted) || $granted === []) {
+                $problems[] = "Fachliche Plattformrolle «{$role}»: unbekannte oder leere Modulrolle (E87).";
+
+                continue;
+            }
+            foreach ($granted as $ability) {
+                if (! is_string($ability) || ! isset($contexts[$ability]) || ! is_array($abilities[$ability] ?? null)) {
+                    continue;   // unbekanntes Recht meldet schon die Prüfung der Modulrolle
+                }
+                /** @var array<string, mixed> $definition */
+                $definition = $abilities[$ability];
+                $why = match (true) {
+                    $contexts[$ability] !== 'platform' => 'liegt nicht im Kontext platform',
+                    ($definition['category'] ?? null) !== 'functional' => 'ist kein Fachrecht (category: functional)',
+                    ($definition['sensitive'] ?? null) !== false => 'ist sensitive',
+                    ($definition[self::ELEVATED] ?? false) !== false => 'hat erhöhten Schutz (elevated)',
+                    ($definition['approval'] ?? null) !== false => 'verlangt eine Freigabe (approval)',
+                    ($definition['protection'] ?? null) === 'system' => 'hat die Schutzklasse system',
+                    default => null,
+                };
+                if ($why !== null) {
+                    $problems[] = "Fachliche Plattformrolle «{$role}»: Das Recht «{$ability}» {$why}; vergeben wird die Rolle nach E41 (FP2).";
+                }
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Fachliche Plattformrollen des Manifests (E87); leer ohne Angabe oder bei ungültiger Angabe.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return list<string>
+     */
+    public static function functionalPlatformRoles(array $manifest): array
+    {
+        return array_values(array_unique(self::stringList($manifest[self::FUNCTIONAL_PLATFORM_ROLES] ?? []) ?? []));
     }
 
     /**
@@ -302,7 +397,89 @@ final class AccessManifest
             $problems[] = "Recht «{$name}»: Ein privilegiertes oder besonders schützenswertes Recht lässt «guest» nicht zu (E44, R13).";
         }
 
-        return [...$problems, ...self::elevatedProblems($name, $definition, $actors ?? [])];
+        return [...$problems, ...self::elevatedProblems($name, $definition, $actors ?? []), ...self::restrictProblems($name, $definition, $actors ?? [], $mode)];
+    }
+
+    /** Recht für die eingeschränkte Bearbeitung (E84 a): Aktion `restrict_processing`. */
+    public static function restrictsProcessing(string $ability): bool
+    {
+        return self::action($ability) === self::RESTRICT_ACTION;
+    }
+
+    /**
+     * Enthält die Modulrolle ein Recht für die eingeschränkte Bearbeitung?
+     *
+     * @param  array<array-key, mixed>  $roles  `roles` des Manifests
+     */
+    public static function grantsRestriction(array $roles, string $role): bool
+    {
+        foreach (is_array($roles[$role] ?? null) ? $roles[$role] : [] as $ability) {
+            if (is_string($ability) && self::restrictsProcessing($ability)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Eingeschränkte Bearbeitung (E84 b): feste Kombination der Eigenschaften.
+     *
+     * @param  array<array-key, mixed>  $definition
+     * @param  list<string>  $actors
+     * @return list<string>
+     */
+    private static function restrictProblems(string $name, array $definition, array $actors, string $mode): array
+    {
+        if (! self::restrictsProcessing($name)) {
+            return [];
+        }
+        $problems = [];
+        $fixed = ['protection' => 'privileged', 'step_up' => true, 'audit' => true, 'sensitive' => false, 'inheritable' => false, 'delegable' => false];
+        foreach ($fixed as $key => $value) {
+            if (($definition[$key] ?? null) !== $value) {
+                $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung verlangt «{$key}: ".json_encode($value).'» (E84 b).';
+            }
+        }
+        if (($definition[self::ELEVATED] ?? false) === true) {
+            $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung ist kein Recht mit erhöhtem Schutz (E84 b).";
+        }
+        if ($actors !== [RoleClaim::PERSON]) {
+            $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung setzen und aufheben nur Personen, nie Gäste oder Servicekonten (E84 b).";
+        }
+        if (self::contextOf($definition, $mode) !== 'organization') {
+            $problems[] = "Recht «{$name}»: Die eingeschränkte Bearbeitung gilt in der Organisation, nicht im Plattformkontext (E84 b).";
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Eingeschränkte Bearbeitung (E84 b): Das Leserecht der Ressource steht im Manifest, und der Geltungsbereich geht
+     * nie weiter als dieses.
+     *
+     * @param  array<array-key, mixed>  $abilities
+     * @param  array<string, string>  $contexts
+     * @return list<string>
+     */
+    private static function restrictReadProblems(string $name, array $abilities, array $contexts): array
+    {
+        $read = self::resourceOf($name).'.read';
+        if (! isset($contexts[$read]) || ! is_array($abilities[$read] ?? null)) {
+            return ["Recht «{$name}»: Das Leserecht «{$read}» fehlt im Manifest (E84 b)."];
+        }
+        $own = is_array($abilities[$name]['scope_types'] ?? null) ? $abilities[$name]['scope_types'] : [];
+        $base = is_array($abilities[$read]['scope_types'] ?? null) ? $abilities[$read]['scope_types'] : [];
+
+        return array_diff($own, $base) === [] ? [] : ["Recht «{$name}»: Die Geltungsbereiche gehen nie weiter als die von «{$read}» (E84 b)."];
+    }
+
+    /** Ressource eines Rechts (Teil vor dem letzten Punkt). */
+    public static function resourceOf(string $name): string
+    {
+        $dot = strrpos($name, '.');
+
+        return $dot === false ? $name : substr($name, 0, $dot);
     }
 
     /**

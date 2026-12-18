@@ -50,9 +50,11 @@ final class SecurityRetention
         'access.audit.disclosed' => 'sensitive',
         'access.decision.exported' => 'sensitive',
         'access.decision.sensitive' => 'sensitive',
+        'disclosure.' => 'sensitive',
         'access.emergency_' => 'emergency',
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',
+        'access.processing.' => 'sensitive',   // eingeschränkte Bearbeitung (E84 g)
     ];
 
     /** Einträge, die das Ende ihres Ziels festhalten. */

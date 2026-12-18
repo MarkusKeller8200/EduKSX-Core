@@ -6,18 +6,29 @@ name: tests
 # Job «postgres-17» prüft zusätzlich die ältere PostgreSQL-Version (keine Pflichtprüfung).
 # Reine Doku-Änderungen (#178): Jeder Job fragt `ci_plan.py nur-doku` und überspringt dann seine Schritte; der Job
 # selbst läuft und bleibt grün (Pflichtprüfung `tests`), ohne `paths-ignore`. «Run workflow» prüft immer alles.
+# CI sparsam (Blueprint #201, Pilot my-github-blueprint#202): Push nur auf main, Feature-Branches prüft der Pull
+# Request (vorher lief derselbe Stand zweimal). Ein neuer Push bricht den laufenden PR-Lauf ab, auf main nie.
+# Entwurfs-PRs prüfen nur schnell: «tests» mit SQLite; PostgreSQL 18 und 17 sowie die Mutationstests laufen beim
+# Wechsel auf «Bereit zur Prüfung» (ready_for_review) – vor dem Merge also immer alles.
 on:
   push:
+    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   tests:
     name: tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:18
@@ -72,7 +83,8 @@ jobs:
         run: npx --yes @stoplight/spectral-cli@6.17.1 lint 'tests/Fixtures/openapi/*.json' --ruleset resources/spectral/eduksx.yaml --fail-severity=warn
 
       - name: Tests mit PostgreSQL
-        if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' }}
+        # nicht im Entwurf (#202): läuft bei «Bereit zur Prüfung»
+        if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' && !github.event.pull_request.draft }}
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
@@ -84,7 +96,9 @@ jobs:
 
   postgres-17:
     name: postgres-17
+    if: ${{ !github.event.pull_request.draft }} # nicht im Entwurf (#202)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17
@@ -140,7 +154,7 @@ jobs:
   mutation-pr:
     name: mutation-pr
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }} # nicht im Entwurf (#202)
     continue-on-error: true
     timeout-minutes: 30
     steps:

@@ -524,6 +524,8 @@ $hold = SecurityHolds::place($organizationId, 'ISV-2026-014', SecurityHolds::INC
 SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch oder Verfahren: nur auf einer Auswahl, mit Geschäftsnummer
 $seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
 $export = AuditLog::export($organizationId, $wer, ['from' => $von], 'Auftrag ISV-2026-014');   // eigenes Recht `access.audit.export`
+$seite = AuditLog::platformEntries($plattformClaim, 'audit.read', ['action' => 'auth.']);   // nur Einträge ohne Organisation, Plattformrecht des Moduls (#329)
+$auskunft = AuditLog::platformSubject($plattformClaim, 'audit.read', $konto);   // Auskunft: dazu subject() je Organisation der Person
 $antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold_id' => $hold]);   // Recht `access.audit.hold`
 AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
 ```
@@ -536,6 +538,37 @@ Konsole.
 `php artisan eduksx:sicherheitsprotokoll` prüft die Kette und schreibt den Prüfpunkt (letzter Hash) ins Protokoll –
 der Zeitplan von Core macht das täglich, zusammen mit dem Ablauf des Debugs (jede Minute) und dem Löschen alter
 Protokollpakete. Abschalten mit `eduksx.schedule => false`.
+
+### Eingeschränkte Bearbeitung
+
+Nach Rollenkonzept E84 und DB-Standard B13 (#318): Ein Modul schränkt die Bearbeitung eines Datensatzes auf Gesuch
+oder bei bestrittener Richtigkeit ein. Dafür steht im Manifest das Recht `<ressource>.restrict_processing` mit fester
+Kombination (privilegiert, Step-up, Protokoll, nie vererbbar, delegierbar, sensibel oder erhöht, nur Personen) neben
+`<ressource>.read`; ab Werk erhält es nur `governance.subject_access`, nie `org_admin` oder `ict.system_admin`.
+Tabelle mit `php artisan vendor:publish --tag=eduksx-processing-restriction-migrations`.
+
+```php
+$id = ProcessingRestrictions::restrict($claim, 'pupils', $schuelerId, ['class' => ['class-3a']], 'DS-2026-031', '2027-03-01');
+if (ProcessingRestrictions::isRestricted($organisation, 'pupils', $schuelerId)) {   // vor Sperre und Recht (EB7)
+    throw ProcessingRestrictions::problem();   // 403 processing_restricted (EB3)
+}
+ProcessingRestrictions::requestLift($claim, $id, $bereiche);       // Antrag
+ProcessingRestrictions::confirmLift($zweitePerson, $id, $bereiche);   // wirkt erst mit einer zweiten Person (E84 d)
+$rechte = ProcessingRestrictions::inspect($claim, $id, $bereiche, ProcessingRestrictions::PURPOSE_SUBJECT);   // Einsicht mit Zweck (E84 e)
+ProcessingRestrictions::forgetRecord($organisation, 'pupils', $schuelerId);   // beim Löschen des Datensatzes (EB6)
+```
+
+- Fehlt eine zweite Person mit dem Recht, bestätigt das Schulpräsidium (E84 h): `openForAuthority()` zeigt nur Antrag,
+  Geschäftsnummer und Datum, `confirmLiftAsApprovingAuthority()` verlangt einen frischen zweiten Faktor. Nur im
+  lokalen Betrieb und nur, wenn in den letzten 30 Tagen niemandem das Recht entzogen wurde; mit Ident ist dieser Weg
+  noch offen.
+- Offene Anträge verfallen nach 30 Tagen; am Datum der Überprüfung meldet der Zeitplan das Ereignis
+  `ProcessingRestrictionReviewDue`, nach 30 weiteren Tagen ein zweites Mal. Die Einschränkung endet nie von selbst.
+- Ereignisse `ProcessingRestricted` und `ProcessingRestrictionLifted` tragen nur IDs. Das Modul blendet eingeschränkte
+  Datensätze in Listen aus (`restricted()`) und liefert bei der Einsicht nur Felder der genannten Leserechte.
+- Protokoll `access.processing.*`: wer, wann, Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht der Zweck;
+  jede Ablehnung; Kategorie `sensitive`, Frist 5 Jahre. Datensätze nur mit technischer ID (UUID oder Zahl),
+  Geschäftsnummern mit mindestens einer Ziffer.
 
 ### Mail-Protokoll
 

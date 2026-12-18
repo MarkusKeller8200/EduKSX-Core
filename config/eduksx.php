@@ -125,9 +125,13 @@ return [
     | Plattformrollen im lokalen Betrieb (docs/KONZEPT-ROLLEN.md E82; Access\PlatformAssignments): `operator_role`
     | nennt die Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind. Nur im Modus
     | `platform` oder `hybrid` und ohne Ident; ohne Angabe gibt es lokal keine Plattformrollen.
+    | `grant_ability` nennt das Plattformrecht der Rechteverwaltung (category access), mit dem eine Person fachliche
+    | Plattformrollen (`functional_platform_roles` im Manifest) ohne zweite Person vergibt (E87, E88); ohne Angabe gibt
+    | es die leichte Stufe nicht. Wer ein Kontrollrecht (category governance) hat, vergibt nicht.
     */
     'access_platform' => [
         'operator_role' => null,
+        'grant_ability' => null,
     ],
 
     /*
@@ -364,6 +368,14 @@ return [
             'max_bytes' => 20 * 1024 * 1024,
             'retention_days' => 30,
         ],
+    ],
+
+    /*
+    | Bekanntgaben an Stellen ohne Anmeldung (Security\Disclosures, F89, #317): eigene Kategorien der empfangenden Stelle,
+    | nur im Namensraum `module.<modul>.…`, Schlüssel → Bezeichnung für die Anzeige. Nie Name einer Person oder Abteilung.
+    */
+    'disclosures' => [
+        'recipient_categories' => [],
     ],
 
     /*

@@ -8,6 +8,7 @@ use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
@@ -45,6 +46,8 @@ use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
 use EduKSX\Core\Http\Controllers\AccessHoldsController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
+use EduKSX\Core\Http\Controllers\AccessPlatformController;
+use EduKSX\Core\Http\Controllers\AccessProposalsController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
 use EduKSX\Core\Http\Controllers\BackupController;
@@ -140,6 +143,8 @@ final class CoreServiceProvider extends ServiceProvider
         // Navigation der gemeinsamen Rechteverwaltung: nur Seiten, die die Person öffnen kann (#154)
         // wird ein Konto vergessen, verfallen offene Anträge auf einen Halt, die es als Auswahl nennen
         SecurityLog::forgetting(AuditHolds::forget(...), 'holds');
+        // ebenso entfällt der Bezug auf das Konto bei eingeschränkter Bearbeitung (E84)
+        SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
@@ -156,6 +161,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
@@ -189,6 +195,11 @@ final class CoreServiceProvider extends ServiceProvider
                 }
                 if (GuestAccess::enabled()) {
                     $schedule->call(fn () => GuestAccess::purge())->dailyAt('03:50')->name('eduksx-guest-access-prune');
+                }
+                // eingeschränkte Bearbeitung (E84): nur mit Tabelle; fällige Überprüfungen melden, offene Anträge verfallen lassen
+                if (rescue(fn (): bool => ProcessingRestrictions::installed(), false, false)) {
+                    $schedule->call(fn () => ProcessingRestrictions::reviewsDue())->dailyAt('07:35')->name('eduksx-processing-reviews');
+                    $schedule->call(fn () => ProcessingRestrictions::expire())->dailyAt('03:55')->name('eduksx-processing-expire');
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
@@ -373,6 +384,12 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::get('protokoll/halt', [AccessHoldsController::class, 'index'])->middleware('throttle:60,1')->name('holds');
                     Route::post('protokoll/halt', [AccessHoldsController::class, 'store'])->middleware('throttle:30,1')->name('holds.store');
                     Route::post('protokoll/halt/{id}/{step}', [AccessHoldsController::class, 'decide'])->middleware('throttle:30,1')->name('hold.decide');
+                    Route::get('plattform', [AccessPlatformController::class, 'index'])->middleware('throttle:60,1')->name('platform');
+                    Route::post('plattform', [AccessPlatformController::class, 'store'])->middleware('throttle:30,1')->name('platform.store');
+                    Route::post('plattform/vorschlag/{id}/{step}', [AccessPlatformController::class, 'proposal'])->middleware('throttle:30,1')->name('platform.proposal');
+                    Route::post('plattform/{id}/{step}', [AccessPlatformController::class, 'step'])->middleware('throttle:30,1')->name('platform.step');
+                    Route::get('vorschlaege', [AccessProposalsController::class, 'index'])->middleware('throttle:60,1')->name('proposals');
+                    Route::post('vorschlaege/{id}/{step}', [AccessProposalsController::class, 'decide'])->middleware('throttle:30,1')->name('proposal.decide');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
                     Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('throttle:30,1')->name('roles.store');
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');
