@@ -7,6 +7,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Pläne abgelegt (`docs/plan/`):** Zehn abgeschlossene Arbeitspläne (#94, #184, #188, #189, #214, #232, #310, #316, #317, #318) mit der Prüfung gegen den Stand vom 18.12.2026 für die spätere Dokumentation.
 - **Passkeys (#351, KONZEPT-ANMELDUNG §3a PK1–PK8, Plan Core 86 Paket B):** `Auth\Passkeys` richtet Passkeys ein und
   prüft sie zur Anmeldung ohne Passwort (nur mit Benutzerverifikation, gilt als beide Faktoren, ohne Liste der
   Passkeys; das Modul prüft mit einer Funktion, ob das Konto aktiv ist), als zweiten Faktor nach dem Passwort und
