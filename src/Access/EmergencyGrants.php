@@ -298,8 +298,8 @@ final class EmergencyGrants
                 (string) $row->subject === $by => 'Wer den Notfallzugriff ausgelöst hat, sichtet ihn nicht selbst (Q1).',
                 default => null,
             };
-            if ($problem !== null || ! $row instanceof stdClass) {
-                throw new AssignmentRefused([(string) $problem]);
+            if ($problem !== null) {
+                throw new AssignmentRefused([$problem]);
             }
             DB::table(self::TABLE)->where('id', $row->id)->update([
                 'reviewed_at' => self::store($now), 'reviewed_by_id' => $by, 'review_result' => $result,
@@ -581,7 +581,7 @@ final class EmergencyGrants
             $unstaffed = array_values(array_intersect($unstaffed, $recipients));
         }
         try {
-            EmergencyGrantChanged::dispatch($organizationId, $grantId, $kind, $subject, $abilities, $startedAt, $endsAt, $endedAt, array_values($recipients), $unstaffed, $result);
+            EmergencyGrantChanged::dispatch($organizationId, $grantId, $kind, $subject, $abilities, $startedAt, $endsAt, $endedAt, $recipients, $unstaffed, $result);
         } catch (Throwable) {
             // Zustellung gehört dem Modul; ein Fehler dort hält Ablauf und Meldung der übrigen Zugriffe nicht auf
             SecurityLog::step('access.emergency_notice_failed', ['type' => self::TARGET, 'id' => $grantId], 'failed', $organizationId, ['kind' => $kind], null, Actor::system());
