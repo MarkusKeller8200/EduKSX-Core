@@ -247,7 +247,8 @@
 | Archivangebot «anbieten, dann löschen» (#62) | gemergt, unveröffentlicht | – | DB-Standard B3, DB-E20 |
 | Deutsche Beschreibungen, DB-Standard 1.5 mit Versionsbindung (#62) | gemergt, unveröffentlicht | – | DB-Standard A8, E5 |
 | ci:check: PHPStan Stufe 8, Abdeckung 80 % (#61) | gemergt, unveröffentlicht | – | KONZEPT-QUALITAET QZ3 |
-| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht, veraltet ab Rollenmodell | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff im neuen Rollenmodell mit Meldung und Sichtung (`Access\EmergencyGrants`, #316) | in Arbeit | 0.9.0 | KONZEPT-ROLLEN R8, E42, E79, F90 |
 | E-Mail-Versand: Verbindungen, Standard, aktiv/inaktiv, verschlüsselte Zugangsdaten (#88) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: SMTP, Vorlagen, Testmail je Verbindung (#89) | gemergt, unveröffentlicht | – | Issue #85, Glossary #219, #40 |
 | E-Mail-Versand: Signatur (Text/HTML) und Antwortadresse (#90) | gemergt, unveröffentlicht | – | Issue #85 |

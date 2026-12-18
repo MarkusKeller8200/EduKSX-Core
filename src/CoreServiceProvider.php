@@ -6,6 +6,7 @@ use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
+use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\ProcessingRestrictions;
@@ -173,6 +174,12 @@ final class CoreServiceProvider extends ServiceProvider
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('eduksx:debug', ['--expire' => true])->everyMinute()->name('eduksx-debug-expire')->withoutOverlapping();
                 $schedule->call(fn () => EmergencyAccess::expire())->everyMinute()->name('eduksx-emergency-expire')->withoutOverlapping();
+                // Notfallzugriff im neuen Rollenmodell (#316): nur mit Tabelle
+                if (rescue(fn (): bool => EmergencyGrants::installed(), false, false)) {
+                    $schedule->call(fn () => EmergencyGrants::expire())->everyMinute()->name('eduksx-emergency-grants-expire')->withoutOverlapping();
+                    $schedule->call(fn () => EmergencyGrants::escalate())->dailyAt('07:45')->name('eduksx-emergency-grants-escalate');
+                    $schedule->call(fn () => EmergencyGrants::prune())->dailyAt('02:45')->name('eduksx-emergency-grants-prune');
+                }
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
