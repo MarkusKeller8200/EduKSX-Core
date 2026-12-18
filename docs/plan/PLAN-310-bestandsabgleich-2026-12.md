@@ -31,7 +31,7 @@ Offen (Konzept §4.4, ZU PRÜFEN): Stabilität der Subjekte in Zitadel (D7). Sch
 Notbremse; ein Massenwechsel von Subjekten löst die Notbremse aus.
 
 Umsetzung: EduKSX-Core PR 337. privacy-reviewer Plan C1–C11, Code D1–D5 (eingearbeitet); reviewer R1–R11 (eingearbeitet).
-Doku statt `docs/DATENSCHUTZ.md` (gibt es im Core nicht): `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md` O18–O20.
+Doku statt `docs/DATENSCHUTZ.md` (gibt es im Core nicht): `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md` O18, O19, O26 (vorher O20).
 
 ---
 
@@ -64,7 +64,7 @@ Issue Core #310: closed. Umsetzung PR #337 (gemergt 18.12.2026 14:31). Ident-Sei
 | P13 | Systemprüfung | 🟢 Erledigt | `src/System/SystemChecks.php` Z. 123 |
 | P14 | Anmeldung gesperrter Konten | 🟢 Erledigt | `FederatedLogin::reconciliationBlocks()` |
 | P15 | Tests mit erfundenen Kennungen | 🟢 Erledigt | `tests/Feature/Events/IdentReconciliationTest.php` (756 Zeilen) |
-| P16 | Doku | 🟢 Erledigt | README, CHANGELOG, `DATENSCHUTZ-FOLGENABSCHAETZUNG.md` O18–O20, PROJEKTSTAND/UEBERGABE |
+| P16 | Doku | 🟢 Erledigt | README, CHANGELOG, `DATENSCHUTZ-FOLGENABSCHAETZUNG.md` O18, O19, O26 (vorher O20), PROJEKTSTAND/UEBERGABE |
 
 Zähler: Erledigt 16, Im Test 0, In Arbeit 0, Offen 0.
 
