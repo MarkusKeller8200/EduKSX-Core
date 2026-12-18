@@ -66,6 +66,7 @@ kein 0.9.0 an.
 | #154: gemeinsame Rechteverwaltung, dritter Teil: Seite für Zuweisungen (`Assignments::listFor()`, `pending()`, F68) | Im Test |
 | #154: gemeinsame Rechteverwaltung, vierter Teil: Seite «Rechte-Inspektor» und Kontosperre (F70) | Im Test |
 | #154: offene Punkte zur Seite für Zuweisungen (F69: Werte der Geltungsbereiche bei offenen Anträgen, Grundlage als Freitext oder Auswahl) | Offen |
+| #154: offene Punkte zu Inspektor und Kontosperre (F71: Entsperren durch das Schulpräsidium über die Seite, Kontosperre an das Leserecht binden) | Offen |
 | #154: weitere Seiten (Delegation, Überprüfung, Protokoll, Export), Gestaltung mit EduKSX-UI, Einbindung in Ident (F66) | Offen |
 | #157, weitere Teile: geführte Migration beim Archivieren (R24); Zugriffsprotokoll nach #188 (R43); danach `2c` in `umgesetzt` | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |

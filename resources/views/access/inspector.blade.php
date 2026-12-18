@@ -67,7 +67,8 @@
                 </tbody>
             </table>
         @endif
-        @if ($result['assignments'] !== [])
+        @if ($result['assignments'] === null)
+        @elseif ($result['assignments'] !== [])
             <table>
                 <caption>{{ __('eduksx::access.assignment_caption', ['account' => $query['konto']]) }}</caption>
                 <thead>

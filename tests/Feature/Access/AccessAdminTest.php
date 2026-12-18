@@ -281,15 +281,18 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/inspektor', self::as('konto-17'))->assertForbidden();
 
         $yes = $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.contact', 'bereich_typ' => 'organization'], self::as('konto-8'));
-        $yes->assertOk()->assertSee('Erlaubt.')->assertSee('Der Zugriff wird protokolliert.')->assertSee('Wirksam');
+        $yes->assertOk()->assertSee('Erlaubt.')->assertSee('Der Zugriff wird protokolliert.')->assertDontSee('Wirksam');   // ohne Leserecht keine Liste der Zuweisungen
+        $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.contact', 'bereich_typ' => 'organization'], self::as('konto-1'))->assertOk()->assertSee('Wirksam');
+        $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.contact', 'bereich_typ' => 'class'], self::as('konto-8'))->assertSessionHasErrors('bereich_wert');
         $no = $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-8'));
         $no->assertOk()->assertSee('Verweigert.');
-        $this->assertSame(2, DB::table('security_events')->where('action', 'access.inspector.used')->where('target_id', 'konto-17')->count());
+        $this->assertSame(3, DB::table('security_events')->where('action', 'access.inspector.used')->where('target_id', 'konto-17')->where('result', 'ok')->count());
 
         $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'gibt.es.nicht', 'bereich_typ' => 'organization'], self::as('konto-8'))->assertSessionHasErrors('recht');
         $this->post('/rechte/inspektor', ['konto' => 'person@schule.example', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-8'))
             ->assertSessionHasErrors('konto')->assertSessionMissing('_old_input');
         $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-17'))->assertForbidden();
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.inspector.used')->where('result', 'denied')->count());
     }
 
     /** R37: Ein Konto lässt sich über die Seite sofort sperren und wieder entsperren; ohne Recht geht nichts. */
