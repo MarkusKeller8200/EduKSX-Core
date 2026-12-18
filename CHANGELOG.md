@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, Matrix und Deaktivierung (#157, Etappe 2c, fünfter Teil):** `Access\MatrixExport::create()` erzeugt
+  im lokalen Betrieb die Rollen-Rechte-Matrix der Organisation nach Schema 2 (`Access\RoleMatrix`: Rechte je
+  Funktionsrolle, direkt oder geerbt; ohne Personen). `AccessLocks::suspendModule()` und `resumeModule()`
+  deaktivieren das Modul für eine Organisation. Festlegungen F52, F53.
 - **Rollenmodell, eigene Rollen der Schule (#157, Etappe 2c, vierter Teil):** `Access\CustomRoles` legt im lokalen
   Betrieb eigene Rollen `org.<bereich>.<rolle>` an (Tabelle `access_custom_roles`, Schalter `EDUKSX_ACCESS_MAPPINGS`),
   benennt sie um und archiviert sie; die Regeln stehen in `Access\CustomRole` (genau eine Elternrolle, höchstens drei

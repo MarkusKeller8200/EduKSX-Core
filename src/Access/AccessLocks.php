@@ -149,6 +149,51 @@ final class AccessLocks
         });
     }
 
+    /**
+     * Modul für diese Organisation deaktivieren (R28): Ab sofort verweigert die Zugriffsprüfung jeden Zugriff der
+     * Organisation auf das Modul, auch mit einem schon ausgestellten Claim. Zuweisungen, Zuordnung und eigene Rollen
+     * bleiben unverändert; die Rechteverwaltung selbst bleibt erreichbar, damit sich die Sperre aufheben lässt.
+     *
+     * @throws AccessLockRefused
+     */
+    public static function suspendModule(string $organizationId, string $by): void
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        DB::transaction(function () use ($organizationId, $by): void {
+            self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
+            if (AccessState::isBlocked($organizationId, AccessState::MODULE, Module::key())) {
+                throw new AccessLockRefused(['Das Modul ist für diese Organisation bereits deaktiviert.']);
+            }
+            AccessState::record($organizationId, AccessState::MODULE, 'locked', Module::key());
+            self::log('access.module.suspended', $organizationId, ['module' => Module::key()], $by);
+        });
+    }
+
+    /**
+     * Modul für diese Organisation wieder aktivieren: Es gilt wieder, was Zuweisungen, Zuordnung und freigegebener
+     * Stand des Manifests jetzt hergeben; in der Zwischenzeit gesetzte Sperren und Entzüge bleiben (R39).
+     *
+     * @throws AccessLockRefused
+     */
+    public static function resumeModule(string $organizationId, string $by): void
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        DB::transaction(function () use ($organizationId, $by): void {
+            self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
+            if (! AccessState::isBlocked($organizationId, AccessState::MODULE, Module::key())) {
+                throw new AccessLockRefused(['Das Modul ist für diese Organisation nicht deaktiviert.']);
+            }
+            AccessState::record($organizationId, AccessState::MODULE, 'unlocked', Module::key());
+            self::log('access.module.resumed', $organizationId, ['module' => Module::key()], $by);
+        });
+    }
+
+    /** Ist das Modul für diese Organisation deaktiviert? */
+    public static function moduleBlocked(string $organizationId): bool
+    {
+        return AccessState::isBlocked(strtolower($organizationId), AccessState::MODULE, Module::key());
+    }
+
     /** Ist die Rolle selbst oder eine Rolle darüber in dieser Organisation gesperrt? */
     public static function roleBlocked(string $organizationId, string $role): bool
     {
