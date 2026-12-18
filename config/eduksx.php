@@ -95,6 +95,24 @@ return [
     ],
 
     /*
+    | Bestandsabgleich mit Ident (EduKSX-Architektur docs/KONZEPT-BESTANDSABGLEICH.md, #310): holt verpasste Löschungen
+    | und Entzüge nach, in zwei Schritten (sofort sperren, nach 24 Stunden Bestätigung ausführen). Nur mit
+    | `federation.ident_provider` und einem Kontomodell mit Federation\AccountReconciliation. Täglich ab einer je Instanz
+    | festen Zeit zwischen 01:00 und 05:00 Uhr; `hourly` für Instanzen ohne eingehende Verbindungen (BA13). Eigenes
+    | Dienst-Token mit Scope ident:accounts.status empfohlen; ohne gilt das Token des Sperrstands (braucht den Scope
+    | dann zusätzlich). `delete_unknown`: Schritt 2 für «unknown» (Löschung) erst einschalten, wenn die Stabilität der
+    | Subjekte in Ident geklärt ist (Konzept §4.4, Auflage C10); bis dahin bleiben diese Konten gesperrt.
+    | Tabellen: php artisan vendor:publish --tag=eduksx-ident-reconciliation-migrations
+    */
+    'ident_reconciliation' => [
+        'enabled' => (bool) env('EDUKSX_IDENT_RECONCILIATION', false),
+        'ident_url' => env('EDUKSX_IDENT_RECONCILIATION_URL'),     // null = access_state.ident_url
+        'token' => env('EDUKSX_IDENT_RECONCILIATION_TOKEN'),       // Dienst-Token der Instanz (BA5), nur in der Umgebung
+        'hourly' => (bool) env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false),
+        'delete_unknown' => (bool) env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false),
+    ],
+
+    /*
     | Lokale Zuweisungen (docs/KONZEPT-ROLLEN.md E40; Access\Assignments): Beendete Zuweisungen löscht der Core nach
     | dieser Frist ab Ende der Zuweisung. Vorgabe ab Werk, keine Rechtsauskunft; die Organisation passt sie vor dem
     | Produktivbetrieb an ihre Vorschriften an.
@@ -167,11 +185,15 @@ return [
     /*
     | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
     | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
-    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | generic), `issuer`
-    | (https; bei Entra aus `tenant_id` gebildet, «common» verboten), `client_id`, `scopes` (nur openid, profile, email;
-    | profile und email nur mit fachlichem Grund), `second_factor` (acr/amr des Anbieters zählen als zweiter Faktor,
-    | Vorgabe false), `label`. Das Client-Geheimnis steht nie hier, sondern verschlüsselt in den Einstellungen unter
-    | `federation.{anbieter}.client_secret`. Tabelle: php artisan vendor:publish --tag=eduksx-federation-migrations
+    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | google | generic),
+    | `issuer` (https; bei Entra aus `tenant_id` gebildet, «common» verboten; bei Google fest https://accounts.google.com),
+    | `client_id`, `scopes` (nur openid, profile, email; profile und email nur mit fachlichem Grund), `domains` (nur und
+    | Pflicht bei Google: Workspace-Domänen, deren `hd` angenommen wird), `second_factor` (Faktor des Anbieters anerkennen,
+    | Vorgabe false, bei Google nicht möglich; Entra: `amr` = `mfa`, dafür `amr` und `auth_time` als optionale Claims in der
+    | App-Registrierung eintragen; KONZEPT-ANMELDUNG FA1–FA7), `label`. Das Client-Geheimnis steht nie hier, sondern
+    | verschlüsselt in den Einstellungen unter `federation.{anbieter}.client_secret`. Vor dem Einschalten von Google oder
+    | Entra bei einer Schule: Vertrag, Datenstandort und Zugriff aus dem Ausland klären (FA7, ZU PRÜFEN).
+    | Tabelle: php artisan vendor:publish --tag=eduksx-federation-migrations
     */
     'federation' => [
         'routes' => false,
@@ -188,6 +210,7 @@ return [
         'ident_provider' => null,               // Schlüssel des Anbieters für Ident (#184): Sperre, Löschung, Organisation aus S4 ans Modul (AccountLifecycle)
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
+            // 'google' => ['kind' => 'google', 'client_id' => env('EDUKSX_GOOGLE_CLIENT'), 'domains' => env('EDUKSX_GOOGLE_DOMAINS'), 'label' => 'Google'],
         ],
     ],
 
@@ -542,7 +565,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation'],
         'environment' => [],
         'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

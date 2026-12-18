@@ -32,7 +32,7 @@ final class Schemas
      */
     public const VERSIONS = [
         'v1' => self::NAMES,
-        'v2' => ['access-assignment', 'access-state', 'event', 'oidc-claims'],
+        'v2' => ['access-assignment', 'access-state', 'account-status', 'account-status-request', 'event', 'oidc-claims'],
     ];
 
     private static ?Validator $validator = null;
