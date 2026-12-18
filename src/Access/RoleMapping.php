@@ -28,7 +28,7 @@ namespace EduKSX\Core\Access;
  * - Gewinnt eine Rolle ein privilegiertes oder besonders schützenswertes Recht oder eines, das eine Freigabe
  *   verlangt, bestätigt eine zweite Person (R15).
  *
- * Eigene Rollen der Schule (`org.…`) folgen in einem eigenen Teil der Etappe.
+ * Eigene Rollen der Schule (`org.…`) nennt das Manifest der Organisation unter `custom_roles` ({@see CustomRole}).
  *
  * @experimental
  */
@@ -65,10 +65,11 @@ final class RoleMapping
     {
         $roles = self::table($manifest, 'roles');
         $template = self::table($manifest, 'function_roles');
+        $own = CustomRole::of($manifest);
         $problems = [];
         foreach ($custom as $role => $moduleRoles) {
-            if (! is_string($role) || ! RoleCatalog::isAssignable($role)) {
-                $problems[] = "«{$role}» ist keine zuweisbare Rolle des Katalogs (R34).";
+            if (! is_string($role) || ! (RoleCatalog::has($role) ? RoleCatalog::isAssignable($role) : array_key_exists($role, $own))) {
+                $problems[] = "«{$role}» ist weder eine zuweisbare Rolle des Katalogs noch eine eigene Rolle der Organisation (R34).";
 
                 continue;
             }
@@ -133,7 +134,7 @@ final class RoleMapping
         $defined = self::table($manifest, 'abilities');
         $roles = self::table($manifest, 'roles');
         $abilities = [];
-        foreach (RoleCatalog::has($role) ? [$role, ...RoleCatalog::ancestors($role)] : [$role] as $source) {
+        foreach (CustomRole::sources($role, CustomRole::of($manifest)) as $source) {
             foreach (self::strings($mapping[$source] ?? null) as $moduleRole) {
                 foreach (self::strings($roles[$moduleRole] ?? null) as $key) {
                     $ability = $defined[$key] ?? null;
@@ -166,7 +167,7 @@ final class RoleMapping
         $old = self::effective($manifest, $before);
         $new = self::effective($manifest, $after);
         $result = ['roles' => [], 'widening' => false, 'approval' => false];
-        foreach (RoleCatalog::assignable() as $role) {
+        foreach ([...RoleCatalog::assignable(), ...array_keys(CustomRole::of($manifest))] as $role) {
             $had = self::abilities($manifest, $old, $role);
             $has = self::abilities($manifest, $new, $role);
             $gained = array_values(array_diff($has, $had));

@@ -29,6 +29,7 @@ final class CoreDescriptions
         'guest_access_codes' => ['Einmalcode eines Zugangs ohne Konto', 'Organisation', 'ausgestellt auf Anfrage, einmal verwendbar'],
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
+        'access_custom_roles' => ['Eigene Rolle der Schule', 'Organisation', 'angelegt und archiviert in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; archivierte Rollen bleiben, der Schlüssel wird nicht neu vergeben'],
         'access_manifest_releases' => ['Freigegebener Stand des Berechtigungsmanifests', 'Organisation', 'festgehalten bei der Installation, danach freigegeben in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'access_mappings' => ['Version der Zuordnung Funktionsrolle → Modulrollen', 'Organisation', 'entworfen, freigegeben und veröffentlicht in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
@@ -238,6 +239,13 @@ final class CoreDescriptions
             'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
             'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
             'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung (E48)'],
+        ],
+        'access_custom_roles' => [
+            'key' => ['Schlüssel', 'org.<bereich>.<rolle> (S10)'],
+            'parent' => ['Elternrolle', 'Grundrolle des Katalogs oder eigene Rolle der Organisation (R4)'],
+            'name' => ['Anzeigename', 'Bezeichnung der Funktion an der Schule; kein Personenname'],
+            'archived_at' => ['Archiviert am', 'ab dann nicht mehr zuweisbar'],
+            'archived_by_id' => ['Archiviert von', 'Konto, das die Rolle archiviert hat'],
         ],
         'access_manifest_releases' => [
             'snapshot' => ['Stand', 'Modulrolle → Rechte mit Fingerabdruck der Eigenschaften'],

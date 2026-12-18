@@ -404,21 +404,32 @@ final class AccessState
             return [];
         }
 
-        return array_values(array_filter($entries, fn (ClaimEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
-            && ! isset($blocked[self::ROLE.' '.$entry->sourceRole]) && ! self::ancestorBlocked($blocked, $entry->sourceRole)
-            && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]))));
+        $parents = null;
+
+        return array_values(array_filter($entries, function (ClaimEntry $entry) use ($blocked, $claim, &$parents): bool {
+            return ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
+                && ! isset($blocked[self::ROLE.' '.$entry->sourceRole]) && ! self::ancestorBlocked($blocked, $claim->organizationId, $entry->sourceRole, $parents)
+                && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]));
+        }));
     }
 
     /**
      * Ist eine Rolle über der Quellrolle gesperrt («Lebenszyklus einer Rolle»: Die Sperre einer Elternrolle gilt auch
-     * für die abgeleiteten Rollen)? Nur im lokalen Betrieb und nur für Rollen des Katalogs: Mit Ident gilt, was Ident
-     * im Sperrstand nennt; eigene Rollen folgen mit Etappe 2c.
+     * für die abgeleiteten Rollen)? Nur im lokalen Betrieb: Mit Ident gilt, was Ident im Sperrstand nennt. Eigene
+     * Rollen der Organisation folgen ihrer Elternkette ({@see CustomRoles}); sie wird höchstens einmal je Prüfung gelesen.
      *
      * @param  array<string, true>  $blocked
+     * @param  array<string, string>|null  $parents  eigene Rollen der Organisation, bei Bedarf geladen
      */
-    private static function ancestorBlocked(array $blocked, string $role): bool
+    private static function ancestorBlocked(array $blocked, string $organizationId, string $role, ?array &$parents): bool
     {
-        foreach (self::local() && RoleCatalog::has($role) ? RoleCatalog::ancestors($role) : [] as $parent) {
+        if (! self::local()) {
+            return false;
+        }
+        if (RoleCatalog::isCustomKey($role)) {
+            $parents ??= CustomRoles::parents($organizationId);
+        }
+        foreach (array_slice(CustomRole::sources($role, $parents ?? []), 1) as $parent) {
             if (isset($blocked[self::ROLE.' '.$parent])) {
                 return true;
             }

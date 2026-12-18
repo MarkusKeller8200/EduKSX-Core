@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (20): Etappe 2c, vierter Teil (#157): eigene Rollen der Schule (`Access\CustomRoles`),
+> lokal anlegen, zuordnen, sperren, archivieren.
+>
 > Stand 18.12.2026 (19): Sicherheitsprotokoll, erster Teil (#188): Ziel und Ergebnis je Eintrag
 > (`SecurityLog::step()`, Hash-Version 2), `Actor::console()`.
 >

@@ -43,7 +43,7 @@ kein 0.9.0 an.
 | #156, vierter Teil: `Access\LocalClaim` (lokaler Claim aus Zuweisungen, Gastsitzungen über `forGuest()`; F23) | Im Test |
 | #156, fünfter Teil: Rollen und Konten sperren (`Access\AccessLocks`, R37), Überprüfung zum Schuljahreswechsel (`Assignments::review()`, `Access\AssignmentReview`, Befehl `eduksx:zuweisungen-pruefen`; E28, E37, E48; F25–F29) | Im Test |
 | #156 / Ident #36: Mit Ident sperrt der Core nur die Rollen, die Ident im Sperrstand nennt; die Rollen unter einer gesperrten Rolle muss Ident mitnennen (F26) | Offen |
-| #156: lokal noch ohne Wirkung sind Zuweisungen mit `pupil`/`relation`, eigene Rollen und Servicekonten (F24; Quellrolle für Servicekonten über EduKSX-Architektur klären) | Offen |
+| #156: lokal noch ohne Wirkung sind Zuweisungen mit `pupil`/`relation` und Servicekonten (F24; Quellrolle für Servicekonten über EduKSX-Architektur klären) | Offen |
 | #156, sechster Teil: sensibel aus dem Manifest (`AssignmentRules::sensitive()`, E43), Delegation (`Assignments::delegate()`; E30, R36; F30–F32) | Im Test |
 | #156: E73 (Delegation erst nach Bestätigung durch eine zweite Person mit `access.delegations.manage`) ist nach Empfehlung umgesetzt; Bestätigung durch Projektverantwortliche:n steht aus | Offen |
 | #156, siebter Teil: lokale Herkunft (`LocalClaim::origin()`, `AccessOrigin` im lokalen Betrieb; F33) | Im Test |
@@ -52,7 +52,8 @@ kein 0.9.0 an.
 | #157, dritter Teil: Lebenszyklus des Moduls (`Access\ManifestRelease`, `Access\ManifestReleases`, Befehl `eduksx:manifest-freigeben`, Tabelle `access_manifest_releases`; R28, R29, E39, E46; F45–F47) | Im Test |
 | #188, erster Teil (K1, K2, K7): `SecurityLog::step()` mit Ziel und Ergebnis, Hash-Version 2, `Actor::console()`; Plan K1–K8 mit fünf offenen Entscheiden liegt als Kachel bei Markus | Im Test |
 | #188, weitere Teile (K3–K6, K8): Fristen je Kategorie, Halt, Lesezugriff, Export; erst nach Entscheid | Offen |
-| #157, weitere Teile: eigene Rollen `org.…` (R4); Deaktivierung und Deinstallation eines Moduls (R28); Sicherheitsprotokoll nach #188; Datenschutzprüfung zum Abschluss | Offen |
+| #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
+| #157, weitere Teile: Deaktivierung und Deinstallation eines Moduls (R28); Abweichung nach Update der Grundrollen (R11); geführte Migration beim Archivieren (R24); Zugriffsprotokoll nach #188 (R10, R43); Datenschutzprüfung zum Abschluss | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
 | #156: Aufbewahrungsfrist der Zuweisungen (5 Jahre nach E40) ist eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an | Offen |

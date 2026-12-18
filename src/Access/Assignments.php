@@ -695,6 +695,26 @@ final class Assignments
     }
 
     /**
+     * Anzahl offener Zuweisungen an diese Rolle: beantragt, aktiv oder gesperrt und nicht abgelaufen.
+     *
+     * @internal
+     */
+    public static function openFor(string $organizationId, string $role): int
+    {
+        $now = self::now();
+        $count = 0;
+        $rows = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('function_role', $role)
+            ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->get(['valid_until']);
+        foreach ($rows as $row) {
+            if ($row->valid_until === null || $now < self::read((string) $row->valid_until)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
      * Funktionsrollen, die das Konto in der Organisation hat: wirksam oder gesperrt und nicht abgelaufen. Innerhalb
      * einer Transaktion aufrufen.
      *
@@ -759,6 +779,10 @@ final class Assignments
      */
     private static function assertRoleOpen(Assignment $assignment): void
     {
+        $role = $assignment->functionRole;
+        if ($role !== null && RoleCatalog::isCustomKey($role) && CustomRoles::enabled() && ! CustomRoles::has($assignment->organizationId, $role)) {
+            throw new AssignmentRefused(['Diese eigene Rolle führt die Organisation nicht oder sie ist archiviert (R4).']);
+        }
         if ($assignment->functionRole !== null && AccessLocks::roleBlocked(strtolower($assignment->organizationId), $assignment->functionRole)) {
             throw new AssignmentRefused(['Die Rolle ist gesperrt und nimmt keine neuen Zuweisungen an (R37).']);
         }

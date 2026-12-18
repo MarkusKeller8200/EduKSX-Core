@@ -44,6 +44,7 @@ final class TableKinds
         'guest_access_sessions' => TableKind::Helper,
         'access_assignments' => TableKind::Organization,   // lokale Zuweisungen ohne Ident (Etappe 2b)
         'access_mappings' => TableKind::Organization,      // Versionen der anpassbaren Zuordnung (Etappe 2c)
+        'access_custom_roles' => TableKind::Organization,   // eigene Rollen der Schule (Etappe 2c)
         'access_manifest_releases' => TableKind::Organization,   // freigegebener Stand des Manifests je Organisation (Etappe 2c)
         'auth_mode_changes' => TableKind::Helper,       // Anmeldemodus (#189); nur anhängen, ohne Konto-ID
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)

@@ -82,7 +82,7 @@ final class RoleMappings
     public static function draft(string $organizationId, array $custom, string $by): string
     {
         $organizationId = self::prepare($organizationId, $by);
-        self::assertValid($custom);
+        self::assertValid($organizationId, $custom);
 
         return DB::transaction(function () use ($organizationId, $custom, $by): string {
             AccessState::hold($organizationId);
@@ -112,9 +112,9 @@ final class RoleMappings
      */
     public static function change(string $id, array $custom, string $by): void
     {
-        self::assertValid($custom);
         self::step($id, $by, AccessAdministration::MAPPINGS_UPDATE, [self::DRAFT, self::VALIDATED, self::SUBMITTED, self::APPROVED],
             function (stdClass $row) use ($custom, $by): array {
+                self::assertValid((string) $row->organization_id, $custom);
                 if ($row->created_by_id !== $by) {
                     throw new MappingRefused(['Einen Entwurf ändert nur, wer ihn angelegt hat; andere legen einen eigenen an.']);
                 }
@@ -144,8 +144,8 @@ final class RoleMappings
                     throw new MappingRefused(['Inzwischen ist eine andere Version veröffentlicht. Bitte einen neuen Entwurf auf dieser Basis anlegen (R40).']);
                 }
                 $custom = self::content($row);
-                self::assertValid($custom);
-                $impact = RoleMapping::impact(self::template(), self::current($organizationId), $custom);
+                self::assertValid($organizationId, $custom);
+                $impact = RoleMapping::impact(self::base($organizationId), self::current($organizationId), $custom);
                 $own = array_intersect(Assignments::rolesOf($organizationId, (string) $row->created_by_id), array_keys(array_filter(
                     $impact['roles'], fn (array $change): bool => $change['gained'] !== [],
                 )));
@@ -182,7 +182,7 @@ final class RoleMappings
                 throw new MappingRefused(['Den eigenen Entwurf genehmigt niemand selbst (R15, R32).']);
             }
             $organizationId = (string) $row->organization_id;
-            $impact = RoleMapping::impact(self::template(), self::current($organizationId), self::content($row));
+            $impact = RoleMapping::impact(self::base($organizationId), self::current($organizationId), self::content($row));
             foreach (Assignments::rolesOf($organizationId, $approver) as $own) {
                 if (($impact['roles'][$own]['gained'] ?? []) !== []) {
                     throw new MappingRefused(['Wer selbst eine Rolle hat, die mit dieser Änderung Rechte gewinnt, genehmigt sie nicht (R15, R32).']);
@@ -216,8 +216,9 @@ final class RoleMappings
             if ($row->state === self::VALIDATED && (bool) $row->needs_approval) {
                 throw new MappingRefused(['Diese Änderung braucht die Freigabe einer zweiten Person (R15).']);
             }
-            if ((int) $row->base_version !== self::version($organizationId) || $row->manifest !== AccessManifest::fingerprint(self::template())) {
-                throw new MappingRefused(['Basisversion oder Manifest haben sich geändert. Bitte neu validieren und, wo nötig, neu freigeben (R40).']);
+            if ((int) $row->base_version !== self::version($organizationId) || $row->manifest !== AccessManifest::fingerprint(self::template())
+                || RoleMapping::problems(self::base($organizationId), self::content($row)) !== []) {
+                throw new MappingRefused(['Basisversion, Manifest oder die eigenen Rollen haben sich geändert. Bitte neu validieren und, wo nötig, neu freigeben (R40).']);
             }
             $now = self::now();
             DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::PUBLISHED)
@@ -253,7 +254,7 @@ final class RoleMappings
      */
     public static function manifest(string $organizationId): array
     {
-        $manifest = self::template();
+        $manifest = self::base($organizationId);
         if (self::enabled()) {
             $manifest['function_roles'] = RoleMapping::effective($manifest, self::current($organizationId));
         }
@@ -325,9 +326,9 @@ final class RoleMappings
      *
      * @throws MappingRefused
      */
-    private static function assertValid(array $custom): void
+    private static function assertValid(string $organizationId, array $custom): void
     {
-        $problems = RoleMapping::problems(self::template(), $custom);
+        $problems = RoleMapping::problems(self::base($organizationId), $custom);
         if ($problems !== []) {
             throw new MappingRefused($problems);
         }
@@ -358,6 +359,21 @@ final class RoleMappings
         }
 
         return $content;
+    }
+
+    /**
+     * Vorlage des Moduls, ergänzt um die eigenen Rollen der Organisation ({@see CustomRole::MANIFEST_KEY}).
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function base(string $organizationId): array
+    {
+        $manifest = self::template();
+        if (self::enabled()) {
+            $manifest[CustomRole::MANIFEST_KEY] = CustomRoles::parents($organizationId);
+        }
+
+        return $manifest;
     }
 
     /**
