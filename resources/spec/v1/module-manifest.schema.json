@@ -133,6 +133,74 @@
         }
       }
     },
+    "access": {
+      "type": "object",
+      "description": "Berechtigungsmanifest Schema 2 (Rollenkonzept im Core, «Berechtigungsmanifest», E24; Ident #36): Rechte mit allen Eigenschaften, Modulrollen und die Vorlage der Zuordnung Funktionsrolle → Modulrollen. Freiwillig; fehlt es, gilt das bisherige Modell (E32). Ident liest es aus dem Steckbrief und führt es versioniert als Register der Rechte. Den Inhalt prüft eduksx/core (`Access\\AccessManifest::problems`) streng; dieses Schema prüft nur die Form der obersten Ebene. Keine Personendaten.",
+      "required": [
+        "schema",
+        "mode",
+        "abilities",
+        "roles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 2
+        },
+        "mode": {
+          "enum": [
+            "organization",
+            "platform",
+            "hybrid"
+          ]
+        },
+        "abilities": {
+          "type": "object",
+          "description": "Recht (<ressource>.<aktion>) → Eigenschaften (R16).",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+          },
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "roles": {
+          "type": "object",
+          "description": "Modulrolle → Rechte.",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          }
+        },
+        "function_roles": {
+          "type": "object",
+          "description": "Vorlage der Zuordnung Funktionsrolle → Modulrollen (fehlt bei mode = platform).",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "uniqueItems": true
+          }
+        },
+        "functional_platform_roles": {
+          "type": "array",
+          "description": "Plattformrollen der leichten Stufe (E87).",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
     "locales": {
       "type": "array",
       "uniqueItems": true,
