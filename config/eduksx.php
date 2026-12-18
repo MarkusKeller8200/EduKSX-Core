@@ -174,6 +174,40 @@ return [
     ],
 
     /*
+    | Datensicherung (KONZEPT-DATENSICHERUNG, #277, #278): Einzelsnapshot nach DB-Standard C2, ergänzt die Sicherung des
+    | Betriebs. Schalter je Modul (SI9): `list` an; `create` (Schaltfläche), `download` und `restore_command` aus –
+    | gesetzt nur in der Konfiguration bzw. vom Betrieb. `sensitive`: Modul mit besonders schützenswerten Personendaten;
+    | dann gilt `download` nur zusammen mit `download_sensitive`. `self_hosted`: Selbst-Hosting, `download` bleibt aus (SI4).
+    | - public_key: öffentlicher Schlüssel des Betriebs (X25519, base64) aus `php artisan eduksx:sicherung --schluesselpaar`;
+    |   der private Schlüssel liegt nie auf dem Server
+    | - path: Ablage der verschlüsselten Sicherungen; work_path: Zwischenstände (0700, nie im Web-Ordner, nicht in die
+    |   Sicherung des Betriebs); operation_path: Ordner des Betriebs, nur lesend (SI8)
+    | - environments: Erlaubnisliste der Umgebungen (dev, test, prod), in denen eine Sicherung entstehen darf (SI18)
+    | - skip_tables: flüchtige Tabellen, die nicht in den Dump gehören
+    | - routes: Seite «Sicherungen» unter route_path. Dann ist middleware Pflicht und muss das Recht prüfen
+    |   (`backups.read`, nur Plattformkontext, SI11), z. B. ['web', 'auth', 'can:backups.read']
+    */
+    'backups' => [
+        'features' => ['list' => true, 'create' => false, 'download' => false, 'restore_command' => false],
+        'sensitive' => false,
+        'download_sensitive' => false,
+        'self_hosted' => (bool) env('EDUKSX_SELF_HOSTED', false),
+        'public_key' => env('EDUKSX_BACKUP_PUBLIC_KEY'),
+        'path' => env('EDUKSX_BACKUP_PATH'),                    // null = storage/app/eduksx/sicherungen
+        'work_path' => env('EDUKSX_BACKUP_WORK_PATH'),          // null = storage/app/eduksx/sicherungen-arbeit
+        'operation_path' => env('EDUKSX_BACKUP_OPERATION_PATH'),
+        'environments' => ['dev', 'test', 'prod'],
+        'skip_tables' => ['sessions', 'cache', 'cache_locks'],
+        'retention_days' => 30,                                 // Sicherungen auf dem Server (SI14)
+        'manifest_retention_days' => 365,                       // Manifest einer gelöschten Sicherung (SI14)
+        'max_age_hours' => 26,                                  // Systemprüfung: letzte Sicherung zu alt
+        'list_limit' => 50,
+        'routes' => false,
+        'route_path' => 'admin/sicherungen',
+        'middleware' => null,
+    ],
+
+    /*
     | Löschregister ausserhalb der Datenbank (DB-Standard B3, #276): Ablage nur anhängend unter `path`, getrennt von den
     | Datenbanksicherungen (eigenes Volumen); jede Zeile verschlüsselt mit `key` (base64, aus
     | `php artisan eduksx:loeschregister --schluessel`). Frühere Schlüssel nach einem Wechsel unter `previous_keys`.
@@ -448,7 +482,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup'],
         'environment' => [],
         'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

@@ -42,6 +42,10 @@
             "schicht": "fach",
             "kurz": "Servicekonten, Tokens"
         },
+        "Backup": {
+            "schicht": "fach",
+            "kurz": "Datensicherung: Liste, Schalter, verschlüsselter Dump"
+        },
         "Archive": {
             "schicht": "fach",
             "kurz": "Archivangebot"
@@ -178,6 +182,21 @@
             "rueckbezug": false
         },
         {
+            "von": "Backup",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Backup",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Backup",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
             "von": "Console",
             "nach": "Access",
             "rueckbezug": false
@@ -185,6 +204,11 @@
         {
             "von": "Console",
             "nach": "Archive",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Backup",
             "rueckbezug": false
         },
         {
@@ -340,6 +364,11 @@
         {
             "von": "Http",
             "nach": "Auth",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Backup",
             "rueckbezug": false
         },
         {
@@ -510,6 +539,11 @@
         {
             "von": "Settings",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Backup",
             "rueckbezug": false
         },
         {

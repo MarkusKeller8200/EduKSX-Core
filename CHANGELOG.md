@@ -7,6 +7,22 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Datensicherung, erster Block (#276, #277, #278; KONZEPT-DATENSICHERUNG in EduKSX-Architektur):**
+  - `Erasure\ErasureRegister`: Löschregister ausserhalb der Datenbank nach DB-Standard B3 – nur Art, ID, Zeitpunkt und
+    Grund, nur anhängend in Monatsdateien, jede Zeile verschlüsselt (`EDUKSX_ERASURE_KEY`) und hash-verkettet;
+    `apply()` löscht nach einer Wiederherstellung alle registrierten IDs aus den Zielen der Art und bricht ohne
+    erreichbares Register oder bei einer Sicherung vor dem Stichtag ab. Konten, die Ident löscht, trägt der Core selbst
+    ein. Befehl `eduksx:loeschregister` (`--einrichten`, `--pruefen`, `--anwenden`, `--schluessel`).
+  - `Backup\BackupFeatures`, `BackupStore`, `BackupEntry`, `BackupHealth`: Schalter je Modul (`list` an, `create`,
+    `download`, `restore_command` aus; `download` bei besonders schützenswerten Daten nur mit zweitem Schalter, beim
+    Selbst-Hosting nie), Liste aus Manifesten und dem Ordner des Betriebs (nur lesend, ohne Dateinamen und Pfade),
+    Fristen 30 Tage bzw. Manifest 1 Jahr (`eduksx:sicherungen --prune`, täglich 02:50), Seite «Sicherungen»
+    (`eduksx.backups.routes`, Middleware mit Rechteprüfung Pflicht) und eingebaute Systemprüfung `backup`.
+  - `Backup\BackupWriter`, `BackupCipher`, `BackupArchive`: Dump von SQLite und PostgreSQL als JSON Lines, gepackt und
+    mit dem öffentlichen Schlüssel des Betriebs verschlüsselt (libsodium, Strom); konsistenter Schnappschuss, Manifest
+    mit Prüfsumme und Zeilen je Tabelle, ohne Akteur und Grund; ohne Schlüssel keine Sicherung. Befehl
+    `eduksx:sicherung` (`--ausloeser`, `--grund`, `--schluesselpaar`). Vorgänge im Sicherheitsprotokoll
+    (`backup.created`, `backup.deleted`, `erasure.applied`).
 - **Halt und Zugriffsentscheide (#188, Entscheide 18.12.2026):** Ein Halt endet spätestens nach 5 Jahren
   (`SecurityHolds::expire()`), ein 30 Tage überfälliger Halt wird einmal als Ereignis `Security\SecurityHoldOverdue`
   gemeldet (`escalate()`). Gleiche abgelehnte Zugriffe desselben Kontos sind je Stunde ein Eintrag mit Anzahl
