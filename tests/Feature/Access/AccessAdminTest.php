@@ -267,6 +267,9 @@ final class AccessAdminTest extends TestCase
         $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'org_admin', 'bereich_typ' => 'organization', 'gueltig_ab' => '2026-12-18'], self::as('konto-8'))->assertForbidden();
         $this->post('/rechte/zuweisungen/0193a1b2-0000-7000-8000-00000000ffff/entziehen', [], self::as('konto-1'))->assertNotFound();
         $this->assertSame(0, DB::table('access_assignments')->where('subject', 'konto-30')->count());
-        $this->assertSame(0, DB::table('security_events')->where('action', 'access.assignments.viewed')->count());
+        $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'pedagogy.teacher', 'bereich_typ' => 'pupil', 'bereich_wert' => 'p-1', 'gueltig_ab' => '2026-12-18'], self::as('konto-1'))
+            ->assertSessionHasErrors('bereich_typ');
+        $this->assertSame(0, DB::table('security_events')->where('action', 'access.assignments.viewed')->where('result', 'ok')->count());
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignments.viewed')->where('result', 'denied')->count());
     }
 }

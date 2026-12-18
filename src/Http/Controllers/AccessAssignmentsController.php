@@ -14,6 +14,7 @@ use EduKSX\Core\Access\RoleCatalog;
 use EduKSX\Core\Access\ScopeTypes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -55,10 +56,25 @@ final class AccessAssignmentsController
     /** Zuweisungen eines Kontos zeigen: per POST, damit das Konto nicht in der Adresse steht. */
     public function account(Request $request): Response
     {
-        $who = AccessAdmin::require($request, [AccessAdministration::ASSIGNMENTS_READ]);
-        $data = $request->validate(['konto' => ['required', 'string', 'max:255', 'regex:/^[^@\s]+$/']]);
+        if (! AccessAdmin::available() || ! $request->hasSession()) {
+            abort(404);
+        }
+        $who = AccessAdmin::context($request) ?? abort(403);
+        $account = $request->input('konto');
+        if (! is_string($account) || $account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
+            // ohne die Eingabe in die Sitzung zu legen: dort könnte eine Adresse statt einer Kennung stehen
+            return redirect()->route('eduksx.access.assignments')->withErrors(['konto' => __('eduksx::access.assignment_lookup_hint')])->withHeaders(self::HEADERS);
+        }
+        if (! AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_READ)) {
+            try {
+                Assignments::listFor($who['organization'], $account, $who['account']);   // hält den abgewiesenen Versuch im Protokoll fest
+            } catch (AssignmentRefused) {
+                // die Antwort bleibt dieselbe
+            }
+            abort(403);
+        }
 
-        return $this->page($who, (string) $data['konto']);
+        return $this->page($who, $account);
     }
 
     public function store(Request $request): RedirectResponse
@@ -67,7 +83,7 @@ final class AccessAssignmentsController
         $data = $request->validate([
             'konto' => ['required', 'string', 'max:255', 'regex:/^[^@\s]+$/'],
             'rolle' => ['required', 'string', 'max:120'],
-            'bereich_typ' => ['required', 'string', 'max:40'],
+            'bereich_typ' => ['required', 'string', Rule::in(array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN)))],
             'bereich_wert' => ['nullable', 'string', 'max:255'],
             'gueltig_ab' => ['required', 'date_format:Y-m-d'],
             'gueltig_bis' => ['nullable', 'date_format:Y-m-d'],
@@ -76,13 +92,13 @@ final class AccessAssignmentsController
         $utc = new DateTimeZone('UTC');
         $type = (string) $data['bereich_typ'];
         $value = $type === 'organization' ? $who['organization'] : (string) ($data['bereich_wert'] ?? '');
-        $until = is_string($data['gueltig_bis'] ?? null) && $data['gueltig_bis'] !== '' ? new DateTimeImmutable($data['gueltig_bis'].' 00:00:00', $utc) : null;
+        $until = is_string($data['gueltig_bis'] ?? null) && $data['gueltig_bis'] !== '' ? new DateTimeImmutable($data['gueltig_bis'].' 23:59:59', $utc) : null;   // der genannte Tag gilt noch ganz
         $basis = is_string($data['grundlage'] ?? null) && trim($data['grundlage']) !== '' ? trim($data['grundlage']) : null;
         try {
             $id = Assignments::request(new Assignment(Assignment::PERSON, (string) $data['konto'], $who['organization'], (string) $data['rolle'], [],
                 [$type => $value], new DateTimeImmutable($data['gueltig_ab'].' 00:00:00', $utc), $until, $basis), $who['account']);
         } catch (AssignmentRefused $e) {
-            return redirect()->route('eduksx.access.assignments')->withErrors(['schritt' => $e->problems])->withInput()->withHeaders(self::HEADERS);
+            return redirect()->route('eduksx.access.assignments')->withErrors(['schritt' => $e->problems])->withInput($request->except(['grundlage', '_token']))->withHeaders(self::HEADERS);
         }
         $status = Assignments::state($id) === Assignments::ACTIVE ? 'assignment_done_granted' : 'assignment_done_requested';
 
@@ -105,7 +121,10 @@ final class AccessAssignmentsController
                 default => Assignments::revoke($id, $who['account']),
             };
         } catch (AssignmentRefused $e) {
-            return $this->back($who, $assignment->subject, null)->withErrors(['schritt' => $e->problems]);
+            // Einzelheiten zum Stand nur für Personen, die Zuweisungen auch ansehen dürfen
+            $readable = AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_READ);
+
+            return $this->back($who, $assignment->subject, null)->withErrors(['schritt' => $readable ? $e->problems : [__('eduksx::access.assignment_refused')]]);
         }
 
         return $this->back($who, $assignment->subject, __('eduksx::access.assignment_done_'.$step));

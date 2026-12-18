@@ -749,7 +749,7 @@ final class Assignments
     /**
      * Zuweisungen eines Kontos ansehen, für die Rechteverwaltung ({@see AccessAdmin}): Inhalt wie {@see overview()}.
      * Verlangt `access.assignments.read` für die ganze Organisation und steht mit dem Konto als Ziel im
-     * Sicherheitsprotokoll (E33).
+     * Sicherheitsprotokoll (E33), auch als abgewiesener Versuch.
      *
      * @return list<array{id: string, function_role: string|null, scopes: array<string, string>, valid_until: string|null, status: string}>
      *
@@ -766,9 +766,16 @@ final class Assignments
             throw new AssignmentRefused($problems);
         }
         $organizationId = strtolower($organizationId);
-        self::authorize($by, AccessAdministration::ASSIGNMENTS_READ, self::whole($organizationId, $by));
+        $actor = new Actor('user', Str::isUuid($by) ? $by : null);
+        try {
+            self::authorize($by, AccessAdministration::ASSIGNMENTS_READ, self::whole($organizationId, $by));
+        } catch (AssignmentRefused $e) {
+            SecurityLog::step('access.assignments.viewed', ['type' => 'account', 'id' => $subject], 'denied', $organizationId,
+                Str::isUuid($by) ? [] : ['by' => $by], null, $actor);
+            throw $e;
+        }
         SecurityLog::step('access.assignments.viewed', ['type' => 'account', 'id' => $subject], 'ok', $organizationId,
-            Str::isUuid($by) ? [] : ['by' => $by], null, new Actor('user', Str::isUuid($by) ? $by : null));
+            Str::isUuid($by) ? [] : ['by' => $by], null, $actor);
 
         return self::overview($organizationId, $subject);
     }
@@ -793,7 +800,13 @@ final class Assignments
         try {
             self::authorize($by, AccessAdministration::APPROVALS_APPROVE, self::whole($organizationId, $by));
         } catch (AssignmentRefused) {
-            self::authorize($by, AccessAdministration::APPROVALS_REVIEW, self::whole($organizationId, $by));
+            try {
+                self::authorize($by, AccessAdministration::APPROVALS_REVIEW, self::whole($organizationId, $by));
+            } catch (AssignmentRefused $e) {
+                SecurityLog::step('access.approvals.viewed', null, 'denied', $organizationId, Str::isUuid($by) ? [] : ['by' => $by], null,
+                    new Actor('user', Str::isUuid($by) ? $by : null));
+                throw $e;
+            }
         }
         $now = self::now();
         $out = [];

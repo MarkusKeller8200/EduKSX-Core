@@ -129,6 +129,7 @@ return [
     'assignment_status_role_locked' => 'Rolle gesperrt',
     'assignment_status_source_not_effective' => 'Quelle wirkt nicht',
     'assignment_status_effective' => 'Wirksam',
+    'assignment_refused' => 'Der Schritt ist nicht möglich.',
     'assignment_done_granted' => 'Die Zuweisung ist wirksam.',
     'assignment_done_requested' => 'Die Zuweisung ist beantragt und wartet auf eine zweite Person.',
     'assignment_done_genehmigen' => 'Der Antrag ist genehmigt.',

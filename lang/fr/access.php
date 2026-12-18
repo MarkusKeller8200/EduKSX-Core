@@ -129,6 +129,7 @@ return [
     'assignment_status_role_locked' => 'Rôle bloqué',
     'assignment_status_source_not_effective' => 'Source sans effet',
     'assignment_status_effective' => 'Effective',
+    'assignment_refused' => 'Cette étape n’est pas possible.',
     'assignment_done_granted' => 'L’attribution est effective.',
     'assignment_done_requested' => 'L’attribution est demandée et attend une deuxième personne.',
     'assignment_done_genehmigen' => 'La demande est approuvée.',
