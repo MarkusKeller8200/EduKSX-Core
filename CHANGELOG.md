@@ -11,7 +11,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Einmalcode aus (R13, E38, E44): Funktionsrolle, Geltungsbereiche und Grundlage wie bei einer Zuweisung, höchstens
   90 Tage, Link und Code nur als Hash und nur über verschiedene Kanäle, Code einmal verwendbar und atomar verbraucht,
   Sperre nach Fehlversuchen, Sitzung mit Leerlauf und Höchstdauer (`Access\GuestSession`); Sperre, Widerruf und Ablauf
-  beenden laufende Sitzungen. Der Baustein verschickt nichts und kennt keine Adresse. Zusatzbereich, aus bis
+  beenden laufende Sitzungen; mit Widerruf und Ablauf fallen Geltungsbereiche und Grundlage weg, `forget()` löscht
+  sofort. Der Baustein verschickt nichts und kennt keine Adresse; er braucht das Sicherheitsprotokoll. Zusatzbereich, aus bis
   `eduksx.guest_access.enabled`; Tabellen `guest_accesses`, `guest_access_codes`, `guest_access_sessions`
   (`vendor:publish --tag=eduksx-guest-access-migrations`). Der Claim eines Gastes im lokalen Betrieb folgt mit
   Etappe 2b; für Module ändert sich nichts.

@@ -82,7 +82,8 @@ return [
     /*
     | Zugang ohne Konto per Link und Einmalcode (docs/KONZEPT-ROLLEN.md R13, E38, E44; Access\GuestAccess). Nur Hashes;
     | der Baustein verschickt nichts, das Modul stellt Link und Code über verschiedene Kanäle zu. `max_days` kann die
-    | 90 Tage nur kürzen. Tabellen: php artisan vendor:publish --tag=eduksx-guest-access-migrations
+    | 90 Tage nur kürzen; auch die übrigen Werte lassen sich nur strenger einstellen (Obergrenzen in GuestAccess).
+    | Braucht das Sicherheitsprotokoll. Tabellen: php artisan vendor:publish --tag=eduksx-guest-access-migrations
     */
     'guest_access' => [
         'enabled' => (bool) env('EDUKSX_GUEST_ACCESS', false),
@@ -95,7 +96,7 @@ return [
         'lock_after' => 10,                     // Fehlversuche bis zur Sperre des Zugangs
         'session_idle' => 1800,                 // Sitzung endet nach so vielen Sekunden ohne Anfrage
         'session_max' => 14400,                 // längste Dauer einer Sitzung in Sekunden
-        'retention_days' => 30,                 // abgelaufene und widerrufene Zugänge löschen nach so vielen Tagen
+        'retention_days' => 30,                 // leere Hülle abgelaufener und widerrufener Zugänge löschen nach so vielen Tagen
     ],
 
     /*

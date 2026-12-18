@@ -199,8 +199,10 @@ final class DataClasses
             'organization_id' => DataClass::Internal,
             'purpose' => DataClass::Internal,
             'function_role' => DataClass::Internal,
-            'scopes' => DataClass::Personal,       // kann auf eine Klasse oder ein einzelnes Kind verweisen (nur IDs)
-            'basis' => DataClass::Internal,
+            // Verweis auf eine Klasse oder ein einzelnes Kind (nur IDs) und Grundlage: bis zur Klärung der Einstufung wie
+            // besonders schützenswert (docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md O11)
+            'scopes' => DataClass::Sensitive,
+            'basis' => DataClass::Sensitive,
             'link_channel' => DataClass::Internal,
             'token_hash' => DataClass::Secret,
             'single_use' => DataClass::Internal,
@@ -231,8 +233,8 @@ final class DataClasses
             'organization_id' => DataClass::Internal,
             'guest_access_id' => DataClass::Internal,
             'session_version' => DataClass::Internal,
-            'started_at' => DataClass::Internal,
-            'last_seen_at' => DataClass::Internal,
+            'started_at' => DataClass::Personal,   // Nutzung durch eine bestimmbare Person
+            'last_seen_at' => DataClass::Personal,
             'expires_at' => DataClass::Internal,
             'ended_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,

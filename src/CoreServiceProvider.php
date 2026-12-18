@@ -166,6 +166,15 @@ final class CoreServiceProvider extends ServiceProvider
             });
         }
 
+        // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)
+        if (GuestAccess::enabled()) {
+            Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
+                if (is_string($event->data['organization_id'] ?? null)) {
+                    GuestAccess::forgetOrganization($event->data['organization_id']);
+                }
+            });
+        }
+
         // Mail-Protokoll ohne Inhalt (#53): schreibt nur, wenn die Tabelle angelegt ist
         if (config('eduksx.mail_log.enabled', true)) {
             Event::listen(fn (MessageSent $event) => MailLog::sent($event));

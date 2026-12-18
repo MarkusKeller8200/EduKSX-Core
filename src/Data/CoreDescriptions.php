@@ -164,7 +164,7 @@ final class CoreDescriptions
             'purpose' => ['Zweck', 'Schlüssel des Moduls, z. B. transition.teacher'],
             'function_role' => ['Funktionsrolle', 'Schlüssel aus dem Rollenkatalog; leer bei einer reinen Bestätigung (E54)'],
             'scopes' => ['Geltungsbereiche', 'Typ und technische ID, z. B. Klasse im Übertritt oder ein Kind; nie ein Name'],
-            'basis' => ['Grundlage', 'Verweis auf Vertrag, Auftrag oder Verfahren (E49); nie ein Name oder eine Adresse'],
+            'basis' => ['Grundlage', 'Verweis auf Vertrag, Auftrag oder Verfahren (E49), ohne Leerzeichen; nie ein Name oder eine Adresse; fällt mit Widerruf und Ablauf weg'],
             'link_channel' => ['Kanal des Links', 'der Code geht über einen anderen Kanal (E44)', ['mail' => 'E-Mail', 'sms' => 'SMS', 'letter' => 'Brief', 'in_person' => 'persönlich', 'phone' => 'Telefon']],
             'token_hash' => ['Hash des Links', 'SHA-256; der Link selbst wird nie gespeichert'],
             'single_use' => ['Einmalig', 'lässt sich genau einmal einlösen'],

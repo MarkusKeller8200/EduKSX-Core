@@ -60,7 +60,7 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Rollenvorschlag aus Edulog | vorgeschlagene Funktionsrolle je Konto, bis zur Bestätigung | Mitarbeitende | Ident | personenbezogen | bis Bestätigung oder Ablehnung (E29) |
 | Bestätigung des ersten Organisations-Admins | Referenz des Auftrags, vorgesehene Person, bestätigende Stelle, Hash von Link und Code | Organisations-Admin, bestätigende Stelle | Ident, lokal im Modul | personenbezogen | Antrag 14 Tage, Protokoll 5 Jahre (E54, E40) |
 | Rechte-Inspektor und Matrix | Einsicht in wirksame Rechte anderer Personen, Export der Matrix | alle Akteure | Modul, Ident | personenbezogen | keine eigene Ablage; Export bei der Organisation |
-| Zugang ohne Konto | Hash von Link und Code, Funktionsrolle, Geltungsbereich, Frist, Fehlversuche, Sitzung | abgebende Lehrpersonen, Eltern, Lernende | Modul | personenbezogen | bis Frist oder Abschluss, höchstens 90 Tage (E44) |
+| Zugang ohne Konto | Hash von Link und Code, Funktionsrolle, Geltungsbereich, Grundlage, Frist, Fehlversuche, Sitzung | abgebende Lehrpersonen, Eltern, Lernende | Modul (`guest_accesses`, `guest_access_codes`, `guest_access_sessions`) | personenbezogen; Geltungsbereich und Grundlage bis zur Klärung von O11 wie besonders schützenswert | Funktionsrolle, Geltungsbereich und Grundlage bis Frist oder Widerruf, höchstens 90 Tage (E44); leere Hülle und Sitzungen 30 Tage danach; Löschung auf Verlangen sofort |
 | Servicekonto | technische Identität, Modulrollen, verwaltende Person | Verwaltende | Ident, lokal im Modul | intern, Geheimnis: geheim | bis Enddatum |
 | Sicherheitsprotokoll | Zeitpunkt, Akteur, Organisation, Modul, Recht, Ergebnis und Grund, Referenzen; keine Inhalte | alle Akteure | Modul, Ident | personenbezogen | 12 Monate bzw. 5 Jahre je Kategorie (E40) |
 | Notfallzugriff | Anlass, Umfang, Beginn und Ende, Sichtung | Plattformbetrieb, mittelbar Betroffene der eingesehenen Daten | Modul | personenbezogen | 5 Jahre (E40) |
@@ -227,5 +227,6 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: Zeile «Zugang ohne Konto» an den Baustein angeglichen (#149).
 - 2026-12-18: angelegt als Entwurf (#176), auf Grundlage von Konzept 1.15; Auflagen der unabhängigen Datenschutzprüfung
   eingearbeitet (Risiken 18–23, O11, Bedingungen für das Restrisiko, Status je Risiko geschärft).

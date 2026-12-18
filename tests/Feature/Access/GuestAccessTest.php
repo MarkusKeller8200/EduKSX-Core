@@ -9,6 +9,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use LogicException;
 
@@ -61,12 +62,12 @@ final class GuestAccessTest extends TestCase
     private static function issue(int $days = 30, bool $singleUse = false, string $organization = self::ORG): array
     {
         return GuestAccess::issue($organization, 'transition.teacher', 'transition.teacher', self::SCOPES,
-            CarbonImmutable::now('UTC')->addDays($days), 'Übertritt 2027', GuestAccess::MAIL, $singleUse);
+            CarbonImmutable::now('UTC')->addDays($days), 'uebertritt-2027', GuestAccess::MAIL, $singleUse);
     }
 
     private static function open(array $access): GuestSession
     {
-        $code = GuestAccess::code($access['id'], GuestAccess::SMS);
+        $code = GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
         self::assertIsString($code);
         $session = GuestAccess::redeem($access['token'], $code);
         self::assertInstanceOf(GuestSession::class, $session);
@@ -92,7 +93,7 @@ final class GuestAccessTest extends TestCase
     public function test_only_hashes_are_stored(): void
     {
         $access = self::issue();
-        $code = GuestAccess::code($access['id'], GuestAccess::SMS);
+        $code = GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
         GuestAccess::redeem($access['token'], 'FALSCH00');
         GuestAccess::redeem($access['token'], (string) $code);
 
@@ -116,7 +117,7 @@ final class GuestAccessTest extends TestCase
         $access = self::issue();
 
         $this->expectException(InvalidArgumentException::class);
-        GuestAccess::code($access['id'], GuestAccess::MAIL);
+        GuestAccess::code(self::ORG, $access['id'], GuestAccess::MAIL);
     }
 
     /** R13, E44: Ein Zugang ist immer befristet und gilt höchstens 90 Tage; die Einstellung kann nur kürzen. */
@@ -138,7 +139,7 @@ final class GuestAccessTest extends TestCase
     public function test_access_needs_a_future_end(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        GuestAccess::issue(self::ORG, 'transition.teacher', 'transition.teacher', self::SCOPES, CarbonImmutable::now('UTC')->subMinute(), 'Übertritt 2027', GuestAccess::MAIL);
+        GuestAccess::issue(self::ORG, 'transition.teacher', 'transition.teacher', self::SCOPES, CarbonImmutable::now('UTC')->subMinute(), 'uebertritt-2027', GuestAccess::MAIL);
     }
 
     /** E38, E49: Mit Funktionsrolle sind Geltungsbereich und Grundlage Pflicht; unbekannte Rollen und Typen werden abgewiesen. */
@@ -146,14 +147,18 @@ final class GuestAccessTest extends TestCase
     {
         $until = CarbonImmutable::now('UTC')->addDays(10);
         $cases = [
-            ['transition.teacher', [], 'Übertritt 2027'],
+            ['transition.teacher', [], 'uebertritt-2027'],
             ['transition.teacher', self::SCOPES, null],
             ['transition.teacher', self::SCOPES, ' '],
-            ['transition.teacher', ['unbekannt' => 'x'], 'Übertritt 2027'],
-            ['transition', self::SCOPES, 'Übertritt 2027'],
-            ['gibt.es_nicht', self::SCOPES, 'Übertritt 2027'],
+            ['transition.teacher', self::SCOPES, 'mit Leerzeichen'],
+            ['transition.teacher', self::SCOPES, 'name@schule.example'],
+            ['transition.teacher', ['organization' => self::ORG], 'uebertritt-2027'],
+            ['transition.teacher', ['site' => 'site-nord', 'level' => 'cycle-3'], 'uebertritt-2027'],
+            ['transition.teacher', ['unbekannt' => 'x'], 'uebertritt-2027'],
+            ['transition', self::SCOPES, 'uebertritt-2027'],
+            ['gibt.es_nicht', self::SCOPES, 'uebertritt-2027'],
             [null, self::SCOPES, null],
-            [null, [], 'Übertritt 2027'],
+            [null, [], 'uebertritt-2027'],
         ];
         foreach ($cases as $index => [$role, $scopes, $basis]) {
             try {
@@ -169,7 +174,7 @@ final class GuestAccessTest extends TestCase
     public function test_code_is_consumed_once(): void
     {
         $access = self::issue();
-        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
 
         $this->assertNotNull(GuestAccess::redeem($access['token'], $code));
         $this->assertNull(GuestAccess::redeem($access['token'], $code));
@@ -180,7 +185,7 @@ final class GuestAccessTest extends TestCase
     public function test_consumed_code_never_opens_a_second_session(): void
     {
         $access = self::issue();
-        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
         DB::table('guest_access_codes')->update(['consumed_at' => '2026-12-18 08:00:00']);
 
         $this->assertNull(GuestAccess::redeem($access['token'], $code));
@@ -191,10 +196,10 @@ final class GuestAccessTest extends TestCase
     public function test_code_expires_and_is_replaced(): void
     {
         $access = self::issue();
-        $first = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
-        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS), 'kein zweiter Code in derselben Minute');
+        $first = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
+        $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS), 'kein zweiter Code in derselben Minute');
         self::later(61);
-        $second = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $second = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
 
         $this->assertNull(GuestAccess::redeem($access['token'], $first));
         self::later(601);
@@ -207,11 +212,11 @@ final class GuestAccessTest extends TestCase
         config(['eduksx.guest_access.codes_per_day' => 3]);
         $access = self::issue();
         foreach ([1, 2, 3] as $n) {
-            $this->assertIsString(GuestAccess::code($access['id'], GuestAccess::SMS), "Code {$n}");
+            $this->assertIsString(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS), "Code {$n}");
             self::later(61);
         }
 
-        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS));
+        $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS));
     }
 
     /** R13: Nach zu vielen Fehlversuchen ist der Zugang gesperrt, auch mit dem richtigen Code; die Verwaltung entsperrt. */
@@ -219,16 +224,16 @@ final class GuestAccessTest extends TestCase
     {
         config(['eduksx.guest_access.lock_after' => 3]);
         $access = self::issue();
-        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
         foreach ([1, 2, 3] as $n) {
             $this->assertNull(GuestAccess::redeem($access['token'], 'FALSCH0'.$n));
         }
 
         $this->assertNotNull(DB::table('guest_accesses')->value('locked_at'));
         $this->assertNull(GuestAccess::redeem($access['token'], $code));
-        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS));
+        $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS));
 
-        $this->assertTrue(GuestAccess::unlock($access['id']));
+        $this->assertTrue(GuestAccess::unlock(self::ORG, $access['id']));
         $this->assertSame(0, (int) DB::table('guest_accesses')->value('failed_attempts'));
         self::later(61);
         self::open($access);
@@ -239,7 +244,7 @@ final class GuestAccessTest extends TestCase
     {
         config(['eduksx.guest_access.code_attempts' => 2, 'eduksx.guest_access.lock_after' => 50]);
         $access = self::issue();
-        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
         GuestAccess::redeem($access['token'], 'FALSCH01');
         GuestAccess::redeem($access['token'], 'FALSCH02');
 
@@ -252,16 +257,16 @@ final class GuestAccessTest extends TestCase
     {
         $revoked = self::issue();
         $session = self::open($revoked);
-        $this->assertTrue(GuestAccess::revoke($revoked['id']));
+        $this->assertTrue(GuestAccess::revoke(self::ORG, $revoked['id']));
         $this->assertNull(GuestAccess::session($session->id));
-        $this->assertFalse(GuestAccess::revoke($revoked['id']));
-        $this->assertNull(GuestAccess::code($revoked['id'], GuestAccess::SMS));
+        $this->assertFalse(GuestAccess::revoke(self::ORG, $revoked['id']));
+        $this->assertNull(GuestAccess::code(self::ORG, $revoked['id'], GuestAccess::SMS));
 
         $locked = self::issue();
         $session = self::open($locked);
-        $this->assertTrue(GuestAccess::lock($locked['id']));
+        $this->assertTrue(GuestAccess::lock(self::ORG, $locked['id']));
         $this->assertNull(GuestAccess::session($session->id));
-        $this->assertTrue(GuestAccess::unlock($locked['id']));
+        $this->assertTrue(GuestAccess::unlock(self::ORG, $locked['id']));
         $this->assertNull(GuestAccess::session($session->id), 'eine frühere Sitzung lebt nach dem Entsperren nicht wieder auf');
     }
 
@@ -269,7 +274,7 @@ final class GuestAccessTest extends TestCase
     public function test_expiry_ends_running_sessions(): void
     {
         $access = GuestAccess::issue(self::ORG, 'transition.teacher', 'transition.teacher', self::SCOPES,
-            CarbonImmutable::now('UTC')->addMinutes(20), 'Übertritt 2027', GuestAccess::MAIL);
+            CarbonImmutable::now('UTC')->addMinutes(20), 'uebertritt-2027', GuestAccess::MAIL);
         $session = self::open($access);
 
         $this->assertSame('2026-12-18 08:20:00', $session->expiresAt->format('Y-m-d H:i:s'));
@@ -277,7 +282,7 @@ final class GuestAccessTest extends TestCase
         $this->assertNotNull(GuestAccess::session($session->id));
         self::later(61);
         $this->assertNull(GuestAccess::session($session->id));
-        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS));
+        $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS));
     }
 
     /** R13: Eine Sitzung endet nach Untätigkeit, nach der längsten Dauer und beim Abmelden. */
@@ -309,14 +314,14 @@ final class GuestAccessTest extends TestCase
     public function test_single_use_confirmation_without_role(): void
     {
         $access = GuestAccess::issue(self::ORG, 'access.first_admin', null, [], CarbonImmutable::now('UTC')->addDays(14), null, GuestAccess::LETTER, true);
-        $code = (string) GuestAccess::code($access['id'], GuestAccess::MAIL);
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::MAIL);
         $session = GuestAccess::redeem($access['token'], $code);
 
         $this->assertNotNull($session);
         $this->assertNull($session->functionRole);
         $this->assertSame([], $session->scopes);
         self::later(61);
-        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::MAIL));
+        $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::MAIL));
         $this->assertNotNull(DB::table('guest_accesses')->value('used_at'));
     }
 
@@ -325,8 +330,8 @@ final class GuestAccessTest extends TestCase
     {
         $one = self::issue();
         $two = self::issue(organization: self::OTHER);
-        $code = (string) GuestAccess::code($two['id'], GuestAccess::SMS);
-        GuestAccess::code($one['id'], GuestAccess::SMS);
+        $code = (string) GuestAccess::code(self::OTHER, $two['id'], GuestAccess::SMS);
+        GuestAccess::code(self::ORG, $one['id'], GuestAccess::SMS);
 
         $this->assertNull(GuestAccess::redeem($one['token'], $code));
         $session = GuestAccess::redeem($two['token'], $code);
@@ -337,15 +342,15 @@ final class GuestAccessTest extends TestCase
     public function test_unknown_input_gives_nothing(): void
     {
         $access = self::issue();
-        GuestAccess::code($access['id'], GuestAccess::SMS);
+        GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
 
         $this->assertNull(GuestAccess::redeem('eduksx_ga_unbekannt', 'ABCDEFGH'));
         $this->assertNull(GuestAccess::redeem('', ''));
         $this->assertNull(GuestAccess::redeem(str_repeat('x', 5000), str_repeat('9', 5000)));
         $this->assertNull(GuestAccess::session('keine-uuid'));
         $this->assertNull(GuestAccess::session('0193a1b2-0000-7000-8000-00000000ffff'));
-        $this->assertNull(GuestAccess::code('0193a1b2-0000-7000-8000-00000000ffff', GuestAccess::SMS));
-        $this->assertFalse(GuestAccess::revoke('keine-uuid'));
+        $this->assertNull(GuestAccess::code(self::ORG, '0193a1b2-0000-7000-8000-00000000ffff', GuestAccess::SMS));
+        $this->assertFalse(GuestAccess::revoke(self::ORG, 'keine-uuid'));
         $this->assertSame(0, (int) DB::table('guest_accesses')->value('failed_attempts'), 'ein fremder Link zählt nicht gegen diesen Zugang');
     }
 
@@ -356,7 +361,7 @@ final class GuestAccessTest extends TestCase
         $this->assertSame('1100', GuestAccess::normalize('ILoO'));
 
         $access = self::issue();
-        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
         $this->assertMatchesRegularExpression('/^['.GuestAccess::CODE_ALPHABET.']{8}$/', $code);
         $this->assertNotNull(GuestAccess::redeem($access['token'], strtolower(substr($code, 0, 4)).' - '.substr($code, 4)));
     }
@@ -371,7 +376,7 @@ final class GuestAccessTest extends TestCase
 
         $this->assertSame(2, GuestAccess::revokePurpose(self::ORG, 'transition.teacher'));
         $this->assertNull(GuestAccess::session($session->id));
-        $this->assertIsString(GuestAccess::code($foreign['id'], GuestAccess::SMS));
+        $this->assertIsString(GuestAccess::code(self::OTHER, $foreign['id'], GuestAccess::SMS));
     }
 
     /** E44: Abgelaufene und widerrufene Zugänge werden nach der Frist samt Codes und Sitzungen gelöscht. */
@@ -386,6 +391,110 @@ final class GuestAccessTest extends TestCase
         $this->assertSame([$keep['id']], DB::table('guest_accesses')->pluck('id')->all());
         $this->assertSame(0, DB::table('guest_access_codes')->count());
         $this->assertSame(0, DB::table('guest_access_sessions')->count());
+    }
+
+    /** R22: Verwaltet wird ein Zugang nur in seiner Organisation; eine Sitzung gilt nur dort. */
+    public function test_access_is_bound_to_its_organization(): void
+    {
+        $access = self::issue();
+        $session = self::open($access);
+
+        $this->assertNull(GuestAccess::code(self::OTHER, $access['id'], GuestAccess::SMS));
+        $this->assertFalse(GuestAccess::revoke(self::OTHER, $access['id']));
+        $this->assertFalse(GuestAccess::lock(self::OTHER, $access['id']));
+        $this->assertFalse(GuestAccess::forget(self::OTHER, $access['id']));
+        $this->assertNull(GuestAccess::session($session->id, self::OTHER));
+        $this->assertNotNull(GuestAccess::session($session->id, self::ORG));
+        $this->assertNotNull(GuestAccess::session($session->id));
+    }
+
+    /** R13: Auch ohne offenen Code zählen Fehlversuche und sperren den Zugang; ein gesperrter Link zählt nicht weiter. */
+    public function test_failed_attempts_without_code_lock_the_access(): void
+    {
+        config(['eduksx.guest_access.lock_after' => 2]);
+        $access = self::issue();
+        GuestAccess::redeem($access['token'], 'ABCDEFGH');
+        GuestAccess::redeem($access['token'], 'ABCDEFGH');
+
+        $this->assertNotNull(DB::table('guest_accesses')->value('locked_at'));
+        GuestAccess::redeem($access['token'], 'ABCDEFGH');
+        $this->assertSame(2, (int) DB::table('guest_accesses')->value('failed_attempts'));
+    }
+
+    /** R13: Der Widerruf macht offene Codes ungültig und entfernt Funktionsrolle, Geltungsbereiche und Grundlage. */
+    public function test_revoke_invalidates_codes_and_clears_the_binding(): void
+    {
+        $access = self::issue();
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
+        GuestAccess::revoke(self::ORG, $access['id']);
+
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+        $row = DB::table('guest_accesses')->first();
+        $this->assertNull($row->function_role);
+        $this->assertNull($row->scopes);
+        $this->assertNull($row->basis);
+        $this->assertSame(0, (int) $row->failed_attempts, 'ein widerrufener Link zählt nicht');
+    }
+
+    /** E40: Abgelaufene Zugänge verlieren ihre Bindung sofort, widerrufene werden nach der Frist gelöscht; die Löschung wird gezählt. */
+    public function test_purge_clears_expired_and_removes_revoked_accesses(): void
+    {
+        $expired = self::issue(1);
+        $revoked = self::issue(60);
+        GuestAccess::revoke(self::ORG, $revoked['id']);
+        self::later(2 * 86400);
+
+        $this->assertSame(0, GuestAccess::purge());
+        $this->assertNull(DB::table('guest_accesses')->where('id', $expired['id'])->value('scopes'));
+        self::later(31 * 86400);
+        $this->assertSame(2, GuestAccess::purge());
+        $this->assertSame(0, DB::table('guest_accesses')->count());
+        $this->assertSame('{"count":2}', DB::table('security_events')->where('action', 'guest_access.purged')->value('details'));
+    }
+
+    /** E57: Löschung auf Verlangen und bei gelöschter Organisation entfernt Zugang, Codes und Sitzungen sofort. */
+    public function test_forget_deletes_immediately(): void
+    {
+        $one = self::issue();
+        self::open($one);
+        $two = self::issue();
+        self::issue(organization: self::OTHER);
+
+        $this->assertTrue(GuestAccess::forget(self::ORG, $one['id']));
+        $this->assertSame(0, DB::table('guest_access_sessions')->count());
+        $this->assertSame(0, DB::table('guest_access_codes')->count());
+        $this->assertSame(1, GuestAccess::forgetOrganization(self::ORG));
+        $this->assertSame(0, DB::table('guest_accesses')->where('id', $two['id'])->count());
+        $this->assertSame(1, DB::table('guest_accesses')->count());
+        $this->assertSame(0, GuestAccess::forgetOrganization('keine-uuid'));
+    }
+
+    /** E44, E68: Ohne Sicherheitsprotokoll stellt der Baustein nichts aus und lässt niemanden ein. */
+    public function test_without_security_log_nothing_works(): void
+    {
+        $access = self::issue();
+        $code = (string) GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
+        Schema::drop('security_events');
+
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+        $this->expectException(LogicException::class);
+        self::issue();
+    }
+
+    /** E44: Einstellungen lassen sich nur strenger wählen; Werte über der Obergrenze gelten nicht. */
+    public function test_settings_cannot_be_loosened(): void
+    {
+        config(['eduksx.guest_access.session_max' => 999999, 'eduksx.guest_access.session_idle' => 999999, 'eduksx.guest_access.lock_after' => 999]);
+        $access = self::issue();
+        $session = self::open($access);
+
+        $this->assertSame('2026-12-18 12:00:00', $session->expiresAt->format('Y-m-d H:i:s'));
+        self::later(1801);
+        $this->assertNull(GuestAccess::session($session->id));
+        foreach (range(1, 15) as $n) {
+            GuestAccess::redeem($access['token'], 'FALSCH00');
+        }
+        $this->assertNotNull(DB::table('guest_accesses')->value('locked_at'));
     }
 
     /** R34: Ohne Schalter stellt der Baustein nichts aus und lässt nichts ein. */
@@ -409,7 +518,7 @@ final class GuestAccessTest extends TestCase
         config(['eduksx.guest_access.hash_key' => null, 'app.key' => 'kurz']);
 
         $this->expectException(LogicException::class);
-        GuestAccess::code($access['id'], GuestAccess::SMS);
+        GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
     }
 
     /** R13: Das Aufräumen läuft im Zeitplan, sobald der Baustein ein ist. */
