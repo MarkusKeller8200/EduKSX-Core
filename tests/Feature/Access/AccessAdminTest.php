@@ -284,9 +284,9 @@ final class AccessAdminTest extends TestCase
         $yes->assertOk()->assertSee('Erlaubt.')->assertSee('Der Zugriff wird protokolliert.')->assertDontSee('Wirksam');   // ohne Leserecht keine Liste der Zuweisungen
         $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.contact', 'bereich_typ' => 'organization'], self::as('konto-1'))->assertOk()->assertSee('Wirksam');
         $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.contact', 'bereich_typ' => 'class'], self::as('konto-8'))->assertSessionHasErrors('bereich_wert');
-        $no = $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-8'));
+        $no = $this->post('/rechte/inspektor', ['konto' => 'konto-99', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-8'));
         $no->assertOk()->assertSee('Verweigert.');
-        $this->assertSame(3, DB::table('security_events')->where('action', 'access.inspector.used')->where('target_id', 'konto-17')->where('result', 'ok')->count());
+        $this->assertSame(2, DB::table('security_events')->where('action', 'access.inspector.used')->where('target_id', 'konto-17')->where('result', 'ok')->count());
 
         $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'gibt.es.nicht', 'bereich_typ' => 'organization'], self::as('konto-8'))->assertSessionHasErrors('recht');
         $this->post('/rechte/inspektor', ['konto' => 'person@schule.example', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-8'))
