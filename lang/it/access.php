@@ -159,4 +159,12 @@ return [
     'inspector_reason_state_stale' => 'Lo stato dei blocchi non è aggiornato; finché non viene rinnovato non vale nulla.',
     'inspector_reason_scope_unresolved' => 'L’ambito dell’oggetto non è determinato.',
     'inspector_reason_actor_not_allowed' => 'Il diritto non è previsto per questo tipo di conto.',
+    'reviews' => 'Verifica annuale',
+    'review_intro' => 'Le assegnazioni senza data di fine vengono confermate al cambio dell’anno scolastico. Ciò che non è confermato entro il :deadline viene bloccato.',
+    'review_none' => 'In questo ciclo non c’è più nulla da confermare.',
+    'review_caption' => 'Assegnazioni ancora da confermare',
+    'review_confirm' => 'Confermare',
+    'review_done' => 'L’assegnazione è confermata.',
+    'export' => 'Esportare la matrice',
+    'export_format' => 'Formato',
 ];

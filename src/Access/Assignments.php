@@ -828,6 +828,45 @@ final class Assignments
         return $out;
     }
 
+    /**
+     * Zuweisungen, die in diesem Durchgang der jährlichen Überprüfung noch zu bestätigen sind ({@see AssignmentReview},
+     * R9), für die Rechteverwaltung ({@see AccessAdmin}). Verlangt `access.reviews.manage` für die ganze Organisation;
+     * im Protokoll steht die Anzahl, auch der abgewiesene Versuch. Verweise auf einzelne Lernende oder Beziehungen
+     * erscheinen nicht.
+     *
+     * @return list<array{id: string, subject: string, function_role: string|null, scopes: array<string, string>, state: string, own: bool}> `own`: selbst begünstigt
+     *
+     * @throws AssignmentRefused
+     */
+    public static function reviewsDue(string $organizationId, string $by): array
+    {
+        self::assertWritable();
+        $problems = [...self::idProblems($by), ...(Str::isUuid($organizationId) ? [] : ['Die Organisation fehlt.'])];
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+        $organizationId = strtolower($organizationId);
+        $actor = new Actor('user', Str::isUuid($by) ? $by : null);
+        try {
+            self::authorize($by, AccessAdministration::REVIEWS_MANAGE, self::whole($organizationId, $by));
+        } catch (AssignmentRefused $e) {
+            SecurityLog::step('access.reviews.viewed', null, 'denied', $organizationId, Str::isUuid($by) ? [] : ['by' => $by], null, $actor);
+            throw $e;
+        }
+        $out = [];
+        $ids = AssignmentReview::due($organizationId);
+        foreach ($ids === [] ? [] : DB::table(self::TABLE)->where('organization_id', $organizationId)->whereIn('id', $ids)->orderBy('id')->get() as $row) {
+            $assignment = self::assignment($row);
+            $out[] = [
+                'id' => (string) $row->id, 'subject' => $assignment->subject, 'function_role' => $assignment->functionRole,
+                'scopes' => self::shown($assignment->scopes, true), 'state' => (string) $row->state, 'own' => $assignment->subject === $by,
+            ];
+        }
+        SecurityLog::step('access.reviews.viewed', null, 'ok', $organizationId, ['assignments' => count($out), ...(Str::isUuid($by) ? [] : ['by' => $by])], null, $actor);
+
+        return $out;
+    }
+
     /** Die ganze Organisation als Ziel einer Rechteprüfung (R26). */
     private static function whole(string $organizationId, string $by): Assignment
     {

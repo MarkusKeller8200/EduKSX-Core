@@ -159,4 +159,12 @@ return [
     'inspector_reason_state_stale' => 'Der Sperrstand ist veraltet; bis er erneuert ist, gilt nichts.',
     'inspector_reason_scope_unresolved' => 'Der Geltungsbereich des Objekts ist nicht bestimmt.',
     'inspector_reason_actor_not_allowed' => 'Das Recht ist für diese Art von Konto nicht vorgesehen.',
+    'reviews' => 'Jährliche Überprüfung',
+    'review_intro' => 'Zuweisungen ohne Enddatum werden zum Schuljahreswechsel bestätigt. Was bis :deadline nicht bestätigt ist, wird gesperrt.',
+    'review_none' => 'In diesem Durchgang ist nichts mehr zu bestätigen.',
+    'review_caption' => 'Noch zu bestätigende Zuweisungen',
+    'review_confirm' => 'Bestätigen',
+    'review_done' => 'Die Zuweisung ist bestätigt.',
+    'export' => 'Matrix exportieren',
+    'export_format' => 'Format',
 ];

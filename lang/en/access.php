@@ -159,4 +159,12 @@ return [
     'inspector_reason_state_stale' => 'The lock state is out of date; nothing applies until it is renewed.',
     'inspector_reason_scope_unresolved' => 'The scope of the object is not determined.',
     'inspector_reason_actor_not_allowed' => 'The permission is not intended for this kind of account.',
+    'reviews' => 'Annual review',
+    'review_intro' => 'Assignments without an end date are confirmed at the change of school year. Anything not confirmed by :deadline is locked.',
+    'review_none' => 'Nothing left to confirm in this cycle.',
+    'review_caption' => 'Assignments still to be confirmed',
+    'review_confirm' => 'Confirm',
+    'review_done' => 'The assignment is confirmed.',
+    'export' => 'Export matrix',
+    'export_format' => 'Format',
 ];

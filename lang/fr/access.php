@@ -159,4 +159,12 @@ return [
     'inspector_reason_state_stale' => 'L’état des blocages est périmé ; rien ne s’applique avant son renouvellement.',
     'inspector_reason_scope_unresolved' => 'Le périmètre de l’objet n’est pas déterminé.',
     'inspector_reason_actor_not_allowed' => 'Le droit n’est pas prévu pour ce type de compte.',
+    'reviews' => 'Vérification annuelle',
+    'review_intro' => 'Les attributions sans date de fin sont confirmées au changement d’année scolaire. Ce qui n’est pas confirmé d’ici au :deadline est bloqué.',
+    'review_none' => 'Il n’y a plus rien à confirmer pour ce cycle.',
+    'review_caption' => 'Attributions encore à confirmer',
+    'review_confirm' => 'Confirmer',
+    'review_done' => 'L’attribution est confirmée.',
+    'export' => 'Exporter la matrice',
+    'export_format' => 'Format',
 ];
