@@ -138,13 +138,13 @@ final class IdentHoldsTest extends TestCase
      *
      * @param  list<array<string, mixed>>  $entries
      */
-    private static function claim(string $subject, array $entries, bool $fresh = true, bool $inRequest = true): RoleClaim
+    private static function claim(string $subject, array $entries, bool $fresh = true, bool $inRequest = true, string $version = '42'): RoleClaim
     {
         $now = CarbonImmutable::now()->getTimestamp();
         $claims = [
             'iss' => self::IDENT, 'sub' => $subject, 'aud' => 'registry', 'iat' => $now - 10, 'exp' => $now + 290,
             'eduksx_orgs' => [['id' => self::ORG, 'name' => 'Schule Beispiel']],
-            'eduksx_roles' => ['organization_id' => self::ORG, 'version' => '42', 'actor' => 'person', 'modules' => ['registry' => $entries]],
+            'eduksx_roles' => ['organization_id' => self::ORG, 'version' => $version, 'actor' => 'person', 'modules' => ['registry' => $entries]],
         ];
         if ($fresh) {
             $claims['auth_time'] = $now - 60;
@@ -210,15 +210,25 @@ final class IdentHoldsTest extends TestCase
         Http::fake([self::IDENT.'/api/v1/access/staffing' => function (HttpRequest $request) {
             [$level, $withdrawn, $override, $status] = $this->answer;
             $body = $request->data();
-            $this->assertSame(['organization_id', 'nonce'], array_values(array_diff(array_keys($body), ['roles', 'rights'])));
-            $this->assertStringNotContainsString(self::ISV, $request->body(), 'keine Kennung an Ident (EA8)');
-            $this->assertStringNotContainsString('ISV-2026-014', $request->body());
 
             return Http::response([...[
                 'organization_id' => self::ORG, 'module' => 'registry', 'nonce' => $body['nonce'], 'level' => $level,
                 'withdrawn_30d' => $withdrawn, 'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
             ], ...$override], $status);
         }]);
+    }
+
+    /** EA8: An Ident gehen nur Organisation, Einmalwert und Rollen bzw. Recht, nie eine Kennung oder Geschäftsnummer (nachträglich geprüft, im Rückruf würde ein Fehler zur Antwort «nicht verfügbar»). */
+    private function assertMinimalRequests(): void
+    {
+        $sent = Http::recorded();
+        $this->assertNotSame([], $sent);
+        foreach ($sent as [$request]) {
+            $this->assertSame(['organization_id', 'nonce'], array_values(array_diff(array_keys($request->data()), ['roles', 'rights'])));
+            foreach ([self::ISV, self::DSB, self::PRESIDENT, self::TARGET, 'ISV-2026-014', 'DS-2026-031', self::RECORD] as $never) {
+                $this->assertStringNotContainsString($never, $request->body());
+            }
+        }
     }
 
     /** HI2, HI3, HI7: Antrag und Bestätigung mit Ident; die Kennung aus Ident gilt zeichengenau, auch in der Auswahl (P1). */
@@ -272,7 +282,10 @@ final class IdentHoldsTest extends TestCase
         self::state([['assignment', 'revoked', 'a-isv']]);
         $this->assertNotSame([], self::refused(fn () => AuditHolds::confirm(self::ORG, $request, self::dsb())));
         self::state([], '43');
-        $this->assertNotSame([], self::refused(fn () => AuditHolds::confirm(self::ORG, $request, self::dsb())), 'neue Version');
+        $dsb = self::claim(self::DSB, [self::entry('governance.data_protection_officer', 'a-dsb')], version: '43');
+        $this->assertNotSame([], self::refused(fn () => AuditHolds::confirm(self::ORG, $request, $dsb)), 'neue Version');
+        $last = DB::table('security_events')->where('action', 'access.audit.hold_confirmed')->orderByDesc('id')->value('details');
+        $this->assertFalse(json_decode((string) $last, true)['requester'] ?? null, 'abgewiesen, weil der Antrag zur alten Version gehört');
         self::state();
         AuditHolds::reject(self::ORG, $request, self::dsb());
         $this->assertSame('rejected', DB::table('security_hold_requests')->where('id', $request)->value('state'));
@@ -303,6 +316,28 @@ final class IdentHoldsTest extends TestCase
         $ok = DB::table('security_events')->where('action', 'access.audit.hold_confirmed')->where('result', 'ok')->sole();
         $this->assertSame(['authority' => true, 'staffing' => 'one'], array_intersect_key((array) json_decode((string) $ok->details, true), ['authority' => 1, 'staffing' => 1]));
         Http::assertSent(fn (HttpRequest $request): bool => ($request->data()['rights'] ?? null) === ['access.audit.hold']);
+        $this->assertMinimalRequests();
+    }
+
+    /** P10, E102 f: Wer in der Auswahl eines Halts steht, entscheidet weder beim Setzen noch beim Verschieben oder Aufheben; eine UUID gilt nur in Kleinschrift. */
+    public function test_selected_person_does_not_decide(): void
+    {
+        $selected = fn (): RoleClaim => self::claim(self::TARGET, [self::entry('governance.security_officer', 'a-target')]);
+        $place = AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, self::place());
+        $this->assertStringContainsString('Auswahl', implode(' ', self::refused(fn () => AuditHolds::confirm(self::ORG, $place, $selected()))));
+        $this->assertStringContainsString('Auswahl', implode(' ', self::refused(fn () => AuditHolds::reject(self::ORG, $place, $selected()))));
+        $hold = AuditHolds::confirm(self::ORG, $place, self::dsb());
+
+        $release = AuditHolds::request(self::ORG, self::isv(), AuditHolds::RELEASE, ['hold_id' => $hold]);
+        $this->assertStringContainsString('Auswahl', implode(' ', self::refused(fn () => AuditHolds::confirm(self::ORG, $release, $selected()))), 'Einträge unter dem Halt');
+        $this->assertStringContainsString('Auswahl', implode(' ', self::refused(fn () => AuditHolds::reject(self::ORG, $release, $selected()))));
+        AuditHolds::reject(self::ORG, $release, self::isv());   // zurückziehen geht immer
+        $selectedDenied = DB::table('security_events')->where('result', 'denied')->pluck('details')
+            ->filter(fn (mixed $d): bool => (json_decode((string) $d, true)['selected'] ?? false) === true)->count();
+        $this->assertSame(4, $selectedDenied, 'jeder Versuch steht im Protokoll');
+
+        $upper = [...self::place(), 'actor_id' => '0193A1B2-0000-7000-8000-00000000B017'];
+        $this->assertStringContainsString('Kleinbuchstaben', implode(' ', self::refused(fn () => AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, $upper))));
     }
 
     /** HI8, P2: Meldet Ident die Löschung eines Kontos, fallen seine offenen Anträge weg, auch ohne lokale Verknüpfung. */
@@ -314,6 +349,13 @@ final class IdentHoldsTest extends TestCase
         IdentAccountEvents::forgetSubject(self::ISV);
         $this->assertFalse(DB::table('security_hold_requests')->where('id', $own)->exists());
         $this->assertNull(DB::table('security_hold_requests')->where('id', $decided)->value('decided_by_id'));
+
+        // Sicherheitsprotokoll: nur die Kennung in genau dieser Schreibweise (E102 b)
+        IdentAccountEvents::forgetSubject(self::TARGET);
+        $logins = DB::table('security_events')->where('action', 'login.failed')->orderBy('id')->get(['erased_at', 'details']);
+        $this->assertNotNull($logins[0]->erased_at);
+        $this->assertNull($logins[1]->erased_at, 'andere Schreibweise ist eine andere Person');
+        $this->assertStringContainsString(strtolower(self::TARGET), (string) $logins[1]->details);
     }
 
     /** EA2–EA7, EA10, #339: Mit Ident hebt das Schulpräsidium eine Einschränkung nur bei «eine» ohne Entzug auf; ohne Antwort bleibt sie. */
@@ -338,5 +380,6 @@ final class IdentHoldsTest extends TestCase
         $levels = DB::table('security_events')->where('action', 'access.processing.lift_confirmed')->orderBy('id')->pluck('details')
             ->map(fn (mixed $d): mixed => json_decode((string) $d, true)['staffing'] ?? null)->filter()->values()->all();
         $this->assertSame(['unavailable', 'withdrawn', 'one'], $levels);
+        $this->assertMinimalRequests();
     }
 }

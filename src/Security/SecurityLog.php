@@ -279,32 +279,37 @@ final class SecurityLog
      * und `target_ref` halten die Kette gültig. Einträge, in deren Angaben oder Begründung das Konto noch steht,
      * werden zur leeren Hülle, auch wenn ihre Frist noch läuft (#188, K5). Einträge unter einem Halt bleiben bis
      * zu dessen Ende; beim Aufheben wird genau das nachgeholt ({@see SecurityHolds::release()}). Der Lauf steht als
-     * `security_log.forgotten` im Protokoll: nur Anzahlen, kein Konto.
+     * `security_log.forgotten` im Protokoll: nur Anzahlen, kein Konto. Mit `$exact` (Kennung aus Ident, HI3) zählt nur
+     * die Kennung in genau dieser Schreibweise, und die Schritte von {@see forgetting()} laufen nicht (sie kennen nur
+     * lokale Konten; Anträge vergisst der Aufrufer selbst).
      *
      * @return int Anzahl der geänderten Einträge
      */
-    public static function forget(string $actorId): int
+    public static function forget(string $actorId, bool $exact = false): int
     {
-        $id = strtolower($actorId);
+        $id = $exact ? $actorId : strtolower($actorId);
         if ($id === '') {
             return 0;
         }
-        foreach (self::$forgetting as $step) {
-            $step($id);
+        if (! $exact) {
+            foreach (self::$forgetting as $step) {
+                $step($id);
+            }
         }
         $table = self::table();
         $withTarget = Schema::hasColumn($table, 'hash_version');
         $hulls = SecurityRetention::installed();
         $holds = $hulls && SecurityHolds::installed();
-        $uuid = Str::isUuid($id);   // `actor_id` ist eine UUID-Spalte: andere Kennungen können dort nicht stehen
+        // `actor_id` ist eine UUID-Spalte in Kleinschrift: andere Kennungen können dort nicht stehen
+        $uuid = Str::isUuid($id) && $id === strtolower($id);
 
-        return DB::transaction(function () use ($id, $table, $withTarget, $hulls, $holds, $uuid): int {
+        return DB::transaction(function () use ($id, $table, $withTarget, $hulls, $holds, $uuid, $exact): int {
             /** @var array<int, string> $held Eintrag → was beim Aufheben des Halts nachzuholen ist */
             $held = [];
             $heldIds = $holds ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->distinct()->pluck('security_event_id')->all()) : [];
             $erase = [];
             if ($hulls) {
-                $like = '%'.addcslashes($id, '%_\\').'%';
+                $like = '%'.addcslashes(strtolower($id), '%_\\').'%';
                 $candidates = DB::table($table)->whereNull('erased_at')->where(function ($q) use ($like, $uuid): void {
                     $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like]);
                     if ($uuid) {
@@ -314,7 +319,7 @@ final class SecurityLog
                 foreach ($candidates as $row) {
                     $details = is_string($row->details) ? json_decode($row->details, true) : null;
                     $inReason = $uuid && is_string($row->reason) && str_contains(strtolower($row->reason), $id);
-                    if (! $inReason && ! (is_array($details) && self::mentions($details, $id))) {
+                    if (! $inReason && ! (is_array($details) && self::mentions($details, $id, $exact))) {
                         continue;
                     }
                     if (in_array((int) $row->id, $heldIds, true)) {
@@ -368,18 +373,18 @@ final class SecurityLog
      *
      * @param  array<array-key, mixed>  $details
      */
-    private static function mentions(array $details, string $id): bool
+    private static function mentions(array $details, string $id, bool $exact = false): bool
     {
         foreach ($details as $key => $value) {
             if (is_array($value)) {
-                if (self::mentions($value, $id)) {
+                if (self::mentions($value, $id, $exact)) {
                     return true;
                 }
 
                 continue;
             }
             $names = is_string($value) || ((is_int($value) || is_float($value)) && preg_match('/(^|_)(id|by)$/', (string) $key) === 1);
-            if ($names && strtolower((string) $value) === $id) {
+            if ($names && ($exact ? (string) $value : strtolower((string) $value)) === $id) {
                 return true;
             }
         }

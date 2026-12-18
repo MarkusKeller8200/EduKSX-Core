@@ -225,8 +225,7 @@ final class AuditHolds
         if (self::same($request['requested_by'], $by, $ident)) {
             self::deny($action, $request['id'], $organizationId, $by, $actor, $details, 'Den eigenen Antrag bestätigt eine zweite Person (E76).');
         }
-        $selected = $request['payload']['actor_id'] ?? null;
-        if (is_string($selected) && self::same($selected, $by, $ident)) {
+        if (self::involved($organizationId, $request, $by, $ident)) {
             self::deny($action, $request['id'], $organizationId, $by, $actor, [...$details, 'selected' => true], 'Wer in der Auswahl steht, entscheidet den Antrag nicht.');
         }
         $mark = $request['payload'][self::MARK] ?? null;
@@ -236,8 +235,51 @@ final class AuditHolds
         if (! $holds) {
             // die antragstellende Person hat das Recht nicht mehr (oder ist vergessen, oder der Antrag stammt aus der
             // anderen Betriebsart): ablehnen und neu beantragen
-            self::deny($action, $request['id'], $organizationId, $by, $actor, [...$details, 'requester' => false], 'Die antragstellende Person hat das Recht nicht mehr. Den Antrag ablehnen und neu stellen.');
+            // dem Schulpräsidium dieselbe neutrale Meldung wie bei der Besetzung: Es erfährt nichts über einen Entzug
+            self::deny($action, $request['id'], $organizationId, $by, $actor, [...$details, 'requester' => false], ($details['authority'] ?? false) === true
+                ? 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich. Eine zweite Person mit dem Recht kann den Antrag bestätigen.'
+                : 'Die antragstellende Person hat das Recht nicht mehr. Den Antrag ablehnen und neu stellen.');
         }
+    }
+
+    /**
+     * Steht die Person in der Auswahl (P10, E102 f)? Beim Setzen die handelnde Person oder das Ziel des Antrags, beim
+     * Verschieben und Aufheben ein Eintrag unter dem Halt, den sie ausgelöst hat, der sie als Ziel nennt oder dessen
+     * Angaben sie mit `by` nennen. Ziele ohne Unterschied der Schreibweise (im Zweifel ausgewählt).
+     *
+     * @param  array{id: string, step: string, hold_id: string|null, requested_by: string, payload: array<array-key, mixed>}  $request
+     */
+    private static function involved(string $organizationId, array $request, string $by, bool $ident): bool
+    {
+        $payload = $request['payload'];
+        $target = is_array($payload['target'] ?? null) ? $payload['target'] : [];
+        if ((is_string($payload['actor_id'] ?? null) && self::same($payload['actor_id'], $by, $ident))
+            || (is_string($target['id'] ?? null) && self::same($target['id'], $by, false))) {
+            return true;
+        }
+        $holdId = $request['hold_id'] ?? (is_string($payload['hold_id'] ?? null) ? $payload['hold_id'] : null);
+        if ($request['step'] === self::PLACE || ! is_string($holdId) || $holdId === '') {
+            return false;
+        }
+        $events = DB::table(SecurityHolds::ENTRIES)->where('security_hold_id', $holdId)->select('security_event_id');
+        $rows = DB::table(SecurityLog::table())->where('organization_id', $organizationId)->whereIn('id', $events);
+        $uuid = Str::isUuid($by) ? strtolower($by) : null;
+        if ($uuid !== null && DB::table(SecurityLog::table())->where('organization_id', $organizationId)->whereIn('id', $events)
+            ->where(fn ($q) => $q->where('actor_id', $uuid)->orWhere('target_id', $uuid))->exists()) {
+            return true;
+        }
+        if ($uuid === null && (clone $rows)->whereRaw('lower(target_id) = ?', [strtolower($by)])->exists()) {
+            return true;
+        }
+        $like = '%'.addcslashes(strtolower(trim((string) json_encode($by, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '"')), '%_\\').'%';
+        foreach ($rows->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like])->pluck('details') as $details) {
+            $decoded = is_string($details) ? json_decode($details, true) : null;
+            if (is_array($decoded) && is_string($decoded['by'] ?? null) && self::same($decoded['by'], $by, $ident)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -296,6 +338,10 @@ final class AuditHolds
     {
         [$organizationId, $actor, $by, $mark] = self::authorize($organizationId, $by, 'access.audit.hold_rejected', self::target($requestId));
         $request = self::open($organizationId, $requestId);
+        // zurückziehen darf die antragstellende Person immer; sonst entscheidet nicht, wer in der Auswahl steht (P10)
+        if (! self::same($request['requested_by'], $by, $mark !== null) && self::involved($organizationId, $request, $by, $mark !== null)) {
+            self::deny('access.audit.hold_rejected', $request['id'], $organizationId, $by, $actor, ['selected' => true], 'Wer in der Auswahl steht, entscheidet den Antrag nicht.');
+        }
         self::decide($request['id'], 'rejected', $by, $request['hold_id']);
         // ein abgelehnter Antrag hat nichts bewirkt: Seine Einträge folgen ab jetzt der Grundfrist (DB-E25)
         SecurityRetention::end(['type' => SecurityHolds::REQUEST_TARGET, 'id' => $request['id']]);
@@ -373,13 +419,14 @@ final class AuditHolds
 
     /**
      * Kontolöschung: offene Anträge verwerfen, die das Konto gestellt hat oder die es als Auswahl nennen; in
-     * entschiedenen Anträgen das Konto als antragstellende und entscheidende Person entfernen.
+     * entschiedenen Anträgen das Konto als antragstellende und entscheidende Person entfernen. Mit `$exact` (Kennung aus
+     * Ident, E102 b) nur in genau dieser Schreibweise.
      *
      * @return int Anzahl der verworfenen und bereinigten Anträge
      */
-    public static function forget(string $accountId): int
+    public static function forget(string $accountId, bool $exact = false): int
     {
-        $id = strtolower($accountId);
+        $id = $exact ? $accountId : strtolower($accountId);
         if ($id === '' || ! Schema::hasTable(self::TABLE)) {
             return 0;
         }
@@ -400,7 +447,7 @@ final class AuditHolds
             $payload = self::decode($row->payload);
             $target = is_array($payload['target'] ?? null) ? $payload['target'] : [];
             foreach ([$payload['actor_id'] ?? null, $target['id'] ?? null] as $value) {
-                if (is_string($value) && strtolower($value) === $id) {
+                if (is_string($value) && ($exact ? $value : strtolower($value)) === $id) {
                     $dropped += $drop($row->id);
                     break;
                 }
@@ -456,6 +503,9 @@ final class AuditHolds
                 // mit Ident die Kennung aus Ident zeichengenau (HI3, P1): ohne Leerzeichen und `@`, keine Namen
                 if (strlen($actorId) > 255 || preg_match('/[@\s]/', $actorId) === 1) {
                     $problems[] = 'Die handelnde Person wird mit ihrer Kennung aus Ident genannt (ohne Leerzeichen und @).';
+                } elseif (Str::isUuid($actorId) && $actorId !== strtolower($actorId)) {
+                    // eine UUID steht im Protokoll in Kleinschrift; in anderer Schreibweise träfe der Halt die Einträge nicht (S2)
+                    $problems[] = 'Eine Kennung in Form einer UUID wird in Kleinbuchstaben genannt.';
                 }
                 $clean['actor_id'] = $actorId;
             } elseif (is_string($actorId) && $actorId !== '') {
@@ -639,7 +689,7 @@ final class AuditHolds
             throw new AssignmentRefused(['Für diesen Schritt fehlt das Recht für die ganze Organisation (R26), oder der Stand der Rechte ist nicht aktuell.']);
         }
         $overview = $action === 'access.audit.holds_viewed';
-        if ($overview ? ! $claim->secondFactor : ! $claim->hasFreshSecondFactor()) {
+        if ($overview ? ! $claim->secondFactor : ! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))) {
             SecurityLog::step($action, $target, 'failed', $organizationId, [...self::by($by), 'step_up' => false], null, $actor);
             throw new AssignmentRefused(['Dafür ist eine frische Bestätigung mit dem zweiten Faktor nötig.']);
         }
@@ -672,7 +722,7 @@ final class AuditHolds
         if ($by instanceof RoleClaim) {
             $president = ClaimAuthority::usable($by, $organizationId) && ClaimAuthority::president($by) !== null;
             $ownRight = $president && ClaimAuthority::templateEntry($by, AccessAdministration::AUDIT_HOLD) !== null;
-            $fresh = $step ? $by->hasFreshSecondFactor() : $by->secondFactor;
+            $fresh = $step ? $by->hasFreshSecondFactor(CarbonImmutable::now('UTC')) : $by->secondFactor;
         } else {
             $president = self::isPresident($organizationId, $subject);
             $ownRight = $president && self::holds($organizationId, $subject);

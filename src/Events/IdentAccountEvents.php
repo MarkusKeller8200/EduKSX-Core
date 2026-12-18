@@ -201,10 +201,10 @@ final class IdentAccountEvents
      */
     public static function forgetSubject(string $subject): void
     {
-        AuditHolds::forget($subject);
-        ProcessingRestrictions::forget($subject);
+        AuditHolds::forget($subject, true);
+        ProcessingRestrictions::forget($subject, true);
         if (SecurityLog::installed()) {
-            SecurityLog::forget($subject);
+            SecurityLog::forget($subject, true);
         }
     }
 

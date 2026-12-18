@@ -462,7 +462,7 @@ final class ProcessingRestrictions
     private static function confirmWithIdent(string $organizationId, ?array $target, RoleClaim $claim, Actor $actor): void
     {
         $by = $claim->subject;
-        if (! $claim->hasFreshSecondFactor()) {
+        if (! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))) {
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Dafür ist eine frische Bestätigung mit dem zweiten Faktor nötig.');
         }
         $row = $target === null ? null : DB::table(self::TABLE)->where('id', $target['id'])->where('organization_id', $organizationId)->first();
@@ -481,8 +481,8 @@ final class ProcessingRestrictions
         }
         // die antragstellende Person hat das Recht noch (EA6): kein gesperrtes Konto; ein Entzug zeigt sich in EA7
         $level = $requester === '' || AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $requester) ? 'requester'
-            : ($roles === [] ? ClaimAuthority::UNAVAILABLE : ClaimAuthority::staffing($organizationId, ['roles' => array_slice($roles, 0, 20)]));
-        if ($level !== ClaimAuthority::ONE || count($roles) > 20) {
+            : ($roles === [] || count($roles) > 20 ? ClaimAuthority::UNAVAILABLE : ClaimAuthority::staffing($organizationId, ['roles' => $roles]));
+        if ($level !== ClaimAuthority::ONE) {
             // neutral, ohne Stufe und ohne Entzug (A5); der Grund steht nur im Protokoll
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich. Eine zweite Person mit dem Recht kann die Aufhebung bestätigen.', [...$details, 'staffing' => $level]);
         }
@@ -543,16 +543,17 @@ final class ProcessingRestrictions
     }
 
     /**
-     * Kontolöschung: das Konto als setzende Person entfernen; offene Anträge, die es gestellt hat, verfallen.
+     * Kontolöschung: das Konto als setzende Person entfernen; offene Anträge, die es gestellt hat, verfallen. Mit
+     * `$exact` (Kennung aus Ident, E102 b) nur in genau dieser Schreibweise.
      *
      * @return int Anzahl der bereinigten Einschränkungen
      */
-    public static function forget(string $accountId): int
+    public static function forget(string $accountId, bool $exact = false): int
     {
         if ($accountId === '' || ! self::installed()) {
             return 0;
         }
-        $ids = array_values(array_unique([$accountId, strtolower($accountId)]));
+        $ids = $exact ? [$accountId] : array_values(array_unique([$accountId, strtolower($accountId)]));
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
         $count = 0;
         // offene Anträge des Kontos verfallen; das Protokoll nennt den Antrag, nie das Konto
@@ -714,7 +715,7 @@ final class ProcessingRestrictions
     {
         self::ready();
         $claim = $by instanceof RoleClaim ? $by : null;
-        $by = $claim?->subject ?? (string) $by;
+        $by = $by instanceof RoleClaim ? $by->subject : $by;
         $validBy = $by !== '' && strlen($by) <= 255 && preg_match('/[@\s]/', $by) !== 1;
         // jede Ablehnung steht im Protokoll (E84 g); ein ungültiges Konto nie
         $refuse = function (string $problem) use ($organizationId, $by, $validBy, $action, $target): never {
@@ -738,6 +739,12 @@ final class ProcessingRestrictions
                 SecurityLog::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
 
                 throw new ProcessingRestrictionRefused(['Das kann nur das Schulpräsidium für die ganze Organisation.']);
+            }
+            if (! $claim->secondFactor) {
+                // auch die Übersicht nur nach einer Anmeldung mit zweitem Faktor (wie beim Halt, E102 f)
+                SecurityLog::step($action, $target, 'failed', $organizationId, ['authority' => true, 'step_up' => false, ...self::by($by)], null, $actor);
+
+                throw new ProcessingRestrictionRefused(['Dafür ist eine Anmeldung mit dem zweiten Faktor nötig.']);
             }
 
             return [$organizationId, $actor, $by];

@@ -108,7 +108,8 @@ final class SecurityHolds
             } else {
                 // Kennung aus Ident ohne UUID (HI3): steht zeichengenau in den Angaben (`by`); Vorauswahl hier (`%` und `_` weiten sie nur), genau unten
                 $byRef = $actorId;
-                $query->whereNull('actor_id')->where('details', 'like', '%'.trim((string) json_encode($actorId, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '"').'%');
+                $like = '%'.addcslashes(trim((string) json_encode($actorId, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '"'), '%_\\').'%';
+                $query->whereNull('actor_id')->whereRaw("cast(details as text) like ? escape '\\'", [$like]);
             }
         }
         if ($target !== null) {

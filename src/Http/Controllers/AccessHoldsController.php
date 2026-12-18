@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
+use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessAdministration;
@@ -148,7 +149,7 @@ final class AccessHoldsController
     /** @param  array{organization: string, account: string|RoleClaim}  $who */
     private function fresh(Request $request, array $who): bool
     {
-        return $who['account'] instanceof RoleClaim ? $who['account']->hasFreshSecondFactor() : StepUp::isFresh($request);
+        return $who['account'] instanceof RoleClaim ? $who['account']->hasFreshSecondFactor(CarbonImmutable::now('UTC')) : StepUp::isFresh($request);
     }
 
     /** @param  array{organization: string, account: string|RoleClaim}  $who */
