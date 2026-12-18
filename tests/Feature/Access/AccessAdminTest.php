@@ -13,6 +13,8 @@ use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\CustomRoles;
 use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -377,5 +379,40 @@ final class AccessAdminTest extends TestCase
         $this->assertSame(1, $count('access.audit.exported', 'ok'));
         $this->assertSame(1, $count('access.audit.exported', 'denied'));
         $this->assertNotNull(DB::table('security_events')->where('action', 'access.audit.exported')->where('result', 'ok')->value('reason'));
+    }
+
+    /**
+     * E76, F83: Die Seite «Halt» zeigt Anträge und Halte nur mit `access.audit.hold`; jeder Schritt verlangt den
+     * frischen zweiten Faktor, und erst die zweite Person setzt den Halt.
+     */
+    public function test_hold_page_requests_and_confirms(): void
+    {
+        self::role('konto-10', 'governance.security_officer');
+        $person = '0193a1b2-0000-7000-8000-00000000b017';
+        SecurityLog::step('login.failed', null, 'failed', self::ORG, [], null, new Actor('user', $person));
+        $fresh = [StepUp::SESSION => now()->getTimestamp()];
+        $form = ['schritt' => 'setzen', 'geschaeftsnummer' => 'ISV-2026-014', 'anlass' => 'incident', 'konto' => $person, 'ueberpruefung' => '2027-03-01'];
+
+        $this->get('/rechte/protokoll/halt', self::as('konto-1'))->assertForbidden();
+        $this->get('/rechte/protokoll/halt', self::as('konto-9'))->assertOk()->assertSee('Es ist kein Antrag offen.')->assertHeader('Cache-Control', 'no-store, private');
+        $this->post('/rechte/protokoll/halt', $form, self::as('konto-9'))->assertRedirect('/rechte/protokoll/halt')->assertSessionHasErrors('schritt');
+        $this->withSession($fresh)->post('/rechte/protokoll/halt', ['geschaeftsnummer' => 'Vorname Name'] + $form, self::as('konto-9'))->assertSessionHasErrors('schritt');
+        $this->withSession($fresh)->post('/rechte/protokoll/halt', $form, self::as('konto-1'))->assertForbidden();
+        $this->withSession($fresh)->post('/rechte/protokoll/halt', $form, self::as('konto-9'))->assertRedirect('/rechte/protokoll/halt')->assertSessionHasNoErrors();
+        $request = (string) DB::table('security_hold_requests')->value('id');
+
+        $this->get('/rechte/protokoll/halt', self::as('konto-9'))->assertOk()->assertSee('ISV-2026-014')->assertSee('Zurückziehen')->assertDontSee('Bestätigen');
+        $this->get('/rechte/protokoll/halt', self::as('konto-10'))->assertOk()->assertSee('Bestätigen');
+        $this->withSession($fresh)->post("/rechte/protokoll/halt/{$request}/bestaetigen", [], self::as('konto-9'))->assertSessionHasErrors('schritt');
+        $this->post("/rechte/protokoll/halt/{$request}/bestaetigen", [], self::as('konto-10'))->assertSessionHasErrors('schritt');
+        $this->withSession($fresh)->post("/rechte/protokoll/halt/{$request}/bestaetigen", [], self::as('konto-10'))->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('security_hold_entries')->count());
+        $this->get('/rechte/protokoll/halt', self::as('konto-10'))->assertOk()->assertSee('Aufheben beantragen');
+
+        $hold = (string) DB::table('security_holds')->value('id');
+        $this->withSession($fresh)->post('/rechte/protokoll/halt', ['schritt' => 'aufheben', 'halt' => $hold], self::as('konto-10'))->assertSessionHasNoErrors();
+        $release = (string) DB::table('security_hold_requests')->where('state', 'open')->value('id');
+        $this->withSession($fresh)->post("/rechte/protokoll/halt/{$release}/ablehnen", [], self::as('konto-9'))->assertSessionHasNoErrors();
+        $this->assertNull(DB::table('security_holds')->value('released_at'));
     }
 }

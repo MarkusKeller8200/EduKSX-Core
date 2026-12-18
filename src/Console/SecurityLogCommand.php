@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
@@ -36,6 +37,7 @@ final class SecurityLogCommand extends Command
         } catch (Throwable $e) {
             Log::warning('eduksx.security.denied_flush_failed', ['exception' => $e::class]);
         }
+        AuditHolds::prune();   // verfallene und alte Anträge auf einen Halt (E76)
         $expired = SecurityHolds::expire();
         if ($expired > 0) {
             $this->warn("{$expired} Halt(e) nach der Höchstdauer von ".SecurityHolds::MAX_YEARS.' Jahren aufgehoben.');

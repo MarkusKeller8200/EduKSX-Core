@@ -58,7 +58,8 @@ kein 0.9.0 an.
 | #188, dritter Teil (K3, K6): `Security\SecurityLogReader`, `Access\AuditLog` (Lesen, Auskunft, Export mit `access.audit.export`, E75), `AccessAudit::toSecurityLog()` (R43); F81. `2c` steht in `umgesetzt` | Im Test |
 | #188, Seite «Protokoll» der Rechteverwaltung (`Http\Controllers\AccessAuditController`, Ansicht `access/audit`, Adresse `protokoll`): Liste, Auskunft zu einem Konto, Export mit zweitem Faktor; F82 | Im Test |
 | #188, Entscheide 18.12.2026: Halt endet nach 5 Jahren und wird nach 30 Tagen Überfälligkeit gemeldet (`SecurityHolds::expire()/escalate()`, Ereignis `SecurityHoldOverdue`); gleiche Ablehnungen je Stunde ein Eintrag (`AccessAudit::flushDenied()`); F78 b, F81 d | Im Test |
-| #188, offen aus F77, F78, F80 und F81: Obergrenze, Ziel bei Zuordnung und Rollen, Recht, Seite und Höchstdauer für den Halt, Abgleich der Hüllen, Folgenabschätzung, zweiter Faktor vor dem Export, Seite «Protokoll» | Offen |
+| #188, letzter Teil: Halt mit eigenem Recht `access.audit.hold` und Bestätigung durch eine zweite Person (`Access\AuditHolds`, Tabelle `security_hold_requests`, Seite «Halt» unter `protokoll/halt`); E76, F83, Konzept 1.21 | Im Test |
+| #188, offen aus F77 b, F80, F81 und F82: Ziel bei Zuordnung und Rollen, Abgleich der Hüllen, Folgenabschätzung, Umfang der Auskunft, Exportdatei, Weg zur Bestätigung mit dem zweiten Faktor | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
 | #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |
 | #157, sechster Teil: geerbte Rechte eines Updates warten auf die Freigabe (Vorlage und Elternrollen im freigegebenen Stand; R11, E74, F54). E74 nach Empfehlung gewählt, Bestätigung Markus offen | Im Test |

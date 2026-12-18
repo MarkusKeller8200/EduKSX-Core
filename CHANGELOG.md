@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Halt mit eigenem Recht und zweiter Person (#188, letzter Teil):** Neues Recht `access.audit.hold` (E76, Konzept
+  1.21; ab Werk nur Informationssicherheit und Datenschutz). `Access\AuditHolds` nimmt Anträge zum Setzen, Verschieben
+  und Aufheben eines Halts entgegen; sie wirken erst nach Bestätigung durch eine zweite Person mit demselben Recht.
+  Seite «Halt» der Rechteverwaltung unter `protokoll/halt`, Migration `security/2026_12_18_000900`
+  (`security_hold_requests`). Festlegung F83.
 - **Halt und Zugriffsentscheide (#188, Entscheide 18.12.2026):** Ein Halt endet spätestens nach 5 Jahren
   (`SecurityHolds::expire()`), ein 30 Tage überfälliger Halt wird einmal als Ereignis `Security\SecurityHoldOverdue`
   gemeldet (`escalate()`). Gleiche abgelehnte Zugriffe desselben Kontos sind je Stunde ein Eintrag mit Anzahl

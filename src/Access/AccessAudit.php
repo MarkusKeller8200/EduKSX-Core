@@ -93,7 +93,7 @@ final class AccessAudit
             }
         });
         // wird ein Konto vergessen, verfallen seine offenen Zähler, bevor sie einen neuen Eintrag erzeugen
-        SecurityLog::forgetting(self::dropDenied(...));
+        SecurityLog::forgetting(self::dropDenied(...), 'denied');
     }
 
     /** Zeitfenster in Minuten, in dem gleiche Ablehnungen desselben Kontos ein Eintrag sind (F81 d); 0 = jede einzeln. */
