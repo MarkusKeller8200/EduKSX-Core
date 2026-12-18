@@ -123,7 +123,8 @@ final class AccessAdminTest extends TestCase
     public function test_module_shows_the_pages_without_own_code(): void
     {
         $matrix = $this->get('/rechte', self::as('konto-8'));
-        $matrix->assertHeader('X-Frame-Options', 'DENY');
+        $matrix->assertHeader('X-Frame-Options', 'SAMEORIGIN');   // kein Einbetten in fremde Seiten
+        $this->assertStringContainsString('no-store', (string) $matrix->headers->get('Cache-Control'));
         $matrix->assertOk()->assertSee('pedagogy.teacher')->assertSee('Lernende lesen')->assertSee('Es gilt die Vorlage des Moduls.')->assertDontSee('konto-17');
 
         $mapping = $this->get('/rechte/zuordnung', self::as('konto-8'));

@@ -8,6 +8,7 @@ use EduKSX\Core\Access\MappingRefused;
 use EduKSX\Core\Access\RoleMapping;
 use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Access\RoleMatrix;
+use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as BaseResponse;
@@ -21,8 +22,8 @@ use Symfony\Component\HttpFoundation\Response as BaseResponse;
  */
 final class AccessAdminController
 {
-    /** Kein Einbetten, kein Zwischenspeichern: Die Seiten ändern Rechte mit einem Klick. */
-    private const HEADERS = ['Cache-Control' => 'no-store, private', 'X-Frame-Options' => 'DENY', 'Content-Security-Policy' => "frame-ancestors 'none'"];
+    /** Kein Zwischenspeichern. Das Einbetten in fremde Seiten verhindert {@see SecurityHeaders} in der Gruppe `web`. */
+    private const HEADERS = ['Cache-Control' => 'no-store, private'];
 
     private const STEPS = ['einreichen' => 'submit', 'freigeben' => 'approve', 'ablehnen' => 'reject', 'veroeffentlichen' => 'publish'];
 

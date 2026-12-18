@@ -28,8 +28,8 @@ use Illuminate\Support\Str;
  *   im Baustein ({@see RoleMappings}, {@see GrantAuthority}), nicht in der Oberfläche.
  * - Die Oberfläche zeigt Rollen, Rechte und Zuordnungen, keine Konten und keine Fachdaten.
  * - Anmeldung und zweiter Faktor sind Sache der Middleware des Moduls (`eduksx.access_admin.middleware`); sie muss
- *   eine Sitzung bringen (`web`), sonst gibt es die Seiten nicht. Der Core verbietet selbst das Einbetten und das
- *   Zwischenspeichern der Seiten.
+ *   eine Sitzung bringen (`web`), sonst gibt es die Seiten nicht. Der Core verbietet das Zwischenspeichern der Seiten;
+ *   das Einbetten in fremde Seiten verhindern die Sicherheits-Kopfzeilen der Gruppe `web`.
  * - Freigeben und ablehnen kann nur, wer die Version auch lesen darf (`access.mappings.read`).
  *
  * @experimental
