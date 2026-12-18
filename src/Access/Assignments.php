@@ -449,6 +449,18 @@ final class Assignments
         return is_string($state) ? $state : null;
     }
 
+    /**
+     * Zeitpunkt der Genehmigung durch die zweite Person; null, wenn die Zuweisung ohne Antrag wirksam wurde, noch
+     * offen ist oder es sie nicht gibt.
+     */
+    public static function approvedAt(string $id): ?DateTimeImmutable
+    {
+        self::assertLocal();
+        $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->first(['state', 'decided_at']) : null;
+
+        return $row !== null && $row->decided_at !== null && $row->state !== self::REJECTED ? self::read((string) $row->decided_at) : null;
+    }
+
     /** Die Zuweisung als Wertobjekt oder null, wenn es sie nicht gibt. */
     public static function find(string $id): ?Assignment
     {

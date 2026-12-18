@@ -46,7 +46,8 @@ kein 0.9.0 an.
 | #156: lokal noch ohne Wirkung sind Zuweisungen mit `pupil`/`relation`, eigene Rollen und Servicekonten (F24; Quellrolle für Servicekonten über EduKSX-Architektur klären) | Offen |
 | #156, sechster Teil: sensibel aus dem Manifest (`AssignmentRules::sensitive()`, E43), Delegation (`Assignments::delegate()`; E30, R36; F30–F32) | Im Test |
 | #156: E73 (Delegation erst nach Bestätigung durch eine zweite Person mit `access.delegations.manage`) ist nach Empfehlung umgesetzt; Bestätigung durch Projektverantwortliche:n steht aus | Offen |
-| #156, weitere Teile: lokale Herkunft, Übernahme nach Ident (R44), Datenschutzprüfung zum Abschluss | Offen |
+| #156, siebter Teil: lokale Herkunft (`LocalClaim::origin()`, `AccessOrigin` im lokalen Betrieb; F33) | Im Test |
+| #156, weitere Teile: Austauschformat für die Übernahme nach Ident (R44; über EduKSX-Architektur), Datenschutzprüfung zum Abschluss | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162, eigene Issues); lokale Herkunft (2b); Protokoll anschliessen (2c, #157) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |
