@@ -80,6 +80,14 @@ final class SecurityLog
         if ($result !== null && ! in_array($result, self::RESULTS, true)) {
             throw new InvalidArgumentException('Ergebnis: nur ok, denied oder failed.');
         }
+        if (str_starts_with($action, 'disclosure.')) {
+            // Bekanntgaben (F89, #317): Pflichtangaben auch beim direkten Schreiben, nie Freitext
+            $problems = $action === Disclosures::MADE ? Disclosures::problems($details, $organizationId, $reason)
+                : ($reason !== null && $reason !== '' ? ['Kein Freitext bei Bekanntgaben.'] : []);
+            if ($problems !== []) {
+                throw new InvalidArgumentException('Bekanntgabe abgewiesen (F89): '.implode(' ', $problems));
+            }
+        }
         if ($target !== null && (preg_match('/^[a-z][a-z0-9_]{0,39}$/', $target['type']) !== 1 || $target['id'] === '' || strlen($target['id']) > 255)) {
             throw new InvalidArgumentException('Ziel: Art in Kleinbuchstaben (höchstens 40 Zeichen) und eine ID (höchstens 255 Zeichen).');
         }

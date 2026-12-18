@@ -139,6 +139,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Frist ab Ende der Zuweisung bei Rollen und Freigaben; höchstens 10 Jahre ohne Ende | F76; `FROM_END`, `MAX_DAYS` | Im Test |
 | Nach Ablauf bleibt eine leere Hülle ohne Angaben zur Person | F76; `SecurityRetention::CONTENT` | Im Test |
 | Halt bei Vorfall, Auskunftsgesuch oder Verfahren | F78; `SecurityHolds` | Im Test |
+| Bekanntgaben an Stellen ohne Anmeldung (z. B. Volksschulamt, KESB): erfasst werden Grundlage (Typ und Verweis), Art der empfangenden Stelle und die Referenzen der Datensätze, nie Angaben zur empfangenden Person | F89; `Security\Disclosures` (#317) | Im Test |
 | Lesen nur eigene Organisation, mit `access.audit.read`; Export mit `access.audit.export`, Begründung, zweitem Faktor | R43, E75, F81; `AuditLog` | Im Test |
 | Leserechte ab Werk: Datenschutz, ISV, Revision; Export nur Datenschutz und ISV; nicht Organisations-Admin | E75; `AccessAdministration::TEMPLATE` | Im Test |
 | Jede Abfrage steht im Protokoll, auch abgewiesene | F81 (`access.audit.viewed`, `.disclosed`, `.exported`) | Im Test |
@@ -162,5 +163,6 @@ Diese Punkte betreffen den Text und sind noch nicht entschieden; der Text nennt 
 
 ## Verlauf
 
+- 2026-12-18: Bekanntgaben mit Grundlage und Kategorie der Stelle (F89, #317).
 - 2026-12-18: Zugriffe mit besonders schützenswerten Rechten 5 Jahre, mit erhöhtem Schutz 12 Monate (E81, #315).
 - 2026-12-18: angelegt (#242), nachdem das Zugriffsprotokoll (#157, #188) umgesetzt ist.
