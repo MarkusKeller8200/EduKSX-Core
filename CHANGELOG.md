@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Bekanntgaben an Stellen ohne Anmeldung (#317, F89):** `Security\Disclosures::record()` hält eine Bekanntgabe vor
+  der Herausgabe als `disclosure.made` fest: Kanal, Recht, Typ (`law`, `order`, `consent`, `contract`) und Verweis der
+  Grundlage, Kategorie der empfangenden Stelle aus festem Katalog (Modul ergänzt nur unter `module.<modul>.…`,
+  `eduksx.disclosures.recipient_categories`), Referenzen der Datensätze (1 bis 100) oder bei zusammengefassten Daten nur
+  die Anzahl (mindestens 5). Grundlage als `<quelle>:<verweis>` (z. B. `zgb:314c`), nie ein Name oder eine Kennzahl
+  einer Person. Ohne diese Angaben, mit weiteren Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
+  `failed()` vermerkt eine danach gescheiterte Herausgabe derselben Organisation. Konzept: F89 in Version 1.29 (folgt). Kategorie `sensitive` (ab Werk 5 Jahre).
 - **Sicherheitsprotokoll ohne Organisation (#329):** `SecurityLogReader::platformPage()`, `platformAll()` und
   `platformSubject()` lesen nur Einträge ohne Organisation (Plattformkontext), nie mehrere Organisationen zugleich.
   `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` verlangen ein Plattformrecht des Moduls

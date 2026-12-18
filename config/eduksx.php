@@ -353,6 +353,14 @@ return [
     ],
 
     /*
+    | Bekanntgaben an Stellen ohne Anmeldung (Security\Disclosures, F89, #317): eigene Kategorien der empfangenden Stelle,
+    | nur im Namensraum `module.<modul>.…`, Schlüssel → Bezeichnung für die Anzeige. Nie Name einer Person oder Abteilung.
+    */
+    'disclosures' => [
+        'recipient_categories' => [],
+    ],
+
+    /*
     | Sicherheitsprotokoll (DB-Standard A7, hash-verkettet, Frist 1 Jahr nach DB-E15). Prüfpunkt täglich ins Protokoll.
     | Tabelle: php artisan vendor:publish --tag=eduksx-security-migrations
     */

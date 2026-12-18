@@ -64,6 +64,7 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Zugang ohne Konto | Hash von Link und Code, Funktionsrolle, Geltungsbereich, Grundlage, Frist, Fehlversuche, Sitzung | abgebende Lehrpersonen, Eltern; Lernende vorerst nicht (E80) | Modul (`guest_accesses`, `guest_access_codes`, `guest_access_sessions`) | personenbezogen; Geltungsbereich und Grundlage bis zur Klärung von O11 wie besonders schützenswert | Funktionsrolle, Geltungsbereich und Grundlage bis Frist oder Widerruf, höchstens 90 Tage (E44); leere Hülle und Sitzungen 30 Tage danach; Löschung auf Verlangen sofort |
 | Servicekonto | technische Identität, Modulrollen, verwaltende Person | Verwaltende | Ident, lokal im Modul | intern, Geheimnis: geheim | bis Enddatum |
 | Sicherheitsprotokoll | Zeitpunkt, Akteur, Organisation, Modul, Recht, Ergebnis und Grund, Referenzen; keine Inhalte | alle Akteure | Modul, Ident | personenbezogen | 12 Monate bzw. 5 Jahre je Kategorie (E40) |
+| Bekanntgaben im Sicherheitsprotokoll (`disclosure.made`, F89, #317) | Kanal, Recht, Modul, Typ und Verweis der Grundlage, Art der empfangenden Stelle, Referenzen der Datensätze oder Anzahl; nie Angaben zur empfangenden Person, kein Freitext | Lernende, Eltern, Mitarbeitende | Modul | personenbezogen; mit der Referenz eines Kindes und einer Stelle wie KESB oder Polizei Rückschluss auf besondere Personendaten, deshalb wie besonders schützenswert (O11); Lesen nur mit `access.audit.read` | 5 Jahre ab Ereignis (Kategorie `sensitive`, E40), Frist **ZU PRÜFEN** |
 | Notfallzugriff | Anlass, Umfang, Beginn und Ende, Sichtung | Plattformbetrieb, mittelbar Betroffene der eingesehenen Daten | Modul | personenbezogen | 5 Jahre (E40) |
 
 Das Modell speichert keine Fachinhalte. Es steuert aber den Zugang zu besonderen Personendaten in den Modulen.
@@ -223,6 +224,9 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Für alle Repos an einem Ort vorgemerkt | Architektur #234 | Offen |
 | O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Dauerhaft wie besonders schützenswert, mit Leseprotokoll nach B11; im Code schon so eingestuft (`DataClass::Sensitive`) | Architektur #235 | In Arbeit |
 | O12 | Sicherheitsprotokoll enthält bei Feldern mit erhöhtem Schutz (E77, #282) je Zugriff die technischen Referenzen der betroffenen Datensätze (meist Lernende, nur UUID oder ULID), Merkmal und Zweckkategorie; Aufbewahrung 12 Monate, Exporte 5 Jahre. Datentabelle (Abschnitt 2) ergänzen; Auskunft nach Datensatz-Referenz (§ 20 IDG) und Erkennung auffälliger Zugriffe (E77 s) klären | Fachperson | Referenzen nur als UUID oder ULID; Auskunft und Auswertung als Folge-Issue | #282 | Offen |
+| O15 | Auskunft über Bekanntgaben (F89, #317): Abfrage nach Referenz des Datensatzes und ob die Auskunft bei Polizei, KESB oder laufenden Verfahren eingeschränkt oder aufgeschoben wird | Fachperson | Abfrage nach Referenz als Folge (#299, F81 c) | #317 | Offen |
+| O16 | Bekanntgabe nach dem Vergessen eines Kontos (F89, #317): Steht die UUID eines vergessenen Kontos in einer Bekanntgabe, wird der Eintrag mit `SecurityLog::forget()` zur leeren Hülle; Grundlage und Kategorie gehen vor Ablauf der 5 Jahre verloren, ausser ein Halt läuft | Fachperson | Verhalten wie bei allen Einträgen (Löschung geht vor); ob Bekanntgaben als Hülle mit Anzahl erhalten bleiben sollen, ist **ZU PRÜFEN** | #317 | Offen |
+| O17 | Mindestanzahl einer zusammengefassten Bekanntgabe ohne Referenzen (F89, #317): ab Werk 5 Datensätze (`Disclosures::MIN_AGGREGATE`) | Fachperson | Wert 5 als Vorgabe; Bestätigung **ZU PRÜFEN** | #317 | Offen |
 | O13 | Datensicherung im Core (Risiken 24 bis 28): Erweitert der Baustein die Vorabkontrolle? Genügen 30 Tage Verbleib gelöschter Daten in Snapshots? Meldepflicht bei Verlust eines Dumps oder Schlüssels | Fachperson, Datenschutzbeauftragte:r | Die Frage geht als F4 in die Unterlagen der Vorabkontrolle; bis zur Antwort bleibt der Download auf `prod` ausgeschaltet | #279, Architektur Prüfauftrag Frage 14 | Offen |
 | O14 | Verzeichnis der Bearbeitungen und Information der Organisationen um die Datensicherung ergänzen (Zweck des Downloads: Umzug einer Instanz; Löschregister; Fristen) | öffentliches Organ | Textbausteine in [DATENSICHERUNG-KOPIEN.md](DATENSICHERUNG-KOPIEN.md) | #279 | Im Test |
 
@@ -242,6 +246,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: Bekanntgaben an Stellen ohne Anmeldung (F89, #317): Datenbestand und O15.
 - 2026-12-18: Lernende vorerst ohne Zugang ohne Konto (E80, #314); Zugriffe mit besonders schützenswerten Rechten 5 Jahre im Sicherheitsprotokoll (E81, #315).
 - 2026-12-18: Nachtrag Datensicherung im Core: Risiken 24 bis 28, O13, O14 (#279).
 - 2026-12-18: O5 verweist auf die Musterinformation Protokollierung (#242).
