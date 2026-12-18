@@ -58,8 +58,9 @@ final class SecurityRetention
     ];
 
     /**
-     * Gestufte Fristen (#338, Rollenkonzept E84 g): Bei diesen Anfängen bleiben abgewiesene Versuche (`denied`,
-     * `failed`) nur so lange wie Sicherheitsereignisse (12 Monate), die Schritte selbst nach ihrer Kategorie.
+     * Gestufte Fristen (#338, Rollenkonzept E84 g): Bei diesen Anfängen bleiben abgewiesene Versuche (`denied`) nur
+     * so lange wie Sicherheitsereignisse (12 Monate), die Schritte selbst nach ihrer Kategorie; technisch gescheiterte
+     * Schritte (`failed`) behalten die Frist des Schritts.
      */
     public const SHORT_WHEN_REFUSED = ['access.processing.'];
 
@@ -91,7 +92,7 @@ final class SecurityRetention
         if (in_array($action, self::SHORT_ACTIONS, true)) {
             return 'security';
         }
-        if (in_array($result, ['denied', 'failed'], true)) {
+        if ($result === 'denied') {
             foreach (self::SHORT_WHEN_REFUSED as $prefix) {
                 if (str_starts_with($action, $prefix)) {
                     return 'security';

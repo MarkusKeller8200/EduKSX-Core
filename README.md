@@ -578,7 +578,9 @@ ProcessingRestrictions::confirmLiftAsApprovingAuthority($organisation, $id, $kon
 - Reihenfolge der Prüfung (B13 EB7, DB-E30, #338): Wer den Datensatz nicht sehen darf und kein Schreibrecht hat,
   erhält die Antwort wie ohne Einschränkung, nie `processing_restricted`. Mit Leserecht, oder mit Schreibrecht ohne
   Leserecht (Import, Servicekonto), wird ein eingeschränkter Datensatz nie geschrieben, auch nicht bei ungültigen
-  Angaben. `assertWritableFor()` nimmt die Ergebnisse der eigenen Rechteprüfung (ohne Claim). Der Konformitätstest
+  Angaben. Das Modul fragt die Einschränkung vorher nicht selbst ab (`isRestricted()` nur für Anzeige und Listen),
+  sonst verraten Zeitverhalten oder Protokoll, was die Antwort verbirgt. `assertWritableFor()` nimmt die Ergebnisse
+  der eigenen Rechteprüfung (ohne Claim). Der Konformitätstest
   `assertProcessingRestrictionOrderConforms()` belegt die Reihenfolge an einem Endpunkt.
 - Protokoll `access.processing.*`: wer, wann, Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht der Zweck;
   jede Ablehnung. Fristen gestuft (E84 g, #338): Setzen, Überprüfen, Antrag, Bestätigung, Ablehnung des Antrags,

@@ -188,7 +188,9 @@ final class ProcessingRestrictions
      *   Leserecht (Import, Servicekonto) und auch bei ungültigen Angaben.
      *
      * Bei abhängigen Einträgen (z. B. eine Note zu Lernenden) nennt das Modul den eingeschränkten Datensatz und das
-     * Leserecht darauf; bei Sammelaufrufen je Element {@see refusedForWrite()}.
+     * Leserecht darauf; bei Sammelaufrufen je Element {@see refusedForWrite()}. Das Modul fragt die Einschränkung
+     * vorher nicht selbst ab (etwa mit {@see isRestricted()}) und protokolliert sie nicht anders: Sonst verrieten
+     * Zeitverhalten oder Protokoll, was die Antwort verbirgt.
      *
      * @param  array<string, list<string>>  $scopes  Geltungsbereiche des Datensatzes, wie bei {@see AccessRequest}
      * @param  string  $writeRight  Recht des Schreibzugriffs, z. B. `pupils.update`

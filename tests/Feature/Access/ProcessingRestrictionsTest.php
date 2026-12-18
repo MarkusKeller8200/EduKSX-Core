@@ -539,6 +539,7 @@ final class ProcessingRestrictionsTest extends TestCase
         foreach (['review_due', 'review_escalated', 'authority_viewed'] as $step) {
             $this->assertSame('security', SecurityRetention::category('access.processing.'.$step, 'ok'), $step);
         }
+        $this->assertSame('sensitive', SecurityRetention::category('access.processing.restricted', 'failed'));   // technisch gescheitert: Frist des Schritts
         $this->assertSame('roles', SecurityRetention::category('access.assignment.granted', 'denied'));   // andere Bereiche unverändert
 
         $id = self::restrict();
