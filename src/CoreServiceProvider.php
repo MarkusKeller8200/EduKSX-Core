@@ -26,6 +26,7 @@ use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
+use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
@@ -200,6 +201,11 @@ final class CoreServiceProvider extends ServiceProvider
                     AccessState::forgetOrganization($event->data['organization_id']);
                 }
             });
+        }
+
+        // Konten aus Ident (#184): Sperre, Löschung und gelöschte Organisation an das Kontomodell des Moduls
+        if (IdentAccountEvents::enabled()) {
+            IdentAccountEvents::listen();
         }
 
         // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)

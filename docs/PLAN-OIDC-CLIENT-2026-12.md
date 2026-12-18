@@ -152,3 +152,19 @@ Auflagen A1 bis A12 sind im Code umgesetzt. Entscheide der projektverantwortlich
 | M10 | Notfallbefehl | `eduksx:anmeldemodus local --konto=<id>` prüft das Konto, Akteur «Konsole», Grund `command` (A10); nur Richtung `local` | Im Test |
 | M11 | Protokoll | feste Ereignisse und Gründe (A11); Befehl gibt nur die Anzahl aus, IDs mit `--ids` (A12) | Im Test |
 | M12 | Deaktivierte Konten | Frist bis zur Löschung bzw. Angebot ans Archiv regelt das Löschkonzept des Moduls (§ 5 IDG) | Offen |
+
+## 9. Konten aus Ident (#184)
+
+Plan S3 (EduKSX-Architektur `docs/PLAN-S3-S6-S7-2026-12.md` §1). Prüfung des Plans durch den `privacy-reviewer`
+(18.12.2026): «unbedenklich mit Auflagen» Q1–Q8. Entscheide K1–K7 von Markus per Kachel am 18.12.2026, alle wie
+empfohlen.
+
+| Nr. | Punkt | Festlegung | Status |
+| --- | --- | --- | --- |
+| S1 | Sperre, Löschung, Organisation (F4, F6, F10) | `Federation\AccountLifecycle` im Modul, `IdentAccountEvents` mit `eduksx.federation.ident_provider`; Prüfung mit `eduksx:anmeldung-pruefen` (Etappe 1, PR 283) | In Arbeit |
+| S2 | Rückmeldung der Löschung an Ident (K1) | keine; Nachweis im Sicherheitsprotokoll mit Pseudonym. Folge: Löschbegehren über alle Module zentral nicht nachweisbar (D7) | Offen |
+| S3 | Entzug der Zugehörigkeit (F5, F9; K2, K5) | Zugehörigkeit sofort weg, ohne weitere Zugehörigkeit Konto gesperrt bis zur Löschfrist; wartet auf `subject` in den Ereignissen (EduKSX-Ident #87) | Offen |
+| S4 | Bestandsabgleich für verpasste Lösch- und Entzugsereignisse (F7, K3) | eigenes Konzept EduKSX-Architektur #245 | Offen |
+| S5 | Endgültig nicht zugestellte Ereignisse (K7, Q6) | Ident meldet sie dem Betrieb (EduKSX-Ident #88). **Lücke bis S4 und #88:** ein endgültig gescheitertes Lösch- oder Entzugsereignis bleibt unerkannt, die Daten bleiben im Modul | Offen |
+| S6 | Profilabgleich (F2, K4) | Freigabeliste `eduksx.federation.profile_claims`, Standard leer, Auflage Q2 (Etappe 2) | Offen |
+| S7 | Frist gesperrter Konten (K6) | im Löschkonzept des Moduls (`docs/DATENSCHUTZ.md` des Moduls); Frist entscheidet Markus je Modul | Offen |

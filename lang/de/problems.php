@@ -21,5 +21,6 @@ return [
     'invalid_signature' => 'Signatur ungültig.',
     'invalid_event' => 'Ereignis ungültig.',
     'unknown_source' => 'Absender nicht zugelassen.',
+    'event_failed' => 'Ereignis nicht verarbeitet.',
     'step_up_required' => 'Bestätigung mit dem zweiten Faktor nötig.',
 ];
