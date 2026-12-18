@@ -21,7 +21,15 @@ final class FederationAudit
     public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
-    public const LIFECYCLE_EVENTS = ['account.locked_by_ident', 'account.deleted_by_ident', 'membership.removed_by_ident', 'organization.removed_by_ident'];
+    public const LIFECYCLE_EVENTS = [
+        'account.locked_by_ident', 'account.deleted_by_ident', 'membership.removed_by_ident', 'organization.removed_by_ident',
+        // Schritt 1 des Bestandsabgleichs und seine Aufhebung (#310); Schritt 2 nutzt die Namen oben mit `origin: reconciliation`
+        'account.suspended_by_reconciliation', 'account.released_by_reconciliation',
+        'membership.suspended_by_reconciliation', 'membership.released_by_reconciliation',
+    ];
+
+    /** Zulässige Zusatzangaben eines Ereignisses (feste Feldliste, Auflage Q4; nie ein Subjekt). */
+    public const LIFECYCLE_DETAILS = ['origin' => ['reconciliation'], 'status' => ['unknown', 'removed', 'unassigned']];
 
     public static function record(string $event, ?string $provider, ?string $accountId = null, ?string $reason = null): void
     {
@@ -44,13 +52,22 @@ final class FederationAudit
      * Subjekt. Nach einer Löschung entfernt `SecurityLog::forget()` die Konto-ID sofort aus allen Einträgen (auch aus
      * diesem); es bleibt das Pseudonym `target_ref` (D3, F79).
      *
+     * Zusatzangaben nur aus {@see LIFECYCLE_DETAILS} (Herkunft «Bestandsabgleich», Status); alles andere fällt weg.
+     *
      * @param  'account'|'organization'  $targetType
+     * @param  array<string, string>  $extra
      */
-    public static function lifecycle(string $event, string $provider, string $targetType, string $targetId, ?string $organizationId = null): void
+    public static function lifecycle(string $event, string $provider, string $targetType, string $targetId, ?string $organizationId = null, array $extra = []): void
     {
         if (! in_array($event, self::LIFECYCLE_EVENTS, true) || ! SecurityLog::installed()) {
             return;
         }
-        SecurityLog::step($event, ['type' => $targetType, 'id' => $targetId], 'ok', $organizationId !== null && Str::isUuid($organizationId) ? $organizationId : null, ['method' => 'oidc', 'provider' => $provider], null, Actor::system());
+        $details = ['method' => 'oidc', 'provider' => $provider];
+        foreach (self::LIFECYCLE_DETAILS as $key => $allowed) {
+            if (isset($extra[$key]) && in_array($extra[$key], $allowed, true)) {
+                $details[$key] = $extra[$key];
+            }
+        }
+        SecurityLog::step($event, ['type' => $targetType, 'id' => $targetId], 'ok', $organizationId !== null && Str::isUuid($organizationId) ? $organizationId : null, $details, null, Actor::system());
     }
 }

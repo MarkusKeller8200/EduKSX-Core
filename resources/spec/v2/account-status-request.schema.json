@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/account-status-request.schema.json",
+  "title": "EduKSX – Bestandsabgleich, Anfrage (Version 2)",
+  "description": "Inhalt von `POST /api/v1/accounts/status` in Ident (docs/KONZEPT-BESTANDSABGLEICH.md §4.1, BA1–BA3). Ein Modul fragt mit seinem Dienst-Token (Scope `ident:accounts.status`) nach dem Stand der Konten, die es selbst aus Ident führt. Nur Kennungen, keine weiteren Personendaten (SP7, Auflage D1). Modul und Instanz leitet Ident aus dem Token ab; sie stehen nie in der Anfrage. Ident speichert und protokolliert den Inhalt nicht (BA11).",
+  "type": "object",
+  "required": [
+    "issuer",
+    "accounts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "issuer": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 255,
+      "description": "Aussteller, unter dem das Modul die Subjekte führt; muss der Aussteller von Ident sein."
+    },
+    "accounts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/account"
+      },
+      "description": "Paare aus Subjekt und Organisation, höchstens 500 je Aufruf; jedes Paar höchstens einmal."
+    }
+  },
+  "$defs": {
+    "account": {
+      "type": "object",
+      "required": [
+        "subject",
+        "organization_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[^@\\s]+$",
+          "description": "`sub` aus dem Token von Ident; pseudonym, nie eine E-Mail-Adresse."
+        },
+        "organization_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Organisation, in der das Modul die Zugehörigkeit führt."
+        }
+      }
+    }
+  }
+}

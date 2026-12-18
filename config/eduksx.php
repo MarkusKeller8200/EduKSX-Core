@@ -95,6 +95,24 @@ return [
     ],
 
     /*
+    | Bestandsabgleich mit Ident (EduKSX-Architektur docs/KONZEPT-BESTANDSABGLEICH.md, #310): holt verpasste Löschungen
+    | und Entzüge nach, in zwei Schritten (sofort sperren, nach 24 Stunden Bestätigung ausführen). Nur mit
+    | `federation.ident_provider` und einem Kontomodell mit Federation\AccountReconciliation. Täglich ab einer je Instanz
+    | festen Zeit zwischen 01:00 und 05:00 Uhr; `hourly` für Instanzen ohne eingehende Verbindungen (BA13). Eigenes
+    | Dienst-Token mit Scope ident:accounts.status empfohlen; ohne gilt das Token des Sperrstands (braucht den Scope
+    | dann zusätzlich). `delete_unknown`: Schritt 2 für «unknown» (Löschung) erst einschalten, wenn die Stabilität der
+    | Subjekte in Ident geklärt ist (Konzept §4.4, Auflage C10); bis dahin bleiben diese Konten gesperrt.
+    | Tabellen: php artisan vendor:publish --tag=eduksx-ident-reconciliation-migrations
+    */
+    'ident_reconciliation' => [
+        'enabled' => (bool) env('EDUKSX_IDENT_RECONCILIATION', false),
+        'ident_url' => env('EDUKSX_IDENT_RECONCILIATION_URL'),     // null = access_state.ident_url
+        'token' => env('EDUKSX_IDENT_RECONCILIATION_TOKEN'),       // Dienst-Token der Instanz (BA5), nur in der Umgebung
+        'hourly' => (bool) env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false),
+        'delete_unknown' => (bool) env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false),
+    ],
+
+    /*
     | Lokale Zuweisungen (docs/KONZEPT-ROLLEN.md E40; Access\Assignments): Beendete Zuweisungen löscht der Core nach
     | dieser Frist ab Ende der Zuweisung. Vorgabe ab Werk, keine Rechtsauskunft; die Organisation passt sie vor dem
     | Produktivbetrieb an ihre Vorschriften an.
@@ -542,7 +560,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation'],
         'environment' => [],
         'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

@@ -7,6 +7,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -29,9 +31,17 @@ final class FederatedLogin
 
     public const TTL = 600;
 
+    /** Tabellen des Bestandsabgleichs (Bereich Events, #310); hier nur gelesen, damit Federation nicht auf Events verweist. */
+    private const RECONCILIATION_MARKS = 'ident_reconciliation_marks';
+
+    private const RECONCILIATION_SETTINGS = 'ident_reconciliation_settings';
+
     /** @param  array<string, ?string>  $profile  freigegebene Profilangaben (ProfileClaims), gehen nur an syncProfile() */
     public static function complete(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile = []): Response
     {
+        if (self::reconciliationBlocks($identity, null)) {
+            throw FederationFailed::because('account_locked');   // Pflichtlauf nach dem Zurückspielen offen (#310)
+        }
         $accountId = IdentityLinks::accountFor($identity);
         if ($accountId !== null) {
             $account = $accounts->find($accountId);
@@ -41,7 +51,7 @@ final class FederatedLogin
 
                 throw FederationFailed::because('account_missing');
             }
-            if ($accounts->isLocked($account)) {
+            if ($accounts->isLocked($account) || self::reconciliationBlocks($identity, $accountId)) {
                 throw FederationFailed::because('account_locked');
             }
 
@@ -69,6 +79,23 @@ final class FederatedLogin
         ])));
 
         return redirect()->route('eduksx.federation.link');
+    }
+
+    /**
+     * Bestandsabgleich (#310): Konto aus Ident mit Vermerk «unknown» oder offener Pflichtlauf nach dem Zurückspielen
+     * (§4.2). Gilt nur für den Anbieter für Ident; andere Anbieter, lokale Anmeldung und Notfallkonten bleiben.
+     */
+    private static function reconciliationBlocks(Identity $identity, ?string $accountId): bool
+    {
+        $key = config('eduksx.federation.ident_provider');
+        if (! is_string($key) || $key !== $identity->provider || ! Schema::hasTable(self::RECONCILIATION_MARKS)) {
+            return false;
+        }
+        if (DB::table(self::RECONCILIATION_SETTINGS)->where('id', 1)->whereNotNull('restore_pending_at')->exists()) {
+            return true;
+        }
+
+        return $accountId !== null && DB::table(self::RECONCILIATION_MARKS)->where('account_id', $accountId)->where('organization_id', '00000000-0000-0000-0000-000000000000')->exists();
     }
 
     /** Wartet eine Identität auf die Bestätigung? */
