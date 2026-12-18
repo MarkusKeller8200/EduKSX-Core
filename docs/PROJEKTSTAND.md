@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (46): Sicherheitsprotokoll der Plattform mit festen Rechten des Core im Test (#343, Architektur RO16):
+> Rolle «Informationssicherheit der Plattform», Zweck und Geschäftsnummer, Funktionstrennung mit Karenz, Auskunft zu
+> zweit; ab Werk aus bis zur Klärung (PP12).
+>
 > Stand 18.12.2026 (43): Fachliche Plattformrollen in der leichten Stufe im Test (#326): Kennzeichnung im Manifest
 > (`functional_platform_roles`), Vergabe ohne zweite Person (`PlatformAssignments::grant()`), Sichtung durch den
 > Plattformbetrieb (`sight()`). Rollenkonzept Version 1.28 (E87–E89, F88).

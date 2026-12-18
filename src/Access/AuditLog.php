@@ -48,8 +48,15 @@ use LogicException;
  */
 final class AuditLog
 {
-    /** Angaben, die Liste und Export der Plattform nie zeigen: Kennungen ohne UUID und Geschäftsnummern (PP3, Auflage G1). */
-    private const PLATFORM_HIDDEN = ['by', 'session', 'subject', 'login', 'case'];
+    /**
+     * Angaben, die Liste und Export der Plattform zeigen (PP3, Auflagen G1, H1): nur diese Schlüssel, und nur Werte in Form
+     * von Codes, Zahlen oder UUID. Nie `by`, `session`, Geschäftsnummern oder freier Text.
+     */
+    private const PLATFORM_DETAILS = [
+        'ability', 'action', 'assignment_id', 'attempts', 'category', 'complete', 'configuration_version', 'context', 'count',
+        'entries', 'method', 'operators', 'organization_invalid', 'page', 'platform', 'provider', 'purpose', 'reason', 'request_id',
+        'result', 'status', 'origin',
+    ];
 
     /** Spalten des Exports, passend zu {@see export()}. */
     public const HEADER = ['Zeitpunkt (UTC)', 'Aktion', 'Kategorie', 'Art der handelnden Stelle', 'Handelnde Person', 'Art des Ziels', 'Ziel', 'Ergebnis', 'Begründung', 'Angaben', 'Eintrag'];
@@ -156,6 +163,7 @@ final class AuditLog
         if ($account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
             throw new AssignmentRefused(['Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
         }
+        $account = strtolower($account);
         $target = ['type' => 'account', 'id' => $account];
         [$actor, $by] = self::authorizePlatform($claim, PlatformAudit::DISCLOSE, 'access.audit.disclosed', $target, $purpose, $case);
         $result = SecurityLogReader::platformSubject($account);
@@ -258,7 +266,7 @@ final class AuditLog
     {
         $details = [];
         foreach ($entry['details'] as $key => $value) {
-            if (! is_string($key) || in_array($key, self::PLATFORM_HIDDEN, true) || preg_match('/^[a-z][a-z0-9_]{0,39}$/', $key) !== 1) {
+            if (! is_string($key) || ! in_array($key, self::PLATFORM_DETAILS, true)) {
                 continue;
             }
             if (is_bool($value) || is_int($value) || (is_string($value) && (Str::isUuid($value) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $value) === 1))) {

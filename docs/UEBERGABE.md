@@ -14,6 +14,7 @@ kein 0.9.0 an.
 
 | Punkt | Status |
 | --- | --- |
+| #343 (Architektur RO16, PP1–PP12): `Access\PlatformAudit`, feste Rechte `access.platform_audit.*`, Rolle `platform_information_security`, Zweck und Geschäftsnummer, Karenz 12 Monate, Auskunft zu zweit, Meldung `PlatformAuditReported`, Merkmal `organization_invalid`, Auskunft mit Plattformrollen; ab Werk aus (`EDUKSX_PLATFORM_AUDIT_ENABLED`). Offen: Folgenabschätzung O21–O24, Rollenkonzept Version 1.34 (Status-Nachtrag PP1–PP9, E97/F96) nach dem Merge von 1.33 | Im Test |
 | #317 (F89, Version 1.29 nach Merge von 1.28): `Security\Disclosures`, Pflichtangaben je Bekanntgabe; Plan und Auflagen P1–P8 in der Datenschutzprüfung. Offen: Durchsetzung über Manifest `audit` (Etappe 2c), Auskunft nach Referenz (O15, #299) | In Arbeit |
 | #326 (E87–E89, F88): fachliche Plattformrolle mit leichter Stufe der Vergabe (`functional_platform_roles`, `PlatformAssignments::grant()`/`sight()`, Ereignis `PlatformRoleGranted`, Migration `2026_12_18_002000`, `StrictSchema::replaceChecks()`). Grundrechte des Kontos und selbst gegründete Organisation stehen nur im Konzept (E89; Umsetzung im Modul). Offen: F88 a–h | Im Test |
 | #314 (E80): `GuestAccess` weist Rollen von Lernenden ab, Bestand wird im täglichen Lauf widerrufen. #315 (E81): erlaubte Zugriffe mit `sensitive`-Rechten als `access.decision.sensitive`, 5 Jahre. Status von E80/E81 in KONZEPT-ROLLEN «Entscheide 1.24» nachführen (Nummern über den Koordinator) | In Arbeit (PR 322) |

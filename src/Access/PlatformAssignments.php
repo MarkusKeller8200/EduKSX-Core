@@ -211,6 +211,9 @@ final class PlatformAssignments
             if ($entry['actor'] !== Assignment::PERSON) {
                 continue;
             }
+            if ($entry['role'] === PlatformAudit::ROLE) {
+                return false;   // die Rolle des Core liest das Protokoll: Kontrolle, nie zusammen mit Vergabe (FP3, RO16)
+            }
             foreach ((array) ($manifest['roles'][$entry['role']] ?? []) as $granted) {
                 if (! is_string($granted)) {
                     continue;

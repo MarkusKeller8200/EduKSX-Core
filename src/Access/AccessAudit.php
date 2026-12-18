@@ -77,7 +77,7 @@ final class AccessAudit
             }
             // abgelehnt ohne gültige Organisation (Architektur RO16 PP8, #343): bleibt im Protokoll der Plattform, mit Merkmal;
             // der ungültige Wert selbst wird nie gespeichert
-            if (! $allowed && $organization === null && ($entry['context'] ?? null) !== 'platform') {
+            if (! $allowed && $organization === null && is_string($entry['organization_id'] ?? null) && $entry['organization_id'] !== '') {
                 $details['organization_invalid'] = true;
             }
             $details = array_filter($details, fn (mixed $value): bool => $value !== null && $value !== []);

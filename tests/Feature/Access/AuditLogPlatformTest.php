@@ -221,13 +221,13 @@ final class AuditLogPlatformTest extends TestCase
     /** PP3, Auflage G1: keine Suche nach Personen; Kennungen ohne UUID, freier Text und Geschäftsnummern nie in Liste und Export. */
     public function test_list_and_export_never_search_persons_or_show_identifiers(): void
     {
-        SecurityLog::step('auth.login_failed', ['type' => 'account', 'id' => 'anmeldename-7'], 'denied', null, ['by' => 'anmeldename-7', 'attempts' => 3, 'note' => 'Frei Text'], 'Freitext Grund', Actor::system());
+        SecurityLog::step('auth.login_failed', ['type' => 'account', 'id' => 'anmeldename-7'], 'denied', null, ['by' => 'anmeldename-7', 'attempts' => 3, 'note' => 'Frei Text', 'holder' => 'amuster'], 'Freitext Grund', Actor::system());
         AuditLog::platformEntries(self::claim('pruefer-1'), PlatformAudit::INCIDENT, self::CASE);
 
         $page = AuditLog::platformEntries(self::claim('pruefer-1'), PlatformAudit::INCIDENT, self::CASE, ['action' => 'a']);
         $export = AuditLog::platformExport(self::claim('pruefer-1'), PlatformAudit::INCIDENT, self::CASE, [], 'Vorfall');
         $shown = (string) json_encode([$page, $export]);
-        foreach (['anmeldename-7', 'Frei Text', 'Freitext Grund', self::CASE] as $hidden) {
+        foreach (['anmeldename-7', 'amuster', 'Frei Text', 'Freitext Grund', self::CASE] as $hidden) {
             $this->assertStringNotContainsString($hidden, $shown, $hidden);
         }
         $failed = array_values(array_filter($page['entries'], fn (array $e): bool => $e['action'] === 'auth.login_failed'))[0];
@@ -370,6 +370,20 @@ final class AuditLogPlatformTest extends TestCase
         config(['eduksx.access_platform.operator_role' => PlatformAudit::ROLE]);
         $this->assertNull(PlatformAssignments::operatorRole());
 
+        // FP3: wer die Rolle des Core hat, vergibt keine fachlichen Plattformrollen
+        $granting = self::manifest();
+        $granting['abilities']['platform.grant'] = [...$granting['abilities']['platform.manage'], 'category' => 'access', 'label' => 'Fachliche Plattformrollen vergeben'];
+        $granting['abilities']['reports.read']['category'] = 'functional';
+        $granting['roles']['granter'] = ['platform.grant'];
+        $granting['functional_platform_roles'] = ['reporter'];
+        config(['eduksx.access' => $granting, 'eduksx.access_platform.grant_ability' => 'platform.grant', 'eduksx.access_platform.operator_role' => 'platform_admin']);
+        $this->assertSame([], AccessManifest::problems($granting));
+        self::assignment('pruefer-1', 'granter', 'active', null);
+        self::assignment('vergabe-1', 'granter', 'active', null);
+        $this->assertNotNull(PlatformAssignments::grantAbility());
+        $this->assertTrue(PlatformAssignments::isGranter('vergabe-1'));
+        $this->assertFalse(PlatformAssignments::isGranter('pruefer-1'));
+
         Event::forget(PlatformAuditReported::class);
         $this->assertContains('error', array_column(PlatformAudit::health(), 0));
     }
@@ -387,6 +401,11 @@ final class AuditLogPlatformTest extends TestCase
         $this->assertNull($rows[0]->organization_id);
         $this->assertTrue(json_decode((string) $rows[0]->details, true)['organization_invalid']);
         $this->assertArrayNotHasKey('organization_invalid', json_decode((string) $rows[1]->details, true));
+        // ohne angegebene Organisation (z. B. ohne verwertbaren Claim) kein Merkmal (Auflage H2)
+        $this->assertTrue(AccessAudit::write(['ability' => 'terms.read', 'allowed' => false, 'reason' => 'no_path', 'assignments' => [], 'actor' => 'person',
+            'subject' => self::PERSON, 'organization_id' => null, 'configuration_version' => null, 'context' => 'organization']));
+        $last = DB::table(SecurityLog::table())->where('action', 'access.decision.denied')->orderByDesc('id')->first();
+        $this->assertArrayNotHasKey('organization_invalid', json_decode((string) $last->details, true));
         $this->assertStringNotContainsString('schule-nord', (string) json_encode(DB::table(SecurityLog::table())->get()->all()));
     }
 

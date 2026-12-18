@@ -122,7 +122,7 @@ final class SecurityLogReader
         $ids = [];
         $complete = true;
         if ($accountId !== '' && Schema::hasTable(self::PLATFORM_ASSIGNMENTS)) {
-            $ids = array_map(strval(...), DB::table(self::PLATFORM_ASSIGNMENTS)->whereRaw('lower(subject) = ?', [strtolower($accountId)])->pluck('id')->all());
+            $ids = array_values(array_map(strval(...), DB::table(self::PLATFORM_ASSIGNMENTS)->whereRaw('lower(subject) = ?', [strtolower($accountId)])->pluck('id')->all()));
             // Zuweisungen, die vor ihren Einträgen gelöscht werden, machen die Auskunft unvollständig (Auflage G8)
             $complete = (int) config('eduksx.access_assignments.retention_years', 5) * 365 >= SecurityRetention::days('roles');
         }

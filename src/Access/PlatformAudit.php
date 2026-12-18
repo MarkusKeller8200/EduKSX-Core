@@ -220,6 +220,7 @@ final class PlatformAudit
         $target = self::accountTarget($account);
         [$actor, $by] = self::authorizeOperator($claim, 'access.audit.disclosed', $target, $case, (string) $row->requested_by);
 
+        /** @var array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} $result */
         $result = DB::transaction(function () use ($row, $account): array {
             if (DB::table(self::REQUESTS)->where('id', $row->id)->delete() !== 1) {
                 throw new AssignmentRefused(['Der Vorgang ist bereits erledigt.']);
@@ -400,9 +401,10 @@ final class PlatformAudit
         $start = self::store($now);
 
         return DB::table(PlatformAssignments::TABLE)->where('subject', $subject)->where('role', $role)
-            ->where('state', '!=', PlatformAssignments::REJECTED)
             ->where(fn ($q) => $q->where(fn ($r) => $r->where('state', PlatformAssignments::REVOKED)->where('ended_at', '>', $cutoff))
-                ->orWhere(fn ($r) => $r->where('state', '!=', PlatformAssignments::REVOKED)->where('valid_until', '>', $cutoff)->where('valid_from', '<=', $start)))
+                // wirksam oder gesperrt: bis 12 Monate nach dem Ende; beantragt: nur solange der Antrag offen ist
+                ->orWhere(fn ($r) => $r->whereIn('state', [PlatformAssignments::ACTIVE, PlatformAssignments::SUSPENDED])->where('valid_until', '>', $cutoff)->where('valid_from', '<=', $start))
+                ->orWhere(fn ($r) => $r->where('state', PlatformAssignments::REQUESTED)->where('valid_until', '>', $start)))
             ->exists();
     }
 
