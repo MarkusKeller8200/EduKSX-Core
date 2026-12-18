@@ -254,6 +254,36 @@ final class RoleMappings
         return $row !== null ? self::content($row) : [];
     }
 
+    /**
+     * Manifeste mit den Zuordnungen, die seit `$since` galten und inzwischen abgelöst sind: jede seither abgelöste
+     * Version und, wenn die erste Version erst seither veröffentlicht wurde, die Vorlage. Damit erkennt eine Sperrfrist
+     * auch einen Entzug über die Zuordnung statt über die Zuweisung (F87 b, #330). Leer, solange die anpassbare
+     * Zuordnung nicht eingeschaltet ist.
+     *
+     * @param  string  $since  Beginn des Zeitraums (UTC, `Y-m-d H:i:s`)
+     * @return list<array<array-key, mixed>>
+     */
+    public static function formerManifests(string $organizationId, string $since): array
+    {
+        if (! self::enabled() || ! Str::isUuid($organizationId)) {
+            return [];
+        }
+        $organizationId = strtolower($organizationId);
+        $base = self::base($organizationId);
+        $out = [];
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::SUPERSEDED)
+            ->where('updated_at', '>=', $since)->orderBy('version')->get();
+        foreach ($rows as $row) {
+            $out[] = [...$base, 'function_roles' => RoleMapping::effective($base, self::content($row))];
+        }
+        $published = DB::table(self::TABLE)->where('organization_id', $organizationId)->whereIn('state', [self::PUBLISHED, self::SUPERSEDED]);
+        if ((clone $published)->where('published_at', '>=', $since)->exists() && ! (clone $published)->where('published_at', '<', $since)->exists()) {
+            $out[] = [...$base, 'function_roles' => RoleMapping::effective($base, [])];   // bis zur ersten Version galt die Vorlage
+        }
+
+        return $out;
+    }
+
     /** Nummer der veröffentlichten Version; 0, solange die Vorlage gilt. */
     public static function version(string $organizationId): int
     {
