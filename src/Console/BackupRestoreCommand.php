@@ -28,7 +28,7 @@ final class BackupRestoreCommand extends Command
 
     public function handle(): int
     {
-        $id = (string) $this->argument('id');
+        $id = is_string($this->argument('id')) ? $this->argument('id') : '';
         $dryRun = (bool) $this->option('probelauf');
         if (! $dryRun && $this->option('bestaetigen') !== $id) {
             $this->error('Zur Bestätigung die Kennung der Sicherung mit --bestaetigen= angeben. Zuerst --probelauf empfohlen.');

@@ -224,7 +224,7 @@ final class BackupRestore
         }
         $raw = base64_decode($keypair, true);
         if (! is_string($raw) || strlen($raw) !== SODIUM_CRYPTO_BOX_KEYPAIRBYTES
-            || BackupCipher::keyId(base64_encode(sodium_crypto_box_publickey($raw))) !== ($manifest['key_id'] ?? null)) {
+            || BackupCipher::keyId(sodium_crypto_box_publickey($raw)) !== ($manifest['key_id'] ?? null)) {
             throw new BackupRefused('Das Schlüsselpaar passt nicht zu dieser Sicherung.', 'key');
         }
 
@@ -276,7 +276,7 @@ final class BackupRestore
         // eine behaltene Tabelle darf nicht auf eine ersetzte zeigen (Leeren schlüge fehl oder löschte mit)
         foreach ($kept as $table) {
             foreach ($schema->getForeignKeys($table) as $key) {
-                if (in_array((string) ($key['foreign_table'] ?? ''), $restore, true)) {
+                if (in_array($key['foreign_table'], $restore, true)) {
                     throw new BackupRefused('Eine behaltene Tabelle verweist auf eine zurückgespielte; Zurückspielen nicht möglich.', 'schema');
                 }
             }
@@ -309,6 +309,7 @@ final class BackupRestore
             }
         }
         foreach ($levels as $level) {
+            /** @var array<string, list<array<string, mixed>>> $buffer */
             $buffer = [];
             $flush = function (string $table) use (&$buffer, $db): void {
                 if (($buffer[$table] ?? []) !== []) {
@@ -353,7 +354,7 @@ final class BackupRestore
         foreach ($tables as $table) {
             $parents[$table] = [];
             foreach ($schema->getForeignKeys($table) as $key) {
-                $parent = (string) ($key['foreign_table'] ?? '');
+                $parent = $key['foreign_table'];
                 if ($parent !== $table && in_array($parent, $tables, true)) {
                     $parents[$table][] = $parent;
                 }
