@@ -219,7 +219,7 @@ final class AssignmentRules
     }
 
     /** Bereich einer Grundrolle oder einer eigenen Rolle (`org.<bereich>.<rolle>`); null, wenn unbekannt. */
-    private static function areaOf(string $role): ?string
+    public static function areaOf(string $role): ?string
     {
         if (RoleCatalog::isCustomKey($role)) {
             return explode('.', $role)[1] ?? null;
