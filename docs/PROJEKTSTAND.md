@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (52): Sperrfrist des Schulpräsidiums erkennt weitere Entzugswege im Test (#340, Rollenkonzept 1.37,
+> F100): abgelöste Manifest-Freigaben, Wechsel des Schalters der Zuordnung, Änderung der Rechte im Manifest, Ablauf
+> einer Zuweisung; `superseded_at`; Unix-Zeit für den zweiten Faktor abgekündigt (entfällt mit 0.11.0).
+>
 > Stand 18.12.2026 (51): Sicherheitsprotokoll der Plattform mit festen Rechten des Core im Test (#343, Architektur RO16):
 > Rolle «Informationssicherheit der Plattform», Zweck und Geschäftsnummer, Funktionstrennung mit Karenz, Auskunft zu
 > zweit; ab Werk aus bis zur Klärung (PP12).

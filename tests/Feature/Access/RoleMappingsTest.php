@@ -185,6 +185,8 @@ final class RoleMappingsTest extends TestCase
 
         $this->assertSame(['direct' => ['contact'], 'inherited' => ['reader']], self::claimed());
         $this->assertSame(RoleMappings::SUPERSEDED, RoleMappings::state(self::ORG, $first));
+        $this->assertNotNull(DB::table('access_mappings')->where('id', $first)->value('superseded_at'));   // F100 d (#340)
+        $this->assertNull(DB::table('access_mappings')->where('id', $second)->value('superseded_at'));
         $this->assertSame(RoleMappings::PUBLISHED, RoleMappings::state(self::ORG, $second));
         $this->assertSame(2, RoleMappings::version(self::ORG));
         $this->assertSame(1, DB::table('access_mappings')->where('state', 'published')->count());

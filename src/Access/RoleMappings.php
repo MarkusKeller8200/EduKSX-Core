@@ -9,6 +9,7 @@ use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
 use stdClass;
@@ -236,7 +237,7 @@ final class RoleMappings
                 SecurityRetention::end(['type' => self::TARGET, 'id' => (string) $old], $now->toDateTimeString());
             }
             DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::PUBLISHED)
-                ->update(['state' => self::SUPERSEDED, 'updated_at' => $now, 'updated_by_id' => $by]);
+                ->update(['state' => self::SUPERSEDED, ...self::supersededAt(self::TABLE, $now), 'updated_at' => $now, 'updated_by_id' => $by]);
 
             return ['state' => self::PUBLISHED, 'published_at' => $now];
         }, 'access.mapping.published');
@@ -271,17 +272,60 @@ final class RoleMappings
         $organizationId = strtolower($organizationId);
         $base = self::base($organizationId);
         $out = [];
-        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::SUPERSEDED)
-            ->where('updated_at', '>=', $since)->orderBy('version')->get();
-        foreach ($rows as $row) {
-            $out[] = [...$base, 'function_roles' => RoleMapping::effective($base, self::content($row))];
-        }
-        $published = DB::table(self::TABLE)->where('organization_id', $organizationId)->whereIn('state', [self::PUBLISHED, self::SUPERSEDED]);
-        if ((clone $published)->where('published_at', '>=', $since)->exists() && ! (clone $published)->where('published_at', '<', $since)->exists()) {
-            $out[] = [...$base, 'function_roles' => RoleMapping::effective($base, [])];   // bis zur ersten Version galt die Vorlage
+        foreach (self::formerContents($organizationId, $since) as $content) {
+            $out[] = [...$base, 'function_roles' => RoleMapping::effective($base, $content)];
         }
 
         return $out;
+    }
+
+    /**
+     * Inhalte der Zuordnung, die seit `$since` galten und inzwischen abgelöst sind ({@see formerManifests()}); die
+     * Vorlage als leerer Inhalt. Liest die Tabelle auch, wenn die anpassbare Zuordnung inzwischen ausgeschaltet ist.
+     *
+     * @return list<array<string, list<string>>>
+     *
+     * @internal Sperrfrist des Schulpräsidiums (E84 h, #340)
+     */
+    public static function formerContents(string $organizationId, string $since): array
+    {
+        if (! Str::isUuid($organizationId) || ! Schema::hasTable(self::TABLE)) {
+            return [];
+        }
+        $organizationId = strtolower($organizationId);
+        $out = [];
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::SUPERSEDED)
+            ->where(self::supersededColumn(self::TABLE), '>=', $since)->orderBy('version')->get();
+        foreach ($rows as $row) {
+            $out[] = self::content($row);
+        }
+        $published = DB::table(self::TABLE)->where('organization_id', $organizationId)->whereIn('state', [self::PUBLISHED, self::SUPERSEDED]);
+        if ((clone $published)->where('published_at', '>=', $since)->exists() && ! (clone $published)->where('published_at', '<', $since)->exists()) {
+            $out[] = [];   // bis zur ersten Version galt die Vorlage
+        }
+
+        return $out;
+    }
+
+    /**
+     * Spalte mit dem Zeitpunkt der Ablösung (F100 d): `superseded_at`, solange die Migration fehlt `updated_at` (nie
+     * früher als die Ablösung, also strenger).
+     *
+     * @internal
+     */
+    public static function supersededColumn(string $table): string
+    {
+        return Schema::hasColumn($table, 'superseded_at') ? 'superseded_at' : 'updated_at';
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @internal
+     */
+    public static function supersededAt(string $table, mixed $now): array
+    {
+        return self::supersededColumn($table) === 'superseded_at' ? ['superseded_at' => $now] : [];
     }
 
     /** Nummer der veröffentlichten Version; 0, solange die Vorlage gilt. */

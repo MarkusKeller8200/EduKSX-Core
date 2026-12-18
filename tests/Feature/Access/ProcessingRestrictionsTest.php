@@ -10,12 +10,14 @@ use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\LocalClaim;
+use EduKSX\Core\Access\ManifestRelease;
 use EduKSX\Core\Access\ManifestReleases;
 use EduKSX\Core\Access\ProcessingRestricted;
 use EduKSX\Core\Access\ProcessingRestrictionLifted;
 use EduKSX\Core\Access\ProcessingRestrictionRefused;
 use EduKSX\Core\Access\ProcessingRestrictionReviewDue;
 use EduKSX\Core\Access\ProcessingRestrictions;
+use EduKSX\Core\Access\RestrictionWithdrawals;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\CoreDescriptions;
@@ -141,6 +143,13 @@ final class ProcessingRestrictionsTest extends TestCase
     private static function restrict(string $subject = 'konto-10'): string
     {
         return ProcessingRestrictions::restrict(self::claim($subject), 'pupils', self::RECORD, self::SCOPES, 'DS-2026-031', '2027-03-01');
+    }
+
+    /** Schalter und Manifest gelten als lange beobachtet (ohne Wechsel). */
+    private static function watched(): void
+    {
+        RestrictionWithdrawals::observe();
+        DB::table(RestrictionWithdrawals::WATCH)->update(['mappings_switched_at' => null, 'restrict_changed_at' => null]);
     }
 
     private function assertRefused(callable $step, string $needle = ''): void
@@ -351,6 +360,7 @@ final class ProcessingRestrictionsTest extends TestCase
     {
         config(['eduksx.access_mappings.enabled' => true]);
         ManifestReleases::baseline(self::ORG);   // freigegebener Stand des Manifests (R28)
+        self::watched();
         $id = self::restrict();
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
         $now = CarbonImmutable::now('UTC');
@@ -373,6 +383,7 @@ final class ProcessingRestrictionsTest extends TestCase
     {
         config(['eduksx.access_mappings.enabled' => true]);
         ManifestReleases::baseline(self::ORG);   // freigegebener Stand des Manifests (R28)
+        self::watched();
         $id = self::restrict();
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
         $now = CarbonImmutable::now('UTC');
@@ -383,6 +394,120 @@ final class ProcessingRestrictionsTest extends TestCase
         DB::table('access_mappings')->where('version', 1)->update(['published_at' => $now->subDays(31), 'updated_at' => $now->subDays(31)]);
         ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F100 a (#340): Ein abgelöster Stand des Manifests, der einer Rolle das Recht gab, sperrt das Schulpräsidium 30 Tage. */
+    public function test_withdrawal_through_a_manifest_release_blocks_the_approving_authority(): void
+    {
+        config(['eduksx.access_mappings.enabled' => true]);
+        ManifestReleases::baseline(self::ORG);
+        self::watched();
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $now = CarbonImmutable::now('UTC');
+        // der abgelöste Stand gab der Lehrperson das Recht über die Vorlage (konto-12 hat die Rolle)
+        $former = self::manifest();
+        $former['function_roles']['pedagogy.teacher'] = ['reader', 'restrictor'];
+        $old = (string) Str::uuid7();
+        DB::table('access_manifest_releases')->insert([
+            'id' => $old, 'organization_id' => self::ORG, 'snapshot' => json_encode(ManifestRelease::snapshot($former)), 'auto_release' => false,
+            'state' => 'superseded', 'requested_by_id' => 'konto-1', 'created_at' => $now->subDays(60), 'created_by_id' => 'konto-1',
+            'updated_at' => $now->subDays(3), 'updated_by_id' => 'konto-1', 'superseded_at' => $now->subDays(3),
+        ]);
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+        $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
+        $this->assertSame(RestrictionWithdrawals::WITHDRAWN, end($denied)['details']['reason']);
+
+        // massgebend ist der Zeitpunkt der Ablösung, nicht ein späterer Schreibvorgang (F100 d)
+        DB::table('access_manifest_releases')->where('id', $old)->update(['superseded_at' => $now->subDays(31)]);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F100 c (#340): Ein Wechsel des Schalters der Zuordnung sperrt das Schulpräsidium 30 Tage ab der ersten Beobachtung. */
+    public function test_switching_the_mapping_blocks_the_approving_authority(): void
+    {
+        self::watched();   // beobachtet: ausgeschaltet
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        config(['eduksx.access_mappings.enabled' => true]);
+        ManifestReleases::baseline(self::ORG);
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
+        $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
+        $this->assertSame(RestrictionWithdrawals::CONFIGURATION, end($denied)['details']['reason']);
+        $this->assertNotNull(DB::table(RestrictionWithdrawals::WATCH)->value('mappings_switched_at'));
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(31));
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F100 a (#340): Ändert ein Update des Moduls die Rechte für die eingeschränkte Bearbeitung, sperrt das 30 Tage. */
+    public function test_manifest_change_blocks_the_approving_authority(): void
+    {
+        self::watched();
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $changed = self::manifest();
+        $changed['abilities']['pupils.restrict_processing']['scope_types'] = ['organization', 'class'];
+        config(['eduksx.access' => $changed]);
+        $label = self::manifest();
+        $label['abilities']['pupils.restrict_processing']['label'] = 'Anderer Text';
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
+        $this->assertNotNull(DB::table(RestrictionWithdrawals::WATCH)->value('restrict_changed_at'));
+
+        // andere Rechte und Beschriftungen zählen nicht
+        DB::table(RestrictionWithdrawals::WATCH)->update(['restrict_changed_at' => null]);
+        config(['eduksx.access' => $label]);
+        RestrictionWithdrawals::observe();
+        DB::table(RestrictionWithdrawals::WATCH)->update(['restrict_changed_at' => null]);
+        $label['abilities']['pupils.read']['scope_types'] = ['organization', 'class'];
+        config(['eduksx.access' => $label]);
+        $this->assertNull(RestrictionWithdrawals::observe()?->restrict_changed_at);
+    }
+
+    /** F100 (#340): Eine Zuweisung, die in den letzten 30 Tagen abgelaufen ist, zählt wie ein Entzug. */
+    public function test_expired_assignment_blocks_the_approving_authority(): void
+    {
+        self::watched();
+        self::role('konto-11', 'administration.clerk');
+        $other = self::role('konto-11', 'governance.subject_access');
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $now = CarbonImmutable::now('UTC');
+        DB::table('access_assignments')->where('id', $other)->update(['valid_until' => $now->subDays(2)]);
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+
+        DB::table('access_assignments')->where('id', $other)->update(['valid_until' => $now->subDays(31)]);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F100 c, Auflage A4 (#340): Ohne Beobachtung bleibt der Weg gesperrt; die erste Beobachtung zählt Hinweise als Wechsel. */
+    public function test_approving_authority_is_blocked_without_observation(): void
+    {
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        Schema::drop(RestrictionWithdrawals::WATCH);
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
+        $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
+        $this->assertSame(RestrictionWithdrawals::UNOBSERVED, end($denied)['details']['reason']);
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** Auflage A3 (#340): Ausgeschaltet, aber mit Stand des Manifests: Die erste Beobachtung zählt als Wechsel. */
+    public function test_first_observation_counts_hints_as_a_switch(): void
+    {
+        config(['eduksx.access_mappings.enabled' => true]);
+        ManifestReleases::baseline(self::ORG);
+        config(['eduksx.access_mappings.enabled' => false]);
+
+        $this->assertNotNull(RestrictionWithdrawals::observe()?->mappings_switched_at);
     }
 
     /**
