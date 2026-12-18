@@ -4,8 +4,6 @@ namespace EduKSX\Core\Service;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
-use LogicException;
 
 /**
  * Protokoll der Servicekonten (#51, Quelle Glossary #47): Anlage, Token, Widerruf, Sperre und abgewiesene Zugriffe mit
@@ -26,6 +24,8 @@ use LogicException;
  */
 class ServiceAccountAudit extends Model
 {
+    use ServiceAccountAuditRules;
+
     public const UPDATED_AT = null;
 
     public const RESULTS = ['ok', 'denied'];
@@ -33,7 +33,7 @@ class ServiceAccountAudit extends Model
     /** @var list<string> */
     protected $fillable = ['service_account_id', 'token_id', 'actor_id', 'actor_label', 'action', 'details', 'result'];
 
-    public function getTable(): string
+    final public function getTable(): string
     {
         return (string) config('eduksx.service_accounts.tables.audit', 'service_account_audit');
     }
@@ -42,13 +42,5 @@ class ServiceAccountAudit extends Model
     protected function casts(): array
     {
         return ['details' => 'array', 'created_at' => 'immutable_datetime'];
-    }
-
-    protected static function booted(): void
-    {
-        static::creating(function (self $audit): void {
-            $audit->event_id ??= (string) Str::uuid7();
-        });
-        static::updating(fn (): never => throw new LogicException('Protokolleinträge sind unveränderlich.'));
     }
 }
