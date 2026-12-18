@@ -124,11 +124,27 @@ Grundlage: EduKSX-Architektur `docs/KONZEPT-DATENSICHERUNG.md` (SI1–SI21, BESC
 | #278 verschlüsselter Dump `BackupWriter`/`BackupCipher`/`BackupArchive`, Befehle `eduksx:sicherung`, `eduksx:sicherungen` | Im Test |
 | Rechte `backups.read`, `backups.create`, `backups.download` im Rollenkonzept (E78) | 🟢 Erledigt |
 | Rechte im Manifest der Module eintragen (Modus `hybrid`, E78 a) | Offen |
-| Ablage des Löschregisters: Entscheid Markus «Eigenes Volume, eigene Sicherung» → MarKusSX-Operation #211 (`triage`), vor dem ersten Modul im Betrieb | Offen |
-| Kette erkennt fehlende letzte Zeilen nicht; Schutz nur über die getrennte Ablage | Offen (mit Operation #211) |
+| Ablage des Löschregisters: eigenes Volume `*_eduksx-loeschregister`, eigene restic-Sicherung (MarKusSX-Operation #211, PR 213 gemergt) | Im Test |
+| Kette erkennt fehlende letzte Zeilen nicht; Schutz nur über die getrennte Ablage (Operation #211), Objektsperre noch offen | Offen |
 | Ereignisname für abgelehnte Sicherungen mit KONZEPT-PROTOKOLLIERUNG abgleichen (E78 d, ZU PRÜFEN) | Offen |
-| Nicht freigegeben (`triage`): #279 DSFA/ISDS, #280 Download, #281 Restore, Registry #389, Glossary #741 | Offen |
+| Zweiter Block (#279–#281) siehe unten; Registry #389 und Glossary #741 laufen in eigenen Threads | In Arbeit |
 | #94 (Plan) geschlossen; Punkt 3 lebt in Registry #389 und Glossary #741 | 🟢 Erledigt |
+
+## Datensicherung, zweiter Block (18.12.2026, #279, #280, #281)
+
+Freigabe Markus per Kachel «Alle fünf freigeben». PR #319 gemergt (Squash c8bc195), Betrieb MarKusSX-Operation PR 213
+(#211). reviewer und privacy-reviewer: «unbedenklich mit Auflagen», blockierende Auflagen behoben (Wartungsmodus bleibt
+nach Fehlern an, Umzug nur mit `--umzug` und nur in ein leeres System).
+
+| Punkt | Status |
+| --- | --- |
+| #279 Nachtrag DSFA (Risiken 24–28, O13, O14), ISDS M20–M22, Frage F4, `docs/DATENSICHERUNG-KOPIEN.md` (K1–K8) | Im Test |
+| #281 `Backup\BackupRestore`, Befehl `eduksx:wiederherstellen` (Schalter `restore_command`, ab Werk aus) | Im Test |
+| #280 `Backup\BackupDownload`, Download nur für den Umzug (Schalter `download`, ab Werk aus, `download_middleware` Pflicht) | Im Test |
+| Alarm bei Abweisung eines Downloads durch die Middleware (ISDS M22) | Offen |
+| Abgleich Sperrstand und Löschlauf je Modul über `BackupRestore::after()` (Pflicht je Modul) | Offen |
+| Tabellenpräfix beim Zurücksetzen der PostgreSQL-Sequenzen | Offen |
+| Vorabkontrolle F4 bei der Datenschutzstelle; Download auf Produktion bleibt bis dahin aus | Offen |
 
 ## Kleine Bausteine aus dem Glossary (18.12.2026, #96, #97, #93)
 
