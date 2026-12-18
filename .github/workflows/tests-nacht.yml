@@ -104,9 +104,9 @@ jobs:
         id: gruppen
         run: echo "gruppen=$(php bin/eduksx-msi gruppen --teile="$TEILE" --abdeckung=build/coverage)" >> "$GITHUB_OUTPUT"
         env:
-          # Zielzahl der Teile; gewichtet nach Testlaufzeit über die abgedeckten Zeilen (Probelauf 18.12.2026: nach
+          # Zielzahl der Teile; gewichtet nach Testlaufzeit über die abgedeckten Zeilen (Probeläufe 18.12.2026: nach
           # Zeilen geteilt lagen die Teile zwischen 4 und über 40 Minuten), Ziel höchstens 15 Minuten je Teil
-          TEILE: '14'
+          TEILE: '20'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

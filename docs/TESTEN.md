@@ -122,7 +122,7 @@ unter seiner Grenze machte danach alles rot, die Wiederholung kostete wieder die
 Teilen (Architektur 273, Variante A):
 
 1. **`mutation (Vorlauf)`** misst die Abdeckung einmal (`--coverage-xml`, `--log-junit`, Artefakt `mutation-abdeckung`)
-   und bildet die Gruppen mit `php bin/eduksx-msi gruppen --teile=14 --abdeckung=build/coverage`.
+   und bildet die Gruppen mit `php bin/eduksx-msi gruppen --teile=20 --abdeckung=build/coverage`.
 2. **`mutation (<Gruppe>)`** je Gruppe ein Job (`fail-fast` aus): Infection mit `--filter` auf die Pfade der Gruppe und
    `--coverage=build/coverage --skip-initial-tests`. Der Job prüft die MSI-Grenze der ganzen Bereiche in seiner Gruppe
    selbst (`--pruefen=…`) und legt seinen Bericht als Artefakt `mutation-teil-<kennung>` ab.
@@ -136,7 +136,9 @@ Leichte Bereiche werden je Schicht (`basis`, `dienste`, `fach`, `einstieg`) zu m
 Gruppen zusammengefasst und prüfen ihre Grenze im Teil. Ein schwererer Bereich (heute `Access`) wird nach Dateien geteilt;
 seine Grenze prüft erst der Schlussjob. Die Gruppen passen sich dem Code von selbst an; eine Datei unter `src/` ohne
 Bereich in `tests/bausteine.php` stoppt den Vorlauf. Ziel höchstens 15 Minuten je Teil (`TEILE` im Vorlauf anpassen).
-Im Probelauf vom 18.12.2026 lagen die Teile nach Zeilen geteilt zwischen 4 und über 40 Minuten; daher die Gewichtung.
+Probeläufe vom 18.12.2026: nach Zeilen geteilt lagen die Teile zwischen 4 und 36 Minuten, gewichtet (18 Teile) zwischen
+1 und 24 Minuten, gesamt 26 statt geschätzt über 120 Minuten. Zwei einzelne Dateien lassen sich nicht weiter teilen:
+`CoreServiceProvider.php` (24 Minuten, jeder Test bootet ihn) und `Access/Assignments.php` (20 Minuten).
 
 Ein roter Teil: im Lauf «Re-run failed jobs» wählt nur diesen Teil und den Schlussjob neu. Lokal eine Gruppe nachstellen:
 `infection --filter=src/Service/ --threads=max` und `php bin/eduksx-msi build/infection.json --pruefen=Service`.
