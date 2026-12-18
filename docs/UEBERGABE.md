@@ -33,6 +33,8 @@ kein 0.9.0 an.
 | Abschlussprüfung 2a durch den privacy-reviewer: «unbedenklich mit Auflagen»; Auflagen im Code behoben (Protokolleintrag mit Referenzen, frühe Ablehnungen im Protokoll) | Im Test |
 | Vertrag des Protokollschreibers, Exporte immer `audit`, Sichtbarkeitsprüfungen (mit 2c, #157) | Offen |
 | #176: Folgenabschätzung zum Rollenmodell (`docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md`, 23 Risiken, offene Punkte O1–O11 für Fachperson und Datenschutzbeauftragte) | Im Test |
+| #244: Unterlagen für die Vorabkontrolle als Entwurf (`docs/vorabkontrolle/`: Formular, ISDS-Konzept, Fragen F1–F3), ein Paket mit Ident | Im Test |
+| #244: offen bleiben das Original des Formulars (Aufbau vergleichen), die Abschnitte für Betrieb und Organ im ISDS-Konzept, die Folgenabschätzung von Ident (Ident #68) und die Ausserbetriebnahme im Konzept | Offen |
 | #149 (Etappe 5): Zugang ohne Konto, `Access\GuestAccess` und `Access\GuestSession`; Code auf Anforderung (E70) und Zugangscode (E71), Konzept 1.17 (EduKSX-Architektur #233) | Im Test |
 | #149: Umstellung von Registry auf den Baustein (Registry #322); Claim eines Gastes im lokalen Betrieb (`LocalClaim::forGuest()`, #156) | Offen |
 | #156 (Etappe 2b), erster Teil: `Access\Assignment`, `Access\AssignmentRules` (reine Regeln der Vergabe, F11–F13) | Im Test |

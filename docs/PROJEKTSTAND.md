@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (30): Unterlagen für die Vorabkontrolle als Entwurf (#244, `docs/vorabkontrolle/`): Formular,
+> ISDS-Konzept, Fragen an die Datenschutzbeauftragte; gemeinsam für Ident und Rollenmodell.
+>
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >

@@ -210,7 +210,7 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O6 | Zugang ohne Konto für Eltern und Lernende: zulässige Kanäle für Link und Code, Information der Betroffenen, Umgang mit Minderjährigen (Risiko 6) | öffentliches Organ, Fachperson | Die Kanäle gelten mit E44, E70 und E71 als entschieden. Lernende erhalten vorerst keinen eigenen Zugang, er läuft über die Eltern. Das Projekt liefert eine Musterinformation | #243, Architektur #235 | Offen |
 | O7 | Notfallzugriff ohne vorgängige Zweitfreigabe (nachträgliche Sichtung nach E42): genügt das? (Risiko 8) | Datenschutzbeauftragte:r | E42 bleibt; die Frage geht ausdrücklich in die Unterlagen der Vorabkontrolle | #244 | Offen |
 | O8 | Einordnung der Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» (Abschnitt 4) | Datenschutzbeauftragte:r | Beide eher nein, mit der Begründung aus Abschnitt 4; die Frage geht in die Unterlagen der Vorabkontrolle | #244 | Offen |
-| O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Als Issue vorgemerkt, gemeinsam mit Ident; umgesetzt wird nach Freigabe | #244 | Offen |
+| O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Als Entwurf vorbereitet, gemeinsam mit Ident: [vorabkontrolle/](vorabkontrolle/README.md) (Formular, ISDS-Konzept, Fragen F1–F3 zu O2, O7 und O8). Das Organ überträgt, ergänzt und reicht ein | #244 | Im Test |
 | O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Für alle Repos an einem Ort vorgemerkt | Architektur #234 | Offen |
 | O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Dauerhaft wie besonders schützenswert, mit Leseprotokoll nach B11; im Code schon so eingestuft (`DataClass::Sensitive`) | Architektur #235 | In Arbeit |
 
@@ -230,6 +230,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: O9 als Entwurf vorbereitet: Unterlagen für die Vorabkontrolle unter [vorabkontrolle/](vorabkontrolle/README.md) (#244).
 - 2026-12-18: Zeile «Zugang ohne Konto» an den Baustein angeglichen (#149).
 - 2026-12-18: Risiko 6 um E70 (Code auf Anforderung über denselben Kanal) und E71 (Zugangscode) ergänzt; O6 bleibt offen.
 - 2026-12-18: O1 bis O11 mit Projektverantwortliche:r durchgesehen; Haltung des Projekts und Ort der Weiterarbeit je Punkt eingetragen (#176).
