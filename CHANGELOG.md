@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
+  Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
+  solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr
+  (`GuestAccess::excluded()`).
+- **Zugriffe mit besonders schützenswerten Rechten 5 Jahre im Sicherheitsprotokoll (#315, E81):** Ein erlaubter
+  Zugriff mit einem `sensitive`-Recht steht als `access.decision.sensitive` in der Kategorie `sensitive` (ab Werk
+  5 Jahre); Ablehnungen und Zugriffe mit erhöhtem Schutz bleiben bei 12 Monaten. Neu `AccessManifest::sensitive()`.
 - **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
   nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
   Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).

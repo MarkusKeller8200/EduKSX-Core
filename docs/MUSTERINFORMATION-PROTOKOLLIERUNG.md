@@ -72,10 +72,10 @@ wie folgt angepasst hat: ...]:
 
 | Art des Eintrags | Aufbewahrung | Die Frist beginnt |
 | --- | --- | --- |
-| Zugriffsentscheide, Sperren und Sicherheitsereignisse | 12 Monate | mit dem Ereignis |
+| Zugriffsentscheide, Sperren und Sicherheitsereignisse (auch Zugriffe mit erhöhtem Schutz) | 12 Monate | mit dem Ereignis |
 | Rollen und Zuweisungen | 5 Jahre | mit dem Ende der Zuweisung bzw. der Ablösung der Version |
 | Freigaben und Stellvertretungen | 5 Jahre | mit dem Ende der freigegebenen Zuweisung oder Stellvertretung |
-| Bekanntgaben, Exporte, besonders schützenswerte Vorgänge | 5 Jahre | mit dem Ereignis |
+| Bekanntgaben, Exporte, Zugriffe mit besonders schützenswerten Rechten | 5 Jahre | mit dem Ereignis |
 | Notfallzugriff | 5 Jahre | mit dem Ereignis |
 | Systemereignisse | 12 Monate | mit dem Ereignis |
 
@@ -132,9 +132,10 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 
 | Aussage im Text | Grundlage | Status |
 | --- | --- | --- |
-| Protokollumfang: Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, Exporte, `access.*`, Notfallzugriff, Gäste, Servicekonten, Rechte mit `audit`; übrige erlaubte Zugriffe nicht einzeln | E33; `AccessAudit::toSecurityLog()` (`access.decision.allowed`, `.denied`) | Im Test |
+| Protokollumfang: Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, Exporte, `access.*`, Notfallzugriff, Gäste, Servicekonten, Rechte mit `audit`; übrige erlaubte Zugriffe nicht einzeln | E33; `AccessAudit::toSecurityLog()` (`access.decision.allowed`, `.denied`, `.sensitive`, `.exported`) | Im Test |
 | Keine Inhalte, Codes, Links, Geheimnisse im Protokoll | Konzept «Sicherheitsprotokoll», `SecurityLog` | Im Test |
 | Fristen 12 Monate bzw. 5 Jahre je Kategorie | E40; `SecurityRetention::DAYS` | Im Test |
+| Zugriffe mit besonders schützenswerten Rechten 5 Jahre, Zugriffe mit erhöhtem Schutz 12 Monate | E81, E77 l; `access.decision.sensitive` in Kategorie `sensitive` (#315) | Im Test |
 | Frist ab Ende der Zuweisung bei Rollen und Freigaben; höchstens 10 Jahre ohne Ende | F76; `FROM_END`, `MAX_DAYS` | Im Test |
 | Nach Ablauf bleibt eine leere Hülle ohne Angaben zur Person | F76; `SecurityRetention::CONTENT` | Im Test |
 | Halt bei Vorfall, Auskunftsgesuch oder Verfahren | F78; `SecurityHolds` | Im Test |
@@ -161,4 +162,5 @@ Diese Punkte betreffen den Text und sind noch nicht entschieden; der Text nennt 
 
 ## Verlauf
 
+- 2026-12-18: Zugriffe mit besonders schützenswerten Rechten 5 Jahre, mit erhöhtem Schutz 12 Monate (E81, #315).
 - 2026-12-18: angelegt (#242), nachdem das Zugriffsprotokoll (#157, #188) umgesetzt ist.
