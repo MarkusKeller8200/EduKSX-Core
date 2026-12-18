@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (11): Etappe 2b, vierter Teil (#156): lokaler Claim aus Zuweisungen (`Access\LocalClaim`); Module
+> ohne Ident prüfen damit Rechte über `AccessCheck` und die Gates.
+>
 > Stand 18.12.2026 (10): Etappe 2b, dritter Teil (#156): Vergabebefugnis (`Access\GrantAuthority`,
 > `Access\AccessAdministration`), Befehl `eduksx:erster-admin`.
 >

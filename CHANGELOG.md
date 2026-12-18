@@ -148,6 +148,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Systemadministration und gibt nur die ADV frei (E36). Sind alle Organisations-Admins gesperrt, entsperrt das
   Schulpräsidium, sonst der Betrieb mit `php artisan eduksx:admin-entsperren <zuweisung> --auftrag=<referenz>` (E72).
   Festlegungen F18–F22 im Konzept.
+- **Rollenmodell, Etappe 2b, vierter Teil (#156):** `Access\LocalClaim` stellt im lokalen Betrieb aus den wirksamen
+  Zuweisungen denselben Claim aus, den sonst Ident liefert (`forAccount()`, für Gastsitzungen `forGuest()`); die
+  Zugriffsprüfung und die Gates arbeiten damit unverändert. Festlegungen F23 und F24 im Konzept.
 - **Protokollpflicht, Auflagen der Abschlussprüfung 2a (#148; E33, E68):** Der Eintrag ans Protokoll nennt neu
   Referenz des Akteurs, Organisation und Konfigurationsversion (`AccessAudit::record()`); auch frühe Ablehnungen
   (Sperrstand aus, fremde Organisation, leere Abfrage, Gate ohne Claim) werden gekennzeichnet und vermerkt; der
