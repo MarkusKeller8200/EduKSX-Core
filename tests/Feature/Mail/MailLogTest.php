@@ -116,6 +116,12 @@ final class MailLogTest extends TestCase
         // Ausnahme ohne Meldung: Text beginnt mit «Klasse in /pfad:12» – nur die Klasse zählt
         $this->assertSame('TransportException', MailLog::errorKind("Symfony\\Component\\Mailer\\Exception\\TransportException in /var/www/vendor/x.php:12\n#0 ..."));
         $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('lea@schule.example konnte nicht zugestellt werden'));
+        // erstes Wort einer Meldung (etwa ein Name) wird nie zum Schlüssel; Kurznamen von Ausnahmen bleiben
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('Muster konnte nicht erreicht werden'));
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('Zustellung an lea@schule.example abgelehnt'));
+        $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind('App\\Muster: Meldung'));
+        $this->assertSame('AuthenticationFailed', MailLog::errorKind('AuthenticationFailed'));
+        $this->assertSame('ConnectionError', MailLog::errorKind('ConnectionError'));
         $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind(''));
         $this->assertSame(MailLog::UNKNOWN_ERROR, MailLog::errorKind(str_repeat('A', 81)));
     }

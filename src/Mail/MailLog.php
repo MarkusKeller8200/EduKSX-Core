@@ -36,6 +36,9 @@ final class MailLog
     /** Erlaubte Form eines Fehlerschlüssels: Kurzname einer Klasse, kein Freitext (#214). */
     private const ERROR_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]{0,79}$/';
 
+    /** Endung eines Klassennamens, der ohne Namensraum als Ausnahme gilt (Altbestand, Kurznamen). */
+    private const ERROR_SUFFIX = '/(Exception|Error|Failed|Rejected|Denied)$/';
+
     private static ?bool $installed = null;
 
     /** Versendete Mail protokollieren (Ereignis `MessageSent`). */
@@ -59,20 +62,23 @@ final class MailLog
 
     /**
      * Fester Fehlerschlüssel statt Fehlermeldung (#214): Kurzname der Ausnahmeklasse, sonst `Fehler`. Aus einem Text
-     * (z. B. `failed_jobs.exception` oder Altbestand) zählt nur der Klassenname am Anfang; alles andere fällt weg.
+     * (z. B. `failed_jobs.exception` oder Altbestand) zählt nur das erste Wort, und nur wenn es eine Ausnahmeklasse
+     * ist (bekannte Klasse) oder wie eine heisst (endet auf Exception, Error, Failed, Rejected oder Denied). So wird
+     * nie ein Wort aus einer Meldung, etwa ein Name, zum Schlüssel.
      */
     public static function errorKind(Throwable|string|null $error): ?string
     {
         if ($error === null) {
             return null;
         }
-        if ($error instanceof Throwable) {
-            $error = $error::class;
-        }
-        $class = (string) preg_split('/[:\s]/', trim($error), 2)[0];
+        $class = $error instanceof Throwable ? $error::class : (string) preg_split('/[:\s]/', trim($error), 2)[0];
         $kind = class_basename($class);
+        if (preg_match(self::ERROR_PATTERN, $kind) !== 1) {
+            return self::UNKNOWN_ERROR;
+        }
+        $isThrowable = $error instanceof Throwable || (str_contains($class, '\\') && is_a($class, Throwable::class, true));
 
-        return preg_match(self::ERROR_PATTERN, $kind) === 1 ? $kind : self::UNKNOWN_ERROR;
+        return $isThrowable || preg_match(self::ERROR_SUFFIX, $kind) === 1 ? $kind : self::UNKNOWN_ERROR;
     }
 
     /** m***@schule.ch */
@@ -200,6 +206,7 @@ final class MailLog
         return (string) config('eduksx.mail_log.table', 'mail_log');
     }
 
+    /** @param  string|null  $error  nur ein Schlüssel aus `errorKind()` */
     private static function write(string $kind, string $recipient, string $status, ?string $error, string $mailer): void
     {
         if (! config('eduksx.mail_log.enabled', true) || ! self::installed()) {
@@ -209,7 +216,7 @@ final class MailLog
             DB::table(self::table())->insert([
                 'created_at' => now(), 'kind' => mb_substr($kind, 0, 80), 'recipient' => mb_substr($recipient, 0, 255),
                 'status' => $status, 'mailer' => mb_substr($mailer, 0, 20),
-                'error' => self::errorKind($error),
+                'error' => $error,
             ]);
         } catch (Throwable) {
             // Protokoll darf den Versand nie stören
