@@ -15,6 +15,8 @@ use Throwable;
  * geladen (Schlüsselwechsel), danach erst wieder nach `eduksx.federation.jwks_refresh_seconds` (Vorgabe 60): so kann ein
  * Angreifer mit erfundenen `kid` den Anbieter nicht fluten.
  *
+ * Antworten höchstens 64 KB und 50 Schlüssel; nach einem misslungenen Abruf gilt dieselbe Sperrfrist.
+ *
  * Nur Signaturschlüssel (`use` fehlt oder `sig`), RSA für RS256 und EC mit P-256 für ES256; ein im Schlüssel genanntes
  * `alg` muss zum Token passen.
  *
@@ -22,6 +24,9 @@ use Throwable;
  */
 final class Jwks
 {
+    /** Höchstzahl der Schlüssel in einer Menge. */
+    public const MAX_KEYS = 50;
+
     public static function key(Provider $provider, Metadata $metadata, string $kid, string $algorithm): Key
     {
         $cacheKey = self::cacheKey($provider, $metadata);
@@ -29,11 +34,11 @@ final class Jwks
         $set = Cache::get($cacheKey);
         $fresh = ! is_array($set);
         if ($fresh) {
-            $set = self::fetch($provider, $metadata);
+            $set = self::load($provider, $metadata);
         }
         $key = self::find($set, $kid, $algorithm);
         if ($key === null && ! $fresh && Cache::add($cacheKey.'.refresh', 1, max(1, (int) config('eduksx.federation.jwks_refresh_seconds', 60)))) {
-            $key = self::find(self::fetch($provider, $metadata), $kid, $algorithm);
+            $key = self::find(self::load($provider, $metadata), $kid, $algorithm);
         }
 
         return $key ?? throw FederationFailed::because('unknown_key');
@@ -51,6 +56,12 @@ final class Jwks
     }
 
     /** @return array<string, mixed> */
+    private static function load(Provider $provider, Metadata $metadata): array
+    {
+        return Discovery::guarded(self::cacheKey($provider, $metadata), 'jwks_failed', fn (): array => self::fetch($provider, $metadata));
+    }
+
+    /** @return array<string, mixed> */
     private static function fetch(Provider $provider, Metadata $metadata): array
     {
         try {
@@ -58,8 +69,8 @@ final class Jwks
         } catch (ConnectionException $e) {
             throw FederationFailed::because('jwks_failed', $e);
         }
-        $set = $response->successful() ? $response->json() : null;
-        if (! is_array($set) || ! isset($set['keys']) || ! is_array($set['keys'])) {
+        $set = $response->successful() && strlen($response->body()) <= Discovery::MAX_BYTES ? $response->json() : null;
+        if (! is_array($set) || ! isset($set['keys']) || ! is_array($set['keys']) || count($set['keys']) > self::MAX_KEYS) {
             throw FederationFailed::because('jwks_failed');
         }
         /** @var array<string, mixed> $set */

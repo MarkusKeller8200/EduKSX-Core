@@ -13,13 +13,38 @@ use Illuminate\Support\Facades\Http;
  * - Der Aussteller im Dokument muss genau dem eingerichteten entsprechen (Discovery 1.0 §4.3).
  * - Alle Adressen nur über https; keine Weiterleitungen, kurze Zeitgrenze.
  * - Der Anbieter muss RS256 oder ES256 anbieten.
- * - Misslingt etwas, gilt `FederationFailed` mit `discovery_failed`; nichts wird vorgehalten.
+ * - Misslingt etwas, gilt `FederationFailed` mit `discovery_failed`; nichts wird vorgehalten, und für die Sperrfrist
+ *   (`jwks_refresh_seconds`) wird nicht erneut gefragt. Antworten höchstens 64 KB.
  *
  * @experimental
  */
 final class Discovery
 {
     public const TIMEOUT = 5;
+
+    /** Höchste Grösse einer Antwort des Anbieters (Discovery und Schlüsselmenge). */
+    public const MAX_BYTES = 65536;
+
+    /**
+     * Nach einem misslungenen Abruf `eduksx.federation.jwks_refresh_seconds` lang nicht erneut fragen, damit eine Störung
+     * beim Anbieter nicht jede Anmeldung zu einer Anfrage nach aussen macht.
+     *
+     * @param  callable(): array<string, mixed>  $fetch
+     * @return array<string, mixed>
+     */
+    public static function guarded(string $key, string $reason, callable $fetch): array
+    {
+        if (Cache::has($key.'.failed')) {
+            throw FederationFailed::because($reason);
+        }
+        try {
+            return $fetch();
+        } catch (FederationFailed $e) {
+            Cache::put($key.'.failed', 1, max(1, (int) config('eduksx.federation.jwks_refresh_seconds', 60)));
+
+            throw $e;
+        }
+    }
 
     public static function metadata(Provider $provider): Metadata
     {
@@ -29,7 +54,7 @@ final class Discovery
         if (is_array($cached)) {
             return self::fromArray($provider, $cached);
         }
-        $metadata = self::fromArray($provider, self::fetch($provider));
+        $metadata = self::fromArray($provider, self::guarded($key, 'discovery_failed', fn (): array => self::fromArray($provider, self::fetch($provider))->toArray()));
         Cache::put($key, $metadata->toArray(), max(60, (int) config('eduksx.federation.discovery_ttl', 3600)));
 
         return $metadata;
@@ -43,7 +68,7 @@ final class Discovery
         } catch (ConnectionException $e) {
             throw FederationFailed::because('discovery_failed', $e);
         }
-        $data = $response->successful() ? $response->json() : null;
+        $data = $response->successful() && strlen($response->body()) <= self::MAX_BYTES ? $response->json() : null;
         if (! is_array($data)) {
             throw FederationFailed::because('discovery_failed');
         }

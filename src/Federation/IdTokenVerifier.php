@@ -22,7 +22,8 @@ use Throwable;
  * - `nonce` Pflicht und gleich dem Wert aus der Sitzung.
  * - Entra: `tid` gleich der eingerichteten Mandanten-ID, `oid` Pflicht.
  *
- * Ergebnis ist nur eine Identity; alle übrigen Claims werden verworfen (Auflage P2).
+ * Ergebnis ist nur eine Identity; alle übrigen Claims werden verworfen (Auflage P2). Token und `nonce` sind
+ * `#[\SensitiveParameter]` und erscheinen nie in Fehlerspuren (P3).
  *
  * @experimental
  */
@@ -32,7 +33,7 @@ final class IdTokenVerifier
 
     public const MAX_LEEWAY = 60;
 
-    public static function verify(Provider $provider, string $idToken, string $expectedNonce): Identity
+    public static function verify(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] string $expectedNonce): Identity
     {
         $header = self::header($idToken);
         $algorithm = $header['alg'] ?? null;
@@ -105,7 +106,7 @@ final class IdTokenVerifier
     }
 
     /** @return array<string, mixed> */
-    private static function header(string $token): array
+    private static function header(#[\SensitiveParameter] string $token): array
     {
         $parts = explode('.', $token);
         if (count($parts) !== 3 || strlen($token) > 16384) {
@@ -125,7 +126,7 @@ final class IdTokenVerifier
     }
 
     /** @return array<string, mixed> */
-    private static function decode(string $token, string $kid, Key $key): array
+    private static function decode(#[\SensitiveParameter] string $token, string $kid, Key $key): array
     {
         $timestamp = JWT::$timestamp;
         $leeway = JWT::$leeway;

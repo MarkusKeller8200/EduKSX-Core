@@ -37,6 +37,7 @@ final class IdTokenVerifierTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Http::preventStrayRequests();
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T03:00:00Z'));
         $this->published = [$this->jwk('rsa-1')];
         $this->fakeProvider(self::ISSUER);
@@ -108,6 +109,9 @@ final class IdTokenVerifierTest extends TestCase
         } catch (FederationFailed $e) {
             $this->assertSame($reason, $e->reason);
             $this->assertStringNotContainsString('sub-0001', $e->getMessage());
+            if (strlen($token) > 20) {
+                $this->assertStringNotContainsString($token, (string) $e, 'Token in der Fehlerspur');
+            }
         }
     }
 
@@ -266,12 +270,36 @@ final class IdTokenVerifierTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_anbieter_nicht_erreichbar(): void
+    public function test_anbieter_nicht_erreichbar_mit_sperrfrist(): void
     {
         Http::fake(['https://down.example.test/*' => Http::response('', 503)]);
         $provider = Provider::fromArray('down', ['kind' => 'generic', 'issuer' => 'https://down.example.test', 'client_id' => 'c']);
 
+        foreach ([1, 2, 3] as $attempt) {
+            try {
+                Discovery::metadata($provider);
+                $this->fail('Erwartet: discovery_failed');
+            } catch (FederationFailed $e) {
+                $this->assertSame('discovery_failed', $e->reason);
+            }
+        }
+        Http::assertSentCount(1);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(61));
         $this->expectException(FederationFailed::class);
-        Discovery::metadata($provider);
+        try {
+            Discovery::metadata($provider);
+        } finally {
+            Http::assertSentCount(2);
+        }
+    }
+
+    public function test_zu_grosse_schluesselmenge_wird_abgewiesen(): void
+    {
+        $this->published = array_map(fn (int $i): array => ['kid' => 'k'.$i] + $this->jwk('rsa-1'), range(1, 51));
+
+        $this->assertRefused('jwks_failed', $this->token());
+        $this->assertRefused('jwks_failed', $this->token([], 'rsa-2'));
+        $this->assertSame(1, $this->jwksCalls, 'Sperrfrist nach misslungenem Abruf');
     }
 }
