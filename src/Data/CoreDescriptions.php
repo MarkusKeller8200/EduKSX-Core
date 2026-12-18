@@ -28,6 +28,7 @@ final class CoreDescriptions
         'guest_accesses' => ['Zugang ohne Konto', 'Organisation', 'ausgestellt vom Modul, eingelöst mit Link und Einmalcode (R13)'],
         'guest_access_codes' => ['Einmalcode eines Zugangs ohne Konto', 'Organisation', 'ausgestellt auf Anfrage, einmal verwendbar'],
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
+        'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
     ];
 
@@ -201,6 +202,26 @@ final class CoreDescriptions
             'last_seen_at' => ['Zuletzt aktiv am', 'für das Ende nach Untätigkeit'],
             'expires_at' => ['Gültig bis', 'längste Dauer der Sitzung, nie länger als der Zugang'],
             'ended_at' => ['Beendet am', 'durch Abmelden, Sperre oder Widerruf'],
+        ],
+        'access_assignments' => [
+            'actor' => ['Art des Akteurs', 'wer die Rolle erhält', ['person' => 'Person', 'service' => 'Servicekonto']],
+            'subject' => ['Konto', 'stabile Referenz des Kontos oder Servicekontos; nie ein Name oder eine Adresse'],
+            'function_role' => ['Funktionsrolle', 'Schlüssel aus dem Rollenkatalog; leer bei einem Servicekonto'],
+            'module_roles' => ['Modulrollen', 'nur bei einem Servicekonto: Modulrollen des eigenen Moduls'],
+            'scopes' => ['Geltungsbereiche', 'Typ und ID; alle gelten zugleich (R17)'],
+            'valid_from' => ['Gültig ab', 'Beginn in UTC, inklusiv'],
+            'valid_until' => ['Gültig bis', 'Ende in UTC, exklusiv; leer = bis zur Überprüfung zum Schuljahreswechsel'],
+            'basis' => ['Grundlage', 'Vertrag, Auftrag oder Verfahren (E49); nur eine Referenz'],
+            'substitute_for' => ['Vertritt', 'Konto der vertretenen Person bei einer Stellvertretung (E30)'],
+            'delegated_from' => ['Delegiert aus', 'Quellzuweisung bei einer Delegation'],
+            'state' => ['Zustand', 'Stand der Vergabe', ['requested' => 'beantragt', 'active' => 'wirksam', 'rejected' => 'abgelehnt', 'suspended' => 'gesperrt', 'revoked' => 'entzogen']],
+            'sensitive' => ['Sensibel', 'braucht die Genehmigung einer zweiten Person (E43)'],
+            'requested_by_id' => ['Erfasst von', 'Konto, das die Zuweisung erfasst oder beantragt hat'],
+            'decided_by_id' => ['Entschieden von', 'Konto, das genehmigt oder abgelehnt hat'],
+            'decided_at' => ['Entschieden am', 'Zeitpunkt der Genehmigung oder Ablehnung'],
+            'ended_by_id' => ['Entzogen von', 'Konto, das die Zuweisung entzogen hat'],
+            'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
+            'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
         ],
     ];
 }
