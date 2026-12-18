@@ -41,8 +41,8 @@ final class AccessGates
         if ($problems !== []) {
             throw new LogicException('Gates nach Schema 2 brauchen ein gültiges Berechtigungsmanifest: '.implode(' | ', $problems));
         }
-        /** @var array{abilities: array<string, mixed>} $manifest */
-        foreach (array_keys($manifest['abilities']) as $ability) {
+        foreach (array_keys((array) ($manifest['abilities'] ?? [])) as $ability) {
+            $ability = (string) $ability;
             Gate::define($ability, fn (mixed $user, mixed $subject = null): bool => self::allows($claimOf, $user, $ability, $subject));
         }
     }
