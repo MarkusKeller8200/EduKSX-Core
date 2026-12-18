@@ -75,8 +75,7 @@ final class Passkeys
      */
     public static function registrationOptions(Request $request, string $accountId, string $userName, ?string $displayName = null, bool $deviceBoundOnly = false): array
     {
-        $exclude = array_map(fn (stdClass $row) => ['id' => (string) $row->credential_id, 'transports' => self::transportList($row->transports)],
-            self::query()->where('account_id', $accountId)->get(['credential_id', 'transports'])->all());
+        $exclude = self::descriptors($accountId);
         $options = self::ceremony()->creationOptions(random_bytes(32), self::userHandle($accountId), $userName, $displayName ?? $userName, $exclude);
         self::remember($request, 'register', $accountId, $options, ['device_bound_only' => $deviceBoundOnly]);
 
@@ -289,8 +288,7 @@ final class Passkeys
     /** @return array<string, mixed> */
     private static function assertionOptions(Request $request, string $purpose, string $accountId): array
     {
-        $allow = array_map(fn (stdClass $row) => ['id' => (string) $row->credential_id, 'transports' => self::transportList($row->transports)],
-            self::query()->where('account_id', $accountId)->get(['credential_id', 'transports'])->all());
+        $allow = self::descriptors($accountId);
         $options = self::ceremony()->requestOptions(random_bytes(32), $allow, 'required');
         self::remember($request, $purpose, $accountId, $options);
 
@@ -399,6 +397,13 @@ final class Passkeys
             (string) (config('eduksx.auth.passkeys.rp_name') ?: config('eduksx.manifest.name') ?: 'EduKSX'),
             is_array($origins) && $origins !== [] ? array_values(array_map('strval', $origins)) : [$scheme.'://'.$host.($port ? ':'.$port : '')],
         );
+    }
+
+    /** @return list<array{id: string, transports: list<string>}> Passkeys des Kontos für exclude/allow */
+    private static function descriptors(string $accountId): array
+    {
+        return array_values(array_map(fn (stdClass $row) => ['id' => (string) $row->credential_id, 'transports' => self::transportList($row->transports)],
+            self::query()->where('account_id', $accountId)->get(['credential_id', 'transports'])->all()));
     }
 
     /** @return list<string> */

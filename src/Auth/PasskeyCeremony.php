@@ -46,6 +46,7 @@ final class PasskeyCeremony
     /**
      * @param  string  $rpId  Domain der vertrauenden Stelle (ohne Schema und Port)
      * @param  list<string>  $origins  erlaubte Herkunft, z. B. `https://schule.example`
+     * @param  positive-int  $timeoutMs  Zeit für die Person am Gerät
      */
     public function __construct(
         private readonly string $rpId,
@@ -116,8 +117,7 @@ final class PasskeyCeremony
         try {
             $credential = $this->serializer()->deserialize($responseJson, PublicKeyCredential::class, 'json');
             $options = $this->serializer()->deserialize($optionsJson, PublicKeyCredentialCreationOptions::class, 'json');
-            if (! $credential instanceof PublicKeyCredential || ! $credential->response instanceof AuthenticatorAttestationResponse
-                || ! $options instanceof PublicKeyCredentialCreationOptions) {
+            if (! $credential->response instanceof AuthenticatorAttestationResponse) {
                 throw PasskeyFailed::because('invalid_response');
             }
             if ($credential->response->attestationObject->attStmt->fmt !== 'none') {
@@ -152,7 +152,7 @@ final class PasskeyCeremony
             return null;
         }
 
-        return $credential instanceof PublicKeyCredential && $credential->response instanceof AuthenticatorAssertionResponse
+        return $credential->response instanceof AuthenticatorAssertionResponse
             ? self::encode($credential->rawId) : null;
     }
 
@@ -169,8 +169,7 @@ final class PasskeyCeremony
         try {
             $credential = $this->serializer()->deserialize($responseJson, PublicKeyCredential::class, 'json');
             $options = $this->serializer()->deserialize($optionsJson, PublicKeyCredentialRequestOptions::class, 'json');
-            if (! $credential instanceof PublicKeyCredential || ! $credential->response instanceof AuthenticatorAssertionResponse
-                || ! $options instanceof PublicKeyCredentialRequestOptions || ! hash_equals($stored['credential_id'], self::encode($credential->rawId))) {
+            if (! $credential->response instanceof AuthenticatorAssertionResponse || ! hash_equals($stored['credential_id'], self::encode($credential->rawId))) {
                 throw PasskeyFailed::because('invalid_response');
             }
             $record = CredentialRecord::create(
