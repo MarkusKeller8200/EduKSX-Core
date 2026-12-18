@@ -108,14 +108,15 @@ final class FederatedLogin
     }
 
     /**
-     * Anmelden, Profil abgleichen (#184 F2, nur mit AccountLifecycle und Freigabe), Anbieter der Sitzung merken (für das
+     * Anmelden, Profil abgleichen (#184 F2, nur mit ProfileSync und Freigabe; nach `confirm()` erst bei der nächsten
+     * Anmeldung), Anbieter der Sitzung merken (für das
      * Abmelden, nur der Schlüssel) und protokollieren.
      *
      * @param  array<string, ?string>  $profile
      */
     private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity, #[\SensitiveParameter] array $profile = []): Response
     {
-        if ($profile !== [] && $accounts instanceof AccountLifecycle) {
+        if ($profile !== [] && $accounts instanceof ProfileSync) {
             $accounts->syncProfile($account, $profile);
         }
         $response = $accounts->login($request, $account, $identity);

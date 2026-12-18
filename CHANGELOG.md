@@ -9,7 +9,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ### Hinzugefügt
 - **Konten aus Ident, Etappe 2 (#184, F1, F2):** Profilabgleich bei jeder Anmeldung über den Ident-Anbieter mit der
   Freigabeliste `eduksx.federation.profile_claims` (Standard leer, Entscheid K4): `Federation\ProfileClaims`,
-  `AccountLifecycle::syncProfile()`, fehlende Claims als null, nie in Sitzung oder Protokoll; unpassende Scopes melden
+  `ProfileSync::syncProfile()` (eigene, optionale Schnittstelle), fehlende Claims als null, nie in Sitzung oder Protokoll; unpassende Scopes melden
   `eduksx:anmeldung-pruefen` und die Anmeldung. Bei der ersten Anmeldung nennt `Identity::$organizationId` die
   Zielorganisation (`eduksx_roles`). Auflage Q2.
 - **Modulliste aus Ident (#232, S7 Stufe 2):** `Platform\IdentModules` holt die Module bei der Anmeldung über den

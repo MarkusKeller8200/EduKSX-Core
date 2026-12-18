@@ -254,14 +254,6 @@ final class LifecycleAccounts implements AccountLifecycle, AccountResolver
         $this->call('removeOrganization', $organizationId);
     }
 
-    /** @var list<array<string, ?string>> */
-    public array $profiles = [];
-
-    public function syncProfile(Authenticatable $account, #[\SensitiveParameter] array $profile): void
-    {
-        $this->profiles[] = $profile;
-    }
-
     private function call(string $method, string $id): void
     {
         if ($this->fail) {

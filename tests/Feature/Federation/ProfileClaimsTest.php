@@ -6,14 +6,15 @@ use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\ProfileClaims;
+use EduKSX\Core\Federation\ProfileSync;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -66,9 +67,37 @@ final class ProfileClaimsTest extends TestCase
         config(['eduksx.federation.profile_claims' => ['email']]);
         $this->assertStringContainsString('profile', (string) ProfileClaims::misconfiguration(Federation::provider('ident')));
 
+        // ohne Freigabe: nichts geprüft, nichts weitergegeben (bestehende Einrichtungen laufen weiter)
         config(['eduksx.federation.profile_claims' => []]);
-        $this->expectException(InvalidArgumentException::class);
-        ProfileClaims::from(Federation::provider('ident'), ['email' => 'person@example.test']);
+        $this->assertSame([], ProfileClaims::from(Federation::provider('ident'), ['email' => 'person@example.test']));
+
+        // mit Freigabe, aber fehlendem Scope: Anmeldung scheitert mit not_configured
+        config(['eduksx.federation.profile_claims' => ['email']]);
+        try {
+            ProfileClaims::from(Federation::provider('ident'), ['email' => 'person@example.test']);
+            $this->fail('not_configured erwartet');
+        } catch (FederationFailed $e) {
+            $this->assertSame('not_configured', $e->reason);
+        }
+    }
+
+    public function test_zu_lange_oder_falsche_werte_kommen_als_null(): void
+    {
+        $profile = ProfileClaims::from(Federation::provider('ident'), ['email' => str_repeat('a', 256), 'family_name' => ['x']]);
+
+        $this->assertSame(['email' => null, 'family_name' => null], $profile);
+    }
+
+    public function test_ohne_profilsync_oder_ohne_angaben_kein_abgleich(): void
+    {
+        $accounts = new ProfileAccounts;
+        Federation::accountsUsing($accounts);
+        $request = Request::create('/anmelden/extern/ident/rueck');
+        $request->setLaravelSession($this->app['session']->driver());
+
+        FederatedLogin::complete($request, new Identity('ident', self::ISSUER, 'sub-0002'), $accounts, []);
+
+        $this->assertSame([], $accounts->profiles);
     }
 
     public function test_anmeldung_gibt_das_profil_an_das_modul_und_legt_es_nicht_in_die_sitzung(): void
@@ -86,7 +115,7 @@ final class ProfileClaimsTest extends TestCase
 }
 
 /** Kontomodell im Speicher: legt bei der ersten Anmeldung ein Konto an und hält den Profilabgleich fest. */
-final class ProfileAccounts implements AccountLifecycle, AccountResolver
+final class ProfileAccounts implements AccountLifecycle, AccountResolver, ProfileSync
 {
     /** @var list<array<string, ?string>> */
     public array $profiles = [];

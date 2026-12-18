@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 /**
  * Profilabgleich bei der Anmeldung (Core #184, Fall F2, Entscheid K4, Auflage Q2): Nur die Claims aus
- * `eduksx.federation.profile_claims` gehen an das Modul ({@see AccountLifecycle::syncProfile()}), nur beim Anbieter
+ * `eduksx.federation.profile_claims` gehen an das Modul ({@see ProfileSync::syncProfile()}), nur beim Anbieter
  * für Ident, nur im Speicher. Standard: leer, also kein Abgleich. Erlaubt sind höchstens {@see self::ALLOWED}; das Modul
  * begründet jedes Feld in seiner `docs/DATENSCHUTZ.md` (D1), `name` und `locale` nur mit eigenem Zweck. Fehlt ein Claim
  * im Token, kommt er als null an, damit eine Berichtigung oder Entfernung im Modul ankommt.
@@ -61,8 +61,9 @@ final class ProfileClaims
     }
 
     /**
-     * Freigegebene Angaben aus den geprüften Claims; leer ohne Freigabe oder bei einem anderen Anbieter. Wirft, wenn die
-     * Einrichtung nicht passt (Q2: unpassende Einstellung scheitert laut).
+     * Freigegebene Angaben aus den geprüften Claims; leer ohne Freigabe oder bei einem anderen Anbieter. Passt die
+     * Einrichtung zur Freigabe nicht, scheitert die Anmeldung mit `not_configured` (Q2); `eduksx:anmeldung-pruefen`
+     * nennt den Grund. Ohne Freigabe wird nichts geprüft, damit bestehende Einrichtungen weiterlaufen.
      *
      * @param  array<string, mixed>  $claims
      * @return array<string, ?string>
@@ -72,12 +73,19 @@ final class ProfileClaims
         if ($provider->key !== config('eduksx.federation.ident_provider')) {
             return [];
         }
-        $problem = self::misconfiguration($provider);
-        if ($problem !== null) {
-            throw new InvalidArgumentException($problem);
+        try {
+            $configured = self::configured();
+        } catch (InvalidArgumentException $e) {
+            throw FederationFailed::because('not_configured', $e);
+        }
+        if ($configured === []) {
+            return [];
+        }
+        if (self::misconfiguration($provider) !== null) {
+            throw FederationFailed::because('not_configured');
         }
         $profile = [];
-        foreach (self::configured() as $claim) {
+        foreach ($configured as $claim) {
             $value = $claims[$claim] ?? null;
             $profile[$claim] = is_string($value) && $value !== '' && mb_strlen($value) <= 255 ? $value : null;
         }

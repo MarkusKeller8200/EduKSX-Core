@@ -2,8 +2,6 @@
 
 namespace EduKSX\Core\Federation;
 
-use Illuminate\Contracts\Auth\Authenticatable;
-
 /**
  * Ergänzung zum `AccountResolver` für Konten aus Ident (S3, Core #184; EduKSX-Architektur `docs/PLAN-S3-S6-S7-2026-12.md`
  * §1). Core führt keine Konten (Entscheid D): Er ordnet ein S4-Ereignis von Ident über `identity_links` einem Konto des
@@ -48,13 +46,4 @@ interface AccountLifecycle
      * enden alle ihre Sitzungen, und ihr Konto bleibt gesperrt bis zur Frist im Löschkonzept (K2, K6).
      */
     public function removeOrganization(string $organizationId): void;
-
-    /**
-     * Bei jeder Anmeldung über den Ident-Anbieter (F2, K4): nur die Felder aus `eduksx.federation.profile_claims`,
-     * fehlende als null (Berichtigung oder Entfernung übernehmen). Nur übernehmen, was das Modul fachlich braucht; nie
-     * protokollieren. Ohne Freigabeliste wird die Methode nicht aufgerufen.
-     *
-     * @param  array<string, ?string>  $profile
-     */
-    public function syncProfile(Authenticatable $account, #[\SensitiveParameter] array $profile): void;
 }
