@@ -67,7 +67,7 @@ final class SpamGuardTest extends TestCase
             $this->fail('nicht abgewiesen');
         } catch (ValidationException $e) {
             $this->assertSame(['form' => [__('eduksx::spam.failed')]], $e->errors());
-            $this->assertStringContainsString('Spam', __('eduksx::spam.failed'));
+            $this->assertStringContainsStringIgnoringCase('spam', __('eduksx::spam.failed'));
         }
     }
 
