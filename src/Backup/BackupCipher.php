@@ -81,7 +81,7 @@ final class BackupCipher
             $this->chunk($this->buffer, SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL);
             $this->buffer = '';
             $this->finished = true;
-            sodium_memzero($this->state);
+            $this->state = '';
         }
 
         return ['bytes' => $this->bytes, 'sha256' => hash_final(hash_copy($this->hash))];
@@ -201,7 +201,7 @@ final class BackupCipher
     {
         $data = '';
         while (strlen($data) < $length) {
-            $part = fread($in, $length - strlen($data));
+            $part = fread($in, max(1, $length - strlen($data)));
             if ($part === false || $part === '') {
                 throw new RuntimeException('Die Sicherung ist unvollständig.');
             }

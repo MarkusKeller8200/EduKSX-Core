@@ -184,7 +184,7 @@ final class BackupWriter
             }
             try {
                 $pdo = $db->getPdo();
-                $tables = array_map(fn (object $r): string => (string) $r->tablename, $db->select('select tablename from pg_tables where schemaname = current_schema() order by tablename'));
+                $tables = array_values(array_map(fn (mixed $r): string => (string) ((array) $r)['tablename'], $db->select('select tablename from pg_tables where schemaname = current_schema() order by tablename')));
 
                 return self::tables($tables, $emit, function (string $table, Closure $row) use ($pdo): void {
                     $pdo->exec('DECLARE '.self::CURSOR.' NO SCROLL CURSOR FOR SELECT * FROM '.self::quote($table));
@@ -213,7 +213,7 @@ final class BackupWriter
 
         $pdo = self::sqliteSnapshot($db, $work);
         $list = $pdo->query("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name");
-        $tables = $list === false ? [] : array_map('strval', $list->fetchAll(PDO::FETCH_COLUMN));
+        $tables = $list === false ? [] : array_values(array_map('strval', $list->fetchAll(PDO::FETCH_COLUMN)));
 
         return self::tables($tables, $emit, function (string $table, Closure $row) use ($pdo): void {
             $statement = $pdo->query('SELECT * FROM '.self::quote($table));
