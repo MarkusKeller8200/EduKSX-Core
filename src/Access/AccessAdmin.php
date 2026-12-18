@@ -66,7 +66,7 @@ final class AccessAdmin
     {
         $context = self::$context !== null ? (self::$context)($request) : null;
         $organization = $context['organization'] ?? null;
-        $account = self::account($request);
+        $account = self::valid($context['account'] ?? null);
         if (! is_string($organization) || ! Str::isUuid($organization) || $account === null) {
             return null;
         }
@@ -81,7 +81,13 @@ final class AccessAdmin
     public static function account(Request $request): ?string
     {
         $context = self::$context !== null ? (self::$context)($request) : null;
-        $account = $context['account'] ?? null;
+
+        return self::valid($context['account'] ?? null);
+    }
+
+    /** Stabile Referenz des Kontos: kein Name, keine Adresse, nicht das System. */
+    private static function valid(mixed $account): ?string
+    {
         if (! is_string($account) || $account === '' || $account === 'system' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1
             || (Str::isUuid($account) && $account !== strtolower($account))) {
             return null;

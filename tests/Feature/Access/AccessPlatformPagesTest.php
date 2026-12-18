@@ -264,6 +264,8 @@ final class AccessPlatformPagesTest extends TestCase
         $this->withSession($fresh)->post('/rechte/plattform', ['konto' => 'redaktion-3', 'rolle' => 'global_editor', 'gueltig_bis' => '2027-06-30'], $operator)
             ->assertRedirect('/rechte/plattform')->assertSessionHasNoErrors();
         $this->assertSame(PlatformAssignments::REQUESTED, DB::table(PlatformAssignments::TABLE)->where('subject', 'redaktion-3')->value('state'));
+        $this->withSession([StepUp::SESSION => 0])->get('/rechte/plattform', $operator)->assertOk()->assertDontSee('redaktion-3');
+        $this->withSession([StepUp::SESSION => 0])->post('/rechte/plattform', ['konto' => 'redaktion-4', 'rolle' => 'global_editor', 'gueltig_bis' => '2027-06-30'], $operator)->assertSessionHasErrors('schritt');
         $this->withSession($fresh)->get('/rechte/plattform', ['X-Konto' => 'konto-1', 'X-Ohne' => '1'])->assertForbidden();
         $this->get('/rechte/vorschlaege', ['X-Konto' => 'konto-1', 'X-Ohne' => '1'])->assertForbidden();
         $this->get('/rechte/zuweisungen', $operator)->assertForbidden();
@@ -292,6 +294,24 @@ final class AccessPlatformPagesTest extends TestCase
         $this->assertSame(['access.platform.requested' => 1, 'access.platform.viewed' => 2], $repeated);
         $this->get('/rechte/plattform', self::as('konto-1'))->assertForbidden();
         $this->assertSame(4, self::logged('access.platform.viewed', 'denied'));   // neues Fenster: wieder ein Eintrag
+    }
+
+    /** E91, F81 d: Ein vergessenes Konto hinterlässt keinen Sammeleintrag; ohne Zeitfenster steht jede Ablehnung einzeln. */
+    public function test_forgotten_account_leaves_no_summary_and_window_zero_logs_each(): void
+    {
+        $person = '0193a1b2-0000-7000-8000-00000000b021';
+        foreach ([1, 2, 3] as $try) {
+            $this->get('/rechte/plattform', self::as($person))->assertForbidden();
+        }
+        $this->assertSame(1, self::logged('access.platform.viewed', 'denied'));
+        $this->assertSame(1, AccessAudit::dropDenied($person));
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T09:01:00Z'));
+        $this->assertSame(0, AccessAudit::flushDenied());
+
+        config()->set('eduksx.security_log.denied_window_minutes', 0);
+        $this->get('/rechte/plattform', self::as('konto-1'))->assertForbidden();
+        $this->get('/rechte/plattform', self::as('konto-1'))->assertForbidden();
+        $this->assertSame(3, self::logged('access.platform.viewed', 'denied'));
     }
 
     /** E55: Die Navigation zeigt die beiden Seiten nur, wem sie offenstehen. */

@@ -3,6 +3,7 @@
 namespace EduKSX\Core;
 
 use EduKSX\Core\Access\AccessAdmin;
+use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
@@ -138,6 +139,8 @@ final class CoreServiceProvider extends ServiceProvider
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'eduksx');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'eduksx');
         // Navigation der gemeinsamen Rechteverwaltung: nur Seiten, die die Person öffnen kann (#154)
+        // wird ein Konto vergessen, verfallen seine offenen Zähler zusammengefasster Ablehnungen in jedem Prozess (F81 d, #334)
+        SecurityLog::forgetting(AccessAudit::dropDenied(...), 'denied');
         // wird ein Konto vergessen, verfallen offene Anträge auf einen Halt, die es als Auswahl nennen
         SecurityLog::forgetting(AuditHolds::forget(...), 'holds');
         // ebenso entfällt der Bezug auf das Konto bei eingeschränkter Bearbeitung (E84)

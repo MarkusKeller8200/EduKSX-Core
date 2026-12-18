@@ -117,7 +117,7 @@ final class AccessAudit
 
     /**
      * Zusammengefasste Ablehnungen abschliessen, deren Zeitfenster vorbei ist: je Fenster mit Wiederholungen ein
-     * Eintrag `access.decision.denied` mit der Anzahl (`repeated`) und dem Beginn (`window_from`). Für den täglichen
+     * Eintrag unter der Aktion der ersten Ablehnung (`access.decision.denied` oder die Aktion aus {@see deniedOnce()}) mit der Anzahl (`repeated`) und dem Beginn (`window_from`). Für den täglichen
      * Befehl; ein neues Fenster desselben Kontos schliesst das alte auch von selbst ab.
      *
      * @return int Anzahl der geschriebenen Einträge
@@ -143,24 +143,31 @@ final class AccessAudit
     }
 
     /**
-     * Für Seiten und Bausteine des Core, die abgewiesene Versuche selbst protokollieren: Ist dieselbe Ablehnung
-     * (Aktion, Organisation, Akteur, Grund) im laufenden Zeitfenster schon festgehalten? Dann wird sie nur gezählt, und
-     * der Aufrufer schreibt keinen Eintrag; die Anzahl folgt beim Abschluss des Fensters unter derselben Aktion (F81 d,
-     * E91). Ohne eingerichtetes Protokoll immer false.
+     * Für Seiten und Bausteine des Core, die abgewiesene Versuche selbst protokollieren: Dieselbe Ablehnung (Aktion,
+     * Organisation, Akteur, Grund) steht je Zeitfenster einmal im Protokoll; Wiederholungen werden nur gezählt, die
+     * Anzahl folgt beim Abschluss des Fensters unter derselben Aktion (F81 d, E91). `$write` schreibt den Eintrag der
+     * ersten Ablehnung; scheitert es, verfällt das Fenster, damit die nächste Ablehnung wieder geschrieben wird.
      *
      * @internal
      *
      * @param  array{0: string, 1: string|null}  $actor
      * @param  array<string, mixed>  $details  nur Grund und stabile Referenz, keine Eingaben
+     * @param  Closure(): mixed  $write
      */
-    public static function deniedAgain(string $action, ?string $organization, array $actor, array $details): bool
+    public static function deniedOnce(string $action, ?string $organization, array $actor, array $details, Closure $write): void
     {
         $key = SecurityLog::installed() ? self::deniedKey($organization, $actor, $details, $action) : null;
-        if ($key !== null) {
-            SecurityLog::forgetting(self::dropDenied(...), 'denied');   // wird das Konto vergessen, verfällt auch dieser Zähler
+        if ($key !== null && self::repeated($key, $organization, $actor, $details, $action)) {
+            return;
         }
-
-        return $key !== null && self::repeated($key, $organization, $actor, $details, $action);
+        try {
+            $write();
+        } catch (Throwable $e) {
+            if ($key !== null) {
+                Cache::forget($key);   // ohne ersten Eintrag kein Fenster
+            }
+            throw $e;
+        }
     }
 
     /**

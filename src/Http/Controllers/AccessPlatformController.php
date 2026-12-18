@@ -133,9 +133,8 @@ final class AccessPlatformController
         if (! RoleProposals::belongsTo($id, null)) {
             // Vorschläge einer Organisation bearbeitet deren Seite; der Versuch steht ohne Ziel im Protokoll
             $details = ['reason' => 'not_found', ...PlatformAssignments::by($account)];
-            if (! AccessAudit::deniedAgain($action, null, ['user', Str::isUuid($account) ? $account : null], $details)) {
-                SecurityLog::step($action, null, 'denied', null, $details, null, new Actor('user', Str::isUuid($account) ? $account : null));
-            }
+            AccessAudit::deniedOnce($action, null, ['user', Str::isUuid($account) ? $account : null], $details,
+                fn () => SecurityLog::step($action, null, 'denied', null, $details, null, new Actor('user', Str::isUuid($account) ? $account : null)));
             abort(404);
         }
         try {
