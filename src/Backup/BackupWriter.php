@@ -36,6 +36,9 @@ final class BackupWriter
 {
     public const TRIGGERS = ['manual', 'pre_update', 'scheduled'];
 
+    /** Grund bzw. Geschäftsnummer: kurz, ohne Adressen und Namen mit Leerzeichen-Folgen (SI12). */
+    public const REASON_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9 ._\/:#-]{0,79}$/';
+
     private const CURSOR = 'eduksx_backup_cursor';
 
     private const FETCH = 1000;
@@ -49,6 +52,9 @@ final class BackupWriter
     {
         if (! in_array($trigger, self::TRIGGERS, true)) {
             throw new InvalidArgumentException("Unbekannter Auslöser «{$trigger}». Erlaubt: ".implode(', ', self::TRIGGERS));
+        }
+        if ($reason !== null && (preg_match(self::REASON_PATTERN, $reason) !== 1 || str_contains($reason, '@'))) {
+            throw new InvalidArgumentException('Grund: Geschäftsnummer oder kurzer Text (höchstens 80 Zeichen, Buchstaben, Ziffern, . _ / : # -), keine Personendaten.');
         }
         if (! SecurityLog::installed()) {
             throw new BackupRefused('Ohne Sicherheitsprotokoll keine Sicherung (vendor:publish --tag=eduksx-security-migrations).', 'security_log');
@@ -66,6 +72,10 @@ final class BackupWriter
             if (! in_array($db->getDriverName(), ['sqlite', 'pgsql'], true)) {
                 throw new BackupRefused('Sicherungen gibt es nur für SQLite und PostgreSQL.', 'database');
             }
+            // in einer offenen Transaktion gäbe es keinen konsistenten Schnappschuss (SI6); nur die Tests des Core laufen so
+            if ($db->transactionLevel() > 0 && ! app()->runningUnitTests()) {
+                throw new BackupRefused('Keine Sicherung innerhalb einer offenen Transaktion.', 'transaction');
+            }
             $publicKey = BackupCipher::configuredKey();
         } catch (BackupRefused $e) {
             SecurityLog::step('backup.created', $target, 'denied', null, ['rule' => $e->rule, 'trigger' => $trigger], $reason, $actor);
@@ -73,12 +83,14 @@ final class BackupWriter
             throw $e;
         }
 
-        $directory = BackupStore::ensureDirectory(BackupStore::directory());
-        $work = BackupStore::ensureDirectory(BackupStore::workDirectory().'/'.$id);
-        $final = $directory.'/'.$id.BackupStore::EXTENSION;
+        $final = BackupStore::directory().'/'.$id.BackupStore::EXTENSION;
         $partial = $final.BackupStore::PARTIAL;
+        $work = BackupStore::workDirectory().'/'.$id;
         $handle = null;
         try {
+            BackupStore::ensureDirectory(BackupStore::directory());
+            BackupStore::ensureDirectory(BackupStore::workDirectory());
+            BackupStore::ensureDirectory($work);
             $handle = fopen($partial, 'xb');
             if ($handle === false) {
                 throw new RuntimeException('Sicherung konnte nicht angelegt werden.');
@@ -127,7 +139,7 @@ final class BackupWriter
                 'archive' => 'jsonl+gzip',
                 'trigger' => $trigger,
                 'state' => BackupEntry::PRESENT,
-                'expires_at' => $createdAt->addDays((int) config('eduksx.backups.retention_days', 30))->toIso8601ZuluString(),
+                'expires_at' => $createdAt->addDays(BackupStore::retentionDays())->toIso8601ZuluString(),
                 'without_files' => true,
             ];
             BackupStore::saveManifest($manifest);
@@ -142,7 +154,7 @@ final class BackupWriter
 
             throw new RuntimeException('Sicherung fehlgeschlagen; Einzelheiten im Protokoll.', 0, $e);
         } finally {
-            self::removeDirectory($work);
+            BackupStore::remove($work);
         }
 
         SecurityLog::step('backup.created', $target, 'ok', null, [
@@ -185,7 +197,11 @@ final class BackupWriter
                             }
                         } while (count($rows) === self::FETCH);
                     } finally {
-                        $pdo->exec('CLOSE '.self::CURSOR);
+                        try {
+                            $pdo->exec('CLOSE '.self::CURSOR);
+                        } catch (Throwable) {
+                            // nach einem Fehler ist die Transaktion abgebrochen; der ursprüngliche Fehler zählt
+                        }
                     }
                 });
             } finally {
@@ -256,20 +272,15 @@ final class BackupWriter
         ]];
     }
 
-    /** Konsistente Kopie über VACUUM INTO im Arbeitsordner; im Test (Speicher-Datenbank in einer Transaktion) die Verbindung selbst. */
+    /** Konsistente Kopie über VACUUM INTO im Arbeitsordner (Datei 0600); nur in den Tests des Core (offene Transaktion) die Verbindung selbst. */
     private static function sqliteSnapshot(Connection $db, string $work): PDO
     {
         $copy = $work.'/snapshot.sqlite';
         $quoted = "'".str_replace("'", "''", $copy)."'";
-        $source = (string) $db->getConfig('database');
         if ($db->transactionLevel() === 0) {
             $db->getPdo()->exec('VACUUM INTO '.$quoted);
-        } elseif ($source !== '' && $source !== ':memory:' && is_file($source)) {
-            $other = new PDO('sqlite:'.$source);
-            $other->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-            $other->exec('VACUUM INTO '.$quoted);
-            $other = null;
         } else {
+            // nur in den Tests des Core (Speicher-Datenbank in einer Transaktion): die Verbindung selbst
             return $db->getPdo();
         }
         @chmod($copy, 0600);
@@ -279,12 +290,16 @@ final class BackupWriter
         return $pdo;
     }
 
-    /** Umgebung aus APP_ENV wie auf der Systemseite (dev, test, prod); hier ohne Verweis auf System, das die Prüfung «backup» einbindet. */
+    /**
+     * Herkunftsumgebung für Manifest und Erlaubnisliste (SI18): dev, test, staging, prod. Anders als auf der Systemseite
+     * ist «staging» eine eigene Stufe, weil sie nicht zur Entwicklung zählt.
+     */
     public static function stage(): string
     {
         return match ((string) config('app.env')) {
             'production', 'prod' => 'prod',
-            'test', 'testing', 'staging' => 'test',
+            'staging' => 'staging',
+            'test', 'testing' => 'test',
             default => 'dev',
         };
     }
@@ -294,14 +309,4 @@ final class BackupWriter
         return '"'.str_replace('"', '""', $table).'"';
     }
 
-    private static function removeDirectory(string $directory): void
-    {
-        if (! is_dir($directory)) {
-            return;
-        }
-        foreach (array_diff(scandir($directory) ?: [], ['.', '..']) as $name) {
-            @unlink($directory.'/'.$name);
-        }
-        @rmdir($directory);
-    }
 }

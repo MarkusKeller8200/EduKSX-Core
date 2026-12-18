@@ -171,6 +171,28 @@ final class BackupListTest extends TestCase
         $this->artisan('eduksx:sicherungen', ['--prune' => true])->assertSuccessful();
     }
 
+    public function test_prune_removes_plaintext_left_after_a_hard_abort(): void
+    {
+        mkdir($this->root.'/arbeit/0193a1b2-0000-7000-8000-000000000abc', 0700, true);
+        file_put_contents($this->root.'/arbeit/0193a1b2-0000-7000-8000-000000000abc/snapshot.sqlite', 'Klartext');
+        $this->assertSame(1, BackupStore::leftovers());
+
+        BackupStore::prune();
+        $this->assertSame(1, BackupStore::leftovers(), 'eine laufende Sicherung bleibt unangetastet');
+
+        touch($this->root.'/arbeit/0193a1b2-0000-7000-8000-000000000abc', time() - 7200);
+        BackupStore::prune();
+        $this->assertSame(0, BackupStore::leftovers());
+    }
+
+    public function test_retention_is_capped(): void
+    {
+        config(['eduksx.backups.retention_days' => 400, 'eduksx.backups.manifest_retention_days' => 4000]);
+
+        $this->assertSame(30, BackupStore::retentionDays());
+        $this->assertSame(365, BackupStore::manifestRetentionDays());
+    }
+
     public function test_system_check_reports_age_key_location_and_leftovers(): void
     {
         CarbonImmutable::setTestNow('2026-12-18 12:00:00');

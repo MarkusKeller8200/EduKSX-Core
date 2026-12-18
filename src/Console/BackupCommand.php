@@ -6,6 +6,7 @@ use EduKSX\Core\Backup\BackupCipher;
 use EduKSX\Core\Backup\BackupWriter;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Console\Command;
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -26,6 +27,12 @@ final class BackupCommand extends Command
     public function handle(): int
     {
         if ($this->option('schluesselpaar')) {
+            // auf test, staging und prod nie: das private Schlüsselpaar landete im Verlauf des Servers (§4.3)
+            if (BackupWriter::stage() !== 'dev') {
+                $this->error('Das Schlüsselpaar nur auf dem Arbeitsplatz erzeugen, nicht auf einem Server (MarKusSX-Operation docs/DATENSICHERUNG-CORE.md).');
+
+                return self::FAILURE;
+            }
             $keys = BackupCipher::generateKeypair();
             $this->line('EDUKSX_BACKUP_PUBLIC_KEY='.$keys['public_key']);
             $this->warn('Privates Schlüsselpaar nur im Geheimnisspeicher des Betriebs ablegen (mit Notfallkopie offline), nie auf dem Server und nie in der Umgebung eines Moduls:');
@@ -44,6 +51,10 @@ final class BackupCommand extends Command
 
         try {
             $manifest = BackupWriter::create($trigger, Actor::console(), $reason);
+        } catch (InvalidArgumentException $e) {
+            $this->error($e->getMessage());
+
+            return self::INVALID;
         } catch (RuntimeException $e) {
             $this->error($e->getMessage());
 

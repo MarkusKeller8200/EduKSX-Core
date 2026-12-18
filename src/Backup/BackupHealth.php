@@ -71,11 +71,12 @@ final class BackupHealth
     /** @return array{name: string, status: string, hint: string} */
     private static function location(): array
     {
-        $public = realpath(public_path()) ?: public_path();
+        // ausgeliefert werden public/ und storage/app/public (über den Link public/storage)
+        $served = array_map(fn (string $p): string => rtrim(realpath($p) ?: $p, '/').'/', [public_path(), storage_path('app/public')]);
         foreach ([BackupStore::directory(), BackupStore::workDirectory()] as $directory) {
-            $resolved = realpath($directory) ?: $directory;
-            if ($resolved === $public || str_starts_with($resolved.'/', rtrim($public, '/').'/')) {
-                return self::row(self::ERROR, 'Ablage', 'Die Ablage liegt im ausgelieferten Web-Ordner (public/): EDUKSX_BACKUP_PATH bzw. EDUKSX_BACKUP_WORK_PATH ändern.');
+            $resolved = rtrim(realpath($directory) ?: $directory, '/').'/';
+            if (array_filter($served, fn (string $p): bool => str_starts_with($resolved, $p)) !== []) {
+                return self::row(self::ERROR, 'Ablage', 'Die Ablage liegt im ausgelieferten Web-Ordner (public/ bzw. storage/app/public): EDUKSX_BACKUP_PATH bzw. EDUKSX_BACKUP_WORK_PATH ändern.');
             }
         }
 

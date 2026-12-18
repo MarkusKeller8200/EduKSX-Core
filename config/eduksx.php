@@ -182,7 +182,8 @@ return [
     |   der private Schlüssel liegt nie auf dem Server
     | - path: Ablage der verschlüsselten Sicherungen; work_path: Zwischenstände (0700, nie im Web-Ordner, nicht in die
     |   Sicherung des Betriebs); operation_path: Ordner des Betriebs, nur lesend (SI8)
-    | - environments: Erlaubnisliste der Umgebungen (dev, test, prod), in denen eine Sicherung entstehen darf (SI18)
+    | - environments: Erlaubnisliste der Umgebungen (dev, test, staging, prod), in denen eine Sicherung entstehen darf
+    |   (SI18; staging ist eine eigene Stufe, nicht Entwicklung)
     | - skip_tables: flüchtige Tabellen, die nicht in den Dump gehören
     | - routes: Seite «Sicherungen» unter route_path. Dann ist middleware Pflicht und muss das Recht prüfen
     |   (`backups.read`, nur Plattformkontext, SI11), z. B. ['web', 'auth', 'can:backups.read']
@@ -196,10 +197,10 @@ return [
         'path' => env('EDUKSX_BACKUP_PATH'),                    // null = storage/app/eduksx/sicherungen
         'work_path' => env('EDUKSX_BACKUP_WORK_PATH'),          // null = storage/app/eduksx/sicherungen-arbeit
         'operation_path' => env('EDUKSX_BACKUP_OPERATION_PATH'),
-        'environments' => ['dev', 'test', 'prod'],
+        'environments' => ['dev', 'test', 'staging', 'prod'],
         'skip_tables' => ['sessions', 'cache', 'cache_locks'],
-        'retention_days' => 30,                                 // Sicherungen auf dem Server (SI14)
-        'manifest_retention_days' => 365,                       // Manifest einer gelöschten Sicherung (SI14)
+        'retention_days' => 30,                                 // Sicherungen auf dem Server (SI14), höchstens 30
+        'manifest_retention_days' => 365,                       // Manifest einer gelöschten Sicherung (SI14), höchstens 365
         'max_age_hours' => 26,                                  // Systemprüfung: letzte Sicherung zu alt
         'list_limit' => 50,
         'routes' => false,
@@ -211,15 +212,16 @@ return [
     | Löschregister ausserhalb der Datenbank (DB-Standard B3, #276): Ablage nur anhängend unter `path`, getrennt von den
     | Datenbanksicherungen (eigenes Volumen); jede Zeile verschlüsselt mit `key` (base64, aus
     | `php artisan eduksx:loeschregister --schluessel`). Frühere Schlüssel nach einem Wechsel unter `previous_keys`.
-    | `targets`: Art → Ziele «tabelle.spalte», aus denen apply() nach einer Wiederherstellung löscht; Module ergänzen
-    | eigene Arten mit ErasureRegister::targets().
+    | `targets`: Art → Ziele «tabelle.spalte» bzw. mit Bedingung «tabelle.spalte[spalte=wert]» (z. B.
+    | data_changes.subject_id[subject_type=person] für die Historie), aus denen apply() nach einer Wiederherstellung
+    | löscht; Module ergänzen eigene Arten mit ErasureRegister::targets().
     */
     'erasure' => [
         'key' => env('EDUKSX_ERASURE_KEY'),
         'previous_keys' => [],
         'path' => env('EDUKSX_ERASURE_PATH'),   // null = storage/app/eduksx/loeschregister
         'targets' => [
-            'account' => ['access_assignments.subject', 'data_changes.subject_id'],
+            'account' => ['access_assignments.subject'],
         ],
     ],
 
@@ -482,7 +484,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure'],
         'environment' => [],
         'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

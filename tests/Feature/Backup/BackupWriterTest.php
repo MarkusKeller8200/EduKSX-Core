@@ -107,7 +107,8 @@ final class BackupWriterTest extends TestCase
             $this->assertSame("\xff\xd8\x00binär", $rows['people'][0]['photo'], 'Binärdaten bleiben erhalten');
         }
         $this->assertArrayNotHasKey('sessions', $rows, 'flüchtige Tabellen gehören nicht in den Dump');
-        $this->assertArrayHasKey(SecurityLog::table(), $rows, 'das Sicherheitsprotokoll ist für einen Umzug im Dump (SI15)');
+        $tables = BackupArchive::read($file, self::$keys['keypair'], fn () => null)['tables'];
+        $this->assertArrayHasKey(SecurityLog::table(), $tables, 'das Sicherheitsprotokoll ist für einen Umzug im Dump (SI15)');
 
         $this->expectException(RuntimeException::class);
         self::open($file, BackupCipher::generateKeypair()['keypair']);
@@ -168,6 +169,18 @@ final class BackupWriterTest extends TestCase
         BackupWriter::create('manual', Actor::console());
     }
 
+    public function test_staging_is_its_own_stage(): void
+    {
+        config(['app.env' => 'staging']);
+        $this->assertSame('staging', BackupWriter::create('manual', Actor::console())['environment']);
+    }
+
+    public function test_reason_must_be_a_short_reference(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        BackupWriter::create('manual', Actor::console(), "Anna Muster\nwohnt in …");
+    }
+
     public function test_environment_outside_the_allow_list_is_refused(): void
     {
         config(['eduksx.backups.environments' => ['prod']]);
@@ -206,6 +219,9 @@ final class BackupWriterTest extends TestCase
     {
         $this->artisan('eduksx:sicherung', ['--ausloeser' => 'manual'])->expectsOutputToContain('Sicherung erstellt')->assertSuccessful();
         $this->artisan('eduksx:sicherung', ['--ausloeser' => 'irgendwann'])->assertExitCode(2);
+        $this->artisan('eduksx:sicherung', ['--grund' => 'anna@schule.example'])->assertExitCode(2);
+        $this->artisan('eduksx:sicherung', ['--schluesselpaar' => true])->assertFailed();   // nie auf einem Server (hier «test»)
+        config(['app.env' => 'local']);
         $this->artisan('eduksx:sicherung', ['--schluesselpaar' => true])->expectsOutputToContain('EDUKSX_BACKUP_PUBLIC_KEY=')->assertSuccessful();
 
         config(['eduksx.backups.public_key' => null]);

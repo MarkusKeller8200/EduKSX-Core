@@ -124,10 +124,14 @@ final class BackupStore
         $file = self::ensureDirectory(self::directory()).'/'.$id.self::MANIFEST;
         $tmp = $file.'.'.bin2hex(random_bytes(4)).'.tmp';
         if (file_put_contents($tmp, json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n") === false) {
+            @unlink($tmp);
             throw new RuntimeException('Manifest konnte nicht geschrieben werden.');
         }
         @chmod($tmp, 0600);
-        rename($tmp, $file);
+        if (! rename($tmp, $file)) {
+            @unlink($tmp);
+            throw new RuntimeException('Manifest konnte nicht abgelegt werden.');
+        }
     }
 
     /**
@@ -141,7 +145,7 @@ final class BackupStore
         $now = CarbonImmutable::now('UTC');
         $deleted = 0;
         $manifests = 0;
-        $keepManifest = (int) config('eduksx.backups.manifest_retention_days', 365);
+        $keepManifest = self::manifestRetentionDays();
         foreach (self::manifests() as $manifest) {
             $id = (string) $manifest['id'];
             $state = (string) ($manifest['state'] ?? BackupEntry::PRESENT);
@@ -160,10 +164,18 @@ final class BackupStore
                 $manifests++;
             }
         }
-        // abgebrochene Teildateien (Absturz während des Schreibens)
+        // abgebrochene Teildateien und Klartext-Zwischenstände (harter Abbruch, z. B. Speichermangel): nach 1 Stunde weg
+        $limit = $now->subHour()->getTimestamp();
         foreach (glob(self::directory().'/*'.self::PARTIAL) ?: [] as $partial) {
-            if (filemtime($partial) < $now->subDay()->getTimestamp()) {
+            if (filemtime($partial) < $limit) {
                 @unlink($partial);
+            }
+        }
+        $work = self::workDirectory();
+        foreach (is_dir($work) ? array_diff(scandir($work) ?: [], ['.', '..']) : [] as $name) {
+            $path = $work.'/'.$name;
+            if (filemtime($path) < $limit) {
+                self::remove($path);
             }
         }
 
@@ -189,6 +201,31 @@ final class BackupStore
         SecurityLog::step('backup.deleted', ['type' => 'backup', 'id' => $id], 'ok', null, ['cause' => $cause], null, $actor);
 
         return true;
+    }
+
+    /** Frist der Sicherungen auf dem Server in Tagen, höchstens 30 (SI14). */
+    public static function retentionDays(): int
+    {
+        return max(1, min(30, (int) config('eduksx.backups.retention_days', 30)));
+    }
+
+    /** Frist des Manifests einer gelöschten Sicherung in Tagen, höchstens 365 (SI14). */
+    public static function manifestRetentionDays(): int
+    {
+        return max(1, min(365, (int) config('eduksx.backups.manifest_retention_days', 365)));
+    }
+
+    /** Datei oder Ordner samt Inhalt löschen (Zwischenstände). */
+    public static function remove(string $path): void
+    {
+        if (is_dir($path) && ! is_link($path)) {
+            foreach (array_diff(scandir($path) ?: [], ['.', '..']) as $name) {
+                self::remove($path.'/'.$name);
+            }
+            @rmdir($path);
+        } elseif (file_exists($path) || is_link($path)) {
+            @unlink($path);
+        }
     }
 
     /** Liegengebliebene Zwischenstände (Klartext) bzw. Teildateien; leer im Normalfall. */

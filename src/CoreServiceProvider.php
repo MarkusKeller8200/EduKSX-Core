@@ -204,13 +204,12 @@ final class CoreServiceProvider extends ServiceProvider
         }
 
         // Löschregister (B3, #276): Konten, die Ident endgültig gelöscht hat, dürfen mit keiner Sicherung zurückkommen
-        if (ErasureRegister::enabled()) {
-            Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $event): void {
-                if (is_string($event->data['subject'] ?? null) && $event->data['subject'] !== '') {
-                    ErasureRegister::record('account', $event->data['subject'], 'source');
-                }
-            });
-        }
+        // immer angemeldet: ohne Schlüssel warnt record() im Protokoll, statt die Löschung still zu übergehen
+        Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $event): void {
+            if (is_string($event->data['subject'] ?? null) && $event->data['subject'] !== '') {
+                ErasureRegister::record('account', $event->data['subject'], 'source');
+            }
+        });
         // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)
         if (GuestAccess::enabled()) {
             Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
@@ -361,8 +360,12 @@ final class CoreServiceProvider extends ServiceProvider
         }
         if (config('eduksx.backups.routes', false) === true) {
             $middleware = config('eduksx.backups.middleware');
-            if (! is_array($middleware)) {
-                throw new \LogicException('eduksx.backups.routes ist eingeschaltet, aber eduksx.backups.middleware fehlt (mit Rechteprüfung, z. B. can:backups.read).');
+            $names = is_array($middleware) ? array_map('strval', $middleware) : [];
+            $checked = array_filter($names, fn (string $m): bool => str_starts_with($m, 'auth')) !== []
+                && array_filter($names, fn (string $m): bool => str_starts_with($m, 'can:')) !== [];
+            // [] = bewusst ohne Middleware, nur in den Tests des Core
+            if (! is_array($middleware) || (! $checked && ! ($middleware === [] && $this->app->runningUnitTests()))) {
+                throw new \LogicException('eduksx.backups.routes ist eingeschaltet, aber eduksx.backups.middleware fehlt oder prüft Anmeldung und Recht nicht (z. B. [\'web\', \'auth\', \'can:backups.read\']).');
             }
             Route::prefix(trim((string) config('eduksx.backups.route_path', 'admin/sicherungen'), '/'))->name('eduksx.backups.')->middleware($middleware)
                 ->group(function (): void {

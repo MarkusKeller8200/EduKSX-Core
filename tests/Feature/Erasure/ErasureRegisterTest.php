@@ -123,6 +123,59 @@ final class ErasureRegisterTest extends TestCase
         ErasureRegister::verify();
     }
 
+    public function test_backdated_entry_goes_into_the_current_file_and_keeps_the_chain(): void
+    {
+        CarbonImmutable::setTestNow('2026-12-18 09:00:00');
+        ErasureRegister::record('person', self::PERSON, 'retention');
+        ErasureRegister::record('person', self::OTHER, 'retention', CarbonImmutable::parse('2026-10-01 00:00:00'));
+
+        $this->assertSame([$this->dir.'/register-2026-12.jsonl'], glob($this->dir.'/register-*.jsonl'));
+        $entries = iterator_to_array(ErasureRegister::read(), false);
+        $this->assertSame('2026-10-01T00:00:00Z', $entries[1]->toArray()['at']);
+    }
+
+    public function test_incomplete_last_line_stops_writing(): void
+    {
+        ErasureRegister::record('person', self::PERSON, 'retention');
+        $file = (glob($this->dir.'/register-*.jsonl') ?: [])[0];
+        file_put_contents($file, '{"v":1,"k":"ab', FILE_APPEND);
+
+        $this->expectException(ErasureRegisterUnavailable::class);
+        $this->expectExceptionMessage('unvollständig');
+        ErasureRegister::record('person', self::OTHER, 'retention');
+    }
+
+    public function test_health_shows_setup_and_separate_storage(): void
+    {
+        $rows = fn (): array => array_column(ErasureRegister::health(), 'status', 'name');
+
+        $this->assertSame('error', $rows()['Eingerichtet'], 'Kopf fehlt');
+        ErasureRegister::initialize();
+        $this->assertSame('ok', $rows()['Eingerichtet']);
+        $this->assertSame('ok', $rows()['Getrennte Ablage'], 'Testordner liegt ausserhalb von storage/');
+
+        config(['eduksx.erasure.path' => null]);
+        $this->assertSame('warning', $rows()['Getrennte Ablage']);
+        config(['eduksx.erasure.key' => null]);
+        $this->assertSame([['name' => 'Eingerichtet', 'status' => 'warning', 'hint' => 'EDUKSX_ERASURE_KEY fehlt: Löschungen werden nicht registriert, Wiederherstellen aus Sicherungen ist gesperrt.']], ErasureRegister::health());
+    }
+
+    public function test_failed_apply_is_logged(): void
+    {
+        ErasureRegister::targets('person', ['people.id']);
+        DB::table('people')->insert(['id' => self::PERSON, 'display_name' => 'Testperson A']);
+        ErasureRegister::record('person', self::PERSON, 'retention');
+        ErasureRegister::onApply('person', fn (array $ids): int => throw new \RuntimeException('Suchindex nicht erreichbar'));
+
+        try {
+            ErasureRegister::apply();
+            $this->fail('der Fehler des Rückrufs ging verloren');
+        } catch (\RuntimeException) {
+            $this->addToAssertionCount(1);
+        }
+        $this->assertSame('failed', DB::table(SecurityLog::table())->where('action', 'erasure.applied')->value('result'));
+    }
+
     public function test_wrong_key_cannot_read(): void
     {
         ErasureRegister::record('person', self::PERSON, 'retention');
@@ -189,7 +242,7 @@ final class ErasureRegisterTest extends TestCase
     {
         CarbonImmutable::setTestNow('2026-12-18 08:00:00');
         ErasureRegister::initialize();
-        ErasureRegister::targets('person', ['people.id', 'enrolments.person_id', 'data_changes.subject_id']);
+        ErasureRegister::targets('person', ['people.id', 'enrolments.person_id', 'data_changes.subject_id[subject_type=person]']);
         $index = [self::PERSON => true, self::OTHER => true];
         ErasureRegister::onApply('person', function (array $ids) use (&$index): int {
             $removed = count(array_intersect_key($index, array_flip($ids)));
@@ -222,6 +275,7 @@ final class ErasureRegisterTest extends TestCase
         $this->assertSame(0, DB::table('people')->where('id', self::PERSON)->count());
         $this->assertSame(0, DB::table('enrolments')->where('person_id', self::PERSON)->count());
         $this->assertSame(0, DB::table('data_changes')->where('subject_id', self::PERSON)->count());
+        $this->assertSame(1, $counts['data_changes.subject_id[subject_type=person]']);
         $this->assertSame(1, DB::table('people')->where('id', self::OTHER)->count(), 'nicht registrierte Personen bleiben');
         $this->assertSame([self::OTHER => true], $index);
         $this->assertSame(1, $counts['people.id']);

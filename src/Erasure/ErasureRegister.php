@@ -24,7 +24,9 @@ use Throwable;
  * 2. Ablage nur anhängend in Monatsdateien unter `eduksx.erasure.path`, getrennt von den Datenbanksicherungen (eigenes
  *    Volumen, z. B. Objektspeicher mit Objektsperre). Jede Zeile ist mit libsodium (secretbox, Schlüssel
  *    `EDUKSX_ERASURE_KEY`) verschlüsselt und trägt den Hash der Zeile davor: {@see verify()} erkennt geänderte,
- *    gelöschte oder eingeschobene Zeilen. Dateien 0600, Ordner 0700.
+ *    entfernte oder eingeschobene Zeilen innerhalb der Kette. Fehlen die letzten Zeilen oder die neueste Monatsdatei,
+ *    erkennt die Kette das **nicht**; davor schützt nur die Ablage (Objektsperre bzw. eigenes Volume, das nicht mit der
+ *    Datenbank zurückgespielt wird). Dateien 0600, Ordner 0700.
  * 3. Nach jeder Wiederherstellung wendet {@see apply()} das Register vor dem ersten Aufruf an: Es löscht die
  *    registrierten IDs aus allen Zielen der Art (`eduksx.erasure.targets` bzw. {@see targets()}: «tabelle.spalte») und
  *    ruft die Rückrufe der Module für Ziele ausserhalb der Datenbank auf (Suchindex, Archive; {@see onApply()}).
@@ -45,7 +47,8 @@ final class ErasureRegister
 
     public const KIND_PATTERN = '/^[a-z][a-z0-9_]{0,39}$/';
 
-    public const TARGET_PATTERN = '/^[a-z_][a-z0-9_]{0,62}\.[a-z_][a-z0-9_]{0,62}$/';
+    /** Ziel «tabelle.spalte», wahlweise mit einer Bedingung «tabelle.spalte[spalte=wert]» (z. B. Historie je Art). */
+    public const TARGET_PATTERN = '/^([a-z_][a-z0-9_]{0,62})\.([a-z_][a-z0-9_]{0,62})(?:\[([a-z_][a-z0-9_]{0,62})=([A-Za-z0-9_.\\\\-]{1,120})\])?$/';
 
     private const HEADER = 'register.json';
 
@@ -71,8 +74,9 @@ final class ErasureRegister
     }
 
     /**
-     * Endgültige Löschung festhalten. Ohne eingerichtetes Register: nur eine Warnung im Protokoll und null; eine
-     * spätere Wiederherstellung ist dann ohnehin gesperrt. Ist das Register eingerichtet, aber nicht beschreibbar,
+     * Endgültige Löschung festhalten. $at ist der Zeitpunkt der Löschung (Inhalt); angehängt wird immer an die Datei des
+     * laufenden Monats. Ohne eingerichtetes Register: nur eine Warnung im Protokoll und null; eine spätere
+     * Wiederherstellung ist dann ohnehin gesperrt (Stichtag). Ist das Register eingerichtet, aber nicht beschreibbar,
      * wirft der Aufruf – die Löschroutine soll dann abbrechen und es später erneut versuchen.
      */
     public static function record(string $kind, string $id, string $reason, ?CarbonImmutable $at = null): ?ErasureEntry
@@ -93,16 +97,32 @@ final class ErasureRegister
 
         $entry = new ErasureEntry($kind, $id, ($at ?? CarbonImmutable::now())->utc(), $reason);
         self::ensureHeader();
-        $file = self::directory().'/register-'.$entry->at->format('Y-m').'.jsonl';
+        // eine Sperre für das ganze Register: die Kette läuft über die Monatsdateien hinweg
+        $lock = @fopen(self::directory().'/register.lock', 'c');
+        if ($lock === false || ! flock($lock, LOCK_EX)) {
+            throw new ErasureRegisterUnavailable('Löschregister ist gesperrt.');
+        }
+        // die Datei richtet sich nach dem Zeitpunkt des Schreibens, nie nach $at: angehängt wird nur an die neueste Datei
+        $file = self::directory().'/register-'.CarbonImmutable::now('UTC')->format('Y-m').'.jsonl';
         $handle = @fopen($file, 'c+b');
         if ($handle === false) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
             throw new ErasureRegisterUnavailable('Löschregister ist nicht beschreibbar.');
         }
         try {
-            if (! flock($handle, LOCK_EX)) {
-                throw new ErasureRegisterUnavailable('Löschregister ist gesperrt.');
-            }
             @chmod($file, 0600);
+            $newer = array_filter(self::files(), fn (string $f): bool => strcmp($f, $file) > 0);
+            if ($newer !== []) {
+                throw new ErasureRegisterUnavailable('Löschregister enthält eine Datei aus der Zukunft; Uhrzeit des Servers prüfen.');
+            }
+            $size = (int) fstat($handle)['size'];
+            if ($size > 0) {
+                fseek($handle, -1, SEEK_END);
+                if (fread($handle, 1) !== "\n") {
+                    throw new ErasureRegisterUnavailable('Löschregister endet mit einer unvollständigen Zeile.');
+                }
+            }
             $previous = self::lastLine($file);
             $prev = $previous !== null ? hash('sha256', $previous) : self::previousFileHash($file);
             $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
@@ -115,11 +135,14 @@ final class ErasureRegister
             ], JSON_UNESCAPED_SLASHES);
             fseek($handle, 0, SEEK_END);
             if (fwrite($handle, $line."\n") !== strlen($line) + 1 || ! fflush($handle)) {
+                // halbe Zeile zurücknehmen, sonst wäre jede weitere Zeile unlesbar
+                ftruncate($handle, $size);
                 throw new ErasureRegisterUnavailable('Löschregister ist nicht beschreibbar.');
             }
         } finally {
-            flock($handle, LOCK_UN);
             fclose($handle);
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
 
         return $entry;
@@ -189,21 +212,39 @@ final class ErasureRegister
         $schema = Schema::connection($connection);
         $db = DB::connection($connection);
         $counts = [];
-        foreach ($ids as $kind => $set) {
-            $list = array_map('strval', array_keys($set));
-            foreach (self::targetsFor($kind) as $target) {
-                [$table, $column] = explode('.', $target, 2);
-                $counts[$target] ??= 0;
-                if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $column)) {
-                    continue;
+        try {
+            // alles oder nichts: ein Fehler mitten im Lauf hinterlässt keinen Teilstand in der Datenbank
+            $db->transaction(function () use ($ids, $schema, $db, &$counts): void {
+                foreach ($ids as $kind => $set) {
+                    $list = array_map('strval', array_keys($set));
+                    foreach (self::targetsFor($kind) as $target) {
+                        preg_match(self::TARGET_PATTERN, $target, $m);
+                        [, $table, $column] = $m;
+                        $counts[$target] ??= 0;
+                        if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $column) || (isset($m[3]) && ! $schema->hasColumn($table, $m[3]))) {
+                            continue;
+                        }
+                        foreach (array_chunk($list, self::CHUNK) as $chunk) {
+                            $query = $db->table($table)->whereIn($column, $chunk);
+                            if (isset($m[3], $m[4])) {
+                                $query->where($m[3], $m[4]);
+                            }
+                            $counts[$target] += $query->delete();
+                        }
+                    }
                 }
-                foreach (array_chunk($list, self::CHUNK) as $chunk) {
-                    $counts[$target] += $db->table($table)->whereIn($column, $chunk)->delete();
+            });
+            foreach (array_keys($ids) as $kind) {
+                if (isset(self::$callbacks[$kind])) {
+                    $counts[$kind.':extern'] = (self::$callbacks[$kind])(array_map('strval', array_keys($ids[$kind])));
                 }
             }
-            if (isset(self::$callbacks[$kind])) {
-                $counts[$kind.':extern'] = (self::$callbacks[$kind])($list);
+        } catch (Throwable $e) {
+            if (SecurityLog::installed()) {
+                SecurityLog::step('erasure.applied', null, 'failed', null, ['entries' => array_sum(array_map('count', $ids))]);
             }
+
+            throw $e;
         }
 
         if (SecurityLog::installed()) {
@@ -248,6 +289,32 @@ final class ErasureRegister
         $created = self::ensureHeader();
 
         return ['since' => self::header()['since']->toIso8601ZuluString(), 'created' => $created];
+    }
+
+    /**
+     * Zeilen für die Systemseite (eingebaute Prüfung `erasure`): eingerichtet, lesbar, getrennte Ablage. Feste Hinweise
+     * ohne Pfad und ohne Schlüssel.
+     *
+     * @return list<array{name: string, status: string, hint: string}>
+     */
+    public static function health(): array
+    {
+        if (self::key() === null) {
+            return [['name' => 'Eingerichtet', 'status' => 'warning', 'hint' => 'EDUKSX_ERASURE_KEY fehlt: Löschungen werden nicht registriert, Wiederherstellen aus Sicherungen ist gesperrt.']];
+        }
+        try {
+            $status = self::verify();
+            $rows = [['name' => 'Eingerichtet', 'status' => 'ok', 'hint' => "{$status['entries']} Einträge seit ".CarbonImmutable::parse($status['since'])->format('d.m.Y')]];
+        } catch (ErasureRegisterUnavailable $e) {
+            $rows = [['name' => 'Eingerichtet', 'status' => 'error', 'hint' => $e->getMessage().' Einrichten: eduksx:loeschregister --einrichten.']];
+        }
+        $storage = rtrim(realpath(storage_path()) ?: storage_path(), '/').'/';
+        $directory = rtrim(realpath(self::directory()) ?: self::directory(), '/').'/';
+        $rows[] = str_starts_with($directory, $storage)
+            ? ['name' => 'Getrennte Ablage', 'status' => 'warning', 'hint' => 'Das Register liegt im Speicher des Moduls und käme mit dessen Sicherung zurück; eigene Ablage einrichten (EDUKSX_ERASURE_PATH).']
+            : ['name' => 'Getrennte Ablage', 'status' => 'ok', 'hint' => 'ausserhalb des Speichers des Moduls'];
+
+        return $rows;
     }
 
     /** Neuer Schlüssel (base64) für EDUKSX_ERASURE_KEY. */
