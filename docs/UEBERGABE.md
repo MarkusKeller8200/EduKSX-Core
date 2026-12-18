@@ -53,7 +53,8 @@ kein 0.9.0 an.
 | #157, dritter Teil: Lebenszyklus des Moduls (`Access\ManifestRelease`, `Access\ManifestReleases`, Befehl `eduksx:manifest-freigeben`, Tabelle `access_manifest_releases`; R28, R29, E39, E46; F45–F47) | Im Test |
 | #188, erster Teil (K1, K2, K7): `SecurityLog::step()` mit Ziel und Ergebnis, Hash-Version 2, `Actor::console()`; Plan K1–K8 mit fünf offenen Entscheiden liegt als Kachel bei Markus | Im Test |
 | #188, zweiter Teil (K4, K5, K8; Entscheide 18.12.2026): Fristen je Kategorie, leere Hülle (DB-Standard A7a, EduKSX-Architektur #238), Halt auf Auswahl (`Security\SecurityHolds`), Vergessen, Löschnachweis; F76–F80. Datenschutzprüfung «unbedenklich mit Auflagen», Code-Auflagen eingearbeitet. Merge erst nach dem Nachtrag in EduKSX-Architektur | Im Test |
-| #188, dritter Teil (K3, K6): Lesen, Auskunft, Export mit eigenem Recht, Anschluss des Zugriffsprotokolls (R43); offen aus F77, F78 und F80: Obergrenze, Ziel bei Zuordnung und Rollen, Recht, Seite und Höchstdauer für den Halt, Abgleich der Hüllen, Folgenabschätzung | Offen |
+| #188, dritter Teil (K3, K6): `Security\SecurityLogReader`, `Access\AuditLog` (Lesen, Auskunft, Export mit `access.audit.export`, E75), `AccessAudit::toSecurityLog()` (R43); F81. `2c` steht in `umgesetzt` | Im Test |
+| #188, offen aus F77, F78, F80 und F81: Obergrenze, Ziel bei Zuordnung und Rollen, Recht, Seite und Höchstdauer für den Halt, Abgleich der Hüllen, Folgenabschätzung, zweiter Faktor vor dem Export, Seite «Protokoll» | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
 | #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |
 | #157, sechster Teil: geerbte Rechte eines Updates warten auf die Freigabe (Vorlage und Elternrollen im freigegebenen Stand; R11, E74, F54). E74 nach Empfehlung gewählt, Bestätigung Markus offen | Im Test |
@@ -74,7 +75,7 @@ kein 0.9.0 an.
 | #154: Schlussprüfung der Oberfläche eingearbeitet (F74: Bestätigung endgültiger Schritte, Navigation nach Rechten) | Im Test |
 | #154: offene Punkte der Oberfläche (F75: Meldungen der Bausteine übersetzen, Fehler am Feld, leere Zustände) | Offen |
 | #154: weitere Seiten (Delegation, Protokoll), Gestaltung mit EduKSX-UI, Einbindung in Ident (F66) | Offen |
-| #157, weitere Teile: geführte Migration beim Archivieren (R24); Zugriffsprotokoll nach #188 (R43); danach `2c` in `umgesetzt` | Offen |
+| #157, Abschluss: Zugriffsprotokoll angeschlossen (R43, #188 dritter Teil), `2c` in `umgesetzt`; geführte Migration beim Archivieren kam mit Etappe 9 (R24) | Im Test |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
 | #156: Aufbewahrungsfrist der Zuweisungen (5 Jahre nach E40) ist eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an | Offen |

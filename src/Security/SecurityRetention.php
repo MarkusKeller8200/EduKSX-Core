@@ -41,6 +41,8 @@ final class SecurityRetention
         'roles.' => 'roles',
         'access.delegation.' => 'approvals',
         'access.matrix.exported' => 'sensitive',
+        'access.audit.exported' => 'sensitive',
+        'access.audit.disclosed' => 'sensitive',
         'access.emergency_' => 'emergency',
     ];
 
@@ -60,18 +62,34 @@ final class SecurityRetention
 
     public static function category(string $action): string
     {
-        $extra = config('eduksx.security_log.categories', []);
-        $prefixes = [...self::PREFIXES, ...(is_array($extra) ? $extra : [])];
         $found = 'security';
         $length = 0;
-        foreach ($prefixes as $prefix => $category) {
-            if (is_string($prefix) && is_string($category) && strlen($prefix) > $length && str_starts_with($action, $prefix) && isset(self::DAYS[$category])) {
+        foreach (self::prefixes() as $prefix => $category) {
+            if (strlen($prefix) > $length && str_starts_with($action, $prefix)) {
                 $found = $category;
                 $length = strlen($prefix);
             }
         }
 
         return $found;
+    }
+
+    /**
+     * Anfang der Aktion → Kategorie, mit den Zuordnungen des Moduls; ungültige Einträge entfallen.
+     *
+     * @return array<string, string>
+     */
+    public static function prefixes(): array
+    {
+        $extra = config('eduksx.security_log.categories', []);
+        $prefixes = [];
+        foreach ([...self::PREFIXES, ...(is_array($extra) ? $extra : [])] as $prefix => $category) {
+            if (is_string($prefix) && $prefix !== '' && is_string($category) && isset(self::DAYS[$category])) {
+                $prefixes[$prefix] = $category;
+            }
+        }
+
+        return $prefixes;
     }
 
     public static function days(string $category): int

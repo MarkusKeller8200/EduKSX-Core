@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.19, Meilenstein 0.9.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.20, Meilenstein 0.9.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -443,6 +443,7 @@ Alle Wege (auch Rollenänderungen, Dienstkonten, Kopien, Stellvertretung, Einlad
 | `access.matrix.export` | Rollen-Rechte-Matrix exportieren |
 | `access.inspector.use` | Rechte-Inspektor verwenden |
 | `access.audit.read` | Sicherheitsprotokoll ansehen |
+| `access.audit.export` | Sicherheitsprotokoll exportieren (E75) |
 
 **Vorlage der Rechteverwaltung (E27):** Der Core liefert für die `access.*`-Rechte diese Vorlage; die Schule passt sie wie jede Zuordnung an. Geltungsbereich ist der der Zuweisung (ADV und Applikationsverantwortliche: ihr Modul). Selbstgenehmigung bleibt ausgeschlossen (R32). Ändert die Applikationsverantwortliche eine Zuordnung, gibt die ADV des Moduls die Änderung frei: Eine technische Rolle bestimmt nicht allein über Fachrechte.
 
@@ -451,7 +452,7 @@ Alle Wege (auch Rollenänderungen, Dienstkonten, Kopien, Stellvertretung, Einlad
 | `org_admin` | `roles.*`, `assignments.*`, `mappings.read`, `approvals.review`, `approvals.approve`, `delegations.manage`, `reviews.manage`, `matrix.export`, `inspector.use` |
 | `governance.data_owner` | `mappings.read`, `mappings.update`, `assignments.read`, `approvals.review`, `approvals.approve`, `matrix.export` |
 | `ict.application_manager` | `mappings.read`, `mappings.update`, `matrix.export`, `inspector.use` |
-| `governance.data_protection_officer` | `roles.read`, `assignments.read`, `mappings.read`, `matrix.export`, `inspector.use`, `audit.read` |
+| `governance.data_protection_officer` | `roles.read`, `assignments.read`, `mappings.read`, `matrix.export`, `inspector.use`, `audit.read`, `audit.export` |
 | `governance.security_officer` | wie Datenschutz, dazu `roles.suspend` und `assignments.suspend` für Sicherheitsvorfälle |
 | `governance.auditor` | `roles.read`, `assignments.read`, `mappings.read`, `matrix.export`, `audit.read` |
 | `board.president` | `approvals.review`, `approvals.approve` (genehmigende Stelle nach E26) |
@@ -907,6 +908,14 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | --- | --- | --- | --- |
 | E74 | Geerbte Rechte folgen derselben Regel wie neue Rechte eines Updates (R29): Gibt ein Update einer Funktionsrolle in der Vorlage eine weitere Modulrolle oder einer Grundrolle des Katalogs eine andere Elternrolle, sieht die Schule das als wartende Änderung und gibt es frei; bis dahin gilt die neue Modulrolle nicht, und über die Grundrolle hinaus wird nichts geerbt. Freigegeben wird immer durch eine zweite Person, nie von selbst. Entferntes ist sofort weg. Verworfen: nur anzeigen und sofort wirken lassen; R11 lokal offen lassen | Anpassung durch die Schule, Lebenszyklus eines Moduls, R11, R29; #157, Ident #36 | Im Test (nach Empfehlung, Bestätigung Markus offen) |
 
+## Entscheide 1.20
+
+**Export des Sicherheitsprotokolls.** Kacheln im Projekt-Thread vom 18.12.2026 (Markus): «Eigenes Recht für den Export» und «Freigeben wie vorgeschlagen» zu EduKSX-Architektur #240 (dort RO7).
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E75 | Ansehen und Exportieren des Sicherheitsprotokolls sind getrennte Rechte. Der Export verlangt `access.audit.export`; das Recht ist privilegiert (zweiter Faktor), jeder Export braucht eine Begründung und steht im Sicherheitsprotokoll. Ab Werk haben es nur `governance.security_officer` und `governance.data_protection_officer`, nicht `org_admin` und nicht `governance.auditor` | Sicherheitsprotokoll, Vorlage E27 | Im Test |
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -915,7 +924,7 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | --- | --- | --- |
 | 2a (#148, #159) | R1, R5, R8, R14, R16–R22, R27, R30, R33–R35, R38, R44, R45 | Im Test |
 | 2b (#156) | R3, R6, R7, R9, R12, R25, R26, R32, R36, R37 | Im Test |
-| 2c (#157) | R2, R4, R10, R11, R15, R28, R29, R31, R39, R40, R43 | Offen |
+| 2c (#157) | R2, R4, R10, R11, R15, R28, R29, R31, R39, R40, R43 | Im Test |
 | 4 (Ident #37) | R42 | Offen |
 | 5 (#149) | R13 | Offen |
 | 6 (Registry #322) | R41 | Offen |
@@ -1053,6 +1062,7 @@ Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen 
 | F78 | Halt (#188, Entscheid 3 vom 18.12.2026): `Security\SecurityHolds::place()` nimmt eine benannte Auswahl von Einträgen einer Organisation (einzelne Einträge, eine handelnde Person oder ein Ziel, wahlweise mit Zeitraum) von der Löschung aus. Pflicht sind Geschäftsnummer (ein Aktenzeichen ohne Leerzeichen, keine Namen), Anlass (Vorfall, Gesuch, Verfahren) und ein Datum der Überprüfung höchstens ein Jahr voraus; `extend()` verlängert, `release()` hebt auf. Setzen, Verlängern und Aufheben stehen im Protokoll, ohne Geschäftsnummer. Der tägliche Befehl meldet Halte mit fälliger Überprüfung auch im Anwendungsprotokoll; ein aufgehobener Halt bleibt ein Jahr als Nachweis. **OFFEN:** (a) Der Baustein prüft kein Recht. Welches Recht einen Halt setzen und aufheben darf, ob es eine zweite Person braucht und wo die Seite dazu liegt, wird mit dem dritten Teil entschieden; bis dahin darf der Baustein im Produktivbetrieb nicht über eine Oberfläche erreichbar sein. (b) Ein Halt lässt sich beliebig oft verlängern, und ein überfälliger Halt wirkt weiter: Höchstdauer oder Eskalation sind zu entscheiden | OFFEN |
 | F79 | Vergessen (#188, Entscheid 4 vom 18.12.2026): `SecurityLog::forget()` entfernt das Konto als handelnde Person und als Ziel und macht Einträge zur Hülle, in deren Angaben das Konto als ganzer Wert steht (Zahlen nur unter `id`, `…_id` oder `by`; in der Begründung nur, wenn die Kennung eine UUID ist), auch vor Ablauf der Frist. Einträge unter einem Halt bleiben bis zu dessen Ende; beim Aufheben wird genau das nachgeholt, was ohne Halt geschehen wäre. Die verantwortliche Person eines Halts wird ebenfalls entfernt. Jeder Lauf mit Wirkung schreibt `security_log.forgotten` mit Anzahlen, ohne Konto. Der Aufruf gilt über alle Organisationen der Instanz | Im Test |
 | F80 | Grenzen der Kette und Kopie (#188, aus der Datenschutzprüfung zum zweiten Teil): Die Kopie im Anwendungsprotokoll trägt aus den Angaben nur noch Zählwerte, keine Kennungen. **OFFEN:** (a) Eine Hülle lässt sich in der Datenbank nicht von einem von Hand geleerten Eintrag unterscheiden. Der tägliche Prüfpunkt nennt die Anzahl der Hüllen, die Löschnachweise (`security_log.pruned`, `security_log.forgotten`) die Zugänge; der Abgleich ausserhalb der Datenbank ist heute Handarbeit (Automatik im Leitstand, allenfalls ein Hash mit Schlüssel). (b) `actor_ref` und `target_ref` sind Pseudonyme ohne Schlüssel: Wer eine Liste der Konten hat, kann nicht geleerte Einträge wieder zuordnen. (c) Frist und Schutz der Kopie im Protokollspeicher liegen beim Betrieb. (d) Die Folgenabschätzung nennt Hülle und Halt noch nicht | OFFEN |
+| F81 | Lesen, Auskunft und Export (#188, dritter Teil; R43, E75): `Security\SecurityLogReader` liest immer für genau eine Organisation, gefiltert (Anfang der Aktion, handelnde Person, Ziel, Ergebnis, Zeitraum) und seitenweise, ohne leere Hüllen. `Access\AuditLog::entries()` und `subject()` verlangen `access.audit.read`, `export()` verlangt `access.audit.export` und eine Begründung, jeweils für die ganze Organisation; jede Abfrage steht als `access.audit.viewed`, `.disclosed` oder `.exported` im Protokoll, auch der abgewiesene Versuch. Im Protokoll steht, wonach gefiltert wurde, nicht nach wem. Die Auskunft zu einem Konto nennt nur Zeitpunkt, Aktion, Rolle des Kontos und Ergebnis. Ein Export fasst höchstens 5000 Einträge. `AccessAudit::toSecurityLog()` schliesst die protokollpflichtigen Zugriffsentscheide an (`access.decision.allowed`, `.denied`; 12 Monate nach E40). **OFFEN:** (a) Den zweiten Faktor vor dem Export verlangt die aufrufende Seite, der Baustein kann ihn nicht prüfen (wie F66 d). (b) Seite «Protokoll» der Rechteverwaltung (F66 a). (c) Ob die Auskunft an die betroffene Person mehr enthalten soll als diese vier Angaben, entscheidet die Schule mit der Fachperson | OFFEN |
 
 ## Ausblick
 

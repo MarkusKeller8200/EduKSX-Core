@@ -3,7 +3,11 @@
 namespace EduKSX\Core\Access;
 
 use Closure;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -11,15 +15,16 @@ use Throwable;
  * sagt, welche Entscheide ins Sicherheitsprotokoll gehören, und reicht sie an das angeschlossene Protokoll weiter.
  *
  *     AccessAudit::required($manifest, 'pupils.export', 'person', allowed: true);   // true: Recht verlangt `audit`
- *     AccessAudit::using(fn (array $entry) => …);                                   // Protokoll anschliessen (Etappe 2c)
+ *     AccessAudit::toSecurityLog();                                                 // Sicherheitsprotokoll anschliessen (R43)
+ *     AccessAudit::using(fn (array $entry) => …);                                   // oder ein eigenes Protokoll
  *
  * Protokollpflichtig sind (E33): jede Ablehnung; erlaubte Zugriffe mit privilegierten oder besonders
  * schützenswerten Rechten, mit Rechten der Rechteverwaltung (`access.*`), mit Rechten, die im Manifest `audit`
  * verlangen, im Plattformkontext, und alle erlaubten Zugriffe von Gästen und Servicekonten.
  *
  * Solange kein Protokoll angeschlossen ist oder das Schreiben misslingt, wird ein protokollpflichtiger Zugriff
- * verweigert (E68, R34): kein solcher Zugriff ohne Nachweis. Das Protokoll selbst (Tabelle, Inhalt, Aufbewahrung)
- * bringt Etappe 2c; der Eintrag hier ist {@see AccessDecision::forLog()} mit Art des Akteurs und Kontext – ohne
+ * verweigert (E68, R34): kein solcher Zugriff ohne Nachweis. Das Protokoll selbst ist das Sicherheitsprotokoll
+ * ({@see toSecurityLog()}; Aufbewahrung 12 Monate nach E40); der Eintrag hier ist {@see AccessDecision::forLog()} mit Art des Akteurs und Kontext – ohne
  * Namen, Rollen und Geltungsbereiche.
  *
  * @experimental
@@ -39,6 +44,38 @@ final class AccessAudit
     public static function using(?Closure $writer): void
     {
         self::$writer = $writer;
+    }
+
+    /**
+     * Sicherheitsprotokoll anschliessen (R43, #188): Jeder protokollpflichtige Entscheid wird ein Eintrag
+     * `access.decision.allowed` bzw. `access.decision.denied` mit Recht, Grund, Zuweisungen, Konfigurationsversion und
+     * Kontext. Ist das Protokoll nicht eingerichtet, wirft der Schreiber, und der Zugriff wird verweigert (E68).
+     * Aufruf im ServiceProvider des Moduls.
+     */
+    public static function toSecurityLog(): void
+    {
+        self::using(static function (array $entry): void {
+            if (! SecurityLog::installed()) {
+                throw new RuntimeException('Sicherheitsprotokoll nicht eingerichtet.');
+            }
+            $allowed = ($entry['allowed'] ?? null) === true;
+            $subject = is_string($entry['subject'] ?? null) ? $entry['subject'] : null;
+            $kind = is_string($entry['actor'] ?? null) ? $entry['actor'] : null;
+            $organization = is_string($entry['organization_id'] ?? null) && Str::isUuid($entry['organization_id']) ? $entry['organization_id'] : null;
+            unset($entry['allowed'], $entry['subject'], $entry['actor'], $entry['organization_id']);
+            if ($subject !== null && ! Str::isUuid($subject)) {
+                // Gastsitzung oder Konto ohne UUID: als Angabe, nicht als handelnde Person
+                $entry[$kind === RoleClaim::GUEST ? 'session' : 'by'] = $subject;
+            }
+            SecurityLog::step('access.decision.'.($allowed ? 'allowed' : 'denied'), null, $allowed ? 'ok' : 'denied', $organization,
+                array_filter($entry, fn (mixed $value): bool => $value !== null && $value !== []), null,
+                new Actor(match ($kind) {
+                    RoleClaim::PERSON => 'user',
+                    RoleClaim::SERVICE => 'service',
+                    RoleClaim::GUEST => 'guest',
+                    default => 'unknown',
+                }, $subject !== null && Str::isUuid($subject) ? $subject : null));
+        });
     }
 
     public static function connected(): bool

@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sicherheitsprotokoll lesen, Auskunft und Export (#188, dritter Teil; #157):** `Security\SecurityLogReader`
+  (je Organisation, gefiltert, seitenweise), `Access\AuditLog` (`entries()`, `subject()` mit `access.audit.read`;
+  `export()` mit dem neuen Recht `access.audit.export`, E75, Konzept 1.20) und `AccessAudit::toSecurityLog()` für die
+  protokollpflichtigen Zugriffsentscheide (R43). Etappe 2c steht damit in `umgesetzt`. Festlegung F81.
 - **Sicherheitsprotokoll, Aufbewahrung (#188, zweiter Teil):** Fristen je Kategorie (`Security\SecurityRetention`,
   Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre, einstellbar unter `eduksx.security_log.retention`). Abgelaufene Einträge
   werden zur leeren Hülle (DB-Standard A7a), Hüllen am Anfang der Kette entfernt; jeder Lauf schreibt
