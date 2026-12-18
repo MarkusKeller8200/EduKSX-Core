@@ -22,7 +22,9 @@ kein 0.9.0 an.
 | #148, vierter Teil: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung (`AccessCheck`, `AccessRequest`, `AccessDecision`), Quelle der Geltungsbereiche, Auflösung mit Vererbung je Recht (`AccessResolver`), Claim und Sperrstand angeschlossen | Im Test |
 | #148, fünfter Teil: Gates von Laravel für Schema 2 (`AccessGates`, `AccessScoped`, F8) | Im Test |
 | Plattformkontext festgelegt (Kacheln 18.12.2026, Konzept 1.11): eigener Claim `eduksx_platform` (E61), eigener Sperrstand der Plattform (E62); Schemas in `spec/v2` (Architektur #218); im Core `PlatformClaim`, `AccessCheck::decidePlatform()`, Sperrstand unter `AccessState::PLATFORM`, Gates (F9) | Im Test |
-| Token nur mit Plattformrollen: Schema verlangt heute immer `eduksx_orgs` und `eduksx_roles` (Konto ohne Organisation bekäme kein gültiges Token); über EduKSX-Architektur klären | Offen |
+| Token nur mit Plattformrollen (E63, Kachel «Schema lockern»): Schema über EduKSX-Architektur #225 (triage), danach im Core übernehmen | Offen |
+| Datenschutzprüfung des Plattformkontexts («unbedenklich mit Auflagen»): Code-Auflagen behoben (F9, F10, Konzept 1.12) | Im Test |
+| Plattformkontext: Gäste und Servicekonten, Schutzklasse und Step-up der Plattformrechte (Kacheln gestellt); Protokoll der Plattformzugriffe (2c) | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162); Zwischenspeicher der Herkunft (E53) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |

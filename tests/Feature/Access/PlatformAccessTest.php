@@ -301,4 +301,30 @@ final class PlatformAccessTest extends TestCase
         $this->assertFalse(Gate::forUser($user)->allows('pupils.read'));
         $this->assertFalse(AccessGates::decide(fn (mixed $user): null => null, $user, 'tenants.manage')->allowed, 'ohne Claim der Plattform');
     }
+
+    /** F9: Die Null-UUID wird als Organisation nicht in den Abgleich aufgenommen. */
+    public function test_nil_uuid_cannot_be_tracked(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        AccessState::track(AccessState::PLATFORM);
+    }
+
+    /** E62, Datenminimierung: Ein Modul ohne Rechte der Plattform führt ihren Stand nicht und löscht einen alten. */
+    public function test_module_without_platform_abilities_keeps_no_platform_state(): void
+    {
+        AccessState::applyState(self::state(3, [['account', 'locked', self::SUB, 3]]));
+        config(['eduksx.access.mode' => 'organization']);
+        $this->assertFalse(AccessState::platformNeeded());
+
+        $this->assertSame(AccessState::IGNORED, AccessState::applyEvent(self::event(4, [['assignment', 'locked', 'p-4']])));
+        $this->assertFalse(AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'p-4'));
+        $this->assertFalse(AccessState::sync(AccessState::PLATFORM));
+        Http::assertNothingSent();
+
+        $this->assertSame(2, AccessState::purge());
+        $this->assertNull(AccessState::securityVersion(AccessState::PLATFORM));
+
+        $this->expectException(InvalidArgumentException::class);
+        AccessState::applyState(self::state(5));
+    }
 }

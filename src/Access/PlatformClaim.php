@@ -19,13 +19,19 @@ use Exception;
  *
  * **Voraussetzung:** Signatur und Aussteller des Tokens sind bereits geprüft (OIDC-Baustein, #162). Geprüft werden
  * Form, Empfänger, Zeit und Laufzeit wie bei {@see RoleClaim}, dazu: nur Einträge des eigenen Moduls (E22), jeder
- * Eintrag befristet (E41). Ein Token ohne diesen Claim wird abgewiesen (R34). Der Claim ersetzt nicht die Prüfung
+ * Eintrag befristet auf höchstens 12 Monate ab jetzt (E41), dieselbe Art des Akteurs wie in `eduksx_roles` (F10). Ein Token ohne diesen Claim wird abgewiesen (R34). Der Claim ersetzt nicht die Prüfung
  * gegen den Sperrstand der Plattform (E62).
  *
  * @experimental
  */
 final readonly class PlatformClaim
 {
+    /** Null-UUID: Schlüssel des Sperrstands der Plattform ({@see AccessState::PLATFORM}); nie eine Organisation (F9). */
+    public const STATE_KEY = '00000000-0000-0000-0000-000000000000';
+
+    /** Längste Restlaufzeit einer Plattformrolle in Sekunden: 12 Monate (E41), als 366 Tage gerechnet. */
+    public const MAX_VALIDITY = 366 * 86400;
+
     /**
      * @param  string  $subject  `sub` des Tokens
      * @param  string  $version  Freigegebene Version der Berechtigungskonfiguration der Plattform (R30)
@@ -72,7 +78,7 @@ final readonly class PlatformClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_platform?: array{version: string, actor: string, modules: array<string, list<array{role: string, assignment: string, valid_until: string}>>}} $data */
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_roles?: array{actor: string}, eduksx_platform?: array{version: string, actor: string, modules: array<string, list<array{role: string, assignment: string, valid_until: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
         if (! isset($data['eduksx_platform'])) {
             throw new InvalidRoleClaim(['Das Token trägt keine Rollen der Plattform (eduksx_platform, E61).']);
@@ -89,10 +95,19 @@ final readonly class PlatformClaim
         $entries = [];
         foreach ($platform['modules'][$module] ?? [] as $entry) {
             try {
-                $entries[] = new PlatformEntry($entry['role'], $entry['assignment'], new DateTimeImmutable($entry['valid_until']));
+                $validUntil = new DateTimeImmutable($entry['valid_until']);
             } catch (Exception) {
                 $reasons[] = "Zuweisung «{$entry['assignment']}»: Ablauf (valid_until) ist kein Zeitpunkt.";
+
+                continue;
             }
+            if ($validUntil->getTimestamp() - $now->getTimestamp() > self::MAX_VALIDITY) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: Plattformrollen gelten höchstens 12 Monate (E41).";
+            }
+            $entries[] = new PlatformEntry($entry['role'], $entry['assignment'], $validUntil);
+        }
+        if (isset($data['eduksx_roles']) && $data['eduksx_roles']['actor'] !== $platform['actor']) {
+            $reasons[] = 'Die Art des Akteurs ist in beiden Claims des Tokens verschieden (F10).';
         }
         if ($platform['actor'] === RoleClaim::GUEST && ! isset($data['sid'])) {
             $reasons[] = 'Ein Gast braucht die ID der Gastsitzung (sid), sonst lässt sich der Zugang nicht sperren (E56, E60).';

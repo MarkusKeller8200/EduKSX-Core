@@ -129,7 +129,7 @@ final class RoleClaimTest extends TestCase
                 RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at());
                 $this->fail('Kein Objekt hätte abgewiesen werden müssen.');
             } catch (InvalidRoleClaim $e) {
-                $this->assertStringContainsString('Claim eduksx_roles abgewiesen', $e->getMessage());
+                $this->assertStringContainsString('Claim abgewiesen', $e->getMessage());
             }
         }
     }

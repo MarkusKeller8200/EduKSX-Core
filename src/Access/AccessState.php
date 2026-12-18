@@ -75,7 +75,7 @@ final class AccessState
      * Schlüssel, unter dem der Sperrstand der Plattform für dieses Modul liegt (E62): die Null-UUID an der Stelle der
      * Organisation. Keine Organisation trägt sie; von aussen wird sie als Organisation nie angenommen.
      */
-    public const PLATFORM = '00000000-0000-0000-0000-000000000000';
+    public const PLATFORM = PlatformClaim::STATE_KEY;
 
     public const KINDS = [self::ACCOUNT, self::ASSIGNMENT, self::ROLE, self::GUEST_SESSION, self::CONFIGURATION, self::MODULE];
 
@@ -139,6 +139,9 @@ final class AccessState
     public static function applyEvent(array $data): string
     {
         $organizationId = self::keyOf($data);
+        if ($organizationId === self::PLATFORM && ! self::platformNeeded()) {
+            return self::IGNORED;   // ein Modul ohne Rechte der Plattform führt ihren Stand nicht (Datenminimierung)
+        }
         $version = $data['security_version'] ?? null;
         $changes = self::changes($data['changes'] ?? null);
         if ($organizationId === null || ! is_string($data['module'] ?? null) || ! is_int($version) || $version < 1 || $changes === null) {
@@ -196,6 +199,9 @@ final class AccessState
         if ($organizationId === null) {
             throw new InvalidArgumentException('Sperrstand: Organisation und Kontext passen nicht zusammen.');
         }
+        if ($organizationId === self::PLATFORM && ! self::platformNeeded()) {
+            throw new InvalidArgumentException('Sperrstand: Dieses Modul kennt keine Rechte der Plattform und führt ihren Stand nicht.');
+        }
 
         return DB::transaction(function () use ($organizationId, $state): bool {
             $known = self::lock($organizationId)['security_version'];
@@ -235,7 +241,7 @@ final class AccessState
 
     /**
      * Lokaler Betrieb ohne Ident: Sperre, Entzug oder Aufhebung unmittelbar schreiben. Gibt die neue Sicherheitsversion
-     * zurück.
+     * zurück. Für den Stand der Plattform {@see PLATFORM} nennen; das gilt nur, wenn das Modul Rechte der Plattform kennt.
      */
     public static function record(string $organizationId, string $kind, string $effect, string $id): int
     {
@@ -243,7 +249,7 @@ final class AccessState
             throw new LogicException('Sperrstand: record() gilt nur im lokalen Betrieb; sonst führt Ident den Stand.');
         }
         $change = self::changes([['kind' => $kind, 'effect' => $effect, 'id' => $id]]);
-        if (! Str::isUuid($organizationId) || $change === null) {
+        if (! Str::isUuid($organizationId) || $change === null || (strtolower($organizationId) === self::PLATFORM && ! self::platformNeeded())) {
             throw new InvalidArgumentException('Sperrstand: Organisation, Art, Wirkung oder ID ungültig.');
         }
         $organizationId = strtolower($organizationId);
@@ -269,7 +275,7 @@ final class AccessState
      */
     public static function track(string $organizationId): void
     {
-        if (! Str::isUuid($organizationId)) {
+        if (! Str::isUuid($organizationId) || strtolower($organizationId) === self::PLATFORM) {
             throw new InvalidArgumentException('Sperrstand: Organisation ungültig.');
         }
         DB::transaction(fn () => self::lock(strtolower($organizationId)));
@@ -302,7 +308,7 @@ final class AccessState
      */
     public static function sync(string $organizationId, bool $complete = false): bool
     {
-        if (self::local() || ! Str::isUuid($organizationId)) {
+        if (self::local() || ! Str::isUuid($organizationId) || (strtolower($organizationId) === self::PLATFORM && ! self::platformNeeded())) {
             return false;
         }
         $organizationId = strtolower($organizationId);
@@ -505,12 +511,16 @@ final class AccessState
         DB::table(self::ENTRIES)->where('organization_id', strtolower($organizationId))->whereNull('purge_at')->update(['purge_at' => $at]);
     }
 
-    /** Vorgemerktes löschen, dessen Frist abgelaufen ist (E57). Gibt die Anzahl gelöschter Zeilen zurück. */
+    /**
+     * Vorgemerktes löschen, dessen Frist abgelaufen ist (E57); dazu den Stand der Plattform, wenn das Modul keine
+     * Rechte der Plattform (mehr) kennt. Gibt die Anzahl gelöschter Zeilen zurück.
+     */
     public static function purge(): int
     {
         $now = self::now();
+        $platform = self::platformNeeded() ? 0 : DB::table(self::ENTRIES)->where('organization_id', self::PLATFORM)->delete() + DB::table(self::STATES)->where('organization_id', self::PLATFORM)->delete();
 
-        return DB::table(self::ENTRIES)->where('purge_at', '<=', $now)->delete() + DB::table(self::STATES)->where('purge_at', '<=', $now)->delete();
+        return $platform + DB::table(self::ENTRIES)->where('purge_at', '<=', $now)->delete() + DB::table(self::STATES)->where('purge_at', '<=', $now)->delete();
     }
 
     /**
