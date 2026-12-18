@@ -226,7 +226,7 @@ final class AccessAudit
     {
         $open = Cache::get(self::DENIED_INDEX, []);
 
-        return array_values(array_map(strval(...), array_keys(is_array($open) ? $open : [])));
+        return array_map(strval(...), array_keys(is_array($open) ? $open : []));
     }
 
     private static function index(string $key, bool $open): void
