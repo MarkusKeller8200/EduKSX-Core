@@ -384,8 +384,8 @@ final class AccessState
     /**
      * Einträge des Claims, die jetzt gelten und nicht gesperrt sind. Leer, wenn das Konto, das Modul oder die
      * Gastsitzung (`sid`) gesperrt ist oder die Version im Claim nicht der bekannten Konfigurationsversion entspricht (E56);
-     * sonst ohne Einträge, deren Zuweisung, Quellrolle oder (bei einer Delegation) Quellzuweisung gesperrt oder
-     * entzogen ist.
+     * sonst ohne Einträge, deren Zuweisung, Quellrolle (lokal auch eine Rolle darüber) oder (bei einer Delegation)
+     * Quellzuweisung gesperrt oder entzogen ist.
      *
      * @return list<ClaimEntry>
      */
@@ -405,8 +405,26 @@ final class AccessState
         }
 
         return array_values(array_filter($entries, fn (ClaimEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
-            && ! isset($blocked[self::ROLE.' '.$entry->sourceRole])
+            && ! isset($blocked[self::ROLE.' '.$entry->sourceRole]) && ! self::ancestorBlocked($blocked, $entry->sourceRole)
             && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]))));
+    }
+
+    /**
+     * Ist eine Rolle über der Quellrolle gesperrt («Lebenszyklus einer Rolle»: Die Sperre einer Elternrolle gilt auch
+     * für die abgeleiteten Rollen)? Nur im lokalen Betrieb und nur für Rollen des Katalogs: Mit Ident gilt, was Ident
+     * im Sperrstand nennt; eigene Rollen folgen mit Etappe 2c.
+     *
+     * @param  array<string, true>  $blocked
+     */
+    private static function ancestorBlocked(array $blocked, string $role): bool
+    {
+        foreach (self::local() && RoleCatalog::has($role) ? RoleCatalog::ancestors($role) : [] as $parent) {
+            if (isset($blocked[self::ROLE.' '.$parent])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

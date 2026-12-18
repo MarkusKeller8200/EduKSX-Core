@@ -289,6 +289,7 @@ final class DataClasses
             'ended_by_id' => DataClass::Personal,
             'ended_at' => DataClass::Internal,
             'reviewed_at' => DataClass::Internal,
+            'review_reported_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,
             'created_by_id' => DataClass::Personal,
             'updated_at' => DataClass::Internal,

@@ -182,6 +182,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2b, vierter Teil (#156):** `Access\LocalClaim` stellt im lokalen Betrieb aus den wirksamen
   Zuweisungen denselben Claim aus, den sonst Ident liefert (`forAccount()`, für Gastsitzungen `forGuest()`); die
   Zugriffsprüfung und die Gates arbeiten damit unverändert. Festlegungen F23 und F24 im Konzept.
+- **Rollenmodell, Etappe 2b, fünfter Teil (#156):** `Access\AccessLocks` sperrt im lokalen Betrieb Rollen und Konten
+  sofort und entsperrt sie kontrolliert (R37); die Sperre einer Rolle gilt auch für die Rollen darunter, auch gegen
+  einen schon ausgestellten Claim. Überprüfung zum Schuljahreswechsel (R9, E28, E48): `Assignments::review()`,
+  `Access\AssignmentReview`, Fristen in `Access\ReviewCycle`, täglicher Lauf `eduksx:zuweisungen-pruefen` mit den
+  Ereignissen `AssignmentReviewsDue` und `AssignmentReviewOverdue`. `eduksx:admin-entsperren` hebt auch die
+  Kontosperre des letzten Organisations-Admins auf. Neue Spalte `access_assignments.review_reported_at` (die Tabelle
+  ist noch in keiner Version erschienen). Festlegungen F25–F29 im Konzept.
 - **Protokollpflicht, Auflagen der Abschlussprüfung 2a (#148; E33, E68):** Der Eintrag ans Protokoll nennt neu
   Referenz des Akteurs, Organisation und Konfigurationsversion (`AccessAudit::record()`); auch frühe Ablehnungen
   (Sperrstand aus, fremde Organisation, leere Abfrage, Gate ohne Claim) werden gekennzeichnet und vermerkt; der

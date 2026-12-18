@@ -66,7 +66,7 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Notfallzugriff | Anlass, Umfang, Beginn und Ende, Sichtung | Plattformbetrieb, mittelbar Betroffene der eingesehenen Daten | Modul | personenbezogen | 5 Jahre (E40) |
 
 Das Modell speichert keine Fachinhalte. Es steuert aber den Zugang zu besonderen Personendaten in den Modulen.
-**ZU PRÜFEN (O11, Status: Offen):** ob Zuweisungen mit `pupil` oder `relation`, die Protokolleinträge zu Zugriffen auf
+**ZU PRÜFEN (O11, Status: In Arbeit; Haltung des Projekts seit 18.12.2026: dauerhaft wie besonders schützenswert, Architektur #235):** ob Zuweisungen mit `pupil` oder `relation`, die Protokolleinträge zu Zugriffen auf
 besonders schützenswerte Daten und das Feld «Grundlage» selbst als besondere Personendaten gelten. Bis zur Klärung
 werden sie wie besonders schützenswert behandelt (DB B10, B11; Risiko 7).
 
@@ -150,7 +150,7 @@ Oktober 2025). Einschätzung des Projekts als Arbeitshilfe.
 | Merkmal | Trifft zu? | Begründung |
 | --- | --- | --- |
 | Abrufverfahren | ja (mit Ident) | Module beziehen Rollen im Token und rufen Sperrstand und Herkunft bei Ident ab |
-| Vielzahl besonderer Personendaten | zu prüfen | Das Modell speichert keine Fachinhalte, steuert aber den Zugang dazu; ob Zuweisungen auf einzelne Lernende und zugehörige Protokolleinträge selbst besondere Personendaten sind, ist offen (O11, Risiko 7) |
+| Vielzahl besonderer Personendaten | zu prüfen | Das Modell speichert keine Fachinhalte, steuert aber den Zugang dazu; ob Zuweisungen auf einzelne Lernende und zugehörige Protokolleinträge selbst besondere Personendaten sind, behandelt das Projekt als besonders schützenswert (O11, Risiko 7); die Bestätigung durch die Fachperson steht aus |
 | Neue Technologien | nein | Rollenmodell mit Geltungsbereichen und OpenID Connect sind verbreitete Verfahren |
 | Gemeinsame Bearbeitung durch mindestens drei öffentliche Organe | ja (Plattform) | Ab drei Schulen bzw. Schulgemeinden auf derselben Plattform; im Übertritt arbeiten zudem abgebende und aufnehmende Gemeinde zusammen |
 | Grosse Anzahl betroffener Personen | ja (Plattform) | alle Mitarbeitenden der angeschlossenen Schulen, mit Zugang ohne Konto auch Eltern und Lernende |
@@ -195,21 +195,24 @@ Oktober 2025). Einschätzung des Projekts als Arbeitshilfe.
 
 ## 7. Offene Punkte für Projektverantwortliche:r und Datenschutzbeauftragte
 
-Diese Punkte kann das Projekt nicht selbst entscheiden.
+Diese Punkte kann das Projekt nicht selbst entscheiden. Projektverantwortliche:r hat am 18.12.2026 jeden Punkt
+durchgesehen (Kacheln) und die Haltung des Projekts festgelegt. Die rechtliche Wertung bleibt bei der Fachperson, der
+bzw. dem Datenschutzbeauftragten und dem öffentlichen Organ; die Spalte «Läuft weiter in» nennt, wo der Punkt
+verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der Punkt hat einen festen Ort.
 
-| Nr. | Punkt | Wer | Status |
-| --- | --- | --- | --- |
-| O1 | Bewertung der Risiken und Restrisiken (Abschnitt 3) durch eine Fachperson prüfen (Architektur #22) | Fachperson | Offen |
-| O2 | Bestätigen, ob die Vorabkontrolle nötig ist, und ob Ident und Rollenmodell gemeinsam eingereicht werden | Datenschutzbeauftragte:r | Offen |
-| O3 | Rechtsgrundlagenanalyse je einsetzendem Organ (Zuweisungen, Protokolle, Zugang ohne Konto, Übertritt zwischen Gemeinden) | öffentliches Organ | Offen |
-| O4 | Aufbewahrungsfristen der Protokolle (E40: 12 Monate bzw. 5 Jahre) und Verhältnis zur Löschung nach Kontolöschung (Risiko 17) | öffentliches Organ, Fachperson | Offen |
-| O5 | Protokollierung der Mitarbeitenden: Vereinbarkeit mit dem Personalrecht und Information der Mitarbeitenden (Risiko 9) | öffentliches Organ | Offen |
-| O6 | Zugang ohne Konto für Eltern und Lernende: zulässige Kanäle für Link und Code, Information der Betroffenen, Umgang mit Minderjährigen (Risiko 6) | öffentliches Organ, Fachperson | Offen |
-| O7 | Notfallzugriff ohne vorgängige Zweitfreigabe (nachträgliche Sichtung nach E42): genügt das? (Risiko 8) | Datenschutzbeauftragte:r | Offen |
-| O8 | Einordnung der Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» (Abschnitt 4) | Datenschutzbeauftragte:r | Offen |
-| O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Offen |
-| O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Offen |
-| O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Offen |
+| Nr. | Punkt | Wer | Haltung des Projekts (18.12.2026) | Läuft weiter in | Status |
+| --- | --- | --- | --- | --- | --- |
+| O1 | Bewertung der Risiken und Restrisiken (Abschnitt 3) durch eine Fachperson prüfen | Fachperson | Die Bewertung des Projekts gilt als Arbeitsstand, bis die Fachperson geprüft hat | Architektur #22 | In Arbeit |
+| O2 | Bestätigen, ob die Vorabkontrolle nötig ist, und ob Ident und Rollenmodell gemeinsam eingereicht werden | Datenschutzbeauftragte:r | Das Projekt geht im Plattformbetrieb von einer Vorabkontrolle aus und bereitet Ident und Rollenmodell als ein Paket vor | #244, Ident #42 | In Arbeit |
+| O3 | Rechtsgrundlagenanalyse je einsetzendem Organ (Zuweisungen, Protokolle, Zugang ohne Konto, Übertritt zwischen Gemeinden) | öffentliches Organ | Das Projekt liefert eine Vorlage; das Organ füllt sie aus und verantwortet sie | #241 | Offen |
+| O4 | Aufbewahrungsfristen der Protokolle (E40: 12 Monate bzw. 5 Jahre) und Verhältnis zur Löschung nach Kontolöschung (Risiko 17) | öffentliches Organ, Fachperson | Die Fristen nach E40 bleiben; nach einer Kontolöschung bleibt in Protokollen und Zuweisungshistorie nur eine nicht rückführbare Referenz. Das Organ bestätigt die Fristen | Architektur #235 | Offen |
+| O5 | Protokollierung der Mitarbeitenden: Vereinbarkeit mit dem Personalrecht und Information der Mitarbeitenden (Risiko 9) | öffentliches Organ | Das Projekt liefert eine Musterinformation; das Organ prüft das Personalrecht und passt an | #242 | Offen |
+| O6 | Zugang ohne Konto für Eltern und Lernende: zulässige Kanäle für Link und Code, Information der Betroffenen, Umgang mit Minderjährigen (Risiko 6) | öffentliches Organ, Fachperson | Die Kanäle gelten mit E44, E70 und E71 als entschieden. Lernende erhalten vorerst keinen eigenen Zugang, er läuft über die Eltern. Das Projekt liefert eine Musterinformation | #243, Architektur #235 | Offen |
+| O7 | Notfallzugriff ohne vorgängige Zweitfreigabe (nachträgliche Sichtung nach E42): genügt das? (Risiko 8) | Datenschutzbeauftragte:r | E42 bleibt; die Frage geht ausdrücklich in die Unterlagen der Vorabkontrolle | #244 | Offen |
+| O8 | Einordnung der Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» (Abschnitt 4) | Datenschutzbeauftragte:r | Beide eher nein, mit der Begründung aus Abschnitt 4; die Frage geht in die Unterlagen der Vorabkontrolle | #244 | Offen |
+| O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Als Issue vorgemerkt, gemeinsam mit Ident; umgesetzt wird nach Freigabe | #244 | Offen |
+| O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Für alle Repos an einem Ort vorgemerkt | Architektur #234 | Offen |
+| O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Dauerhaft wie besonders schützenswert, mit Leseprotokoll nach B11; im Code schon so eingestuft (`DataClass::Sensitive`) | Architektur #235 | In Arbeit |
 
 ## 8. Nachführen
 
@@ -229,5 +232,6 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 - 2026-12-18: Zeile «Zugang ohne Konto» an den Baustein angeglichen (#149).
 - 2026-12-18: Risiko 6 um E70 (Code auf Anforderung über denselben Kanal) und E71 (Zugangscode) ergänzt; O6 bleibt offen.
+- 2026-12-18: O1 bis O11 mit Projektverantwortliche:r durchgesehen; Haltung des Projekts und Ort der Weiterarbeit je Punkt eingetragen (#176).
 - 2026-12-18: angelegt als Entwurf (#176), auf Grundlage von Konzept 1.15; Auflagen der unabhängigen Datenschutzprüfung
   eingearbeitet (Risiken 18–23, O11, Bedingungen für das Restrisiko, Status je Risiko geschärft).
