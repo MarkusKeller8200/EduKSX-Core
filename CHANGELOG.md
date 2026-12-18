@@ -38,7 +38,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Systemseite (#93):** Neuer Bereich `System` mit den Daten für die Seite «System» der Administration, aus dem
   Glossary übernommen: `SystemChecks` (Prüfungen der Konfiguration samt `/health`, eigene Prüfungen des Moduls),
   `EnvironmentOverview` (Werte der Umgebung, Geheimnisse nur «gesetzt»), `UpdateCheck` (neuere Version auf GitHub,
-  aus ohne `EDUKSX_UPDATE_REPO`) und `SystemOverview::toArray()` für alles zusammen. Einstellungen unter
+  Opt-in je Instanz mit `EDUKSX_UPDATE_CHECK=true` und `EDUKSX_UPDATE_REPO`) und `SystemOverview::toArray()` für alles zusammen. Einstellungen unter
   `eduksx.system`.
 - **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
   Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche

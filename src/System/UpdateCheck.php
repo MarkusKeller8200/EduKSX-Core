@@ -10,9 +10,8 @@ use Throwable;
 /**
  * Hinweis auf neuere Versionen (#93, aus dem Glossary): fragt höchstens einmal täglich die öffentlichen Releases des
  * Moduls auf GitHub ab – nur die Versionsnummer; GitHub sieht dabei die Adresse des Servers und den Abruf. Misslingt
- * die Abfrage, wird nach 15 Minuten neu gefragt. Aus, solange das Modul kein Repository in
- * `eduksx.system.update_repo` nennt, und abschaltbar mit `EDUKSX_UPDATE_CHECK=false` (z. B. im Schulnetz ohne
- * Internet).
+ * die Abfrage, wird nach 15 Minuten neu gefragt. Opt-in je Instanz (Entscheid 18.12.2026): nur mit
+ * `EDUKSX_UPDATE_CHECK=true` und einem Repository in `eduksx.system.update_repo` (`EDUKSX_UPDATE_REPO`).
  *
  * @experimental
  */
@@ -22,7 +21,7 @@ final class UpdateCheck
 
     public static function enabled(): bool
     {
-        return (bool) config('eduksx.system.update_check', true) && self::repo() !== null;
+        return (bool) config('eduksx.system.update_check', false) && self::repo() !== null;
     }
 
     /** Neueste veröffentlichte Version (ohne «v»), null wenn aus, unbekannt oder nicht erreichbar. */

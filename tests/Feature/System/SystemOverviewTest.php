@@ -112,7 +112,7 @@ final class SystemOverviewTest extends TestCase
 
     public function test_update_fehlschlag_nur_kurz_gemerkt(): void
     {
-        config(['eduksx.system.update_repo' => 'beispiel/modul']);
+        config(['eduksx.system.update_check' => true, 'eduksx.system.update_repo' => 'beispiel/modul']);
         Http::fake(['api.github.com/*' => Http::sequence()->pushStatus(503)->push(['tag_name' => 'v9.0.0'])]);
 
         $this->assertNull(UpdateCheck::latest());
@@ -157,11 +157,14 @@ final class SystemOverviewTest extends TestCase
 
         $this->assertFalse(UpdateCheck::enabled());
         $this->assertNull(UpdateCheck::latest());
+
+        config(['eduksx.system.update_repo' => 'beispiel/modul']);
+        $this->assertFalse(UpdateCheck::enabled(), 'Opt-in: ohne EDUKSX_UPDATE_CHECK=true aus');
     }
 
     public function test_update_mit_repository_einmal_taeglich(): void
     {
-        config(['eduksx.system.update_repo' => 'beispiel/modul', 'eduksx.version' => '1.2.3']);
+        config(['eduksx.system.update_check' => true, 'eduksx.system.update_repo' => 'beispiel/modul', 'eduksx.version' => '1.2.3']);
         Http::fake(['api.github.com/repos/beispiel/modul/releases/latest' => Http::response(['tag_name' => 'v1.3.0'])]);
 
         $status = UpdateCheck::status();

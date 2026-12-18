@@ -467,8 +467,8 @@ SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 
   «aus Datei».
 - **Umgebung der Instanz:** `SystemOverview::stage()` → `dev`, `test` oder `prod` aus `APP_ENV`.
 - **Neuere Version** (`UpdateCheck::status()`): fragt höchstens täglich die Releases auf GitHub ab (nur die
-  Versionsnummer; GitHub sieht die Adresse des Servers), nach einem Fehlschlag wieder nach 15 Minuten. Aus, bis das Modul `EDUKSX_UPDATE_REPO` (`owner/name`) setzt; abschaltbar mit
-  `EDUKSX_UPDATE_CHECK=false`.
+  Versionsnummer; GitHub sieht die Adresse des Servers), nach einem Fehlschlag wieder nach 15 Minuten. Opt-in je
+  Instanz: nur mit `EDUKSX_UPDATE_CHECK=true` und `EDUKSX_UPDATE_REPO` (`owner/name`).
 
 ### Sicherheitsprotokoll
 
