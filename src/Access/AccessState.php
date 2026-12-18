@@ -405,8 +405,20 @@ final class AccessState
         }
 
         $parents = null;
+        // lokal: Ist die zugewiesene Rolle selbst oder eine Rolle darüber gesperrt, fallen auch ihre geerbten Einträge weg
+        $assigned = [];
+        if (self::local() && array_filter(array_keys($blocked), fn (string $key): bool => str_starts_with($key, self::ROLE.' ')) !== []) {
+            $assigned = Assignments::functionRoles($claim->organizationId, array_map(fn (ClaimEntry $entry): string => $entry->assignment, $entries));
+            $parents = CustomRoles::parents($claim->organizationId);
+        }
 
-        return array_values(array_filter($entries, function (ClaimEntry $entry) use ($blocked, $claim, &$parents): bool {
+        return array_values(array_filter($entries, function (ClaimEntry $entry) use ($blocked, $claim, $assigned, &$parents): bool {
+            foreach (isset($assigned[$entry->assignment]) ? CustomRole::sources($assigned[$entry->assignment], $parents ?? []) : [] as $role) {
+                if (isset($blocked[self::ROLE.' '.$role])) {
+                    return false;
+                }
+            }
+
             return ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
                 && ! isset($blocked[self::ROLE.' '.$entry->sourceRole]) && ! self::ancestorBlocked($blocked, $claim->organizationId, $entry->sourceRole, $parents)
                 && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]));

@@ -82,11 +82,12 @@ final class RoleMappings
     public static function draft(string $organizationId, array $custom, string $by): string
     {
         $organizationId = self::prepare($organizationId, $by);
-        self::assertValid($organizationId, $custom);
 
         return DB::transaction(function () use ($organizationId, $custom, $by): string {
             AccessState::hold($organizationId);
+            // zuerst das Recht: Ohne Befugnis erfährt niemand, welche eigenen Rollen die Organisation führt
             self::authorize($organizationId, $by, AccessAdministration::MAPPINGS_UPDATE);
+            self::assertValid($organizationId, $custom);
             $now = self::now();
             $id = (string) Str::uuid7();
             $version = (int) DB::table(self::TABLE)->where('organization_id', $organizationId)->max('version') + 1;
@@ -262,10 +263,11 @@ final class RoleMappings
         return $manifest;
     }
 
-    /** Zustand einer Version oder null, wenn es sie nicht gibt. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`). */
-    public static function state(string $id): ?string
+    /** Zustand einer Version oder null, wenn es sie in dieser Organisation nicht gibt. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`). */
+    public static function state(string $organizationId, string $id): ?string
     {
-        $state = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('state') : null;
+        $state = Str::isUuid($id) && Str::isUuid($organizationId)
+            ? DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('id', strtolower($id))->value('state') : null;
 
         return is_string($state) ? $state : null;
     }

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessLocks;
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
@@ -191,8 +192,11 @@ final class CustomRolesTest extends TestCase
         AccessLocks::resumeRole(self::ORG, 'pedagogy.teacher', 'konto-1');
         $this->assertSame(['reader', 'contact'], self::claimed()['inherited']);
 
+        $issued = LocalClaim::forAccount(self::ORG, 'konto-20');
+        $this->assertNotSame([], AccessState::allowed($issued));
         AccessLocks::suspendRole(self::ORG, self::HEAD, 'konto-1');
         $this->assertSame(['direct' => [], 'inherited' => []], self::claimed());
+        $this->assertSame([], AccessState::allowed($issued));   // auch die geerbten Einträge eines schon ausgestellten Claims
         $this->assertFalse(AccessLocks::roleBlocked(self::ORG, 'pedagogy.teacher'));
     }
 
