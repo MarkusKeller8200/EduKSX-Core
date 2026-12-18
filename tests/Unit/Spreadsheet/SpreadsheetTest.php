@@ -57,7 +57,7 @@ final class SpreadsheetTest extends TestCase
 
         $table = SpreadsheetReader::read($path, 'faecher.csv', ['Name', 'Kürzel']);
 
-        $this->assertSame(['Name', 'Kürzel', 'Geheim'], $table['header']);
+        $this->assertSame(['Name', 'Kürzel'], $table['header']);
         $this->assertSame([['Name' => 'Mathematik', 'Kürzel' => 'MA'], ['Name' => 'Deutsch', 'Kürzel' => 'DE']], $table['rows']);
     }
 
@@ -106,6 +106,20 @@ final class SpreadsheetTest extends TestCase
 
         $this->expectException(SpreadsheetException::class);
         SpreadsheetReader::read($path, 'x.xlsx', ['Name']);
+    }
+
+    public function test_zu_viele_spalten(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'xlsx').'.xlsx';
+        $this->files[] = $path;
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('xl/worksheets/sheet1.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="ZZZZZZZ1" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>');
+        $zip->close();
+
+        $this->expectException(SpreadsheetException::class);
+        $this->expectExceptionMessage('zu viele Spalten');
+        SpreadsheetReader::read($path, 'breit.xlsx', ['x']);
     }
 
     public function test_zip_bombe_wird_abgewiesen(): void

@@ -29,8 +29,12 @@ final class SpreadsheetReader
 
     public const MAX_ZIP_ENTRIES = 1000;
 
+    /** Höchste Spalte wie in Excel (XFD = 16 384), schützt vor riesigen Zeilen aus gefälschten Zellbezügen. */
+    public const MAX_COLUMNS = 16384;
+
     /**
-     * @param  list<string>  $columns  Spaltennamen, die zurückgegeben werden (Whitelist)
+     * @param  list<string>  $columns  Spaltennamen, die zurückgegeben werden (Whitelist); `header` nennt davon die, die
+     *                                 in der Datei vorkommen, in der Reihenfolge der Datei
      * @param  int  $maxRows  höchstens so viele Datenzeilen, sonst Fehler
      * @return array{header: list<string>, rows: list<array<string, string>>}
      */
@@ -71,7 +75,7 @@ final class SpreadsheetReader
             }
         }
 
-        return ['header' => array_values(array_filter($header, fn (string $h): bool => $h !== '')), 'rows' => $rows];
+        return ['header' => array_keys($index), 'rows' => $rows];
     }
 
     /**
@@ -142,6 +146,9 @@ final class SpreadsheetReader
                 $next = 0;
                 foreach ($row->c as $cell) {
                     $col = isset($cell['r']) ? self::columnIndex((string) $cell['r']) : $next;
+                    if ($col >= self::MAX_COLUMNS) {
+                        throw new SpreadsheetException('Die Excel-Datei hat zu viele Spalten.');
+                    }
                     $cells[$col] = self::cellValue($cell, $shared);
                     $next = $col + 1;
                 }

@@ -45,7 +45,10 @@ final class Download
         return $response;
     }
 
-    /** Beliebigen Inhalt als Anhang ausliefern, nie zwischengespeichert. */
+    /**
+     * Beliebigen Inhalt als Anhang ausliefern, nie zwischengespeichert. Meldet **kein** {@see TableExported}: Wer damit
+     * Personendaten ausliefert, protokolliert den Export selbst.
+     */
     public static function file(string $content, string $type, string $filename): Response
     {
         return new Response($content, 200, [
