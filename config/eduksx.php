@@ -36,6 +36,16 @@ return [
     ],
 
     /*
+    | Module für die Kopfzeile (Plattform S7 Stufe 1, #185): Liste ohne Ident, angezeigt mit dem Baustein
+    | `ModuleSwitcher`. Je Eintrag `module` (Modulschlüssel), `name`, `url` (https) und optional `icon` (https). Nur
+    | Angaben zum Modul, keine zur Person und keine Rollen. `Platform\ModuleList::build()` liefert sie nach
+    | spec/v1/me-modules sortiert; ungültige Einträge fallen weg (die Kopfzeile bleibt bedienbar).
+    */
+    'modules' => [
+        // ['module' => 'glossary', 'name' => 'Glossary', 'url' => 'https://glossary.example.ch', 'icon' => 'https://…'],
+    ],
+
+    /*
     | Rechte und Rollen (KONZEPT-ROLLEN RO1, RO2): Recht `<ressource>.<aktion>` mit scope_action (read, write, delete,
     | admin), label, class (normal, privileged, system) und sensitive. Rollen: Liste von Rechten bzw. Rollennamen
     | (= alle Rechte dieser Rolle); mindestens reader, editor, admin. Ergibt `roles` und `abilities` im Steckbrief und

@@ -88,6 +88,14 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
 
+### Modulliste für die Kopfzeile (S7, Stufe 1)
+
+`config/eduksx.php` → `modules` nennt die Module (`module`, `name`, `url`, optional `icon`, alles https).
+`Platform\ModuleList::build()` liefert sie nach `spec/v1/me-modules` sortiert, `forSwitcher()` in der Form des Bausteins
+`ModuleSwitcher` (`key`, `name`, `url`, `icon`); ungültige und doppelte Einträge fallen weg, `problems()` nennt sie. Nur
+Angaben zum Modul, keine zur Person. Stufe 2 (Abruf bei Ident mit Zwischenspeicher) folgt mit dem OIDC-Client (#162).
+`@experimental`.
+
 ### /metrics (S5)
 
 Mit `EDUKSX_MODULE` und `EDUKSX_METRICS_TOKEN` antwortet `GET /metrics` im Textformat von Prometheus (#161). Ohne Token
@@ -172,6 +180,12 @@ class Note extends Model { use \EduKSX\Core\Data\RecordsDataChanges; }
 Jede Änderung landet mit Feldern, `request_id`, Transaktion und handelnder Person in `data_changes`; Werte der Klassen
 personenbezogen, besonders schützenswert und geheim nur als `changed`. Quelle für Importe:
 `DataChanges::withSource('import', fn () => …)`; Kontolöschung: `DataChanges::forget($personId)`.
+
+`DataClasses::FRAMEWORK` listet die Tabellen des Frameworks (Sitzungen, Warteschlange, Zwischenspeicher), die weder
+Datenklasse noch Zweck brauchen. Für das Verzeichnis der Bearbeitungen hält `Purposes` die Zwecke des Moduls
+(`Purposes::define([...])` mit Zweck, Grundlage, Geltungsbereich, Betroffenen, Empfängern, Löschfrist, Tabellen und
+Operationen); `of($table)`, `problems($tables)` (Tabellen ohne oder mit mehreren Zwecken) und `highestClass($table)`
+helfen beim Prüfen. Die Zwecke selbst bleiben im Modul. `@experimental`.
 
 ### Einstellungen und Feature-Schalter
 

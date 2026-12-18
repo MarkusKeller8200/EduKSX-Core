@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Datenklassen aus dem Glossary (#187):** `DataClasses::FRAMEWORK` (Tabellen des Frameworks, auch von den
+  Konformitätstests genutzt) und `Data\Purposes` (Zwecke festlegen, `of()`, `problems()`, `highestClass()`), beide
+  `@experimental`. `PersonalData` und `Anonymizer` bleiben vorerst im Glossary (Frage an Markus offen).
+- **Modulliste für die Kopfzeile (#185, S7 Stufe 1):** Konfiguration `eduksx.modules` und `Platform\ModuleList`
+  (`build()`, `forSwitcher()`, `problems()`); Schema `me-modules` in `Schemas::NAMES`. Stufe 2 (Ident) folgt mit #162.
 - **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
   Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
   (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird

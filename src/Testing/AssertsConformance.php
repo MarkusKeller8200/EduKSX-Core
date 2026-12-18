@@ -48,7 +48,7 @@ trait AssertsConformance
     /** Tabellen von Laravel selbst, die nicht dem Modul gehören. */
     protected function conformanceFrameworkTables(): array
     {
-        return ['migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'sessions', 'password_reset_tokens'];
+        return DataClasses::FRAMEWORK;
     }
 
     /**
