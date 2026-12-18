@@ -164,6 +164,8 @@ final class ProfileAccounts implements AccountLifecycle, AccountResolver, Profil
 
     public function delete(string $accountId): void {}
 
+    public function removeMembership(string $accountId, string $organizationId): void {}
+
     public function removeOrganization(string $organizationId): void {}
 
     public function syncProfile(Authenticatable $account, #[\SensitiveParameter] array $profile): void

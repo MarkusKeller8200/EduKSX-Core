@@ -21,7 +21,7 @@ namespace EduKSX\Core\Federation;
  * Wie lange ein gesperrtes Konto bestehen bleibt, legt das Löschkonzept des Moduls fest (`docs/DATENSCHUTZ.md`,
  * Entscheid K6 vom 18.12.2026).
  *
- * @experimental Der Entzug der Zugehörigkeit folgt mit #184, sobald Ident `subject` mitsendet (EduKSX-Ident #87).
+ * @experimental
  */
 interface AccountLifecycle
 {
@@ -38,6 +38,15 @@ interface AccountLifecycle
      * (`IdentityLinks::forgetAccount`, Auflage P5) und hält die Ausführung im Sicherheitsprotokoll fest.
      */
     public function delete(string $accountId): void;
+
+    /**
+     * `ident.membership.removed` (F5, F9; Core #302): die Zugehörigkeit des Kontos zu dieser Organisation entfernen,
+     * einschliesslich der Rollen im Modul, und die Sitzungen der Person in dieser Organisation sofort beenden (Q5).
+     * Bleibt keine Zugehörigkeit übrig, enden alle Sitzungen und «Angemeldet bleiben», und das Konto bleibt gesperrt
+     * bis zur Frist im Löschkonzept (K2, K6: 30 Tage). Eine spätere neue Zugehörigkeit (`ident.membership.added`)
+     * entsperrt das Konto nicht von selbst.
+     */
+    public function removeMembership(string $accountId, string $organizationId): void;
 
     /**
      * `ident.organization.deleted` (F10): alle Zugehörigkeiten zu dieser Organisation entfernen, Sitzungen und

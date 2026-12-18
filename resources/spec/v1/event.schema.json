@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v1/event.schema.json",
   "title": "EduKSX S4 – Ereignis (CloudEvents 1.0, JSON)",
-  "description": "Ereignisse von Ident an Module (Plattform S4, API B7). Hülle nach CloudEvents 1.0 im strukturierten JSON-Format. Ereignisse tragen nur IDs, keine personenbezogenen Werte; Abnehmer holen Einzelheiten mit Recht über die API. Signatur siehe signature.schema.json.",
+  "description": "Ereignisse von Ident an Module (Plattform S4, API B7). Hülle nach CloudEvents 1.0 im strukturierten JSON-Format. Ereignisse tragen nur IDs und pseudonyme Kennungen (`user_id`, `subject`), keine Namen und keine Adressen; Abnehmer holen Einzelheiten mit Recht über die API. Signatur siehe signature.schema.json.",
   "type": "object",
   "required": ["specversion", "id", "source", "type", "time", "datacontenttype", "data"],
   "properties": {
@@ -42,6 +42,7 @@
       "properties": {
         "organization_id": {"$ref": "#/$defs/uuid"},
         "user_id": {"$ref": "#/$defs/uuid"},
+        "subject": {"type": "string", "pattern": "^[^@\\s]+$", "description": "`sub` aus dem ID-Token (Zitadel-Kennung), damit das Modul die Person über Aussteller und Subjekt zuordnet (Plan S3 K5, EduKSX-Ident #87). Fehlt, solange das Konto in Ident noch nicht mit einer Anmeldung verknüpft ist; dann kennt kein Modul die Person."},
         "role": {"enum": ["admin", "member"]}
       }
     },
@@ -51,6 +52,7 @@
       "additionalProperties": false,
       "properties": {
         "user_id": {"$ref": "#/$defs/uuid"},
+        "subject": {"type": "string", "pattern": "^[^@\\s]+$", "description": "`sub` aus dem ID-Token (Zitadel-Kennung), damit das Modul die Person über Aussteller und Subjekt zuordnet (Plan S3 K5, EduKSX-Ident #87). Fehlt, solange das Konto in Ident noch nicht mit einer Anmeldung verknüpft ist; dann kennt kein Modul die Person."},
         "organization_id": {"$ref": "#/$defs/uuid"},
         "module": {"type": "string", "pattern": "^[a-z][a-z0-9]{1,15}$"},
         "roles": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}}

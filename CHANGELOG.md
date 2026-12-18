@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Entzug der Zugehörigkeit aus Ident (#302, Folge von #184):** `ident.membership.removed` geht über `subject` an die
+  neue Methode `Federation\AccountLifecycle::removeMembership($accountId, $organizationId)`: Zugehörigkeit und Rollen
+  entfernen, Sitzungen in der Organisation beenden, ohne weitere Zugehörigkeit Konto sperren bis zur Löschfrist
+  (30 Tage, K2/K6). Ereignis ohne `subject` oder mit unbekanntem Subjekt bleibt ohne Wirkung. Sicherheitsprotokoll
+  `membership.removed_by_ident` mit Konto und Organisation. **Bruch für Module**, die `AccountLifecycle` schon umsetzen
+  (Schnittstelle `@experimental`): Methode ergänzen. Vertrag EduKSX-Architektur PR 257.
 - **Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung (#321, E82, E83):** Unter
   `rechte/plattform` beantragt, bestätigt, überprüft und entzieht der Plattformbetrieb Plattformrollen und bearbeitet
   Vorschläge für Plattformrollen; den frischen zweiten Faktor prüft der Core dabei selbst (`Auth\StepUp`), ohne ihn
@@ -421,6 +427,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Plattform-Schemas aus EduKSX-Architektur @ 12400cc:** S4 `event` v1/v2 mit optionalem `subject` in
+  `ident.membership.*` und `ident.role.changed` (Plan S3 K5, EduKSX-Ident #87; braucht Core #184 zum Zuordnen des
+  Entzugs). Mitgekommen: Beschreibung S7 `me-modules` (#232) und in `oidc-claims` v2 stehen `pupil` und `relation`
+  nicht mehr im Token (E45, E53).
 - **Anmelde-Drosselung mit HMAC (#305, Glossary #699):** `Auth\LoginThrottle` bildet die Schlüssel im Cache als
   HMAC-SHA-256 mit dem App-Schlüssel statt als einfachen SHA-256-Hash; Konten und Adressen lassen sich aus dem Cache
   nicht mehr durchprobieren (§ 7 IDG). Laufende Sperren (höchstens 60 Sekunden) beginnen beim Update neu; ohne

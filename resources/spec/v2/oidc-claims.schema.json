@@ -312,7 +312,7 @@
         },
         "scopes": {
           "type": "object",
-          "description": "Kombinierte Geltungsbereiche der Zuweisung; je Typ genau ein Wert. Ein organisationsweiter Bereich steht ausdrücklich als organization; eine leere Liste gibt es nicht.",
+          "description": "Kombinierte Geltungsbereiche der Zuweisung; je Typ genau ein Wert. Ein organisationsweiter Bereich steht ausdrücklich als organization; eine leere Liste gibt es nicht. Die Typen pupil und relation stehen nie im Token: Sie werden nur über den Verweis auf die Zuweisung serverseitig aufgelöst (Rollenkonzept im Core, E45, E53; spec/v2/access-assignment).",
           "minProperties": 1,
           "additionalProperties": false,
           "properties": {
@@ -365,18 +365,6 @@
               "description": "Stabile ID im Zielmandanten, kein Anzeigename."
             },
             "module": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100,
-              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
-            },
-            "pupil": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100,
-              "description": "Stabile ID im Zielmandanten, kein Anzeigename."
-            },
-            "relation": {
               "type": "string",
               "minLength": 1,
               "maxLength": 100,
