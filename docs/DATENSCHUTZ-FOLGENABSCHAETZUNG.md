@@ -256,7 +256,9 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O23 | Protokoll der Plattform: Aufgabe und Grundlage des Lesens schulübergreifender Einträge durch den Betreiber (Bearbeiten im Auftrag); Regelung im Vertrag; Erweitert es die Vorabkontrolle? | Fachperson, Datenschutzbeauftragte:r, öffentliches Organ | Kein produktives Lesen vor der Klärung (E95, PP12) | #333, Architektur Prüfauftrag Frage 21 | Offen |
 | O24 | Protokoll der Plattform: Karenz von 12 Monaten nach dem Ende der Betriebsrolle; Auskunft zu zweit bei Betreibern ohne dritte Person | Fachperson | Karenz 12 Monate, je Konto und nicht je Person (F96 c); ohne dritte Person nur Auskunft (E95 d, e) | #343, Architektur Prüfauftrag Frage 21 | Offen |
 | O25 | Protokoll der Plattform: Information der Schulen, wenn Konten ihrer Angehörigen nach einem Vorfall gesichtet werden; Fristen je Kategorie und der Exportdatei | Fachperson, öffentliches Organ | Meldung von Export und Auskunft an die auftraggebende Stelle (E95 f); Fristen nach E40 | #333, Architektur Prüfauftrag Frage 21 | Offen |
-| O20 | Bestandsabgleich: Jedes Modul muss `isSuspended()` bzw. `loginBlocked()` bei Sitzung, Zugriff und «Angemeldet bleiben» prüfen und `suspend()` Sitzungen sofort beenden lassen (Auflage C2); Nachweis je Modul vor dem Einschalten | Projekt | Gehört in die Übernahme je Modul | #310 | Offen |
+| O26 | Bestandsabgleich: Jedes Modul muss `isSuspended()` bzw. `loginBlocked()` bei Sitzung, Zugriff und «Angemeldet bleiben» prüfen und `suspend()` Sitzungen sofort beenden lassen (Auflage C2); Nachweis je Modul vor dem Einschalten | Projekt | Gehört in die Übernahme je Modul | #310 | Offen |
+| O27 | Empfänger der Meldung `PlatformAuditReported` (Plattformbetrieb und «auftraggebende Stelle» bei Einträgen ohne Organisation) und Frist der Exportdateien (PP7, PP11) | Betreiber, Module | Systemprüfung meldet fehlenden Empfänger als Fehler | Architektur RO16 | Offen |
+| O28 | Auskunft zu zweit: Personen des Plattformbetriebs erhalten Protokolldaten einer betroffenen Person (Ausnahme zu E47, begründet mit PP6); Vorgänge mit Konto und Geschäftsnummer können bis zu 24 Stunden und in Sicherungen länger bestehen; Namen in Geschäftsnummer oder Begründung lassen sich technisch nicht ausschliessen (Hinweis «nie Namen») | Fachperson | Nur ohne dritte Person, Bestätigung durch eine zweite Person, Vorgang gelöscht | Architektur RO16 | Offen |
 
 ## 7a. Nachtrag: Anmeldung Stufe 2 (#86, #95)
 
@@ -313,6 +315,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: Umsetzung Protokoll der Plattform (#343, F96): Risiken 37, 38, 40 im Test; neu O27 (Empfänger der Meldung, Frist der Exportdatei) und O28 (Auskunft zu zweit); doppelte O20 des Bestandsabgleichs neu O26.
 - 2026-12-18: Sicherheitsprotokoll der Plattform und Plattformrollen ergänzt (E95, F84 c; #333): zwei Datenbestände, Risiken 35 bis 40, offene Punkte O23 bis O25.
 - 2026-12-18: Eingeschränkte Bearbeitung ergänzt (E84, E93, F87 f; #330): Datenbestand, Risiken 29 bis 34, offene Punkte O20 bis O22.
 - 2026-12-18: Nachtrag 7a Anmeldung Stufe 2 (#86, #95): neue Bestände, Risiken AS1 bis AS8, offene Punkte AO1 bis AO5; Abschnitt 1.1 angepasst.

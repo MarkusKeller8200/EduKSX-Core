@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (51): Sicherheitsprotokoll der Plattform mit festen Rechten des Core im Test (#343, Architektur RO16):
+> Rolle «Informationssicherheit der Plattform», Zweck und Geschäftsnummer, Funktionstrennung mit Karenz, Auskunft zu
+> zweit; ab Werk aus bis zur Klärung (PP12).
+>
 > Stand 18.12.2026 (50): Rollenkonzept Version 1.33 (E95, #333): Plattformrecht für das Sicherheitsprotokoll ohne
 > Organisation entschieden (feste Rechte, eigene Plattformrolle, Trennung vom Betrieb); Folgenabschätzung ergänzt
 > (Risiken 35 bis 40). Umsetzung in #343 (F96, Version 1.34). Der Sammel-PR enthält auch die Versionen 1.34 bis

@@ -3,6 +3,7 @@
 namespace EduKSX\Core\System;
 
 use Closure;
+use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Backup\BackupHealth;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentReconciliation;
@@ -32,7 +33,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -120,9 +121,27 @@ final class SystemChecks
             'health' => self::health(),
             'erasure' => array_map(fn (array $row): SystemCheck => new SystemCheck('Löschregister', $row['name'], $row['status'], $row['hint']), ErasureRegister::health()),
             'backup' => array_map(fn (array $row): SystemCheck => new SystemCheck('Sicherung', $row['name'], $row['status'], $row['hint']), BackupHealth::checks()),
+            'platform_audit' => self::platformAudit(),
             'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1]), IdentReconciliation::health()),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
+    }
+
+    /**
+     * Protokoll der Plattform (Architektur RO16, #343): Schalter, Empfänger der Meldung, Frist der Zuweisungen.
+     *
+     * @return list<SystemCheck>
+     */
+    private static function platformAudit(): array
+    {
+        if (! PlatformAudit::available()) {
+            return [];
+        }
+        $rows = PlatformAudit::health();
+
+        return $rows === []
+            ? [SystemCheck::ok('Protokoll der Plattform', 'Lesen nach RO16', 'ausgeschaltet bis zur Klärung (PP12)')]
+            : array_map(fn (array $row): SystemCheck => new SystemCheck('Protokoll der Plattform', 'Lesen nach RO16', $row[0], $row[1]), $rows);
     }
 
     private static function url(bool $production): SystemCheck

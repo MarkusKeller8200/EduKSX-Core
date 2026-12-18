@@ -75,6 +75,11 @@ final class AccessAudit
                 // Kennung ohne UUID (lokales Konto, Sitzung): als Angabe; eine UUID steht als handelnde Stelle im Eintrag
                 $details[$kind === RoleClaim::GUEST ? 'session' : 'by'] = $subject;
             }
+            // abgelehnt ohne gültige Organisation (Architektur RO16 PP8, #343): bleibt im Protokoll der Plattform, mit Merkmal;
+            // der ungültige Wert selbst wird nie gespeichert
+            if (! $allowed && $organization === null && is_string($entry['organization_id'] ?? null) && $entry['organization_id'] !== '') {
+                $details['organization_invalid'] = true;
+            }
             $details = array_filter($details, fn (mixed $value): bool => $value !== null && $value !== []);
             $actor = [match ($kind) {
                 RoleClaim::PERSON => 'user',

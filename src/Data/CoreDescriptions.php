@@ -36,6 +36,7 @@ final class CoreDescriptions
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
         'access_platform_assignments' => ['Zuweisung einer Plattformrolle', 'Plattform', 'gesetzt auf schriftlichen Auftrag, beantragt und von einer zweiten Person des Plattformbetriebs bestätigt oder als fachliche Plattformrolle in der leichten Stufe vergeben (E88), nur im Betrieb ohne Ident; höchstens 12 Monate gültig, gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
+        'access_platform_audit_requests' => ['Auskunft zu zweit aus dem Protokoll der Plattform', 'Plattform', 'von einer Person des Plattformbetriebs angestellt, von einer zweiten bestätigt, wenn niemand die Rolle «Informationssicherheit der Plattform» hat (RO16 PP6); gelöscht mit der Bestätigung, der Ablehnung oder nach 24 Stunden'],
         'access_role_proposals' => ['Vorschlag aus einer bisherigen Rolle', 'Organisation', 'angelegt bei der Umstellung des Moduls auf das Rollenmodell, bestätigt oder abgelehnt in der Rechteverwaltung; offene Vorschläge verfallen nach 30 Tagen, entschiedene und verfallene werden nach 1 Jahr gelöscht'],
         'access_emergency_grants' => ['Notfallzugriff des Plattformbetriebs', 'Organisation', 'gestartet vom Plattformbetrieb mit Anlass und Auftragsreferenz, höchstens 60 Minuten, gemeldet an Organisations-Admin, ISV und Datenschutz und von ISV oder Datenschutz gesichtet; gelöscht 5 Jahre nach Ende, wenn gesichtet oder ans Präsidium gemeldet (E42, F90)'],
         'access_custom_roles' => ['Eigene Rolle der Schule', 'Organisation', 'angelegt und archiviert in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; archivierte Rollen bleiben, der Schlüssel wird nicht neu vergeben'],
@@ -390,6 +391,12 @@ final class CoreDescriptions
             'tier' => ['Stufe der Vergabe', 'wie die Rolle vergeben wurde', ['standard' => 'mit zweiter Person (E41)', 'light' => 'fachliche Plattformrolle ohne zweite Person (E88)']],
             'sighted_at' => ['Gesichtet am', 'Zeitpunkt, zu dem der Plattformbetrieb die Vergabe der leichten Stufe nachträglich gesichtet hat (E88)'],
             'sighted_by_id' => ['Gesichtet von', 'Konto des Plattformbetriebs, das gesichtet hat; nie die vergebende oder die begünstigte Person'],
+        ],
+        'access_platform_audit_requests' => [
+            'account' => ['Konto', 'stabile Referenz des Kontos, zu dem die betroffene Person Auskunft verlangt; nie ein Name oder eine Adresse'],
+            'case_number' => ['Geschäftsnummer', 'Geschäftsnummer des Auskunftsgesuchs; nie Namen (PP2)'],
+            'requested_by' => ['Angestellt von', 'Konto der Person des Plattformbetriebs, die die Auskunft angestellt hat'],
+            'expires_at' => ['Verfällt am', 'spätestens 24 Stunden nach dem Anstellen; danach gelöscht'],
         ],
         'access_role_proposals' => [
             'subject' => ['Konto', 'stabile Referenz des Kontos; nie ein Name oder eine Adresse'],

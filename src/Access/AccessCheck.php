@@ -84,6 +84,42 @@ final class AccessCheck
     }
 
     /**
+     * Feste Rechte des Core für das Protokoll der Plattform (Architektur RO16, PP1; #343): ein Weg ist ein Eintrag des
+     * Claims mit der Rolle {@see PlatformAudit::ROLE}. Nur Personen, immer mit frischem zweitem Faktor; ein veralteter
+     * Sperrstand der Plattform verweigert alles (E62). Nie vererbt, nie delegiert; immer im Protokoll.
+     */
+    public static function decidePlatformAudit(PlatformClaim $claim, string $right): AccessDecision
+    {
+        if (! in_array($right, PlatformAudit::RIGHTS, true)) {
+            return self::audited(new AccessDecision(false, AccessDecision::UNKNOWN_ABILITY, $right), $claim, 'platform');
+        }
+        if (! AccessState::enabled()) {
+            return self::audited(new AccessDecision(false, AccessDecision::STATE_DISABLED, $right), $claim, 'platform');
+        }
+        if (AccessState::localUnconfirmed()) {
+            return self::audited(new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $right), $claim, 'platform');
+        }
+        $decision = match (true) {
+            ! PlatformAudit::available() => new AccessDecision(false, AccessDecision::ORGANIZATION, $right),
+            $claim->actor !== RoleClaim::PERSON => new AccessDecision(false, AccessDecision::ACTOR, $right),
+            AccessState::isStale(AccessState::PLATFORM) => new AccessDecision(false, AccessDecision::STALE, $right),
+            ! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')) => new AccessDecision(false, AccessDecision::STEP_UP, $right),
+            default => null,
+        };
+        if ($decision === null) {
+            $paths = [];
+            foreach (AccessState::allowedPlatform($claim) as $entry) {
+                if ($entry->role === PlatformAudit::ROLE) {
+                    $paths[] = ['assignment' => $entry->assignment, 'role' => $entry->role, 'source_role' => '', 'inherited' => false, 'delegated' => false, 'scopes' => []];
+                }
+            }
+            $decision = new AccessDecision($paths !== [], $paths !== [] ? AccessDecision::ALLOWED : AccessDecision::NO_PATH, $right, $paths);
+        }
+
+        return self::audited($decision, $claim, 'platform');
+    }
+
+    /**
      * Nutzung eines laufenden Notfallzugriffs des Plattformbetriebs (R8, E42, E79, F90; {@see EmergencyGrants}): nur
      * für das Konto des Zugriffs, nur in seiner Organisation und mit den Rechten seines Umfangs, mit frischem zweitem
      * Faktor, aktuellem Sperrstand der Plattform und den Referenzen der Datensätze. Jede erlaubte Nutzung steht als

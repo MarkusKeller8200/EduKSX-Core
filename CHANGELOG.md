@@ -7,6 +7,28 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sicherheitsprotokoll der Plattform: feste Rechte, Zweck, Funktionstrennung (#343; Architektur KONZEPT-ROLLEN §8d,
+  RO16 PP1–PP12):** Neue Klasse `Access\PlatformAudit` mit den festen Rechten `access.platform_audit.read`, `.disclose`,
+  `.export` und der Plattformrolle `platform_information_security` («Informationssicherheit der Plattform»): nur
+  Personen, frischer zweiter Faktor, nie vererbt oder delegiert, immer im Protokoll, immer mit zweiter Person vergeben
+  (E41). Sie ist in jedem Modul im Modus `platform`/`hybrid` eine Plattformrolle; definiert das Manifest sie selbst,
+  ist es ungültig. Jede Abfrage nennt Zweckkategorie (`incident`, `subject_access`, `supervision`) und Geschäftsnummer
+  ohne Namen. Liste und Export ohne Suche nach Personen, nur technische IDs und Angaben aus einer festen Liste.
+  Funktionstrennung je Konto mit Karenz 12 Monate bei Antrag, Bestätigung, Installation und Zugriff; wer die Rolle hat,
+  vergibt keine fachlichen Plattformrollen (FP3). Ohne dritte Person Auskunft zu zweit durch den Plattformbetrieb
+  (`requestDisclosure()`, `confirmDisclosure()`, `rejectDisclosure()`; Tabelle `access_platform_audit_requests`,
+  Migration `2026_12_18_003000`, höchstens 24 Stunden, stündlich gelöscht). Ereignis `PlatformAuditReported` (Art,
+  Zweck, Anzahl) nach jedem Export und jeder Auskunft, `PlatformAudit::accesses()` für die Überprüfung. Die Auskunft
+  nimmt die Schritte zu den eigenen Plattformrollen dazu (Rolle `subject`, PP9). Abgelehnte Entscheide mit ungültiger
+  Organisation tragen `organization_invalid` (PP8). Neue Aktionen `access.audit.disclosure_*` mit Frist 5 Jahre.
+  Systemprüfung `platform_audit`. **Ab Werk aus** (`EDUKSX_PLATFORM_AUDIT_ENABLED`, PP12): erst nach Klärung von Aufgabe
+  und Grundlage und nachgeführter Folgenabschätzung einschalten. Datenschutz: privacy-reviewer Auflagen G1–G9 (Plan) und
+  H1–H3 (Code).
+  **Bruch (`@experimental`):** `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` nehmen statt
+  eines Rechts des Moduls Zweck und Geschäftsnummer; die Filter `actor_id` und `target` entfallen. **Übernahme nötig:**
+  Module mit Plattformkontext registrieren einen Empfänger für `PlatformAuditReported` (Meldung an Plattformbetrieb und
+  auftraggebende Stelle), legen eine Frist für Exportdateien fest (PP11) und entfernen eigene Leserechte für das
+  Protokoll der Plattform aus dem Manifest.
 - **Token von Ident an die Zugriffsprüfung (#221; KONZEPT-ROLLEN R7, R18, R38, E56; PLAN-OIDC §10):** Anbieterart
   `ident` (`Federation\ProviderKind::Ident`, verlangt `offline_access`), `Access\IdentClaims` mit Middleware
   `Http\Middleware\ResolveIdentClaims` (Alias `eduksx.ident-claims`) und `AccessGates::registerFromRequest()`: Claims
