@@ -29,6 +29,7 @@ final class CoreDescriptions
         'guest_access_codes' => ['Einmalcode eines Zugangs ohne Konto', 'Organisation', 'ausgestellt auf Anfrage, einmal verwendbar'],
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident'],
+        'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
     ];
 
@@ -153,6 +154,12 @@ final class CoreDescriptions
             'synced_at' => ['Abgeglichen am', 'letzter erfolgreicher Abgleich mit Ident'],
             'gap_at' => ['Lücke seit', 'Lücke in der Versionsfolge, bis ein Abgleich sie schliesst'],
             'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident die Organisation als gelöscht meldet (E57)'],
+        ],
+        'auth_mode_changes' => [
+            'mode' => ['Modus', 'geltender Anmeldemodus ab diesem Zeitpunkt', ['local' => 'lokal', 'federated' => 'über Anbieter', 'mixed' => 'gemischt']],
+            'provider' => ['Anbieter', 'Schlüssel des Anbieters der Probeanmeldung; bei lokal leer'],
+            'reason' => ['Weg', 'wie gewechselt wurde', ['probe' => 'Probeanmeldung', 'step_up' => 'zweiter Faktor', 'command' => 'Befehl auf dem Server']],
+            'changed_at' => ['Gewechselt am', 'Beginn der Übergangsfrist (AN5)'],
         ],
         'identity_links' => [
             'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],

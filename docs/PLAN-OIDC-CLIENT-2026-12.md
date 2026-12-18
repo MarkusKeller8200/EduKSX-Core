@@ -111,7 +111,8 @@ Entschieden von der projektverantwortlichen Person am 17.12.2026: alle fünf Pun
 | 2 | `Discovery`, `Jwks`, `IdTokenVerifier` (#217) | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | In Arbeit |
 | 3 | Ablauf mit PKCE, Routen, Controller (#218) | gegen WireMock: falscher `state`, wiederholter Code, falsche Rücksprungadresse. Umgesetzt mit `Http::fake` in der Suite `feature`, weil der Client nur https zulässt und WireMock im Testaufbau über http läuft | In Arbeit |
 | 4 | `IdentityLinks`, `LinkPolicy`, `FederatedLogin` (#219) | keine Verknüpfung über E-Mail, doppelte Verknüpfung, gesperrtes Konto, Mandantenprüfung bei Entra, Löschen des Kontos löscht die Verknüpfung | In Arbeit |
-| 5 | Abmelden, Sicherheitsprotokoll ohne Tokens, README, Befehl für die Probeanmeldung (#220) | Maskierung; lokales Login unverändert | In Arbeit |
+| 5 | Abmelden, Sicherheitsprotokoll ohne Tokens, README, Befehl für die Probeanmeldung (#220) | Maskierung; lokales Login unverändert | Im Test |
+| 6 | Moduswechsel `auth.mode` mit Probeanmeldung, Sperre der lokalen Konten, Notfallkonten, Übergangsfrist (#189, §8) | Umschalten ohne Probe, ohne zweiten Faktor, ohne Notfallkonto scheitert; Sperre normaler Konten; Notfallkonto bei Ausfall; Zurückschalten; Deaktivierung als Probelauf | In Arbeit |
 
 Jede Etappe ist ein eigener PR; vor jedem Abschluss prüfen `reviewer` und `privacy-reviewer`.
 
@@ -131,3 +132,23 @@ der projektverantwortlichen Person.
 | P7 | Ratenbegrenzung bei der Bestätigung, keine Auskunft über bestehende Konten, Verknüpfen protokollieren | §3 Zeilen 8 und 10 | Offen |
 | P8 | Sitzung im Modul endet vor der Abmeldung beim Anbieter | §3 | Offen |
 | P9 | Tests nur mit erfundenen Daten | §6 | Offen |
+
+## 8. Moduswechsel (#189)
+
+Grundlage KONZEPT-ANMELDUNG §2 (AN2, AN5). Datenschutzprüfung des Plans am 18.12.2026: «unbedenklich mit Auflagen»; die
+Auflagen A1 bis A12 sind im Code umgesetzt. Entscheide der projektverantwortlichen Person per Kachel am 18.12.2026.
+
+| Nr. | Punkt | Umsetzung | Status |
+| --- | --- | --- | --- |
+| M1 | Speicher | Hilfstabelle `auth_mode_changes`, nur anhängen, ohne Konto-ID (A8); nicht in den allgemeinen Einstellungen, damit nie ohne Probe umgeschaltet wird; fehlende Zeile = `local`, Lesefehler werden nicht verschluckt (A9) | Im Test |
+| M2 | Umschalten auf den Anbieter | Verwaltungsrecht, frischer zweiter Faktor (A2), Probeanmeldung desselben Kontos, höchstens 10 Minuten, einmalig (A1), Anbieter eingetragen | Im Test |
+| M3 | Notfallkonto fehlt | Entscheid: hart abweisen (`emergency_missing`); ein Notfallkonto hat immer einen zweiten Faktor (A3) | Im Test |
+| M4 | Bestehende Sitzungen | Entscheid: sofort beenden (`ModeAccounts::revokeLocalSessions`), ausser Notfallkonten und der umschaltenden Admin (A5) | Im Test |
+| M5 | Sperre | `AuthMode::attemptLocal()`: gleiche Antwort und Antwortzeit (A6); `mixed` nur Externe ohne Verwaltungsrecht (A4) | Im Test |
+| M6 | Notfallkonten | `breakglass.login` und Ereignis `BreakGlassLogin` nach dem zweiten Faktor (`localLoginSucceeded`) | Im Test |
+| M7 | Deaktivierung nach Frist | Entscheid: von Hand per Befehl, Probelauf als Standard, Externe und gesperrte Konten ausgenommen, Admin über `UnlinkedAccountsDeactivated` (A7) | Im Test |
+| M8 | Information der Betroffenen | Entscheid: Core stösst an (`AuthModeChanged`, `FederationGraceEnding` 7 Tage vor Fristende), das Modul informiert. Rechtsgrundlage und Nutzungsreglement der Schule: ZU PRÜFEN | Offen |
+| M9 | Aufbewahrung `auth_mode_changes` | Entscheid: 1 Jahr, die Zeilen des laufenden Modus bleiben (`--prune` täglich) | Im Test |
+| M10 | Notfallbefehl | `eduksx:anmeldemodus local --konto=<id>` prüft das Konto, Akteur «Konsole», Grund `command` (A10); nur Richtung `local` | Im Test |
+| M11 | Protokoll | feste Ereignisse und Gründe (A11); Befehl gibt nur die Anzahl aus, IDs mit `--ids` (A12) | Im Test |
+| M12 | Deaktivierte Konten | Frist bis zur Löschung bzw. Angebot ans Archiv regelt das Löschkonzept des Moduls (§ 5 IDG) | Offen |

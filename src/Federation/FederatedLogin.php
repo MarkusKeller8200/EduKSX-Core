@@ -111,6 +111,7 @@ final class FederatedLogin
     {
         $response = $accounts->login($request, $account, $identity);
         $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
+        AuthMode::rememberProbe($request, $identity->provider, (string) $account->getAuthIdentifier());
         FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier());
 
         return $response;

@@ -41,7 +41,7 @@ final class LocalLogin
 
     /**
      * Ereignis der Anmeldung ins Sicherheitsprotokoll (§3 «Protokoll»): login.succeeded, login.failed, login.locked,
-     * password.reset, mfa.enabled, mfa.reset, mfa.recovery_used, auth.mode_changed, breakglass.login, session.expired.
+     * password.reset, mfa.enabled, mfa.reset, mfa.recovery_used, auth.mode_changed, auth.mode_refused, auth.grace_ended, account.deactivated, breakglass.login, session.expired.
      *
      * @param  array<string, mixed>  $details  IDs, keine E-Mail-Adressen (werden ohnehin maskiert)
      */

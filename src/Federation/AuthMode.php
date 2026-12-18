@@ -1,0 +1,364 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Auth\LocalLogin;
+use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\Events\AuthModeChanged;
+use EduKSX\Core\Federation\Events\BreakGlassLogin;
+use EduKSX\Core\Federation\Events\FederationGraceEnding;
+use EduKSX\Core\Federation\Events\UnlinkedAccountsDeactivated;
+use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Settings\Settings;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+
+/**
+ * Anmeldemodus `auth.mode` (KONZEPT-ANMELDUNG §2, AN2, AN5; Core #189; Plan docs/PLAN-OIDC-CLIENT-2026-12.md §7).
+ *
+ * - `local` (Standard): alle melden sich lokal an.
+ * - `federated`: normale Konten nur über den Anbieter, lokal nur Notfallkonten.
+ * - `mixed` (Ausnahme, `eduksx.federation.mixed_allowed`): zusätzlich selbstregistrierte Externe ohne Verwaltungsrechte.
+ *
+ * Der Modus steht nicht in den allgemeinen Einstellungen, sondern in der Hilfstabelle `auth_mode_changes` (nur anhängen,
+ * ohne Konto-ID): so lässt er sich nie ohne Probeanmeldung setzen. Fehlt die Tabelle oder eine Zeile, gilt `local`;
+ * ein Lesefehler der Datenbank wird nicht verschluckt. Das Modul ruft `attemptLocal()` (oder `allowsLocal()`) in seinem
+ * lokalen Login auf; ohne diesen Aufruf gibt es keine Sperre.
+ *
+ * @experimental
+ */
+final class AuthMode
+{
+    public const TABLE = 'auth_mode_changes';
+
+    public const MODES = ['local', 'federated', 'mixed'];
+
+    /** Probeanmeldung in der Sitzung: Anbieter, interne Konto-ID, Zeitpunkt (Auflage 1 der Datenschutzprüfung #189). */
+    public const SESSION_PROBE = 'eduksx.federation.probe';
+
+    public const PROBE_SECONDS = 600;
+
+    /** Aufbewahrung der Zeilen vor dem letzten Wechsel weg von `local` (Entscheid 18.12.2026, wie DB-E15). */
+    public const RETENTION_DAYS = 365;
+
+    /** Tage vor Fristende, an denen das Modul erinnert wird (Entscheid 18.12.2026). */
+    public const REMINDER_DAYS = 7;
+
+    /** Feste Ereignisse im Sicherheitsprotokoll. */
+    public const EVENTS = ['auth.mode_changed', 'auth.mode_refused', 'breakglass.login', 'auth.grace_ended', 'account.deactivated'];
+
+    /** Fälschungssicherer Ersatz-Hash für gleiche Antwortzeiten (Auflage 6). */
+    private const BLIND_HASH = '$2y$12$WtbeFceA7GiSFuFsKkmfVOVwpn8ogFF1dWZcL2ZzfHGEKygiTaYr.';
+
+    public static function installed(): bool
+    {
+        return Schema::hasTable(self::TABLE);
+    }
+
+    public static function current(): string
+    {
+        if (! self::installed()) {
+            return 'local';
+        }
+        $mode = DB::table(self::TABLE)->orderByDesc('changed_at')->orderByDesc('id')->value('mode');
+
+        return is_string($mode) && in_array($mode, self::MODES, true) ? $mode : 'local';
+    }
+
+    /** Beginn des laufenden Modus `federated`/`mixed` (letzter Wechsel weg von `local`); bei `local` null. */
+    public static function since(): ?CarbonImmutable
+    {
+        if (self::current() === 'local') {
+            return null;
+        }
+        $lastLocal = DB::table(self::TABLE)->where('mode', 'local')->max('changed_at');
+        $query = DB::table(self::TABLE)->where('mode', '!=', 'local');
+        if ($lastLocal !== null) {
+            $query->where('changed_at', '>', $lastLocal);
+        }
+        $at = $query->min('changed_at');
+
+        return $at !== null ? CarbonImmutable::parse((string) $at) : null;
+    }
+
+    public static function graceEndsAt(): ?CarbonImmutable
+    {
+        $since = self::since();
+
+        return $since?->addDays(self::graceDays());
+    }
+
+    public static function inGrace(): bool
+    {
+        $end = self::graceEndsAt();
+
+        return $end !== null && CarbonImmutable::now()->lessThan($end);
+    }
+
+    /** Nach einer Anmeldung über den Anbieter (FederatedLogin): Probe für genau dieses Konto merken. */
+    public static function rememberProbe(Request $request, string $provider, string $accountId): void
+    {
+        $request->session()->put(self::SESSION_PROBE, ['provider' => $provider, 'account' => $accountId, 'at' => CarbonImmutable::now()->getTimestamp()]);
+    }
+
+    public static function forgetProbe(Request $request): void
+    {
+        if ($request->hasSession()) {
+            $request->session()->forget(self::SESSION_PROBE);
+        }
+    }
+
+    /**
+     * Modus wechseln (Admin in der Oberfläche des Moduls). Verlangt immer Verwaltungsrecht und frischen zweiten Faktor;
+     * Richtung `federated`/`mixed` zusätzlich die Probeanmeldung desselben Kontos (höchstens 10 Minuten alt, einmalig)
+     * und mindestens ein bereites Notfallkonto. Wirft AuthModeRefused mit festem Grund.
+     */
+    public static function switchTo(Request $request, string $mode, Authenticatable $admin): void
+    {
+        $from = self::current();
+        $accountId = (string) $admin->getAuthIdentifier();
+        try {
+            $accounts = self::modeAccounts($mode);
+            if ($accounts->isLocked($admin) || ! $accounts->isPrivileged($admin)) {
+                throw AuthModeRefused::because('not_privileged');
+            }
+            if (! StepUp::isFresh($request)) {
+                throw AuthModeRefused::because('step_up_missing');
+            }
+            $provider = null;
+            if ($mode !== 'local') {
+                $provider = self::probe($request, $accountId);
+                if (! $accounts instanceof ModeAccounts || ! $accounts->emergencyAccountsReady()) {
+                    throw AuthModeRefused::because('emergency_missing');
+                }
+            }
+        } catch (AuthModeRefused $e) {
+            self::log('auth.mode_refused', $accountId, ['to' => in_array($mode, self::MODES, true) ? $mode : 'unknown'], $e->reason);
+
+            throw $e;
+        }
+        self::forgetProbe($request);
+        if ($mode === $from) {
+            return;
+        }
+        self::store($mode, $provider, $mode === 'local' ? 'step_up' : 'probe');
+        self::log('auth.mode_changed', $accountId, ['from' => $from, 'to' => $mode, 'provider' => $provider]);
+        if ($mode !== 'local' && $accounts instanceof ModeAccounts) {
+            $accounts->revokeLocalSessions($admin);
+        }
+        event(new AuthModeChanged($from, $mode, self::graceEndsAt()));
+    }
+
+    /** Notfall auf dem Server (`eduksx:anmeldemodus local`): nur zurück auf `local`, Konto muss bestehen. */
+    public static function switchToLocalByCommand(string $accountId): void
+    {
+        $accounts = Federation::accounts();
+        if ($accounts === null || $accounts->find($accountId) === null) {
+            self::log('auth.mode_refused', null, ['to' => 'local'], 'account_missing', new Actor('console'));
+
+            throw AuthModeRefused::because('account_missing');
+        }
+        $from = self::current();
+        if ($from === 'local') {
+            return;
+        }
+        self::store('local', null, 'command');
+        self::log('auth.mode_changed', null, ['from' => $from, 'to' => 'local', 'provider' => null, 'account' => Str::isUuid($accountId) ? strtolower($accountId) : null], 'command', new Actor('console'));
+        event(new AuthModeChanged($from, 'local', null));
+    }
+
+    /**
+     * Darf sich dieses Konto lokal anmelden? `local`: ja. `federated`: nur Notfallkonten. `mixed`: zusätzlich
+     * selbstregistrierte Externe ohne Verwaltungsrechte (Auflage 4).
+     */
+    public static function allowsLocal(Authenticatable $account): bool
+    {
+        $mode = self::current();
+        if ($mode === 'local') {
+            return true;
+        }
+        $accounts = Federation::accounts();
+        if (! $accounts instanceof ModeAccounts) {
+            return false;
+        }
+        if ($accounts->isEmergency($account)) {
+            return true;
+        }
+
+        return $mode === 'mixed' && $accounts->isExternal($account) && ! $accounts->isPrivileged($account);
+    }
+
+    /**
+     * Lokale Passwortprüfung mit Sperre: unbekanntes, gesperrtes oder nicht zugelassenes Konto prüft gegen einen
+     * Ersatz-Hash, damit Antwort und Antwortzeit gleich bleiben (Auflage 6). Der zweite Faktor folgt im Modul.
+     */
+    public static function attemptLocal(?Authenticatable $account, #[\SensitiveParameter] string $password): bool
+    {
+        $accounts = Federation::accounts();
+        if ($account === null || $accounts === null || $accounts->isLocked($account) || ! self::allowsLocal($account)) {
+            password_verify($password, self::BLIND_HASH);
+
+            return false;
+        }
+
+        return $accounts->verifyPassword($account, $password);
+    }
+
+    /** Nach erfolgreicher lokaler Anmeldung inklusive zweitem Faktor: Notfallkonto protokollieren und melden. */
+    public static function localLoginSucceeded(Authenticatable $account): void
+    {
+        $accounts = Federation::accounts();
+        if (self::current() === 'local' || ! $accounts instanceof ModeAccounts || ! $accounts->isEmergency($account)) {
+            return;
+        }
+        $id = (string) $account->getAuthIdentifier();
+        self::log('breakglass.login', $id, ['mode' => self::current()]);
+        event(new BreakGlassLogin($id));
+    }
+
+    /**
+     * Aktive, nicht verknüpfte normale Konten (ohne Notfallkonten und Externe). Nur IDs.
+     *
+     * @return list<string>
+     */
+    public static function unlinked(): array
+    {
+        $accounts = Federation::accounts();
+        if (! $accounts instanceof ModeAccounts || self::current() === 'local') {
+            return [];
+        }
+        $ids = [];
+        foreach ($accounts->activeAccountIds() as $id) {
+            $account = $accounts->find($id);
+            if ($account === null || $accounts->isLocked($account) || $accounts->isEmergency($account) || $accounts->isExternal($account) || IdentityLinks::isLinked($id)) {
+                continue;
+            }
+            $ids[] = $id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Nicht verknüpfte Konten nach der Frist deaktivieren (Entscheid 18.12.2026: von Hand per Befehl, zuerst Probelauf).
+     *
+     * @return list<string> betroffene IDs; ohne `$confirmed` nur ermittelt
+     */
+    public static function deactivateUnlinked(bool $confirmed): array
+    {
+        $accounts = Federation::accounts();
+        if (! $accounts instanceof ModeAccounts || self::current() === 'local' || self::inGrace()) {
+            return [];
+        }
+        $ids = self::unlinked();
+        if (! $confirmed || $ids === []) {
+            return $ids;
+        }
+        foreach ($ids as $id) {
+            $accounts->deactivate($id);
+            self::log('account.deactivated', null, ['account' => Str::isUuid($id) ? strtolower($id) : null], 'federation_grace', new Actor('console'));
+        }
+        self::log('auth.grace_ended', null, ['count' => count($ids)], null, new Actor('console'));
+        event(new UnlinkedAccountsDeactivated($ids));
+
+        return $ids;
+    }
+
+    /** Täglich: genau am Tag REMINDER_DAYS vor Fristende das Modul anstossen (Entscheid 18.12.2026). */
+    public static function remindIfDue(): bool
+    {
+        $end = self::graceEndsAt();
+        if ($end === null || ! CarbonImmutable::now()->isSameDay($end->subDays(self::REMINDER_DAYS))) {
+            return false;
+        }
+        event(new FederationGraceEnding($end, self::unlinked()));
+
+        return true;
+    }
+
+    /** Zeilen älter als ein Jahr löschen; die Zeilen des laufenden Modus bleiben (Auflage 9). */
+    public static function prune(): int
+    {
+        if (! self::installed()) {
+            return 0;
+        }
+        $keepFrom = self::since() ?? DB::table(self::TABLE)->max('changed_at');
+        $cutoff = CarbonImmutable::now()->subDays(self::RETENTION_DAYS);
+        $query = DB::table(self::TABLE)->where('changed_at', '<', $cutoff);
+        if ($keepFrom !== null) {
+            $query->where('changed_at', '<', $keepFrom);
+        }
+
+        return $query->delete();
+    }
+
+    private static function graceDays(): int
+    {
+        $settings = app(Settings::class);
+        $days = array_key_exists('auth.federation_grace_days', $settings->definitions()) ? $settings->int('auth.federation_grace_days') : 30;
+
+        return max(1, min(30, $days));
+    }
+
+    private static function modeAccounts(string $mode): AccountResolver
+    {
+        if (! in_array($mode, self::MODES, true)) {
+            throw AuthModeRefused::because('unknown_mode');
+        }
+        if ($mode === 'mixed' && ! (bool) config('eduksx.federation.mixed_allowed', false)) {
+            throw AuthModeRefused::because('mixed_not_allowed');
+        }
+        $accounts = Federation::accounts();
+        if ($accounts === null || ($mode !== 'local' && ! $accounts instanceof ModeAccounts)) {
+            throw AuthModeRefused::because('resolver_missing');
+        }
+        if (! self::installed()) {
+            throw AuthModeRefused::because('resolver_missing');
+        }
+
+        return $accounts;
+    }
+
+    /** Probe desselben Kontos, höchstens PROBE_SECONDS alt, bei einem eingetragenen Anbieter, Konto verknüpft. */
+    private static function probe(Request $request, string $accountId): string
+    {
+        $probe = $request->hasSession() ? $request->session()->get(self::SESSION_PROBE) : null;
+        if (! is_array($probe) || ($probe['account'] ?? null) !== $accountId || ! is_int($probe['at'] ?? null)
+            || CarbonImmutable::now()->getTimestamp() - $probe['at'] > self::PROBE_SECONDS || ! IdentityLinks::isLinked($accountId)) {
+            throw AuthModeRefused::because('probe_missing');
+        }
+        $provider = is_string($probe['provider'] ?? null) ? $probe['provider'] : '';
+        if (Federation::provider($provider) === null) {
+            throw AuthModeRefused::because('provider_unknown');
+        }
+
+        return $provider;
+    }
+
+    private static function store(string $mode, ?string $provider, string $reason): void
+    {
+        DB::table(self::TABLE)->insert([
+            'id' => (string) Str::uuid(),
+            'mode' => $mode,
+            'provider' => $provider,
+            'reason' => $reason,
+            'changed_at' => CarbonImmutable::now(),
+        ]);
+    }
+
+    /** @param  array<string, mixed>  $details */
+    private static function log(string $event, ?string $accountId, array $details, ?string $reason = null, ?Actor $actor = null): void
+    {
+        if (! in_array($event, self::EVENTS, true) || ! SecurityLog::installed()) {
+            return;
+        }
+        $actor ??= $accountId !== null && Str::isUuid($accountId) ? new Actor('user', $accountId) : Actor::system();
+        $reasons = [...AuthModeRefused::REASONS, 'command', 'federation_grace'];
+        LocalLogin::log($event, null, $actor, $details, $reason !== null && in_array($reason, $reasons, true) ? $reason : null);
+    }
+}
