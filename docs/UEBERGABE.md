@@ -30,6 +30,8 @@ kein 0.9.0 an.
 | Herkunft bei veraltetem Sperrstand: keine Herkunft (E66, Konzept 1.14) | Im Test |
 | Zuweisung, die im Claim nur als Verweis steht; vorgehaltene Geltungsbereiche im Abrufprotokoll von Ident | Offen |
 | #148: Freigabe nur bei der Zuweisung (E67); Protokollpflicht in der Prüfung, `Access\AccessAudit` (E68, Konzept 1.15) | Im Test |
+| Abschlussprüfung 2a durch den privacy-reviewer: «unbedenklich mit Auflagen»; Auflagen im Code behoben (Protokolleintrag mit Referenzen, frühe Ablehnungen im Protokoll) | Im Test |
+| Vertrag des Protokollschreibers, Exporte immer `audit`, Sichtbarkeitsprüfungen (mit 2c, #157) | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162, eigene Issues); lokale Herkunft (2b); Protokoll anschliessen (2c, #157) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |

@@ -331,11 +331,18 @@ final class AccessCheckTest extends TestCase
 
         $this->assertTrue($decision->allowed);
         $this->assertTrue($decision->audit);
-        $this->assertSame([['ability' => 'pupils.read', 'allowed' => true, 'reason' => AccessDecision::ALLOWED, 'assignments' => ['a-17', 'a-23'], 'actor' => 'person', 'context' => 'organization']], $entries);
+        $this->assertSame([['ability' => 'pupils.read', 'allowed' => true, 'reason' => AccessDecision::ALLOWED, 'assignments' => ['a-17', 'a-23'], 'actor' => 'person', 'subject' => '312845729384756201', 'organization_id' => self::ORG, 'configuration_version' => '42', 'context' => 'organization']], $entries);
 
         $this->assertNotSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
         $this->assertTrue($entries[1]['query']);
-        $this->assertSame([], $entries[1]['assignments']);
+        $this->assertSame(['a-17', 'a-23'], $entries[1]['assignments']);
+
+        // E33: Jede Ablehnung steht im Protokoll, auch die fremde Organisation (R22) und die leere Abfrage
+        $other = '0193a1b2-0000-7000-8000-00000000b002';
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request(organization: $other))->allowed);
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(organization: $other), self::TYPES));
+        $this->assertSame([false, false], array_column(array_slice($entries, 2), 'allowed'));
+        $this->assertSame(self::ORG, $entries[2]['organization_id'], 'Organisation des Tokens, nicht der Frage');
     }
 
     /** E68, R34: Ohne angeschlossenes Protokoll wird ein protokollpflichtiger Zugriff verweigert, auch in der Abfrage. */
