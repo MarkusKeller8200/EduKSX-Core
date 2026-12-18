@@ -227,7 +227,7 @@ final class CoreDescriptions
             'transports' => ['Transportwege', 'wie der Browser das Gerät erreicht, z. B. internal, usb, hybrid'],
             'backup_eligible' => ['Synchronisierbar', 'vom Gerät gemeldet: Passkey kann beim Anbieter der Plattform liegen; für Notfallkonten nicht zugelassen (NK3)'],
             'label' => ['Bezeichnung', 'von der Person vergeben, höchstens 40 Zeichen, keine Personendaten (PK4)'],
-            'created_at' => ['Eingerichtet am', 'Zeitpunkt der Einrichtung'],
+            'created_on' => ['Eingerichtet am', 'nur das Datum der Einrichtung (PK2)'],
             'last_used_on' => ['Zuletzt genutzt', 'nur das Datum; sieht nur die Inhaberin oder der Inhaber (PK4)'],
         ],
         'identity_links' => [

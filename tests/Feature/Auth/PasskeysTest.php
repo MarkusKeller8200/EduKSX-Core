@@ -58,6 +58,11 @@ final class PasskeysTest extends TestCase
         return Passkeys::register($this->request, $account, $device->register($options), $label);
     }
 
+    private function login(string $answer): string
+    {
+        return Passkeys::login($this->request, $answer, fn (string $account) => true);
+    }
+
     /** @return list<string> */
     private function actions(): array
     {
@@ -77,7 +82,7 @@ final class PasskeysTest extends TestCase
     public function test_tabelle_hat_genau_die_felder_aus_pk2(): void
     {
         $this->assertSame(
-            ['account_id', 'backup_eligible', 'created_at', 'credential_id', 'id', 'label', 'last_used_on', 'public_key', 'sign_count', 'transports', 'user_handle'],
+            ['account_id', 'backup_eligible', 'created_on', 'credential_id', 'id', 'label', 'last_used_on', 'public_key', 'sign_count', 'transports', 'user_handle'],
             collect(Schema::getColumnListing(Passkeys::TABLE))->sort()->values()->all(),
         );
         $this->assertSame(array_keys(DataClasses::CORE[Passkeys::TABLE]), Schema::getColumnListing(Passkeys::TABLE));
@@ -163,7 +168,7 @@ final class PasskeysTest extends TestCase
 
         $this->assertSame([], $options['allowCredentials'] ?? []);
         $this->assertSame('required', $options['userVerification']);
-        $this->assertSame(self::ACCOUNT, Passkeys::login($this->request, $device->assert($options)));
+        $this->assertSame(self::ACCOUNT, $this->login($device->assert($options)));
         $this->assertTrue(StepUp::isFresh($this->request));
 
         $row = DB::table(Passkeys::TABLE)->first();
@@ -181,15 +186,15 @@ final class PasskeysTest extends TestCase
 
         $options = Passkeys::loginOptions($this->request);
         $answer = $device->assert($options);
-        Passkeys::login($this->request, $answer);
-        $this->assertFails('no_challenge', fn () => Passkeys::login($this->request, $answer));
+        $this->login($answer);
+        $this->assertFails('no_challenge', fn () => $this->login($answer));
 
         Passkeys::secondFactorOptions($this->request, self::ACCOUNT);
-        $this->assertFails('no_challenge', fn () => Passkeys::login($this->request, $device->assert($options)));
+        $this->assertFails('no_challenge', fn () => $this->login($device->assert($options)));
 
         $options = Passkeys::loginOptions($this->request);
         $this->travel(301)->seconds();
-        $this->assertFails('no_challenge', fn () => Passkeys::login($this->request, $device->assert($options)));
+        $this->assertFails('no_challenge', fn () => $this->login($device->assert($options)));
 
         $this->assertSame(3, DB::table('security_events')->where('action', 'login.failed')->count());
     }
@@ -200,12 +205,12 @@ final class PasskeysTest extends TestCase
         $unknown = new SoftAuthenticator;
         $unknown->userHandle = random_bytes(32);
         $options = Passkeys::loginOptions($this->request);
-        $this->assertFails('unknown_passkey', fn () => Passkeys::login($this->request, $unknown->assert($options)));
+        $this->assertFails('unknown_passkey', fn () => $this->login($unknown->assert($options)));
 
         $device = new SoftAuthenticator(userVerified: false);
         $this->enrol($device, self::OTHER);
         $options = Passkeys::loginOptions($this->request);
-        $this->assertFails('invalid_response', fn () => Passkeys::login($this->request, $device->assert($options)));
+        $this->assertFails('invalid_response', fn () => $this->login($device->assert($options)));
 
         $failed = DB::table('security_events')->where('action', 'login.failed')->get();
         $this->assertCount(2, $failed);
@@ -216,22 +221,39 @@ final class PasskeysTest extends TestCase
         $this->assertStringContainsString('nicht geklappt', __('eduksx::auth.passkey_failed'));
     }
 
-    public function test_zweiter_faktor_nur_mit_passkeys_des_kontos(): void
+    public function test_zweiter_faktor_nur_mit_passkeys_des_kontos_und_benutzerverifikation(): void
     {
-        $device = new SoftAuthenticator(userVerified: false);
+        $device = new SoftAuthenticator;
         $this->enrol($device);
         $foreign = new SoftAuthenticator;
         $this->enrol($foreign, self::OTHER);
 
         $options = Passkeys::secondFactorOptions($this->request, self::ACCOUNT);
         $this->assertSame([SoftAuthenticator::b64($device->credentialId)], array_column($options['allowCredentials'], 'id'));
-        $this->assertSame('preferred', $options['userVerification']);
+        $this->assertSame('required', $options['userVerification']);
         Passkeys::verifySecondFactor($this->request, self::ACCOUNT, $device->assert($options, withUserHandle: false));
         $this->assertTrue(StepUp::isFresh($this->request));
 
         $options = Passkeys::secondFactorOptions($this->request, self::ACCOUNT);
         $this->assertFails('unknown_passkey', fn () => Passkeys::verifySecondFactor($this->request, self::ACCOUNT, $foreign->assert($options)));
-        $this->assertSame(['passkey.added', 'passkey.added', 'login.succeeded', 'login.failed'], $this->actions());
+
+        // ohne Benutzerverifikation zählt ein Passkey nicht als zweiter Faktor (PK1)
+        $device->userVerified = false;
+        $options = Passkeys::secondFactorOptions($this->request, self::ACCOUNT);
+        $this->assertFails('invalid_response', fn () => Passkeys::verifySecondFactor($this->request, self::ACCOUNT, $device->assert($options)));
+        $this->assertSame(['passkey.added', 'passkey.added', 'login.succeeded', 'login.failed', 'login.failed'], $this->actions());
+    }
+
+    public function test_gesperrtes_konto_meldet_sich_nicht_an(): void
+    {
+        $device = new SoftAuthenticator;
+        $this->enrol($device);
+        $options = Passkeys::loginOptions($this->request);
+
+        $this->assertFails('inactive', fn () => Passkeys::login($this->request, $device->assert($options), fn (string $account) => $account !== self::ACCOUNT));
+        $this->assertFalse(StepUp::isFresh($this->request));
+        $this->assertSame(['passkey.added', 'login.failed'], $this->actions());
+        $this->assertSame('inactive', json_decode((string) DB::table('security_events')->where('action', 'login.failed')->value('details'), true)['reason']);
     }
 
     public function test_step_up_mit_passkey(): void
@@ -253,7 +275,7 @@ final class PasskeysTest extends TestCase
     {
         $device = new SoftAuthenticator;
         $passkey = $this->enrol($device, label: 'Büro-Laptop');
-        Passkeys::login($this->request, $device->assert(Passkeys::loginOptions($this->request)));
+        $this->login($device->assert(Passkeys::loginOptions($this->request)));
         Passkeys::remove(self::ACCOUNT, $passkey['id']);
 
         $row = DB::table('security_events')->pluck('details')->implode(' ');
@@ -268,10 +290,10 @@ final class PasskeysTest extends TestCase
     {
         $device = new SoftAuthenticator(backupEligible: true);
         $passkey = $this->enrol($device);
-        Passkeys::login($this->request, $device->assert(Passkeys::loginOptions($this->request)));
+        $this->login($device->assert(Passkeys::loginOptions($this->request)));
 
         $own = Passkeys::forOwner(self::ACCOUNT);
-        $this->assertSame(['id', 'label', 'synced', 'created_at', 'last_used_on'], array_keys($own[0]));
+        $this->assertSame(['id', 'label', 'synced', 'created_on', 'last_used_on'], array_keys($own[0]));
         $this->assertSame($passkey['id'], $own[0]['id']);
         $this->assertTrue($own[0]['synced']);
         $this->assertSame(now()->toDateString(), $own[0]['last_used_on']);

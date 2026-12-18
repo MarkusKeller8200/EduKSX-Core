@@ -9,11 +9,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ### Hinzugefügt
 - **Passkeys (#351, KONZEPT-ANMELDUNG §3a PK1–PK8, Plan Core 86 Paket B):** `Auth\Passkeys` richtet Passkeys ein und
   prüft sie zur Anmeldung ohne Passwort (nur mit Benutzerverifikation, gilt als beide Faktoren, ohne Liste der
-  Passkeys), als zweiten Faktor nach dem Passwort und für Step-up (`StepUp::confirmed`). Die Aufgabe liegt nur in der
+  Passkeys; das Modul prüft mit einer Funktion, ob das Konto aktiv ist), als zweiten Faktor nach dem Passwort und
+  für Step-up (`StepUp::confirmed`), jeweils nur mit Benutzerverifikation. Die Aufgabe liegt nur in der
   Sitzung, gilt einmal, 5 Minuten und für genau einen Schritt. Tabelle `auth_passkeys` (Tag
   `eduksx-passkey-migrations`) mit abschliessender Feldliste: Konto, zufällige Benutzerkennung, Kennung, öffentlicher
-  Schlüssel, Zähler, Transportwege, «synchronisierbar», Bezeichnung (höchstens 40 Zeichen), Einrichtung, letzte
-  Nutzung als Datum; kein AAGUID, keine Attestation, kein User-Agent. Nur Attestation `none`, kein Metadatendienst.
+  Schlüssel, Zähler, Transportwege, «synchronisierbar», Bezeichnung (höchstens 40 Zeichen), Datum der Einrichtung
+  und der letzten Nutzung; kein AAGUID, keine Attestation, kein User-Agent. Nur Attestation `none`, kein Metadatendienst.
   Gerätegebundene Passkeys für Notfallkonten erzwingbar (`deviceBoundOnly`, NK3). Die letzte Nutzung gibt nur
   `forOwner()` heraus, die Verwaltung erhält nur `count()`. Der letzte Faktor bei Pflicht zum zweiten Faktor lässt
   sich nicht entfernen. Passkeys gehen mit dem Konto (`forgetAccount()`, auch über `SecurityLog::forget`).

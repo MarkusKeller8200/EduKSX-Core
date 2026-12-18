@@ -3,9 +3,11 @@
 namespace EduKSX\Core\Auth;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,13 +26,19 @@ use stdClass;
  * - Die Aufgabe (Challenge) liegt nur in der Sitzung, gilt einmal und höchstens 5 Minuten, für genau einen Schritt und
  *   ein Konto (PK6).
  * - Anmeldung ohne Passwort: keine Liste der Passkeys, Benutzerverifikation Pflicht; gilt dann als beide Faktoren (PK1).
- * - Zweiter Faktor und Step-up: Liste der Passkeys erst nach geprüftem Passwort bzw. in der Sitzung (PK6).
+ * - Zweiter Faktor und Step-up: Liste der Passkeys erst nach geprüftem Passwort bzw. in der Sitzung (PK6), ebenfalls
+ *   nur mit Benutzerverifikation (PK1).
  * - Gespeichert wird nur die Feldliste aus PK2; AAGUID, Attestation und Browserkennung nie.
  * - Das Datum der letzten Nutzung gibt nur {@see forOwner()} heraus, nie eine Liste für die Benutzerverwaltung (PK4).
  * - Pflicht beim Löschen eines Kontos: {@see forgetAccount()} (PK7); `SecurityLog::forget()` ruft es ebenfalls auf.
  * - Einträge im Sicherheitsprotokoll mit fester Feldliste, nie Kennung, Benutzerkennung oder Bezeichnung des Passkeys
  *   (Auflage R12): `passkey.added`, `passkey.removed`, Anmeldung als `login.succeeded`/`login.failed` mit
  *   `method: passkey`, Step-up als `mfa.step_up`. Das Modul schreibt für diese Schritte keinen eigenen Eintrag.
+ *
+ * - Konto-IDs übergibt das Modul nur für das angemeldete Konto (bzw. nach geprüftem Passwort); {@see forOwner()},
+ *   {@see rename()} und {@see remove()} sind Funktionen der Person selbst, nie der Benutzerverwaltung.
+ * - Die Passkey-Routen des Modules sperren die Sitzung (`->block()`), damit zwei gleichzeitige Anfragen nicht dieselbe
+ *   Aufgabe lesen.
  *
  * Konfiguration unter `eduksx.auth.passkeys`: `rp_id` (Vorgabe: Host von `app.url`), `rp_name` (Vorgabe: Name im
  * Steckbrief), `origins` (Vorgabe: Herkunft von `app.url`). Die Begrenzung der Versuche (Throttle) setzt das Modul an
@@ -59,7 +67,8 @@ final class Passkeys
 
     /**
      * Optionen zum Einrichten eines Passkeys für ein angemeldetes Konto. `$userName` und `$displayName` gehen nur an
-     * das Gerät (Auswahl beim Anmelden), nicht in die Tabelle. Mit `$deviceBoundOnly` (Notfallkonten, NK3) wird ein
+     * das Gerät (Auswahl beim Anmelden), nicht in die Tabelle; bei synchronisierten Passkeys liegen sie beim Anbieter
+     * der Plattform. Übergeben wird deshalb nur der Anmeldename, kein voller Name (Datenminimierung). Mit `$deviceBoundOnly` (Notfallkonten, NK3) wird ein
      * synchronisierbarer Passkey beim Speichern abgewiesen.
      *
      * @return array<string, mixed> JSON für `parseCreationOptionsFromJSON`
@@ -77,7 +86,7 @@ final class Passkeys
     /**
      * Antwort auf `create()` prüfen und den Passkey speichern; Eintrag `passkey.added`.
      *
-     * @return array{id: string, label: string, synced: bool, created_at: string, last_used_on: string|null}
+     * @return array{id: string, label: string, synced: bool, created_on: string, last_used_on: string|null}
      */
     public static function register(Request $request, string $accountId, string $response, string $label): array
     {
@@ -100,7 +109,7 @@ final class Passkeys
                 'transports' => $checked['transports'] === [] ? null : implode(',', $checked['transports']),
                 'backup_eligible' => $checked['backup_eligible'],
                 'label' => $label,
-                'created_at' => $now,
+                'created_on' => $now->toDateString(),
                 'last_used_on' => null,
             ]));
         } catch (UniqueConstraintViolationException) {
@@ -108,7 +117,7 @@ final class Passkeys
         }
         self::log('passkey.added', $accountId, ['passkey' => $id, 'synced' => $checked['backup_eligible']]);
 
-        return ['id' => $id, 'label' => $label, 'synced' => $checked['backup_eligible'], 'created_at' => $now->toIso8601String(), 'last_used_on' => null];
+        return ['id' => $id, 'label' => $label, 'synced' => $checked['backup_eligible'], 'created_on' => $now->toDateString(), 'last_used_on' => null];
     }
 
     /**
@@ -125,11 +134,14 @@ final class Passkeys
     }
 
     /**
-     * Anmeldung ohne Passwort prüfen. Gibt die Konto-ID zurück; die Anmeldung gilt als beide Faktoren (PK1). Das Modul
-     * prüft danach, ob das Konto aktiv ist, meldet die Person an und erneuert die Sitzungs-ID. Eintrag `login.succeeded`
-     * bzw. `login.failed` mit `method: passkey`.
+     * Anmeldung ohne Passwort prüfen. Gibt die Konto-ID zurück; die Anmeldung gilt als beide Faktoren (PK1). `$active`
+     * prüft, ob das Konto anmelden darf (aktiv, nicht gesperrt); sonst `login.failed` mit `reason: inactive` und keine
+     * Bestätigung in der Sitzung. Danach meldet das Modul die Person an und erneuert die Sitzungs-ID. Eintrag
+     * `login.succeeded` bzw. `login.failed` mit `method: passkey`.
+     *
+     * @param  Closure(string): bool  $active  erhält die Konto-ID
      */
-    public static function login(Request $request, string $response): string
+    public static function login(Request $request, string $response, Closure $active): string
     {
         try {
             $challenge = self::take($request, 'login', null);
@@ -143,6 +155,10 @@ final class Passkeys
             throw $e;
         }
         self::used($row, $checked['sign_count']);
+        if (! $active((string) $row->account_id)) {
+            self::log('login.failed', (string) $row->account_id, ['method' => 'passkey', 'reason' => 'inactive']);
+            throw PasskeyFailed::because('inactive');
+        }
         self::log('login.succeeded', (string) $row->account_id, ['method' => 'passkey', 'factors' => 2]);
         if ($request->hasSession()) {
             StepUp::confirmed($request);
@@ -163,7 +179,7 @@ final class Passkeys
 
     /**
      * Zweiten Faktor prüfen; Eintrag `login.succeeded` bzw. `login.failed` mit `method: passkey`, `step: second_factor`.
-     * Ein Passkey ohne Benutzerverifikation genügt hier als Besitzfaktor (PK1 gilt für die Anmeldung ohne Passwort).
+     * Auch hier ist die Benutzerverifikation Pflicht: ohne sie zählt ein Passkey nicht als zweiter Faktor (PK1).
      */
     public static function verifySecondFactor(Request $request, string $accountId, string $response): void
     {
@@ -197,17 +213,17 @@ final class Passkeys
      * Passkeys eines Kontos für die Inhaberin oder den Inhaber selbst (PK4: mit Datum der letzten Nutzung). Nie in der
      * Benutzerverwaltung anzeigen; dort genügt {@see count()}.
      *
-     * @return list<array{id: string, label: string, synced: bool, created_at: string, last_used_on: string|null}>
+     * @return list<array{id: string, label: string, synced: bool, created_on: string, last_used_on: string|null}>
      */
     public static function forOwner(string $accountId): array
     {
-        return array_values(self::query()->where('account_id', $accountId)->orderBy('created_at')
-            ->get(['id', 'label', 'backup_eligible', 'created_at', 'last_used_on'])
+        return array_values(self::query()->where('account_id', $accountId)->orderBy('created_on')->orderBy('id')
+            ->get(['id', 'label', 'backup_eligible', 'created_on', 'last_used_on'])
             ->map(fn (stdClass $row) => [
                 'id' => (string) $row->id,
                 'label' => (string) $row->label,
                 'synced' => (bool) $row->backup_eligible,
-                'created_at' => CarbonImmutable::parse($row->created_at)->toIso8601String(),
+                'created_on' => CarbonImmutable::parse($row->created_on)->toDateString(),
                 'last_used_on' => $row->last_used_on === null ? null : CarbonImmutable::parse($row->last_used_on)->toDateString(),
             ])->all());
     }
@@ -246,7 +262,10 @@ final class Passkeys
         self::log('passkey.removed', $accountId, ['passkey' => $passkeyId]);
     }
 
-    /** Pflicht beim Löschen eines Kontos (PK7, Auflage R3): alle Passkeys entfernen. Gross-/Kleinschreibung egal. */
+    /**
+     * Pflicht beim Löschen eines Kontos (PK7, Auflage R3): alle Passkeys entfernen. Gross-/Kleinschreibung egal, weil
+     * `SecurityLog::forget()` die Kennung klein geschrieben weitergibt; beim Löschen lieber zu viel als zu wenig.
+     */
     public static function forgetAccount(string $accountId): int
     {
         if (! Schema::hasTable(self::TABLE)) {
@@ -272,7 +291,7 @@ final class Passkeys
     {
         $allow = array_map(fn (stdClass $row) => ['id' => (string) $row->credential_id, 'transports' => self::transportList($row->transports)],
             self::query()->where('account_id', $accountId)->get(['credential_id', 'transports'])->all());
-        $options = self::ceremony()->requestOptions(random_bytes(32), $allow, 'preferred');
+        $options = self::ceremony()->requestOptions(random_bytes(32), $allow, 'required');
         self::remember($request, $purpose, $accountId, $options);
 
         return self::decodeJson($options);
@@ -287,6 +306,9 @@ final class Passkeys
                 throw PasskeyFailed::because('unknown_passkey');
             }
             $checked = self::ceremony()->verifyAssertion($response, $challenge['options'], self::stored($row), true);
+            if (! $checked['user_verified']) {
+                throw PasskeyFailed::because('user_verification');
+            }
         } catch (PasskeyFailed $e) {
             self::log('login.failed', $accountId, ['method' => 'passkey', 'step' => $purpose, 'reason' => $e->reason]);
             throw $e;
@@ -306,7 +328,7 @@ final class Passkeys
         return $row;
     }
 
-    /** @return array{credential_id: string, public_key: string, user_handle: string, sign_count: int, transports: list<string>} */
+    /** @return array{credential_id: string, public_key: string, user_handle: string, sign_count: int, transports: list<string>, backup_eligible: bool} */
     private static function stored(stdClass $row): array
     {
         return [
@@ -315,13 +337,16 @@ final class Passkeys
             'user_handle' => (string) $row->user_handle,
             'sign_count' => (int) $row->sign_count,
             'transports' => self::transportList($row->transports),
+            'backup_eligible' => (bool) $row->backup_eligible,
         ];
     }
 
     /** Zähler nachführen, Datum der letzten Nutzung nur als Tag (PK2). */
     private static function used(stdClass $row, int $signCount): void
     {
-        self::query()->where('id', $row->id)->update(['sign_count' => $signCount, 'last_used_on' => CarbonImmutable::now()->toDateString()]);
+        self::query()->where('id', $row->id)->update(['last_used_on' => CarbonImmutable::now()->toDateString()]);
+        // nur vorwärts: eine gleichzeitige Anmeldung mit höherem Zähler wird nicht überschrieben
+        self::query()->where('id', $row->id)->where('sign_count', '<', $signCount)->update(['sign_count' => $signCount]);
     }
 
     /** Zufällige Benutzerkennung je Konto, für alle Passkeys gleich; nie die Konto-ID (PK2). */
@@ -390,7 +415,7 @@ final class Passkeys
         return is_array($data) ? $data : [];
     }
 
-    private static function query(): \Illuminate\Database\Query\Builder
+    private static function query(): Builder
     {
         return DB::table(self::TABLE);
     }

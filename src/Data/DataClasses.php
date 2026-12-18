@@ -271,7 +271,7 @@ final class DataClasses
             'transports' => DataClass::Internal,
             'backup_eligible' => DataClass::Internal,
             'label' => DataClass::Personal,           // Bezeichnung der Person; kurz, ohne Personendaten gedacht (PK4)
-            'created_at' => DataClass::Internal,
+            'created_on' => DataClass::Internal,
             'last_used_on' => DataClass::Personal,    // Nutzungsverhalten, nur für die Inhaberin sichtbar (PK4)
         ],
         'identity_links' => [

@@ -161,7 +161,7 @@ final class PasskeyCeremony
      * Benutzerkennung, bei `required` die Benutzerverifikation). `$identified`: Die Person war vorher bekannt (zweiter
      * Faktor, Step-up); sonst muss die Antwort die Benutzerkennung des Passkeys tragen (Anmeldung ohne Passwort).
      *
-     * @param  array{credential_id: string, public_key: string, user_handle: string, sign_count: int, transports: list<string>}  $stored
+     * @param  array{credential_id: string, public_key: string, user_handle: string, sign_count: int, transports: list<string>, backup_eligible: bool}  $stored
      * @return array{sign_count: int, user_verified: bool}
      */
     public function verifyAssertion(string $responseJson, string $optionsJson, array $stored, bool $identified): array
@@ -183,6 +183,7 @@ final class PasskeyCeremony
                 self::decode($stored['public_key']),
                 self::decode($stored['user_handle']),
                 $stored['sign_count'],
+                backupEligible: $stored['backup_eligible'],   // ein Wechsel des Merkmals weist die Anmeldung ab
             );
             $checked = AuthenticatorAssertionResponseValidator::create($this->ceremonies()->requestCeremony())
                 ->check($record, $credential->response, $options, $this->rpId, $identified ? $record->userHandle : null);

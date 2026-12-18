@@ -23,10 +23,11 @@ final class PasskeyFailed extends RuntimeException
      * - `already_registered`: Passkey schon gespeichert
      * - `label`: Bezeichnung leer, zu lang oder mit Steuerzeichen (PK4)
      * - `last_factor`: letzter Faktor eines Kontos mit Pflicht zum zweiten Faktor (PK7)
+     * - `inactive`: Passkey gültig, aber das Konto darf sich nicht anmelden (laut Modul)
      */
     public const REASONS = [
         'unavailable', 'no_challenge', 'invalid_response', 'attestation', 'unknown_passkey', 'user_verification',
-        'synced_not_allowed', 'already_registered', 'label', 'last_factor',
+        'synced_not_allowed', 'already_registered', 'label', 'last_factor', 'inactive',
     ];
 
     private function __construct(public readonly string $reason)

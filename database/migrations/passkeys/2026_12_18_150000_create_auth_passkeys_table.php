@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * eduksx/core: Passkeys der Konten (KONZEPT-ANMELDUNG §3a, PK2; #351). Abschliessende Feldliste (Auflage R2): Konto,
  * zufällige Benutzerkennung (nie die Konto-ID), Kennung und öffentlicher Schlüssel, Zähler, Transportwege, Merkmal
- * «synchronisierbar», Bezeichnung der Person, Einrichtung und letzte Nutzung (nur Datum). Kein AAGUID, keine
+ * «synchronisierbar», Bezeichnung der Person, Datum der Einrichtung und der letzten Nutzung. Kein AAGUID, keine
  * Attestation, kein User-Agent, kein Sicherungsstatus. Hilfstabelle nach A3a: Core kennt das Kontomodell nicht, deshalb
  * kein Fremdschlüssel; das Modul löscht die Passkeys mit dem Konto (Passkeys::forgetAccount, PK7).
  * Veröffentlicht mit php artisan vendor:publish --tag=eduksx-passkey-migrations.
@@ -27,7 +27,7 @@ return new class extends Migration
             $t->string('transports', 64)->nullable();
             $t->boolean('backup_eligible');
             $t->string('label', 40);
-            $t->timestamp('created_at');
+            $t->date('created_on');
             $t->date('last_used_on')->nullable();
             $t->unique('credential_id', 'auth_passkeys_credential_unique');
             $t->index('account_id', 'auth_passkeys_account_index');
