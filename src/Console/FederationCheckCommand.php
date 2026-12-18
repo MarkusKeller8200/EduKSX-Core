@@ -25,7 +25,8 @@ final class FederationCheckCommand extends Command
 
     public function handle(Settings $settings): int
     {
-        $key = (string) $this->argument('anbieter');
+        $argument = $this->argument('anbieter');
+        $key = is_string($argument) ? $argument : '';
         if (! Federation::enabled()) {
             $this->error('Der Baustein ist aus: eduksx.federation.routes einschalten.');
 
@@ -61,7 +62,8 @@ final class FederationCheckCommand extends Command
             return self::FAILURE;
         }
         $this->info("Schlüssel: {$keys} brauchbar.");
-        if ((string) $settings->get($provider->secretSetting()) === '') {
+        $secret = $settings->get($provider->secretSetting());
+        if (! is_string($secret) || $secret === '') {
             $this->error('Client-Geheimnis fehlt: Einstellung '.$provider->secretSetting().' setzen.');
 
             return self::FAILURE;

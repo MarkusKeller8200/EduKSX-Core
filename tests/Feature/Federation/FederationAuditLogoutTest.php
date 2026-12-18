@@ -48,7 +48,7 @@ final class FederationAuditLogoutTest extends TestCase
         Http::preventStrayRequests();
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T03:00:00Z'));
         Federation::accountsUsing(new TestAccounts([
-            ['id' => '17', 'login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'],
+            ['id' => '0f1e2d3c-0000-4000-8000-000000000017', 'login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'],
         ]));
     }
 
@@ -104,14 +104,14 @@ final class FederationAuditLogoutTest extends TestCase
         $identity = new Identity('gen', self::ISSUER, 'sub-geheim-0001', acr: 'mfa', amr: ['otp'], sid: 'sid-geheim-0001');
         FederatedLogin::complete($this->request(), $identity, Federation::accounts());
         $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'falsch']);
-        $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'])->assertRedirect('/start/17');
+        $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'])->assertRedirect('/start/0f1e2d3c-0000-4000-8000-000000000017');
         $this->get('/anmelden/extern/gen/rueck?code=c&state=falsch')->assertRedirect('/anmelden');
 
         $events = $this->events();
         $this->assertSame(['identity.link_refused', 'identity.linked', 'login.succeeded', 'login.failed'], array_column($events, 'action'));
         $this->assertSame(['method' => 'oidc', 'provider' => 'gen', 'reason' => 'link_refused'], $events[0]['details']);
         $this->assertNull($events[0]['actor_id']);
-        $this->assertSame('17', $events[1]['actor_id']);
+        $this->assertSame('0f1e2d3c-0000-4000-8000-000000000017', $events[1]['actor_id']);
         $this->assertSame(['method' => 'oidc', 'provider' => 'gen'], $events[2]['details']);
         $this->assertSame('state', $events[3]['details']['reason']);
         $all = (string) json_encode(DB::table('security_events')->get());
@@ -133,7 +133,7 @@ final class FederationAuditLogoutTest extends TestCase
 
     public function test_verweis_ohne_konto_wird_als_geloest_protokolliert(): void
     {
-        IdentityLinks::link(new Identity('gen', self::ISSUER, 'sub-0002'), '99');
+        IdentityLinks::link(new Identity('gen', self::ISSUER, 'sub-0002'), '0f1e2d3c-0000-4000-8000-000000000099');
 
         try {
             FederatedLogin::complete($this->request(), new Identity('gen', self::ISSUER, 'sub-0002'), Federation::accounts());
@@ -146,7 +146,7 @@ final class FederationAuditLogoutTest extends TestCase
     public function test_abmelden_beendet_zuerst_die_sitzung_dann_beim_anbieter(): void
     {
         $this->fakeProvider();
-        $this->actingAs(new GenericUser(['id' => '17', 'remember_token' => null]));
+        $this->actingAs(new GenericUser(['id' => '0f1e2d3c-0000-4000-8000-000000000017', 'remember_token' => null]));
         session([Federation::SESSION_PROVIDER => 'gen', 'modul' => 'daten']);
 
         $response = $this->post('/anmelden/extern/abmelden');
@@ -163,7 +163,7 @@ final class FederationAuditLogoutTest extends TestCase
     public function test_abmelden_auch_wenn_der_anbieter_nicht_antwortet(): void
     {
         Http::fake([self::ISSUER.'/*' => Http::response('', 503)]);
-        $this->actingAs(new GenericUser(['id' => '17', 'remember_token' => null]));
+        $this->actingAs(new GenericUser(['id' => '0f1e2d3c-0000-4000-8000-000000000017', 'remember_token' => null]));
         session([Federation::SESSION_PROVIDER => 'gen', 'modul' => 'daten']);
 
         $this->post('/anmelden/extern/abmelden')->assertRedirect('/');
@@ -175,7 +175,7 @@ final class FederationAuditLogoutTest extends TestCase
     public function test_abmelden_ohne_fremde_zieladresse_und_mit_eigenem_guard(): void
     {
         config(['eduksx.federation.after_logout' => 'https://evil.example.test/', 'eduksx.federation.guard' => 'web']);
-        $this->actingAs(new GenericUser(['id' => '17', 'remember_token' => null]), 'web');
+        $this->actingAs(new GenericUser(['id' => '0f1e2d3c-0000-4000-8000-000000000017', 'remember_token' => null]), 'web');
         Http::fake([self::ISSUER.'/*' => fn () => throw new \RuntimeException('Anbieter wirft')]);
         session([Federation::SESSION_PROVIDER => 'gen']);
 
