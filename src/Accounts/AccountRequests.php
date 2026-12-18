@@ -158,7 +158,7 @@ final class AccountRequests
             'email' => $email,
             'email_hash' => $this->emailHash($email),
             'role' => $role,
-            'scopes' => array_values(array_map('strval', $scopes)),
+            'scopes' => $scopes,
             'requested_by_id' => $this->id($actor),
             'expires_at' => $fourEyes ? now()->addDays($this->setting('auth.approval_days', 30, 30)) : now()->addDays($this->invitationDays()),
         ]);
@@ -331,7 +331,7 @@ final class AccountRequests
             $locked->forceFill([
                 'status' => 'invited',
                 'role' => $role,
-                'scopes' => $scopes !== null ? array_values(array_map('strval', $scopes)) : $locked->scopes,
+                'scopes' => $scopes !== null ? $scopes : $locked->scopes,
                 'decided_by_id' => $this->id($actor),
                 'decided_at' => now(),
                 'expires_at' => $locked->kind === AccountRequest::INVITATION ? now()->addDays($this->invitationDays()) : now()->addHours($this->activationHours()),
@@ -427,7 +427,7 @@ final class AccountRequests
             $version = $request->kind === AccountRequest::INVITATION ? self::privacyNoticeVersion() : (string) $request->privacy_notice_version;
             $account = $this->accounts->create(new NewAccount(
                 $request->kind, (string) $request->email, $request->display_name, (string) $request->role,
-                array_values($request->scopes ?? []), $request->organization_id, $version,
+                $request->scopes ?? [], $request->organization_id, $version,
                 $request->requested_by_id, $request->decided_by_id,
             ));
             if ($account === null) {
