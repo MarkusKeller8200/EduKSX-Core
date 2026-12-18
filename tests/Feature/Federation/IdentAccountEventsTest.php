@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Federation;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccountEvents;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Testing\SendsPlatformEvents;
@@ -147,11 +148,36 @@ final class IdentAccountEventsTest extends TestCase
         $this->assertFalse(IdentityLinks::isLinked(self::ACCOUNT));
     }
 
-    public function test_modul_ohne_lifecycle_ergibt_500(): void
+    public function test_zweite_loeschung_mit_neuer_ereignis_id_bleibt_ohne_wirkung(): void
+    {
+        $data = ['user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001'];
+        $this->postPlatformEvent('ident.user.deleted', $data, id: '0193a1b2-0000-7000-8000-0000000d0011')->assertNoContent();
+        $this->postPlatformEvent('ident.user.deleted', $data, id: '0193a1b2-0000-7000-8000-0000000d0012')->assertNoContent();
+
+        $this->assertSame([['delete', self::ACCOUNT]], $this->accounts->calls);
+        $this->assertSame(1, DB::table('security_events')->where('action', 'account.deleted_by_ident')->count());
+    }
+
+    public function test_modul_ohne_lifecycle_ergibt_500_und_pruefung_meldet_es(): void
     {
         Federation::accountsUsing(null);
 
         $this->postPlatformEvent('ident.user.disabled', ['user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001'])->assertStatus(500);
+        $this->assertStringContainsString('AccountLifecycle', (string) IdentAccountEvents::misconfiguration());
+    }
+
+    public function test_fehlender_anbieter_ergibt_500_und_pruefung_meldet_es(): void
+    {
+        config(['eduksx.federation.ident_provider' => 'fehlt']);
+
+        $this->postPlatformEvent('ident.organization.deleted', ['organization_id' => self::ORG])->assertStatus(500);
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertStringContainsString('nicht eingerichtet', (string) IdentAccountEvents::misconfiguration());
+    }
+
+    public function test_richtige_einrichtung_meldet_keinen_fehler(): void
+    {
+        $this->assertNull(IdentAccountEvents::misconfiguration());
     }
 
     public function test_anderer_aussteller_wird_nicht_zugeordnet(): void

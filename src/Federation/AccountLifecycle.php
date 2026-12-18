@@ -15,7 +15,11 @@ namespace EduKSX\Core\Federation;
  * - keine Personendaten in Ausnahmetexten; Core protokolliert nur Ereignisart und Fehlerklasse.
  * - Konto-IDs sind UUIDs, damit das Sicherheitsprotokoll das Konto nachweist (wie `ModeAccounts`).
  *
- * Wie lange ein gesperrtes Konto bestehen bleibt, legt das Löschkonzept des Moduls fest (`docs/DATENSCHUTZ.md`).
+ * - kurz halten: Die Methoden laufen in der Empfangstransaktion, die das Sicherheitsprotokoll bis zum Ende sperrt.
+ *   Schwere Arbeit (Dateien, Sicherungen) in eine Warteschlange legen; sie wird bei einem Fehler nicht zurückgerollt.
+ *
+ * Wie lange ein gesperrtes Konto bestehen bleibt, legt das Löschkonzept des Moduls fest (`docs/DATENSCHUTZ.md`,
+ * Entscheid K6 vom 18.12.2026).
  *
  * @experimental Weitere Fälle (Entzug der Zugehörigkeit, Profilabgleich) folgen mit #184.
  */
@@ -23,7 +27,8 @@ interface AccountLifecycle
 {
     /**
      * `ident.user.disabled` (F4): Konto sperren und alle Sitzungen sowie «Angemeldet bleiben» sofort beenden. Ein
-     * späteres `ident.user.updated` entsperrt nicht (Rückkehr nach einer Sperre ist noch nicht geplant, D7).
+     * späteres `ident.user.updated` entsperrt nicht (Rückkehr nach einer Sperre ist noch nicht geplant, D7). Das gesperrte
+     * Konto bleibt bis zur Frist im Löschkonzept des Moduls (K6) und wird dann gelöscht.
      */
     public function lock(string $accountId): void;
 
@@ -37,7 +42,8 @@ interface AccountLifecycle
     /**
      * `ident.organization.deleted` (F10): alle Zugehörigkeiten zu dieser Organisation entfernen, Sitzungen und
      * «Angemeldet bleiben» der betroffenen Personen in dieser Organisation sofort beenden (Q5) und die Daten der
-     * Organisation nach dem Löschkonzept des Moduls löschen.
+     * Organisation nach dem Löschkonzept des Moduls löschen. Verliert eine Person damit ihre letzte Zugehörigkeit,
+     * enden alle ihre Sitzungen, und ihr Konto bleibt gesperrt bis zur Frist im Löschkonzept (K2, K6).
      */
     public function removeOrganization(string $organizationId): void;
 }

@@ -41,8 +41,8 @@ final class FederationAudit
     /**
      * Konten aus Ident (#184, Auflage Q4): Ausführung einer Sperre, Löschung oder Entfernung im Modul. Feste Feldliste:
      * Ereignis, Ziel (Konto- bzw. Organisations-ID), Ergebnis `ok`, Anbieter; handelnde Stelle ist das System. Nie das
-     * Subjekt. Die Konto-ID bleibt nach einer Löschung als Ziel und als `actor_id` älterer Zeilen stehen, bis die Frist
-     * des Sicherheitsprotokolls sie entfernt.
+     * Subjekt. Nach einer Löschung entfernt `SecurityLog::forget()` die Konto-ID sofort aus allen Einträgen (auch aus
+     * diesem); es bleibt das Pseudonym `target_ref` (D3, F79).
      *
      * @param  'account'|'organization'  $targetType
      */

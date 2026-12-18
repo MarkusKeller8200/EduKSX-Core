@@ -7,6 +7,7 @@ use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 /**
@@ -41,6 +42,34 @@ final class IdentAccountEvents
         $key = config('eduksx.federation.ident_provider');
 
         return is_string($key) && $key !== '' ? $key : null;
+    }
+
+    /**
+     * Einrichtung prüfen (für `eduksx:anmeldung-pruefen`): null, wenn alles bereit ist, sonst ein Hinweis ohne
+     * Personendaten. Ist etwas falsch, endet jedes Konto-Ereignis mit 500 und hält damit auch die übrigen
+     * Bereinigungen desselben Ereignisses (Sperrstand, Zugang ohne Konto) auf, bis Ident aufgibt.
+     */
+    public static function misconfiguration(): ?string
+    {
+        $key = self::providerKey();
+        if ($key === null) {
+            return null;
+        }
+        try {
+            if (Federation::provider($key) === null) {
+                return "eduksx.federation.ident_provider nennt «{$key}», der Anbieter ist nicht eingerichtet.";
+            }
+        } catch (\InvalidArgumentException $e) {
+            return 'Anbieter für Ident ungültig: '.$e->getMessage();
+        }
+        if (! Federation::accounts() instanceof AccountLifecycle) {
+            return 'Das Kontomodell des Moduls setzt Federation\\AccountLifecycle nicht um (Federation::accountsUsing()).';
+        }
+        if (! Schema::hasTable(Federation::TABLE)) {
+            return 'Tabelle '.Federation::TABLE.' fehlt: vendor:publish --tag='.Federation::MIGRATIONS_TAG.' und migrieren.';
+        }
+
+        return null;
     }
 
     /** Listener anhängen (CoreServiceProvider, nur wenn eingeschaltet). */
@@ -79,8 +108,8 @@ final class IdentAccountEvents
     public static function organizationDeleted(PlatformEventReceived $event): void
     {
         $organizationId = $event->data['organization_id'] ?? null;
-        $provider = self::providerKey();
-        if (! is_string($organizationId) || $provider === null) {
+        $provider = self::provider($event)->key;
+        if (! is_string($organizationId)) {
             return;
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->removeOrganization($organizationId));
@@ -94,20 +123,32 @@ final class IdentAccountEvents
      */
     private static function account(PlatformEventReceived $event): array
     {
-        $key = self::providerKey();
+        $provider = self::provider($event);
         $subject = $event->data['subject'] ?? null;
-        $provider = $key !== null ? Federation::provider($key) : null;
-        if ($provider === null) {
-            Log::error('eduksx.federation.ident_provider_missing', ['type' => $event->type]);
-
-            throw ProblemException::common(500, 'event_failed', 'Anbieter für Ident ist nicht eingerichtet.');
-        }
         $accountId = is_string($subject) && $subject !== '' ? IdentityLinks::accountForSubject($provider->issuer, $subject) : null;
         if ($accountId === null) {
             Log::info('eduksx.federation.event_unmatched', ['type' => $event->type]);
         }
 
         return [$provider->key, $accountId];
+    }
+
+    /** Anbieter aus `eduksx.federation.ident_provider`; fehlt oder ungültig → 500 (Ident wiederholt). */
+    private static function provider(PlatformEventReceived $event): Provider
+    {
+        $key = self::providerKey();
+        try {
+            $provider = $key !== null ? Federation::provider($key) : null;
+        } catch (\InvalidArgumentException) {
+            $provider = null;
+        }
+        if ($provider === null) {
+            Log::error('eduksx.federation.ident_provider_missing', ['type' => $event->type]);
+
+            throw ProblemException::common(500, 'event_failed', 'Anbieter für Ident ist nicht eingerichtet.');
+        }
+
+        return $provider;
     }
 
     /** @param  callable(AccountLifecycle): void  $step */

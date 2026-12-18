@@ -6,6 +6,7 @@ use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\IdentAccountEvents;
 use EduKSX\Core\Federation\Jwks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Settings\Settings;
@@ -80,6 +81,15 @@ final class FederationCheckCommand extends Command
         $this->info('Client-Geheimnis: gesetzt.');
         if ($metadata->endSessionEndpoint === null) {
             $this->warn('Der Anbieter nennt keine Abmeldeadresse: Abmelden beendet nur die Sitzung im Modul.');
+        }
+        if ($provider->key === IdentAccountEvents::providerKey()) {
+            $problem = IdentAccountEvents::misconfiguration();
+            if ($problem !== null) {
+                $this->error('Konten aus Ident (#184): '.$problem);
+
+                return self::FAILURE;
+            }
+            $this->info('Konten aus Ident: Ereignisse gehen an das Kontomodell des Moduls.');
         }
         $this->line('Jetzt im Browser anmelden: '.route('eduksx.federation.redirect', ['provider' => $provider->key]));
 
