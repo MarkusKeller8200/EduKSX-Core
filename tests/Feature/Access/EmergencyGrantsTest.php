@@ -148,7 +148,7 @@ final class EmergencyGrantsTest extends TestCase
         return [];
     }
 
-    private static function count(string $action, ?string $result = null): int
+    private static function logged(string $action, ?string $result = null): int
     {
         return DB::table(SecurityLog::table())->where('action', $action)->when($result !== null, fn ($q) => $q->where('result', $result))->count();
     }
@@ -165,7 +165,7 @@ final class EmergencyGrantsTest extends TestCase
         $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.support')->reason);
         $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.read_protected')->reason);
         $this->assertSame(AccessDecision::ORGANIZATION, AccessCheck::decidePlatform(self::claim(), 'pupils.support')->reason);
-        $this->assertSame(0, self::count('access.emergency_used'));
+        $this->assertSame(0, self::logged('access.emergency_used'));
     }
 
     /** E79, R7, Q4, Q5, Q6: Start nur mit Startrolle, frischem zweitem Faktor, 1–60 Minuten, Anlass, Referenz und begrenztem Umfang; jede Abweisung im Protokoll. */
@@ -190,7 +190,7 @@ final class EmergencyGrantsTest extends TestCase
         }
 
         $this->assertSame(0, DB::table(EmergencyGrants::TABLE)->count());
-        $this->assertSame(count($cases), self::count('access.emergency_start_denied', 'denied'));
+        $this->assertSame(count($cases), self::logged('access.emergency_start_denied', 'denied'));
         $this->assertSame(0, DB::table(SecurityLog::table())->where('details', 'like', '%Anna%')->count(), 'kein Freitext im Protokoll');
         Event::assertNotDispatched(EmergencyGrantChanged::class);
     }
@@ -203,7 +203,7 @@ final class EmergencyGrantsTest extends TestCase
         $this->assertTrue(self::use('pupils.support')->allowed);
         $this->assertTrue(self::use('pupils.read_protected')->allowed);
         $this->assertTrue(self::use('pupils.support')->allowed);
-        $this->assertSame(3, self::count('access.emergency_used', 'ok'), 'jede Nutzung, nicht nur die erste');
+        $this->assertSame(3, self::logged('access.emergency_used', 'ok'), 'jede Nutzung, nicht nur die erste');
 
         $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.export_protected')->reason, 'nicht im Umfang');
         $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.read')->reason, 'nicht im Umfang');
@@ -236,7 +236,7 @@ final class EmergencyGrantsTest extends TestCase
         }
 
         $this->assertSame(AccessDecision::AUDIT_UNAVAILABLE, self::use('pupils.support')->reason);
-        $this->assertSame(0, self::count('access.emergency_used'));
+        $this->assertSame(0, self::logged('access.emergency_used'));
     }
 
     /** Q5: Je Konto und Organisation höchstens ein laufender Zugriff, keine Verlängerung; Neustart erst nach dem Ende. */
@@ -244,7 +244,7 @@ final class EmergencyGrantsTest extends TestCase
     {
         $first = self::start();
         $this->assertNotSame([], self::refused(fn () => self::start()));
-        $this->assertSame(1, self::count('access.emergency_start_denied'));
+        $this->assertSame(1, self::logged('access.emergency_start_denied'));
 
         EmergencyGrants::end(self::claim(), $first);
         $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.support')->reason);
@@ -272,7 +272,7 @@ final class EmergencyGrantsTest extends TestCase
         $this->assertSame(1, EmergencyGrants::expire());
         $row = self::grant($id);
         $this->assertSame(['expired', '2026-12-25'], [$row['end_kind'], substr((string) $row['review_due_on'], 0, 10)]);
-        $this->assertSame(1, self::count('access.emergency_expired'));
+        $this->assertSame(1, self::logged('access.emergency_expired'));
         Event::assertDispatched(EmergencyGrantChanged::class, fn (EmergencyGrantChanged $e): bool => $e->kind === 'expired' && $e->endedAt !== null);
 
         // Ende an einem Montagabend in Zürich: Frist bis Montag der Folgewoche
@@ -297,7 +297,7 @@ final class EmergencyGrantsTest extends TestCase
         $this->assertSame(1, EmergencyGrants::expire(), 'Entzug der Startrolle wirkt schon im Minutenlauf');
         $this->assertSame('revoked', self::grant($second)['end_kind']);
         $this->assertSame(AccessDecision::NO_PATH, self::use('pupils.support', claim: self::claim('betrieb-2'))->reason);
-        $this->assertSame(2, self::count('access.emergency_revoked'));
+        $this->assertSame(2, self::logged('access.emergency_revoked'));
     }
 
     /** Q5: Mehr als drei Starts je Konto und Organisation in 24 Stunden gehen an die Kontrollrollen. */
@@ -308,7 +308,7 @@ final class EmergencyGrantsTest extends TestCase
             CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(10));
         }
 
-        $this->assertSame(1, self::count('access.emergency_frequent'));
+        $this->assertSame(1, self::logged('access.emergency_frequent'));
         Event::assertDispatched(EmergencyGrantChanged::class, fn (EmergencyGrantChanged $e): bool => $e->kind === 'frequent' && $e->recipients === EmergencyGrants::CONTROL);
     }
 
@@ -325,14 +325,14 @@ final class EmergencyGrantsTest extends TestCase
         EmergencyGrants::end(self::claim(), $id);
 
         $this->assertNotSame([], self::refused(fn () => EmergencyGrants::review(self::ORG, $id, 'konto-1', EmergencyGrants::APPROPRIATE)), 'Organisations-Admin');
-        $this->assertSame(1, self::count('access.emergency_reviewed', 'denied'));
+        $this->assertSame(1, self::logged('access.emergency_reviewed', 'denied'));
         $this->assertNotSame([], self::refused(fn () => EmergencyGrants::review(self::ORG, $id, 'betrieb-1', EmergencyGrants::APPROPRIATE)), 'eigener Zugriff');
         $this->assertNotSame([], self::refused(fn () => EmergencyGrants::review(self::ORG, $id, 'konto-9', 'passt schon')), 'kein Freitext');
         $this->assertNotSame([], self::refused(fn () => EmergencyGrants::review(self::OTHER, $id, 'konto-9', EmergencyGrants::APPROPRIATE)), 'andere Organisation');
 
         $overview = EmergencyGrants::overview(self::ORG, 'konto-10');
         $this->assertSame([$id, self::REF, false, null], [$overview[0]['id'], $overview[0]['reference'], $overview[0]['overdue'], $overview[0]['review_result']]);
-        $this->assertSame(1, self::count('access.emergency_viewed', 'ok'));
+        $this->assertSame(1, self::logged('access.emergency_viewed', 'ok'));
 
         EmergencyGrants::review(self::ORG, $id, 'konto-9', EmergencyGrants::NOT_APPROPRIATE);
         $this->assertSame(['not_appropriate', 'konto-9'], [self::grant($id)['review_result'], self::grant($id)['reviewed_by_id']]);
@@ -350,7 +350,7 @@ final class EmergencyGrantsTest extends TestCase
         $this->assertSame(0, EmergencyGrants::escalate(new DateTimeImmutable('2026-12-25T20:00:00Z')), 'am letzten Tag noch nicht');
         $this->assertSame(1, EmergencyGrants::escalate(new DateTimeImmutable('2026-12-28T06:00:00Z')));
         $this->assertSame(0, EmergencyGrants::escalate(new DateTimeImmutable('2026-12-29T06:00:00Z')));
-        $this->assertSame(1, self::count('access.emergency_review_overdue'));
+        $this->assertSame(1, self::logged('access.emergency_review_overdue'));
         Event::assertDispatched(EmergencyGrantChanged::class, fn (EmergencyGrantChanged $e): bool => $e->kind === 'review_overdue' && $e->recipients === [EmergencyGrants::PRESIDENT]);
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-30T08:00:00Z'));
