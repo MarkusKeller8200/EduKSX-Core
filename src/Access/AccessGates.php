@@ -30,10 +30,12 @@ final class AccessGates
 {
     /**
      * @param  Closure(mixed): (RoleClaim|null)  $claimOf  Geprüfter Claim der laufenden Anfrage zur Person
+     * @param  (Closure(mixed): (PlatformClaim|null))|null  $platformClaimOf  Geprüfter Claim der Plattform (E61); ohne
+     *                                                                        ihn werden Rechte der Plattform verweigert
      *
      * @throws LogicException wenn das Manifest nicht Schema 2 oder ungültig ist
      */
-    public static function register(Closure $claimOf): void
+    public static function register(Closure $claimOf, ?Closure $platformClaimOf = null): void
     {
         /** @var array<array-key, mixed> $manifest */
         $manifest = (array) config('eduksx.access', []);
@@ -43,7 +45,7 @@ final class AccessGates
         }
         foreach (array_keys((array) ($manifest['abilities'] ?? [])) as $ability) {
             $ability = (string) $ability;
-            Gate::define($ability, fn (mixed $user, mixed $subject = null): bool => self::allows($claimOf, $user, $ability, $subject));
+            Gate::define($ability, fn (mixed $user, mixed $subject = null): bool => self::decide($claimOf, $user, $ability, $subject, $platformClaimOf)->allowed);
         }
     }
 
@@ -51,9 +53,21 @@ final class AccessGates
      * Entscheid mit Erklärung für dasselbe Recht und Objekt wie das Gate (für Inspektor und Protokoll).
      *
      * @param  Closure(mixed): (RoleClaim|null)  $claimOf
+     * @param  (Closure(mixed): (PlatformClaim|null))|null  $platformClaimOf
      */
-    public static function decide(Closure $claimOf, mixed $user, string $ability, mixed $subject = null): AccessDecision
+    public static function decide(Closure $claimOf, mixed $user, string $ability, mixed $subject = null, ?Closure $platformClaimOf = null): AccessDecision
     {
+        /** @var array<array-key, mixed> $manifest */
+        $manifest = (array) config('eduksx.access', []);
+        if (AccessManifest::context($manifest, $ability) === 'platform') {
+            // eigener Kontext (R45): nur der Claim der Plattform, nie ein Objekt mit Geltungsbereichen
+            $claim = $user === null || $platformClaimOf === null ? null : $platformClaimOf($user);
+            if (! $claim instanceof PlatformClaim || $subject !== null) {
+                return new AccessDecision(false, AccessDecision::NO_PATH, $ability);
+            }
+
+            return AccessCheck::decidePlatform($claim, $ability);
+        }
         $claim = $user === null ? null : $claimOf($user);
         $scopes = self::scopesOf($subject);
         if (! $claim instanceof RoleClaim || $scopes === null) {
@@ -61,12 +75,6 @@ final class AccessGates
         }
 
         return AccessCheck::decide($claim, new AccessRequest($ability, $claim->organizationId, $scopes));
-    }
-
-    /** @param  Closure(mixed): (RoleClaim|null)  $claimOf */
-    private static function allows(Closure $claimOf, mixed $user, string $ability, mixed $subject): bool
-    {
-        return self::decide($claimOf, $user, $ability, $subject)->allowed;
     }
 
     /**

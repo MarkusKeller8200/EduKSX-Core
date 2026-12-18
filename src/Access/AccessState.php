@@ -31,6 +31,10 @@ use Throwable;
  *     AccessState::isStale($organizationId);    // true: privilegierte und besonders schützenswerte Rechte verweigern
  *     AccessState::allowed($claim);             // Einträge des Claims ohne gesperrte Konten, Zuweisungen, Rollen
  *
+ * Die Plattform hat je Modul einen eigenen Stand (E62): Meldung und Abgleich tragen dann `context: platform` und
+ * keine Organisation; lokal liegt er unter {@see PLATFORM}. Die Sperre eines Kontos in einer Organisation sperrt seine
+ * Plattformrollen nicht und umgekehrt.
+ *
  * Regeln: Eine Sperre wirkt ab Eingang, auch wenn die Versionsfolge eine Lücke hat (die Lücke macht den Stand
  * zusätzlich «veraltet», bis ein Abgleich sie schliesst). Der Stand geht nie zurück: ältere Meldungen und Antworten
  * werden verworfen (R39). Was nicht der Form entspricht, gibt nichts frei (R34). Einschalten mit
@@ -66,6 +70,12 @@ final class AccessState
     public const CONFIGURATION = 'configuration';
 
     public const MODULE = 'module';
+
+    /**
+     * Schlüssel, unter dem der Sperrstand der Plattform für dieses Modul liegt (E62): die Null-UUID an der Stelle der
+     * Organisation. Keine Organisation trägt sie; von aussen wird sie als Organisation nie angenommen.
+     */
+    public const PLATFORM = '00000000-0000-0000-0000-000000000000';
 
     public const KINDS = [self::ACCOUNT, self::ASSIGNMENT, self::ROLE, self::GUEST_SESSION, self::CONFIGURATION, self::MODULE];
 
@@ -128,7 +138,7 @@ final class AccessState
      */
     public static function applyEvent(array $data): string
     {
-        $organizationId = is_string($data['organization_id'] ?? null) && Str::isUuid($data['organization_id']) ? strtolower($data['organization_id']) : null;
+        $organizationId = self::keyOf($data);
         $version = $data['security_version'] ?? null;
         $changes = self::changes($data['changes'] ?? null);
         if ($organizationId === null || ! is_string($data['module'] ?? null) || ! is_int($version) || $version < 1 || $changes === null) {
@@ -177,12 +187,15 @@ final class AccessState
     public static function applyState(mixed $state): bool
     {
         Schemas::assertValid('access-state', $state, 'v2');
-        /** @var array{organization_id: string, module: string, security_version: int, configuration_version: string, generated_at: string, complete: bool, since?: int, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
+        /** @var array{organization_id?: string, context?: string, module: string, security_version: int, configuration_version: string, generated_at: string, complete: bool, since?: int, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
         $state = json_decode((string) json_encode($state), true, flags: JSON_THROW_ON_ERROR);
         if ($state['module'] !== Module::key()) {
             throw new InvalidArgumentException("Sperrstand gilt für das Modul «{$state['module']}», nicht für dieses.");
         }
-        $organizationId = strtolower($state['organization_id']);
+        $organizationId = self::keyOf($state);
+        if ($organizationId === null) {
+            throw new InvalidArgumentException('Sperrstand: Organisation und Kontext passen nicht zusammen.');
+        }
 
         return DB::transaction(function () use ($organizationId, $state): bool {
             $known = self::lock($organizationId)['security_version'];
@@ -263,17 +276,26 @@ final class AccessState
     }
 
     /**
-     * Organisationen im Abgleich: alle mit lokalem Stand.
+     * Organisationen im Abgleich: alle mit lokalem Stand, ohne den Stand der Plattform ({@see platformNeeded()}).
      *
      * @return list<string>
      */
     public static function organizations(): array
     {
-        return array_values(array_map(strval(...), DB::table(self::STATES)->whereNull('purge_at')->orderBy('organization_id')->pluck('organization_id')->all()));
+        return array_values(array_map(strval(...), DB::table(self::STATES)->whereNull('purge_at')->where('organization_id', '<>', self::PLATFORM)->orderBy('organization_id')->pluck('organization_id')->all()));
     }
 
     /**
-     * Abgleich mit Ident für eine Organisation (E52): holt die Änderungen seit der bekannten Sicherheitsversion und,
+     * Braucht das Modul den Sperrstand der Plattform (E62)? Ja, sobald sein Manifest Rechte im Plattformkontext kennt
+     * (Modus `platform` oder `hybrid`). Dann gleicht `eduksx:zugriffsstand` auch {@see PLATFORM} ab.
+     */
+    public static function platformNeeded(): bool
+    {
+        return in_array(config('eduksx.access.mode'), ['platform', 'hybrid'], true);
+    }
+
+    /**
+     * Abgleich mit Ident für eine Organisation (E52) oder, mit {@see PLATFORM}, für die Plattform (E62): holt die Änderungen seit der bekannten Sicherheitsversion und,
      * wenn sie nicht anschliessen, eine Lücke offen ist oder `$complete` gesetzt ist (täglich, E57), den vollständigen
      * Stand. false: nicht gelungen – der
      * Stand veraltet dann von selbst (R38), es wird nichts freigegeben. Im lokalen Betrieb gibt es keinen Abgleich.
@@ -287,11 +309,12 @@ final class AccessState
         try {
             $state = (array) DB::table(self::STATES)->where('organization_id', $organizationId)->first(['security_version', 'synced_at', 'gap_at']);
             $partial = ! $complete && is_string($state['synced_at'] ?? null) && ($state['gap_at'] ?? null) === null;
-            if ($partial && self::applyState(IdentAccessClient::state($organizationId, (int) ($state['security_version'] ?? 0)))) {
+            $fetch = fn (?int $since = null): array => $organizationId === self::PLATFORM ? IdentAccessClient::platformState($since) : IdentAccessClient::state($organizationId, $since);
+            if ($partial && self::applyState($fetch((int) ($state['security_version'] ?? 0)))) {
                 return true;
             }
 
-            if (self::applyState(IdentAccessClient::state($organizationId))) {
+            if (self::applyState($fetch())) {
                 return true;
             }
             Log::warning('eduksx.access_state.sync_failed', ['reason' => 'Antwort älter als der lokale Stand oder nicht aktuell.']);
@@ -366,16 +389,7 @@ final class AccessState
         if ($entries === [] || ! self::versionMatches($claim)) {
             return [];
         }
-        $blocked = [];
-        $rows = DB::table(self::ENTRIES)
-            ->where('organization_id', $claim->organizationId)
-            ->whereIn('kind', [self::ACCOUNT, self::MODULE, self::ASSIGNMENT, self::ROLE, self::GUEST_SESSION])
-            ->whereIn('effect', self::BLOCKING)
-            ->get(['kind', 'entry_id']);
-        foreach ($rows as $row) {
-            $row = (array) $row;
-            $blocked[$row['kind'].' '.$row['entry_id']] = true;
-        }
+        $blocked = self::blocked($claim->organizationId);
         if ($blocked === []) {
             return $entries;
         }
@@ -387,6 +401,72 @@ final class AccessState
         return array_values(array_filter($entries, fn (ClaimEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
             && ! isset($blocked[self::ROLE.' '.$entry->sourceRole])
             && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]))));
+    }
+
+    /**
+     * Einträge des Claims der Plattform, die jetzt gelten und im Sperrstand der Plattform nicht gesperrt sind (E62).
+     * Leer, wenn das Konto, das Modul oder die Gastsitzung gesperrt ist oder die Version im Claim nicht der bekannten
+     * Konfigurationsversion der Plattform entspricht (E56); sonst ohne Einträge, deren Zuweisung oder Modulrolle
+     * gesperrt oder entzogen ist. Sperren aus einer Organisation zählen hier nicht.
+     *
+     * @return list<PlatformEntry>
+     */
+    public static function allowedPlatform(PlatformClaim $claim): array
+    {
+        $entries = $claim->entriesAt(self::now());
+        $known = self::configurationVersion(self::PLATFORM);
+        if ($entries === [] || ($known !== null && $known !== $claim->version)) {
+            return [];
+        }
+        $blocked = self::blocked(self::PLATFORM);
+        if (isset($blocked[self::ACCOUNT.' '.$claim->subject]) || isset($blocked[self::MODULE.' '.Module::key()])
+            || ($claim->sessionId !== null && isset($blocked[self::GUEST_SESSION.' '.$claim->sessionId]))) {
+            return [];
+        }
+
+        return array_values(array_filter($entries, fn (PlatformEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
+            && ! isset($blocked[self::ROLE.' '.$entry->role])));
+    }
+
+    /**
+     * Bekannte Sperren und Entzüge eines Stands als Menge «Art ID».
+     *
+     * @return array<string, true>
+     */
+    private static function blocked(string $key): array
+    {
+        $blocked = [];
+        $rows = DB::table(self::ENTRIES)
+            ->where('organization_id', $key)
+            ->whereIn('kind', [self::ACCOUNT, self::MODULE, self::ASSIGNMENT, self::ROLE, self::GUEST_SESSION])
+            ->whereIn('effect', self::BLOCKING)
+            ->get(['kind', 'entry_id']);
+        foreach ($rows as $row) {
+            $row = (array) $row;
+            $blocked[$row['kind'].' '.$row['entry_id']] = true;
+        }
+
+        return $blocked;
+    }
+
+    /**
+     * Schlüssel des Stands aus Meldung oder Antwort: die Organisation oder, mit `context: platform` und ohne
+     * Organisation, {@see PLATFORM}. null, wenn beides nicht zusammenpasst oder die Organisation fehlt.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    private static function keyOf(array $data): ?string
+    {
+        $context = $data['context'] ?? 'organization';
+        $organizationId = $data['organization_id'] ?? null;
+        if ($context === 'platform') {
+            return $organizationId === null ? self::PLATFORM : null;
+        }
+        if ($context !== 'organization' || ! is_string($organizationId) || ! Str::isUuid($organizationId) || strtolower($organizationId) === self::PLATFORM) {
+            return null;
+        }
+
+        return strtolower($organizationId);
     }
 
     /**
@@ -417,6 +497,9 @@ final class AccessState
      */
     public static function forgetOrganization(string $organizationId): void
     {
+        if (strtolower($organizationId) === self::PLATFORM) {
+            return;
+        }
         $at = self::now()->addSeconds(self::PURGE_AFTER);
         DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->whereNull('purge_at')->update(['purge_at' => $at]);
         DB::table(self::ENTRIES)->where('organization_id', strtolower($organizationId))->whereNull('purge_at')->update(['purge_at' => $at]);

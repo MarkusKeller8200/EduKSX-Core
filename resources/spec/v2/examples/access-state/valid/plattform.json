@@ -1,0 +1,24 @@
+{
+  "context": "platform",
+  "module": "registry",
+  "security_version": 118,
+  "configuration_version": "42",
+  "generated_at": "2026-12-17T22:31:00Z",
+  "complete": true,
+  "entries": [
+    {
+      "kind": "assignment",
+      "effect": "locked",
+      "id": "a-31",
+      "security_version": 117,
+      "effective_at": "2026-12-17T22:29:40Z"
+    },
+    {
+      "kind": "account",
+      "effect": "locked",
+      "id": "312845729384756201",
+      "security_version": 118,
+      "effective_at": "2026-12-17T22:30:00Z"
+    }
+  ]
+}

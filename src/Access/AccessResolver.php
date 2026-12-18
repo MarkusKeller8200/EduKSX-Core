@@ -8,7 +8,7 @@ namespace EduKSX\Core\Access;
  * vollständiger Weg zulässig ist. Reine Auswertung ohne Datenbank; den Anschluss an Claim und Sperrstand macht
  * {@see AccessCheck}.
  *
- * Reihenfolge: Manifest gültig → Recht bekannt → Kontext → Schutzklasse → Akteur → veralteter Stand → Step-up, danach
+ * Reihenfolge: Manifest gültig → Recht bekannt → Kontext (je Kontext ein eigener Claim, R45) → Schutzklasse → Akteur → veralteter Stand → Step-up, danach
  * je Zugriffsweg (ein Eintrag des Claims): Modulrolle enthält das Recht → vererbbar (R27, je Recht) → delegierbar
  * (E38) → Befristung → zulässige Typen der Geltungsbereiche → alle Geltungsbereiche der Zuweisung treffen das Objekt
  * (R17, R21). Wege weiten einander nie aus: Jeder wird für sich geprüft. Im Zweifel wird verweigert (R34).
@@ -29,7 +29,7 @@ final class AccessResolver
      */
     public static function decide(array $manifest, array $entries, AccessRequest $request, string $actor, bool $stale, bool $stepUp): AccessDecision
     {
-        $ability = self::ability($manifest, $request, $actor, $stale, $stepUp);
+        $ability = self::ability($manifest, $request->ability, 'organization', $actor, $stale, $stepUp);
         if (is_string($ability)) {
             return new AccessDecision(false, $ability, $request->ability);
         }
@@ -52,6 +52,32 @@ final class AccessResolver
     }
 
     /**
+     * Prüfung im Plattformkontext (R45, E61): eigener Claim, keine Organisation, keine Geltungsbereiche. Ein Weg ist
+     * ein Eintrag des Claims `eduksx_platform`, dessen Modulrolle das Recht enthält. Rechte einer Organisation werden
+     * hier nie erlaubt; ein veralteter Sperrstand der Plattform verweigert alles (E62).
+     *
+     * @param  array<array-key, mixed>  $manifest  Inhalt von `eduksx.access` (Schema 2)
+     * @param  list<PlatformEntry>  $entries  Geltende, nicht gesperrte Einträge ({@see AccessState::allowedPlatform()})
+     */
+    public static function decidePlatform(array $manifest, array $entries, string $ability, string $actor, bool $stale, bool $stepUp): AccessDecision
+    {
+        $definition = self::ability($manifest, $ability, 'platform', $actor, $stale, $stepUp);
+        if (is_string($definition)) {
+            return new AccessDecision(false, $definition, $ability);
+        }
+        /** @var array<string, list<string>> $roles */
+        $roles = $manifest['roles'] ?? [];
+        $paths = [];
+        foreach ($entries as $entry) {
+            if (in_array($ability, $roles[$entry->role] ?? [], true)) {
+                $paths[] = ['assignment' => $entry->assignment, 'role' => $entry->role, 'source_role' => '', 'inherited' => false, 'delegated' => false, 'scopes' => []];
+            }
+        }
+
+        return new AccessDecision($paths !== [], $paths !== [] ? AccessDecision::ALLOWED : AccessDecision::NO_PATH, $ability, $paths);
+    }
+
+    /**
      * Geltungsbereiche je zulässigem Weg, für die Einschränkung von Abfragen: Liste von «Typ → ID», innerhalb eines
      * Wegs gelten alle zugleich, zwischen den Wegen genügt einer. Leer = nichts sichtbar. Ein Weg nur mit
      * `organization` steht für die ganze Organisation.
@@ -67,7 +93,7 @@ final class AccessResolver
      */
     public static function scopes(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp): array
     {
-        $ability = self::ability($manifest, $request, $actor, $stale, $stepUp);
+        $ability = self::ability($manifest, $request->ability, 'organization', $actor, $stale, $stepUp);
         if (is_string($ability)) {
             return [];
         }
@@ -92,18 +118,18 @@ final class AccessResolver
      * @param  array<array-key, mixed>  $manifest
      * @return array<string, mixed>|string
      */
-    private static function ability(array $manifest, AccessRequest $request, string $actor, bool $stale, bool $stepUp): array|string
+    private static function ability(array $manifest, string $name, string $context, string $actor, bool $stale, bool $stepUp): array|string
     {
         if (AccessManifest::problems($manifest) !== []) {
             return AccessDecision::MANIFEST_INVALID;
         }
         /** @var array{mode: string, abilities: array<string, array<string, mixed>>} $manifest */
-        $ability = $manifest['abilities'][$request->ability] ?? null;
+        $ability = $manifest['abilities'][$name] ?? null;
         if ($ability === null) {
             return AccessDecision::UNKNOWN_ABILITY;
         }
-        if (($ability['context'] ?? ($manifest['mode'] === 'platform' ? 'platform' : 'organization')) !== 'organization') {
-            return AccessDecision::PLATFORM;
+        if (AccessManifest::context($manifest, $name) !== $context) {
+            return $context === 'organization' ? AccessDecision::PLATFORM : AccessDecision::ORGANIZATION;
         }
         if ($ability['protection'] === 'system') {
             return AccessDecision::SYSTEM;
@@ -111,7 +137,8 @@ final class AccessResolver
         if (! in_array($actor, (array) $ability['actors'], true)) {
             return AccessDecision::ACTOR;
         }
-        if ($stale && ($ability['protection'] !== 'normal' || $ability['sensitive'] === true)) {
+        // im Plattformkontext verweigert ein veralteter Stand alles (E62)
+        if ($stale && ($context === 'platform' || $ability['protection'] !== 'normal' || $ability['sensitive'] === true)) {
             return AccessDecision::STALE;
         }
         if ($ability['step_up'] === true && ! $stepUp) {

@@ -46,8 +46,29 @@ final class IdentAccessClient
             $query['since'] = $since;
         }
         $state = self::get('access/state', $query, 'access-state');
-        if (strtolower((string) $state['organization_id']) !== $query['organization_id'] || $state['module'] !== Module::key()) {
+        if (strtolower((string) ($state['organization_id'] ?? '')) !== $query['organization_id'] || $state['module'] !== Module::key()) {
             throw new IdentAccessFailed('Ident: Der Sperrstand gilt nicht für die angefragte Organisation und dieses Modul.');
+        }
+
+        return $state;
+    }
+
+    /**
+     * Stand der Plattform für dieses Modul (E62): wie {@see state()}, mit `context=platform` und ohne Organisation.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws IdentAccessFailed
+     */
+    public static function platformState(?int $since = null): array
+    {
+        $query = ['context' => 'platform'];
+        if ($since !== null) {
+            $query['since'] = $since;
+        }
+        $state = self::get('access/state', $query, 'access-state');
+        if (($state['context'] ?? null) !== 'platform' || $state['module'] !== Module::key()) {
+            throw new IdentAccessFailed('Ident: Der Sperrstand gilt nicht für die Plattform und dieses Modul.');
         }
 
         return $state;
