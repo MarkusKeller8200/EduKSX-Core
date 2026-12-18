@@ -113,6 +113,11 @@ final class LocalClaim
                 }
                 $seen[$moduleRole] = true;
                 $entry = ['role' => $moduleRole, 'scopes' => $assignment->scopes, 'inherited' => $source !== $role, 'assignment' => $id, 'source_role' => $source];
+                if ($assignment->delegatedFrom !== null) {
+                    // Delegation: Die Prüfung lässt nur delegierbare Rechte durch und kennt die Quellzuweisung (R36)
+                    $entry['delegated'] = true;
+                    $entry['delegated_from'] = strtolower($assignment->delegatedFrom);
+                }
                 if ($assignment->validUntil !== null) {
                     $entry['valid_until'] = $assignment->validUntil->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
                 }

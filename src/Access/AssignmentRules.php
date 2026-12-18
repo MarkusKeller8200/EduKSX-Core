@@ -157,6 +157,81 @@ final class AssignmentRules
         return [];
     }
 
+    /**
+     * Ist die Zuweisung nach der Zuordnung dieses Moduls sensibel (E37, E43)? Ja, wenn die Funktionsrolle über ihre
+     * Modulrollen ein Recht mit `sensitive` oder `approval` gibt. Was andere Module zuordnen, weiss nur die
+     * vergebende Stelle.
+     *
+     * @param  array<array-key, mixed>  $manifest  Berechtigungsmanifest des Moduls (`eduksx.access`, Schema 2)
+     */
+    public static function sensitive(Assignment $assignment, array $manifest): bool
+    {
+        foreach (self::abilities($assignment, $manifest) as $ability) {
+            if (($ability['sensitive'] ?? false) === true || ($ability['approval'] ?? false) === true) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Gibt die Funktionsrolle in diesem Modul mindestens ein delegierbares Recht (R36)? Ohne ein solches Recht hätte
+     * eine Delegation keine Wirkung.
+     *
+     * @param  array<array-key, mixed>  $manifest  Berechtigungsmanifest des Moduls (`eduksx.access`, Schema 2)
+     */
+    public static function delegable(Assignment $assignment, array $manifest): bool
+    {
+        foreach (self::abilities($assignment, $manifest) as $ability) {
+            if (($ability['delegable'] ?? false) === true && ($ability['sensitive'] ?? false) !== true) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Rechte, die die Zuweisung in diesem Modul gibt: alle der eigenen Modulrollen, von den Modulrollen der
+     * Elternrollen nur die vererbbaren (R27).
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return list<array<array-key, mixed>>
+     */
+    private static function abilities(Assignment $assignment, array $manifest): array
+    {
+        $defined = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
+        $roles = is_array($manifest['roles'] ?? null) ? $manifest['roles'] : [];
+        $mapping = is_array($manifest['function_roles'] ?? null) ? $manifest['function_roles'] : [];
+        $role = $assignment->functionRole;
+        $sources = match (true) {
+            $role === null => [],
+            RoleCatalog::has($role) => [$role, ...RoleCatalog::ancestors($role)],
+            default => [$role],
+        };
+        /** @var array<string, bool> $paths Modulrolle → nur geerbt? Der direkte Weg gewinnt. */
+        $paths = array_fill_keys($assignment->moduleRoles, false);
+        foreach ($sources as $source) {
+            foreach (is_array($mapping[$source] ?? null) ? $mapping[$source] : [] as $moduleRole) {
+                if (is_string($moduleRole)) {
+                    $paths[$moduleRole] = ($paths[$moduleRole] ?? true) && $source !== $role;
+                }
+            }
+        }
+        $abilities = [];
+        foreach ($paths as $moduleRole => $inherited) {
+            foreach (is_array($roles[$moduleRole] ?? null) ? $roles[$moduleRole] : [] as $key) {
+                $ability = is_string($key) ? ($defined[$key] ?? null) : null;
+                if (is_array($ability) && (! $inherited || ($ability['inheritable'] ?? false) === true)) {
+                    $abilities[] = $ability;
+                }
+            }
+        }
+
+        return $abilities;
+    }
+
     /** Braucht die Zuweisung das Pflichtfeld Grundlage (E49)? Servicekonten immer. */
     public static function basisRequired(Assignment $assignment): bool
     {

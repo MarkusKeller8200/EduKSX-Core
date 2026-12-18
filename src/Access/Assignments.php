@@ -42,8 +42,10 @@ use stdClass;
  * - Unbefristete Zuweisungen werden zum Schuljahreswechsel bestätigt (review(), R9); was offen bleibt, sperrt
  *   {@see AssignmentReview} (E28). Rollen und Konten sperrt {@see AccessLocks}.
  *
- * Nicht hier (folgt in Etappe 2b): ob eine Zuweisung sensibel ist (aus der wirksamen Zuordnung, E43) und Delegation
- * (R36).
+ * - Sensibel ist eine Zuweisung auch, wenn die Zuordnung des eigenen Moduls ihrer Rolle ein Recht mit `sensitive`
+ *   oder `approval` gibt (E43); das leitet der Core aus dem Manifest ab.
+ * - Eine Delegation erfasst die Inhaberin bzw. der Inhaber mit delegate(); sie gilt erst nach der Bestätigung einer
+ *   zweiten Person mit `access.delegations.manage` und endet mit der Quellzuweisung (R36, E73).
  *
  * Nur im lokalen Betrieb (`eduksx.access_state.local`); mit Ident führt Ident die Zuweisungen. Tabelle:
  * `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`.
@@ -75,7 +77,9 @@ final class Assignments
      * als Antrag gespeichert.
      *
      * @param  string  $grantor  Konto, das die Zuweisung erfasst (stabile Referenz)
-     * @param  bool  $sensitive  Sensible Zuweisung nach E43; Servicekonten gelten immer als sensibel
+     * @param  bool  $sensitive  Sensibel wegen der Zuordnung eines anderen Moduls (E43). Ob die Zuordnung des eigenen Moduls
+     *                           ein Recht mit `sensitive` oder `approval` gibt, prüft der Core selbst; Servicekonten
+     *                           gelten immer als sensibel
      * @return string ID der Zuweisung; ihren Zustand liefert state()
      *
      * @throws AssignmentRefused
@@ -83,10 +87,10 @@ final class Assignments
     public static function request(Assignment $assignment, string $grantor, bool $sensitive = false): string
     {
         self::assertLocal();
-        $sensitive = $sensitive || $assignment->actor !== Assignment::PERSON;
+        $sensitive = $sensitive || $assignment->actor !== Assignment::PERSON || AssignmentRules::sensitive($assignment, self::manifest());
         $problems = [...AssignmentRules::problems($assignment), ...self::idProblems($grantor)];
         if ($assignment->delegatedFrom !== null) {
-            $problems[] = 'Delegationen nimmt dieser Baustein noch nicht an.';
+            $problems[] = 'Eine Delegation erfasst die Inhaberin bzw. der Inhaber selbst (delegate()).';
         }
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
@@ -101,29 +105,7 @@ final class Assignments
                 throw new AssignmentRefused($problems);
             }
             $state = AssignmentRules::grantProblems($assignment, $grantor, null, $sensitive) === [] ? self::ACTIVE : self::REQUESTED;
-            $id = (string) Str::uuid7();
-            $now = self::now();
-            DB::table(self::TABLE)->insert([
-                'id' => $id,
-                'organization_id' => $organizationId,
-                'actor' => $assignment->actor,
-                'subject' => $assignment->subject,
-                'function_role' => $assignment->functionRole,
-                'module_roles' => $assignment->actor === Assignment::PERSON ? null : json_encode($assignment->moduleRoles),
-                'scopes' => json_encode((object) $assignment->scopes),
-                'valid_from' => self::store($assignment->validFrom),
-                'valid_until' => $assignment->validUntil !== null ? self::store($assignment->validUntil) : null,
-                'basis' => $assignment->basis !== null ? trim($assignment->basis) : null,
-                'substitute_for' => $assignment->substituteFor,
-                'delegated_from' => null,
-                'state' => $state,
-                'sensitive' => $sensitive,
-                'requested_by_id' => $grantor,
-                'created_at' => $now,
-                'created_by_id' => $grantor,
-                'updated_at' => $now,
-                'updated_by_id' => $grantor,
-            ]);
+            $id = self::insert($assignment, $grantor, $state, $sensitive);
             self::log($state === self::ACTIVE ? 'access.assignment.granted' : 'access.assignment.requested', $organizationId, $id, $grantor);
 
             return $id;
@@ -131,7 +113,68 @@ final class Assignments
     }
 
     /**
-     * Antrag genehmigen: nur eine unabhängige zweite Person (R32, E26). Die Zuweisung wird wirksam.
+     * Eigene wirksame Zuweisung für eine befristete Zeit an eine andere Person delegieren (E30, R36, R7; E73). Die
+     * Delegation trägt dieselbe Funktionsrolle und dieselben Geltungsbereiche, liegt in der Laufzeit der Quelle und
+     * gibt nur die delegierbaren Rechte weiter. Sie ist immer ein Antrag: wirksam wird sie erst, wenn eine zweite
+     * Person mit `access.delegations.manage` sie mit approve() bestätigt. Eine Delegation lässt sich nicht
+     * weiterdelegieren.
+     *
+     * @param  string  $sourceId  Eigene Zuweisung, die delegiert wird
+     * @param  string  $to  Konto, das vertritt (stabile Referenz)
+     * @param  string  $by  Inhaberin bzw. Inhaber der Quellzuweisung
+     * @return string ID der Delegation
+     *
+     * @throws AssignmentRefused
+     */
+    public static function delegate(string $sourceId, string $to, DateTimeImmutable $from, DateTimeImmutable $until, string $by): string
+    {
+        self::assertLocal();
+        $problems = self::idProblems($by);
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+
+        return DB::transaction(function () use ($sourceId, $to, $from, $until, $by): string {
+            $row = Str::isUuid($sourceId) ? DB::table(self::TABLE)->where('id', strtolower($sourceId))->lockForUpdate()->first() : null;
+            $source = $row !== null ? self::assignment($row) : null;
+            // nur die eigene, jetzt wirksame Zuweisung; nach aussen dieselbe Meldung, ob es sie gibt oder nicht
+            if ($row === null || $source->subject !== $by || $source->actor !== Assignment::PERSON
+                || ! isset(self::effective($source->organizationId, $by)[(string) $row->id])) {
+                throw new AssignmentRefused(['Delegieren lässt sich nur eine eigene, jetzt wirksame Zuweisung (R7).']);
+            }
+            if ($source->delegatedFrom !== null) {
+                throw new AssignmentRefused(['Eine Delegation lässt sich nicht weiterdelegieren (R36).']);
+            }
+            if ($to === $by) {
+                throw new AssignmentRefused(['Niemand delegiert an sich selbst.']);
+            }
+            $delegation = new Assignment(Assignment::PERSON, $to, $source->organizationId, $source->functionRole, [], $source->scopes,
+                $from, $until, $source->basis, null, (string) $row->id);
+            $problems = AssignmentRules::problems($delegation);
+            if ($from < $source->validFrom || ($source->validUntil !== null && $until > $source->validUntil)) {
+                $problems[] = 'Die Delegation liegt innerhalb der Laufzeit der eigenen Zuweisung (R7).';
+            }
+            if ($until <= self::now()) {
+                $problems[] = 'Das Ende der Delegation liegt in der Vergangenheit.';
+            }
+            if (! AssignmentRules::delegable($delegation, self::manifest())) {
+                $problems[] = 'Diese Rolle gibt in diesem Modul kein delegierbares Recht (R36).';
+            }
+            $problems = [...$problems, ...AssignmentRules::combinationProblems($delegation, self::heldRoles($source->organizationId, $to, null))];
+            if ($problems !== []) {
+                throw new AssignmentRefused($problems);
+            }
+            $id = self::insert($delegation, $by, self::REQUESTED, AssignmentRules::sensitive($delegation, self::manifest()));
+            self::log('access.delegation.requested', $source->organizationId, $id, $by);
+
+            return $id;
+        });
+    }
+
+    /**
+     * Antrag genehmigen: nur eine unabhängige zweite Person (R32, E26). Die Zuweisung wird wirksam. Eine Delegation
+     * bestätigt, wer `access.delegations.manage` hat; ist sie sensibel, braucht es zusätzlich
+     * `access.approvals.approve` (E30, E73). Die Quellzuweisung muss dann noch wirksam sein.
      *
      * @throws AssignmentRefused
      */
@@ -144,7 +187,15 @@ final class Assignments
             if ($assignment->validUntil !== null && $assignment->validUntil <= self::now()) {
                 throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.']);
             }
-            self::authorize($approver, AccessAdministration::APPROVALS_APPROVE, $assignment);
+            if ($assignment->delegatedFrom !== null) {
+                self::authorize($approver, AccessAdministration::DELEGATIONS_MANAGE, $assignment);
+                if (! self::sourceEffective($assignment, self::now())) {
+                    throw new AssignmentRefused(['Die Quellzuweisung der Delegation ist nicht mehr wirksam.']);
+                }
+            }
+            if ($assignment->delegatedFrom === null || (bool) $row->sensitive) {
+                self::authorize($approver, AccessAdministration::APPROVALS_APPROVE, $assignment);
+            }
             $problems = [
                 ...AssignmentRules::grantProblems($assignment, (string) $row->requested_by_id, $approver, (bool) $row->sensitive),
                 ...AssignmentRules::combinationProblems($assignment, self::heldRoles((string) $row->organization_id, $assignment->subject, (string) $row->id)),
@@ -154,7 +205,7 @@ final class Assignments
             }
 
             return ['state' => self::ACTIVE, 'decided_by_id' => $approver, 'decided_at' => self::now()];
-        }, 'access.assignment.approved');
+        }, self::isDelegation($id) ? 'access.delegation.approved' : 'access.assignment.approved');
     }
 
     /**
@@ -170,7 +221,7 @@ final class Assignments
                 throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.']);
             }
             if ($by !== $row->requested_by_id && $by !== $assignment->subject) {
-                self::authorize($by, AccessAdministration::APPROVALS_APPROVE, $assignment);
+                self::authorize($by, $assignment->delegatedFrom !== null ? AccessAdministration::DELEGATIONS_MANAGE : AccessAdministration::APPROVALS_APPROVE, $assignment);
             }
 
             return ['state' => self::REJECTED, 'decided_by_id' => $by, 'decided_at' => self::now()];
@@ -300,7 +351,7 @@ final class Assignments
     }
 
     /**
-     * Zuweisung endgültig entziehen (wirksam oder gesperrt). Nicht möglich für die letzte wirksame
+     * Zuweisung endgültig entziehen (wirksam oder gesperrt); abhängige Delegationen enden mit ihr (R36). Nicht möglich für die letzte wirksame
      * `org_admin`-Zuweisung der Organisation (E37) und für die letzte Rolle der Schulverwaltung, solange das Konto
      * `governance.subject_access` hat (F13).
      *
@@ -312,7 +363,10 @@ final class Assignments
             if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
                 throw new AssignmentRefused(['Nur eine wirksame oder gesperrte Zuweisung lässt sich entziehen.']);
             }
-            self::authorize($by, AccessAdministration::ASSIGNMENTS_REVOKE, $assignment);
+            // die eigene Delegation beendet die Inhaberin bzw. der Inhaber selbst; sonst braucht es das Recht
+            if ($assignment->delegatedFrom === null || $by !== $row->requested_by_id) {
+                self::authorize($by, AccessAdministration::ASSIGNMENTS_REVOKE, $assignment);
+            }
             $organizationId = (string) $row->organization_id;
             if ($assignment->functionRole === self::ORG_ADMIN && $row->state === self::ACTIVE && $assignment->validAt(self::now())
                 && self::otherAdmins($organizationId, (string) $row->id) === 0) {
@@ -326,6 +380,7 @@ final class Assignments
                 }
             }
             AccessState::record($organizationId, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);
+            self::endDelegations($organizationId, (string) $row->id, $by);
 
             return ['state' => self::REVOKED, 'ended_by_id' => $by, 'ended_at' => self::now()];
         }, 'access.assignment.revoked');
@@ -406,7 +461,8 @@ final class Assignments
     /**
      * Was für dieses Konto in dieser Organisation jetzt gilt: genehmigt, nicht gesperrt, nicht entzogen, innerhalb der
      * Gültigkeit (Beginn inklusiv, Ende exklusiv). Ist das Konto im Sperrstand gesperrt, gilt nichts; ist die Rolle oder
-     * eine Rolle darüber gesperrt, gilt die Zuweisung nicht ({@see AccessLocks}).
+     * eine Rolle darüber gesperrt, gilt die Zuweisung nicht ({@see AccessLocks}). Eine Delegation gilt nur, solange
+     * ihre Quellzuweisung gilt und das Konto der Inhaberin bzw. des Inhabers nicht gesperrt ist.
      *
      * @return array<string, Assignment> ID der Zuweisung → Zuweisung
      */
@@ -427,12 +483,94 @@ final class Assignments
         foreach ($rows as $row) {
             $assignment = self::assignment($row);
             if ($assignment->validAt($at) && ! AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, (string) $row->id)
-                && ($assignment->functionRole === null || ! AccessLocks::roleBlocked($organizationId, $assignment->functionRole))) {
+                && ($assignment->functionRole === null || ! AccessLocks::roleBlocked($organizationId, $assignment->functionRole))
+                && self::sourceEffective($assignment, $at)) {
                 $out[(string) $row->id] = $assignment;
             }
         }
 
         return $out;
+    }
+
+    /** Gilt die Quellzuweisung einer Delegation zu diesem Zeitpunkt (wirksam, nicht gesperrt, Konto nicht gesperrt)? Ohne Delegation: ja. */
+    private static function sourceEffective(Assignment $assignment, DateTimeImmutable $at): bool
+    {
+        if ($assignment->delegatedFrom === null) {
+            return true;
+        }
+        $organizationId = strtolower($assignment->organizationId);
+        $row = DB::table(self::TABLE)->where('id', strtolower($assignment->delegatedFrom))->where('organization_id', $organizationId)->first();
+        if ($row === null || $row->state !== self::ACTIVE || $row->delegated_from !== null) {
+            return false;
+        }
+        $source = self::assignment($row);
+
+        return $source->validAt($at)
+            && ! AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, (string) $row->id)
+            && ! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $source->subject);
+    }
+
+    /** Abhängige Delegationen beenden: wirksame und gesperrte werden entzogen, offene Anträge abgelehnt (R36). */
+    private static function endDelegations(string $organizationId, string $sourceId, string $by): void
+    {
+        $now = self::now();
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('delegated_from', $sourceId)
+            ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->lockForUpdate()->get();
+        foreach ($rows as $row) {
+            $open = $row->state === self::REQUESTED;
+            if (! $open) {
+                AccessState::record($organizationId, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);
+            }
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                ...($open ? ['state' => self::REJECTED, 'decided_by_id' => $by, 'decided_at' => $now]
+                    : ['state' => self::REVOKED, 'ended_by_id' => $by, 'ended_at' => $now]),
+                'updated_at' => $now, 'updated_by_id' => $by, 'lock_version' => (int) $row->lock_version + 1,
+            ]);
+            self::log('access.delegation.ended', $organizationId, (string) $row->id, $by);
+        }
+    }
+
+    private static function isDelegation(string $id): bool
+    {
+        return Str::isUuid($id) && DB::table(self::TABLE)->where('id', strtolower($id))->whereNotNull('delegated_from')->exists();
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function manifest(): array
+    {
+        $manifest = config('eduksx.access');
+
+        return is_array($manifest) ? $manifest : [];
+    }
+
+    /** Zeile schreiben; die Regeln hat der Aufrufer geprüft. */
+    private static function insert(Assignment $assignment, string $by, string $state, bool $sensitive): string
+    {
+        $id = (string) Str::uuid7();
+        $now = self::now();
+        DB::table(self::TABLE)->insert([
+            'id' => $id,
+            'organization_id' => strtolower($assignment->organizationId),
+            'actor' => $assignment->actor,
+            'subject' => $assignment->subject,
+            'function_role' => $assignment->functionRole,
+            'module_roles' => $assignment->actor === Assignment::PERSON ? null : json_encode($assignment->moduleRoles),
+            'scopes' => json_encode((object) $assignment->scopes),
+            'valid_from' => self::store($assignment->validFrom),
+            'valid_until' => $assignment->validUntil !== null ? self::store($assignment->validUntil) : null,
+            'basis' => $assignment->basis !== null ? trim($assignment->basis) : null,
+            'substitute_for' => $assignment->substituteFor,
+            'delegated_from' => $assignment->delegatedFrom,
+            'state' => $state,
+            'sensitive' => $sensitive,
+            'requested_by_id' => $by,
+            'created_at' => $now,
+            'created_by_id' => $by,
+            'updated_at' => $now,
+            'updated_by_id' => $by,
+        ]);
+
+        return $id;
     }
 
     /**
