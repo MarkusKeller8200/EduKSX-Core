@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (35): Rollenkonzept Version 1.22 (E77, #211): Feldgruppe «erhöhter Schutz» mit der Eigenschaft
+> `elevated` im Berechtigungsmanifest; nur Konzept, Umsetzung im Code mit #282 (`triage`).
+>
 > Stand 18.12.2026 (34): Sicherheitsprotokoll, letzter Teil (#188): Halt mit eigenem Recht `access.audit.hold` und
 > Bestätigung durch eine zweite Person, Seite «Halt» der Rechteverwaltung; Rollenkonzept Version 1.21 (E76, F83).
 >
