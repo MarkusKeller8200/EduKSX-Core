@@ -427,4 +427,45 @@ final class PlatformAssignmentsTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2028-01-19T08:00:00Z'));
         $this->assertSame(['expired' => 0, 'pruned' => 1], RoleProposals::expire());
     }
+
+    /** E82, E83: Die Befehle sagen, was fehlt, und legen dann nichts an. */
+    public function test_commands_report_missing_setup(): void
+    {
+        $this->artisan('eduksx:rollen-uebernehmen')->assertFailed();   // ohne Auftrag
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20'])->assertFailed();   // keine Quelle gebunden
+        $this->app->bind(RoleTakeoverSource::class, fn () => new class implements RoleTakeoverSource
+        {
+            public function accounts(): iterable
+            {
+                return [['subject' => 'redaktion-1', 'role' => 'redaktion']];
+            }
+        });
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'ohne Nummer'])->assertFailed();   // Auftrag ohne Ziffer
+        config(['eduksx.access_takeover.map' => []]);
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20'])->assertFailed();   // keine Zuordnung
+        config(['eduksx.access_platform.operator_role' => 'reader']);   // keine Plattformrolle
+        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1', '--auftrag' => 'GS-2026-17'])->assertFailed();
+
+        $this->assertFalse(PlatformAssignments::enabled());
+        $this->assertSame(0, DB::table(RoleProposals::TABLE)->count());
+        $this->assertSame(0, DB::table(PlatformAssignments::TABLE)->count());
+    }
+
+    /** E41, E83 (U4): Der tägliche Befehl sperrt Versäumtes, meldet die letzte Betriebsrolle und lässt Vorschläge verfallen. */
+    public function test_daily_command_handles_platform_roles_and_proposals(): void
+    {
+        Event::fake([PlatformReviewOverdue::class]);
+        $this->operators();
+        RoleProposals::propose([['subject' => 'redaktion-1', 'role' => 'redaktion']], 'GS-2026-20');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-07-20T08:00:00Z'));
+
+        $this->artisan('eduksx:zuweisungen-pruefen')
+            ->expectsOutputToContain('verfallen 1')
+            ->expectsOutputToContain('Plattformrollen: gesperrt 1, gemeldet 1.')
+            ->assertSuccessful();
+
+        $this->assertSame(RoleProposals::EXPIRED, DB::table(RoleProposals::TABLE)->value('state'));
+        $this->assertSame(1, DB::table(PlatformAssignments::TABLE)->where('state', PlatformAssignments::SUSPENDED)->count());
+        Event::assertDispatchedTimes(PlatformReviewOverdue::class, 1);
+    }
 }
