@@ -148,6 +148,7 @@ final class Federation
             /** @var array<string, mixed> $config */
             $providers[(string) $key] = Provider::fromArray((string) $key, $config);
         }
+        self::assertIdent(array_keys(array_filter($providers, fn (Provider $p): bool => $p->isIdent())));
 
         return $providers;
     }
@@ -161,6 +162,29 @@ final class Federation
         }
 
         /** @var array<string, mixed> $config */
-        return Provider::fromArray($key, $config);
+        $provider = Provider::fromArray($key, $config);
+        if ($provider->isIdent()) {
+            $idents = array_keys(array_filter((array) config('eduksx.federation.providers', []), fn ($c): bool => is_array($c) && ($c['kind'] ?? null) === ProviderKind::Ident->value));
+            self::assertIdent(array_map('strval', $idents));
+        }
+
+        return $provider;
+    }
+
+    /**
+     * Höchstens ein Anbieter der Art `ident`; nennt `eduksx.federation.ident_provider` einen Anbieter, ist es dieser
+     * (#221). Sonst würden Ereignisse von Ident einem anderen Aussteller zugeordnet.
+     *
+     * @param  list<string>  $idents
+     */
+    private static function assertIdent(array $idents): void
+    {
+        if (count($idents) > 1) {
+            throw new InvalidArgumentException('Höchstens ein Anbieter der Art ident: '.implode(', ', $idents).'.');
+        }
+        $configured = config('eduksx.federation.ident_provider');
+        if ($idents !== [] && $configured !== null && $configured !== $idents[0]) {
+            throw new InvalidArgumentException("eduksx.federation.ident_provider muss den Anbieter der Art ident nennen («{$idents[0]}»).");
+        }
     }
 }

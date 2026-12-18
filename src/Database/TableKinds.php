@@ -44,7 +44,9 @@ final class TableKinds
         'guest_access_sessions' => TableKind::Helper,
         'access_assignments' => TableKind::Organization,   // lokale Zuweisungen ohne Ident (Etappe 2b)
         'access_platform_assignments' => TableKind::Helper,   // Plattformrollen ohne Ident (#292): ohne Organisation, eigener Kontext (R45)
+        'access_platform_audit_requests' => TableKind::Helper,   // Auskunft zu zweit aus dem Protokoll der Plattform (RO16 PP6, #343): ohne Organisation, höchstens 24 h
         'access_role_proposals' => TableKind::Helper,         // Vorschläge aus der Übernahme bestehender Rollen (#292); ohne Organisation bei Plattformrollen
+        'access_emergency_grants' => TableKind::Helper,       // Notfallzugriff des Plattformbetriebs (#316): Verweise, Anlass und Auftragsreferenz, keine Fachdaten
         'access_mappings' => TableKind::Organization,      // Versionen der anpassbaren Zuordnung (Etappe 2c)
         'access_custom_roles' => TableKind::Organization,   // eigene Rollen der Schule (Etappe 2c)
         'access_manifest_releases' => TableKind::Organization,   // freigegebener Stand des Manifests je Organisation (Etappe 2c)
@@ -54,6 +56,8 @@ final class TableKinds
         'security_hold_requests' => TableKind::Helper,  // Antrag auf einen Halt, bestätigt durch eine zweite Person (E76)
         'security_target_ends' => TableKind::Helper,    // Ende eines Ziels für die Frist im Sicherheitsprotokoll (#188)
         'processing_restrictions' => TableKind::Helper,   // eingeschränkte Bearbeitung (E84): technische ID und Geschäftsnummer, keine Fachdaten
+        'account_requests' => TableKind::Helper,        // Einladung/Registrierung bis zum Konto (#354): kurzlebig, ohne Organisation bei der Plattform
+        'auth_passkeys' => TableKind::Helper,           // Passkeys (#351): ohne Fremdschlüssel (Kontomodell im Modul)
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
         'ident_reconciliation_marks' => TableKind::Helper,     // Bestandsabgleich (#310): Vermerke aus Schritt 1, ohne Subjekt
         'ident_reconciliation_runs' => TableKind::Helper,      // Läufe mit Zahlen, keine Personendaten

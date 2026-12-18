@@ -5,6 +5,7 @@ namespace EduKSX\Core\Http\Controllers;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Access\AccessAdmin;
+use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\PlatformAssignments;
@@ -28,7 +29,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * - Die Frische des zweiten Faktors prüft der Core hier selbst ({@see StepUp}), bei jedem Schritt; ohne sie zeigt die
  *   Seite keine Daten. Die Bestätigung selbst nimmt weiterhin das Modul entgegen.
- * - Wer die wirksame Betriebsrolle nicht hat, erhält 403; der Versuch steht im Sicherheitsprotokoll.
+ * - Wer die wirksame Betriebsrolle nicht hat, erhält 403; der Versuch steht im Sicherheitsprotokoll, gleiche Versuche
+ *   desselben Kontos je Zeitfenster als ein Eintrag mit Anzahl (F81 d, E91).
+ * - Die Seite verlangt das angemeldete Konto, keine Organisation: Plattformrollen gelten für keine (R45, E91).
  * - Eingaben stehen weder in der Adresse noch in der Sitzung: Nach einem Fehler ist das Formular leer.
  *
  * @internal
@@ -129,8 +132,9 @@ final class AccessPlatformController
         }
         if (! RoleProposals::belongsTo($id, null)) {
             // Vorschläge einer Organisation bearbeitet deren Seite; der Versuch steht ohne Ziel im Protokoll
-            SecurityLog::step($action, null, 'denied', null, ['reason' => 'not_found', ...PlatformAssignments::by($account)], null,
-                new Actor('user', Str::isUuid($account) ? $account : null));
+            $details = ['reason' => 'not_found', ...PlatformAssignments::by($account)];
+            AccessAudit::deniedOnce($action, null, ['user', Str::isUuid($account) ? $account : null], $details,
+                fn () => SecurityLog::step($action, null, 'denied', null, $details, null, new Actor('user', Str::isUuid($account) ? $account : null)));
             abort(404);
         }
         try {
@@ -189,16 +193,16 @@ final class AccessPlatformController
         if (! AccessAdmin::available() || ! PlatformAssignments::enabled() || ! $request->hasSession()) {
             abort(404);
         }
-        $who = AccessAdmin::context($request) ?? abort(403);
-        if (! PlatformAssignments::isOperator($who['account'])) {
+        $account = AccessAdmin::account($request) ?? abort(403);   // ohne Organisation: Plattformrollen gelten für keine (R45, E91)
+        if (! PlatformAssignments::isOperator($account)) {
             try {
-                PlatformAssignments::assertOperator($who['account'], false, $action);
+                PlatformAssignments::assertOperator($account, false, $action);
             } catch (AssignmentRefused) {
                 // die Antwort bleibt dieselbe
             }
             abort(403);
         }
 
-        return $who['account'];
+        return $account;
     }
 }

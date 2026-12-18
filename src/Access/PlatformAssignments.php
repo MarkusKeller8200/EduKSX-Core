@@ -135,6 +135,10 @@ final class PlatformAssignments
             }
             $roles[] = $role;
         }
+        // Rolle des Core für das Protokoll der Plattform (RO16, PP4): in jedem Modul mit Plattformkontext
+        if (PlatformAudit::available() && ! in_array(PlatformAudit::ROLE, $roles, true)) {
+            $roles[] = PlatformAudit::ROLE;
+        }
 
         return $roles;
     }
@@ -144,7 +148,7 @@ final class PlatformAssignments
     {
         $role = config('eduksx.access_platform.operator_role');
 
-        return is_string($role) && in_array($role, self::roles(), true) && ! in_array($role, self::lightRoles(), true) ? $role : null;
+        return is_string($role) && $role !== PlatformAudit::ROLE && in_array($role, self::roles(), true) && ! in_array($role, self::lightRoles(), true) ? $role : null;
     }
 
     /**
@@ -206,6 +210,9 @@ final class PlatformAssignments
         foreach (self::effective($subject) as $entry) {
             if ($entry['actor'] !== Assignment::PERSON) {
                 continue;
+            }
+            if ($entry['role'] === PlatformAudit::ROLE) {
+                return false;   // die Rolle des Core liest das Protokoll: Kontrolle, nie zusammen mit Vergabe (FP3, RO16)
             }
             foreach ((array) ($manifest['roles'][$entry['role']] ?? []) as $granted) {
                 if (! is_string($granted)) {
@@ -318,6 +325,10 @@ final class PlatformAssignments
         if (preg_match(self::REFERENCE_PATTERN, $reference) !== 1) {
             $problems[] = self::REFERENCE_HINT;
         }
+        $separation = PlatformAudit::separationProblem($subject, $role);
+        if ($separation !== null) {
+            $problems[] = $separation;
+        }
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
@@ -368,6 +379,13 @@ final class PlatformAssignments
         } elseif ($validUntil > $now->addMonths(self::MAX_MONTHS)) {
             $problems[] = 'Plattformrollen gelten höchstens 12 Monate (E41).';
         }
+        if ($role === PlatformAudit::ROLE && $actor !== Assignment::PERSON) {
+            $problems[] = 'Die Rolle «'.PlatformAudit::ROLE_LABEL.'» erhalten nur Personen (PP1).';
+        }
+        $separation = PlatformAudit::separationProblem($subject, $role);
+        if ($separation !== null) {
+            $problems[] = $separation;
+        }
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
@@ -410,6 +428,10 @@ final class PlatformAssignments
             }
             if (! in_array((string) $row->role, self::roles(), true)) {
                 throw new AssignmentRefused(['Die Rolle ist keine Plattformrolle dieses Moduls mehr (R45).']);
+            }
+            $separation = PlatformAudit::separationProblem((string) $row->subject, (string) $row->role);
+            if ($separation !== null) {
+                throw new AssignmentRefused([$separation]);   // Karenz erneut bei der Bestätigung (PP5)
             }
             $now = self::store(self::now());
 
@@ -732,8 +754,11 @@ final class PlatformAssignments
     private static function deny(string $action, ?string $id, string $by, string $reason): void
     {
         $known = $id !== null && Str::isUuid($id);
-        SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null,
-            ['reason' => $reason, ...self::by($by)], null, new Actor('user', Str::isUuid($by) ? $by : null));
+        $details = ['reason' => $reason, ...self::by($by)];
+        // ohne Ziel (Aufruf einer Seite): gleiche Ablehnungen desselben Kontos je Zeitfenster ein Eintrag mit Anzahl (F81 d, E91)
+        $write = fn () => SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null, $details, null,
+            new Actor('user', Str::isUuid($by) ? $by : null));
+        $known ? $write() : AccessAudit::deniedOnce($action, null, ['user', Str::isUuid($by) ? $by : null], $details, $write);
     }
 
     /** Hat diese Person die Rolle in der leichten Stufe selbst vergeben? Dann überprüft und entsperrt sie sie nicht. */

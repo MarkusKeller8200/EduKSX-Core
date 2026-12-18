@@ -112,7 +112,7 @@
                 <label for="rolle">{{ __('eduksx::access.platform_role') }}</label>
                 <select id="rolle" name="rolle" required>
                     @foreach ($roles as $role)
-                        <option value="{{ $role }}">{{ $role }}</option>
+                        <option value="{{ $role }}">{{ $role === \EduKSX\Core\Access\PlatformAudit::ROLE ? \EduKSX\Core\Access\PlatformAudit::ROLE_LABEL : $role }}</option>
                     @endforeach
                 </select>
             </p>

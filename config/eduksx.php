@@ -81,6 +81,37 @@ return [
     ],
 
     /*
+    | Registrierung mit Einladung und Freigabe (#354, KONZEPT-ANMELDUNG §3b): Stufe, Fristen und Datenschutzhinweis
+    | stehen in den Einstellungen `auth.*` (nur mit `auth.local`). Das Modul bindet
+    | \EduKSX\Core\Accounts\AccountProvisioning und nennt die Rechte accounts.invite und accounts.approve im Manifest.
+    | - display_name: Name bei der Selbstregistrierung erfragen, nur wenn die Freigabe ihn braucht (RG5)
+    | - links: Pfade im Modul für Bestätigung und Aktivierung; der Token wird als letzter Teil angehängt
+    | - limits: [Anzahl, Sekunden] je Adresse, Herkunft, einladender Person, Organisation (RG7)
+    | - retention_days: abgeschlossene Zeilen ohne Personendaten, höchstens 30 (RG6)
+    | Selbstregistrierung braucht eine echte Warteschlange (gleiche Antwortzeit, RG7; mit `sync` gilt nur Einladung)
+    | und einen Spam-Schutz. Fehlgeschlagene Aufträge enthalten die Adresse verschlüsselt: queue:prune-failed
+    | --hours=720 im Zeitplan des Moduls. allow_sync_queue nur für Tests.
+    | Tabelle: php artisan vendor:publish --tag=eduksx-account-request-migrations
+    */
+    'account_requests' => [
+        'table' => 'account_requests',
+        'display_name' => false,
+        'links' => [
+            'confirm' => 'registrierung/bestaetigen',
+            'activate' => 'konto/aktivieren',
+        ],
+        'limits' => [
+            'registrations_per_address' => [3, 3600],
+            'registrations_per_origin' => [10, 3600],
+            'invitations_per_address' => [3, 86400],
+            'invitations_per_actor' => [50, 86400],
+            'invitations_per_organization' => [200, 86400],
+        ],
+        'retention_days' => 30,
+        'allow_sync_queue' => false,
+    ],
+
+    /*
     | Sperr- und Sicherheitsversionsstand (Rollenkonzept R38, E52; im Aufbau): lokale Kopie der Sperren und Entzüge.
     | `enabled` hängt Core an das Ereignis `ident.access.changed`; `local` = Betrieb ohne Ident, der lokale Stand gilt
     | unmittelbar; in Produktion nur zusammen mit `local_production` (E59), sonst verweigert die Zugriffsprüfung. Mit `ident_url` und `token` gleicht Core jede Minute mit Ident ab. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations
@@ -128,10 +159,25 @@ return [
     | `grant_ability` nennt das Plattformrecht der Rechteverwaltung (category access), mit dem eine Person fachliche
     | Plattformrollen (`functional_platform_roles` im Manifest) ohne zweite Person vergibt (E87, E88); ohne Angabe gibt
     | es die leichte Stufe nicht. Wer ein Kontrollrecht (category governance) hat, vergibt nicht.
+    | `audit_enabled` schaltet das Lesen des Sicherheitsprotokolls der Plattform ein (Access\PlatformAudit, Architektur
+    | RO16; #343): erst, wenn Aufgabe und Grundlage des Lesens geklärt sind und die Folgenabschätzung nachgeführt ist
+    | (PP12). Ab Werk aus; dann gibt es keine Liste, keine Auskunft und keinen Export der Plattform.
     */
     'access_platform' => [
         'operator_role' => null,
         'grant_ability' => null,
+        'audit_enabled' => (bool) env('EDUKSX_PLATFORM_AUDIT_ENABLED', false),
+    ],
+
+    /*
+    | Notfallzugriff des Plattformbetriebs im neuen Rollenmodell (docs/KONZEPT-ROLLEN.md E42, F90; Access\EmergencyGrants):
+    | `start_roles` nennt die Plattformrollen mit dem Recht access.emergency.start (leer: die Betriebsrolle aus
+    | `access_platform.operator_role`). `review_days`: Frist der Sichtung in Arbeitstagen (Mo–Fr) ab Ende, 1 bis 5;
+    | die Organisation kann nur verkürzen.
+    */
+    'emergency' => [
+        'start_roles' => [],
+        'review_days' => 5,
     ],
 
     /*
@@ -185,7 +231,8 @@ return [
     /*
     | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
     | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
-    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | google | generic),
+    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | google | generic | ident;
+    | ident höchstens einmal, verlangt offline_access, #221),
     | `issuer` (https; bei Entra aus `tenant_id` gebildet, «common» verboten; bei Google fest https://accounts.google.com),
     | `client_id`, `scopes` (nur openid, profile, email; profile und email nur mit fachlichem Grund), `domains` (nur und
     | Pflicht bei Google: Workspace-Domänen, deren `hd` angenommen wird), `second_factor` (Faktor des Anbieters anerkennen,
@@ -510,6 +557,13 @@ return [
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
         'step_up_minutes' => 10,                // Step-up (#50): Bestätigung höchstens so alt, 1 bis 10 Minuten
+        // Passkeys (#351, KONZEPT-ANMELDUNG §3a): braucht web-auth/webauthn-lib und die Tabelle auth_passkeys.
+        // rp_id: Domain ohne Schema (Vorgabe Host von app.url); origins: erlaubte Herkunft (Vorgabe aus app.url)
+        'passkeys' => [
+            'rp_id' => env('EDUKSX_PASSKEYS_RP_ID'),
+            'rp_name' => null,                  // Vorgabe: Name im Steckbrief
+            'origins' => [],
+        ],
     ],
 
     /*
@@ -565,7 +619,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit'],
         'environment' => [],
         'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

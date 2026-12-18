@@ -36,13 +36,13 @@ use Illuminate\Support\Str;
  */
 final class AccessAdmin
 {
-    /** @var (Closure(Request): (array{organization: string, account: string}|null))|null */
+    /** @var (Closure(Request): (array{organization: string|null, account: string}|null))|null */
     private static ?Closure $context = null;
 
     /**
      * Wer handelt in welcher Organisation? Das Modul liefert beides aus seiner Anmeldung.
      *
-     * @param  (Closure(Request): (array{organization: string, account: string}|null))|null  $context
+     * @param  (Closure(Request): (array{organization: string|null, account: string}|null))|null  $context
      */
     public static function using(?Closure $context): void
     {
@@ -66,13 +66,34 @@ final class AccessAdmin
     {
         $context = self::$context !== null ? (self::$context)($request) : null;
         $organization = $context['organization'] ?? null;
-        $account = $context['account'] ?? null;
-        if (! is_string($organization) || ! Str::isUuid($organization) || ! is_string($account) || $account === '' || $account === 'system'
-            || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1 || (Str::isUuid($account) && $account !== strtolower($account))) {
+        $account = self::valid($context['account'] ?? null);
+        if (! is_string($organization) || ! Str::isUuid($organization) || $account === null) {
             return null;
         }
 
         return ['organization' => strtolower($organization), 'account' => $account];
+    }
+
+    /**
+     * Handelndes Konto dieser Anfrage, auch ohne Organisation: für die Seite «Plattformbetrieb», deren Rollen für
+     * keine Organisation gelten (R45, E91). Null, wenn niemand angemeldet ist oder die Angabe nicht taugt.
+     */
+    public static function account(Request $request): ?string
+    {
+        $context = self::$context !== null ? (self::$context)($request) : null;
+
+        return self::valid($context['account'] ?? null);
+    }
+
+    /** Stabile Referenz des Kontos: kein Name, keine Adresse, nicht das System. */
+    private static function valid(mixed $account): ?string
+    {
+        if (! is_string($account) || $account === '' || $account === 'system' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1
+            || (Str::isUuid($account) && $account !== strtolower($account))) {
+            return null;
+        }
+
+        return $account;
     }
 
     /** Hat das Konto dieses Recht der Rechteverwaltung für die ganze Organisation (R26)? */
@@ -131,7 +152,7 @@ final class AccessAdmin
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
             'audit' => $any(AccessAdministration::AUDIT_READ),
             'holds' => $any(AccessAdministration::AUDIT_HOLD),
-            'platform' => $who !== null && PlatformAssignments::enabled() && PlatformAssignments::isOperator($who['account']),
+            'platform' => self::available() && ($account = self::account($request)) !== null && PlatformAssignments::enabled() && PlatformAssignments::isOperator($account),
             'proposals' => RoleProposals::installed() && $any(AccessAdministration::ASSIGNMENTS_CREATE),
         ];
     }

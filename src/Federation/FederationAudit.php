@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
  */
 final class FederationAudit
 {
-    public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed'];
+    public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed', 'claims.discarded'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
     public const LIFECYCLE_EVENTS = [

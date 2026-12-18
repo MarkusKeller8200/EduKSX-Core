@@ -70,7 +70,8 @@ final class AccessPlatformPagesTest extends TestCase
         app()->setLocale('de');
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
         AccessAudit::using(function (array $entry): void {});   // Protokoll angeschlossen (E68)
-        AccessAdmin::using(fn (Request $request): array => ['organization' => self::ORG, 'account' => (string) $request->header('X-Konto')]);
+        // das «Modul»: sagt nur, wer handelt; mit der Kopfzeile X-Ohne ist keine Organisation gewählt
+        AccessAdmin::using(fn (Request $request): array => ['organization' => $request->hasHeader('X-Ohne') ? null : self::ORG, 'account' => (string) $request->header('X-Konto')]);
         Assignments::installFirstAdmin(self::ORG, 'konto-1');
         PlatformAssignments::installOperator('betrieb-1', 'GS-2026-17');
         PlatformAssignments::installOperator('betrieb-2', 'GS-2026-17');
@@ -250,6 +251,67 @@ final class AccessPlatformPagesTest extends TestCase
         $this->withSession($fresh)->post('/rechte/plattform/vorschlag/'.$id('redaktion-3').'/bestaetigen', ['gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))
             ->assertRedirect('/rechte/plattform')->assertSessionHasNoErrors();
         $this->assertSame(PlatformAssignments::REQUESTED, DB::table(PlatformAssignments::TABLE)->where('subject', 'redaktion-3')->value('state'));
+    }
+
+    /** E91 (F86 b), R45: Die Seite «Plattformbetrieb» verlangt das Konto, keine Organisation; alle anderen Seiten bleiben gebunden. */
+    public function test_platform_page_works_without_an_organization(): void
+    {
+        $operator = ['X-Konto' => 'betrieb-1', 'X-Ohne' => '1'];
+        $fresh = self::fresh();
+
+        $this->withSession($fresh)->get('/rechte/plattform', $operator)->assertOk()->assertSee('betrieb-2')
+            ->assertSee('/rechte/plattform"', false)->assertDontSee('/rechte/zuweisungen"', false);
+        $this->withSession($fresh)->post('/rechte/plattform', ['konto' => 'redaktion-3', 'rolle' => 'global_editor', 'gueltig_bis' => '2027-06-30'], $operator)
+            ->assertRedirect('/rechte/plattform')->assertSessionHasNoErrors();
+        $this->assertSame(PlatformAssignments::REQUESTED, DB::table(PlatformAssignments::TABLE)->where('subject', 'redaktion-3')->value('state'));
+        $this->withSession([StepUp::SESSION => 0])->get('/rechte/plattform', $operator)->assertOk()->assertDontSee('redaktion-3');
+        $this->withSession([StepUp::SESSION => 0])->post('/rechte/plattform', ['konto' => 'redaktion-4', 'rolle' => 'global_editor', 'gueltig_bis' => '2027-06-30'], $operator)->assertSessionHasErrors('schritt');
+        $this->withSession($fresh)->get('/rechte/plattform', ['X-Konto' => 'konto-1', 'X-Ohne' => '1'])->assertForbidden();
+        $this->get('/rechte/vorschlaege', ['X-Konto' => 'konto-1', 'X-Ohne' => '1'])->assertForbidden();
+        $this->get('/rechte/zuweisungen', $operator)->assertForbidden();
+    }
+
+    /** E91 (F86 e), F81 d: Gleiche Ablehnungen desselben Kontos stehen je Zeitfenster einmal im Protokoll, danach mit Anzahl. */
+    public function test_repeated_denials_are_summarised(): void
+    {
+        foreach ([1, 2, 3] as $try) {
+            $this->get('/rechte/plattform', self::as('konto-1'))->assertForbidden();
+        }
+        $this->get('/rechte/plattform', self::as('konto-21'))->assertForbidden();
+        $this->withSession([StepUp::SESSION => 0])->post('/rechte/plattform', [], self::as('betrieb-1'))->assertSessionHasErrors('schritt');
+        $this->withSession([StepUp::SESSION => 0])->post('/rechte/plattform', [], self::as('betrieb-1'))->assertSessionHasErrors('schritt');
+        $this->assertSame([2, 1], [self::logged('access.platform.viewed', 'denied'), self::logged('access.platform.requested', 'denied')]);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T09:01:00Z'));
+        $this->assertSame(2, AccessAudit::flushDenied());   // konto-1 und betrieb-1 hatten Wiederholungen
+        $repeated = [];
+        foreach (DB::table('security_events')->where('result', 'denied')->orderBy('action')->get(['action', 'details']) as $row) {
+            $details = json_decode((string) $row->details, true);
+            if (is_array($details) && isset($details['repeated'])) {
+                $repeated[(string) $row->action] = $details['repeated'];
+            }
+        }
+        $this->assertSame(['access.platform.requested' => 1, 'access.platform.viewed' => 2], $repeated);
+        $this->get('/rechte/plattform', self::as('konto-1'))->assertForbidden();
+        $this->assertSame(4, self::logged('access.platform.viewed', 'denied'));   // neues Fenster: wieder ein Eintrag
+    }
+
+    /** E91, F81 d: Ein vergessenes Konto hinterlässt keinen Sammeleintrag; ohne Zeitfenster steht jede Ablehnung einzeln. */
+    public function test_forgotten_account_leaves_no_summary_and_window_zero_logs_each(): void
+    {
+        $person = '0193a1b2-0000-7000-8000-00000000b021';
+        foreach ([1, 2, 3] as $try) {
+            $this->get('/rechte/plattform', self::as($person))->assertForbidden();
+        }
+        $this->assertSame(1, self::logged('access.platform.viewed', 'denied'));
+        $this->assertSame(1, AccessAudit::dropDenied($person));
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T09:01:00Z'));
+        $this->assertSame(0, AccessAudit::flushDenied());
+
+        config()->set('eduksx.security_log.denied_window_minutes', 0);
+        $this->get('/rechte/plattform', self::as('konto-1'))->assertForbidden();
+        $this->get('/rechte/plattform', self::as('konto-1'))->assertForbidden();
+        $this->assertSame(3, self::logged('access.platform.viewed', 'denied'));
     }
 
     /** E55: Die Navigation zeigt die beiden Seiten nur, wem sie offenstehen. */

@@ -25,7 +25,7 @@ lokale Login bleibt Standard (AN1). Routen entstehen nur bei eingeschaltetem Sch
 
 | Klasse | Aufgabe | Status |
 | --- | --- | --- |
-| `Provider` | Wertobjekt: Aussteller, Client-ID, Geheimnis (verschlüsselt), Scopes; Arten `entra`, `generic`, später `ident` | Offen |
+| `Provider` | Wertobjekt: Aussteller, Client-ID, Geheimnis (verschlüsselt), Scopes; Arten `entra`, `generic`, `ident` (#221) | Im Test |
 | `Discovery` | lädt `.well-known/openid-configuration`, prüft den Aussteller, Zwischenspeicher | Offen |
 | `Jwks` | Schlüsselmenge mit Zwischenspeicher (1 Stunde); bei unbekannter `kid` ein Neuabruf mit Sperrfrist | Offen |
 | `AuthorizationRequest` | Weiterleitung mit PKCE (S256), `state`, `nonce`; Zustand in der Sitzung, einmalig | Offen |
@@ -53,7 +53,9 @@ Konto gelöscht, löscht das Modul die Verknüpfung über `IdentityLinks` mit; e
 und das begründet. Nicht benötigte Claims werden nach der Prüfung verworfen. Core ruft weder UserInfo noch Graph ab.
 Status: Offen.
 
-**Tokens:** ID-, Access- und Refresh-Token werden nicht gespeichert; nach der Prüfung bleibt nur die Identität. `state`,
+**Tokens:** ID-, Access- und Refresh-Token werden nicht gespeichert; nach der Prüfung bleibt nur die Identität.
+Ausnahme P3a (#221, §10): Beim Anbieter der Art `ident` bleiben die geprüften Claims und das Refresh-Token verschlüsselt
+ausserhalb der Sitzung, damit die Claims nach höchstens 5 Minuten ohne neue Anmeldung erneuert werden (R18). `state`,
 `nonce` und der PKCE-Wert liegen nur in der Sitzung und gelten einmal. Die Sitzung folgt AN5. Das Client-Geheimnis liegt
 verschlüsselt in den Einstellungen, nie im Code oder Protokoll; Rücksprungadressen mit `code` und `state` werden nicht
 protokolliert. Status: Offen.
@@ -126,6 +128,7 @@ der projektverantwortlichen Person.
 | P1 | Abschliessende Feldliste mit Zweck; `tid` und `oid` nur bei Entra; kein Zeitpunkt der letzten Anmeldung | §2 | Offen |
 | P2 | Scopes und Claims begrenzen, nichts nachladen | §2 | Offen |
 | P3 | Keine Tokens speichern; Zustand nur in der Sitzung; Geheimnis verschlüsselt | §2 | Offen |
+| P3a | Ausnahme zu P3 für die Art `ident` (#221): Refresh-Token und geprüfte Claims verschlüsselt im Cache, Auflagen P221-1 bis P221-14 (§10); Entscheid Markus per Kachel 18.12.2026 | §10 | Im Test |
 | P4 | Feste Feldliste im Protokoll; Aufbewahrungsfrist klären | §3 Zeile 10 | Offen |
 | P5 | Verknüpfung wird mit dem Konto gelöscht, auch in Sicherungen nach Löschkonzept des Moduls; Test in Etappe 4 | §2, §6 | Offen |
 | P6 | Bekanntgabe an den Anbieter: Standort, Zugriff aus dem Ausland, Vertrag klären | §4 | Offen |
@@ -169,3 +172,38 @@ empfohlen.
 | S6 | Profilabgleich (F2, K4) | Freigabeliste `eduksx.federation.profile_claims`, Standard leer, Auflage Q2 (`Federation\ProfileClaims`, Etappe 2, PR 290) | Im Test |
 | S7 | Frist gesperrter Konten (K6) | Entscheid Markus per Kachel 18.12.2026: **30 Tage** nach der Sperre, gleich wie die Löschfrist in Ident; danach löscht das Modul das Konto. Jedes Modul übernimmt die Frist in sein Löschkonzept (`docs/DATENSCHUTZ.md` des Moduls) | Erledigt |
 | S8 | Organisation in der Sitzung (#232, Q7) | Entscheid Markus per Kachel 18.12.2026: die Organisation liegt nur als SHA-256-Hash in der Sitzung (`Platform\IdentModules`); das genügt für Q7, Ausnahme hiermit festgehalten | Erledigt |
+
+## 10. Claims von Ident an die Zugriffsprüfung (#221)
+
+Grundlage: KONZEPT-ROLLEN «Claim und Entzug» (R7, R18, R38, E56) und `spec/v2/oidc-claims`. Gebaut gegen das Schema
+und den Test-Anbieter `Testing\FakeIdent` (Entscheid Markus «Core gegen Schema bauen»); der Ende-zu-Ende-Test folgt mit
+EduKSX-Ident #36. Datenschutzprüfung des Plans 18.12.2026: «unbedenklich mit Auflagen». Die Abweichung von P3 hat Markus
+am 18.12.2026 per Kachel entschieden («Ja, mit Auflagen P221»).
+
+**Ablauf:** Anbieterart `ident` (`ProviderKind::Ident`, höchstens einer; `ident_provider` muss, wenn gesetzt, auf ihn
+zeigen) verlangt immer `offline_access`. Nach der Anmeldung legt `Access\IdentClaims` die geprüften Claims und das
+Refresh-Token ab. Die Middleware `Http\Middleware\ResolveIdentClaims` erneuert vor Ablauf (weniger als 30 Sekunden
+Restlaufzeit) oder bei abweichender Konfigurationsversion (E56, höchstens einmal je Minute), prüft das neue ID-Token voll
+und legt `RoleClaim`/`PlatformClaim` in die Anfrage; `AccessGates::registerFromRequest()` registriert die Gates ohne
+Code im Modul. Step-up (R7): `GET {präfix}/{anbieter}/bestaetigen` mit `prompt=login`, `max_age=0`, `acr_values=mfa`.
+
+| Nr. | Auflage | Umsetzung | Status |
+| --- | --- | --- | --- |
+| P221-1 | Abweichung von P3 per Kachel, P3 und DSFA nachführen | Kachel 18.12.2026; P3a oben, DSFA §1.3 | Im Test |
+| P221-2 | Refresh-Token nur Art `ident`, kein Access-Token im Zustand | `TokenClient::refreshToken()`, `IdentClaims::store()` | Im Test |
+| P221-3 | Schlüssel aus `APP_KEY` und Griff | HKDF-SHA256, AES-256-GCM je Griff | Im Test |
+| P221-4 | Griff 256 Bit, neu bei Anmeldung und Step-up, alter Eintrag sofort weg | `store()`; bei anderen Wechseln der Sitzungs-ID zieht der Griff mit (an das Konto gebunden) | Im Test |
+| P221-5 | Löschen bei Abmelden, Ablauf der Sitzung, gescheiterter Erneuerung, Sperre, Löschung von Konto und Organisation | `FederationController::logout`, `SessionTimeout`, `IdentClaims::fail()`, Sperrstand, `IdentAccountEvents` | Im Test |
+| P221-6 | Widerruf beim Anbieter | `TokenClient::revoke()` (RFC 7009) beim Abmelden, Ablauf, Fehler, Step-up und neuer Anmeldung | Im Test |
+| P221-7 | Eigener Präfix; Cache-Store im Datenschutzdokument des Moduls nennen, Datenbank-Cache ins Löschkonzept | Präfix `eduksx.ident_claims.`; Pflicht im Modul (ANLEITUNG-ROLLENMODELL §5) | Offen (je Modul) |
+| P221-8 | Kein `eduksx_orgs`, nur nötige Claims; Verzeichnisse ohne Klartext | `IdentClaims::KEEP`; Verzeichnisse mit HMAC | Im Test |
+| P221-9 | Lebensdauer, Rotation und Widerruf der Refresh-Tokens in Ident | EduKSX-Ident #36 | Offen |
+| P221-10 | Nur bei aktuellem Sperrstand erneuern; fremdes Subjekt oder fremde Organisation beendet die Sitzung | `stateCurrent()`, `mismatch()`, `endSession()` | Im Test |
+| P221-11 | Step-up an Griff, `state`, `nonce` gebunden; `auth_time` ≥ Start; `acr` nur mit `second_factor` | `IdentClaims::completeStepUp()` | Im Test |
+| P221-12 | Protokoll nur feste Codes, gleiche Fehler zusammengefasst | `claims.discarded`, `step_up.succeeded`, `step_up.failed`; 5 Minuten je Konto und Code | Im Test |
+| P221-13 | Test-Anbieter nur in Tests, Aussteller `.invalid` in Produktion abgewiesen | `FakeIdent::install()`, `Provider::fromArray()` | Im Test |
+| P221-14 | Tests ohne Token in Sitzung und Protokoll, Löschen, fremdes Subjekt | `tests/Feature/Federation/IdentClaimsTest.php` | Im Test |
+
+Bekannt: Ein Entzug der Zugehörigkeit (`membership.removed_by_ident`) löscht den Zustand nicht; er wirkt mit der nächsten
+Erneuerung, höchstens nach 5 Minuten (R18), und über `AccountLifecycle::removeMembership()` sofort auf die Sitzungen.
+

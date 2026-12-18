@@ -243,6 +243,26 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'account_requests' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'status' => DataClass::Internal,
+            'email' => DataClass::Personal,            // verschlüsselt, nur solange die Anfrage offen ist (RG5, RG6)
+            'email_hash' => DataClass::Personal,       // Schlüssel-Hash der Adresse für die Eindeutigkeit
+            'display_name' => DataClass::Personal,     // verschlüsselt, nur Selbstregistrierung und nur wenn nötig
+            'role' => DataClass::Internal,
+            'scopes' => DataClass::Internal,
+            'token_hash' => DataClass::Internal,       // Hash des Links, nie der Link
+            'requested_by_id' => DataClass::Internal,
+            'decided_by_id' => DataClass::Internal,
+            'decided_at' => DataClass::Internal,
+            'privacy_notice_version' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+            'lock_version' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
         'access_states' => [
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,
@@ -260,6 +280,19 @@ final class DataClasses
             'provider' => DataClass::Internal,
             'reason' => DataClass::Internal,
             'changed_at' => DataClass::Internal,
+        ],
+        'auth_passkeys' => [
+            'id' => DataClass::Internal,
+            'account_id' => DataClass::Internal,
+            'user_handle' => DataClass::Personal,     // zufällige Benutzerkennung je Konto, pseudonym (PK2)
+            'credential_id' => DataClass::Personal,   // Kennung des Passkeys, pseudonym
+            'public_key' => DataClass::Personal,      // öffentlicher Schlüssel, an die Person gebunden
+            'sign_count' => DataClass::Internal,
+            'transports' => DataClass::Internal,
+            'backup_eligible' => DataClass::Internal,
+            'label' => DataClass::Personal,           // Bezeichnung der Person; kurz, ohne Personendaten gedacht (PK4)
+            'created_on' => DataClass::Internal,
+            'last_used_on' => DataClass::Personal,    // Nutzungsverhalten, nur für die Inhaberin sichtbar (PK4)
         ],
         'identity_links' => [
             'id' => DataClass::Internal,
@@ -400,6 +433,14 @@ final class DataClasses
             'updated_at' => DataClass::Internal,
             'updated_by_id' => DataClass::Personal,
         ],
+        'access_platform_audit_requests' => [   // Auskunft zu zweit (RO16 PP6): Konto bis zur Bestätigung, höchstens 24 h
+            'id' => DataClass::Internal,
+            'account' => DataClass::Personal,
+            'case_number' => DataClass::Internal,
+            'requested_by' => DataClass::Personal,
+            'created_at' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+        ],
         'access_role_proposals' => [   // Vorschlag aus einer bisherigen Rolle: personenbezogen, nur technische Referenzen
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,
@@ -412,6 +453,27 @@ final class DataClasses
             'decided_by_id' => DataClass::Personal,
             'decided_at' => DataClass::Internal,
             'expires_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'created_by_id' => DataClass::Personal,
+            'updated_at' => DataClass::Internal,
+            'updated_by_id' => DataClass::Personal,
+        ],
+        'access_emergency_grants' => [   // Notfallzugriff eines Plattformkontos: personenbezogen, nur technische Referenzen
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'subject' => DataClass::Personal,
+            'abilities' => DataClass::Internal,
+            'cause' => DataClass::Internal,
+            'reference' => DataClass::Internal,
+            'started_at' => DataClass::Personal,
+            'ends_at' => DataClass::Internal,
+            'ended_at' => DataClass::Personal,
+            'end_kind' => DataClass::Internal,
+            'review_due_on' => DataClass::Internal,
+            'reviewed_at' => DataClass::Internal,
+            'reviewed_by_id' => DataClass::Personal,
+            'review_result' => DataClass::Personal,
+            'escalated_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,
             'created_by_id' => DataClass::Personal,
             'updated_at' => DataClass::Internal,

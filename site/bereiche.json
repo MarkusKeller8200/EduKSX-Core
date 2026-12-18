@@ -10,9 +10,13 @@
             "schicht": "fach",
             "kurz": "Rechte, Rollen, Vier-Augen, Notfall"
         },
+        "Accounts": {
+            "schicht": "fach",
+            "kurz": "Einladung, Registrierung, Freigabe"
+        },
         "Auth": {
             "schicht": "dienste",
-            "kurz": "Anmeldung, Step-up, Domains"
+            "kurz": "Anmeldung, Step-up, Passkeys, Domains"
         },
         "Federation": {
             "schicht": "dienste",
@@ -133,6 +137,11 @@
         },
         {
             "von": "Access",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
             "nach": "Kern",
             "rueckbezug": false
         },
@@ -154,6 +163,41 @@
         {
             "von": "Access",
             "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Accounts",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Accounts",
+            "nach": "Auth",
+            "rueckbezug": false
+        },
+        {
+            "von": "Accounts",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Accounts",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Accounts",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Accounts",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Accounts",
+            "nach": "Spam",
             "rueckbezug": false
         },
         {
@@ -209,6 +253,11 @@
         {
             "von": "Console",
             "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Accounts",
             "rueckbezug": false
         },
         {
@@ -274,6 +323,11 @@
         {
             "von": "CoreServiceProvider",
             "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Accounts",
             "rueckbezug": false
         },
         {
@@ -354,6 +408,11 @@
         {
             "von": "Erasure",
             "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Access",
             "rueckbezug": false
         },
         {
@@ -594,6 +653,11 @@
         {
             "von": "Settings",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Access",
             "rueckbezug": false
         },
         {

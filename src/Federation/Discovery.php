@@ -108,6 +108,7 @@ final class Discovery
             (string) $url('token_endpoint'),
             (string) $url('jwks_uri'),
             $url('end_session_endpoint', false),
+            $provider->kind === ProviderKind::Ident ? $url('revocation_endpoint', false) : null,
         );
     }
 

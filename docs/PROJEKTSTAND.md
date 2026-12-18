@@ -1,5 +1,27 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (51): Sicherheitsprotokoll der Plattform mit festen Rechten des Core im Test (#343, Architektur RO16):
+> Rolle «Informationssicherheit der Plattform», Zweck und Geschäftsnummer, Funktionstrennung mit Karenz, Auskunft zu
+> zweit; ab Werk aus bis zur Klärung (PP12).
+>
+> Stand 18.12.2026 (50): Rollenkonzept Version 1.33 (E95, #333): Plattformrecht für das Sicherheitsprotokoll ohne
+> Organisation entschieden (feste Rechte, eigene Plattformrolle, Trennung vom Betrieb); Folgenabschätzung ergänzt
+> (Risiken 35 bis 40). Umsetzung in #343 (F96, Version 1.34). Der Sammel-PR enthält auch die Versionen 1.34 bis
+> 1.36 (F96, F98, E100/F99).
+>
+> Stand 18.12.2026 (49): Rollenkonzept Version 1.32 (E93, #330): offene Punkte der eingeschränkten Bearbeitung
+> entschieden (Reihenfolge der Prüfung, gestufte Fristen, Schulpräsidium mit Ident); Folgenabschätzung ergänzt
+> (Risiken 29 bis 34). Umsetzung offen in #338 und #339.
+>
+> Stand 18.12.2026 (48): Seite «Plattformbetrieb» ohne Organisation erreichbar, abgewiesene Aufrufe je Zeitfenster
+> zusammengefasst (#334, Entscheide zu F86 b, d, e) im Test. Rollenkonzept Version 1.31 (E91, F91).
+>
+> Stand 18.12.2026 (47): Passkeys im Test (#351, KONZEPT-ANMELDUNG §3a, Plan Core 86 Paket B): `Auth\Passkeys` mit
+> Tabelle `auth_passkeys`, Anmeldung ohne Passwort, zweiter Faktor, Step-up; Bibliothek `web-auth/webauthn-lib` optional.
+>
+> Stand 18.12.2026 (46): Berechtigungsmanifest nach Schema 2 im Steckbrief als `access` (#344, E24) für das Register
+> der Rechte in Ident (#36). Schema-Kopie aus EduKSX-Architektur main (PR 268, e528d70).
+>
 > Stand 18.12.2026 (45): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
 > zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
 > zusätzlich ausgeschaltet bis zur Klärung der Subjekte.
@@ -99,7 +121,7 @@
 > arbeitet damit auch ohne Ident.
 >
 > Stand 18.12.2026 (13): Etappe 2b, sechster Teil (#156): sensible Zuweisungen aus dem Manifest (E43) und Delegation
-> durch die Inhaberin bzw. den Inhaber (`Assignments::delegate()`, E73 nach Empfehlung, Bestätigung offen).
+> durch die Inhaberin bzw. den Inhaber (`Assignments::delegate()`, E73, am 18.12.2026 bestätigt).
 >
 > Stand 18.12.2026 (12): Etappe 2b, fünfter Teil (#156): Rollen und Konten lokal sperren (`Access\AccessLocks`) und
 > Überprüfung zum Schuljahreswechsel (`Access\AssignmentReview`, täglicher Lauf `eduksx:zuweisungen-pruefen`).
@@ -218,6 +240,7 @@
 | Bereich | Stand | Seit Version | Konzept |
 |---|---|---|---|
 | Grundgerüst Paket | im Beta-Test | 0.1.0 | EduKSX-Architektur `docs/KONZEPT-CORE.md` |
+| Registrierung mit Einladung und Freigabe (`Accounts\AccountRequests`, `eduksx:kontoanfragen`, #354) | im Test | unveröffentlicht | EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` §3b |
 | Bestandsabgleich mit Ident (`Events\IdentReconciliation`, `eduksx:bestandsabgleich`, #310) | im Test | unveröffentlicht | EduKSX-Architektur `docs/KONZEPT-BESTANDSABGLEICH.md` |
 | HTTP-Basis (problem+json, Request-ID, Kopfzeilen, Abruflimit) | im Beta-Test | 0.1.0 | API-Standard A6, C5–C7 |
 | DB-Basis (StrictSchema, lock_version) | im Beta-Test | 0.1.0 | DB-Standard A4, A6 |
@@ -247,7 +270,8 @@
 | Archivangebot «anbieten, dann löschen» (#62) | gemergt, unveröffentlicht | – | DB-Standard B3, DB-E20 |
 | Deutsche Beschreibungen, DB-Standard 1.5 mit Versionsbindung (#62) | gemergt, unveröffentlicht | – | DB-Standard A8, E5 |
 | ci:check: PHPStan Stufe 8, Abdeckung 80 % (#61) | gemergt, unveröffentlicht | – | KONZEPT-QUALITAET QZ3 |
-| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht, veraltet ab Rollenmodell | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff im neuen Rollenmodell mit Meldung und Sichtung (`Access\EmergencyGrants`, #316) | in Arbeit | 0.9.0 | KONZEPT-ROLLEN R8, E42, E79, F90 |
 | E-Mail-Versand: Verbindungen, Standard, aktiv/inaktiv, verschlüsselte Zugangsdaten (#88) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: SMTP, Vorlagen, Testmail je Verbindung (#89) | gemergt, unveröffentlicht | – | Issue #85, Glossary #219, #40 |
 | E-Mail-Versand: Signatur (Text/HTML) und Antwortadresse (#90) | gemergt, unveröffentlicht | – | Issue #85 |
