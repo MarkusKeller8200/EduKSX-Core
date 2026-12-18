@@ -23,7 +23,8 @@ use LogicException;
  *
  * - Nur was jetzt gilt: genehmigt, nicht gesperrt, innerhalb der Gültigkeit ({@see Assignments::effective()}).
  * - Modulrollen aus der Zuordnung des Manifests (`function_roles`): die der zugewiesenen Rolle direkt, die ihrer
- *   Elternrollen als geerbt (R2, R27). Eigene Rollen der Schule folgen mit der anpassbaren Zuordnung (Etappe 2c).
+ *   Elternrollen als geerbt (R2, R27); hat die Organisation eine Anpassung veröffentlicht ({@see RoleMappings}),
+ *   gilt diese. Eigene Rollen der Schule folgen in Etappe 2c.
  * - Der Claim gilt höchstens 5 Minuten (R18) und wird bei jeder Anfrage neu ausgestellt; er wird nie gespeichert.
  * - Zuweisungen mit Geltungsbereichen, die nie im Token stehen (`pupil`, `relation`, E45), und Servicekonten
  *   stellt der lokale Baustein noch nicht aus: Sie geben lokal nichts frei.
@@ -56,7 +57,7 @@ final class LocalClaim
     {
         $entries = [];
         foreach (Assignments::effective($organizationId, $subject) as $id => $assignment) {
-            $entries = [...$entries, ...self::entries((string) $id, $assignment, self::mapping())];
+            $entries = [...$entries, ...self::entries((string) $id, $assignment, self::mapping($organizationId))];
         }
 
         return self::issue($organizationId, $subject, RoleClaim::PERSON, $entries, $sessionId, $secondFactorAt);
@@ -80,7 +81,7 @@ final class LocalClaim
         $entries = [];
         if ($functionRole !== null && RoleCatalog::keyProblems($functionRole) === []) {
             $guest = new Assignment(Assignment::PERSON, $sessionId, $organizationId, $functionRole, [], $scopes, new DateTimeImmutable('@0'), $expiresAt);
-            $entries = self::entries($accessId, $guest, self::mapping());
+            $entries = self::entries($accessId, $guest, self::mapping($organizationId));
         }
 
         return self::issue($organizationId, $sessionId, RoleClaim::GUEST, $entries, $sessionId, null);
@@ -171,7 +172,7 @@ final class LocalClaim
             'security_version' => AccessState::securityVersion($organizationId) ?? 0,
             'entries' => array_map(
                 fn (array $entry): array => ['role' => $entry['role'], 'inherited' => $entry['inherited'], 'source_role' => $entry['source_role']],
-                self::entries($id, $assignment, self::mapping()),
+                self::entries($id, $assignment, self::mapping($assignment->organizationId)),
             ),
         ];
         if ($assignment->validUntil !== null) {
@@ -227,9 +228,10 @@ final class LocalClaim
     }
 
     /** @return array<array-key, mixed> */
-    private static function mapping(): array
+    private static function mapping(string $organizationId): array
     {
-        $mapping = config('eduksx.access.function_roles');
+        // Vorlage des Manifests, überschrieben durch die veröffentlichte Anpassung der Organisation (Etappe 2c)
+        $mapping = RoleMappings::manifest($organizationId)['function_roles'] ?? null;
 
         return is_array($mapping) ? $mapping : [];
     }

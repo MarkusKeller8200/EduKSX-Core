@@ -296,6 +296,25 @@ final class DataClasses
             'updated_by_id' => DataClass::Personal,
             'lock_version' => DataClass::Internal,
         ],
+        'access_mappings' => [   // Versionen der Zuordnung: Konfiguration, personenbezogen nur die handelnden Konten
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'version' => DataClass::Internal,
+            'base_version' => DataClass::Internal,
+            'content' => DataClass::Internal,
+            'fingerprint' => DataClass::Internal,
+            'manifest' => DataClass::Internal,
+            'state' => DataClass::Internal,
+            'needs_approval' => DataClass::Internal,
+            'approved_by_id' => DataClass::Personal,
+            'approved_at' => DataClass::Internal,
+            'published_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'created_by_id' => DataClass::Personal,
+            'updated_at' => DataClass::Internal,
+            'updated_by_id' => DataClass::Personal,
+            'lock_version' => DataClass::Internal,
+        ],
     ];
 
     /** @var array<string, array<string, DataClass>> */

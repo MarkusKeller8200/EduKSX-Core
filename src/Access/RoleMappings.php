@@ -1,0 +1,395 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Module;
+use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use LogicException;
+use stdClass;
+
+/**
+ * Anpassbare Zuordnung je Organisation speichern, freigeben und veröffentlichen (docs/KONZEPT-ROLLEN.md
+ * «Veröffentlichung von Berechtigungskonfigurationen»; R15, R31, R39, R40; Etappe 2c, #157). Die Regeln selbst
+ * stehen in {@see RoleMapping}.
+ *
+ *     $id = RoleMappings::draft($organizationId, ['pedagogy.teacher' => ['reader']], $wer);
+ *     $wirkung = RoleMappings::validate($id, $wer);         // Wirkungsanalyse; sagt, ob eine zweite Person nötig ist
+ *     RoleMappings::submit($id, $wer);                      // nur wenn nötig
+ *     RoleMappings::approve($id, $zweitePerson);
+ *     RoleMappings::publish($id, $wer);                     // ab jetzt gilt die Zuordnung
+ *
+ *     RoleMappings::current($organizationId);               // veröffentlichte Anpassung, sonst []
+ *
+ * Regeln:
+ *
+ * - Nur die veröffentlichte Version gibt Rechte; je Organisation gibt es höchstens eine. Die bisherige wird mit der
+ *   Veröffentlichung abgelöst, beides in einem Schritt (R39).
+ * - Entwerfen, validieren, einreichen und veröffentlichen verlangt `access.mappings.update`, genehmigen und
+ *   ablehnen `access.approvals.approve`, je für die ganze Organisation ({@see GrantAuthority}).
+ * - Eine zweite Person bestätigt, sobald eine Rolle ein geschütztes Recht gewinnt ({@see RoleMapping::impact()})
+ *   oder die entwerfende Person selbst eine Rolle hat, die Rechte gewinnt (R15). Sie ist nie die entwerfende Person.
+ * - Die Freigabe gilt für genau diesen Inhalt, diese Basisversion und dieses Manifest (R40): Ändert sich der
+ *   Entwurf, fällt sie weg; ist inzwischen eine andere Version veröffentlicht oder das Manifest ein anderes, wird
+ *   nicht veröffentlicht, sondern neu validiert.
+ * - Sperren und Entzüge stehen im Sperrstand und gelten unabhängig von der Zuordnung: Auch das Zurückgehen auf
+ *   einen älteren Inhalt hebt keine Sperre auf (R39).
+ * - Jeder Schritt steht im Sicherheitsprotokoll, nur mit der ID und der Nummer der Version. Ohne eingerichtetes
+ *   Protokoll ändert der Baustein nichts (E33).
+ *
+ * Nur im lokalen Betrieb und nur, wenn `eduksx.access_mappings.enabled` gesetzt ist; mit Ident führt Ident die
+ * Zuordnungen (E24).
+ *
+ * @experimental
+ */
+final class RoleMappings
+{
+    public const DRAFT = 'draft';
+
+    public const VALIDATED = 'validated';
+
+    public const SUBMITTED = 'submitted';
+
+    public const APPROVED = 'approved';
+
+    public const PUBLISHED = 'published';
+
+    public const REJECTED = 'rejected';
+
+    public const SUPERSEDED = 'superseded';
+
+    private const TABLE = 'access_mappings';
+
+    private const NOT_ALLOWED = 'Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).';
+
+    /** Ist die anpassbare Zuordnung eingeschaltet (lokaler Betrieb, Tabelle veröffentlicht)? */
+    public static function enabled(): bool
+    {
+        return AccessState::enabled() && AccessState::local() && config('eduksx.access_mappings.enabled') === true;
+    }
+
+    /**
+     * Entwurf auf der Basis der veröffentlichten Version anlegen.
+     *
+     * @param  array<array-key, mixed>  $custom  Anpassung ({@see RoleMapping})
+     *
+     * @throws MappingRefused
+     */
+    public static function draft(string $organizationId, array $custom, string $by): string
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        self::assertValid($custom);
+
+        return DB::transaction(function () use ($organizationId, $custom, $by): string {
+            AccessState::hold($organizationId);
+            self::authorize($organizationId, $by, AccessAdministration::MAPPINGS_UPDATE);
+            $now = self::now();
+            $id = (string) Str::uuid7();
+            $version = (int) DB::table(self::TABLE)->where('organization_id', $organizationId)->max('version') + 1;
+            DB::table(self::TABLE)->insert([
+                'id' => $id, 'organization_id' => $organizationId, 'version' => $version, 'base_version' => self::version($organizationId),
+                'content' => json_encode((object) $custom, JSON_THROW_ON_ERROR), 'fingerprint' => RoleMapping::fingerprint($custom),
+                'state' => self::DRAFT, 'needs_approval' => true,
+                'created_at' => $now, 'created_by_id' => $by, 'updated_at' => $now, 'updated_by_id' => $by,
+            ]);
+            self::log('access.mapping.drafted', $organizationId, $id, $version, $by);
+
+            return $id;
+        });
+    }
+
+    /**
+     * Inhalt eines noch nicht veröffentlichten Entwurfs ändern: nur durch die Person, die ihn angelegt hat. Eine
+     * Validierung und eine Freigabe fallen damit weg (R40).
+     *
+     * @param  array<array-key, mixed>  $custom
+     *
+     * @throws MappingRefused
+     */
+    public static function change(string $id, array $custom, string $by): void
+    {
+        self::assertValid($custom);
+        self::step($id, $by, AccessAdministration::MAPPINGS_UPDATE, [self::DRAFT, self::VALIDATED, self::SUBMITTED, self::APPROVED],
+            function (stdClass $row) use ($custom, $by): array {
+                if ($row->created_by_id !== $by) {
+                    throw new MappingRefused(['Einen Entwurf ändert nur, wer ihn angelegt hat; andere legen einen eigenen an.']);
+                }
+
+                return [
+                    'content' => json_encode((object) $custom, JSON_THROW_ON_ERROR), 'fingerprint' => RoleMapping::fingerprint($custom),
+                    'state' => self::DRAFT, 'needs_approval' => true, 'manifest' => null, 'approved_by_id' => null, 'approved_at' => null,
+                ];
+            }, 'access.mapping.changed');
+    }
+
+    /**
+     * Entwurf gegen das Manifest und die veröffentlichte Version prüfen und die Wirkung berechnen (R31). Danach ist er
+     * validiert; eine frühere Freigabe gilt nicht mehr.
+     *
+     * @return array{roles: array<string, array{gained: list<string>, lost: list<string>}>, widening: bool, approval: bool}
+     *
+     * @throws MappingRefused
+     */
+    public static function validate(string $id, string $by): array
+    {
+        $impact = ['roles' => [], 'widening' => false, 'approval' => false];
+        self::step($id, $by, AccessAdministration::MAPPINGS_UPDATE, [self::DRAFT, self::VALIDATED, self::SUBMITTED, self::APPROVED],
+            function (stdClass $row) use (&$impact): array {
+                $organizationId = (string) $row->organization_id;
+                if ((int) $row->base_version !== self::version($organizationId)) {
+                    throw new MappingRefused(['Inzwischen ist eine andere Version veröffentlicht. Bitte einen neuen Entwurf auf dieser Basis anlegen (R40).']);
+                }
+                $custom = self::content($row);
+                self::assertValid($custom);
+                $impact = RoleMapping::impact(self::template(), self::current($organizationId), $custom);
+                $own = array_intersect(Assignments::rolesOf($organizationId, (string) $row->created_by_id), array_keys(array_filter(
+                    $impact['roles'], fn (array $change): bool => $change['gained'] !== [],
+                )));
+                $impact['approval'] = $impact['approval'] || $own !== [];   // niemand gibt einer eigenen Rolle allein neue Rechte (R15)
+
+                return [
+                    'state' => self::VALIDATED, 'needs_approval' => $impact['approval'], 'manifest' => AccessManifest::fingerprint(self::template()),
+                    'approved_by_id' => null, 'approved_at' => null,
+                ];
+            }, 'access.mapping.validated');
+
+        return $impact;
+    }
+
+    /**
+     * Validierten Entwurf zur Freigabe einreichen.
+     *
+     * @throws MappingRefused
+     */
+    public static function submit(string $id, string $by): void
+    {
+        self::step($id, $by, AccessAdministration::MAPPINGS_UPDATE, [self::VALIDATED], fn (): array => ['state' => self::SUBMITTED], 'access.mapping.submitted');
+    }
+
+    /**
+     * Eingereichten Entwurf genehmigen: eine zweite Person mit `access.approvals.approve`, nie die entwerfende.
+     *
+     * @throws MappingRefused
+     */
+    public static function approve(string $id, string $approver): void
+    {
+        self::step($id, $approver, AccessAdministration::APPROVALS_APPROVE, [self::SUBMITTED], function (stdClass $row) use ($approver): array {
+            if ($row->created_by_id === $approver) {
+                throw new MappingRefused(['Den eigenen Entwurf genehmigt niemand selbst (R15, R32).']);
+            }
+            $organizationId = (string) $row->organization_id;
+            $impact = RoleMapping::impact(self::template(), self::current($organizationId), self::content($row));
+            foreach (Assignments::rolesOf($organizationId, $approver) as $own) {
+                if (($impact['roles'][$own]['gained'] ?? []) !== []) {
+                    throw new MappingRefused(['Wer selbst eine Rolle hat, die mit dieser Änderung Rechte gewinnt, genehmigt sie nicht (R15, R32).']);
+                }
+            }
+
+            return ['state' => self::APPROVED, 'approved_by_id' => $approver, 'approved_at' => self::now()];
+        }, 'access.mapping.approved');
+    }
+
+    /**
+     * Eingereichten Entwurf ablehnen.
+     *
+     * @throws MappingRefused
+     */
+    public static function reject(string $id, string $approver): void
+    {
+        self::step($id, $approver, AccessAdministration::APPROVALS_APPROVE, [self::SUBMITTED], fn (): array => ['state' => self::REJECTED], 'access.mapping.rejected');
+    }
+
+    /**
+     * Version veröffentlichen: Sie löst die bisherige ab und gilt ab sofort (R39). Verlangt die Freigabe, wenn die
+     * Wirkungsanalyse eine verlangt, und dass Basisversion und Manifest noch dieselben sind (R40).
+     *
+     * @throws MappingRefused
+     */
+    public static function publish(string $id, string $by): void
+    {
+        self::step($id, $by, AccessAdministration::MAPPINGS_UPDATE, [self::VALIDATED, self::APPROVED], function (stdClass $row) use ($by): array {
+            $organizationId = (string) $row->organization_id;
+            if ($row->state === self::VALIDATED && (bool) $row->needs_approval) {
+                throw new MappingRefused(['Diese Änderung braucht die Freigabe einer zweiten Person (R15).']);
+            }
+            if ((int) $row->base_version !== self::version($organizationId) || $row->manifest !== AccessManifest::fingerprint(self::template())) {
+                throw new MappingRefused(['Basisversion oder Manifest haben sich geändert. Bitte neu validieren und, wo nötig, neu freigeben (R40).']);
+            }
+            $now = self::now();
+            DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::PUBLISHED)
+                ->update(['state' => self::SUPERSEDED, 'updated_at' => $now, 'updated_by_id' => $by]);
+
+            return ['state' => self::PUBLISHED, 'published_at' => $now];
+        }, 'access.mapping.published');
+    }
+
+    /**
+     * Veröffentlichte Anpassung der Organisation; leer, solange nichts veröffentlicht ist (dann gilt die Vorlage).
+     *
+     * @return array<string, list<string>>
+     */
+    public static function current(string $organizationId): array
+    {
+        $row = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('state', self::PUBLISHED)->first();
+
+        return $row !== null ? self::content($row) : [];
+    }
+
+    /** Nummer der veröffentlichten Version; 0, solange die Vorlage gilt. */
+    public static function version(string $organizationId): int
+    {
+        return (int) DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('state', self::PUBLISHED)->value('version');
+    }
+
+    /**
+     * Manifest des Moduls mit der Zuordnung, die für diese Organisation gilt: die Vorlage, überschrieben durch die
+     * veröffentlichte Anpassung. Ist die anpassbare Zuordnung nicht eingeschaltet, das Manifest unverändert.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function manifest(string $organizationId): array
+    {
+        $manifest = self::template();
+        if (self::enabled()) {
+            $manifest['function_roles'] = RoleMapping::effective($manifest, self::current($organizationId));
+        }
+
+        return $manifest;
+    }
+
+    /** Zustand einer Version oder null, wenn es sie nicht gibt. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`). */
+    public static function state(string $id): ?string
+    {
+        $state = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('state') : null;
+
+        return is_string($state) ? $state : null;
+    }
+
+    /**
+     * Ein Schritt an einer Version: sperren, Recht prüfen, Zustand prüfen, ändern, protokollieren.
+     *
+     * @param  list<string>  $from  Zustände, aus denen der Schritt zulässig ist
+     * @param  callable(stdClass): array<string, mixed>  $change
+     *
+     * @throws MappingRefused
+     */
+    private static function step(string $id, string $by, string $right, array $from, callable $change, string $action): void
+    {
+        self::assertWritable();
+        self::assertAccount($by);
+        DB::transaction(function () use ($id, $by, $right, $from, $change, $action): void {
+            $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->first() : null;
+            if ($row === null) {
+                throw new MappingRefused([self::NOT_ALLOWED]);   // dieselbe Meldung, ob es die Version gibt oder nicht
+            }
+            $organizationId = (string) $row->organization_id;
+            AccessState::hold($organizationId);
+            self::authorize($organizationId, $by, $right);
+            $row = DB::table(self::TABLE)->where('id', $row->id)->lockForUpdate()->first();
+            if ($row === null || ! in_array($row->state, $from, true)) {
+                throw new MappingRefused(['Dieser Schritt ist im jetzigen Zustand der Version nicht möglich.']);
+            }
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                ...$change($row), 'updated_at' => self::now(), 'updated_by_id' => $by, 'lock_version' => (int) $row->lock_version + 1,
+            ]);
+            self::log($action, $organizationId, (string) $row->id, (int) $row->version, $by);
+        });
+    }
+
+    /** @throws MappingRefused */
+    private static function prepare(string $organizationId, string $by): string
+    {
+        self::assertWritable();
+        self::assertAccount($by);
+        if (! Str::isUuid($organizationId)) {
+            throw new MappingRefused(['Die Organisation fehlt.']);
+        }
+
+        return strtolower($organizationId);
+    }
+
+    /** @throws MappingRefused */
+    private static function assertAccount(string $by): void
+    {
+        if ($by === '' || $by === 'system' || strlen($by) > 255 || preg_match('/[@\s]/', $by) === 1 || (Str::isUuid($by) && $by !== strtolower($by))) {
+            throw new MappingRefused(['Das handelnde Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $custom
+     *
+     * @throws MappingRefused
+     */
+    private static function assertValid(array $custom): void
+    {
+        $problems = RoleMapping::problems(self::template(), $custom);
+        if ($problems !== []) {
+            throw new MappingRefused($problems);
+        }
+    }
+
+    /** @throws MappingRefused */
+    private static function authorize(string $organizationId, string $by, string $right): void
+    {
+        $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
+        if (GrantAuthority::problems($right, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+            throw new MappingRefused([self::NOT_ALLOWED]);
+        }
+    }
+
+    /** @return array<string, list<string>> */
+    private static function content(stdClass $row): array
+    {
+        $decoded = is_string($row->content) ? json_decode($row->content, true) : [];
+        $content = [];
+        foreach (is_array($decoded) ? $decoded : [] as $role => $moduleRoles) {
+            $list = [];
+            foreach (is_array($moduleRoles) ? $moduleRoles : [] as $moduleRole) {
+                if (is_string($moduleRole)) {
+                    $list[] = $moduleRole;
+                }
+            }
+            $content[(string) $role] = $list;
+        }
+
+        return $content;
+    }
+
+    /**
+     * Manifest des Moduls mit der Vorlage der Zuordnung.
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function template(): array
+    {
+        $manifest = config('eduksx.access');
+
+        return is_array($manifest) ? $manifest : [];
+    }
+
+    private static function assertWritable(): void
+    {
+        if (! self::enabled()) {
+            throw new LogicException('Zuordnung: nur im lokalen Betrieb mit `eduksx.access_mappings.enabled`; mit Ident führt Ident die Zuordnungen.');
+        }
+        if (! SecurityLog::installed()) {
+            throw new LogicException('Zuordnung: Das Sicherheitsprotokoll ist nicht eingerichtet; ohne Protokoll ändert der Baustein nichts (E33).');
+        }
+    }
+
+    private static function log(string $action, string $organizationId, string $id, int $version, string $by): void
+    {
+        SecurityLog::record($action, $organizationId, ['mapping_id' => $id, 'version' => $version, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+            new Actor('user', Str::isUuid($by) ? $by : null));
+    }
+
+    private static function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now('UTC');
+    }
+}

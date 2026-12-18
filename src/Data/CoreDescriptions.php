@@ -29,6 +29,7 @@ final class CoreDescriptions
         'guest_access_codes' => ['Einmalcode eines Zugangs ohne Konto', 'Organisation', 'ausgestellt auf Anfrage, einmal verwendbar'],
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
+        'access_mappings' => ['Version der Zuordnung Funktionsrolle → Modulrollen', 'Organisation', 'entworfen, freigegeben und veröffentlicht in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
     ];
@@ -231,6 +232,18 @@ final class CoreDescriptions
             'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
             'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
             'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung (E48)'],
+        ],
+        'access_mappings' => [
+            'version' => ['Version', 'fortlaufende Nummer je Organisation'],
+            'base_version' => ['Basisversion', 'veröffentlichte Version, auf der der Entwurf beruht; 0 = Vorlage des Moduls'],
+            'content' => ['Inhalt', 'Abweichung von der Vorlage: Funktionsrolle → Modulrollen'],
+            'fingerprint' => ['Fingerabdruck', 'bindet eine Freigabe an den Inhalt (R40)'],
+            'manifest' => ['Manifest', 'Fingerabdruck des Manifests, gegen das validiert wurde (E24)'],
+            'state' => ['Zustand', 'Stand der Veröffentlichung', ['draft' => 'Entwurf', 'validated' => 'validiert', 'submitted' => 'zur Freigabe', 'approved' => 'genehmigt', 'published' => 'veröffentlicht', 'rejected' => 'abgelehnt', 'superseded' => 'abgelöst']],
+            'needs_approval' => ['Freigabe nötig', 'die Wirkungsanalyse verlangt eine zweite Person (R15)'],
+            'approved_by_id' => ['Genehmigt von', 'Konto der zweiten Person'],
+            'approved_at' => ['Genehmigt am', 'Zeitpunkt der Freigabe'],
+            'published_at' => ['Veröffentlicht am', 'ab dann galt die Version'],
         ],
     ];
 }
