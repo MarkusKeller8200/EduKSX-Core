@@ -7,6 +7,18 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Helfer für `robots.txt` und `sitemap.xml` (#209; Architektur #177, KONZEPT-MODULVORLAGE §4.5 S5/S6):**
+  `Http\SearchIndex` und Middleware `Http\Middleware\SearchIndexHeaders`, eingeschaltet mit
+  `eduksx.search_index.enabled` (ab Werk aus). Nur in der Produktion mit einer `https`-Adresse in `APP_URL` stehen die
+  öffentlichen Seiten aus `public_paths` in `sitemap.xml` und als `Allow` in `robots.txt` (dazu `asset_paths`, ab Werk
+  `/build/`); sonst sperrt `robots.txt` alles und `sitemap.xml` antwortet 404. `X-Robots-Tag: noindex, nofollow`
+  trägt ausserhalb der Produktion jede Antwort, **auch ohne eingeschalteten Helfer**; in der Produktion jede ausser
+  erfolgreichen GET-Antworten ohne Parameter auf die öffentlichen Seiten. Pfade mit Platzhaltern, Parametern oder
+  Endungen, Anmeldung, Zugänge, Demo, API, Administration, Downloads und die Seiten von Core weist der Helfer beim
+  Start ab; zur Laufzeit fällt eine falsche Liste auf «alles gesperrt» zurück. Abschalten je Instanz über eine
+  Einstellung vom Typ Wahr/Falsch (`setting`) oder eine Bedingung des Moduls (`SearchIndex::when()`); unlesbar heisst
+  gesperrt. `SearchIndex::meta()` liefert den Wert für `<meta name="robots">`. Module löschen `public/robots.txt` des
+  Laravel-Gerüsts. Übernommen aus der Registry (#238).
 - **Bekanntgaben an Stellen ohne Anmeldung (#317, F89):** `Security\Disclosures::record()` hält eine Bekanntgabe vor
   der Herausgabe als `disclosure.made` fest: Kanal, Recht, Typ (`law`, `order`, `consent`, `contract`) und Verweis der
   Grundlage, Kategorie der empfangenden Stelle aus festem Katalog (Modul ergänzt nur unter `module.<modul>.…`,
