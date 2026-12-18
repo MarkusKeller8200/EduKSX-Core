@@ -108,7 +108,7 @@ Entschieden von der projektverantwortlichen Person am 17.12.2026: alle fünf Pun
 | Nr. | Inhalt | Tests | Status |
 | --- | --- | --- | --- |
 | 1 | Gerüst: Ordner, Zeile in `tests/bausteine.php`, Konfiguration, Migration `identity_links` unter `database/migrations/federation/` mit eigenem Publish-Tag (Muster `eduksx-mail-connection-migrations`), Doku berichtigt (#216) | Eindeutigkeit, Schicht | In Arbeit |
-| 2 | `Discovery`, `Jwks`, `IdTokenVerifier` | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | Offen |
+| 2 | `Discovery`, `Jwks`, `IdTokenVerifier` (#217) | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | In Arbeit |
 | 3 | Ablauf mit PKCE, Routen, Controller | gegen WireMock: falscher `state`, wiederholter Code, falsche Rücksprungadresse | Offen |
 | 4 | `IdentityLinks`, `LinkPolicy`, `FederatedLogin` | keine Verknüpfung über E-Mail, doppelte Verknüpfung, gesperrtes Konto, Mandantenprüfung bei Entra, Löschen des Kontos löscht die Verknüpfung | Offen |
 | 5 | Abmelden, Sicherheitsprotokoll ohne Tokens, README, Befehl für die Probeanmeldung | Maskierung; lokales Login unverändert | Offen |

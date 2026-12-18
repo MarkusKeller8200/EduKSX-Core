@@ -1,0 +1,32 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+use RuntimeException;
+use Throwable;
+
+/**
+ * Anmeldung über OIDC abgewiesen oder Anbieter nicht erreichbar (docs/PLAN-OIDC-CLIENT-2026-12.md §3). `reason` ist ein
+ * fester Code fürs Sicherheitsprotokoll (Plan §3 Zeile 10); die Meldung enthält nie Token, Claims oder Rohantworten des
+ * Anbieters.
+ *
+ * @experimental
+ */
+final class FederationFailed extends RuntimeException
+{
+    /** Feste Codes; nur diese stehen im Protokoll. */
+    public const REASONS = [
+        'discovery_failed', 'jwks_failed', 'malformed', 'algorithm', 'unknown_key', 'signature', 'issuer', 'audience',
+        'azp', 'expired', 'not_yet_valid', 'nonce', 'claims', 'tenant',
+    ];
+
+    private function __construct(public readonly string $reason, ?Throwable $previous = null)
+    {
+        parent::__construct('Anmeldung beim Anbieter abgewiesen ('.$reason.').', 0, $previous);
+    }
+
+    public static function because(string $reason, ?Throwable $previous = null): self
+    {
+        return new self(in_array($reason, self::REASONS, true) ? $reason : 'malformed', $previous);
+    }
+}

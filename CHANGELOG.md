@@ -26,6 +26,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Anmeldung über OIDC, Etappe 2 (#217):** `Federation\Discovery`, `Federation\Jwks` und `Federation\IdTokenVerifier`
+  prüfen das ID-Token: nur RS256 und ES256 (`none` und HS* abgewiesen), Schlüssel nur aus der Schlüsselmenge des
+  Anbieters (Neuabruf bei Schlüsselwechsel mit Sperrfrist), Aussteller, Audience, `azp`, Zeit mit höchstens 60 Sekunden
+  Toleranz, `nonce`, bei Entra der Mandant. Übrig bleibt nur `Federation\Identity`. Neue Abhängigkeit
+  `firebase/php-jwt` (BSD-3-Clause, Entscheid A).
 - **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
   Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
   (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird
