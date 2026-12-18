@@ -27,6 +27,7 @@ use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
@@ -275,6 +276,19 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:10,1')->name('link.confirm');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:20,1')->name('redirect');
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
+                });
+        }
+        if (config('eduksx.access_admin.enabled', false) === true) {
+            // die Rechte prüft jede Seite selbst (AccessAdmin); die Middleware des Moduls sorgt für die Anmeldung
+            Route::middleware((array) config('eduksx.access_admin.middleware', ['web', 'auth']))
+                ->prefix(trim((string) config('eduksx.access_admin.path', 'rechte'), '/'))->name('eduksx.access.')
+                ->where(['id' => '[0-9a-fA-F-]{36}', 'step' => '[a-z]{1,30}'])->group(function (): void {
+                    Route::get('/', [AccessAdminController::class, 'index'])->name('index');
+                    Route::get('zuordnung', [AccessAdminController::class, 'mapping'])->name('mapping');
+                    Route::post('zuordnung', [AccessAdminController::class, 'store'])->middleware('throttle:30,1')->name('mapping.store');
+                    Route::post('zuordnung/zuruecksetzen', [AccessAdminController::class, 'reset'])->middleware('throttle:30,1')->name('mapping.reset');
+                    Route::get('zuordnung/{id}', [AccessAdminController::class, 'show'])->name('version');
+                    Route::post('zuordnung/{id}/{step}', [AccessAdminController::class, 'step'])->middleware('throttle:30,1')->name('version.step');
                 });
         }
         if (config('eduksx.step_up.routes', false)) {

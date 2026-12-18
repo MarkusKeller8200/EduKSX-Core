@@ -1,0 +1,177 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Access;
+
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use EduKSX\Core\Access\AccessAdmin;
+use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\Assignment;
+use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\RoleMappings;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Gemeinsame Rechteverwaltung (docs/KONZEPT-ROLLEN.md «Anpassung durch die Schule», E55; Etappe 10, #154): Die Seiten
+ * kommen aus dem Core, das Modul schaltet sie nur ein. Jeder Test nennt die Regel, die er belegt (R35).
+ */
+final class AccessAdminTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-assignments');
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
+        $app['config']->set('eduksx.module', 'registry');
+        $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access_state.local', true);
+        $app['config']->set('eduksx.access_state.ident_url', null);
+        $app['config']->set('eduksx.access_mappings.enabled', true);
+        $app['config']->set('eduksx.access_admin.enabled', true);
+        $app['config']->set('eduksx.access_admin.middleware', ['web']);
+        $app['config']->set('eduksx.access', [
+            'schema' => 2,
+            'mode' => 'organization',
+            'abilities' => [
+                'pupils.read' => self::ability('Lernende lesen'),
+                'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false]),
+            ],
+            'roles' => ['reader' => ['pupils.read'], 'contact' => ['pupils.contact']],
+            'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['contact']],
+        ]);
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app()->setLocale('de');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
+        AccessAudit::using(function (array $entry): void {});   // Protokoll angeschlossen (E68)
+        // das «Modul»: sagt nur, wer handelt; hier steht das Konto der Einfachheit halber in einer Kopfzeile
+        AccessAdmin::using(fn (Request $request): array => ['organization' => self::ORG, 'account' => (string) $request->header('X-Konto')]);
+        Assignments::installFirstAdmin(self::ORG, 'konto-1');
+        self::role('konto-5', 'governance.data_owner');
+        self::role('konto-8', 'ict.application_manager');
+        self::role('konto-9', 'governance.security_officer');
+        self::role('konto-17', 'pedagogy.class_teacher');
+    }
+
+    protected function tearDown(): void
+    {
+        AccessAdmin::using(null);
+        AccessAudit::using(null);
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    /**
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private static function ability(string $label, array $override = []): array
+    {
+        return [...[
+            'inheritable' => true, 'delegable' => true, 'protection' => 'normal', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'scope_types' => ['organization', 'site', 'level', 'class'],
+            'label' => $label,
+        ], ...$override];
+    }
+
+    private static function role(string $subject, string $role): string
+    {
+        return Assignments::request(new Assignment('person', $subject, self::ORG, $role, [], ['organization' => self::ORG],
+            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1');
+    }
+
+    /** @return array<string, string> */
+    private static function as(string $account): array
+    {
+        return ['X-Konto' => $account];
+    }
+
+    /**
+     * Formularzeilen der Zuordnung.
+     *
+     * @param  array<string, list<string>|null>  $custom  Rolle → Modulrollen; null = Vorlage
+     * @return array{lines: list<array<string, mixed>>}
+     */
+    private static function form(array $custom): array
+    {
+        $lines = [];
+        foreach ($custom as $role => $roles) {
+            $lines[] = ['role' => $role, 'mode' => $roles === null ? 'standard' : ($roles === [] ? 'none' : 'individual'), 'roles' => $roles ?? []];
+        }
+
+        return ['lines' => $lines];
+    }
+
+    /** E55: Ein Modul zeigt Matrix und Zuordnung ohne eigenen Code dafür; die Seiten nennen Rollen und Rechte, keine Konten. */
+    public function test_module_shows_the_pages_without_own_code(): void
+    {
+        $matrix = $this->get('/rechte', self::as('konto-8'));
+        $matrix->assertOk()->assertSee('pedagogy.teacher')->assertSee('Lernende lesen')->assertSee('Es gilt die Vorlage des Moduls.')->assertDontSee('konto-17');
+
+        $mapping = $this->get('/rechte/zuordnung', self::as('konto-8'));
+        $mapping->assertOk()->assertSee('pedagogy.class_teacher')->assertSee('Vorschau anzeigen')->assertDontSee('konto-17');
+    }
+
+    /** R31, R39, R15: Eine Zuordnung lässt sich ändern, mit Vorschau freigeben, veröffentlichen und auf die Vorlage zurücksetzen. */
+    public function test_mapping_is_changed_previewed_approved_published_and_reset(): void
+    {
+        $response = $this->post('/rechte/zuordnung', self::form(['pedagogy.teacher' => ['reader', 'contact'], 'pedagogy.class_teacher' => null]), self::as('konto-8'));
+        $id = (string) DB::table('access_mappings')->value('id');
+        $response->assertRedirect('/rechte/zuordnung/'.$id);
+
+        $this->get('/rechte/zuordnung/'.$id, self::as('konto-8'))->assertOk()->assertSee('pupils.contact')->assertSee('Veröffentlichen');
+        $this->post('/rechte/zuordnung/'.$id.'/veroeffentlichen', [], self::as('konto-8'))->assertRedirect('/rechte/zuordnung/'.$id);
+        $this->assertSame(['pedagogy.teacher' => ['reader', 'contact']], RoleMappings::current(self::ORG));
+        $this->get('/rechte', self::as('konto-8'))->assertOk()->assertSee('Es gilt die veröffentlichte Zuordnung Nummer 1.');
+
+        $this->post('/rechte/zuordnung/zuruecksetzen', [], self::as('konto-8'))->assertRedirect();
+        $reset = (string) DB::table('access_mappings')->where('version', 2)->value('id');
+        $this->get('/rechte/zuordnung/'.$reset, self::as('konto-8'))->assertOk()->assertSee('Verliert');
+        $this->post('/rechte/zuordnung/'.$reset.'/veroeffentlichen', [], self::as('konto-8'))->assertRedirect();
+        $this->assertSame([], RoleMappings::current(self::ORG));
+    }
+
+    /** R15, R25: Was eine zweite Person braucht, veröffentlicht die Oberfläche nicht ohne sie; die Meldung des Bausteins erscheint. */
+    public function test_step_refused_by_the_rules_is_reported(): void
+    {
+        $this->post('/rechte/zuordnung', self::form(['pedagogy.teacher' => ['reader', 'contact']]), self::as('konto-8'));
+        $id = (string) DB::table('access_mappings')->value('id');
+
+        $this->from('/rechte/zuordnung/'.$id)->post('/rechte/zuordnung/'.$id.'/freigeben', [], self::as('konto-8'))
+            ->assertRedirect('/rechte/zuordnung/'.$id)->assertSessionHasErrors('schritt');
+        $this->post('/rechte/zuordnung/'.$id.'/unbekannt', [], self::as('konto-8'))->assertNotFound();
+        $this->assertSame(RoleMappings::VALIDATED, RoleMappings::state(self::ORG, $id));
+    }
+
+    /** R26: Ohne passendes `access.*`-Recht sind die Seiten und Schritte nicht erreichbar; ausgeschaltet gibt es sie nicht. */
+    public function test_pages_need_the_right(): void
+    {
+        $this->get('/rechte', self::as('konto-17'))->assertForbidden();
+        $this->get('/rechte/zuordnung', self::as('konto-17'))->assertForbidden();
+        $this->post('/rechte/zuordnung', self::form(['pedagogy.teacher' => []]), self::as('konto-17'))->assertForbidden();
+        $this->post('/rechte/zuordnung/zuruecksetzen', [], self::as('konto-17'))->assertForbidden();
+        $this->get('/rechte')->assertForbidden();   // niemand angemeldet
+        $this->get('/rechte/zuordnung', self::as('konto-9'))->assertOk()->assertDontSee('Vorschau anzeigen');   // die Kontrolle liest, ändert nicht
+        $this->assertSame(0, DB::table('access_mappings')->count());
+
+        AccessAdmin::using(null);
+        $this->get('/rechte', self::as('konto-8'))->assertNotFound();
+    }
+}

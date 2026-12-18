@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Gemeinsame Rechteverwaltung, erster Teil (#154, Etappe 10):** Seiten für Matrix und Zuordnung aus dem Core
+  (`Access\AccessAdmin`, Ansichten `eduksx::access.*`, Texte in vier Sprachen): Zuordnung ändern, Vorschau der
+  Wirkung, einreichen, freigeben, veröffentlichen und auf die Vorlage zurücksetzen. Einschalten mit
+  `eduksx.access_admin.enabled` und `AccessAdmin::using()`. Neu `RoleMappings::preview()` und `RoleMappings::open()`.
+  Festlegung F65; weitere Teile in F66.
 - **Lebenszyklus eigener Rollen (#153, Etappe 9):** `CustomRoles::draft()`/`activate()` (Entwurf, Freigabe durch eine
   zweite Person), `retire()`/`reinstate()` (abgelöst: keine neuen Zuweisungen und Ableitungen), `migrate()` (geführte
   Migration der Zuweisungen an eine Zielrolle vor dem Archivieren), `AccessLocks::resumeImpact()` (Wirkung vor dem

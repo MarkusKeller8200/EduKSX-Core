@@ -1,0 +1,82 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use Closure;
+use DateTimeImmutable;
+use EduKSX\Core\Module;
+use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+/**
+ * Gemeinsame Rechteverwaltung für alle Module (docs/KONZEPT-ROLLEN.md «Anpassung durch die Schule», E55; Etappe 10,
+ * #154): Der Core bringt die Oberfläche für Matrix und Zuordnung mit, das Modul schaltet sie ein und sagt, wer
+ * handelt.
+ *
+ *     // config/eduksx.php: 'access_admin' => ['enabled' => true]
+ *     AccessAdmin::using(fn (Request $request): ?array => [
+ *         'organization' => $request->user()->organization_id,
+ *         'account' => (string) $request->user()->getAuthIdentifier(),
+ *     ]);
+ *
+ * Regeln:
+ *
+ * - Ohne angemeldeten Kontext (`using()`), ohne lokalen Betrieb oder ohne Sicherheitsprotokoll gibt es die Seiten
+ *   nicht (404).
+ * - Jede Seite und jeder Schritt verlangt das passende `access.*`-Recht für die ganze Organisation; geprüft wird
+ *   im Baustein ({@see RoleMappings}, {@see GrantAuthority}), nicht in der Oberfläche.
+ * - Die Oberfläche zeigt Rollen, Rechte und Zuordnungen, keine Konten und keine Fachdaten.
+ * - Anmeldung und zweiter Faktor sind Sache der Middleware des Moduls (`eduksx.access_admin.middleware`).
+ *
+ * @experimental
+ */
+final class AccessAdmin
+{
+    /** @var (Closure(Request): (array{organization: string, account: string}|null))|null */
+    private static ?Closure $context = null;
+
+    /**
+     * Wer handelt in welcher Organisation? Das Modul liefert beides aus seiner Anmeldung.
+     *
+     * @param  (Closure(Request): (array{organization: string, account: string}|null))|null  $context
+     */
+    public static function using(?Closure $context): void
+    {
+        self::$context = $context;
+    }
+
+    /** Sind die Seiten eingeschaltet und ist der Baustein dahinter bereit? */
+    public static function available(): bool
+    {
+        return config('eduksx.access_admin.enabled', false) === true && self::$context !== null
+            && AccessState::enabled() && AccessState::local() && RoleMappings::enabled() && SecurityLog::installed();
+    }
+
+    /**
+     * Organisation und handelndes Konto dieser Anfrage; null, wenn niemand angemeldet ist oder die Angaben nicht
+     * taugen.
+     *
+     * @return array{organization: string, account: string}|null
+     */
+    public static function context(Request $request): ?array
+    {
+        $context = self::$context !== null ? (self::$context)($request) : null;
+        $organization = $context['organization'] ?? null;
+        $account = $context['account'] ?? null;
+        if (! is_string($organization) || ! Str::isUuid($organization) || ! is_string($account) || $account === '' || $account === 'system'
+            || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1 || (Str::isUuid($account) && $account !== strtolower($account))) {
+            return null;
+        }
+
+        return ['organization' => strtolower($organization), 'account' => $account];
+    }
+
+    /** Hat das Konto dieses Recht der Rechteverwaltung für die ganze Organisation (R26)? */
+    public static function allows(string $organizationId, string $account, string $right): bool
+    {
+        $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
+
+        return GrantAuthority::problems($right, Assignments::effective($organizationId, $account), $whole, Module::key()) === [];
+    }
+}
