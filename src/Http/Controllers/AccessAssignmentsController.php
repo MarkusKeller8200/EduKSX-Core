@@ -6,6 +6,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
+use EduKSX\Core\Access\AccessLockRefused;
+use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
@@ -128,6 +130,32 @@ final class AccessAssignmentsController
         }
 
         return $this->back($who, $assignment->subject, __('eduksx::access.assignment_done_'.$step));
+    }
+
+    /**
+     * Konto in dieser Organisation sperren oder die Sperre aufheben ({@see AccessLocks}); das Konto kommt aus dem
+     * Formular, nie aus der Adresse.
+     */
+    public function lock(Request $request, string $step): RedirectResponse
+    {
+        // die Sperre eines Organisations-Admins hebt auch das Schulpräsidium auf (E72): Der Baustein prüft die Befugnis
+        $who = AccessAdmin::require($request, [...self::RIGHTS, AccessAdministration::ASSIGNMENTS_SUSPEND]);
+        $account = $request->input('konto');
+        if (! in_array($step, ['sperren', 'entsperren'], true) || ! is_string($account) || $account === '' || strlen($account) > 255
+            || preg_match('/[@\s]/', $account) === 1) {
+            abort(404);
+        }
+        try {
+            $step === 'sperren'
+                ? AccessLocks::suspendAccount($who['organization'], $account, $who['account'])
+                : AccessLocks::resumeAccount($who['organization'], $account, $who['account']);
+        } catch (AccessLockRefused $e) {
+            $readable = AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_READ);
+
+            return $this->back($who, $account, null)->withErrors(['schritt' => $readable ? $e->problems : [__('eduksx::access.assignment_refused')]]);
+        }
+
+        return $this->back($who, $account, __('eduksx::access.account_done_'.$step));
     }
 
     /**

@@ -52,6 +52,14 @@
         </form>
     @endif
     @if ($account !== null)
+        @if ($suspending)
+            <form method="post">
+                @csrf
+                <input type="hidden" name="konto" value="{{ $account }}">
+                <button type="submit" formaction="{{ route('eduksx.access.assignments.lock', ['step' => 'sperren']) }}">{{ __('eduksx::access.account_step_sperren') }}</button>
+                <button type="submit" formaction="{{ route('eduksx.access.assignments.lock', ['step' => 'entsperren']) }}">{{ __('eduksx::access.account_step_entsperren') }}</button>
+            </form>
+        @endif
         @if ($list === [])
             <p>{{ __('eduksx::access.assignment_none') }}</p>
         @else
