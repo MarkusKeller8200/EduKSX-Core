@@ -41,6 +41,11 @@ return [
     | Angaben zum Modul, keine zur Person und keine Rollen. `Platform\ModuleList::build()` liefert sie nach
     | spec/v1/me-modules sortiert; ungültige Einträge fallen weg (die Kopfzeile bleibt bedienbar).
     */
+    'modules_from_ident' => [               // S7 Stufe 2 (#232): Liste bei der Anmeldung über den Ident-Anbieter abrufen
+        'url' => null,                      // Basisadresse von Ident (https); null = nur Stufe 1
+        'timeout' => 2,                     // Sekunden (1 bis 2); die Anmeldung wartet höchstens so lange
+    ],
+
     'modules' => [
         // ['module' => 'glossary', 'name' => 'Glossary', 'url' => 'https://glossary.example.ch', 'icon' => 'https://…'],
     ],

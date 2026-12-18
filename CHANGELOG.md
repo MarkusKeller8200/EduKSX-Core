@@ -11,6 +11,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
   abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach
   12 Monate (DB-E25). Festlegungen F77 b, F83 b und d.
+- **Modulliste aus Ident (#232, S7 Stufe 2):** `Platform\IdentModules` holt die Module bei der Anmeldung über den
+  Ident-Anbieter einmal bei Ident (`eduksx.modules_from_ident`) und hält sie in der Sitzung; `ModuleList::build()`
+  nimmt sie, sonst die Konfiguration (Stufe 1). Access-Token nur im Speicher (`Federation\TokenSet`), Organisation aus
+  `eduksx_roles` (`Identity::$organizationId`). Entscheid 18.12.2026, Auflagen N1–N8 des privacy-reviewer.
 - **Konten aus Ident, Etappe 1 (#184):** Neue optionale Schnittstelle `Federation\AccountLifecycle`. Mit
   `eduksx.federation.ident_provider` gibt Core Sperre (`ident.user.disabled`), Löschung (`ident.user.deleted`) und
   gelöschte Organisation (`ident.organization.deleted`) über S4 an das Kontomodell des Moduls weiter, entfernt nach
@@ -388,6 +392,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- **Rollenkonzept Version 1.22 (#211):** Feldgruppe für Felder mit «erhöhtem Schutz» (`*_protected`, Entscheid zu
+  EduKSX-Architektur #129): eigene Eigenschaft `elevated` im Berechtigungsmanifest, privilegiert und
+  protokollpflichtig, nie vererbbar, Delegation ab Werk aus, Zuweisung ohne Vier-Augen-Antrag (E77). Noch kein Code;
+  die Umsetzung folgt mit #282.
 - **Rollenkonzept Version 1.6 (#172):** Auflagen aus der Datenschutzprüfung zu Version 1.4 eingearbeitet (E42–E50):
   Kontrolle des Notfallzugriffs mit Frist, Pflichtkombinationen für besonders schützenswerte Rechte, Regeln für den
   Zugang ohne Konto, Geltungsbereiche einzelner Personen nicht im Token, Einschalten der automatischen Freigabe,

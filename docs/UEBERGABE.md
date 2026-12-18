@@ -14,6 +14,7 @@ kein 0.9.0 an.
 
 | Punkt | Status |
 | --- | --- |
+| #211: Feldgruppe «erhöhter Schutz» im Rollenkonzept (Version 1.22, E77): Eigenschaft `elevated`, nicht vererbbar, Delegation ab Werk aus. Umsetzung im Code: #282 (`triage`). Vorgaben an die Module (Sperrvermerke, Ressourcenschnitt): EduKSX-Architektur #247 (`triage`). Danach #195: Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer` | Im Test |
 | #173: Etappen-Issues (Core 148, 156, 157, 149, Ident 36, Registry 322) tragen den Abschnitt «Ergänzung Rollenkonzept 1.3 bis 1.6» | Im Test |
 | #146: Nachtlauf «module» rot, weil Registry (`SitemapTest`, Registry #381) und Glossary (`EDUKSX_EVENTS_SOURCES`, Glossary #717) 0.9.0 noch nicht übernommen haben; im Core nichts zu korrigieren | In Arbeit |
 | #178: `tests.yml` überspringt reine Doku-Änderungen | Im Test |

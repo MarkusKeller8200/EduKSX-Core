@@ -99,7 +99,25 @@ final class IdTokenVerifier
             is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $claims['sid'] : null,
             $tenantId,
             $objectId,
+            self::organization($provider, $claims),
         );
+    }
+
+    /**
+     * Zielorganisation aus `eduksx_roles.organization_id`, nur beim Anbieter für Ident (#232). Ein Token gilt für genau
+     * eine Organisation (spec/v2/oidc-claims); fehlt sie oder ist sie keine UUID: null (dann Stufe 1, Auflage N6).
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private static function organization(Provider $provider, array $claims): ?string
+    {
+        if ($provider->key !== config('eduksx.federation.ident_provider')) {
+            return null;
+        }
+        $roles = $claims['eduksx_roles'] ?? null;
+        $id = is_array($roles) ? ($roles['organization_id'] ?? null) : null;
+
+        return is_string($id) && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/', strtolower($id)) === 1 ? strtolower($id) : null;
     }
 
     public static function leeway(): int

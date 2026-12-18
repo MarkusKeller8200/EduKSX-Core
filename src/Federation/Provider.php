@@ -23,6 +23,12 @@ final readonly class Provider
     /** Erlaubte Scopes (Auflage P2). */
     public const SCOPES = ['openid', 'profile', 'email'];
 
+    /**
+     * Zusätzlich nur beim Anbieter aus `eduksx.federation.ident_provider`: Zielgruppe der Ident-API bei Zitadel, für den
+     * Abruf der Modulliste (#232, Ausnahme zu P2 nach EduKSX-Architektur `PLAN-S3-S6-S7` §3).
+     */
+    public const IDENT_AUDIENCE_SCOPE = '/^urn:zitadel:iam:org:project:id:[0-9]{1,30}:aud$/';
+
     /** Mandanten-Platzhalter von Entra, die mehrere Mandanten zulassen und deshalb verboten sind. */
     public const ENTRA_MULTI_TENANT = ['common', 'organizations', 'consumers'];
 
@@ -84,7 +90,8 @@ final readonly class Provider
         if (! in_array('openid', $scopes, true)) {
             array_unshift($scopes, 'openid');
         }
-        $unknown = array_diff($scopes, self::SCOPES);
+        $ident = app()->bound('config') && $key === config('eduksx.federation.ident_provider');
+        $unknown = array_values(array_filter(array_diff($scopes, self::SCOPES), fn (string $s): bool => ! $ident || preg_match(self::IDENT_AUDIENCE_SCOPE, $s) !== 1));
         if ($unknown !== []) {
             throw new InvalidArgumentException("Anbieter «{$key}»: Scopes nicht erlaubt: ".implode(', ', $unknown).' (nur '.implode(', ', self::SCOPES).').');
         }

@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.21, Meilenstein 0.9.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.22, Meilenstein 0.9.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -25,6 +25,7 @@ Der Core liefert einen festen Katalog mit 84 zuweisbaren Grundrollen: 83 in 15 B
 - Ohne zugewiesenes oder geerbtes Recht gibt es keinen Zugriff.
 - Vererbung gibt nur Rechte dazu, nimmt nie welche weg.
 - Besonders schützenswerte Rechte werden nie vererbt.
+- Rechte auf Felder mit erhöhtem Schutz werden ebenfalls nie vererbt, aber ohne Vier-Augen-Antrag zugewiesen (E77).
 - Wer Rollen verwaltet, sieht dadurch keine Fachdaten.
 - Jedes Recht gilt nur im Geltungsbereich seiner Zuweisung.
 - Jede Entscheidung über einen Zugriff ist erklärbar; protokolliert wird nach dem festgelegten Protokollumfang (E33).
@@ -67,7 +68,9 @@ Das Modul deklariert seinen Modus im Manifest (`access.mode`). Die Registrierung
 
 ### Berechtigungsmanifest
 
-**Jedes Modul beschreibt seine Rechte, Modulrollen und die Vorlage der Zuordnung in einem Manifest, das der Core auswertet.** Es steht in `config/eduksx.php` und im Steckbrief des Moduls; eine eigene Datei braucht es nicht. Jedes Recht trägt seine Eigenschaften (R16): vererbbar, delegierbar, Schutzklasse, besonders schützenswert, Freigabe nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche (`scope_types`), Zweckkategorie und zulässige Akteurstypen, dazu eine Bezeichnung (`label`) für Matrix und Oberfläche. Das Manifest hat ein versioniertes und validiertes Schema; Rechte und Modulrollen besitzen stabile, modulbezogene Schlüssel. Ein besonders schützenswertes Recht (`sensitive`) verlangt immer Freigabe (`approval`) und Protokoll (`audit`) und ist weder vererbbar noch delegierbar (E43). Ein privilegiertes oder besonders schützenswertes Recht darf den Akteurstyp `guest` nicht zulassen (E44). Unbekannte oder widersprüchliche Angaben (z. B. ein besonders schützenswertes, zugleich vererbbares Recht) werden abgewiesen. `delegable` bezeichnet die Weitergabe durch Inhaber:innen, nicht die autorisierte Vergabe (R36). Wurzel, Gruppe und Bereiche dürfen in `function_roles` nicht vorkommen; gemeinsame Basisrechte legt nur der Core fest.
+**Jedes Modul beschreibt seine Rechte, Modulrollen und die Vorlage der Zuordnung in einem Manifest, das der Core auswertet.** Es steht in `config/eduksx.php` und im Steckbrief des Moduls; eine eigene Datei braucht es nicht. Jedes Recht trägt seine Eigenschaften (R16): vererbbar, delegierbar, Schutzklasse, besonders schützenswert, erhöhter Schutz (E77), Freigabe nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche (`scope_types`), Zweckkategorie und zulässige Akteurstypen, dazu eine Bezeichnung (`label`) für Matrix und Oberfläche. Das Manifest hat ein versioniertes und validiertes Schema; Rechte und Modulrollen besitzen stabile, modulbezogene Schlüssel. Ein besonders schützenswertes Recht (`sensitive`) verlangt immer Freigabe (`approval`) und Protokoll (`audit`) und ist weder vererbbar noch delegierbar (E43). Ein privilegiertes oder besonders schützenswertes Recht darf den Akteurstyp `guest` nicht zulassen (E44). Unbekannte oder widersprüchliche Angaben (z. B. ein besonders schützenswertes, zugleich vererbbares Recht) werden abgewiesen. `delegable` bezeichnet die Weitergabe durch Inhaber:innen, nicht die autorisierte Vergabe (R36). Wurzel, Gruppe und Bereiche dürfen in `function_roles` nicht vorkommen; gemeinsame Basisrechte legt nur der Core fest.
+
+**Erhöhter Schutz (E77):** Felder der Datenklasse «personenbezogen» mit dem Merkmal «erhöhter Schutz» (DB-Standard B2a) liest und ändert nur, wer das eigene Recht `<ressource>.read_protected` bzw. `<ressource>.write_protected` hat. Ein solches Recht trägt die Eigenschaft `elevated`. Sie verlangt immer die Schutzklasse `privileged` und Protokoll (`audit`), schliesst `sensitive` und Vererbung aus und löst keinen Vier-Augen-Antrag aus. Delegation ist ab Werk aus. Drei Begriffe sind auseinanderzuhalten: `protection` ist die Schutzklasse des Rechts, `sensitive` steht für Felder der Datenklasse «besonders schützenswert», `elevated` für Felder mit dem Merkmal «erhöhter Schutz». Einzelheiten im Abschnitt «Entscheide 1.22».
 
 **Modulrollen ohne Standardnamen (E21):** Die bisherigen Standardrollen `reader`, `editor` und `admin` (RO1 im Architektur-Konzept, heute `Abilities::STANDARD_ROLES`) sind keine Pflicht mehr. Ein Modul benennt seine Modulrollen frei; an die Stelle von `assertRolesConform()` tritt die Validierung des Manifests. Sie weist zusätzlich jede Modulrolle ab, die technische oder Rechteverwaltungsrechte mit Fachrechten mischt.
 
@@ -95,6 +98,12 @@ Das Modul deklariert seinen Modus im Manifest (`access.mode`). Die Registrierung
                           'expiry_required' => false, 'audit' => true,
                           'scope_types' => ['organization', 'site', 'class'],
                           'label' => 'Lernende lesen'],
+        'pupils.read_protected' => ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged',
+                          'category' => 'functional', 'actors' => ['person'],
+                          'sensitive' => false, 'approval' => false, 'step_up' => false,
+                          'expiry_required' => false, 'audit' => true, 'elevated' => true,
+                          'scope_types' => ['organization', 'site', 'class'],
+                          'label' => 'Lernende: Felder mit erhöhtem Schutz lesen'],
         'pupils.export_sensitive' => ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged',
                           'category' => 'functional', 'actors' => ['person'],
                           'sensitive' => true, 'approval' => true, 'step_up' => true,
@@ -334,6 +343,7 @@ Je Typ steht in einer Zuweisung genau ein Wert. Zwei Klassen sind zwei Zuweisung
 - **Enddatum Pflicht** bei Vikariat, Praktikum, Zivildienst, Stellvertretung und Übertritt. Alle übrigen Zuweisungen werden zum Schuljahreswechsel überprüft.
 - **Versäumte Überprüfung (E28):** Ab 1. Juni erinnert Ident bzw. der lokale Baustein an fällige Überprüfungen. Ist eine Zuweisung 30 Tage nach Schuljahresbeginn nicht bestätigt, wird sie gesperrt, nicht gelöscht; sie lässt sich kontrolliert reaktivieren.
 - **Besonders schützenswerte Rollen** werden über einen Vier-Augen-Antrag zugewiesen. Sensibel ist eine Zuweisung, wenn die wirksame Zuordnung ihrer Funktionsrolle in irgendeinem Modul ein Recht mit `sensitive` oder `approval` enthält (E37, E43). Mehrere Zuweisungen lassen sich in einem Sammelantrag genehmigen, z. B. zum Schuljahreswechsel; der Antrag zeigt jede Person mit Rolle und Geltungsbereich einzeln, und jede Zeile lässt sich einzeln ablehnen. Gibt eine geänderte Zuordnung ein solches Recht dazu, gilt die Freigabe dieser Änderung (R15) für alle bestehenden Zuweisungen der Rolle; die Vorschau nennt die Betroffenen, und einzelne lassen sich ausnehmen.
+- **Rechte auf Felder mit erhöhtem Schutz** (`elevated`, E77) machen eine Zuweisung nicht zum Vier-Augen-Antrag. Die Vergabe verlangt wie jede privilegierte Vergabe den zweiten Faktor der vergebenden Person (R7); die Zuweisung an die eigene Person bleibt ausgeschlossen (E36).
 - **Keine Zuweisung an die eigene Person** ohne eine zweite Person, auch nicht bei normalen Rollen (E36).
 - **Letzter Admin (E37):** Die letzte wirksame `org_admin`-Zuweisung einer Organisation lässt sich nicht entziehen. Sie und die letzte genehmigende Stelle (E26) werden bei versäumter Überprüfung nicht gesperrt, sondern dem Schulpräsidium, der ISV und der bzw. dem Datenschutzbeauftragten gemeldet. Die Ausnahme gilt höchstens 30 weitere Tage; ist die Zuweisung dann nicht bestätigt, meldet Ident den Fall dem Plattformbetrieb, der nur auf schriftlichen Auftrag der Schule nach dem Verfahren für den ersten Organisations-Admin (E25) handelt. Im lokalen Betrieb entscheidet das Schulpräsidium. Die Zuweisung bleibt bis zum Entscheid wirksam und gemeldet (E48).
 - Ein **Konto in Ident** bekommen Eltern und Lernende erst, wenn ein Modul es wirklich braucht; bis dahin weist Ident Anmeldungen von Lernenden ab, und die Einführung bekommt ein eigenes Issue. Der Zugang ohne Konto ist ein Baustein im Core.
@@ -547,7 +557,7 @@ Auditdaten sind eigene geschützte Ressourcen mit Mandantentrennung, gesonderten
 | R13 | Zugänge ohne Konto sind immer befristet und an eine Klasse im Übertritt oder ein Kind gebunden; sie laufen über Funktionsrolle und Geltungsbereich (E38), gelten höchstens 90 Tage, tragen nie privilegierte oder besonders schützenswerte Rechte und jeder Zugriff wird protokolliert (E44). Link und Code gehen über getrennte Kanäle, ausser der Einmalcode entsteht erst auf Anforderung in der laufenden Anmeldung (E70); ein mehrfach verwendbarer Zugangscode geht nur per Brief oder persönlich hinaus (E71). |
 | R14 | Ohne zugewiesenes oder gültig geerbtes Recht gibt es keinen Zugriff (Default Deny). |
 | R15 | Die Zuordnung Funktionsrolle → Modulrollen ändert nur, wer das eigene Recht dafür hat. Betrifft sie privilegierte oder besonders schützenswerte Rechte, bestätigt eine zweite Person; niemand gibt einer eigenen Rolle allein neue Rechte. |
-| R16 | Jedes Recht trägt Eigenschaften: vererbbar, delegierbar, Schutzklasse (`normal`, `privileged`, `system`), besonders schützenswert, Vier-Augen nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche, Zweckkategorie und zulässige Akteurstypen. |
+| R16 | Jedes Recht trägt Eigenschaften: vererbbar, delegierbar, Schutzklasse (`normal`, `privileged`, `system`), besonders schützenswert, erhöhter Schutz (`elevated`, E77), Vier-Augen nötig, Step-up nötig, Befristung nötig, Protokoll nötig, zulässige Geltungsbereiche, Zweckkategorie und zulässige Akteurstypen. |
 | R17 | Jedes Recht behält den Geltungsbereich seiner Zuweisung; Zuweisungen weiten einander nicht aus. Rechte als Eltern hängen an der Beziehung zum Kind. |
 | R18 | Reguläre Änderungen und Entzüge wirken spätestens nach 5 Minuten, auch bei gültigen Tokens. Sperren, sicherheitsbedingte Entzüge, Entzüge privilegierter und besonders schützenswerter Rechte sowie Moduldeaktivierungen wirken sofort ab Eingang der Meldung von Ident, spätestens nach dem nächsten Abgleich; ist Ident nicht erreichbar, wirken sie für normale Rechte spätestens mit dem Tokenablauf (5 Minuten); befristete Zuweisungen enden exakt zum Ablaufzeitpunkt (R38). |
 | R19 | Jede Entscheidung über einen Zugriff lässt sich erklären: Recht, Modulrolle, Funktionsrolle, geerbt von, Geltungsbereich, Gültigkeit, Bedingungen. |
@@ -708,6 +718,8 @@ Vor Freigabe der jeweiligen Etappe sind insbesondere die folgenden negativen und
 | Abfrage, Suche, Aggregation, Export, Download, Hintergrundjob | keine Offenlegung unberechtigter Objekte oder Felder, auch nicht über Cache oder direkte URL |
 | Plattformrolle und Organisationsrolle im Hybridmodul | getrennte Kontexte; Plattformrolle allein gewährt keine Fachrechte |
 | Betrieb lokal und mit Ident | identische Eingaben ergeben identische Entscheidungen inkl. Herkunft und Sperren |
+| Recht mit erhöhtem Schutz (`elevated`, E77) im Manifest | widersprüchliche Angaben abgewiesen: ohne `privileged` oder `audit`, zugleich `sensitive` oder vererbbar, Schlüssel und Eigenschaft passen nicht zusammen, Geltungsbereiche weiter als beim Leserecht |
+| Zuweisung und Zugriff mit einem Recht mit erhöhtem Schutz | Zuweisung ohne Vier-Augen-Antrag möglich; Kindrolle und kopierte Rolle erhalten das Recht nicht von selbst; Zugriff ohne zweiten Faktor, ohne Protokoll oder ohne wirksames Leserecht im selben Geltungsbereich verweigert; Feld in keiner Standardantwort, Liste oder Suche mit Teiltreffer |
 | Audit-Protokoll | erforderliche Ereignisse nachvollziehbar, keine Geheimnisse; unberechtigtes Lesen oder Manipulieren wird verhindert |
 
 Die Testfälle ergänzen R35 und ersetzen keine modulspezifischen Sicherheits- und Datenschutztests.
@@ -925,6 +937,36 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | --- | --- | --- | --- |
 | E76 | Einen Halt setzt, verschiebt und hebt auf, wer das eigene Recht `access.audit.hold` für die ganze Organisation hat; das Recht ist privilegiert (zweiter Faktor). Jeder dieser Schritte ist zuerst ein Antrag und wirkt erst, wenn eine zweite Person mit demselben Recht ihn bestätigt; den eigenen Antrag bestätigt niemand. Ab Werk haben das Recht nur `governance.security_officer` und `governance.data_protection_officer`, nicht `org_admin` und nicht `governance.auditor`. Antrag, Bestätigung und Ablehnung stehen im Sicherheitsprotokoll, auch der abgewiesene Versuch | Sicherheitsprotokoll, Vorlage E27 | Im Test |
 
+## Entscheide 1.22
+
+**Feldgruppe «erhöhter Schutz» (#211).** Grundlage ist der Entscheid vom 18.12.2026 zu EduKSX-Architektur #129 (dort KONZEPT-ROLLEN §5, KONZEPT-ANMELDUNG §3, DB-Standard B2a und B11): eigenes Recht `*_protected`, Zuweisung ohne Vier-Augen-Antrag, jeder Lesezugriff protokolliert, zweiter Faktor Pflicht. Kacheln im Projekt-Thread vom 18.12.2026 (Markus): «Eigene Eigenschaft elevated» und «Nicht vererbbar, Delegation ab Werk aus». Die Datenschutzprüfung des Entwurfs («unbedenklich mit Auflagen») ist eingearbeitet; zwei Auflagen betreffen Vorgaben an die Module und laufen über EduKSX-Architektur #247.
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E77 | Rechte auf Felder mit dem Merkmal «erhöhter Schutz» (DB-Standard B2a) tragen im Manifest die eigene Eigenschaft `elevated`. Sie sind privilegiert und protokollpflichtig, nie besonders schützenswert (`sensitive`), nie vererbbar und ab Werk nicht delegierbar; ihre Zuweisung ist kein Vier-Augen-Antrag. Einzelheiten in der Tabelle unten | Berechtigungsmanifest, Zuweisung und Zugang, R16, Sicherheitstests | Offen (Umsetzung #282) |
+
+| Punkt | Festlegung zu E77 | Status |
+| --- | --- | --- |
+| a Name | Die Eigenschaft heisst `elevated` (wahr/falsch), nicht `protected`, damit sie nicht mit `protection` verwechselt wird. Der Schlüssel des Rechts endet auf `_protected`; welche Felder das Merkmal tragen, steht nur im DB-Standard B2a und wird hier nicht aufgezählt | Offen (Umsetzung #282) |
+| b Schlüssel und Eigenschaft | Ein Recht, dessen Schlüssel auf `_protected` endet, muss `elevated` tragen und umgekehrt. Üblich sind `<ressource>.read_protected` und `<ressource>.write_protected`; das Schema weist alles andere ab | Offen (Umsetzung #282) |
+| c Feste Kombination | `elevated` verlangt `protection: privileged`, `audit: true`, `sensitive: false` und `inheritable: false`. `approval` ist ab Werk `false`; ein Modul darf strenger sein und es verlangen, dann gilt der Vier-Augen-Antrag nach E43. Gäste sind ausgeschlossen (E44) | Offen (Umsetzung #282) |
+| d Zweiter Faktor | Wer das Recht nutzt, ist mit zweitem Faktor angemeldet (privilegiert). `step_up` ist ab Werk `false`: Lesen verlangt keinen frischen Faktor. Ein Recht, das diese Felder exportiert, trägt ebenfalls `elevated` und verlangt immer `step_up` und Protokoll | Offen (Umsetzung #282) |
+| e Vererbung | Nicht vererbbar: Das Recht steht in jeder Rolle ausdrücklich, auch in eigenen Rollen der Schule und beim Kombinieren und Kopieren von Rollen (wie R5). Niemand erhält es über die Elternkette | Offen (Umsetzung #282) |
+| f Delegation | Ab Werk aus (`delegable: false`). Ein Modul kann sie je Recht einschalten, etwa für die Stellvertretung einer Klassenlehrperson. Jede Delegation eines solchen Rechts ist befristet und wird erst wirksam, wenn eine zweite Person sie bestätigt; das gilt für diese Rechte fest, unabhängig von der offenen Bestätigung zu E73 | Offen (Umsetzung #282) |
+| g Zuweisung | Kein Vier-Augen-Antrag: «sensibel» bleibt, was `sensitive` oder `approval` trägt (E43, F30). Es gelten die Regeln für privilegierte Rechte: zweiter Faktor der vergebenden Person (R7), keine Zuweisung an die eigene Person (E36), Überprüfung zum Schuljahreswechsel | Offen (Umsetzung #282) |
+| h Geltungsbereiche | Nie weiter als das Leserecht der Ressource: Das Schema prüft, dass `scope_types` eine Teilmenge der Geltungsbereiche von `<ressource>.read` ist. Das Recht wirkt nur dort, wo im selben Geltungsbereich auch das Leserecht wirkt; `write_protected` wirkt nur zusammen mit `read_protected`. Nennt ein Modul sein Leserecht anders, legt #282 fest, wie es das zugehörige Recht angibt | Offen (Umsetzung #282) |
+| i Zuordnung und Updates | Gewinnt eine Rolle das Recht durch eine geänderte Zuordnung, bestätigt eine zweite Person die Änderung (R15, F41). Ein Update gibt es nie von selbst frei (E39). Bei veraltetem Sperrstand wird der Zugriff verweigert (E66) | Erledigt 🟢 (folgt aus `privileged`) |
+| j Servicekonten | Nur, wenn das Modul den Akteurstyp `service` für das Recht ausdrücklich zulässt. Dann gilt zusätzlich zu F12: Befristung Pflicht, der Auftrag nennt Felder und Zweck, Freigabe je Schnittstelle und Feld (DB-E22, ab Werk aus), nie Weitergabe über MCP an externe KI-Dienste (API-Standard C4) | Offen (Umsetzung #282) |
+| k Protokoll | Jeder erlaubte Lese- und Schreibzugriff und jede Ablehnung ist protokollpflichtig (E33, E68); ohne Protokoll wird verweigert. Der Eintrag nennt Konto, Zeitpunkt, Recht, Geltungsbereich, Zweck und je Anfrage die stabile Referenz der betroffenen Datensätze (DB-Standard B11), nie den Feldinhalt und nie den Suchwert. Erlaubte Zugriffe stehen einzeln, gleiche Ablehnungen nach F81 d zusammengefasst | Offen (Umsetzung #282) |
+| l Aufbewahrung | Zugriffe und Ablehnungen gehören zur Kategorie «Zugriffsentscheidungen und Sicherheitsereignisse» (ab Werk 12 Monate, E40), Exporte und Bekanntgaben zur Kategorie «Besonders schützenswerte Daten und Bekanntgaben» (ab Werk 5 Jahre) | Offen (Umsetzung #282) |
+| m Abfragen | Felder mit dem Merkmal stehen in keiner Standardantwort und in keiner Liste; Suche nur mit genauem Treffer, nie mit Teiltreffern (API-Standard C4, DB-E22). Das Modul setzt es durch, der Core prüft das Recht | Offen (Umsetzung im Modul) |
+| n Matrix und Inspektor | Rollen-Rechte-Matrix, ihr Export und der Rechte-Inspektor zeigen «erhöhter Schutz» als eigenes Merkmal, getrennt von «besonders schützenswert» | Offen (Umsetzung #282) |
+| o Schemaversion | Bleibt 2. `elevated` ist freiwillig und gilt ohne Angabe als `false`; bestehende Manifeste bleiben gültig | Offen (Umsetzung #282) |
+| p Wechsel der Einstufung | Stuft die Fachperson Datenschutz ein Feld als besondere Personendaten ein (EduKSX-Architektur #22), wechselt es zur Gruppe `*_sensitive`. Zuweisungen werden nie von selbst umgewandelt: Das Recht `*_protected` gibt auf dieses Feld keinen Zugriff mehr, Delegationen dafür enden, und die Organisation erhält vor dem Wirksamwerden eine Meldung mit den betroffenen Rollen. Eine Lockerung der Einstufung gibt es nur per Entscheid über EduKSX-Architektur | Offen (Umsetzung #282) |
+| q Sperrvermerke | **ZU PRÜFEN** über EduKSX-Architektur #247: Eine Sperre muss wirken, auch wenn die handelnde Person das Recht nicht hat (gesperrte Angaben unterdrückt, neutraler Hinweis); nur die Einzelheiten der Sperre brauchen das Recht. Ebenso das Verhältnis der Auskunft an Betroffene zu Sperrvermerken | Offen (Architektur #247) |
+| r Ressourcenschnitt | **ZU PRÜFEN** über EduKSX-Architektur #247: Ein Recht je Ressource bündelt alle Felder mit dem Merkmal. Ob Module Ressourcen nach Zweck schneiden müssen, damit etwa eine Stellvertretung nur erhält, was sie braucht, ist offen | Offen (Architektur #247) |
+| s Auffällige Zugriffe | **ZU PRÜFEN** mit der Umsetzung: was für diese Feldgruppe als auffälliger Zugriff gilt (z. B. ungewöhnlich viele Datensätze in kurzer Zeit), weil das Lesen keinen frischen Faktor verlangt | Offen (#282) |
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -945,6 +987,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 
 | Punkt | Etappe | Status |
 | --- | --- | --- |
+| Eigenschaft `elevated` für Rechte mit erhöhtem Schutz (E77): Schema, Zugriffsprüfung, Matrix, Inspektor, Sicherheitstests | eigenes Issue #282 (`triage`) | Offen |
 | PHP-Schnittstellen für Einzelprüfung, Abfrageeinschränkung und Erklärung: `Access\AccessCheck`, `AccessRequest`, `AccessDecision` | 2a (#148) | Im Test |
 | Autorisierung über die Gates von Laravel: `Access\AccessGates`, Objekte nennen ihre Geltungsbereiche über `Access\AccessScoped` (F8) | 2a (#148) | Im Test |
 | Claim aus dem geprüften Token der Anmeldung an die Gates übergeben (#162) | 2a (#148) | OFFEN |
