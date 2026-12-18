@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -48,6 +49,9 @@ use stdClass;
  */
 final class RoleMappings
 {
+    /** Art des Ziels in den Einträgen des Sicherheitsprotokolls. */
+    public const TARGET = 'access_mapping';
+
     public const DRAFT = 'draft';
 
     public const VALIDATED = 'validated';
@@ -222,6 +226,15 @@ final class RoleMappings
                 throw new MappingRefused(['Basisversion, Manifest oder die eigenen Rollen haben sich geändert. Bitte neu validieren und, wo nötig, neu freigeben (R40).']);
             }
             $now = self::now();
+            foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::PUBLISHED)->pluck('id')->all() as $old) {
+                SecurityRetention::end(['type' => self::TARGET, 'id' => (string) $old], $now->toDateTimeString());   // abgelöst: Die Frist läuft
+            }
+            // offene Versionen auf der bisherigen Basis lassen sich nicht mehr veröffentlichen (R40): Auch sie enden
+            $stale = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('id', '<>', $row->id)
+                ->whereIn('state', [self::DRAFT, self::VALIDATED, self::SUBMITTED, self::APPROVED])->pluck('id')->all();
+            foreach ($stale as $old) {
+                SecurityRetention::end(['type' => self::TARGET, 'id' => (string) $old], $now->toDateTimeString());
+            }
             DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::PUBLISHED)
                 ->update(['state' => self::SUPERSEDED, 'updated_at' => $now, 'updated_by_id' => $by]);
 
@@ -485,8 +498,9 @@ final class RoleMappings
 
     private static function log(string $action, string $organizationId, string $id, int $version, string $by): void
     {
-        SecurityLog::record($action, $organizationId, ['mapping_id' => $id, 'version' => $version, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
-            new Actor('user', Str::isUuid($by) ? $by : null));
+        // die Version ist zugleich das Ziel: Daran hängt die Frist ab ihrem Ende (abgelehnt oder abgelöst; F77 b, #287)
+        SecurityLog::step($action, ['type' => self::TARGET, 'id' => $id], null, $organizationId,
+            ['mapping_id' => $id, 'version' => $version, ...(Str::isUuid($by) ? [] : ['by' => $by])], null, new Actor('user', Str::isUuid($by) ? $by : null));
     }
 
     private static function now(): CarbonImmutable

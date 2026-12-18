@@ -12,6 +12,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `ProfileSync::syncProfile()` (eigene, optionale Schnittstelle), fehlende Claims als null, nie in Sitzung oder Protokoll; unpassende Scopes melden
   `eduksx:anmeldung-pruefen` und die Anmeldung. Bei der ersten Anmeldung nennt `Identity::$organizationId` die
   Zielorganisation (`eduksx_roles`). Auflage Q2.
+- **Fristen ab dem Ende für weitere Ziele (#287, EduKSX-Architektur #250):** Die Protokolleinträge zu Zuordnung,
+  Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
+  abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach
+  12 Monate (DB-E25). Festlegungen F77 b, F83 b und d.
 - **Modulliste aus Ident (#232, S7 Stufe 2):** `Platform\IdentModules` holt die Module bei der Anmeldung über den
   Ident-Anbieter einmal bei Ident (`eduksx.modules_from_ident`) und hält sie in der Sitzung; `ModuleList::build()`
   nimmt sie, sonst die Konfiguration (Stufe 1). Access-Token nur im Speicher (`Federation\TokenSet`), Organisation aus

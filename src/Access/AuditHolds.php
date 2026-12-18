@@ -8,6 +8,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -32,7 +33,8 @@ use LogicException;
  * - Antrag, Bestätigung, Ablehnung und Einsicht stehen im Sicherheitsprotokoll, auch als abgewiesener Versuch, ohne
  *   Geschäftsnummer und ohne Auswahl.
  * - Die Angaben eines Antrags (Geschäftsnummer, Auswahl) stehen nur, solange er offen ist. Offene Anträge verfallen
- *   nach {@see OPEN_DAYS} Tagen, entschiedene bleiben ein Jahr als Nachweis ({@see prune()}).
+ *   nach {@see OPEN_DAYS} Tagen, entschiedene bleiben ein Jahr als Nachweis, bestätigte mindestens so lange, wie ihr
+ *   Halt läuft ({@see prune()}; DB-Standard A7a Regel 8).
  * - Ein privilegierter Schritt: Die aufrufende Seite verlangt davor den zweiten Faktor (`Auth\StepUp`).
  *
  * Nur im lokalen Betrieb; mit Ident prüft das Modul das Recht über {@see AccessCheck} und ruft {@see SecurityHolds}.
@@ -49,7 +51,7 @@ final class AuditHolds
 
     public const STEPS = [self::PLACE, self::EXTEND, self::RELEASE];
 
-    public const TABLE = 'security_hold_requests';
+    public const TABLE = SecurityHolds::REQUESTS;
 
     /** Tage, nach denen ein offener Antrag verfällt. */
     public const OPEN_DAYS = 30;
@@ -126,6 +128,10 @@ final class AuditHolds
                     default => self::released($organizationId, self::text($payload, 'hold_id'), $actor),
                 };
                 self::decide($request['id'], 'confirmed', $by, $holdId);
+                if ($request['step'] === self::RELEASE) {
+                    // der Halt ist damit beendet: Auch die Frist der Einträge zu diesem Antrag läuft (DB-E25)
+                    SecurityRetention::end(['type' => SecurityHolds::REQUEST_TARGET, 'id' => $request['id']]);
+                }
 
                 return $holdId;
             });
@@ -147,6 +153,8 @@ final class AuditHolds
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, 'access.audit.hold_rejected', self::target($requestId));
         $request = self::open($organizationId, $requestId);
         self::decide($request['id'], 'rejected', $by, $request['hold_id']);
+        // ein abgelehnter Antrag hat nichts bewirkt: Seine Einträge folgen ab jetzt der Grundfrist (DB-E25)
+        SecurityRetention::end(['type' => SecurityHolds::REQUEST_TARGET, 'id' => $request['id']]);
         SecurityLog::step('access.audit.hold_rejected', self::target($request['id']), 'ok', $organizationId,
             [...self::by($by), 'step' => $request['step'], 'withdrawn' => $request['requested_by'] === $by], null, $actor);
     }
@@ -194,7 +202,7 @@ final class AuditHolds
 
     /**
      * Offene Anträge nach {@see OPEN_DAYS} Tagen und entschiedene nach {@see DECIDED_DAYS} Tagen löschen (für den
-     * täglichen Befehl).
+     * täglichen Befehl); bestätigte Anträge bleiben, solange ihr Halt läuft.
      *
      * @return int Anzahl der gelöschten Anträge
      */
@@ -205,8 +213,18 @@ final class AuditHolds
         }
         $now = CarbonImmutable::now('UTC');
 
-        return DB::table(self::TABLE)->where('state', 'open')->where('created_at', '<', $now->subDays(self::OPEN_DAYS)->toDateTimeString())->delete()
-            + DB::table(self::TABLE)->where('state', '<>', 'open')->where('decided_at', '<', $now->subDays(self::DECIDED_DAYS)->toDateTimeString())->delete();
+        $expired = DB::table(self::TABLE)->where('state', 'open')->where('created_at', '<', $now->subDays(self::OPEN_DAYS)->toDateTimeString())->pluck('id')->all();
+        foreach ($expired as $id) {
+            // verfallen: Die Einträge zum Antrag folgen ab jetzt der Grundfrist (DB-E25)
+            SecurityRetention::end(['type' => SecurityHolds::REQUEST_TARGET, 'id' => (string) $id], $now->toDateTimeString());
+        }
+
+        // bestätigte Anträge bleiben, solange ihr Halt läuft: Mit seinem Ende beginnt die Frist ihrer Einträge
+        return ($expired === [] ? 0 : DB::table(self::TABLE)->whereIn('id', $expired)->where('state', 'open')->delete())
+            + DB::table(self::TABLE)->where('state', '<>', 'open')->where('decided_at', '<', $now->subDays(self::DECIDED_DAYS)->toDateTimeString())
+                ->where(fn ($q) => $q->where('state', '<>', 'confirmed')->orWhereNull('security_hold_id')
+                    ->orWhereNotIn('security_hold_id', fn ($sub) => $sub->select('id')->from(SecurityHolds::TABLE)->whereNull('released_at')))
+                ->delete();
     }
 
     /**
@@ -222,15 +240,24 @@ final class AuditHolds
             return 0;
         }
         $ids = array_values(array_unique([$accountId, $id]));
-        $dropped = DB::table(self::TABLE)->where('state', 'open')->whereIn('requested_by_id', $ids)->delete()
-            + DB::table(self::TABLE)->whereIn('requested_by_id', $ids)->update(['requested_by_id' => null])
+        $drop = function (mixed $requestId): int {
+            // auch ein verworfener Antrag endet: Die Frist seiner Einträge läuft ab jetzt
+            SecurityRetention::end(['type' => SecurityHolds::REQUEST_TARGET, 'id' => (string) $requestId]);
+
+            return DB::table(self::TABLE)->where('id', $requestId)->delete();
+        };
+        $dropped = 0;
+        foreach (DB::table(self::TABLE)->where('state', 'open')->whereIn('requested_by_id', $ids)->pluck('id')->all() as $own) {
+            $dropped += $drop($own);
+        }
+        $dropped += DB::table(self::TABLE)->whereIn('requested_by_id', $ids)->update(['requested_by_id' => null])
             + DB::table(self::TABLE)->whereIn('decided_by_id', $ids)->update(['decided_by_id' => null]);
         foreach (DB::table(self::TABLE)->where('state', 'open')->get(['id', 'payload']) as $row) {
             $payload = self::decode($row->payload);
             $target = is_array($payload['target'] ?? null) ? $payload['target'] : [];
             foreach ([$payload['actor_id'] ?? null, $target['id'] ?? null] as $value) {
                 if (is_string($value) && strtolower($value) === $id) {
-                    $dropped += DB::table(self::TABLE)->where('id', $row->id)->delete();
+                    $dropped += $drop($row->id);
                     break;
                 }
             }
@@ -405,7 +432,7 @@ final class AuditHolds
     /** @return array{type: string, id: string}|null */
     private static function target(string $requestId): ?array
     {
-        return Str::isUuid($requestId) ? ['type' => 'security_hold_request', 'id' => strtolower($requestId)] : null;
+        return Str::isUuid($requestId) ? ['type' => SecurityHolds::REQUEST_TARGET, 'id' => strtolower($requestId)] : null;
     }
 
     /**

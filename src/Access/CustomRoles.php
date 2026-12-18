@@ -43,6 +43,9 @@ final class CustomRoles
 {
     private const TABLE = 'access_custom_roles';
 
+    /** Art des Ziels in den Einträgen des Sicherheitsprotokolls. */
+    public const TARGET = 'custom_role';
+
     private const NOT_ALLOWED = 'Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).';
 
     /** Führt der Core die eigenen Rollen selbst (lokaler Betrieb, eingeschaltet)? */
@@ -423,8 +426,10 @@ final class CustomRoles
     /** @param  array<string, string>  $details */
     private static function log(string $action, string $organizationId, array $details, string $by): void
     {
-        SecurityLog::record($action, $organizationId, [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
-            new Actor('user', Str::isUuid($by) ? $by : null));
+        // die Rolle ist zugleich das Ziel: Daran hängt die Frist ab ihrem Ende (archiviert; F77 b, #287)
+        $id = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('key', $details['role'] ?? '')->orderByDesc('created_at')->value('id');
+        SecurityLog::step($action, is_string($id) ? ['type' => self::TARGET, 'id' => $id] : null, null, $organizationId,
+            [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by])], null, new Actor('user', Str::isUuid($by) ? $by : null));
     }
 
     private static function now(): CarbonImmutable
