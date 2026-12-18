@@ -434,7 +434,7 @@ final class AuditHolds
         return [$organizationId, $actor, $by];
     }
 
-    /** @return array<string, string> */
+    /** Hat das Konto das Recht für die ganze Organisation? */
     private static function holds(string $organizationId, string $account): bool
     {
         $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
@@ -442,7 +442,7 @@ final class AuditHolds
         return GrantAuthority::problems(AccessAdministration::AUDIT_HOLD, Assignments::effective($organizationId, $account), $whole, Module::key()) === [];
     }
 
-    /** @return array{by?: string} */
+    /** @return array<string, string> */
     private static function by(string $by): array
     {
         return Str::isUuid($by) ? [] : ['by' => $by];
