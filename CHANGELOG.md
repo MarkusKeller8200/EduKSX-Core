@@ -19,6 +19,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Einstellung vom Typ Wahr/Falsch (`setting`) oder eine Bedingung des Moduls (`SearchIndex::when()`); unlesbar heisst
   gesperrt. `SearchIndex::meta()` liefert den Wert für `<meta name="robots">`. Module löschen `public/robots.txt` des
   Laravel-Gerüsts. Übernommen aus der Registry (#238).
+- **Bekanntgaben an Stellen ohne Anmeldung (#317, F89):** `Security\Disclosures::record()` hält eine Bekanntgabe vor
+  der Herausgabe als `disclosure.made` fest: Kanal, Recht, Typ (`law`, `order`, `consent`, `contract`) und Verweis der
+  Grundlage, Kategorie der empfangenden Stelle aus festem Katalog (Modul ergänzt nur unter `module.<modul>.…`,
+  `eduksx.disclosures.recipient_categories`), Referenzen der Datensätze (1 bis 100) oder bei zusammengefassten Daten nur
+  die Anzahl (mindestens 5). Grundlage als `<quelle>:<verweis>` (z. B. `zgb:314c`), nie ein Name oder eine Kennzahl
+  einer Person. Ohne diese Angaben, mit weiteren Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
+  `failed()` vermerkt eine danach gescheiterte Herausgabe derselben Organisation. Konzept: F89 in Version 1.29 (folgt). Kategorie `sensitive` (ab Werk 5 Jahre).
+- **Sicherheitsprotokoll ohne Organisation (#329):** `SecurityLogReader::platformPage()`, `platformAll()` und
+  `platformSubject()` lesen nur Einträge ohne Organisation (Plattformkontext), nie mehrere Organisationen zugleich.
+  `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` verlangen ein Plattformrecht des Moduls
+  über den Claim der Plattform (auch mit Ident), der Export zusätzlich einen frischen zweiten Faktor; jede Abfrage und
+  jede Ablehnung steht ohne Organisation im Protokoll. Die Betriebsrolle, die Plattformrollen vergibt, liest das
+  Protokoll nie (E47, je Person); der Export verlangt ein eigenes Recht mit der Aktion `export`.
 - **Leichte Stufe der Vergabe für fachliche Plattformrollen (#326, E87, E88; Architektur RO13):** Das Manifest
   kennzeichnet Plattformrollen wie die Moderation mit `functional_platform_roles`; das Schema weist die Kennzeichnung
   ab, wenn ein Recht nicht fachlich ist oder `sensitive`, `elevated`, `approval` oder `system` trägt.
