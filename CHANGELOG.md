@@ -22,6 +22,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   als `mfa.step_up` mit `method: passkey`, nie Kennung, Benutzerkennung oder Bezeichnung (Frist 1 Jahr). Bibliothek
   `web-auth/webauthn-lib` ab 5.3.18 als optionale Abhängigkeit (`suggest`, `conflict` mit älteren Ständen, 17 weitere
   Pakete, alle MIT, unter PHP 8.5 geprüft); Texte `passkey_*` in vier Sprachen.
+- **Folgenabschätzung: Nachtrag Anmeldung Stufe 2 (#86, #95):** Abschnitt 7a nennt die neuen Bestände (Passkeys,
+  offene Einladungen und Registrierungen), die Risiken AS1 bis AS8 mit Massnahmen aus KONZEPT-ANMELDUNG AN7 bis AN11 und
+  die offenen Punkte AO1 bis AO5. Das Zurücksetzen des zweiten Faktors durch eine einzelne Person ist als bewusst
+  getragenes Restrisiko ausgewiesen. Noch kein Code; der Status wird mit #351 bis #354 und #95 nachgeführt.
 - **Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH BA1–BA16):** Befehl `eduksx:bestandsabgleich` und
   `Events\IdentReconciliation` holen verpasste Löschungen und Entzüge nach. Neue Schnittstelle
   `Federation\AccountReconciliation` (erweitert `AccountLifecycle`: `memberships()`, `hasLocalAssignment()`,
