@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (43): Fachliche Plattformrollen in der leichten Stufe im Test (#326): Kennzeichnung im Manifest
+> (`functional_platform_roles`), Vergabe ohne zweite Person (`PlatformAssignments::grant()`), Sichtung durch den
+> Plattformbetrieb (`sight()`). Rollenkonzept Version 1.28 (E87–E89, F88).
+>
 > Stand 18.12.2026 (42): Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung im Test (#321):
 > Der Core prüft den frischen zweiten Faktor für Plattformrollen selbst. Rollenkonzept Version 1.27 (F86).
 >
