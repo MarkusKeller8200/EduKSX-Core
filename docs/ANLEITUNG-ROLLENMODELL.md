@@ -113,6 +113,28 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
   vorgesehen. Status: Im Test.
 - Die Auftragsnummer enthält keine Leerzeichen und mindestens eine Ziffer, z. B. `GS-2026-17`.
 
+### Fachliche Plattformrolle (leichte Stufe)
+
+Eine Plattformrolle ohne unmittelbare Aussenwirkung, etwa die Moderation von Vorschlägen, darf eine Person der
+Rechteverwaltung ohne zweite Person vergeben (E87, E88; Architektur KONZEPT-ROLLEN RO13):
+
+1. Im Manifest kennzeichnen: `'functional_platform_roles' => ['moderation']`. Das Schema weist die Kennzeichnung ab,
+   wenn ein Recht der Rolle nicht im Kontext `platform` liegt, nicht `category: functional` ist oder `sensitive`,
+   `elevated`, `approval` oder die Schutzklasse `system` trägt. Was das Schema nicht prüfen kann (keine Personendaten
+   Dritter über den Anzeigenamen hinaus, keine Suche oder Liste über Beitragende, kein endgültiges Löschen, keine
+   Aussenwirkung), hält die Datenschutzprüfung des Moduls je Rolle fest.
+2. Das Plattformrecht der Rechteverwaltung nennen: `eduksx.access_platform.grant_ability`, z. B. `'users.manage'`
+   (Kontext `platform`, `category: access`). Die Rolle mit diesem Recht vergibt der Plattformbetrieb nach E41.
+   Wer zusätzlich ein Kontrollrecht hat (`category: governance`, etwa das Lesen des Sicherheitsprotokolls), vergibt
+   nicht.
+3. Vergeben: `PlatformAssignments::grant($konto, 'moderation', $bis, $wer, StepUp::isFresh($request))`. Sofort
+   wirksam, höchstens 12 Monate, nur an Personen, nie an sich selbst. Servicekonten erhalten jede Plattformrolle mit
+   `request()` und `approve()`.
+4. Melden: Das Modul hört auf `PlatformRoleGranted` und meldet die Vergabe dem Plattformbetrieb; dieser sichtet sie mit
+   `sight()` (in `overview()` steht `sighted`). Wer vergeben darf, sieht in `overview()` nur die Rollen der leichten
+   Stufe und überprüft oder entzieht sie (`review()`, `revoke()`), jährlich; ohne Überprüfung ist die Rolle 30 Tage
+   nach der Frist gesperrt.
+
 ## 7. Bestehende Rollen übernehmen
 
 Keine bisherige Rolle wird still übernommen (E83):
@@ -136,7 +158,8 @@ Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgab
 
 `php artisan eduksx:zuweisungen-pruefen` täglich einplanen: Überprüfung zum Schuljahreswechsel, Sperre nach versäumter
 Überprüfung (auch der Plattformrollen), Verfall offener Vorschläge, Löschung nach Ablauf der Aufbewahrung. Das Modul
-hört auf die Ereignisse `AssignmentReviewOverdue`, `LastOrgAdminSuspended` und `PlatformReviewOverdue` und verschickt
+hört auf die Ereignisse `AssignmentReviewOverdue`, `LastOrgAdminSuspended`, `PlatformReviewOverdue` und
+`PlatformRoleGranted` und verschickt
 die Meldungen. Löschen und Verfall laufen auch nach einem späteren Wechsel zu Ident weiter, bis die Tabellen leer sind.
 
 ## 9. Bisheriges Modell entfernen
