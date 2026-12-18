@@ -139,7 +139,7 @@ final class CustomRolesTest extends TestCase
         $this->assertSame([self::HEAD, 'pedagogy.teacher', 'pedagogy', 'staff', 'person'], CustomRoles::sources(self::ORG, self::HEAD));
         // geerbt wird die Modulrolle der Elternrolle; ihre nicht vererbbaren Rechte lässt die Prüfung nicht durch (R27)
         $this->assertSame(['direct' => [], 'inherited' => ['reader', 'contact']], self::claimed());
-        $this->assertSame([['key' => self::HEAD, 'parent' => 'pedagogy.teacher', 'name' => 'Stufenleitung Zyklus 3', 'archived' => false]], CustomRoles::all(self::ORG));
+        $this->assertSame([['key' => self::HEAD, 'parent' => 'pedagogy.teacher', 'name' => 'Stufenleitung Zyklus 3', 'archived' => false, 'state' => 'active', 'successor' => null]], CustomRoles::all(self::ORG));
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.role.created')->count());
     }
 
@@ -271,19 +271,32 @@ final class CustomRolesTest extends TestCase
 
         $this->assertSame(2, CustomRoles::impact(self::ORG, self::HEAD)['assignments']);
         $this->assertNotSame([], self::refused(fn () => CustomRoles::archive(self::ORG, self::HEAD, 'konto-1')));
-        $this->assertNotSame([], self::refused(fn () => CustomRoles::migrate(self::ORG, self::HEAD, 'pedagogy.teacher', 'konto-1')));   // zuerst ablösen
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::migrate(self::ORG, self::HEAD, 'konto-1')));   // zuerst ablösen
 
         CustomRoles::retire(self::ORG, self::HEAD, 'konto-1', 'pedagogy.teacher');
-        $this->assertNotSame([], self::refused(fn () => CustomRoles::migrate(self::ORG, self::HEAD, self::HEAD, 'konto-1')));
-        $result = CustomRoles::migrate(self::ORG, self::HEAD, 'pedagogy.teacher', 'konto-1');
+        DB::table('access_assignments')->where('subject', 'konto-21')->update(['sensitive' => true]);
+        $result = CustomRoles::migrate(self::ORG, self::HEAD, 'konto-1');
 
-        $this->assertSame(['moved' => 2, 'pending' => 0, 'refused' => 0, 'left' => 0], $result);
-        $this->assertSame(0, CustomRoles::impact(self::ORG, self::HEAD)['assignments']);
-        $this->assertSame(2, DB::table('access_assignments')->where('function_role', 'pedagogy.teacher')->where('state', 'active')->count());
-        $this->assertSame(['reader', 'contact'], self::claimed()['inherited']);
-        CustomRoles::archive(self::ORG, self::HEAD, 'konto-1');
-        $this->assertSame('archived', CustomRoles::all(self::ORG)[0]['state']);
-        $this->assertSame(['moved' => 0, 'pending' => 0, 'refused' => 0, 'left' => 0], Assignments::migrate(self::ORG, self::HEAD, 'pedagogy.teacher', 'konto-1'));
+        // die als sensibel erfasste Zuweisung bleibt ein Antrag für die zweite Person; die alte wirkt bis dahin weiter
+        $this->assertSame(['moved' => 1, 'pending' => 1, 'refused' => 0, 'left' => 0], $result);
+        $this->assertSame(1, CustomRoles::impact(self::ORG, self::HEAD)['assignments']);
+        $this->assertSame(['direct' => ['reader', 'contact'], 'inherited' => []], self::claimed());
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::archive(self::ORG, self::HEAD, 'konto-1')));
+        $this->assertSame(['moved' => 0, 'pending' => 1, 'refused' => 0, 'left' => 0], CustomRoles::migrate(self::ORG, self::HEAD, 'konto-1'));
+        $this->assertSame(2, DB::table('security_events')->where('action', 'access.role.migrated')->count());
+    }
+
+    /** R23, R24: Ein Entwurf hängt an seiner Elternrolle: Sie lässt sich nicht archivieren, solange er besteht. */
+    public function test_draft_counts_as_a_dependency(): void
+    {
+        self::role('konto-2', 'org_admin');
+        CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung Zyklus 3', 'konto-1');
+        CustomRoles::draft(self::ORG, 'org.pedagogy.cycle3_deputy', self::HEAD, 'Stellvertretung Zyklus 3', 'konto-1');
+
+        $this->assertSame(['org.pedagogy.cycle3_deputy'], CustomRoles::impact(self::ORG, self::HEAD)['roles']);
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::archive(self::ORG, self::HEAD, 'konto-1')));
+        CustomRoles::retire(self::ORG, self::HEAD, 'konto-1');
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::activate(self::ORG, 'org.pedagogy.cycle3_deputy', 'konto-2')));   // Elternrolle abgelöst
     }
 
     /** R37: Vor dem Aufheben einer Rollensperre zeigt der Core die Wirkung auf die Rollen darunter; eigens gesperrte bleiben gesperrt. */
@@ -305,6 +318,9 @@ final class CustomRolesTest extends TestCase
     /** R25: Ein vorbereitetes Kombinationsverbot weist die zweite Rolle ab, auch über die Elternkette einer eigenen Rolle. */
     public function test_forbidden_combination_is_refused(): void
     {
+        config(['eduksx.access_combinations' => 'pedagogy.teacher']);   // falscher Typ: nichts geht, statt dass ein Verbot fehlt
+        $this->assertNotSame([], self::refused(fn () => self::role('konto-20', 'pedagogy.teacher', ['site' => 'site-nord'])));
+
         config(['eduksx.access_combinations' => [['pedagogy.teacher', 'ict.application_manager']]]);
         CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung Zyklus 3', 'konto-1');
 

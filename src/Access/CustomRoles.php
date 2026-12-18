@@ -90,6 +90,10 @@ final class CustomRoles
             if ($row->created_by_id === $by) {
                 throw new CustomRoleRefused(['Den eigenen Entwurf gibt eine zweite Person frei (R25).']);
             }
+            $problems = CustomRole::problems($key, (string) $row->parent, (string) $row->name, self::parents($organizationId));
+            if ($problems !== []) {
+                throw new CustomRoleRefused($problems);   // z. B. die Elternrolle ist inzwischen archiviert
+            }
             self::assertParentOpen($organizationId, (string) $row->parent);
             DB::table(self::TABLE)->where('id', $row->id)->update([
                 'draft' => false, 'updated_at' => self::now(), 'updated_by_id' => $by, 'lock_version' => (int) $row->lock_version + 1,
@@ -100,7 +104,8 @@ final class CustomRoles
 
     /**
      * Rolle ablösen (R23): Bestehende Zuweisungen wirken weiter, neue Zuweisungen und Ableitungen nimmt sie nicht
-     * mehr an. Die Nachfolgerolle ist das Ziel der geführten Migration ({@see migrate()}).
+     * mehr an; schon abgeleitete Rollen bleiben zuweisbar. Die Nachfolgerolle ist das einzige Ziel der geführten
+     * Migration ({@see migrate()}).
      *
      * @param  string|null  $successor  Grundrolle des Katalogs oder aktive eigene Rolle, die diese ablöst
      *
@@ -159,30 +164,33 @@ final class CustomRoles
     }
 
     /**
-     * Geführte Migration vor dem Archivieren (R24): Jede wirksame Zuweisung an die Rolle wird an der Zielrolle neu
-     * beantragt, mit denselben Geltungsbereichen und derselben Laufzeit und nach allen Regeln einer Vergabe
-     * ({@see Assignments::request()}: Befugnis, Funktionstrennung, Vier-Augen). Wirkt die neue Zuweisung sofort, endet
-     * die alte; wartet sie auf die zweite Person, bleibt die alte bis dahin wirksam. Der Schritt lässt sich
-     * wiederholen, bis nichts mehr offen ist. Delegationen enden mit ihrer Quelle; gesperrte Zuweisungen bleiben.
+     * Geführte Migration vor dem Archivieren (R24): Jede wirksame Zuweisung an die abgelöste Rolle wird an ihrer
+     * Nachfolgerolle ({@see retire()}) neu beantragt, mit denselben Geltungsbereichen und derselben Laufzeit und
+     * nach allen Regeln einer Vergabe ({@see Assignments::request()}: Befugnis, Funktionstrennung, Vier-Augen; was als
+     * sensibel erfasst war, bleibt es). Wirkt die neue Zuweisung sofort, endet die alte; wartet sie auf die zweite
+     * Person, bleibt die alte bis dahin wirksam. Der Schritt lässt sich wiederholen, bis nichts mehr offen ist.
+     * Delegationen enden mit ihrer Quelle; gesperrte und beantragte Zuweisungen bleiben. Was der Lauf bewirken
+     * würde, zeigt vorher {@see impact()}.
      *
      * @return array{moved: int, pending: int, refused: int, left: int} verschoben, wartet auf die zweite Person, abgewiesen, übrig (gesperrt oder beantragt)
      *
      * @throws CustomRoleRefused
      */
-    public static function migrate(string $organizationId, string $key, string $target, string $by): array
+    public static function migrate(string $organizationId, string $key, string $by): array
     {
         $organizationId = self::prepare($organizationId, $by);
 
-        return DB::transaction(function () use ($organizationId, $key, $target, $by): array {
+        return DB::transaction(function () use ($organizationId, $key, $by): array {
             AccessState::hold($organizationId);
             self::authorize($organizationId, $by, AccessAdministration::ROLES_ARCHIVE);
             $row = self::active($organizationId, $key);
-            if ($row->retired_at === null) {
-                throw new CustomRoleRefused(['Zuerst die Rolle ablösen: Sonst kommen während der Migration neue Zuweisungen dazu (R24).']);
+            if ($row->retired_at === null || $row->successor === null) {
+                throw new CustomRoleRefused(['Zuerst die Rolle mit einer Nachfolgerolle ablösen: Sonst kommen während der Migration neue Zuweisungen dazu (R24).']);
             }
+            $target = (string) $row->successor;
             self::assertTarget($organizationId, $key, $target);
             $result = Assignments::migrate($organizationId, $key, $target, $by);
-            self::log('access.role.migrated', $organizationId, ['role' => $key, 'target' => $target, 'moved' => (string) $result['moved'], 'pending' => (string) $result['pending']], $by);
+            self::log('access.role.migrated', $organizationId, ['role' => $key, 'target' => $target, ...array_map(strval(...), $result)], $by);
 
             return $result;
         });
@@ -270,7 +278,7 @@ final class CustomRoles
         $organizationId = strtolower($organizationId);
 
         return [
-            'roles' => CustomRole::descendants($key, self::parents($organizationId)),
+            'roles' => CustomRole::descendants($key, self::parents($organizationId, true)),   // auch Entwürfe hängen an der Rolle
             'assignments' => Assignments::openFor($organizationId, $key),
             'mapped' => array_key_exists($key, RoleMappings::current($organizationId)),
         ];
@@ -278,16 +286,19 @@ final class CustomRoles
 
     /**
      * Eigene, nicht archivierte Rollen der Organisation: Schlüssel → Elternrolle. Leer, wenn der Core sie nicht führt.
+     * Entwürfe zählen nur mit `$withDrafts` (für die Wirkungsanzeige); sie haben keine Wirkung (R23).
      *
      * @return array<string, string>
      */
-    public static function parents(string $organizationId): array
+    public static function parents(string $organizationId, bool $withDrafts = false): array
     {
         if (! self::enabled()) {
             return [];
         }
         $parents = [];
-        foreach (DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->whereNull('archived_at')->where('draft', false)->orderBy('key')->get(['key', 'parent']) as $row) {
+        $rows = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->whereNull('archived_at')
+            ->when(! $withDrafts, fn ($q) => $q->where('draft', false))->orderBy('key')->get(['key', 'parent']);
+        foreach ($rows as $row) {
             $parents[(string) $row->key] = (string) $row->parent;
         }
 

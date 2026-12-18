@@ -25,6 +25,7 @@ return new class extends Migration
             $t->string('retired_by_id', 255)->nullable();
             $t->string('successor', 120)->nullable();
         }, [
+            'retired_at' => ['access_custom_roles_draft_check', 'not ("draft" and "retired_at" is not null)'],
             'retired_by_id' => ['access_custom_roles_retired_check', '("retired_at" is null) = ("retired_by_id" is null)'],
             'successor' => ['access_custom_roles_successor_check', '"successor" is null or ("retired_at" is not null and "successor" <> "key")'],
         ]);

@@ -828,6 +828,9 @@ final class Assignments
     {
         self::assertWritable();
         $organizationId = strtolower($organizationId);
+        if (! CustomRoles::retired($organizationId, $from)) {
+            throw new LogicException('Geführte Migration: nur für eine abgelöste eigene Rolle, über CustomRoles::migrate() (R24).');
+        }
         $now = self::now();
         $result = ['moved' => 0, 'pending' => 0, 'refused' => 0, 'left' => 0];
         $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('function_role', $from)
@@ -847,7 +850,9 @@ final class Assignments
                 ->whereIn('state', [self::REQUESTED, self::ACTIVE])->get();
             foreach ($twins as $candidate) {
                 $other = self::assignment($candidate);
-                if ($other->scopes == $old->scopes && $other->delegatedFrom === null && ($other->validUntil === null || $other->validUntil > $now)) {
+                // Zwilling nur, wenn er die alte Zuweisung ganz deckt: gleiche Bereiche, gilt schon und läuft mindestens so lange
+                if ($other->scopes == $old->scopes && $other->delegatedFrom === null && $other->validFrom <= $now
+                    && ($other->validUntil === null || ($old->validUntil !== null && $other->validUntil >= $old->validUntil))) {
                     $twin = (string) $candidate->state;
                     break;
                 }
@@ -855,8 +860,13 @@ final class Assignments
             try {
                 // eine Teiltransaktion je Zuweisung: Scheitert der Entzug, entsteht auch die neue Zuweisung nicht
                 $moved = DB::transaction(function () use ($old, $row, $organizationId, $to, $by, $twin): bool {
-                    $twin ??= (string) DB::table(self::TABLE)->where('id', self::request(new Assignment($old->actor, $old->subject, $organizationId, $to,
-                        $old->moduleRoles, $old->scopes, $old->validFrom, $old->validUntil, $old->basis, $old->substituteFor), $by))->value('state');
+                    if ($twin === null) {
+                        // «sensibel» bleibt (E43), ebenso das Datum, ab dem die jährliche Bestätigung zählt (R9)
+                        $id = self::request(new Assignment($old->actor, $old->subject, $organizationId, $to,
+                            $old->moduleRoles, $old->scopes, $old->validFrom, $old->validUntil, $old->basis, $old->substituteFor), $by, (bool) $row->sensitive);
+                        DB::table(self::TABLE)->where('id', $id)->update(['reviewed_at' => $row->reviewed_at ?? $row->decided_at ?? $row->created_at]);
+                        $twin = (string) DB::table(self::TABLE)->where('id', $id)->value('state');
+                    }
                     if ($twin !== self::ACTIVE) {
                         return false;
                     }
@@ -917,9 +927,12 @@ final class Assignments
     private static function combination(Assignment $assignment, array $held): array
     {
         $problems = AssignmentRules::combinationProblems($assignment, $held);
-        $pairs = config('eduksx.access_combinations', []);
-        if ($assignment->functionRole === null || ! is_array($pairs) || $pairs === []) {
+        $pairs = config('eduksx.access_combinations') ?? [];
+        if ($assignment->functionRole === null || $pairs === []) {
             return $problems;
+        }
+        if (! is_array($pairs)) {
+            $pairs = [$pairs];   // falscher Typ: gilt als ungültiger Eintrag und weist ab
         }
         $organizationId = strtolower($assignment->organizationId);
         $others = [];

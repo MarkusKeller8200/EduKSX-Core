@@ -116,7 +116,14 @@ final class AccessLocks
             }
         }
         sort($below);
-        $impact = ['roles' => [], 'still_locked' => [], 'assignments' => Assignments::openFor($organizationId, $role)];
+        $impact = ['roles' => [], 'still_locked' => [], 'assignments' => 0];
+        foreach (array_slice(CustomRoles::sources($organizationId, $role), 1) as $above) {
+            if (AccessState::isBlocked($organizationId, AccessState::ROLE, $above)) {
+                // eine Rolle darüber bleibt gesperrt: Das Aufheben ändert an der Wirkung nichts
+                return [...$impact, 'still_locked' => [$role, ...$below]];
+            }
+        }
+        $impact['assignments'] = Assignments::openFor($organizationId, $role);
         foreach ($below as $key) {
             // gilt wieder, wenn zwischen ihr und der Rolle keine weitere Sperre liegt
             $locked = false;
