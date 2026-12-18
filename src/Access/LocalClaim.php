@@ -1,0 +1,177 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use DateTimeZone;
+use EduKSX\Core\Module;
+use LogicException;
+
+/**
+ * Lokaler Claim für Module ohne Ident (docs/KONZEPT-ROLLEN.md «Mit und ohne Ident», «Abgrenzung Ident und Core»,
+ * R44; Etappe 2b, #156): Der Core stellt aus den lokalen Zuweisungen dieselbe Struktur aus, die sonst Ident liefert,
+ * und liest sie mit demselben Code ({@see RoleClaim::read()}). Die Zugriffsprüfung unterscheidet nicht, woher der
+ * Claim kommt: gleiche Eingaben, gleiche Entscheide.
+ *
+ *     $claim = LocalClaim::forAccount($organizationId, $konto);                 // Person aus ihren Zuweisungen
+ *     $claim = LocalClaim::forAccount($organizationId, $konto, $zweiterFaktorUm); // mit frischem zweitem Faktor
+ *     AccessCheck::decide($claim, new AccessRequest('pupils.read', $organizationId, ['class' => 'class-3a']));
+ *
+ * Regeln:
+ *
+ * - Nur was jetzt gilt: genehmigt, nicht gesperrt, innerhalb der Gültigkeit ({@see Assignments::effective()}).
+ * - Modulrollen aus der Zuordnung des Manifests (`function_roles`): die der zugewiesenen Rolle direkt, die ihrer
+ *   Elternrollen als geerbt (R2, R27). Eigene Rollen der Schule folgen mit der anpassbaren Zuordnung (Etappe 2c).
+ * - Der Claim gilt höchstens 5 Minuten (R18) und wird bei jeder Anfrage neu ausgestellt; er wird nie gespeichert.
+ * - Zuweisungen mit Geltungsbereichen, die nie im Token stehen (`pupil`, `relation`, E45), und Servicekonten
+ *   stellt der lokale Baustein noch nicht aus: Sie geben lokal nichts frei.
+ * - Den Zeitpunkt des zweiten Faktors übergibt die lokale Anmeldung des Moduls; ohne Angabe gibt es kein Step-up.
+ *
+ * Gäste (Zugang ohne Konto, Etappe 5): forGuest() stellt den Claim einer Gastsitzung aus; ob die Sitzung gilt,
+ * prüft der Baustein der Gastzugänge unmittelbar davor.
+ *
+ * Nur im lokalen Betrieb (`eduksx.access_state.local`); mit Ident kommt der Claim aus dem Token.
+ *
+ * @experimental
+ */
+final class LocalClaim
+{
+    /** Aussteller im lokalen Claim: kein erreichbarer Dienst, nur die Form des Tokens. */
+    public const ISSUER = 'https://local.invalid';
+
+    /** Version der Berechtigungskonfiguration, solange lokal keine veröffentlicht ist (Etappe 2c). */
+    public const VERSION = 'local';
+
+    /**
+     * Claim einer Person aus ihren wirksamen Zuweisungen in dieser Organisation.
+     *
+     * @param  int|null  $secondFactorAt  Zeitpunkt (Unix) der letzten Bestätigung mit zweitem Faktor in dieser Sitzung
+     * @param  string|null  $sessionId  ID der lokalen Sitzung, falls das Modul eine führt
+     *
+     * @throws InvalidRoleClaim
+     */
+    public static function forAccount(string $organizationId, string $subject, ?int $secondFactorAt = null, ?string $sessionId = null): RoleClaim
+    {
+        $entries = [];
+        foreach (Assignments::effective($organizationId, $subject) as $id => $assignment) {
+            $entries = [...$entries, ...self::entries((string) $id, $assignment, self::mapping())];
+        }
+
+        return self::issue($organizationId, $subject, RoleClaim::PERSON, $entries, $sessionId, $secondFactorAt);
+    }
+
+    /**
+     * Claim einer Gastsitzung (E44, E56): Akteur `guest`, gebunden an die Sitzung. Der Aufrufer hat unmittelbar davor
+     * geprüft, dass die Sitzung gilt (nicht gesperrt, nicht widerrufen, nicht abgelaufen).
+     *
+     * @param  string  $sessionId  ID der Gastsitzung; sie ist zugleich das Subjekt
+     * @param  string  $accessId  ID des Gastzugangs; steht als Zuweisung im Claim
+     * @param  string|null  $functionRole  Funktionsrolle des Zugangs; null gibt nichts frei
+     * @param  array<string, string>  $scopes  Geltungsbereiche des Zugangs
+     * @param  DateTimeImmutable  $expiresAt  Ende der Sitzung, exklusiv
+     *
+     * @throws InvalidRoleClaim
+     */
+    public static function forGuest(string $organizationId, string $sessionId, string $accessId, ?string $functionRole, array $scopes, DateTimeImmutable $expiresAt): RoleClaim
+    {
+        self::assertLocal();
+        $entries = [];
+        if ($functionRole !== null && RoleCatalog::keyProblems($functionRole) === []) {
+            $guest = new Assignment(Assignment::PERSON, $sessionId, $organizationId, $functionRole, [], $scopes, new DateTimeImmutable('@0'), $expiresAt);
+            $entries = self::entries($accessId, $guest, self::mapping());
+        }
+
+        return self::issue($organizationId, $sessionId, RoleClaim::GUEST, $entries, $sessionId, null);
+    }
+
+    /**
+     * Einträge des Claims aus einer Zuweisung: je Modulrolle der Zuordnung einer, direkt oder geerbt.
+     *
+     * @param  array<array-key, mixed>  $mapping  Zuordnung Funktionsrolle → Modulrollen (`function_roles` im Manifest)
+     * @return list<array<string, mixed>>
+     */
+    public static function entries(string $id, Assignment $assignment, array $mapping): array
+    {
+        $role = $assignment->functionRole;
+        if ($assignment->actor !== Assignment::PERSON || $role === null || $assignment->scopes === []) {
+            return [];
+        }
+        foreach (array_keys($assignment->scopes) as $type) {
+            if (! ScopeTypes::has($type) || ! ScopeTypes::allowedInToken($type)) {
+                return [];   // steht nie im Token (E45): lokal noch nicht ausgestellt, gibt nichts frei
+            }
+        }
+        $entries = [];
+        $seen = [];
+        $sources = RoleCatalog::has($role) ? [$role, ...RoleCatalog::ancestors($role)] : [$role];
+        foreach ($sources as $source) {
+            $moduleRoles = $mapping[$source] ?? [];
+            foreach (is_array($moduleRoles) ? $moduleRoles : [] as $moduleRole) {
+                if (! is_string($moduleRole) || isset($seen[$moduleRole])) {
+                    continue;   // dieselbe Modulrolle direkt und geerbt: der direkte Weg genügt
+                }
+                $seen[$moduleRole] = true;
+                $entry = ['role' => $moduleRole, 'scopes' => $assignment->scopes, 'inherited' => $source !== $role, 'assignment' => $id, 'source_role' => $source];
+                if ($assignment->validUntil !== null) {
+                    $entry['valid_until'] = $assignment->validUntil->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+                }
+                $entries[] = $entry;
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     *
+     * @throws InvalidRoleClaim
+     */
+    private static function issue(string $organizationId, string $subject, string $actor, array $entries, ?string $sessionId, ?int $secondFactorAt): RoleClaim
+    {
+        self::assertLocal();
+        $organizationId = strtolower($organizationId);
+        $module = Module::key();
+        $now = CarbonImmutable::now('UTC');
+        $claims = [
+            'iss' => self::ISSUER,
+            'sub' => $subject,
+            'aud' => $module,
+            'iat' => $now->getTimestamp(),
+            'exp' => $now->getTimestamp() + RoleClaim::MAX_LIFETIME,
+            // das Schema verlangt einen Namen; lokal steht dort nur die ID, der Claim verlässt den Core nie
+            'eduksx_orgs' => [['id' => $organizationId, 'name' => $organizationId]],
+            'eduksx_roles' => [
+                'organization_id' => $organizationId,
+                'version' => AccessState::configurationVersion($organizationId) ?? self::VERSION,
+                'actor' => $actor,
+                'modules' => [$module => $entries],
+            ],
+        ];
+        if ($sessionId !== null) {
+            $claims['sid'] = $sessionId;
+        }
+        if ($secondFactorAt !== null) {
+            $claims['auth_time'] = $secondFactorAt;
+            $claims['acr'] = 'mfa';
+        }
+
+        return RoleClaim::read($claims, $module, $organizationId, $module, $now);
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function mapping(): array
+    {
+        $mapping = config('eduksx.access.function_roles');
+
+        return is_array($mapping) ? $mapping : [];
+    }
+
+    private static function assertLocal(): void
+    {
+        if (! AccessState::enabled() || ! AccessState::local()) {
+            throw new LogicException('Lokaler Claim: nur im lokalen Betrieb mit eingeschaltetem Sperrstand; sonst kommt der Claim von Ident.');
+        }
+    }
+}
