@@ -94,6 +94,51 @@ final class AccessLocks
     }
 
     /**
+     * Wirkungsanzeige vor dem Aufheben einer Rollensperre (R37, «Lebenszyklus einer Rolle»): Rollen darunter, die
+     * mit der Sperre wieder gelten, Rollen darunter, die eigens gesperrt bleiben, und die Anzahl offener Zuweisungen,
+     * die wieder wirksam werden können. Verlangt dasselbe Recht wie das Aufheben und steht im Protokoll.
+     *
+     * @return array{roles: list<string>, still_locked: list<string>, assignments: int}
+     *
+     * @throws AccessLockRefused
+     */
+    public static function resumeImpact(string $organizationId, string $role, string $by): array
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
+        if (! AccessState::isBlocked($organizationId, AccessState::ROLE, $role)) {
+            throw new AccessLockRefused(['Die Rolle ist nicht gesperrt.']);
+        }
+        $below = CustomRole::descendants($role, CustomRoles::parents($organizationId));
+        foreach (array_keys(RoleCatalog::parents()) as $key) {
+            if (in_array($role, RoleCatalog::ancestors($key), true)) {
+                $below[] = $key;
+            }
+        }
+        sort($below);
+        $impact = ['roles' => [], 'still_locked' => [], 'assignments' => Assignments::openFor($organizationId, $role)];
+        foreach ($below as $key) {
+            // gilt wieder, wenn zwischen ihr und der Rolle keine weitere Sperre liegt
+            $locked = false;
+            foreach (CustomRoles::sources($organizationId, $key) as $source) {
+                if ($source === $role) {
+                    break;
+                }
+                $locked = $locked || AccessState::isBlocked($organizationId, AccessState::ROLE, $source);
+            }
+            if ($locked) {
+                $impact['still_locked'][] = $key;
+            } else {
+                $impact['roles'][] = $key;
+                $impact['assignments'] += Assignments::openFor($organizationId, $key);
+            }
+        }
+        self::log('access.role.resume_previewed', $organizationId, ['role' => $role], $by);
+
+        return $impact;
+    }
+
+    /**
      * Konto in dieser Organisation sofort sperren: Keine seiner Zuweisungen gilt mehr, und es kann nichts vergeben.
      *
      * @throws AccessLockRefused

@@ -99,6 +99,14 @@ return [
     ],
 
     /*
+    | Vorbereitete Kombinationsverbote (docs/KONZEPT-ROLLEN.md «Funktionstrennung», R25): Paare von Funktionsrollen,
+    | die dieselbe Person in einer Organisation nicht zugleich haben darf, z. B. [['finance.auditor', 'finance.clerk']].
+    | Eigene Rollen zählen mit ihrer Elternkette. Ab Werk leer; die feste Trennung von Kontrolle und Verwaltung (E47)
+    | gilt unabhängig davon.
+    */
+    'access_combinations' => [],
+
+    /*
     | Anpassbare Zuordnung Funktionsrolle → Modulrollen je Organisation (docs/KONZEPT-ROLLEN.md «Anpassung durch die
     | Schule»; Access\RoleMappings). Nur im lokalen Betrieb; braucht die Tabelle `access_mappings`
     | (php artisan vendor:publish --tag=eduksx-access-assignment-migrations) und das Sicherheitsprotokoll.

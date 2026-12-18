@@ -107,7 +107,7 @@ final class Assignments
             self::authorize($grantor, AccessAdministration::ASSIGNMENTS_CREATE, $assignment);
             self::assertRoleOpen($assignment);
             $held = self::heldRoles($organizationId, $assignment->subject, null);
-            $problems = AssignmentRules::combinationProblems($assignment, $held);
+            $problems = self::combination($assignment, $held);
             if ($problems !== []) {
                 throw new AssignmentRefused($problems);
             }
@@ -169,7 +169,7 @@ final class Assignments
             if (! AssignmentRules::delegable($delegation, self::manifest($source->organizationId))) {
                 $problems[] = 'Diese Rolle gibt in diesem Modul kein delegierbares Recht (R36).';
             }
-            $problems = [...$problems, ...AssignmentRules::combinationProblems($delegation, self::heldRoles($source->organizationId, $to, null))];
+            $problems = [...$problems, ...self::combination($delegation, self::heldRoles($source->organizationId, $to, null))];
             if ($problems !== []) {
                 throw new AssignmentRefused($problems);
             }
@@ -208,7 +208,7 @@ final class Assignments
             }
             $problems = [
                 ...AssignmentRules::grantProblems($assignment, (string) $row->requested_by_id, $approver, (bool) $row->sensitive),
-                ...AssignmentRules::combinationProblems($assignment, self::heldRoles((string) $row->organization_id, $assignment->subject, (string) $row->id)),
+                ...self::combination($assignment, self::heldRoles((string) $row->organization_id, $assignment->subject, (string) $row->id)),
             ];
             if ($problems !== []) {
                 throw new AssignmentRefused($problems);
@@ -385,7 +385,7 @@ final class Assignments
             if ($assignment->functionRole !== null && AssignmentRules::areaOf($assignment->functionRole) === 'administration') {
                 $id = (string) $row->id;
                 if (in_array(AssignmentRules::SUBJECT_ACCESS, self::heldRoles($organizationId, $assignment->subject, $id, withRequested: true), true)
-                    && AssignmentRules::combinationProblems(self::probe($assignment), self::heldRoles($organizationId, $assignment->subject, $id)) !== []) {
+                    && self::combination(self::probe($assignment), self::heldRoles($organizationId, $assignment->subject, $id)) !== []) {
                     throw new AssignmentRefused(['Zuerst die Rolle für Auskunftsbegehren entziehen: Sie setzt eine Rolle der Schulverwaltung voraus.']);
                 }
             }
@@ -430,7 +430,7 @@ final class Assignments
                     throw new AssignmentRefused(['Die Organisation hat bereits einen Organisations-Admin; weitere vergibt die Schule selbst (E25).']);
                 }
             }
-            $problems = AssignmentRules::combinationProblems($assignment, self::heldRoles($organizationId, $assignment->subject, null));
+            $problems = self::combination($assignment, self::heldRoles($organizationId, $assignment->subject, null));
             if ($problems !== []) {
                 throw new AssignmentRefused($problems);
             }
@@ -816,6 +816,64 @@ final class Assignments
     }
 
     /**
+     * Geführte Migration (R24) für {@see CustomRoles::migrate()}: wirksame Zuweisungen an `$from` an `$to` neu
+     * beantragen und die alte entziehen, sobald die neue wirkt. Prüft selbst kein Recht an der Rolle; jede einzelne
+     * Vergabe und jeder Entzug folgt den Regeln von request() und revoke().
+     *
+     * @internal
+     *
+     * @return array{moved: int, pending: int, refused: int, left: int}
+     */
+    public static function migrate(string $organizationId, string $from, string $to, string $by): array
+    {
+        self::assertWritable();
+        $organizationId = strtolower($organizationId);
+        $now = self::now();
+        $result = ['moved' => 0, 'pending' => 0, 'refused' => 0, 'left' => 0];
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('function_role', $from)
+            ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->orderBy('id')->get();
+        foreach ($rows as $row) {
+            $old = self::assignment($row);
+            if ($old->validUntil !== null && $old->validUntil <= $now) {
+                continue;
+            }
+            if ($row->state !== self::ACTIVE || $old->delegatedFrom !== null) {
+                $result['left'] += $old->delegatedFrom === null ? 1 : 0;   // Delegationen enden mit ihrer Quelle
+
+                continue;
+            }
+            $twin = null;
+            $twins = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('function_role', $to)->where('subject', $old->subject)
+                ->whereIn('state', [self::REQUESTED, self::ACTIVE])->get();
+            foreach ($twins as $candidate) {
+                $other = self::assignment($candidate);
+                if ($other->scopes == $old->scopes && $other->delegatedFrom === null && ($other->validUntil === null || $other->validUntil > $now)) {
+                    $twin = (string) $candidate->state;
+                    break;
+                }
+            }
+            try {
+                // eine Teiltransaktion je Zuweisung: Scheitert der Entzug, entsteht auch die neue Zuweisung nicht
+                $moved = DB::transaction(function () use ($old, $row, $organizationId, $to, $by, $twin): bool {
+                    $twin ??= (string) DB::table(self::TABLE)->where('id', self::request(new Assignment($old->actor, $old->subject, $organizationId, $to,
+                        $old->moduleRoles, $old->scopes, $old->validFrom, $old->validUntil, $old->basis, $old->substituteFor), $by))->value('state');
+                    if ($twin !== self::ACTIVE) {
+                        return false;
+                    }
+                    self::revoke((string) $row->id, $by);
+
+                    return true;
+                });
+                $result[$moved ? 'moved' : 'pending']++;
+            } catch (AssignmentRefused) {
+                $result['refused']++;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Anzahl offener Zuweisungen an diese Rolle: beantragt, aktiv oder gesperrt und nicht abgelaufen.
      *
      * @internal
@@ -849,6 +907,29 @@ final class Assignments
     }
 
     /** Gedachte Zuweisung von `governance.subject_access` an dasselbe Konto: gilt ihre Voraussetzung noch? */
+    /**
+     * Funktionstrennung bei der Vergabe: die feste Trennung ab Werk (E47) und die vorbereiteten Kombinationsverbote
+     * (`eduksx.access_combinations`). Eigene Rollen zählen mit ihrer Elternkette.
+     *
+     * @param  list<string>  $held
+     * @return list<string>
+     */
+    private static function combination(Assignment $assignment, array $held): array
+    {
+        $problems = AssignmentRules::combinationProblems($assignment, $held);
+        $pairs = config('eduksx.access_combinations', []);
+        if ($assignment->functionRole === null || ! is_array($pairs) || $pairs === []) {
+            return $problems;
+        }
+        $organizationId = strtolower($assignment->organizationId);
+        $others = [];
+        foreach ($held as $other) {
+            $others = [...$others, ...CustomRoles::sources($organizationId, $other)];
+        }
+
+        return [...$problems, ...AssignmentRules::pairProblems($assignment->actor, CustomRoles::sources($organizationId, $assignment->functionRole), $others, $pairs)];
+    }
+
     private static function probe(Assignment $like): Assignment
     {
         return new Assignment(Assignment::PERSON, $like->subject, $like->organizationId, AssignmentRules::SUBJECT_ACCESS, [], [], $like->validFrom);
@@ -903,6 +984,9 @@ final class Assignments
         $role = $assignment->functionRole;
         if ($role !== null && RoleCatalog::isCustomKey($role) && CustomRoles::enabled() && ! CustomRoles::has($assignment->organizationId, $role)) {
             throw new AssignmentRefused(['Diese eigene Rolle führt die Organisation nicht oder sie ist archiviert (R4).']);
+        }
+        if ($role !== null && RoleCatalog::isCustomKey($role) && CustomRoles::retired($assignment->organizationId, $role)) {
+            throw new AssignmentRefused(['Die Rolle ist abgelöst und nimmt keine neuen Zuweisungen an (R23).']);
         }
         if ($assignment->functionRole !== null && AccessLocks::roleBlocked(strtolower($assignment->organizationId), $assignment->functionRole)) {
             throw new AssignmentRefused(['Die Rolle ist gesperrt und nimmt keine neuen Zuweisungen an (R37).']);

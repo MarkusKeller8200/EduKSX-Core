@@ -233,4 +233,18 @@ final class AssignmentRulesTest extends TestCase
         $this->assertFalse(AssignmentRules::delegable(self::assignment(['functionRole' => 'org_admin', 'scopes' => ['organization' => self::ORG]]), self::manifest()));
         $this->assertFalse(AssignmentRules::delegable(self::assignment(), []));
     }
+
+    /** R25: Vorbereitete Kombinationsverbote gelten in beide Richtungen, nur für Personen; ein ungültiger Eintrag weist alles ab. */
+    public function test_forbidden_pairs_work_both_ways(): void
+    {
+        $pairs = [['finance.auditor', 'finance.clerk']];
+
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['finance.auditor'], ['finance.clerk'], $pairs));
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['org.finance.aide', 'finance.clerk'], ['finance.auditor'], $pairs));
+        $this->assertSame([], AssignmentRules::pairProblems('person', ['finance.auditor'], ['pedagogy.teacher'], $pairs));
+        $this->assertSame([], AssignmentRules::pairProblems('service', ['finance.auditor'], ['finance.clerk'], $pairs));
+        $this->assertSame([], AssignmentRules::pairProblems('person', ['finance.auditor'], ['finance.clerk'], []));
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], [['finance.auditor']]));
+        $this->assertNotSame([], AssignmentRules::pairProblems('person', ['pedagogy.teacher'], [], ['finance.auditor']));
+    }
 }
