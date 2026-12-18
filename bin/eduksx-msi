@@ -16,19 +16,23 @@
  *
  * Gruppen für die Matrix des Nachtlaufs (#370):
  *
- *   php bin/eduksx-msi gruppen [--bereiche=tests/bausteine.php] [--max-zeilen=4000]
+ *   php bin/eduksx-msi gruppen [--bereiche=tests/bausteine.php] [--teile=16] [--abdeckung=build/coverage]
  *
- * Gibt `{"include":[{"gruppe":…,"kennung":…,"filter":…,"pruefen":…,"zeilen":…}]}` aus (eine Zeile, für
- * `strategy.matrix`), die Übersicht auf STDERR. Kleine Bereiche werden je Schicht zusammengefasst, bis die Gruppe
- * `--max-zeilen` Zeilen erreicht (so wenige Gruppen wie nötig, ausgeglichen); ein grösserer Bereich wird nach Dateien in gleich grosse Teile geteilt. Scheitert,
- * wenn eine PHP-Datei unter src/ keinem Bereich gehört.
+ * Gibt `{"include":[{"gruppe":…,"kennung":…,"filter":…,"pruefen":…,"gewicht":…}]}` aus (eine Zeile, für
+ * `strategy.matrix`), die Übersicht auf STDERR. Gewicht je Datei: mit `--abdeckung` (Verzeichnis mit coverage-xml/ und
+ * junit.xml) die Laufzeit der Tests, die jede Zeile abdecken, aufsummiert – so viel muss Infection je Mutation
+ * schlimmstenfalls laufen lassen; ohne Abdeckung die Zeilenzahl. Ziel ist ein Gewicht von höchstens Gesamt/`--teile`
+ * je Gruppe: kleine Bereiche werden je Schicht zu möglichst wenigen, ausgeglichenen Gruppen zusammengefasst, ein
+ * schwererer Bereich wird nach Dateien geteilt (eine einzelne Datei lässt sich nicht teilen). Scheitert, wenn eine
+ * PHP-Datei unter src/ keinem Bereich gehört.
  */
 $args = array_slice($argv, 1);
 $report = [];
 $areasFile = 'tests/bausteine.php';
 $check = null;
 $complete = false;
-$maxLines = 4000;
+$parts = 16;
+$coverage = null;
 $mode = 'msi';
 foreach ($args as $arg) {
     if (str_starts_with($arg, '--bereiche=')) {
@@ -37,8 +41,10 @@ foreach ($args as $arg) {
         $check = array_values(array_filter(array_map('trim', explode(',', substr($arg, 10)))));
     } elseif ($arg === '--vollstaendig') {
         $complete = true;
-    } elseif (str_starts_with($arg, '--max-zeilen=')) {
-        $maxLines = max(1, (int) substr($arg, 13));
+    } elseif (str_starts_with($arg, '--teile=')) {
+        $parts = max(1, (int) substr($arg, 8));
+    } elseif (str_starts_with($arg, '--abdeckung=')) {
+        $coverage = rtrim(substr($arg, 12), '/');
     } elseif ($arg === 'gruppen' && $report === []) {
         $mode = 'gruppen';
     } else {
@@ -53,7 +59,7 @@ $areas = require $areasFile;
 $root = getcwd().'/';
 
 if ($mode === 'gruppen') {
-    exit(groups($areas, $maxLines));
+    exit(groups($areas, $parts, $coverage));
 }
 
 if ($report === [] || array_filter($report, fn (string $r): bool => ! is_file($r)) !== []) {
@@ -151,13 +157,53 @@ function phpFiles(string $path): array
     return $files;
 }
 
+/**
+ * Gewicht je Datei aus der Abdeckung: Summe der Laufzeit (Sekunden) aller Tests, die eine Zeile abdecken, über alle
+ * Zeilen der Datei. Testzeiten aus junit.xml je Testmethode (Datensätze gemittelt); unbekannte Tests zählen mit dem
+ * Mittelwert.
+ *
+ * @param  array<string, int>  $files  Datei (relativ) => Zeilen
+ * @return array<string, float>
+ */
+function coverageWeights(string $coverage, array $files): array
+{
+    $times = [];
+    $junit = @simplexml_load_file($coverage.'/junit.xml');
+    if ($junit === false) {
+        fwrite(STDERR, "Abdeckung {$coverage}/junit.xml fehlt oder ist ungültig.\n");
+        exit(2);
+    }
+    foreach ($junit->xpath('//testcase') ?: [] as $case) {
+        $key = ((string) $case['class']).'::'.preg_replace('/ with data set .*$/', '', (string) $case['name']);
+        $times[$key][] = (float) $case['time'];
+    }
+    $times = array_map(fn (array $t): float => array_sum($t) / count($t), $times);
+    $mean = $times === [] ? 0.01 : array_sum($times) / count($times);
+
+    $weights = [];
+    foreach (array_keys($files) as $file) {
+        $xml = $coverage.'/coverage-xml/'.substr($file, 4).'.xml';
+        $weights[$file] = 0.0;
+        if (! is_file($xml)) {
+            continue;
+        }
+        $content = (string) file_get_contents($xml);
+        preg_match_all('/<covered by="([^"]+)"/', $content, $m);
+        foreach ($m[1] as $test) {
+            $test = preg_replace('/#.*$/', '', html_entity_decode($test, ENT_QUOTES | ENT_XML1));
+            $weights[$file] += $times[$test] ?? $mean;
+        }
+    }
+
+    return $weights;
+}
+
 /** @param array<string, array<string, mixed>> $areas */
-function groups(array $areas, int $maxLines): int
+function groups(array $areas, int $parts, ?string $coverage): int
 {
     $layers = ['basis', 'dienste', 'fach', 'einstieg'];
-    $assigned = [];
-    $split = [];
-    $packed = [];
+    $byArea = [];
+    $all = [];
     foreach ($areas as $area => $entry) {
         $paths = array_values(array_filter($entry['pfade'] ?? ['src/'.$area.'/'], fn (string $p): bool => str_starts_with($p, 'src/')));
         if ($paths === []) {
@@ -167,81 +213,107 @@ function groups(array $areas, int $maxLines): int
         foreach ($paths as $p) {
             $files += phpFiles($p);
         }
-        $assigned += $files;
-        $lines = array_sum($files);
-        if ($lines === 0) {
-            continue;
-        }
-        if ($lines > $maxLines) {
-            // Grosser Bereich: nach Dateien in k etwa gleich grosse, zusammenhängende Teile
-            $k = (int) ceil($lines / $maxLines);
-            $parts = array_fill(0, $k, []);
-            $sum = 0;
-            $i = 0;
-            foreach ($files as $file => $n) {
-                if ($i < $k - 1 && $parts[$i] !== [] && $sum + $n / 2 > $lines * ($i + 1) / $k) {
-                    $i++;
-                }
-                $parts[$i][$file] = $n;
-                $sum += $n;
-            }
-            foreach (array_values(array_filter($parts)) as $j => $part) {
-                $split[] = [
-                    'gruppe' => sprintf('%s %d von %d', $area, $j + 1, $k),
-                    'kennung' => strtolower($area).'-'.($j + 1),
-                    'filter' => implode(',', array_keys($part)),
-                    'pruefen' => '',
-                    'zeilen' => array_sum($part),
-                ];
-            }
-
-            continue;
-        }
-        $layer = in_array($entry['schicht'] ?? null, $layers, true) ? $entry['schicht'] : 'basis';
-        $packed[$layer][] = ['bereich' => $area, 'pfade' => $paths, 'zeilen' => $lines];
+        $byArea[$area] = ['pfade' => $paths, 'dateien' => $files];
+        $all += $files;
     }
 
-    $unassigned = array_diff_key(phpFiles('src/'), $assigned);
+    $unassigned = array_diff_key(phpFiles('src/'), $all);
     if ($unassigned !== []) {
         fwrite(STDERR, "Ohne Bereich in tests/bausteine.php:\n  ".implode("\n  ", array_keys($unassigned))."\n");
 
         return 1;
     }
 
+    // Gewicht je Datei: Testlaufzeit über die abgedeckten Zeilen, sonst Zeilen
+    $weights = $coverage !== null ? coverageWeights($coverage, $all) : array_map('floatval', $all);
+    $total = array_sum($weights);
+    $limit = $total > 0 ? $total / $parts : 1.0;
+
+    $split = [];
+    $packed = [];
+    foreach ($byArea as $area => $item) {
+        $files = array_intersect_key($weights, $item['dateien']);
+        $weight = array_sum($files);
+        if ($weight > $limit) {
+            // Schwerer Bereich: nach Dateien in k etwa gleich schwere Teile (die schwerste Datei zuerst in den leichtesten)
+            $k = (int) ceil($weight / $limit);
+            $bins = binPack($files, $k);
+            $bins = array_values(array_filter($bins, fn (array $b): bool => $b['teile'] !== []));
+            if (count($bins) === 1) {
+                // Nur eine Datei: lässt sich nicht teilen, läuft als eigene Gruppe und prüft ihre Grenze selbst
+                $split[] = ['gruppe' => $area, 'kennung' => strtolower($area).'-1', 'filter' => implode(',', $item['pfade']), 'pruefen' => $area, 'gewicht' => round($weight, 1)];
+
+                continue;
+            }
+            foreach ($bins as $j => $bin) {
+                $names = array_keys($bin['teile']);
+                sort($names);
+                $split[] = [
+                    'gruppe' => sprintf('%s %d von %d', $area, $j + 1, count($bins)),
+                    'kennung' => strtolower($area).'-'.($j + 1),
+                    'filter' => implode(',', $names),
+                    'pruefen' => '',
+                    'gewicht' => round($bin['gewicht'], 1),
+                ];
+            }
+
+            continue;
+        }
+        $layer = in_array($areas[$area]['schicht'] ?? null, $layers, true) ? $areas[$area]['schicht'] : 'basis';
+        $packed[$layer][$area] = $weight;
+    }
+
     $result = $split;
     foreach ($layers as $layer) {
-        // Kleine Bereiche je Schicht: so wenige Gruppen wie nötig, der grösste Bereich zuerst in die leichteste Gruppe
+        // Leichte Bereiche je Schicht: so wenige Gruppen wie nötig, ausgeglichen
         $items = $packed[$layer] ?? [];
-        $k = (int) ceil(array_sum(array_column($items, 'zeilen')) / $maxLines);
-        $groups = array_fill(0, $k, ['bereiche' => [], 'pfade' => [], 'zeilen' => 0]);
-        $order = array_keys($items);
-        usort($order, fn (int $a, int $b): int => $items[$b]['zeilen'] <=> $items[$a]['zeilen'] ?: $a <=> $b);
-        $target = [];
-        foreach ($order as $index) {
-            $lightest = array_keys(array_column($groups, 'zeilen'), min(array_column($groups, 'zeilen')))[0];
-            $groups[$lightest]['zeilen'] += $items[$index]['zeilen'];
-            $target[$index] = $lightest;
+        if ($items === []) {
+            continue;
         }
-        foreach ($items as $index => $item) {
-            $groups[$target[$index]]['bereiche'][] = $item['bereich'];
-            $groups[$target[$index]]['pfade'] = array_merge($groups[$target[$index]]['pfade'], $item['pfade']);
-        }
-        foreach ($groups as $j => $g) {
+        $bins = array_values(array_filter(binPack($items, max(1, (int) ceil(array_sum($items) / $limit))), fn (array $b): bool => $b['teile'] !== []));
+        foreach ($bins as $j => $bin) {
+            $names = array_values(array_filter(array_keys($items), fn (string $a): bool => isset($bin['teile'][$a])));
             $result[] = [
-                'gruppe' => count($groups) > 1 ? sprintf('%s %d von %d', $layer, $j + 1, count($groups)) : $layer,
+                'gruppe' => count($bins) > 1 ? sprintf('%s %d von %d', $layer, $j + 1, count($bins)) : $layer,
                 'kennung' => $layer.'-'.($j + 1),
-                'filter' => implode(',', $g['pfade']),
-                'pruefen' => implode(',', $g['bereiche']),
-                'zeilen' => $g['zeilen'],
+                'filter' => implode(',', array_merge(...array_map(fn (string $a): array => $byArea[$a]['pfade'], $names))),
+                'pruefen' => implode(',', $names),
+                'gewicht' => round($bin['gewicht'], 1),
             ];
         }
     }
 
-    fwrite(STDERR, sprintf("Gruppen für die Mutationstests (höchstens %d Zeilen je Gruppe):\n", $maxLines));
+    fwrite(STDERR, sprintf("Gruppen für die Mutationstests (%s, Ziel höchstens %.1f je Gruppe, gesamt %.1f):\n",
+        $coverage !== null ? 'Gewicht = Sekunden Testlaufzeit über abgedeckte Zeilen' : 'Gewicht = Zeilen', $limit, $total));
     foreach ($result as $g) {
-        fwrite(STDERR, sprintf("  %-18s %6d Zeilen  %s\n", $g['gruppe'], $g['zeilen'], $g['pruefen'] !== '' ? $g['pruefen'] : '(Teil, Grenze im Schlussbericht)'));
+        fwrite(STDERR, sprintf("  %-18s %9.1f  %s\n", $g['gruppe'], $g['gewicht'], $g['pruefen'] !== '' ? $g['pruefen'] : '(Teil, Grenze im Schlussbericht)'));
     }
     fwrite(STDOUT, json_encode(['include' => $result], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
 
     return 0;
+}
+
+/**
+ * Verteilt Einträge auf k Behälter: der schwerste zuerst in den leichtesten (LPT).
+ *
+ * @param  array<string, float|int>  $items
+ * @return list<array{teile: array<string, true>, gewicht: float}>
+ */
+function binPack(array $items, int $k): array
+{
+    $bins = array_fill(0, $k, ['teile' => [], 'gewicht' => 0.0]);
+    $order = array_keys($items);
+    usort($order, fn (string $a, string $b): int => $items[$b] <=> $items[$a] ?: strcmp($a, $b));
+    foreach ($order as $key) {
+        $lightest = 0;
+        foreach ($bins as $i => $bin) {
+            if ($bin['gewicht'] < $bins[$lightest]['gewicht']) {
+                $lightest = $i;
+            }
+        }
+        $bins[$lightest]['teile'][$key] = true;
+        $bins[$lightest]['gewicht'] += $items[$key];
+    }
+
+    return $bins;
 }

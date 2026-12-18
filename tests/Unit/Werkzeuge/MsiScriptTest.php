@@ -144,7 +144,7 @@ final class MsiScriptTest extends TestCase
 
     public function test_groups_cover_every_source_file_exactly_once(): void
     {
-        [$status, $json, $overview] = $this->matrix(['--max-zeilen=4000']);
+        [$status, $json, $overview] = $this->matrix(['--teile=12']);
 
         $this->assertSame(0, $status, $overview);
         $matrix = json_decode($json, true);
@@ -158,7 +158,6 @@ final class MsiScriptTest extends TestCase
         }
         foreach ($matrix['include'] as $group) {
             $this->assertMatchesRegularExpression('/^[a-z0-9-]+$/', $group['kennung']);
-            $this->assertLessThanOrEqual(4000, $group['zeilen'], $group['gruppe']);
             foreach (explode(',', $group['filter']) as $filter) {
                 // Infection vergleicht den Filter als Teilstück des Pfads
                 foreach (array_keys($files) as $file) {
@@ -172,7 +171,7 @@ final class MsiScriptTest extends TestCase
 
     public function test_large_area_is_split_and_not_checked_in_its_parts(): void
     {
-        [$status, $json] = $this->matrix(['--max-zeilen=3000']);
+        [$status, $json] = $this->matrix(['--teile=16']);
 
         $this->assertSame(0, $status);
         $parts = array_values(array_filter(json_decode($json, true)['include'], fn (array $g): bool => str_starts_with($g['gruppe'], 'Access ')));
@@ -183,6 +182,34 @@ final class MsiScriptTest extends TestCase
         $checked = array_merge(...array_map(fn (array $g): array => array_filter(explode(',', $g['pruefen'])), json_decode($json, true)['include']));
         $this->assertNotContains('Access', $checked);
         $this->assertContains('Codes', $checked);
+    }
+
+    public function test_weights_come_from_test_time_over_covered_lines(): void
+    {
+        $dir = sys_get_temp_dir().'/msi-abdeckung-'.bin2hex(random_bytes(4));
+        mkdir($dir.'/coverage-xml/Spam', 0777, true);
+        file_put_contents($dir.'/junit.xml', '<testsuites><testsuite name="x">'
+            .'<testcase name="test_a" class="T\\ATest" time="5.0"/>'
+            .'<testcase name="test_b with data set #0" class="T\\BTest" time="1.0"/>'
+            .'<testcase name="test_b with data set #1" class="T\\BTest" time="3.0"/>'
+            .'</testsuite></testsuites>');
+        file_put_contents($dir.'/coverage-xml/Spam/SpamGuard.php.xml', '<phpunit><file><coverage>'
+            .'<line nr="3"><covered by="T\\ATest::test_a"/><covered by="T\\BTest::test_b#0"/></line>'
+            .'<line nr="4"><covered by="T\\Unbekannt::x"/></line>'
+            .'</coverage></file></phpunit>');
+
+        try {
+            [$status, $json, $overview] = $this->matrix(['--teile=2', '--abdeckung='.$dir]);
+        } finally {
+            exec('rm -rf '.escapeshellarg($dir));
+        }
+
+        $this->assertSame(0, $status, $overview);
+        $spam = array_values(array_filter(json_decode($json, true)['include'], fn (array $g): bool => $g['gruppe'] === 'Spam'));
+        // 5 s (test_a) + 2 s (Mittel der Datensätze von test_b) + 3,5 s (unbekannt = Mittel aller Tests)
+        $this->assertCount(1, $spam, $overview);
+        $this->assertSame(10.5, (float) $spam[0]['gewicht']);
+        $this->assertSame('Spam', $spam[0]['pruefen'], 'Eine einzelne Datei lässt sich nicht teilen und prüft ihre Grenze selbst');
     }
 
     public function test_file_without_area_stops_the_groups(): void

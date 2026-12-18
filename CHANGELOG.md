@@ -18,7 +18,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   (`mutation (Vorlauf)`), startet Infection je Bereichsgruppe als eigenen Job (`fail-fast` aus, MSI-Grenze je Teil) und
   fasst die Teilberichte im Job `mutation (MSI je Bereich)` zusammen. Ein roter Teil lässt sich einzeln wiederholen.
   `bin/eduksx-msi` liest mehrere Berichte, kennt `--pruefen=`, `--vollstaendig` und `gruppen` (Gruppen aus
-  `tests/bausteine.php`, grosse Bereiche nach Dateien geteilt). Infection fest auf 0.35.16 (auch `mutation-pr`). Der
+  `tests/bausteine.php`, gewichtet nach Testlaufzeit über die abgedeckten Zeilen, schwere Bereiche nach Dateien
+  geteilt). Infection fest auf 0.35.16 (auch `mutation-pr`). Der
   Sprung der Laufzeit (21 auf 86 Minuten) kam vom Wachstum des Codes (10 000 auf 25 000 Zeilen), nicht von Infection.
 
 ### Doku

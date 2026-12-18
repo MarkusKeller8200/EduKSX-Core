@@ -122,18 +122,21 @@ unter seiner Grenze machte danach alles rot, die Wiederholung kostete wieder die
 Teilen (Architektur 273, Variante A):
 
 1. **`mutation (Vorlauf)`** misst die Abdeckung einmal (`--coverage-xml`, `--log-junit`, Artefakt `mutation-abdeckung`)
-   und bildet die Gruppen mit `php bin/eduksx-msi gruppen --max-zeilen=4000`.
+   und bildet die Gruppen mit `php bin/eduksx-msi gruppen --teile=14 --abdeckung=build/coverage`.
 2. **`mutation (<Gruppe>)`** je Gruppe ein Job (`fail-fast` aus): Infection mit `--filter` auf die Pfade der Gruppe und
    `--coverage=build/coverage --skip-initial-tests`. Der Job prüft die MSI-Grenze der ganzen Bereiche in seiner Gruppe
    selbst (`--pruefen=…`) und legt seinen Bericht als Artefakt `mutation-teil-<kennung>` ab.
 3. **`mutation (MSI je Bereich)`** fasst alle Teilberichte zur Tabelle zusammen (`--vollstaendig`): prüft alle Grenzen,
    auch die geteilter Bereiche, und meldet einen Bereich ohne Bericht als «FEHLT».
 
-Gruppen: Kleine Bereiche werden je Schicht (`basis`, `dienste`, `fach`, `einstieg`) zu möglichst wenigen, gleich grossen
-Gruppen bis 4000 Zeilen zusammengefasst. Ein grösserer Bereich (heute `Access`) wird nach Dateien in gleich grosse Teile
-geteilt; seine Grenze prüft erst der Schlussjob. Die Gruppen passen sich dem Code von selbst an; eine Datei unter `src/`
-ohne Bereich in `tests/bausteine.php` stoppt den Vorlauf. Richtwert: rund 3,4 Minuten je 1000 Zeilen, Ziel höchstens
-15 Minuten je Teil (`MAX_ZEILEN` im Vorlauf anpassen).
+Gruppen: Jede Datei wird gewichtet mit der Laufzeit der Tests, die ihre Zeilen abdecken (aus `coverage-xml` und
+`junit.xml` des Vorlaufs); so viel muss Infection je Mutation schlimmstenfalls laufen lassen. Eine zentrale Datei wie
+`Access/Assignments.php` wiegt darum weit mehr als ihre Zeilenzahl. Ziel je Gruppe ist Gesamtgewicht / `--teile`.
+Leichte Bereiche werden je Schicht (`basis`, `dienste`, `fach`, `einstieg`) zu möglichst wenigen, ausgeglichenen
+Gruppen zusammengefasst und prüfen ihre Grenze im Teil. Ein schwererer Bereich (heute `Access`) wird nach Dateien geteilt;
+seine Grenze prüft erst der Schlussjob. Die Gruppen passen sich dem Code von selbst an; eine Datei unter `src/` ohne
+Bereich in `tests/bausteine.php` stoppt den Vorlauf. Ziel höchstens 15 Minuten je Teil (`TEILE` im Vorlauf anpassen).
+Im Probelauf vom 18.12.2026 lagen die Teile nach Zeilen geteilt zwischen 4 und über 40 Minuten; daher die Gewichtung.
 
 Ein roter Teil: im Lauf «Re-run failed jobs» wählt nur diesen Teil und den Schlussjob neu. Lokal eine Gruppe nachstellen:
 `infection --filter=src/Service/ --threads=max` und `php bin/eduksx-msi build/infection.json --pruefen=Service`.
