@@ -116,7 +116,11 @@ final class ErasureRegister
             if ($newer !== []) {
                 throw new ErasureRegisterUnavailable('Löschregister enthält eine Datei aus der Zukunft; Uhrzeit des Servers prüfen.');
             }
-            $size = (int) fstat($handle)['size'];
+            $stat = fstat($handle);
+            if ($stat === false) {
+                throw new ErasureRegisterUnavailable('Löschregister nicht lesbar.');
+            }
+            $size = max(0, (int) $stat['size']);
             if ($size > 0) {
                 fseek($handle, -1, SEEK_END);
                 if (fread($handle, 1) !== "\n") {
@@ -218,7 +222,9 @@ final class ErasureRegister
                 foreach ($ids as $kind => $set) {
                     $list = array_map('strval', array_keys($set));
                     foreach (self::targetsFor($kind) as $target) {
-                        preg_match(self::TARGET_PATTERN, $target, $m);
+                        if (preg_match(self::TARGET_PATTERN, $target, $m) !== 1) {
+                            continue;
+                        }
                         [, $table, $column] = $m;
                         $counts[$target] ??= 0;
                         if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $column) || (isset($m[3]) && ! $schema->hasColumn($table, $m[3]))) {
