@@ -322,6 +322,7 @@ final class AccessAdminTest extends TestCase
         $own = (string) DB::table('access_assignments')->where('subject', 'konto-1')->value('id');
         $this->post('/rechte/ueberpruefung/'.$own, [], self::as('konto-1'))->assertSessionHasErrors('schritt');
         $this->assertSame(3, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'ok')->count());
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'denied')->count());
     }
 
     /** R10: Die Matrix lässt sich über die Seite exportieren; jeder Export steht im Protokoll. */

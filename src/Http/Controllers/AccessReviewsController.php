@@ -24,7 +24,18 @@ final class AccessReviewsController
 
     public function index(Request $request): Response
     {
-        $who = AccessAdmin::require($request, [AccessAdministration::REVIEWS_MANAGE]);
+        if (! AccessAdmin::available() || ! $request->hasSession()) {
+            abort(404);
+        }
+        $who = AccessAdmin::context($request) ?? abort(403);
+        if (! AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::REVIEWS_MANAGE)) {
+            try {
+                Assignments::reviewsDue($who['organization'], $who['account']);   // hält den abgewiesenen Versuch im Protokoll fest
+            } catch (AssignmentRefused) {
+                // die Antwort bleibt dieselbe
+            }
+            abort(403);
+        }
         $problems = [];
         try {
             $due = Assignments::reviewsDue($who['organization'], $who['account']);
