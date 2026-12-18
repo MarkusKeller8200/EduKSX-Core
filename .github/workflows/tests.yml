@@ -181,7 +181,7 @@ jobs:
         with:
           php-version: '8.5'
           extensions: pdo_sqlite
-          tools: composer:v2, infection
+          tools: composer:v2, infection:0.35.16
           coverage: pcov
 
       - name: Abhängigkeiten

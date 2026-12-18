@@ -24,6 +24,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `access.processing.*`: abgewiesene Versuche, Erinnerungen und `authority_viewed` 12 Monate, die Schritte 5 Jahre
   (`category()` nimmt das Ergebnis). `access.processing.removed` nennt den gelöschten Datensatz nicht mehr. Der
   Problemcode bleibt `processing_restricted` (snake_case wie alle Codes).
+- **Nachtlauf: Mutationstests in Teilen (#370, Architektur 273 Variante A):** `tests-nacht` misst die Abdeckung einmal
+  (`mutation (Vorlauf)`), startet Infection je Bereichsgruppe als eigenen Job (`fail-fast` aus, MSI-Grenze je Teil) und
+  fasst die Teilberichte im Job `mutation (MSI je Bereich)` zusammen. Ein roter Teil lässt sich einzeln wiederholen.
+  `bin/eduksx-msi` liest mehrere Berichte, kennt `--pruefen=`, `--vollstaendig` und `gruppen` (Gruppen aus
+  `tests/bausteine.php`, gewichtet nach Testlaufzeit über die abgedeckten Zeilen, schwere Bereiche nach Dateien
+  geteilt). Infection fest auf 0.35.16 (auch `mutation-pr`). Der
+  Sprung der Laufzeit (21 auf 86 Minuten) kam vom Wachstum des Codes (10 000 auf 25 000 Zeilen), nicht von Infection.
 
 ### Abgekündigt
 - `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` mit Unix-Zeit für den zweiten Faktor (F100 e): entfällt
