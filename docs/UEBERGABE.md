@@ -157,6 +157,12 @@ Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; opens
   Konto-IDs in Ereignissen der Warteschlange (`jobs`, `failed_jobs`) – Aufbewahrung festlegen; Notfallweg im
   Betriebshandbuch, falls der Resolver fehlt; Prüfung der Verknüpfung je Anbieter bei der Probe. Status: Offen.
 
+- Mail-Protokoll (#214, 18.12.2026): Datenschutzprüfung des Plans «mit Auflagen». Umgesetzt: feste Fehlerschlüssel
+  statt Fehlertext, Altbestand beim Lesen bereinigt (Fehler und Adressen), Frist 90 Tage (täglich 02:30 im Zeitplan
+  von Core; Glossary zusätzlich über `ApplyRetention`). Status: Im Test. Offen: Domain-Anteil der maskierten Adresse
+  (private Domains), Frist und Rechte für `failed_jobs` (volle Meldung und Payload), Backups nicht geprüft; Freigabe
+  der begründeten Ausnahme «keine Rohprotokolle auf Systemseiten» durch Projektverantwortliche:r. Status: Offen.
+
 ## Öffentliche Schnittstelle (17.12.2026, #164)
 
 - Stufe je Klasse im Docblock (`@api`, `@experimental`, `@internal`), Prüfung `bin/schnittstelle.php` gegen den letzten
