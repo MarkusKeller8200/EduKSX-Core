@@ -42,6 +42,8 @@ final class DisclosuresTest extends TestCase
     /** F89: Der Eintrag zeigt Grundlage und Kategorie der Stelle, dazu Kanal, Recht, Modul und Referenzen; nichts zur empfangenden Person. */
     public function test_entry_shows_basis_and_recipient_category(): void
     {
+        $this->assertNotSame('', self::disclose(basis: 'zgb:314c', records: ['01JFA7Z8QW3X5Y6Z7A8B9C0D1E']), 'ULID');
+        DB::table('security_events')->delete();
         $event = self::disclose(Disclosures::ORDER, 'kesb:2027/14', 'authority.child_protection');
 
         $row = DB::table('security_events')->where('event_id', $event)->sole();
@@ -66,6 +68,14 @@ final class DisclosuresTest extends TestCase
             'Name als Referenz' => fn () => self::disclose(records: ['anna.muster']),
             'zu viele' => fn () => self::disclose(records: array_map(fn (int $i): string => sprintf('0193a1b2-0000-7000-8000-%012d', $i), range(1, Disclosures::MAX_RECORDS + 1))),
             'zusammengefasst mit Referenz' => fn () => self::disclose(aggregate: 12),
+            'zusammengefasst zu klein' => fn () => self::disclose(records: [], aggregate: Disclosures::MIN_AGGREGATE - 1),
+            'Name ohne Leerzeichen' => fn () => self::disclose(basis: 'Hans.Muster'),
+            'Name nach Quelle' => fn () => self::disclose(basis: 'kesb:Muster-Hans'),
+            'AHV-Nummer' => fn () => self::disclose(basis: 'idg:756.1234.5678.97'),
+            'Telefonnummer' => fn () => self::disclose(basis: 'law:0041791234567'),
+            'ohne Quelle' => fn () => self::disclose(basis: '2027/14'),
+            'Kanal' => fn () => Disclosures::record(self::ORG, 'mail', 'pupils.export', Disclosures::LAW, 'vsg-zh:§12', 'authority.police', [self::PUPIL]),
+            'Recht' => fn () => Disclosures::record(self::ORG, Disclosures::EXPORT, 'Export', Disclosures::LAW, 'vsg-zh:§12', 'authority.police', [self::PUPIL]),
         ];
         foreach ($cases as $case => $call) {
             try {
@@ -86,6 +96,10 @@ final class DisclosuresTest extends TestCase
             fn () => SecurityLog::record(Disclosures::MADE, self::ORG, ['channel' => 'export', 'ability' => 'pupils.export', 'basis_type' => 'law', 'basis' => 'vsg-zh:§12',
                 'recipient_category' => 'authority.police', 'records' => [self::PUPIL], 'count' => 1], 'Anzeige gegen Vater'),
             fn () => SecurityLog::record('disclosure.noted', self::ORG, [], 'Freitext'),
+            fn () => SecurityLog::record(Disclosures::MADE, self::ORG, ['channel' => 'export', 'ability' => 'pupils.export', 'basis_type' => 'law', 'basis' => 'vsg-zh:§12',
+                'recipient_category' => 'authority.police', 'records' => [self::PUPIL], 'count' => 1, 'note' => 'Vater informiert']),
+            fn () => SecurityLog::record(Disclosures::MADE, self::ORG, ['channel' => 'export', 'ability' => 'pupils.export', 'basis_type' => 'law', 'basis' => 'vsg-zh:§12',
+                'recipient_category' => 'authority.police', 'records' => [self::PUPIL], 'count' => 7]),
         ] as $call) {
             try {
                 $call();
@@ -105,6 +119,12 @@ final class DisclosuresTest extends TestCase
         $this->assertSame([412, true], [$details['count'], $details['aggregate']]);
         $this->assertArrayNotHasKey('records', $details);
 
+        try {
+            Disclosures::failed('0193a1b2-0000-7000-8000-00000000d002', $event);
+            $this->fail('Folgeeintrag für fremde Organisation');
+        } catch (InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
         Disclosures::failed(self::ORG, $event);
         $failed = DB::table('security_events')->where('action', Disclosures::FAILED)->sole();
         $this->assertSame(['failed', 'security_event', $event], [$failed->result, $failed->target_type, $failed->target_id]);

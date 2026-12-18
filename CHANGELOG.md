@@ -11,8 +11,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   der Herausgabe als `disclosure.made` fest: Kanal, Recht, Typ (`law`, `order`, `consent`, `contract`) und Verweis der
   Grundlage, Kategorie der empfangenden Stelle aus festem Katalog (Modul ergänzt nur unter `module.<modul>.…`,
   `eduksx.disclosures.recipient_categories`), Referenzen der Datensätze (1 bis 100) oder bei zusammengefassten Daten nur
-  die Anzahl. Ohne diese Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
-  `failed()` vermerkt eine danach gescheiterte Herausgabe. Kategorie `sensitive` (ab Werk 5 Jahre).
+  die Anzahl (mindestens 5). Grundlage als `<quelle>:<verweis>` (z. B. `zgb:314c`), nie ein Name oder eine Kennzahl
+  einer Person. Ohne diese Angaben, mit weiteren Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
+  `failed()` vermerkt eine danach gescheiterte Herausgabe derselben Organisation. Konzept: F89 in Version 1.29 (folgt). Kategorie `sensitive` (ab Werk 5 Jahre).
 - **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
   Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
   solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr

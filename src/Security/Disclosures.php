@@ -3,6 +3,8 @@
 namespace EduKSX\Core\Security;
 
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Masking;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -22,12 +24,15 @@ use InvalidArgumentException;
  *
  * - Pflicht sind Kanal, Recht, Typ und Verweis der Grundlage und die Kategorie der Stelle. Fehlt eine Angabe oder ist
  *   sie ungültig, wird abgewiesen, und nichts wird geschrieben. Das Modul gibt Daten erst nach dem Eintrag heraus (E68).
- * - Die Grundlage ist ein Verweis ohne Leerzeichen (wie E49, z. B. `zgb:314c`, `kesb:2027/14`), nie eine Beschreibung
- *   und nie ein Name. Einen Freitext (`reason`) nimmt der Eintrag nicht an.
+ * - Die Grundlage hat die Form `<quelle>:<verweis>` (z. B. `zgb:314c`, `kesb:2027/14`, `vsg-zh:§12`): Kürzel in
+ *   Kleinbuchstaben, dann ein Verweis, der mit einer Ziffer oder § beginnt. Nie eine Beschreibung, ein Name oder eine
+ *   Kennzahl einer Person (AHV, Telefon, IBAN: was die Maskierung ändern würde, wird abgewiesen). Einen Freitext
+ *   (`reason`) und weitere Angaben nimmt der Eintrag nicht an.
  * - Die Kategorie nennt die Stelle nach Art, nie eine Person, Adresse oder Abteilung ({@see CATEGORIES}). Ein Modul
  *   ergänzt eigene Kategorien unter `eduksx.disclosures.recipient_categories` nur im Namensraum `module.<modul>.…`.
  * - Personenbezogene Bekanntgabe: Referenzen der Datensätze sind Pflicht (UUID oder ULID, 1 bis {@see MAX_RECORDS});
- *   mehr teilt das Modul auf. Anonymisierte oder zusammengefasste Bekanntgabe: nur mit `aggregateCount`, ohne Referenzen.
+ *   mehr teilt das Modul auf. Anonymisierte oder zusammengefasste Bekanntgabe (nur bei echter Anonymisierung): nur mit
+ *   `aggregateCount` ab {@see MIN_AGGREGATE}, ohne Referenzen.
  * - Der Eintrag (`disclosure.made`) gehört zur Kategorie «Besonders schützenswerte Daten und Bekanntgaben» (ab Werk
  *   5 Jahre). Zusammen mit der Referenz eines Kindes lässt die Kategorie der Stelle auf besondere Personendaten schliessen
  *   (z. B. Kindesschutz): Gelesen wird er nur mit `access.audit.read`, die Kopie im Anwendungsprotokoll trägt nur Zählwerte.
@@ -75,7 +80,14 @@ final class Disclosures
 
     public const FAILED = 'disclosure.failed';
 
-    private const BASIS_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._:\/#§-]{0,99}$/u';
+    /** Mindestanzahl einer zusammengefassten Bekanntgabe: darunter wäre sie eine Einzelangabe ohne Referenz. */
+    public const MIN_AGGREGATE = 5;
+
+    /** Angaben eines Eintrags `disclosure.made`; andere Schlüssel (z. B. Notizen) werden abgewiesen. */
+    public const FIELDS = ['channel', 'ability', 'module', 'basis_type', 'basis', 'recipient_category', 'records', 'count', 'aggregate'];
+
+    /** Grundlage `<quelle>:<verweis>`: Kürzel der Quelle, dann ein Verweis, der mit Ziffer oder § beginnt (nie ein Name). */
+    private const BASIS_PATTERN = '/^[a-z][a-z0-9-]{1,19}:[0-9§][0-9A-Za-z.\/§-]{0,79}$/u';
 
     private const KEY_PATTERN = '/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/';
 
@@ -109,8 +121,9 @@ final class Disclosures
     /** Herausgabe nach dem Eintrag gescheitert: Folgeeintrag mit Verweis auf die Bekanntgabe. */
     public static function failed(string $organizationId, string $eventId, ?Actor $actor = null): string
     {
-        if (! Str::isUuid($organizationId) || ! Str::isUuid($eventId)) {
-            throw new InvalidArgumentException('Organisation und Eintrag der Bekanntgabe sind UUIDs.');
+        if (! Str::isUuid($organizationId) || ! Str::isUuid($eventId)
+            || ! DB::table(SecurityLog::table())->where('event_id', strtolower($eventId))->where('organization_id', strtolower($organizationId))->where('action', self::MADE)->exists()) {
+            throw new InvalidArgumentException('Folgeeintrag nur zu einer Bekanntgabe derselben Organisation (F89).');
         }
 
         return SecurityLog::step(self::FAILED, ['type' => 'security_event', 'id' => $eventId], 'failed', $organizationId, [], null, $actor);
@@ -152,6 +165,12 @@ final class Disclosures
         if ($reason !== null && $reason !== '') {
             $problems[] = 'Kein Freitext: Die Grundlage ist ein Verweis.';
         }
+        if (array_diff(array_map('strval', array_keys($details)), self::FIELDS) !== []) {
+            $problems[] = 'Nur die festen Angaben, keine Notizen.';
+        }
+        if (array_key_exists('module', $details) && (! is_string($details['module']) || preg_match('/^[a-z][a-z0-9_-]{0,39}$/', $details['module']) !== 1)) {
+            $problems[] = 'Modul ungültig.';
+        }
         if (! in_array($details['channel'] ?? null, self::CHANNELS, true)) {
             $problems[] = 'Kanal: interface oder export.';
         }
@@ -161,8 +180,8 @@ final class Disclosures
         if (! in_array($details['basis_type'] ?? null, self::BASIS_TYPES, true)) {
             $problems[] = 'Typ der Grundlage: law, order, consent oder contract.';
         }
-        if (! is_string($details['basis'] ?? null) || preg_match(self::BASIS_PATTERN, $details['basis']) !== 1) {
-            $problems[] = 'Grundlage fehlt: Verweis ohne Leerzeichen, höchstens 100 Zeichen (z. B. vsg-zh:§12).';
+        if (! is_string($details['basis'] ?? null) || preg_match(self::BASIS_PATTERN, $details['basis']) !== 1 || Masking::text($details['basis']) !== $details['basis']) {
+            $problems[] = 'Grundlage fehlt oder ist kein Verweis der Form quelle:verweis (z. B. vsg-zh:§12), nie ein Name oder eine Kennzahl einer Person.';
         }
         if (! is_string($details['recipient_category'] ?? null) || ! array_key_exists($details['recipient_category'], self::categories())) {
             $problems[] = 'Kategorie der empfangenden Stelle fehlt oder ist unbekannt.';
@@ -176,8 +195,9 @@ final class Disclosures
                 ? 'Zusammengefasste Bekanntgabe: ohne Referenzen.'
                 : 'Personenbezogene Bekanntgabe: 1 bis '.self::MAX_RECORDS.' Referenzen; mehr in Teilen.';
         }
-        if (! is_int($details['count'] ?? null) || $details['count'] < 1) {
-            $problems[] = 'Anzahl fehlt.';
+        $count = $details['count'] ?? null;
+        if (! is_int($count) || ($aggregate ? $count < self::MIN_AGGREGATE : (is_array($records) && $count !== count($records)))) {
+            $problems[] = $aggregate ? 'Zusammengefasste Bekanntgabe: mindestens '.self::MIN_AGGREGATE.' Datensätze.' : 'Anzahl passt nicht zu den Referenzen.';
         }
 
         return $problems;
