@@ -219,7 +219,7 @@ final class AccessGatesTest extends TestCase
 
             public function accessRecord(): string
             {
-                return 'p-0193';
+                return '0193a1b2-0000-7000-8000-0000000c0193';
             }
         };
 

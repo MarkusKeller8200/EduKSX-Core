@@ -44,7 +44,7 @@ namespace EduKSX\Core\Access;
  * - Jedes solche Recht hat ein Grundrecht, das im selben Geltungsbereich wirken muss (E77 h): für
  *   `<ressource>.read_protected` ist es `<ressource>.read`, für alle übrigen `<ressource>.read_protected`. Nennt ein
  *   Modul sein Leserecht anders, gibt es das Grundrecht mit `base_ability` an (nur zusammen mit `elevated`). Das
- *   Grundrecht steht im Manifest, hat denselben Kontext, und die Kette der Grundrechte endet bei einem Recht ohne
+ *   Grundrecht steht im Manifest, gehört zur selben Ressource, hat denselben Kontext, und die Kette der Grundrechte endet bei einem Recht ohne
  *   `elevated`. `scope_types` ist eine Teilmenge der Geltungsbereiche des Grundrechts.
  *
  * @experimental
@@ -368,6 +368,9 @@ final class AccessManifest
             return ["Recht «{$name}»: Das Grundrecht «".($base ?? '?')."» fehlt im Manifest; ein Recht mit erhöhtem Schutz wirkt nur zusammen mit ihm (E77 h)."];
         }
         $problems = [];
+        if (substr($base, 0, (int) strrpos($base, '.')) !== substr($name, 0, (int) strrpos($name, '.'))) {
+            $problems[] = "Recht «{$name}»: Das Grundrecht «{$base}» gehört zu einer anderen Ressource (E77 h).";
+        }
         if ($contexts[$base] !== $contexts[$name]) {
             $problems[] = "Recht «{$name}»: Das Grundrecht «{$base}» hat einen anderen Kontext (E77 h, R45).";
         }

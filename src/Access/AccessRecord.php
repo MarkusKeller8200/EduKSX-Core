@@ -12,7 +12,7 @@ namespace EduKSX\Core\Access;
 interface AccessRecord
 {
     /**
-     * Stabile Referenz des Datensatzes (DB-Standard B11), z. B. eine UUID: nie ein Name, nie ein Feldinhalt.
+     * Stabile Referenz des Datensatzes (DB-Standard B11) als UUID oder ULID: nie ein Name, nie ein Feldinhalt.
      */
     public function accessRecord(): string;
 }

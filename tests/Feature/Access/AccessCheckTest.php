@@ -30,6 +30,9 @@ final class AccessCheckTest extends TestCase
 
     private const TYPES = ['class', 'site', 'level'];
 
+    /** Erfundene Referenz eines Datensatzes (UUID). */
+    private const RECORD = '0193a1b2-0000-7000-8000-0000000c0193';
+
     protected function defineDatabaseMigrations(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
@@ -398,25 +401,40 @@ final class AccessCheckTest extends TestCase
         $request = fn (array $records): AccessRequest => new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], $records);
         $mfa = self::claim(['acr' => 'mfa']);
 
-        $this->assertSame(AccessDecision::SECOND_FACTOR, AccessCheck::decide(self::claim(), $request(['p-0193']))->reason, 'ohne zweiten Faktor');
+        $this->assertSame(AccessDecision::SECOND_FACTOR, AccessCheck::decide(self::claim(), $request([self::RECORD]))->reason, 'ohne zweiten Faktor');
         $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request([]))->reason);
-        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request(['Muster Anna']))->reason, 'nur technische Referenzen');
-        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request(array_map(fn (int $i): string => 'p-'.$i, range(1, AccessCheck::MAX_RECORDS + 1))))->reason);
+        // nur UUID oder ULID: keine Namen, Daten oder Versichertennummern als «Referenz» ins Protokoll (erfundene Werte)
+        foreach (['Muster Anna', 'anna.muster', '2014-03-05', '756.0000.0000.00', '7560000000000', 'p-0193'] as $value) {
+            $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request([$value]))->reason, $value);
+        }
+        $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request(array_map(fn (int $i): string => sprintf('0193a1b2-0000-7000-8000-%012d', $i), range(1, AccessCheck::MAX_RECORDS + 1))))->reason);
+        $this->assertTrue(AccessCheck::decide($mfa, $request(['01JFA7Z8QW3X5Y6Z7A8B9C0D1E']))->allowed, 'ULID');
+        $this->assertSame([], array_filter(array_column($entries, 'records'), fn (array $r): bool => ! in_array($r, [[], [self::RECORD], ['01JFA7Z8QW3X5Y6Z7A8B9C0D1E']], true)), 'ungültige Werte gelangen nie ins Protokoll');
 
         $entries = [];
-        $decision = AccessCheck::decide($mfa, $request(['p-0193', 'p-0193']));
+        $decision = AccessCheck::decide($mfa, $request([self::RECORD, self::RECORD]));
         $this->assertTrue($decision->allowed);
         $this->assertTrue($decision->audit);
         $this->assertCount(1, $entries);
         $this->assertTrue($entries[0]['elevated']);
         $this->assertSame('functional', $entries[0]['category']);
-        $this->assertSame(['p-0193'], $entries[0]['records']);
+        $this->assertSame([self::RECORD], $entries[0]['records']);
         $this->assertFalse($entries[0]['export']);
 
         // das Leserecht allein gibt keine Felder mit erhöhtem Schutz frei; ausserhalb der Klasse kein Weg
-        $this->assertFalse(AccessCheck::decide($mfa, new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-4b'], 'site' => ['site-sued'], 'level' => ['cycle-2']], ['p-0200']))->allowed);
+        $this->assertFalse(AccessCheck::decide($mfa, new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-4b'], 'site' => ['site-sued'], 'level' => ['cycle-2']], ['0193a1b2-0000-7000-8000-0000000c0200']))->allowed);
         $this->assertFalse($entries[1]['allowed']);
-        $this->assertSame(['p-0200'], $entries[1]['records']);
+        $this->assertSame(['0193a1b2-0000-7000-8000-0000000c0200'], $entries[1]['records']);
+
+        // keine Abfrage über Geltungsbereiche: sie nennt keine Datensätze (E77 k); die Ablehnung steht im Protokoll
+        $this->assertSame([], AccessCheck::scopes($mfa, $request([]), self::TYPES));
+        $this->assertFalse(end($entries)['allowed']);
+        $this->assertSame(AccessDecision::RECORDS_MISSING, end($entries)['reason']);
+        $this->assertTrue(end($entries)['query']);
+
+        // E68: ohne Protokoll kein Zugriff
+        AccessAudit::using(null);
+        $this->assertSame(AccessDecision::AUDIT_UNAVAILABLE, AccessCheck::decide($mfa, $request([self::RECORD]))->reason);
     }
 
     /** E77 d, E77 l: Ein Export mit erhöhtem Schutz verlangt Step-up und ist im Protokoll als Export gekennzeichnet. */
@@ -428,7 +446,7 @@ final class AccessCheckTest extends TestCase
             $entries[] = $entry;
         });
         $now = CarbonImmutable::now()->getTimestamp();
-        $request = new AccessRequest('pupils.export_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], ['p-0193']);
+        $request = new AccessRequest('pupils.export_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], [self::RECORD]);
 
         $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa']), $request)->reason);
         $decision = AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 60]), $request);

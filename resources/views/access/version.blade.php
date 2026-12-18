@@ -34,7 +34,7 @@
                     @foreach (['gained', 'lost'] as $side)
                         <td>
                             @forelse ($change[$side] as $key)
-                                {{ $abilities[$key]['label'] ?? $key }} ({{ $key }}@if ($abilities[$key]['sensitive'] ?? false), {{ __('eduksx::access.sensitive') }}@endif)@if (! $loop->last); @endif
+                                {{ $abilities[$key]['label'] ?? $key }} ({{ $key }}@if ($abilities[$key]['sensitive'] ?? false), {{ __('eduksx::access.sensitive') }}@endif@if ($abilities[$key]['elevated'] ?? false), {{ __('eduksx::access.elevated') }}@endif)@if (! $loop->last); @endif
                             @empty
                                 –
                             @endforelse

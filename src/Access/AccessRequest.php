@@ -16,8 +16,8 @@ namespace EduKSX\Core\Access;
  * Akteurs (E60) und ob der zweite Faktor frisch bestätigt ist (Step-up), nennt nicht das Modul: Beides liest
  * {@see AccessCheck} aus dem geprüften Token.
  *
- * `$records` nennt die stabilen Referenzen der betroffenen Datensätze (DB-Standard B11), keine Namen und keine
- * Feldinhalte. Für ein Recht mit erhöhtem Schutz (`elevated`, E77 k) ist die Angabe Pflicht: Sie steht im
+ * `$records` nennt die stabilen Referenzen der betroffenen Datensätze (DB-Standard B11) als UUID oder ULID, keine
+ * Namen und keine Feldinhalte. Für ein Recht mit erhöhtem Schutz (`elevated`, E77 k) ist die Angabe Pflicht: Sie steht im
  * Sicherheitsprotokoll; fehlt sie, wird verweigert. Bei anderen Rechten bleibt sie unbeachtet.
  *
  * @experimental

@@ -17,7 +17,8 @@ namespace EduKSX\Core\Access;
  * ({@see AccessManifest::baseOf()}, E77 h); ein delegierter Weg dafür braucht ein Ende (E77 f).
  *
  * `scopes()` liefert dieselben Wege für die Einschränkung von Abfragen: Ein Objekt ist genau dann sichtbar, wenn es
- * in allen Geltungsbereichen mindestens eines Wegs liegt – deckungsgleich mit `decide()`.
+ * in allen Geltungsbereichen mindestens eines Wegs liegt – deckungsgleich mit `decide()`; bei erhöhtem Schutz
+ * höchstens strenger (siehe `scopePaths()`).
  *
  * Module rufen diese Klasse nicht direkt auf: Sie kennt weder Sperrstand noch Protokollpflicht. Der Weg für Module
  * ist {@see AccessCheck} oder das Gate ({@see AccessGates}).
@@ -158,6 +159,7 @@ final class AccessResolver
                 return ['scopes' => [], 'assignments' => []];
             }
             $scopes = $joined;
+            // fürs Protokoll: die Zuweisungen beider Rechte, auch solche ohne passendes Paar (grob, nie zu wenig)
             $assignments += array_fill_keys($basePaths['assignments'], true);
         }
 

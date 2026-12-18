@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
  * Zugriffsprüfung nach dem neuen Rollenmodell aus einem geprüften Claim (docs/KONZEPT-ROLLEN.md «Einheitliche
@@ -21,21 +22,26 @@ use Carbon\CarbonImmutable;
  * Sperrstand (R45, E61, E62). Ohne eingeschalteten Sperrstand (`eduksx.access_state.enabled`) wird alles verweigert (R34),
  * ebenso bei lokalem Betrieb in Produktion ohne eigene Bestätigung (E59). Protokollpflichtige Zugriffe (E33) gehen an
  * {@see AccessAudit}; ohne angeschlossenes Protokoll werden sie verweigert (E68). Ein Recht mit erhöhtem Schutz (`elevated`,
- * E77) verlangt die Anmeldung mit zweitem Faktor und die Referenzen der Datensätze in {@see AccessRequest::$records};
- * sie stehen mit dem Merkmal und der Zweckkategorie im Protokoll, nie ein Feldinhalt. Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
+ * E77) verlangt die Anmeldung mit zweitem Faktor und die Referenzen der Datensätze (UUID oder ULID) in
+ * {@see AccessRequest::$records}; sie stehen mit dem Merkmal und der Zweckkategorie im Protokoll, nie ein Feldinhalt.
+ * `scopes()` verweigert ein solches Recht: Das Modul schränkt die Abfrage mit dem Grundrecht ein und prüft jeden
+ * Datensatz einzeln mit `decide()`, bevor es Felder mit erhöhtem Schutz ausgibt. Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
  * diese Klasse erst produktiv auf, wenn Etappe 2a abgeschlossen ist.
  *
  * @experimental
  */
 final class AccessCheck
 {
-    /** Höchstzahl der Datensätze je Zugriff mit erhöhtem Schutz (E77 k); mehr ist ein Export und braucht dessen Recht. */
+    /**
+     * Höchstzahl der Datensätze je Prüfung mit erhöhtem Schutz (E77 k). Mehr Datensätze, auch bei einem Export, prüft
+     * das Modul in Teilen; jede Teilprüfung steht mit ihren Referenzen im Protokoll.
+     */
     public const MAX_RECORDS = 100;
 
     public static function decide(RoleClaim $claim, AccessRequest $request): AccessDecision
     {
-        $manifest = self::manifest($claim->organizationId);
-        $extra = self::elevatedDetails($manifest, $request, false);
+        // frühe Ablehnungen ohne Datenbank: das Merkmal steht schon im Manifest der Konfiguration
+        $extra = self::elevatedDetails(self::manifest(), $request, false);
         if (! AccessState::enabled()) {
             return self::audited(new AccessDecision(false, AccessDecision::STATE_DISABLED, $request->ability), $claim, 'organization', $extra);
         }
@@ -47,6 +53,11 @@ final class AccessCheck
         }
         if ($extra !== [] && $extra['records'] === []) {
             // erhöhter Schutz: ohne Referenz der Datensätze kein vollständiger Nachweis, also kein Zugriff (E77 k, E68)
+            return self::audited(new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $claim, 'organization', $extra);
+        }
+        $manifest = self::manifest($claim->organizationId);
+        $extra = self::elevatedDetails($manifest, $request, false);
+        if ($extra !== [] && $extra['records'] === []) {
             return self::audited(new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $claim, 'organization', $extra);
         }
 
@@ -92,6 +103,14 @@ final class AccessCheck
     {
         $paths = ['scopes' => [], 'assignments' => []];
         $manifest = self::manifest($claim->organizationId);
+        if (AccessManifest::elevated(self::manifest(), $request->ability) || AccessManifest::elevated($manifest, $request->ability)) {
+            // erhöhter Schutz (E77 k): keine Abfrage über Geltungsbereiche, weil sie keine Referenzen der Datensätze nennt.
+            // Das Modul grenzt mit dem Grundrecht ein und prüft je Datensatz mit decide().
+            AccessAudit::record(new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability, audit: true), $claim, 'organization',
+                [...self::elevatedDetails($manifest, $request, true), 'query' => true]);
+
+            return [];
+        }
         if (AccessState::enabled() && ! AccessState::localUnconfirmed() && strtolower($request->organizationId) === $claim->organizationId) {
             $paths = AccessResolver::scopePaths($manifest, AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor);
         }
@@ -147,8 +166,8 @@ final class AccessCheck
     }
 
     /**
-     * Gültige Referenzen der Datensätze (DB-Standard B11): 1 bis {@see MAX_RECORDS} technische Kennungen ohne
-     * Leerzeichen und ohne «@»; sonst leer, und das Recht mit erhöhtem Schutz wird verweigert.
+     * Gültige Referenzen der Datensätze (DB-Standard B11): 1 bis {@see MAX_RECORDS} UUID oder ULID, nie ein Name oder
+     * ein Feldinhalt; sonst leer, und das Recht mit erhöhtem Schutz wird verweigert.
      *
      * @param  array<array-key, mixed>  $records
      * @return list<string>
@@ -158,14 +177,15 @@ final class AccessCheck
         if ($records === [] || count($records) > self::MAX_RECORDS || ! array_is_list($records)) {
             return [];
         }
+        $clean = [];
         foreach ($records as $record) {
-            if (! is_string($record) || preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/', $record) !== 1) {
+            if (! is_string($record) || ! (Str::isUuid($record) || Str::isUlid($record))) {
                 return [];
             }
+            $clean[] = $record;
         }
 
-        /** @var list<string> $records */
-        return array_values(array_unique($records));
+        return array_values(array_unique($clean));
     }
 
     /**

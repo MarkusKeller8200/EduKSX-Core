@@ -415,6 +415,7 @@ final class AccessManifestTest extends TestCase
         $manifest['abilities']['pupils.read_protected']['scope_types'][] = 'site';
         $this->assertProblem('Geltungsbereiche nie weiter als beim Grundrecht «pupils.view»', $manifest);
 
+        $this->assertProblem('gehört zu einer anderen Ressource', self::withElevated(['persons.read' => self::ability(), 'pupils.read_protected' => self::elevated(['base_ability' => 'persons.read'])]));
         $this->assertProblem('«base_ability» nennt ein Recht', self::withElevated(['pupils.read_protected' => self::elevated(['base_ability' => 'Lesen'])]));
         $this->assertProblem('bildet einen Kreis', self::withElevated([
             'pupils.read_protected' => self::elevated(['base_ability' => 'pupils.write_protected']),
