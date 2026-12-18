@@ -161,10 +161,10 @@ empfohlen.
 
 | Nr. | Punkt | Festlegung | Status |
 | --- | --- | --- | --- |
-| S1 | Sperre, Löschung, Organisation (F4, F6, F10) | `Federation\AccountLifecycle` im Modul, `IdentAccountEvents` mit `eduksx.federation.ident_provider`; Prüfung mit `eduksx:anmeldung-pruefen` (Etappe 1, PR 283) | In Arbeit |
+| S1 | Sperre, Löschung, Organisation (F4, F6, F10) | `Federation\AccountLifecycle` im Modul, `IdentAccountEvents` mit `eduksx.federation.ident_provider`; Prüfung mit `eduksx:anmeldung-pruefen` (Etappe 1, PR 283) | Im Test |
 | S2 | Rückmeldung der Löschung an Ident (K1) | keine; Nachweis im Sicherheitsprotokoll mit Pseudonym. Folge: Löschbegehren über alle Module zentral nicht nachweisbar (D7) | Offen |
 | S3 | Entzug der Zugehörigkeit (F5, F9; K2, K5) | Zugehörigkeit sofort weg, ohne weitere Zugehörigkeit Konto gesperrt bis zur Löschfrist; wartet auf `subject` in den Ereignissen (EduKSX-Ident #87) | Offen |
 | S4 | Bestandsabgleich für verpasste Lösch- und Entzugsereignisse (F7, K3) | eigenes Konzept EduKSX-Architektur #245 | Offen |
 | S5 | Endgültig nicht zugestellte Ereignisse (K7, Q6) | Ident meldet sie dem Betrieb (EduKSX-Ident #88). **Lücke bis S4 und #88:** ein endgültig gescheitertes Lösch- oder Entzugsereignis bleibt unerkannt, die Daten bleiben im Modul | Offen |
-| S6 | Profilabgleich (F2, K4) | Freigabeliste `eduksx.federation.profile_claims`, Standard leer, Auflage Q2 (Etappe 2) | Offen |
+| S6 | Profilabgleich (F2, K4) | Freigabeliste `eduksx.federation.profile_claims`, Standard leer, Auflage Q2 (`Federation\ProfileClaims`, Etappe 2) | In Arbeit |
 | S7 | Frist gesperrter Konten (K6) | im Löschkonzept des Moduls (`docs/DATENSCHUTZ.md` des Moduls); Frist entscheidet Markus je Modul | Offen |
