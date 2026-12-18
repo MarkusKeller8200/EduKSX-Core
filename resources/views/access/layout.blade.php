@@ -14,6 +14,7 @@
             <li><a href="{{ route('eduksx.access.index') }}" @if (request()->routeIs('eduksx.access.index')) aria-current="page" @endif>{{ __('eduksx::access.matrix') }}</a></li>
             <li><a href="{{ route('eduksx.access.assignments') }}" @if (request()->routeIs('eduksx.access.assignments')) aria-current="page" @endif>{{ __('eduksx::access.assignments') }}</a></li>
             <li><a href="{{ route('eduksx.access.roles') }}" @if (request()->routeIs('eduksx.access.roles')) aria-current="page" @endif>{{ __('eduksx::access.roles') }}</a></li>
+            <li><a href="{{ route('eduksx.access.inspector') }}" @if (request()->routeIs('eduksx.access.inspector')) aria-current="page" @endif>{{ __('eduksx::access.inspector') }}</a></li>
             @if ($mappings ?? true)
                 <li><a href="{{ route('eduksx.access.mapping') }}" @if (request()->routeIs('eduksx.access.mapping')) aria-current="page" @endif>{{ __('eduksx::access.mapping') }}</a></li>
             @endif

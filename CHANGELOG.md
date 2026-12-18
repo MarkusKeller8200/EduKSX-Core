@@ -18,6 +18,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Gemeinsame Rechteverwaltung, dritter Teil (#154):** Seite für Zuweisungen (Konto nachschlagen, erfassen, genehmigen,
   ablehnen, sperren, entsperren, entziehen; offene Anträge). Keine Liste aller Konten, Kennung nie in der Adresse,
   jede Einsicht im Sicherheitsprotokoll. Neu `Assignments::listFor()` und `Assignments::pending()`. Festlegung F68.
+- **Gemeinsame Rechteverwaltung, vierter Teil (#154):** Seite «Rechte-Inspektor» (warum hat ein Konto ein Recht, oder
+  warum nicht) und Kontosperre auf der Seite für Zuweisungen. Festlegung F70.
 - **Lebenszyklus eigener Rollen (#153, Etappe 9):** `CustomRoles::draft()`/`activate()` (Entwurf, Freigabe durch eine
   zweite Person), `retire()`/`reinstate()` (abgelöst: keine neuen Zuweisungen und Ableitungen), `migrate()` (geführte
   Migration der Zuweisungen an eine Zielrolle vor dem Archivieren), `AccessLocks::resumeImpact()` (Wirkung vor dem

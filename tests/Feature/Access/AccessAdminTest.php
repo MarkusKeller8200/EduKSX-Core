@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessLocks;
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\CustomRoles;
@@ -271,5 +272,36 @@ final class AccessAdminTest extends TestCase
             ->assertSessionHasErrors('bereich_typ');
         $this->assertSame(0, DB::table('security_events')->where('action', 'access.assignments.viewed')->where('result', 'ok')->count());
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignments.viewed')->where('result', 'denied')->count());
+    }
+
+    /** R27: Der Inspektor erklärt über die Seite, warum ein Konto ein Recht hat; das Konto steht nie in der Adresse, jede Abfrage im Protokoll. */
+    public function test_inspector_page_explains_a_right(): void
+    {
+        $this->get('/rechte/inspektor', self::as('konto-8'))->assertOk()->assertSee('pupils.contact')->assertHeader('Cache-Control', 'no-store, private');
+        $this->get('/rechte/inspektor', self::as('konto-17'))->assertForbidden();
+
+        $yes = $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.contact', 'bereich_typ' => 'organization'], self::as('konto-8'));
+        $yes->assertOk()->assertSee('Erlaubt.')->assertSee('Der Zugriff wird protokolliert.')->assertSee('Wirksam');
+        $no = $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-8'));
+        $no->assertOk()->assertSee('Verweigert.');
+        $this->assertSame(2, DB::table('security_events')->where('action', 'access.inspector.used')->where('target_id', 'konto-17')->count());
+
+        $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'gibt.es.nicht', 'bereich_typ' => 'organization'], self::as('konto-8'))->assertSessionHasErrors('recht');
+        $this->post('/rechte/inspektor', ['konto' => 'person@schule.example', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-8'))
+            ->assertSessionHasErrors('konto')->assertSessionMissing('_old_input');
+        $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.read', 'bereich_typ' => 'organization'], self::as('konto-17'))->assertForbidden();
+    }
+
+    /** R37: Ein Konto lässt sich über die Seite sofort sperren und wieder entsperren; ohne Recht geht nichts. */
+    public function test_account_is_locked_and_unlocked(): void
+    {
+        $this->post('/rechte/zuweisungen/konto/sperren', ['konto' => 'konto-17'], self::as('konto-8'))->assertForbidden();
+        $this->post('/rechte/zuweisungen/konto/sperren', ['konto' => 'konto-17'], self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, 'konto-17'));
+        $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Konto gesperrt')->assertSee('Kontosperre aufheben');
+        $this->post('/rechte/zuweisungen/konto/sperren', ['konto' => 'konto-17'], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->post('/rechte/zuweisungen/konto/entsperren', ['konto' => 'konto-17'], self::as('konto-1'))->assertSessionHasNoErrors();
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, 'konto-17'));
+        $this->post('/rechte/zuweisungen/konto/loeschen', ['konto' => 'konto-17'], self::as('konto-1'))->assertNotFound();
     }
 }
