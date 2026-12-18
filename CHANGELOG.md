@@ -26,6 +26,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Anmeldung über OIDC, Etappe 3 (#218):** Ablauf im Browser mit PKCE (S256), `state` und `nonce` nur in der Sitzung
+  und einmalig, Code-Tausch als vertraulicher Client (Geheimnis verschlüsselt in den Einstellungen,
+  `federation.{anbieter}.client_secret` bzw. `EDUKSX_FEDERATION_{ANBIETER}_SECRET`), Prüfung von Rücksprungadresse und
+  `iss`, neue Sitzungs-ID nach der Anmeldung. Routen `eduksx.federation.redirect` und `.callback` unter
+  `eduksx.federation.prefix`; was nach der Anmeldung geschieht, legt das Modul mit `Federation::completeUsing()` fest.
+  Access- und Refresh-Token werden verworfen, nichts vom Token bleibt in Sitzung, Datenbank oder Protokoll.
 - **Anmeldung über OIDC, Etappe 2 (#217):** `Federation\Discovery`, `Federation\Jwks` und `Federation\IdTokenVerifier`
   prüfen das ID-Token: nur RS256 und ES256 (`none` und HS* abgewiesen), Schlüssel nur aus der Schlüsselmenge des
   Anbieters (Neuabruf bei Schlüsselwechsel mit Sperrfrist), Aussteller, Audience, `azp`, Zeit mit höchstens 60 Sekunden

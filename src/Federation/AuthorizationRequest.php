@@ -1,0 +1,96 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+use Carbon\CarbonImmutable;
+use Firebase\JWT\JWT;
+use Illuminate\Http\Request;
+
+/**
+ * Beginn der Anmeldung beim Anbieter: Authorization Code mit PKCE (S256), `state` und `nonce`
+ * (docs/PLAN-OIDC-CLIENT-2026-12.md §2 und §3 Regeln 1 und 5; #218).
+ *
+ * - `state`, `nonce` und der PKCE-Wert liegen nur in der Sitzung (Auflage P3) und gelten genau einmal: pull() entfernt
+ *   den Eintrag, auch wenn die Anmeldung danach scheitert.
+ * - Höchstens fünf offene Anmeldungen je Sitzung (mehrere Fenster), jede höchstens 10 Minuten.
+ * - Die Rücksprungadresse wird mitgemerkt und beim Rücksprung verglichen.
+ *
+ * @experimental
+ */
+final class AuthorizationRequest
+{
+    public const SESSION = 'eduksx.federation.pending';
+
+    public const MAX_PENDING = 5;
+
+    public const TTL = 600;
+
+    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. */
+    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri): string
+    {
+        $state = self::random();
+        $nonce = self::random();
+        $verifier = self::random();
+
+        $pending = self::pending($request);
+        $pending[$state] = ['provider' => $provider->key, 'nonce' => $nonce, 'verifier' => $verifier, 'redirect_uri' => $redirectUri, 'at' => CarbonImmutable::now()->getTimestamp()];
+        $request->session()->put(self::SESSION, array_slice($pending, -self::MAX_PENDING, null, true));
+
+        $query = http_build_query([
+            'response_type' => 'code',
+            'client_id' => $provider->clientId,
+            'redirect_uri' => $redirectUri,
+            'scope' => implode(' ', $provider->scopes),
+            'state' => $state,
+            'nonce' => $nonce,
+            'code_challenge' => self::challenge($verifier),
+            'code_challenge_method' => 'S256',
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        return $metadata->authorizationEndpoint.(str_contains($metadata->authorizationEndpoint, '?') ? '&' : '?').$query;
+    }
+
+    /**
+     * Zustand zu `state` holen und sofort entfernen (einmalig). Null, wenn unbekannt oder abgelaufen.
+     *
+     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string}|null
+     */
+    public static function pull(Request $request, #[\SensitiveParameter] string $state): ?array
+    {
+        $pending = self::pending($request);
+        $entry = $state !== '' ? ($pending[$state] ?? null) : null;
+        unset($pending[$state]);
+        $request->session()->put(self::SESSION, $pending);
+        if (! is_array($entry)) {
+            return null;
+        }
+
+        return [
+            'provider' => (string) $entry['provider'],
+            'nonce' => (string) $entry['nonce'],
+            'verifier' => (string) $entry['verifier'],
+            'redirect_uri' => (string) $entry['redirect_uri'],
+        ];
+    }
+
+    /** PKCE: S256-Ableitung des Prüfwerts (RFC 7636 §4.2). */
+    public static function challenge(#[\SensitiveParameter] string $verifier): string
+    {
+        return JWT::urlsafeB64Encode(hash('sha256', $verifier, true));
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private static function pending(Request $request): array
+    {
+        $now = CarbonImmutable::now()->getTimestamp();
+        $pending = (array) $request->session()->get(self::SESSION, []);
+
+        /** @var array<string, array<string, mixed>> */
+        return array_filter($pending, fn ($entry): bool => is_array($entry) && $now - (int) ($entry['at'] ?? 0) <= self::TTL);
+    }
+
+    private static function random(): string
+    {
+        return JWT::urlsafeB64Encode(random_bytes(32));
+    }
+}

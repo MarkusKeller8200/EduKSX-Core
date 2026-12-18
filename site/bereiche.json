@@ -227,6 +227,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Http",
             "rueckbezug": false
         },
@@ -271,6 +276,11 @@
             "rueckbezug": false
         },
         {
+            "von": "Federation",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
             "von": "Http",
             "nach": "Auth",
             "rueckbezug": false
@@ -288,6 +298,11 @@
         {
             "von": "Http",
             "nach": "Events",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Federation",
             "rueckbezug": false
         },
         {

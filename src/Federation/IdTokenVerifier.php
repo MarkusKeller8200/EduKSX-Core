@@ -86,13 +86,15 @@ final class IdTokenVerifier
             }
         }
 
-        $amr = array_values(array_filter((array) ($claims['amr'] ?? []), 'is_string'));
+        // acr/amr nur, wenn der Anbieter als zweiter Faktor freigegeben ist (Plan §3 Regel 4); sonst verworfen
+        $amr = $provider->secondFactor ? array_values(array_filter((array) ($claims['amr'] ?? []), 'is_string')) : [];
+        $acr = $provider->secondFactor && is_string($claims['acr'] ?? null) ? $claims['acr'] : null;
 
         return new Identity(
             $provider->key,
             $provider->issuer,
             $subject,
-            is_string($claims['acr'] ?? null) ? $claims['acr'] : null,
+            $acr,
             $amr,
             is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $claims['sid'] : null,
             $tenantId,

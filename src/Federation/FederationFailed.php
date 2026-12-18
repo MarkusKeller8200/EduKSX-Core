@@ -17,7 +17,8 @@ final class FederationFailed extends RuntimeException
     /** Feste Codes; nur diese stehen im Protokoll. */
     public const REASONS = [
         'discovery_failed', 'jwks_failed', 'malformed', 'algorithm', 'unknown_key', 'signature', 'issuer', 'audience',
-        'azp', 'expired', 'not_yet_valid', 'nonce', 'claims', 'tenant',
+        'azp', 'expired', 'not_yet_valid', 'nonce', 'claims', 'tenant', 'state', 'redirect_uri', 'denied', 'token_failed',
+        'not_configured', 'unknown_provider',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)

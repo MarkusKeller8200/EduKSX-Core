@@ -70,7 +70,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
-| Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | noch nichts; Routen unter `eduksx.federation.prefix` folgen mit #218 |
+| Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | Routen `eduksx.federation.*` unter `eduksx.federation.prefix`, Einstellungen `federation.{anbieter}.client_secret` |
 
 Immer geladen und ohne Wirkung, solange nichts sie nutzt: die Artisan-Befehle aller Bereiche, der Mail-Transport
 `eduksx`, die Middleware-Namen `eduksx.step-up` und `eduksx.service-token`, das Abruflimit `eduksx-events`. Zum Kern
@@ -345,7 +345,7 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 | `Federation\Provider`, `ProviderKind`: Anbieter `entra` (feste Mandanten-ID, «common» verboten) und `generic`; Scopes nur `openid`, `profile`, `email`; Geheimnis nur in den Einstellungen (`federation.{anbieter}.client_secret`, Typ `secret`) | #216 | In Arbeit |
 | Tabelle `identity_links` (Aussteller, Subjekt, Konto, bei Entra `tid`/`oid`, Zeitpunkt der Verknüpfung; kein Name, keine E-Mail-Adresse, keine Tokens) | #216 | In Arbeit |
 | `Federation\Discovery` (Aussteller genau wie eingerichtet, nur https, 1 Stunde vorgehalten), `Federation\Jwks` (1 Stunde, bei unbekannter `kid` ein Neuabruf mit Sperrfrist 60 Sekunden), `Federation\IdTokenVerifier` (nur RS256/ES256, `kid` Pflicht, `iss`, `aud`, `azp`, `exp`, `iat`, `nbf`, `nonce`, bei Entra `tid`/`oid`; Toleranz höchstens 60 Sekunden). Ergebnis ist nur eine `Federation\Identity`, alle übrigen Claims werden verworfen; Fehler als `FederationFailed` mit festem Code | #217 | In Arbeit |
-| Ablauf mit PKCE, Routen, Controller | #218 | Offen |
+| `Federation\AuthorizationRequest` (PKCE S256, `state` und `nonce` nur in der Sitzung, einmalig, höchstens 5 offen und 10 Minuten), `Federation\TokenClient` (vertraulicher Client, Geheimnis aus den Einstellungen, Access- und Refresh-Token verworfen), `FederationController` mit Routen `eduksx.federation.redirect` (`GET {präfix}/{anbieter}`) und `eduksx.federation.callback` (`GET {präfix}/{anbieter}/rueck`): prüft `state`, Rücksprungadresse und `iss`, erneuert die Sitzungs-ID und übergibt die `Identity` an `Federation::completeUsing()` des Moduls (bis #219) | #218 | In Arbeit |
 | Verknüpfung mit dem Konto (`AccountResolver` im Modul) | #219 | Offen |
 | Abmelden, Sicherheitsprotokoll, Probeanmeldung | #220 | Offen |
 
