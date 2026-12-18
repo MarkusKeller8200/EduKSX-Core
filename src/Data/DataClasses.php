@@ -243,6 +243,26 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'account_requests' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'status' => DataClass::Internal,
+            'email' => DataClass::Personal,            // verschlüsselt, nur solange die Anfrage offen ist (RG5, RG6)
+            'email_hash' => DataClass::Personal,       // Schlüssel-Hash der Adresse für die Eindeutigkeit
+            'display_name' => DataClass::Personal,     // verschlüsselt, nur Selbstregistrierung und nur wenn nötig
+            'role' => DataClass::Internal,
+            'scopes' => DataClass::Internal,
+            'token_hash' => DataClass::Internal,       // Hash des Links, nie der Link
+            'requested_by_id' => DataClass::Internal,
+            'decided_by_id' => DataClass::Internal,
+            'decided_at' => DataClass::Internal,
+            'privacy_notice_version' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+            'lock_version' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
         'access_states' => [
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,

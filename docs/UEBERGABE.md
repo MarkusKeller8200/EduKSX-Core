@@ -118,6 +118,23 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
 
+## Registrierung mit Einladung (18.12.2026, #354)
+
+Grundlage: EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` §3b (RG1–RG11, AN9, PR 271), Plan «Anmeldung Stufe 2»
+Paket E. Freigabe Markus (Meilenstein 0.9.0). Rechte `accounts.invite`, `accounts.approve` (Rollenkonzept 1.36, E100).
+
+| Punkt | Festlegung | Status |
+| --- | --- | --- |
+| Einladung mit Vier-Augen-Rolle (RG1) | keine Anfrage in `role_requests` (dort braucht es ein Konto), sondern Status `pending_approval`: eine zweite Person mit `accounts.approve` bestätigt, erst dann geht die Mail hinaus | Im Test |
+| Rolle bei der Freigabe einer Registrierung | Rollen mit Vier-Augen-Pflicht sind dort gesperrt; sie folgen nach der Aktivierung über einen Rollenantrag | Im Test |
+| Stufe `open` (RG4) | `confirm()` gibt den Aktivierungs-Token zurück, das Modul leitet direkt weiter; keine zweite Mail | Im Test |
+| Bestehendes Konto, offene Anfrage, fremde Domäne bei der Registrierung (RG7) | keine Mail, kein Eintrag; die Antwort an die Person ist dieselbe | Im Test |
+| Konto kann bei der Annahme nicht entstehen | Anfrage endet als `revoked` (Protokoll `failed`), Meldung wie bei einem ungültigen Link | Im Test |
+| Frist der Links | eine Spalte `expires_at` je Schritt statt `token_expires_at` aus dem Plan | Im Test |
+| Heikle Aktion «Freigeben» | Step-up über die Middleware `eduksx.step-up` an der Route des Moduls (keine Prüfung im Dienst) | Offen |
+| Gleiche Antwortzeit | nur mit echter Warteschlange; mit `sync` läuft die Prüfung sofort | Offen (Hinweis in der Doku des Moduls) |
+| Masken (Einladen, Registrieren, Bestätigen, Aktivieren, Freigabeliste) | baut das Modul bzw. später `@eduksx/ui` | Offen |
+
 ## Datensicherung, erster Block (18.12.2026, #276, #277, #278)
 
 Grundlage: EduKSX-Architektur `docs/KONZEPT-DATENSICHERUNG.md` (SI1–SI21, BESCHLOSSEN). Freigabe Markus per Kachel

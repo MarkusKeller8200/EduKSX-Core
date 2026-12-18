@@ -218,6 +218,7 @@
 | Bereich | Stand | Seit Version | Konzept |
 |---|---|---|---|
 | Grundgerüst Paket | im Beta-Test | 0.1.0 | EduKSX-Architektur `docs/KONZEPT-CORE.md` |
+| Registrierung mit Einladung und Freigabe (`Accounts\AccountRequests`, `eduksx:kontoanfragen`, #354) | im Test | unveröffentlicht | EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` §3b |
 | Bestandsabgleich mit Ident (`Events\IdentReconciliation`, `eduksx:bestandsabgleich`, #310) | im Test | unveröffentlicht | EduKSX-Architektur `docs/KONZEPT-BESTANDSABGLEICH.md` |
 | HTTP-Basis (problem+json, Request-ID, Kopfzeilen, Abruflimit) | im Beta-Test | 0.1.0 | API-Standard A6, C5–C7 |
 | DB-Basis (StrictSchema, lock_version) | im Beta-Test | 0.1.0 | DB-Standard A4, A6 |

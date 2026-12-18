@@ -7,6 +7,22 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Registrierung mit Einladung und Freigabe (#354, KONZEPT-ANMELDUNG §3b, RG1–RG10):** Neuer Bereich `Accounts` mit
+  `Accounts\AccountRequests` und Tabelle `account_requests` (Tag `eduksx-account-request-migrations`). Stufe über die
+  Einstellung `auth.registration` (`off` ab Werk, `invitation`, `approval`, `open`); wirkt nur mit hinterlegter Version
+  des Datenschutzhinweises (`auth.privacy_notice_version`, RG8). Einladung mit `accounts.invite` (Link einmal gültig,
+  7 Tage, höchstens 14; Rolle mit Vier-Augen-Pflicht geht erst nach Bestätigung durch eine zweite Person mit
+  `accounts.approve` hinaus). Selbstregistrierung nur mit Opt-in (24 Stunden) und Spam-Schutz; `register()` antwortet
+  immer gleich und prüft Domäne, bestehendes Konto und offene Anfrage im Hintergrund (`ProcessRegistration`,
+  verschlüsselt in der Warteschlange). Freigabe bzw. Ablehnung mit `accounts.approve` (neutrale Mail, keine Sperre,
+  Q8). Das Konto entsteht erst mit `accept()` über die neue Schnittstelle `Accounts\AccountProvisioning`; das Passwort
+  setzt das Modul im Rückruf. Adresse und Name liegen verschlüsselt, mit dem Abschluss werden sie samt Hashes geleert;
+  unbestätigte Anfragen verschwinden mit dem Verfall, die übrigen Zeilen nach 30 Tagen (`eduksx:kontoanfragen
+  --prune`, stündlich). Begrenzung je Adresse, Herkunft, einladender Person und Organisation (pseudonyme Schlüssel).
+  Sicherheitsprotokoll `accounts.invited`, `accounts.request_approved`, `accounts.request_rejected` (5 Jahre),
+  `accounts.request_revoked`, `accounts.request_expired`, `accounts.created`, ohne Adresse, Hash oder Token.
+  Mails ohne Freitext und Namen (`mail/account-request.blade.php`). Datenschutz: privacy-reviewer, Auflagen R7–R10,
+  R12. Masken baut das Modul; die Benutzerverwaltung folgt mit #95.
 - **Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH BA1–BA16):** Befehl `eduksx:bestandsabgleich` und
   `Events\IdentReconciliation` holen verpasste Löschungen und Entzüge nach. Neue Schnittstelle
   `Federation\AccountReconciliation` (erweitert `AccountLifecycle`: `memberships()`, `hasLocalAssignment()`,
