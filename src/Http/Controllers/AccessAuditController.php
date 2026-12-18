@@ -8,10 +8,13 @@ use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\AuditLog;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Spreadsheet\Download;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -38,7 +41,13 @@ final class AccessAuditController
             return redirect()->route('eduksx.access.audit')->withErrors(['filter' => __('eduksx::access.audit_filter_invalid')])->withHeaders(self::HEADERS);
         }
         $page = max(1, min(10000, (int) $request->query('seite', '1')));
-        $result = AuditLog::entries($who['organization'], $who['account'], $filter['filter'], $page);
+        try {
+            $result = AuditLog::entries($who['organization'], $who['account'], $filter['filter'], $page);
+        } catch (AssignmentRefused) {
+            abort(403);
+        } catch (InvalidArgumentException) {
+            return redirect()->route('eduksx.access.audit')->withErrors(['filter' => __('eduksx::access.audit_filter_invalid')])->withHeaders(self::HEADERS);
+        }
 
         return $this->page($who, $filter['query'], $result, null);
     }
@@ -66,6 +75,11 @@ final class AccessAuditController
         $who = $this->who($request, AccessAdministration::AUDIT_EXPORT, 'export');
         $back = redirect()->route('eduksx.access.audit')->withHeaders(self::HEADERS);
         if (! StepUp::isFresh($request)) {
+            // der Versuch ohne frischen zweiten Faktor steht im Protokoll (F82)
+            SecurityLog::step('access.audit.exported', null, 'failed', $who['organization'],
+                ['step_up' => false] + (Str::isUuid($who['account']) ? [] : ['by' => $who['account']]), null,
+                new Actor('user', Str::isUuid($who['account']) ? $who['account'] : null));
+
             return $back->withErrors(['schritt' => __('eduksx::access.audit_step_up')]);
         }
         $filter = $this->filter($request, $request->only(['aktion', 'ergebnis', 'von', 'bis']));
@@ -77,6 +91,8 @@ final class AccessAuditController
             $export = AuditLog::export($who['organization'], $who['account'], $filter['filter'], trim($reason));
         } catch (AssignmentRefused $e) {
             return $back->withErrors(['schritt' => $e->problems]);
+        } catch (InvalidArgumentException) {
+            return $back->withErrors(['schritt' => __('eduksx::access.audit_filter_invalid')]);
         }
         $rows = $export['rows'];
         if (! $export['complete']) {
@@ -102,7 +118,8 @@ final class AccessAuditController
         if (! AccessAdmin::allows($who['organization'], $who['account'], $right)) {
             try {
                 match ($step) {
-                    'subject' => AuditLog::subject($who['organization'], (string) $account, $who['account']),
+                    // das Ziel aus der Eingabe einer Person ohne Recht kommt nur als UUID ins Protokoll (F82)
+                    'subject' => ! Str::isUuid((string) $account) ? AuditLog::entries($who['organization'], $who['account']) : AuditLog::subject($who['organization'], (string) $account, $who['account']),
                     'export' => AuditLog::export($who['organization'], $who['account'], [], '-'),
                     default => AuditLog::entries($who['organization'], $who['account']),
                 };
@@ -125,7 +142,7 @@ final class AccessAuditController
     {
         $input = array_filter(array_intersect_key($input, array_flip(['aktion', 'ergebnis', 'von', 'bis'])), fn (mixed $value): bool => $value !== null && $value !== '');
         $check = validator($input, [
-            'aktion' => ['string', 'regex:/^[a-z][a-z0-9_.]{0,59}$/'],
+            'aktion' => ['string', 'regex:/^[a-z][a-z0-9_.]{0,59}$/D'],
             'ergebnis' => ['string', Rule::in(SecurityLog::RESULTS)],
             'von' => ['string', 'date_format:Y-m-d'],
             'bis' => ['string', 'date_format:Y-m-d'],

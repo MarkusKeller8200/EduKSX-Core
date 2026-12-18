@@ -354,7 +354,7 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/protokoll?von=2026-12-19&bis=2026-12-18', self::as('konto-9'))->assertSessionHasErrors('filter');
 
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
-            ->assertSee('Auskunft zum Konto konto-17');
+            ->assertSee('Auskunft zum Konto konto-17')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('konto');
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'vorname.name@schule.example'], self::as('konto-9'))->assertSessionHasErrors('konto');
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-17'))->assertForbidden();
 
@@ -369,9 +369,11 @@ final class AccessAdminTest extends TestCase
 
         $count = fn (string $action, string $result): int => DB::table('security_events')->where('action', $action)->where('result', $result)->count();
         $this->assertSame(1, $count('access.audit.viewed', 'ok'));
-        $this->assertSame(1, $count('access.audit.viewed', 'denied'));
+        // die Auskunft einer Person ohne Recht nennt im Protokoll kein Ziel aus ihrer Eingabe (F82)
+        $this->assertSame(2, $count('access.audit.viewed', 'denied'));
         $this->assertSame(1, $count('access.audit.disclosed', 'ok'));
-        $this->assertSame(1, $count('access.audit.disclosed', 'denied'));
+        $this->assertSame(0, $count('access.audit.disclosed', 'denied'));
+        $this->assertSame(1, $count('access.audit.exported', 'failed'));
         $this->assertSame(1, $count('access.audit.exported', 'ok'));
         $this->assertSame(1, $count('access.audit.exported', 'denied'));
         $this->assertNotNull(DB::table('security_events')->where('action', 'access.audit.exported')->where('result', 'ok')->value('reason'));

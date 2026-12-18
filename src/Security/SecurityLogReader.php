@@ -110,7 +110,7 @@ final class SecurityLogReader
         }
         if (array_key_exists('action', $filter)) {
             $action = $filter['action'];
-            if (! is_string($action) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $action) !== 1) {
+            if (! is_string($action) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/D', $action) !== 1) {
                 throw new InvalidArgumentException('Protokoll: Die Aktion besteht aus Kleinbuchstaben, Ziffern, Punkt und Unterstrich.');
             }
             $query->whereRaw("action like ? escape '\\'", [str_replace('_', '\\_', $action).'%']);
