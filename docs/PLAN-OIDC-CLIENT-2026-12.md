@@ -30,7 +30,7 @@ lokale Login bleibt Standard (AN1). Routen entstehen nur bei eingeschaltetem Sch
 | `Jwks` | Schlüsselmenge mit Zwischenspeicher (1 Stunde); bei unbekannter `kid` ein Neuabruf mit Sperrfrist | Offen |
 | `AuthorizationRequest` | Weiterleitung mit PKCE (S256), `state`, `nonce`; Zustand in der Sitzung, einmalig | Offen |
 | `IdTokenVerifier` | Signatur, `iss`, `aud`, `azp`, `exp`, `nbf`, `nonce`; nur RS256 und ES256 | Offen |
-| `Identity` | Wertobjekt: `issuer`, `subject`, optional `acr`, `amr`, `sid`, bei Entra `tid`, `oid` | Offen |
+| `Identity` | Wertobjekt: `issuer`, `subject`, `sid`, bei Entra `tid`, `oid`; von `acr`/`amr` nur das Ergebnis `providerFactor` (und `freshFactor`), Core #353 | Offen |
 | `IdentityLinks` | Verknüpfung nachschlagen, anlegen, lösen | Offen |
 | `LinkPolicy` | entscheidet über die Verknüpfung (§3) | Offen |
 | `FederatedLogin` | setzt den Ablauf zusammen, schreibt ins Sicherheitsprotokoll | Offen |
@@ -74,7 +74,7 @@ Plans, beschlossen am 17.12.2026 mit dem Entscheid E (§5).
 | 7 | Entra: Aussteller aus der Konfiguration wird gegen `tid` geprüft, «common» ist nicht erlaubt | Vorschlag | Offen |
 | 8 | Konten mit Verwaltungsrechten bestätigen die Verknüpfung zusätzlich mit dem zweiten Faktor; Bestätigung mit Ratenbegrenzung; die Antwort verrät nicht, ob ein Konto besteht | Vorschlag | Offen |
 | 9 | Neue Konten legt nur das Modul an. Ohne Zuweisung entsteht kein Datensatz (Auflage D2 des Plans S3) | Vorschlag | Offen |
-| 10 | Sicherheitsprotokoll mit fester Feldliste: Ereignis (`login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused`), Zeitpunkt, Anbieter, interne Konto-ID, Fehlercode. Nie Subjekt im Klartext, E-Mail-Adresse, Token oder Rohmeldungen des Anbieters. Aufbewahrungsfrist: offen, entscheidet die projektverantwortliche Person | Vorschlag | Offen |
+| 10 | Sicherheitsprotokoll mit fester Feldliste: Ereignis (`login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused`; mit #353 `logout.succeeded`, `step_up.succeeded`, `step_up.failed` und die Angabe `factor: provider`), Zeitpunkt, Anbieter, interne Konto-ID, Fehlercode. Nie Subjekt im Klartext, E-Mail-Adresse, Token oder Rohmeldungen des Anbieters. Aufbewahrungsfrist: offen, entscheidet die projektverantwortliche Person | Vorschlag | Offen |
 
 Abmelden: RP-initiated Logout (Konzept §4). Beschlossen mit §5, Punkt E: Die Sitzung im Modul endet zuerst, danach folgt die Abmeldung beim Anbieter; so bleibt keine Sitzung übrig, wenn der Anbieter ausfällt. Back-Channel-Logout (Rollenkonzept R18, R38) folgt mit
 EduKSX-Core #184 (S3, Konten). Status: Offen.
@@ -86,7 +86,7 @@ EduKSX-Core #184 (S3, Konten). Status: Offen.
 | Claims | `spec/v2/oidc-claims.schema.json` (`eduksx_orgs`, `eduksx_roles`) gilt nur für Tokens von Ident. Mit Entra kommen Organisation und Rollen weiter aus dem Modul | Offen |
 | Edulog | Ident I13 nimmt OIDC an (ZU PRÜFEN); die Anfrage läuft über EduKSX-Architektur #207. Bis dahin ist Edulog nicht Teil der Umsetzung | Offen |
 | Tokenlaufzeit | S1 verlangt höchstens 5 Minuten für Tokens von Ident; der PoC liess 15. Für Entra bestimmt der Anbieter die Laufzeit, die Sitzung des Moduls folgt AN5 | Offen |
-| Google | In AN1 als Anbieter genannt; läuft über die Art `generic`, eine eigene Art entsteht erst bei Bedarf | Offen |
+| Google | Eigene Art `google` mit festem Aussteller und Prüfung von `hd` gegen `domains` (KONZEPT-ANMELDUNG FA1, Core #353) | Im Test |
 | Passkeys | eigenes Folge-Issue | Offen |
 | Datenschutz | Sichtung durch den `privacy-reviewer` am 17.12.2026: «unbedenklich mit Auflagen», siehe §7. Das ist keine Freigabe der Umsetzung | Offen |
 | Bekanntgabe | Der Anbieter erfährt bei jeder Anmeldung Zeitpunkt, Modul und Person; auch der Abruf von Discovery und Schlüsseln ist ein Zugriff nach aussen. Je Anbieter sind Datenstandort, Zugriff aus dem Ausland und Vertrag (Bearbeiten im Auftrag) zu klären: entscheidet die projektverantwortliche Person, vor dem Einschalten bei einem Kunden | Offen |

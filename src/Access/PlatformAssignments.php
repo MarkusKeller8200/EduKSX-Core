@@ -29,6 +29,13 @@ use stdClass;
  *   Überprüfung ist sie gesperrt. Die letzte wirksame Betriebsrolle wird nicht gesperrt, sondern gemeldet, und lässt
  *   sich nicht entziehen.
  * - Nur Personen und Servicekonten, keine Gäste (E64).
+ * - Leichte Stufe (E87, E88; Architektur RO13; #326): Eine im Manifest gekennzeichnete fachliche Plattformrolle
+ *   ({@see AccessManifest::functionalPlatformRoles()}) vergibt mit grant() eine Person mit dem Plattformrecht der
+ *   Rechteverwaltung (`eduksx.access_platform.grant_ability`), mit zweitem Faktor, ohne zweite Person; nie an sich
+ *   selbst, nur an Personen (Servicekonten immer nach E41, FP8), und nicht, wer ein Kontrollrecht hat, etwa das
+ *   Sicherheitsprotokoll lesen darf (`category: governance`, FP3). Höchstens 12 Monate, Überprüfung jährlich, Sperre 30 Tage nach versäumter
+ *   Überprüfung (FP5). Jede Vergabe löst {@see PlatformRoleGranted} aus; der Plattformbetrieb sichtet sie mit sight()
+ *   (FP6). Überprüfen, Entsperren und Entziehen einer solchen Rolle darf der Plattformbetrieb oder wer vergeben darf.
  * - Sperre, Entsperren und Entzug stehen sofort im Sperrstand der Plattform ({@see AccessState::PLATFORM}, E62).
  * - Jeder Schritt steht im Sicherheitsprotokoll: nur ID der Zuweisung und Schritt. Ohne Protokoll ändert sich nichts.
  *
@@ -63,6 +70,18 @@ final class PlatformAssignments
     /** So viele Tage nach einer versäumten Überprüfung wird gesperrt (E41). */
     public const GRACE_DAYS = 30;
 
+    /** Stufe der Vergabe: E41 mit zweiter Person. */
+    public const TIER_STANDARD = 'standard';
+
+    /** Stufe der Vergabe: fachliche Plattformrolle ohne zweite Person (E88, RO13). */
+    public const TIER_LIGHT = 'light';
+
+    /** Überprüfung der leichten Stufe alle so viele Monate (FP5). */
+    public const REVIEW_MONTHS_LIGHT = 12;
+
+    /** Wer ein Plattformrecht dieser Kategorie hat (Kontrolle, darunter das Lesen des Sicherheitsprotokolls), vergibt keine fachlichen Plattformrollen (FP3). */
+    public const CONTROL_CATEGORY = 'governance';
+
     /** Der Installationsbefehl gilt, solange weniger als so viele Betriebsrollen wirksam sind. */
     public const OPERATORS_BY_ORDER = 2;
 
@@ -77,11 +96,22 @@ final class PlatformAssignments
 
     private const NO_FACTOR = 'Dieser Schritt verlangt eine frische Bestätigung mit dem zweiten Faktor (E41).';
 
+    private const NOT_GRANTER = 'Für diesen Schritt fehlt das Plattformrecht der Rechteverwaltung, oder es trifft mit dem Leserecht auf das Sicherheitsprotokoll zusammen (E88, FP3).';
+
+    private const OWN = 'Niemand vergibt sich selbst eine Rolle (R6, FP3).';
+
+    /** Wer einen Schritt tun darf: der Plattformbetrieb, wer fachliche Plattformrollen vergibt, oder beide. */
+    private const BY_OPERATOR = 'operator';
+
+    private const BY_GRANTER = 'granter';
+
+    private const BY_EITHER = 'either';
+
     /** Ist der Baustein nutzbar: lokaler Betrieb, Modus mit Plattformrechten, Tabelle und Betriebsrolle vorhanden? */
     public static function enabled(): bool
     {
         return AccessState::enabled() && AccessState::local() && AccessState::platformNeeded()
-            && self::operatorRole() !== null && Schema::hasTable(self::TABLE);
+            && self::operatorRole() !== null && Schema::hasTable(self::TABLE);   // fehlt die Spalte `tier`, scheitert der tägliche Lauf laut (assertWritable)
     }
 
     /**
@@ -114,7 +144,160 @@ final class PlatformAssignments
     {
         $role = config('eduksx.access_platform.operator_role');
 
-        return is_string($role) && in_array($role, self::roles(), true) ? $role : null;
+        return is_string($role) && in_array($role, self::roles(), true) && ! in_array($role, self::lightRoles(), true) ? $role : null;
+    }
+
+    /**
+     * Fachliche Plattformrollen (E87): im Manifest gekennzeichnet und Plattformrollen. Bei ungültigem Manifest keine,
+     * damit die leichte Stufe nie ohne geprüfte Rechte gilt (FP2).
+     *
+     * @return list<string>
+     */
+    public static function lightRoles(): array
+    {
+        /** @var array<array-key, mixed> $manifest */
+        $manifest = (array) config('eduksx.access', []);
+        $marked = AccessManifest::functionalPlatformRoles($manifest);
+        if ($marked === [] || ! AccessManifest::isValid($manifest)) {
+            return [];
+        }
+
+        return array_values(array_intersect($marked, self::roles()));
+    }
+
+    /**
+     * Plattformrecht der Rechteverwaltung, das fachliche Plattformrollen vergibt (E88, FP3): ein Recht des Manifests im
+     * Kontext der Plattform mit `category: access`, das in keiner fachlichen Plattformrolle steht. Null ohne gültige
+     * Angabe; dann gibt es die leichte Stufe nicht.
+     */
+    public static function grantAbility(): ?string
+    {
+        /** @var array<array-key, mixed> $manifest */
+        $manifest = (array) config('eduksx.access', []);
+        $ability = config('eduksx.access_platform.grant_ability');
+        $definition = is_string($ability) && is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
+        if (! is_string($ability) || ! is_array($definition) || ($definition['category'] ?? null) !== 'access'
+            || AccessManifest::context($manifest, $ability) !== 'platform') {
+            return null;
+        }
+        foreach (self::lightRoles() as $role) {
+            if (in_array($ability, (array) ($manifest['roles'][$role] ?? []), true)) {
+                return null;
+            }
+        }
+
+        return $ability;
+    }
+
+    /**
+     * Darf das Konto jetzt fachliche Plattformrollen vergeben (FP3)? Person mit einer wirksamen Plattformrolle, die das
+     * Recht der Rechteverwaltung enthält, und ohne Kontrollrecht (`category: governance`, darunter das Leserecht auf
+     * das Sicherheitsprotokoll).
+     */
+    public static function isGranter(string $subject): bool
+    {
+        $ability = self::grantAbility();
+        if ($ability === null || $subject === '' || $subject === self::SYSTEM) {
+            return false;
+        }
+        /** @var array<array-key, mixed> $manifest */
+        $manifest = (array) config('eduksx.access', []);
+        $has = false;
+        foreach (self::effective($subject) as $entry) {
+            if ($entry['actor'] !== Assignment::PERSON) {
+                continue;
+            }
+            foreach ((array) ($manifest['roles'][$entry['role']] ?? []) as $granted) {
+                if (! is_string($granted)) {
+                    continue;
+                }
+                if ((($manifest['abilities'][$granted] ?? [])['category'] ?? null) === self::CONTROL_CATEGORY) {
+                    return false;   // Vergabe nie zusammen mit Kontrolle und Leserecht auf das Protokoll (FP3)
+                }
+                $has = $has || $granted === $ability;
+            }
+        }
+
+        return $has;
+    }
+
+    /**
+     * Fachliche Plattformrolle in der leichten Stufe vergeben (E88; Architektur RO13 FP3, FP5–FP8): sofort wirksam,
+     * ohne zweite Person. Nur an Personen; ein Servicekonto erhält jede Plattformrolle mit request() und approve().
+     *
+     * @param  DateTimeImmutable  $validUntil  Ende, exklusiv; höchstens 12 Monate ab jetzt
+     * @param  string  $by  Konto mit dem Plattformrecht der Rechteverwaltung, das vergibt
+     * @param  bool  $freshFactor  Liegt eine frische Bestätigung mit dem zweiten Faktor vor (`StepUp::isFresh()`)?
+     * @return string ID der Zuweisung
+     *
+     * @throws AssignmentRefused
+     */
+    public static function grant(string $subject, string $role, DateTimeImmutable $validUntil, string $by, bool $freshFactor): string
+    {
+        self::assertWritable();
+        if (self::grantAbility() === null) {
+            throw new LogicException('Plattformrollen: Für die leichte Stufe braucht `eduksx.access_platform.grant_ability` ein Plattformrecht der Rechteverwaltung (category access) und das Manifest mindestens eine fachliche Plattformrolle (E87, E88).');
+        }
+        $now = self::now();
+        $problems = self::subjectProblems($subject);
+        if (! in_array($role, self::lightRoles(), true)) {
+            $problems[] = 'Die Rolle ist keine fachliche Plattformrolle dieses Moduls; sie wird nach E41 mit zweiter Person vergeben (FP1).';
+        }
+        if ($validUntil <= $now) {
+            $problems[] = 'Das Ende liegt nicht in der Zukunft.';
+        } elseif ($validUntil > $now->addMonths(self::MAX_MONTHS)) {
+            $problems[] = 'Fachliche Plattformrollen gelten höchstens 12 Monate (FP5).';
+        }
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+        self::authorize($by, $freshFactor, 'access.platform.granted', null, self::BY_GRANTER);
+        if ($by === $subject) {
+            self::deny('access.platform.granted', null, $by, 'own');
+            throw new AssignmentRefused([self::OWN]);
+        }
+
+        $id = DB::transaction(function () use ($subject, $role, $validUntil, $by, $now): string {
+            AccessState::hold(AccessState::PLATFORM);
+            if (! self::isGranter($by)) {
+                throw new AssignmentRefused([self::NOT_GRANTER]);
+            }
+            $taken = DB::table(self::TABLE)->where('subject', $subject)->where('role', $role)
+                ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->exists();
+            if ($taken) {
+                throw new AssignmentRefused(['Dieses Konto hat die Rolle bereits oder ein Antrag dafür ist offen.']);
+            }
+            $id = self::insert(Assignment::PERSON, $subject, $role, $now, $validUntil, self::ACTIVE, $by, null, self::TIER_LIGHT,
+                ['decided_by_id' => $by, 'decided_at' => self::store($now), 'reviewed_at' => self::store($now)]);
+            self::log('access.platform.granted', $id, $by);
+
+            return $id;
+        });
+        event(new PlatformRoleGranted($id));   // Meldung an den Plattformbetrieb (FP6), erst nach dem Speichern
+
+        return $id;
+    }
+
+    /**
+     * Vergabe der leichten Stufe nachträglich sichten (FP6): nur der Plattformbetrieb, mit zweitem Faktor; nie die
+     * Person, die vergeben hat, und nie die begünstigte. Wer etwas beanstandet, entzieht die Rolle mit revoke().
+     *
+     * @throws AssignmentRefused
+     */
+    public static function sight(string $id, string $by, bool $freshFactor): void
+    {
+        self::authorize($by, $freshFactor, 'access.platform.sighted', $id);
+        self::change($id, function (stdClass $row) use ($by): array {
+            self::recheck($by);
+            if (($row->tier ?? self::TIER_STANDARD) !== self::TIER_LIGHT || $row->sighted_at !== null) {
+                throw new AssignmentRefused(['Sichten lässt sich nur eine noch nicht gesichtete Vergabe der leichten Stufe (FP6).']);
+            }
+            if ($by === $row->requested_by_id || $by === $row->subject) {
+                throw new AssignmentRefused(['Sichten muss jemand anderes als die Person, die vergeben hat, und die begünstigte (FP6).']);
+            }
+
+            return ['sighted_at' => self::store(self::now()), 'sighted_by_id' => $by];
+        }, 'access.platform.sighted', $by);
     }
 
     /**
@@ -255,18 +438,21 @@ final class PlatformAssignments
     }
 
     /**
-     * Wirksame Plattformrolle überprüfen und bestätigen (halbjährlich, E41), mit frischem zweitem Faktor. Nie die
-     * begünstigte Person selbst.
+     * Wirksame Plattformrolle überprüfen und bestätigen (halbjährlich, E41; leichte Stufe jährlich, FP5), mit frischem
+     * zweitem Faktor. Nie die begünstigte Person selbst. Eine Rolle der leichten Stufe überprüft auch, wer vergeben darf.
      *
      * @throws AssignmentRefused
      */
     public static function review(string $id, string $by, bool $freshFactor): void
     {
-        self::authorize($by, $freshFactor, 'access.platform.reviewed', $id);
+        self::authorize($by, $freshFactor, 'access.platform.reviewed', $id, self::isLight($id) ? self::BY_EITHER : self::BY_OPERATOR);
         self::change($id, function (stdClass $row) use ($by): array {
-            self::recheck($by);
+            self::recheckFor($row, $by);
             if ($row->state !== self::ACTIVE || $by === $row->subject) {
                 throw new AssignmentRefused(['Überprüfen lässt sich nur eine wirksame Plattformrolle, und nie die eigene (E41).']);
+            }
+            if (self::grantedBy($row, $by)) {
+                throw new AssignmentRefused(['Eine Vergabe der leichten Stufe überprüft jemand anderes als die Person, die vergeben hat (FP5).']);
             }
 
             return ['reviewed_at' => self::store(self::now()), 'review_reported_at' => null];
@@ -280,11 +466,14 @@ final class PlatformAssignments
      */
     public static function resume(string $id, string $by, bool $freshFactor): void
     {
-        self::authorize($by, $freshFactor, 'access.platform.resumed', $id);
+        self::authorize($by, $freshFactor, 'access.platform.resumed', $id, self::isLight($id) ? self::BY_EITHER : self::BY_OPERATOR);
         self::change($id, function (stdClass $row) use ($by): array {
-            self::recheck($by);
+            self::recheckFor($row, $by);
             if ($row->state !== self::SUSPENDED || $by === $row->subject) {
                 throw new AssignmentRefused(['Entsperren lässt sich nur eine gesperrte Plattformrolle, und nie die eigene (E41).']);
+            }
+            if (self::grantedBy($row, $by)) {
+                throw new AssignmentRefused(['Eine Vergabe der leichten Stufe entsperrt jemand anderes als die Person, die vergeben hat (FP5).']);
             }
 
             AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
@@ -300,9 +489,9 @@ final class PlatformAssignments
      */
     public static function revoke(string $id, string $by, bool $freshFactor): void
     {
-        self::authorize($by, $freshFactor, 'access.platform.revoked', $id);
+        self::authorize($by, $freshFactor, 'access.platform.revoked', $id, self::isLight($id) ? self::BY_EITHER : self::BY_OPERATOR);
         self::change($id, function (stdClass $row) use ($by): array {
-            self::recheck($by);
+            self::recheckFor($row, $by);
             if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
                 throw new AssignmentRefused(['Entziehen lässt sich nur eine wirksame oder gesperrte Plattformrolle.']);
             }
@@ -327,15 +516,20 @@ final class PlatformAssignments
     {
         self::assertWritable();
         $now = CarbonImmutable::instance($now ?? self::now());
-        $limit = self::store($now->subMonths(self::REVIEW_MONTHS)->subDays(self::GRACE_DAYS));
+        $limits = [
+            self::TIER_STANDARD => self::store($now->subMonths(self::REVIEW_MONTHS)->subDays(self::GRACE_DAYS)),
+            self::TIER_LIGHT => self::store($now->subMonths(self::REVIEW_MONTHS_LIGHT)->subDays(self::GRACE_DAYS)),   // FP5
+        ];
         $result = ['suspended' => 0, 'reported' => 0];
         $ids = DB::table(self::TABLE)->where('state', self::ACTIVE)->where('valid_until', '>', self::store($now))
-            ->where('reviewed_at', '<=', $limit)->orderBy('id')->pluck('id')->all();
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('tier', self::TIER_STANDARD)->where('reviewed_at', '<=', $limits[self::TIER_STANDARD]))
+                ->orWhere(fn ($q) => $q->where('tier', self::TIER_LIGHT)->where('reviewed_at', '<=', $limits[self::TIER_LIGHT])))
+            ->orderBy('id')->pluck('id')->all();
         foreach ($ids as $id) {
-            DB::transaction(function () use ($id, $now, $limit, &$result): void {
+            DB::transaction(function () use ($id, $now, $limits, &$result): void {
                 AccessState::hold(AccessState::PLATFORM);
                 $row = DB::table(self::TABLE)->where('id', $id)->lockForUpdate()->first();
-                if ($row === null || $row->state !== self::ACTIVE || (string) $row->reviewed_at > $limit) {
+                if ($row === null || $row->state !== self::ACTIVE || (string) $row->reviewed_at > ($limits[(string) $row->tier] ?? $limits[self::TIER_STANDARD])) {
                     return;
                 }
                 if ($row->role === self::operatorRole() && self::operators((string) $row->id) === 0) {
@@ -449,26 +643,33 @@ final class PlatformAssignments
      * Übersicht für den Plattformbetrieb: offene Anträge, wirksame und gesperrte Rollen, mit fälliger Überprüfung.
      * Die Abfrage steht im Sicherheitsprotokoll.
      *
-     * @return list<array{id: string, actor: string, subject: string, role: string, state: string, valid_until: DateTimeImmutable, requested_by: string, review_due: DateTimeImmutable|null}>
+     * Wer nur vergeben darf (FP3), sieht nur die Rollen der leichten Stufe. `sighted` ist false, solange der
+     * Plattformbetrieb eine Vergabe der leichten Stufe noch nicht gesichtet hat (FP6); bei der Stufe E41 immer true.
+     *
+     * @return list<array{id: string, actor: string, subject: string, role: string, state: string, valid_until: DateTimeImmutable, requested_by: string, review_due: DateTimeImmutable|null, tier: string, sighted: bool}>
      *
      * @throws AssignmentRefused
      */
     public static function overview(string $by, bool $freshFactor): array
     {
         self::assertWritable();
-        self::authorize($by, $freshFactor, 'access.platform.viewed');
+        self::authorize($by, $freshFactor, 'access.platform.viewed', null, self::BY_EITHER);
+        $lightOnly = ! self::isOperator($by);
         $now = self::now();
         $out = [];
         foreach (DB::table(self::TABLE)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
+            ->when($lightOnly, fn ($q) => $q->where('tier', self::TIER_LIGHT))
             ->where('valid_until', '>', self::store($now))->orderBy('role')->orderBy('id')->get() as $row) {
+            $light = $row->tier === self::TIER_LIGHT;
             $out[] = [
                 'id' => (string) $row->id, 'actor' => (string) $row->actor, 'subject' => (string) $row->subject, 'role' => (string) $row->role,
                 'state' => (string) $row->state, 'valid_until' => self::read((string) $row->valid_until), 'requested_by' => (string) $row->requested_by_id,
                 'review_due' => $row->state === self::ACTIVE && $row->reviewed_at !== null
-                    ? CarbonImmutable::instance(self::read((string) $row->reviewed_at))->addMonths(self::REVIEW_MONTHS) : null,
+                    ? CarbonImmutable::instance(self::read((string) $row->reviewed_at))->addMonths($light ? self::REVIEW_MONTHS_LIGHT : self::REVIEW_MONTHS) : null,
+                'tier' => (string) $row->tier, 'sighted' => ! $light || $row->sighted_at !== null,
             ];
         }
-        SecurityLog::step('access.platform.viewed', null, 'ok', null, ['count' => count($out), ...self::by($by)], null,
+        SecurityLog::step('access.platform.viewed', null, 'ok', null, ['count' => count($out), ...($lightOnly ? ['light_only' => true] : []), ...self::by($by)], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
 
         return $out;
@@ -504,23 +705,64 @@ final class PlatformAssignments
      *
      * @throws AssignmentRefused
      */
-    private static function authorize(string $by, bool $freshFactor, string $action, ?string $id = null): void
+    private static function authorize(string $by, bool $freshFactor, string $action, ?string $id = null, string $who = self::BY_OPERATOR): void
     {
+        $allowed = $by !== '' && $by !== self::SYSTEM && match ($who) {
+            self::BY_GRANTER => self::isGranter($by),
+            self::BY_EITHER => self::isOperator($by) || self::isGranter($by),
+            default => self::isOperator($by),
+        };
         $problem = match (true) {
-            $by === '' || $by === self::SYSTEM || ! self::isOperator($by) => self::NOT_OPERATOR,
+            ! $allowed => $who === self::BY_OPERATOR ? self::NOT_OPERATOR : self::NOT_GRANTER,
             ! $freshFactor => self::NO_FACTOR,
             default => null,
         };
         if ($problem === null) {
             return;
         }
+        self::deny($action, $id, $by, match ($problem) {
+            self::NO_FACTOR => 'step_up',
+            self::NOT_GRANTER => 'not_granter',
+            default => 'not_operator',
+        });
+        throw new AssignmentRefused([$problem]);
+    }
+
+    /** Abgewiesenen Versuch protokollieren: nur ID der Zuweisung, Grund und handelndes Konto. */
+    private static function deny(string $action, ?string $id, string $by, string $reason): void
+    {
         $known = $id !== null && Str::isUuid($id);
-        $details = ['reason' => $problem === self::NO_FACTOR ? 'step_up' : 'not_operator', ...self::by($by)];
+        $details = ['reason' => $reason, ...self::by($by)];
         // ohne Ziel (Aufruf einer Seite): gleiche Ablehnungen desselben Kontos je Zeitfenster ein Eintrag mit Anzahl (F81 d, E91)
         $write = fn () => SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null, $details, null,
             new Actor('user', Str::isUuid($by) ? $by : null));
         $known ? $write() : AccessAudit::deniedOnce($action, null, ['user', Str::isUuid($by) ? $by : null], $details, $write);
-        throw new AssignmentRefused([$problem]);
+    }
+
+    /** Hat diese Person die Rolle in der leichten Stufe selbst vergeben? Dann überprüft und entsperrt sie sie nicht. */
+    private static function grantedBy(stdClass $row, string $by): bool
+    {
+        return ($row->tier ?? self::TIER_STANDARD) === self::TIER_LIGHT && $by === $row->requested_by_id;
+    }
+
+    /** Gehört die Zuweisung zur leichten Stufe? Ohne Sperre gelesen; recheckFor() prüft unter der Sperre nochmals. */
+    private static function isLight(string $id): bool
+    {
+        return Str::isUuid($id) && self::ready()
+            && DB::table(self::TABLE)->where('id', strtolower($id))->value('tier') === self::TIER_LIGHT;
+    }
+
+    /**
+     * Unter der Sperre: Betriebsrolle, bei der leichten Stufe auch das Plattformrecht der Rechteverwaltung (FP5).
+     *
+     * @throws AssignmentRefused
+     */
+    private static function recheckFor(stdClass $row, string $by): void
+    {
+        if (($row->tier ?? self::TIER_STANDARD) === self::TIER_LIGHT && self::isGranter($by)) {
+            return;
+        }
+        self::recheck($by);
     }
 
     /**
@@ -593,14 +835,15 @@ final class PlatformAssignments
         }
     }
 
-    private static function insert(string $actor, string $subject, string $role, DateTimeImmutable $from, DateTimeImmutable $until, string $state, string $by, ?string $reference): string
+    /** @param  array<string, string>  $extra  weitere Werte derselben Zeile (leichte Stufe: Entscheid und Überprüfung beim Anlegen) */
+    private static function insert(string $actor, string $subject, string $role, DateTimeImmutable $from, DateTimeImmutable $until, string $state, string $by, ?string $reference, string $tier = self::TIER_STANDARD, array $extra = []): string
     {
         $id = (string) Str::uuid7();
         $now = self::store(self::now());
         DB::table(self::TABLE)->insert([
             'id' => $id, 'actor' => $actor, 'subject' => $subject, 'role' => $role, 'valid_from' => self::store($from), 'valid_until' => self::store($until),
-            'state' => $state, 'reference' => $reference, 'requested_by_id' => $by,
-            'created_at' => $now, 'created_by_id' => $by, 'updated_at' => $now, 'updated_by_id' => $by,
+            'state' => $state, 'reference' => $reference, 'requested_by_id' => $by, 'tier' => $tier,
+            'created_at' => $now, 'created_by_id' => $by, 'updated_at' => $now, 'updated_by_id' => $by, ...$extra,
         ]);
 
         return $id;
@@ -642,9 +885,15 @@ final class PlatformAssignments
         if (! AccessState::platformNeeded() || self::operatorRole() === null) {
             throw new LogicException('Plattformrollen: Das Manifest braucht den Modus platform oder hybrid und `eduksx.access_platform.operator_role` eine Plattformrolle des Manifests.');
         }
-        if (! SecurityLog::installed() || ! Schema::hasTable(self::TABLE)) {
-            throw new LogicException('Plattformrollen: Tabelle oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations).');
+        if (! SecurityLog::installed() || ! self::ready()) {
+            throw new LogicException('Plattformrollen: Tabelle, Spalte `tier` oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations, dann php artisan migrate).');
         }
+    }
+
+    /** Tabelle samt Stufe der Vergabe (#326) vorhanden? */
+    private static function ready(): bool
+    {
+        return Schema::hasTable(self::TABLE) && Schema::hasColumn(self::TABLE, 'tier');
     }
 
     private static function store(DateTimeImmutable $time): string

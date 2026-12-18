@@ -7,6 +7,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -16,7 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * 2. Ohne Verknüpfung: das Modul darf ein Konto anlegen, wenn es eine Zuweisung kennt (`AccountResolver::provision`).
  * 3. Sonst einmalige Bestätigung mit dem lokalen Passwort (bei Verwaltungsrechten zusätzlich zweiter Faktor), danach
  *    Verknüpfung. Bis dahin liegt nur der Schlüssel der Identität (Anbieter, Aussteller, Subjekt, bei Entra `tid`/`oid`)
- *    höchstens 10 Minuten verschlüsselt in der Sitzung; nie `acr`, `amr` oder `sid`. Das Subjekt ist für die
+ *    höchstens 10 Minuten verschlüsselt in der Sitzung; nie `acr`, `amr` oder `sid`, auch nicht der Faktor des Anbieters
+ *    (nach der Bestätigung gilt die Anmeldung deshalb als ohne Faktor des Anbieters). Das Subjekt ist für die
  *    Verknüpfung nötig (begründete Ausnahme von «nie `subject` in der Sitzung», Datenschutzprüfung Etappe 4).
  *
  * Eine gleiche E-Mail-Adresse verknüpft nie (Core kennt sie nicht).
@@ -29,9 +32,17 @@ final class FederatedLogin
 
     public const TTL = 600;
 
+    /** Tabellen des Bestandsabgleichs (Bereich Events, #310); hier nur gelesen, damit Federation nicht auf Events verweist. */
+    private const RECONCILIATION_MARKS = 'ident_reconciliation_marks';
+
+    private const RECONCILIATION_SETTINGS = 'ident_reconciliation_settings';
+
     /** @param  array<string, ?string>  $profile  freigegebene Profilangaben (ProfileClaims), gehen nur an syncProfile() */
     public static function complete(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile = []): Response
     {
+        if (self::reconciliationBlocks($identity, null)) {
+            throw FederationFailed::because('account_locked');   // Pflichtlauf nach dem Zurückspielen offen (#310)
+        }
         $accountId = IdentityLinks::accountFor($identity);
         if ($accountId !== null) {
             $account = $accounts->find($accountId);
@@ -41,7 +52,7 @@ final class FederatedLogin
 
                 throw FederationFailed::because('account_missing');
             }
-            if ($accounts->isLocked($account)) {
+            if ($accounts->isLocked($account) || self::reconciliationBlocks($identity, $accountId)) {
                 throw FederationFailed::because('account_locked');
             }
 
@@ -69,6 +80,23 @@ final class FederatedLogin
         ])));
 
         return redirect()->route('eduksx.federation.link');
+    }
+
+    /**
+     * Bestandsabgleich (#310): Konto aus Ident mit Vermerk «unknown» oder offener Pflichtlauf nach dem Zurückspielen
+     * (§4.2). Gilt nur für den Anbieter für Ident; andere Anbieter, lokale Anmeldung und Notfallkonten bleiben.
+     */
+    private static function reconciliationBlocks(Identity $identity, ?string $accountId): bool
+    {
+        $key = config('eduksx.federation.ident_provider');
+        if (! is_string($key) || $key !== $identity->provider || ! Schema::hasTable(self::RECONCILIATION_MARKS)) {
+            return false;
+        }
+        if (DB::table(self::RECONCILIATION_SETTINGS)->where('id', 1)->whereNotNull('restore_pending_at')->exists()) {
+            return true;
+        }
+
+        return $accountId !== null && DB::table(self::RECONCILIATION_MARKS)->where('account_id', $accountId)->where('organization_id', '00000000-0000-0000-0000-000000000000')->exists();
     }
 
     /** Wartet eine Identität auf die Bestätigung? */
@@ -121,8 +149,14 @@ final class FederatedLogin
         }
         $response = $accounts->login($request, $account, $identity);
         $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
+        // nur das Ergebnis, nie acr/amr (R6, #353); ohne Beleg verlangt das Modul seinen eigenen Faktor
+        if ($identity->providerFactor) {
+            $request->session()->put(Federation::SESSION_FACTOR, (string) $account->getAuthIdentifier());
+        } else {
+            $request->session()->forget(Federation::SESSION_FACTOR);
+        }
         AuthMode::rememberProbe($request, $identity->provider, (string) $account->getAuthIdentifier());
-        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier());
+        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier(), providerFactor: $identity->providerFactor);
 
         return $response;
     }

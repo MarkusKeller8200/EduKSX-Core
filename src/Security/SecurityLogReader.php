@@ -12,8 +12,9 @@ use InvalidArgumentException;
 use stdClass;
 
 /**
- * Sicherheitsprotokoll lesen (#188, K3, K6): immer für genau eine Organisation, gefiltert und seitenweise, ohne
- * leere Hüllen. Der Baustein prüft kein Recht und protokolliert nichts: Aufgerufen wird er über
+ * Sicherheitsprotokoll lesen (#188, K3, K6): immer für genau eine Organisation oder nur die Einträge ohne
+ * Organisation (Plattformkontext, #329), gefiltert und seitenweise, ohne leere Hüllen. Einen Weg, der mehrere
+ * Organisationen zugleich liest, gibt es nicht. Der Baustein prüft kein Recht und protokolliert nichts: Aufgerufen wird er über
  * `Access\AuditLog` (lokaler Betrieb) oder von einer Stelle, die Recht und Protokoll selbst
  * sicherstellt.
  *
@@ -35,9 +36,15 @@ final class SecurityLogReader
      */
     public static function page(string $organizationId, array $filter = [], int $page = 1, int $perPage = self::PER_PAGE): array
     {
+        return self::paged(self::query($organizationId, $filter), $page, $perPage);
+    }
+
+    /** @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool} */
+    private static function paged(Builder $query, int $page, int $perPage): array
+    {
         $page = max(1, $page);
         $perPage = max(1, min(200, $perPage));
-        $rows = self::query($organizationId, $filter)->orderByDesc('id')->offset(($page - 1) * $perPage)->limit($perPage + 1)->get()->all();
+        $rows = $query->orderByDesc('id')->offset(($page - 1) * $perPage)->limit($perPage + 1)->get()->all();
         $more = count($rows) > $perPage;
 
         return ['entries' => array_map(self::entry(...), array_slice($rows, 0, $perPage)), 'page' => $page, 'more' => $more];
@@ -56,6 +63,33 @@ final class SecurityLogReader
         return ['entries' => array_map(self::entry(...), array_slice($rows, 0, self::MAX_ROWS)), 'complete' => count($rows) <= self::MAX_ROWS];
     }
 
+    /**
+     * Einträge ohne Organisation (Plattformkontext: z. B. Anmeldung, Konto, Rollen der Plattform, Befehle), neueste
+     * zuerst. Nie Einträge einer Organisation (#329).
+     *
+     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
+     *
+     * @throws InvalidArgumentException bei unbekanntem Filter
+     */
+    public static function platformPage(array $filter = [], int $page = 1, int $perPage = self::PER_PAGE): array
+    {
+        return self::paged(self::query(null, $filter), $page, $perPage);
+    }
+
+    /**
+     * Alle Treffer ohne Organisation für einen Export, älteste zuerst, höchstens {@see MAX_ROWS}.
+     *
+     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, complete: bool}
+     */
+    public static function platformAll(array $filter = []): array
+    {
+        $rows = self::query(null, $filter)->orderBy('id')->limit(self::MAX_ROWS + 1)->get()->all();
+
+        return ['entries' => array_map(self::entry(...), array_slice($rows, 0, self::MAX_ROWS)), 'complete' => count($rows) <= self::MAX_ROWS];
+    }
+
     /** Arten von Zielen, die ein Konto meinen. */
     public const ACCOUNT_TARGETS = ['account'];
 
@@ -67,6 +101,27 @@ final class SecurityLogReader
      * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
      */
     public static function subject(string $organizationId, string $accountId): array
+    {
+        if (! Str::isUuid($organizationId)) {
+            throw new InvalidArgumentException('Protokoll: Die Organisation ist Pflicht.');
+        }
+
+        return self::disclosure($organizationId, $accountId);
+    }
+
+    /**
+     * Auskunft über die Einträge ohne Organisation (#329), in derselben Form wie {@see subject()}. Für eine
+     * vollständige Auskunft ruft das Modul beides auf: je Organisation der Person und einmal ohne Organisation.
+     *
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
+     */
+    public static function platformSubject(string $accountId): array
+    {
+        return self::disclosure(null, $accountId);
+    }
+
+    /** @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} */
+    private static function disclosure(?string $organizationId, string $accountId): array
     {
         $id = strtolower($accountId);
         if ($id === '') {
@@ -94,17 +149,22 @@ final class SecurityLogReader
         ];
     }
 
-    /** @param  array<string, mixed>  $filter */
-    private static function query(string $organizationId, array $filter): Builder
+    /**
+     * @param  string|null  $organizationId  null: nur Einträge ohne Organisation
+     * @param  array<string, mixed>  $filter
+     */
+    private static function query(?string $organizationId, array $filter): Builder
     {
-        if (! Str::isUuid($organizationId)) {
+        if ($organizationId !== null && ! Str::isUuid($organizationId)) {
             throw new InvalidArgumentException('Protokoll: Die Organisation ist Pflicht.');
         }
         if (array_diff(array_keys($filter), ['action', 'actor_id', 'target', 'result', 'from', 'to']) !== []) {
             throw new InvalidArgumentException('Protokoll: unbekannter Filter.');
         }
         $table = SecurityLog::table();
-        $query = DB::table($table)->where('organization_id', strtolower($organizationId));
+        $query = $organizationId === null
+            ? DB::table($table)->whereNull('organization_id')
+            : DB::table($table)->where('organization_id', strtolower($organizationId));
         if (SecurityRetention::installed()) {
             $query->whereNull('erased_at');
         }

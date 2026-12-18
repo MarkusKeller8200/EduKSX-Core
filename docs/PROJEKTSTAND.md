@@ -1,7 +1,18 @@
 # EduKSX-Core – Projektstand
 
-> Stand 18.12.2026 (43): Seite «Plattformbetrieb» ohne Organisation erreichbar, abgewiesene Aufrufe je Zeitfenster
-> zusammengefasst (#334, Entscheide zu F86 b, d, e) im Test. Nachtrag im Rollenkonzept (Version 1.31) folgt.
+> Stand 18.12.2026 (46): Seite «Plattformbetrieb» ohne Organisation erreichbar, abgewiesene Aufrufe je Zeitfenster
+> zusammengefasst (#334, Entscheide zu F86 b, d, e) im Test. Rollenkonzept Version 1.31 (E91, F91).
+>
+> Stand 18.12.2026 (45): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
+> zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
+> zusätzlich ausgeschaltet bis zur Klärung der Subjekte.
+>
+> Stand 18.12.2026 (44): Helfer für `robots.txt`, `sitemap.xml` und `X-Robots-Tag` im Test (#209, Architektur #177
+> S5/S6): `Http\SearchIndex`, ab Werk aus. Die Registry baut ihn noch selbst; Umstieg in EduKSX-Registry #394.
+>
+> Stand 18.12.2026 (43): Fachliche Plattformrollen in der leichten Stufe im Test (#326): Kennzeichnung im Manifest
+> (`functional_platform_roles`), Vergabe ohne zweite Person (`PlatformAssignments::grant()`), Sichtung durch den
+> Plattformbetrieb (`sight()`). Rollenkonzept Version 1.28 (E87–E89, F88).
 >
 > Stand 18.12.2026 (42): Seiten «Plattformbetrieb» und «Vorschläge» der gemeinsamen Rechteverwaltung im Test (#321):
 > Der Core prüft den frischen zweiten Faktor für Plattformrollen selbst. Rollenkonzept Version 1.27 (F86).
@@ -210,6 +221,7 @@
 | Bereich | Stand | Seit Version | Konzept |
 |---|---|---|---|
 | Grundgerüst Paket | im Beta-Test | 0.1.0 | EduKSX-Architektur `docs/KONZEPT-CORE.md` |
+| Bestandsabgleich mit Ident (`Events\IdentReconciliation`, `eduksx:bestandsabgleich`, #310) | im Test | unveröffentlicht | EduKSX-Architektur `docs/KONZEPT-BESTANDSABGLEICH.md` |
 | HTTP-Basis (problem+json, Request-ID, Kopfzeilen, Abruflimit) | im Beta-Test | 0.1.0 | API-Standard A6, C5–C7 |
 | DB-Basis (StrictSchema, lock_version) | im Beta-Test | 0.1.0 | DB-Standard A4, A6 |
 | Listen (Cursor, ETag, CORS) | im Beta-Test | 0.1.0 | API-Standard A5, B2, B5, C6 |
@@ -238,7 +250,8 @@
 | Archivangebot «anbieten, dann löschen» (#62) | gemergt, unveröffentlicht | – | DB-Standard B3, DB-E20 |
 | Deutsche Beschreibungen, DB-Standard 1.5 mit Versionsbindung (#62) | gemergt, unveröffentlicht | – | DB-Standard A8, E5 |
 | ci:check: PHPStan Stufe 8, Abdeckung 80 % (#61) | gemergt, unveröffentlicht | – | KONZEPT-QUALITAET QZ3 |
-| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff auf `*_sensitive` (#66) | veröffentlicht, veraltet ab Rollenmodell | 0.6.0 | KONZEPT-ROLLEN RO3 |
+| Notfallzugriff im neuen Rollenmodell mit Meldung und Sichtung (`Access\EmergencyGrants`, #316) | in Arbeit | 0.9.0 | KONZEPT-ROLLEN R8, E42, E79, F90 |
 | E-Mail-Versand: Verbindungen, Standard, aktiv/inaktiv, verschlüsselte Zugangsdaten (#88) | gemergt, unveröffentlicht | – | Issue #85 |
 | E-Mail-Versand: SMTP, Vorlagen, Testmail je Verbindung (#89) | gemergt, unveröffentlicht | – | Issue #85, Glossary #219, #40 |
 | E-Mail-Versand: Signatur (Text/HTML) und Antwortadresse (#90) | gemergt, unveröffentlicht | – | Issue #85 |

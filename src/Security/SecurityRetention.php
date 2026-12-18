@@ -50,6 +50,7 @@ final class SecurityRetention
         'access.audit.disclosed' => 'sensitive',
         'access.decision.exported' => 'sensitive',
         'access.decision.sensitive' => 'sensitive',
+        'disclosure.' => 'sensitive',
         'access.emergency_' => 'emergency',
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',

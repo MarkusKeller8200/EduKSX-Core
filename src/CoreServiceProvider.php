@@ -7,12 +7,14 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
+use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
+use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Console\AccessStateCommand;
 use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\AssignmentReviewCommand;
@@ -24,6 +26,7 @@ use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
+use EduKSX\Core\Console\IdentReconciliationCommand;
 use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\ManifestBaselineCommand;
@@ -36,6 +39,7 @@ use EduKSX\Core\Console\RoleTakeoverCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentAccountEvents;
+use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
@@ -58,7 +62,9 @@ use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
+use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
+use EduKSX\Core\Http\SearchIndex;
 use EduKSX\Core\Logging\OrganizationDebug;
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
@@ -162,14 +168,21 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('eduksx:debug', ['--expire' => true])->everyMinute()->name('eduksx-debug-expire')->withoutOverlapping();
                 $schedule->call(fn () => EmergencyAccess::expire())->everyMinute()->name('eduksx-emergency-expire')->withoutOverlapping();
+                // Notfallzugriff im neuen Rollenmodell (#316): nur mit Tabelle
+                if (rescue(fn (): bool => EmergencyGrants::installed(), false, false)) {
+                    $schedule->call(fn () => EmergencyGrants::expire())->everyMinute()->name('eduksx-emergency-grants-expire')->withoutOverlapping();
+                    $schedule->call(fn () => EmergencyGrants::escalate())->dailyAt('07:45')->name('eduksx-emergency-grants-escalate');
+                    $schedule->call(fn () => EmergencyGrants::prune())->dailyAt('02:45')->name('eduksx-emergency-grants-prune');
+                }
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
@@ -180,6 +193,10 @@ final class CoreServiceProvider extends ServiceProvider
                 if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
                     $schedule->command('eduksx:zugriffsstand', ['--voll' => true])->dailyAt('03:40')->name('eduksx-access-state-full');
+                }
+                if (IdentReconciliation::enabled()) {
+                    // Bestandsabgleich (#310): prüft alle 15 Minuten, ob er fällig ist (Startzeit je Instanz, BA4/BA13)
+                    $schedule->command('eduksx:bestandsabgleich', ['--falls-faellig' => true])->everyFifteenMinutes()->name('eduksx-ident-reconciliation')->withoutOverlapping(120);
                 }
                 if (Federation::enabled()) {
                     $schedule->command('eduksx:anmeldemodus', ['--erinnern' => true])->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
@@ -241,6 +258,18 @@ final class CoreServiceProvider extends ServiceProvider
             IdentAccountEvents::listen();
         }
 
+        // Bestandsabgleich (#310): Vermerke eines gelöschten Kontos entfernen (C1), Pflichtlauf nach dem Zurückspielen
+        // (§4.2, nach dem Löschregister), Kennzahlen ohne Personendaten für /metrics
+        SecurityLog::forgetting(fn (string $accountId) => IdentReconciliation::forgetAccount($accountId), 'ident-reconciliation');
+        if (IdentReconciliation::enabled()) {
+            BackupRestore::after('eduksx-ident-reconciliation', fn () => IdentReconciliation::markRestored());
+            Metrics::gauge('ident_reconciliation_last_success', 'Bestandsabgleich: letzter erfolgreicher Lauf (Unix-Zeit, 0 = keiner)', fn () => IdentReconciliation::lastSuccess()?->getTimestamp() ?? 0);
+            Metrics::gauge('ident_reconciliation_held_since', 'Bestandsabgleich: Notbremse hält seit (Unix-Zeit, 0 = nicht)', fn () => IdentReconciliation::heldSince()?->getTimestamp() ?? 0);
+            foreach (['unknown', 'removed', 'unassigned', 'unconfirmed'] as $kind) {
+                Metrics::gauge('ident_reconciliation_marks_'.$kind, 'Bestandsabgleich: offene Vermerke '.$kind, fn () => IdentReconciliation::counts()[$kind]);
+            }
+        }
+
         // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)
         if (GuestAccess::enabled()) {
             Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
@@ -284,6 +313,10 @@ final class CoreServiceProvider extends ServiceProvider
             $kernel->prependMiddleware(AssignRequestId::class);
             $kernel->pushMiddleware(SecurityHeaders::class);
             $kernel->pushMiddleware(CountRequests::class);
+            // S6: ausserhalb der Produktion immer noindex; in der Produktion nur mit eingeschaltetem Helfer (#209)
+            if (SearchIndex::active() || ! $this->app->isProduction()) {
+                $kernel->pushMiddleware(SearchIndexHeaders::class);
+            }
         }
 
         RateLimiter::for('api', function (Request $request) {
@@ -329,6 +362,17 @@ final class CoreServiceProvider extends ServiceProvider
                 Route::get('/metrics', fn (Request $request) => Metrics::response($request))->middleware('throttle:eduksx-metrics')->name('eduksx.metrics');
             }
         }
+        if (SearchIndex::active()) {
+            SearchIndex::assertConfigured();   // falsche Pfade fallen beim Start auf, nicht erst in der Produktion
+            // ohne Sitzung und Cookies; sitemap.xml nur in der Produktion und nur mit öffentlichen Seiten (#209)
+            Route::get('/robots.txt', fn () => response(SearchIndex::robots(), 200, ['Content-Type' => 'text/plain; charset=UTF-8']))->name('eduksx.robots');
+            Route::get('/sitemap.xml', function () {
+                $xml = SearchIndex::sitemapXml();
+                abort_if($xml === null, 404);
+
+                return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+            })->name('eduksx.sitemap');
+        }
         if (Federation::enabled()) {
             Route::middleware((array) config('eduksx.federation.middleware', ['web']))->prefix(Federation::prefix())->name('eduksx.federation.')
                 ->where(['provider' => '[a-z][a-z0-9]{1,30}'])->group(function (): void {
@@ -338,6 +382,7 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('link.confirm');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:eduksx-federation')->name('redirect');
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:eduksx-federation')->name('callback');
+                    Route::get('{provider}/bestaetigen', [FederationController::class, 'stepUp'])->middleware('throttle:eduksx-federation-link')->name('step-up');
                 });
         }
         if (config('eduksx.access_admin.enabled', false) === true) {

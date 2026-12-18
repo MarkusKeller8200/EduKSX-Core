@@ -84,6 +84,20 @@ final class AccessCheck
     }
 
     /**
+     * Nutzung eines laufenden Notfallzugriffs des Plattformbetriebs (R8, E42, E79, F90; {@see EmergencyGrants}): nur
+     * für das Konto des Zugriffs, nur in seiner Organisation und mit den Rechten seines Umfangs, mit frischem zweitem
+     * Faktor, aktuellem Sperrstand der Plattform und den Referenzen der Datensätze. Jede erlaubte Nutzung steht als
+     * `access.emergency_used` im Sicherheitsprotokoll; kann sie nicht geschrieben werden, wird verweigert (E68). Ohne
+     * laufenden Notfallzugriff hat ein Plattformkonto keinen Weg zu Rechten einer Organisation (R45). Abgelehnte
+     * Nutzungen schreibt diese Prüfung nicht ins Protokoll (kein Weg über {@see AccessAudit}); Beginn, Ende und Entzug
+     * stehen dort ohnehin.
+     */
+    public static function decideEmergency(PlatformClaim $claim, AccessRequest $request): AccessDecision
+    {
+        return EmergencyGrants::decide($claim, $request);
+    }
+
+    /**
      * Ablehnung ohne verwertbaren Claim oder mit einem Objekt, das nicht verstanden wird (für {@see AccessGates}):
      * gekennzeichnet und, soweit ein Protokoll angeschlossen ist, vermerkt (E33).
      *
@@ -193,6 +207,19 @@ final class AccessCheck
      * @return list<string>
      */
     private static function records(array $records): array
+    {
+        return self::recordRefs($records);
+    }
+
+    /**
+     * Wie records(), für den Notfallzugriff ({@see EmergencyGrants}).
+     *
+     * @internal
+     *
+     * @param  array<array-key, mixed>  $records
+     * @return list<string>
+     */
+    public static function recordRefs(array $records): array
     {
         if ($records === [] || count($records) > self::MAX_RECORDS || ! array_is_list($records)) {
             return [];

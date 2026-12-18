@@ -59,13 +59,16 @@ final class AccessAdministration
     /** Halt im Sicherheitsprotokoll setzen, verlängern, aufheben: eigenes Recht, mit zweiter Person (Entscheid 18.12.2026, E76). */
     public const AUDIT_HOLD = 'access.audit.hold';
 
+    /** Sichtung eines Notfallzugriffs des Plattformbetriebs: Kontrolle, nie zusammen mit Vergabe (E42, E47, F90; #316). */
+    public const EMERGENCY_REVIEW = 'access.emergency.review';
+
     /** Alle Rechte der Rechteverwaltung, in der Reihenfolge des Konzepts. */
     public const RIGHTS = [
         self::ROLES_READ, self::ROLES_CREATE, self::ROLES_UPDATE, self::ROLES_ARCHIVE, self::ROLES_SUSPEND,
         self::ASSIGNMENTS_READ, self::ASSIGNMENTS_CREATE, self::ASSIGNMENTS_REVOKE, self::ASSIGNMENTS_SUSPEND,
         self::MAPPINGS_READ, self::MAPPINGS_UPDATE, self::APPROVALS_REVIEW, self::APPROVALS_APPROVE,
         self::DELEGATIONS_MANAGE, self::REVIEWS_MANAGE, self::MATRIX_EXPORT, self::INSPECTOR_USE, self::AUDIT_READ,
-        self::AUDIT_EXPORT, self::AUDIT_HOLD,
+        self::AUDIT_EXPORT, self::AUDIT_HOLD, self::EMERGENCY_REVIEW,
     ];
 
     /** Servicekonten verwaltet die Systemadministration (E36), nicht der Organisations-Admin. */
@@ -91,8 +94,8 @@ final class AccessAdministration
             self::MATRIX_EXPORT,
         ],
         'ict.application_manager' => [self::MAPPINGS_READ, self::MAPPINGS_UPDATE, self::MATRIX_EXPORT, self::INSPECTOR_USE],
-        'governance.data_protection_officer' => [...self::CONTROL, self::AUDIT_EXPORT, self::AUDIT_HOLD],
-        'governance.security_officer' => [...self::CONTROL, self::AUDIT_EXPORT, self::AUDIT_HOLD, self::ROLES_SUSPEND, self::ASSIGNMENTS_SUSPEND],
+        'governance.data_protection_officer' => [...self::CONTROL, self::AUDIT_EXPORT, self::AUDIT_HOLD, self::EMERGENCY_REVIEW],
+        'governance.security_officer' => [...self::CONTROL, self::AUDIT_EXPORT, self::AUDIT_HOLD, self::EMERGENCY_REVIEW, self::ROLES_SUSPEND, self::ASSIGNMENTS_SUSPEND],
         'governance.auditor' => [self::ROLES_READ, self::ASSIGNMENTS_READ, self::MAPPINGS_READ, self::MATRIX_EXPORT, self::AUDIT_READ],
         'board.president' => [self::APPROVALS_REVIEW, self::APPROVALS_APPROVE],
     ];

@@ -63,7 +63,7 @@ final class SchemasTest extends TestCase
     /** Jede Version hat je Schema gültige und ungültige Beispiele; `v2` kennt die Verträge des Rollenkonzepts (E52, E53). */
     public function test_every_schema_has_examples(): void
     {
-        $this->assertSame(['access-assignment', 'access-state', 'event', 'oidc-claims'], Schemas::VERSIONS['v2']);
+        $this->assertSame(['access-assignment', 'access-state', 'account-status', 'account-status-request', 'event', 'oidc-claims'], Schemas::VERSIONS['v2']);
         foreach (Schemas::VERSIONS as $version => $names) {
             foreach ($names as $name) {
                 $this->assertFileExists(Schemas::path($name, $version));

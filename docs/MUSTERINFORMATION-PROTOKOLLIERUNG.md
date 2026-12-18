@@ -100,7 +100,10 @@ die übliche Verwaltung hat es nicht:
   Vorgesetzte zur Leistungsbeurteilung weitergegeben. [Das Organ regelt, wann es Vorgesetzten oder der Personalstelle
   offensteht, etwa bei einem Verdacht auf Missbrauch.]
 - Den **Notfallzugriff** des Plattformbetriebs melden wir [den Organisations-Admins, der ISV und der bzw. dem
-  Datenschutzbeauftragten]; er wird innert 5 Arbeitstagen gesichtet.
+  Datenschutzbeauftragten]; er wird innert 5 Arbeitstagen gesichtet. Er dauert höchstens 60 Minuten und umfasst nur
+  einzelne, ausdrücklich genannte Rechte, nie einen Export. Jede Nutzung steht mit dem Recht und den Referenzen der
+  eingesehenen Datensätze im Protokoll. Bleibt die Sichtung aus oder ergibt sie Bedenken, erfährt es [das
+  Schulpräsidium].
 
 #### 5. Ihre Rechte
 
@@ -139,6 +142,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Frist ab Ende der Zuweisung bei Rollen und Freigaben; höchstens 10 Jahre ohne Ende | F76; `FROM_END`, `MAX_DAYS` | Im Test |
 | Nach Ablauf bleibt eine leere Hülle ohne Angaben zur Person | F76; `SecurityRetention::CONTENT` | Im Test |
 | Halt bei Vorfall, Auskunftsgesuch oder Verfahren | F78; `SecurityHolds` | Im Test |
+| Bekanntgaben an Stellen ohne Anmeldung (z. B. Volksschulamt, KESB): erfasst werden Grundlage (Typ und Verweis), Art der empfangenden Stelle und die Referenzen der Datensätze, nie Angaben zur empfangenden Person; Aufbewahrung 5 Jahre; Auskunft nach Datensatz noch offen (O15) | F89; `Security\Disclosures` (#317) | Im Test |
 | Lesen nur eigene Organisation, mit `access.audit.read`; Export mit `access.audit.export`, Begründung, zweitem Faktor | R43, E75, F81; `AuditLog` | Im Test |
 | Leserechte ab Werk: Datenschutz, ISV, Revision; Export nur Datenschutz und ISV; nicht Organisations-Admin | E75; `AccessAdministration::TEMPLATE` | Im Test |
 | Jede Abfrage steht im Protokoll, auch abgewiesene | F81 (`access.audit.viewed`, `.disclosed`, `.exported`) | Im Test |
@@ -146,6 +150,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Export höchstens 5000 Einträge | F81 | Im Test |
 | Notfallzugriff: Meldung und Sichtung innert 5 Arbeitstagen | E42 | Im Test |
 | Kontrolle und Vergabe nie bei derselben Person | E47 | Im Test |
+| Anmeldung über einen Anbieter (OIDC): `login.*`, `identity.*`, `logout.succeeded`, `step_up.*` mit Zeitpunkt, Anbieter, interner Konto-ID, Fehlercode und «Faktor vom Anbieter ja/nein»; nie Subjekt, Domäne, `acr`/`amr`, E-Mail-Adresse, Token oder IP; Aufbewahrung 1 Jahr | Core #220, #353; `FederationAudit` | Im Test |
 
 ## Offene Punkte
 
@@ -162,5 +167,6 @@ Diese Punkte betreffen den Text und sind noch nicht entschieden; der Text nennt 
 
 ## Verlauf
 
+- 2026-12-18: Bekanntgaben mit Grundlage und Kategorie der Stelle (F89, #317).
 - 2026-12-18: Zugriffe mit besonders schützenswerten Rechten 5 Jahre, mit erhöhtem Schutz 12 Monate (E81, #315).
 - 2026-12-18: angelegt (#242), nachdem das Zugriffsprotokoll (#157, #188) umgesetzt ist.
