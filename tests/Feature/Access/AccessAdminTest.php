@@ -12,6 +12,7 @@ use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\CustomRoles;
 use EduKSX\Core\Access\RoleMappings;
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -337,5 +338,42 @@ final class AccessAdminTest extends TestCase
         $this->assertStringContainsString('rollen-rechte', (string) $file->headers->get('Content-Disposition'));
         $this->post('/rechte/export', ['format' => 'csv'], self::as('konto-17'))->assertForbidden();
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.matrix.exported')->count());
+    }
+
+    /**
+     * R43, F81: Die Seite «Protokoll» zeigt die Einträge der eigenen Organisation, gibt Auskunft zu einem Konto und
+     * exportiert nur mit dem eigenen Recht, Begründung und frischem zweitem Faktor; jede Abfrage steht im Protokoll.
+     */
+    public function test_audit_page_lists_discloses_and_exports(): void
+    {
+        $this->get('/rechte/protokoll', self::as('konto-17'))->assertForbidden();
+        $page = $this->get('/rechte/protokoll?aktion=access.assignment.&ergebnis=ok', self::as('konto-9'));
+        $page->assertOk()->assertSee('access.assignment.')->assertSee('Protokoll exportieren')->assertDontSee('access.audit.viewed');
+        $page->assertHeader('Cache-Control', 'no-store, private');
+        $this->get('/rechte/protokoll?aktion=Access', self::as('konto-9'))->assertRedirect('/rechte/protokoll')->assertSessionHasErrors('filter');
+        $this->get('/rechte/protokoll?von=2026-12-19&bis=2026-12-18', self::as('konto-9'))->assertSessionHasErrors('filter');
+
+        $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
+            ->assertSee('Auskunft zum Konto konto-17');
+        $this->post('/rechte/protokoll/auskunft', ['konto' => 'vorname.name@schule.example'], self::as('konto-9'))->assertSessionHasErrors('konto');
+        $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-17'))->assertForbidden();
+
+        $form = ['begruendung' => 'ISV-2026-014', 'format' => 'csv', 'aktion' => 'access.assignment.'];
+        $this->post('/rechte/protokoll/export', $form, self::as('konto-9'))->assertRedirect('/rechte/protokoll')->assertSessionHasErrors('schritt');
+        $fresh = [StepUp::SESSION => now()->getTimestamp()];
+        $this->withSession($fresh)->post('/rechte/protokoll/export', ['begruendung' => ' '] + $form, self::as('konto-9'))->assertSessionHasErrors('schritt');
+        $file = $this->withSession($fresh)->post('/rechte/protokoll/export', $form, self::as('konto-9'));
+        $file->assertOk();
+        $this->assertStringContainsString('sicherheitsprotokoll', (string) $file->headers->get('Content-Disposition'));
+        $this->withSession($fresh)->post('/rechte/protokoll/export', $form, self::as('konto-8'))->assertForbidden();
+
+        $count = fn (string $action, string $result): int => DB::table('security_events')->where('action', $action)->where('result', $result)->count();
+        $this->assertSame(1, $count('access.audit.viewed', 'ok'));
+        $this->assertSame(1, $count('access.audit.viewed', 'denied'));
+        $this->assertSame(1, $count('access.audit.disclosed', 'ok'));
+        $this->assertSame(1, $count('access.audit.disclosed', 'denied'));
+        $this->assertSame(1, $count('access.audit.exported', 'ok'));
+        $this->assertSame(1, $count('access.audit.exported', 'denied'));
+        $this->assertNotNull(DB::table('security_events')->where('action', 'access.audit.exported')->where('result', 'ok')->value('reason'));
     }
 }

@@ -29,6 +29,9 @@
             @if ($nav['inspector'] ?? true)
                 <li><a href="{{ route('eduksx.access.inspector') }}" @if (request()->routeIs('eduksx.access.inspector')) aria-current="page" @endif>{{ __('eduksx::access.inspector') }}</a></li>
             @endif
+            @if ($nav['audit'] ?? true)
+                <li><a href="{{ route('eduksx.access.audit') }}" @if (request()->routeIs('eduksx.access.audit')) aria-current="page" @endif>{{ __('eduksx::access.audit') }}</a></li>
+            @endif
         </ul>
     </nav>
 </header>

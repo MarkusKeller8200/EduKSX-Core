@@ -30,6 +30,7 @@ use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
+use EduKSX\Core\Http\Controllers\AccessAuditController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
@@ -307,6 +308,9 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('ueberpruefung/{id}', [AccessReviewsController::class, 'confirm'])->middleware('throttle:30,1')->name('review.confirm');
                     Route::get('inspektor', [AccessInspectorController::class, 'index'])->name('inspector');
                     Route::post('inspektor', [AccessInspectorController::class, 'explain'])->middleware('throttle:30,1')->name('inspector.explain');
+                    Route::get('protokoll', [AccessAuditController::class, 'index'])->middleware('throttle:60,1')->name('audit');
+                    Route::post('protokoll/auskunft', [AccessAuditController::class, 'disclose'])->middleware('throttle:30,1')->name('audit.disclose');
+                    Route::post('protokoll/export', [AccessAuditController::class, 'export'])->middleware('throttle:10,1')->name('audit.export');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
                     Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('throttle:30,1')->name('roles.store');
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');

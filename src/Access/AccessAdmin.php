@@ -107,7 +107,7 @@ final class AccessAdmin
     /**
      * Welche Seiten die Navigation dieser Person zeigt: nur, was sie mit ihren Rechten auch öffnen kann.
      *
-     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool}
+     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool}
      */
     public static function navigation(Request $request): array
     {
@@ -129,6 +129,7 @@ final class AccessAdmin
             'mapping' => $any(AccessAdministration::MAPPINGS_READ),
             'reviews' => $any(AccessAdministration::REVIEWS_MANAGE),
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
+            'audit' => $any(AccessAdministration::AUDIT_READ),
         ];
     }
 }
