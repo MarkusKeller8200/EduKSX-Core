@@ -190,6 +190,11 @@
         },
         {
             "von": "Console",
+            "nach": "Events",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
             "nach": "Federation",
             "rueckbezug": false
         },
@@ -286,6 +291,21 @@
         {
             "von": "Database",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Security",
             "rueckbezug": false
         },
         {

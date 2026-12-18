@@ -2,11 +2,11 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
-use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\Jwks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Settings\Settings;
