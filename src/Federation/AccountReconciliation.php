@@ -23,7 +23,9 @@ namespace EduKSX\Core\Federation;
 interface AccountReconciliation extends AccountLifecycle
 {
     /**
-     * Organisationen, zu denen die Konten im Modul gehören (nur Zugehörigkeiten aus Ident), je Konto-ID. Konten ohne
+     * Organisationen, zu denen die Konten im Modul gehören (nur Zugehörigkeiten aus Ident), je Konto-ID. Verbindlich:
+     * auch ruhende Zugehörigkeiten (Schritt 1) gehören dazu; fehlt eine, gilt sie als im Modul entfernt, und der Core
+     * löscht nur seinen Vermerk. Konten ohne
      * Zugehörigkeit dürfen fehlen; sie fragt der Abgleich nicht an (sie sind nach K2 gesperrt und werden nach der Frist
      * des Moduls gelöscht).
      *

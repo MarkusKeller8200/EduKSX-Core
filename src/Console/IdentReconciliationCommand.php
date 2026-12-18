@@ -14,8 +14,9 @@ use InvalidArgumentException;
  *     php artisan eduksx:bestandsabgleich                       # Lauf jetzt
  *     php artisan eduksx:bestandsabgleich --falls-faellig       # Zeitplan (alle 15 Minuten)
  *     php artisan eduksx:bestandsabgleich --status              # Stand, gehaltene Läufe je Organisation
- *     php artisan eduksx:bestandsabgleich --freigeben --person=<UUID> --grund="…"
- *     php artisan eduksx:bestandsabgleich --verwerfen --person=<UUID> --grund="…"
+ *     php artisan eduksx:bestandsabgleich --freigeben --lauf=<ID> --person=<UUID> --grund="…"
+ *     php artisan eduksx:bestandsabgleich --verwerfen --lauf=<ID> --person=<UUID> --grund="…"
+ *     php artisan eduksx:bestandsabgleich --vermerke-aufheben --person=<UUID> --grund="…"   # nach dem Ausschalten
  *     php artisan eduksx:bestandsabgleich --schwelle=unknown_count=4 --person=<UUID> --grund="…"
  *
  * @internal
@@ -27,6 +28,8 @@ final class IdentReconciliationCommand extends Command
         {--status : Stand zeigen, nichts ändern}
         {--freigeben : gehaltene Läufe freigeben (Notbremse), danach Lauf}
         {--verwerfen : gehaltene Läufe verwerfen; Sperren bleiben, Paare zählen neu, danach Lauf}
+        {--lauf= : Kennung des jüngsten gehaltenen Laufs aus --status (Freigeben, Verwerfen)}
+        {--vermerke-aufheben : alle Vermerke aufheben, wenn der Abgleich dauerhaft ausgeschaltet ist}
         {--schwelle=* : Schwelle der Notbremse ändern, z. B. unknown_count=4 (höchstens das Vierfache)}
         {--person= : UUID des Kontos der handelnden Person im Betrieb}
         {--grund= : Grund, Pflicht bei Entscheiden (ohne Namen von Personen)}';
@@ -44,12 +47,16 @@ final class IdentReconciliationCommand extends Command
         try {
             if ($this->option('freigeben') || $this->option('verwerfen')) {
                 $decided = $this->option('freigeben')
-                    ? IdentReconciliation::release((string) $this->option('person'), (string) $this->option('grund'))
-                    : IdentReconciliation::discard((string) $this->option('person'), (string) $this->option('grund'));
-                $this->line($decided === 0 ? 'Kein gehaltener Lauf.' : "{$decided} Lauf/Läufe entschieden.");
-                if ($decided === 0) {
+                    ? IdentReconciliation::release((string) $this->option('lauf'), (string) $this->option('person'), (string) $this->option('grund'))
+                    : IdentReconciliation::discard((string) $this->option('lauf'), (string) $this->option('person'), (string) $this->option('grund'));
+                $this->line("{$decided} Lauf/Läufe entschieden.");
+                if (! IdentReconciliation::enabled()) {
                     return self::SUCCESS;
                 }
+            } elseif ($this->option('vermerke-aufheben')) {
+                $this->line(IdentReconciliation::releaseAll((string) $this->option('person'), (string) $this->option('grund')).' Vermerk(e) aufgehoben.');
+
+                return self::SUCCESS;
             } elseif ($this->option('schwelle') !== []) {
                 $values = [];
                 foreach ((array) $this->option('schwelle') as $pair) {
@@ -108,7 +115,7 @@ final class IdentReconciliationCommand extends Command
             $this->warn("Gehalten: Lauf {$hold['id']} vom {$hold['started_at']} UTC");
             $rows = [];
             foreach ($hold['counts'] as $organizationId => $byStatus) {
-                $rows[] = [$organizationId === IdentReconciliation::ACCOUNT_SCOPE ? 'Konto (alle Organisationen)' : $organizationId, $byStatus['unknown'] ?? 0, $byStatus['removed'] ?? 0, $byStatus['unassigned'] ?? 0];
+                $rows[] = [$organizationId, $byStatus['unknown'] ?? 0, $byStatus['removed'] ?? 0, $byStatus['unassigned'] ?? 0];
             }
             $this->table(['Organisation', 'unknown', 'removed', 'unassigned'], $rows);
         }

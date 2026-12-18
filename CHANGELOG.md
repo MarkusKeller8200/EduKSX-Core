@@ -23,7 +23,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Verbindungen). Systemprüfung `ident_reconciliation` (3 bzw. 7 Tage ohne Lauf, Notbremse 7 Tage, Token), Kennzahlen
   `ident_reconciliation_*`. Ab Werk aus (`EDUKSX_IDENT_RECONCILIATION`); Löschung bei `unknown` zusätzlich erst mit
   `EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN` (Auflage C10, Stabilität der Subjekte). Die Tabellen des Abgleichs
-  kommen nie aus einer Sicherung (`BackupRestore::KEEP`). Datenschutz: privacy-reviewer, Auflagen C1–C11.
+  kommen nie aus einer Sicherung (`BackupRestore::KEEP`). Entscheide nennen den Lauf (`--lauf`), danach werden die
+  Zahlen je Organisation gelöscht; `--vermerke-aufheben` räumt nach dem Ausschalten auf. Datenschutz: privacy-reviewer,
+  Auflagen C1–C11 (Plan) und D1–D5 (Code). **Übernahme nötig:** Module mit `eduksx.federation.ident_provider` zeigen
+  in der Systemprüfung neu einen Fehler, bis der Bestandsabgleich eingerichtet ist (`AccountReconciliation`, Tabellen,
+  Token) oder `ident_reconciliation` aus `eduksx.system.checks` genommen wird.
 - **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
   Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
   solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr

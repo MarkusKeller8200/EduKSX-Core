@@ -24,6 +24,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
@@ -286,7 +287,7 @@ final class IdentReconciliationTest extends TestCase
         $second = IdentReconciliation::run();
         $this->assertSame(0, $second['executed'], 'gehaltener Lauf: keine Löschung');
 
-        $this->assertSame(1, IdentReconciliation::release(self::PERSON, 'Rücksprache mit der Schule, Löschungen bestätigt'));
+        $this->assertSame(1, IdentReconciliation::release($hold['id'], self::PERSON, 'Rücksprache mit der Schule, Löschungen bestätigt'));
         $third = IdentReconciliation::run();
         $this->assertSame(3, $third['executed']);
         $released = DB::table('security_events')->where('action', 'ident_reconciliation.released')->first();
@@ -302,7 +303,8 @@ final class IdentReconciliationTest extends TestCase
         }
         IdentReconciliation::run();
 
-        $this->assertSame(1, IdentReconciliation::discard(self::PERSON, 'Stand bei Ident wird geprüft'));
+        $this->assertSame(1, IdentReconciliation::discard(IdentReconciliation::holds()[0]['id'], self::PERSON, 'Stand bei Ident wird geprüft'));
+        $this->assertSame(0, DB::table(IdentReconciliation::RUNS)->whereNotNull('held_counts')->count(), 'Zahlen je Organisation nach dem Entscheid gelöscht (D3)');
         $this->assertTrue(IdentReconciliation::isSuspended($this->acc(1)), 'Sperre bleibt (C3)');
 
         $this->later(25);
@@ -314,7 +316,7 @@ final class IdentReconciliationTest extends TestCase
     public function test_entscheide_verlangen_person_und_grund(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        IdentReconciliation::release('betrieb', 'Grund');
+        IdentReconciliation::release('0193a1b2-0000-7000-8000-00000000ab01', 'betrieb', 'Grund');
     }
 
     public function test_schwellen_hoechstens_vierfach(): void
@@ -421,6 +423,106 @@ final class IdentReconciliationTest extends TestCase
 
         $dump = json_encode([DB::table('security_events')->get(), DB::table(IdentReconciliation::RUNS)->get(), DB::table(IdentReconciliation::MARKS)->get(), IdentReconciliation::health(), IdentReconciliation::counts()]);
         $this->assertStringNotContainsString('sub-geheim', (string) $dump);
+    }
+
+    public function test_entfernte_zugehoerigkeit_loescht_nur_den_vermerk(): void
+    {
+        $this->account($this->acc(1), 'sub-0001', self::ORG, self::ORG2);
+        foreach (range(2, 6) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+        }
+        $this->ident['sub-0001|'.self::ORG2] = 'removed';
+        IdentReconciliation::run();
+
+        $this->accounts->memberships[$this->acc(1)] = [self::ORG];   // im Modul entfernt
+        $this->later(1);
+        IdentReconciliation::run();
+
+        $this->assertSame([['suspend', $this->acc(1), self::ORG2]], $this->accounts->calls, 'kein release()');
+        $this->assertFalse(IdentReconciliation::isSuspended($this->acc(1), self::ORG2));
+    }
+
+    public function test_fehler_im_modul_beendet_den_lauf_ohne_personendaten(): void
+    {
+        $this->account($this->acc(1), 'sub-geheim-0001');
+        $this->accounts->failOn = 'hasLocalAssignment';
+        $this->ident['sub-geheim-0001|'.self::ORG] = 'unassigned';
+        Log::spy();
+
+        $result = IdentReconciliation::run();
+
+        $this->assertSame('failed', $result['result']);
+        $this->assertSame('module', $result['reason']);
+        $this->assertSame(0, DB::table(IdentReconciliation::RUNS)->where('result', 'running')->count());
+        Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => $message === 'eduksx.ident_reconciliation.failed' && ! str_contains((string) json_encode($context), 'geheim'));
+    }
+
+    public function test_entscheid_gilt_nur_bis_zum_genannten_lauf(): void
+    {
+        foreach (range(1, 8) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+            $this->ident[sprintf('sub-%04d|', $n).self::ORG] = $n <= 3 ? 'unknown' : 'active';
+        }
+        IdentReconciliation::run();
+        $first = IdentReconciliation::holds()[0]['id'];
+        foreach (range(4, 6) as $n) {
+            $this->ident[sprintf('sub-%04d|', $n).self::ORG] = 'unknown';
+        }
+        $this->later(1);
+        IdentReconciliation::run();
+        $this->assertCount(2, IdentReconciliation::holds());
+
+        IdentReconciliation::release($first, self::PERSON, 'erster Lauf geprüft');
+
+        $this->assertCount(1, IdentReconciliation::holds(), 'der spätere Lauf bleibt gehalten');
+        $this->expectException(InvalidArgumentException::class);
+        IdentReconciliation::release($first, self::PERSON, 'schon entschieden');
+    }
+
+    public function test_noch_kein_erfolgreicher_lauf_ist_eine_warnung(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $this->httpStatus = 503;
+        IdentReconciliation::run();
+
+        $this->assertSame('warning', IdentReconciliation::health()[0][0]);
+    }
+
+    public function test_ausgeschaltet_mit_vermerken_warnt_und_laesst_sich_aufraeumen(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        foreach (range(2, 4) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+        }
+        $this->ident['sub-0001|'.self::ORG] = 'unknown';
+        IdentReconciliation::run();
+        config()->set('eduksx.ident_reconciliation.enabled', false);
+        config()->set('eduksx.federation.ident_provider', null);
+
+        $this->assertSame('warning', IdentReconciliation::health()[0][0]);
+        $this->assertSame(1, IdentReconciliation::releaseAll(self::PERSON, 'Abgleich ausgeschaltet'));
+        $this->assertSame([], IdentReconciliation::health());
+        $this->assertContains('ident_reconciliation.marks_released', $this->actions());
+    }
+
+    public function test_befehl_status_entscheid_schwelle_und_zeitplan(): void
+    {
+        foreach (range(1, 4) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+            $this->ident[sprintf('sub-%04d|', $n).self::ORG] = $n <= 3 ? 'unknown' : 'active';
+        }
+        $this->artisan('eduksx:bestandsabgleich')->expectsOutputToContain('held')->assertExitCode(0);
+        $hold = IdentReconciliation::holds()[0]['id'];
+        $this->artisan('eduksx:bestandsabgleich', ['--status' => true])->expectsOutputToContain('Gehalten: Lauf '.$hold)->assertExitCode(0);
+        $this->artisan('eduksx:bestandsabgleich', ['--freigeben' => true, '--lauf' => $hold, '--person' => 'betrieb', '--grund' => 'x'])->assertExitCode(2);
+        $this->artisan('eduksx:bestandsabgleich', ['--verwerfen' => true, '--lauf' => $hold, '--person' => self::PERSON, '--grund' => 'Stand prüfen'])->expectsOutputToContain('1 Lauf/Läufe entschieden')->assertExitCode(0);
+        $this->artisan('eduksx:bestandsabgleich', ['--schwelle' => ['unknown_count=8'], '--person' => self::PERSON, '--grund' => 'grosser Bestand'])->expectsOutput('Schwellen geändert.')->assertExitCode(0);
+        $this->assertSame(8, IdentReconciliation::thresholds()['unknown_count']);
+        $this->artisan('eduksx:bestandsabgleich', ['--schwelle' => ['gibtsnicht=1'], '--person' => self::PERSON, '--grund' => 'x'])->assertExitCode(2);
+        $this->artisan('eduksx:bestandsabgleich', ['--falls-faellig' => true])->assertExitCode(0);
+        $this->artisan('eduksx:bestandsabgleich', ['--vermerke-aufheben' => true, '--person' => self::PERSON, '--grund' => 'Test'])->expectsOutputToContain('Vermerk(e) aufgehoben')->assertExitCode(0);
+        $this->httpStatus = 503;
+        $this->artisan('eduksx:bestandsabgleich')->assertExitCode(1);
     }
 
     public function test_faellig_ab_der_startzeit_der_instanz(): void
@@ -549,8 +651,14 @@ final class ReconciledAccounts extends LifecycleOnlyAccounts implements AccountR
         return array_intersect_key($this->memberships, array_flip($accountIds));
     }
 
+    public ?string $failOn = null;
+
     public function hasLocalAssignment(string $accountId, string $organizationId): bool
     {
+        if ($this->failOn === 'hasLocalAssignment') {
+            throw new \RuntimeException('Fehler mit sub-geheim-0001 im Text');
+        }
+
         return isset($this->local[$accountId.'|'.$organizationId]);
     }
 
