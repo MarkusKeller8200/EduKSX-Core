@@ -50,6 +50,8 @@ final class ZusatzbereicheTest extends TestCase
         $this->assertNotContains('eduksx-assignment-review', $scheduled);
         $this->assertNotContains('eduksx-guest-access-prune', $scheduled);
         $this->assertNotContains('eduksx-events-prune', $scheduled);
+        $this->assertNotContains('eduksx-auth-mode-reminder', $scheduled);
+        $this->assertNotContains('eduksx-auth-mode-prune', $scheduled);
     }
 
     public function test_migrationen_der_zusatzbereiche_werden_nie_von_selbst_geladen(): void

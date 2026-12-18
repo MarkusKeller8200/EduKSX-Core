@@ -32,6 +32,8 @@ final class FederationAuditLogoutTest extends TestCase
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
+        // Einstellungen angelegt: sonst bricht die fehlende Tabelle auf PostgreSQL die Testtransaktion ab
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/settings');
     }
 
     protected function defineEnvironment($app): void

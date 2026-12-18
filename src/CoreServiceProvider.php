@@ -12,6 +12,7 @@ use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Console\AccessStateCommand;
 use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\AssignmentReviewCommand;
+use EduKSX\Core\Console\AuthModeCommand;
 use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
@@ -127,7 +128,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, FirstAdminCommand::class, ResumeAdminCommand::class, DebugCommand::class, FederationCheckCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, FirstAdminCommand::class, ResumeAdminCommand::class, DebugCommand::class, FederationCheckCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -142,6 +143,10 @@ final class CoreServiceProvider extends ServiceProvider
                 if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
                     $schedule->command('eduksx:zugriffsstand', ['--voll' => true])->dailyAt('03:40')->name('eduksx-access-state-full');
+                }
+                if (Federation::enabled()) {
+                    $schedule->command('eduksx:anmeldemodus', ['--erinnern' => true])->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
+                    $schedule->command('eduksx:anmeldemodus', ['--prune' => true])->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                 }
                 if (AccessState::enabled() && AccessState::local()) {
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();

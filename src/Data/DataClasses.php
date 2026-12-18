@@ -192,6 +192,13 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'auth_mode_changes' => [
+            'id' => DataClass::Internal,
+            'mode' => DataClass::Internal,
+            'provider' => DataClass::Internal,
+            'reason' => DataClass::Internal,
+            'changed_at' => DataClass::Internal,
+        ],
         'identity_links' => [
             'id' => DataClass::Internal,
             'issuer' => DataClass::Internal,

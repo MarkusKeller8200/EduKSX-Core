@@ -2,13 +2,16 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Jwks;
+use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Probeanmeldung, technischer Teil (docs/PLAN-OIDC-CLIENT-2026-12.md §6 Etappe 5, #220): prüft Einstellungen, Discovery,
@@ -32,6 +35,12 @@ final class FederationCheckCommand extends Command
 
             return self::FAILURE;
         }
+        try {
+            $mode = AuthMode::current();
+        } catch (Throwable) {
+            $mode = 'unbekannt (Datenbank nicht lesbar)';
+        }
+        $this->line('Anmeldemodus: '.$mode.'; Moduswechsel '.(Federation::accounts() instanceof ModeAccounts ? 'möglich' : 'nicht möglich (Resolver ohne ModeAccounts)').'.');
         try {
             $provider = Federation::provider($key);
         } catch (InvalidArgumentException $e) {

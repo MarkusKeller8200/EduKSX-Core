@@ -7,6 +7,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Anmeldung, Moduswechsel (#189):** `Federation\AuthMode` führt den Anmeldemodus `local`, `federated` oder `mixed`
+  (KONZEPT-ANMELDUNG §2) in der Hilfstabelle `auth_mode_changes` (ohne Konto-ID). Umschalten auf den Anbieter nur mit
+  Probeanmeldung desselben Admin-Kontos, frischem zweitem Faktor und bereitem Notfallkonto; lokale Sitzungen normaler
+  Konten enden sofort. Danach melden sich lokal nur Notfallkonten an (in `mixed` auch Externe ohne Verwaltungsrecht),
+  mit gleicher Antwort und Antwortzeit wie bei falschem Passwort. Zurück auf `local` mit zweitem Faktor oder im Notfall
+  per Befehl. Übergangsfrist nach AN5 mit Erinnerung 7 Tage vor Ende; Deaktivierung nicht verknüpfter Konten von Hand
+  (`eduksx:anmeldemodus --deaktivieren --bestaetigt`). Neue Schnittstelle `Federation\ModeAccounts`, Ereignisse unter
+  `Federation\Events`, Einträge `auth.mode_changed`, `auth.mode_refused`, `breakglass.login`, `auth.grace_ended`,
+  `account.deactivated` im Sicherheitsprotokoll.
 - **Rollenmodell, Etappe 5, Zugang ohne Konto (#149):** `Access\GuestAccess` stellt befristete Zugänge per Link und
   Einmalcode aus (R13, E38, E44): Funktionsrolle, Geltungsbereiche und Grundlage wie bei einer Zuweisung, höchstens
   90 Tage, Link und Code nur als Hash und nur über verschiedene Kanäle, Code einmal verwendbar und atomar verbraucht,
