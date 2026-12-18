@@ -174,6 +174,22 @@ return [
     ],
 
     /*
+    | Löschregister ausserhalb der Datenbank (DB-Standard B3, #276): Ablage nur anhängend unter `path`, getrennt von den
+    | Datenbanksicherungen (eigenes Volumen); jede Zeile verschlüsselt mit `key` (base64, aus
+    | `php artisan eduksx:loeschregister --schluessel`). Frühere Schlüssel nach einem Wechsel unter `previous_keys`.
+    | `targets`: Art → Ziele «tabelle.spalte», aus denen apply() nach einer Wiederherstellung löscht; Module ergänzen
+    | eigene Arten mit ErasureRegister::targets().
+    */
+    'erasure' => [
+        'key' => env('EDUKSX_ERASURE_KEY'),
+        'previous_keys' => [],
+        'path' => env('EDUKSX_ERASURE_PATH'),   // null = storage/app/eduksx/loeschregister
+        'targets' => [
+            'account' => ['access_assignments.subject', 'data_changes.subject_id'],
+        ],
+    ],
+
+    /*
     | Bereitschaft GET /health (S5, API D6). Kritische Prüfungen führen bei «fail» zu 503, die übrigen zu «degraded».
     */
     'health' => [

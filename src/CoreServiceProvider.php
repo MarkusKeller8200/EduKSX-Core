@@ -15,6 +15,7 @@ use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\AssignmentReviewCommand;
 use EduKSX\Core\Console\AuthModeCommand;
 use EduKSX\Core\Console\DebugCommand;
+use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\LogPackageCommand;
@@ -25,6 +26,7 @@ use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
+use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
@@ -139,7 +141,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, DebugCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, ResumeAdminCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, ResumeAdminCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -197,6 +199,14 @@ final class CoreServiceProvider extends ServiceProvider
             });
         }
 
+        // Löschregister (B3, #276): Konten, die Ident endgültig gelöscht hat, dürfen mit keiner Sicherung zurückkommen
+        if (ErasureRegister::enabled()) {
+            Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $event): void {
+                if (is_string($event->data['subject'] ?? null) && $event->data['subject'] !== '') {
+                    ErasureRegister::record('account', $event->data['subject'], 'source');
+                }
+            });
+        }
         // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)
         if (GuestAccess::enabled()) {
             Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {

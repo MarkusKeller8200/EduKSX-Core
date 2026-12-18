@@ -34,6 +34,10 @@
             "schicht": "dienste",
             "kurz": "Spam-Schutz für öffentliche Formulare"
         },
+        "Erasure": {
+            "schicht": "dienste",
+            "kurz": "Löschregister ausserhalb der Datenbank (B3)"
+        },
         "Service": {
             "schicht": "fach",
             "kurz": "Servicekonten, Tokens"
@@ -190,6 +194,11 @@
         },
         {
             "von": "Console",
+            "nach": "Erasure",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
             "nach": "Federation",
             "rueckbezug": false
         },
@@ -240,6 +249,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Erasure",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Events",
             "rueckbezug": false
         },
@@ -286,6 +300,11 @@
         {
             "von": "Database",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Erasure",
+            "nach": "Security",
             "rueckbezug": false
         },
         {

@@ -27,6 +27,7 @@ return [
     'Mail' => ['schicht' => 'fach', 'kurz' => 'E-Mail-Versand, Mail-Protokoll', 'suiten' => ['unit', 'feature', 'integration'], 'abdeckung' => 90, 'msi' => 66], // Ziel 80 %
     'Security' => ['schicht' => 'dienste', 'kurz' => 'Sicherheitsprotokoll', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 52], // Ziel 80 %
     'Spam' => ['schicht' => 'dienste', 'kurz' => 'Spam-Schutz für öffentliche Formulare', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #97
+    'Erasure' => ['schicht' => 'dienste', 'kurz' => 'Löschregister ausserhalb der Datenbank (B3)', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #276
     'Service' => ['schicht' => 'fach', 'kurz' => 'Servicekonten, Tokens', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 68], // Ziel 80 %
 
     // Daten und Betrieb
