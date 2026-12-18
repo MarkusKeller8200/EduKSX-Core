@@ -75,6 +75,7 @@ final class AuditLogTest extends TestCase
     protected function tearDown(): void
     {
         AccessAudit::using(null);
+        SecurityLog::forgetting(null);
         CarbonImmutable::setTestNow();
         parent::tearDown();
     }
@@ -286,10 +287,19 @@ final class AuditLogTest extends TestCase
         $this->assertSame(0, AccessAudit::flushDenied());
         $this->assertSame(6, $count());
 
+        // Kontolöschung: offene Zähler des Kontos verfallen, ohne einen neuen Eintrag mit dem Konto zu erzeugen
+        AccessAudit::write($denied(self::PERSON));
+        AccessAudit::write($denied(self::PERSON));
+        SecurityLog::forget(self::PERSON);
+        $this->travel(61)->minutes();
+        $this->assertSame(0, AccessAudit::flushDenied());
+        $this->assertSame(7, $count());
+        $this->assertSame(0, DB::table('security_events')->where('actor_id', self::PERSON)->count());
+
         config(['eduksx.security_log.denied_window_minutes' => 0]);
         AccessAudit::write($denied(self::PERSON));
         AccessAudit::write($denied(self::PERSON));
-        $this->assertSame(8, $count(), 'ohne Zeitfenster steht jede Ablehnung einzeln');
+        $this->assertSame(9, $count(), 'ohne Zeitfenster steht jede Ablehnung einzeln');
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 }

@@ -6,9 +6,11 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Halt im Sicherheitsprotokoll (#188, K4; DB-Standard A7a Regel 8, Rollenkonzept E40): Solange ein Sicherheitsvorfall,
@@ -181,8 +183,12 @@ final class SecurityHolds
         $limit = CarbonImmutable::now('UTC')->subYears(self::MAX_YEARS)->toDateTimeString();
         $count = 0;
         foreach (DB::table(self::TABLE)->whereNull('released_at')->where('created_at', '<=', $limit)->orderBy('created_at')->get(['id', 'organization_id']) as $row) {
-            self::end((string) $row->organization_id, (string) $row->id, Actor::console(), 'max_duration');
-            $count++;
+            try {
+                self::end((string) $row->organization_id, (string) $row->id, Actor::console(), 'max_duration');
+                $count++;
+            } catch (InvalidArgumentException) {
+                // inzwischen von Hand aufgehoben
+            }
         }
 
         return $count;
@@ -191,6 +197,7 @@ final class SecurityHolds
     /**
      * Halte melden, deren Überprüfung seit {@see ESCALATE_DAYS} Tagen überfällig ist: einmal je fälligem Datum ein
      * Eintrag `security_log.hold_escalated` und das Ereignis {@see SecurityHoldOverdue} (für den täglichen Befehl).
+     * Der Eintrag ist der Merker: Ist er nach seiner Frist geleert, wird ein immer noch überfälliger Halt erneut gemeldet.
      *
      * @return int Anzahl der neu gemeldeten Halte
      */
@@ -203,14 +210,22 @@ final class SecurityHolds
         $count = 0;
         foreach (DB::table(self::TABLE)->whereNull('released_at')->where('review_on', '<', $limit)->orderBy('review_on')->get(['id', 'organization_id', 'review_on']) as $row) {
             $review = substr((string) $row->review_on, 0, 10);
-            $known = DB::table(SecurityLog::table())->where('action', 'security_log.hold_escalated')->where('target_type', 'security_hold')
+            $known = DB::table(SecurityLog::table())->where('organization_id', (string) $row->organization_id)
+                ->where('action', 'security_log.hold_escalated')->where('target_type', 'security_hold')
                 ->where('target_id', (string) $row->id)->where('occurred_at', '>=', $review.' 00:00:00')->exists();
             if ($known) {
                 continue;   // für dieses Datum schon gemeldet; nach einer Verlängerung beginnt es neu
             }
+            try {
+                SecurityHoldOverdue::dispatch((string) $row->organization_id, (string) $row->id, $review);
+            } catch (Throwable $e) {
+                // die Meldung kam nicht an: kein Eintrag, der nächste Lauf versucht es wieder
+                Log::warning('eduksx.security.hold_escalation_failed', ['exception' => $e::class]);
+
+                continue;
+            }
             SecurityLog::step('security_log.hold_escalated', ['type' => 'security_hold', 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
                 ['review_on' => $review], null, Actor::console());
-            SecurityHoldOverdue::dispatch((string) $row->organization_id, (string) $row->id, $review);
             $count++;
         }
 

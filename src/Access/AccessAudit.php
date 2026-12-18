@@ -79,11 +79,21 @@ final class AccessAudit
                 RoleClaim::GUEST => 'guest',
                 default => 'unknown',
             }, $uuid ? $subject : null];
-            if (! $allowed && self::repeated($organization, $actor, $details)) {
+            $key = $allowed ? null : self::deniedKey($organization, $actor, $details);
+            if ($key !== null && self::repeated($key, $organization, $actor, $details)) {
                 return;   // gleiche Ablehnung im laufenden Zeitfenster: nur gezählt (F81 d)
             }
-            SecurityLog::step('access.decision.'.($allowed ? 'allowed' : 'denied'), null, $allowed ? 'ok' : 'denied', $organization, $details, null, new Actor(...$actor));
+            try {
+                SecurityLog::step('access.decision.'.($allowed ? 'allowed' : 'denied'), null, $allowed ? 'ok' : 'denied', $organization, $details, null, new Actor(...$actor));
+            } catch (Throwable $e) {
+                if ($key !== null) {
+                    Cache::forget($key);   // ohne ersten Eintrag kein Fenster: die nächste Ablehnung wird wieder geschrieben
+                }
+                throw $e;
+            }
         });
+        // wird ein Konto vergessen, verfallen seine offenen Zähler, bevor sie einen neuen Eintrag erzeugen
+        SecurityLog::forgetting(self::dropDenied(...));
     }
 
     /** Zeitfenster in Minuten, in dem gleiche Ablehnungen desselben Kontos ein Eintrag sind (F81 d); 0 = jede einzeln. */
@@ -107,21 +117,44 @@ final class AccessAudit
             return 0;
         }
         $written = 0;
-        self::locked(self::DENIED_INDEX, function () use (&$written): void {
-            $open = Cache::get(self::DENIED_INDEX, []);
-            $open = is_array($open) ? $open : [];
-            foreach (array_keys($open) as $key) {
-                $state = Cache::get((string) $key);
+        foreach (self::openDenied() as $key) {
+            self::locked($key, function () use ($key, &$written): void {
+                $state = Cache::get($key);
                 if (is_array($state) && is_int($state['from'] ?? null) && now()->getTimestamp() - $state['from'] < self::deniedWindow() * 60) {
-                    continue;   // Fenster läuft noch
+                    return;   // Fenster läuft noch
                 }
-                $written += self::close((string) $key, is_array($state) ? $state : null);
-                unset($open[$key]);
-            }
-            Cache::put(self::DENIED_INDEX, $open, self::DENIED_TTL);
-        });
+                $written += self::close($key, is_array($state) ? $state : null);
+                self::index($key, false);
+            });
+        }
 
         return $written;
+    }
+
+    /**
+     * Offene Zähler eines Kontos verwerfen, ohne Eintrag (Kontolöschung; `SecurityLog::forget()` ruft das auf).
+     *
+     * @return int Anzahl der verworfenen Zähler
+     */
+    public static function dropDenied(string $accountId): int
+    {
+        $id = strtolower($accountId);
+        $dropped = 0;
+        foreach ($id === '' ? [] : self::openDenied() as $key) {
+            $state = Cache::get($key);
+            $actor = is_array($state) && is_array($state['actor'] ?? null) ? $state['actor'] : [];
+            $details = is_array($state) && is_array($state['details'] ?? null) ? $state['details'] : [];
+            foreach ([$actor[1] ?? null, $details['by'] ?? null, $details['session'] ?? null] as $value) {
+                if (is_string($value) && strtolower($value) === $id) {
+                    Cache::forget($key);
+                    self::index($key, false);
+                    $dropped++;
+                    break;
+                }
+            }
+        }
+
+        return $dropped;
     }
 
     private const DENIED_INDEX = 'eduksx.access.denied.open';
@@ -129,25 +162,42 @@ final class AccessAudit
     /** Sekunden, die ein Zähler höchstens im Cache liegt: länger als jedes Fenster und als der Abstand des Befehls. */
     private const DENIED_TTL = 172800;
 
+    /** Höchstzahl offener Zähler; darüber steht jede Ablehnung einzeln im Protokoll, bis der Befehl aufgeräumt hat. */
+    private const DENIED_MAX = 5000;
+
     /**
-     * Gleiche Ablehnung (Organisation, Akteur, Recht, Grund, Kontext) im laufenden Zeitfenster? Dann wird sie nur
-     * gezählt. Die erste Ablehnung eines Fensters steht sofort im Protokoll; die Anzahl der Wiederholungen folgt beim
-     * Abschluss des Fensters. Der Zähler liegt im Cache: Geht er verloren, fehlt die Anzahl, nie die erste Ablehnung.
+     * Schlüssel des Zählers: Organisation, Akteur, Recht, Grund, Kontext. Nur ein Hash, keine Kennung im Klartext.
+     * Null: keine Zusammenfassung (Fenster 0).
      *
      * @param  array{0: string, 1: string|null}  $actor
      * @param  array<string, mixed>  $details
      */
-    private static function repeated(?string $organization, array $actor, array $details): bool
+    private static function deniedKey(?string $organization, array $actor, array $details): ?string
     {
-        $window = self::deniedWindow() * 60;
-        if ($window === 0) {
-            return false;
+        if (self::deniedWindow() === 0) {
+            return null;
         }
         $same = array_intersect_key($details, array_flip(['ability', 'reason', 'context', 'by', 'session']));
         ksort($same);
-        $key = 'eduksx.access.denied.'.hash('sha256', (string) json_encode([$organization, $actor, $same]));
+
+        return 'eduksx.access.denied.'.hash('sha256', (string) json_encode([$organization, $actor, $same], JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
+
+    /**
+     * Gleiche Ablehnung im laufenden Zeitfenster? Dann wird sie nur gezählt. Die erste Ablehnung eines Fensters steht
+     * sofort im Protokoll (mit ihren Angaben; die Zusammenfassung trägt dieselben); die Anzahl der Wiederholungen
+     * folgt beim Abschluss des Fensters. Der Zähler liegt im Cache: Geht er verloren, fehlt die Anzahl, nie die erste
+     * Ablehnung.
+     *
+     * @param  array{0: string, 1: string|null}  $actor
+     * @param  array<string, mixed>  $details
+     */
+    private static function repeated(string $key, ?string $organization, array $actor, array $details): bool
+    {
+        $window = self::deniedWindow() * 60;
         $repeated = false;
-        self::locked($key, function () use ($key, $window, $organization, $actor, $details, &$repeated): void {
+        $opened = false;
+        self::locked($key, function () use ($key, $window, $organization, $actor, $details, &$repeated, &$opened): void {
             $state = Cache::get($key);
             $now = now()->getTimestamp();
             if (is_array($state) && is_int($state['from'] ?? null) && $now - $state['from'] < $window) {
@@ -158,14 +208,39 @@ final class AccessAudit
                 return;
             }
             self::close($key, is_array($state) ? $state : null);
+            if ($state === null && count(self::openDenied()) >= self::DENIED_MAX) {
+                return;   // zu viele offene Zähler: einzeln schreiben
+            }
             Cache::put($key, ['from' => $now, 'count' => 0, 'organization' => $organization, 'actor' => $actor, 'details' => $details], self::DENIED_TTL);
-            self::locked(self::DENIED_INDEX, function () use ($key): void {
-                $open = Cache::get(self::DENIED_INDEX, []);
-                Cache::put(self::DENIED_INDEX, [...(is_array($open) ? $open : []), $key => true], self::DENIED_TTL);
-            });
+            $opened = true;
         });
+        if ($opened) {
+            self::index($key, true);
+        }
 
         return $repeated;
+    }
+
+    /** @return list<string> */
+    private static function openDenied(): array
+    {
+        $open = Cache::get(self::DENIED_INDEX, []);
+
+        return array_values(array_map(strval(...), array_keys(is_array($open) ? $open : [])));
+    }
+
+    private static function index(string $key, bool $open): void
+    {
+        self::locked(self::DENIED_INDEX, function () use ($key, $open): void {
+            $list = Cache::get(self::DENIED_INDEX, []);
+            $list = is_array($list) ? $list : [];
+            if ($open) {
+                $list[$key] = true;
+            } else {
+                unset($list[$key]);
+            }
+            Cache::put(self::DENIED_INDEX, $list, self::DENIED_TTL);
+        });
     }
 
     /**

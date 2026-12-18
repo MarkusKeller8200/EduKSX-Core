@@ -7,6 +7,7 @@ use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Sicherheitsprotokoll prüfen und Prüfpunkt ins Protokoll schreiben (DB-Standard A7); --prune leert nach Frist
@@ -30,7 +31,11 @@ final class SecurityLogCommand extends Command
         if ($this->option('prune')) {
             $this->line(SecurityLog::prune().' Eintrag/Einträge gelöscht.');
         }
-        AccessAudit::flushDenied();   // zusammengefasste Ablehnungen abschliessen (F81 d)
+        try {
+            AccessAudit::flushDenied();   // zusammengefasste Ablehnungen abschliessen (F81 d)
+        } catch (Throwable $e) {
+            Log::warning('eduksx.security.denied_flush_failed', ['exception' => $e::class]);
+        }
         $expired = SecurityHolds::expire();
         if ($expired > 0) {
             $this->warn("{$expired} Halt(e) nach der Höchstdauer von ".SecurityHolds::MAX_YEARS.' Jahren aufgehoben.');
