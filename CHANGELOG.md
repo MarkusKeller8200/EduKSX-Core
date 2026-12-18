@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Konten aus Ident, Etappe 1 (#184):** Neue optionale Schnittstelle `Federation\AccountLifecycle`. Mit
+  `eduksx.federation.ident_provider` gibt Core Sperre (`ident.user.disabled`), Löschung (`ident.user.deleted`) und
+  gelöschte Organisation (`ident.organization.deleted`) über S4 an das Kontomodell des Moduls weiter, entfernt nach
+  einer Löschung Verknüpfung und Konto-ID im Sicherheitsprotokoll (Pseudonym bleibt) und protokolliert ohne Subjekt.
+  Plan mit Auflagen Q1–Q8 des privacy-reviewer und Entscheiden K1–K7 vom 18.12.2026.
 - **Seite «Protokoll» der Rechteverwaltung (#188):** Unter `protokoll` zeigt die gemeinsame Rechteverwaltung das
   Sicherheitsprotokoll der eigenen Organisation (Filter nach Aktion, Ergebnis, Zeitraum), gibt Auskunft zu einem Konto
   und exportiert mit `access.audit.export`, Begründung und frischem zweitem Faktor. Festlegung F82.

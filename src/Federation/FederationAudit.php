@@ -20,6 +20,9 @@ final class FederationAudit
 {
     public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused'];
 
+    /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
+    public const LIFECYCLE_EVENTS = ['account.locked_by_ident', 'account.deleted_by_ident', 'organization.removed_by_ident'];
+
     public static function record(string $event, ?string $provider, ?string $accountId = null, ?string $reason = null): void
     {
         if (! in_array($event, self::EVENTS, true) || ! SecurityLog::installed()) {
@@ -33,5 +36,21 @@ final class FederationAudit
             $details['reason'] = in_array($reason, FederationFailed::REASONS, true) ? $reason : 'malformed';
         }
         SecurityLog::record($event, null, $details, null, $accountId !== null && Str::isUuid($accountId) ? new Actor('user', $accountId) : Actor::system());
+    }
+
+    /**
+     * Konten aus Ident (#184, Auflage Q4): Ausführung einer Sperre, Löschung oder Entfernung im Modul. Feste Feldliste:
+     * Ereignis, Ziel (Konto- bzw. Organisations-ID), Ergebnis `ok`, Anbieter; handelnde Stelle ist das System. Nie das
+     * Subjekt. Die Konto-ID bleibt nach einer Löschung als Ziel und als `actor_id` älterer Zeilen stehen, bis die Frist
+     * des Sicherheitsprotokolls sie entfernt.
+     *
+     * @param  'account'|'organization'  $targetType
+     */
+    public static function lifecycle(string $event, string $provider, string $targetType, string $targetId, ?string $organizationId = null): void
+    {
+        if (! in_array($event, self::LIFECYCLE_EVENTS, true) || ! SecurityLog::installed()) {
+            return;
+        }
+        SecurityLog::step($event, ['type' => $targetType, 'id' => $targetId], 'ok', $organizationId !== null && Str::isUuid($organizationId) ? $organizationId : null, ['method' => 'oidc', 'provider' => $provider], null, Actor::system());
     }
 }
