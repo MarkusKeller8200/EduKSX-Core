@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Anmeldung über OIDC, Etappe 1 (#216):** Gerüst des Bausteins `Federation` (`@experimental`): Anbieter als
+  Wertobjekt `Federation\Provider` (Arten `entra` und `generic`, bei Entra feste Mandanten-ID, Scopes nur `openid`,
+  `profile`, `email`, Geheimnis nur verschlüsselt in den Einstellungen), Konfiguration `eduksx.federation` (Vorgabe aus)
+  und Tabelle `identity_links` mit abschliessender Feldliste (`vendor:publish --tag=eduksx-federation-migrations`).
+  Für Module ändert sich nichts.
 - **Excel und CSV (#96):** Neuer Bereich `Spreadsheet`, aus dem Glossary übernommen und ohne Zusatzpaket:
   `SpreadsheetReader` (erstes Blatt einer `.xlsx` oder CSV, nur verlangte Spalten, Grenzen für Zeilen, Grösse und
   ZIP-Inhalt), `SpreadsheetWriter` (CSV für Excel Schweiz mit Schutz gegen Formeln, `.xlsx` nur mit Texten),

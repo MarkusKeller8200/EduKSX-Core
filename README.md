@@ -70,6 +70,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
+| Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | noch nichts; Routen unter `eduksx.federation.prefix` folgen mit #218 |
 
 Immer geladen und ohne Wirkung, solange nichts sie nutzt: die Artisan-Befehle aller Bereiche, der Mail-Transport
 `eduksx`, die Middleware-Namen `eduksx.step-up` und `eduksx.service-token`, das Abruflimit `eduksx-events`. Zum Kern
@@ -319,6 +320,20 @@ Route::post('/admin/notfall', fn (Request $r) => EmergencyAccess::start($r, $r->
     ->middleware(['auth', 'eduksx.step-up']);
 Event::listen(EmergencyAccessChanged::class, NotifyOrganizationAdmins::class);
 ```
+
+### Anmeldung über OIDC (im Aufbau)
+
+Baustein `EduKSX\Core\Federation` nach [docs/PLAN-OIDC-CLIENT-2026-12.md](docs/PLAN-OIDC-CLIENT-2026-12.md) (#162,
+Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt Standard (AN1).
+
+| Teil | Stand | Status |
+| --- | --- | --- |
+| `Federation\Provider`, `ProviderKind`: Anbieter `entra` (feste Mandanten-ID, «common» verboten) und `generic`; Scopes nur `openid`, `profile`, `email`; Geheimnis nur in den Einstellungen (`federation.{anbieter}.client_secret`, Typ `secret`) | #216 | In Arbeit |
+| Tabelle `identity_links` (Aussteller, Subjekt, Konto, bei Entra `tid`/`oid`, Zeitpunkt der Verknüpfung; kein Name, keine E-Mail-Adresse, keine Tokens) | #216 | In Arbeit |
+| Discovery, Schlüssel, Prüfung des ID-Tokens | #217 | Offen |
+| Ablauf mit PKCE, Routen, Controller | #218 | Offen |
+| Verknüpfung mit dem Konto (`AccountResolver` im Modul) | #219 | Offen |
+| Abmelden, Sicherheitsprotokoll, Probeanmeldung | #220 | Offen |
 
 ### Anmeldung (Stufe 1)
 
