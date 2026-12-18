@@ -252,7 +252,7 @@ final class PlatformAssignmentsTest extends TestCase
 
         $this->assertTrue(Gate::forUser(new GenericUser(['id' => 'betrieb-1']))->allows('platform.manage'));
         $this->assertFalse(Gate::forUser(new GenericUser(['id' => 'fremd-9']))->allows('platform.manage'));
-        $this->assertFalse(Gate::forUser(new GenericUser(['id' => 'betrieb-1']))->allows('terms.read', ['organization' => [self::ORG]]));
+        $this->assertFalse(Gate::forUser(new GenericUser(['id' => 'betrieb-1']))->allows('terms.read', [['organization' => [self::ORG]]]));
     }
 
     /** E41, E82 (P3): Die letzte wirksame Betriebsrolle lässt sich nicht entziehen; jede andere schon, mit sofortiger Wirkung. */
@@ -372,13 +372,13 @@ final class PlatformAssignmentsTest extends TestCase
         $this->assertCount(2, $open);
         foreach ([[$byAccount['konto-17'], 'konto-17'], [$byAccount['konto-17'], 'fremd-9'], [$byAccount['admin-1'], 'admin-1']] as [$id, $by]) {
             try {
-                RoleProposals::confirm($id, $by, ['class' => 'class-3a']);
+                RoleProposals::confirm($id, $by, ['class' => 'class-3a'], self::until(7));
                 $this->fail('Erwartet: abgewiesen.');
             } catch (AssignmentRefused) {
                 $this->assertSame(1, DB::table('access_assignments')->count());
             }
         }
-        $assignment = RoleProposals::confirm($byAccount['konto-17'], 'admin-1', ['class' => 'class-3a']);
+        $assignment = RoleProposals::confirm($byAccount['konto-17'], 'admin-1', ['class' => 'class-3a'], self::until(7));   // Klasse gilt je Schuljahr: Ende Pflicht (R9)
 
         $this->assertSame(Assignments::ACTIVE, Assignments::state($assignment));
         $this->assertSame(['class' => 'class-3a'], Assignments::find($assignment)?->scopes);
@@ -418,7 +418,7 @@ final class PlatformAssignmentsTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-18T08:00:00Z'));
 
         try {
-            RoleProposals::confirm($id, 'admin-1', ['class' => 'class-3a']);
+            RoleProposals::confirm($id, 'admin-1', ['class' => 'class-3a'], self::until(7));
             $this->fail('Erwartet: abgewiesen.');
         } catch (AssignmentRefused) {
             $this->assertSame(['expired' => 1, 'pruned' => 0], RoleProposals::expire());
