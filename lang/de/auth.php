@@ -14,4 +14,5 @@ return [
     'step_up_wrong_code' => 'Der Code stimmt nicht.',
     'step_up_locked' => 'Zu viele Versuche. Bitte in :seconds Sekunden nochmals.',
     'step_up_confirmed' => 'Bestätigt. Sie können die Aktion jetzt ausführen.',
+    'federation_failed' => 'Die Anmeldung beim Anbieter hat nicht geklappt. Bitte nochmals versuchen oder anders anmelden.',
 ];

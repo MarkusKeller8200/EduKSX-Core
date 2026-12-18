@@ -52,6 +52,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 | Excel und CSV lesen und schreiben, Download, Schutz gegen Formeln | `Spreadsheet\SpreadsheetReader`, `Spreadsheet\SpreadsheetWriter`, `Spreadsheet\Download` | #96 |
 | Spam-Schutz für öffentliche Formulare (Honeypot oder Turnstile) | `Spam\SpamGuard` | #97 |
+| Systemseite: Prüfungen, Umgebung, Versionen | `System\SystemOverview`, `System\SystemChecks`, `System\EnvironmentOverview`, `System\UpdateCheck` | #93 |
 
 ### Kern und Zusatz
 
@@ -73,7 +74,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` | – |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
-| Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | noch nichts; Routen unter `eduksx.federation.prefix` folgen mit #218 |
+| Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | Routen `eduksx.federation.*` unter `eduksx.federation.prefix`, Einstellungen `federation.{anbieter}.client_secret` |
 
 Immer geladen und ohne Wirkung, solange nichts sie nutzt: die Artisan-Befehle aller Bereiche, der Mail-Transport
 `eduksx`, die Middleware-Namen `eduksx.step-up` und `eduksx.service-token`, das Abruflimit `eduksx-events`. Zum Kern
@@ -350,7 +351,7 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 | `Federation\Provider`, `ProviderKind`: Anbieter `entra` (feste Mandanten-ID, «common» verboten) und `generic`; Scopes nur `openid`, `profile`, `email`; Geheimnis nur in den Einstellungen (`federation.{anbieter}.client_secret`, Typ `secret`) | #216 | In Arbeit |
 | Tabelle `identity_links` (Aussteller, Subjekt, Konto, bei Entra `tid`/`oid`, Zeitpunkt der Verknüpfung; kein Name, keine E-Mail-Adresse, keine Tokens) | #216 | In Arbeit |
 | `Federation\Discovery` (Aussteller genau wie eingerichtet, nur https, 1 Stunde vorgehalten), `Federation\Jwks` (1 Stunde, bei unbekannter `kid` ein Neuabruf mit Sperrfrist 60 Sekunden), `Federation\IdTokenVerifier` (nur RS256/ES256, `kid` Pflicht, `iss`, `aud`, `azp`, `exp`, `iat`, `nbf`, `nonce`, bei Entra `tid`/`oid`; Toleranz höchstens 60 Sekunden). Ergebnis ist nur eine `Federation\Identity`, alle übrigen Claims werden verworfen; Fehler als `FederationFailed` mit festem Code | #217 | In Arbeit |
-| Ablauf mit PKCE, Routen, Controller | #218 | Offen |
+| `Federation\AuthorizationRequest` (PKCE S256, `state` und `nonce` nur in der Sitzung, einmalig, höchstens 5 offen und 10 Minuten), `Federation\TokenClient` (vertraulicher Client, Geheimnis aus den Einstellungen, Access- und Refresh-Token verworfen), `FederationController` mit Routen `eduksx.federation.redirect` (`GET {präfix}/{anbieter}`) und `eduksx.federation.callback` (`GET {präfix}/{anbieter}/rueck`): prüft `state`, Rücksprungadresse und `iss`, erneuert die Sitzungs-ID und übergibt die `Identity` an `Federation::completeUsing()` des Moduls (bis #219) | #218 | In Arbeit |
 | Verknüpfung mit dem Konto (`AccountResolver` im Modul) | #219 | Offen |
 | Abmelden, Sicherheitsprotokoll, Probeanmeldung | #220 | Offen |
 
@@ -449,6 +450,29 @@ Bei `honeypot` sendet das Formular beide Felder versteckt mit: `honeypot_field` 
 Sicherheitskopfzeilen `frame-src` selbst um `https://challenges.cloudflare.com`; bei einem Ausfall von Cloudflare wird
 abgewiesen. Der Honeypot hält einfache Bots ab, nicht gezielte Angriffe (der Zeitpunkt ist nicht einmalig); die Route
 zusätzlich mit einem Abruflimit schützen. Die Anzeige im Formular gehört zu `@eduksx/ui`.
+### Systemseite
+
+Daten für die Seite «System» der Administration (#93, aus dem Glossary). Die Seite gehört hinter ein Recht für
+Administrator:innen (Pflicht im Modul); die Anzeige baut das Modul bzw. `@eduksx/ui`. Hinweise eigener Prüfungen sind
+feste Texte ohne Personendaten oder Geheimnisse.
+
+```php
+return Inertia::render('admin/system', SystemOverview::toArray());
+SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 'zuletzt 18.12.2026 03:00'));
+```
+
+- **Prüfungen** (`SystemChecks::run()`): Liste aus Bereich, Name, Status `ok`/`warning`/`error` und Hinweis.
+  Eingebaut (Auswahl in `eduksx.system.checks`): APP_KEY, APP_DEBUG und APP_URL im Betrieb, sichere Cookies,
+  Datenbank, Speicher, Mail-Versand, Warteschlange und alle Prüfungen von `/health`. Wirft eine Prüfung, erscheint ein
+  Fehler mit festem Text; Einzelheiten nur im Protokoll.
+- **Umgebung** (`EnvironmentOverview::items()`): gemeinsame Werte, ergänzt um `eduksx.system.environment`. Geheimnisse
+  nur «gesetzt / nicht gesetzt»; als geheim gilt auch jeder Name mit KEY, SECRET, PASS, PWD, TOKEN, DSN, CREDENTIAL,
+  PRIVATE, AUTH, SALT oder COOKIE. Zugangsdaten in Adressen (`user:pass@`) werden ausgeblendet. Bei `NAME_FILE` nur
+  «aus Datei».
+- **Umgebung der Instanz:** `SystemOverview::stage()` → `dev`, `test` oder `prod` aus `APP_ENV`.
+- **Neuere Version** (`UpdateCheck::status()`): fragt höchstens täglich die Releases auf GitHub ab (nur die
+  Versionsnummer; GitHub sieht die Adresse des Servers), nach einem Fehlschlag wieder nach 15 Minuten. Opt-in je
+  Instanz: nur mit `EDUKSX_UPDATE_CHECK=true` und `EDUKSX_UPDATE_REPO` (`owner/name`).
 
 ### Sicherheitsprotokoll
 

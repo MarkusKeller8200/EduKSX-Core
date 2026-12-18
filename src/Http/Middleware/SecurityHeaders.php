@@ -34,7 +34,9 @@ final class SecurityHeaders
             "base-uri 'self'",
         ]));
         $headers->set('X-Content-Type-Options', 'nosniff');
-        $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        if (! $headers->has('Referrer-Policy')) {   // strengere Vorgabe einer Route bleibt (z. B. no-referrer bei OIDC)
+            $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
         $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
         if ($request->isSecure()) {
             $headers->set('Strict-Transport-Security', (string) config('eduksx.security_headers.hsts'));

@@ -115,9 +115,18 @@ final class IdTokenVerifierTest extends TestCase
         }
     }
 
+    public function test_acr_und_amr_nur_mit_freigabe_als_zweiter_faktor(): void
+    {
+        $identity = IdTokenVerifier::verify($this->generic(), $this->token(['acr' => 'mfa', 'amr' => ['otp']]), self::NONCE);
+
+        $this->assertNull($identity->acr);
+        $this->assertSame([], $identity->amr);
+    }
+
     public function test_gueltiges_token_ergibt_nur_die_identitaet(): void
     {
-        $identity = IdTokenVerifier::verify($this->generic(), $this->token(['email' => 'person@example.test', 'name' => 'Erfunden', 'acr' => 'mfa', 'amr' => ['pwd', 'otp'], 'sid' => 'sid-1']), self::NONCE);
+        $provider = Provider::fromArray('gen', ['kind' => 'generic', 'issuer' => self::ISSUER, 'client_id' => 'client-1', 'second_factor' => true]);
+        $identity = IdTokenVerifier::verify($provider, $this->token(['email' => 'person@example.test', 'name' => 'Erfunden', 'acr' => 'mfa', 'amr' => ['pwd', 'otp'], 'sid' => 'sid-1']), self::NONCE);
 
         $this->assertSame('gen', $identity->provider);
         $this->assertSame(self::ISSUER, $identity->issuer);

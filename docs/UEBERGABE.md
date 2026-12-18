@@ -57,6 +57,22 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
 
+## Kleine Bausteine aus dem Glossary (18.12.2026, #96, #97, #93)
+
+Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; openspout aus dem Vorschlag in #96 nicht
+übernommen). reviewer und privacy-reviewer: alle drei «unbedenklich mit Auflagen», Code-Auflagen behoben.
+
+| Punkt | Status |
+| --- | --- |
+| #96 Excel und CSV: Bereich `Spreadsheet` (Reader, Writer, Download, Ereignis `TableExported`), PR #224 | Im Test |
+| Exporte protokollieren: Entscheid Kachel «mit Zugriffsprotokoll 2c»; bis dahin nur `TableExported` (vermerkt auf #157) | Offen |
+| #97 Spam-Schutz: Bereich `Spam` (`SpamGuard`, Vorgabe Honeypot ohne externen Dienst), PR #227 | Im Test |
+| Turnstile: Entscheid Kachel «behalten, nur mit Freigabe je Instanz» und Hinweis in der Datenschutzerklärung | 🟢 Erledigt |
+| #93 Systemseite: Bereich `System` (`SystemChecks`, `EnvironmentOverview`, `UpdateCheck`, `SystemOverview`), PR #233 | Im Test |
+| Prüfung auf neuere Versionen: Entscheid Kachel «Opt-in je Instanz» (`EDUKSX_UPDATE_CHECK=true` und `EDUKSX_UPDATE_REPO`) | 🟢 Erledigt |
+| Glossary und Registry auf die Bausteine umstellen (je eigenes Issue, Testliste der Issues) | Offen |
+| Anzeige in `@eduksx/ui` (Spam-Felder, Systemseite) | Offen |
+
 ## Plan OIDC-Client (17.12.2026, #162)
 
 - [PLAN-OIDC-CLIENT-2026-12.md](PLAN-OIDC-CLIENT-2026-12.md): Baustein `Federation`, fünf Etappen. Status: Offen.
@@ -72,6 +88,11 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
   im Protokoll (#220) nur `FederationFailed::$reason`, nie `getPrevious()`, nie `subject`, `sid`, `amr`; in #218 die
   `Identity` nicht ganz in die Sitzung legen, `acr`/`amr` nur mit `second_factor`; Adressen aus der Discovery (SSRF) im
   Konzept festhalten. Status: Offen.
+- Aus der Datenschutzprüfung zu Etappe 3 (18.12.2026, «mit Auflagen», Code-Auflagen behoben: Test «Geheimnis, Code und
+  Prüfwert nie in Protokoll, Antwort oder Sitzung», `acr`/`amr` nur mit `second_factor`, Hinweis zur Sitzung an
+  `completeUsing`, `Referrer-Policy: no-referrer`): Für den Betrieb festhalten, dass Zugriffsprotokolle von Webserver
+  und Proxy die Adressen `*/rueck` (mit `code` und `state`) nicht aufzeichnen und Debug-Werkzeuge (Telescope, Debugbar,
+  Pulse) den Token-Endpunkt nicht mitschreiben (Operation). Status: Offen.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)
