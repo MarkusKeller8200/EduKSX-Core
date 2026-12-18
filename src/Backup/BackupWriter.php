@@ -34,7 +34,7 @@ use Throwable;
  */
 final class BackupWriter
 {
-    public const TRIGGERS = ['manual', 'pre_update', 'scheduled'];
+    public const TRIGGERS = ['manual', 'pre_update', 'scheduled', 'pre_restore'];
 
     /** Grund bzw. Geschäftsnummer: kurz, ohne Adressen und Namen mit Leerzeichen-Folgen (SI12). */
     public const REASON_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9 ._\/:#-]{0,79}$/';
@@ -236,8 +236,7 @@ final class BackupWriter
     private static function tables(array $tables, Closure $emit, Closure $each): array
     {
         $skip = array_map('strval', (array) config('eduksx.backups.skip_tables', []));
-        $configured = config('database.migrations');
-        $migrationTable = is_array($configured) && is_string($configured['table'] ?? null) ? $configured['table'] : (is_string($configured) ? $configured : 'migrations');
+        $migrationTable = self::migrationTable();
         $counts = [];
         $migrations = [];
         foreach ($tables as $table) {
@@ -288,6 +287,36 @@ final class BackupWriter
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
         return $pdo;
+    }
+
+    /** Name der Tabelle mit den Migrationen (`database.migrations`). */
+    public static function migrationTable(): string
+    {
+        $configured = config('database.migrations');
+
+        return is_array($configured) && is_string($configured['table'] ?? null) ? $configured['table'] : (is_string($configured) ? $configured : 'migrations');
+    }
+
+    /**
+     * Stand der Migrationen wie im Manifest: Anzahl, letzte und Prüfsumme über die sortierten Namen.
+     *
+     * @return array{count: int, last: string|null, sha256: string}
+     */
+    public static function migrationState(Connection $db): array
+    {
+        $names = [];
+        if ($db->getSchemaBuilder()->hasTable(self::migrationTable())) {
+            foreach ($db->table(self::migrationTable())->pluck('migration') as $name) {
+                $names[] = (string) $name;
+            }
+        }
+        sort($names);
+
+        return [
+            'count' => count($names),
+            'last' => $names === [] ? null : $names[count($names) - 1],
+            'sha256' => hash('sha256', implode("\n", $names)),
+        ];
     }
 
     /**

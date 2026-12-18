@@ -138,6 +138,11 @@
         },
         {
             "von": "Access",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
             "nach": "Security",
             "rueckbezug": false
         },
@@ -184,6 +189,11 @@
         {
             "von": "Backup",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Backup",
+            "nach": "Erasure",
             "rueckbezug": false
         },
         {

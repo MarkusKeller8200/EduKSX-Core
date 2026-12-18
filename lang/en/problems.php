@@ -23,4 +23,5 @@ return [
     'unknown_source' => 'Sender not allowed.',
     'event_failed' => 'Event not processed.',
     'step_up_required' => 'Confirmation with the second factor required.',
+    'processing_restricted' => 'Processing of this record is restricted.',
 ];

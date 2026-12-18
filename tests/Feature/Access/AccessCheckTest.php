@@ -91,9 +91,10 @@ final class AccessCheckTest extends TestCase
                 'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false, 'actors' => ['person', 'guest']]),
                 'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
                 'pupils.read_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz lesen', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true]),
+                'pupils.support' => self::ability('Lernende: Förderplanung lesen', ['inheritable' => false, 'delegable' => false, 'sensitive' => true, 'approval' => true]),
                 'pupils.export_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz exportieren', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true, 'step_up' => true]),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'pupils.read_protected'], 'editor' => ['pupils.write', 'pupils.merge', 'pupils.export_protected']],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'pupils.read_protected', 'pupils.support'], 'editor' => ['pupils.write', 'pupils.merge', 'pupils.export_protected']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
         ];
     }
@@ -453,5 +454,25 @@ final class AccessCheckTest extends TestCase
         $this->assertTrue($decision->allowed);
         $this->assertTrue(end($entries)['export']);
         $this->assertSame(['a-23'], end($entries)['assignments']);
+    }
+
+    /** E81, E33: Ein erlaubter Zugriff mit einem besonders schützenswerten Recht ist für das Protokoll gekennzeichnet (5 Jahre), eine Ablehnung nicht. */
+    public function test_sensitive_access_is_marked_for_the_log(): void
+    {
+        self::state(5);
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = $entry;
+        });
+
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request('pupils.support'))->allowed);
+        $this->assertTrue($entries[0]['sensitive']);
+        $this->assertNotSame([], AccessCheck::scopes(self::claim(), self::request('pupils.support'), self::TYPES));
+        $this->assertTrue($entries[1]['sensitive'], 'auch die Abfrage über Geltungsbereiche');
+
+        $this->assertFalse(AccessCheck::decide(self::claim(), self::request('pupils.support', ['class' => ['class-4b'], 'site' => ['site-sued'], 'level' => ['cycle-2']]))->allowed);
+        $this->assertArrayNotHasKey('sensitive', $entries[2], 'Ablehnungen bleiben bei 12 Monaten');
+        $this->assertTrue(AccessCheck::decide(self::claim(), self::request())->allowed);
+        $this->assertArrayNotHasKey('sensitive', $entries[3], 'übrige Rechte');
     }
 }

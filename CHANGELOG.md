@@ -7,6 +7,34 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Eingeschränkte Bearbeitung (#318; Rollenkonzept E84, DB-Standard B13):** `Access\ProcessingRestrictions` mit
+  Setzen, Überprüfen, Aufheben auf Antrag mit zweiter Person, Einsicht mit Zweckkategorie und – ohne zweite Person,
+  nur lokal – Bestätigung durch das Schulpräsidium (E84 h). Tabelle `processing_restrictions`
+  (`eduksx-processing-restriction-migrations`), Ereignisse `ProcessingRestricted`, `ProcessingRestrictionLifted`,
+  `ProcessingRestrictionReviewDue`, Fehlercode `processing_restricted` (403), Zeitplan 03:55 und 07:35, Protokoll
+  `access.processing.*` (Kategorie `sensitive`, 5 Jahre). Das Manifest prüft die feste Kombination des Rechts
+  `<ressource>.restrict_processing`; die Zuordnung gibt es nie `org_admin` oder `ict.system_admin`.
+- **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
+  Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
+  solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr
+  (`GuestAccess::excluded()`); `purge()` widerruft ihn und entfernt Rolle, Geltungsbereiche und Grundlage
+  (`guest_access.excluded_revoked` mit Anzahl).
+- **Zugriffe mit besonders schützenswerten Rechten 5 Jahre im Sicherheitsprotokoll (#315, E81):** Ein erlaubter
+  Zugriff mit einem `sensitive`-Recht steht als `access.decision.sensitive` in der Kategorie `sensitive` (ab Werk
+  5 Jahre); Ablehnungen und Zugriffe mit erhöhtem Schutz bleiben bei 12 Monaten. Neu `AccessManifest::sensitive()`.
+- **Datensicherung, zweiter Block (#279, #280, #281):**
+  - `Backup\BackupRestore` und Befehl `eduksx:wiederherstellen` (Schalter `restore_command`, ab Werk aus): Probelauf,
+    Bestätigung mit der Kennung, Schlüsselpaar verdeckt oder über die Standardeingabe, Vorher-Sicherung, Wartungsmodus,
+    Tabellen in einer Transaktion in der Reihenfolge der Fremdschlüssel; Sicherheitsprotokoll, Halte und Sperrstand
+    bleiben im laufenden System (`eduksx.backups.keep_tables` ergänzt sie); danach Löschregister und Schritte der Module
+    (`BackupRestore::after()`). Abgewiesen: anderer Migrationsstand, nicht anonymisierte Daten aus einer anderen
+    Umgebung auf dev oder test, fehlendes Löschregister, Sicherung vor dem Stichtag, falscher Schlüssel, Prüfsumme.
+  - `Backup\BackupDownload`: Download nur für den Umzug einer Instanz (Schalter `download`, ab Werk aus). Auftrag mit
+    Zweck und Geschäftsnummer, einmaliger persönlicher Link für höchstens 1 Stunde, Kopie nach dem Versand gelöscht,
+    Obergrenze je 24 Stunden (`download_limit`), jeder Versuch im Sicherheitsprotokoll und als Alarm. Routen nur mit
+    `eduksx.backups.download_middleware` (Anmeldung, `can:`, `eduksx.step-up`).
+  - Unterlagen: Nachtrag Folgenabschätzung (Risiken 24 bis 28, O13, O14), ISDS-Konzept (M20 bis M22), Frage F4 für die
+    Vorabkontrolle, `docs/DATENSICHERUNG-KOPIEN.md` (Regel für heruntergeladene Kopien, Textbausteine).
 - **Entzug der Zugehörigkeit aus Ident (#302, Folge von #184):** `ident.membership.removed` geht über `subject` an die
   neue Methode `Federation\AccountLifecycle::removeMembership($accountId, $organizationId)`: Zugehörigkeit und Rollen
   entfernen, Sitzungen in der Organisation beenden, ohne weitere Zugehörigkeit Konto sperren bis zur Löschfrist
@@ -18,7 +46,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Vorschläge für Plattformrollen; den frischen zweiten Faktor prüft der Core dabei selbst (`Auth\StepUp`), ohne ihn
   zeigt die Seite keine Daten. Unter `rechte/vorschlaege` bestätigt der Organisations-Admin Vorschläge aus der
   Übernahme mit Geltungsbereich und Frist oder lehnt sie ab; nur Vorschläge der eigenen Organisation. Navigation und
-  Texte in vier Sprachen.
+  Texte in vier Sprachen. Rollenkonzept Version 1.27 (F86).
 - **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
   nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
   Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).
@@ -33,7 +61,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   - `Backup\BackupFeatures`, `BackupStore`, `BackupEntry`, `BackupHealth`: Schalter je Modul (`list` an, `create`,
     `download`, `restore_command` aus; `download` bei besonders schützenswerten Daten nur mit zweitem Schalter, beim
     Selbst-Hosting nie), Liste aus Manifesten und dem Ordner des Betriebs (nur lesend, ohne Dateinamen und Pfade),
-    Fristen 30 Tage bzw. Manifest 1 Jahr (`eduksx:sicherungen --prune`, täglich 02:50), Seite «Sicherungen»
+    Fristen 30 Tage bzw. Manifest 1 Jahr (`eduksx:sicherungen --prune`, stündlich, damit Kopien für den Download höchstens 1 Stunde liegen), Seite «Sicherungen»
     (`eduksx.backups.routes`, Middleware mit Rechteprüfung Pflicht) und eingebaute Systemprüfung `backup`.
   - `Backup\BackupWriter`, `BackupCipher`, `BackupArchive`: Dump von SQLite und PostgreSQL als JSON Lines, gepackt und
     mit dem öffentlichen Schlüssel des Betriebs verschlüsselt (libsodium, Strom); konsistenter Schnappschuss, Manifest
