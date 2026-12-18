@@ -38,6 +38,7 @@ return new class extends Migration
             $t->string('ended_by_id', 255)->nullable();
             $t->timestamp('ended_at')->nullable();
             $t->timestamp('reviewed_at')->nullable();
+            $t->timestamp('review_reported_at')->nullable();
             $t->timestamp('created_at');
             $t->string('created_by_id', 255)->nullable();
             $t->timestamp('updated_at');
