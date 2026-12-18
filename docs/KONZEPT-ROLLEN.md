@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.32, Meilenstein 0.9.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.33, Meilenstein 0.9.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1115,6 +1115,28 @@ Stand der Punkte aus F87:
 | F87 e | Betrieb mit Ident: E93 c | Offen (Core #339, EduKSX-Ident #102) |
 | F87 f | Folgenabschätzung um die eingeschränkte Bearbeitung ergänzt: Datenbestand, Risiken 29 bis 34, offene Punkte O20 bis O22 | Im Test (#330) |
 
+## Entscheide 1.33
+
+Sicherheitsprotokoll der Plattform: Lesen der Einträge ohne Organisation (Core #333, Folge von #329). Markus hat am 18.12.2026 per Kachel entschieden: «Eine Rolle, drei feste Rechte», «Nur Auskunft zu zweit», «Behalten und kennzeichnen» und «Abgleich über die Tabelle». Die Regeln stehen im Architektur-Repository (KONZEPT-ROLLEN §8d mit RO16, PP1–PP12; EduKSX-Architektur PR 269). Der `privacy-reviewer` hat den Entwurf geprüft («unbedenklich mit Auflagen», eingearbeitet). **ZU PRÜFEN** durch die Fachperson Datenschutz (Prüfauftrag, Frage 21): Aufgabe und Grundlage des Lesens durch den Betreiber, Karenz, Information der Schulen; vorher wird nicht produktiv gelesen (PP12).
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E95 | Sicherheitsprotokoll der Plattform. Einzelheiten in der Tabelle «Festlegung zu E95» | Sicherheitsprotokoll, Administration (E41, E47, E75, E82), R25, R45 | Offen (Core #343); Lesen ohne Organisation Im Test (Core #329, PR 332) |
+
+| Punkt | Festlegung zu E95 | Status |
+| --- | --- | --- |
+| a Rechte | Drei feste Rechte in der Vorlage der `access.*`-Rechte, Kontext Plattform: `access.platform_audit.read` (Liste), `access.platform_audit.disclose` (Auskunft zu einem Konto), `access.platform_audit.export`. Alle privilegiert mit frischem zweitem Faktor, mit Protokoll, nicht vererbbar, nicht delegierbar, nur Personen. Der Export verlangt eine Begründung (wie E75). Ein Modul übergibt kein eigenes Recht mehr | Offen (Core #343) |
+| b Zweck und Umfang | Zulässig: Vorfälle und Missbrauch erkennen und aufklären, Auskunft an betroffene Personen, Nachweis gegenüber der Aufsicht. Nicht zulässig: Leistungs- und Verhaltenskontrolle, Auswertungen über Schulen hinweg, Suche nach Personen ohne Anlass. Jede Abfrage trägt eine feste Zweckkategorie und eine Geschäftsnummer ohne Namen. Das Recht zeigt nur Einträge ohne Organisation, nie Einträge einer Schule; die Liste bietet keine Suche nach Personen, und Kennungen ohne technische ID erscheinen nur als Art der handelnden Stelle | Offen (Core #343); nur Einträge ohne Organisation: Im Test (PR 332) |
+| c Rolle ab Werk | Die Plattformrolle «Informationssicherheit der Plattform» trägt die drei Rechte und sonst keines. Vergabe nach E41 und E82: Antrag, zweite Person des Plattformbetriebs, höchstens 12 Monate, halbjährliche Überprüfung; die Überprüfung sichtet auch die Zugriffe dieser Rolle | Offen (Core #343) |
+| d Funktionstrennung | E47 gilt auch auf Ebene Plattform und je Person: Wer die Betriebsrolle wirksam hat oder in den letzten 12 Monaten hatte, liest und exportiert nie, und umgekehrt. Geprüft bei der Vergabe und bei jedem Zugriff. Die Dauer der Karenz ist **ZU PRÜFEN** | Zugriff: Im Test (PR 332); Vergabe und Karenz Offen (Core #343) |
+| e Kleine Betreiber | Die Trennung verlangt eine dritte Person. Fehlt sie, ist nur die Auskunft an eine betroffene Person möglich: Eine Person des Betriebs stellt sie zusammen, die zweite bestätigt jeden Vorgang. Liste und Export bleiben gesperrt; für einen Vorfall vergibt der Betrieb die Rolle befristet an eine dritte, auch externe Person | Offen (Core #343) |
+| f Kontrolle der lesenden Person | Jeder Export und jede Auskunft wird dem Plattformbetrieb und der auftraggebenden Stelle gemeldet, nur mit Anzahl und Zweckkategorie | Offen (Core #343) |
+| g Abgelehnte Entscheide ohne gültige Organisation | Sie bleiben im Protokoll der Plattform und tragen das Merkmal `organization_invalid`; der ungültige Wert wird nie gespeichert. Wiederholungen werden wie bisher zusammengefasst (F81 d) | Offen (Core #343) |
+| h Auskunft zu Plattformrollen | Die Auskunft nimmt die Einträge `access.platform.*` über die Zuweisungen des Kontos dazu; das Protokoll erhält kein neues Feld. Die Zeile der Zuweisung bleibt mindestens so lange wie die Einträge, die Auskunft sagt, ob sie vollständig ist, und nennt nie die Kennung der beantragenden oder bestätigenden Person. Löst F84 b für das Protokoll | Offen (Core #343) |
+| i Mit Ident | Vergibt Ident Plattformrollen, setzt es d bei der Vergabe durch; der Core prüft beim Zugriff aus dem Token. Bis dahin weist der Befehl des Betriebs die verbotene Kombination selbst ab | Offen (mit den Plattformrollen in Ident) |
+| k Aufbewahrung | Einträge ohne Organisation folgen den Fristen ihrer Kategorie (E40); Lesen, Auskunft und Export der Plattform stehen selbst im Protokoll. Frist und Löschung der Exportdatei wie beim Export einer Schule (F81 e). Bestätigung der Fristen **ZU PRÜFEN** | Offen |
+| l Folgenabschätzung | Um das Protokoll der Plattform und die Tabelle der Plattformrollen ergänzt (Risiken 35 bis 40, O23 bis O25); löst F84 c. Hülle und Halt (F80 d) bleiben offen | Im Test (#333); F80 d Offen |
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -1142,6 +1164,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Eingeschränkte Bearbeitung (E84 a–h, F87) | Core #318 (PR 325) | Im Test |
 | Schulpräsidium bei der eingeschränkten Bearbeitung im Betrieb mit Ident (E84 h, E93 c) | Core #339, EduKSX-Ident #102 (nach Ident #36) | Offen |
 | Eingeschränkte Bearbeitung: Reihenfolge der Prüfung und gestufte Fristen (E93 a, b) | Core #338 (nach 0.9.0) | Offen |
+| Sicherheitsprotokoll der Plattform: feste Rechte, Zweck, Funktionstrennung, Auskunft (E95) | Core #343 | Offen |
 | Eigenschaft `elevated` für Rechte mit erhöhtem Schutz (E77): Schema, Zugriffsprüfung, Matrix, Inspektor, Sicherheitstests | eigenes Issue #282 (`triage`) | Offen |
 | PHP-Schnittstellen für Einzelprüfung, Abfrageeinschränkung und Erklärung: `Access\AccessCheck`, `AccessRequest`, `AccessDecision` | 2a (#148) | Im Test |
 | Autorisierung über die Gates von Laravel: `Access\AccessGates`, Objekte nennen ihre Geltungsbereiche über `Access\AccessScoped` (F8) | 2a (#148) | Im Test |
