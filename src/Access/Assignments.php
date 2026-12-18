@@ -64,6 +64,9 @@ final class Assignments
 
     public const REVOKED = 'revoked';
 
+    /** So viele Tage zeigt der Inspektor entzogene und abgelaufene Zuweisungen noch. */
+    public const OVERVIEW_DAYS = 90;
+
     public const ORG_ADMIN = 'org_admin';
 
     public const PRESIDENT = 'board.president';
@@ -695,8 +698,11 @@ final class Assignments
     }
 
     /**
-     * Alle Zuweisungen des Kontos in der Organisation mit dem Grund, warum sie jetzt gelten oder nicht, für den
-     * Inspektor ({@see AccessInspector}). Abgelehnte Anträge fehlen.
+     * Zuweisungen des Kontos in der Organisation mit dem Grund, warum sie jetzt gelten oder nicht, für den
+     * Inspektor ({@see AccessInspector}). Abgelehnte Anträge fehlen; entzogene und abgelaufene erscheinen nur
+     * {@see self::OVERVIEW_DAYS} Tage lang. Nur wirksame Zuweisungen nennen ihre Geltungsbereiche, die übrigen nur
+     * deren Typen; Verweise auf einzelne Lernende oder Beziehungen ({@see ScopeTypes::NEVER_IN_TOKEN}) erscheinen nie.
+     * Prüft kein Recht und protokolliert nichts: nur über den Inspektor aufrufen.
      *
      * @internal
      *
@@ -727,8 +733,12 @@ final class Assignments
                 ! self::sourceEffective($assignment, $now) => 'source_not_effective',
                 default => 'effective',
             };
+            $ended = $status === 'revoked' ? ($row->ended_at !== null ? self::read((string) $row->ended_at) : null) : ($status === 'expired' ? $assignment->validUntil : null);
+            if ($ended !== null && $ended < $now->modify('-'.self::OVERVIEW_DAYS.' days')) {
+                continue;
+            }
             $out[] = [
-                'id' => (string) $row->id, 'function_role' => $assignment->functionRole, 'scopes' => $assignment->scopes,
+                'id' => (string) $row->id, 'function_role' => $assignment->functionRole, 'scopes' => self::shown($assignment->scopes, $status === 'effective'),
                 'valid_until' => $assignment->validUntil?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'), 'status' => $status,
             ];
         }
@@ -738,6 +748,7 @@ final class Assignments
 
     /**
      * Wirksame Zuweisungen an diese Funktionsrollen, für die Vorschau einer Änderung ({@see AccessInspector}).
+     * Prüft kein Recht und protokolliert nichts: nur über den Inspektor aufrufen.
      *
      * @internal
      *
@@ -758,8 +769,25 @@ final class Assignments
         foreach ($rows as $row) {
             $assignment = self::assignment($row);
             if ($assignment->functionRole !== null && $assignment->validAt($now)) {
-                $out[] = ['id' => (string) $row->id, 'subject' => $assignment->subject, 'function_role' => $assignment->functionRole, 'scopes' => $assignment->scopes];
+                $out[] = ['id' => (string) $row->id, 'subject' => $assignment->subject, 'function_role' => $assignment->functionRole, 'scopes' => self::shown($assignment->scopes, true)];
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Geltungsbereiche für die Anzeige im Inspektor: Verweise auf einzelne Lernende oder Beziehungen nie, die
+     * übrigen Werte nur, wenn die Zuweisung wirkt.
+     *
+     * @param  array<string, string>  $scopes
+     * @return array<string, string>
+     */
+    private static function shown(array $scopes, bool $values): array
+    {
+        $out = [];
+        foreach ($scopes as $type => $value) {
+            $out[$type] = $values && ! in_array($type, ScopeTypes::NEVER_IN_TOKEN, true) ? $value : '*';
         }
 
         return $out;

@@ -20,8 +20,13 @@ use LogicException;
  * Regeln:
  *
  * - Beides verlangt `access.inspector.use` für die ganze Organisation ({@see GrantAuthority}) und steht im
- *   Sicherheitsprotokoll, mit dem geprüften Konto als Ziel. Ohne eingerichtetes Protokoll gibt es keine Auskunft.
- * - Der Inspektor zeigt Rollen, Zuweisungen, Geltungsbereiche und Gründe, nie Fachdaten und keine Namen.
+ *   Sicherheitsprotokoll, auch der abgewiesene Versuch (E33): die Erklärung mit dem geprüften Konto als Ziel, die
+ *   Vorschau mit den abgefragten Funktionsrollen. Ohne eingerichtetes Protokoll gibt es keine Auskunft.
+ * - Der Inspektor zeigt Rollen, Zuweisungen, Geltungsbereiche und Gründe, nie Fachdaten und keine Namen. Verweise
+ *   auf einzelne Lernende oder Beziehungen zeigt er nicht, frühere Zuweisungen nur {@see Assignments::OVERVIEW_DAYS}
+ *   Tage lang und ohne die Werte ihrer Geltungsbereiche.
+ * - Die Vorschau nennt nur Konten zu Funktionsrollen, die tatsächlich Rechte gewinnen oder verlieren.
+ * - Wer das handelnde Konto ist und ob es frisch mit dem zweiten Faktor bestätigt hat, prüft das aufrufende Modul.
  * - Er rechnet mit dem, was jetzt gilt (Zuweisungen, Zuordnung, freigegebener Stand, Sperren), und löst keinen
  *   Zugriff aus: Im Zugriffsprotokoll des geprüften Kontos entsteht kein Eintrag.
  * - Der zweite Faktor des geprüften Kontos ist dem Inspektor nicht bekannt: Er rechnet, als wäre er bestätigt, und
@@ -39,6 +44,8 @@ final class AccessInspector
     /** Bedingung: Der Zugriff wird protokolliert. */
     public const AUDIT = 'audit';
 
+    private const REFUSED = 'Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).';
+
     /**
      * Warum hat das Konto dieses Recht für dieses Objekt, oder warum nicht?
      *
@@ -52,7 +59,11 @@ final class AccessInspector
         if ($subject === '' || strlen($subject) > 255 || preg_match('/[@\s]/', $subject) === 1) {
             throw new MappingRefused(['Das geprüfte Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
         }
-        self::authorize($organizationId, $by);
+        if (! self::authorized($organizationId, $by)) {
+            SecurityLog::step('access.inspector.used', ['type' => 'account', 'id' => $subject], 'denied', $organizationId,
+                ['ability' => $request->ability, ...(Str::isUuid($by) ? [] : ['by' => $by])], null, new Actor('user', Str::isUuid($by) ? $by : null));
+            throw new MappingRefused([self::REFUSED]);
+        }
         $manifest = self::manifest($organizationId);
         $ability = is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$request->ability] ?? null) : null;
         if (strtolower($request->organizationId) !== $organizationId) {
@@ -88,16 +99,23 @@ final class AccessInspector
     public static function affected(string $organizationId, array $roles, string $by): array
     {
         $organizationId = self::prepare($organizationId, $by);
-        self::authorize($organizationId, $by);
+        $roles = array_filter($roles, fn (array $change): bool => $change['gained'] !== [] || $change['lost'] !== []);
+        $keys = array_map(strval(...), array_keys($roles));
+        sort($keys);
+        if (! self::authorized($organizationId, $by)) {
+            SecurityLog::step('access.inspector.previewed', null, 'denied', $organizationId,
+                ['roles' => $keys, ...(Str::isUuid($by) ? [] : ['by' => $by])], null, new Actor('user', Str::isUuid($by) ? $by : null));
+            throw new MappingRefused([self::REFUSED]);
+        }
         $affected = [];
-        foreach (Assignments::holders($organizationId, array_keys($roles)) as $holder) {
+        foreach (Assignments::holders($organizationId, $keys) as $holder) {
             $affected[] = [
                 'subject' => $holder['subject'], 'assignment' => $holder['id'], 'function_role' => $holder['function_role'], 'scopes' => $holder['scopes'],
                 'gained' => $roles[$holder['function_role']]['gained'], 'lost' => $roles[$holder['function_role']]['lost'],
             ];
         }
-        SecurityLog::record('access.inspector.previewed', $organizationId,
-            ['roles' => count($roles), 'accounts' => count(array_unique(array_column($affected, 'subject'))), ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+        SecurityLog::step('access.inspector.previewed', null, 'ok', $organizationId,
+            ['roles' => $keys, 'accounts' => count(array_unique(array_column($affected, 'subject'))), ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
 
         return $affected;
@@ -120,13 +138,11 @@ final class AccessInspector
         return strtolower($organizationId);
     }
 
-    /** @throws MappingRefused */
-    private static function authorize(string $organizationId, string $by): void
+    private static function authorized(string $organizationId, string $by): bool
     {
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-        if (GrantAuthority::problems(AccessAdministration::INSPECTOR_USE, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
-            throw new MappingRefused(['Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).']);
-        }
+
+        return GrantAuthority::problems(AccessAdministration::INSPECTOR_USE, Assignments::effective($organizationId, $by), $whole, Module::key()) === [];
     }
 
     /**

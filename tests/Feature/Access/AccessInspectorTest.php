@@ -98,8 +98,8 @@ final class AccessInspectorTest extends TestCase
     private static function refused(callable $step): array
     {
         try {
-            // eigene Teiltransaktion: eine Ablehnung bricht unter PostgreSQL die Testtransaktion nicht ab
-            DB::transaction($step);
+            // ohne eigene Teiltransaktion: der abgewiesene Versuch soll im Protokoll stehen bleiben
+            $step();
         } catch (MappingRefused $e) {
             return $e->problems;
         }
@@ -157,10 +157,63 @@ final class AccessInspectorTest extends TestCase
         $this->assertSame('pedagogy.class_teacher', $affected[0]['function_role']);
         $this->assertSame([], $affected[0]['gained']);
         $this->assertSame(['pupils.contact'], $affected[0]['lost']);
-        $this->assertSame(1, DB::table('security_events')->where('action', 'access.inspector.previewed')->count());
+        $event = DB::table('security_events')->where('action', 'access.inspector.previewed')->sole();
+        $details = json_decode((string) $event->details, true);
+        $this->assertSame(['pedagogy.class_teacher'], $details['roles']);
+        $this->assertSame(1, $details['accounts']);
+        $this->assertStringNotContainsString('konto-17', (string) $event->details);
     }
 
-    /** R19, R26: Ohne `access.inspector.use` gibt es keine Auskunft und keinen Protokolleintrag; ohne lokalen Betrieb gar nichts. */
+    /** R31, Datenminimierung: Ohne Wirkung nennt die Vorschau keine Konten; eine Rolle ohne gewonnene oder verlorene Rechte zählt nicht. */
+    public function test_preview_without_effect_lists_nobody(): void
+    {
+        $affected = AccessInspector::affected(self::ORG, ['pedagogy.class_teacher' => ['gained' => [], 'lost' => []]], 'konto-8');
+
+        $this->assertSame([], $affected);
+        $details = json_decode((string) DB::table('security_events')->where('action', 'access.inspector.previewed')->sole()->details, true);
+        $this->assertSame([], $details['roles']);
+    }
+
+    /** R19, Datenminimierung: Frühere Zuweisungen zeigt der Inspektor befristet und ohne Werte, Verweise auf einzelne Lernende nie. */
+    public function test_overview_shows_only_what_is_needed(): void
+    {
+        $old = self::role('konto-17', 'pedagogy.teacher', ['site' => 'site-nord']);
+        Assignments::revoke($old, 'konto-1');
+
+        $now = AccessInspector::explain(self::ORG, 'konto-17', new AccessRequest('pupils.contact', self::ORG, ['class' => ['class-3a']]), 'konto-8');
+        $scopes = array_column($now['assignments'], 'scopes', 'status');
+        $this->assertSame(['class' => 'class-3a'], $scopes['effective']);
+        $this->assertSame(['site' => '*'], $scopes['revoked']);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-04-01T08:00:00Z'));
+        $later = AccessInspector::explain(self::ORG, 'konto-17', new AccessRequest('pupils.contact', self::ORG, ['class' => ['class-3a']]), 'konto-8');
+        $this->assertSame(['effective'], array_column($later['assignments'], 'status'));
+    }
+
+    /** R19: Ein unbekanntes Konto ergibt dieselbe Auskunft wie eines ohne Zuweisungen; auch dieser Aufruf steht im Protokoll, ohne Geltungsbereiche. */
+    public function test_unknown_account_gets_the_same_shape(): void
+    {
+        $result = AccessInspector::explain(self::ORG, 'konto-99', new AccessRequest('pupils.contact', self::ORG, ['class' => ['class-3a']]), 'konto-8');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertSame([], $result['assignments']);
+        $event = DB::table('security_events')->where('action', 'access.inspector.used')->sole();
+        $this->assertSame('konto-99', $event->target_id);
+        $this->assertStringNotContainsString('class-3a', (string) $event->details);
+    }
+
+    /** R2: Eine Anfrage für eine andere Organisation ergibt keinen Weg. */
+    public function test_request_for_another_organization_finds_no_path(): void
+    {
+        $other = '0193a1b2-0000-7000-8000-00000000a002';
+
+        $result = AccessInspector::explain(self::ORG, 'konto-17', new AccessRequest('pupils.contact', $other, ['class' => ['class-3a']]), 'konto-8');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertSame('no_path', $result['reason']);
+    }
+
+    /** R19, R26, E33: Ohne `access.inspector.use` gibt es keine Auskunft; der Versuch steht als abgewiesen im Protokoll. Ohne lokalen Betrieb gar nichts. */
     public function test_needs_the_right(): void
     {
         $request = new AccessRequest('pupils.contact', self::ORG, ['class' => ['class-3a']]);
@@ -168,7 +221,8 @@ final class AccessInspectorTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => AccessInspector::explain(self::ORG, 'konto-17', $request, 'konto-17')));
         $this->assertNotSame([], self::refused(fn () => AccessInspector::explain(self::ORG, 'konto-17', $request, 'konto-5')));   // ADV: nicht in der Vorlage
         $this->assertNotSame([], self::refused(fn () => AccessInspector::affected(self::ORG, [], 'konto-17')));
-        $this->assertSame(0, DB::table('security_events')->where('action', 'like', 'access.inspector.%')->count());
+        $this->assertSame(3, DB::table('security_events')->where('action', 'like', 'access.inspector.%')->where('result', 'denied')->count());
+        $this->assertSame(0, DB::table('security_events')->where('action', 'like', 'access.inspector.%')->where('result', 'ok')->count());
 
         config(['eduksx.access_state.local' => false]);
         $this->expectException(LogicException::class);
