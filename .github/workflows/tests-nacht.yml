@@ -1,8 +1,8 @@
 name: tests-nacht
 
 # Nachtlauf (#99, docs/TESTEN.md): echte Anbieter mit Testkonten (Suite «extern»), Mutationstests mit Infection in Teilen
-# je Bereichsgruppe (#370, MSI je Bereich aus tests/bausteine.php), Verträglichkeit der Module Glossary, Ident und Registry mit Core aus main und Tests
-# mit den niedrigsten erlaubten Abhängigkeiten (#164).
+# je Bereichsgruppe (#370, MSI je Bereich aus tests/bausteine.php), Verträglichkeit der Module Glossary, Ident und
+# Registry mit Core aus main und Tests mit den niedrigsten erlaubten Abhängigkeiten (#164).
 # Läuft auch, wenn VERSION auf main geändert wird: release.yml wartet darauf (versionierung.release_nach).
 # Schlägt ein geplanter Lauf fehl, entsteht ein Issue «Nachtlauf fehlgeschlagen» (bzw. ein Kommentar darin).
 on:
@@ -13,7 +13,57 @@ on:
     paths: [VERSION]
   workflow_dispatch:
     inputs:
-      # Mutationstests in Teilen (#370, Architektur 273 Variante A): Der Vorlauf misst die Abdeckung einmal und bildet die
+      mutation:
+        description: Mutationstests ausführen
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  extern:
+    name: extern
+    runs-on: ubuntu-latest
+    # Zugangsdaten der Testkonten trägt Projektverantwortliche:r in der Umgebung «test-extern» ein; ohne sie: übersprungen
+    environment: test-extern
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite
+          tools: composer:v2
+          coverage: none
+
+      - name: Abhängigkeiten
+        run: composer install --no-interaction --no-progress
+
+      - name: Echte Anbieter (Microsoft 365, Google Workspace)
+        shell: bash
+        env:
+          EDUKSX_EXTERN_MS_TENANT: ${{ secrets.EDUKSX_EXTERN_MS_TENANT }}
+          EDUKSX_EXTERN_MS_CLIENT_ID: ${{ secrets.EDUKSX_EXTERN_MS_CLIENT_ID }}
+          EDUKSX_EXTERN_MS_CLIENT_SECRET: ${{ secrets.EDUKSX_EXTERN_MS_CLIENT_SECRET }}
+          EDUKSX_EXTERN_MS_FROM: ${{ secrets.EDUKSX_EXTERN_MS_FROM }}
+          EDUKSX_EXTERN_MS_TO: ${{ secrets.EDUKSX_EXTERN_MS_TO }}
+          EDUKSX_EXTERN_GOOGLE_SERVICE_ACCOUNT: ${{ secrets.EDUKSX_EXTERN_GOOGLE_SERVICE_ACCOUNT }}
+          EDUKSX_EXTERN_GOOGLE_FROM: ${{ secrets.EDUKSX_EXTERN_GOOGLE_FROM }}
+          EDUKSX_EXTERN_GOOGLE_TO: ${{ secrets.EDUKSX_EXTERN_GOOGLE_TO }}
+        run: |
+          vendor/bin/phpunit --testsuite extern --display-skipped | tee build-extern.log
+          {
+            echo '### Suite «extern»'
+            echo '```'
+            tail -n 25 build-extern.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Mutationstests in Teilen (#370, Architektur 273 Variante A): Der Vorlauf misst die Abdeckung einmal und bildet die
   # Gruppen aus tests/bausteine.php; jede Gruppe läuft als eigener Job und prüft die MSI-Grenze ihrer ganzen Bereiche
   # selbst. Ein roter Teil bricht die anderen nicht ab und lässt sich mit «Re-run failed jobs» einzeln wiederholen.
   mutation-vorlauf:
