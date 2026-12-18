@@ -61,6 +61,16 @@ final class SecurityRetention
         'passkey.' => 'security',              // Passkeys einrichten und entfernen (#351, R12): 1 Jahr wie die Anmeldung
     ];
 
+    /**
+     * Gestufte Fristen (#338, Rollenkonzept E84 g): Bei diesen Anfängen bleiben abgewiesene Versuche (`denied`) nur
+     * so lange wie Sicherheitsereignisse (12 Monate), die Schritte selbst nach ihrer Kategorie; technisch gescheiterte
+     * Schritte (`failed`) behalten die Frist des Schritts.
+     */
+    public const SHORT_WHEN_REFUSED = ['access.processing.'];
+
+    /** Aktionen, die immer als Sicherheitsereignis gelten (12 Monate): Erinnerungen und Übersichten (#338). */
+    public const SHORT_ACTIONS = ['access.processing.review_due', 'access.processing.review_escalated', 'access.processing.authority_viewed'];
+
     /** Einträge, die das Ende ihres Ziels festhalten. */
     public const END_ACTIONS = [
         'access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended',
@@ -81,8 +91,19 @@ final class SecurityRetention
     /** Inhalt seit Hash-Version 2. */
     public const CONTENT_V2 = ['target_type', 'target_id', 'target_ref', 'result'];
 
-    public static function category(string $action): string
+    /** Kategorie eines Eintrags; mit `$result` gelten die gestuften Fristen ({@see SHORT_WHEN_REFUSED}). */
+    public static function category(string $action, ?string $result = null): string
     {
+        if (in_array($action, self::SHORT_ACTIONS, true)) {
+            return 'security';
+        }
+        if ($result === 'denied') {
+            foreach (self::SHORT_WHEN_REFUSED as $prefix) {
+                if (str_starts_with($action, $prefix)) {
+                    return 'security';
+                }
+            }
+        }
         $found = 'security';
         $length = 0;
         foreach (self::prefixes() as $prefix => $category) {
@@ -160,7 +181,7 @@ final class SecurityRetention
             ->chunkById(500, function ($rows) use ($table, $now, $days, $max, $ends, $withTarget, &$erased, &$ended): void {
                 $due = [];
                 foreach ($rows as $row) {
-                    $category = self::category((string) $row->action);
+                    $category = self::category((string) $row->action, isset($row->result) ? (string) $row->result : null);
                     $occurred = CarbonImmutable::parse(substr((string) $row->occurred_at, 0, 19), 'UTC');
                     $deadline = $occurred->addDays($days ?? self::days($category));
                     if ($days === null && $withTarget && in_array($category, self::FROM_END, true) && $row->target_id !== null && $row->target_type !== null

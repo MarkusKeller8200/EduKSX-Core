@@ -5,6 +5,8 @@ namespace EduKSX\Core\Tests\Feature\Access;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\AccessCheck;
+use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\LocalClaim;
@@ -19,13 +21,16 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\CoreDescriptions;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Database\TableKinds;
+use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityRetention;
+use EduKSX\Core\Testing\AssertsConformance;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -35,6 +40,7 @@ use Illuminate\Support\Str;
  */
 final class ProcessingRestrictionsTest extends TestCase
 {
+    use AssertsConformance;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -59,6 +65,23 @@ final class ProcessingRestrictionsTest extends TestCase
         $app['config']->set('eduksx.access_state.local', true);
         $app['config']->set('eduksx.access_state.ident_url', null);
         $app['config']->set('eduksx.access', self::manifest());
+    }
+
+    /** Beispiel eines Moduls: Schreibzugriff in der Reihenfolge nach B13 EB7 (#338). */
+    protected function defineRoutes($router): void
+    {
+        Route::put('api/v1/pupils/{id}', function (Request $request, string $id) {
+            $claim = LocalClaim::forAccount(self::ORG, (string) $request->header('X-Account'), CarbonImmutable::now()->getTimestamp() - 60);
+            ProcessingRestrictions::assertWritable($claim, 'pupils', $id, self::SCOPES, 'pupils.read');
+            if (! AccessCheck::decide($claim, new AccessRequest('pupils.read', self::ORG, self::SCOPES, [$id]))->allowed) {
+                throw ProblemException::common(404, 'not_found');
+            }
+            if (! is_string($request->input('name'))) {
+                throw ProblemException::common(422, 'validation_failed');
+            }
+
+            return ['data' => ['id' => $id]];
+        });
     }
 
     protected function setUp(): void
@@ -429,7 +452,103 @@ final class ProcessingRestrictionsTest extends TestCase
 
         $this->assertTrue(ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD));
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
-        $this->assertSame('ok', self::logged('access.processing.removed')[0]['result']);
+        $removed = self::logged('access.processing.removed')[0];
+        $this->assertSame('ok', $removed['result']);
+        $this->assertSame(['resource' => 'pupils'], $removed['details']);   // #338: ohne Datensatz
+        $this->assertStringNotContainsString(self::RECORD, (string) json_encode(DB::table('security_events')->where('action', 'access.processing.removed')->first()));
         $this->assertFalse(ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** B13 EB7, DB-E30 (#338): Ohne Leserecht verrät der Schreibzugriff die Einschränkung nie; mit Leserecht wird nie geschrieben. */
+    public function test_write_guard_checks_read_right_first(): void
+    {
+        $id = self::restrict();
+        $nobody = LocalClaim::forAccount(self::ORG, 'konto-77', null);
+
+        // ohne Lese- und Schreibrecht: kein processing_restricted, das Modul antwortet wie ohne Einschränkung
+        ProcessingRestrictions::assertWritable($nobody, 'pupils', self::RECORD, self::SCOPES, 'pupils.read');
+        ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', self::RECORD, false, false);
+
+        // mit Leserecht, oder mit Schreibrecht ohne Leserecht (Import, Servicekonto): nie ausgeführt
+        foreach ([
+            fn () => ProcessingRestrictions::assertWritable(self::claim('konto-12'), 'pupils', self::RECORD, self::SCOPES, 'pupils.read'),
+            fn () => ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', self::RECORD, true, false),
+            fn () => ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', self::RECORD, false, true),
+        ] as $step) {
+            try {
+                $step();
+                $this->fail('Erwartet: processing_restricted.');
+            } catch (ProblemException $e) {
+                $this->assertSame(403, $e->status);
+                $this->assertSame('processing_restricted', $e->problemCode);
+            }
+        }
+
+        // ohne Einschränkung: nichts
+        ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD);
+        ProcessingRestrictions::assertWritable(self::claim('konto-12'), 'pupils', self::RECORD, self::SCOPES, 'pupils.read');
+        ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', self::RECORD, true, true);
+        $this->assertNotSame('', $id);
+    }
+
+    /** B13 EB7, EB8 (#338): Der Konformitätstest belegt die Reihenfolge an einem Endpunkt des Moduls. */
+    public function test_conformance_checks_the_order_at_the_endpoint(): void
+    {
+        $toggle = function (bool $on): void {
+            ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD);
+            if ($on) {
+                self::restrict();
+            }
+        };
+        $this->assertProcessingRestrictionOrderConforms(
+            function (bool $on) use ($toggle) {
+                $toggle($on);
+
+                return $this->putJson('api/v1/pupils/'.self::RECORD, ['name' => 'Beispiel'], ['X-Account' => 'konto-77']);
+            },
+            function (bool $on) use ($toggle) {
+                $toggle($on);
+
+                return $this->putJson('api/v1/pupils/'.self::RECORD, [], ['X-Account' => 'konto-12']);
+            },
+        );
+    }
+
+    /** B13 EB7 (#338): Im Sammelaufruf zählt das Leserecht je Element. */
+    public function test_bulk_write_counts_read_right_per_element(): void
+    {
+        self::restrict();
+        $other = '0193a1b2-0000-7000-8000-0000000000e2';
+        ProcessingRestrictions::restrict(self::claim('konto-10'), 'pupils', $other, self::SCOPES, 'DS-2026-032', '2027-03-01');
+        $free = '0193a1b2-0000-7000-8000-0000000000e3';
+
+        $this->assertSame([self::RECORD], ProcessingRestrictions::refusedForWrite(self::ORG, 'pupils', [self::RECORD => true, $other => false, $free => true], false));
+        $refused = ProcessingRestrictions::refusedForWrite(self::ORG, 'pupils', [self::RECORD => false, $other => false, $free => false], true);
+        sort($refused);
+        $this->assertSame([self::RECORD, $other], $refused);
+        $this->assertSame([], ProcessingRestrictions::refusedForWrite(self::ORG, 'pupils', [self::RECORD => false, $other => false], false));
+    }
+
+    /** E84 g gestuft (#338): Schritte 5 Jahre, abgewiesene Versuche, Erinnerungen und die Übersicht des Schulpräsidiums 12 Monate. */
+    public function test_retention_is_graded(): void
+    {
+        foreach (['restricted', 'reviewed', 'lift_requested', 'lift_confirmed', 'lift_rejected', 'lift_expired', 'inspected', 'removed'] as $step) {
+            $this->assertSame('sensitive', SecurityRetention::category('access.processing.'.$step, 'ok'), $step);
+            $this->assertSame('security', SecurityRetention::category('access.processing.'.$step, 'denied'), $step);
+        }
+        foreach (['review_due', 'review_escalated', 'authority_viewed'] as $step) {
+            $this->assertSame('security', SecurityRetention::category('access.processing.'.$step, 'ok'), $step);
+        }
+        $this->assertSame('sensitive', SecurityRetention::category('access.processing.restricted', 'failed'));   // technisch gescheitert: Frist des Schritts
+        $this->assertSame('roles', SecurityRetention::category('access.assignment.granted', 'denied'));   // andere Bereiche unverändert
+
+        $id = self::restrict();
+        $this->assertRefused(fn () => ProcessingRestrictions::requestLift(self::claim('konto-12'), $id, self::SCOPES));
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addMonths(13));
+        SecurityRetention::run();
+
+        $kept = DB::table('security_events')->where('action', 'like', 'access.processing.%')->whereNull('erased_at')->pluck('result')->all();
+        $this->assertSame(['ok'], array_values(array_unique(array_map(strval(...), $kept))));
+        $this->assertSame(0, DB::table('security_events')->whereNull('erased_at')->where('action', 'like', 'access.processing.%')->where('result', 'denied')->count());
     }
 }

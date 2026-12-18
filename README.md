@@ -555,9 +555,9 @@ Tabelle mit `php artisan vendor:publish --tag=eduksx-processing-restriction-migr
 
 ```php
 $id = ProcessingRestrictions::restrict($claim, 'pupils', $schuelerId, ['class' => ['class-3a']], 'DS-2026-031', '2027-03-01');
-if (ProcessingRestrictions::isRestricted($organisation, 'pupils', $schuelerId)) {   // vor Sperre und Recht (EB7)
-    throw ProcessingRestrictions::problem();   // 403 processing_restricted (EB3)
-}
+// Schreibzugriff: nach Anmeldung und Mandant (404), vor Sperre, Schreibrecht, 422, 412 und 409 (EB7, DB-E30)
+ProcessingRestrictions::assertWritable($claim, 'pupils', $schuelerId, $bereiche, 'pupils.update');   // 403 processing_restricted
+$abgewiesen = ProcessingRestrictions::refusedForWrite($organisation, 'pupils', [$id1 => true, $id2 => false], false);   // Sammelaufruf
 ProcessingRestrictions::requestLift($claim, $id, $bereiche);       // Antrag
 ProcessingRestrictions::confirmLift($zweitePerson, $id, $bereiche);   // wirkt erst mit einer zweiten Person (E84 d)
 $rechte = ProcessingRestrictions::inspect($claim, $id, $bereiche, ProcessingRestrictions::PURPOSE_SUBJECT);   // Einsicht mit Zweck (E84 e)
@@ -579,9 +579,19 @@ ProcessingRestrictions::confirmLiftAsApprovingAuthority($organisation, $id, $kon
   `ProcessingRestrictionReviewDue`, nach 30 weiteren Tagen ein zweites Mal. Die Einschränkung endet nie von selbst.
 - Ereignisse `ProcessingRestricted` und `ProcessingRestrictionLifted` tragen nur IDs. Das Modul blendet eingeschränkte
   Datensätze in Listen aus (`restricted()`) und liefert bei der Einsicht nur Felder der genannten Leserechte.
+- Reihenfolge der Prüfung (B13 EB7, DB-E30, #338): Wer den Datensatz nicht sehen darf und kein Schreibrecht hat,
+  erhält die Antwort wie ohne Einschränkung, nie `processing_restricted`. Mit Leserecht, oder mit Schreibrecht ohne
+  Leserecht (Import, Servicekonto), wird ein eingeschränkter Datensatz nie geschrieben, auch nicht bei ungültigen
+  Angaben. Das Modul fragt die Einschränkung vorher nicht selbst ab (`isRestricted()` nur für Anzeige und Listen),
+  sonst verraten Zeitverhalten oder Protokoll, was die Antwort verbirgt. `assertWritableFor()` nimmt die Ergebnisse
+  der eigenen Rechteprüfung (ohne Claim). Der Konformitätstest
+  `assertProcessingRestrictionOrderConforms()` belegt die Reihenfolge an einem Endpunkt.
 - Protokoll `access.processing.*`: wer, wann, Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht der Zweck;
-  jede Ablehnung; Kategorie `sensitive`, Frist 5 Jahre. Datensätze nur mit technischer ID (UUID oder Zahl),
-  Geschäftsnummern mit mindestens einer Ziffer.
+  jede Ablehnung. Fristen gestuft (E84 g, #338): Setzen, Überprüfen, Antrag, Bestätigung, Ablehnung des Antrags,
+  Verfall, Einsicht und Entfernen 5 Jahre (`sensitive`); abgewiesene Versuche, Erinnerungen (`review_due`,
+  `review_escalated`) und die Übersicht des Schulpräsidiums (`authority_viewed`) 12 Monate (`security`).
+  `access.processing.removed` nennt nur Einschränkung und Ressource, nicht den gelöschten Datensatz. Datensätze nur mit
+  technischer ID (UUID oder Zahl), Geschäftsnummern mit mindestens einer Ziffer.
 
 ### Mail-Protokoll
 

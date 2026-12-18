@@ -8,6 +8,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -21,7 +22,7 @@ use Throwable;
  * Einsicht mit dem eigenen Recht `<ressource>.restrict_processing` des Moduls.
  *
  *     $id = ProcessingRestrictions::restrict($claim, 'pupils', $schuelerId, ['class' => ['class-3a']], 'DS-2026-031', '2027-03-01');
- *     ProcessingRestrictions::isRestricted($organisation, 'pupils', $schuelerId);          // vor Sperre und Recht (EB7)
+ *     ProcessingRestrictions::assertWritable($claim, 'pupils', $schuelerId, $bereiche, 'pupils.update');   // EB7, DB-E30
  *     ProcessingRestrictions::requestLift($claimA, $id, $bereiche);                         // Antrag
  *     ProcessingRestrictions::confirmLift($claimB, $id, $bereiche);                         // zweite Person: aufgehoben
  *     $rechte = ProcessingRestrictions::inspect($claim, $id, $bereiche, ProcessingRestrictions::PURPOSE_LIFT);
@@ -41,9 +42,12 @@ use Throwable;
  *   und ohne Entzug in den letzten {@see AUTHORITY_BLOCK_DAYS} Tagen. Es sieht nur Antrag und Geschäftsnummer.
  * - Einsicht nur auf ausdrückliche Anfrage mit fester Zweckkategorie (E84 e); {@see inspect()} nennt die Leserechte,
  *   die gelten. Das Modul liefert nur Felder dieser Rechte (`*_sensitive`, `*_protected` nur mit dem jeweiligen Recht).
- * - Jeder Schritt und jede Ablehnung steht im Sicherheitsprotokoll (`access.processing.*`, Kategorie «Besonders
- *   schützenswerte Daten und Bekanntgaben», 5 Jahre): wer, wann, Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht
- *   der Zweck; nie Freitext (E84 g).
+ * - Schreibzugriffe des Moduls in der Reihenfolge nach B13 EB7 (DB-E30): {@see assertWritable()}; ohne Lese- und
+ *   Schreibrecht nie `processing_restricted`.
+ * - Jeder Schritt und jede Ablehnung steht im Sicherheitsprotokoll (`access.processing.*`): wer, wann,
+ *   Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht der Zweck; nie Freitext (E84 g). Fristen gestuft
+ *   ({@see SecurityRetention::SHORT_WHEN_REFUSED}): die Schritte 5 Jahre, abgewiesene Versuche, Erinnerungen und die
+ *   Übersicht des Schulpräsidiums 12 Monate.
  *
  * Tabelle: php artisan vendor:publish --tag=eduksx-processing-restriction-migrations
  *
@@ -138,7 +142,10 @@ final class ProcessingRestrictions
         return $id;
     }
 
-    /** Ist die Bearbeitung des Datensatzes eingeschränkt? Vor Sperre und Recht prüfen (B13 EB7). */
+    /**
+     * Ist die Bearbeitung des Datensatzes eingeschränkt? Für Schreibzugriffe die Reihenfolge nach B13 EB7 (DB-E30)
+     * mit {@see assertWritable()} oder {@see assertWritableFor()} einhalten, nicht diese Abfrage allein.
+     */
     public static function isRestricted(string $organizationId, string $resource, string $recordId): bool
     {
         return self::restricted($organizationId, $resource, [$recordId]) !== [];
@@ -162,11 +169,73 @@ final class ProcessingRestrictions
 
     /**
      * Antwort für einen Schreibzugriff auf einen eingeschränkten Datensatz (B13 EB3): 403 mit dem gemeinsamen Code
-     * `processing_restricted`, ohne Geschäftsnummer und ohne Grund. Das Modul wirft sie vor der Rechteprüfung (EB7).
+     * `processing_restricted`, ohne Geschäftsnummer und ohne Grund. Nur über {@see assertWritable()} bzw.
+     * {@see assertWritableFor()}: Wer den Datensatz nicht sehen darf, erhält sie nie (EB7, DB-E30).
      */
     public static function problem(): ProblemException
     {
         return ProblemException::common(403, 'processing_restricted', (string) __('eduksx::problems.processing_restricted'));
+    }
+
+    /**
+     * Reihenfolge der Prüfung für einen Schreibzugriff (B13 EB7, DB-E30, #338). Aufrufen, nachdem das Modul die
+     * Anmeldung geprüft und den Datensatz in der eigenen Organisation gefunden hat (sonst `404` wie immer), und vor
+     * Sperre, Schreibrecht, Validierung (`422`), `If-Match` (`412`) und Eindeutigkeit (`409`):
+     *
+     * - Ohne Leserecht und ohne Schreibrecht kehrt der Aufruf zurück; das Modul antwortet wie ohne Einschränkung
+     *   (`403` bzw. `404`). So lässt sich an der Antwort nicht erkennen, dass ein Datensatz eingeschränkt ist.
+     * - Sonst ist ein eingeschränkter Datensatz nie beschreibbar: `processing_restricted`, auch mit Schreibrecht ohne
+     *   Leserecht (Import, Servicekonto) und auch bei ungültigen Angaben.
+     *
+     * Bei abhängigen Einträgen (z. B. eine Note zu Lernenden) nennt das Modul den eingeschränkten Datensatz und das
+     * Leserecht darauf; bei Sammelaufrufen je Element {@see refusedForWrite()}. Das Modul fragt die Einschränkung
+     * vorher nicht selbst ab (etwa mit {@see isRestricted()}) und protokolliert sie nicht anders: Sonst verrieten
+     * Zeitverhalten oder Protokoll, was die Antwort verbirgt.
+     *
+     * @param  array<string, list<string>>  $scopes  Geltungsbereiche des Datensatzes, wie bei {@see AccessRequest}
+     * @param  string  $writeRight  Recht des Schreibzugriffs, z. B. `pupils.update`
+     *
+     * @throws ProblemException
+     */
+    public static function assertWritable(RoleClaim $claim, string $resource, string $recordId, array $scopes, string $writeRight): void
+    {
+        $read = AccessCheck::decide($claim, new AccessRequest($resource.'.read', $claim->organizationId, $scopes, [$recordId]))->allowed;
+        $write = $read || AccessCheck::decide($claim, new AccessRequest($writeRight, $claim->organizationId, $scopes, [$recordId]))->allowed;
+        self::assertWritableFor($claim->organizationId, $resource, $recordId, $read, $write);
+    }
+
+    /**
+     * Wie {@see assertWritable()}, mit den Ergebnissen der Rechteprüfung des Moduls (z. B. für ein Servicekonto oder
+     * einen Import ohne Claim). `$canRead` und `$canWrite` gelten für genau diesen Datensatz.
+     *
+     * @throws ProblemException
+     */
+    public static function assertWritableFor(string $organizationId, string $resource, string $recordId, bool $canRead, bool $canWrite): void
+    {
+        if (($canRead || $canWrite) && self::isRestricted($organizationId, $resource, $recordId)) {
+            throw self::problem();
+        }
+    }
+
+    /**
+     * Sammelaufruf (B13 EB7): Welche Elemente antworten mit `processing_restricted`? Massgebend ist je Element das
+     * Leserecht auf den eingeschränkten Datensatz; Elemente ohne Lese- und ohne Schreibrecht behandelt das Modul wie
+     * ohne Einschränkung.
+     *
+     * @param  array<string, bool>  $readable  Datensatz-ID → darf die Person ihn sehen?
+     * @param  bool  $canWrite  Schreibrecht für den Sammelaufruf (Import, Servicekonto)
+     * @return list<string>
+     */
+    public static function refusedForWrite(string $organizationId, string $resource, array $readable, bool $canWrite): array
+    {
+        $ids = [];
+        foreach ($readable as $id => $read) {
+            if ($read || $canWrite) {
+                $ids[] = (string) $id;
+            }
+        }
+
+        return self::restricted($organizationId, $resource, $ids);
     }
 
     /**
@@ -364,7 +433,8 @@ final class ProcessingRestrictions
 
     /**
      * Der Datensatz wird gelöscht (Löschfristen laufen weiter, B13 EB6): Einschränkung entfernen, ohne Ereignis an
-     * Fremdsysteme. Ruft das Modul beim Löschen auf.
+     * Fremdsysteme. Ruft das Modul beim Löschen auf. Der Eintrag `access.processing.removed` nennt nur die
+     * Einschränkung und die Ressource, nicht den gelöschten Datensatz (#338).
      */
     public static function forgetRecord(string $organizationId, string $resource, string $recordId): bool
     {
@@ -374,7 +444,7 @@ final class ProcessingRestrictions
         }
         DB::table(self::TABLE)->where('id', $id)->delete();
         if (SecurityLog::installed()) {
-            SecurityLog::step('access.processing.removed', ['type' => self::TARGET, 'id' => $id], 'ok', strtolower($organizationId), self::record($resource, $recordId), null, Actor::system());
+            SecurityLog::step('access.processing.removed', ['type' => self::TARGET, 'id' => $id], 'ok', strtolower($organizationId), preg_match(self::RESOURCE_PATTERN, $resource) === 1 ? ['resource' => $resource] : [], null, Actor::system());   // ohne Datensatz (#338)
         }
 
         return true;
