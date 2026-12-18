@@ -56,6 +56,6 @@ final class ZusatzbereicheTest extends TestCase
 
         $this->assertSame([], array_values(array_filter($paths, fn (string $path): bool => str_contains($path, 'database/migrations/mail')
             || str_contains($path, 'database/migrations/archive') || str_contains($path, 'database/migrations/role-requests')
-            || str_contains($path, 'database/migrations/access-state'))));
+            || str_contains($path, 'database/migrations/access-state') || str_contains($path, 'database/migrations/access-assignments'))));
     }
 }

@@ -98,6 +98,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `Access\AssignmentRules` (Regeln der Vergabe als reine Prüfung: zuweisbare Rolle, Geltungsbereiche, Enddatum
   Pflicht nach R9, Grundlage nach E49, Funktionstrennung nach E47, zweite Person nach E36 und R32). Festlegungen
   F11–F13 im Konzept. Noch ohne Speicherung; für Module ändert sich nichts.
+- **Rollenmodell, Etappe 2b, zweiter Teil (#156):** `Access\Assignments` speichert lokale Zuweisungen für Module ohne
+  Ident (Tabelle `access_assignments`, Tag `eduksx-access-assignment-migrations`): erfassen, genehmigen, ablehnen,
+  sperren, entsperren, entziehen. Zuweisungen an die eigene Person, sensible Zuweisungen und Zuweisungen an
+  Servicekonten werden erst mit einer unabhängigen zweiten Person wirksam; Funktionstrennung gegen den Bestand; der
+  letzte wirksame Organisations-Admin lässt sich nicht entziehen; Sperre und Entzug stehen sofort im Sperrstand.
+  Festlegungen F14–F17 im Konzept. Ob die handelnde Person den Schritt darf (R26), prüft vorerst der Aufrufer.
 - **Protokollpflicht, Auflagen der Abschlussprüfung 2a (#148; E33, E68):** Der Eintrag ans Protokoll nennt neu
   Referenz des Akteurs, Organisation und Konfigurationsversion (`AccessAudit::record()`); auch frühe Ablehnungen
   (Sperrstand aus, fremde Organisation, leere Abfrage, Gate ohne Claim) werden gekennzeichnet und vermerkt; der

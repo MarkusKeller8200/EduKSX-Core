@@ -945,6 +945,10 @@ Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen 
 | F11 | Enddatum Pflicht (R9) gilt für die Grundrollen `pedagogy.long_term_substitute`, `pedagogy.short_term_substitute`, `pedagogy.intern` und `pedagogy.civilian_service`, für jede Rolle im Bereich `transition` (auch eigene), für jede Stellvertretung und Delegation, für Servicekonten und für Zuweisungen mit Geltungsbereich Klasse, Gruppe oder Kurs (E35) | Im Test |
 | F12 | Eine lokale Zuweisung nennt das Konto nur über eine stabile Referenz, nie über eine Adresse. Servicekonten brauchen immer eine Grundlage (Auftrag) und erhalten weder Stellvertretung noch Delegation | Im Test |
 | F13 | Bei der Trennung von Kontrolle und Verwaltung (E47) zählt `governance.subject_access` nicht als Kontrollrolle: Sie gibt nur Auskunft über eigene Daten und setzt eine Rolle der Schulverwaltung (Bereich `administration`) voraus | Im Test |
+| F14 | Im lokalen Betrieb braucht jede Zuweisung an ein Servicekonto die Genehmigung einer zweiten Person, bis sich aus dem Manifest ableiten lässt, ob seine Modulrollen Fachrechte enthalten (E36); strenger als der Entscheid, nie lockerer | Im Test |
+| F15 | Bei der Funktionstrennung (E47) zählen auch gesperrte Zuweisungen des Kontos, weil sie sich entsperren lassen; offene Anträge zählen erst bei der Genehmigung. Die letzte Rolle der Schulverwaltung lässt sich nicht entziehen, solange das Konto `governance.subject_access` hat oder beantragt hat (F13) | Im Test |
+| F16 | Die Datenbank hält die Kernregeln der Vergabe selbst: keine Genehmigung durch die antragstellende oder begünstigte Person, keine wirksame eigene oder sensible Zuweisung ohne zweite Person (R32, E36, E43) | Im Test |
+| F17 | Ob sich die letzte wirksame `org_admin`-Zuweisung sofort sperren lässt (R37) oder wie beim Entzug geschützt ist (E37), ist nicht entschieden; bis dahin lässt sie sich sperren und nicht entziehen | OFFEN |
 
 ## Ausblick
 
