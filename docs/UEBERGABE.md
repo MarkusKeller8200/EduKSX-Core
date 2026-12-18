@@ -21,6 +21,7 @@ kein 0.9.0 an.
 | #148, zweiter Teil: Claim `eduksx_roles` v2 lesen und prüfen (`RoleClaim`, `ClaimEntry`, `InvalidRoleClaim`); noch nicht an die Zugriffsprüfung angeschlossen | Im Test |
 | #148, vierter Teil: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung (`AccessCheck`, `AccessRequest`, `AccessDecision`), Quelle der Geltungsbereiche, Auflösung mit Vererbung je Recht (`AccessResolver`), Claim und Sperrstand angeschlossen | Im Test |
 | #148, fünfter Teil: Gates von Laravel für Schema 2 (`AccessGates`, `AccessScoped`, F8) | Im Test |
+| Plattformkontext festgelegt (Kacheln 18.12.2026, Konzept 1.11): eigener Claim `eduksx_platform` (E61), eigener Sperrstand der Plattform (E62); Schemas als Architektur #218 (triage), Umsetzung im Core danach | Offen |
 | #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162); Rechte im Plattformkontext; Zwischenspeicher der Herkunft (E53) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |

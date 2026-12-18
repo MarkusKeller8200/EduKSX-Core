@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.10, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.11, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -801,6 +801,10 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 
 **Art des Akteurs (E60):** Ob eine Person, ein Gast oder ein Servicekonto zugreift, schreibt Ident in den Claim `eduksx_roles` (Feld `actor` mit `person`, `guest` oder `service`); der Core liest die Angabe aus dem geprüften Token und nie aus einer Angabe des Moduls. Fehlt das Feld oder ist der Wert unbekannt, wird der Claim abgewiesen. Im lokalen Betrieb setzt der Core die Art aus dem eigenen Konto. Das Schema `oidc-claims` Version 2 wird dafür im Architektur-Repository ergänzt; ein Gast ohne Sitzungs-ID (`sid`) wird abgewiesen, weil sich sein Zugang sonst nicht sperren liesse.
 
+**Plattformrollen im Token (E61):** Plattformrollen stehen nie im Claim `eduksx_roles`, sondern in einem eigenen Claim `eduksx_platform`: Version der Berechtigungskonfiguration der Plattform, Art des Akteurs und je Modul die Einträge mit Modulrolle, Zuweisung und Ablauf (E41: höchstens 12 Monate). Der Claim nennt keine Organisation und keine Geltungsbereiche (F3). Der Core liest ihn getrennt und prüft Rechte mit Kontext `platform` nur gegen ihn, Rechte mit Kontext `organization` nur gegen `eduksx_roles`; ein Weg aus dem einen Kontext gilt nie im anderen (R45). Ein Token darf beide Claims tragen (Hybridmodul). Die übrigen Prüfungen gelten gleich: Schutzklasse, Akteur, Step-up, Befristung, Delegation, Sperrstand, im Zweifel verweigern. Im lokalen Betrieb liefert das Modul dieselbe Struktur.
+
+**Sperrstand der Plattform (E62):** Die Plattform hat je Modul einen eigenen Sperr- und Sicherheitsversionsstand mit denselben Meldungen, demselben Abgleich und denselben Fristen wie eine Organisation (R18, R38, E52): Entzug und Sperre einer Plattformrolle wirken sofort, auch bei gültigem Token; ist der Stand veraltet, werden Plattformrechte verweigert, denn sie gelten alle als privilegiert. Eine Kontosperre in einer Organisation sperrt die Plattformrollen dieses Kontos nicht von selbst; Ident meldet die Sperre eines Kontos auch im Stand der Plattform, wenn das Konto Plattformrollen hat.
+
 ## Entscheide 1.9
 
 **Markus hat am 18.12.2026 per Kachel drei Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf entschieden, alle wie empfohlen.** Sie stehen im Abschnitt «Claim und Entzug». Die übrigen Auflagen derselben Prüfung betrafen nur den Code und sind dort behoben.
@@ -819,6 +823,15 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 | --- | --- | --- | --- | --- |
 | E59 | Lokaler Betrieb ohne Ident gilt in Produktion nur mit eigener Bestätigung; sonst verweigert die Prüfung alles und meldet es | Claim und Entzug | #148 | Im Test |
 | E60 | Art des Akteurs (Person, Gast, Servicekonto) steht im Claim von Ident; der Core liest sie aus dem Token, nie vom Modul | Claim und Entzug, Einheitliche serverseitige Prüfung | #148, Ident #36, Architektur #216 | Im Test |
+
+## Entscheide 1.11
+
+**Markus hat am 18.12.2026 per Kachel den Plattformkontext festgelegt, beide wie empfohlen.** Die Absätze stehen im Abschnitt «Claim und Entzug».
+
+| Nr. | Entscheid | Abschnitt | betrifft | Status |
+| --- | --- | --- | --- | --- |
+| E61 | Plattformrollen in einem eigenen Claim `eduksx_platform` ohne Organisation und Geltungsbereiche; getrennte Prüfung je Kontext | Claim und Entzug, R45 | #148, Ident #36, Glossary #682, Architektur #218 | Offen |
+| E62 | Eigener Sperrstand der Plattform je Modul; Entzug und Sperre einer Plattformrolle wirken sofort; veraltet = verweigert | Claim und Entzug, R18, R38 | #148, #159, Ident #36, Architektur #218 | Offen |
 
 ### Nachweis je Regel (R35)
 
@@ -842,7 +855,8 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | --- | --- | --- |
 | PHP-Schnittstellen für Einzelprüfung, Abfrageeinschränkung und Erklärung: `Access\AccessCheck`, `AccessRequest`, `AccessDecision` | 2a (#148) | Im Test |
 | Autorisierung über die Gates von Laravel: `Access\AccessGates`, Objekte nennen ihre Geltungsbereiche über `Access\AccessScoped` (F8) | 2a (#148) | Im Test |
-| Claim aus dem geprüften Token der Anmeldung an die Gates übergeben (#162); Rechte im Plattformkontext | 2a (#148) | OFFEN |
+| Claim aus dem geprüften Token der Anmeldung an die Gates übergeben (#162) | 2a (#148) | OFFEN |
+| Rechte im Plattformkontext (E61, E62): Schemas in `spec/v2` (Architektur #218), danach Claim `eduksx_platform`, Sperrstand der Plattform und Prüfung im Core | 2a (#148, #159) | OFFEN |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
 | Vertrag «Quelle der Geltungsbereiche»: Das Modul nennt in `Access\AccessRequest` alle Geltungsbereiche des Objekts; fehlt einer, wird verweigert | 2a (#148) | Im Test |
 | Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
