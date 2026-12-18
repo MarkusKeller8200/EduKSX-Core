@@ -30,6 +30,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
     Herkunft im Manifest mit eigener Stufe `staging` (SI18); keine Sicherung in einer offenen Transaktion; Fristen auf
     30 Tage bzw. 365 Tage begrenzt; liegengebliebene Zwischenstände räumt `--prune` nach 1 Stunde weg. Vorgänge im Sicherheitsprotokoll
     (`backup.created`, `backup.deleted`, `erasure.applied`).
+- **Plattformrollen ohne Ident, Übernahme bestehender Rollen, Anleitung (#292, EduKSX-Architektur #254):**
+  `Access\PlatformAssignments` führt Plattformrollen im lokalen Betrieb nach den Regeln von E41 (Tabelle
+  `access_platform_assignments`): Betriebsrolle per `php artisan eduksx:plattformbetrieb <konto> --auftrag=…`, solange
+  weniger als zwei bestehen; jede weitere Vergabe als Antrag mit Bestätigung durch eine zweite Person, frischem zweitem
+  Faktor, höchstens 12 Monaten und halbjährlicher Überprüfung (`eduksx.access_platform.operator_role`).
+  `LocalClaim::forPlatform()` stellt daraus den Claim der Plattform aus, für `AccessGates::register()`.
+  `Access\RoleProposals` übernimmt bestehende Rollen als Vorschläge (Tabelle `access_role_proposals`, Befehl
+  `eduksx:rollen-uebernehmen`, Quelle `Access\RoleTakeoverSource`, `eduksx.access_takeover`): Wirksam wird nichts von
+  selbst; wer bestätigt, wählt den Geltungsbereich. Neue Anleitung `docs/ANLEITUNG-ROLLENMODELL.md`.
+  Rollenkonzept Version 1.25 (E82, E83; Festlegungen F84, F85).
 - **Erhöhter Schutz im Berechtigungsmanifest (#282, E77, Konzept 1.22):** `Access\AccessManifest` kennt die freiwillige
   Eigenschaft `elevated` (Schema bleibt 2) und weist Widersprüche ab: ohne `privileged` oder `audit`, mit `sensitive`
   oder `inheritable`, Schlüssel auf `_protected` ohne `elevated` und umgekehrt, Servicekonten ohne Befristung, Export

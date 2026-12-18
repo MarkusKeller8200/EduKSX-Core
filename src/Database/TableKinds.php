@@ -43,6 +43,8 @@ final class TableKinds
         'guest_access_codes' => TableKind::Helper,
         'guest_access_sessions' => TableKind::Helper,
         'access_assignments' => TableKind::Organization,   // lokale Zuweisungen ohne Ident (Etappe 2b)
+        'access_platform_assignments' => TableKind::Helper,   // Plattformrollen ohne Ident (#292): ohne Organisation, eigener Kontext (R45)
+        'access_role_proposals' => TableKind::Helper,         // Vorschläge aus der Übernahme bestehender Rollen (#292); ohne Organisation bei Plattformrollen
         'access_mappings' => TableKind::Organization,      // Versionen der anpassbaren Zuordnung (Etappe 2c)
         'access_custom_roles' => TableKind::Organization,   // eigene Rollen der Schule (Etappe 2c)
         'access_manifest_releases' => TableKind::Organization,   // freigegebener Stand des Manifests je Organisation (Etappe 2c)
