@@ -213,7 +213,7 @@ final class AccessAssignmentsController
             'readable' => $can(AccessAdministration::ASSIGNMENTS_READ), 'creatable' => $can(AccessAdministration::ASSIGNMENTS_CREATE),
             'approving' => $can(AccessAdministration::APPROVALS_APPROVE), 'suspending' => $can(AccessAdministration::ASSIGNMENTS_SUSPEND),
             'revoking' => $can(AccessAdministration::ASSIGNMENTS_REVOKE),
-            'accountLocked' => $list !== null && $account !== null && AccessState::isBlocked($who['organization'], AccessState::ACCOUNT, $account),
+            'accountLocked' => $list !== null && AccessState::isBlocked($who['organization'], AccessState::ACCOUNT, $account),
         ])->withHeaders(self::HEADERS);
     }
 }
