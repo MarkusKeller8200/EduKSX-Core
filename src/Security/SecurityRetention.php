@@ -14,8 +14,11 @@ use Illuminate\Support\Str;
  * - Jede Aktion gehört über ihren Anfang zu einer Kategorie; ohne Treffer gilt `security` mit der Grundfrist.
  * - Fristen sind Vorgaben ab Werk und keine Rechtsauskunft; die Organisation stellt sie unter
  *   `eduksx.security_log.retention` ein, eigene Aktionen ordnet das Modul unter `eduksx.security_log.categories` zu.
- * - In den Kategorien `roles` und `approvals` läuft die Frist ab dem Eintrag, der das Ende desselben Ziels festhält
- *   (`eduksx.security_log.end_actions`). Fehlt er noch, bleibt der Eintrag, höchstens `max_days`.
+ * - In den Kategorien `roles`, `approvals` und `holds` läuft die Frist ab dem Ende desselben Ziels: ab dem Eintrag, der
+ *   es festhält (`eduksx.security_log.end_actions`), oder ab {@see end()}, wo das Ende keinen eigenen Eintrag hat
+ *   (abgelöste Zuordnung, abgelöster Stand des Manifests, Antrag zu einem Halt). Fehlt es noch, bleibt der Eintrag,
+ *   höchstens `max_days`.
+ * - Einträge zu einem Halt (`holds`) bleiben bis zu dessen Ende und danach die Grundfrist (DB-Standard A7a Regel 8, DB-E25).
  * - Abgelaufene Einträge werden zur leeren Hülle, Hüllen am Anfang der Kette werden entfernt. Einträge unter einem
  *   Halt ({@see SecurityHolds}) bleiben.
  * - Jeder Lauf mit Wirkung schreibt einen Eintrag `security_log.pruned`: Anzahl je Kategorie, ohne IDs.
@@ -25,10 +28,10 @@ use Illuminate\Support\Str;
 final class SecurityRetention
 {
     /** Kategorie → Frist in Tagen (E40: 12 Monate bzw. 5 Jahre). */
-    public const DAYS = ['security' => 365, 'roles' => 1825, 'approvals' => 1825, 'sensitive' => 1825, 'emergency' => 1825];
+    public const DAYS = ['security' => 365, 'roles' => 1825, 'approvals' => 1825, 'sensitive' => 1825, 'emergency' => 1825, 'holds' => 365];
 
     /** Kategorien, deren Frist ab dem Ende des Ziels läuft. */
-    public const FROM_END = ['roles', 'approvals'];
+    public const FROM_END = ['roles', 'approvals', 'holds'];
 
     /** Anfang der Aktion → Kategorie; der längste Treffer gilt. */
     public const PREFIXES = [
@@ -44,10 +47,15 @@ final class SecurityRetention
         'access.audit.exported' => 'sensitive',
         'access.audit.disclosed' => 'sensitive',
         'access.emergency_' => 'emergency',
+        'security_log.hold_' => 'holds',
+        'access.audit.hold_' => 'holds',
     ];
 
     /** Einträge, die das Ende ihres Ziels festhalten. */
-    public const END_ACTIONS = ['access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended'];
+    public const END_ACTIONS = [
+        'access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended',
+        'access.mapping.rejected', 'access.manifest.rejected', 'access.role.archived', 'security_log.hold_released',
+    ];
 
     /** Obergrenze ohne Ende-Eintrag: 10 Jahre; zugleich die längste einstellbare Frist. */
     public const MAX_DAYS = 3650;
@@ -142,7 +150,8 @@ final class SecurityRetention
                     $category = self::category((string) $row->action);
                     $occurred = CarbonImmutable::parse(substr((string) $row->occurred_at, 0, 19), 'UTC');
                     $deadline = $occurred->addDays($days ?? self::days($category));
-                    if ($days === null && $withTarget && in_array($category, self::FROM_END, true) && $row->target_id !== null && $row->target_type !== null) {
+                    if ($days === null && $withTarget && in_array($category, self::FROM_END, true) && $row->target_id !== null && $row->target_type !== null
+                        && ! in_array($row->result, ['denied', 'failed'], true)) {   // abgewiesene Versuche: ab Ereignis
                         $key = $row->target_type.'|'.$row->target_id;
                         if (! array_key_exists($key, $ended)) {
                             // das festgehaltene Ende gilt auch, wenn der Ende-Eintrag selbst schon geleert ist
@@ -221,11 +230,25 @@ final class SecurityRetention
      *
      * @param  array{type: string, id: string}  $target
      */
-    public static function ended(string $action, array $target, string $occurredAt): void
+    public static function ended(string $action, array $target, string $occurredAt, ?string $result = null): void
     {
-        if (! in_array($action, self::endActions(), true) || ! Schema::hasTable(self::ENDS)) {
+        // ein abgewiesener oder gescheiterter Schritt beendet nichts
+        if (in_array($action, self::endActions(), true) && ($result === null || $result === 'ok')) {
+            self::end($target, $occurredAt);
+        }
+    }
+
+    /**
+     * Ende eines Ziels festhalten, das keinen eigenen Ende-Eintrag hat (z. B. eine abgelöste Version).
+     *
+     * @param  array{type: string, id: string}  $target
+     */
+    public static function end(array $target, ?string $occurredAt = null): void
+    {
+        if ($target['type'] === '' || $target['id'] === '' || ! Schema::hasTable(self::ENDS)) {
             return;
         }
+        $occurredAt ??= CarbonImmutable::now('UTC')->toDateTimeString();
         $key = ['target_type' => $target['type'], 'target_id' => strtolower($target['id'])];
         if (DB::table(self::ENDS)->where($key)->update(['ended_at' => $occurredAt, 'updated_at' => $occurredAt]) === 0) {
             DB::table(self::ENDS)->insertOrIgnore([...$key, 'id' => (string) Str::uuid7(), 'ended_at' => $occurredAt, 'created_at' => $occurredAt, 'updated_at' => $occurredAt]);

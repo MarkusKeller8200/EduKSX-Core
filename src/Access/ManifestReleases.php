@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -48,6 +49,9 @@ final class ManifestReleases
     public const REJECTED = 'rejected';
 
     public const SUPERSEDED = 'superseded';
+
+    /** Art des Ziels in den Einträgen des Sicherheitsprotokolls. */
+    public const TARGET = 'manifest_release';
 
     private const TABLE = 'access_manifest_releases';
 
@@ -169,7 +173,7 @@ final class ManifestReleases
                 throw new MappingRefused(['Die Organisation hat schon einen freigegebenen Stand; weitere Rechte gibt die Schule selbst frei.']);
             }
             $id = self::insert($organizationId, ManifestRelease::snapshot(self::manifest()), false, self::ACTIVE, self::SYSTEM, $reference);
-            SecurityLog::record('access.manifest.installed', $organizationId, ['release_id' => $id], $reference, Actor::system());
+            SecurityLog::step('access.manifest.installed', ['type' => self::TARGET, 'id' => $id], null, $organizationId, ['release_id' => $id], $reference, Actor::system());
 
             return $id;
         });
@@ -210,6 +214,7 @@ final class ManifestReleases
                     $second = $second || ! ManifestRelease::autoEligible($manifest, $ability);
                 }
             }
+            self::endTargets($organizationId, self::REQUESTED);
             DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::REQUESTED)
                 ->update(['state' => self::REJECTED, 'updated_at' => self::now(), 'updated_by_id' => $by]);   // ein neuer Antrag ersetzt den offenen
             if ($second) {
@@ -285,7 +290,7 @@ final class ManifestReleases
                 }
                 self::supersede($organizationId, self::SYSTEM);
                 $id = self::insert($organizationId, $next, true, self::ACTIVE, self::SYSTEM, null);
-                SecurityLog::record('access.manifest.auto_released', $organizationId, ['release_id' => $id], null, Actor::system());
+                SecurityLog::step('access.manifest.auto_released', ['type' => self::TARGET, 'id' => $id], null, $organizationId, ['release_id' => $id], null, Actor::system());
 
                 return $gained;
             });
@@ -361,8 +366,17 @@ final class ManifestReleases
         return is_array($snapshot) ? $snapshot : [];
     }
 
+    /** Ende der Stände in diesem Zustand festhalten: Ab jetzt läuft die Frist ihrer Protokolleinträge (F77 b). */
+    private static function endTargets(string $organizationId, string $state): void
+    {
+        foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', $state)->pluck('id')->all() as $id) {
+            SecurityRetention::end(['type' => self::TARGET, 'id' => (string) $id]);
+        }
+    }
+
     private static function supersede(string $organizationId, string $by): void
     {
+        self::endTargets($organizationId, self::ACTIVE);
         DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::ACTIVE)
             ->update(['state' => self::SUPERSEDED, 'updated_at' => self::now(), 'updated_by_id' => $by]);
     }
@@ -430,8 +444,9 @@ final class ManifestReleases
 
     private static function log(string $action, string $organizationId, string $id, string $by): void
     {
-        SecurityLog::record($action, $organizationId, ['release_id' => $id, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
-            new Actor('user', Str::isUuid($by) ? $by : null));
+        // der Stand ist zugleich das Ziel: Daran hängt die Frist ab seinem Ende (abgelehnt oder abgelöst; F77 b, #287)
+        SecurityLog::step($action, ['type' => self::TARGET, 'id' => $id], null, $organizationId,
+            ['release_id' => $id, ...(Str::isUuid($by) ? [] : ['by' => $by])], null, new Actor('user', Str::isUuid($by) ? $by : null));
     }
 
     private static function now(): CarbonImmutable

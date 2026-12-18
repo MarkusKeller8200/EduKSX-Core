@@ -135,6 +135,9 @@ final class AuditHoldsTest extends TestCase
         AuditHolds::confirm(self::ORG, $release, 'konto-10');
         $this->assertNotNull(DB::table('security_holds')->value('released_at'));
         $this->assertSame(0, DB::table('security_hold_entries')->count());
+        // DB-E25: Mit dem Halt enden auch seine vier Anträge; ab jetzt läuft die Frist ihrer Einträge
+        $this->assertSame(['security_hold' => 1, 'security_hold_request' => 4],
+            array_map(intval(...), DB::table('security_target_ends')->selectRaw('target_type, count(*) as n')->groupBy('target_type')->orderBy('target_type')->pluck('n', 'target_type')->all()));
 
         // im Protokoll steht jeder Schritt, ohne Geschäftsnummer und ohne Auswahl
         $logged = DB::table('security_events')->where('action', 'like', 'access.audit.hold%')->get();
@@ -195,6 +198,7 @@ final class AuditHoldsTest extends TestCase
         $this->assertFalse(DB::table('security_hold_requests')->where('id', $named)->exists(), 'das vergessene Konto steht in keinem offenen Antrag mehr');
 
         AuditHolds::reject(self::ORG, $empty, 'konto-10');
+        $this->assertTrue(DB::table('security_target_ends')->where('target_id', $empty)->exists(), 'abgelehnt: Die Frist der Einträge läuft');
         $open = AuditHolds::request(self::ORG, 'konto-9', AuditHolds::PLACE, [...self::place(), 'actor_id' => null, 'target' => ['type' => 'account', 'id' => 'konto-98']]);
         // Vergessen: entschiedene Anträge verlieren das Konto, offene Anträge des Kontos fallen weg
         $this->assertSame(1, AuditHolds::forget('konto-10'));

@@ -160,6 +160,7 @@ return [
         'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
+        'profile_claims' => [],                 // #184 F2: an syncProfile() (nur email, given_name, family_name, name, locale; Zweck je Feld in DATENSCHUTZ.md)
         'ident_provider' => null,               // Schlüssel des Anbieters für Ident (#184): Sperre, Löschung, Organisation aus S4 ans Modul (AccountLifecycle)
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
@@ -329,14 +330,16 @@ return [
         // Grundfrist in Tagen (Kategorie `security`)
         'retention_days' => 365,
         // Fristen je Kategorie in Tagen (DB-Standard B9, Rollenkonzept E40): Vorgaben ab Werk, keine Rechtsauskunft.
-        // `roles` und `approvals` laufen ab dem Eintrag, der das Ende desselben Ziels festhält.
+        // `roles`, `approvals` und `holds` laufen ab dem Ende desselben Ziels; `holds` sind die Einträge zu einem Halt
+        // (bis zu dessen Ende und danach diese Frist, DB-Standard A7a Regel 8).
         'retention' => [
             'roles' => 1825,
             'approvals' => 1825,
             'sensitive' => 1825,
             'emergency' => 1825,
+            'holds' => 365,
         ],
-        // Eigene Aktionen des Moduls: Anfang der Aktion → Kategorie (security, roles, approvals, sensitive, emergency)
+        // Eigene Aktionen des Moduls: Anfang der Aktion → Kategorie (security, roles, approvals, sensitive, emergency, holds)
         'categories' => [],
         // Eigene Aktionen des Moduls, die das Ende ihres Ziels festhalten
         'end_actions' => [],
@@ -401,7 +404,11 @@ return [
     | - scope_abilities: Scope → Recht(e), die die anlegende Person dafür braucht; sonst jedes Recht mit diesem Scope
     | - ability: Recht zum Anlegen und Verwalten eigener Konten; manage_all_ability: alle Konten (null = keine Prüfung bzw.
     |   niemand)
-    | - legacy_prefixes / legacy_scopes: alte Token-Präfixe und Scope-Namen, die weiter gelten (Glossary «gls_»)
+    | - legacy_prefixes / legacy_scopes: alte Token-Präfixe und Scope-Namen, die weiter gelten (Glossary «gls_»);
+    |   alte Scope-Namen werden transitiv aufgelöst (#291)
+    | - stored_aliases: neuer Scope-Name → bisheriger, der beim Speichern mitgeht (Rücksprung auf die Vorversion, #291)
+    | - models: eigene Modellklassen des Moduls (Unterklassen von ServiceAccount, ServiceAccountToken,
+    |   ServiceAccountAudit; null = Core-Modell, #291)
     | Tabellen: php artisan vendor:publish --tag=eduksx-service-account-migrations
     */
     'service_accounts' => [
@@ -411,6 +418,12 @@ return [
         'manage_all_ability' => null,
         'legacy_prefixes' => [],
         'legacy_scopes' => [],
+        'stored_aliases' => [],
+        'models' => [
+            'account' => null,
+            'token' => null,
+            'audit' => null,
+        ],
         'tables' => [
             'accounts' => 'service_accounts',
             'tokens' => 'service_account_tokens',

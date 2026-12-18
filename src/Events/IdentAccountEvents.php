@@ -6,6 +6,7 @@ use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\ProfileClaims;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
@@ -68,6 +69,10 @@ final class IdentAccountEvents
         }
         if (! Federation::accounts() instanceof AccountLifecycle) {
             return 'Das Kontomodell des Moduls setzt Federation\\AccountLifecycle nicht um (Federation::accountsUsing()).';
+        }
+        $profile = ProfileClaims::misconfiguration(Federation::provider($key));
+        if ($profile !== null) {
+            return $profile;
         }
         if (! Schema::hasTable(Federation::TABLE)) {
             return 'Tabelle '.Federation::TABLE.' fehlt: vendor:publish --tag='.Federation::MIGRATIONS_TAG.' und migrieren.';
