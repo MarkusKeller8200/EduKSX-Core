@@ -11,7 +11,7 @@ final class ModuleServiceAccountAudit extends ServiceAccountAudit
 
     protected static function booted(): void
     {
-        static::created(function (): void {
+        self::created(function (): void {
             self::$created++;
         });
     }

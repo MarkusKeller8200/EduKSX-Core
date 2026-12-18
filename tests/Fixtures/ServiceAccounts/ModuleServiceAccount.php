@@ -13,7 +13,7 @@ final class ModuleServiceAccount extends ServiceAccount
     protected static function booted(): void
     {
         parent::booted();
-        static::created(function (self $account): void {
+        self::created(function (self $account): void {
             self::$created[] = $account->id;
         });
     }
