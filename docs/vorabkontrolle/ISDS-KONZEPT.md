@@ -149,6 +149,9 @@ Spalte «Zuständig»: Anwendung (Ident, Core, Modul), Betrieb (Plattformbetrieb
 | M16 | Sicherung | **[Betrieb]**: Sicherung, Aufbewahrung der Sicherungen, Wiederherstellungstest, Ziele für Datenverlust und Wiederanlauf | Betrieb | F | Offen |
 | M17 | Verfügbarkeit | Ident mit zwei Instanzen und Zustandsprüfung, Überwachung mit Meldung beim Ausfall einer Instanz | Betrieb, Anwendung | F | Im Test (Anwendung), Offen (Betrieb) |
 | M18 | Verträge | Vertrag über das Bearbeiten im Auftrag nach den AGB des Kantons, Geheimhaltungspflichten, Liste der Unterauftragnehmer | Organ, Betrieb | D, E | Offen |
+| M20 | Datensicherung im Core | Dumps nur verschlüsselt mit dem öffentlichen Schlüssel des Betriebs, privater Schlüssel getrennt vom Server und von der Person, die herunterlädt (SI3, SI4); Zwischenstände im Klartext nur 0700/0600 und gelöscht; Snapshots höchstens 30 Tage; Liste ohne Pfade, Akteure und Gründe; jeder Vorgang im Sicherheitsprotokoll | Anwendung, Betrieb | D, F | Im Test (Core #276–#278), Offen (Schlüssel beim Betrieb) |
+| M21 | Löschregister | Endgültige Löschungen zusätzlich im Löschregister ausserhalb der Datenbank (nur Art, Kennung, Zeitpunkt, Grund), verschlüsselt und verkettet; eigenes Volume mit eigenen Ständen; nach jedem Zurückspielen vor der ersten Anfrage angewendet | Anwendung, Betrieb | F | Im Test (Core #276), Offen (Ablage MarKusSX-Operation #211) |
+| M22 | Download und Wiederherstellen | Download ab Werk aus und nur für den Umzug einer Instanz (Plattformkontext, zweiter Faktor höchstens 10 Minuten, Pflichtgrund, einmaliger Link, Obergrenze, Alarm); einmaliger Link nur für dieselbe Person, ohne Weitergabe über den Referrer (der Link steht im Zugriffsprotokoll des Webservers; er gilt einmal und höchstens 1 Stunde); Wiederherstellen nur per Befehl auf dem Server, Sperrstand und Sicherheitsprotokoll gehen nie zurück (ausser beim ausdrücklichen Umzug in ein leeres System), Wartungsmodus bleibt nach einem Fehler an; Abgleich des Sperrstands mit Ident und Löschlauf trägt jedes Modul ein (Pflicht); Regel für heruntergeladene Kopien. Offen: Ablehnungen durch die Middleware (fehlendes Recht, zweiter Faktor zu alt) erzeugen noch keinen eigenen Alarm | Anwendung, Betrieb | D, E, F | Im Test (#280, #281), Offen (Alarm bei Ablehnung durch die Middleware, Abgleich je Modul) |
 | M19 | Organisation der Schule | Rollen sorgfältig vergeben, Austritte melden, jährliche Überprüfung durchführen, Protokolle kontrollieren, Mitarbeitende und Eltern informieren | Organ | A, C, E | Offen |
 
 ### 5.4 Rechte der betroffenen Personen
@@ -270,8 +273,10 @@ Bearbeiten im Auftrag.
 | 3 | Ausserbetriebnahme im Konzept festlegen (Abschnitt 9) | Projekt, über EduKSX-Architektur | Offen |
 | 4 | Folgenabschätzung von Ident fertigstellen und dieses Konzept danach abgleichen (Ident #68) | Projekt | Offen |
 | 5 | Gegenstellen in Ident und Übertritt bauen (Etappen 3 und 4), danach Status in Abschnitt 5.3 und 6 nachführen | Projekt | Offen |
-| 6 | Antworten der Datenschutzbeauftragten auf F1 bis F3 einarbeiten | Organ, Projekt | Offen |
+| 6 | Antworten der Datenschutzbeauftragten auf F1 bis F4 einarbeiten | Organ, Projekt | Offen |
+| 7 | Datensicherung im Core: Schlüsselpaar erzeugen und verwahren, Objektsperre für das Löschregister, Regel für heruntergeladene Kopien umsetzen (M20 bis M22) | Betrieb | Offen |
 
 ## 12. Verlauf
 
 - 2026-12-18: angelegt als Entwurf (#244).
+- 2026-12-18: Massnahmen M20 bis M22 zur Datensicherung im Core, offener Punkt 7 (#279).
