@@ -275,6 +275,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Service",
             "rueckbezug": false
         },

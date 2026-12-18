@@ -4,6 +4,7 @@ namespace EduKSX\Core;
 
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
@@ -32,6 +33,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
+use EduKSX\Core\Http\Controllers\AccessHoldsController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
@@ -53,6 +55,7 @@ use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
+use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Auth\Events\Failed;
@@ -122,6 +125,8 @@ final class CoreServiceProvider extends ServiceProvider
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'eduksx');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'eduksx');
         // Navigation der gemeinsamen Rechteverwaltung: nur Seiten, die die Person öffnen kann (#154)
+        // wird ein Konto vergessen, verfallen offene Anträge auf einen Halt, die es als Auswahl nennen
+        SecurityLog::forgetting(AuditHolds::forget(...), 'holds');
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
@@ -317,6 +322,9 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::get('protokoll', [AccessAuditController::class, 'index'])->middleware('throttle:60,1')->name('audit');
                     Route::post('protokoll/auskunft', [AccessAuditController::class, 'disclose'])->middleware('throttle:30,1')->name('audit.disclose');
                     Route::post('protokoll/export', [AccessAuditController::class, 'export'])->middleware('throttle:30,1')->name('audit.export');
+                    Route::get('protokoll/halt', [AccessHoldsController::class, 'index'])->middleware('throttle:60,1')->name('holds');
+                    Route::post('protokoll/halt', [AccessHoldsController::class, 'store'])->middleware('throttle:30,1')->name('holds.store');
+                    Route::post('protokoll/halt/{id}/{step}', [AccessHoldsController::class, 'decide'])->middleware('throttle:30,1')->name('hold.decide');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
                     Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('throttle:30,1')->name('roles.store');
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');

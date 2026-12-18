@@ -247,17 +247,23 @@ final class SecurityLog
         return DB::table(self::table())->where('occurred_at', '<', now()->utc()->subDays($days)->toDateTimeString())->delete();
     }
 
-    /** @var (Closure(string): mixed)|null */
-    private static ?Closure $forgetting = null;
+    /** @var array<string, Closure(string): mixed> */
+    private static array $forgetting = [];
 
     /**
      * Schritt, der vor dem Vergessen eines Kontos läuft (z. B. offene Zähler dieses Kontos verwerfen); null entfernt ihn.
      *
      * @param  (Closure(string): mixed)|null  $step  erhält die Kennung des Kontos in Kleinbuchstaben
+     * @param  string  $name  Name des Schritts; ein zweiter Aufruf mit demselben Namen ersetzt ihn
      */
-    public static function forgetting(?Closure $step): void
+    public static function forgetting(?Closure $step, string $name = 'default'): void
     {
-        self::$forgetting = $step;
+        if ($step === null) {
+            unset(self::$forgetting[$name]);
+
+            return;
+        }
+        self::$forgetting[$name] = $step;
     }
 
     /**
@@ -275,8 +281,8 @@ final class SecurityLog
         if ($id === '') {
             return 0;
         }
-        if (self::$forgetting !== null) {
-            (self::$forgetting)($id);
+        foreach (self::$forgetting as $step) {
+            $step($id);
         }
         $table = self::table();
         $withTarget = Schema::hasColumn($table, 'hash_version');

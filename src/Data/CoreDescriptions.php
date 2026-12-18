@@ -18,6 +18,7 @@ final class CoreDescriptions
         'security_events' => ['Eintrag im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben von SecurityLog, hash-verkettet; Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre (E40, einstellbar), danach leere Hülle (A7a)'],
         'security_holds' => ['Halt im Sicherheitsprotokoll', 'Organisation', 'gesetzt bei Vorfall, Auskunftsgesuch oder Verfahren; endet durch ausdrückliches Aufheben, die Zeile bleibt 1 Jahr als Nachweis'],
         'security_hold_entries' => ['Eintrag unter einem Halt', 'Organisation', 'Auswahl beim Setzen des Halts, gelöscht beim Aufheben'],
+        'security_hold_requests' => ['Antrag auf einen Halt im Sicherheitsprotokoll', 'Organisation', 'gestellt von einer Person mit dem Recht für den Halt, entschieden von einer zweiten; offene Anträge verfallen nach 30 Tagen, entschiedene bleiben 1 Jahr als Nachweis'],
         'security_target_ends' => ['Ende eines Ziels im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben mit dem Ende-Eintrag, gelöscht nach Ablauf der längsten Frist'],
         'mail_log' => ['Versand einer Mail ohne Inhalt', 'Plattform', 'geschrieben beim Versand, Übersicht der Systemseite, Frist 90 Tage'],
         'archive_offers' => ['Archivangebot vor dem Löschen', 'Organisation', '«anbieten, dann löschen» nach B3'],
@@ -93,6 +94,15 @@ final class CoreDescriptions
             'security_hold_id' => ['Halt', 'Verweis auf den Halt'],
             'security_event_id' => ['Eintrag', 'Verweis auf den Eintrag im Sicherheitsprotokoll'],
             'forget_mode' => ['Löschung vorgemerkt', 'das Konto wurde gelöscht; beim Aufheben des Halts wird nachgeholt', ['actor' => 'handelnde Person entfernen', 'target' => 'Ziel entfernen', 'both' => 'beides entfernen', 'erase' => 'Eintrag leeren']],
+        ],
+        'security_hold_requests' => [
+            'security_hold_id' => ['Halt', 'Verweis auf den Halt; leer, solange ein neuer Halt beantragt ist'],
+            'step' => ['Schritt', 'was beantragt ist', ['place' => 'Halt setzen', 'extend' => 'Überprüfung verschieben', 'release' => 'Halt aufheben']],
+            'state' => ['Zustand', 'Stand des Antrags', ['open' => 'offen', 'confirmed' => 'bestätigt', 'rejected' => 'abgelehnt oder zurückgezogen']],
+            'payload' => ['Angaben', 'Geschäftsnummer, Anlass, Auswahl und Datum der Überprüfung; entfernt mit dem Entscheid'],
+            'requested_by_id' => ['Beantragt von', 'Konto, das den Antrag gestellt hat'],
+            'decided_by_id' => ['Entschieden von', 'Konto der zweiten Person; beim Zurückziehen das eigene'],
+            'decided_at' => ['Entschieden am', 'Zeitpunkt der Bestätigung oder Ablehnung'],
         ],
         'security_target_ends' => [
             'target_type' => ['Art des Ziels', 'z. B. assignment'],
