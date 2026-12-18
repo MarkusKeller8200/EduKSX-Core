@@ -382,6 +382,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Anmelde-Drosselung mit HMAC (#305, Glossary #699):** `Auth\LoginThrottle` bildet die Schlüssel im Cache als
+  HMAC-SHA-256 mit dem App-Schlüssel statt als einfachen SHA-256-Hash; Konten und Adressen lassen sich aus dem Cache
+  nicht mehr durchprobieren (§ 7 IDG). Laufende Sperren (höchstens 60 Sekunden) beginnen beim Update neu; ohne
+  `APP_KEY` bricht die Prüfung ab.
 - **`SecurityLog::prune()` löscht nicht mehr ganze Einträge** (#188): Mit der Migration `2026_12_18_000800` bleibt
   von einem abgelaufenen Eintrag die leere Hülle, und `verify()` liefert zusätzlich `erased`. Ohne die Migration
   bleibt es beim bisherigen Löschen nach der Grundfrist. Die Kopie eines Eintrags im Anwendungsprotokoll enthält aus

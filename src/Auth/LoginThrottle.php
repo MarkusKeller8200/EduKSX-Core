@@ -4,10 +4,15 @@ namespace EduKSX\Core\Auth;
 
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Begrenzung der Anmeldeversuche je Konto und Adresse (KONZEPT-ANMELDUNG §3, Vorbild Glossary LoginController):
  * 5 Fehlversuche je Konto und Adresse, 20 je Adresse in 60 Sekunden. Fehlertexte bleiben generisch.
+ *
+ * Die Schlüssel im Cache sind HMAC-SHA-256 mit dem App-Schlüssel (#305, § 7 IDG): Wer den Cache liest, kann bekannte
+ * Konten und Adressen nicht durchprobieren. Nach einem Wechsel des App-Schlüssels beginnt die Zählung neu (höchstens
+ * 60 Sekunden Sperre gehen verloren).
  *
  *     if ($wait = LoginThrottle::blockedFor($email, $request->ip())) { … «in $wait Sekunden nochmals» … }
  *     $ok ? LoginThrottle::clear($email, $ip) : LoginThrottle::hit($email, $ip);
@@ -47,11 +52,21 @@ final class LoginThrottle
 
     private static function accountKey(string $account, ?string $address): string
     {
-        return 'eduksx-login:'.hash('sha256', Str::lower(trim($account)).'|'.$address);
+        return 'eduksx-login:'.self::mac(Str::lower(trim($account)).'|'.$address);
     }
 
     private static function addressKey(?string $address): string
     {
-        return 'eduksx-login-ip:'.hash('sha256', (string) $address);
+        return 'eduksx-login-ip:'.self::mac((string) $address);
+    }
+
+    private static function mac(string $value): string
+    {
+        $key = config('app.key');
+        if (! is_string($key) || $key === '') {
+            throw new LogicException('Die Anmelde-Drosselung braucht den App-Schlüssel (APP_KEY).');
+        }
+
+        return hash_hmac('sha256', $value, $key);
     }
 }

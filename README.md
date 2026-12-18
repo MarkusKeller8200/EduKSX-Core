@@ -387,6 +387,8 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 
 Nach EduKSX-Architektur KONZEPT-ANMELDUNG §3 (Quelle Glossary). Masken und Controller bleiben vorerst im Modul; Core
 liefert die Regeln. Einschalten mit `EDUKSX_AUTH_LOCAL=true` (Einstellungen `auth.*` nach AN5, Sicherheitsprotokoll).
+`LoginThrottle` bildet die Schlüssel im Cache als HMAC-SHA-256 mit `APP_KEY` (#305), damit sich Konten und Adressen
+aus dem Cache nicht durchprobieren lassen; ohne App-Schlüssel bricht die Prüfung mit `LogicException` ab.
 
 ```php
 $request->validate(['password' => ['required', 'confirmed', PasswordRules::rule($user->hasTwoFactor())]]);

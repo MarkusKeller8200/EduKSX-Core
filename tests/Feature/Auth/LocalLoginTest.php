@@ -10,9 +10,12 @@ use EduKSX\Core\Settings\Settings;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
+use LogicException;
 
 /** Anmeldung Stufe 1 (Core #41, KONZEPT-ANMELDUNG §3, AN5). */
 final class LocalLoginTest extends TestCase
@@ -85,6 +88,25 @@ final class LocalLoginTest extends TestCase
         $this->assertSame(0, LoginThrottle::blockedFor('anna@example.org', '192.0.2.99'), 'andere Adresse');
         LoginThrottle::clear('anna@example.org', '192.0.2.1');
         $this->assertSame(0, LoginThrottle::blockedFor('anna@example.org', '192.0.2.1'));
+    }
+
+    public function test_schluessel_der_drosselung_sind_hmac_ohne_adresse(): void
+    {
+        LoginThrottle::hit('anna@example.org', '192.0.2.1');
+        $key = (string) config('app.key');
+
+        $this->assertTrue(Cache::has('eduksx-login:'.hash_hmac('sha256', 'anna@example.org|192.0.2.1', $key)));
+        $this->assertTrue(Cache::has('eduksx-login-ip:'.hash_hmac('sha256', '192.0.2.1', $key)));
+        $this->assertFalse(Cache::has('eduksx-login:'.hash('sha256', 'anna@example.org|192.0.2.1')), 'kein einfacher Hash');
+        $this->assertFalse(Cache::has('eduksx-login-ip:'.hash('sha256', '192.0.2.1')), 'kein einfacher Hash');
+
+        // anderer App-Schlüssel: andere Schlüssel, Zählung beginnt neu
+        config()->set('app.key', 'base64:'.base64_encode(str_repeat('x', 32)));
+        $this->assertFalse(RateLimiter::tooManyAttempts('eduksx-login-ip:'.hash_hmac('sha256', '192.0.2.1', (string) config('app.key')), 1));
+
+        config()->set('app.key', '');
+        $this->expectException(LogicException::class);
+        LoginThrottle::blockedFor('anna@example.org', '192.0.2.1');
     }
 
     public function test_einstellungen_aus_an5_sind_hoechstwerte(): void
