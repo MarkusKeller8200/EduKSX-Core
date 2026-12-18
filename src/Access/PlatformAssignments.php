@@ -1,0 +1,662 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use DateTimeZone;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use LogicException;
+use stdClass;
+
+/**
+ * Plattformrollen im lokalen Betrieb (docs/KONZEPT-ROLLEN.md E82; Architektur KONZEPT-ROLLEN RO9; #292): Ein Modul im
+ * Modus `platform` oder `hybrid` vergibt Plattformrollen ohne Ident nach denselben Regeln wie mit Ident (E41).
+ *
+ * - Eine Plattformrolle ist eine Modulrolle, deren Rechte im Kontext `platform` liegen. Sie hat keine Organisation und
+ *   keinen Geltungsbereich und liegt in einer eigenen Tabelle: Kein Weg führt in den Kontext einer Organisation (R45).
+ * - «Plattformbetrieb» ist, wer die Betriebsrolle wirksam hat (`eduksx.access_platform.operator_role`). Die ersten
+ *   Betriebsrollen setzt installOperator() auf schriftlichen Auftrag, solange weniger als zwei wirksam sind.
+ * - Jede weitere Vergabe ist ein Antrag und wirkt erst mit der Bestätigung einer zweiten Person des Plattformbetriebs,
+ *   nie der antragstellenden und nie der begünstigten; ohne zweite Person bleibt der Antrag offen.
+ * - Antrag, Bestätigung, Entsperren und Entzug verlangen eine frische Bestätigung mit dem zweiten Faktor (Step-up).
+ * - Jede Plattformrolle gilt höchstens 12 Monate und wird halbjährlich überprüft; 30 Tage nach einer versäumten
+ *   Überprüfung ist sie gesperrt. Die letzte wirksame Betriebsrolle wird nicht gesperrt, sondern gemeldet, und lässt
+ *   sich nicht entziehen.
+ * - Nur Personen und Servicekonten, keine Gäste (E64).
+ * - Sperre, Entsperren und Entzug stehen sofort im Sperrstand der Plattform ({@see AccessState::PLATFORM}, E62).
+ * - Jeder Schritt steht im Sicherheitsprotokoll: nur ID der Zuweisung und Schritt. Ohne Protokoll ändert sich nichts.
+ *
+ * Nur im lokalen Betrieb (`eduksx.access_state.local`); mit Ident führt Ident die Plattformrollen. Tabelle:
+ * `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`.
+ *
+ * @experimental
+ */
+final class PlatformAssignments
+{
+    public const REQUESTED = 'requested';
+
+    public const ACTIVE = 'active';
+
+    public const REJECTED = 'rejected';
+
+    public const SUSPENDED = 'suspended';
+
+    public const REVOKED = 'revoked';
+
+    public const TABLE = 'access_platform_assignments';
+
+    /** Art des Ziels im Sicherheitsprotokoll; daran hängt die Frist ab dem Ende der Zuweisung. */
+    public const TARGET = 'platform_assignment';
+
+    /** Eine Plattformrolle gilt höchstens so viele Monate (E41). */
+    public const MAX_MONTHS = 12;
+
+    /** Überprüfung alle so viele Monate (E41). */
+    public const REVIEW_MONTHS = 6;
+
+    /** So viele Tage nach einer versäumten Überprüfung wird gesperrt (E41). */
+    public const GRACE_DAYS = 30;
+
+    /** Der Installationsbefehl gilt, solange weniger als so viele Betriebsrollen wirksam sind. */
+    public const OPERATORS_BY_ORDER = 2;
+
+    /** Auftragsreferenz: Geschäfts- oder Beschlussnummer ohne Leerzeichen und mit mindestens einer Ziffer, damit kein Name hineinpasst. */
+    public const REFERENCE_PATTERN = '/^(?=[^0-9]*[0-9])[A-Za-z0-9][A-Za-z0-9.\/_-]{0,49}$/';
+
+    public const REFERENCE_HINT = 'Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich, ohne Leerzeichen, mit mindestens einer Ziffer; höchstens 50 Zeichen).';
+
+    private const SYSTEM = 'system';
+
+    private const NOT_OPERATOR = 'Für diesen Schritt fehlt die wirksame Betriebsrolle der Plattform (E41).';
+
+    private const NO_FACTOR = 'Dieser Schritt verlangt eine frische Bestätigung mit dem zweiten Faktor (E41).';
+
+    /** Ist der Baustein nutzbar: lokaler Betrieb, Modus mit Plattformrechten, Tabelle und Betriebsrolle vorhanden? */
+    public static function enabled(): bool
+    {
+        return AccessState::enabled() && AccessState::local() && AccessState::platformNeeded()
+            && self::operatorRole() !== null && Schema::hasTable(self::TABLE);
+    }
+
+    /**
+     * Plattformrollen des Manifests: Modulrollen, deren Rechte im Kontext der Plattform liegen.
+     *
+     * @return list<string>
+     */
+    public static function roles(): array
+    {
+        /** @var array<array-key, mixed> $manifest */
+        $manifest = (array) config('eduksx.access', []);
+        $roles = [];
+        foreach ((array) ($manifest['roles'] ?? []) as $role => $abilities) {
+            if (! is_string($role) || ! is_array($abilities) || $abilities === []) {
+                continue;
+            }
+            foreach ($abilities as $ability) {
+                if (! is_string($ability) || AccessManifest::context($manifest, $ability) !== 'platform') {
+                    continue 2;   // gemischte oder unklare Rolle: nie eine Plattformrolle (R45)
+                }
+            }
+            $roles[] = $role;
+        }
+
+        return $roles;
+    }
+
+    /** Betriebsrolle: die Plattformrolle, deren Inhaberinnen und Inhaber der Plattformbetrieb sind; null, wenn keine gültige genannt ist. */
+    public static function operatorRole(): ?string
+    {
+        $role = config('eduksx.access_platform.operator_role');
+
+        return is_string($role) && in_array($role, self::roles(), true) ? $role : null;
+    }
+
+    /**
+     * Betriebsrolle auf schriftlichen Auftrag setzen (E82; wie der erste Organisations-Admin, E54). Nur solange weniger
+     * als zwei Betriebsrollen wirksam, beantragt oder gesperrt sind; alle weiteren vergibt der Plattformbetrieb selbst.
+     * Steht als Schritt des Systems mit der Auftragsreferenz im Sicherheitsprotokoll.
+     *
+     * @param  string  $reference  Geschäfts- oder Beschlussnummer des schriftlichen Auftrags, keine Namen
+     *
+     * @throws AssignmentRefused
+     */
+    public static function installOperator(string $subject, string $reference): string
+    {
+        self::assertWritable();
+        $role = (string) self::operatorRole();
+        $reference = trim($reference);
+        $problems = self::subjectProblems($subject);
+        if (preg_match(self::REFERENCE_PATTERN, $reference) !== 1) {
+            $problems[] = self::REFERENCE_HINT;
+        }
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+
+        return DB::transaction(function () use ($subject, $role, $reference): string {
+            AccessState::hold(AccessState::PLATFORM);
+            $now = self::now();
+            $open = DB::table(self::TABLE)->where('role', $role)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
+                ->where('valid_until', '>', self::store($now))->lockForUpdate()->get();
+            if ($open->count() >= self::OPERATORS_BY_ORDER) {
+                throw new AssignmentRefused(['Der Plattformbetrieb hat bereits zwei Personen; weitere Rollen vergibt er selbst mit einer zweiten Person (E41).']);
+            }
+            if ($open->contains(fn (stdClass $row): bool => $row->subject === $subject)) {
+                throw new AssignmentRefused(['Dieses Konto hat die Betriebsrolle bereits oder ein Antrag dafür ist offen.']);
+            }
+            $id = self::insert(Assignment::PERSON, $subject, $role, $now, $now->addMonths(self::MAX_MONTHS), self::ACTIVE, self::SYSTEM, $reference);
+            DB::table(self::TABLE)->where('id', $id)->update(['reviewed_at' => self::store($now)]);
+            self::log('access.platform.installed', $id, self::SYSTEM, $reference);
+
+            return $id;
+        });
+    }
+
+    /**
+     * Plattformrolle beantragen. Immer ein Antrag: wirksam erst mit approve() durch eine zweite Person (E41).
+     *
+     * @param  string  $actor  {@see Assignment::PERSON} oder {@see Assignment::SERVICE}
+     * @param  DateTimeImmutable  $validUntil  Ende, exklusiv; höchstens 12 Monate ab jetzt
+     * @param  string  $by  Konto des Plattformbetriebs, das beantragt
+     * @param  bool  $freshFactor  Liegt eine frische Bestätigung mit dem zweiten Faktor vor (`StepUp::isFresh()`)?
+     * @return string ID der Zuweisung
+     *
+     * @throws AssignmentRefused
+     */
+    public static function request(string $actor, string $subject, string $role, DateTimeImmutable $validUntil, string $by, bool $freshFactor): string
+    {
+        self::assertWritable();
+        $now = self::now();
+        $problems = self::subjectProblems($subject);
+        if (! in_array($actor, [Assignment::PERSON, Assignment::SERVICE], true)) {
+            $problems[] = 'Im Plattformkontext erhalten nur Personen und Servicekonten Rechte, keine Gäste (E64).';
+        }
+        if (! in_array($role, self::roles(), true)) {
+            $problems[] = 'Die Rolle ist keine Plattformrolle dieses Moduls (R45).';
+        }
+        if ($validUntil <= $now) {
+            $problems[] = 'Das Ende liegt nicht in der Zukunft.';
+        } elseif ($validUntil > $now->addMonths(self::MAX_MONTHS)) {
+            $problems[] = 'Plattformrollen gelten höchstens 12 Monate (E41).';
+        }
+        if ($problems !== []) {
+            throw new AssignmentRefused($problems);
+        }
+
+        self::authorize($by, $freshFactor, 'access.platform.requested');
+
+        return DB::transaction(function () use ($actor, $subject, $role, $validUntil, $by, $now): string {
+            AccessState::hold(AccessState::PLATFORM);
+            self::recheck($by);
+            $taken = DB::table(self::TABLE)->where('subject', $subject)->where('role', $role)
+                ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->exists();
+            if ($taken) {
+                throw new AssignmentRefused(['Dieses Konto hat die Rolle bereits oder ein Antrag dafür ist offen.']);
+            }
+            $id = self::insert($actor, $subject, $role, $now, $validUntil, self::REQUESTED, $by, null);
+            self::log('access.platform.requested', $id, $by);
+
+            return $id;
+        });
+    }
+
+    /**
+     * Antrag bestätigen: nur eine zweite Person des Plattformbetriebs, nie die antragstellende, nie die begünstigte.
+     *
+     * @throws AssignmentRefused
+     */
+    public static function approve(string $id, string $by, bool $freshFactor): void
+    {
+        self::authorize($by, $freshFactor, 'access.platform.approved', $id);
+        self::change($id, function (stdClass $row) use ($by): array {
+            self::recheck($by);
+            if ($row->state !== self::REQUESTED) {
+                throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.']);
+            }
+            if (self::read((string) $row->valid_until) <= self::now()) {
+                throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.']);
+            }
+            if ($by === $row->requested_by_id || $by === $row->subject) {
+                throw new AssignmentRefused(['Bestätigen muss eine zweite Person des Plattformbetriebs: nicht die antragstellende und nicht die begünstigte (E41).']);
+            }
+            if (! in_array((string) $row->role, self::roles(), true)) {
+                throw new AssignmentRefused(['Die Rolle ist keine Plattformrolle dieses Moduls mehr (R45).']);
+            }
+            $now = self::store(self::now());
+
+            return ['state' => self::ACTIVE, 'decided_by_id' => $by, 'decided_at' => $now, 'reviewed_at' => $now];
+        }, 'access.platform.approved', $by);
+    }
+
+    /**
+     * Antrag ablehnen oder zurückziehen. Zurückziehen darf die antragstellende Person; die begünstigte lehnt einen
+     * Antrag für sich ebenfalls ab. Alle anderen brauchen die Betriebsrolle.
+     *
+     * @throws AssignmentRefused
+     */
+    public static function reject(string $id, string $by): void
+    {
+        self::change($id, function (stdClass $row) use ($by): array {
+            if ($by !== $row->requested_by_id && $by !== $row->subject) {
+                self::recheck($by);
+            }
+            if ($row->state !== self::REQUESTED) {
+                throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.']);
+            }
+
+            return ['state' => self::REJECTED, 'decided_by_id' => $by, 'decided_at' => self::store(self::now())];
+        }, 'access.platform.rejected', $by);
+    }
+
+    /**
+     * Wirksame Plattformrolle überprüfen und bestätigen (halbjährlich, E41), mit frischem zweitem Faktor. Nie die
+     * begünstigte Person selbst.
+     *
+     * @throws AssignmentRefused
+     */
+    public static function review(string $id, string $by, bool $freshFactor): void
+    {
+        self::authorize($by, $freshFactor, 'access.platform.reviewed', $id);
+        self::change($id, function (stdClass $row) use ($by): array {
+            self::recheck($by);
+            if ($row->state !== self::ACTIVE || $by === $row->subject) {
+                throw new AssignmentRefused(['Überprüfen lässt sich nur eine wirksame Plattformrolle, und nie die eigene (E41).']);
+            }
+
+            return ['reviewed_at' => self::store(self::now()), 'review_reported_at' => null];
+        }, 'access.platform.reviewed', $by);
+    }
+
+    /**
+     * Gesperrte Plattformrolle wieder freigeben; zählt als Überprüfung. Nie die begünstigte Person selbst.
+     *
+     * @throws AssignmentRefused
+     */
+    public static function resume(string $id, string $by, bool $freshFactor): void
+    {
+        self::authorize($by, $freshFactor, 'access.platform.resumed', $id);
+        self::change($id, function (stdClass $row) use ($by): array {
+            self::recheck($by);
+            if ($row->state !== self::SUSPENDED || $by === $row->subject) {
+                throw new AssignmentRefused(['Entsperren lässt sich nur eine gesperrte Plattformrolle, und nie die eigene (E41).']);
+            }
+
+            AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
+
+            return ['state' => self::ACTIVE, 'reviewed_at' => self::store(self::now()), 'review_reported_at' => null];
+        }, 'access.platform.resumed', $by);
+    }
+
+    /**
+     * Plattformrolle entziehen. Die letzte wirksame Betriebsrolle lässt sich nicht entziehen (E41).
+     *
+     * @throws AssignmentRefused
+     */
+    public static function revoke(string $id, string $by, bool $freshFactor): void
+    {
+        self::authorize($by, $freshFactor, 'access.platform.revoked', $id);
+        self::change($id, function (stdClass $row) use ($by): array {
+            self::recheck($by);
+            if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
+                throw new AssignmentRefused(['Entziehen lässt sich nur eine wirksame oder gesperrte Plattformrolle.']);
+            }
+            if ($row->role === self::operatorRole() && $row->state === self::ACTIVE && self::operators((string) $row->id) === 0) {
+                throw new AssignmentRefused(['Die letzte wirksame Betriebsrolle der Plattform lässt sich nicht entziehen (E41).']);
+            }
+            AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);   // sofort im Sperrstand der Plattform (E62)
+
+            return ['state' => self::REVOKED, 'ended_by_id' => $by, 'ended_at' => self::store(self::now())];
+        }, 'access.platform.revoked', $by);
+    }
+
+    /**
+     * Versäumte Überprüfungen (E41): Was 30 Tage nach der fälligen Überprüfung nicht bestätigt ist, wird gesperrt. Die
+     * letzte wirksame Betriebsrolle bleibt und wird stattdessen einmal am Tag gemeldet ({@see PlatformReviewOverdue}).
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     *
+     * @return array{suspended: int, reported: int}
+     */
+    public static function lockOverdue(?DateTimeImmutable $now = null): array
+    {
+        self::assertWritable();
+        $now = CarbonImmutable::instance($now ?? self::now());
+        $limit = self::store($now->subMonths(self::REVIEW_MONTHS)->subDays(self::GRACE_DAYS));
+        $result = ['suspended' => 0, 'reported' => 0];
+        $ids = DB::table(self::TABLE)->where('state', self::ACTIVE)->where('valid_until', '>', self::store($now))
+            ->where('reviewed_at', '<=', $limit)->orderBy('id')->pluck('id')->all();
+        foreach ($ids as $id) {
+            DB::transaction(function () use ($id, $now, $limit, &$result): void {
+                AccessState::hold(AccessState::PLATFORM);
+                $row = DB::table(self::TABLE)->where('id', $id)->lockForUpdate()->first();
+                if ($row === null || $row->state !== self::ACTIVE || (string) $row->reviewed_at > $limit) {
+                    return;
+                }
+                if ($row->role === self::operatorRole() && self::operators((string) $row->id) === 0) {
+                    if ($row->review_reported_at === null || self::read((string) $row->review_reported_at) <= $now->subDay()) {
+                        DB::table(self::TABLE)->where('id', $id)->update(['review_reported_at' => self::store($now), 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM]);
+                        self::log('access.platform.review_overdue', (string) $id, self::SYSTEM);
+                        event(new PlatformReviewOverdue((string) $id));
+                        $result['reported']++;
+                    }
+
+                    return;
+                }
+                DB::table(self::TABLE)->where('id', $id)->update(['state' => self::SUSPENDED, 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM]);
+                AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'locked', (string) $id);
+                self::log('access.platform.suspended', (string) $id, self::SYSTEM, 'review');
+                $result['suspended']++;
+            });
+        }
+
+        return $result;
+    }
+
+    /**
+     * Abgelaufene Plattformrollen: einmal je Zuweisung einen Ende-Eintrag ins Sicherheitsprotokoll schreiben; ab ihm
+     * läuft die Aufbewahrung der Einträge zu dieser Zuweisung (E40).
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     */
+    public static function closeExpired(?DateTimeImmutable $now = null): int
+    {
+        self::assertWritable();
+        $now = CarbonImmutable::instance($now ?? self::now());
+        $since = self::store($now->subDays(SecurityRetention::days('roles')));
+        $count = 0;
+        $ids = DB::table(self::TABLE)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
+            ->where('valid_until', '<', self::store($now))->where('valid_until', '>', $since)->orderBy('id')->pluck('id')->all();
+        foreach (array_chunk($ids, 200) as $chunk) {
+            $chunk = array_map(fn (mixed $id): string => strtolower((string) $id), $chunk);
+            $known = DB::table(SecurityLog::table())->where('action', 'access.platform.expired')->where('target_type', self::TARGET)
+                ->whereIn('target_id', $chunk)->pluck('target_id')->all();
+            foreach (array_diff($chunk, $known) as $id) {
+                SecurityLog::step('access.platform.expired', ['type' => self::TARGET, 'id' => $id], 'ok', null, [], null, Actor::system());
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Beendete Plattformrollen nach der Frist der Zuweisungen löschen (E40; `eduksx.access_assignments.retention_years`).
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     */
+    public static function prune(?DateTimeImmutable $now = null): int
+    {
+        if (! SecurityLog::installed() || ! Schema::hasTable(self::TABLE)) {
+            return 0;   // gelöscht wird auch nach dem Wechsel zu Ident, solange die Tabelle besteht
+        }
+        $years = config('eduksx.access_assignments.retention_years', 5);
+        $before = self::store(CarbonImmutable::instance($now ?? self::now())->subYears(is_int($years) && $years >= 1 ? $years : 5));
+
+        return DB::transaction(function () use ($before): int {
+            $count = DB::table(self::TABLE)->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('state', self::REVOKED)->where('ended_at', '<', $before))
+                ->orWhere(fn ($q) => $q->where('state', self::REJECTED)->where('decided_at', '<', $before))
+                ->orWhere(fn ($q) => $q->where('state', '<>', self::REVOKED)->where('valid_until', '<', $before)))->delete();
+            if ($count > 0) {
+                SecurityLog::record('access.platform.pruned', null, ['count' => $count], null, Actor::system());
+            }
+
+            return $count;
+        });
+    }
+
+    /**
+     * Was für dieses Konto jetzt gilt: bestätigt, nicht gesperrt, nicht entzogen, innerhalb der Gültigkeit, und die
+     * Rolle ist noch eine Plattformrolle des Manifests. Ist das Konto im Sperrstand der Plattform gesperrt, gilt nichts.
+     *
+     * @return list<array{id: string, actor: string, role: string, valid_until: DateTimeImmutable}>
+     */
+    public static function effective(string $subject, ?DateTimeImmutable $at = null): array
+    {
+        self::assertLocal();
+        if ($subject === '' || ! Schema::hasTable(self::TABLE) || AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, $subject)) {
+            return [];
+        }
+        $at = self::store($at ?? self::now());
+        $roles = self::roles();
+        $out = [];
+        foreach (DB::table(self::TABLE)->where('subject', $subject)->where('state', self::ACTIVE)->where('valid_from', '<=', $at)
+            ->where('valid_until', '>', $at)->orderBy('id')->get() as $row) {
+            if (in_array((string) $row->role, $roles, true) && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id)) {
+                $out[] = ['id' => (string) $row->id, 'actor' => (string) $row->actor, 'role' => (string) $row->role, 'valid_until' => self::read((string) $row->valid_until)];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Zustand einer Zuweisung oder null. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul. */
+    public static function state(string $id): ?string
+    {
+        self::assertLocal();
+        $state = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('state') : null;
+
+        return is_string($state) ? $state : null;
+    }
+
+    /**
+     * Übersicht für den Plattformbetrieb: offene Anträge, wirksame und gesperrte Rollen, mit fälliger Überprüfung.
+     * Die Abfrage steht im Sicherheitsprotokoll.
+     *
+     * @return list<array{id: string, actor: string, subject: string, role: string, state: string, valid_until: DateTimeImmutable, requested_by: string, review_due: DateTimeImmutable|null}>
+     *
+     * @throws AssignmentRefused
+     */
+    public static function overview(string $by, bool $freshFactor): array
+    {
+        self::assertWritable();
+        self::authorize($by, $freshFactor, 'access.platform.viewed');
+        $now = self::now();
+        $out = [];
+        foreach (DB::table(self::TABLE)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
+            ->where('valid_until', '>', self::store($now))->orderBy('role')->orderBy('id')->get() as $row) {
+            $out[] = [
+                'id' => (string) $row->id, 'actor' => (string) $row->actor, 'subject' => (string) $row->subject, 'role' => (string) $row->role,
+                'state' => (string) $row->state, 'valid_until' => self::read((string) $row->valid_until), 'requested_by' => (string) $row->requested_by_id,
+                'review_due' => $row->state === self::ACTIVE && $row->reviewed_at !== null
+                    ? CarbonImmutable::instance(self::read((string) $row->reviewed_at))->addMonths(self::REVIEW_MONTHS) : null,
+            ];
+        }
+        SecurityLog::step('access.platform.viewed', null, 'ok', null, ['count' => count($out), ...self::by($by)], null,
+            new Actor('user', Str::isUuid($by) ? $by : null));
+
+        return $out;
+    }
+
+    /** Hat das Konto jetzt wirksam die Betriebsrolle? */
+    public static function isOperator(string $subject): bool
+    {
+        $role = self::operatorRole();
+
+        return $role !== null && array_filter(self::effective($subject), fn (array $entry): bool => $entry['role'] === $role && $entry['actor'] === Assignment::PERSON) !== [];
+    }
+
+    /** Wirksame Betriebsrollen ausser der genannten Zuweisung. */
+    private static function operators(string $exceptId): int
+    {
+        $now = self::store(self::now());
+        $count = 0;
+        foreach (DB::table(self::TABLE)->where('role', self::operatorRole())->where('state', self::ACTIVE)->where('actor', Assignment::PERSON)
+            ->where('id', '<>', $exceptId)->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get(['id', 'subject']) as $row) {
+            if (! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject)
+                && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Betriebsrolle und zweiter Faktor der handelnden Person; ein abgewiesener Versuch steht im Sicherheitsprotokoll.
+     * Läuft vor der Transaktion des Schritts, damit der Eintrag bleibt; in der Transaktion prüft recheck() nochmals.
+     *
+     * @throws AssignmentRefused
+     */
+    private static function authorize(string $by, bool $freshFactor, string $action, ?string $id = null): void
+    {
+        $problem = match (true) {
+            $by === '' || $by === self::SYSTEM || ! self::isOperator($by) => self::NOT_OPERATOR,
+            ! $freshFactor => self::NO_FACTOR,
+            default => null,
+        };
+        if ($problem === null) {
+            return;
+        }
+        $known = $id !== null && Str::isUuid($id);
+        SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null,
+            ['reason' => $problem === self::NO_FACTOR ? 'step_up' : 'not_operator', ...self::by($by)], null,
+            new Actor('user', Str::isUuid($by) ? $by : null));
+        throw new AssignmentRefused([$problem]);
+    }
+
+    /**
+     * Handelndes Konto für die Angaben im Protokoll: nur eine stabile Referenz ohne «@» und Leerzeichen; eine UUID
+     * steht schon als Akteur im Eintrag.
+     *
+     * @internal
+     *
+     * @return array{by?: string}
+     */
+    public static function by(string $by): array
+    {
+        return Str::isUuid($by) || $by === '' || strlen($by) > 255 || preg_match('/[@\s]/', $by) === 1 ? [] : ['by' => $by];
+    }
+
+    /**
+     * Für {@see RoleProposals}: Betriebsrolle und zweiten Faktor vor einer eigenen Transaktion prüfen, damit ein
+     * abgewiesener Versuch im Protokoll bleibt.
+     *
+     * @internal
+     *
+     * @throws AssignmentRefused
+     */
+    public static function assertOperator(string $by, bool $freshFactor, string $action): void
+    {
+        self::assertWritable();
+        self::authorize($by, $freshFactor, $action);
+    }
+
+    /**
+     * Betriebsrolle nochmals unter der Sperre prüfen.
+     *
+     * @throws AssignmentRefused
+     */
+    private static function recheck(string $by): void
+    {
+        if (! self::isOperator($by)) {
+            throw new AssignmentRefused([self::NOT_OPERATOR]);
+        }
+    }
+
+    /**
+     * @param  callable(stdClass): array<string, mixed>  $decide  liefert die neuen Werte oder wirft AssignmentRefused
+     *
+     * @throws AssignmentRefused
+     */
+    private static function change(string $id, callable $decide, string $action, string $by): void
+    {
+        self::assertWritable();
+        if (! Str::isUuid($id)) {
+            throw new AssignmentRefused(['Die Zuweisung gibt es nicht.']);
+        }
+        $id = strtolower($id);
+        try {
+            DB::transaction(function () use ($id, $decide, $action, $by): void {
+                AccessState::hold(AccessState::PLATFORM);
+                $row = DB::table(self::TABLE)->where('id', $id)->lockForUpdate()->first();
+                if ($row === null) {
+                    throw new AssignmentRefused(['Die Zuweisung gibt es nicht.']);
+                }
+                $values = $decide($row);
+                DB::table(self::TABLE)->where('id', $id)->update([...$values, 'updated_at' => self::store(self::now()), 'updated_by_id' => $by]);
+                self::log($action, $id, $by);
+            });
+        } catch (AssignmentRefused $e) {
+            // nach dem Zurückrollen festhalten: auch der Versuch, die zweite Person zu umgehen, steht im Protokoll
+            SecurityLog::step($action, ['type' => self::TARGET, 'id' => $id], 'denied', null, ['assignment_id' => $id, 'reason' => 'rule', ...self::by($by)], null,
+                new Actor('user', Str::isUuid($by) ? $by : null));
+            throw $e;
+        }
+    }
+
+    private static function insert(string $actor, string $subject, string $role, DateTimeImmutable $from, DateTimeImmutable $until, string $state, string $by, ?string $reference): string
+    {
+        $id = (string) Str::uuid7();
+        $now = self::store(self::now());
+        DB::table(self::TABLE)->insert([
+            'id' => $id, 'actor' => $actor, 'subject' => $subject, 'role' => $role, 'valid_from' => self::store($from), 'valid_until' => self::store($until),
+            'state' => $state, 'reference' => $reference, 'requested_by_id' => $by,
+            'created_at' => $now, 'created_by_id' => $by, 'updated_at' => $now, 'updated_by_id' => $by,
+        ]);
+
+        return $id;
+    }
+
+    /** @return list<string> */
+    private static function subjectProblems(string $subject): array
+    {
+        return $subject === '' || $subject === self::SYSTEM || strlen($subject) > 255 || preg_match('/[@\s]/', $subject) === 1
+            || (Str::isUuid($subject) && $subject !== strtolower($subject))
+            ? ['Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']
+            : [];
+    }
+
+    private static function log(string $action, string $id, string $by, ?string $reason = null): void
+    {
+        // nur IDs: wer, an welcher Zuweisung; Rolle und Konto stehen in der Zuweisung selbst. Keine Organisation (R45)
+        $target = ['type' => self::TARGET, 'id' => $id];
+        if ($by === self::SYSTEM) {
+            SecurityLog::step($action, $target, null, null, ['assignment_id' => $id], $reason, Actor::system());
+
+            return;
+        }
+        SecurityLog::step($action, $target, null, null, ['assignment_id' => $id, ...self::by($by)], $reason,
+            new Actor('user', Str::isUuid($by) ? $by : null));
+    }
+
+    private static function assertLocal(): void
+    {
+        if (! AccessState::enabled() || ! AccessState::local()) {
+            throw new LogicException('Plattformrollen: nur im lokalen Betrieb mit eingeschaltetem Sperrstand; sonst führt Ident die Plattformrollen.');
+        }
+    }
+
+    /** Jeder ändernde Schritt braucht Betriebsrolle, Tabelle und Sicherheitsprotokoll: Was sich nicht protokollieren lässt, geschieht nicht (E33). */
+    private static function assertWritable(): void
+    {
+        self::assertLocal();
+        if (! AccessState::platformNeeded() || self::operatorRole() === null) {
+            throw new LogicException('Plattformrollen: Das Manifest braucht den Modus platform oder hybrid und `eduksx.access_platform.operator_role` eine Plattformrolle des Manifests.');
+        }
+        if (! SecurityLog::installed() || ! Schema::hasTable(self::TABLE)) {
+            throw new LogicException('Plattformrollen: Tabelle oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations).');
+        }
+    }
+
+    private static function store(DateTimeImmutable $time): string
+    {
+        return $time->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    private static function read(string $time): DateTimeImmutable
+    {
+        return new DateTimeImmutable(substr($time, 0, 19), new DateTimeZone('UTC'));
+    }
+
+    private static function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now('UTC');
+    }
+}

@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ final class StepUpController
         $data = $request->validate(['code' => ['required', 'string', 'max:20']]);
         /** @var Authenticatable $user */
         $user = $request->user();
-        $key = 'eduksx-step-up:'.$user->getAuthIdentifier();
+        $key = 'eduksx-step-up:'.PseudonymousKey::of('eduksx-step-up', (string) $user->getAuthIdentifier());
         if (RateLimiter::tooManyAttempts($key, self::ATTEMPTS)) {
             StepUp::log('login.locked', $user);
 

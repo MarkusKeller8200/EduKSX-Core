@@ -2,9 +2,9 @@
 
 namespace EduKSX\Core\Auth;
 
+use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use LogicException;
 
 /**
  * Begrenzung der Anmeldeversuche je Konto und Adresse (KONZEPT-ANMELDUNG §3, Vorbild Glossary LoginController):
@@ -62,12 +62,6 @@ final class LoginThrottle
 
     private static function mac(string $value): string
     {
-        $key = config('app.key');
-        if (! is_string($key) || $key === '') {
-            throw new LogicException('Die Anmelde-Drosselung braucht den App-Schlüssel (APP_KEY).');
-        }
-
-        // eigener Teilschlüssel: trennt den Zweck von der Verschlüsselung mit demselben App-Schlüssel
-        return hash_hmac('sha256', $value, hash_hmac('sha256', 'eduksx-login-throttle', $key, true));
+        return PseudonymousKey::of('eduksx-login-throttle', $value);
     }
 }

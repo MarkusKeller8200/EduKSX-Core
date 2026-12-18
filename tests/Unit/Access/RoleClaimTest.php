@@ -183,7 +183,9 @@ final class RoleClaimTest extends TestCase
             $claims = self::example();
             $claims['eduksx_roles']['modules']['registry'][0]['scopes'] = [$type => 'x-1'];
 
-            $this->assertSame(["Zuweisung «a-17»: Geltungsbereich «{$type}» steht nie im Token (E45)."], $this->reasons($claims));
+            // seit spec/v2/oidc-claims @ 12400cc weist schon das Schema die Typen ab (E45, E53); die Prüfung im Code bleibt
+            $this->assertSame(['Form nach spec/v2/oidc-claims verletzt:',
+                "/eduksx_roles/modules/registry/0/scopes: Additional object properties are not allowed: {$type}"], $this->reasons($claims));
         }
     }
 
