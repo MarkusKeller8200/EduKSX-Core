@@ -14,15 +14,18 @@ use EduKSX\Core\Access\ProcessingRestrictionRefused;
 use EduKSX\Core\Access\ProcessingRestrictionReviewDue;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\CoreDescriptions;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Eingeschränkte Bearbeitung (docs/KONZEPT-ROLLEN.md E84; DB-Standard B13 EB1–EB8; #318) im lokalen Betrieb. Jeder
@@ -291,6 +294,82 @@ final class ProcessingRestrictionsTest extends TestCase
         Assignments::revoke($other, 'konto-1');
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - 60), '30 Tagen');
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F87 a (#330): Den zweiten Faktor liest der Core aus der Sitzung; eine Unix-Zeit in der Zukunft gilt nie. */
+    public function test_approving_authority_reads_the_second_factor_from_the_session(): void
+    {
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $now = CarbonImmutable::now()->getTimestamp();
+        $request = Request::create('/');
+        $request->setLaravelSession($this->app->make('session.store'));
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $request), 'zweiten Faktor');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now + 3600), 'zweiten Faktor');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - RoleClaim::STEP_UP_MAX_AGE - 1), 'zweiten Faktor');
+        $request->session()->put(StepUp::SESSION, $now - (StepUp::minutes() * 60) - 1);
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $request), 'zweiten Faktor');
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+
+        StepUp::confirmed($request);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $request);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F87 b (#330): Ein Entzug über die Zuordnung sperrt das Schulpräsidium 30 Tage, wie ein Entzug über die Zuweisung. */
+    public function test_withdrawal_through_the_mapping_blocks_the_approving_authority(): void
+    {
+        config(['eduksx.access_mappings.enabled' => true]);
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $now = CarbonImmutable::now('UTC');
+        // Version 1 gab der Lehrperson das Recht; Version 2 (vor 5 Tagen) nahm es ihr wieder (konto-12 hat die Rolle)
+        $old = self::mapping(1, ['pedagogy.teacher' => ['reader', 'restrictor']], 'superseded', $now->subDays(60), $now->subDays(5));
+        self::mapping(2, ['pedagogy.teacher' => ['reader']], 'published', $now->subDays(5), $now->subDays(5));
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+        $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+
+        // liegt die Ablösung länger als 30 Tage zurück, ist der Weg wieder offen
+        DB::table('access_mappings')->where('id', $old)->update(['updated_at' => $now->subDays(31)]);
+        DB::table('access_mappings')->where('version', 2)->update(['published_at' => $now->subDays(31), 'updated_at' => $now->subDays(31)]);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F87 b (#330): Galt bis zur ersten Version die Vorlage, zählt auch sie als frühere Zuordnung. */
+    public function test_withdrawal_through_the_first_mapping_counts_the_template(): void
+    {
+        config(['eduksx.access_mappings.enabled' => true]);
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $now = CarbonImmutable::now('UTC');
+        self::mapping(1, ['governance.subject_access' => ['reader']], 'published', $now->subDays(2), $now->subDays(2));
+
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+
+        DB::table('access_mappings')->where('version', 1)->update(['published_at' => $now->subDays(31), 'updated_at' => $now->subDays(31)]);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /**
+     * Version der Zuordnung direkt anlegen (die Schritte bis zur Veröffentlichung prüft RoleMappingsTest).
+     *
+     * @param  array<string, list<string>>  $content
+     */
+    private static function mapping(int $version, array $content, string $state, CarbonImmutable $publishedAt, CarbonImmutable $updatedAt): string
+    {
+        $id = (string) Str::uuid7();
+        DB::table('access_mappings')->insert([
+            'id' => $id, 'organization_id' => self::ORG, 'version' => $version, 'base_version' => $version - 1,
+            'content' => json_encode($content), 'fingerprint' => str_repeat('a', 64), 'manifest' => str_repeat('b', 64),
+            'state' => $state, 'needs_approval' => false, 'published_at' => $publishedAt, 'created_at' => $publishedAt,
+            'created_by_id' => 'konto-1', 'updated_at' => $updatedAt, 'updated_by_id' => 'konto-1',
+        ]);
+
+        return $id;
     }
 
     /** E84 h: Mit Ident ist der Weg über das Schulpräsidium noch nicht festgelegt; die Einschränkung bleibt. */

@@ -471,6 +471,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Eingeschränkte Bearbeitung, Schulpräsidium (#330 a/b, F87):** `confirmLiftAsApprovingAuthority()` nimmt statt
+  einer Unix-Zeit auch die Anfrage und liest den zweiten Faktor dann aus der Sitzung (`StepUp::isFresh()`); eine
+  Unix-Zeit in der Zukunft gilt nicht mehr. Die Sperre von 30 Tagen greift auch, wenn das Recht über eine neue
+  Zuordnung entzogen wurde (`RoleMappings::formerManifests()`: seither abgelöste Versionen, bei der ersten Version die
+  Vorlage), solange jemand die betroffene Funktionsrolle hat oder in der Frist hatte.
 - **Plattform-Schemas aus EduKSX-Architektur @ 12400cc:** S4 `event` v1/v2 mit optionalem `subject` in
   `ident.membership.*` und `ident.role.changed` (Plan S3 K5, EduKSX-Ident #87; braucht Core #184 zum Zuordnen des
   Entzugs). Mitgekommen: Beschreibung S7 `me-modules` (#232) und in `oidc-claims` v2 stehen `pupil` und `relation`

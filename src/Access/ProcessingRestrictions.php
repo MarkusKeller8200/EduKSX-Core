@@ -3,10 +3,12 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -323,17 +325,23 @@ final class ProcessingRestrictions
     /**
      * Aufhebung durch das Schulpräsidium bestätigen (E84 h): nur im lokalen Betrieb, mit frischem zweitem Faktor, nie
      * den eigenen Antrag, und nur, wenn ausser der antragstellenden Person niemand das Recht hat und in den letzten
-     * {@see AUTHORITY_BLOCK_DAYS} Tagen keiner Person das Recht entzogen oder gesperrt wurde.
+     * {@see AUTHORITY_BLOCK_DAYS} Tagen keiner Person das Recht entzogen oder gesperrt wurde, weder über die Zuweisung
+     * noch über eine Änderung der Zuordnung (F87 b).
      *
-     * @param  int|null  $secondFactorAt  Zeitpunkt der letzten Bestätigung mit zweitem Faktor (Unix-Zeit)
+     * Den zweiten Faktor liest der Core am besten selbst aus der Sitzung: Das Modul gibt die Anfrage weiter
+     * ({@see StepUp::isFresh()}, F87 a). Gibt es eine Unix-Zeit, muss sie aus dem geprüften Token (`auth_time`) oder der
+     * eigenen Sitzung stammen, nie aus einer Eingabe; sie darf höchstens {@see RoleClaim::STEP_UP_MAX_AGE} Sekunden alt
+     * und nicht in der Zukunft liegen.
+     *
+     * @param  int|Request|null  $secondFactorAt  Anfrage mit Sitzung (empfohlen) oder Zeitpunkt der letzten Bestätigung mit zweitem Faktor (Unix-Zeit)
      *
      * @throws ProcessingRestrictionRefused
      */
-    public static function confirmLiftAsApprovingAuthority(string $organizationId, string $restrictionId, string $by, ?int $secondFactorAt): void
+    public static function confirmLiftAsApprovingAuthority(string $organizationId, string $restrictionId, string $by, int|Request|null $secondFactorAt): void
     {
         $target = Str::isUuid($restrictionId) ? ['type' => self::TARGET, 'id' => strtolower($restrictionId)] : null;
         [$organizationId, $actor] = self::authority($organizationId, $by, 'access.processing.lift_confirmed', $target);
-        if ($secondFactorAt === null || CarbonImmutable::now('UTC')->getTimestamp() - $secondFactorAt > RoleClaim::STEP_UP_MAX_AGE) {
+        if (! self::freshFactor($secondFactorAt)) {
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Dafür ist eine frische Bestätigung mit dem zweiten Faktor nötig.');
         }
         $row = $target === null ? null : DB::table(self::TABLE)->where('id', $target['id'])->where('organization_id', $organizationId)->first();
@@ -599,14 +607,7 @@ final class ProcessingRestrictions
      */
     private static function othersHold(string $organizationId, string $right, array $except): bool
     {
-        $manifest = RoleMappings::manifest($organizationId);
-        $mapping = RoleMapping::effective($manifest, []);
-        $roles = [];
-        foreach (array_keys($mapping) as $role) {
-            if (in_array($right, RoleMapping::abilities($manifest, $mapping, $role), true)) {
-                $roles[] = $role;
-            }
-        }
+        $roles = self::rolesWith(RoleMappings::manifest($organizationId), $right);
         foreach (Assignments::holders($organizationId, $roles) as $holder) {
             if (! self::inList($holder['subject'], $except)) {
                 return true;
@@ -616,10 +617,55 @@ final class ProcessingRestrictions
         return false;
     }
 
-    /** Wurde in den letzten Tagen eine Zuweisung beendet oder gesperrt, die das Recht gab? */
+    /** Frischer zweiter Faktor (F87 a): aus der Sitzung der Anfrage oder als Unix-Zeit, nie älter und nie in der Zukunft. */
+    private static function freshFactor(int|Request|null $secondFactor): bool
+    {
+        if ($secondFactor instanceof Request) {
+            return StepUp::isFresh($secondFactor);
+        }
+        if ($secondFactor === null) {
+            return false;
+        }
+        $age = CarbonImmutable::now('UTC')->getTimestamp() - $secondFactor;
+
+        return $age >= -RoleClaim::CLOCK_SKEW && $age <= RoleClaim::STEP_UP_MAX_AGE;
+    }
+
+    /**
+     * Wurde das Recht in den letzten Tagen einer Person entzogen oder gesperrt? Über die Zuweisung (beendet oder
+     * gesperrt) oder über die Zuordnung (F87 b): Eine Funktionsrolle, die das Recht in einer seither abgelösten
+     * Zuordnung gab und heute nicht mehr gibt, zählt, solange jemand sie hat oder hatte.
+     */
     private static function recentlyWithdrawn(string $organizationId, string $right): bool
     {
-        $manifest = RoleMappings::manifest($organizationId);
+        $since = CarbonImmutable::now('UTC')->subDays(self::AUTHORITY_BLOCK_DAYS)->toDateTimeString();
+        $roles = self::rolesWith(RoleMappings::manifest($organizationId), $right);
+        $lost = [];
+        foreach (RoleMappings::formerManifests($organizationId, $since) as $former) {
+            $lost = [...$lost, ...array_diff(self::rolesWith($former, $right), $roles)];
+        }
+        $lost = array_values(array_unique($lost));
+        if ($lost !== [] && Assignments::holders($organizationId, $lost) !== []) {
+            return true;
+        }
+        $all = [...$roles, ...$lost];
+        if ($all === []) {
+            return false;
+        }
+
+        return DB::table('access_assignments')->where('organization_id', $organizationId)->whereIn('function_role', $all)
+            ->where(fn ($q) => $q->where('ended_at', '>=', $since)->orWhere(fn ($q) => $q->where('state', 'suspended')->where('updated_at', '>=', $since)))
+            ->exists();
+    }
+
+    /**
+     * Funktionsrollen, die nach diesem Manifest das Recht geben.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return list<string>
+     */
+    private static function rolesWith(array $manifest, string $right): array
+    {
         $mapping = RoleMapping::effective($manifest, []);
         $roles = [];
         foreach (array_keys($mapping) as $role) {
@@ -627,14 +673,8 @@ final class ProcessingRestrictions
                 $roles[] = $role;
             }
         }
-        if ($roles === []) {
-            return false;
-        }
-        $since = CarbonImmutable::now('UTC')->subDays(self::AUTHORITY_BLOCK_DAYS)->toDateTimeString();
 
-        return DB::table('access_assignments')->where('organization_id', $organizationId)->whereIn('function_role', $roles)
-            ->where(fn ($q) => $q->where('ended_at', '>=', $since)->orWhere(fn ($q) => $q->where('state', 'suspended')->where('updated_at', '>=', $since)))
-            ->exists();
+        return $roles;
     }
 
     /**

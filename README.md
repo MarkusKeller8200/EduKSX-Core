@@ -558,9 +558,15 @@ ProcessingRestrictions::forgetRecord($organisation, 'pupils', $schuelerId);   //
 ```
 
 - Fehlt eine zweite Person mit dem Recht, bestätigt das Schulpräsidium (E84 h): `openForAuthority()` zeigt nur Antrag,
-  Geschäftsnummer und Datum, `confirmLiftAsApprovingAuthority()` verlangt einen frischen zweiten Faktor. Nur im
-  lokalen Betrieb und nur, wenn in den letzten 30 Tagen niemandem das Recht entzogen wurde; mit Ident ist dieser Weg
+  Geschäftsnummer und Datum, `confirmLiftAsApprovingAuthority()` verlangt einen frischen zweiten Faktor: am besten
+  die Anfrage übergeben, dann liest der Core ihn aus der Sitzung (`StepUp`); eine Unix-Zeit stammt nur aus dem
+  geprüften Token und darf nicht in der Zukunft liegen. Nur im lokalen Betrieb und nur, wenn in den letzten 30 Tagen
+  niemandem das Recht entzogen wurde, weder über die Zuweisung noch über die Zuordnung; mit Ident ist dieser Weg
   noch offen.
+
+```php
+ProcessingRestrictions::confirmLiftAsApprovingAuthority($organisation, $id, $konto, $request);   // zweiter Faktor aus der Sitzung
+```
 - Offene Anträge verfallen nach 30 Tagen; am Datum der Überprüfung meldet der Zeitplan das Ereignis
   `ProcessingRestrictionReviewDue`, nach 30 weiteren Tagen ein zweites Mal. Die Einschränkung endet nie von selbst.
 - Ereignisse `ProcessingRestricted` und `ProcessingRestrictionLifted` tragen nur IDs. Das Modul blendet eingeschränkte
