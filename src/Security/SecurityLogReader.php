@@ -56,35 +56,42 @@ final class SecurityLogReader
         return ['entries' => array_map(self::entry(...), array_slice($rows, 0, self::MAX_ROWS)), 'complete' => count($rows) <= self::MAX_ROWS];
     }
 
+    /** Arten von Zielen, die ein Konto meinen. */
+    public const ACCOUNT_TARGETS = ['account'];
+
     /**
      * Auskunft: Einträge, in denen dieses Konto handelnde Person oder Ziel ist, neueste zuerst. Ohne Angaben,
-     * Begründung und Gegenseite, damit nichts über Dritte hinausgeht.
+     * Begründung und Gegenseite, damit nichts über Dritte hinausgeht. Ein Konto ohne UUID steht als handelnde Person
+     * in den Angaben (`by`) und wird dort als ganzer Wert gesucht.
      *
-     * @return list<array{occurred_at: string, action: string, role: string, result: string|null}> `role`: `actor` oder `target`
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
      */
     public static function subject(string $organizationId, string $accountId): array
     {
         $id = strtolower($accountId);
+        if ($id === '') {
+            return ['entries' => [], 'complete' => true];
+        }
         $uuid = Str::isUuid($id);   // `actor_id` ist eine UUID-Spalte
         $withTarget = Schema::hasColumn(SecurityLog::table(), 'hash_version');
-        if ($id === '' || (! $uuid && ! $withTarget)) {
-            return [];
-        }
-        $rows = self::query($organizationId, [])->where(function ($q) use ($id, $uuid, $withTarget): void {
-            if ($uuid) {
-                $q->where('actor_id', $id);
-            }
+        $by = '%'.addcslashes((string) json_encode(['by' => $id], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '%_\\');
+        $by = substr($by, 0, 1).substr($by, 2, -1).'%';   // ohne die Klammern des Objekts: `"by":"…"`
+        $rows = self::query($organizationId, [])->where(function ($q) use ($id, $uuid, $withTarget, $by): void {
+            $uuid ? $q->where('actor_id', $id) : $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$by]);
             if ($withTarget) {
-                $q->orWhere('target_id', $id);
+                $q->orWhere(fn ($t) => $t->whereIn('target_type', self::ACCOUNT_TARGETS)->where('target_id', $id));
             }
-        })->orderByDesc('id')->limit(self::MAX_ROWS)->get()->all();
+        })->orderByDesc('id')->limit(self::MAX_ROWS + 1)->get()->all();
 
-        return array_map(fn (stdClass $row): array => [
-            'occurred_at' => self::time((string) $row->occurred_at),
-            'action' => (string) $row->action,
-            'role' => $uuid && $row->actor_id === $id ? 'actor' : 'target',
-            'result' => isset($row->result) ? (string) $row->result : null,
-        ], $rows);
+        return [
+            'entries' => array_map(fn (stdClass $row): array => [
+                'occurred_at' => self::time((string) $row->occurred_at),
+                'action' => (string) $row->action,
+                'role' => ($row->target_id ?? null) === $id && in_array($row->target_type ?? null, self::ACCOUNT_TARGETS, true) ? 'target' : 'actor',
+                'result' => isset($row->result) ? (string) $row->result : null,
+            ], array_slice($rows, 0, self::MAX_ROWS)),
+            'complete' => count($rows) <= self::MAX_ROWS,
+        ];
     }
 
     /** @param  array<string, mixed>  $filter */
@@ -101,35 +108,42 @@ final class SecurityLogReader
         if (SecurityRetention::installed()) {
             $query->whereNull('erased_at');
         }
-        $action = $filter['action'] ?? null;
-        if (is_string($action) && $action !== '') {
-            if (preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $action) !== 1) {
+        if (array_key_exists('action', $filter)) {
+            $action = $filter['action'];
+            if (! is_string($action) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $action) !== 1) {
                 throw new InvalidArgumentException('Protokoll: Die Aktion besteht aus Kleinbuchstaben, Ziffern, Punkt und Unterstrich.');
             }
             $query->whereRaw("action like ? escape '\\'", [str_replace('_', '\\_', $action).'%']);
         }
-        $actor = $filter['actor_id'] ?? null;
-        if (is_string($actor) && $actor !== '') {
-            if (! Str::isUuid($actor)) {
+        if (array_key_exists('actor_id', $filter)) {
+            $actor = $filter['actor_id'];
+            if (! is_string($actor) || ! Str::isUuid($actor)) {
                 throw new InvalidArgumentException('Protokoll: Die handelnde Person braucht eine UUID.');
             }
             $query->where('actor_id', strtolower($actor));
         }
-        $target = $filter['target'] ?? null;
-        if (is_array($target) && is_string($target['type'] ?? null) && is_string($target['id'] ?? null) && Schema::hasColumn($table, 'hash_version')) {
+        if (array_key_exists('target', $filter)) {
+            $target = $filter['target'];
+            if (! is_array($target) || ! is_string($target['type'] ?? null) || ! is_string($target['id'] ?? null) || $target['id'] === '' || ! Schema::hasColumn($table, 'hash_version')) {
+                throw new InvalidArgumentException('Protokoll: Das Ziel braucht Art und ID.');
+            }
             $query->where('target_type', $target['type'])->where('target_id', strtolower($target['id']));
         }
-        $result = $filter['result'] ?? null;
-        if (is_string($result) && $result !== '') {
-            if (! in_array($result, SecurityLog::RESULTS, true) || ! Schema::hasColumn($table, 'hash_version')) {
+        if (array_key_exists('result', $filter)) {
+            if (! in_array($filter['result'], SecurityLog::RESULTS, true) || ! Schema::hasColumn($table, 'hash_version')) {
                 throw new InvalidArgumentException('Protokoll: unbekanntes Ergebnis.');
             }
-            $query->where('result', $result);
+            $query->where('result', $filter['result']);
         }
         foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
-            if (($filter[$key] ?? null) instanceof DateTimeInterface) {
-                $query->where('occurred_at', $operator, Carbon::instance($filter[$key])->utc()->toDateTimeString());
+            if (! array_key_exists($key, $filter)) {
+                continue;
             }
+            $time = $filter[$key];
+            if (! $time instanceof DateTimeInterface) {
+                throw new InvalidArgumentException('Protokoll: Der Zeitraum braucht einen Zeitpunkt.');
+            }
+            $query->where('occurred_at', $operator, Carbon::instance($time)->utc()->toDateTimeString());
         }
 
         return $query;

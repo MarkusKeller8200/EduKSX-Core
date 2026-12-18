@@ -62,13 +62,14 @@ final class AccessAudit
             $subject = is_string($entry['subject'] ?? null) ? $entry['subject'] : null;
             $kind = is_string($entry['actor'] ?? null) ? $entry['actor'] : null;
             $organization = is_string($entry['organization_id'] ?? null) && Str::isUuid($entry['organization_id']) ? $entry['organization_id'] : null;
-            unset($entry['allowed'], $entry['subject'], $entry['actor'], $entry['organization_id']);
+            // nur bekannte Angaben: Was ein Aufrufer sonst mitgibt, gelangt nicht ins Protokoll
+            $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query']));
             if ($subject !== null && ! Str::isUuid($subject)) {
-                // Gastsitzung oder Konto ohne UUID: als Angabe, nicht als handelnde Person
-                $entry[$kind === RoleClaim::GUEST ? 'session' : 'by'] = $subject;
+                // Kennung ohne UUID (lokales Konto, Sitzung): als Angabe; eine UUID steht als handelnde Stelle im Eintrag
+                $details[$kind === RoleClaim::GUEST ? 'session' : 'by'] = $subject;
             }
             SecurityLog::step('access.decision.'.($allowed ? 'allowed' : 'denied'), null, $allowed ? 'ok' : 'denied', $organization,
-                array_filter($entry, fn (mixed $value): bool => $value !== null && $value !== []), null,
+                array_filter($details, fn (mixed $value): bool => $value !== null && $value !== []), null,
                 new Actor(match ($kind) {
                     RoleClaim::PERSON => 'user',
                     RoleClaim::SERVICE => 'service',

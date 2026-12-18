@@ -25,8 +25,9 @@ use LogicException;
  *
  * - Ansehen und Auskunft verlangen `access.audit.read`, der Export das eigene Recht `access.audit.export`, jeweils für
  *   die ganze Organisation ({@see GrantAuthority}). Gezeigt wird nur die eigene Organisation (Mandantentrennung).
- * - Jede Abfrage steht selbst im Sicherheitsprotokoll, auch als abgewiesener Versuch: mit dem Filter, bei der Auskunft
- *   mit dem Konto als Ziel, beim Export mit Begründung und Anzahl.
+ * - Jede Abfrage steht selbst im Sicherheitsprotokoll, auch als abgewiesener Versuch: mit dem Filter, beim Export
+ *   mit Begründung und Anzahl. Sucht die Abfrage nach einer Person oder einem Ziel, steht dieses als Ziel im Eintrag;
+ *   bei der Auskunft ist es das Konto.
  * - Die Auskunft nennt nur Zeitpunkt, Aktion, Rolle des Kontos (handelnd oder Ziel) und Ergebnis: nichts über Dritte.
  * - Der Export ist ein privilegierter Schritt: Die aufrufende Seite verlangt davor den zweiten Faktor
  *   (`Auth\StepUp`).
@@ -52,9 +53,10 @@ final class AuditLog
      */
     public static function entries(string $organizationId, string $by, array $filter = [], int $page = 1): array
     {
-        [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.viewed', null);
+        $searched = self::searched($filter);
+        [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.viewed', $searched);
         $result = SecurityLogReader::page($organizationId, $filter, $page);
-        SecurityLog::step('access.audit.viewed', null, 'ok', $organizationId, [...self::by($by), 'filter' => self::describe($filter), 'page' => $result['page']], null, $actor);
+        SecurityLog::step('access.audit.viewed', $searched, 'ok', $organizationId, [...self::by($by), 'filter' => self::describe($filter), 'page' => $result['page']], null, $actor);
 
         return $result;
     }
@@ -62,7 +64,7 @@ final class AuditLog
     /**
      * Auskunft: Einträge zu einem Konto, ohne Angaben zu Dritten.
      *
-     * @return list<array{occurred_at: string, action: string, role: string, result: string|null}>
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
      *
      * @throws AssignmentRefused ohne das Recht
      */
@@ -73,10 +75,11 @@ final class AuditLog
         }
         $target = ['type' => 'account', 'id' => $account];
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.disclosed', $target);
-        $entries = SecurityLogReader::subject($organizationId, $account);
-        SecurityLog::step('access.audit.disclosed', $target, 'ok', $organizationId, [...self::by($by), 'entries' => count($entries)], null, $actor);
+        $result = SecurityLogReader::subject($organizationId, $account);
+        SecurityLog::step('access.audit.disclosed', $target, 'ok', $organizationId,
+            [...self::by($by), 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
 
-        return $entries;
+        return $result;
     }
 
     /**
@@ -94,7 +97,8 @@ final class AuditLog
         if (trim($reason) === '') {
             throw new AssignmentRefused(['Der Export braucht eine Begründung oder Auftragsreferenz.']);
         }
-        [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_EXPORT, 'access.audit.exported', null);
+        $searched = self::searched($filter);
+        [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_EXPORT, 'access.audit.exported', $searched);
         $result = SecurityLogReader::all($organizationId, $filter);
         $rows = [];
         foreach ($result['entries'] as $entry) {
@@ -105,7 +109,7 @@ final class AuditLog
                 $entry['event_id'],
             ];
         }
-        SecurityLog::step('access.audit.exported', null, 'ok', $organizationId,
+        SecurityLog::step('access.audit.exported', $searched, 'ok', $organizationId,
             [...self::by($by), 'filter' => self::describe($filter), 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
 
         return ['rows' => $rows, 'complete' => $result['complete'], 'generated_at' => gmdate('Y-m-d\TH:i:s\Z')];
@@ -136,6 +140,25 @@ final class AuditLog
         }
 
         return [$organizationId, $actor, $by];
+    }
+
+    /**
+     * Wonach gesucht wird, wenn der Filter eine Person oder ein Ziel nennt: Es steht als Ziel im Protokolleintrag der
+     * Abfrage, damit eine Suche nach einer bestimmten Person nachvollziehbar ist (und mit dem Konto vergessen wird).
+     *
+     * @param  array<string, mixed>  $filter
+     * @return array{type: string, id: string}|null
+     */
+    private static function searched(array $filter): ?array
+    {
+        $target = $filter['target'] ?? null;
+        if (is_array($target) && is_string($target['type'] ?? null) && is_string($target['id'] ?? null)
+            && preg_match('/^[a-z][a-z0-9_]{0,39}$/', $target['type']) === 1 && $target['id'] !== '' && strlen($target['id']) <= 255) {
+            return ['type' => $target['type'], 'id' => $target['id']];
+        }
+        $actor = $filter['actor_id'] ?? null;
+
+        return is_string($actor) && Str::isUuid($actor) ? ['type' => 'account', 'id' => $actor] : null;
     }
 
     /** @return array<string, string> */

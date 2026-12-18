@@ -153,12 +153,18 @@ final class AuditLogTest extends TestCase
         $this->assertSame([[3, 2], true, [1], false],
             [array_column(array_column($first['entries'], 'details'), 'n'), $first['more'], array_column(array_column($second['entries'], 'details'), 'n'), $second['more']]);
         $this->assertCount(1, SecurityLogReader::page(self::ORG, ['result' => 'denied', 'actor_id' => self::PERSON])['entries']);
+
+        // eine Suche nach einer Person steht mit dieser Person als Ziel im Protokoll
+        AuditLog::entries(self::ORG, 'konto-9', ['actor_id' => self::PERSON]);
+        $searched = DB::table('security_events')->where('action', 'access.audit.viewed')->sole();
+        $this->assertSame(['account', self::PERSON], [$searched->target_type, $searched->target_id]);
+        $this->assertStringNotContainsString(self::PERSON, (string) $searched->details);
         $this->assertCount(1, SecurityLogReader::page(self::ORG, ['target' => ['type' => 'report', 'id' => 'r-2']])['entries']);
         $this->assertCount(0, SecurityLogReader::page(self::ORG, ['from' => new DateTimeImmutable('2027-01-01T00:00:00Z')])['entries']);
         $this->assertSame(0, count(array_filter(SecurityLogReader::all(self::ORG)['entries'], fn (array $e): bool => $e['event_id'] === '')), 'keine Hüllen');
         $this->assertNotContains('debug.enabled', array_column(SecurityLogReader::all(self::ORG)['entries'], 'action'));
 
-        foreach ([['action' => 'Debug%'], ['result' => 'vielleicht'], ['actor_id' => 'konto-1'], ['unbekannt' => 1]] as $filter) {
+        foreach ([['action' => 'Debug%'], ['result' => 'vielleicht'], ['actor_id' => 'konto-1'], ['unbekannt' => 1], ['target' => ['id' => 'r-2']], ['from' => '2027-01-01'], ['action' => '']] as $filter) {
             try {
                 SecurityLogReader::page(self::ORG, $filter);
                 $this->fail('Filter angenommen: '.json_encode($filter));
@@ -176,7 +182,10 @@ final class AuditLogTest extends TestCase
         SecurityLog::record('login.succeeded', self::ORG, [], null, new Actor('user', self::THIRD));
         SecurityLog::record('login.succeeded', self::OTHER, [], null, new Actor('user', self::PERSON));
 
-        $entries = AuditLog::subject(self::ORG, self::PERSON, 'konto-9');
+        SecurityLog::step('reports.read', ['type' => 'report', 'id' => self::PERSON], 'ok', self::ORG);   // gleiche ID, aber kein Konto
+        $result = AuditLog::subject(self::ORG, self::PERSON, 'konto-9');
+        $entries = $result['entries'];
+        $this->assertTrue($result['complete']);
 
         $this->assertSame([
             ['occurred_at' => '2026-12-18T08:00:00Z', 'action' => 'login.succeeded', 'role' => 'actor', 'result' => null],
@@ -184,8 +193,14 @@ final class AuditLogTest extends TestCase
         ], $entries);
         $this->assertStringNotContainsString(self::THIRD, (string) json_encode($entries));
         $disclosed = DB::table('security_events')->where('action', 'access.audit.disclosed')->sole();
-        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","entries":2}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
+        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","entries":2,"complete":true}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
         $this->assertNotSame([], self::refused(fn () => AuditLog::subject(self::ORG, self::PERSON, 'konto-1')));
+
+        // Konto ohne UUID: Die eigenen Handlungen stehen unter `by` in den Angaben und gehören zur Auskunft
+        $own = AuditLog::subject(self::ORG, 'konto-9', 'konto-9')['entries'];
+        $this->assertContains('access.audit.disclosed', array_column($own, 'action'));
+        $this->assertSame(['actor'], array_values(array_unique(array_column($own, 'role'))));
+        $this->assertSame([], AuditLog::subject(self::ORG, 'konto-', 'konto-9')['entries'], 'nur ganze Werte');
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.audit.disclosed')->where('result', 'denied')->where('target_id', self::PERSON)->count());
     }
 
