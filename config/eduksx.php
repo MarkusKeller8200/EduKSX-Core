@@ -76,6 +76,7 @@ return [
         'local_production' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION', false),   // E59: lokal in Produktion eigens bestätigen
         'ident_url' => env('EDUKSX_IDENT_URL'),             // https://…; Abgleich jede Minute und Herkunftsabfrage
         'token' => env('EDUKSX_IDENT_TOKEN'),               // Dienst-Token des Moduls bei Ident (S2), nur in der Umgebung
+        'origin_store' => env('EDUKSX_ACCESS_ORIGIN_STORE'),   // Cache-Store für vorgehaltene Geltungsbereiche (E53); null = Standard
     ],
 
     /*
