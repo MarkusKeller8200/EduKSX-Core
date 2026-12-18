@@ -8,12 +8,14 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\LastOrgAdminSuspended;
 use EduKSX\Core\Data\CoreDescriptions;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
 use PHPUnit\Framework\AssertionFailedError;
@@ -298,6 +300,24 @@ final class AssignmentsTest extends TestCase
         Assignments::revoke($first, 'konto-1');
         $this->assertNotSame([], self::refused(fn () => Assignments::revoke($second, 'konto-1')));
         $this->assertSame(Assignments::ACTIVE, Assignments::state($second));
+    }
+
+    /** E69, R37: Auch der letzte Organisations-Admin lässt sich sofort sperren; das wird gemeldet, entsperren darf nur eine zweite Person. */
+    public function test_last_org_admin_can_be_suspended_with_notice(): void
+    {
+        Event::fake([LastOrgAdminSuspended::class]);
+        $first = self::admin('konto-17');
+        $second = self::admin('konto-18');
+
+        Assignments::suspend($first, 'konto-1');
+        Event::assertNotDispatched(LastOrgAdminSuspended::class);   // es gibt noch einen zweiten
+
+        Assignments::suspend($second, 'konto-1');
+        Event::assertDispatched(LastOrgAdminSuspended::class, fn (LastOrgAdminSuspended $e): bool => $e->organizationId === self::ORG && $e->assignmentId === $second);
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.last_admin_suspended')->count());
+        $this->assertNotSame([], self::refused(fn () => Assignments::resume($second, 'konto-18')));
+        Assignments::resume($second, 'konto-2');
+        $this->assertCount(1, Assignments::effective(self::ORG, 'konto-18'));
     }
 
     /** Jeder Schritt steht im Sicherheitsprotokoll, nur mit der ID der Zuweisung – ohne Rolle, Konto der Zielperson oder Grundlage. */

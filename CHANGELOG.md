@@ -113,7 +113,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   sperren, entsperren, entziehen. Zuweisungen an die eigene Person, sensible Zuweisungen und Zuweisungen an
   Servicekonten werden erst mit einer unabhängigen zweiten Person wirksam; Funktionstrennung gegen den Bestand; der
   letzte wirksame Organisations-Admin lässt sich nicht entziehen; Sperre und Entzug stehen sofort im Sperrstand.
-  Festlegungen F14–F17 im Konzept. Ob die handelnde Person den Schritt darf (R26), prüft vorerst der Aufrufer.
+  Auch der letzte Organisations-Admin lässt sich sofort sperren; das löst `Access\LastOrgAdminSuspended` aus (E69,
+  Konzept 1.16). Festlegungen F14–F17 im Konzept. Ob die handelnde Person den Schritt darf (R26), prüft vorerst der Aufrufer.
 - **Protokollpflicht, Auflagen der Abschlussprüfung 2a (#148; E33, E68):** Der Eintrag ans Protokoll nennt neu
   Referenz des Akteurs, Organisation und Konfigurationsversion (`AccessAudit::record()`); auch frühe Ablehnungen
   (Sperrstand aus, fremde Organisation, leere Abfrage, Gate ohne Claim) werden gekennzeichnet und vermerkt; der

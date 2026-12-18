@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.15, Meilenstein 0.9.0; Festlegungen der Etappen 2a und 2b ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.16, Meilenstein 0.9.0; Festlegungen der Etappen 2a und 2b ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Version 1.12 arbeitet die Datenschutzprüfung des Plattformkontexts ein (E63, F10); siehe Abschnitt «Entscheide 1.12». Version 1.13 schliesst zwei Punkte daraus (E64, E65); siehe Abschnitt «Entscheide 1.13». Version 1.14 legt nach der Datenschutzprüfung der Herkunft fest, was bei veraltetem Sperrstand gilt (E66); siehe Abschnitt «Entscheide 1.14». Version 1.15 legt fest, wo die Freigabe geprüft wird und was für protokollpflichtige Zugriffe ohne Protokoll gilt (E67, E68); siehe Abschnitt «Entscheide 1.15». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Version 1.12 arbeitet die Datenschutzprüfung des Plattformkontexts ein (E63, F10); siehe Abschnitt «Entscheide 1.12». Version 1.13 schliesst zwei Punkte daraus (E64, E65); siehe Abschnitt «Entscheide 1.13». Version 1.14 legt nach der Datenschutzprüfung der Herkunft fest, was bei veraltetem Sperrstand gilt (E66); siehe Abschnitt «Entscheide 1.14». Version 1.15 legt fest, wo die Freigabe geprüft wird und was für protokollpflichtige Zugriffe ohne Protokoll gilt (E67, E68); siehe Abschnitt «Entscheide 1.15». Version 1.16 legt fest, dass sich auch der letzte Organisations-Admin sofort sperren lässt (E69); siehe Abschnitt «Entscheide 1.16». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -873,6 +873,14 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | E67 | Die Freigabe (`approval`, Vier-Augen-Antrag nach E43) wird nur bei der Zuweisung geprüft: Ohne Freigabe wird eine Zuweisung nie aktiv und steht nie im Token. Die Zugriffsprüfung im Modul prüft die Freigabe nicht nochmals; das Token trägt dafür kein Merkmal. Die Tests dazu gehören zur Vergabe (Ident, lokal Etappe 2b) | #148, #156, Ident #36 | Offen (Umsetzung bei der Vergabe) |
 | E68 | Die Zugriffsprüfung kennzeichnet jeden protokollpflichtigen Entscheid (E33) und gibt ihn an das angeschlossene Protokoll. Ist kein Protokoll angeschlossen oder kann es nicht schreiben, wird ein protokollpflichtiger Zugriff verweigert, auch in der Einschränkung von Abfragen; Ablehnungen bleiben Ablehnungen. Das Protokoll selbst (Inhalt, Aufbewahrung) bringt Etappe 2c | #148, #157 | Im Test |
 
+## Entscheide 1.16
+
+**Markus hat am 18.12.2026 per Kachel entschieden, wie R37 und E37 beim letzten Organisations-Admin zusammengehen, wie empfohlen.**
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E69 | Auch die letzte wirksame `org_admin`-Zuweisung einer Organisation lässt sich sofort sperren (R37, z. B. bei Verdacht auf Missbrauch); entziehen lässt sie sich weiterhin nicht (E37). Die Sperre wird dem Schulpräsidium, der ISV und der bzw. dem Datenschutzbeauftragten gemeldet und steht eigens im Sicherheitsprotokoll. Entsperren darf nur eine zweite Person, nie die begünstigte. Im lokalen Betrieb löst der Core dafür das Ereignis `LastOrgAdminSuspended` aus; die Meldung verschickt das Modul | #156, Ident #36 | Im Test |
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -948,7 +956,7 @@ Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen 
 | F14 | Im lokalen Betrieb braucht jede Zuweisung an ein Servicekonto die Genehmigung einer zweiten Person, bis sich aus dem Manifest ableiten lässt, ob seine Modulrollen Fachrechte enthalten (E36); strenger als der Entscheid, nie lockerer | Im Test |
 | F15 | Bei der Funktionstrennung (E47) zählen auch gesperrte Zuweisungen des Kontos, weil sie sich entsperren lassen; offene Anträge zählen erst bei der Genehmigung. Die letzte Rolle der Schulverwaltung lässt sich nicht entziehen, solange das Konto `governance.subject_access` hat oder beantragt hat (F13) | Im Test |
 | F16 | Die Datenbank hält die Kernregeln der Vergabe selbst: keine Genehmigung durch die antragstellende oder begünstigte Person, keine wirksame eigene oder sensible Zuweisung ohne zweite Person (R32, E36, E43) | Im Test |
-| F17 | Ob sich die letzte wirksame `org_admin`-Zuweisung sofort sperren lässt (R37) oder wie beim Entzug geschützt ist (E37), ist nicht entschieden; bis dahin lässt sie sich sperren und nicht entziehen | OFFEN |
+| F17 | Sperre des letzten Organisations-Admins: entschieden mit E69 (sperrbar mit Meldung, nicht entziehbar) | Im Test |
 
 ## Ausblick
 

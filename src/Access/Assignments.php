@@ -27,7 +27,8 @@ use stdClass;
  * - Eine Zuweisung an die eigene Person, jede sensible Zuweisung (E43) und jede Zuweisung an ein Servicekonto wird
  *   als Antrag gespeichert und erst mit der Genehmigung einer unabhängigen zweiten Person wirksam (E36, R32, E67).
  * - Funktionstrennung (E47) wird bei der Erfassung und nochmals bei der Genehmigung gegen den Bestand geprüft.
- * - Die letzte wirksame `org_admin`-Zuweisung einer Organisation lässt sich nicht entziehen (E37).
+ * - Die letzte wirksame `org_admin`-Zuweisung einer Organisation lässt sich nicht entziehen (E37), aber sofort
+ *   sperren; die Sperre wird gemeldet (E69).
  * - Sperren, Entsperren und Entziehen stehen sofort im lokalen Sperrstand ({@see AccessState}); entsperren darf nie
  *   die begünstigte Person.
  * - Jeder Schritt steht im Sicherheitsprotokoll, sofern es eingerichtet ist: nur Zuweisungs-ID und Schritt.
@@ -56,6 +57,8 @@ final class Assignments
     public const ORG_ADMIN = 'org_admin';
 
     private const TABLE = 'access_assignments';
+
+    private const SYSTEM = 'system';
 
     /**
      * Zuweisung erfassen. Zulässig und ohne zweite Person erlaubt: sofort wirksam. Braucht sie eine zweite Person:
@@ -95,7 +98,7 @@ final class Assignments
                 'actor' => $assignment->actor,
                 'subject' => $assignment->subject,
                 'function_role' => $assignment->functionRole,
-                'module_roles' => $assignment->actor === Assignment::PERSON ? null : json_encode(array_values($assignment->moduleRoles)),
+                'module_roles' => $assignment->actor === Assignment::PERSON ? null : json_encode($assignment->moduleRoles),
                 'scopes' => json_encode((object) $assignment->scopes),
                 'valid_from' => self::store($assignment->validFrom),
                 'valid_until' => $assignment->validUntil !== null ? self::store($assignment->validUntil) : null,
@@ -160,20 +163,34 @@ final class Assignments
     }
 
     /**
-     * Wirksame Zuweisung sofort sperren (R37). Sie bleibt bestehen und lässt sich kontrolliert entsperren.
+     * Wirksame Zuweisung sofort sperren (R37). Sie bleibt bestehen und lässt sich kontrolliert entsperren. Auch die
+     * letzte wirksame Zuweisung des Organisations-Admins lässt sich sperren (E69): Das steht eigens im
+     * Sicherheitsprotokoll und löst {@see LastOrgAdminSuspended} aus, damit das Modul die Meldung verschickt.
      *
      * @throws AssignmentRefused
      */
     public static function suspend(string $id, string $by): void
     {
-        self::change($id, $by, function (stdClass $row): array {
+        $last = false;
+        self::change($id, $by, function (stdClass $row, Assignment $assignment) use (&$last): array {
             if ($row->state !== self::ACTIVE) {
                 throw new AssignmentRefused(['Nur eine wirksame Zuweisung lässt sich sperren.']);
             }
+            $last = $assignment->functionRole === self::ORG_ADMIN && $assignment->validAt(self::now())
+                && self::otherAdmins((string) $row->organization_id, (string) $row->id) === 0;
             AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'locked', (string) $row->id);
+            if ($last) {
+                self::log('access.assignment.last_admin_suspended', (string) $row->organization_id, (string) $row->id, self::SYSTEM);
+            }
 
             return ['state' => self::SUSPENDED];
         }, 'access.assignment.suspended');
+        if ($last) {
+            $assignment = self::find($id);
+            if ($assignment !== null) {
+                LastOrgAdminSuspended::dispatch(strtolower($assignment->organizationId), strtolower($id));
+            }
+        }
     }
 
     /**
@@ -400,6 +417,11 @@ final class Assignments
             return;
         }
         // nur IDs: wer, an welcher Zuweisung; Rolle, Konto und Grundlage stehen in der Zuweisung selbst
+        if ($by === self::SYSTEM) {
+            SecurityLog::record($action, $organizationId, ['assignment_id' => $id], null, Actor::system());
+
+            return;
+        }
         SecurityLog::record($action, $organizationId, ['assignment_id' => $id, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
     }
