@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Anmeldung über OIDC, Etappe 1 (#216):** Gerüst des Bausteins `Federation` (`@experimental`): Anbieter als
+  Wertobjekt `Federation\Provider` (Arten `entra` und `generic`, bei Entra feste Mandanten-ID, Scopes nur `openid`,
+  `profile`, `email`, Geheimnis nur verschlüsselt in den Einstellungen), Konfiguration `eduksx.federation` (Vorgabe aus)
+  und Tabelle `identity_links` mit abschliessender Feldliste (`vendor:publish --tag=eduksx-federation-migrations`).
+  Für Module ändert sich nichts.
 - **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
   Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
   (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird

@@ -22,6 +22,7 @@ return [
     // Sicherheit, Zugang und Versand: höchste Grenzen
     'Access' => ['schicht' => 'fach', 'kurz' => 'Rechte, Rollen, Vier-Augen, Notfall', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 72], // Ziel 80 %
     'Auth' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung, Step-up, Domains', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 73], // Ziel 80 %
+    'Federation' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung über OIDC (im Aufbau)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => null], // msi nach dem ersten Nachtlauf festlegen
     'Events' => ['schicht' => 'fach', 'kurz' => 'Plattform-Ereignisse (S4)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 63], // Ziel 80 %
     'Mail' => ['schicht' => 'fach', 'kurz' => 'E-Mail-Versand, Mail-Protokoll', 'suiten' => ['unit', 'feature', 'integration'], 'abdeckung' => 90, 'msi' => 66], // Ziel 80 %
     'Security' => ['schicht' => 'dienste', 'kurz' => 'Sicherheitsprotokoll', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 52], // Ziel 80 %

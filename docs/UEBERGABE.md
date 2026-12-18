@@ -57,7 +57,8 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 
 - [PLAN-OIDC-CLIENT-2026-12.md](PLAN-OIDC-CLIENT-2026-12.md): Baustein `Federation`, fünf Etappen. Status: Offen.
 - Entscheide A bis E (§5 im Plan) am 17.12.2026 gefallen, alle wie empfohlen. Status: 🟢 Erledigt.
-- Die Umsetzung der Etappen braucht je ein eigenes, freigegebenes Issue. Status: Offen.
+- Die Umsetzung der Etappen braucht je ein eigenes, freigegebenes Issue: #216 bis #220, freigegeben 18.12.2026. Status: 🟢 Erledigt.
+- Etappe 1 (#216): Gerüst `Federation`, Tabelle `identity_links`, Konfiguration. Status: In Arbeit.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)
