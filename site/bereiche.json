@@ -30,6 +30,10 @@
             "schicht": "dienste",
             "kurz": "Sicherheitsprotokoll"
         },
+        "Spam": {
+            "schicht": "dienste",
+            "kurz": "Spam-Schutz für öffentliche Formulare"
+        },
         "Service": {
             "schicht": "fach",
             "kurz": "Servicekonten, Tokens"
@@ -338,6 +342,11 @@
         {
             "von": "Http",
             "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Spam",
             "rueckbezug": false
         },
         {

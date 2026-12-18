@@ -25,6 +25,7 @@ final class CoreDescriptions
         'role_requests' => ['Antrag auf eine sensible Rolle (Vier-Augen-Prinzip)', 'Organisation', 'gestellt und bestätigt in der Kontoverwaltung'],
         'access_states' => ['Stand der Sperren und Entzüge je Organisation', 'Organisation', 'Kopie des Stands von Ident, nachgeführt durch Meldung und Abgleich (R38)'],
         'access_state_entries' => ['Sperre oder Entzug', 'Organisation', 'Kopie des Stands von Ident, geprüft bei jedem geschützten Zugriff (R38)'],
+        'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
     ];
 
@@ -165,6 +166,26 @@ final class CoreDescriptions
             'security_version' => ['Sicherheitsversion', 'Version, mit der die Änderung wirksam wurde'],
             'effective_at' => ['Wirksam ab', 'Zeitpunkt laut Ident, leer bei einer Meldung ohne Zeitpunkt'],
             'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident das Konto oder die Organisation als gelöscht meldet (E57)'],
+        ],
+        'access_assignments' => [
+            'actor' => ['Art des Akteurs', 'wer die Rolle erhält', ['person' => 'Person', 'service' => 'Servicekonto']],
+            'subject' => ['Konto', 'stabile Referenz des Kontos oder Servicekontos; nie ein Name oder eine Adresse'],
+            'function_role' => ['Funktionsrolle', 'Schlüssel aus dem Rollenkatalog; leer bei einem Servicekonto'],
+            'module_roles' => ['Modulrollen', 'nur bei einem Servicekonto: Modulrollen des eigenen Moduls'],
+            'scopes' => ['Geltungsbereiche', 'Typ und ID; alle gelten zugleich (R17)'],
+            'valid_from' => ['Gültig ab', 'Beginn in UTC, inklusiv'],
+            'valid_until' => ['Gültig bis', 'Ende in UTC, exklusiv; leer = bis zur Überprüfung zum Schuljahreswechsel'],
+            'basis' => ['Grundlage', 'Vertrag, Auftrag oder Verfahren (E49); nur eine Referenz'],
+            'substitute_for' => ['Vertritt', 'Konto der vertretenen Person bei einer Stellvertretung (E30)'],
+            'delegated_from' => ['Delegiert aus', 'Quellzuweisung bei einer Delegation'],
+            'state' => ['Zustand', 'Stand der Vergabe', ['requested' => 'beantragt', 'active' => 'wirksam', 'rejected' => 'abgelehnt', 'suspended' => 'gesperrt', 'revoked' => 'entzogen']],
+            'sensitive' => ['Sensibel', 'braucht die Genehmigung einer zweiten Person (E43)'],
+            'requested_by_id' => ['Erfasst von', 'Konto, das die Zuweisung erfasst oder beantragt hat'],
+            'decided_by_id' => ['Entschieden von', 'Konto, das genehmigt oder abgelehnt hat'],
+            'decided_at' => ['Entschieden am', 'Zeitpunkt der Genehmigung oder Ablehnung'],
+            'ended_by_id' => ['Entzogen von', 'Konto, das die Zuweisung entzogen hat'],
+            'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
+            'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
         ],
     ];
 }

@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
+use EduKSX\Core\Spam\SpamGuard;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -11,7 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * - Nur das Modul selbst darf sich einbetten (X-Frame-Options, CSP frame-ancestors) – gegen Clickjacking.
  * - Keine Plugins/Objekte, kein fremdes base, kein MIME-Raten, gekürzter Referrer, Geräte-Rechte aus, HSTS bei HTTPS.
- * - Was ein Modul einbettet, ergänzt es über config('eduksx.security_headers.frame_src').
+ * - Was ein Modul einbettet, ergänzt es über config('eduksx.security_headers.frame_src'); ist der Spam-Schutz
+ *   Turnstile aktiv, kommt dessen Quelle von selbst dazu (#97).
  *
  * @api
  */
@@ -23,7 +25,7 @@ final class SecurityHeaders
         $headers = $response->headers;
 
         /** @var list<string> $frames */
-        $frames = (array) config('eduksx.security_headers.frame_src', ["'self'"]);
+        $frames = array_values(array_unique([...(array) config('eduksx.security_headers.frame_src', ["'self'"]), ...SpamGuard::frameSources()]));
         $headers->set('X-Frame-Options', 'SAMEORIGIN');
         $headers->set('Content-Security-Policy', implode('; ', [
             "frame-ancestors 'self'",

@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (9): Etappe 2b, zweiter Teil (#156): lokale Zuweisungen gespeichert (`Access\Assignments`, Tabelle
+> `access_assignments`) mit Antrag, Genehmigung, Sperre und Entzug.
+>
 > Stand 18.12.2026 (8): Etappe 2a im Test (#148, #159). Etappe 2b begonnen (#156): Regeln der lokalen Vergabe
 > (`Access\Assignment`, `Access\AssignmentRules`).
 >
