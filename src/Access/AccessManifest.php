@@ -138,10 +138,8 @@ final class AccessManifest
             $problems = [...$problems, ...self::abilityProblems($name, $definition, $mode)];
             $contexts[$name] = self::contextOf($definition, $mode);
         }
-        foreach ($contexts as $name => $context) {
-            /** @var array<array-key, mixed> $definition */
-            $definition = $abilities[$name];
-            if (($definition[self::ELEVATED] ?? false) === true) {
+        foreach (array_keys($contexts) as $name) {
+            if (is_array($abilities[$name]) && ($abilities[$name][self::ELEVATED] ?? false) === true) {
                 $problems = [...$problems, ...self::baseProblems($name, $abilities, $contexts)];
             }
         }
@@ -365,7 +363,7 @@ final class AccessManifest
     {
         $base = self::baseOf($name, $abilities);
         if ($base === null || ! isset($contexts[$base])) {
-            return ["Recht «{$name}»: Das Grundrecht «".($base ?? '?')."» fehlt im Manifest; ein Recht mit erhöhtem Schutz wirkt nur zusammen mit ihm (E77 h)."];
+            return ["Recht «{$name}»: Das Grundrecht «".($base ?? '?').'» fehlt im Manifest; ein Recht mit erhöhtem Schutz wirkt nur zusammen mit ihm (E77 h).'];
         }
         $problems = [];
         if (substr($base, 0, (int) strrpos($base, '.')) !== substr($name, 0, (int) strrpos($name, '.'))) {
