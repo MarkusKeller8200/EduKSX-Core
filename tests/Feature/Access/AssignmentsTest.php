@@ -28,6 +28,7 @@ use Throwable;
  */
 final class AssignmentsTest extends TestCase
 {
+    use ApprovesSecondPerson;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -98,8 +99,8 @@ final class AssignmentsTest extends TestCase
     /** Organisationsweite Rolle ohne zweite Person vergeben. */
     private static function role(string $subject, string $role, string $grantor = 'konto-1', string $organization = self::ORG): string
     {
-        return Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => $role, 'organizationId' => $organization,
-            'scopes' => ['organization' => $organization]]), $grantor);
+        return self::approved(Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => $role, 'organizationId' => $organization,
+            'scopes' => ['organization' => $organization]]), $grantor), $role, 'konto-2', 'konto-51');
     }
 
     /** R1, R17: Eine zulässige Zuweisung durch eine andere Person ist sofort wirksam und kommt unverändert zurück. */
@@ -237,7 +238,7 @@ final class AssignmentsTest extends TestCase
         $officer = ['functionRole' => 'governance.data_protection_officer', 'scopes' => ['organization' => self::ORG]];
         $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment($officer), 'konto-1')));
 
-        Assignments::request(self::assignment([...$officer, 'subject' => 'konto-20']), 'konto-1');
+        self::approved(Assignments::request(self::assignment([...$officer, 'subject' => 'konto-20']), 'konto-1'), 'governance.data_protection_officer', 'konto-2', 'konto-51');   // HI4: erst mit zweiter Person wirksam
         $this->assertNotSame([], self::refused(fn () => self::admin('konto-20')));
         Assignments::installFirstAdmin(self::OTHER, 'konto-60');
         $this->assertSame(Assignments::ACTIVE, Assignments::state(self::admin('konto-20', 'konto-60', self::OTHER)));   // je Organisation

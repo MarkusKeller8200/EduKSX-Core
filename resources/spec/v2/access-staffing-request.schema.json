@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/access-staffing-request.schema.json",
+  "title": "EduKSX – Besetzung einer Modulrolle oder eines Rechts, Anfrage (Version 2)",
+  "description": "Inhalt von `POST /api/v1/access/staffing` in Ident (KONZEPT-IDENT IA8; KONZEPT-ROLLEN §8a HI6 und §8c EA6–EA8). Ein Modul fragt mit seinem Dienst-Token (Scope `ident:access.staffing`), ob in einer Organisation keine, eine oder mehrere Personen eine seiner Modulrollen mit dem Recht für die eingeschränkte Bearbeitung bzw. das Recht für den Halt tragen. Modul und Instanz leitet Ident aus dem Token ab. Die Anfrage enthält keine Kennung eines Kontos, keine Ressource, keinen Datensatz und keine Geschäftsnummer (EA8). Genau eines von `roles` oder `rights`.",
+  "type": "object",
+  "required": [
+    "organization_id",
+    "nonce"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Organisation, für die die Instanz des Moduls eingetragen ist; sonst 404 wie bei `access/state`."
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Einmalwert des Moduls (base64url); Ident gibt ihn unverändert zurück und protokolliert ihn nicht. Die Antwort gilt nur für diesen Schritt (EA6)."
+    },
+    "roles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,49}$"
+      },
+      "description": "Modulrollen des eigenen Moduls, die laut freigegebenem Berechtigungsmanifest ein Recht `<ressource>.restrict_processing` geben (EA6); andere weist Ident mit 422 ab."
+    },
+    "rights": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "const": "access.audit.hold"
+      },
+      "description": "Nur `access.audit.hold` (HI6): gezählt werden Konten mit einer Funktionsrolle, der die feste Vorlage des Core dieses Recht gibt, nur mit Geltungsbereich ganze Organisation, nicht geerbt und nicht delegiert (Core F18, F35)."
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "roles"
+      ],
+      "not": {
+        "required": [
+          "rights"
+        ]
+      }
+    },
+    {
+      "required": [
+        "rights"
+      ],
+      "not": {
+        "required": [
+          "roles"
+        ]
+      }
+    }
+  ]
+}

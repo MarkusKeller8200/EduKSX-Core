@@ -43,6 +43,7 @@ use Illuminate\Support\Str;
  */
 final class ProcessingRestrictionsTest extends TestCase
 {
+    use ApprovesSecondPerson;
     use AssertsConformance;
     use RefreshDatabase;
 
@@ -93,10 +94,10 @@ final class ProcessingRestrictionsTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
         AccessAudit::using(function (array $entry): void {});   // Protokoll angeschlossen (E68)
         Assignments::installFirstAdmin(self::ORG, 'konto-1');
+        self::role('konto-30', 'board.president');   // genehmigt auch die Rolle mit dem Recht (EA1)
         self::role('konto-10', 'administration.clerk');
         self::role('konto-10', 'governance.subject_access');
         self::role('konto-12', 'pedagogy.teacher');
-        self::role('konto-30', 'board.president');
     }
 
     protected function tearDown(): void
@@ -131,8 +132,8 @@ final class ProcessingRestrictionsTest extends TestCase
 
     private static function role(string $subject, string $role): string
     {
-        return Assignments::request(new Assignment(Assignment::PERSON, $subject, self::ORG, $role, [], ['organization' => self::ORG],
-            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1');
+        return self::approved(Assignments::request(new Assignment(Assignment::PERSON, $subject, self::ORG, $role, [], ['organization' => self::ORG],
+            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1'), $role, 'konto-30');
     }
 
     /** Claim mit frischem zweitem Faktor (E84 b). */
@@ -560,8 +561,9 @@ final class ProcessingRestrictionsTest extends TestCase
         $id = self::restrict();
         config(['eduksx.access_state.local' => false]);
 
-        $this->assertRefused(fn () => ProcessingRestrictions::openForAuthority(self::ORG, 'konto-30'), 'lokalen Betrieb');
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp()), 'lokalen Betrieb');
+        // mit Ident nur über den geprüften Claim der Anfrage (EA2, #339), nie über eine Konto-ID
+        $this->assertRefused(fn () => ProcessingRestrictions::openForAuthority(self::ORG, 'konto-30'), 'geprüften Claim');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp()), 'geprüften Claim');
         $this->assertSame(['denied'], array_column(self::logged('access.processing.authority_viewed'), 'result'));   // E84 g: jede Ablehnung
     }
 

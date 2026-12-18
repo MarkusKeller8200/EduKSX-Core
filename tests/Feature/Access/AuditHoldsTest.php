@@ -9,6 +9,8 @@ use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\RestrictionWithdrawals;
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Data\CoreDescriptions;
 use EduKSX\Core\Data\DataClasses;
@@ -16,7 +18,9 @@ use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -26,6 +30,7 @@ use Illuminate\Support\Facades\Schema;
  */
 final class AuditHoldsTest extends TestCase
 {
+    use ApprovesSecondPerson;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -37,6 +42,7 @@ final class AuditHoldsTest extends TestCase
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-assignments');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/processing-restrictions');
     }
 
     protected function defineEnvironment($app): void
@@ -82,8 +88,8 @@ final class AuditHoldsTest extends TestCase
 
     private static function role(string $subject, string $role): string
     {
-        return Assignments::request(new Assignment('person', $subject, self::ORG, $role, [], ['organization' => self::ORG],
-            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1');
+        return self::approved(Assignments::request(new Assignment('person', $subject, self::ORG, $role, [], ['organization' => self::ORG],
+            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1'), $role, 'konto-2');
     }
 
     /** @return list<string> */
@@ -150,6 +156,49 @@ final class AuditHoldsTest extends TestCase
             $this->assertStringNotContainsString(self::PERSON, (string) $entry->details);
         }
         $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** HI6 (#320, E102): Hat ausser der antragstellenden Person niemand das Recht, bestätigt das Schulpräsidium – mit frischem zweitem Faktor, nie bei einem Entzug in den letzten 30 Tagen. */
+    public function test_approving_authority_confirms_when_nobody_else_holds_the_right(): void
+    {
+        self::role('konto-30', 'board.president');
+        $id = AuditHolds::request(self::ORG, 'konto-9', AuditHolds::PLACE, self::place());
+        $session = function (string $account): Request {
+            $request = Request::create('/');
+            $request->setLaravelSession($this->app->make('session.store'));
+            $request->setUserResolver(fn () => new GenericUser(['id' => $account]));
+            StepUp::confirmed($request);
+
+            return $request;
+        };
+
+        // eine zweite Person hat das Recht: Sie bestätigt, nicht das Schulpräsidium
+        $this->assertStringContainsString('zurzeit nicht möglich', implode(' ', self::refused(fn () => AuditHolds::confirmAsApprovingAuthority(self::ORG, $id, 'konto-30', $session('konto-30')))));
+        $this->assertNotSame([], self::refused(fn () => AuditHolds::confirmAsApprovingAuthority(self::ORG, $id, 'konto-10', $session('konto-10'))), 'nur das Schulpräsidium');
+
+        // Entzug vor wenigen Tagen: 30 Tage gesperrt
+        Assignments::revoke($this->second, 'konto-1');
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(5));
+        RestrictionWithdrawals::observe();
+        DB::table(RestrictionWithdrawals::WATCH)->update(['mappings_switched_at' => null, 'restrict_changed_at' => null]);
+        $this->assertStringContainsString('zurzeit nicht möglich', implode(' ', self::refused(fn () => AuditHolds::confirmAsApprovingAuthority(self::ORG, $id, 'konto-30', $session('konto-30')))));
+        $this->assertSame(0, DB::table('security_holds')->count());
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(AuditHolds::AUTHORITY_BLOCK_DAYS));
+        $this->assertStringContainsString('zweiten Faktor', implode(' ', self::refused(fn () => AuditHolds::confirmAsApprovingAuthority(self::ORG, $id, 'konto-30'))));
+        $this->assertStringContainsString('zweiten Faktor', implode(' ', self::refused(fn () => AuditHolds::confirmAsApprovingAuthority(self::ORG, $id, 'konto-30', $session('konto-31')))), 'fremde Sitzung');
+
+        $this->assertSame([['step' => AuditHolds::PLACE, 'selection' => 'actor']], array_map(fn (array $r): array => ['step' => $r['step'], 'selection' => $r['selection']], AuditHolds::openForAuthority(self::ORG, 'konto-30')));
+        $hold = AuditHolds::confirmAsApprovingAuthority(self::ORG, $id, 'konto-30', $session('konto-30'));
+        $this->assertSame(1, DB::table('security_hold_entries')->where('security_hold_id', $hold)->count());
+
+        $logged = DB::table('security_events')->where('action', 'access.audit.hold_confirmed')->get();
+        $this->assertSame(1, $logged->where('result', 'ok')->count());
+        $this->assertStringContainsString('"authority":true', (string) $logged->where('result', 'ok')->first()?->details);
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.audit.holds_authority_viewed')->count());
+        foreach (DB::table('security_events')->get() as $entry) {
+            $this->assertStringNotContainsString('ISV-2026-014', (string) $entry->details);
+        }
     }
 
     /** E76, R26: Der Halt verlangt das eigene Recht `access.audit.hold`; ab Werk haben es nur Informationssicherheit und Datenschutz, und der abgewiesene Versuch steht im Protokoll. */
