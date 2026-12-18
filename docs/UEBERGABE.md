@@ -59,6 +59,10 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 - Entscheide A bis E (§5 im Plan) am 17.12.2026 gefallen, alle wie empfohlen. Status: 🟢 Erledigt.
 - Die Umsetzung der Etappen braucht je ein eigenes, freigegebenes Issue: #216 bis #220, freigegeben 18.12.2026. Status: 🟢 Erledigt.
 - Etappe 1 (#216): Gerüst `Federation`, Tabelle `identity_links`, Konfiguration. Status: In Arbeit.
+- Aus der Datenschutzprüfung zu Etappe 1 (18.12.2026, «unbedenklich mit Auflagen», Code-Auflagen behoben): Einstellung
+  `federation.{anbieter}.client_secret` (Typ `secret`) samt Test «Geheimnis nie in Protokoll oder Fehlermeldung» in #218;
+  Löschpflicht der Verknüpfung als Pflichtmethode im `AccountResolver` mit Test in #219; Begründung für `profile`/`email`
+  dokumentiert das Modul. Status: Offen.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)

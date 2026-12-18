@@ -57,6 +57,7 @@ final class ProviderTest extends TestCase
             'mit Fragment' => ['gen', ['kind' => 'generic', 'issuer' => 'https://id.example.test#a', 'client_id' => 'c']],
             'mit Zugangsdaten' => ['gen', ['kind' => 'generic', 'issuer' => 'https://u:p@id.example.test', 'client_id' => 'c']],
             'ohne Aussteller' => ['gen', ['kind' => 'generic', 'client_id' => 'c']],
+            'Geheimnis in der Konfiguration' => ['entra', $entra + ['client_secret' => 'geheim']],
             'Scope zum Nachladen' => ['gen', ['kind' => 'generic', 'issuer' => 'https://id.example.test', 'client_id' => 'c', 'scopes' => ['openid', 'offline_access']]],
         ];
     }

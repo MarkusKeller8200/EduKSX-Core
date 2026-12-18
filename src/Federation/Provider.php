@@ -11,7 +11,8 @@ use InvalidArgumentException;
  *   nie `common`, `organizations` oder `consumers` (Plan §3 Zeile 7).
  * - Scopes: immer `openid`; `profile` und `email` nur, wenn das Modul sie fachlich braucht (Auflage P2). Andere Scopes
  *   werden abgewiesen, damit nichts nachgeladen wird.
- * - Das Client-Geheimnis steht nie hier: es liegt verschlüsselt in den Einstellungen unter secretSetting() (Auflage P3).
+ * - Das Client-Geheimnis steht nie hier: es liegt verschlüsselt in den Einstellungen unter secretSetting() (Auflage P3);
+ *   unbekannte Schlüssel wie `client_secret` werden abgewiesen.
  * - `second_factor`: `acr`/`amr` des Anbieters zählen nur als zweiter Faktor, wenn das für den Anbieter freigegeben ist
  *   (KONZEPT-ANMELDUNG §4, Plan §3 Zeile 4). Vorgabe: nein.
  *
@@ -24,6 +25,9 @@ final readonly class Provider
 
     /** Mandanten-Platzhalter von Entra, die mehrere Mandanten zulassen und deshalb verboten sind. */
     public const ENTRA_MULTI_TENANT = ['common', 'organizations', 'consumers'];
+
+    /** Erlaubte Einstellungen; alles andere (z. B. ein versehentlich eingetragenes `client_secret`) wird abgewiesen. */
+    public const KEYS = ['kind', 'issuer', 'client_id', 'tenant_id', 'scopes', 'second_factor', 'label'];
 
     /** @param  list<string>  $scopes */
     private function __construct(
@@ -46,6 +50,10 @@ final readonly class Provider
     {
         if (preg_match('/^[a-z][a-z0-9]{1,30}$/', $key) !== 1) {
             throw new InvalidArgumentException("Anbieter «{$key}»: Schlüssel nur aus Kleinbuchstaben und Ziffern (2 bis 31 Zeichen).");
+        }
+        $unknown = array_diff(array_map('strval', array_keys($config)), self::KEYS);
+        if ($unknown !== []) {
+            throw new InvalidArgumentException("Anbieter «{$key}»: unbekannte Einstellung ".implode(', ', $unknown).'; das Client-Geheimnis gehört verschlüsselt in die Einstellungen.');
         }
         $kind = ProviderKind::tryFrom((string) ($config['kind'] ?? ''))
             ?? throw new InvalidArgumentException("Anbieter «{$key}»: Art muss entra oder generic sein.");

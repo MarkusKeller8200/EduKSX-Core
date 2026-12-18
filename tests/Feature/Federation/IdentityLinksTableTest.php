@@ -74,10 +74,17 @@ final class IdentityLinksTableTest extends TestCase
 
     public function test_tid_und_oid_nur_gemeinsam(): void
     {
-        $this->link(['tenant_id' => self::TENANT, 'object_id' => '0193a1b2-0000-7000-8000-00000000f001']);
+        $entra = 'https://login.microsoftonline.com/'.self::TENANT.'/v2.0';
+        $this->link(['issuer' => $entra, 'tenant_id' => self::TENANT, 'object_id' => '0193a1b2-0000-7000-8000-00000000f001']);
 
         $this->expectException(QueryException::class);
-        $this->link(['subject' => 'sub-0003', 'tenant_id' => self::TENANT]);
+        $this->link(['issuer' => $entra, 'subject' => 'sub-0003', 'tenant_id' => self::TENANT]);
+    }
+
+    public function test_tid_und_oid_nur_bei_entra(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->link(['tenant_id' => self::TENANT, 'object_id' => '0193a1b2-0000-7000-8000-00000000f001']);
     }
 
     public function test_aussteller_nur_https(): void

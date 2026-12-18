@@ -33,6 +33,7 @@ return new class extends Migration
             'identity_links_subject_check' => 'length("subject") between 1 and 255',
             'identity_links_account_check' => 'length("account_id") between 1 and 64',
             'identity_links_entra_check' => '("tenant_id" is null) = ("object_id" is null)',
+            'identity_links_entra_issuer_check' => '"tenant_id" is null or "issuer" like \'https://login.microsoftonline.com/%\'',
         ]);
         StrictSchema::comment('identity_links');
     }
