@@ -308,5 +308,4 @@ final class BackupWriter
     {
         return '"'.str_replace('"', '""', $table).'"';
     }
-
 }
