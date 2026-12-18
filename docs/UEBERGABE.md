@@ -57,7 +57,7 @@ kein 0.9.0 an.
 | #156 / Ident #36: Mit Ident sperrt der Core nur die Rollen, die Ident im Sperrstand nennt; die Rollen unter einer gesperrten Rolle muss Ident mitnennen (F26) | Offen |
 | #156: lokal noch ohne Wirkung sind Zuweisungen mit `pupil`/`relation` und Servicekonten (F24; Quellrolle für Servicekonten über EduKSX-Architektur klären) | Offen |
 | #156, sechster Teil: sensibel aus dem Manifest (`AssignmentRules::sensitive()`, E43), Delegation (`Assignments::delegate()`; E30, R36; F30–F32) | Im Test |
-| #156: E73 (Delegation erst nach Bestätigung durch eine zweite Person mit `access.delegations.manage`) ist nach Empfehlung umgesetzt; Bestätigung durch Projektverantwortliche:n steht aus | Offen |
+| #156: E73 (Delegation erst nach Bestätigung durch eine zweite Person mit `access.delegations.manage`) ist umgesetzt und von Markus am 18.12.2026 per Kachel bestätigt | Erledigt 🟢 |
 | #156, siebter Teil: lokale Herkunft (`LocalClaim::origin()`, `AccessOrigin` im lokalen Betrieb; F33) | Im Test |
 | #157 (Etappe 2c), erster Teil: `Access\RoleMapping` (reine Regeln der anpassbaren Zuordnung, Wirkungsanalyse; F40, F41) | Im Test |
 | #157, zweiter Teil: `Access\RoleMappings` (Versionen der Anpassung je Organisation, Freigabe, Veröffentlichung; Tabelle `access_mappings`; F42–F44) | Im Test |
@@ -79,7 +79,7 @@ kein 0.9.0 an.
 | #188, offen aus F80, F81, F82 und F83: Abgleich der Hüllen, Folgenabschätzung, Umfang der Auskunft, Exportdatei, Weg zur Bestätigung mit dem zweiten Faktor | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
 | #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |
-| #157, sechster Teil: geerbte Rechte eines Updates warten auf die Freigabe (Vorlage und Elternrollen im freigegebenen Stand; R11, E74, F54). E74 nach Empfehlung gewählt, Bestätigung Markus offen | Im Test |
+| #157, sechster Teil: geerbte Rechte eines Updates warten auf die Freigabe (Vorlage und Elternrollen im freigegebenen Stand; R11, E74, F54). E74 von Markus am 18.12.2026 per Kachel bestätigt | Erledigt 🟢 |
 | #157: Datenschutzprüfung der Etappe 2c («unbedenklich mit Auflagen»); Auflagen im Code eingearbeitet (F55) | Im Test |
 | #157: offene Punkte aus der Datenschutzprüfung, brauchen einen Entscheid: Aufbewahrung der drei Tabellen (F56), Kontolöschung (F57, mit Architektur #235), Freigabe des Manifests durch Begünstigte (F58), `system`-Modulrolle vor Freigabe der Vorlage (F59), Schlüssel und Anzeigename ohne Personenbezug (F60) | Offen |
 | #152: Rechte-Inspektor und Vorschau der betroffenen Konten im lokalen Betrieb (`Access\AccessInspector`, F61); die Gegenstelle mit Ident (E53) folgt mit Ident #36 | Im Test |
