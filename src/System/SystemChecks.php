@@ -20,6 +20,8 @@ use Throwable;
  *     SystemChecks::register('backup', fn () => [SystemCheck::ok('Daten', 'Sicherung', 'zuletzt 18.12.2026 03:00')]);
  *
  * Wirft eine Prüfung, erscheint sie als Fehler mit festem Text; Einzelheiten nur im Protokoll (Klasse, nie Meldung).
+ * Ein unbekannter Name in `eduksx.system.checks` erscheint ebenso als Fehler. Hinweise eigener Prüfungen sind feste
+ * Texte für Administrator:innen: nie Personendaten, Geheimnisse oder Ausnahmetexte.
  *
  * @experimental
  */
@@ -48,12 +50,12 @@ final class SystemChecks
     public static function run(): array
     {
         $out = [];
-        $selected = array_values(array_intersect(self::BUILT_IN, (array) config('eduksx.system.checks', self::BUILT_IN)));
-        foreach ($selected as $name) {
-            array_push($out, ...self::guarded($name, fn (): array => self::builtIn($name)));
+        foreach ((array) config('eduksx.system.checks', self::BUILT_IN) as $name) {
+            $name = (string) $name;
+            array_push($out, ...self::guarded($name, fn () => self::builtIn($name)));
         }
         foreach (self::$custom as $name => $check) {
-            array_push($out, ...self::guarded($name, function () use ($check): array {
+            array_push($out, ...self::guarded($name, function () use ($check) {
                 $result = $check();
 
                 return $result instanceof SystemCheck ? [$result] : $result;
@@ -87,7 +89,7 @@ final class SystemChecks
     /** @return list<SystemCheck> */
     private static function builtIn(string $name): array
     {
-        $production = app()->environment('production');
+        $production = SystemOverview::stage() === 'prod';
 
         return match ($name) {
             'app_key' => [(string) config('app.key') !== ''

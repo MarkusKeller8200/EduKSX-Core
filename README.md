@@ -449,7 +449,8 @@ zusätzlich mit einem Abruflimit schützen. Die Anzeige im Formular gehört zu `
 ### Systemseite
 
 Daten für die Seite «System» der Administration (#93, aus dem Glossary). Die Seite gehört hinter ein Recht für
-Administrator:innen; die Anzeige baut das Modul bzw. `@eduksx/ui`.
+Administrator:innen (Pflicht im Modul); die Anzeige baut das Modul bzw. `@eduksx/ui`. Hinweise eigener Prüfungen sind
+feste Texte ohne Personendaten oder Geheimnisse.
 
 ```php
 return Inertia::render('admin/system', SystemOverview::toArray());
@@ -461,11 +462,12 @@ SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 
   Datenbank, Speicher, Mail-Versand, Warteschlange und alle Prüfungen von `/health`. Wirft eine Prüfung, erscheint ein
   Fehler mit festem Text; Einzelheiten nur im Protokoll.
 - **Umgebung** (`EnvironmentOverview::items()`): gemeinsame Werte, ergänzt um `eduksx.system.environment`. Geheimnisse
-  nur «gesetzt / nicht gesetzt»; als geheim gilt auch jeder Name mit KEY, SECRET, PASSWORD, TOKEN oder DSN. Bei
-  `NAME_FILE` nur «aus Datei».
+  nur «gesetzt / nicht gesetzt»; als geheim gilt auch jeder Name mit KEY, SECRET, PASS, PWD, TOKEN, DSN, CREDENTIAL,
+  PRIVATE, AUTH, SALT oder COOKIE. Zugangsdaten in Adressen (`user:pass@`) werden ausgeblendet. Bei `NAME_FILE` nur
+  «aus Datei».
 - **Umgebung der Instanz:** `SystemOverview::stage()` → `dev`, `test` oder `prod` aus `APP_ENV`.
 - **Neuere Version** (`UpdateCheck::status()`): fragt höchstens täglich die Releases auf GitHub ab (nur die
-  Versionsnummer). Aus, bis das Modul `EDUKSX_UPDATE_REPO` (`owner/name`) setzt; abschaltbar mit
+  Versionsnummer; GitHub sieht die Adresse des Servers), nach einem Fehlschlag wieder nach 15 Minuten. Aus, bis das Modul `EDUKSX_UPDATE_REPO` (`owner/name`) setzt; abschaltbar mit
   `EDUKSX_UPDATE_CHECK=false`.
 
 ### Sicherheitsprotokoll

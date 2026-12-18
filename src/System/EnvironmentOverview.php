@@ -5,8 +5,9 @@ namespace EduKSX\Core\System;
 /**
  * Werte aus der Umgebung (`.env` bzw. compose) zum Ansehen auf der Systemseite (#93, aus dem Glossary). Nur lesen:
  * Die Anwendung schreibt die Umgebung des Servers nie. Geheimnisse erscheinen nur als «gesetzt / nicht gesetzt»; als
- * geheim gilt, was das Modul so kennzeichnet, und immer jeder Name mit KEY, SECRET, PASSWORD, TOKEN oder DSN. Mit
- * `NAME_FILE` erscheint nur, dass der Wert aus einer Datei kommt, nie Pfad oder Inhalt.
+ * geheim gilt, was das Modul so kennzeichnet, und immer jeder Name mit KEY, SECRET, PASS, PWD, TOKEN, DSN, CREDENTIAL,
+ * PRIVATE, AUTH, SALT oder COOKIE. Zugangsdaten in Adressen (`user:pass@`) werden ausgeblendet. Mit `NAME_FILE`
+ * erscheint nur, dass der Wert aus einer Datei kommt, nie Pfad oder Inhalt.
  *
  * Core bringt die gemeinsamen Werte mit ({@see DEFAULT_ITEMS}); das Modul ergänzt eigene über `eduksx.system.environment`
  * (Liste von `[Name, Gruppe, geheim, Bedeutung]`).
@@ -42,7 +43,7 @@ final class EnvironmentOverview
         ['EDUKSX_IDENT_TOKEN', 'Plattform', true, 'Dienst-Token des Moduls bei Ident'],
     ];
 
-    private const SECRET_PATTERN = '/(KEY|SECRET|PASSWORD|PASSWD|TOKEN|DSN)/i';
+    private const SECRET_PATTERN = '/(KEY|SECRET|PASS|PWD|_PW$|TOKEN|DSN|CREDENTIAL|PRIVATE|AUTH|SALT|COOKIE)/i';
 
     /**
      * @return list<array{name: string, group: string, secret: bool, meaning: string, set: bool, from_file: bool, value: string|null}>
@@ -69,10 +70,16 @@ final class EnvironmentOverview
                 'meaning' => $meaning,
                 'set' => $set,
                 'from_file' => $fromFile,
-                'value' => $set && ! $secret && ! $fromFile ? mb_substr((string) $value, 0, 200) : null,
+                'value' => $set && ! $secret && ! $fromFile ? self::withoutUserinfo(mb_substr((string) $value, 0, 200)) : null,
             ];
         }
 
         return $out;
+    }
+
+    /** Zugangsdaten in Adressen (`scheme://user:pass@host`) ausblenden. */
+    private static function withoutUserinfo(string $value): string
+    {
+        return (string) preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@\s]*@#i', '$1***@', $value);
     }
 }

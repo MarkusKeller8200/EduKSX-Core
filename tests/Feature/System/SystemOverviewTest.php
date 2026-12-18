@@ -16,23 +16,25 @@ use RuntimeException;
 /** Systemseite der Administration (#93). Nur erfundene Werte. */
 final class SystemOverviewTest extends TestCase
 {
-    /** @var list<string> */
+    /** @var array<string, string|false> vorherige Werte der Umgebung */
     private array $env = [];
 
     protected function tearDown(): void
     {
         SystemChecks::forget();
         UpdateCheck::forget();
-        foreach ($this->env as $name) {
-            putenv($name);
+        foreach ($this->env as $name => $before) {
+            putenv($before === false ? $name : "{$name}={$before}");
         }
         parent::tearDown();
     }
 
     private function env(string $name, string $value): void
     {
+        if (! array_key_exists($name, $this->env)) {
+            $this->env[$name] = getenv($name);
+        }
         putenv("{$name}={$value}");
-        $this->env[] = $name;
     }
 
     /** @param  list<SystemCheck>  $checks */
@@ -56,8 +58,7 @@ final class SystemOverviewTest extends TestCase
     public function test_eingebaute_pruefungen_im_betrieb(): void
     {
         config(['eduksx.system.checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'storage', 'queue']]);
-        $this->app['env'] = 'production';
-        config(['app.key' => '', 'app.debug' => true, 'app.url' => 'http://modul.example', 'session.secure' => false, 'queue.default' => 'sync']);
+        config(['app.env' => 'production', 'app.key' => '', 'app.debug' => true, 'app.url' => 'http://modul.example', 'session.secure' => false, 'queue.default' => 'sync']);
 
         $checks = SystemChecks::run();
 
@@ -100,6 +101,27 @@ final class SystemOverviewTest extends TestCase
         Log::shouldHaveReceived('warning')->with('eduksx.system.check_failed', ['check' => 'kaputt', 'exception' => RuntimeException::class]);
     }
 
+    public function test_unbekannte_eingebaute_pruefung_erscheint_als_fehler(): void
+    {
+        config(['eduksx.system.checks' => ['gibtsnicht']]);
+
+        $checks = SystemChecks::run();
+
+        $this->assertSame([['area' => 'Prüfungen', 'name' => 'gibtsnicht', 'status' => 'error', 'hint' => 'Prüfung fehlgeschlagen; Einzelheiten im Protokoll.']], array_map(fn (SystemCheck $c): array => $c->toArray(), $checks));
+    }
+
+    public function test_update_fehlschlag_nur_kurz_gemerkt(): void
+    {
+        config(['eduksx.system.update_repo' => 'beispiel/modul']);
+        Http::fake(['api.github.com/*' => Http::sequence()->pushStatus(503)->push(['tag_name' => 'v9.0.0'])]);
+
+        $this->assertNull(UpdateCheck::latest());
+        $this->assertNull(UpdateCheck::latest());
+        $this->travel(16)->minutes();
+        $this->assertSame('9.0.0', UpdateCheck::latest());
+        Http::assertSentCount(2);
+    }
+
     public function test_eingebauter_name_nicht_ueberschreibbar(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -112,7 +134,9 @@ final class SystemOverviewTest extends TestCase
         $this->env('DB_HOST', 'db.example');
         $this->env('MAIL_PASSWORD_FILE', '/run/secrets/mail');
         $this->env('DEMO_API_KEY', 'auch-geheim');
-        config(['eduksx.system.environment' => [['DEMO_API_KEY', 'Demo', false, 'vom Modul falsch als offen markiert']]]);
+        $this->env('DEMO_DB_URL', 'pgsql://nutzer:geheimwort@db.example/demo');
+        $this->env('MAIL_PASSWORD', '');
+        config(['eduksx.system.environment' => [['DEMO_API_KEY', 'Demo', false, 'vom Modul falsch als offen markiert'], ['DEMO_DB_URL', 'Demo', false, 'Adresse']]]);
 
         $items = array_column(EnvironmentOverview::items(), null, 'name');
 
@@ -122,6 +146,7 @@ final class SystemOverviewTest extends TestCase
         $this->assertNull($items['MAIL_PASSWORD']['value']);
         $this->assertTrue($items['DEMO_API_KEY']['secret']);
         $this->assertNull($items['DEMO_API_KEY']['value']);
+        $this->assertSame('pgsql://***@db.example/demo', $items['DEMO_DB_URL']['value']);
         $this->assertStringNotContainsString('geheim', (string) json_encode($items));
         $this->assertStringNotContainsString('/run/secrets', (string) json_encode($items));
     }
