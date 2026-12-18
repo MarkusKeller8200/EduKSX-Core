@@ -73,6 +73,55 @@ final class SecurityLogTest extends TestCase
         $this->assertFalse(SecurityLog::verify()['valid'], 'andere Person untergeschoben');
     }
 
+    /** #188 K1, K2: Ziel und Ergebnis sind eigene Felder und Teil der Kette; alte und neue Einträge stehen in derselben Kette. */
+    public function test_ziel_und_ergebnis_gehoeren_zur_kette(): void
+    {
+        SecurityLog::record('debug.enabled');
+        $id = SecurityLog::step('access.assignment.revoked', ['type' => 'assignment', 'id' => 'A-17'], 'denied', null, [], null, Actor::console());
+        SecurityLog::record('debug.disabled');
+
+        $row = DB::table('security_events')->where('event_id', $id)->first();
+        $this->assertNotNull($row);
+        $this->assertSame(['assignment', 'a-17', 'denied', 'console'], [$row->target_type, $row->target_id, $row->result, $row->actor_type]);
+        $this->assertSame(2, (int) $row->hash_version);
+        $this->assertNull(DB::table('security_events')->where('action', 'debug.enabled')->value('hash_version'));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        DB::table('security_events')->where('event_id', $id)->update(['result' => 'ok']);
+        $this->assertFalse(SecurityLog::verify()['valid']);
+        DB::table('security_events')->where('event_id', $id)->update(['result' => 'denied', 'target_id' => 'a-18']);
+        $this->assertFalse(SecurityLog::verify()['valid']);
+    }
+
+    /** #188 K5: Vergessen entfernt die Person auch als Ziel; die Kette bleibt gültig. */
+    public function test_vergessen_entfernt_auch_das_ziel(): void
+    {
+        $person = '0193a1b2-0000-7000-8000-00000000b001';
+        SecurityLog::step('access.account.suspended', ['type' => 'account', 'id' => $person], 'ok', null, [], null, new Actor('user', $person));
+
+        $this->assertSame(2, SecurityLog::forget($person));
+
+        $row = DB::table('security_events')->first();
+        $this->assertNotNull($row);
+        $this->assertNull($row->actor_id);
+        $this->assertNull($row->target_id);
+        $this->assertNotNull($row->target_ref);
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** #188: Unbekannte Ergebnisse und Ziele ohne Art oder ID werden abgewiesen. */
+    public function test_ziel_und_ergebnis_werden_geprueft(): void
+    {
+        foreach ([[['type' => 'Konto', 'id' => 'a'], 'ok'], [['type' => 'account', 'id' => ''], 'ok'], [['type' => 'account', 'id' => 'a'], 'vielleicht']] as [$target, $result]) {
+            try {
+                SecurityLog::step('debug.enabled', $target, $result);
+                $this->fail('Unzulässige Angabe angenommen.');
+            } catch (InvalidArgumentException) {
+                $this->assertSame(0, DB::table('security_events')->count());
+            }
+        }
+    }
+
     public function test_angaben_werden_maskiert(): void
     {
         SecurityLog::record('export.created', self::ORG, ['email' => 'anna.muster@example.org', 'note' => 'an anna.muster@example.org'], 'Mail von anna.muster@example.org');
