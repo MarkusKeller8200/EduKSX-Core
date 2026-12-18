@@ -51,6 +51,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Deutsche Beschreibungen je Tabelle, Spalte und Wert, Kommentar in PostgreSQL | `Data\Descriptions`, `StrictSchema::comment()` | DB A8 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 | Excel und CSV lesen und schreiben, Download, Schutz gegen Formeln | `Spreadsheet\SpreadsheetReader`, `Spreadsheet\SpreadsheetWriter`, `Spreadsheet\Download` | #96 |
+| Spam-Schutz für öffentliche Formulare (Honeypot oder Turnstile) | `Spam\SpamGuard` | #97 |
 
 ### Kern und Zusatz
 
@@ -422,6 +423,28 @@ Aus dem Glossary übernommen (#96), ohne Zusatzpaket; für Excel braucht PHP die
 ['rows' => $zeilen] = SpreadsheetReader::read($datei->getRealPath(), $datei->getClientOriginalName(), ['Name', 'Kürzel']);
 return Download::table('xlsx', ['Name', 'Kürzel'], $faecher, 'faecher', sheet: 'Fächer');
 ```
+
+### Spam-Schutz
+
+Für öffentliche Formulare wie Registrierung, Kontakt oder Vorschläge (#97). Das Modul ruft den Schutz nur dort auf, wo
+er nötig ist; der Anbieter steht in `eduksx.spam.provider` (`EDUKSX_SPAM_PROVIDER`):
+
+| Anbieter | Prüft | Daten an Dritte |
+| --- | --- | --- |
+| `honeypot` (Vorgabe) | verstecktes Feld leer, Formular frühestens nach 3 s und spätestens nach 2 h abgesendet (`EDUKSX_SPAM_MIN_SECONDS`, `EDUKSX_SPAM_MAX_SECONDS`) | keine, keine Cookies |
+| `turnstile` | Token des Widgets bei Cloudflare (Siteverify), nur mit `TURNSTILE_SITE_KEY` und `TURNSTILE_SECRET_KEY`, sonst `honeypot` | Server sendet nur das Token; das Widget im Browser lädt direkt von Cloudflare (IP-Adresse, Browserangaben). Bearbeiten im Auftrag durch US-Anbieter: nur nach Freigabe je Instanz, Hinweis in der Datenschutzerklärung |
+| `none` | nichts | keine |
+
+```php
+return Inertia::render('kontakt', ['spam' => SpamGuard::fields()]);  // Felder bzw. Site-Key fürs Formular
+SpamGuard::check($request);   // ValidationException am Feld «form» mit festem Text
+```
+
+Bei `honeypot` sendet das Formular beide Felder versteckt mit: `honeypot_field` leer (mit `aria-hidden="true"`,
+`tabindex="-1"`, `autocomplete="off"`) und `time_field` mit dem Wert `time`. Bei aktivem Turnstile ergänzen die
+Sicherheitskopfzeilen `frame-src` selbst um `https://challenges.cloudflare.com`; bei einem Ausfall von Cloudflare wird
+abgewiesen. Der Honeypot hält einfache Bots ab, nicht gezielte Angriffe (der Zeitpunkt ist nicht einmalig); die Route
+zusätzlich mit einem Abruflimit schützen. Die Anzeige im Formular gehört zu `@eduksx/ui`.
 
 ### Sicherheitsprotokoll
 

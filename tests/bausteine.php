@@ -26,6 +26,7 @@ return [
     'Events' => ['schicht' => 'fach', 'kurz' => 'Plattform-Ereignisse (S4)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 63], // Ziel 80 %
     'Mail' => ['schicht' => 'fach', 'kurz' => 'E-Mail-Versand, Mail-Protokoll', 'suiten' => ['unit', 'feature', 'integration'], 'abdeckung' => 90, 'msi' => 66], // Ziel 80 %
     'Security' => ['schicht' => 'dienste', 'kurz' => 'Sicherheitsprotokoll', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 52], // Ziel 80 %
+    'Spam' => ['schicht' => 'dienste', 'kurz' => 'Spam-Schutz für öffentliche Formulare', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #97
     'Service' => ['schicht' => 'fach', 'kurz' => 'Servicekonten, Tokens', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 68], // Ziel 80 %
 
     // Daten und Betrieb

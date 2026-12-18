@@ -26,6 +26,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Spam-Schutz (#97):** Neuer Bereich `Spam` mit `SpamGuard` für öffentliche Formulare. Vorgabe ist ein Honeypot mit
+  Zeitprüfung ohne externen Dienst; Cloudflare Turnstile (aus dem Glossary) gilt nur mit beiden Schlüsseln, nur nach Freigabe je Instanz, und der Server sendet
+  keine IP-Adresse mit. Einstellungen unter `eduksx.spam`, Text `eduksx::spam.failed` in vier Sprachen; die
+  Sicherheitskopfzeilen erlauben das Turnstile-Widget von selbst, wenn es aktiv ist.
 - **Anmeldung über OIDC, Etappe 2 (#217):** `Federation\Discovery`, `Federation\Jwks` und `Federation\IdTokenVerifier`
   prüfen das ID-Token: nur RS256 und ES256 (`none` und HS* abgewiesen), Schlüssel nur aus der Schlüsselmenge des
   Anbieters (Neuabruf bei Schlüsselwechsel mit Sperrfrist), Aussteller, Audience, `azp`, Zeit mit höchstens 60 Sekunden
