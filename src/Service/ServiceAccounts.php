@@ -163,7 +163,7 @@ final class ServiceAccounts
     {
         $out = [];
         foreach ((array) config('eduksx.service_accounts.legacy_scopes', []) as $old => $new) {
-            $out[(string) $old] = array_map('strval', (array) $new);
+            $out[(string) $old] = array_values(array_map('strval', (array) $new));
         }
         $offered = array_intersect(array_keys($out), array_keys(self::scopes()));
         if ($offered !== []) {
