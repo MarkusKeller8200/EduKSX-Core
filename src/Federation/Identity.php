@@ -10,6 +10,8 @@ namespace EduKSX\Core\Federation;
  * - `acr`, `amr`: nur gesetzt, wenn der Anbieter als zweiter Faktor freigegeben ist (Provider::$secondFactor)
  * - `sid`: Sitzung beim Anbieter, für das Abmelden
  * - `tenantId`, `objectId`: nur bei Entra (`tid`, `oid`)
+ * - `organizationId`: Zielorganisation des Tokens (`eduksx_roles.organization_id`), nur beim Anbieter für Ident (#232);
+ *   nur im Speicher, nie in der Sitzung (Auflage Q7 aus #184)
  *
  * @experimental
  */
@@ -25,5 +27,6 @@ final readonly class Identity
         public ?string $sid = null,
         public ?string $tenantId = null,
         public ?string $objectId = null,
+        public ?string $organizationId = null,
     ) {}
 }

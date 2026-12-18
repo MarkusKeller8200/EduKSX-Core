@@ -4,12 +4,14 @@ namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
+use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\TokenClient;
+use EduKSX\Core\Platform\IdentModules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -80,14 +82,22 @@ final class FederationController
                 throw FederationFailed::because('malformed');
             }
             $metadata = Discovery::metadata($config);
-            $identity = IdTokenVerifier::verify($config, TokenClient::exchange($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']), $pending['nonce']);
+            $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
+            $identity = IdTokenVerifier::verify($config, $tokens->idToken, $pending['nonce']);
         } catch (FederationFailed $e) {
             return $this->failed($request, $e);
         }
         $request->session()->regenerate();
+        IdentModules::forget($request->session());
 
         try {
-            return self::noReferrer(Federation::complete($request, $identity));
+            $response = Federation::complete($request, $identity);
+            // Modulliste aus Ident nur nach erfolgreicher Anmeldung, nie bei offener Verknüpfung (#232, N4)
+            if (Auth::guard(config('eduksx.federation.guard'))->check() && FederatedLogin::pending($request) === null) {
+                IdentModules::refresh($request->session(), $identity, $tokens);
+            }
+
+            return self::noReferrer($response);
         } catch (FederationFailed $e) {
             return $this->failed($request, $e);
         }

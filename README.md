@@ -94,13 +94,22 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
 
-### Modulliste für die Kopfzeile (S7, Stufe 1)
+### Modulliste für die Kopfzeile (S7, Stufen 1 und 2)
 
 `config/eduksx.php` → `modules` nennt die Module (`module`, `name`, `url`, optional `icon`, alles https).
 `Platform\ModuleList::build()` liefert sie nach `spec/v1/me-modules` sortiert, `forSwitcher()` in der Form des Bausteins
 `ModuleSwitcher` (`key`, `name`, `url`, `icon`); ungültige und doppelte Einträge fallen weg, `problems()` nennt sie. Nur
-Angaben zum Modul, keine zur Person. Stufe 2 (Abruf bei Ident mit Zwischenspeicher) folgt mit dem OIDC-Client (#162).
-`@experimental`.
+Angaben zum Modul, keine zur Person. `@experimental`.
+
+Stufe 2 (#232): Mit `eduksx.federation.ident_provider` und `eduksx.modules_from_ident.url` holt Core die Liste bei jeder
+Anmeldung über den Ident-Anbieter einmal bei Ident (`GET /api/v1/me/modules?organization=…` mit dem Access-Token dieser
+Anmeldung, höchstens 2 Sekunden) und legt sie in der Sitzung der Person ab (`Platform\IdentModules`). Das Token wird
+nicht gespeichert; die Organisation kommt aus `eduksx_roles.organization_id`. Die Liste gilt bis zum Ende der Sitzung
+oder bis zur nächsten Anmeldung, ein Entzug zeigt sich also erst dann (Entscheid 18.12.2026, EduKSX-Architektur
+`PLAN-S3-S6-S7` §3). Fällt Ident aus oder ist die Antwort ungültig, gilt die Liste aus `modules`. Voraussetzung beim
+Anbieter: Zielgruppe der Ident-API anfordern, bei Zitadel mit dem Scope
+`urn:zitadel:iam:org:project:id:<Ident-Projekt>:aud` in `scopes` (Ausnahme zu P2, nur für diesen Zweck). Symbole in der
+Kopfzeile mit `referrerpolicy="no-referrer"` laden.
 
 ### /metrics (S5)
 
