@@ -20,6 +20,7 @@ use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -304,6 +305,7 @@ final class ProcessingRestrictionsTest extends TestCase
         $now = CarbonImmutable::now()->getTimestamp();
         $request = Request::create('/');
         $request->setLaravelSession($this->app->make('session.store'));
+        $request->setUserResolver(fn () => new GenericUser(['id' => 'konto-30']));
 
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $request), 'zweiten Faktor');
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now + 3600), 'zweiten Faktor');
@@ -313,6 +315,9 @@ final class ProcessingRestrictionsTest extends TestCase
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
 
         StepUp::confirmed($request);
+        // die Sitzung gehört der bestätigenden Person, sonst zählt ihr zweiter Faktor nicht
+        self::role('konto-31', 'board.president');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-31', $request), 'zweiten Faktor');
         ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $request);
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }

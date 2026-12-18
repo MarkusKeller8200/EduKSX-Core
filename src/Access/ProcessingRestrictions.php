@@ -329,7 +329,7 @@ final class ProcessingRestrictions
      * noch über eine Änderung der Zuordnung (F87 b).
      *
      * Den zweiten Faktor liest der Core am besten selbst aus der Sitzung: Das Modul gibt die Anfrage weiter
-     * ({@see StepUp::isFresh()}, F87 a). Gibt es eine Unix-Zeit, muss sie aus dem geprüften Token (`auth_time`) oder der
+     * ({@see StepUp::isFresh()}, F87 a); angemeldet sein muss dort die bestätigende Person `$by`. Gibt es eine Unix-Zeit, muss sie aus dem geprüften Token (`auth_time`) oder der
      * eigenen Sitzung stammen, nie aus einer Eingabe; sie darf höchstens {@see RoleClaim::STEP_UP_MAX_AGE} Sekunden alt
      * und nicht in der Zukunft liegen.
      *
@@ -341,7 +341,7 @@ final class ProcessingRestrictions
     {
         $target = Str::isUuid($restrictionId) ? ['type' => self::TARGET, 'id' => strtolower($restrictionId)] : null;
         [$organizationId, $actor] = self::authority($organizationId, $by, 'access.processing.lift_confirmed', $target);
-        if (! self::freshFactor($secondFactorAt)) {
+        if (! self::freshFactor($secondFactorAt, $by)) {
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Dafür ist eine frische Bestätigung mit dem zweiten Faktor nötig.');
         }
         $row = $target === null ? null : DB::table(self::TABLE)->where('id', $target['id'])->where('organization_id', $organizationId)->first();
@@ -617,11 +617,16 @@ final class ProcessingRestrictions
         return false;
     }
 
-    /** Frischer zweiter Faktor (F87 a): aus der Sitzung der Anfrage oder als Unix-Zeit, nie älter und nie in der Zukunft. */
-    private static function freshFactor(int|Request|null $secondFactor): bool
+    /**
+     * Frischer zweiter Faktor (F87 a): aus der Sitzung der Anfrage, die der bestätigenden Person gehören muss, oder als
+     * Unix-Zeit, nie älter und nie in der Zukunft.
+     */
+    private static function freshFactor(int|Request|null $secondFactor, string $by): bool
     {
         if ($secondFactor instanceof Request) {
-            return StepUp::isFresh($secondFactor);
+            $user = $secondFactor->user();
+
+            return $user !== null && self::same((string) $user->getAuthIdentifier(), $by) && StepUp::isFresh($secondFactor);
         }
         if ($secondFactor === null) {
             return false;
