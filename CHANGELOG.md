@@ -14,6 +14,31 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Konfigurationsversion, Step-up beim Anbieter (`GET {präfix}/{anbieter}/bestaetigen`). Refresh-Token und Claims liegen
   verschlüsselt im Cache, in der Sitzung nur ein Griff (Ausnahme P3a, Entscheid 18.12.2026, Auflagen P221). Test-Anbieter
   `Testing\FakeIdent`.
+- **Folgenabschätzung: Nachtrag Anmeldung Stufe 2 (#86, #95):** Abschnitt 7a nennt die neuen Bestände (Passkeys,
+  offene Einladungen und Registrierungen), die Risiken AS1 bis AS8 mit Massnahmen aus KONZEPT-ANMELDUNG AN7 bis AN11 und
+  die offenen Punkte AO1 bis AO5. Das Zurücksetzen des zweiten Faktors durch eine einzelne Person ist als bewusst
+  getragenes Restrisiko ausgewiesen. Noch kein Code; der Status wird mit #351 bis #354 und #95 nachgeführt.
+- **Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH BA1–BA16):** Befehl `eduksx:bestandsabgleich` und
+  `Events\IdentReconciliation` holen verpasste Löschungen und Entzüge nach. Neue Schnittstelle
+  `Federation\AccountReconciliation` (erweitert `AccountLifecycle`: `memberships()`, `hasLocalAssignment()`,
+  `suspend()`, `release()`). Der Lauf fragt `POST /api/v1/accounts/status` (`spec/v2/account-status`, übernommen aus
+  EduKSX-Architektur #258) in Blöcken zu 500 Paaren, prüft Aussteller, Stand-Kennung und Vollständigkeit und ändert bei
+  einer ungültigen Antwort nichts. Schritt 1 sofort (Konto gesperrt bzw. Zugehörigkeit ruhend, Vermerk in
+  `ident_reconciliation_marks`), Schritt 2 frühestens 24 Stunden später mit gleicher Stand-Kennung über denselben Weg
+  wie die Ereignisse (`account.deleted_by_ident` bzw. `membership.removed_by_ident` mit `origin: reconciliation`).
+  Notbremse (nur neue Abweichungen, `unknown` strenger) mit Freigabe und Verwerfen durch den Betrieb (Person als UUID,
+  Grund, Zahlen je Organisation in `--status`), Schwellen bis zum Vierfachen. Wechsel der Stand-Kennung: nichts
+  anwenden, Bestätigungen neu. Pflichtlauf nach dem Zurückspielen (`BackupRestore::after`), bis dahin verweigert
+  `FederatedLogin` die Anmeldung über Ident; ebenso bei Vermerk `unknown`. Zeitplan alle 15 Minuten
+  `--falls-faellig` (täglich ab fester Zeit je Instanz 01:00–05:00, `hourly` für Instanzen ohne eingehende
+  Verbindungen). Systemprüfung `ident_reconciliation` (3 bzw. 7 Tage ohne Lauf, Notbremse 7 Tage, Token), Kennzahlen
+  `ident_reconciliation_*`. Ab Werk aus (`EDUKSX_IDENT_RECONCILIATION`); Löschung bei `unknown` zusätzlich erst mit
+  `EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN` (Auflage C10, Stabilität der Subjekte). Die Tabellen des Abgleichs
+  kommen nie aus einer Sicherung (`BackupRestore::KEEP`). Entscheide nennen den Lauf (`--lauf`), danach werden die
+  Zahlen je Organisation gelöscht; `--vermerke-aufheben` räumt nach dem Ausschalten auf. Datenschutz: privacy-reviewer,
+  Auflagen C1–C11 (Plan) und D1–D5 (Code). **Übernahme nötig:** Module mit `eduksx.federation.ident_provider` zeigen
+  in der Systemprüfung neu einen Fehler, bis der Bestandsabgleich eingerichtet ist (`AccountReconciliation`, Tabellen,
+  Token) oder `ident_reconciliation` aus `eduksx.system.checks` genommen wird.
 - **Helfer für `robots.txt` und `sitemap.xml` (#209; Architektur #177, KONZEPT-MODULVORLAGE §4.5 S5/S6):**
   `Http\SearchIndex` und Middleware `Http\Middleware\SearchIndexHeaders`, eingeschaltet mit
   `eduksx.search_index.enabled` (ab Werk aus). Nur in der Produktion mit einer `https`-Adresse in `APP_URL` stehen die

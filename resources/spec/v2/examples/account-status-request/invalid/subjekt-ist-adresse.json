@@ -1,0 +1,9 @@
+{
+  "issuer": "https://ident.eduksx.example",
+  "accounts": [
+    {
+      "subject": "erika@schule.example",
+      "organization_id": "0193a1b2-0000-7000-8000-00000000a001"
+    }
+  ]
+}
