@@ -127,7 +127,7 @@ final class SecurityLog
                     $row['hash'] = self::hash($row);
                     DB::table(self::table())->insert($row);
                     if ($target !== null) {
-                        SecurityRetention::ended((string) $row['action'], $target, (string) $row['occurred_at']);
+                        SecurityRetention::ended((string) $row['action'], $target, (string) $row['occurred_at'], $result);
                     }
                 });
                 break;

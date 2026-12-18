@@ -150,7 +150,8 @@ final class SecurityRetention
                     $category = self::category((string) $row->action);
                     $occurred = CarbonImmutable::parse(substr((string) $row->occurred_at, 0, 19), 'UTC');
                     $deadline = $occurred->addDays($days ?? self::days($category));
-                    if ($days === null && $withTarget && in_array($category, self::FROM_END, true) && $row->target_id !== null && $row->target_type !== null) {
+                    if ($days === null && $withTarget && in_array($category, self::FROM_END, true) && $row->target_id !== null && $row->target_type !== null
+                        && ! in_array($row->result, ['denied', 'failed'], true)) {   // abgewiesene Versuche: ab Ereignis
                         $key = $row->target_type.'|'.$row->target_id;
                         if (! array_key_exists($key, $ended)) {
                             // das festgehaltene Ende gilt auch, wenn der Ende-Eintrag selbst schon geleert ist
@@ -229,9 +230,10 @@ final class SecurityRetention
      *
      * @param  array{type: string, id: string}  $target
      */
-    public static function ended(string $action, array $target, string $occurredAt): void
+    public static function ended(string $action, array $target, string $occurredAt, ?string $result = null): void
     {
-        if (in_array($action, self::endActions(), true)) {
+        // ein abgewiesener oder gescheiterter Schritt beendet nichts
+        if (in_array($action, self::endActions(), true) && ($result === null || $result === 'ok')) {
             self::end($target, $occurredAt);
         }
     }

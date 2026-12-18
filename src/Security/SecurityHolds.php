@@ -48,13 +48,13 @@ final class SecurityHolds
 
     public const ENTRIES = 'security_hold_entries';
 
-    /** Höchstdauer eines Halts in Jahren ab dem Setzen (Entscheid 18.12.2026, F78 b). */
     /** Anträge auf einen Halt (Baustein `Access\AuditHolds`). */
     public const REQUESTS = 'security_hold_requests';
 
     /** Art des Ziels in den Einträgen zu einem Antrag. */
     public const REQUEST_TARGET = 'security_hold_request';
 
+    /** Höchstdauer eines Halts in Jahren ab dem Setzen (Entscheid 18.12.2026, F78 b). */
     public const MAX_YEARS = 5;
 
     /** Tage nach der fälligen Überprüfung, bis der Halt dem Schulpräsidium gemeldet wird (F78 b). */
@@ -213,12 +213,14 @@ final class SecurityHolds
             return 0;
         }
         $limit = CarbonImmutable::now('UTC')->subDays(self::ESCALATE_DAYS)->toDateString();
+        // der Eintrag bleibt bis zum Ende des Halts (DB-E25); als Merker zählt er zwölf Monate, danach wird erneut gemeldet
+        $since = CarbonImmutable::now('UTC')->subDays(365)->toDateTimeString();
         $count = 0;
         foreach (DB::table(self::TABLE)->whereNull('released_at')->where('review_on', '<', $limit)->orderBy('review_on')->get(['id', 'organization_id', 'review_on']) as $row) {
             $review = substr((string) $row->review_on, 0, 10);
             $known = DB::table(SecurityLog::table())->where('organization_id', (string) $row->organization_id)
                 ->where('action', 'security_log.hold_escalated')->where('target_type', 'security_hold')
-                ->where('target_id', (string) $row->id)->where('occurred_at', '>=', $review.' 00:00:00')->exists();
+                ->where('target_id', (string) $row->id)->where('occurred_at', '>=', max($review.' 00:00:00', $since))->exists();
             if ($known) {
                 continue;   // für dieses Datum schon gemeldet; nach einer Verlängerung beginnt es neu
             }
@@ -265,9 +267,10 @@ final class SecurityHolds
                 }
             }
 
-            // mit dem Halt enden auch seine Anträge: Ab jetzt läuft die Frist ihrer Einträge (DB-E25)
+            // mit dem Halt enden auch seine bestätigten Anträge: Ab jetzt läuft die Frist der Einträge (DB-E25)
+            SecurityRetention::end(['type' => 'security_hold', 'id' => $holdId], $now->toDateTimeString());
             if (Schema::hasTable(self::REQUESTS)) {
-                foreach (DB::table(self::REQUESTS)->where('security_hold_id', $holdId)->pluck('id')->all() as $requestId) {
+                foreach (DB::table(self::REQUESTS)->where('security_hold_id', $holdId)->where('state', 'confirmed')->pluck('id')->all() as $requestId) {
                     SecurityRetention::end(['type' => self::REQUEST_TARGET, 'id' => (string) $requestId], $now->toDateTimeString());
                 }
             }

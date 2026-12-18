@@ -160,7 +160,7 @@ final class SecurityRetentionTest extends TestCase
         SecurityLog::step('security_log.hold_placed', $hold, 'ok', self::ORG);
         SecurityLog::step('security_log.hold_placed', $running, 'ok', self::ORG);
         SecurityLog::step('access.audit.hold_requested', $request, 'ok', self::ORG);
-        SecurityLog::step('access.audit.hold_requested', null, 'denied', self::ORG);
+        SecurityLog::step('access.audit.hold_requested', ['type' => SecurityHolds::REQUEST_TARGET, 'id' => '0193a1b2-0000-7000-8000-0000000a0017'], 'denied', self::ORG);   // ab Ereignis
         $this->travelBack();
         $this->travel(-400)->days();
         SecurityLog::step('security_log.hold_released', $hold, 'ok', self::ORG);
@@ -275,6 +275,8 @@ final class SecurityRetentionTest extends TestCase
         Event::assertDispatched(SecurityHoldOverdue::class, fn (SecurityHoldOverdue $event): bool => $event->holdId === $hold && $event->organizationId === self::ORG);
         $this->assertSame(1, DB::table('security_hold_entries')->count(), 'der Halt wirkt weiter');
         $this->assertStringNotContainsString('ISV-2', (string) DB::table('security_events')->where('action', 'security_log.hold_escalated')->value('details'));
+        $this->travel(366)->days();
+        $this->assertSame(1, SecurityHolds::escalate(), 'der Merker zählt zwölf Monate, auch wenn der Eintrag bis zum Ende des Halts bleibt');
 
         $this->travelBack();
         $this->travel(4)->years();

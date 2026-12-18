@@ -229,6 +229,12 @@ final class RoleMappings
             foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::PUBLISHED)->pluck('id')->all() as $old) {
                 SecurityRetention::end(['type' => self::TARGET, 'id' => (string) $old], $now->toDateTimeString());   // abgelöst: Die Frist läuft
             }
+            // offene Versionen auf der bisherigen Basis lassen sich nicht mehr veröffentlichen (R40): Auch sie enden
+            $stale = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('id', '<>', $row->id)
+                ->whereIn('state', [self::DRAFT, self::VALIDATED, self::SUBMITTED, self::APPROVED])->pluck('id')->all();
+            foreach ($stale as $old) {
+                SecurityRetention::end(['type' => self::TARGET, 'id' => (string) $old], $now->toDateTimeString());
+            }
             DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::PUBLISHED)
                 ->update(['state' => self::SUPERSEDED, 'updated_at' => $now, 'updated_by_id' => $by]);
 
