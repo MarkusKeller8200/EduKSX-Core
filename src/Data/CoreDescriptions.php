@@ -189,9 +189,10 @@ final class CoreDescriptions
             'guest_access_id' => ['Zugang', 'Verweis auf den Zugang ohne Konto'],
             'code_hash' => ['Hash des Codes', 'HMAC-SHA-256; der Code selbst wird nie gespeichert'],
             'channel' => ['Kanal des Codes', 'nie der Kanal des Links', ['mail' => 'E-Mail', 'sms' => 'SMS', 'letter' => 'Brief', 'in_person' => 'persönlich', 'phone' => 'Telefon']],
-            'expires_at' => ['Gültig bis', 'wenige Minuten nach dem Ausstellen'],
-            'attempts' => ['Versuche', 'Eingaben gegen diesen Code'],
-            'consumed_at' => ['Verbraucht am', 'ein Code gilt genau einmal'],
+            'reusable' => ['Zugangscode', 'gilt mehrfach bis zur Frist des Zugangs; nur per Brief oder persönlich'],
+            'expires_at' => ['Gültig bis', 'Einmalcode: wenige Minuten nach dem Ausstellen; Zugangscode: Frist des Zugangs'],
+            'attempts' => ['Versuche', 'Eingaben gegen diesen Einmalcode'],
+            'consumed_at' => ['Verbraucht am', 'ein Einmalcode gilt genau einmal; ein Zugangscode wird nicht verbraucht'],
         ],
         'guest_access_sessions' => [
             'guest_access_id' => ['Zugang', 'Verweis auf den Zugang ohne Konto'],

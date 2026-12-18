@@ -120,6 +120,34 @@ final class GuestAccessTest extends TestCase
         GuestAccess::code(self::ORG, $access['id'], GuestAccess::MAIL);
     }
 
+    /** E70: Auf Anforderung in der laufenden Anmeldung darf der Code über den Kanal des Links gehen; er gilt höchstens 10 Minuten. */
+    public function test_code_on_demand_may_use_the_channel_of_the_link(): void
+    {
+        config(['eduksx.guest_access.code_ttl' => 900]);
+        $access = self::issue();
+        $requested = GuestAccess::requestCode($access['token'], GuestAccess::MAIL);
+
+        $this->assertSame($access['id'], $requested['id'] ?? null);
+        $this->assertSame(self::ORG, $requested['organization_id'] ?? null);
+        $this->assertSame('2026-12-18 08:10:00', DB::table('guest_access_codes')->value('expires_at'));
+        $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL), 'kein zweiter Code in derselben Minute');
+        $this->assertNull(GuestAccess::requestCode('eduksx_ga_unbekannt', GuestAccess::MAIL));
+        $this->assertNotNull(GuestAccess::redeem($access['token'], (string) ($requested['code'] ?? '')));
+
+        GuestAccess::revoke(self::ORG, $access['id']);
+        self::later(61);
+        $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL));
+    }
+
+    /** E54, E70: Eine Bestätigung ohne Funktionsrolle braucht immer zwei Kanäle, auch auf Anforderung. */
+    public function test_confirmation_always_needs_two_channels(): void
+    {
+        $access = GuestAccess::issue(self::ORG, 'access.first_admin', null, [], CarbonImmutable::now('UTC')->addDays(14), null, GuestAccess::MAIL, true);
+
+        $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL));
+        $this->assertIsArray(GuestAccess::requestCode($access['token'], GuestAccess::SMS));
+    }
+
     /** R13, E44: Ein Zugang ist immer befristet und gilt höchstens 90 Tage; die Einstellung kann nur kürzen. */
     public function test_access_is_limited_to_ninety_days(): void
     {
@@ -179,6 +207,94 @@ final class GuestAccessTest extends TestCase
         $this->assertNotNull(GuestAccess::redeem($access['token'], $code));
         $this->assertNull(GuestAccess::redeem($access['token'], $code));
         $this->assertSame(1, DB::table('guest_access_sessions')->count());
+    }
+
+    /** E71: Ein Zugangscode aus dem Brief gilt mehrfach bis zur Frist; gespeichert ist nur sein Hash. */
+    public function test_access_code_opens_several_sessions_until_the_deadline(): void
+    {
+        $access = self::issue(30);
+        $code = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+
+        $this->assertSame(GuestAccess::ACCESS_CODE_LENGTH, strlen($code));
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $code));
+        self::later(86400 * 20);
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $code));
+        $this->assertSame(2, DB::table('guest_access_sessions')->count());
+        $this->assertNull(DB::table('guest_access_codes')->value('consumed_at'));
+        $this->assertNotSame($code, DB::table('guest_access_codes')->value('code_hash'));
+
+        self::later(86400 * 11);
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+    }
+
+    /** E71: Ein Zugangscode geht nur per Brief oder persönlich hinaus, nie über den Kanal des Links, nie ohne Funktionsrolle. */
+    public function test_access_code_needs_letter_or_handover(): void
+    {
+        $access = self::issue();
+        foreach ([GuestAccess::MAIL, GuestAccess::SMS, GuestAccess::PHONE] as $channel) {
+            try {
+                GuestAccess::accessCode(self::ORG, $access['id'], $channel);
+                $this->fail('Kanal '.$channel.' wurde angenommen.');
+            } catch (InvalidArgumentException) {
+            }
+        }
+        $letter = GuestAccess::issue(self::ORG, 'transition.parent', 'transition.teacher', self::SCOPES,
+            CarbonImmutable::now('UTC')->addDays(30), 'uebertritt-2027', GuestAccess::LETTER);
+        $bare = GuestAccess::issue(self::ORG, 'admin.confirm', null, [], CarbonImmutable::now('UTC')->addDays(5), null, GuestAccess::MAIL, true);
+        foreach ([[$letter['id'], GuestAccess::LETTER], [$bare['id'], GuestAccess::LETTER], [self::issue(30, true)['id'], GuestAccess::IN_PERSON]] as [$id, $channel]) {
+            try {
+                GuestAccess::accessCode(self::ORG, $id, $channel);
+                $this->fail('Zugangscode wurde ausgestellt.');
+            } catch (InvalidArgumentException) {
+            }
+        }
+        $this->assertSame(0, DB::table('guest_access_codes')->count());
+        $this->assertNotNull(GuestAccess::accessCode(self::ORG, $letter['id'], GuestAccess::IN_PERSON));
+    }
+
+    /** E71: Solange ein Zugangscode gilt, gibt es keine Einmalcodes; wer nur den Link hat, verdrängt ihn nicht. */
+    public function test_access_code_is_not_displaced_by_one_time_codes(): void
+    {
+        $access = self::issue();
+        $code = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        self::later(120);
+
+        $this->assertNull(GuestAccess::requestCode($access['token'], GuestAccess::MAIL));
+        $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS));
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $code));
+    }
+
+    /** E71, R13: Fehlversuche sperren den Zugang auch beim Zugangscode; danach gilt auch der richtige Code nicht. */
+    public function test_access_code_locks_after_failed_attempts(): void
+    {
+        config(['eduksx.guest_access.lock_after' => 3]);
+        $access = self::issue();
+        $code = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        foreach ([1, 2, 3] as $n) {
+            $this->assertNull(GuestAccess::redeem($access['token'], 'FALSCH00000'.$n));
+        }
+
+        $this->assertNotNull(DB::table('guest_accesses')->value('locked_at'));
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+        $this->assertTrue(GuestAccess::unlock(self::ORG, $access['id']));
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $code));
+    }
+
+    /** E71, E56: Ein neuer Zugangscode ersetzt den alten und beendet laufende Sitzungen; Widerruf beendet beides. */
+    public function test_new_access_code_replaces_the_old_one(): void
+    {
+        $access = self::issue();
+        $old = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        $session = GuestAccess::redeem($access['token'], $old);
+        $this->assertNotNull($session);
+
+        $new = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        $this->assertNull(GuestAccess::session($session->id, self::ORG));
+        $this->assertNull(GuestAccess::redeem($access['token'], $old));
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $new));
+
+        $this->assertTrue(GuestAccess::revoke(self::ORG, $access['id']));
+        $this->assertNull(GuestAccess::redeem($access['token'], $new));
     }
 
     /** E44: Der Verbrauch ist atomar: Ist der Code zwischen Vergleich und Verbrauch schon verbraucht, entsteht keine Sitzung. */

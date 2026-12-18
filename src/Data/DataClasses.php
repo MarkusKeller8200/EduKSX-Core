@@ -242,6 +242,7 @@ final class DataClasses
             'code_hash' => DataClass::Secret,
             'channel' => DataClass::Internal,
             'expires_at' => DataClass::Internal,
+            'reusable' => DataClass::Internal,
             'attempts' => DataClass::Internal,
             'consumed_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,

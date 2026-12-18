@@ -51,6 +51,7 @@ return new class extends Migration
             $t->uuid('guest_access_id');
             $t->char('code_hash', 64);
             $t->string('channel', 20);
+            $t->boolean('reusable')->default(false);
             $t->timestamp('expires_at');
             $t->integer('attempts')->default(0);
             $t->timestamp('consumed_at')->nullable();
@@ -60,6 +61,7 @@ return new class extends Migration
         StrictSchema::harden('guest_access_codes', [
             'guest_access_codes_channel_check' => "\"channel\" in ('mail', 'sms', 'letter', 'in_person', 'phone')",
             'guest_access_codes_attempts_check' => '"attempts" >= 0',
+            'guest_access_codes_reusable_check' => '"reusable" in (0, 1)',
         ]);
         StrictSchema::comment('guest_access_codes');
 
