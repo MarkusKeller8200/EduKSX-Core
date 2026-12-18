@@ -15,6 +15,9 @@ use OpenSSLAsymmetricKey;
  * und in Modulen; ausserhalb der Testumgebung wirft er. Der Schlüssel entsteht zur Laufzeit, der Aussteller liegt unter
  * `.invalid` und wird in Produktion abgewiesen. Nur erfundene Kennungen, keine Namen oder Adressen.
  *
+ *     // defineEnvironment(): Routen entstehen beim Start, deshalb vorher einschalten
+ *     $app['config']->set('eduksx.federation.routes', true);
+ *     // setUp()
  *     $ident = FakeIdent::install(module: 'registry');
  *     $ident->organization = '7f0c…'; $ident->roles = ['registry' => [[…Eintrag nach Schema…]]];
  *     $callback = $ident->authorize($this->get('/anmelden/extern/ident')->headers->get('Location'));
@@ -75,8 +78,9 @@ final class FakeIdent
     private function __construct(public readonly string $key, public readonly string $clientId) {}
 
     /**
-     * Anbieter `$key` der Art `ident` einrichten und den Anbieter nachstellen. Setzt `eduksx.module`, die Routen der
-     * Federation und das Client-Geheimnis über die Umgebung.
+     * Anbieter `$key` der Art `ident` einrichten und den Anbieter nachstellen. Setzt `eduksx.module` und das
+     * Client-Geheimnis über die Umgebung. Die Routen der Federation (`eduksx.federation.routes`) muss der Test schon in
+     * `defineEnvironment()` einschalten.
      */
     public static function install(string $module, string $key = 'ident', string $clientId = 'fake-client-1', bool $secondFactor = true): self
     {
@@ -86,7 +90,6 @@ final class FakeIdent
         $fake = new self($key, $clientId);
         config([
             'eduksx.module' => $module,
-            'eduksx.federation.routes' => true,
             'eduksx.federation.providers.'.$key => ['kind' => 'ident', 'issuer' => self::ISSUER, 'client_id' => $clientId, 'second_factor' => $secondFactor],
         ]);
         putenv('EDUKSX_FEDERATION_'.strtoupper($key).'_SECRET=fake-secret-0001');
@@ -106,7 +109,7 @@ final class FakeIdent
             self::ISSUER.'/oauth/v2/token' => fn (ClientRequest $request) => $fake->token($request),
             self::ISSUER.'/oauth/v2/revoke' => function (ClientRequest $request) use ($fake) {
                 parse_str($request->body(), $form);
-                $token = (string) ($form['token'] ?? '');
+                $token = is_string($form['token'] ?? null) ? $form['token'] : '';
                 $fake->revoked[] = $token;
                 unset($fake->validRefresh[$token]);
 
@@ -175,7 +178,7 @@ final class FakeIdent
         $grant = $form['grant_type'] ?? null;
         $nonce = null;
         if ($grant === 'refresh_token') {
-            $presented = (string) ($form['refresh_token'] ?? '');
+            $presented = is_string($form['refresh_token'] ?? null) ? $form['refresh_token'] : '';
             if ($this->mode === 'invalid_grant' || ! isset($this->validRefresh[$presented])) {
                 return Http::response(['error' => 'invalid_grant'], 400);
             }
@@ -191,7 +194,7 @@ final class FakeIdent
         $this->validRefresh[$refresh] = true;
 
         return Http::response([
-            'id_token' => JWT::encode($this->claims($nonce), self::$signingKey, 'RS256', self::KID),
+            'id_token' => JWT::encode($this->claims($nonce), self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID),
             'access_token' => 'fake-access-'.bin2hex(random_bytes(8)),
             'refresh_token' => $refresh,
             'token_type' => 'Bearer',

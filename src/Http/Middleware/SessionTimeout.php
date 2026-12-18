@@ -3,9 +3,9 @@
 namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
+use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Data\Actor;
-use EduKSX\Core\Federation\IdentClaims;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;

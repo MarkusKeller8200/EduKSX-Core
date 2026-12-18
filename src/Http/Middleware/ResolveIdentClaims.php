@@ -3,7 +3,9 @@
 namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
-use EduKSX\Core\Federation\IdentClaims;
+use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Http\Problem;
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,5 +24,20 @@ final class ResolveIdentClaims
         IdentClaims::resolve($request);
 
         return $next($request);
+    }
+
+    /**
+     * Antwort, wenn die Zugriffsprüfung `step_up_required` meldet (R7): API 423 als problem+json, im Browser
+     * Weiterleitung zur Bestätigung beim Anbieter. Danach wiederholt die Person die Aktion (nichts wird nachgeholt).
+     */
+    public static function stepUp(Request $request): Response
+    {
+        $provider = IdentClaims::providerKey($request);
+        if ($provider === null || $request->expectsJson()) {
+            return Problem::fromThrowable(ProblemException::common(423, 'step_up_required', (string) __('eduksx::auth.step_up_required'), ['Cache-Control' => 'no-store']), $request);
+        }
+        $request->session()->put('url.intended', $request->isMethod('GET') ? $request->fullUrl() : url()->previous());
+
+        return redirect()->route('eduksx.federation.step-up', ['provider' => $provider]);
     }
 }

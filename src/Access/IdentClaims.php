@@ -1,15 +1,16 @@
 <?php
 
-namespace EduKSX\Core\Federation;
+namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
-use EduKSX\Core\Access\AccessGates;
-use EduKSX\Core\Access\AccessState;
-use EduKSX\Core\Access\InvalidRoleClaim;
-use EduKSX\Core\Access\PlatformClaim;
-use EduKSX\Core\Access\RoleClaim;
-use EduKSX\Core\Http\Problem;
-use EduKSX\Core\Problem\ProblemException;
+use EduKSX\Core\Federation\Discovery;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationAudit;
+use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\IdTokenVerifier;
+use EduKSX\Core\Federation\Provider;
+use EduKSX\Core\Federation\TokenClient;
+use EduKSX\Core\Federation\TokenSet;
 use Firebase\JWT\JWT;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -17,14 +18,13 @@ use Illuminate\Encryption\Encrypter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Claims von EduKSX-Ident je Anfrage an die Zugriffsprüfung (Core #221; docs/KONZEPT-ROLLEN.md «Claim und Entzug»,
  * R7, R18, R38, E56; Schema `spec/v2/oidc-claims`). Ein Modul mit Schema 2 braucht dafür keinen eigenen Code:
  *
  *     // bootstrap/app.php: nach StartSession und der Anmeldung
- *     $middleware->web(append: [\EduKSX\Core\Http\Middleware\ResolveIdentClaims::class]);
+ *     $middleware->web(append: [ResolveIdentClaims::class]);   // Middleware des Core (Http)
  *     // AppServiceProvider::boot()
  *     AccessGates::registerFromRequest();
  *
@@ -44,7 +44,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Gates verweigern. Danach liegen {@see RoleClaim} und {@see PlatformClaim} in den Anfrage-Attributen
  * ({@see AccessGates::ROLE_CLAIM}, {@see AccessGates::PLATFORM_CLAIM}).
  *
- * **Step-up (R7):** {@see stepUpResponse()} schickt zur Bestätigung beim Anbieter (`prompt=login`, `max_age=0`,
+ * **Step-up (R7):** `ResolveIdentClaims::stepUp()` schickt zur Bestätigung beim Anbieter (`prompt=login`, `max_age=0`,
  * `acr_values=mfa`); der Rücksprung ersetzt den Zustand nur bei gleichem Subjekt, gleicher Organisation, `auth_time`
  * nach dem Start und `acr` = `mfa` bei freigegebenem zweiten Faktor ({@see completeStepUp()}).
  *
@@ -98,7 +98,7 @@ final class IdentClaims
     }
 
     /**
-     * Claims der laufenden Anfrage bereitstellen, bei Bedarf vorher erneuern (Middleware {@see \EduKSX\Core\Http\Middleware\ResolveIdentClaims}).
+     * Claims der laufenden Anfrage bereitstellen, bei Bedarf vorher erneuern (Middleware `ResolveIdentClaims`).
      */
     public static function resolve(Request $request): void
     {
@@ -144,20 +144,13 @@ final class IdentClaims
         self::publish($request, $provider, $state['claims']);
     }
 
-    /**
-     * Antwort, wenn die Zugriffsprüfung `step_up_required` meldet: API 423 als problem+json, im Browser Weiterleitung
-     * zur Bestätigung beim Anbieter. Danach wiederholt die Person die Aktion (nichts wird nachgeholt).
-     */
-    public static function stepUpResponse(Request $request): Response
+    /** Anbieter des laufenden Zustands, für die Bestätigung (R7); null ohne Zustand. */
+    public static function providerKey(Request $request): ?string
     {
         $handle = self::handle($request);
         $state = $handle !== null ? self::load($handle) : null;
-        if ($state === null || $request->expectsJson()) {
-            return Problem::fromThrowable(ProblemException::common(423, 'step_up_required', (string) __('eduksx::auth.step_up_required'), ['Cache-Control' => 'no-store']), $request);
-        }
-        $request->session()->put('url.intended', $request->isMethod('GET') ? $request->fullUrl() : url()->previous());
 
-        return redirect()->route('eduksx.federation.step-up', ['provider' => $state['provider']]);
+        return $state['provider'] ?? null;
     }
 
     /** Läuft für diese Sitzung ein Zustand beim Anbieter? (Voraussetzung für die Bestätigung, P221-11) */

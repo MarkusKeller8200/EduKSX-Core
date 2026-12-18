@@ -15,7 +15,7 @@ enum ProviderKind: string
     case Generic = 'generic';
     /**
      * EduKSX-Ident: liefert zusätzlich die Claims `eduksx_roles`/`eduksx_platform` (spec/v2/oidc-claims), die der Core je
-     * Anfrage an die Zugriffsprüfung gibt und nach höchstens 5 Minuten erneuert ({@see IdentClaims}, #221). Höchstens
+     * Anfrage an die Zugriffsprüfung gibt und nach höchstens 5 Minuten erneuert (`Access\IdentClaims`, #221). Höchstens
      * ein Anbieter dieser Art.
      */
     case Ident = 'ident';

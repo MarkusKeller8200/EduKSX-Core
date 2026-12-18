@@ -49,7 +49,7 @@ final class ProviderTest extends TestCase
             'Schlüssel mit Bindestrich' => ['ms-entra', $entra],
             'Schlüssel zu kurz' => ['e', $entra],
             'Schlüssel wie der Pfad der Bestätigung' => ['verknuepfen', $entra],
-            'Art unbekannt' => ['x1', ['kind' => 'ident', 'issuer' => 'https://id.example.test', 'client_id' => 'c']],
+            'Art unbekannt' => ['x1', ['kind' => 'saml', 'issuer' => 'https://id.example.test', 'client_id' => 'c']],
             'ohne Client-ID' => ['entra', ['kind' => 'entra', 'tenant_id' => self::TENANT, 'client_id' => ' ']],
             'Entra common' => ['entra', ['kind' => 'entra', 'tenant_id' => 'common', 'client_id' => 'c']],
             'Entra organizations' => ['entra', ['kind' => 'entra', 'tenant_id' => 'organizations', 'client_id' => 'c']],
@@ -93,5 +93,20 @@ final class ProviderTest extends TestCase
         } finally {
             $container->forgetInstance('config');
         }
+    }
+
+    public function test_art_ident_verlangt_immer_offline_access(): void
+    {
+        $provider = Provider::fromArray('ident', ['kind' => 'ident', 'issuer' => 'https://id.example.test', 'client_id' => 'c', 'scopes' => ['openid', 'urn:zitadel:iam:org:project:id:123456:aud']]);
+
+        $this->assertSame(ProviderKind::Ident, $provider->kind);
+        $this->assertTrue($provider->isIdent());
+        $this->assertSame(['openid', 'urn:zitadel:iam:org:project:id:123456:aud', 'offline_access'], $provider->scopes);
+    }
+
+    public function test_offline_access_nur_bei_der_art_ident(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        Provider::fromArray('gen', ['kind' => 'generic', 'issuer' => 'https://id.example.test', 'client_id' => 'c', 'scopes' => ['openid', 'offline_access']]);
     }
 }

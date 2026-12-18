@@ -2,10 +2,10 @@
 
 namespace EduKSX\Core\Events;
 
+use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
-use EduKSX\Core\Federation\IdentClaims;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ProfileClaims;
 use EduKSX\Core\Federation\Provider;

@@ -2,13 +2,13 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
+use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
-use EduKSX\Core\Federation\IdentClaims;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\TokenClient;

@@ -52,7 +52,7 @@ final class IdTokenVerifier
     }
 
     /**
-     * Wie verifyWithProfile(); zusätzlich, nur bei der Art `ident`, die geprüften Claims für {@see IdentClaims} (#221).
+     * Wie verifyWithProfile(); zusätzlich, nur bei der Art `ident`, die geprüften Claims für `Access\IdentClaims` (#221).
      * Bei allen anderen Anbietern ist das dritte Element leer (Auflage P2).
      *
      * `$expectedNonce` null heisst Erneuerung mit dem Refresh-Token (OpenID Connect Core 1.0 §12.2): dann ist `nonce`

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Http;
 /**
  * Tauscht den Code beim Anbieter gegen das ID-Token (vertraulicher Client, PKCE; docs/PLAN-OIDC-CLIENT-2026-12.md §3
  * Regel 1; #218). Das Client-Geheimnis kommt verschlüsselt aus den Einstellungen (Auflage P3). Das Refresh-Token wird
- * sofort verworfen, ausser bei der Art `ident`: dort geht es an {@see IdentClaims} für die Erneuerung (#221, P3a). Das Access-Token behält nur `exchangeTokens()` beim Anbieter für Ident, im Speicher für den einmaligen
+ * sofort verworfen, ausser bei der Art `ident`: dort geht es an `Access\IdentClaims` für die Erneuerung (#221, P3a). Das Access-Token behält nur `exchangeTokens()` beim Anbieter für Ident, im Speicher für den einmaligen
  * Abruf der Modulliste (#232, Entscheid 18.12.2026); bei allen anderen Anbietern wird es ebenfalls verworfen.
  *
  * @experimental
