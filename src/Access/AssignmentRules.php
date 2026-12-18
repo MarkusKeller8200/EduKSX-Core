@@ -215,7 +215,7 @@ final class AssignmentRules
         $roles = is_array($manifest['roles'] ?? null) ? $manifest['roles'] : [];
         $mapping = is_array($manifest['function_roles'] ?? null) ? $manifest['function_roles'] : [];
         $role = $assignment->functionRole;
-        $sources = $role === null ? [] : CustomRole::sources($role, CustomRole::of($manifest));
+        $sources = $role === null ? [] : CustomRole::sources($role, CustomRole::of($manifest), CustomRole::cut($manifest));
         /** @var array<string, bool> $paths Modulrolle → nur geerbt? Der direkte Weg gewinnt. */
         $paths = array_fill_keys($assignment->moduleRoles, false);
         foreach ($sources as $source) {

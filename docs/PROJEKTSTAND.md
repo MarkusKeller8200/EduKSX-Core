@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (22): Etappe 2c, sechster Teil (#157): Vorlage der Zuordnung und Elternrollen des Katalogs
+> gehören zum freigegebenen Stand; geerbte Rechte eines Updates warten auf die Freigabe (R11, E74).
+>
 > Stand 18.12.2026 (21): Etappe 2c, fünfter Teil (#157): Rollen-Rechte-Matrix je Organisation (`Access\MatrixExport`)
 > und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`).
 >

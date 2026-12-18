@@ -152,7 +152,7 @@ final class RoleMappings
                 $impact['approval'] = $impact['approval'] || $own !== [];   // niemand gibt einer eigenen Rolle allein neue Rechte (R15)
 
                 return [
-                    'state' => self::VALIDATED, 'needs_approval' => $impact['approval'], 'manifest' => AccessManifest::fingerprint(self::template()),
+                    'state' => self::VALIDATED, 'needs_approval' => $impact['approval'], 'manifest' => self::binding($organizationId),
                     'approved_by_id' => null, 'approved_at' => null,
                 ];
             }, 'access.mapping.validated');
@@ -216,8 +216,8 @@ final class RoleMappings
             if ($row->state === self::VALIDATED && (bool) $row->needs_approval) {
                 throw new MappingRefused(['Diese Änderung braucht die Freigabe einer zweiten Person (R15).']);
             }
-            if ((int) $row->base_version !== self::version($organizationId) || $row->manifest !== AccessManifest::fingerprint(self::template())
-                || RoleMapping::problems(self::base($organizationId), self::content($row)) !== []) {
+            if ((int) $row->base_version !== self::version($organizationId) || $row->manifest !== self::binding($organizationId)
+                || self::problems($organizationId, self::content($row)) !== []) {
                 throw new MappingRefused(['Basisversion, Manifest oder die eigenen Rollen haben sich geändert. Bitte neu validieren und, wo nötig, neu freigeben (R40).']);
             }
             $now = self::now();
@@ -328,10 +328,26 @@ final class RoleMappings
      */
     private static function assertValid(string $organizationId, array $custom): void
     {
-        $problems = RoleMapping::problems(self::base($organizationId), $custom);
+        $problems = self::problems($organizationId, $custom);
         if ($problems !== []) {
             throw new MappingRefused($problems);
         }
+    }
+
+    /**
+     * Ist die Anpassung zulässig? Geprüft gegen das ganze Manifest des Moduls, nicht nur gegen den freigegebenen
+     * Stand: Eine Modulrolle mit einem Recht der Schutzklasse `system` vergibt die Schule auch dann nicht, wenn
+     * dieses Recht noch auf die Freigabe wartet.
+     *
+     * @param  array<array-key, mixed>  $custom
+     * @return list<string>
+     */
+    private static function problems(string $organizationId, array $custom): array
+    {
+        $manifest = self::template();
+        $manifest[CustomRole::MANIFEST_KEY] = CustomRoles::parents($organizationId);
+
+        return RoleMapping::problems($manifest, $custom);
     }
 
     /** @throws MappingRefused */
@@ -362,18 +378,35 @@ final class RoleMappings
     }
 
     /**
-     * Vorlage des Moduls, ergänzt um die eigenen Rollen der Organisation ({@see CustomRole::MANIFEST_KEY}).
+     * Manifest, wie es für die Organisation gilt ({@see ManifestReleases::effective()}: freigegebene Rechte,
+     * freigegebene Vorlage, R11, R29), ergänzt um ihre eigenen Rollen ({@see CustomRole::MANIFEST_KEY}).
      *
      * @return array<array-key, mixed>
      */
     private static function base(string $organizationId): array
     {
-        $manifest = self::template();
+        $manifest = self::released($organizationId);
         if (self::enabled()) {
             $manifest[CustomRole::MANIFEST_KEY] = CustomRoles::parents($organizationId);
+            $manifest[CustomRole::CUT_KEY] = ManifestReleases::heldParents($organizationId);
         }
 
         return $manifest;
+    }
+
+    /**
+     * Woran eine Validierung und eine Freigabe gebunden sind (R40): das Manifest des Moduls und der Stand, der für
+     * die Organisation gilt (freigegebene Rechte, Vorlage und Elternrollen, eigene Rollen). Ändert sich eines davon, wird neu validiert.
+     */
+    private static function binding(string $organizationId): string
+    {
+        return hash('sha256', AccessManifest::fingerprint(self::template()).AccessManifest::fingerprint(self::base($organizationId)));
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function released(string $organizationId): array
+    {
+        return self::enabled() ? ManifestReleases::effective($organizationId) : self::template();
     }
 
     /**

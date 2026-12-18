@@ -55,10 +55,7 @@ final class MatrixExport
             if (GrantAuthority::problems(AccessAdministration::MATRIX_EXPORT, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
                 throw new MappingRefused(['Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).']);
             }
-            $mapped = RoleMappings::manifest($organizationId);
-            $manifest = ManifestReleases::effective($organizationId);
-            $manifest['function_roles'] = $mapped['function_roles'] ?? [];
-            $manifest[CustomRole::MANIFEST_KEY] = $mapped[CustomRole::MANIFEST_KEY] ?? [];
+            $manifest = RoleMappings::manifest($organizationId);
             $enabled = RoleMappings::enabled();
             $matrix = [
                 'organization_id' => $organizationId,

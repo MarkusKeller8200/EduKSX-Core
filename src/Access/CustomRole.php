@@ -25,6 +25,30 @@ final class CustomRole
     public const MANIFEST_KEY = 'custom_roles';
 
     /**
+     * Schlüssel im Manifest der Organisation: Grundrollen, deren Elternrolle sich mit einem Update geändert hat und
+     * noch nicht freigegeben ist ({@see ManifestRelease::heldParents()}, R11). Über sie hinaus wird nichts geerbt.
+     */
+    public const CUT_KEY = 'pending_parents';
+
+    /**
+     * Grundrollen, über die hinaus nichts geerbt wird, aus dem Manifest der Organisation.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return list<string>
+     */
+    public static function cut(array $manifest): array
+    {
+        $cut = [];
+        foreach (is_array($manifest[self::CUT_KEY] ?? null) ? $manifest[self::CUT_KEY] : [] as $role) {
+            if (is_string($role)) {
+                $cut[] = $role;
+            }
+        }
+
+        return $cut;
+    }
+
+    /**
      * Eigene Rollen aus dem Manifest der Organisation.
      *
      * @param  array<array-key, mixed>  $manifest
@@ -48,12 +72,13 @@ final class CustomRole
      * erbt nichts.
      *
      * @param  array<array-key, mixed>  $parents  eigene Rolle → Elternrolle
+     * @param  list<string>  $cut  Grundrollen, deren Elternrolle noch nicht freigegeben ist ({@see cut()})
      * @return list<string>
      */
-    public static function sources(string $role, array $parents): array
+    public static function sources(string $role, array $parents, array $cut = []): array
     {
         if (RoleCatalog::has($role)) {
-            return [$role, ...RoleCatalog::ancestors($role)];
+            return self::catalogChain($role, $cut);
         }
         $chain = [$role];
         $current = $role;
@@ -63,13 +88,35 @@ final class CustomRole
                 return [$role];
             }
             if (RoleCatalog::has($parent)) {
-                return RoleCatalog::isAssignable($parent) ? [...$chain, $parent, ...RoleCatalog::ancestors($parent)] : [$role];
+                return RoleCatalog::isAssignable($parent) ? [...$chain, ...self::catalogChain($parent, $cut)] : [$role];
             }
             $chain[] = $parent;
             $current = $parent;
         }
 
         return [$role];
+    }
+
+    /**
+     * Grundrolle mit ihrer Elternkette; sie endet an einer Rolle, deren Elternrolle noch nicht freigegeben ist.
+     *
+     * @param  list<string>  $cut
+     * @return list<string>
+     */
+    private static function catalogChain(string $role, array $cut): array
+    {
+        if ($cut === []) {
+            return [$role, ...RoleCatalog::ancestors($role)];
+        }
+        $chain = [$role];
+        foreach (RoleCatalog::ancestors($role) as $parent) {
+            if (in_array($chain[count($chain) - 1], $cut, true)) {
+                break;
+            }
+            $chain[] = $parent;
+        }
+
+        return $chain;
     }
 
     /**

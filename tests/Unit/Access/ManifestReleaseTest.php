@@ -2,7 +2,9 @@
 
 namespace EduKSX\Core\Tests\Unit\Access;
 
+use EduKSX\Core\Access\CustomRole;
 use EduKSX\Core\Access\ManifestRelease;
+use EduKSX\Core\Access\RoleMapping;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -93,5 +95,56 @@ final class ManifestReleaseTest extends TestCase
 
         $this->assertSame(['reader' => ['guests.info', 'reports.read']], ManifestRelease::pending($manifest, $next));
         $this->assertSame(['pupils.contact', 'pupils.read'], ManifestRelease::filter($manifest, $next)['roles']['reader']);
+    }
+
+    /** R11, R29: Eine neue Zuordnung der Vorlage wartet auf die Freigabe und wird nie von selbst wirksam; eine entfernte ist sofort weg. */
+    public function test_new_template_mapping_waits(): void
+    {
+        $manifest = [...self::manifest(), 'function_roles' => ['pedagogy.teacher' => ['reader']]];
+        $released = ManifestRelease::snapshot($manifest);
+        $update = $manifest;
+        $update['function_roles'] = ['pedagogy.teacher' => ['reader', 'contact'], 'pedagogy.principal' => ['contact']];
+
+        $this->assertSame([ManifestRelease::TEMPLATE => ['pedagogy.principal/contact', 'pedagogy.teacher/contact']], ManifestRelease::pending($update, $released));
+        $this->assertSame(['pedagogy.teacher' => ['reader'], 'pedagogy.principal' => []], ManifestRelease::filter($update, $released)['function_roles']);
+        $this->assertSame($released[ManifestRelease::TEMPLATE], ManifestRelease::withAutoReleased($update, $released)[ManifestRelease::TEMPLATE]);
+
+        $removed = $manifest;
+        $removed['function_roles'] = [];
+        $this->assertSame([], ManifestRelease::pending($removed, $released));
+        $this->assertSame([], ManifestRelease::filter($removed, $released)['function_roles']);
+    }
+
+    /** R11: Ändert ein Update die Elternrolle einer Grundrolle, erbt sie nichts darüber hinaus, bis die Schule den Stand freigibt. */
+    public function test_changed_parent_waits(): void
+    {
+        $manifest = [...self::manifest(), 'function_roles' => ['pedagogy.teacher' => ['reader']]];
+        $manifest['abilities']['pupils.read']['inheritable'] = true;
+        $released = ManifestRelease::snapshot($manifest);
+        $released[ManifestRelease::PARENTS]['pedagogy.class_teacher'] = 'pedagogy';   // vor dem Update hing die Rolle direkt am Bereich
+
+        $this->assertSame([ManifestRelease::PARENTS => ['pedagogy.class_teacher']], ManifestRelease::pending($manifest, $released));
+        $held = [...ManifestRelease::filter($manifest, $released), CustomRole::CUT_KEY => ManifestRelease::heldParents($released)];
+        $this->assertSame(['pedagogy.class_teacher'], CustomRole::cut($held));
+        $this->assertSame(['pedagogy.class_teacher'], CustomRole::sources('pedagogy.class_teacher', [], CustomRole::cut($held)));
+        $this->assertSame([], RoleMapping::abilities($held, $held['function_roles'], 'pedagogy.class_teacher'));
+        $this->assertSame(['pupils.read'], RoleMapping::abilities($held, $held['function_roles'], 'pedagogy.teacher'));   // andere Rollen bleiben
+
+        $after = ManifestRelease::filter($manifest, ManifestRelease::snapshot($manifest));
+        $this->assertSame([], ManifestRelease::heldParents(ManifestRelease::snapshot($manifest)));
+        $this->assertSame(['pupils.read'], RoleMapping::abilities($after, $after['function_roles'], 'pedagogy.class_teacher'));
+    }
+
+    /** R11: Ein Stand aus der Zeit vor dieser Regel hält nichts zurück und zeigt nichts als wartend; der nächste Stand hält Vorlage und Katalog fest. */
+    public function test_older_snapshot_is_not_gated(): void
+    {
+        $manifest = [...self::manifest(), 'function_roles' => ['pedagogy.teacher' => ['reader']]];
+        $older = ManifestRelease::snapshot($manifest);
+        unset($older[ManifestRelease::TEMPLATE], $older[ManifestRelease::PARENTS]);
+
+        $this->assertSame([], ManifestRelease::pending($manifest, $older));
+        $this->assertSame(['pedagogy.teacher' => ['reader']], ManifestRelease::filter($manifest, $older)['function_roles']);
+        $this->assertSame([], ManifestRelease::heldParents($older));
+        $this->assertSame(ManifestRelease::snapshot($manifest), ManifestRelease::withAutoReleased($manifest, $older));
     }
 }

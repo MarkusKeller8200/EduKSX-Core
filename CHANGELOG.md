@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, geerbte Rechte nach einem Update (#157, Etappe 2c, sechster Teil):** Der freigegebene Stand je
+  Organisation (`Access\ManifestReleases`) hält auch die Vorlage der Zuordnung und die Elternrollen des Katalogs
+  fest. Gibt ein Update einer Funktionsrolle eine weitere Modulrolle oder einer Grundrolle eine andere Elternrolle,
+  wartet das auf die Freigabe durch eine zweite Person (R11, E74, Konzept 1.19, F54). Neu `RoleCatalog::parents()`;
+  `LocalClaim::entries()` nimmt als fünften Parameter die Grundrollen, über die hinaus noch nichts geerbt wird.
 - **Rollenmodell, Matrix und Deaktivierung (#157, Etappe 2c, fünfter Teil):** `Access\MatrixExport::create()` erzeugt
   im lokalen Betrieb die Rollen-Rechte-Matrix der Organisation nach Schema 2 (`Access\RoleMatrix`: Rechte je
   Funktionsrolle, direkt oder geerbt; ohne Personen). `AccessLocks::suspendModule()` und `resumeModule()`

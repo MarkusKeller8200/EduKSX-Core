@@ -230,6 +230,27 @@ final class ManifestReleasesTest extends TestCase
         $this->assertFalse(self::allowed('reports.read'));
     }
 
+    /** R11: Gibt ein Update einer Funktionsrolle in der Vorlage eine weitere Modulrolle, gilt sie erst nach der Freigabe durch eine zweite Person. */
+    public function test_new_template_mapping_takes_effect_after_release(): void
+    {
+        $this->assertFalse(self::allowed('reports.read'));
+        $manifest = (array) config('eduksx.access');
+        $manifest['function_roles'] = ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['contact', 'counsellor']];
+        config(['eduksx.access' => $manifest]);
+
+        $this->assertFalse(self::allowed('reports.read'));
+        $this->assertTrue(self::allowed('pupils.contact'));   // Unverändertes gilt weiter
+        $this->assertSame(['@template' => ['pedagogy.class_teacher/counsellor']], ManifestReleases::pending(self::ORG));
+
+        $id = ManifestReleases::release(self::ORG, 'konto-8');
+        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state($id));
+        $this->assertFalse(self::allowed('reports.read'));
+        ManifestReleases::approve($id, 'konto-1');
+
+        $this->assertTrue(self::allowed('reports.read'));
+        $this->assertSame([], ManifestReleases::pending(self::ORG));
+    }
+
     /** Tabelle nach den Datenbank-Standards: Hauptobjekt der Organisation, jede Spalte mit Datenklasse und Beschreibung. */
     public function test_table_conforms_to_standard(): void
     {

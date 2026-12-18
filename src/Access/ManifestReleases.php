@@ -67,6 +67,16 @@ final class ManifestReleases
     }
 
     /**
+     * Grundrollen, über die hinaus für die Organisation noch nichts geerbt wird ({@see ManifestRelease::heldParents()}).
+     *
+     * @return list<string>
+     */
+    public static function heldParents(string $organizationId): array
+    {
+        return RoleMappings::enabled() ? ManifestRelease::heldParents(self::released($organizationId)) : [];
+    }
+
+    /**
      * Vorschau: Rechte, die für die Organisation auf eine Freigabe warten.
      *
      * @return array<string, list<string>> Modulrolle → Rechte
