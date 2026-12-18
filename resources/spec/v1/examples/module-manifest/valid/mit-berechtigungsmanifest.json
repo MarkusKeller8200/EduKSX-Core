@@ -18,7 +18,7 @@
       }
     },
     "roles": {"reader": ["terms.read"]},
-    "function_roles": {"person": ["reader"]}
+    "function_roles": {"pedagogy.teacher": ["reader"]}
   },
   "urls": {"up": "/up", "health": "/health"}
 }
