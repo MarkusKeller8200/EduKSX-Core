@@ -85,6 +85,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2a, Herkunft (#148, #159; E53):** `Access\AccessOrigin` holt die vollständige Herkunft einer
   Zuweisung aus dem Claim bei Ident und hält sie höchstens bis zum Ablauf des Tokens vor, getrennt nach Organisation,
   Konto und Zuweisung. Eine Sperre aus dem Sperrstand geht vor; ohne passende Antwort wird nichts freigegeben.
+- **Rollenmodell, Protokollpflicht (#148; Konzept 1.15, E67, E68):** `Access\AccessAudit` kennzeichnet
+  protokollpflichtige Entscheide (`AccessDecision->audit`, E33) und gibt sie an das mit `AccessAudit::using()`
+  angeschlossene Protokoll. Ohne angeschlossenes Protokoll verweigert `AccessCheck` solche Zugriffe (Grund
+  `audit_unavailable`). Die Freigabe (`approval`) wird nur bei der Zuweisung geprüft. Das Protokoll selbst folgt mit
+  Etappe 2c (#157).
 - **Herkunft, Auflagen der Datenschutzprüfung (#148, #159; E53):** `AccessOrigin` hält nur noch die Geltungsbereiche
   vor (`scopes()`), nie die ganze Antwort; `of()` fragt immer bei Ident. Jeder Treffer wird erneut gegen den Claim
   geprüft; getrennt auch nach Modul und Konfigurationsversion; bei Gästen zählt die Gastsitzung; Gültigkeit der

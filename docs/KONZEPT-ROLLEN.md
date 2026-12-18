@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.14, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.15, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Version 1.12 arbeitet die Datenschutzprüfung des Plattformkontexts ein (E63, F10); siehe Abschnitt «Entscheide 1.12». Version 1.13 schliesst zwei Punkte daraus (E64, E65); siehe Abschnitt «Entscheide 1.13». Version 1.14 legt nach der Datenschutzprüfung der Herkunft fest, was bei veraltetem Sperrstand gilt (E66); siehe Abschnitt «Entscheide 1.14». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Version 1.12 arbeitet die Datenschutzprüfung des Plattformkontexts ein (E63, F10); siehe Abschnitt «Entscheide 1.12». Version 1.13 schliesst zwei Punkte daraus (E64, E65); siehe Abschnitt «Entscheide 1.13». Version 1.14 legt nach der Datenschutzprüfung der Herkunft fest, was bei veraltetem Sperrstand gilt (E66); siehe Abschnitt «Entscheide 1.14». Version 1.15 legt fest, wo die Freigabe geprüft wird und was für protokollpflichtige Zugriffe ohne Protokoll gilt (E67, E68); siehe Abschnitt «Entscheide 1.15». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -864,6 +864,15 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | --- | --- | --- | --- |
 | E66 | Ist der Sperrstand veraltet (R38), gibt es keine Herkunft: weder Geltungsbereiche über Verweise (`pupil`, `relation`, E45) noch die Erklärung im Inspektor, auch nichts Vorgehaltenes. Zugriffe über Verweise werden so lange verweigert; eine noch unbekannte Sperre wirkt dort nie nach | #148, #159, Ident #36 | Im Test |
 
+## Entscheide 1.15
+
+**Markus hat am 18.12.2026 per Kachel zwei Punkte zur Auswertung von `approval` und `audit` entschieden, beide wie empfohlen.**
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E67 | Die Freigabe (`approval`, Vier-Augen-Antrag nach E43) wird nur bei der Zuweisung geprüft: Ohne Freigabe wird eine Zuweisung nie aktiv und steht nie im Token. Die Zugriffsprüfung im Modul prüft die Freigabe nicht nochmals; das Token trägt dafür kein Merkmal. Die Tests dazu gehören zur Vergabe (Ident, lokal Etappe 2b) | #148, #156, Ident #36 | Offen (Umsetzung bei der Vergabe) |
+| E68 | Die Zugriffsprüfung kennzeichnet jeden protokollpflichtigen Entscheid (E33) und gibt ihn an das angeschlossene Protokoll. Ist kein Protokoll angeschlossen oder kann es nicht schreiben, wird ein protokollpflichtiger Zugriff verweigert, auch in der Einschränkung von Abfragen; Ablehnungen bleiben Ablehnungen. Das Protokoll selbst (Inhalt, Aufbewahrung) bringt Etappe 2c | #148, #157 | Im Test |
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -898,7 +907,8 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Zuweisung, die im Claim nur als Verweis steht; vorgehaltene Geltungsbereiche erscheinen nicht im Abrufprotokoll von Ident | 2a (#148, #159) | OFFEN |
 | Art des Akteurs aus dem Token (E60): Feld `actor` im Schema `oidc-claims` Version 2 (Architektur #216) übernommen, `Access\RoleClaim` liest es, `AccessRequest` ohne Angabe des Moduls; ein Gast ohne `sid` wird abgewiesen | 2a (#148) | Im Test |
 | Ident setzt `actor` im Claim (E60); Art des Akteurs im lokalen Betrieb aus dem eigenen Konto | 3 (Ident #36), 2b (#156) | OFFEN |
-| Auswertung von `approval` und `audit` bei der Prüfung; Inhalt und Aufbewahrung des Zugriffsprotokolls | 2a/2c (#148, #157) | OFFEN |
+| Auswertung von `approval` und `audit` bei der Prüfung: festgelegt mit E67 und E68; `Access\AccessAudit` kennzeichnet und verweigert ohne Protokoll | 2a (#148) | Im Test |
+| Inhalt und Aufbewahrung des Zugriffsprotokolls; Protokoll an `AccessAudit::using()` anschliessen; Umgang mit häufigen Ablehnungen (z. B. Sichtbarkeitsprüfungen der Oberfläche) | 2c (#157) | OFFEN |
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
 | Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |

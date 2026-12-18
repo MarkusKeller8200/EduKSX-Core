@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessCheck;
 use EduKSX\Core\Access\AccessDecision;
 use EduKSX\Core\Access\AccessGates;
@@ -52,11 +53,13 @@ final class PlatformAccessTest extends TestCase
     {
         parent::setUp();
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17T22:31:00Z'));
+        AccessAudit::using(function (array $entry): void {});   // Protokoll angeschlossen (E68)
         Http::preventStrayRequests();
     }
 
     protected function tearDown(): void
     {
+        AccessAudit::using(null);
         CarbonImmutable::setTestNow();
         parent::tearDown();
     }
