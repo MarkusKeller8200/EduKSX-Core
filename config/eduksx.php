@@ -104,6 +104,26 @@ return [
     ],
 
     /*
+    | Plattformrollen im lokalen Betrieb (docs/KONZEPT-ROLLEN.md E82; Access\PlatformAssignments): `operator_role`
+    | nennt die Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind. Nur im Modus
+    | `platform` oder `hybrid` und ohne Ident; ohne Angabe gibt es lokal keine Plattformrollen.
+    */
+    'access_platform' => [
+        'operator_role' => null,
+    ],
+
+    /*
+    | Übernahme bestehender Rollen als Vorschlag (docs/KONZEPT-ROLLEN.md E83; Access\RoleProposals): `map` ordnet
+    | jede bisherige Rolle einer Funktionsrolle des Katalogs zu, z. B. 'admin' => 'org_admin', oder einer Plattformrolle
+    | des Manifests, z. B. 'global_editor' => ['platform' => 'global_editor']. Offene Vorschläge verfallen nach
+    | `valid_days` (höchstens 90).
+    */
+    'access_takeover' => [
+        'map' => [],
+        'valid_days' => 30,
+    ],
+
+    /*
     | Vorbereitete Kombinationsverbote (docs/KONZEPT-ROLLEN.md «Funktionstrennung», R25): Paare von Funktionsrollen,
     | die dieselbe Person in einer Organisation nicht zugleich haben darf, z. B. [['finance.auditor', 'finance.clerk']].
     | Eigene Rollen zählen mit ihrer Elternkette. Ab Werk leer; die feste Trennung von Kontrolle und Verwaltung (E47)

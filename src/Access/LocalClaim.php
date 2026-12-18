@@ -89,6 +89,53 @@ final class LocalClaim
     }
 
     /**
+     * Claim der Plattform aus den wirksamen lokalen Plattformrollen des Kontos (E82, E61; Architektur RO9): dieselbe
+     * Form wie `eduksx_platform` von Ident, ohne Organisation und ohne Geltungsbereich. Der Claim gilt höchstens fünf
+     * Minuten und verlässt den Core nie. Für {@see AccessGates::register()} als `$platformClaimOf`.
+     *
+     * @param  int|null  $secondFactorAt  Zeitpunkt (Unix) der letzten Bestätigung mit zweitem Faktor in dieser Sitzung;
+     *                                    ohne ihn gibt kein Plattformrecht einer Person frei (E65)
+     * @param  string|null  $sessionId  ID der lokalen Sitzung, falls das Modul eine führt
+     * @param  string  $actor  {@see RoleClaim::PERSON} oder {@see RoleClaim::SERVICE}; Gäste nie (E64)
+     *
+     * @throws InvalidRoleClaim
+     */
+    public static function forPlatform(string $subject, ?int $secondFactorAt = null, ?string $sessionId = null, string $actor = RoleClaim::PERSON): PlatformClaim
+    {
+        self::assertLocal();
+        $module = Module::key();
+        $now = CarbonImmutable::now('UTC');
+        $entries = [];
+        foreach (PlatformAssignments::effective($subject) as $entry) {
+            if ($entry['actor'] === $actor) {
+                $entries[] = ['role' => $entry['role'], 'assignment' => $entry['id'],
+                    'valid_until' => $entry['valid_until']->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z')];
+            }
+        }
+        $claims = [
+            'iss' => self::ISSUER,
+            'sub' => $subject,
+            'aud' => $module,
+            'iat' => $now->getTimestamp(),
+            'exp' => $now->getTimestamp() + RoleClaim::MAX_LIFETIME,
+            'eduksx_platform' => [
+                'version' => AccessState::configurationVersion(AccessState::PLATFORM) ?? self::VERSION,
+                'actor' => $actor,
+                'modules' => [$module => $entries],
+            ],
+        ];
+        if ($sessionId !== null) {
+            $claims['sid'] = $sessionId;
+        }
+        if ($secondFactorAt !== null) {
+            $claims['auth_time'] = $secondFactorAt;
+            $claims['acr'] = 'mfa';
+        }
+
+        return PlatformClaim::read($claims, $module, $module, $now);
+    }
+
+    /**
      * Einträge des Claims aus einer Zuweisung: je Modulrolle der Zuordnung einer, direkt oder geerbt.
      *
      * @param  array<array-key, mixed>  $mapping  Zuordnung Funktionsrolle → Modulrollen (`function_roles` im Manifest)

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v1/me-modules.schema.json",
   "title": "EduKSX S7 – Antwort von GET /api/v1/me/modules (Ident)",
-  "description": "Module, auf die die angemeldete Person in der gewählten Organisation Zugriff hat, für die gemeinsame Kopfzeile (Plattform S7, Ident #64). Anfrage mit dem Access-Token der Person aus Zitadel (`Authorization: Bearer`, Entscheid 18.12.2026) und `?organization=<UUID>`. Nur Angaben zur angemeldeten Person; je Modul nur Schlüssel, Name, Adresse und Symbol, keine Rollen (Auflage D5). Antwort mit `Cache-Control: no-store`; zwischenspeichern darf nur das Modul serverseitig je Person und Organisation (höchstens 5 Minuten).",
+  "description": "Module, auf die die angemeldete Person in der gewählten Organisation Zugriff hat, für die gemeinsame Kopfzeile (Plattform S7, Ident #64). Anfrage mit dem Access-Token der Person aus Zitadel (`Authorization: Bearer`, Entscheid 18.12.2026) und `?organization=<UUID>`. Nur Angaben zur angemeldeten Person; je Modul nur Schlüssel, Name, Adresse und Symbol, keine Rollen (Auflage D5). Antwort mit `Cache-Control: no-store`; zwischenspeichern darf nur das Modul serverseitig in der Sitzung der Person je Organisation; abgerufen wird bei der Anmeldung, ein Entzug zeigt sich nach der nächsten Anmeldung (Entscheid 18.12.2026, EduKSX-Core #232).",
   "type": "object",
   "required": ["organization", "modules"],
   "additionalProperties": false,
