@@ -82,6 +82,9 @@ final class AssignmentReview
     public static function run(?DateTimeImmutable $now = null): array
     {
         self::assertLocal();
+        if (! SecurityLog::installed()) {
+            throw new LogicException('Überprüfung: Das Sicherheitsprotokoll ist nicht eingerichtet; ohne Protokoll sperrt der Baustein nichts (E33).');
+        }
         $now ??= CarbonImmutable::now('UTC');
         $cycle = self::cycle($now);
         $stage = $cycle->stage($now);

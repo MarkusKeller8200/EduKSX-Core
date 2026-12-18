@@ -44,8 +44,11 @@ final class AssignmentRules
     public static function problems(Assignment $assignment): array
     {
         $problems = [];
-        if (preg_match(self::ID_PATTERN, $assignment->subject) !== 1) {
+        if (! self::isReference($assignment->subject)) {
             $problems[] = 'Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».';
+        }
+        if ($assignment->substituteFor !== null && ! self::isReference($assignment->substituteFor)) {
+            $problems[] = 'Die vertretene Person braucht eine stabile Referenz ohne Leerzeichen und ohne «@» (E30).';
         }
         if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $assignment->organizationId) !== 1
             || $assignment->organizationId === PlatformClaim::STATE_KEY) {
@@ -76,6 +79,13 @@ final class AssignmentRules
         }
 
         return $problems;
+    }
+
+    /** Stabile Referenz eines Kontos: kein Name, keine Adresse; eine UUID klein geschrieben, damit ein Konto nur eine Schreibweise hat. */
+    private static function isReference(string $account): bool
+    {
+        return preg_match(self::ID_PATTERN, $account) === 1
+            && (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $account) !== 1 || $account === strtolower($account));
     }
 
     /**

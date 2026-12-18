@@ -31,6 +31,7 @@ final class LocalClaimTest extends TestCase
 
     protected function defineDatabaseMigrations(): void
     {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-assignments');
     }

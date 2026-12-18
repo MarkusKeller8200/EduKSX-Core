@@ -5,6 +5,7 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -23,8 +24,8 @@ final class ResumeAdminCommand extends Command
 
     public function handle(): int
     {
-        if (! AccessState::enabled() || ! AccessState::local() || ! Schema::hasTable('access_assignments')) {
-            $this->error('Nur im lokalen Betrieb mit eingeschaltetem Sperrstand und den Tabellen der Zuweisungen.');
+        if (! AccessState::enabled() || ! AccessState::local() || ! Schema::hasTable('access_assignments') || ! SecurityLog::installed()) {
+            $this->error('Nur im lokalen Betrieb mit eingeschaltetem Sperrstand, den Tabellen der Zuweisungen und dem Sicherheitsprotokoll.');
 
             return self::FAILURE;
         }

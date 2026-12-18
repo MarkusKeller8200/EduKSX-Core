@@ -10,7 +10,7 @@
 */
 
 return [
-    'umgesetzt' => ['2a'],
+    'umgesetzt' => ['2a', '2b'],
 
     'regeln' => [
         // 2a Katalog, Manifest, Claim, Sperrstand, Prüfung (#148, #159)

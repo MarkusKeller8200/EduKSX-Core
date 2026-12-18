@@ -140,7 +140,7 @@ final class DelegationTest extends TestCase
         $this->assertSame(Assignments::ACTIVE, Assignments::state($principal));
     }
 
-    /** E30, E73, R32: Eine Delegation ist ein Antrag und gilt erst nach der Bestätigung einer zweiten Person mit `access.delegations.manage`. */
+    /** R12, E30, E73, R32: Eine Delegation ist ein Antrag und gilt erst nach der Bestätigung einer zweiten Person mit `access.delegations.manage`. */
     public function test_delegation_needs_confirmation(): void
     {
         $id = $this->delegation();

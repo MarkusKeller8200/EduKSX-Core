@@ -30,7 +30,7 @@ final readonly class Assignment
      * @param  list<string>  $moduleRoles  Modulrollen des eigenen Moduls (nur Servicekonten)
      * @param  array<string, string>  $scopes  Geltungsbereiche, Typ → ID; alle gelten zugleich
      * @param  DateTimeImmutable|null  $validUntil  Ende, exklusiv; null = bis zur Überprüfung zum Schuljahreswechsel
-     * @param  string|null  $basis  Grundlage: Vertrag, Auftrag oder Verfahren (E49)
+     * @param  string|null  $basis  Grundlage: Verweis auf Vertrag, Auftrag oder Verfahren (E49); keine Namen und keine Gründe
      * @param  string|null  $substituteFor  Konto der vertretenen Person bei einer Stellvertretung (E30)
      * @param  string|null  $delegatedFrom  Quellzuweisung bei einer Delegation durch die Inhaberin bzw. den Inhaber
      */

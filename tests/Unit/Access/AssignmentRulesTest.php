@@ -127,6 +127,10 @@ final class AssignmentRulesTest extends TestCase
     {
         $this->assertNotSame([], AssignmentRules::problems(self::assignment(['subject' => 'person@schule.example'])));
         $this->assertNotSame([], AssignmentRules::problems(self::assignment(['substituteFor' => 'konto-17', 'validUntil' => new DateTimeImmutable('2027-01-01T00:00:00Z')])));
+        // die vertretene Person und das Konto: stabile Referenz, eine UUID nur klein geschrieben
+        $this->assertNotSame([], AssignmentRules::problems(self::assignment(['substituteFor' => 'vorname.name@schule.example', 'validUntil' => new DateTimeImmutable('2027-01-01T00:00:00Z')])));
+        $this->assertNotSame([], AssignmentRules::problems(self::assignment(['subject' => '0193A1B2-0000-7000-8000-00000000B001'])));
+        $this->assertSame([], AssignmentRules::problems(self::assignment(['subject' => '0193a1b2-0000-7000-8000-00000000b001'])));
     }
 
     /** R25, E47: Kontrolle und Verwaltung liegen nie bei derselben Person, in beiden Richtungen. */

@@ -90,6 +90,15 @@ return [
     ],
 
     /*
+    | Lokale Zuweisungen (docs/KONZEPT-ROLLEN.md E40; Access\Assignments): Beendete Zuweisungen löscht der Core nach
+    | dieser Frist ab Ende der Zuweisung. Vorgabe ab Werk, keine Rechtsauskunft; die Organisation passt sie vor dem
+    | Produktivbetrieb an ihre Vorschriften an.
+    */
+    'access_assignments' => [
+        'retention_years' => 5,
+    ],
+
+    /*
     | Zugang ohne Konto per Link und Einmalcode (docs/KONZEPT-ROLLEN.md R13, E38, E44; Access\GuestAccess). Nur Hashes;
     | der Baustein verschickt nichts, das Modul stellt Link und Code über verschiedene Kanäle zu. `max_days` kann die
     | 90 Tage nur kürzen; auch die übrigen Werte lassen sich nur strenger einstellen (Obergrenzen in GuestAccess).
