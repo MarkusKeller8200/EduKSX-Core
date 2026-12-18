@@ -64,6 +64,9 @@ final class Assignments
 
     public const REVOKED = 'revoked';
 
+    /** So viele Tage zeigt der Inspektor entzogene und abgelaufene Zuweisungen noch. */
+    public const OVERVIEW_DAYS = 90;
+
     public const ORG_ADMIN = 'org_admin';
 
     public const PRESIDENT = 'board.president';
@@ -692,6 +695,102 @@ final class Assignments
         }
 
         return $count;
+    }
+
+    /**
+     * Zuweisungen des Kontos in der Organisation mit dem Grund, warum sie jetzt gelten oder nicht, für den
+     * Inspektor ({@see AccessInspector}). Abgelehnte Anträge fehlen; entzogene und abgelaufene erscheinen nur
+     * {@see self::OVERVIEW_DAYS} Tage lang. Nur wirksame Zuweisungen nennen ihre Geltungsbereiche, die übrigen nur
+     * deren Typen; Verweise auf einzelne Lernende oder Beziehungen ({@see ScopeTypes::NEVER_IN_TOKEN}) erscheinen nie.
+     * Prüft kein Recht und protokolliert nichts: nur über den Inspektor aufrufen.
+     *
+     * @internal
+     *
+     * @return list<array{id: string, function_role: string|null, scopes: array<string, string>, valid_until: string|null, status: string}>
+     */
+    public static function overview(string $organizationId, string $subject): array
+    {
+        self::assertLocal();
+        if (! Str::isUuid($organizationId) || $subject === '') {
+            return [];
+        }
+        $organizationId = strtolower($organizationId);
+        $now = self::now();
+        $accountLocked = AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject);
+        $out = [];
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('subject', $subject)
+            ->where('state', '<>', self::REJECTED)->orderBy('id')->get();
+        foreach ($rows as $row) {
+            $assignment = self::assignment($row);
+            $status = match (true) {
+                $row->state === self::REQUESTED => 'requested',
+                $row->state === self::REVOKED => 'revoked',
+                $assignment->validUntil !== null && $assignment->validUntil <= $now => 'expired',
+                $assignment->validFrom > $now => 'not_yet_valid',
+                $row->state === self::SUSPENDED, AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, (string) $row->id) => 'assignment_locked',
+                $accountLocked => 'account_locked',
+                $assignment->functionRole !== null && AccessLocks::roleBlocked($organizationId, $assignment->functionRole) => 'role_locked',
+                ! self::sourceEffective($assignment, $now) => 'source_not_effective',
+                default => 'effective',
+            };
+            $ended = $status === 'revoked' ? ($row->ended_at !== null ? self::read((string) $row->ended_at) : null) : ($status === 'expired' ? $assignment->validUntil : null);
+            if ($ended !== null && $ended < $now->modify('-'.self::OVERVIEW_DAYS.' days')) {
+                continue;
+            }
+            $out[] = [
+                'id' => (string) $row->id, 'function_role' => $assignment->functionRole, 'scopes' => self::shown($assignment->scopes, $status === 'effective'),
+                'valid_until' => $assignment->validUntil?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'), 'status' => $status,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Wirksame Zuweisungen an diese Funktionsrollen, für die Vorschau einer Änderung ({@see AccessInspector}).
+     * Prüft kein Recht und protokolliert nichts: nur über den Inspektor aufrufen.
+     *
+     * @internal
+     *
+     * @param  list<string>  $roles
+     * @return list<array{id: string, subject: string, function_role: string, scopes: array<string, string>}>
+     */
+    public static function holders(string $organizationId, array $roles): array
+    {
+        self::assertLocal();
+        if (! Str::isUuid($organizationId) || $roles === []) {
+            return [];
+        }
+        $organizationId = strtolower($organizationId);
+        $now = self::now();
+        $out = [];
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->whereIn('function_role', $roles)
+            ->where('state', self::ACTIVE)->orderBy('id')->get();
+        foreach ($rows as $row) {
+            $assignment = self::assignment($row);
+            if ($assignment->functionRole !== null && $assignment->validAt($now)) {
+                $out[] = ['id' => (string) $row->id, 'subject' => $assignment->subject, 'function_role' => $assignment->functionRole, 'scopes' => self::shown($assignment->scopes, true)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Geltungsbereiche für die Anzeige im Inspektor: Verweise auf einzelne Lernende oder Beziehungen nie, die
+     * übrigen Werte nur, wenn die Zuweisung wirkt.
+     *
+     * @param  array<string, string>  $scopes
+     * @return array<string, string>
+     */
+    private static function shown(array $scopes, bool $values): array
+    {
+        $out = [];
+        foreach ($scopes as $type => $value) {
+            $out[$type] = $values && ! in_array($type, ScopeTypes::NEVER_IN_TOKEN, true) ? $value : '*';
+        }
+
+        return $out;
     }
 
     /**

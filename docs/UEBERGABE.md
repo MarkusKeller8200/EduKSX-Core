@@ -57,6 +57,8 @@ kein 0.9.0 an.
 | #157, sechster Teil: geerbte Rechte eines Updates warten auf die Freigabe (Vorlage und Elternrollen im freigegebenen Stand; R11, E74, F54). E74 nach Empfehlung gewählt, Bestätigung Markus offen | Im Test |
 | #157: Datenschutzprüfung der Etappe 2c («unbedenklich mit Auflagen»); Auflagen im Code eingearbeitet (F55) | Im Test |
 | #157: offene Punkte aus der Datenschutzprüfung, brauchen einen Entscheid: Aufbewahrung der drei Tabellen (F56), Kontolöschung (F57, mit Architektur #235), Freigabe des Manifests durch Begünstigte (F58), `system`-Modulrolle vor Freigabe der Vorlage (F59), Schlüssel und Anzeigename ohne Personenbezug (F60) | Offen |
+| #152: Rechte-Inspektor und Vorschau der betroffenen Konten im lokalen Betrieb (`Access\AccessInspector`, F61); die Gegenstelle mit Ident (E53) folgt mit Ident #36 | Im Test |
+| #152: offene Punkte der Datenschutzprüfung zum Inspektor (F62: Bindung der Vorschau, Einsicht der Applikationsverantwortung, Begründung und Information, zweiter Faktor) | Offen |
 | #157, weitere Teile: geführte Migration beim Archivieren (R24); Zugriffsprotokoll nach #188 (R43); danach `2c` in `umgesetzt` | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
