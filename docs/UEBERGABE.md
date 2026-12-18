@@ -119,6 +119,31 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
 
+## Registrierung mit Einladung (18.12.2026, #354)
+
+Grundlage: EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` §3b (RG1–RG11, AN9, PR 271), Plan «Anmeldung Stufe 2»
+Paket E. Freigabe Markus (Meilenstein 0.9.0). Rechte `accounts.invite`, `accounts.approve` (Rollenkonzept 1.36, E100).
+
+| Punkt | Festlegung | Status |
+| --- | --- | --- |
+| Einladung mit Vier-Augen-Rolle (RG1) | keine Anfrage in `role_requests` (dort braucht es ein Konto), sondern Status `pending_approval`: eine zweite Person mit `accounts.approve` bestätigt, erst dann geht die Mail hinaus | Im Test |
+| Rolle bei der Freigabe einer Registrierung | Rollen mit Vier-Augen-Pflicht sind dort gesperrt; sie folgen nach der Aktivierung über einen Rollenantrag | Im Test |
+| Stufe `open` (RG4) | `confirm()` gibt den Aktivierungs-Token zurück, das Modul leitet direkt weiter; keine zweite Mail | Im Test |
+| Bestehendes Konto, offene Anfrage, fremde Domäne bei der Registrierung (RG7) | keine Mail, kein Eintrag; die Antwort an die Person ist dieselbe | Im Test |
+| Konto kann bei der Annahme nicht entstehen | Anfrage endet als `revoked` (Protokoll `failed`), Meldung wie bei einem ungültigen Link | Im Test |
+| Frist der Links | eine Spalte `expires_at` je Schritt statt `token_expires_at` aus dem Plan | Im Test |
+| Heikle Aktion «Freigeben» | Step-up über die Middleware `eduksx.step-up` an der Route des Moduls (keine Prüfung im Dienst) | Offen |
+| Gleiche Antwortzeit (Auflage P1) | mit Warteschlange `sync` gilt höchstens die Stufe `invitation`; Selbstregistrierung erst mit echter Warteschlange | Im Test |
+| Spam-Schutz (RG2) | Pflicht: mit `eduksx.spam.provider = none` weist `register()` ab | Im Test |
+| Organisation bei der Selbstregistrierung (P2) | `AccountProvisioning::acceptsRegistration()`; sonst still verworfen | Im Test |
+| Verfall (P3) | `eduksx:kontoanfragen` lässt Anfragen auch ohne Bindung des Moduls verfallen, je Zeile gesperrt | Im Test |
+| Einsicht | wer nur `accounts.invite` hat, sieht nur die eigenen Einladungen | Im Test |
+| Begrenzung je Adresse (P4) | gilt über alle Organisationen (Schutz vor Mailmissbrauch); die Meldung «Zu viele Einladungen» nennt keine Adresse, kann aber verraten, dass dieselbe Adresse anderswo eingeladen wurde – bewusst hingenommen | Im Test |
+| Fehlgeschlagene Aufträge (P5) | enthalten die Adresse verschlüsselt; Modul plant `queue:prune-failed --hours=720` | Offen (je Modul) |
+| Abschalten der Registrierung (P6) | offene Anfragen bleiben bis zum Verfall (höchstens 30 Tage), Annahme und Freigabe sind gesperrt | Im Test |
+| Rollen über `Access\Assignments` (Plan §3) | die Rolle setzt das Modul in `AccountProvisioning::create()`; Vier-Augen-Pflicht nach RG1 als Anfrage `pending_approval` (Wortlaut Konzept: «Antrag, den eine zweite Person bestätigt») | Im Test |
+| Texte | Mails und Meldungen nur Deutsch | Offen |
+| Masken (Einladen, Registrieren, Bestätigen, Aktivieren, Freigabeliste) | baut das Modul bzw. später `@eduksx/ui` | Offen |
 ## Passkeys (18.12.2026, #351)
 
 Paket B aus dem Plan zu Core 86 (Projektdateien `core-86/plan-86.md`), Regeln KONZEPT-ANMELDUNG §3a PK1–PK8.

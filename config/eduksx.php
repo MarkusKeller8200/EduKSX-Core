@@ -81,6 +81,37 @@ return [
     ],
 
     /*
+    | Registrierung mit Einladung und Freigabe (#354, KONZEPT-ANMELDUNG §3b): Stufe, Fristen und Datenschutzhinweis
+    | stehen in den Einstellungen `auth.*` (nur mit `auth.local`). Das Modul bindet
+    | \EduKSX\Core\Accounts\AccountProvisioning und nennt die Rechte accounts.invite und accounts.approve im Manifest.
+    | - display_name: Name bei der Selbstregistrierung erfragen, nur wenn die Freigabe ihn braucht (RG5)
+    | - links: Pfade im Modul für Bestätigung und Aktivierung; der Token wird als letzter Teil angehängt
+    | - limits: [Anzahl, Sekunden] je Adresse, Herkunft, einladender Person, Organisation (RG7)
+    | - retention_days: abgeschlossene Zeilen ohne Personendaten, höchstens 30 (RG6)
+    | Selbstregistrierung braucht eine echte Warteschlange (gleiche Antwortzeit, RG7; mit `sync` gilt nur Einladung)
+    | und einen Spam-Schutz. Fehlgeschlagene Aufträge enthalten die Adresse verschlüsselt: queue:prune-failed
+    | --hours=720 im Zeitplan des Moduls. allow_sync_queue nur für Tests.
+    | Tabelle: php artisan vendor:publish --tag=eduksx-account-request-migrations
+    */
+    'account_requests' => [
+        'table' => 'account_requests',
+        'display_name' => false,
+        'links' => [
+            'confirm' => 'registrierung/bestaetigen',
+            'activate' => 'konto/aktivieren',
+        ],
+        'limits' => [
+            'registrations_per_address' => [3, 3600],
+            'registrations_per_origin' => [10, 3600],
+            'invitations_per_address' => [3, 86400],
+            'invitations_per_actor' => [50, 86400],
+            'invitations_per_organization' => [200, 86400],
+        ],
+        'retention_days' => 30,
+        'allow_sync_queue' => false,
+    ],
+
+    /*
     | Sperr- und Sicherheitsversionsstand (Rollenkonzept R38, E52; im Aufbau): lokale Kopie der Sperren und Entzüge.
     | `enabled` hängt Core an das Ereignis `ident.access.changed`; `local` = Betrieb ohne Ident, der lokale Stand gilt
     | unmittelbar; in Produktion nur zusammen mit `local_production` (E59), sonst verweigert die Zugriffsprüfung. Mit `ident_url` und `token` gleicht Core jede Minute mit Ident ab. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations
