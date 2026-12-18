@@ -3,7 +3,7 @@
 namespace EduKSX\Core\Federation;
 
 /**
- * Art eines OIDC-Anbieters (docs/PLAN-OIDC-CLIENT-2026-12.md §2, Entscheid C). Die Art `ident` folgt mit #221.
+ * Art eines OIDC-Anbieters (docs/PLAN-OIDC-CLIENT-2026-12.md §2, Entscheid C). Die Art `ident` kam mit #221.
  *
  * @experimental
  */
@@ -13,4 +13,10 @@ enum ProviderKind: string
     case Entra = 'entra';
     /** Allgemeines OIDC (z. B. Google, AN1). */
     case Generic = 'generic';
+    /**
+     * EduKSX-Ident: liefert zusätzlich die Claims `eduksx_roles`/`eduksx_platform` (spec/v2/oidc-claims), die der Core je
+     * Anfrage an die Zugriffsprüfung gibt und nach höchstens 5 Minuten erneuert ({@see IdentClaims}, #221). Höchstens
+     * ein Anbieter dieser Art.
+     */
+    case Ident = 'ident';
 }

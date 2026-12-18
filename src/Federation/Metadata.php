@@ -15,6 +15,7 @@ final readonly class Metadata
         public string $tokenEndpoint,
         public string $jwksUri,
         public ?string $endSessionEndpoint,
+        public ?string $revocationEndpoint = null,
     ) {}
 
     /** @return array<string, string|null> */
@@ -26,6 +27,7 @@ final readonly class Metadata
             'token_endpoint' => $this->tokenEndpoint,
             'jwks_uri' => $this->jwksUri,
             'end_session_endpoint' => $this->endSessionEndpoint,
+            'revocation_endpoint' => $this->revocationEndpoint,
         ];
     }
 }

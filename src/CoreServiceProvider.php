@@ -57,6 +57,7 @@ use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
+use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Http\SearchIndex;
@@ -277,6 +278,7 @@ final class CoreServiceProvider extends ServiceProvider
 
         $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
         $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.ident-claims', ResolveIdentClaims::class);
 
         $kernel = $this->app->make(Kernel::class);
         if (method_exists($kernel, 'prependMiddleware')) {   // @phpstan-ignore function.alreadyNarrowedType (Kernel-Vertrag kennt die Methode nicht)
@@ -352,6 +354,7 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('link.confirm');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:eduksx-federation')->name('redirect');
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:eduksx-federation')->name('callback');
+                    Route::get('{provider}/bestaetigen', [FederationController::class, 'stepUp'])->middleware('throttle:eduksx-federation-link')->name('step-up');
                 });
         }
         if (config('eduksx.access_admin.enabled', false) === true) {

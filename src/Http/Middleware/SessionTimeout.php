@@ -5,6 +5,7 @@ namespace EduKSX\Core\Http\Middleware;
 use Closure;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\IdentClaims;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -40,6 +41,7 @@ final class SessionTimeout
         $absolute = $this->minutes('auth.session_absolute_minutes', 720);
         if ($now - $seen > $idle * 60 || $now - $started > $absolute * 60) {
             $id = Auth::id();
+            IdentClaims::forget($request);   // Claims von Ident mit der Sitzung löschen (#221, P221-5)
             Auth::logout();
             $session->invalidate();
             $session->regenerateToken();

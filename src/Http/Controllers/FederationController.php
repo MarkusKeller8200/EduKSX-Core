@@ -8,6 +8,7 @@ use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\IdentClaims;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\TokenClient;
@@ -25,6 +26,8 @@ use Throwable;
  * - `GET {präfix}/{anbieter}/rueck` (`eduksx.federation.callback`): Rücksprung; prüft `state` (einmalig),
  *   Rücksprungadresse und `iss`, tauscht den Code, prüft das ID-Token, erneuert die Sitzungs-ID und übergibt die
  *   Identity an Federation::complete().
+ * - `GET {präfix}/{anbieter}/bestaetigen` (`eduksx.federation.step-up`): Bestätigung mit dem zweiten Faktor beim Anbieter
+ *   der Art `ident` (R7, #221); nur mit laufendem Claim-Zustand dieser Sitzung. Der Rücksprung ersetzt nur die Claims.
  *
  * Fehler führen zurück zur Anmeldeseite (`eduksx.auth.login_path`) mit einem allgemeinen Hinweis; der Grund steht nur
  * als fester Code in FederationFailed. Keine Tokens in Sitzung, Datenbank oder Protokoll (Auflage P3).
@@ -43,6 +46,22 @@ final class FederationController
         }
 
         return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]))));
+    }
+
+    /** Bestätigung mit dem zweiten Faktor beim Anbieter (R7, #221, P221-11). */
+    public function stepUp(Request $request, string $provider): Response
+    {
+        $config = $this->provider($provider);
+        if (! $config->isIdent() || ! $config->secondFactor || ! IdentClaims::active($request, $config)) {
+            abort(403);
+        }
+        try {
+            $metadata = Discovery::metadata($config);
+        } catch (FederationFailed $e) {
+            return $this->failed($request, $e);
+        }
+
+        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]), stepUp: true)));
     }
 
     /** `code` und `state` stehen in der Adresse: nie als Referrer weitergeben. */
@@ -83,7 +102,14 @@ final class FederationController
             }
             $metadata = Discovery::metadata($config);
             $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
-            [$identity, $profile] = IdTokenVerifier::verifyWithProfile($config, $tokens->idToken, $pending['nonce']);
+            [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce']);
+            if ($pending['step_up']) {
+                // Bestätigung (R7): nur die Claims ersetzen, keine neue Anmeldung
+                IdentClaims::completeStepUp($request, $config, $claims, $tokens, $pending['nonce'], $pending['at']);
+                $request->session()->regenerate();
+
+                return self::noReferrer(redirect()->intended('/'));
+            }
         } catch (FederationFailed $e) {
             return $this->failed($request, $e);
         }
@@ -99,6 +125,8 @@ final class FederationController
             $after = $guard->user();
             if ($after !== null && $after !== $before && FederatedLogin::pending($request) === null) {
                 IdentModules::refresh($request->session(), $identity, $tokens);
+                // Claims für die Zugriffsprüfung (#221): nur Art ident, verschlüsselt ausserhalb der Sitzung (P3a)
+                IdentClaims::store($request, $config, $claims, $tokens, $pending['nonce'], (string) $after->getAuthIdentifier());
             }
 
             return self::noReferrer($response);
@@ -121,6 +149,7 @@ final class FederationController
     public function logout(Request $request): Response
     {
         $key = $request->session()->get(Federation::SESSION_PROVIDER);
+        IdentClaims::forget($request);   // Claims und Refresh-Token weg, Widerruf beim Anbieter (P221-5, P221-6)
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();
         $request->session()->invalidate();

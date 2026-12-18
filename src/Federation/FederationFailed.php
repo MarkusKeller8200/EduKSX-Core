@@ -20,6 +20,8 @@ final class FederationFailed extends RuntimeException
         'azp', 'expired', 'not_yet_valid', 'nonce', 'claims', 'tenant', 'state', 'redirect_uri', 'denied', 'token_failed',
         'not_configured', 'unknown_provider', 'already_linked', 'link_refused', 'link_expired', 'account_locked',
         'account_missing',
+        // Claims von Ident (#221, P221-12)
+        'refresh_failed', 'subject_mismatch', 'organization_mismatch', 'step_up_failed', 'claims_invalid', 'state_stale',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)

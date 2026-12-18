@@ -1,0 +1,520 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessGates;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\InvalidRoleClaim;
+use EduKSX\Core\Access\PlatformClaim;
+use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Http\Problem;
+use EduKSX\Core\Problem\ProblemException;
+use Firebase\JWT\JWT;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Encryption\Encrypter;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Claims von EduKSX-Ident je Anfrage an die Zugriffsprüfung (Core #221; docs/KONZEPT-ROLLEN.md «Claim und Entzug»,
+ * R7, R18, R38, E56; Schema `spec/v2/oidc-claims`). Ein Modul mit Schema 2 braucht dafür keinen eigenen Code:
+ *
+ *     // bootstrap/app.php: nach StartSession und der Anmeldung
+ *     $middleware->web(append: [\EduKSX\Core\Http\Middleware\ResolveIdentClaims::class]);
+ *     // AppServiceProvider::boot()
+ *     AccessGates::registerFromRequest();
+ *
+ * **Zustand je Sitzung (P3a, Auflagen P221-2 bis P221-8):** Nach der Anmeldung über den Anbieter der Art `ident`
+ * liegen die geprüften Claims (nur {@see KEEP}, nie `eduksx_orgs`) und das Refresh-Token verschlüsselt im Cache. Der
+ * Schlüssel ist aus `APP_KEY` und einem zufälligen Griff (256 Bit) abgeleitet; in der Sitzung steht nur der Griff, nie
+ * ein Token, das Subjekt oder die Organisation (P3, Q7). Ein Cache-Abzug allein gibt nichts preis. Der Griff wechselt
+ * bei jeder Anmeldung und jedem Step-up; der alte Eintrag wird sofort gelöscht. Gelöscht wird ausserdem beim Abmelden
+ * (mit Widerruf beim Anbieter), beim Ablauf der Sitzung, bei gescheiterter Erneuerung, bei gesperrtem Konto, bei
+ * Löschung von Konto oder Organisation in Ident und wenn eine andere Person angemeldet ist. Die Lebensdauer im Cache
+ * ist höchstens die Dauer der Sitzung (Sicherheitsnetz, ersetzt das Löschen nicht).
+ *
+ * **Je Anfrage ({@see resolve()}):** Vor Ablauf des Tokens (weniger als {@see RENEW_BEFORE} Sekunden) oder wenn die
+ * Version im Claim von der Konfigurationsversion im lokalen Sperrstand abweicht (E56), wird mit dem Refresh-Token
+ * erneuert, nur bei aktuellem Sperrstand (R38, P221-10). Das neue ID-Token wird voll geprüft und muss dasselbe Subjekt
+ * und dieselbe Organisation nennen; sonst endet die Sitzung. Scheitert die Erneuerung, ist der Zustand weg und die
+ * Gates verweigern. Danach liegen {@see RoleClaim} und {@see PlatformClaim} in den Anfrage-Attributen
+ * ({@see AccessGates::ROLE_CLAIM}, {@see AccessGates::PLATFORM_CLAIM}).
+ *
+ * **Step-up (R7):** {@see stepUpResponse()} schickt zur Bestätigung beim Anbieter (`prompt=login`, `max_age=0`,
+ * `acr_values=mfa`); der Rücksprung ersetzt den Zustand nur bei gleichem Subjekt, gleicher Organisation, `auth_time`
+ * nach dem Start und `acr` = `mfa` bei freigegebenem zweiten Faktor ({@see completeStepUp()}).
+ *
+ * @experimental
+ */
+final class IdentClaims
+{
+    /** Schlüssel des Griffs in der Sitzung (nur der Griff). */
+    public const SESSION = 'eduksx.federation.ident';
+
+    /** Erneuern, wenn das Token in weniger als so vielen Sekunden abläuft. */
+    public const RENEW_BEFORE = 30;
+
+    /** Claims, die im Zustand bleiben (Auflage P221-8); alles andere wird verworfen. */
+    public const KEEP = ['iss', 'sub', 'aud', 'azp', 'exp', 'iat', 'sid', 'auth_time', 'acr', 'eduksx_roles', 'eduksx_platform'];
+
+    /** Anfrage-Attribut mit dem festen Code, warum keine Claims vorliegen (für Hinweis oder Weiterleitung). */
+    public const FAILURE = 'eduksx.ident_claims.failure';
+
+    /** Längste Lebensdauer im Cache in Sekunden (absolute Sitzungsdauer, AN5). */
+    public const MAX_TTL = 720 * 60;
+
+    private const PREFIX = 'eduksx.ident_claims.';
+
+    /**
+     * Nach erfolgreicher Anmeldung bzw. Step-up: Zustand neu anlegen (neuer Griff, alter Eintrag gelöscht).
+     *
+     * @param  array<string, mixed>  $claims  geprüfte Claims ({@see IdTokenVerifier::verifyWithClaims()})
+     */
+    public static function store(Request $request, Provider $provider, array $claims, TokenSet $tokens, ?string $nonce, string $accountId): void
+    {
+        if (! $provider->isIdent() || ! $request->hasSession()) {
+            return;
+        }
+        self::discard($request, revoke: false);
+        $handle = JWT::urlsafeB64Encode(random_bytes(32));
+        $state = [
+            'provider' => $provider->key,
+            'account' => $accountId,
+            'claims' => self::minimize($claims),
+            'refresh' => $tokens->refreshToken,
+            'nonce_hash' => $nonce !== null ? hash('sha256', $nonce) : null,
+        ];
+        self::save($handle, $state);
+        self::index($handle, $provider, $state['claims']);
+        $request->session()->put(self::SESSION, $handle);
+        $organization = self::organizationOf($state['claims']);
+        if ($organization !== null && AccessState::enabled() && ! AccessState::local()) {
+            AccessState::track($organization);   // Abgleich für diese Organisation aufnehmen (R38)
+        }
+    }
+
+    /**
+     * Claims der laufenden Anfrage bereitstellen, bei Bedarf vorher erneuern (Middleware {@see \EduKSX\Core\Http\Middleware\ResolveIdentClaims}).
+     */
+    public static function resolve(Request $request): void
+    {
+        $request->attributes->remove(AccessGates::ROLE_CLAIM);
+        $request->attributes->remove(AccessGates::PLATFORM_CLAIM);
+        $handle = self::handle($request);
+        if ($handle === null) {
+            return;
+        }
+        $state = self::load($handle);
+        $provider = $state !== null ? self::provider($state) : null;
+        if ($state === null || $provider === null) {
+            $request->session()->forget(self::SESSION);
+
+            return;
+        }
+        $user = Auth::guard(self::guard())->id();
+        if ($user === null || (string) $user !== $state['account']) {
+            // abgemeldet oder eine andere Person: der Zustand gehört nicht mehr zu dieser Sitzung
+            self::discard($request);
+
+            return;
+        }
+        $organization = self::organizationOf($state['claims']);
+        if ($organization !== null && AccessState::enabled() && AccessState::isBlocked($organization, AccessState::ACCOUNT, (string) $state['claims']['sub'])) {
+            self::fail($request, 'account_locked', $provider, $state['account']);
+
+            return;
+        }
+
+        if (self::needsRenewal($state['claims'])) {
+            if (! self::stateCurrent($state['claims'])) {
+                // Erneuerung nur bei aktuellem Sperrstand (R38); bis zum Ablauf gilt das Token wie ausgestellt
+                $request->attributes->set(self::FAILURE, 'state_stale');
+            } else {
+                $state = self::renew($request, $handle, $provider);
+                if ($state === null) {
+                    return;
+                }
+            }
+        }
+
+        self::publish($request, $provider, $state['claims']);
+    }
+
+    /**
+     * Antwort, wenn die Zugriffsprüfung `step_up_required` meldet: API 423 als problem+json, im Browser Weiterleitung
+     * zur Bestätigung beim Anbieter. Danach wiederholt die Person die Aktion (nichts wird nachgeholt).
+     */
+    public static function stepUpResponse(Request $request): Response
+    {
+        $handle = self::handle($request);
+        $state = $handle !== null ? self::load($handle) : null;
+        if ($state === null || $request->expectsJson()) {
+            return Problem::fromThrowable(ProblemException::common(423, 'step_up_required', (string) __('eduksx::auth.step_up_required'), ['Cache-Control' => 'no-store']), $request);
+        }
+        $request->session()->put('url.intended', $request->isMethod('GET') ? $request->fullUrl() : url()->previous());
+
+        return redirect()->route('eduksx.federation.step-up', ['provider' => $state['provider']]);
+    }
+
+    /** Läuft für diese Sitzung ein Zustand beim Anbieter? (Voraussetzung für die Bestätigung, P221-11) */
+    public static function active(Request $request, Provider $provider): bool
+    {
+        $handle = self::handle($request);
+        $state = $handle !== null ? self::load($handle) : null;
+
+        return $state !== null && $state['provider'] === $provider->key && (string) Auth::guard(self::guard())->id() === $state['account'];
+    }
+
+    /**
+     * Rücksprung der Bestätigung (R7, P221-11): gleiches Subjekt, gleiche Organisation, Anmeldung nach dem Start der
+     * Bestätigung und mit zweitem Faktor. Sonst `step_up_failed`; bei fremdem Subjekt oder fremder Organisation endet
+     * zusätzlich die Sitzung.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    public static function completeStepUp(Request $request, Provider $provider, array $claims, TokenSet $tokens, string $nonce, int $startedAt): void
+    {
+        $handle = self::handle($request);
+        $state = $handle !== null ? self::load($handle) : null;
+        $account = (string) Auth::guard(self::guard())->id();
+        if ($state === null || $state['provider'] !== $provider->key || $account !== $state['account']) {
+            throw FederationFailed::because('step_up_failed');
+        }
+        $mismatch = self::mismatch($state['claims'], $claims);
+        if ($mismatch !== null) {
+            self::endSession($request, $mismatch, $provider, $state['account']);
+
+            throw FederationFailed::because($mismatch);
+        }
+        $authTime = $claims['auth_time'] ?? null;
+        if (! $provider->secondFactor || ($claims['acr'] ?? null) !== 'mfa' || ! is_int($authTime) || $authTime < $startedAt - RoleClaim::CLOCK_SKEW) {
+            FederationAudit::record('step_up.failed', $provider->key, $account, 'step_up_failed');
+
+            throw FederationFailed::because('step_up_failed');
+        }
+        self::store($request, $provider, $claims, $tokens, $nonce, $account);
+        FederationAudit::record('step_up.succeeded', $provider->key, $account);
+    }
+
+    /** Zustand der Sitzung löschen und das Refresh-Token beim Anbieter widerrufen (Abmelden, Ablauf der Sitzung). */
+    public static function forget(Request $request): void
+    {
+        self::discard($request);
+    }
+
+    /** Ident löscht oder sperrt ein Konto (P221-5): alle Zustände dieses Subjekts löschen. */
+    public static function forgetSubject(string $issuer, string $subject): void
+    {
+        self::forgetIndex(self::PREFIX.'subject.'.hash('sha256', $issuer."\n".$subject));
+    }
+
+    /** Ident löscht eine Organisation (P221-5): alle Zustände mit Claims dieser Organisation löschen. */
+    public static function forgetOrganization(string $organizationId): void
+    {
+        self::forgetIndex(self::PREFIX.'organization.'.hash('sha256', strtolower($organizationId)));
+    }
+
+    /**
+     * Erneuern unter Sperre, damit parallele Anfragen das rotierte Refresh-Token nicht doppelt verwenden.
+     *
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string}|null
+     */
+    private static function renew(Request $request, string $handle, Provider $provider): ?array
+    {
+        $key = self::key($handle);
+        try {
+            return Cache::lock($key.'.lock', 15)->block(6, function () use ($request, $handle, $provider): ?array {
+                $state = self::load($handle);
+                if ($state === null) {
+                    $request->session()->forget(self::SESSION);
+
+                    return null;
+                }
+                if (! self::needsRenewal($state['claims'])) {
+                    return $state;   // eine parallele Anfrage hat schon erneuert
+                }
+                if ($state['refresh'] === null) {
+                    self::fail($request, 'refresh_failed', $provider, $state['account']);
+
+                    return null;
+                }
+                try {
+                    $tokens = TokenClient::refresh($provider, Discovery::metadata($provider), $state['refresh']);
+                    $claims = IdTokenVerifier::verifyWithClaims($provider, $tokens->idToken, null, $state['nonce_hash'])[2];
+                } catch (FederationFailed $e) {
+                    self::fail($request, in_array($e->reason, ['refresh_failed', 'not_configured', 'discovery_failed', 'jwks_failed'], true) ? 'refresh_failed' : 'claims_invalid', $provider, $state['account']);
+
+                    return null;
+                }
+                $mismatch = self::mismatch($state['claims'], $claims);
+                if ($mismatch !== null) {
+                    self::endSession($request, $mismatch, $provider, $state['account']);
+
+                    return null;
+                }
+                $state['claims'] = self::minimize($claims);
+                $state['refresh'] = $tokens->refreshToken;
+                self::save($handle, $state);
+
+                return $state;
+            });
+        } catch (LockTimeoutException) {
+            $request->attributes->set(self::FAILURE, 'refresh_failed');   // nicht gelöscht: die andere Anfrage erneuert
+
+            return null;
+        }
+    }
+
+    /** @param  array<string, mixed>  $claims */
+    private static function publish(Request $request, Provider $provider, array $claims): void
+    {
+        $module = config('eduksx.module');
+        if (! is_string($module) || $module === '') {
+            $request->attributes->set(self::FAILURE, 'not_configured');
+
+            return;
+        }
+        if (! $provider->secondFactor) {
+            unset($claims['acr']);   // acr zählt nur bei freigegebenem zweiten Faktor (Plan §3 Regel 4)
+        }
+        $now = CarbonImmutable::now('UTC');
+        if (isset($claims['eduksx_roles'])) {
+            try {
+                // eduksx_orgs ist im Schema Pflicht, gewährt aber keine Rechte und bleibt nicht im Zustand (P221-8)
+                $request->attributes->set(AccessGates::ROLE_CLAIM, RoleClaim::read($claims + ['eduksx_orgs' => []], $module, (string) self::organizationOf($claims), $provider->clientId, $now));
+            } catch (InvalidRoleClaim) {
+                $request->attributes->set(self::FAILURE, 'claims_invalid');
+            }
+        }
+        if (isset($claims['eduksx_platform'])) {
+            try {
+                $request->attributes->set(AccessGates::PLATFORM_CLAIM, PlatformClaim::read(isset($claims['eduksx_roles']) ? $claims + ['eduksx_orgs' => []] : $claims, $module, $provider->clientId, $now));
+            } catch (InvalidRoleClaim) {
+                $request->attributes->set(self::FAILURE, 'claims_invalid');
+            }
+        }
+    }
+
+    /** @param  array<string, mixed>  $claims */
+    private static function needsRenewal(array $claims): bool
+    {
+        $exp = $claims['exp'] ?? null;
+        if (! is_int($exp) || $exp - CarbonImmutable::now()->getTimestamp() < self::RENEW_BEFORE) {
+            return true;
+        }
+        if (! AccessState::enabled()) {
+            return false;
+        }
+        // E56: abweichende Konfigurationsversion → neues Token
+        $organization = self::organizationOf($claims);
+        $roles = $claims['eduksx_roles'] ?? null;
+        if ($organization !== null && is_array($roles)) {
+            $known = AccessState::configurationVersion($organization);
+            if ($known !== null && $known !== ($roles['version'] ?? null)) {
+                return true;
+            }
+        }
+        $platform = $claims['eduksx_platform'] ?? null;
+        if (is_array($platform)) {
+            $known = AccessState::configurationVersion(AccessState::PLATFORM);
+            if ($known !== null && $known !== ($platform['version'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param  array<string, mixed>  $claims */
+    private static function stateCurrent(array $claims): bool
+    {
+        if (! AccessState::enabled() || AccessState::local()) {
+            return true;
+        }
+        $organization = self::organizationOf($claims);
+        if ($organization !== null && AccessState::isStale($organization)) {
+            return false;
+        }
+
+        return ! isset($claims['eduksx_platform']) || ! AccessState::platformNeeded() || ! AccessState::isStale(AccessState::PLATFORM);
+    }
+
+    /**
+     * Gleiches Subjekt und gleiche Organisation? Sonst der feste Code (P221-10).
+     *
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    private static function mismatch(array $before, array $after): ?string
+    {
+        if (! is_string($after['sub'] ?? null) || ! hash_equals((string) $before['sub'], $after['sub'])) {
+            return 'subject_mismatch';
+        }
+        if (self::organizationOf($before) !== self::organizationOf($after)) {
+            return 'organization_mismatch';
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, mixed>  $claims */
+    private static function organizationOf(array $claims): ?string
+    {
+        $roles = $claims['eduksx_roles'] ?? null;
+        $id = is_array($roles) ? ($roles['organization_id'] ?? null) : null;
+
+        return is_string($id) && $id !== '' ? strtolower($id) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $claims
+     * @return array<string, mixed>
+     */
+    private static function minimize(array $claims): array
+    {
+        return array_intersect_key($claims, array_flip(self::KEEP));
+    }
+
+    private static function fail(Request $request, string $reason, Provider $provider, string $account): void
+    {
+        self::discard($request);
+        $request->attributes->set(self::FAILURE, $reason);
+        // gleiche Fehler in kurzer Folge nur einmal (P221-12)
+        if (Cache::add(self::PREFIX.'audit.'.hash('sha256', $account."\n".$reason), 1, 300)) {
+            FederationAudit::record('claims.discarded', $provider->key, $account, $reason);
+        }
+    }
+
+    /** Fremdes Subjekt oder fremde Organisation: Zustand weg, Sitzung beendet (P221-10, P221-11). */
+    private static function endSession(Request $request, string $reason, Provider $provider, string $account): void
+    {
+        self::fail($request, $reason, $provider, $account);
+        Auth::guard(self::guard())->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+    }
+
+    private static function discard(Request $request, bool $revoke = true): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+        $handle = self::handle($request);
+        $request->session()->forget(self::SESSION);
+        if ($handle === null) {
+            return;
+        }
+        $state = self::load($handle);
+        Cache::forget(self::key($handle));
+        if ($revoke && $state !== null && $state['refresh'] !== null) {
+            $provider = self::provider($state);
+            if ($provider !== null) {
+                TokenClient::revoke($provider, $state['refresh']);
+            }
+        }
+    }
+
+    private static function handle(Request $request): ?string
+    {
+        if (! $request->hasSession()) {
+            return null;
+        }
+        $handle = $request->session()->get(self::SESSION);
+
+        return is_string($handle) && strlen($handle) === 43 ? $handle : null;
+    }
+
+    /** @param  array{provider: string}  $state */
+    private static function provider(array $state): ?Provider
+    {
+        try {
+            $provider = Federation::provider($state['provider']);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+
+        return $provider !== null && $provider->isIdent() ? $provider : null;
+    }
+
+    private static function guard(): ?string
+    {
+        $guard = config('eduksx.federation.guard');
+
+        return is_string($guard) && $guard !== '' ? $guard : null;
+    }
+
+    private static function key(string $handle): string
+    {
+        return self::PREFIX.hash('sha256', $handle);
+    }
+
+    /** Schlüssel aus APP_KEY und Griff (HKDF, Auflage P221-3). */
+    private static function encrypter(string $handle): Encrypter
+    {
+        $appKey = (string) config('app.key');
+        if (str_starts_with($appKey, 'base64:')) {
+            $appKey = (string) base64_decode(substr($appKey, 7), true);
+        }
+
+        return new Encrypter(hash_hkdf('sha256', $appKey, 32, 'eduksx.ident_claims.v1', $handle), 'aes-256-gcm');
+    }
+
+    /** @param  array<string, mixed>  $state */
+    private static function save(string $handle, array $state): void
+    {
+        $ttl = min(self::MAX_TTL, max(60, (int) config('session.lifetime', 120) * 60));
+        Cache::put(self::key($handle), self::encrypter($handle)->encryptString((string) json_encode($state, JSON_THROW_ON_ERROR)), $ttl);
+    }
+
+    /** @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string}|null */
+    private static function load(string $handle): ?array
+    {
+        $payload = Cache::get(self::key($handle));
+        if (! is_string($payload)) {
+            return null;
+        }
+        try {
+            $state = json_decode(self::encrypter($handle)->decryptString($payload), true, 32, JSON_THROW_ON_ERROR);
+        } catch (DecryptException|\JsonException) {
+            return null;
+        }
+        if (! is_array($state) || ! is_string($state['provider'] ?? null) || ! is_string($state['account'] ?? null) || ! is_array($state['claims'] ?? null) || ! is_string($state['claims']['sub'] ?? null)) {
+            return null;
+        }
+
+        /** @var array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string} $state */
+        return $state;
+    }
+
+    /**
+     * Verzeichnis je Subjekt und Organisation (nur Hashes der Cache-Schlüssel), damit Ereignisse von Ident löschen können.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private static function index(string $handle, Provider $provider, array $claims): void
+    {
+        $keys = [self::PREFIX.'subject.'.hash('sha256', $provider->issuer."\n".$claims['sub'])];
+        $organization = self::organizationOf($claims);
+        if ($organization !== null) {
+            $keys[] = self::PREFIX.'organization.'.hash('sha256', $organization);
+        }
+        foreach ($keys as $index) {
+            $entries = array_values(array_filter((array) Cache::get($index, []), fn ($k): bool => is_string($k) && Cache::has($k)));
+            $entries[] = self::key($handle);
+            Cache::put($index, array_values(array_unique($entries)), self::MAX_TTL);
+        }
+    }
+
+    private static function forgetIndex(string $index): void
+    {
+        foreach ((array) Cache::pull($index, []) as $key) {
+            if (is_string($key) && str_starts_with($key, self::PREFIX)) {
+                Cache::forget($key);
+            }
+        }
+    }
+}

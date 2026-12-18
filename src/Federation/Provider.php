@@ -13,6 +13,8 @@ use InvalidArgumentException;
  *   werden abgewiesen, damit nichts nachgeladen wird.
  * - Das Client-Geheimnis steht nie hier: es liegt verschlüsselt in den Einstellungen unter secretSetting() (Auflage P3);
  *   unbekannte Schlüssel wie `client_secret` werden abgewiesen.
+ * - Art `ident` (#221): zusätzlich `offline_access` (immer gesetzt) und der Audience-Scope von Zitadel; `acr` zählt nur
+ *   mit `second_factor`.
  * - `second_factor`: `acr`/`amr` des Anbieters zählen nur als zweiter Faktor, wenn das für den Anbieter freigegeben ist
  *   (KONZEPT-ANMELDUNG §4, Plan §3 Zeile 4). Vorgabe: nein.
  *
@@ -28,6 +30,9 @@ final readonly class Provider
      * Abruf der Modulliste (#232, Ausnahme zu P2 nach EduKSX-Architektur `PLAN-S3-S6-S7` §3).
      */
     public const IDENT_AUDIENCE_SCOPE = '/^urn:zitadel:iam:org:project:id:[0-9]{1,30}:aud$/';
+
+    /** Zusätzlich nur bei der Art `ident`: Refresh-Token für die Erneuerung der Claims nach höchstens 5 Minuten (#221, P3a). */
+    public const OFFLINE_SCOPE = 'offline_access';
 
     /** Mandanten-Platzhalter von Entra, die mehrere Mandanten zulassen und deshalb verboten sind. */
     public const ENTRA_MULTI_TENANT = ['common', 'organizations', 'consumers'];
@@ -62,7 +67,7 @@ final readonly class Provider
             throw new InvalidArgumentException("Anbieter «{$key}»: unbekannte Einstellung ".implode(', ', $unknown).'; das Client-Geheimnis gehört verschlüsselt in die Einstellungen.');
         }
         $kind = ProviderKind::tryFrom((string) ($config['kind'] ?? ''))
-            ?? throw new InvalidArgumentException("Anbieter «{$key}»: Art muss entra oder generic sein.");
+            ?? throw new InvalidArgumentException("Anbieter «{$key}»: Art muss entra, generic oder ident sein.");
         $issuer = rtrim(trim((string) ($config['issuer'] ?? '')), '/');
         $clientId = trim((string) ($config['client_id'] ?? ''));
         if ($clientId === '') {
@@ -84,14 +89,20 @@ final readonly class Provider
             }
         } elseif (! self::isHttpsUrl($issuer)) {
             throw new InvalidArgumentException("Anbieter «{$key}»: Aussteller muss eine https-Adresse ohne Anfrage und Fragment sein.");
+        } elseif (str_ends_with((string) parse_url($issuer, PHP_URL_HOST), '.invalid') && app()->bound('env') && app()->isProduction()) {
+            // Test-Anbieter (Testing\FakeIdent, P221-13) nie in Produktion
+            throw new InvalidArgumentException("Anbieter «{$key}»: Aussteller unter .invalid ist nur für Tests.");
         }
 
         $scopes = array_values(array_unique(array_map('strval', (array) ($config['scopes'] ?? ['openid']))));
         if (! in_array('openid', $scopes, true)) {
             array_unshift($scopes, 'openid');
         }
-        $ident = app()->bound('config') && $key === config('eduksx.federation.ident_provider');
-        $unknown = array_values(array_filter(array_diff($scopes, self::SCOPES), fn (string $s): bool => ! $ident || preg_match(self::IDENT_AUDIENCE_SCOPE, $s) !== 1));
+        $ident = $kind === ProviderKind::Ident || (app()->bound('config') && $key === config('eduksx.federation.ident_provider'));
+        if ($kind === ProviderKind::Ident && ! in_array(self::OFFLINE_SCOPE, $scopes, true)) {
+            $scopes[] = self::OFFLINE_SCOPE;   // Erneuerung der Claims ohne neue Anmeldung (R18, #221)
+        }
+        $unknown = array_values(array_filter(array_diff($scopes, self::SCOPES), fn (string $s): bool => ! $ident || (preg_match(self::IDENT_AUDIENCE_SCOPE, $s) !== 1 && ($kind !== ProviderKind::Ident || $s !== self::OFFLINE_SCOPE))));
         if ($unknown !== []) {
             throw new InvalidArgumentException("Anbieter «{$key}»: Scopes nicht erlaubt: ".implode(', ', $unknown).' (nur '.implode(', ', self::SCOPES).').');
         }
@@ -99,6 +110,12 @@ final readonly class Provider
         $label = isset($config['label']) ? trim((string) $config['label']) : null;
 
         return new self($key, $kind, $issuer, $clientId, $scopes, $tenantId, (bool) ($config['second_factor'] ?? false), $label === '' ? null : $label);
+    }
+
+    /** Ist das der Anbieter EduKSX-Ident mit Claims nach spec/v2 (#221)? */
+    public function isIdent(): bool
+    {
+        return $this->kind === ProviderKind::Ident;
     }
 
     /** Schlüssel der Einstellung (Typ `secret`), unter dem das Client-Geheimnis verschlüsselt liegt. */

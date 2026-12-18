@@ -5,6 +5,7 @@ namespace EduKSX\Core\Events;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
+use EduKSX\Core\Federation\IdentClaims;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ProfileClaims;
 use EduKSX\Core\Federation\Provider;
@@ -99,6 +100,7 @@ final class IdentAccountEvents
             return;
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->lock($accountId));
+        self::forgetClaims($event);
         FederationAudit::lifecycle('account.locked_by_ident', $provider, 'account', $accountId);
     }
 
@@ -109,6 +111,7 @@ final class IdentAccountEvents
             return;
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->delete($accountId));
+        self::forgetClaims($event);
         IdentityLinks::forgetAccount($accountId);
         FederationAudit::lifecycle('account.deleted_by_ident', $provider, 'account', $accountId);
         // Bezug auf das Konto im Sicherheitsprotokoll entfernen (F79): der Nachweis bleibt mit dem Pseudonym `target_ref` (D3)
@@ -145,7 +148,17 @@ final class IdentAccountEvents
             return;
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->removeOrganization($organizationId));
+        IdentClaims::forgetOrganization($organizationId);   // Claims dieser Organisation löschen (#221, P221-5)
         FederationAudit::lifecycle('organization.removed_by_ident', $provider, 'organization', $organizationId, $organizationId);
+    }
+
+    /** Claims von Ident zum `subject` des Ereignisses löschen (#221, P221-5). */
+    private static function forgetClaims(PlatformEventReceived $event): void
+    {
+        $subject = $event->data['subject'] ?? null;
+        if (is_string($subject) && $subject !== '') {
+            IdentClaims::forgetSubject(self::provider($event)->issuer, $subject);
+        }
     }
 
     /**
