@@ -60,6 +60,8 @@ final class AuditHoldsTest extends TestCase
         ]);
     }
 
+    private string $second = '';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -68,7 +70,7 @@ final class AuditHoldsTest extends TestCase
         Assignments::installFirstAdmin(self::ORG, 'konto-1');
         self::role('konto-2', 'org_admin');
         self::role('konto-9', 'governance.security_officer');
-        self::role('konto-10', 'governance.security_officer');
+        $this->second = self::role('konto-10', 'governance.security_officer');
         SecurityLog::step('login.failed', null, 'failed', self::ORG, [], null, new Actor('user', self::PERSON));
     }
 
@@ -121,7 +123,9 @@ final class AuditHoldsTest extends TestCase
         // Verlängern und Aufheben laufen gleich; je Halt ist nur ein Antrag offen
         $extend = AuditHolds::request(self::ORG, 'konto-10', AuditHolds::EXTEND, ['hold_id' => $hold, 'review_on' => '2027-06-01']);
         $this->assertNotSame([], self::refused(fn () => AuditHolds::request(self::ORG, 'konto-9', AuditHolds::RELEASE, ['hold_id' => $hold])));
-        $this->assertTrue(AuditHolds::overview(self::ORG, 'konto-9')['holds'][0]['pending']);
+        $overview = AuditHolds::overview(self::ORG, 'konto-9');
+        $this->assertTrue($overview['holds'][0]['pending']);
+        $this->assertSame(['ISV-2026-014', $hold], [$overview['requests'][0]['case_ref'], $overview['requests'][0]['hold_id']], 'die zweite Person sieht, welcher Halt gemeint ist');
         AuditHolds::confirm(self::ORG, $extend, 'konto-9');
         $this->assertSame('2027-06-01', substr((string) DB::table('security_holds')->value('review_on'), 0, 10));
         $release = AuditHolds::request(self::ORG, 'konto-9', AuditHolds::RELEASE, ['hold_id' => $hold]);
@@ -156,6 +160,13 @@ final class AuditHoldsTest extends TestCase
         $this->assertSame(4, DB::table('security_events')->where('action', 'like', 'access.audit.hold%')->where('result', 'denied')->count());
         $this->assertSame('open', DB::table('security_hold_requests')->value('state'));
 
+        // verliert die antragstellende Person das Recht, lässt sich ihr Antrag nicht mehr bestätigen
+        $other = AuditHolds::request(self::ORG, 'konto-10', AuditHolds::PLACE, self::place());
+        Assignments::revoke($this->second, 'konto-1');
+        $this->assertNotSame([], self::refused(fn () => AuditHolds::confirm(self::ORG, $other, 'konto-9')));
+        $this->assertSame('open', DB::table('security_hold_requests')->where('id', $other)->value('state'));
+        $this->assertSame(0, DB::table('security_holds')->count());
+
         $holders = array_values(array_filter(AccessAdministration::roles(), fn (string $role): bool => AccessAdministration::grants($role, AccessAdministration::AUDIT_HOLD)));
         sort($holders);
         $this->assertSame(['governance.data_protection_officer', 'governance.security_officer'], $holders);
@@ -185,6 +196,12 @@ final class AuditHoldsTest extends TestCase
 
         AuditHolds::reject(self::ORG, $empty, 'konto-10');
         $open = AuditHolds::request(self::ORG, 'konto-9', AuditHolds::PLACE, [...self::place(), 'actor_id' => null, 'target' => ['type' => 'account', 'id' => 'konto-98']]);
+        // Vergessen: entschiedene Anträge verlieren das Konto, offene Anträge des Kontos fallen weg
+        $this->assertSame(1, AuditHolds::forget('konto-10'));
+        $this->assertSame(['rejected', null, 'konto-9'], array_values((array) DB::table('security_hold_requests')->where('id', $empty)->first(['state', 'decided_by_id', 'requested_by_id'])));
+        $own = AuditHolds::request(self::ORG, 'konto-10', AuditHolds::PLACE, [...self::place(), 'actor_id' => null, 'target' => ['type' => 'account', 'id' => 'konto-97']]);
+        $this->assertSame(1, AuditHolds::forget('konto-10'));
+        $this->assertFalse(DB::table('security_hold_requests')->where('id', $own)->exists());
         $this->travel(31)->days();
         $this->assertSame(1, AuditHolds::prune());
         $this->assertFalse(DB::table('security_hold_requests')->where('id', $open)->exists());

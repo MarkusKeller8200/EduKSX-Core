@@ -404,7 +404,7 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/protokoll/halt', self::as('konto-9'))->assertOk()->assertSee('ISV-2026-014')->assertSee('Zurückziehen')->assertDontSee('Bestätigen');
         $this->get('/rechte/protokoll/halt', self::as('konto-10'))->assertOk()->assertSee('Bestätigen');
         $this->withSession($fresh)->post("/rechte/protokoll/halt/{$request}/bestaetigen", [], self::as('konto-9'))->assertSessionHasErrors('schritt');
-        $this->post("/rechte/protokoll/halt/{$request}/bestaetigen", [], self::as('konto-10'))->assertSessionHasErrors('schritt');
+        $this->withSession([StepUp::SESSION => 0])->post("/rechte/protokoll/halt/{$request}/bestaetigen", [], self::as('konto-10'))->assertSessionHasErrors('schritt');
         $this->withSession($fresh)->post("/rechte/protokoll/halt/{$request}/bestaetigen", [], self::as('konto-10'))->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('security_hold_entries')->count());
         $this->get('/rechte/protokoll/halt', self::as('konto-10'))->assertOk()->assertSee('Aufheben beantragen');
@@ -414,5 +414,9 @@ final class AccessAdminTest extends TestCase
         $release = (string) DB::table('security_hold_requests')->where('state', 'open')->value('id');
         $this->withSession($fresh)->post("/rechte/protokoll/halt/{$release}/ablehnen", [], self::as('konto-9'))->assertSessionHasNoErrors();
         $this->assertNull(DB::table('security_holds')->value('released_at'));
+        // Versuche ohne Recht oder ohne frischen zweiten Faktor stehen mit der Aktion des Pfads im Protokoll
+        $count = fn (string $action, string $result): int => DB::table('security_events')->where('action', $action)->where('result', $result)->count();
+        $this->assertSame([1, 1, 1, 1], [$count('access.audit.hold_requested', 'failed'), $count('access.audit.hold_requested', 'denied'),
+            $count('access.audit.hold_confirmed', 'failed'), $count('access.audit.holds_viewed', 'denied')]);
     }
 }

@@ -3,6 +3,7 @@
 use EduKSX\Core\Database\StrictSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -25,7 +26,7 @@ return new class extends Migration
             $t->string('step', 10);
             $t->string('state', 10);
             $t->json('payload')->nullable();
-            $t->string('requested_by_id', 255);
+            $t->string('requested_by_id', 255)->nullable();
             $t->string('decided_by_id', 255)->nullable();
             $t->timestamp('decided_at')->nullable();
             $t->timestamps();
@@ -37,6 +38,8 @@ return new class extends Migration
             'security_hold_requests_decided_check' => '("state" = \'open\') = ("decided_at" is null)',
             'security_hold_requests_payload_check' => '"state" = \'open\' or "payload" is null',
         ]);
+        // je Halt höchstens ein offener Antrag, auch bei gleichzeitigen Anfragen
+        DB::statement('create unique index "security_hold_requests_open_unique" on "security_hold_requests" ("security_hold_id") where "state" = \'open\'');
         StrictSchema::comment('security_hold_requests');
     }
 

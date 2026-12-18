@@ -7,9 +7,12 @@ use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityHolds;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -28,7 +31,7 @@ final class AccessHoldsController
 
     public function index(Request $request): Response
     {
-        $who = $this->who($request);
+        $who = $this->who($request, 'access.audit.holds_viewed');
         try {
             $overview = AuditHolds::overview($who['organization'], $who['account']);
         } catch (AssignmentRefused) {
@@ -43,9 +46,11 @@ final class AccessHoldsController
 
     public function store(Request $request): RedirectResponse
     {
-        $who = $this->who($request);
+        $who = $this->who($request, 'access.audit.hold_requested');
         $back = redirect()->route('eduksx.access.holds')->withHeaders(self::HEADERS);
         if (! StepUp::isFresh($request)) {
+            $this->note($who, 'access.audit.hold_requested', 'failed');
+
             return $back->withErrors(['schritt' => __('eduksx::access.hold_step_up')]);
         }
         $text = function (string $field) use ($request): ?string {
@@ -77,12 +82,15 @@ final class AccessHoldsController
 
     public function decide(Request $request, string $id, string $step): RedirectResponse
     {
-        $who = $this->who($request);
         if (! in_array($step, ['bestaetigen', 'ablehnen'], true)) {
             abort(404);
         }
+        $action = $step === 'bestaetigen' ? 'access.audit.hold_confirmed' : 'access.audit.hold_rejected';
+        $who = $this->who($request, $action);
         $back = redirect()->route('eduksx.access.holds')->withHeaders(self::HEADERS);
         if (! StepUp::isFresh($request)) {
+            $this->note($who, $action, 'failed');
+
             return $back->withErrors(['schritt' => __('eduksx::access.hold_step_up')]);
         }
         try {
@@ -97,25 +105,37 @@ final class AccessHoldsController
     }
 
     /**
-     * Wer handelt; ohne das Recht hält der Baustein den abgewiesenen Versuch im Protokoll fest, die Antwort bleibt 403.
+     * Wer handelt; ohne das Recht steht der abgewiesene Versuch mit der Aktion des Pfads im Protokoll, ohne Eingaben,
+     * die Antwort bleibt 403.
      *
      * @return array{organization: string, account: string}
      */
-    private function who(Request $request): array
+    private function who(Request $request, string $action): array
     {
         if (! AccessAdmin::available() || ! $request->hasSession()) {
             abort(404);
         }
         $who = AccessAdmin::context($request) ?? abort(403);
         if (! AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::AUDIT_HOLD)) {
-            try {
-                AuditHolds::overview($who['organization'], $who['account']);
-            } catch (AssignmentRefused) {
-                // die Antwort bleibt dieselbe
-            }
+            $this->note($who, $action, 'denied');
             abort(403);
         }
 
         return $who;
+    }
+
+    /**
+     * Versuch ohne Recht oder ohne frischen zweiten Faktor im Protokoll festhalten (wie F82), nie mit Eingaben.
+     *
+     * @param  array{organization: string, account: string}  $who
+     */
+    private function note(array $who, string $action, string $result): void
+    {
+        if (! SecurityLog::installed() || ! Str::isUuid($who['organization'])) {
+            return;
+        }
+        SecurityLog::step($action, null, $result, strtolower($who['organization']),
+            ($result === 'failed' ? ['step_up' => false] : []) + (Str::isUuid($who['account']) ? [] : ['by' => $who['account']]), null,
+            new Actor('user', Str::isUuid($who['account']) ? $who['account'] : null));
     }
 }

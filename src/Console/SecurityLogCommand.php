@@ -37,7 +37,11 @@ final class SecurityLogCommand extends Command
         } catch (Throwable $e) {
             Log::warning('eduksx.security.denied_flush_failed', ['exception' => $e::class]);
         }
-        AuditHolds::prune();   // verfallene und alte Anträge auf einen Halt (E76)
+        try {
+            AuditHolds::prune();   // verfallene und alte Anträge auf einen Halt (E76)
+        } catch (Throwable $e) {
+            Log::warning('eduksx.security.hold_requests_prune_failed', ['exception' => $e::class]);
+        }
         $expired = SecurityHolds::expire();
         if ($expired > 0) {
             $this->warn("{$expired} Halt(e) nach der Höchstdauer von ".SecurityHolds::MAX_YEARS.' Jahren aufgehoben.');

@@ -8,6 +8,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -80,11 +81,16 @@ final class AuditHolds
         }
         $id = (string) Str::uuid7();
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
-        DB::table(self::TABLE)->insert([
-            'id' => $id, 'organization_id' => $organizationId, 'security_hold_id' => $holdId, 'step' => $step, 'state' => 'open',
-            'payload' => json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'requested_by_id' => $by,
-            'decided_by_id' => null, 'decided_at' => null, 'created_at' => $now, 'updated_at' => $now,
-        ]);
+        try {
+            DB::table(self::TABLE)->insert([
+                'id' => $id, 'organization_id' => $organizationId, 'security_hold_id' => $holdId, 'step' => $step, 'state' => 'open',
+                'payload' => json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'requested_by_id' => $by,
+                'decided_by_id' => null, 'decided_at' => null, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // gleichzeitiger zweiter Antrag: Der eindeutige Index lässt je Halt nur einen offenen zu
+            throw new AssignmentRefused(['Zu diesem Halt ist schon ein Antrag offen.']);
+        }
         SecurityLog::step('access.audit.hold_requested', self::target($id), 'ok', $organizationId, [...self::by($by), 'step' => $step], null, $actor);
 
         return $id;
@@ -104,6 +110,11 @@ final class AuditHolds
         if ($request['requested_by'] === $by) {
             SecurityLog::step('access.audit.hold_confirmed', self::target($request['id']), 'denied', $organizationId, self::by($by), null, $actor);
             throw new AssignmentRefused(['Den eigenen Antrag bestätigt eine zweite Person (E76).']);
+        }
+        if ($request['requested_by'] === '' || ! self::holds($organizationId, $request['requested_by'])) {
+            // die antragstellende Person hat das Recht nicht mehr (oder ist vergessen): ablehnen und neu beantragen
+            SecurityLog::step('access.audit.hold_confirmed', self::target($request['id']), 'denied', $organizationId, [...self::by($by), 'requester' => false], null, $actor);
+            throw new AssignmentRefused(['Die antragstellende Person hat das Recht nicht mehr. Den Antrag ablehnen und neu stellen.']);
         }
         $payload = $request['payload'];
         try {
@@ -152,6 +163,8 @@ final class AuditHolds
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, 'access.audit.holds_viewed', null);
         $requests = [];
         $pending = [];
+        $open = SecurityHolds::open($organizationId);
+        $known = array_column($open, null, 'id');
         foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', 'open')->orderBy('created_at')->orderBy('id')->get() as $row) {
             $payload = self::decode($row->payload);
             $target = is_array($payload['target'] ?? null) ? $payload['target'] : null;
@@ -161,18 +174,19 @@ final class AuditHolds
             }
             $requests[] = [
                 'id' => (string) $row->id, 'step' => (string) $row->step, 'hold_id' => $holdId,
-                'case_ref' => is_string($payload['case_ref'] ?? null) ? $payload['case_ref'] : null,
-                'kind' => is_string($payload['kind'] ?? null) ? $payload['kind'] : null,
+                // beim Verschieben und Aufheben nennt die Übersicht den Halt, damit die zweite Person weiss, was sie bestätigt
+                'case_ref' => is_string($payload['case_ref'] ?? null) ? $payload['case_ref'] : ($known[$holdId ?? '']['case_ref'] ?? null),
+                'kind' => is_string($payload['kind'] ?? null) ? $payload['kind'] : ($known[$holdId ?? '']['kind'] ?? null),
                 'review_on' => is_string($payload['review_on'] ?? null) ? $payload['review_on'] : null,
                 'selection' => match (true) {
                     is_string($payload['actor_id'] ?? null) => 'actor: '.$payload['actor_id'],
                     $target !== null && is_string($target['type'] ?? null) && is_string($target['id'] ?? null) => $target['type'].': '.$target['id'],
                     default => null,
                 },
-                'requested_at' => str_replace(' ', 'T', substr((string) $row->created_at, 0, 19)).'Z', 'own' => (string) $row->requested_by_id === $by,
+                'requested_at' => str_replace(' ', 'T', substr((string) $row->created_at, 0, 19)).'Z', 'own' => $row->requested_by_id === $by,
             ];
         }
-        $holds = array_map(fn (array $hold): array => [...$hold, 'pending' => isset($pending[$hold['id']])], SecurityHolds::open($organizationId));
+        $holds = array_map(fn (array $hold): array => [...$hold, 'pending' => isset($pending[$hold['id']])], $open);
         SecurityLog::step('access.audit.holds_viewed', null, 'ok', $organizationId, [...self::by($by), 'holds' => count($holds), 'requests' => count($requests)], null, $actor);
 
         return ['holds' => $holds, 'requests' => $requests];
@@ -196,10 +210,10 @@ final class AuditHolds
     }
 
     /**
-     * Kontolöschung: offene Anträge, die das Konto als Auswahl nennen, verwerfen; das Konto als antragstellende oder
-     * entscheidende Person aus entschiedenen Anträgen entfernen ist Sache des Moduls nach Ablauf der Nachweisfrist.
+     * Kontolöschung: offene Anträge verwerfen, die das Konto gestellt hat oder die es als Auswahl nennen; in
+     * entschiedenen Anträgen das Konto als antragstellende und entscheidende Person entfernen.
      *
-     * @return int Anzahl der verworfenen Anträge
+     * @return int Anzahl der verworfenen und bereinigten Anträge
      */
     public static function forget(string $accountId): int
     {
@@ -207,7 +221,10 @@ final class AuditHolds
         if ($id === '' || ! Schema::hasTable(self::TABLE)) {
             return 0;
         }
-        $dropped = 0;
+        $ids = array_values(array_unique([$accountId, $id]));
+        $dropped = DB::table(self::TABLE)->where('state', 'open')->whereIn('requested_by_id', $ids)->delete()
+            + DB::table(self::TABLE)->whereIn('requested_by_id', $ids)->update(['requested_by_id' => null])
+            + DB::table(self::TABLE)->whereIn('decided_by_id', $ids)->update(['decided_by_id' => null]);
         foreach (DB::table(self::TABLE)->where('state', 'open')->get(['id', 'payload']) as $row) {
             $payload = self::decode($row->payload);
             $target = is_array($payload['target'] ?? null) ? $payload['target'] : [];
@@ -318,7 +335,7 @@ final class AuditHolds
 
         return [
             'id' => (string) $row->id, 'step' => (string) $row->step, 'hold_id' => is_string($row->security_hold_id) ? $row->security_hold_id : null,
-            'requested_by' => (string) $row->requested_by_id, 'payload' => self::decode($row->payload),
+            'requested_by' => is_string($row->requested_by_id) ? $row->requested_by_id : '', 'payload' => self::decode($row->payload),
         ];
     }
 
@@ -409,8 +426,7 @@ final class AuditHolds
         }
         $organizationId = strtolower($organizationId);
         $actor = new Actor('user', Str::isUuid($by) ? $by : null);
-        $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-        if (GrantAuthority::problems(AccessAdministration::AUDIT_HOLD, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+        if (! self::holds($organizationId, $by)) {
             SecurityLog::step($action, $target, 'denied', $organizationId, self::by($by), null, $actor);
             throw new AssignmentRefused(['Für diesen Schritt fehlt das Recht für die ganze Organisation (R26).']);
         }
@@ -419,6 +435,14 @@ final class AuditHolds
     }
 
     /** @return array<string, string> */
+    private static function holds(string $organizationId, string $account): bool
+    {
+        $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
+
+        return GrantAuthority::problems(AccessAdministration::AUDIT_HOLD, Assignments::effective($organizationId, $account), $whole, Module::key()) === [];
+    }
+
+    /** @return array{by?: string} */
     private static function by(string $by): array
     {
         return Str::isUuid($by) ? [] : ['by' => $by];
