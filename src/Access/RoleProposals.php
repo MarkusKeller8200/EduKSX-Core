@@ -103,7 +103,7 @@ final class RoleProposals
      * Rolle schon offen oder bestätigt ist oder unter demselben Auftrag abgelehnt wurde (der Befehl lässt sich
      * wiederholen, ohne Abgelehntes zurückzubringen).
      *
-     * @param  iterable<array{organization_id?: string|null, subject: string, role: string}>  $accounts  Konten mit ihrer bisherigen Rolle; die Organisation fehlt bei Rollen der Plattform
+     * @param  iterable<array<string, mixed>>  $accounts  Konten mit ihrer bisherigen Rolle ({@see RoleTakeoverSource::accounts()}); geprüft wird jeder Eintrag, Ungültiges wird übersprungen
      * @param  string  $reference  Geschäfts- oder Beschlussnummer des Auftrags zur Umstellung, keine Namen
      * @param  bool  $dryRun  nur zählen, nichts schreiben
      * @return array{created: int, known: int, skipped: int}
@@ -124,10 +124,11 @@ final class RoleProposals
             $now = self::now();
             foreach ($accounts as $account) {
                 $subject = $account['subject'] ?? null;
-                $target = is_string($account['role'] ?? null) ? ($map[$account['role']] ?? null) : null;
+                $previous = $account['role'] ?? null;
+                $target = is_string($previous) ? ($map[$previous] ?? null) : null;
                 $organizationId = $account['organization_id'] ?? null;
                 $organizationId = is_string($organizationId) && Str::isUuid($organizationId) && strtolower($organizationId) !== AccessState::PLATFORM ? strtolower($organizationId) : null;
-                if (! is_string($subject) || $subject === '' || $subject === self::SYSTEM || strlen($subject) > 255 || preg_match('/[@\s]/', $subject) === 1
+                if (! is_string($subject) || ! is_string($previous) || $subject === '' || $subject === self::SYSTEM || strlen($subject) > 255 || preg_match('/[@\s]/', $subject) === 1
                     || $target === null || ($target['platform'] ? ($account['organization_id'] ?? null) !== null : $organizationId === null)) {
                     $result['skipped']++;
 
@@ -148,7 +149,7 @@ final class RoleProposals
                 }
                 $id = (string) Str::uuid7();
                 DB::table(self::TABLE)->insert([
-                    'id' => $id, 'organization_id' => $organizationId, 'subject' => $subject, 'previous_role' => (string) $account['role'], 'role' => $target['role'],
+                    'id' => $id, 'organization_id' => $organizationId, 'subject' => $subject, 'previous_role' => $previous, 'role' => $target['role'],
                     'state' => self::OPEN, 'reference' => $reference, 'expires_at' => self::store($now->addDays(self::validDays())),
                     'created_at' => self::store($now), 'created_by_id' => self::SYSTEM, 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM,
                 ]);
