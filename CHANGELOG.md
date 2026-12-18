@@ -58,6 +58,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Schema 2 ein Gate von Laravel an, das über `AccessCheck` entscheidet. Das Objekt nennt seine Geltungsbereiche über
   `Access\AccessScoped` oder als Liste; ohne Claim, ohne verständliches Objekt oder ohne gültiges Manifest wird
   verweigert. Kein Super-Admin an der Prüfung vorbei. Das bisherige Modell (`Abilities::registerGates()`) bleibt.
+- **Rollenmodell, Nachweis je Regel (#148, R35):** `tests/regeln-rollen.php` ordnet jede Regel des Rollenkonzepts
+  einer Etappe zu; `RegelnachweisTest` weist in der CI nach, dass jede Regel zugeordnet ist und jede Regel einer
+  umgesetzten Etappe (heute 2a) mindestens einen Test hat, der sie nennt.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

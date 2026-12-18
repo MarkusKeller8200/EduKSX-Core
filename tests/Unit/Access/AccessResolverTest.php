@@ -86,7 +86,7 @@ final class AccessResolverTest extends TestCase
         $this->assertSame([], AccessManifest::problems(self::manifest()));
     }
 
-    /** R27: Erlaubt ist ein Zugriff über einen vollständigen Weg; die Erklärung nennt seine Herkunft. */
+    /** R19, R27: Erlaubt ist ein Zugriff über einen vollständigen Weg; die Erklärung nennt seine Herkunft. */
     public function test_allows_a_complete_path_and_explains_its_origin(): void
     {
         $decision = self::decide([self::entry(inherited: true)]);
@@ -101,7 +101,7 @@ final class AccessResolverTest extends TestCase
         $this->assertSame(['allowed', 'reason', 'ability', 'paths', 'rejected'], array_keys($decision->explain()));
     }
 
-    /** R34: Ohne Einträge, ohne passende Modulrolle oder mit einer Rolle, die das Manifest nicht kennt: verweigert. */
+    /** R14, R34: Ohne Einträge, ohne passende Modulrolle oder mit einer Rolle, die das Manifest nicht kennt: verweigert. */
     public function test_denies_without_a_role_that_holds_the_ability(): void
     {
         foreach ([[], [self::entry(role: 'sensitive_exporter')], [self::entry(role: 'unknown')]] as $entries) {

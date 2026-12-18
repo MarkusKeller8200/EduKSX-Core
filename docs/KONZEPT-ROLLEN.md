@@ -820,6 +820,20 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 | E59 | Lokaler Betrieb ohne Ident gilt in Produktion nur mit eigener Bestätigung; sonst verweigert die Prüfung alles und meldet es | Claim und Entzug | #148 | Im Test |
 | E60 | Art des Akteurs (Person, Gast, Servicekonto) steht im Claim von Ident; der Core liest sie aus dem Token, nie vom Modul | Claim und Entzug, Einheitliche serverseitige Prüfung | #148, Ident #36, Architektur #216 | Im Test |
 
+### Nachweis je Regel (R35)
+
+`tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
+
+| Etappe | Regeln | Status |
+| --- | --- | --- |
+| 2a (#148, #159) | R1, R5, R8, R14, R16–R22, R27, R30, R33–R35, R38, R44, R45 | Im Test |
+| 2b (#156) | R3, R6, R7, R9, R12, R25, R26, R32, R36, R37 | Offen |
+| 2c (#157) | R2, R4, R10, R11, R15, R28, R29, R31, R39, R40, R43 | Offen |
+| 4 (Ident #37) | R42 | Offen |
+| 5 (#149) | R13 | Offen |
+| 6 (Registry #322) | R41 | Offen |
+| 9 (#153) | R23, R24 | Offen |
+
 ### Offen je Etappe
 
 Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest und dokumentiert sie dort.
