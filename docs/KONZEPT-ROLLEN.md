@@ -26,6 +26,7 @@ Der Core liefert einen festen Katalog mit 84 zuweisbaren Grundrollen: 83 in 15 B
 - Vererbung gibt nur Rechte dazu, nimmt nie welche weg.
 - Besonders schützenswerte Rechte werden nie vererbt.
 - Rechte auf Felder mit erhöhtem Schutz werden ebenfalls nie vererbt, aber ohne Vier-Augen-Antrag zugewiesen (E77).
+- Sicherungen sieht, erstellt und lädt nur der Plattformbetrieb, nie der Organisations-Admin (E78). Der Download ist ab Werk aus, dient nur dem Umzug einer Instanz und bleibt in Registry aus (SI10).
 - Wer Rollen verwaltet, sieht dadurch keine Fachdaten.
 - Jedes Recht gilt nur im Geltungsbereich seiner Zuweisung.
 - Jede Entscheidung über einen Zugriff ist erklärbar; protokolliert wird nach dem festgelegten Protokollumfang (E33).
@@ -968,6 +969,25 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | q Sperrvermerke | Entschieden über EduKSX-Architektur #247 (18.12.2026): Eine Sperre wirkt auch ohne das Recht; die Tatsache der Einschränkung ist erkennbar, die Einzelheiten brauchen das Recht (DB-Standard B2b Ziffer 1, DB-E26). Für die Auskunft an Betroffene gilt B2b Ziffer 3 (DB-E28; die Fachperson Datenschutz prüft). Gedeckte Angaben sieht ohne Recht niemand ausser über den Notfallzugriff (B2b SV12, E79) | Im Test (Architektur #247) |
 | r Ressourcenschnitt | Entschieden über EduKSX-Architektur #247 (18.12.2026): Module schneiden die Rechte `*_protected` verbindlich nach Zweck, allein über die Wahl der Ressourcen im Manifest (DB-Standard B2b Ziffer 2, DB-E27). Schlüsselform und `elevated` bleiben unverändert | Im Test (Architektur #247) |
 | s Auffällige Zugriffe | **ZU PRÜFEN** mit der Umsetzung: was für diese Feldgruppe als auffälliger Zugriff gilt (z. B. ungewöhnlich viele Datensätze in kurzer Zeit), weil das Lesen keinen frischen Faktor verlangt | Offen (#298) |
+
+## Entscheide 1.23
+
+**Rechte der Datensicherung (#277, #278, #280).** Grundlage ist der Entscheid SI11 in EduKSX-Architektur `docs/KONZEPT-DATENSICHERUNG.md` (BESCHLOSSEN 18.12.2026): Erstellen und Herunterladen nur im Plattformkontext, mindestens `privileged`, zweiter Faktor, Protokoll; nie Organisations-Admin, keine Gäste. Ein Dump enthält die Daten aller Organisationen eines Moduls; deshalb gehört keines der drei Rechte in eine Organisation. Dieser Abschnitt ordnet die Rechte ins Rollenmodell ein und legt nichts fest, was SI1–SI21 widerspricht.
+
+| Nr. | Entscheid | betrifft | Status |
+| --- | --- | --- | --- |
+| E78 | Die Datensicherung kennt drei Rechte im Plattformkontext: `backups.read` (Liste der Sicherungen ansehen), `backups.create` (Sicherung über die Oberfläche auslösen) und `backups.download` (Sicherung herunterladen). Alle drei sind `privileged`, verlangen Step-up und Protokoll (E65), sind nie vererbbar und nie delegierbar und nennen als Akteur nur `person`. Organisations-Admin, Grundrollen und Gäste erhalten sie nie (E64, F6). Einzelheiten in der Tabelle unten | Berechtigungsmanifest, Administration (Plattformrollen), R45 | Offen (Umsetzung #277, #278, #280) |
+
+| Punkt | Festlegung zu E78 | Status |
+| --- | --- | --- |
+| a Kontext | Die drei Rechte sind Plattformrechte (`context: platform`, `scope_types` leer, F2, F3). Ein Modul im Modus `organization` nimmt sie nur auf, wenn es auf `hybrid` umstellt; sonst bleibt die Seite «Sicherungen» aus. Eine Modulrolle mischt sie nicht mit Organisationsrechten (F4) | Offen (Umsetzung #277) |
+| b Schalter vor Recht | Die Rechte wirken nur, wenn der Schalter des Moduls an ist (SI9: `list`, `create`, `download`). Ist er aus, antwortet der Core mit 404, auch mit Recht. Umgekehrt öffnet ein eingeschalteter Schalter nichts ohne Recht: Die Seite verlangt eine Middleware mit Anmeldung und Rechteprüfung, sonst startet der Core nicht. Den Schalter `download` setzt nur der Betrieb in der Konfiguration, nie die Oberfläche; in Modulen mit besonders schützenswerten Personendaten braucht er zusätzlich einen zweiten, bewusst gesetzten Schalter (SI9) | Im Test (#277) |
+| c Lesen | `backups.read` zeigt nur Kennung, Zeitpunkt, Grösse, Herkunft, Zustand, Auslöser (nur die Art: von Hand, Zeitplan, vor Update; nie eine Person) und Ablauf, nie Pfade, Akteure oder Gründe (KONZEPT-DATENSICHERUNG §4.2). Step-up nach E65 (zweiter Faktor höchstens 15 Minuten alt, R7) | Im Test (#277) |
+| d Erstellen | `backups.create` gilt nur für das Auslösen über die Oberfläche. Der Befehl `eduksx:sicherung` und der Zeitplan laufen auf dem Server ohne Recht; wer Serverzugang hat, ist schon Betrieb. Jede Sicherung, auch die abgelehnte, steht im Sicherheitsprotokoll (`backup.created` mit dem Ergebnis `ok`, `denied` oder `failed`). **ZU PRÜFEN** mit KONZEPT-PROTOKOLLIERUNG: ob abgelehnte Versuche einen eigenen Ereignisnamen brauchen | Offen (Oberfläche später) |
+| e Herunterladen | `backups.download` verlangt zusätzlich zu E65 einen zweiten Faktor, der höchstens 10 Minuten alt ist, und einen Pflichtgrund aus einer Auswahl mit Geschäftsnummer, ohne Personendaten. Dazu kommen ein einmaliger, kurzlebiger Link, eine Obergrenze je Zeitraum, Protokoll auch bei Abbruch und ein Alarm bei jedem Download und jedem abgelehnten Versuch (SI12). Die Zuweisung ist ein Vier-Augen-Antrag (`approval: true`, wie E41 für jede Plattformrolle). Ab Werk ist der Download aus und dient nur dem Umzug einer Instanz (SI10); in Registry bleibt er aus | Offen (Umsetzung #280, `triage`) |
+| f Funktionstrennung | Wer `backups.download` hat, verwahrt nicht den privaten Schlüssel des Betriebs (SI4: «Betrieb, getrennte Person»). Solange der Betrieb aus einer Person besteht, bleibt der Download aus. Im Selbst-Hosting hält die Schule den Schlüssel; dort fehlt die Trennung, und `download` bleibt aus (SI4). Das ist eine organisatorische Regel; der Core kann sie nicht prüfen | Offen (Betrieb, MarKusSX-Operation `docs/DATENSICHERUNG-CORE.md`) |
+| g Servicekonten | Keines der drei Rechte lässt `service` zu. Automatische Sicherungen laufen über den Zeitplan auf dem Server, nicht über eine Schnittstelle | Offen (Umsetzung #277) |
+| h Wiederherstellen | Kein Recht in der Oberfläche: Wiederherstellen gibt es nur als Befehl auf dem Server (SI1, `restore_command`, #281) | Erledigt 🟢 (Festlegung) |
 
 ## Entscheide 1.24
 

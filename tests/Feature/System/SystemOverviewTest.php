@@ -89,7 +89,7 @@ final class SystemOverviewTest extends TestCase
     {
         config(['eduksx.system.checks' => []]);
         Log::spy();
-        SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 'zuletzt heute'));
+        SystemChecks::register('suchindex', fn () => SystemCheck::ok('Daten', 'Suchindex', 'zuletzt heute'));
         SystemChecks::register('kaputt', fn () => throw new RuntimeException('geheim@schule.example'));
 
         $checks = SystemChecks::run();

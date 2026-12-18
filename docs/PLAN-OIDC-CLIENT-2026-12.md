@@ -166,5 +166,6 @@ empfohlen.
 | S3 | Entzug der Zugehörigkeit (F5, F9; K2, K5) | Zugehörigkeit sofort weg, ohne weitere Zugehörigkeit Konto gesperrt bis zur Löschfrist; wartet auf `subject` in den Ereignissen (EduKSX-Ident #87) | Offen |
 | S4 | Bestandsabgleich für verpasste Lösch- und Entzugsereignisse (F7, K3) | eigenes Konzept EduKSX-Architektur #245 | Offen |
 | S5 | Endgültig nicht zugestellte Ereignisse (K7, Q6) | Ident meldet sie dem Betrieb (EduKSX-Ident #88). **Lücke bis S4 und #88:** ein endgültig gescheitertes Lösch- oder Entzugsereignis bleibt unerkannt, die Daten bleiben im Modul | Offen |
-| S6 | Profilabgleich (F2, K4) | Freigabeliste `eduksx.federation.profile_claims`, Standard leer, Auflage Q2 (`Federation\ProfileClaims`, Etappe 2) | In Arbeit |
-| S7 | Frist gesperrter Konten (K6) | im Löschkonzept des Moduls (`docs/DATENSCHUTZ.md` des Moduls); Frist entscheidet Markus je Modul | Offen |
+| S6 | Profilabgleich (F2, K4) | Freigabeliste `eduksx.federation.profile_claims`, Standard leer, Auflage Q2 (`Federation\ProfileClaims`, Etappe 2, PR 290) | Im Test |
+| S7 | Frist gesperrter Konten (K6) | Entscheid Markus per Kachel 18.12.2026: **30 Tage** nach der Sperre, gleich wie die Löschfrist in Ident; danach löscht das Modul das Konto. Jedes Modul übernimmt die Frist in sein Löschkonzept (`docs/DATENSCHUTZ.md` des Moduls) | Erledigt |
+| S8 | Organisation in der Sitzung (#232, Q7) | Entscheid Markus per Kachel 18.12.2026: die Organisation liegt nur als SHA-256-Hash in der Sitzung (`Platform\IdentModules`); das genügt für Q7, Ausnahme hiermit festgehalten | Erledigt |

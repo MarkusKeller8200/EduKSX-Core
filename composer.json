@@ -15,6 +15,7 @@
         "opis/json-schema": "^2.6"
     },
     "suggest": {
+        "ext-sodium": "Löschregister, Protokollpaket und verschlüsselte Sicherungen (#276, #278)",
         "ext-zip": "Excel-Dateien (.xlsx) lesen und schreiben (Spreadsheet, #96)"
     },
     "require-dev": {
