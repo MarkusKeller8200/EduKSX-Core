@@ -48,4 +48,7 @@ return [
     'done_approve' => 'The draft has been approved.',
     'done_reject' => 'The draft has been rejected.',
     'done_publish' => 'The mapping has been published and applies from now on.',
+    'content' => 'Content of this version',
+    'closed' => 'This version is closed. The effect is only calculated for open drafts.',
+    'choice_hint' => 'The ticked module roles only count for “Customised”.',
 ];

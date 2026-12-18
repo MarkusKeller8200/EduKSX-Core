@@ -123,6 +123,7 @@ final class AccessAdminTest extends TestCase
     public function test_module_shows_the_pages_without_own_code(): void
     {
         $matrix = $this->get('/rechte', self::as('konto-8'));
+        $matrix->assertHeader('X-Frame-Options', 'DENY');
         $matrix->assertOk()->assertSee('pedagogy.teacher')->assertSee('Lernende lesen')->assertSee('Es gilt die Vorlage des Moduls.')->assertDontSee('konto-17');
 
         $mapping = $this->get('/rechte/zuordnung', self::as('konto-8'));
@@ -136,7 +137,7 @@ final class AccessAdminTest extends TestCase
         $id = (string) DB::table('access_mappings')->value('id');
         $response->assertRedirect('/rechte/zuordnung/'.$id);
 
-        $this->get('/rechte/zuordnung/'.$id, self::as('konto-8'))->assertOk()->assertSee('pupils.contact')->assertSee('Veröffentlichen');
+        $this->get('/rechte/zuordnung/'.$id, self::as('konto-8'))->assertOk()->assertSee('pupils.contact')->assertSee('Erziehungsberechtigte kontaktieren')->assertSee('Veröffentlichen');
         $this->post('/rechte/zuordnung/'.$id.'/veroeffentlichen', [], self::as('konto-8'))->assertRedirect('/rechte/zuordnung/'.$id);
         $this->assertSame(['pedagogy.teacher' => ['reader', 'contact']], RoleMappings::current(self::ORG));
         $this->get('/rechte', self::as('konto-8'))->assertOk()->assertSee('Es gilt die veröffentlichte Zuordnung Nummer 1.');
@@ -154,7 +155,7 @@ final class AccessAdminTest extends TestCase
         $this->post('/rechte/zuordnung', self::form(['pedagogy.teacher' => ['reader', 'contact']]), self::as('konto-8'));
         $id = (string) DB::table('access_mappings')->value('id');
 
-        $this->from('/rechte/zuordnung/'.$id)->post('/rechte/zuordnung/'.$id.'/freigeben', [], self::as('konto-8'))
+        $this->post('/rechte/zuordnung/'.$id.'/freigeben', [], self::as('konto-8'))
             ->assertRedirect('/rechte/zuordnung/'.$id)->assertSessionHasErrors('schritt');
         $this->post('/rechte/zuordnung/'.$id.'/unbekannt', [], self::as('konto-8'))->assertNotFound();
         $this->assertSame(RoleMappings::VALIDATED, RoleMappings::state(self::ORG, $id));

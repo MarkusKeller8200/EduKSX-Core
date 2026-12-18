@@ -10,7 +10,7 @@ use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Access\RoleMatrix;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response as BaseResponse;
 
 /**
  * Seiten der gemeinsamen Rechteverwaltung ({@see AccessAdmin}; Etappe 10, #154): Matrix und Zuordnung
@@ -21,21 +21,24 @@ use Illuminate\Http\Response;
  */
 final class AccessAdminController
 {
+    /** Kein Einbetten, kein Zwischenspeichern: Die Seiten ändern Rechte mit einem Klick. */
+    private const HEADERS = ['Cache-Control' => 'no-store, private', 'X-Frame-Options' => 'DENY', 'Content-Security-Policy' => "frame-ancestors 'none'"];
+
     private const STEPS = ['einreichen' => 'submit', 'freigeben' => 'approve', 'ablehnen' => 'reject', 'veroeffentlichen' => 'publish'];
 
-    public function index(Request $request): Response
+    public function index(Request $request): BaseResponse
     {
         $who = $this->who($request, [AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ]);
         $manifest = RoleMappings::manifest($who['organization']);
 
-        return response()->view('eduksx::access.index', [
+        return $this->page('eduksx::access.index', [
             'rows' => RoleMatrix::rows($manifest, RoleMappings::current($who['organization'])),
             'version' => RoleMappings::version($who['organization']),
             'mappings' => AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::MAPPINGS_READ),
         ]);
     }
 
-    public function mapping(Request $request): Response
+    public function mapping(Request $request): BaseResponse
     {
         $who = $this->who($request, [AccessAdministration::MAPPINGS_READ]);
         $manifest = RoleMappings::manifest($who['organization']);
@@ -56,7 +59,7 @@ final class AccessAdminController
         $moduleRoles = array_map(strval(...), array_keys(is_array($manifest['roles'] ?? null) ? $manifest['roles'] : []));
         sort($moduleRoles);
 
-        return response()->view('eduksx::access.mapping', [
+        return $this->page('eduksx::access.mapping', [
             'lines' => $lines, 'moduleRoles' => $moduleRoles, 'version' => RoleMappings::version($who['organization']),
             'open' => RoleMappings::open($who['organization'], $who['account']),
             'editable' => AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::MAPPINGS_UPDATE),
@@ -95,7 +98,7 @@ final class AccessAdminController
         return $this->draft($this->who($request, [AccessAdministration::MAPPINGS_UPDATE]), []);
     }
 
-    public function show(Request $request, string $id): Response
+    public function show(Request $request, string $id): BaseResponse
     {
         $who = $this->who($request, [AccessAdministration::MAPPINGS_READ]);
         try {
@@ -113,13 +116,24 @@ final class AccessAdminController
             default => [],
         };
 
-        return response()->view('eduksx::access.version', ['version' => $version, 'steps' => $steps]);
+        $manifest = RoleMappings::manifest($who['organization']);
+        $abilities = [];
+        foreach (is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [] as $key => $ability) {
+            $label = is_array($ability) && is_string($ability['label'] ?? null) && $ability['label'] !== '' ? $ability['label'] : (string) $key;
+            $abilities[(string) $key] = ['label' => $label, 'sensitive' => is_array($ability) && ($ability['sensitive'] ?? false) === true];
+        }
+
+        return $this->page('eduksx::access.version', ['version' => $version, 'steps' => $steps, 'abilities' => $abilities]);
     }
 
     public function step(Request $request, string $id, string $step): RedirectResponse
     {
         $who = $this->who($request, [AccessAdministration::MAPPINGS_UPDATE, AccessAdministration::APPROVALS_APPROVE]);
         $call = self::STEPS[$step] ?? abort(404);
+        // wer freigibt oder ablehnt, muss die Wirkung sehen können: nie eine Freigabe ohne Sicht auf die Version
+        if (! AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::MAPPINGS_READ)) {
+            abort(403);
+        }
         if (RoleMappings::state($who['organization'], $id) === null) {
             abort(404);   // nur Versionen der eigenen Organisation
         }
@@ -131,10 +145,10 @@ final class AccessAdminController
                 default => RoleMappings::publish($id, $who['account']),
             };
         } catch (MappingRefused $e) {
-            return back()->withErrors(['schritt' => $e->problems]);
+            return redirect()->route('eduksx.access.version', ['id' => $id])->withErrors(['schritt' => $e->problems])->withHeaders(self::HEADERS);
         }
 
-        return redirect()->route('eduksx.access.version', ['id' => $id])->with('status', __('eduksx::access.done_'.$call));
+        return redirect()->route('eduksx.access.version', ['id' => $id])->with('status', __('eduksx::access.done_'.$call))->withHeaders(self::HEADERS);
     }
 
     /**
@@ -147,10 +161,16 @@ final class AccessAdminController
             $id = RoleMappings::draft($who['organization'], $custom, $who['account']);
             RoleMappings::validate($id, $who['account']);
         } catch (MappingRefused $e) {
-            return back()->withErrors(['schritt' => $e->problems])->withInput();
+            return redirect()->route('eduksx.access.mapping')->withErrors(['schritt' => $e->problems])->withHeaders(self::HEADERS);
         }
 
-        return redirect()->route('eduksx.access.version', ['id' => $id])->with('status', __('eduksx::access.done_draft'));
+        return redirect()->route('eduksx.access.version', ['id' => $id])->with('status', __('eduksx::access.done_draft'))->withHeaders(self::HEADERS);
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function page(string $view, array $data): BaseResponse
+    {
+        return response()->view($view, $data)->withHeaders(self::HEADERS);
     }
 
     /**
@@ -161,7 +181,8 @@ final class AccessAdminController
      */
     private function who(Request $request, array $rights): array
     {
-        if (! AccessAdmin::available()) {
+        // ohne Sitzung kein CSRF-Schutz: Dann gibt es die Seiten nicht
+        if (! AccessAdmin::available() || ! $request->hasSession()) {
             abort(404);
         }
         $who = AccessAdmin::context($request) ?? abort(403);

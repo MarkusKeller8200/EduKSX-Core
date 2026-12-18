@@ -5,7 +5,17 @@
     @if ($version['outdated'])
         <p role="alert">{{ __('eduksx::access.outdated') }}</p>
     @endif
-    @if ($version['roles'] === [])
+    @if ($version['content'] !== [])
+        <h2>{{ __('eduksx::access.content') }}</h2>
+        <ul>
+            @foreach ($version['content'] as $role => $moduleRoles)
+                <li>{{ $role }}: {{ implode(', ', $moduleRoles) ?: __('eduksx::access.state_none') }}</li>
+            @endforeach
+        </ul>
+    @endif
+    @if (! in_array($version['state'], ['draft', 'validated', 'submitted', 'approved'], true))
+        <p>{{ __('eduksx::access.closed') }}</p>
+    @elseif ($version['roles'] === [])
         <p>{{ __('eduksx::access.no_effect') }}</p>
     @else
         <table>
@@ -21,8 +31,15 @@
             @foreach ($version['roles'] as $role => $change)
                 <tr>
                     <th scope="row">{{ $role }}</th>
-                    <td>{{ implode(', ', $change['gained']) ?: '–' }}</td>
-                    <td>{{ implode(', ', $change['lost']) ?: '–' }}</td>
+                    @foreach (['gained', 'lost'] as $side)
+                        <td>
+                            @forelse ($change[$side] as $key)
+                                {{ $abilities[$key]['label'] ?? $key }} ({{ $key }}@if ($abilities[$key]['sensitive'] ?? false), {{ __('eduksx::access.sensitive') }}@endif)@if (! $loop->last); @endif
+                            @empty
+                                –
+                            @endforelse
+                        </td>
+                    @endforeach
                 </tr>
             @endforeach
             </tbody>

@@ -20,7 +20,7 @@
                 <td>{{ implode(', ', $row['module_roles']) ?: '–' }}</td>
                 <td>
                     @forelse ($row['abilities'] as $ability)
-                        <span title="{{ $ability['key'] }}">{{ $ability['label'] }}@if ($ability['sensitive']) ({{ __('eduksx::access.sensitive') }})@endif</span>@if (! $loop->last), @endif
+                        {{ $ability['label'] !== '' ? $ability['label'] : $ability['key'] }} ({{ $ability['key'] }}@if ($ability['sensitive']), {{ __('eduksx::access.sensitive') }}@endif)@if (! $loop->last), @endif
                     @empty
                         –
                     @endforelse

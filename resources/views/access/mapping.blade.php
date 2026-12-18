@@ -12,6 +12,7 @@
     @endif
     <form method="post" action="{{ route('eduksx.access.mapping.store') }}">
         @csrf
+        <p id="hinweis-auswahl">{{ __('eduksx::access.choice_hint') }}</p>
         @foreach ($lines as $index => $line)
             <fieldset @disabled(! $editable)>
                 <legend>{{ $line['role'] }}</legend>
@@ -20,7 +21,7 @@
                 @foreach (['standard', 'individual', 'none'] as $mode)
                     <label><input type="radio" name="lines[{{ $index }}][mode]" value="{{ $mode }}" @checked($line['state'] === $mode)> {{ __('eduksx::access.state_'.$mode) }}</label>
                 @endforeach
-                <div role="group" aria-label="{{ __('eduksx::access.module_roles') }}: {{ $line['role'] }}">
+                <div role="group" aria-label="{{ __('eduksx::access.module_roles') }}: {{ $line['role'] }}" aria-describedby="hinweis-auswahl">
                     @foreach ($moduleRoles as $moduleRole)
                         <label><input type="checkbox" name="lines[{{ $index }}][roles][]" value="{{ $moduleRole }}" @checked(in_array($moduleRole, $line['effective'], true))> {{ $moduleRole }}</label>
                     @endforeach

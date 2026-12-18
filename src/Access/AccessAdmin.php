@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  * handelt.
  *
  *     // config/eduksx.php: 'access_admin' => ['enabled' => true]
- *     AccessAdmin::using(fn (Request $request): ?array => [
+ *     AccessAdmin::using(fn (Request $request): ?array => $request->user() === null ? null : [
  *         'organization' => $request->user()->organization_id,
  *         'account' => (string) $request->user()->getAuthIdentifier(),
  *     ]);
@@ -27,7 +27,10 @@ use Illuminate\Support\Str;
  * - Jede Seite und jeder Schritt verlangt das passende `access.*`-Recht für die ganze Organisation; geprüft wird
  *   im Baustein ({@see RoleMappings}, {@see GrantAuthority}), nicht in der Oberfläche.
  * - Die Oberfläche zeigt Rollen, Rechte und Zuordnungen, keine Konten und keine Fachdaten.
- * - Anmeldung und zweiter Faktor sind Sache der Middleware des Moduls (`eduksx.access_admin.middleware`).
+ * - Anmeldung und zweiter Faktor sind Sache der Middleware des Moduls (`eduksx.access_admin.middleware`); sie muss
+ *   eine Sitzung bringen (`web`), sonst gibt es die Seiten nicht. Der Core verbietet selbst das Einbetten und das
+ *   Zwischenspeichern der Seiten.
+ * - Freigeben und ablehnen kann nur, wer die Version auch lesen darf (`access.mappings.read`).
  *
  * @experimental
  */

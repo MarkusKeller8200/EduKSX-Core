@@ -48,4 +48,7 @@ return [
     'done_approve' => 'La bozza è stata approvata.',
     'done_reject' => 'La bozza è stata rifiutata.',
     'done_publish' => 'L’assegnazione è pubblicata e si applica da subito.',
+    'content' => 'Contenuto di questa versione',
+    'closed' => 'Questa versione è chiusa. L’effetto viene calcolato solo per le bozze aperte.',
+    'choice_hint' => 'I ruoli di modulo selezionati contano solo per «Adattato».',
 ];

@@ -48,4 +48,7 @@ return [
     'done_approve' => 'Der Entwurf ist freigegeben.',
     'done_reject' => 'Der Entwurf ist abgelehnt.',
     'done_publish' => 'Die Zuordnung ist veröffentlicht und gilt ab jetzt.',
+    'content' => 'Inhalt dieser Version',
+    'closed' => 'Diese Version ist abgeschlossen. Die Wirkung wird nur für offene Entwürfe berechnet.',
+    'choice_hint' => 'Die angekreuzten Modulrollen zählen nur bei «Angepasst».',
 ];

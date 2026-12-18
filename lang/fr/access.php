@@ -48,4 +48,7 @@ return [
     'done_approve' => 'Le projet a été approuvé.',
     'done_reject' => 'Le projet a été refusé.',
     'done_publish' => 'L’attribution est publiée et s’applique dès maintenant.',
+    'content' => 'Contenu de cette version',
+    'closed' => 'Cette version est close. L’effet n’est calculé que pour les projets en cours.',
+    'choice_hint' => 'Les rôles de module cochés ne comptent que pour « Adapté ».',
 ];
