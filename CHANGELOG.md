@@ -16,6 +16,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Spam-Schutz (#97):** Neuer Bereich `Spam` mit `SpamGuard` für öffentliche Formulare. Vorgabe ist ein Honeypot mit
+  Zeitprüfung ohne externen Dienst; Cloudflare Turnstile (aus dem Glossary) gilt nur mit beiden Schlüsseln und sendet
+  keine IP-Adresse mit. Einstellungen unter `eduksx.spam`, Text `eduksx::spam.failed` in vier Sprachen; die
+  Sicherheitskopfzeilen erlauben das Turnstile-Widget von selbst, wenn es aktiv ist.
 - **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
   Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
   (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird

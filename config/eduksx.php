@@ -301,6 +301,21 @@ return [
     ],
 
     /*
+    | Spam-Schutz für öffentliche Formulare (#97, Spam\SpamGuard): honeypot (Vorgabe, ohne externen Dienst),
+    | turnstile (Cloudflare, nur mit beiden Schlüsseln, sonst honeypot) oder none. Zeitfenster in Sekunden zwischen
+    | Anzeige und Absenden des Formulars.
+    */
+    'spam' => [
+        'provider' => env('EDUKSX_SPAM_PROVIDER', 'honeypot'),
+        'min_seconds' => (int) env('EDUKSX_SPAM_MIN_SECONDS', 3),
+        'max_seconds' => (int) env('EDUKSX_SPAM_MAX_SECONDS', 7200),
+        'turnstile' => [
+            'site_key' => env('TURNSTILE_SITE_KEY'),
+            'secret' => env('TURNSTILE_SECRET_KEY'),
+        ],
+    ],
+
+    /*
     | Sicherheitskopfzeilen (API-Standard C6, Plattform §6). frame-src ergänzen nur, wenn das Modul etwas einbettet.
     */
     'security_headers' => [
