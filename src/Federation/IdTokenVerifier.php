@@ -35,6 +35,17 @@ final class IdTokenVerifier
 
     public static function verify(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] string $expectedNonce): Identity
     {
+        return self::verifyWithProfile($provider, $idToken, $expectedNonce)[0];
+    }
+
+    /**
+     * Wie verify(); zusätzlich die freigegebenen Profilangaben ({@see ProfileClaims}, #184 F2), getrennt von der
+     * Identität, damit sie nie mit ihr in die Sitzung gelangen (Auflage Q2).
+     *
+     * @return array{0: Identity, 1: array<string, ?string>}
+     */
+    public static function verifyWithProfile(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] string $expectedNonce): array
+    {
         $header = self::header($idToken);
         $algorithm = $header['alg'] ?? null;
         if (! is_string($algorithm) || ! in_array($algorithm, self::ALGORITHMS, true)) {
@@ -90,7 +101,7 @@ final class IdTokenVerifier
         $amr = $provider->secondFactor ? array_values(array_filter((array) ($claims['amr'] ?? []), 'is_string')) : [];
         $acr = $provider->secondFactor && is_string($claims['acr'] ?? null) ? $claims['acr'] : null;
 
-        return new Identity(
+        return [new Identity(
             $provider->key,
             $provider->issuer,
             $subject,
@@ -100,7 +111,7 @@ final class IdTokenVerifier
             $tenantId,
             $objectId,
             self::organization($provider, $claims),
-        );
+        ), ProfileClaims::from($provider, $claims)];
     }
 
     /**

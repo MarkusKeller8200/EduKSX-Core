@@ -39,7 +39,8 @@ interface AccountResolver
      * Neues Konto für eine Identität ohne Verknüpfung, nur wenn das Modul eine Zuweisung kennt (Plan §3 Regel 9, Auflage
      * D2): ohne Zuweisung null, dann entsteht kein Datensatz. Verbindlich: nur ein eben neu angelegtes Konto zurückgeben,
      * nie ein bestehendes und nie eines, das über die E-Mail-Adresse gefunden wurde (Regeln 2 und 3); bestehende Konten
-     * bestätigen immer selbst.
+     * bestätigen immer selbst. Beim Anbieter für Ident nennt `$identity->organizationId` die Zielorganisation des Tokens
+     * (`eduksx_roles`, #184 F1); ob eine Zuweisung zum Modul besteht, prüft das Modul über den Rollenbaustein.
      */
     public function provision(Identity $identity): ?Authenticatable;
 

@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Konten aus Ident, Etappe 2 (#184, F1, F2):** Profilabgleich bei jeder Anmeldung über den Ident-Anbieter mit der
+  Freigabeliste `eduksx.federation.profile_claims` (Standard leer, Entscheid K4): `Federation\ProfileClaims`,
+  `ProfileSync::syncProfile()` (eigene, optionale Schnittstelle), fehlende Claims als null, nie in Sitzung oder Protokoll; unpassende Scopes melden
+  `eduksx:anmeldung-pruefen` und die Anmeldung. Bei der ersten Anmeldung nennt `Identity::$organizationId` die
+  Zielorganisation (`eduksx_roles`). Auflage Q2.
 - **Fristen ab dem Ende für weitere Ziele (#287, EduKSX-Architektur #250):** Die Protokolleinträge zu Zuordnung,
   Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
   abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach

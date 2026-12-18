@@ -21,7 +21,7 @@ namespace EduKSX\Core\Federation;
  * Wie lange ein gesperrtes Konto bestehen bleibt, legt das Löschkonzept des Moduls fest (`docs/DATENSCHUTZ.md`,
  * Entscheid K6 vom 18.12.2026).
  *
- * @experimental Weitere Fälle (Entzug der Zugehörigkeit, Profilabgleich) folgen mit #184.
+ * @experimental Der Entzug der Zugehörigkeit folgt mit #184, sobald Ident `subject` mitsendet (EduKSX-Ident #87).
  */
 interface AccountLifecycle
 {
