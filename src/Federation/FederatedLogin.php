@@ -18,7 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * 2. Ohne Verknüpfung: das Modul darf ein Konto anlegen, wenn es eine Zuweisung kennt (`AccountResolver::provision`).
  * 3. Sonst einmalige Bestätigung mit dem lokalen Passwort (bei Verwaltungsrechten zusätzlich zweiter Faktor), danach
  *    Verknüpfung. Bis dahin liegt nur der Schlüssel der Identität (Anbieter, Aussteller, Subjekt, bei Entra `tid`/`oid`)
- *    höchstens 10 Minuten verschlüsselt in der Sitzung; nie `acr`, `amr` oder `sid`. Das Subjekt ist für die
+ *    höchstens 10 Minuten verschlüsselt in der Sitzung; nie `acr`, `amr` oder `sid`, auch nicht der Faktor des Anbieters
+ *    (nach der Bestätigung gilt die Anmeldung deshalb als ohne Faktor des Anbieters). Das Subjekt ist für die
  *    Verknüpfung nötig (begründete Ausnahme von «nie `subject` in der Sitzung», Datenschutzprüfung Etappe 4).
  *
  * Eine gleiche E-Mail-Adresse verknüpft nie (Core kennt sie nicht).
@@ -148,8 +149,14 @@ final class FederatedLogin
         }
         $response = $accounts->login($request, $account, $identity);
         $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
+        // nur das Ergebnis, nie acr/amr (R6, #353); ohne Beleg verlangt das Modul seinen eigenen Faktor
+        if ($identity->providerFactor) {
+            $request->session()->put(Federation::SESSION_FACTOR, (string) $account->getAuthIdentifier());
+        } else {
+            $request->session()->forget(Federation::SESSION_FACTOR);
+        }
         AuthMode::rememberProbe($request, $identity->provider, (string) $account->getAuthIdentifier());
-        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier());
+        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier(), providerFactor: $identity->providerFactor);
 
         return $response;
     }

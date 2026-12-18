@@ -81,7 +81,11 @@ werden sie wie besonders schützenswert behandelt (DB B10, B11; Risiko 7).
   protokollierten Notfallzugriff (R8).
 - Beim Übertritt arbeiten Personen einer anderen Schulgemeinde mit; Eigentümerin der Zuweisung ist die aufnehmende
   Organisation (R42).
-- Bekanntgaben ins Ausland sieht das Modell nicht vor. Anbieter und Standorte regelt
+- Föderierte Anmeldung über Google Workspace oder Microsoft Entra ID (Core #353, optional, ab Werk aus): Bei jeder
+  Anmeldung und Bestätigung erfährt der Anbieter Zeitpunkt, Modul und Person; Discovery und Schlüsselabruf sind Zugriffe
+  nach aussen. Bearbeiten im Auftrag, Datenstandort und Zugriff aus dem Ausland klärt die Schule vor dem Einschalten
+  (KONZEPT-ANMELDUNG FA7, ZU PRÜFEN). Status: Offen.
+- Bekanntgaben ins Ausland sieht das Rollenmodell nicht vor. Anbieter und Standorte regelt
   [KONZEPT-DATENSCHUTZ-ZH](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-DATENSCHUTZ-ZH.md).
 
 ### 1.5 Stand der Umsetzung
