@@ -57,6 +57,7 @@ final class SecurityRetention
         'access.processing.' => 'sensitive',   // eingeschränkte Bearbeitung (E84 g)
         'accounts.request_approved' => 'roles',   // Freigabe und Ablehnung wie Rollenentscheide 5 Jahre (RG10)
         'accounts.request_rejected' => 'roles',
+        'passkey.' => 'security',              // Passkeys einrichten und entfernen (#351, R12): 1 Jahr wie die Anmeldung
     ];
 
     /** Einträge, die das Ende ihres Ziels festhalten. */

@@ -76,6 +76,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
+| Passkeys (im Aufbau, #351) | Paket `web-auth/webauthn-lib` ab 5.3.18 installieren (optional, `suggest`), Herkunft unter `eduksx.auth.passkeys` | `eduksx-passkey-migrations` | nichts von selbst: das Modul ruft `Auth\Passkeys` aus eigenen Routen auf (Optionen als JSON an den Browser, Antwort zurück) und löscht die Passkeys mit dem Konto (`Passkeys::forgetAccount`) |
 | Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | Routen `eduksx.federation.*` unter `eduksx.federation.prefix`, Einstellungen `federation.{anbieter}.client_secret` |
 
 Immer geladen und ohne Wirkung, solange nichts sie nutzt: die Artisan-Befehle aller Bereiche, der Mail-Transport

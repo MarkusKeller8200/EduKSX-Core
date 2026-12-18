@@ -60,6 +60,14 @@
       "url": "https://github.com/opis/uri"
     },
     {
+      "id": "web-auth/webauthn-lib",
+      "group": "plugin",
+      "name": "WebAuthn Framework (webauthn-lib)",
+      "use": "Passkeys zur Anmeldung und als zweiter Faktor (Auth\\Passkeys, #351); optional, nur in Modulen mit Passkeys installiert (composer suggest), mit rund 17 weiteren Paketen (Symfony Serializer, CBOR, COSE, PKI); ohne Netzwerkzugriff (PK8)",
+      "license": "MIT",
+      "url": "https://github.com/web-auth/webauthn-lib"
+    },
+    {
       "id": "orchestra/testbench",
       "group": "entwicklung",
       "name": "Orchestra Testbench",

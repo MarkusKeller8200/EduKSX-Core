@@ -27,6 +27,11 @@ use Throwable;
  * Welche Organisation eine Anfrage betrifft, setzt das Modul wie beim Debug: OrganizationContext::set(…).
  * Gespeichert in der Einstellung `eduksx.access.emergency` (Baustein Einstellungen).
  *
+ * Veraltet (#316, Entscheid 18.12.2026): nur noch für Module im alten Modell bis zum Umstieg. Im neuen Rollenmodell
+ * gilt {@see EmergencyGrants} mit Meldung und Sichtung; ein Konto nutzt nie beide Wege.
+ *
+ * @deprecated Ab Rollenmodell: {@see EmergencyGrants}. Entfällt mit dem Umstieg des letzten Moduls.
+ *
  * @experimental
  */
 final class EmergencyAccess

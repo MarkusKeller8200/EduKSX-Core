@@ -166,6 +166,17 @@ return [
     ],
 
     /*
+    | Notfallzugriff des Plattformbetriebs im neuen Rollenmodell (docs/KONZEPT-ROLLEN.md E42, F90; Access\EmergencyGrants):
+    | `start_roles` nennt die Plattformrollen mit dem Recht access.emergency.start (leer: die Betriebsrolle aus
+    | `access_platform.operator_role`). `review_days`: Frist der Sichtung in Arbeitstagen (Mo–Fr) ab Ende, 1 bis 5;
+    | die Organisation kann nur verkürzen.
+    */
+    'emergency' => [
+        'start_roles' => [],
+        'review_days' => 5,
+    ],
+
+    /*
     | Übernahme bestehender Rollen als Vorschlag (docs/KONZEPT-ROLLEN.md E83; Access\RoleProposals): `map` ordnet
     | jede bisherige Rolle einer Funktionsrolle des Katalogs zu, z. B. 'admin' => 'org_admin', oder einer Plattformrolle
     | des Manifests, z. B. 'global_editor' => ['platform' => 'global_editor']. Offene Vorschläge verfallen nach
@@ -541,6 +552,13 @@ return [
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
         'step_up_minutes' => 10,                // Step-up (#50): Bestätigung höchstens so alt, 1 bis 10 Minuten
+        // Passkeys (#351, KONZEPT-ANMELDUNG §3a): braucht web-auth/webauthn-lib und die Tabelle auth_passkeys.
+        // rp_id: Domain ohne Schema (Vorgabe Host von app.url); origins: erlaubte Herkunft (Vorgabe aus app.url)
+        'passkeys' => [
+            'rp_id' => env('EDUKSX_PASSKEYS_RP_ID'),
+            'rp_name' => null,                  // Vorgabe: Name im Steckbrief
+            'origins' => [],
+        ],
     ],
 
     /*

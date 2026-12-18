@@ -6,6 +6,7 @@ use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
+use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\ProcessingRestrictions;
@@ -13,6 +14,7 @@ use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
+use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Console\AccessStateCommand;
 use EduKSX\Core\Console\AccountRequestsCommand;
@@ -152,6 +154,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
         // und der Verweis auf einladende bzw. freigebende Konten in offenen Anfragen (#354, R7)
         SecurityLog::forgetting(AccountRequests::forgetAccount(...), 'account-requests');
+        // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
+        SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
@@ -169,6 +173,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/passkeys' => database_path('migrations')], 'eduksx-passkey-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
@@ -179,6 +184,12 @@ final class CoreServiceProvider extends ServiceProvider
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('eduksx:debug', ['--expire' => true])->everyMinute()->name('eduksx-debug-expire')->withoutOverlapping();
                 $schedule->call(fn () => EmergencyAccess::expire())->everyMinute()->name('eduksx-emergency-expire')->withoutOverlapping();
+                // Notfallzugriff im neuen Rollenmodell (#316): nur mit Tabelle
+                if (rescue(fn (): bool => EmergencyGrants::installed(), false, false)) {
+                    $schedule->call(fn () => EmergencyGrants::expire())->everyMinute()->name('eduksx-emergency-grants-expire')->withoutOverlapping();
+                    $schedule->call(fn () => EmergencyGrants::escalate())->dailyAt('07:45')->name('eduksx-emergency-grants-escalate');
+                    $schedule->call(fn () => EmergencyGrants::prune())->dailyAt('02:45')->name('eduksx-emergency-grants-prune');
+                }
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');

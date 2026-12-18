@@ -24,6 +24,12 @@ Erzeugt aus `docs/third-party.json` mit `python3 .github/blueprint/third_party.p
 | [Opis String](https://github.com/opis/string)             | Abhängigkeit von opis/json-schema                                                                         | Apache-2.0   | ❔ offen   |
 | [Opis URI](https://github.com/opis/uri)                   | Abhängigkeit von opis/json-schema                                                                         | Apache-2.0   | ❔ offen   |
 
+### Von Plugins bzw. Modulen bei Bedarf installiert
+
+| Komponente                                                                    | Verwendung                                                                                                                                                                                                                                | Lizenz | Vermarkten |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------- |
+| [WebAuthn Framework (webauthn-lib)](https://github.com/web-auth/webauthn-lib) | Passkeys zur Anmeldung und als zweiter Faktor (Auth\Passkeys, #351); optional, nur in Modulen mit Passkeys installiert (composer suggest), mit rund 17 weiteren Paketen (Symfony Serializer, CBOR, COSE, PKI); ohne Netzwerkzugriff (PK8) | MIT    | ❔ offen   |
+
 ### Bau, Tests und Entwicklung (nicht ausgeliefert)
 
 | Komponente                                                             | Verwendung                                                                          | Lizenz       | Vermarkten |
@@ -48,6 +54,6 @@ Erzeugt aus `docs/third-party.json` mit `python3 .github/blueprint/third_party.p
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------- | ---------- |
 | [Plattform-Schemas spec/v1 (EduKSX-Architektur)](https://github.com/MarkusKeller8200/EduKSX-Architektur) | Unverändert ausgeliefert unter resources/spec/ (Core C11), Herkunft in resources/spec/SOURCE.json | GPL-3.0-or-later OR MIT | ❔ offen   |
 
-**Noch zu klären (Vermarkten):** Laravel Framework, PHP-JWT, Opis JSON Schema, Opis String, Opis URI, Orchestra Testbench, PHPUnit, Laravel Pint, PHPStan, Larastan, pcov (PHP-Erweiterung), setup-php (GitHub Action), PostgreSQL (Container-Image), Spectral CLI, PHPat, Infection, Mailpit, WireMock, Plattform-Schemas spec/v1 (EduKSX-Architektur)
+**Noch zu klären (Vermarkten):** Laravel Framework, PHP-JWT, Opis JSON Schema, Opis String, Opis URI, WebAuthn Framework (webauthn-lib), Orchestra Testbench, PHPUnit, Laravel Pint, PHPStan, Larastan, pcov (PHP-Erweiterung), setup-php (GitHub Action), PostgreSQL (Container-Image), Spectral CLI, PHPat, Infection, Mailpit, WireMock, Plattform-Schemas spec/v1 (EduKSX-Architektur)
 
 <!-- /third-party:liste -->

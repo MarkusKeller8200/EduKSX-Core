@@ -16,7 +16,7 @@
         },
         "Auth": {
             "schicht": "dienste",
-            "kurz": "Anmeldung, Step-up, Domains"
+            "kurz": "Anmeldung, Step-up, Passkeys, Domains"
         },
         "Federation": {
             "schicht": "dienste",
