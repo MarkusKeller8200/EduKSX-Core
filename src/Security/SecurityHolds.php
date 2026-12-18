@@ -1,0 +1,220 @@
+<?php
+
+namespace EduKSX\Core\Security;
+
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use EduKSX\Core\Data\Actor;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+/**
+ * Halt im Sicherheitsprotokoll (#188, K4; DB-Standard A7a Regel 8, Rollenkonzept E40): Solange ein Sicherheitsvorfall,
+ * ein Auskunftsgesuch oder ein Verfahren läuft, bleibt eine **benannte Auswahl** von Einträgen über die Frist hinaus
+ * erhalten. Einen Halt für eine ganze Organisation gibt es nicht.
+ *
+ * - Ein Halt gehört zu einer Organisation, trägt eine Geschäftsnummer und ein Datum der Überprüfung (höchstens ein
+ *   Jahr voraus; {@see extend()} verlängert nach erneuter Prüfung).
+ * - Setzen, Verlängern und Aufheben stehen im Sicherheitsprotokoll, ohne Geschäftsnummer.
+ * - Wird ein Konto gelöscht, während seine Einträge gehalten sind, bleiben sie bis zum Ende des Halts und werden
+ *   beim Aufheben sofort zur leeren Hülle.
+ * - Der Baustein prüft keine Rechte: Die aufrufende Stelle stellt sicher, dass nur befugte Personen einen Halt
+ *   setzen oder aufheben.
+ *
+ *     $hold = SecurityHolds::place($organizationId, 'ISV-2026-014', SecurityHolds::INCIDENT,
+ *         ['target' => ['type' => 'account', 'id' => $accountId], 'from' => $from], now()->addMonths(3), $responsibleId);
+ *     SecurityHolds::release($organizationId, $hold);
+ *
+ * @api
+ */
+final class SecurityHolds
+{
+    public const INCIDENT = 'incident';
+
+    public const REQUEST = 'request';
+
+    public const PROCEEDING = 'proceeding';
+
+    public const KINDS = [self::INCIDENT, self::REQUEST, self::PROCEEDING];
+
+    public const TABLE = 'security_holds';
+
+    public const ENTRIES = 'security_hold_entries';
+
+    /** Tabellen angelegt (Migration 2026_12_18_000800)? */
+    public static function installed(): bool
+    {
+        return Schema::hasTable(self::ENTRIES) && Schema::hasTable(self::TABLE);
+    }
+
+    /**
+     * Halt auf eine Auswahl setzen.
+     *
+     * @param  string  $caseRef  Geschäftsnummer des Vorfalls, Gesuchs oder Verfahrens; keine Namen
+     * @param  array{event_ids?: list<string>, actor_id?: string, target?: array{type: string, id: string}, from?: DateTimeInterface, to?: DateTimeInterface}  $select  Auswahl: einzelne Einträge, eine handelnde Person oder ein Ziel, wahlweise mit Zeitraum
+     * @param  string|null  $responsibleId  Konto der verantwortlichen Person
+     * @return string ID des Halts
+     *
+     * @throws InvalidArgumentException bei fehlender Auswahl, unbekannter Art oder einem Datum ausserhalb eines Jahres
+     */
+    public static function place(string $organizationId, string $caseRef, string $kind, array $select, DateTimeInterface $reviewOn, ?string $responsibleId = null, ?Actor $actor = null): string
+    {
+        self::assertInstalled();
+        $organizationId = strtolower($organizationId);
+        $caseRef = trim($caseRef);
+        if (! Str::isUuid($organizationId) || $caseRef === '' || mb_strlen($caseRef) > 100 || ! in_array($kind, self::KINDS, true)) {
+            throw new InvalidArgumentException('Halt: Organisation, Geschäftsnummer (höchstens 100 Zeichen) und Art (incident, request, proceeding) sind Pflicht.');
+        }
+        $events = $select['event_ids'] ?? [];
+        $actorId = $select['actor_id'] ?? null;
+        $target = $select['target'] ?? null;
+        if ($events === [] && $actorId === null && $target === null) {
+            throw new InvalidArgumentException('Halt: Auswahl fehlt (Einträge, handelnde Person oder Ziel). Einen Halt für die ganze Organisation gibt es nicht.');
+        }
+        $review = self::reviewDate($reviewOn);
+
+        $query = DB::table(SecurityLog::table())->where('organization_id', $organizationId)->whereNull('erased_at');
+        if ($events !== []) {
+            $query->whereIn('event_id', array_map(strtolower(...), $events));
+        }
+        if ($actorId !== null) {
+            $query->where('actor_id', strtolower($actorId));
+        }
+        if ($target !== null) {
+            $query->where('target_type', $target['type'])->where('target_id', strtolower($target['id']));
+        }
+        if (isset($select['from'])) {
+            $query->where('occurred_at', '>=', CarbonImmutable::instance($select['from'])->utc()->toDateTimeString());
+        }
+        if (isset($select['to'])) {
+            $query->where('occurred_at', '<=', CarbonImmutable::instance($select['to'])->utc()->toDateTimeString());
+        }
+        $ids = $query->orderBy('id')->pluck('id')->all();
+        if ($ids === []) {
+            throw new InvalidArgumentException('Halt: Die Auswahl trifft keinen Eintrag dieser Organisation.');
+        }
+
+        $holdId = (string) Str::uuid7();
+        $now = CarbonImmutable::now('UTC')->toDateTimeString();
+        DB::transaction(function () use ($holdId, $organizationId, $kind, $caseRef, $responsibleId, $review, $ids, $now): void {
+            DB::table(self::TABLE)->insert([
+                'id' => $holdId, 'organization_id' => $organizationId, 'kind' => $kind, 'case_ref' => $caseRef,
+                'responsible_id' => $responsibleId !== null && $responsibleId !== '' ? strtolower($responsibleId) : null,
+                'review_on' => $review, 'released_at' => null, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            foreach (array_chunk($ids, 200) as $chunk) {
+                DB::table(self::ENTRIES)->insert(array_map(fn (mixed $id): array => [
+                    'id' => (string) Str::uuid7(), 'organization_id' => $organizationId, 'security_hold_id' => $holdId,
+                    'security_event_id' => (int) $id, 'forget_pending' => false, 'created_at' => $now, 'updated_at' => $now,
+                ], $chunk));
+            }
+        });
+        SecurityLog::step('security_log.hold_placed', ['type' => 'security_hold', 'id' => $holdId], 'ok', $organizationId,
+            ['kind' => $kind, 'entries' => count($ids), 'review_on' => $review], null, $actor);
+
+        return $holdId;
+    }
+
+    /**
+     * Datum der Überprüfung neu setzen, nachdem der Halt erneut geprüft wurde.
+     *
+     * @throws InvalidArgumentException bei unbekanntem oder aufgehobenem Halt
+     */
+    public static function extend(string $organizationId, string $holdId, DateTimeInterface $reviewOn, ?Actor $actor = null): void
+    {
+        self::assertInstalled();
+        $review = self::reviewDate($reviewOn);
+        $changed = DB::table(self::TABLE)->where('id', strtolower($holdId))->where('organization_id', strtolower($organizationId))
+            ->whereNull('released_at')->update(['review_on' => $review, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString()]);
+        if ($changed !== 1) {
+            throw new InvalidArgumentException('Halt: unbekannt oder bereits aufgehoben.');
+        }
+        SecurityLog::step('security_log.hold_extended', ['type' => 'security_hold', 'id' => strtolower($holdId)], 'ok', strtolower($organizationId),
+            ['review_on' => $review], null, $actor);
+    }
+
+    /**
+     * Halt aufheben. Die Einträge fallen wieder unter ihre Frist; Einträge eines inzwischen gelöschten Kontos werden
+     * sofort zur leeren Hülle.
+     *
+     * @return int Anzahl der freigegebenen Einträge
+     *
+     * @throws InvalidArgumentException bei unbekanntem oder aufgehobenem Halt
+     */
+    public static function release(string $organizationId, string $holdId, ?Actor $actor = null): int
+    {
+        self::assertInstalled();
+        $holdId = strtolower($holdId);
+        $organizationId = strtolower($organizationId);
+        $now = CarbonImmutable::now('UTC');
+        [$released, $erased] = DB::transaction(function () use ($holdId, $organizationId, $now): array {
+            $changed = DB::table(self::TABLE)->where('id', $holdId)->where('organization_id', $organizationId)->whereNull('released_at')
+                ->update(['released_at' => $now->toDateTimeString(), 'responsible_id' => null, 'updated_at' => $now->toDateTimeString()]);
+            if ($changed !== 1) {
+                throw new InvalidArgumentException('Halt: unbekannt oder bereits aufgehoben.');
+            }
+            $pending = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->where('forget_pending', true)->pluck('security_event_id')->all();
+            $released = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->delete();
+            // nur leeren, was kein anderer Halt mehr hält; dort bleibt der Vermerk stehen
+            $pending = array_values(array_diff(array_map(intval(...), $pending),
+                array_map(intval(...), DB::table(self::ENTRIES)->whereIn('security_event_id', $pending)->pluck('security_event_id')->all())));
+
+            return [$released, SecurityRetention::erase($pending, $now)];
+        });
+        SecurityLog::step('security_log.hold_released', ['type' => 'security_hold', 'id' => $holdId], 'ok', $organizationId,
+            ['entries' => $released, 'erased' => $erased], null, $actor);
+
+        return $released;
+    }
+
+    /**
+     * Laufende Halte einer Organisation.
+     *
+     * @return list<array{id: string, kind: string, case_ref: string, review_on: string, entries: int, overdue: bool}>
+     */
+    public static function open(string $organizationId): array
+    {
+        if (! self::installed()) {
+            return [];
+        }
+        $today = CarbonImmutable::now('UTC')->toDateString();
+        $list = [];
+        foreach (DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->whereNull('released_at')->orderBy('review_on')->get() as $row) {
+            $review = substr((string) $row->review_on, 0, 10);
+            $list[] = [
+                'id' => (string) $row->id, 'kind' => (string) $row->kind, 'case_ref' => (string) $row->case_ref, 'review_on' => $review,
+                'entries' => DB::table(self::ENTRIES)->where('security_hold_id', $row->id)->count(), 'overdue' => $review < $today,
+            ];
+        }
+
+        return $list;
+    }
+
+    /** Anzahl laufender Halte über alle Organisationen, deren Überprüfung fällig ist (für den täglichen Befehl). */
+    public static function overdue(): int
+    {
+        return self::installed()
+            ? DB::table(self::TABLE)->whereNull('released_at')->where('review_on', '<', CarbonImmutable::now('UTC')->toDateString())->count()
+            : 0;
+    }
+
+    private static function reviewDate(DateTimeInterface $reviewOn): string
+    {
+        $date = CarbonImmutable::instance($reviewOn)->utc()->startOfDay();
+        $today = CarbonImmutable::now('UTC')->startOfDay();
+        if ($date <= $today || $date > $today->addYear()) {
+            throw new InvalidArgumentException('Halt: Das Datum der Überprüfung liegt in der Zukunft und höchstens ein Jahr voraus.');
+        }
+
+        return $date->toDateString();
+    }
+
+    private static function assertInstalled(): void
+    {
+        if (! self::installed() || ! SecurityRetention::installed()) {
+            throw new InvalidArgumentException('Halt: Tabellen fehlen (php artisan vendor:publish --tag=eduksx-security-migrations).');
+        }
+    }
+}

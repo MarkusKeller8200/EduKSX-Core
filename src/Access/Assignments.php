@@ -8,7 +8,9 @@ use DateTimeZone;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
 use stdClass;
@@ -1164,6 +1166,39 @@ final class Assignments
         });
     }
 
+    /**
+     * Abgelaufene Zuweisungen: einmal je Zuweisung einen Ende-Eintrag ins Sicherheitsprotokoll schreiben. Ab ihm läuft
+     * die Aufbewahrung der Einträge zu dieser Zuweisung (#188, E40). Entzug und Ablehnung schreiben ihr Ende selbst.
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     */
+    public static function closeExpired(?DateTimeImmutable $now = null): int
+    {
+        if (! SecurityLog::installed() || ! Schema::hasColumn(SecurityLog::table(), 'hash_version')) {
+            return 0;
+        }
+        $now = CarbonImmutable::instance($now ?? self::now());
+        // ältere Abläufe nicht nachtragen: Ihr Ende-Eintrag wäre schon wieder abgelaufen
+        $since = self::store($now->subDays(SecurityRetention::days('roles')));
+        $count = 0;
+        DB::table(self::TABLE)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
+            ->whereNotNull('valid_until')->where('valid_until', '<', self::store($now))->where('valid_until', '>', $since)
+            ->orderBy('id')->chunkById(200, function ($rows) use (&$count): void {
+                $known = DB::table(SecurityLog::table())->where('action', 'access.assignment.expired')->where('target_type', 'assignment')
+                    ->whereIn('target_id', $rows->pluck('id')->map(fn (mixed $id): string => strtolower((string) $id))->all())->pluck('target_id')->all();
+                foreach ($rows as $row) {
+                    if (in_array(strtolower((string) $row->id), $known, true)) {
+                        continue;
+                    }
+                    SecurityLog::step('access.assignment.expired', ['type' => 'assignment', 'id' => (string) $row->id], 'ok',
+                        (string) $row->organization_id, [], null, Actor::system());
+                    $count++;
+                }
+            });
+
+        return $count;
+    }
+
     /** @return list<string> */
     private static function idProblems(string $account): array
     {
@@ -1235,12 +1270,14 @@ final class Assignments
             return;
         }
         // nur IDs: wer, an welcher Zuweisung; Rolle, Konto und Grundlage stehen in der Zuweisung selbst
+        // die Zuweisung ist zugleich das Ziel: Daran hängt die Frist ab dem Ende der Zuweisung (#188, E40)
+        $target = ['type' => 'assignment', 'id' => $id];
         if ($by === self::SYSTEM) {
-            SecurityLog::record($action, $organizationId, ['assignment_id' => $id], $reason, Actor::system());
+            SecurityLog::step($action, $target, null, $organizationId, ['assignment_id' => $id], $reason, Actor::system());
 
             return;
         }
-        SecurityLog::record($action, $organizationId, ['assignment_id' => $id, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+        SecurityLog::step($action, $target, null, $organizationId, ['assignment_id' => $id, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
     }
 

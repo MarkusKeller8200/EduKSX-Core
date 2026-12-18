@@ -47,6 +47,8 @@ final class TableKinds
         'access_custom_roles' => TableKind::Organization,   // eigene Rollen der Schule (Etappe 2c)
         'access_manifest_releases' => TableKind::Organization,   // freigegebener Stand des Manifests je Organisation (Etappe 2c)
         'auth_mode_changes' => TableKind::Helper,       // Anmeldemodus (#189); nur anhängen, ohne Konto-ID
+        'security_holds' => TableKind::Helper,          // Halt im Sicherheitsprotokoll (#188): Geschäftsnummer und Überprüfung, keine Fachdaten
+        'security_hold_entries' => TableKind::Helper,
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
     ];
 

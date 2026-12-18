@@ -1,0 +1,280 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Security;
+
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityHolds;
+use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
+use EduKSX\Core\Testing\AssertsConformance;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use InvalidArgumentException;
+
+/** Aufbewahrung im Sicherheitsprotokoll (Core #188, K4, K5, K8; DB-Standard A7a, Rollenkonzept E40). */
+final class SecurityRetentionTest extends TestCase
+{
+    use AssertsConformance;
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000c001';
+
+    private const OTHER_ORG = '0193a1b2-0000-7000-8000-00000000c002';
+
+    private const PERSON = '0193a1b2-0000-7000-8000-00000000b001';
+
+    private const ADMIN = '0193a1b2-0000-7000-8000-00000000b002';
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
+    }
+
+    /** K4: Ein abgelaufener Eintrag mitten in der Kette wird zur leeren Hülle; die Kette bleibt prüfbar. */
+    public function test_abgelaufener_eintrag_wird_zur_leeren_huelle(): void
+    {
+        $this->travel(-400)->days();
+        SecurityLog::record('roles.changed', self::ORG, ['role' => 'editor'], 'Antrag 12', new Actor('user', self::ADMIN));
+        SecurityLog::record('debug.enabled', self::ORG, ['minutes' => 30], 'Fehlersuche', new Actor('user', self::ADMIN));
+        $this->travelBack();
+        SecurityLog::record('debug.disabled', self::ORG);
+        $before = DB::table('security_events')->orderBy('id')->get();
+
+        $this->assertSame(1, SecurityLog::prune());
+
+        $rows = DB::table('security_events')->orderBy('id')->get();
+        $this->assertCount(4, $rows, 'drei Einträge und der Löschnachweis');
+        $hull = (array) $rows[1];
+        $this->assertNotNull($hull['erased_at']);
+        $this->assertSame($before[1]->hash, $hull['hash']);
+        $this->assertSame($before[1]->previous_hash, $hull['previous_hash']);
+        foreach ([...SecurityRetention::CONTENT, ...SecurityRetention::CONTENT_V2] as $column) {
+            $this->assertNull($hull[$column], "Hülle: {$column} ist leer");
+        }
+        $this->assertSame('roles.changed', $rows[0]->action, 'Rechteverwaltung: Frist 5 Jahre');
+
+        $proof = $rows[3];
+        $this->assertSame('security_log.pruned', $proof->action);
+        $this->assertSame(['erased' => ['security' => 1], 'removed' => 0], json_decode((string) $proof->details, true));
+        $this->assertNull($proof->actor_id);
+
+        $result = SecurityLog::verify();
+        $this->assertTrue($result['valid']);
+        $this->assertSame([4, 1], [$result['entries'], $result['erased']]);
+        $this->assertSame(0, SecurityLog::prune(), 'zweiter Lauf ohne Wirkung');
+        $this->assertSame(4, DB::table('security_events')->count(), 'ohne Wirkung kein Nachweis');
+    }
+
+    /** K4: Hüllen am Anfang der Kette werden entfernt; die Kette beginnt beim ältesten Eintrag mit Inhalt. */
+    public function test_huellen_am_anfang_werden_entfernt(): void
+    {
+        $this->travel(-400)->days();
+        SecurityLog::record('debug.enabled', self::ORG);
+        SecurityLog::record('debug.disabled', self::ORG);
+        $this->travelBack();
+        SecurityLog::record('debug.enabled', self::ORG);
+
+        $this->assertSame(2, SecurityLog::prune());
+
+        $this->assertSame(['debug.enabled', 'security_log.pruned'], DB::table('security_events')->orderBy('id')->pluck('action')->all());
+        $this->assertSame(['erased' => ['security' => 2], 'removed' => 2],
+            json_decode((string) DB::table('security_events')->where('action', 'security_log.pruned')->value('details'), true));
+        $result = SecurityLog::verify();
+        $this->assertTrue($result['valid']);
+        $this->assertSame(0, $result['erased']);
+    }
+
+    /** A7a Regel 3: Eine Hülle mit Inhalt oder mit geändertem Prüfwert bricht die Kette. */
+    public function test_veraenderte_huelle_bricht_die_kette(): void
+    {
+        $this->travel(-400)->days();
+        SecurityLog::record('roles.changed', self::ORG);
+        SecurityLog::record('debug.enabled', self::ORG);
+        $this->travelBack();
+        SecurityLog::record('debug.disabled', self::ORG);
+        SecurityLog::prune();
+        $hull = DB::table('security_events')->whereNotNull('erased_at')->sole();
+
+        DB::table('security_events')->where('id', $hull->id)->update(['reason' => 'nachgetragen']);
+        $result = SecurityLog::verify();
+        $this->assertFalse($result['valid']);
+        $this->assertSame('#'.$hull->id, $result['broken_at']);
+
+        DB::table('security_events')->where('id', $hull->id)->update(['reason' => null, 'hash' => str_repeat('a', 64)]);
+        $this->assertFalse(SecurityLog::verify()['valid'], 'der Nachfolger verweist auf einen anderen Prüfwert');
+    }
+
+    /** Entscheid 2 (18.12.2026), E40: In der Rechteverwaltung läuft die Frist ab dem Ende-Eintrag desselben Ziels. */
+    public function test_frist_laeuft_ab_dem_ende_eintrag_desselben_ziels(): void
+    {
+        $ended = ['type' => 'assignment', 'id' => '0193a1b2-0000-7000-8000-0000000a0001'];
+        $running = ['type' => 'assignment', 'id' => '0193a1b2-0000-7000-8000-0000000a0002'];
+        $this->travel(-2200)->days();
+        SecurityLog::step('access.assignment.granted', $ended, 'ok', self::ORG);
+        SecurityLog::step('access.assignment.granted', $running, 'ok', self::ORG);
+        $this->travelBack();
+        $this->travel(-1830)->days();
+        SecurityLog::step('access.assignment.revoked', $ended, 'ok', self::ORG);
+        $this->travelBack();
+        SecurityLog::record('debug.enabled', self::ORG);
+
+        $this->assertSame(2, SecurityLog::prune(), 'Vergabe und Entzug der beendeten Zuweisung');
+
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.granted')->count(), 'ohne Ende läuft die Frist noch nicht');
+        $this->assertSame($running['id'], DB::table('security_events')->where('action', 'access.assignment.granted')->value('target_id'));
+        $this->assertSame(['roles' => 2], json_decode((string) DB::table('security_events')->where('action', 'security_log.pruned')->value('details'), true)['erased']);
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        // Obergrenze: Ohne Ende-Eintrag bleibt ein Eintrag höchstens zehn Jahre
+        config(['eduksx.security_log.max_days' => 2000]);
+        $this->assertSame(1, SecurityLog::prune());
+        $this->assertSame(0, DB::table('security_events')->where('action', 'access.assignment.granted')->count());
+    }
+
+    /** E40: Die Organisation stellt die Fristen ein; eigene Aktionen des Moduls erhalten eine Kategorie. */
+    public function test_fristen_und_kategorien_sind_einstellbar(): void
+    {
+        $this->assertSame('roles', SecurityRetention::category('access.assignment.revoked'));
+        $this->assertSame('security', SecurityRetention::category('access.assignments.viewed'));
+        $this->assertSame('sensitive', SecurityRetention::category('access.matrix.exported'));
+        $this->assertSame('emergency', SecurityRetention::category('access.emergency_started'));
+        $this->assertSame('security', SecurityRetention::category('reports.read'));
+        $this->assertSame([365, 1825], [SecurityRetention::days('security'), SecurityRetention::days('roles')]);
+
+        config(['eduksx.security_log.categories' => ['reports.' => 'sensitive', 'reports.x' => 'unbekannt'],
+            'eduksx.security_log.retention.sensitive' => 730, 'eduksx.security_log.retention.roles' => 0, 'eduksx.security_log.retention_days' => 180]);
+        $this->assertSame('sensitive', SecurityRetention::category('reports.read'));
+        $this->assertSame([180, 1825, 730], [SecurityRetention::days('security'), SecurityRetention::days('roles'), SecurityRetention::days('sensitive')]);
+    }
+
+    /** Entscheid 3 (18.12.2026), E40: Ein Halt nimmt eine benannte Auswahl von der Löschung aus und endet ausdrücklich. */
+    public function test_halt_nimmt_eine_auswahl_von_der_loeschung_aus(): void
+    {
+        $this->travel(-400)->days();
+        SecurityLog::record('login.failed', self::ORG, [], null, new Actor('user', self::PERSON));
+        SecurityLog::record('login.failed', self::ORG, [], null, new Actor('user', self::ADMIN));
+        SecurityLog::record('login.failed', self::OTHER_ORG, [], null, new Actor('user', self::PERSON));
+        $this->travelBack();
+
+        $hold = SecurityHolds::place(self::ORG, 'ISV-2026-014', SecurityHolds::INCIDENT, ['actor_id' => self::PERSON], now()->addMonths(3), self::ADMIN, new Actor('user', self::ADMIN));
+
+        $this->assertSame(1, DB::table('security_hold_entries')->count(), 'nur die eigene Organisation');
+        $placed = DB::table('security_events')->where('action', 'security_log.hold_placed')->sole();
+        $this->assertSame([$hold, 'security_hold'], [$placed->target_id, $placed->target_type]);
+        $this->assertStringNotContainsString('ISV-2026-014', (string) $placed->details.$placed->reason);
+        $open = SecurityHolds::open(self::ORG);
+        $this->assertSame([$hold, 'ISV-2026-014', 1, false], [$open[0]['id'], $open[0]['case_ref'], $open[0]['entries'], $open[0]['overdue']]);
+        $this->assertSame([], SecurityHolds::open(self::OTHER_ORG));
+
+        $this->assertSame(2, SecurityLog::prune());
+        $this->assertSame(1, DB::table('security_events')->where('action', 'login.failed')->where('actor_id', self::PERSON)->count());
+
+        $this->assertSame(1, SecurityHolds::release(self::ORG, $hold, new Actor('user', self::ADMIN)));
+        $this->assertNull(DB::table('security_holds')->where('id', $hold)->value('responsible_id'));
+        $this->assertSame(1, SecurityLog::prune());
+        $this->assertSame(0, DB::table('security_events')->where('action', 'login.failed')->count());
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        $this->expectException(InvalidArgumentException::class);
+        SecurityHolds::release(self::ORG, $hold);
+    }
+
+    /** A7a Regel 8: kein Halt für die ganze Organisation, nur mit Geschäftsnummer, Überprüfung höchstens ein Jahr voraus. */
+    public function test_halt_verlangt_auswahl_geschaeftsnummer_und_ueberpruefung(): void
+    {
+        SecurityLog::record('login.failed', self::ORG, [], null, new Actor('user', self::PERSON));
+        $attempts = [
+            [self::ORG, 'ISV-1', SecurityHolds::INCIDENT, [], now()->addMonth()],
+            [self::ORG, ' ', SecurityHolds::INCIDENT, ['actor_id' => self::PERSON], now()->addMonth()],
+            [self::ORG, 'ISV-1', 'vorsorglich', ['actor_id' => self::PERSON], now()->addMonth()],
+            [self::ORG, 'ISV-1', SecurityHolds::REQUEST, ['actor_id' => self::PERSON], now()->addYears(2)],
+            [self::ORG, 'ISV-1', SecurityHolds::REQUEST, ['actor_id' => self::PERSON], now()->subDay()],
+            [self::OTHER_ORG, 'ISV-1', SecurityHolds::REQUEST, ['actor_id' => self::PERSON], now()->addMonth()],
+        ];
+        foreach ($attempts as $n => [$organization, $case, $kind, $select, $review]) {
+            try {
+                SecurityHolds::place($organization, $case, $kind, $select, $review);
+                $this->fail("Versuch {$n} angenommen.");
+            } catch (InvalidArgumentException) {
+                $this->assertSame(0, DB::table('security_holds')->count());
+            }
+        }
+
+        $hold = SecurityHolds::place(self::ORG, 'ISV-1', SecurityHolds::REQUEST, ['actor_id' => self::PERSON], now()->addMonth());
+        SecurityHolds::extend(self::ORG, $hold, now()->addMonths(6));
+        $this->assertSame(now()->addMonths(6)->utc()->toDateString(), substr((string) DB::table('security_holds')->value('review_on'), 0, 10));
+        $this->assertSame(0, SecurityHolds::overdue());
+        $this->travel(7)->months();
+        $this->assertSame(1, SecurityHolds::overdue());
+        $this->assertTrue(SecurityHolds::open(self::ORG)[0]['overdue']);
+        $this->artisan('eduksx:sicherheitsprotokoll')->expectsOutputToContain('1 Halt(e) mit fälliger Überprüfung')->assertSuccessful();
+    }
+
+    /** Entscheid 4 (18.12.2026), K5: Beim Vergessen werden Einträge mit dem Konto in den Angaben zur Hülle. */
+    public function test_vergessen_macht_eintraege_mit_dem_konto_in_den_angaben_zur_huelle(): void
+    {
+        SecurityLog::record('roles.changed', self::ORG, ['user_id' => self::PERSON, 'role' => 'editor'], null, new Actor('user', self::ADMIN));
+        SecurityLog::record('roles.changed', self::ORG, ['role' => 'editor'], 'Auftrag für '.self::PERSON, new Actor('user', self::ADMIN));
+        SecurityLog::record('login.succeeded', self::ORG, [], null, new Actor('user', self::PERSON));
+        SecurityLog::record('roles.changed', self::ORG, ['user_id' => self::ADMIN], null, new Actor('user', self::ADMIN));
+
+        $this->assertSame(3, SecurityLog::forget(self::PERSON));
+
+        $rows = DB::table('security_events')->orderBy('id')->get();
+        $this->assertNotNull($rows[0]->erased_at);
+        $this->assertNotNull($rows[1]->erased_at);
+        $this->assertNull($rows[2]->erased_at);
+        $this->assertNull($rows[2]->actor_id);
+        $this->assertSame('roles.changed', $rows[3]->action);
+        $this->assertSame(0, DB::table('security_events')->whereRaw('lower(cast(details as text)) like ?', ['%'.self::PERSON.'%'])->count());
+        $result = SecurityLog::verify();
+        $this->assertTrue($result['valid']);
+        $this->assertSame(2, $result['erased']);
+    }
+
+    /** K5 und Halt: Gehaltene Einträge eines gelöschten Kontos bleiben bis zum Ende des Halts und werden dann geleert. */
+    public function test_vergessen_wartet_auf_das_ende_des_halts(): void
+    {
+        SecurityLog::record('login.failed', self::ORG, [], null, new Actor('user', self::PERSON));
+        SecurityLog::record('roles.changed', self::ORG, ['user_id' => self::PERSON], null, new Actor('user', self::ADMIN));
+        $event = (string) DB::table('security_events')->where('action', 'login.failed')->value('event_id');
+        $hold = SecurityHolds::place(self::ORG, 'DSB-7', SecurityHolds::PROCEEDING, ['event_ids' => [$event]], now()->addMonth(), self::PERSON);
+
+        $this->assertSame(1, SecurityLog::forget(self::PERSON), 'nur der Eintrag ohne Halt');
+
+        $this->assertSame(self::PERSON, DB::table('security_events')->where('action', 'login.failed')->value('actor_id'));
+        $this->assertSame(1, DB::table('security_hold_entries')->where('forget_pending', true)->count());
+        $this->assertNull(DB::table('security_holds')->value('responsible_id'), 'auch die verantwortliche Person wird vergessen');
+
+        SecurityHolds::release(self::ORG, $hold);
+
+        $this->assertSame(0, DB::table('security_events')->whereNotNull('actor_id')->where('actor_id', self::PERSON)->count());
+        $this->assertSame(2, DB::table('security_events')->whereNotNull('erased_at')->count());
+        $this->assertSame(['entries' => 1, 'erased' => 1], json_decode((string) DB::table('security_events')->where('action', 'security_log.hold_released')->value('details'), true));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** Ohne die neue Migration löscht der Lauf wie bisher ganze Einträge nach der Grundfrist. */
+    public function test_ohne_loeschmarke_bleibt_es_beim_bisherigen_loeschen(): void
+    {
+        Schema::drop('security_events');
+        (require __DIR__.'/../../../database/migrations/security/2026_11_26_000200_create_security_events_table.php')->up();
+        $this->assertFalse(SecurityRetention::installed());
+        $this->travel(-400)->days();
+        SecurityLog::record('debug.enabled', self::ORG);
+        $this->travelBack();
+        SecurityLog::record('debug.disabled', self::ORG);
+
+        $this->assertSame(1, SecurityLog::prune());
+        $this->assertSame(['debug.disabled'], DB::table('security_events')->pluck('action')->all());
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    public function test_tabellen_entsprechen_dem_db_standard(): void
+    {
+        $this->assertDatabaseConforms();
+        $this->assertDataClassesComplete();
+    }
+}

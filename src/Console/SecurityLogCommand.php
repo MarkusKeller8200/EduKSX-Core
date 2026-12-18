@@ -2,17 +2,19 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
 
 /**
- * Sicherheitsprotokoll prüfen und Prüfpunkt ins Protokoll schreiben (DB-Standard A7); --prune löscht nach Frist.
+ * Sicherheitsprotokoll prüfen und Prüfpunkt ins Protokoll schreiben (DB-Standard A7); --prune leert nach Frist
+ * (A7a: leere Hülle, Fristen je Kategorie) und meldet Halte, deren Überprüfung fällig ist.
  *
  * @internal
  */
 final class SecurityLogCommand extends Command
 {
-    protected $signature = 'eduksx:sicherheitsprotokoll {--prune : Einträge älter als die Frist (1 Jahr) löschen}';
+    protected $signature = 'eduksx:sicherheitsprotokoll {--prune : Einträge nach Ablauf ihrer Frist leeren (Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre)}';
 
     protected $description = 'Hash-Kette des Sicherheitsprotokolls prüfen und Prüfpunkt schreiben';
 
@@ -26,6 +28,10 @@ final class SecurityLogCommand extends Command
         if ($this->option('prune')) {
             $this->line(SecurityLog::prune().' Eintrag/Einträge gelöscht.');
         }
+        $overdue = SecurityHolds::overdue();
+        if ($overdue > 0) {
+            $this->warn("{$overdue} Halt(e) mit fälliger Überprüfung: prüfen, verlängern oder aufheben.");
+        }
         $result = SecurityLog::checkpoint();
         if (! $result['valid']) {
             $this->error("Kette gebrochen bei Eintrag {$result['broken_at']}.");
@@ -33,6 +39,9 @@ final class SecurityLogCommand extends Command
             return self::FAILURE;
         }
         $this->info("{$result['entries']} Einträge, Kette gültig.");
+        if ($result['erased'] > 0) {
+            $this->line("Davon leere Hüllen nach Ablauf der Frist: {$result['erased']}.");
+        }
         $this->line('Prüfpunkt: '.($result['last_hash'] ?? '–'));
 
         return self::SUCCESS;

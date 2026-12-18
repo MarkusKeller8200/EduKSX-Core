@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (30): Sicherheitsprotokoll, zweiter Teil (#188): Fristen je Kategorie, leere Hülle, Halt auf
+> Auswahl, Löschnachweis (F76–F79).
+>
 > Stand 18.12.2026 (29): Gemeinsame Rechteverwaltung, fünfter Teil (#154): jährliche Überprüfung und Export der Matrix.
 >
 > Stand 18.12.2026 (28): Gemeinsame Rechteverwaltung, vierter Teil (#154): Seite «Rechte-Inspektor» und Kontosperre.
