@@ -167,4 +167,8 @@ return [
     'review_done' => 'Die Zuweisung ist bestätigt.',
     'export' => 'Matrix exportieren',
     'export_format' => 'Format',
+    'confirm_final' => 'Ich bestätige diesen endgültigen Schritt.',
+    'confirm_required' => 'Bitte den endgültigen Schritt ausdrücklich bestätigen.',
+    'account_locked' => 'Dieses Konto ist gesperrt: Keine seiner Zuweisungen gilt.',
+    'inspector_reason_other' => 'Grund: :code',
 ];

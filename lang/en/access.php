@@ -167,4 +167,8 @@ return [
     'review_done' => 'The assignment is confirmed.',
     'export' => 'Export matrix',
     'export_format' => 'Format',
+    'confirm_final' => 'I confirm this final step.',
+    'confirm_required' => 'Please confirm the final step explicitly.',
+    'account_locked' => 'This account is locked: none of its assignments apply.',
+    'inspector_reason_other' => 'Reason: :code',
 ];

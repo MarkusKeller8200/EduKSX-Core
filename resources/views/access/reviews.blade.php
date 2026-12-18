@@ -22,7 +22,7 @@
             <tbody>
             @foreach ($due as $item)
                 <tr>
-                    <th scope="row">{{ $item['subject'] }}</th>
+                    <th scope="row" id="u-{{ $item['id'] }}">{{ $item['subject'] }}</th>
                     <td>{{ $item['function_role'] ?? '–' }}</td>
                     <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
                     <td>{{ $item['state'] === 'suspended' ? __('eduksx::access.assignment_status_assignment_locked') : __('eduksx::access.assignment_status_effective') }}</td>
@@ -32,7 +32,7 @@
                         @else
                             <form method="post" action="{{ route('eduksx.access.review.confirm', ['id' => $item['id']]) }}">
                                 @csrf
-                                <button type="submit">{{ __('eduksx::access.review_confirm') }}</button>
+                                <button type="submit" id="ub-{{ $item['id'] }}" aria-labelledby="ub-{{ $item['id'] }} u-{{ $item['id'] }}">{{ __('eduksx::access.review_confirm') }}</button>
                             </form>
                         @endif
                     </td>

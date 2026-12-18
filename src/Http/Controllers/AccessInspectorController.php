@@ -63,6 +63,9 @@ final class AccessInspectorController
             'recht' => ['required', 'string', Rule::in($this->abilities($who['organization']))],
             'bereich_typ' => ['required', 'string', Rule::in($types)],
             'bereich_wert' => ['nullable', 'required_unless:bereich_typ,organization', 'string', 'max:255'],
+        ], [], [
+            'recht' => __('eduksx::access.ability'), 'bereich_typ' => __('eduksx::access.assignment_scope_type'),
+            'bereich_wert' => __('eduksx::access.assignment_scope_value'),
         ]);
         if ($data->fails()) {
             return redirect()->route('eduksx.access.inspector')->withErrors($data)->withHeaders(self::HEADERS);

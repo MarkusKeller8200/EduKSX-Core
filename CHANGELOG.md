@@ -22,6 +22,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   warum nicht) und Kontosperre auf der Seite für Zuweisungen. Festlegung F70.
 - **Gemeinsame Rechteverwaltung, fünfter Teil (#154):** Seite «Jährliche Überprüfung» und Export der Matrix (CSV, XLSX).
   Neu `Assignments::reviewsDue()`. Festlegung F72.
+- **Gemeinsame Rechteverwaltung, Schlussprüfung der Oberfläche (#154):** endgültige Schritte nur mit Bestätigung,
+  Navigation nach Rechten (`AccessAdmin::navigation()`), Sperrstand des Kontos sichtbar. Festlegung F74; offen F75.
 - **Lebenszyklus eigener Rollen (#153, Etappe 9):** `CustomRoles::draft()`/`activate()` (Entwurf, Freigabe durch eine
   zweite Person), `retire()`/`reinstate()` (abgelöst: keine neuen Zuweisungen und Ableitungen), `migrate()` (geführte
   Migration der Zuweisungen an eine Zielrolle vor dem Archivieren), `AccessLocks::resumeImpact()` (Wirkung vor dem

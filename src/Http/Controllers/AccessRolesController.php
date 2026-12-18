@@ -62,7 +62,7 @@ final class AccessRolesController
         $data = $request->validate([
             'key' => ['required', 'string', 'max:120'], 'parent' => ['required', 'string', 'max:120'],
             'name' => ['required', 'string', 'max:100'], 'draft' => ['nullable', 'boolean'],
-        ]);
+        ], [], ['key' => __('eduksx::access.role_key'), 'parent' => __('eduksx::access.role_parent'), 'name' => __('eduksx::access.role_name')]);
         try {
             if ((bool) ($data['draft'] ?? false)) {
                 CustomRoles::draft($who['organization'], (string) $data['key'], (string) $data['parent'], (string) $data['name'], $who['account']);
@@ -120,6 +120,10 @@ final class AccessRolesController
     {
         $who = AccessAdmin::require($request, [self::STEPS[$step] ?? abort(404)]);
         $this->role($who['organization'], $key);
+        if ($step === 'archivieren' && ! $request->boolean('bestaetigt')) {
+            // endgültiger Schritt: verlangt eine ausdrückliche Bestätigung (WCAG 3.3.4)
+            return redirect()->route('eduksx.access.role', ['key' => $key])->withErrors(['bestaetigt' => __('eduksx::access.confirm_required')])->withHeaders(self::HEADERS);
+        }
         $successor = $request->input('successor');
         $result = null;
         try {

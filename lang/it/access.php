@@ -167,4 +167,8 @@ return [
     'review_done' => 'L’assegnazione è confermata.',
     'export' => 'Esportare la matrice',
     'export_format' => 'Formato',
+    'confirm_final' => 'Confermo questo passaggio definitivo.',
+    'confirm_required' => 'Confermare espressamente il passaggio definitivo.',
+    'account_locked' => 'Questo conto è bloccato: nessuna delle sue assegnazioni è valida.',
+    'inspector_reason_other' => 'Motivo: :code',
 ];

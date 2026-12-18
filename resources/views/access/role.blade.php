@@ -41,6 +41,9 @@
                     @endforeach
                 </select>
             @endif
+            @if ($step === 'archivieren')
+                <label><input type="checkbox" name="bestaetigt" value="1" required> {{ __('eduksx::access.confirm_final') }}</label>
+            @endif
             <button type="submit">{{ __('eduksx::access.role_step_'.$step) }}</button>
         </form>
     @endforeach

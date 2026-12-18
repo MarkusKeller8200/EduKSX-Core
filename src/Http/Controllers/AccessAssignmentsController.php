@@ -8,6 +8,7 @@ use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AccessLockRefused;
 use EduKSX\Core\Access\AccessLocks;
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
@@ -86,10 +87,15 @@ final class AccessAssignmentsController
             'konto' => ['required', 'string', 'max:255', 'regex:/^[^@\s]+$/'],
             'rolle' => ['required', 'string', 'max:120'],
             'bereich_typ' => ['required', 'string', Rule::in(array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN)))],
-            'bereich_wert' => ['nullable', 'string', 'max:255'],
+            'bereich_wert' => ['nullable', 'required_unless:bereich_typ,organization', 'string', 'max:255'],
             'gueltig_ab' => ['required', 'date_format:Y-m-d'],
             'gueltig_bis' => ['nullable', 'date_format:Y-m-d'],
             'grundlage' => ['nullable', 'string', 'max:200'],
+        ], [], [
+            'konto' => __('eduksx::access.assignment_account'), 'rolle' => __('eduksx::access.function_role'),
+            'bereich_typ' => __('eduksx::access.assignment_scope_type'), 'bereich_wert' => __('eduksx::access.assignment_scope_value'),
+            'gueltig_ab' => __('eduksx::access.assignment_from'), 'gueltig_bis' => __('eduksx::access.assignment_until'),
+            'grundlage' => __('eduksx::access.assignment_basis'),
         ]);
         $utc = new DateTimeZone('UTC');
         $type = (string) $data['bereich_typ'];
@@ -113,6 +119,10 @@ final class AccessAssignmentsController
         $assignment = Assignments::find($id);
         if ($assignment === null || strtolower($assignment->organizationId) !== $who['organization']) {
             abort(404);   // nur Zuweisungen der eigenen Organisation
+        }
+        if (in_array($step, ['ablehnen', 'entziehen'], true) && ! $request->boolean('bestaetigt')) {
+            // endgültige Schritte verlangen eine ausdrückliche Bestätigung (WCAG 3.3.4)
+            return $this->back($who, $assignment->subject, null)->withErrors(['bestaetigt' => __('eduksx::access.confirm_required')]);
         }
         try {
             match ($step) {
@@ -203,6 +213,7 @@ final class AccessAssignmentsController
             'readable' => $can(AccessAdministration::ASSIGNMENTS_READ), 'creatable' => $can(AccessAdministration::ASSIGNMENTS_CREATE),
             'approving' => $can(AccessAdministration::APPROVALS_APPROVE), 'suspending' => $can(AccessAdministration::ASSIGNMENTS_SUSPEND),
             'revoking' => $can(AccessAdministration::ASSIGNMENTS_REVOKE),
+            'accountLocked' => $list !== null && AccessState::isBlocked($who['organization'], AccessState::ACCOUNT, $account),
         ])->withHeaders(self::HEADERS);
     }
 }
