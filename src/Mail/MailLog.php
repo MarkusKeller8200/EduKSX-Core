@@ -71,7 +71,8 @@ final class MailLog
         if ($error === null) {
             return null;
         }
-        $class = $error instanceof Throwable ? $error::class : (string) preg_split('/[:\s]/', trim($error), 2)[0];
+        $class = $error instanceof Throwable ? $error::class : strtok(trim($error), ": \t\r\n");
+        $class = is_string($class) ? $class : '';
         $kind = class_basename($class);
         if (preg_match(self::ERROR_PATTERN, $kind) !== 1) {
             return self::UNKNOWN_ERROR;
