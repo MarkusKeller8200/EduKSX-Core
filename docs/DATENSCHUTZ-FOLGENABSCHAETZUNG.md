@@ -34,7 +34,8 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Regeln, nach denen jemand Zugriff erhält oder verliert | Fachdaten der Module (z. B. Lernende, Förderung, Übertritt) | Folgenabschätzung des jeweiligen Moduls |
 | Daten, die das Modell selbst erzeugt (Abschnitt 1.3) | Konten, Mitgliedschaften und Anmeldung | Folgenabschätzung von Ident |
 | Zugang ohne Konto (Link und Einmalcode) | Stammdaten (Standorte, Klassen, Beziehungen) | connect bzw. Modul |
-| Sicherheitsprotokoll der Zugriffe und der Rechteverwaltung | Betrieb, Hosting, Sicherung | Betriebskonzept, Vertrag Bearbeiten im Auftrag |
+| Sicherheitsprotokoll der Zugriffe und der Rechteverwaltung | Betrieb, Hosting, Sicherung des Betriebs (restic, Litestream) | Betriebskonzept, Vertrag Bearbeiten im Auftrag |
+| Datensicherung im Core: Löschregister, verschlüsselter Dump, Liste, Download, Wiederherstellen (Nachtrag #279, Risiken 24 bis 28) | Inhalt der Dumps (Fachdaten der Module) | Folgenabschätzung des jeweiligen Moduls |
 
 ### 1.2 Zweck und Vorgänge
 
@@ -141,6 +142,11 @@ Projekts und wird von der Fachperson geprüft.
 | 21 | Daten fliessen über Listen, Exporte, Berichte, Matrix oder Inspektor ab | alle | mittel | hoch | Autorisierung gilt auch für Abfragen, Suche, Berichte, Exporte, Dateien und Hintergrundprozesse (R41); Exporte und Bekanntgaben werden protokolliert (E33); Matrix und Inspektor nur mit eigenem Recht und nur für die eigene Organisation | mittel | Im Test (Abfrageeinschränkung), Offen (2c, 8, 10 und je Modul) |
 | 22 | Berechtigungsdaten gehen verloren oder werden verfälscht; ein Rücksetzen hebt Sperren auf | alle | tief | hoch | Versionierte, atomare Veröffentlichung; ein Rücksetzen hebt keine Sperre und keinen Entzug auf (R30, R39, R40); der Sperrstand geht nie zurück; Sicherung und Wiederherstellung nach Betriebskonzept (DB C2) | tief | Im Test (Sperrstand), Offen (Veröffentlichung, 2c) |
 | 23 | Die Ausnahme für den letzten Organisations-Admin lässt eine nicht überprüfte Zuweisung weiterlaufen | alle einer Organisation | tief | mittel | Höchstens 30 weitere Tage; Meldung an Schulpräsidium, Informationssicherheit und Datenschutz; danach Verfahren nach E25 (E37, E48); `org_admin` hat keine Fachrechte | tief | Offen (2b, 3) |
+| 24 | Ein Dump oder eine heruntergeladene Kopie gerät in falsche Hände; ein Dump enthält die Daten aller Organisationen eines Moduls (Nachtrag #279) | alle | mittel | hoch | Nur verschlüsselt mit dem öffentlichen Schlüssel des Betriebs, der private Schlüssel nie dauerhaft auf dem Server, keine unverschlüsselte Rückfallstufe (SI3, SI4); Download ab Werk aus, nur für den Umzug einer Instanz, nur Plattformkontext mit zweitem Faktor (höchstens 10 Minuten), Pflichtgrund, einmaligem Link, Obergrenze und Alarm (SI10–SI12, E78); Regel für heruntergeladene Kopien (Ablage, höchstens 30 Tage, Vernichtungsnachweis, SI20); Zwischenstände im Klartext nur 0700/0600 und gelöscht auch im Fehlerfall | tief | Im Test (Dump, #278), Offen (Download #280, Regel beim Betrieb) |
+| 25 | Ein Zurückspielen belebt gelöschte Personen wieder | alle | mittel | hoch | Löschregister ausserhalb der Datenbank, nur anhängend, verschlüsselt und verkettet; vor der ersten Anfrage angewendet, ohne Register kein Zurückspielen (B3, SI16); eigenes Volume mit eigenen Ständen, nie zusammen mit der Datenbank zurück (MarKusSX-Operation #211). Restrisiko: Die Kette erkennt fehlende letzte Zeilen nicht; davor schützt nur die getrennte Ablage | tief | Im Test (#276, #281), Offen (Ablage #211, Objektsperre) |
+| 26 | Ein Zurückspielen hebt Sperren auf oder löscht Protokolleinträge | alle | tief | hoch | Sicherheitsprotokoll, Halte und Sperrstand gehen im laufenden System nie zurück; danach Migrationen, Löschregister, Löschlauf und Abgleich mit Ident, erst dann Anfragen (SI15); nur bei gleichem Migrationsstand (SI17); Wiederherstellen nur per Befehl auf dem Server, nie über die Oberfläche | tief | Offen (#281) |
+| 27 | Echte Personendaten gelangen in Entwicklung oder Test | alle | mittel | hoch | Erlaubnisliste der Umgebungen; ein nicht anonymisierter Dump aus `prod` wird auf `dev` und `test` abgewiesen, ebenso ein Dump ohne Vermerk zu Herkunft und Anonymisierung (SI18, B12) | tief | Offen (#281) |
+| 28 | Gelöschte Daten bleiben in Snapshots länger erhalten | alle | hoch | mittel | Snapshots des Core höchstens 30 Tage, Manifest einer gelöschten Sicherung 1 Jahr ohne Inhalt (SI14); die Sicherung des Betriebs hat eigene Fristen (heute 7/4/6, also bis 6 Monate, Betriebskonzept); Austritt einer Organisation: Snapshots bis zum Ablauf, Kopien nach SI20 (SI21); Hinweis im Vertrag über das Bearbeiten im Auftrag und in der Information der Organisationen. Ob 30 Tage genügen, beurteilt die Fachperson (O13) | mittel | Im Test (Fristen, #277), Offen (O13) |
 
 **Höchste Restrisiken:** 5 bis 8, 11, 14, 15, 17, 18 und 21 bleiben «mittel». Bei 6, 11 und 15 hängt das Restrisiko stark von
 der Organisation ab (Versandkanäle, Verträge, Sorgfalt bei der Vergabe); die Technik kann es begrenzen, nicht beheben.
@@ -217,6 +223,8 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Für alle Repos an einem Ort vorgemerkt | Architektur #234 | Offen |
 | O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Dauerhaft wie besonders schützenswert, mit Leseprotokoll nach B11; im Code schon so eingestuft (`DataClass::Sensitive`) | Architektur #235 | In Arbeit |
 | O12 | Sicherheitsprotokoll enthält bei Feldern mit erhöhtem Schutz (E77, #282) je Zugriff die technischen Referenzen der betroffenen Datensätze (meist Lernende, nur UUID oder ULID), Merkmal und Zweckkategorie; Aufbewahrung 12 Monate, Exporte 5 Jahre. Datentabelle (Abschnitt 2) ergänzen; Auskunft nach Datensatz-Referenz (§ 20 IDG) und Erkennung auffälliger Zugriffe (E77 s) klären | Fachperson | Referenzen nur als UUID oder ULID; Auskunft und Auswertung als Folge-Issue | #282 | Offen |
+| O13 | Datensicherung im Core (Risiken 24 bis 28): Erweitert der Baustein die Vorabkontrolle? Genügen 30 Tage Verbleib gelöschter Daten in Snapshots? Meldepflicht bei Verlust eines Dumps oder Schlüssels | Fachperson, Datenschutzbeauftragte:r | Die Frage geht als F4 in die Unterlagen der Vorabkontrolle; bis zur Antwort bleibt der Download auf `prod` gesperrt | #279, Architektur Prüfauftrag Frage 14 | Offen |
+| O14 | Verzeichnis der Bearbeitungen und Information der Organisationen um die Datensicherung ergänzen (Zweck des Downloads: Umzug einer Instanz; Löschregister; Fristen) | öffentliches Organ | Textbausteine in [DATENSICHERUNG-KOPIEN.md](DATENSICHERUNG-KOPIEN.md) | #279 | Im Test |
 
 ## 8. Nachführen
 
@@ -234,6 +242,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: Nachtrag Datensicherung im Core: Risiken 24 bis 28, O13, O14 (#279).
 - 2026-12-18: O5 verweist auf die Musterinformation Protokollierung (#242).
 - 2026-12-18: O9 als Entwurf vorbereitet: Unterlagen für die Vorabkontrolle unter [vorabkontrolle/](vorabkontrolle/README.md) (#244).
 - 2026-12-18: O3 und O6 verweisen auf die Vorlage Rechtsgrundlagenanalyse (#241) und die Musterinformation Zugang ohne Konto (#243).
