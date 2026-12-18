@@ -405,7 +405,7 @@ final class ProcessingRestrictions
      *
      * Gesperrt ist der Weg auch nach einem Entzug über die Freigabe des Manifests, nach einem Wechsel des Schalters
      * `eduksx.access_mappings.enabled` oder einer Änderung der Rechte im Manifest und nach dem Ablauf einer Zuweisung
-     * ({@see RestrictionWithdrawals}, F100). Der Grund steht nur im Protokoll (`reason`).
+     * ({@see RestrictionWithdrawals}, F100). Der technische Sperrgrund steht nur im Protokoll (`block`).
      *
      * @param  int|Request|null  $secondFactorAt  Anfrage mit Sitzung; die Unix-Zeit ist abgekündigt (F100 e) und entfällt mit 0.11.0
      *
@@ -433,7 +433,10 @@ final class ProcessingRestrictions
         $reason = self::withdrawalReason($organizationId, $right);
         if ($reason !== null) {
             // neutral, ohne Datum und ohne Weg, mit Ausweg (A5); der Grund steht nur im Protokoll
-            self::refuseAuthority($organizationId, $target, $actor, $by, 'Das Recht oder die Konfiguration der Rechte hat sich in den letzten '.self::AUTHORITY_BLOCK_DAYS.' Tagen geändert; so lange bestätigt das Schulpräsidium nicht. Eine zweite Person mit dem Recht kann die Aufhebung bestätigen, sonst später erneut versuchen.', [...$details, 'reason' => $reason]);
+            $problem = $reason === RestrictionWithdrawals::UNOBSERVED
+                ? 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich; bitte den Betrieb benachrichtigen. Eine zweite Person mit dem Recht kann die Aufhebung bestätigen.'
+                : 'Das Recht oder die Konfiguration der Rechte hat sich in den letzten '.self::AUTHORITY_BLOCK_DAYS.' Tagen geändert; so lange bestätigt das Schulpräsidium nicht. Eine zweite Person mit dem Recht kann die Aufhebung bestätigen, sonst später erneut versuchen.';
+            self::refuseAuthority($organizationId, $target, $actor, $by, $problem, [...$details, 'block' => $reason]);
         }
         self::lift(self::typed($row), null, 'access.processing.lift_confirmed', $actor, [...$details, 'authority' => true, ...self::by($by)]);
     }
@@ -491,7 +494,7 @@ final class ProcessingRestrictions
      */
     public static function expire(): int
     {
-        RestrictionWithdrawals::observe();   // Schalter und Manifest beobachten, auch ohne Einschränkungen (F100 c)
+        RestrictionWithdrawals::observe(true);   // Schalter und Manifest beobachten, auch ohne Einschränkungen (F100 c)
         if (! self::installed()) {
             return 0;
         }

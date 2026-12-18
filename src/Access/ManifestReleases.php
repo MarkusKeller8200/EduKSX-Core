@@ -396,7 +396,7 @@ final class ManifestReleases
             return [];
         }
         $rows = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('state', self::SUPERSEDED)
-            ->where(RoleMappings::supersededColumn(self::TABLE), '>=', $since)->orderBy('created_at')->get();
+            ->where(RoleMappings::supersededSince(self::TABLE), '>=', $since)->orderBy('created_at')->get();
 
         return array_values(array_map(fn (stdClass $row): array => self::decode($row), $rows->all()));
     }

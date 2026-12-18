@@ -80,11 +80,17 @@ final class RestrictionWithdrawals
     /**
      * Stand von Schalter und Manifest festhalten (täglich und bei jeder Bestätigung). Gibt die Zeile zurück; null,
      * wenn die Tabelle fehlt oder nicht geschrieben werden kann (dann gilt der Weg als gesperrt).
+     *
+     * @param  bool  $report  fehlende Tabelle im Log melden (täglicher Lauf)
      */
-    public static function observe(): ?stdClass
+    public static function observe(bool $report = false): ?stdClass
     {
         try {
             if (! Schema::hasTable(self::WATCH)) {
+                if ($report) {
+                    Log::warning('Eingeschränkte Bearbeitung: Tabelle processing_restriction_watch fehlt (Migrationen eduksx-processing-restriction-migrations veröffentlichen); der Weg über das Schulpräsidium bleibt gesperrt.');
+                }
+
                 return null;
             }
             $enabled = config('eduksx.access_mappings.enabled') === true;
@@ -94,9 +100,10 @@ final class RestrictionWithdrawals
                 $now = CarbonImmutable::now('UTC')->toDateTimeString();
                 $row = DB::table(self::WATCH)->where('key', self::KEY)->lockForUpdate()->first();
                 if ($row === null) {
-                    // erste Beobachtung: Hinweise auf einen Wechsel in den letzten Tagen zählen als Wechsel (A3)
+                    // erste Beobachtung: Hinweise auf einen Wechsel in den letzten Tagen zählen als Wechsel (A3);
+                    // kommt eine zweite gleichzeitig, gilt die erste
                     $changed = self::hinted($enabled, $fingerprint) ? $now : null;
-                    DB::table(self::WATCH)->insert([
+                    DB::table(self::WATCH)->insertOrIgnore([
                         'key' => self::KEY, 'mappings_enabled' => $enabled, 'mappings_switched_at' => $changed,
                         'restrict_fingerprint' => $fingerprint, 'restrict_changed_at' => $changed, 'observed_at' => $now,
                     ]);
@@ -254,7 +261,8 @@ final class RestrictionWithdrawals
             return false;
         }
         $since = CarbonImmutable::now('UTC')->subDays(ProcessingRestrictions::AUTHORITY_BLOCK_DAYS)->toDateTimeString();
-        if (DB::table('access_manifest_releases')->where('state', ManifestReleases::ACTIVE)->where('created_at', '>=', $since)->exists()) {
+        // aktiv seit der Bestätigung, sonst seit dem Anlegen
+        if (DB::table('access_manifest_releases')->where('state', ManifestReleases::ACTIVE)->where(DB::raw('coalesce(decided_at, created_at)'), '>=', $since)->exists()) {
             return true;
         }
         foreach (DB::table('access_manifest_releases')->where('state', ManifestReleases::ACTIVE)->pluck('snapshot') as $snapshot) {

@@ -32,6 +32,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -205,6 +206,15 @@ final class ProcessingRestrictionsTest extends TestCase
             $this->assertTrue(DataClasses::has(ProcessingRestrictions::TABLE, $column), $column);
         }
         $this->assertArrayHasKey(ProcessingRestrictions::TABLE, CoreDescriptions::TABLES);
+        // Beobachtung für die Sperrfrist (F100 c) und Zeitpunkt der Ablösung (F100 d)
+        $this->assertSame([], TableKinds::problems(RestrictionWithdrawals::WATCH));
+        foreach (Schema::getColumnListing(RestrictionWithdrawals::WATCH) as $column) {
+            $this->assertTrue(DataClasses::has(RestrictionWithdrawals::WATCH, $column), $column);
+        }
+        $this->assertArrayHasKey(RestrictionWithdrawals::WATCH, CoreDescriptions::TABLES);
+        foreach (['access_mappings', 'access_manifest_releases'] as $table) {
+            $this->assertTrue(DataClasses::has($table, 'superseded_at'), $table);
+        }
     }
 
     /** E84 b, f: Nur mit dem Recht und frischem zweitem Faktor; Lehrpersonen mit Leserecht nie. Jede Ablehnung steht im Protokoll. */
@@ -417,7 +427,7 @@ final class ProcessingRestrictionsTest extends TestCase
 
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
         $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
-        $this->assertSame(RestrictionWithdrawals::WITHDRAWN, end($denied)['details']['reason']);
+        $this->assertSame(RestrictionWithdrawals::WITHDRAWN, end($denied)['details']['block']);
 
         // massgebend ist der Zeitpunkt der Ablösung, nicht ein späterer Schreibvorgang (F100 d)
         DB::table('access_manifest_releases')->where('id', $old)->update(['superseded_at' => $now->subDays(31)]);
@@ -436,7 +446,7 @@ final class ProcessingRestrictionsTest extends TestCase
 
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
         $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
-        $this->assertSame(RestrictionWithdrawals::CONFIGURATION, end($denied)['details']['reason']);
+        $this->assertSame(RestrictionWithdrawals::CONFIGURATION, end($denied)['details']['block']);
         $this->assertNotNull(DB::table(RestrictionWithdrawals::WATCH)->value('mappings_switched_at'));
 
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(31));
@@ -459,11 +469,11 @@ final class ProcessingRestrictionsTest extends TestCase
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
         $this->assertNotNull(DB::table(RestrictionWithdrawals::WATCH)->value('restrict_changed_at'));
 
-        // andere Rechte und Beschriftungen zählen nicht
-        DB::table(RestrictionWithdrawals::WATCH)->update(['restrict_changed_at' => null]);
+        // Beschriftungen und andere Rechte zählen nicht
+        config(['eduksx.access' => self::manifest()]);
+        self::watched();
         config(['eduksx.access' => $label]);
-        RestrictionWithdrawals::observe();
-        DB::table(RestrictionWithdrawals::WATCH)->update(['restrict_changed_at' => null]);
+        $this->assertNull(RestrictionWithdrawals::observe()?->restrict_changed_at);
         $label['abilities']['pupils.read']['scope_types'] = ['organization', 'class'];
         config(['eduksx.access' => $label]);
         $this->assertNull(RestrictionWithdrawals::observe()?->restrict_changed_at);
@@ -494,10 +504,26 @@ final class ProcessingRestrictionsTest extends TestCase
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
         Schema::drop(RestrictionWithdrawals::WATCH);
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), 'Betrieb benachrichtigen');
         $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
-        $this->assertSame(RestrictionWithdrawals::UNOBSERVED, end($denied)['details']['reason']);
+        $this->assertSame(RestrictionWithdrawals::UNOBSERVED, end($denied)['details']['block']);
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+    }
+
+    /** F100 e (#340): Die Unix-Zeit ist abgekündigt; der Hinweis im Log nennt weder Konto noch Zeitwert. */
+    public function test_unix_time_for_the_second_factor_is_deprecated(): void
+    {
+        self::watched();
+        $id = self::restrict();
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        $at = CarbonImmutable::now()->getTimestamp() - 60;
+        Log::spy();
+
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $at);
+
+        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => str_contains($message, 'abgekündigt')
+            && $context === [] && ! str_contains($message, 'konto-30') && ! str_contains($message, (string) $at))->once();
     }
 
     /** Auflage A3 (#340): Ausgeschaltet, aber mit Stand des Manifests: Die erste Beobachtung zählt als Wechsel. */

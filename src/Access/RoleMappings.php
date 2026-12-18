@@ -8,6 +8,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -295,7 +296,7 @@ final class RoleMappings
         $organizationId = strtolower($organizationId);
         $out = [];
         $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::SUPERSEDED)
-            ->where(self::supersededColumn(self::TABLE), '>=', $since)->orderBy('version')->get();
+            ->where(self::supersededSince(self::TABLE), '>=', $since)->orderBy('version')->get();
         foreach ($rows as $row) {
             $out[] = self::content($row);
         }
@@ -307,15 +308,18 @@ final class RoleMappings
         return $out;
     }
 
+    /** @var array<string, bool> */
+    private static array $supersededColumns = [];
+
     /**
-     * Spalte mit dem Zeitpunkt der Ablösung (F100 d): `superseded_at`, solange die Migration fehlt `updated_at` (nie
-     * früher als die Ablösung, also strenger).
+     * Zeitpunkt der Ablösung für Abfragen (F100 d): `superseded_at`, für Zeilen ohne diesen Wert (Migration noch nicht
+     * übernommen, alter Code beim Deploy) `updated_at`, nie früher als die Ablösung und damit strenger.
      *
      * @internal
      */
-    public static function supersededColumn(string $table): string
+    public static function supersededSince(string $table): Expression|string
     {
-        return Schema::hasColumn($table, 'superseded_at') ? 'superseded_at' : 'updated_at';
+        return self::hasSupersededAt($table) ? DB::raw('coalesce(superseded_at, updated_at)') : 'updated_at';
     }
 
     /**
@@ -325,7 +329,13 @@ final class RoleMappings
      */
     public static function supersededAt(string $table, mixed $now): array
     {
-        return self::supersededColumn($table) === 'superseded_at' ? ['superseded_at' => $now] : [];
+        return self::hasSupersededAt($table) ? ['superseded_at' => $now] : [];
+    }
+
+    private static function hasSupersededAt(string $table): bool
+    {
+        // je Prozess gemerkt; fehlt die Spalte, gilt `updated_at` (strenger), bis der Prozess neu startet
+        return self::$supersededColumns[$table] ??= Schema::hasColumn($table, 'superseded_at');
     }
 
     /** Nummer der veröffentlichten Version; 0, solange die Vorlage gilt. */

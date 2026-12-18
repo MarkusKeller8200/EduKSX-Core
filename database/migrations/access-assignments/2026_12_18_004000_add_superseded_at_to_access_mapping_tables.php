@@ -27,6 +27,7 @@ return new class extends Migration
                 'superseded_at' => [$table.'_superseded_check', '"superseded_at" is null or "state" = \'superseded\''],
             ]);
             DB::table($table)->where('state', 'superseded')->whereNull('superseded_at')->update(['superseded_at' => DB::raw('updated_at')]);
+            StrictSchema::comment($table);
         }
     }
 

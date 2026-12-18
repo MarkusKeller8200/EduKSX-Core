@@ -12,8 +12,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   einem abgelösten Stand der Manifest-Freigabe, nach einem Wechsel von `eduksx.access_mappings.enabled` oder einer
   Änderung der Rechte `<ressource>.restrict_processing` im Manifest (Modul-Update) und nach dem Ablauf einer Zuweisung
   (`valid_until`); im Zweifel gesperrt. Neue interne Klasse `Access\RestrictionWithdrawals`; der tägliche Lauf
-  `eduksx-processing-expire` beobachtet Schalter und Manifest. Die Meldung ist neutral; der Grund steht im Protokoll
-  als `reason` (`withdrawn`, `configuration_changed`, `unobserved`). `access_mappings` und `access_manifest_releases`
+  `eduksx-processing-expire` beobachtet Schalter und Manifest. Die Meldung ist neutral; der technische Sperrgrund steht im
+  Protokoll als `block` (`withdrawn`, `configuration_changed`, `unobserved`). `access_mappings` und `access_manifest_releases`
   erhalten `superseded_at`. **Übernahme nötig:** Migrationen neu veröffentlichen
   (`eduksx-access-assignment-migrations`, `eduksx-processing-restriction-migrations`) und ausführen; ohne die Tabelle
   `processing_restriction_watch` bleibt der Weg über das Schulpräsidium gesperrt.

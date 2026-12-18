@@ -29,6 +29,8 @@ return new class extends Migration
             $t->timestamp('observed_at');
         });
         StrictSchema::harden('processing_restriction_watch', [
+            'processing_restriction_watch_key_check' => '"key" = \'module\'',
+            'processing_restriction_watch_enabled_check' => '"mappings_enabled" in (0, 1)',
             'processing_restriction_watch_fingerprint_check' => 'length("restrict_fingerprint") = 64',
         ]);
         StrictSchema::comment('processing_restriction_watch');
