@@ -7,6 +7,29 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
+  nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
+  Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).
+- **Datensicherung, erster Block (#276, #277, #278; KONZEPT-DATENSICHERUNG in EduKSX-Architektur):**
+  - `Erasure\ErasureRegister`: Löschregister ausserhalb der Datenbank nach DB-Standard B3 – nur Art, ID, Zeitpunkt und
+    Grund, nur anhängend in Monatsdateien, jede Zeile verschlüsselt (`EDUKSX_ERASURE_KEY`) und hash-verkettet;
+    `apply()` löscht nach einer Wiederherstellung alle registrierten IDs aus den Zielen der Art und bricht ohne
+    erreichbares Register oder bei einer Sicherung vor dem Stichtag ab. Konten, die Ident löscht, trägt der Core selbst
+    ein. Ziele mit Bedingung («tabelle.spalte[spalte=wert]»), Löschen in einer Transaktion, eine Sperre für das ganze
+    Register; die Kette erkennt keine fehlenden letzten Zeilen, davor schützt nur die getrennte Ablage. Eingebaute
+    Systemprüfung `erasure`. Befehl `eduksx:loeschregister` (`--einrichten`, `--pruefen`, `--anwenden`, `--schluessel`).
+  - `Backup\BackupFeatures`, `BackupStore`, `BackupEntry`, `BackupHealth`: Schalter je Modul (`list` an, `create`,
+    `download`, `restore_command` aus; `download` bei besonders schützenswerten Daten nur mit zweitem Schalter, beim
+    Selbst-Hosting nie), Liste aus Manifesten und dem Ordner des Betriebs (nur lesend, ohne Dateinamen und Pfade),
+    Fristen 30 Tage bzw. Manifest 1 Jahr (`eduksx:sicherungen --prune`, täglich 02:50), Seite «Sicherungen»
+    (`eduksx.backups.routes`, Middleware mit Rechteprüfung Pflicht) und eingebaute Systemprüfung `backup`.
+  - `Backup\BackupWriter`, `BackupCipher`, `BackupArchive`: Dump von SQLite und PostgreSQL als JSON Lines, gepackt und
+    mit dem öffentlichen Schlüssel des Betriebs verschlüsselt (libsodium, Strom); konsistenter Schnappschuss, Manifest
+    mit Prüfsumme und Zeilen je Tabelle, ohne Akteur und Grund; ohne Schlüssel keine Sicherung. Befehl
+    `eduksx:sicherung` (`--ausloeser`, `--grund` als Geschäftsnummer, `--schluesselpaar` nur ausserhalb von Servern).
+    Herkunft im Manifest mit eigener Stufe `staging` (SI18); keine Sicherung in einer offenen Transaktion; Fristen auf
+    30 Tage bzw. 365 Tage begrenzt; liegengebliebene Zwischenstände räumt `--prune` nach 1 Stunde weg. Vorgänge im Sicherheitsprotokoll
+    (`backup.created`, `backup.deleted`, `erasure.applied`).
 - **Plattformrollen ohne Ident, Übernahme bestehender Rollen, Anleitung (#292, EduKSX-Architektur #254):**
   `Access\PlatformAssignments` führt Plattformrollen im lokalen Betrieb nach den Regeln von E41 (Tabelle
   `access_platform_assignments`): Betriebsrolle per `php artisan eduksx:plattformbetrieb <konto> --auftrag=…`, solange
@@ -16,6 +39,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `Access\RoleProposals` übernimmt bestehende Rollen als Vorschläge (Tabelle `access_role_proposals`, Befehl
   `eduksx:rollen-uebernehmen`, Quelle `Access\RoleTakeoverSource`, `eduksx.access_takeover`): Wirksam wird nichts von
   selbst; wer bestätigt, wählt den Geltungsbereich. Neue Anleitung `docs/ANLEITUNG-ROLLENMODELL.md`.
+  Rollenkonzept Version 1.25 (E82, E83; Festlegungen F84, F85).
 - **Erhöhter Schutz im Berechtigungsmanifest (#282, E77, Konzept 1.22):** `Access\AccessManifest` kennt die freiwillige
   Eigenschaft `elevated` (Schema bleibt 2) und weist Widersprüche ab: ohne `privileged` oder `audit`, mit `sensitive`
   oder `inheritable`, Schlüssel auf `_protected` ohne `elevated` und umgekehrt, Servicekonten ohne Befristung, Export
@@ -391,6 +415,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   main meldet das bis dahin.
 
 ### Geändert
+- **Anmelde-Drosselung mit HMAC (#305, Glossary #699):** `Auth\LoginThrottle` bildet die Schlüssel im Cache als
+  HMAC-SHA-256 mit dem App-Schlüssel statt als einfachen SHA-256-Hash; Konten und Adressen lassen sich aus dem Cache
+  nicht mehr durchprobieren (§ 7 IDG). Laufende Sperren (höchstens 60 Sekunden) beginnen beim Update neu; ohne
+  `APP_KEY` bricht die Prüfung ab.
 - **`SecurityLog::prune()` löscht nicht mehr ganze Einträge** (#188): Mit der Migration `2026_12_18_000800` bleibt
   von einem abgelaufenen Eintrag die leere Hülle, und `verify()` liefert zusätzlich `erased`. Ohne die Migration
   bleibt es beim bisherigen Löschen nach der Grundfrist. Die Kopie eines Eintrags im Anwendungsprotokoll enthält aus
@@ -428,6 +456,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
+- **Rollenkonzept Version 1.24 (#195, #293, #303):** Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer`
+  («unbedenklich mit Auflagen») eingearbeitet: Notfallzugriff auch für Felder mit erhöhtem Schutz (E79), Lernende
+  vorerst ohne Zugang ohne Konto (E80), Zugriffe mit `sensitive` 5 Jahre im Protokoll (E81), eigenes Recht für die eingeschränkte Bearbeitung (E84, #303); ältere Abschnitte an
+  E65 bis E77 angeglichen, Statusspalte für E42–E50. E77 um die Festlegungen aus #282 und die Verweise auf den
+  DB-Standard B2b ergänzt. Noch kein Code.
 - **Rollenkonzept Version 1.22 (#211):** Feldgruppe für Felder mit «erhöhtem Schutz» (`*_protected`, Entscheid zu
   EduKSX-Architektur #129): eigene Eigenschaft `elevated` im Berechtigungsmanifest, privilegiert und
   protokollpflichtig, nie vererbbar, Delegation ab Werk aus, Zuweisung ohne Vier-Augen-Antrag (E77). Noch kein Code;

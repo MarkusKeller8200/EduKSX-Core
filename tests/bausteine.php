@@ -27,9 +27,11 @@ return [
     'Mail' => ['schicht' => 'fach', 'kurz' => 'E-Mail-Versand, Mail-Protokoll', 'suiten' => ['unit', 'feature', 'integration'], 'abdeckung' => 90, 'msi' => 66], // Ziel 80 %
     'Security' => ['schicht' => 'dienste', 'kurz' => 'Sicherheitsprotokoll', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 52], // Ziel 80 %
     'Spam' => ['schicht' => 'dienste', 'kurz' => 'Spam-Schutz für öffentliche Formulare', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #97
+    'Erasure' => ['schicht' => 'dienste', 'kurz' => 'Löschregister ausserhalb der Datenbank (B3)', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #276
     'Service' => ['schicht' => 'fach', 'kurz' => 'Servicekonten, Tokens', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 68], // Ziel 80 %
 
     // Daten und Betrieb
+    'Backup' => ['schicht' => 'fach', 'kurz' => 'Datensicherung: Liste, Schalter, verschlüsselter Dump', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null], // #277, #278
     'Archive' => ['schicht' => 'fach', 'kurz' => 'Archivangebot', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 67], // Ziel 70 %
     'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung, AHV-Nummer', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
     'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],

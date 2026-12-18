@@ -14,6 +14,7 @@ kein 0.9.0 an.
 
 | Punkt | Status |
 | --- | --- |
+| #195: Schlussprüfung des Rollenkonzepts (Stand 1.22) durch den `privacy-reviewer`, Urteil «unbedenklich mit Auflagen»; eingearbeitet als Version 1.24 (E79–E81), offene Punkte mit Status im Abschnitt «Entscheide 1.24». #293: E77 d, m, q, r verweisen auf DB-Standard B2b. #303: Recht `<ressource>.restrict_processing` für die eingeschränkte Bearbeitung (E84) | Im Test |
 | #282: Eigenschaft `elevated` im Code (Manifest, Zugriffsprüfung, Gate mit `AccessRecord`, Protokoll mit Referenzen der Datensätze, Matrix, Inspektor). Offen: E77 p (Wechsel der Einstufung, Meldung an die Organisation) und s (auffällige Zugriffe, **ZU PRÜFEN**); Status in KONZEPT-ROLLEN «Entscheide 1.22» nachführen | In Arbeit |
 | #211: Feldgruppe «erhöhter Schutz» im Rollenkonzept (Version 1.22, E77): Eigenschaft `elevated`, nicht vererbbar, Delegation ab Werk aus. Umsetzung im Code: #282 (`triage`). Vorgaben an die Module (Sperrvermerke, Ressourcenschnitt): EduKSX-Architektur #247 (`triage`). Danach #195: Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer` | Im Test |
 | #173: Etappen-Issues (Core 148, 156, 157, 149, Ident 36, Registry 322) tragen den Abschnitt «Ergänzung Rollenkonzept 1.3 bis 1.6» | Im Test |
@@ -109,6 +110,25 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
+
+## Datensicherung, erster Block (18.12.2026, #276, #277, #278)
+
+Grundlage: EduKSX-Architektur `docs/KONZEPT-DATENSICHERUNG.md` (SI1–SI21, BESCHLOSSEN). Freigabe Markus per Kachel
+«Erster Block». PR #285 gemergt (Squash 9985d43), Betrieb in MarKusSX-Operation PR 210. reviewer und privacy-reviewer:
+«unbedenklich mit Auflagen», Code-Auflagen behoben. Rollenkonzept Version 1.23 mit E78 (Rechte `backups.*`).
+
+| Punkt | Status |
+| --- | --- |
+| #276 Löschregister `Erasure\ErasureRegister`, Befehl `eduksx:loeschregister`, Systemprüfung `erasure` | Im Test |
+| #277 Liste, Schalter je Modul, Seite «Sicherungen» (`eduksx.backups.routes`), Systemprüfung `backup` | Im Test |
+| #278 verschlüsselter Dump `BackupWriter`/`BackupCipher`/`BackupArchive`, Befehle `eduksx:sicherung`, `eduksx:sicherungen` | Im Test |
+| Rechte `backups.read`, `backups.create`, `backups.download` im Rollenkonzept (E78) | 🟢 Erledigt |
+| Rechte im Manifest der Module eintragen (Modus `hybrid`, E78 a) | Offen |
+| Ablage des Löschregisters: Entscheid Markus «Eigenes Volume, eigene Sicherung» → MarKusSX-Operation #211 (`triage`), vor dem ersten Modul im Betrieb | Offen |
+| Kette erkennt fehlende letzte Zeilen nicht; Schutz nur über die getrennte Ablage | Offen (mit Operation #211) |
+| Ereignisname für abgelehnte Sicherungen mit KONZEPT-PROTOKOLLIERUNG abgleichen (E78 d, ZU PRÜFEN) | Offen |
+| Nicht freigegeben (`triage`): #279 DSFA/ISDS, #280 Download, #281 Restore, Registry #389, Glossary #741 | Offen |
+| #94 (Plan) geschlossen; Punkt 3 lebt in Registry #389 und Glossary #741 | 🟢 Erledigt |
 
 ## Kleine Bausteine aus dem Glossary (18.12.2026, #96, #97, #93)
 

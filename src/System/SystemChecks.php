@@ -3,6 +3,8 @@
 namespace EduKSX\Core\System;
 
 use Closure;
+use EduKSX\Core\Backup\BackupHealth;
+use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Platform\Health;
 use Illuminate\Support\Facades\DB;
@@ -15,9 +17,11 @@ use Throwable;
  * unsichere oder widersprüchliche Einstellungen als Liste von {@see SystemCheck}. Gibt nie Werte von Geheimnissen aus.
  *
  * Eingebaute Prüfungen (Auswahl in `eduksx.system.checks`): app_key, debug, url, secure_cookies, database, storage,
- * mail, queue, health (die Prüfungen von `/health` als eigener Bereich). Eigene Prüfungen im Modul:
+ * mail, queue, health (die Prüfungen von `/health` als eigener Bereich), backup (Datensicherung, #277), erasure
+ * (Löschregister, #276). Eigene
+ * Prüfungen im Modul:
  *
- *     SystemChecks::register('backup', fn () => [SystemCheck::ok('Daten', 'Sicherung', 'zuletzt 18.12.2026 03:00')]);
+ *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
  *
  * Wirft eine Prüfung, erscheint sie als Fehler mit festem Text; Einzelheiten nur im Protokoll (Klasse, nie Meldung).
  * Ein unbekannter Name in `eduksx.system.checks` erscheint ebenso als Fehler. Hinweise eigener Prüfungen sind feste
@@ -27,7 +31,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -113,6 +117,8 @@ final class SystemChecks
                 ? SystemCheck::warning('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', 'Mit «sync» gibt es keine Wiederholung bei Fehlern; «database» mit einem Worker verwenden.')
                 : SystemCheck::ok('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', (string) config('queue.default'))],
             'health' => self::health(),
+            'erasure' => array_map(fn (array $row): SystemCheck => new SystemCheck('Löschregister', $row['name'], $row['status'], $row['hint']), ErasureRegister::health()),
+            'backup' => array_map(fn (array $row): SystemCheck => new SystemCheck('Sicherung', $row['name'], $row['status'], $row['hint']), BackupHealth::checks()),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }

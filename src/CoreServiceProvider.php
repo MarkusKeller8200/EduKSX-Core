@@ -15,7 +15,10 @@ use EduKSX\Core\Console\AccessStateCommand;
 use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\AssignmentReviewCommand;
 use EduKSX\Core\Console\AuthModeCommand;
+use EduKSX\Core\Console\BackupCommand;
+use EduKSX\Core\Console\BackupListCommand;
 use EduKSX\Core\Console\DebugCommand;
+use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\LogPackageCommand;
@@ -28,6 +31,7 @@ use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\RoleTakeoverCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
+use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
@@ -39,6 +43,7 @@ use EduKSX\Core\Http\Controllers\AccessHoldsController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
+use EduKSX\Core\Http\Controllers\BackupController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
@@ -147,7 +152,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, DebugCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -156,6 +161,7 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
+                $schedule->command('eduksx:sicherungen', ['--prune' => true])->dailyAt('02:50')->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
@@ -204,6 +210,14 @@ final class CoreServiceProvider extends ServiceProvider
                 }
             });
         }
+
+        // Löschregister (B3, #276): Konten, die Ident endgültig gelöscht hat, dürfen mit keiner Sicherung zurückkommen
+        // immer angemeldet: ohne Schlüssel warnt record() im Protokoll, statt die Löschung still zu übergehen
+        Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $event): void {
+            if (is_string($event->data['subject'] ?? null) && $event->data['subject'] !== '') {
+                ErasureRegister::record('account', $event->data['subject'], 'source');
+            }
+        });
 
         // Konten aus Ident (#184): Sperre, Löschung und gelöschte Organisation an das Kontomodell des Moduls
         if (IdentAccountEvents::enabled()) {
@@ -360,6 +374,20 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('/{connection}/test', [MailConnectionController::class, 'test'])->middleware('throttle:5,1')->name('test');
                 });
             });
+        }
+        if (config('eduksx.backups.routes', false) === true) {
+            $middleware = config('eduksx.backups.middleware');
+            $names = is_array($middleware) ? array_map('strval', $middleware) : [];
+            $checked = array_filter($names, fn (string $m): bool => str_starts_with($m, 'auth')) !== []
+                && array_filter($names, fn (string $m): bool => str_starts_with($m, 'can:')) !== [];
+            // [] = bewusst ohne Middleware, nur in den Tests des Core
+            if (! is_array($middleware) || (! $checked && ! ($middleware === [] && $this->app->runningUnitTests()))) {
+                throw new \LogicException('eduksx.backups.routes ist eingeschaltet, aber eduksx.backups.middleware fehlt oder prüft Anmeldung und Recht nicht (z. B. [\'web\', \'auth\', \'can:backups.read\']).');
+            }
+            Route::prefix(trim((string) config('eduksx.backups.route_path', 'admin/sicherungen'), '/'))->name('eduksx.backups.')->middleware($middleware)
+                ->group(function (): void {
+                    Route::get('/', [BackupController::class, 'index'])->middleware('throttle:60,1')->name('index');
+                });
         }
         if ((array) config('eduksx.events.keys', []) !== []) {
             Route::post((string) config('eduksx.events.path', 'api/v1/platform-events'), ReceivePlatformEvent::class)
