@@ -200,11 +200,12 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/rollen/'.$key, self::as('konto-1'))->assertOk()->assertSee('Wirkung, wenn die Sperre aufgehoben wird')->assertDontSee('konto-20');
         $this->post('/rechte/rollen/'.$key.'/entsperren', [], self::as('konto-1'))->assertSessionHasNoErrors();
 
-        $this->post('/rechte/rollen/'.$key.'/archivieren', [], self::as('konto-1'))->assertSessionHasErrors('schritt');   // an der Rolle hängt noch eine Zuweisung (R24)
+        $this->post('/rechte/rollen/'.$key.'/archivieren', [], self::as('konto-1'))->assertSessionHasErrors('bestaetigt');   // endgültig: nur mit Bestätigung
+        $this->post('/rechte/rollen/'.$key.'/archivieren', ['bestaetigt' => '1'], self::as('konto-1'))->assertSessionHasErrors('schritt');   // an der Rolle hängt noch eine Zuweisung (R24)
         $this->post('/rechte/rollen/'.$key.'/abloesen', ['successor' => 'pedagogy.teacher'], self::as('konto-1'))->assertSessionHasNoErrors();
         $this->get('/rechte/rollen/'.$key, self::as('konto-1'))->assertOk()->assertSee('Abgelöst')->assertSee('Zuweisungen an die Nachfolgerolle übertragen');
         $this->post('/rechte/rollen/'.$key.'/migrieren', [], self::as('konto-1'))->assertSessionHasNoErrors();
-        $this->post('/rechte/rollen/'.$key.'/archivieren', [], self::as('konto-1'))->assertSessionHasNoErrors();
+        $this->post('/rechte/rollen/'.$key.'/archivieren', ['bestaetigt' => '1'], self::as('konto-1'))->assertSessionHasNoErrors();
         $this->assertSame('archived', CustomRoles::all(self::ORG)[0]['state']);
         $this->assertSame(1, DB::table('access_assignments')->where('subject', 'konto-20')->where('function_role', 'pedagogy.teacher')->where('state', 'active')->count());
     }
@@ -239,7 +240,8 @@ final class AccessAdminTest extends TestCase
         $this->post('/rechte/zuweisungen/'.$id.'/sperren', [], self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
         $this->assertSame(Assignments::SUSPENDED, Assignments::state($id));
         $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Gesperrt');   // das Konto kommt aus der Sitzung
-        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', [], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', [], self::as('konto-2'))->assertSessionHasErrors('bestaetigt');   // endgültig: nur mit Bestätigung
+        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', ['bestaetigt' => '1'], self::as('konto-2'))->assertSessionHasNoErrors();
         $this->assertSame(Assignments::REVOKED, Assignments::state($id));
     }
 
@@ -277,7 +279,8 @@ final class AccessAdminTest extends TestCase
     /** R27: Der Inspektor erklärt über die Seite, warum ein Konto ein Recht hat; das Konto steht nie in der Adresse, jede Abfrage im Protokoll. */
     public function test_inspector_page_explains_a_right(): void
     {
-        $this->get('/rechte/inspektor', self::as('konto-8'))->assertOk()->assertSee('pupils.contact')->assertHeader('Cache-Control', 'no-store, private');
+        $this->get('/rechte/inspektor', self::as('konto-8'))->assertOk()->assertDontSee('Jährliche Überprüfung')->assertDontSee('Eigene Rollen')   // Navigation nur mit Recht
+            ->assertSee('pupils.contact')->assertHeader('Cache-Control', 'no-store, private');
         $this->get('/rechte/inspektor', self::as('konto-17'))->assertForbidden();
 
         $yes = $this->post('/rechte/inspektor', ['konto' => 'konto-17', 'recht' => 'pupils.contact', 'bereich_typ' => 'organization'], self::as('konto-8'));

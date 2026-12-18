@@ -167,4 +167,8 @@ return [
     'review_done' => 'L’attribution est confirmée.',
     'export' => 'Exporter la matrice',
     'export_format' => 'Format',
+    'confirm_final' => 'Je confirme cette étape définitive.',
+    'confirm_required' => 'Veuillez confirmer expressément l’étape définitive.',
+    'account_locked' => 'Ce compte est bloqué : aucune de ses attributions ne s’applique.',
+    'inspector_reason_other' => 'Raison : :code',
 ];

@@ -20,7 +20,7 @@
             <tbody>
             @foreach ($pending as $item)
                 <tr>
-                    <th scope="row">{{ $item['subject'] }}</th>
+                    <th scope="row" id="a-{{ $item['id'] }}">{{ $item['subject'] }}</th>
                     <td>{{ $item['function_role'] ?? '–' }}@if ($item['sensitive']) ({{ __('eduksx::access.sensitive') }})@endif</td>
                     <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
                     <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
@@ -29,7 +29,10 @@
                             @foreach (['genehmigen', 'ablehnen'] as $step)
                                 <form method="post" action="{{ route('eduksx.access.assignment.step', ['id' => $item['id'], 'step' => $step]) }}">
                                     @csrf
-                                    <button type="submit">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
+                                    @if ($step === 'ablehnen')
+                                        <label><input type="checkbox" name="bestaetigt" value="1" required> {{ __('eduksx::access.confirm_final') }}</label>
+                                    @endif
+                                    <button type="submit" id="ab-{{ $item['id'] }}-{{ $step }}" aria-labelledby="ab-{{ $item['id'] }}-{{ $step }} a-{{ $item['id'] }}">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
                                 </form>
                             @endforeach
                         @else
@@ -52,12 +55,15 @@
         </form>
     @endif
     @if ($account !== null)
+        @if ($accountLocked)
+            <p>{{ __('eduksx::access.account_locked') }}</p>
+        @endif
         @if ($suspending)
-            <form method="post">
+            @php $lock = $accountLocked ? 'entsperren' : 'sperren'; @endphp
+            <form method="post" action="{{ route('eduksx.access.assignments.lock', ['step' => $lock]) }}">
                 @csrf
                 <input type="hidden" name="konto" value="{{ $account }}">
-                <button type="submit" formaction="{{ route('eduksx.access.assignments.lock', ['step' => 'sperren']) }}">{{ __('eduksx::access.account_step_sperren') }}</button>
-                <button type="submit" formaction="{{ route('eduksx.access.assignments.lock', ['step' => 'entsperren']) }}">{{ __('eduksx::access.account_step_entsperren') }}</button>
+                <button type="submit">{{ __('eduksx::access.account_step_'.$lock) }}</button>
             </form>
         @endif
         @if ($list === [])
@@ -77,7 +83,7 @@
                 <tbody>
                 @foreach ($list as $item)
                     <tr>
-                        <th scope="row">{{ $item['function_role'] ?? '–' }}</th>
+                        <th scope="row" id="z-{{ $item['id'] }}">{{ $item['function_role'] ?? '–' }}</th>
                         <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
                         <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
                         <td>{{ __('eduksx::access.assignment_status_'.$item['status']) }}</td>
@@ -92,7 +98,10 @@
                             @forelse ($steps as $step)
                                 <form method="post" action="{{ route('eduksx.access.assignment.step', ['id' => $item['id'], 'step' => $step]) }}">
                                     @csrf
-                                    <button type="submit">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
+                                    @if ($step === 'entziehen')
+                                        <label><input type="checkbox" name="bestaetigt" value="1" required> {{ __('eduksx::access.confirm_final') }}</label>
+                                    @endif
+                                    <button type="submit" id="zb-{{ $item['id'] }}-{{ $step }}" aria-labelledby="zb-{{ $item['id'] }}-{{ $step }} z-{{ $item['id'] }}">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
                                 </form>
                             @empty
                                 –

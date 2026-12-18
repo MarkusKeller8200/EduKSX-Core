@@ -37,7 +37,7 @@
         <p role="status">
             <strong>{{ $result['allowed'] ? __('eduksx::access.inspector_allowed') : __('eduksx::access.inspector_denied') }}</strong>
             @php $reason = 'eduksx::access.inspector_reason_'.$result['reason']; @endphp
-            {{ \Illuminate\Support\Facades\Lang::has($reason) ? __($reason) : $result['reason'] }}
+            {{ \Illuminate\Support\Facades\Lang::has($reason) ? __($reason) : __('eduksx::access.inspector_reason_other', ['code' => $result['reason']]) }}
         </p>
         @if ($result['conditions'] !== [])
             <ul>

@@ -103,4 +103,32 @@ final class AccessAdmin
         }
         abort(403);
     }
+
+    /**
+     * Welche Seiten die Navigation dieser Person zeigt: nur, was sie mit ihren Rechten auch öffnen kann.
+     *
+     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool}
+     */
+    public static function navigation(Request $request): array
+    {
+        $who = self::available() ? self::context($request) : null;
+        $any = function (string ...$rights) use ($who): bool {
+            foreach ($rights as $right) {
+                if ($who !== null && self::allows($who['organization'], $who['account'], $right)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        return [
+            'index' => $any(AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ),
+            'assignments' => $any(AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE),
+            'roles' => $any(AccessAdministration::ROLES_READ),
+            'mapping' => $any(AccessAdministration::MAPPINGS_READ),
+            'reviews' => $any(AccessAdministration::REVIEWS_MANAGE),
+            'inspector' => $any(AccessAdministration::INSPECTOR_USE),
+        ];
+    }
 }

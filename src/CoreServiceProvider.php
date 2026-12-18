@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core;
 
+use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\GuestAccess;
@@ -65,6 +66,7 @@ use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LoggerInterface;
 
@@ -117,6 +119,8 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishes([__DIR__.'/../config/eduksx.php' => config_path('eduksx.php')], 'eduksx-config');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'eduksx');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'eduksx');
+        // Navigation der gemeinsamen Rechteverwaltung: nur Seiten, die die Person öffnen kann (#154)
+        View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'eduksx-history-migrations');
