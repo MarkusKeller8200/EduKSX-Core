@@ -18,6 +18,12 @@ use Symfony\Component\HttpFoundation\Response;
 /** Spam-Schutz für öffentliche Formulare (#97). */
 final class SpamGuardTest extends TestCase
 {
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('s', 32)));
+    }
+
     /** @param  array<string, mixed>  $data */
     private function request(array $data): Request
     {
