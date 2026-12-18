@@ -79,6 +79,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   nur gültig, wenn es mindestens `privileged` ist und `step_up` verlangt; Gäste sind damit nie Akteur, und
   `PlatformClaim` weist die Art `guest` ab. Personen brauchen den frischen zweiten Faktor, Servicekonten sind im
   Plattformkontext vom Step-up ausgenommen. **Übernahme nötig** für Module mit Plattformrechten im Manifest.
+- **Token nur mit Plattformrollen (#148, E63):** Schema `spec/v2/oidc-claims` aus EduKSX-Architektur übernommen
+  (`eduksx_roles` oder `eduksx_platform`; dazu `spec/v1/me-modules` und das Feld `icon` im Steckbrief). `PlatformClaim`
+  liest ein Token ohne Organisation; `RoleClaim` weist ein Token ohne `eduksx_roles` ab.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

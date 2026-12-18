@@ -76,6 +76,32 @@ final class PlatformClaimTest extends TestCase
         $this->assertStringContainsString('eduksx_platform', $reasons[0]);
     }
 
+    /** E63, R45: Ein Token nur mit Plattformrollen ist gültig, braucht keine Organisation und gibt in keiner etwas frei. */
+    public function test_token_with_platform_roles_only(): void
+    {
+        $claims = self::example('nur-plattformrolle');
+        $this->assertFalse(isset($claims['eduksx_roles']) || isset($claims['eduksx_orgs']));
+
+        $claim = PlatformClaim::read($claims, 'registry', 'registry', self::at());
+        $this->assertSame('p-4', $claim->entries[0]->assignment);
+
+        try {
+            RoleClaim::read($claims, 'registry', '0193a1b2-0000-7000-8000-00000000a001', 'registry', self::at());
+            $this->fail('Ohne eduksx_roles gibt es keinen Claim der Organisation.');
+        } catch (InvalidRoleClaim $e) {
+            $this->assertStringContainsString('E63', $e->reasons[0]);
+        }
+    }
+
+    /** E63, E64, F10: Das Schema weist Tokens ohne beide Claims, mit Gast oder mit verschiedenem Akteur ab. */
+    public function test_schema_rejects_invalid_combinations(): void
+    {
+        foreach (['weder-rollen-noch-plattform', 'rollen-ohne-organisationen', 'plattformrolle-gast', 'akteur-verschieden'] as $name) {
+            $claims = json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/oidc-claims/invalid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertStringContainsString('Form nach spec/v2/oidc-claims', $this->reasons($claims)[0], $name);
+        }
+    }
+
     /** E22: Nur Einträge des eigenen Moduls. */
     public function test_entries_of_another_module_are_rejected(): void
     {
@@ -150,12 +176,12 @@ final class PlatformClaimTest extends TestCase
         $claims = self::example();
         $claims['eduksx_platform']['actor'] = 'service';
 
-        $this->assertStringContainsString('F10', implode(' ', $this->reasons($claims)));
+        $this->assertNotSame([], $this->reasons($claims));   // schon das Schema weist es ab; der Core prüft es zusätzlich
         try {
             RoleClaim::read($claims, 'registry', $claims['eduksx_roles']['organization_id'], 'registry', self::at());
             $this->fail('Der Claim der Organisation hätte abgewiesen werden müssen.');
         } catch (InvalidRoleClaim $e) {
-            $this->assertStringContainsString('F10', implode(' ', $e->reasons));
+            $this->assertNotSame([], $e->reasons);
             $this->assertSame('Claim abgewiesen.', $e->getMessage());
         }
     }

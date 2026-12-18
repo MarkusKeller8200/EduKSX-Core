@@ -1,0 +1,28 @@
+{
+  "iss": "https://ident.eduksx.ch",
+  "sub": "312845729384756201",
+  "aud": "registry",
+  "exp": 1797500300,
+  "iat": 1797500000,
+  "eduksx_roles": {
+    "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+    "version": "42",
+    "actor": "person",
+    "modules": {
+      "registry": []
+    }
+  },
+  "eduksx_platform": {
+    "version": "7",
+    "actor": "person",
+    "modules": {
+      "registry": [
+        {
+          "role": "editor",
+          "assignment": "p-4",
+          "valid_until": "2027-06-30T22:00:00Z"
+        }
+      ]
+    }
+  }
+}

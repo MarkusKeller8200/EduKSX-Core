@@ -22,7 +22,7 @@ kein 0.9.0 an.
 | #148, vierter Teil: Verträge für Einzelprüfung, Abfrageeinschränkung und Erklärung (`AccessCheck`, `AccessRequest`, `AccessDecision`), Quelle der Geltungsbereiche, Auflösung mit Vererbung je Recht (`AccessResolver`), Claim und Sperrstand angeschlossen | Im Test |
 | #148, fünfter Teil: Gates von Laravel für Schema 2 (`AccessGates`, `AccessScoped`, F8) | Im Test |
 | Plattformkontext festgelegt (Kacheln 18.12.2026, Konzept 1.11): eigener Claim `eduksx_platform` (E61), eigener Sperrstand der Plattform (E62); Schemas in `spec/v2` (Architektur #218); im Core `PlatformClaim`, `AccessCheck::decidePlatform()`, Sperrstand unter `AccessState::PLATFORM`, Gates (F9) | Im Test |
-| Token nur mit Plattformrollen (E63, Kachel «Schema lockern»): Schema über EduKSX-Architektur #225 (triage), danach im Core übernehmen | Offen |
+| Token nur mit Plattformrollen (E63, Kachel «Schema lockern»): Schema über EduKSX-Architektur #225 gelockert und im Core übernommen (`RoleClaim` weist ein Token ohne `eduksx_roles` ab) | Im Test |
 | Datenschutzprüfung des Plattformkontexts («unbedenklich mit Auflagen»): Code-Auflagen behoben (F9, F10, Konzept 1.12) | Im Test |
 | Plattformkontext: keine Gäste (E64), Plattformrechte mindestens privilegiert mit Step-up, Servicekonten ausgenommen (E65); Konzept 1.13 | Im Test |
 | Protokoll der Plattformzugriffe (mit dem Zugriffsprotokoll der Etappe 2c, #157) | Offen |

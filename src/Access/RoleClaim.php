@@ -99,8 +99,13 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_platform?: array{actor: string}, eduksx_roles: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
+
+        if (! isset($data['eduksx_roles'])) {
+            // ein Token nur mit Plattformrollen (E63) gibt in einer Organisation nichts frei
+            throw new InvalidRoleClaim(['Das Token trägt keine Rollen einer Organisation (eduksx_roles, E63).']);
+        }
 
         $reasons = self::tokenProblems($data, $audience, $now);
         $roles = $data['eduksx_roles'];

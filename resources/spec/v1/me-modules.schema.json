@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v1/me-modules.schema.json",
+  "title": "EduKSX S7 – Antwort von GET /api/v1/me/modules (Ident)",
+  "description": "Module, auf die die angemeldete Person in der gewählten Organisation Zugriff hat, für die gemeinsame Kopfzeile (Plattform S7, Ident #64). Anfrage mit dem Access-Token der Person aus Zitadel (`Authorization: Bearer`, Entscheid 18.12.2026) und `?organization=<UUID>`. Nur Angaben zur angemeldeten Person; je Modul nur Schlüssel, Name, Adresse und Symbol, keine Rollen (Auflage D5). Antwort mit `Cache-Control: no-store`; zwischenspeichern darf nur das Modul serverseitig je Person und Organisation (höchstens 5 Minuten).",
+  "type": "object",
+  "required": ["organization", "modules"],
+  "additionalProperties": false,
+  "properties": {
+    "organization": {"type": "string", "format": "uuid", "description": "Gewählte Organisation (aus `eduksx_orgs`)."},
+    "modules": {
+      "type": "array",
+      "description": "Sortiert nach Name; nur aktive Module mit mindestens einer Rolle der Person in dieser Organisation.",
+      "items": {
+        "type": "object",
+        "required": ["module", "name", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "module": {"type": "string", "pattern": "^[a-z][a-z0-9]{1,15}$", "description": "Modulschlüssel aus dem Modulregister."},
+          "name": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Anzeigename aus dem Steckbrief (`name`)."},
+          "url": {"type": "string", "format": "uri", "pattern": "^https://", "description": "Einstieg des Moduls (Basisadresse im Modulverzeichnis)."},
+          "icon": {"type": "string", "format": "uri", "pattern": "^https://", "description": "Symbol aus dem Steckbrief (`icon`), als absolute Adresse; fehlt, wenn das Modul keines angibt."}
+        }
+      },
+      "uniqueItems": true
+    }
+  }
+}

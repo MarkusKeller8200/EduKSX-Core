@@ -29,6 +29,10 @@
       "minLength": 1,
       "description": "Anzeigename (Marketingname, frei)."
     },
+    "icon": {
+      "$ref": "#/$defs/url",
+      "description": "Symbol für den Modulwechsel (S7), quadratisches SVG; relativ zur Basisadresse des Moduls oder absolut mit https. Optional; ohne Symbol zeigt die Kopfzeile den Namen (Ident #64)."
+    },
     "version": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",

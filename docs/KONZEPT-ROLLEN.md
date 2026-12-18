@@ -839,7 +839,7 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 
 | Nr. | Entscheid oder Punkt | betrifft | Status |
 | --- | --- | --- | --- |
-| E63 | Ein Token braucht `eduksx_roles` oder `eduksx_platform`, nicht beide. Ein Konto des Plattformbetriebs braucht keine Mitgliedschaft in einer Organisation; `eduksx_orgs` ist nur mit `eduksx_roles` Pflicht | #148, Ident #36, Architektur #225 | Offen (Schema in EduKSX-Architektur, danach Übernahme im Core) |
+| E63 | Ein Token braucht `eduksx_roles` oder `eduksx_platform`, nicht beide. Ein Konto des Plattformbetriebs braucht keine Mitgliedschaft in einer Organisation; `eduksx_orgs` ist nur mit `eduksx_roles` Pflicht | #148, Ident #36, Architektur #225 | Im Test (Schema in `spec/v2`, im Core übernommen; Gegenstelle in Ident offen) |
 | – | Gäste und Servicekonten im Plattformkontext: Sind sie zugelassen? Die Sperre einer Gastsitzung in einer Organisation erreicht den Stand der Plattform heute nicht | #148, Ident #36 | Im Test (entschieden als E64) |
 | – | Schutz der Plattformrechte: E62 nennt sie alle privilegiert, das Manifest erzwingt weder die Schutzklasse noch Step-up | #148 | Im Test (entschieden als E65) |
 | – | Protokoll der Zugriffe im Plattformkontext (Inhalt, Ort, Frist) | 2c (#157) | OFFEN (mit dem Zugriffsprotokoll der Etappe 2c) |
@@ -880,7 +880,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Autorisierung über die Gates von Laravel: `Access\AccessGates`, Objekte nennen ihre Geltungsbereiche über `Access\AccessScoped` (F8) | 2a (#148) | Im Test |
 | Claim aus dem geprüften Token der Anmeldung an die Gates übergeben (#162) | 2a (#148) | OFFEN |
 | Rechte im Plattformkontext (E61, E62): Schemas in `spec/v2` (Architektur #218), Claim `eduksx_platform` (`Access\PlatformClaim`), Sperrstand der Plattform und Prüfung je Kontext im Core (F9) | 2a (#148, #159) | Im Test |
-| Token nur mit Plattformrollen (E63): `spec/v2/oidc-claims` verlangt heute immer auch `eduksx_orgs` und `eduksx_roles`; Schema lockern über Architektur #225, danach im Core übernehmen | 2a (#148, Architektur #225) | Offen |
+| Token nur mit Plattformrollen (E63): `spec/v2/oidc-claims` verlangt heute immer auch `eduksx_orgs` und `eduksx_roles`; Schema über Architektur #225 gelockert und im Core übernommen | 2a (#148, Architektur #225) | Im Test |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
 | Vertrag «Quelle der Geltungsbereiche»: Das Modul nennt in `Access\AccessRequest` alle Geltungsbereiche des Objekts; fehlt einer, wird verweigert | 2a (#148) | Im Test |
 | Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
