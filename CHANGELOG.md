@@ -16,6 +16,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.guest_access.enabled`; Tabellen `guest_accesses`, `guest_access_codes`, `guest_access_sessions`
   (`vendor:publish --tag=eduksx-guest-access-migrations`). Der Claim eines Gastes im lokalen Betrieb folgt mit
   Etappe 2b; für Module ändert sich nichts.
+- **Datenklassen aus dem Glossary (#187):** `DataClasses::FRAMEWORK` (Tabellen des Frameworks, auch von den
+  Konformitätstests genutzt) und `Data\Purposes` (Zwecke festlegen, `of()`, `problems()`, `highestClass()`), beide
+  `@experimental`. `PersonalData` und `Anonymizer` bleiben vorerst im Glossary (Frage an Markus offen).
+- **Modulliste für die Kopfzeile (#185, S7 Stufe 1):** Konfiguration `eduksx.modules` und `Platform\ModuleList`
+  (`build()`, `forSwitcher()`, `problems()`); Schema `me-modules` in `Schemas::NAMES`. Stufe 2 (Ident) folgt mit #162.
+- **Anmeldung über OIDC, Etappe 1 (#216):** Gerüst des Bausteins `Federation` (`@experimental`): Anbieter als
+  Wertobjekt `Federation\Provider` (Arten `entra` und `generic`, bei Entra feste Mandanten-ID, Scopes nur `openid`,
+  `profile`, `email`, Geheimnis nur verschlüsselt in den Einstellungen), Konfiguration `eduksx.federation` (Vorgabe aus)
+  und Tabelle `identity_links` mit abschliessender Feldliste (`vendor:publish --tag=eduksx-federation-migrations`).
+  Für Module ändert sich nichts.
 - **Excel und CSV (#96):** Neuer Bereich `Spreadsheet`, aus dem Glossary übernommen und ohne Zusatzpaket:
   `SpreadsheetReader` (erstes Blatt einer `.xlsx` oder CSV, nur verlangte Spalten, Grenzen für Zeilen, Grösse und
   ZIP-Inhalt), `SpreadsheetWriter` (CSV für Excel Schweiz mit Schutz gegen Formeln, `.xlsx` nur mit Texten),
@@ -25,6 +35,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Anmeldung über OIDC, Etappe 2 (#217):** `Federation\Discovery`, `Federation\Jwks` und `Federation\IdTokenVerifier`
+  prüfen das ID-Token: nur RS256 und ES256 (`none` und HS* abgewiesen), Schlüssel nur aus der Schlüsselmenge des
+  Anbieters (Neuabruf bei Schlüsselwechsel mit Sperrfrist), Aussteller, Audience, `azp`, Zeit mit höchstens 60 Sekunden
+  Toleranz, `nonce`, bei Entra der Mandant. Übrig bleibt nur `Federation\Identity`. Neue Abhängigkeit
+  `firebase/php-jwt` (BSD-3-Clause, Entscheid A).
 - **Rollenmodell, Etappe 2a, erster Teil (#148):** Katalog der Funktionsrollen (`Access\RoleCatalog`, 101 Einträge,
   Schlüsselprüfung S1–S10, auch als `resources/access/function-roles.json`), Typen der Geltungsbereiche
   (`Access\ScopeTypes`) und Prüfung des Berechtigungsmanifests nach Schema 2 (`Access\AccessManifest`). Schema 2 wird

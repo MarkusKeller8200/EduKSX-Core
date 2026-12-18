@@ -71,6 +71,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich) |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
+| Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | noch nichts; Routen unter `eduksx.federation.prefix` folgen mit #218 |
 
 Immer geladen und ohne Wirkung, solange nichts sie nutzt: die Artisan-Befehle aller Bereiche, der Mail-Transport
 `eduksx`, die Middleware-Namen `eduksx.step-up` und `eduksx.service-token`, das Abruflimit `eduksx-events`. Zum Kern
@@ -89,6 +90,14 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 ```php
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
+
+### Modulliste für die Kopfzeile (S7, Stufe 1)
+
+`config/eduksx.php` → `modules` nennt die Module (`module`, `name`, `url`, optional `icon`, alles https).
+`Platform\ModuleList::build()` liefert sie nach `spec/v1/me-modules` sortiert, `forSwitcher()` in der Form des Bausteins
+`ModuleSwitcher` (`key`, `name`, `url`, `icon`); ungültige und doppelte Einträge fallen weg, `problems()` nennt sie. Nur
+Angaben zum Modul, keine zur Person. Stufe 2 (Abruf bei Ident mit Zwischenspeicher) folgt mit dem OIDC-Client (#162).
+`@experimental`.
 
 ### /metrics (S5)
 
@@ -174,6 +183,12 @@ class Note extends Model { use \EduKSX\Core\Data\RecordsDataChanges; }
 Jede Änderung landet mit Feldern, `request_id`, Transaktion und handelnder Person in `data_changes`; Werte der Klassen
 personenbezogen, besonders schützenswert und geheim nur als `changed`. Quelle für Importe:
 `DataChanges::withSource('import', fn () => …)`; Kontolöschung: `DataChanges::forget($personId)`.
+
+`DataClasses::FRAMEWORK` listet die Tabellen des Frameworks (Sitzungen, Warteschlange, Zwischenspeicher), die weder
+Datenklasse noch Zweck brauchen. Für das Verzeichnis der Bearbeitungen hält `Purposes` die Zwecke des Moduls
+(`Purposes::define([...])` mit Zweck, Grundlage, Geltungsbereich, Betroffenen, Empfängern, Löschfrist, Tabellen und
+Operationen); `of($table)`, `problems($tables)` (Tabellen ohne oder mit mehreren Zwecken) und `highestClass($table)`
+helfen beim Prüfen. Die Zwecke selbst bleiben im Modul. `@experimental`.
 
 ### Einstellungen und Feature-Schalter
 
@@ -321,6 +336,20 @@ Route::post('/admin/notfall', fn (Request $r) => EmergencyAccess::start($r, $r->
     ->middleware(['auth', 'eduksx.step-up']);
 Event::listen(EmergencyAccessChanged::class, NotifyOrganizationAdmins::class);
 ```
+
+### Anmeldung über OIDC (im Aufbau)
+
+Baustein `EduKSX\Core\Federation` nach [docs/PLAN-OIDC-CLIENT-2026-12.md](docs/PLAN-OIDC-CLIENT-2026-12.md) (#162,
+Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt Standard (AN1).
+
+| Teil | Stand | Status |
+| --- | --- | --- |
+| `Federation\Provider`, `ProviderKind`: Anbieter `entra` (feste Mandanten-ID, «common» verboten) und `generic`; Scopes nur `openid`, `profile`, `email`; Geheimnis nur in den Einstellungen (`federation.{anbieter}.client_secret`, Typ `secret`) | #216 | In Arbeit |
+| Tabelle `identity_links` (Aussteller, Subjekt, Konto, bei Entra `tid`/`oid`, Zeitpunkt der Verknüpfung; kein Name, keine E-Mail-Adresse, keine Tokens) | #216 | In Arbeit |
+| `Federation\Discovery` (Aussteller genau wie eingerichtet, nur https, 1 Stunde vorgehalten), `Federation\Jwks` (1 Stunde, bei unbekannter `kid` ein Neuabruf mit Sperrfrist 60 Sekunden), `Federation\IdTokenVerifier` (nur RS256/ES256, `kid` Pflicht, `iss`, `aud`, `azp`, `exp`, `iat`, `nbf`, `nonce`, bei Entra `tid`/`oid`; Toleranz höchstens 60 Sekunden). Ergebnis ist nur eine `Federation\Identity`, alle übrigen Claims werden verworfen; Fehler als `FederationFailed` mit festem Code | #217 | In Arbeit |
+| Ablauf mit PKCE, Routen, Controller | #218 | Offen |
+| Verknüpfung mit dem Konto (`AccountResolver` im Modul) | #219 | Offen |
+| Abmelden, Sicherheitsprotokoll, Probeanmeldung | #220 | Offen |
 
 ### Anmeldung (Stufe 1)
 

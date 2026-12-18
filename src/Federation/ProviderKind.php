@@ -1,0 +1,16 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+/**
+ * Art eines OIDC-Anbieters (docs/PLAN-OIDC-CLIENT-2026-12.md §2, Entscheid C). Die Art `ident` folgt mit #221.
+ *
+ * @experimental
+ */
+enum ProviderKind: string
+{
+    /** Microsoft Entra ID: Aussteller mit fester Mandanten-ID, «common» nicht erlaubt (Plan §3 Zeile 7). */
+    case Entra = 'entra';
+    /** Allgemeines OIDC (z. B. Google, AN1). */
+    case Generic = 'generic';
+}

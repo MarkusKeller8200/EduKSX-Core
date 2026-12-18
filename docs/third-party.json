@@ -28,6 +28,14 @@
       "url": "https://github.com/laravel/framework"
     },
     {
+      "id": "firebase/php-jwt",
+      "group": "laufzeit",
+      "name": "PHP-JWT",
+      "use": "Prüfung der Signatur von ID-Tokens beim Anmelden über OIDC (Entscheid A, #217)",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/firebase/php-jwt"
+    },
+    {
       "id": "opis/json-schema",
       "group": "laufzeit",
       "name": "Opis JSON Schema",

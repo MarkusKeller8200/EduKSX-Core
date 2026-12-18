@@ -1,0 +1,153 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+use Carbon\CarbonImmutable;
+use Firebase\JWT\BeforeValidException;
+use Firebase\JWT\ExpiredException;
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+use Firebase\JWT\SignatureInvalidException;
+use Throwable;
+
+/**
+ * Prüft das ID-Token eines Anbieters (docs/PLAN-OIDC-CLIENT-2026-12.md §3, Regeln 1, 6 und 7; OpenID Connect Core 1.0
+ * §3.1.3.7; #217). Die Signatur prüft `firebase/php-jwt` (Entscheid A), alles andere dieser Baustein:
+ *
+ * - Algorithmus fest RS256 oder ES256; `none`, HS* und alle anderen werden vor jeder Schlüsselsuche abgewiesen.
+ * - `kid` ist Pflicht und muss in der Schlüsselmenge des Anbieters stehen (Jwks).
+ * - `iss` genau der eingerichtete Aussteller; `aud` enthält die Client-ID; bei mehreren Empfängern ist `azp` Pflicht,
+ *   und ein vorhandenes `azp` muss die Client-ID sein.
+ * - `exp` und `iat` Pflicht, `nbf` falls vorhanden; Toleranz `eduksx.federation.leeway` Sekunden, höchstens 60.
+ * - `nonce` Pflicht und gleich dem Wert aus der Sitzung.
+ * - Entra: `tid` gleich der eingerichteten Mandanten-ID, `oid` Pflicht.
+ *
+ * Ergebnis ist nur eine Identity; alle übrigen Claims werden verworfen (Auflage P2). Token und `nonce` sind
+ * `#[\SensitiveParameter]` und erscheinen nie in Fehlerspuren (P3).
+ *
+ * @experimental
+ */
+final class IdTokenVerifier
+{
+    public const ALGORITHMS = ['RS256', 'ES256'];
+
+    public const MAX_LEEWAY = 60;
+
+    public static function verify(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] string $expectedNonce): Identity
+    {
+        $header = self::header($idToken);
+        $algorithm = $header['alg'] ?? null;
+        if (! is_string($algorithm) || ! in_array($algorithm, self::ALGORITHMS, true)) {
+            throw FederationFailed::because('algorithm');
+        }
+        $kid = $header['kid'] ?? null;
+        if (! is_string($kid) || $kid === '') {
+            throw FederationFailed::because('unknown_key');
+        }
+        $metadata = Discovery::metadata($provider);
+        $key = Jwks::key($provider, $metadata, $kid, $algorithm);
+
+        $claims = self::decode($idToken, $kid, $key);
+
+        if (($claims['iss'] ?? null) !== $provider->issuer) {
+            throw FederationFailed::because('issuer');
+        }
+        $audience = $claims['aud'] ?? null;
+        $audiences = is_string($audience) ? [$audience] : (is_array($audience) ? $audience : []);
+        if (! in_array($provider->clientId, $audiences, true)) {
+            throw FederationFailed::because('audience');
+        }
+        $azp = $claims['azp'] ?? null;
+        if ((count($audiences) > 1 && $azp === null) || ($azp !== null && $azp !== $provider->clientId)) {
+            throw FederationFailed::because('azp');
+        }
+        if (! is_numeric($claims['exp'] ?? null) || ! is_numeric($claims['iat'] ?? null)) {
+            throw FederationFailed::because('claims');
+        }
+        $nonce = $claims['nonce'] ?? null;
+        if ($expectedNonce === '' || ! is_string($nonce) || ! hash_equals($expectedNonce, $nonce)) {
+            throw FederationFailed::because('nonce');
+        }
+        $subject = $claims['sub'] ?? null;
+        if (! is_string($subject) || $subject === '' || strlen($subject) > 255) {
+            throw FederationFailed::because('claims');
+        }
+
+        $tenantId = null;
+        $objectId = null;
+        if ($provider->kind === ProviderKind::Entra) {
+            $tenantId = is_string($claims['tid'] ?? null) ? strtolower($claims['tid']) : null;
+            if ($tenantId === null || $tenantId !== $provider->tenantId) {
+                throw FederationFailed::because('tenant');
+            }
+            $objectId = is_string($claims['oid'] ?? null) ? strtolower($claims['oid']) : null;
+            if ($objectId === null || preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/', $objectId) !== 1) {
+                throw FederationFailed::because('claims');
+            }
+        }
+
+        $amr = array_values(array_filter((array) ($claims['amr'] ?? []), 'is_string'));
+
+        return new Identity(
+            $provider->key,
+            $provider->issuer,
+            $subject,
+            is_string($claims['acr'] ?? null) ? $claims['acr'] : null,
+            $amr,
+            is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $claims['sid'] : null,
+            $tenantId,
+            $objectId,
+        );
+    }
+
+    public static function leeway(): int
+    {
+        return max(0, min(self::MAX_LEEWAY, (int) config('eduksx.federation.leeway', self::MAX_LEEWAY)));
+    }
+
+    /** @return array<string, mixed> */
+    private static function header(#[\SensitiveParameter] string $token): array
+    {
+        $parts = explode('.', $token);
+        if (count($parts) !== 3 || strlen($token) > 16384) {
+            throw FederationFailed::because('malformed');
+        }
+        try {
+            $header = json_decode(JWT::urlsafeB64Decode($parts[0]), true, 8, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            throw FederationFailed::because('malformed');
+        }
+        if (! is_array($header)) {
+            throw FederationFailed::because('malformed');
+        }
+
+        /** @var array<string, mixed> $header */
+        return $header;
+    }
+
+    /** @return array<string, mixed> */
+    private static function decode(#[\SensitiveParameter] string $token, string $kid, Key $key): array
+    {
+        $timestamp = JWT::$timestamp;
+        $leeway = JWT::$leeway;
+        JWT::$timestamp = CarbonImmutable::now()->getTimestamp();
+        JWT::$leeway = self::leeway();
+        try {
+            $payload = JWT::decode($token, [$kid => $key]);
+        } catch (ExpiredException) {
+            throw FederationFailed::because('expired');
+        } catch (BeforeValidException) {
+            throw FederationFailed::because('not_yet_valid');
+        } catch (SignatureInvalidException) {
+            throw FederationFailed::because('signature');
+        } catch (Throwable) {
+            throw FederationFailed::because('malformed');
+        } finally {
+            JWT::$timestamp = $timestamp;
+            JWT::$leeway = $leeway;
+        }
+
+        /** @var array<string, mixed> */
+        return json_decode((string) json_encode($payload), true);
+    }
+}

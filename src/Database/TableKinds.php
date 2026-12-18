@@ -42,6 +42,7 @@ final class TableKinds
         'guest_accesses' => TableKind::Helper,          // Zugang ohne Konto (R13): nur Hashes und Verweise, keine Fachdaten
         'guest_access_codes' => TableKind::Helper,
         'guest_access_sessions' => TableKind::Helper,
+        'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
     ];
 
     /** @var array<string, array{kind: TableKind, immutable: bool}> */
