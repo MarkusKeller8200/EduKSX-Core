@@ -107,6 +107,44 @@ final class IdentAccountEventsTest extends TestCase
         $this->assertSame([['action' => 'organization.removed_by_ident', 'target_id' => self::ORG, 'result' => 'ok']], $this->audit());
     }
 
+    public function test_entzug_der_zugehoerigkeit_geht_ans_modul(): void
+    {
+        $this->postPlatformEvent('ident.membership.removed', [
+            'organization_id' => self::ORG, 'user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001', 'role' => 'member',
+        ])->assertNoContent();
+
+        $this->assertSame([['removeMembership', self::ACCOUNT, self::ORG]], $this->accounts->calls);
+        $this->assertSame([['action' => 'membership.removed_by_ident', 'target_id' => self::ACCOUNT, 'result' => 'ok']], $this->audit());
+        $this->assertSame(self::ORG, DB::table('security_events')->value('organization_id'));
+        $this->assertStringNotContainsString('sub-0001', (string) json_encode(DB::table('security_events')->get()));
+        $this->assertTrue(IdentityLinks::isLinked(self::ACCOUNT));
+    }
+
+    public function test_entzug_ohne_subjekt_bleibt_ohne_wirkung(): void
+    {
+        Log::spy();
+
+        $this->postPlatformEvent('ident.membership.removed', [
+            'organization_id' => self::ORG, 'user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'role' => 'admin',
+        ])->assertNoContent();
+
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertSame([], $this->audit());
+        Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context = []): bool => $message === 'eduksx.federation.event_unmatched'
+            && $context === ['type' => 'ident.membership.removed']);
+    }
+
+    public function test_fehler_beim_entzug_fuehrt_zur_wiederholung(): void
+    {
+        $this->accounts->fail = true;
+
+        $this->postPlatformEvent('ident.membership.removed', [
+            'organization_id' => self::ORG, 'user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001', 'role' => 'member',
+        ])->assertStatus(500);
+
+        $this->assertSame([], $this->audit());
+    }
+
     public function test_unbekanntes_subjekt_bleibt_ohne_wirkung_und_ohne_subjekt_im_protokoll(): void
     {
         Log::spy();
@@ -194,7 +232,7 @@ final class IdentAccountEventsTest extends TestCase
 /** Kontomodell im Speicher: hält nur fest, was Core aufruft. */
 final class LifecycleAccounts implements AccountLifecycle, AccountResolver
 {
-    /** @var list<array{0: string, 1: string}> */
+    /** @var list<list<string>> */
     public array $calls = [];
 
     public bool $fail = false;
@@ -249,16 +287,21 @@ final class LifecycleAccounts implements AccountLifecycle, AccountResolver
         $this->call('delete', $accountId);
     }
 
+    public function removeMembership(string $accountId, string $organizationId): void
+    {
+        $this->call('removeMembership', $accountId, $organizationId);
+    }
+
     public function removeOrganization(string $organizationId): void
     {
         $this->call('removeOrganization', $organizationId);
     }
 
-    private function call(string $method, string $id): void
+    private function call(string $method, string ...$ids): void
     {
         if ($this->fail) {
             throw new RuntimeException('Modul nicht bereit');
         }
-        $this->calls[] = [$method, $id];
+        $this->calls[] = [$method, ...$ids];
     }
 }
