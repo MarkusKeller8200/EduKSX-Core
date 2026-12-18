@@ -62,7 +62,8 @@ kein 0.9.0 an.
 | #153: Lebenszyklus eigener Rollen (Entwurf, Ablösen, geführte Migration, Wirkung vor dem Aufheben einer Sperre) und vorbereitete Kombinationsverbote (F63) | Im Test |
 | #153: offene Punkte (F64: zweite Person beim Aufheben einer Rollensperre, Kombinationsverbote je Schule, Lebenszyklus der Katalogrollen, Migration mit mehr Rechten, Entwurf als Pflicht) | Offen |
 | #154: gemeinsame Rechteverwaltung, erster Teil: Seiten für Matrix und Zuordnung aus dem Core (`Access\AccessAdmin`, F65) | Im Test |
-| #154: weitere Seiten (Zuweisungen, eigene Rollen, Sperren, Überprüfung, Inspektor, Protokoll, Export), Gestaltung mit EduKSX-UI, Einbindung in Ident (F66) | Offen |
+| #154: gemeinsame Rechteverwaltung, zweiter Teil: Seiten für die eigenen Rollen der Schule (F67) | Im Test |
+| #154: weitere Seiten (Zuweisungen, Sperren von Konten, Überprüfung, Inspektor, Protokoll, Export), Gestaltung mit EduKSX-UI, Einbindung in Ident (F66) | Offen |
 | #157, weitere Teile: geführte Migration beim Archivieren (R24); Zugriffsprotokoll nach #188 (R43); danach `2c` in `umgesetzt` | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |

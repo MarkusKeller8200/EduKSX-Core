@@ -182,17 +182,7 @@ final class AccessAdminController
      */
     private function who(Request $request, array $rights): array
     {
-        // ohne Sitzung kein CSRF-Schutz: Dann gibt es die Seiten nicht
-        if (! AccessAdmin::available() || ! $request->hasSession()) {
-            abort(404);
-        }
-        $who = AccessAdmin::context($request) ?? abort(403);
-        foreach ($rights as $right) {
-            if (AccessAdmin::allows($who['organization'], $who['account'], $right)) {
-                return $who;
-            }
-        }
-        abort(403);
+        return AccessAdmin::require($request, $rights);
     }
 
     /** @return list<string> */
