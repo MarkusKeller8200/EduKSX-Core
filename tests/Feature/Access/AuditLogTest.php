@@ -75,6 +75,7 @@ final class AuditLogTest extends TestCase
     protected function tearDown(): void
     {
         AccessAudit::using(null);
+        SecurityLog::forgetting(null);
         CarbonImmutable::setTestNow();
         parent::tearDown();
     }
@@ -250,6 +251,55 @@ final class AuditLogTest extends TestCase
         $denied = DB::table('security_events')->where('action', 'access.decision.denied')->sole();
         $this->assertSame([null, 'guest', 'denied'], [$denied->actor_id, $denied->actor_type, $denied->result]);
         $this->assertSame(['ability' => 'pupils.read', 'reason' => 'no_path', 'context' => 'organization', 'session' => 'sitzung-1'], json_decode((string) $denied->details, true));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** F81 d, R43: Gleiche Ablehnungen desselben Kontos sind je Zeitfenster ein Eintrag; die Anzahl der Wiederholungen folgt beim Abschluss. */
+    public function test_repeated_denials_are_summarised(): void
+    {
+        AccessAudit::toSecurityLog();
+        $denied = fn (string $subject, string $ability = 'pupils.read'): array => ['ability' => $ability, 'allowed' => false, 'reason' => 'no_path', 'assignments' => [],
+            'actor' => 'person', 'subject' => $subject, 'organization_id' => self::ORG, 'configuration_version' => 3, 'context' => 'organization'];
+        $count = fn (): int => DB::table('security_events')->where('action', 'access.decision.denied')->count();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertTrue(AccessAudit::write($denied(self::PERSON)));
+        }
+        $this->assertSame(1, $count(), 'die erste Ablehnung steht sofort im Protokoll');
+        AccessAudit::write($denied(self::PERSON, 'pupils.contact'));
+        AccessAudit::write($denied('konto-17'));
+        $this->assertSame(3, $count(), 'anderes Recht und anderes Konto zählen für sich');
+        AccessAudit::write(['allowed' => true, 'reason' => 'granted'] + $denied(self::PERSON));
+        AccessAudit::write(['allowed' => true, 'reason' => 'granted'] + $denied(self::PERSON));
+        $this->assertSame(2, DB::table('security_events')->where('action', 'access.decision.allowed')->count(), 'erlaubte Zugriffe stehen einzeln');
+        $this->assertSame(0, AccessAudit::flushDenied(), 'das Fenster läuft noch');
+
+        $this->travel(61)->minutes();
+        AccessAudit::write($denied(self::PERSON));   // neues Fenster schliesst das alte ab
+        $summary = DB::table('security_events')->where('action', 'access.decision.denied')->get()
+            ->filter(fn (object $row): bool => str_contains((string) $row->details, 'repeated'))->sole();
+        $details = json_decode((string) $summary->details, true);
+        $this->assertSame([4, 'pupils.read', self::PERSON], [$details['repeated'], $details['ability'], $summary->actor_id]);
+        $this->assertSame(5, $count());
+        AccessAudit::write($denied(self::PERSON));
+        $this->travel(61)->minutes();
+        $this->assertSame(1, AccessAudit::flushDenied(), 'der tägliche Befehl schliesst offene Fenster ab');
+        $this->assertSame(0, AccessAudit::flushDenied());
+        $this->assertSame(6, $count());
+
+        // Kontolöschung: offene Zähler des Kontos verfallen, ohne einen neuen Eintrag mit dem Konto zu erzeugen
+        AccessAudit::write($denied(self::PERSON));
+        AccessAudit::write($denied(self::PERSON));
+        SecurityLog::forget(self::PERSON);
+        $this->travel(61)->minutes();
+        $this->assertSame(0, AccessAudit::flushDenied());
+        $this->assertSame(7, $count());
+        $this->assertSame(0, DB::table('security_events')->where('actor_id', self::PERSON)->count());
+
+        config(['eduksx.security_log.denied_window_minutes' => 0]);
+        AccessAudit::write($denied(self::PERSON));
+        AccessAudit::write($denied(self::PERSON));
+        $this->assertSame(9, $count(), 'ohne Zeitfenster steht jede Ablehnung einzeln');
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 }

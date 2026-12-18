@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Security;
 
+use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Data\DataChanges;
 use EduKSX\Core\Data\Masking;
@@ -246,6 +247,19 @@ final class SecurityLog
         return DB::table(self::table())->where('occurred_at', '<', now()->utc()->subDays($days)->toDateTimeString())->delete();
     }
 
+    /** @var (Closure(string): mixed)|null */
+    private static ?Closure $forgetting = null;
+
+    /**
+     * Schritt, der vor dem Vergessen eines Kontos läuft (z. B. offene Zähler dieses Kontos verwerfen); null entfernt ihn.
+     *
+     * @param  (Closure(string): mixed)|null  $step  erhält die Kennung des Kontos in Kleinbuchstaben
+     */
+    public static function forgetting(?Closure $step): void
+    {
+        self::$forgetting = $step;
+    }
+
     /**
      * Kontolöschung: Bezug auf die Person entfernen, als handelnde Person und als Ziel; die Pseudonyme `actor_ref`
      * und `target_ref` halten die Kette gültig. Einträge, in deren Angaben oder Begründung das Konto noch steht,
@@ -260,6 +274,9 @@ final class SecurityLog
         $id = strtolower($actorId);
         if ($id === '') {
             return 0;
+        }
+        if (self::$forgetting !== null) {
+            (self::$forgetting)($id);
         }
         $table = self::table();
         $withTarget = Schema::hasColumn($table, 'hash_version');

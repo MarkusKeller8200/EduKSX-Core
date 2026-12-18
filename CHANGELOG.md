@@ -12,6 +12,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   gelöschte Organisation (`ident.organization.deleted`) über S4 an das Kontomodell des Moduls weiter, entfernt nach
   einer Löschung Verknüpfung und Konto-ID im Sicherheitsprotokoll (Pseudonym bleibt) und protokolliert ohne Subjekt.
   Plan mit Auflagen Q1–Q8 des privacy-reviewer und Entscheiden K1–K7 vom 18.12.2026.
+- **Halt und Zugriffsentscheide (#188, Entscheide 18.12.2026):** Ein Halt endet spätestens nach 5 Jahren
+  (`SecurityHolds::expire()`), ein 30 Tage überfälliger Halt wird einmal als Ereignis `Security\SecurityHoldOverdue`
+  gemeldet (`escalate()`). Gleiche abgelehnte Zugriffe desselben Kontos sind je Stunde ein Eintrag mit Anzahl
+  (`eduksx.security_log.denied_window_minutes`, `AccessAudit::flushDenied()`). Festlegungen F77 a, F78, F81 d.
 - **Seite «Protokoll» der Rechteverwaltung (#188):** Unter `protokoll` zeigt die gemeinsame Rechteverwaltung das
   Sicherheitsprotokoll der eigenen Organisation (Filter nach Aktion, Ergebnis, Zeitraum), gibt Auskunft zu einem Konto
   und exportiert mit `access.audit.export`, Begründung und frischem zweitem Faktor. Festlegung F82.

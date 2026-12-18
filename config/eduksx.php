@@ -285,6 +285,9 @@ return [
         'end_actions' => [],
         // Obergrenze in Tagen für Einträge, deren Ziel noch kein Ende hat
         'max_days' => 3650,
+        // Zeitfenster in Minuten, in dem gleiche abgelehnte Zugriffe desselben Kontos ein Eintrag mit Anzahl sind
+        // (Rollenkonzept F81 d); 0 = jede Ablehnung einzeln
+        'denied_window_minutes' => 60,
     ],
 
     /*
