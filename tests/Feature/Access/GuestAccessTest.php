@@ -669,4 +669,59 @@ final class GuestAccessTest extends TestCase
 
         $this->assertContains('eduksx-guest-access-prune', $names);
     }
+
+    /** E80, R13: Lernende erhalten vorerst keinen Zugang ohne Konto, auch nicht mit einer eigenen Rolle der Schule im Bereich; die Meldung nennt den Grund. */
+    public function test_pupils_get_no_access_without_account(): void
+    {
+        foreach (['pupil.student', 'pupil.class_council_member', 'org.pupil.peer_mentor'] as $role) {
+            try {
+                GuestAccess::issue(self::ORG, 'transition.pupil', $role, ['pupil' => 'p-1'],
+                    CarbonImmutable::now('UTC')->addDays(30), 'uebertritt-2027', GuestAccess::MAIL);
+                $this->fail("Zugang für {$role} ausgestellt");
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('E80', $e->getMessage());
+            }
+        }
+        $this->assertSame(0, DB::table('guest_accesses')->count());
+        $this->assertTrue(GuestAccess::excluded('pupil.school_parliament_member'));
+        $this->assertFalse(GuestAccess::excluded('parent.guardian'));
+        $this->assertFalse(GuestAccess::excluded('org.parent.helper'));
+        $this->assertFalse(GuestAccess::excluded(null), 'Bestätigung ohne Funktionsrolle (E54) bleibt');
+    }
+
+    /** E80, R13: Abgebende Lehrpersonen und Eltern erhalten den Zugang unverändert. */
+    public function test_teachers_and_parents_keep_access_without_account(): void
+    {
+        $parent = GuestAccess::issue(self::ORG, 'transition.parent', 'parent.guardian', ['pupil' => 'p-1'],
+            CarbonImmutable::now('UTC')->addDays(30), 'uebertritt-2027', GuestAccess::MAIL);
+
+        $this->assertSame('parent.guardian', self::open($parent)->functionRole);
+        $this->assertSame('transition.teacher', self::open(self::issue())->functionRole);
+    }
+
+    /** E80: Ein bestehender Zugang mit einer Rolle von Lernenden läuft nicht weiter: keine Sitzung, kein Code, kein Einlösen. */
+    public function test_existing_pupil_access_stops(): void
+    {
+        $access = self::issue();
+        $session = self::open($access);
+        self::later(120);
+        $code = GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS);
+        $this->assertIsString($code);
+        // so stünde ein Zugang da, der vor E80 ausgestellt wurde
+        DB::table('guest_accesses')->where('id', $access['id'])->update(['function_role' => 'pupil.student', 'scopes' => json_encode(['pupil' => 'p-1'])]);
+
+        $this->assertNull(GuestAccess::session($session->id));
+        $this->assertNull(GuestAccess::redeem($access['token'], (string) $code));
+        $this->assertNull(GuestAccess::code(self::ORG, $access['id'], GuestAccess::SMS));
+        $this->assertNull(GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER));
+
+        // der tägliche Lauf widerruft den Zugang und entfernt Rolle, Kind und Grundlage sofort (Datenminimierung)
+        $other = self::issue();
+        GuestAccess::purge();
+        $row = DB::table('guest_accesses')->where('id', $access['id'])->sole();
+        $this->assertNotNull($row->revoked_at);
+        $this->assertSame([null, null, null], [$row->function_role, $row->scopes, $row->basis]);
+        $this->assertSame('transition.teacher', DB::table('guest_accesses')->where('id', $other['id'])->value('function_role'));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'guest_access.excluded_revoked')->count());
+    }
 }

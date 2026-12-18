@@ -996,8 +996,8 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | Nr. | Entscheid | betrifft | Status |
 | --- | --- | --- | --- |
 | E79 | Der Notfallzugriff behandelt Felder mit erhöhtem Schutz wie besonders schützenswerte Daten: Der Plattformbetrieb sieht sie nur über den Notfallzugriff (höchstens 60 Minuten, protokolliert, gemeldet und gesichtet nach E42) | Administration, R8, E77 | Offen (Umsetzung mit «Notfallzugriff im neuen Modell») |
-| E80 | Lernende erhalten vorerst keinen Zugang ohne Konto. Er bleibt abgebenden Lehrpersonen und Eltern vorbehalten, bis Zustellkanal, Information der Eltern und Umfang für Minderjährige festgelegt sind | Zuweisung und Zugang, R13 | In Arbeit (Core #314, PR 322) |
-| E81 | Zugriffe mit besonders schützenswerten Rechten (`sensitive`) bleiben ab Werk 5 Jahre im Protokoll (Kategorie «Besonders schützenswerte Daten und Bekanntgaben»), Zugriffe mit erhöhtem Schutz (`elevated`) 12 Monate (E77 l) | Sicherheitsprotokoll, E40, F76 | In Arbeit (Core #315, PR 322) |
+| E80 | Lernende erhalten vorerst keinen Zugang ohne Konto. Er bleibt abgebenden Lehrpersonen und Eltern vorbehalten, bis Zustellkanal, Information der Eltern und Umfang für Minderjährige festgelegt sind | Zuweisung und Zugang, R13 | Im Test (Core #314/#315, PR 322) |
+| E81 | Zugriffe mit besonders schützenswerten Rechten (`sensitive`) bleiben ab Werk 5 Jahre im Protokoll (Kategorie «Besonders schützenswerte Daten und Bekanntgaben»), Zugriffe mit erhöhtem Schutz (`elevated`) 12 Monate (E77 l) | Sicherheitsprotokoll, E40, F76 | Im Test (Core #314/#315, PR 322) |
 | E84 | Die Einschränkung der Bearbeitung (DB-Standard B13, EB1–EB8) setzt und hebt auf, wer das eigene Recht `<ressource>.restrict_processing` des Moduls hat. Einzelheiten in der Tabelle «Festlegung zu E84» | Berechtigungsmanifest, Zuweisung und Zugang, Sicherheitsprotokoll | Im Test (Core #318, PR 325; F87) |
 
 **Eingeschränkte Bearbeitung (#303).** Grundlage ist der DB-Standard B13 mit dem Entscheid DB-E29 (EduKSX-Architektur #253): Regel EB5 überlässt dem Rollenkonzept, welches Recht das Setzen und Aufheben erlaubt. Kachel im Projekt-Thread vom 18.12.2026 (Markus): «Nur beim Aufheben» (zweite Person). Die übrigen Punkte sind der dazu vorgelegte Vorschlag; sie gelten mit dem Merge dieser Version. Die Nummern E82 und E83 gehören zu Version 1.25.
@@ -1057,7 +1057,7 @@ Eingeschränkte Bearbeitung umgesetzt (Core #318) und Halt im Betrieb mit Ident 
 | E84 h | Festlegung h nachgeführt: Schulpräsidium bestätigt, wenn es keine zweite Person mit dem Recht gibt; mit Ident offen | Im Test (lokal, Core #318) |
 | E84 a–g | Umsetzung im Core (F87) | Im Test (Core #318) |
 | F83 a, c | Verweis auf den Entscheid zu Ident #93: Ablauf im Core, Recht und Person aus Ident, nur eine Person mit dem Recht → Schulpräsidium, Halt auf dem Protokoll von Ident per Betriebsbefehl mit zweiter Person des Betriebs | Offen (Umsetzung Core #320) |
-| E80, E81 | Stand der Umsetzung nachgeführt | In Arbeit (Core #314, #315, PR 322) |
+| E80, E81 | Stand der Umsetzung nachgeführt | Im Test (Core #314/#315, PR 322) |
 
 ### Nachweis je Regel (R35)
 
@@ -1080,7 +1080,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Punkt | Etappe | Status |
 | --- | --- | --- |
 | Löschung und Anonymisierung der Kontoreferenzen in allen Tabellen der Rechteverwaltung (F39, F57; EduKSX-Architektur #235) | vor Produktivbetrieb | OFFEN |
-| Lernende ohne Zugang ohne Konto (E80), Frist für Zugriffe mit `sensitive` (E81) | Core #314, #315 (PR 322) | In Arbeit |
+| Lernende ohne Zugang ohne Konto (E80), Frist für Zugriffe mit `sensitive` (E81) | Core #314, #315 (PR 322) | Im Test (Core #314/#315, PR 322) |
 | Notfallzugriff für Felder mit erhöhtem Schutz (E79), Pflichtangaben je Bekanntgabe | eigene Issues (`triage`) | Offen |
 | Eingeschränkte Bearbeitung (E84 a–h, F87) | Core #318 (PR 325) | Im Test |
 | Schulpräsidium bei der eingeschränkten Bearbeitung im Betrieb mit Ident (E84 h) | eigenes Issue nach Ident | Offen |

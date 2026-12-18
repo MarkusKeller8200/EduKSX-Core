@@ -14,6 +14,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `ProcessingRestrictionReviewDue`, Fehlercode `processing_restricted` (403), Zeitplan 03:55 und 07:35, Protokoll
   `access.processing.*` (Kategorie `sensitive`, 5 Jahre). Das Manifest prüft die feste Kombination des Rechts
   `<ressource>.restrict_processing`; die Zuordnung gibt es nie `org_admin` oder `ict.system_admin`.
+- **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
+  Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
+  solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr
+  (`GuestAccess::excluded()`); `purge()` widerruft ihn und entfernt Rolle, Geltungsbereiche und Grundlage
+  (`guest_access.excluded_revoked` mit Anzahl).
+- **Zugriffe mit besonders schützenswerten Rechten 5 Jahre im Sicherheitsprotokoll (#315, E81):** Ein erlaubter
+  Zugriff mit einem `sensitive`-Recht steht als `access.decision.sensitive` in der Kategorie `sensitive` (ab Werk
+  5 Jahre); Ablehnungen und Zugriffe mit erhöhtem Schutz bleiben bei 12 Monaten. Neu `AccessManifest::sensitive()`.
 - **Datensicherung, zweiter Block (#279, #280, #281):**
   - `Backup\BackupRestore` und Befehl `eduksx:wiederherstellen` (Schalter `restore_command`, ab Werk aus): Probelauf,
     Bestätigung mit der Kennung, Schlüsselpaar verdeckt oder über die Standardeingabe, Vorher-Sicherung, Wartungsmodus,

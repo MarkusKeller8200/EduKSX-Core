@@ -180,6 +180,23 @@ final class SecurityRetentionTest extends TestCase
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 
+    /** E81, E77 l: Zugriffe mit `sensitive`-Rechten bleiben 5 Jahre, übrige Zugriffsentscheide (auch `elevated`) 12 Monate. */
+    public function test_zugriffe_mit_sensitive_bleiben_fuenf_jahre(): void
+    {
+        $this->travel(-400)->days();
+        SecurityLog::step('access.decision.sensitive', null, 'ok', self::ORG, ['ability' => 'pupils.support'], null, new Actor('user', self::PERSON));
+        SecurityLog::step('access.decision.allowed', null, 'ok', self::ORG, ['ability' => 'pupils.read_protected', 'elevated' => true], null, new Actor('user', self::PERSON));
+        $this->travelBack();
+
+        $this->assertSame(1, SecurityLog::prune(), 'nach 12 Monaten nur der Zugriff mit erhöhtem Schutz');
+        $this->assertSame(['access.decision.sensitive'], DB::table('security_events')->whereNull('erased_at')->where('action', 'like', 'access.decision.%')->pluck('action')->all());
+
+        $this->travel(5 * 365 + 2)->days();
+        SecurityLog::prune();   // nach 5 Jahren auch der Zugriff mit sensitive-Recht
+        $this->assertSame(0, DB::table('security_events')->whereNull('erased_at')->where('action', 'like', 'access.decision.%')->count());
+        $this->travelBack();
+    }
+
     /** E40: Die Organisation stellt die Fristen ein; eigene Aktionen des Moduls erhalten eine Kategorie. */
     public function test_fristen_und_kategorien_sind_einstellbar(): void
     {
@@ -187,6 +204,7 @@ final class SecurityRetentionTest extends TestCase
         $this->assertSame('security', SecurityRetention::category('access.assignments.viewed'));
         $this->assertSame('sensitive', SecurityRetention::category('access.matrix.exported'));
         $this->assertSame('sensitive', SecurityRetention::category('access.decision.exported'), 'Export mit erhöhtem Schutz (E77 l)');
+        $this->assertSame('sensitive', SecurityRetention::category('access.decision.sensitive'), 'Zugriff mit sensitive-Recht (E81)');
         $this->assertSame('security', SecurityRetention::category('access.decision.allowed'));
         $this->assertSame('emergency', SecurityRetention::category('access.emergency_started'));
         $this->assertSame('security', SecurityRetention::category('reports.read'));

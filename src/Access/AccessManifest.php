@@ -526,6 +526,19 @@ final class AccessManifest
         return is_array($definition) && ($definition[self::ELEVATED] ?? false) === true;
     }
 
+    /**
+     * Ist das Recht besonders schützenswert (`sensitive`, R5)? Erlaubte Zugriffe damit bleiben 5 Jahre im
+     * Sicherheitsprotokoll (E81).
+     *
+     * @param  array<array-key, mixed>  $manifest
+     */
+    public static function sensitive(array $manifest, string $ability): bool
+    {
+        $definition = is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
+
+        return is_array($definition) && ($definition['sensitive'] ?? false) === true;
+    }
+
     /** Aktion eines Rechts (Teil nach dem letzten Punkt). */
     private static function action(string $name): string
     {
