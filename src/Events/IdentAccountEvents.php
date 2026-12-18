@@ -1,8 +1,12 @@
 <?php
 
-namespace EduKSX\Core\Federation;
+namespace EduKSX\Core\Events;
 
-use EduKSX\Core\Events\PlatformEventReceived;
+use EduKSX\Core\Federation\AccountLifecycle;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationAudit;
+use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\Event;

@@ -5,7 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Federation;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
-use EduKSX\Core\Federation\IdentAccountEvents;
+use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Testing\SendsPlatformEvents;

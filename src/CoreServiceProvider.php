@@ -28,7 +28,7 @@ use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
-use EduKSX\Core\Federation\IdentAccountEvents;
+use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
