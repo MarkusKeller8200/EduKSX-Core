@@ -19,7 +19,7 @@ use Exception;
  *
  * **Voraussetzung:** Signatur und Aussteller des Tokens sind bereits geprüft (OIDC-Baustein, #162). Geprüft werden
  * Form, Empfänger, Zeit und Laufzeit wie bei {@see RoleClaim}, dazu: nur Einträge des eigenen Moduls (E22), jeder
- * Eintrag befristet auf höchstens 12 Monate ab jetzt (E41), dieselbe Art des Akteurs wie in `eduksx_roles` (F10). Ein Token ohne diesen Claim wird abgewiesen (R34). Der Claim ersetzt nicht die Prüfung
+ * Eintrag befristet auf höchstens 12 Monate ab jetzt (E41), dieselbe Art des Akteurs wie in `eduksx_roles` (F10), keine Gäste (E64). Ein Token ohne diesen Claim wird abgewiesen (R34). Der Claim ersetzt nicht die Prüfung
  * gegen den Sperrstand der Plattform (E62).
  *
  * @experimental
@@ -40,7 +40,7 @@ final readonly class PlatformClaim
      * @param  string|null  $sessionId  Sitzungs-ID (`sid`)
      * @param  int|null  $authenticatedAt  Zeitpunkt der Anmeldung (`auth_time`)
      * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`acr` = `mfa`)
-     * @param  string  $actor  Art des Akteurs aus dem Token: `person`, `guest` oder `service` (E60)
+     * @param  string  $actor  Art des Akteurs aus dem Token: `person` oder `service` (E60, E64)
      */
     private function __construct(
         public string $subject,
@@ -109,8 +109,8 @@ final readonly class PlatformClaim
         if (isset($data['eduksx_roles']) && $data['eduksx_roles']['actor'] !== $platform['actor']) {
             $reasons[] = 'Die Art des Akteurs ist in beiden Claims des Tokens verschieden (F10).';
         }
-        if ($platform['actor'] === RoleClaim::GUEST && ! isset($data['sid'])) {
-            $reasons[] = 'Ein Gast braucht die ID der Gastsitzung (sid), sonst lässt sich der Zugang nicht sperren (E56, E60).';
+        if (! in_array($platform['actor'], [RoleClaim::PERSON, RoleClaim::SERVICE], true)) {
+            $reasons[] = 'Im Plattformkontext erhalten nur Personen und Servicekonten Rechte, keine Gäste (E64).';
         }
         if ($reasons !== []) {
             throw new InvalidRoleClaim($reasons);

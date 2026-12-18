@@ -54,7 +54,8 @@ final class AccessResolver
     /**
      * Prüfung im Plattformkontext (R45, E61): eigener Claim, keine Organisation, keine Geltungsbereiche. Ein Weg ist
      * ein Eintrag des Claims `eduksx_platform`, dessen Modulrolle das Recht enthält. Rechte einer Organisation werden
-     * hier nie erlaubt; ein veralteter Sperrstand der Plattform verweigert alles (E62).
+     * hier nie erlaubt; ein veralteter Sperrstand der Plattform verweigert alles (E62). Jedes Recht der Plattform verlangt
+     * Step-up; Personen bestätigen mit dem zweiten Faktor, Servicekonten sind davon ausgenommen (E65).
      *
      * @param  array<array-key, mixed>  $manifest  Inhalt von `eduksx.access` (Schema 2)
      * @param  list<PlatformEntry>  $entries  Geltende, nicht gesperrte Einträge ({@see AccessState::allowedPlatform()})
@@ -141,7 +142,8 @@ final class AccessResolver
         if ($stale && ($context === 'platform' || $ability['protection'] !== 'normal' || $ability['sensitive'] === true)) {
             return AccessDecision::STALE;
         }
-        if ($ability['step_up'] === true && ! $stepUp) {
+        // Servicekonten haben keinen zweiten Faktor: Im Plattformkontext sind sie vom Step-up ausgenommen (E65)
+        if ($ability['step_up'] === true && ! $stepUp && ! ($context === 'platform' && $actor === RoleClaim::SERVICE)) {
             return AccessDecision::STEP_UP;
         }
 

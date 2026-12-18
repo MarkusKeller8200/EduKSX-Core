@@ -224,7 +224,7 @@ final class AccessResolverTest extends TestCase
     /** R45: Rechte im Plattformkontext prüft diese Auflösung nicht; verweigert. */
     public function test_platform_context_is_denied(): void
     {
-        $manifest = ['mode' => 'platform', 'abilities' => ['pupils.read' => self::ability(['scope_types' => []])], 'function_roles' => []] + self::manifest();
+        $manifest = ['mode' => 'platform', 'abilities' => ['pupils.read' => self::ability(['scope_types' => [], 'protection' => 'privileged', 'step_up' => true])], 'function_roles' => []] + self::manifest();
         $manifest['roles'] = ['reader' => ['pupils.read']];
 
         $this->assertSame([], AccessManifest::problems($manifest));
