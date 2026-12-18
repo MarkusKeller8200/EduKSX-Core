@@ -71,6 +71,11 @@ final class CoreDescriptions
             'request_id' => ['Anfrage-ID', 'X-Request-Id der Anfrage (API C7)'],
             'previous_hash' => ['Vorheriger Prüfwert', 'Verkettung mit dem vorherigen Eintrag'],
             'hash' => ['Prüfwert', 'SHA-256 über den Eintrag'],
+            'target_type' => ['Art des Ziels', 'woran der Schritt geschah, z. B. assignment oder account'],
+            'target_id' => ['Ziel', 'Verweis, wird beim Löschen der Person entfernt'],
+            'target_ref' => ['Referenz des Ziels', 'Prüfwert des Ziels, bleibt nach dem Löschen'],
+            'result' => ['Ergebnis', 'Ausgang des Schritts', ['ok' => 'ausgeführt', 'denied' => 'abgelehnt', 'failed' => 'gescheitert']],
+            'hash_version' => ['Version des Prüfwerts', 'leer = bisherige Feldliste, 2 = mit Ziel und Ergebnis'],
         ],
         'mail_log' => [
             'kind' => ['Art der Mail', 'z. B. Anmeldung oder Benachrichtigung'],

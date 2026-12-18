@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sicherheitsprotokoll, Ziel und Ergebnis (#188, erster Teil):** `SecurityLog::step()` hält zu einem Schritt das Ziel
+  (Art und ID) und das Ergebnis (`ok`, `denied`, `failed`) fest; beide gehören zur Kette (Hash-Version 2). Neue
+  Migration im Ordner `security` (fünf Spalten, alle optional); ohne sie stehen die Angaben in `details`.
+  `SecurityLog::forget()` leert auch die Ziel-ID. Neu `Actor::console()`. `record()` bleibt unverändert.
 - **Anmeldung, Moduswechsel (#189):** `Federation\AuthMode` führt den Anmeldemodus `local`, `federated` oder `mixed`
   (KONZEPT-ANMELDUNG §2) in der Hilfstabelle `auth_mode_changes` (ohne Konto-ID). Umschalten auf den Anbieter nur mit
   Probeanmeldung desselben Admin-Kontos, frischem zweitem Faktor und bereitem Notfallkonto; lokale Sitzungen normaler

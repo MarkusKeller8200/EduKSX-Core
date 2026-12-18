@@ -72,6 +72,11 @@ final class DataClasses
             'request_id' => DataClass::Internal,
             'previous_hash' => DataClass::Internal,
             'hash' => DataClass::Internal,
+            'target_type' => DataClass::Internal,
+            'target_id' => DataClass::Internal,
+            'target_ref' => DataClass::Internal,
+            'result' => DataClass::Internal,
+            'hash_version' => DataClass::Internal,
         ],
         'mail_log' => [
             'id' => DataClass::Internal,

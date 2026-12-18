@@ -23,6 +23,8 @@ use InvalidArgumentException;
  *   Protokoll (Protokollspeicher des Betriebs, Leitstand).
  * - Jeder Eintrag geht zusätzlich als Kopie ins Anwendungsprotokoll (`eduksx.security.<aktion>`).
  * - Angaben (`details`) werden maskiert; Inhalte, Tokens und Geheimnisse gehören nie hinein.
+ * - Ziel (`target`) und Ergebnis (`result`) sind eigene Felder und Teil der Kette, sobald die Tabelle die Spalten
+ *   dazu hat (Migration 2026_12_18_000500); ohne sie stehen beide in den Angaben.
  * - Frist 1 Jahr (DB-E15), danach löscht `eduksx:sicherheitsprotokoll --prune`; die Kette beginnt dann beim ältesten
  *   verbliebenen Eintrag.
  *
@@ -35,6 +37,9 @@ final class SecurityLog
     /** Aktionen: Kleinbuchstaben, mit Punkt gegliedert, z. B. `debug.enabled`, `logs.package_created`. */
     public const ACTION_PATTERN = '/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/';
 
+    /** Ergebnis eines Schritts (#188): ausgeführt, von einer Regel abgelehnt, technisch gescheitert. */
+    public const RESULTS = ['ok', 'denied', 'failed'];
+
     private const ATTEMPTS = 5;
 
     /**
@@ -43,8 +48,36 @@ final class SecurityLog
      */
     public static function record(string $action, ?string $organizationId = null, array $details = [], ?string $reason = null, ?Actor $actor = null): string
     {
+        return self::write($action, $organizationId, $details, $reason, $actor, null, null);
+    }
+
+    /**
+     * Schritt mit Ziel und Ergebnis festhalten (#188). Beide Angaben gehören zur Kette (Hash-Version 2).
+     *
+     * @param  array{type: string, id: string}|null  $target  Ziel des Schritts: Art (z. B. `assignment`, `account`) und stabile ID
+     * @param  string|null  $result  {@see RESULTS}: `ok`, `denied` (von einer Regel abgelehnt) oder `failed` (technisch gescheitert)
+     * @param  array<string, mixed>  $details  IDs und Kennzahlen, keine Inhalte
+     * @return string event_id
+     */
+    public static function step(string $action, ?array $target, ?string $result, ?string $organizationId = null, array $details = [], ?string $reason = null, ?Actor $actor = null): string
+    {
+        return self::write($action, $organizationId, $details, $reason, $actor, $target, $result);
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     * @param  array{type: string, id: string}|null  $target
+     */
+    private static function write(string $action, ?string $organizationId, array $details, ?string $reason, ?Actor $actor, ?array $target, ?string $result): string
+    {
         if (preg_match(self::ACTION_PATTERN, $action) !== 1 || strlen($action) > 60) {
             throw new InvalidArgumentException("Aktion «{$action}» passt nicht zum Muster (z. B. debug.enabled).");
+        }
+        if ($result !== null && ! in_array($result, self::RESULTS, true)) {
+            throw new InvalidArgumentException('Ergebnis: nur ok, denied oder failed.');
+        }
+        if ($target !== null && (preg_match('/^[a-z][a-z0-9_]{0,39}$/', $target['type']) !== 1 || $target['id'] === '' || strlen($target['id']) > 255)) {
+            throw new InvalidArgumentException('Ziel: Art in Kleinbuchstaben (höchstens 40 Zeichen) und eine ID (höchstens 255 Zeichen).');
         }
         $actor ??= DataChanges::actor();
         $details = Masking::fromConfig()->array($details);
@@ -64,6 +97,22 @@ final class SecurityLog
             'details' => $details === [] ? null : json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'request_id' => is_string($requestId) ? mb_substr($requestId, 0, 100) : null,
         ];
+
+        if ($target !== null || $result !== null) {
+            if (Schema::hasColumn(self::table(), 'hash_version')) {
+                $row += [
+                    'target_type' => $target['type'] ?? null,
+                    'target_id' => $target !== null ? strtolower($target['id']) : null,
+                    'target_ref' => $target !== null ? self::actorRef($eventId, strtolower($target['id'])) : null,
+                    'result' => $result,
+                    'hash_version' => 2,
+                ];
+            } else {
+                // Tabelle ohne die neuen Spalten: Ziel und Ergebnis stehen in den Angaben, die Kette bleibt beim bisherigen Format
+                $details = [...$details, ...($target !== null ? ['target_type' => $target['type'], 'target_id' => strtolower($target['id'])] : []), ...($result !== null ? ['result' => $result] : [])];
+                $row['details'] = json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+        }
 
         // Gleichzeitige Einträge: previous_hash ist eindeutig – wer verliert, hängt sich an den neuen letzten Eintrag
         for ($attempt = 1; ; $attempt++) {
@@ -109,6 +158,7 @@ final class SecurityLog
                 $data = (array) $row;
                 $linked = $count === 0 || $data['previous_hash'] === $previous;
                 $actorOk = $data['actor_id'] === null || hash_equals((string) $data['actor_ref'], self::actorRef((string) $data['event_id'], strtolower((string) $data['actor_id'])));
+                $actorOk = $actorOk && (($data['target_id'] ?? null) === null || hash_equals((string) ($data['target_ref'] ?? ''), self::actorRef((string) $data['event_id'], strtolower((string) $data['target_id']))));
                 if (! $linked || ! $actorOk || ! hash_equals((string) $data['hash'], self::hash($data))) {
                     $broken = (string) $data['event_id'];
 
@@ -154,10 +204,18 @@ final class SecurityLog
         return DB::table(self::table())->where('occurred_at', '<', now()->utc()->subDays($days)->toDateTimeString())->delete();
     }
 
-    /** Kontolöschung: Bezug auf die Person entfernen; das Pseudonym `actor_ref` hält die Kette gültig. */
+    /**
+     * Kontolöschung: Bezug auf die Person entfernen, als handelnde Person und als Ziel; die Pseudonyme `actor_ref`
+     * und `target_ref` halten die Kette gültig.
+     */
     public static function forget(string $actorId): int
     {
-        return DB::table(self::table())->where('actor_id', strtolower($actorId))->update(['actor_id' => null]);
+        $count = DB::table(self::table())->where('actor_id', strtolower($actorId))->update(['actor_id' => null]);
+        if (Schema::hasColumn(self::table(), 'hash_version')) {
+            $count += DB::table(self::table())->where('target_id', strtolower($actorId))->update(['target_id' => null]);
+        }
+
+        return $count;
     }
 
     /** Tabelle angelegt (Migration veröffentlicht)? */
@@ -175,6 +233,10 @@ final class SecurityLog
     private static function hash(array $row): string
     {
         $fields = ['event_id', 'occurred_at', 'organization_id', 'action', 'actor_type', 'actor_ref', 'reason', 'details', 'request_id', 'previous_hash'];
+        if (($row['hash_version'] ?? null) !== null) {
+            // Version 2: Ziel und Ergebnis gehören zur Kette; ältere Einträge behalten ihre Feldliste
+            $fields = [...$fields, 'target_type', 'target_ref', 'result', 'hash_version'];
+        }
         $values = [];
         foreach ($fields as $field) {
             $value = $row[$field] ?? null;

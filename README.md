@@ -491,8 +491,14 @@ Frist 1 Jahr. Angaben werden maskiert, jeder Eintrag geht als Kopie ins Protokol
 
 ```php
 SecurityLog::record('roles.changed', $organizationId, ['user_id' => $id, 'role' => 'editor'], 'Antrag 12');
+SecurityLog::step('access.assignment.revoked', ['type' => 'assignment', 'id' => $id], 'ok', $organizationId);
 SecurityLog::forget($actorId);   // Kontolöschung: Pseudonym hält die Kette gültig
 ```
+
+`step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur
+Kette (Hash-Version 2, Migration `2026_12_18_000500`); ältere Einträge bleiben mit ihrem bisherigen Hash gültig. Beim
+Vergessen eines Kontos fällt auch die Ziel-ID weg, das Pseudonym bleibt. `Actor::console()` steht für Befehle auf der
+Konsole.
 
 `php artisan eduksx:sicherheitsprotokoll` prüft die Kette und schreibt den Prüfpunkt (letzter Hash) ins Protokoll –
 der Zeitplan von Core macht das täglich, zusammen mit dem Ablauf des Debugs (jede Minute) und dem Löschen alter

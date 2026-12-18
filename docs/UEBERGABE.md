@@ -50,6 +50,8 @@ kein 0.9.0 an.
 | #157 (Etappe 2c), erster Teil: `Access\RoleMapping` (reine Regeln der anpassbaren Zuordnung, Wirkungsanalyse; F40, F41) | Im Test |
 | #157, zweiter Teil: `Access\RoleMappings` (Versionen der Anpassung je Organisation, Freigabe, Veröffentlichung; Tabelle `access_mappings`; F42–F44) | Im Test |
 | #157, dritter Teil: Lebenszyklus des Moduls (`Access\ManifestRelease`, `Access\ManifestReleases`, Befehl `eduksx:manifest-freigeben`, Tabelle `access_manifest_releases`; R28, R29, E39, E46; F45–F47) | Im Test |
+| #188, erster Teil (K1, K2, K7): `SecurityLog::step()` mit Ziel und Ergebnis, Hash-Version 2, `Actor::console()`; Plan K1–K8 mit fünf offenen Entscheiden liegt als Kachel bei Markus | Im Test |
+| #188, weitere Teile (K3–K6, K8): Fristen je Kategorie, Halt, Lesezugriff, Export; erst nach Entscheid | Offen |
 | #157, weitere Teile: eigene Rollen `org.…` (R4); Deaktivierung und Deinstallation eines Moduls (R28); Sicherheitsprotokoll nach #188; Datenschutzprüfung zum Abschluss | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
