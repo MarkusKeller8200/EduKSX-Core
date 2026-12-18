@@ -55,6 +55,7 @@ final class SecurityRetention
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',
         'access.processing.' => 'sensitive',   // eingeschränkte Bearbeitung (E84 g)
+        'passkey.' => 'security',              // Passkeys einrichten und entfernen (#351, R12): 1 Jahr wie die Anmeldung
     ];
 
     /** Einträge, die das Ende ihres Ziels festhalten. */

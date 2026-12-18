@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (47): Passkeys im Test (#351, KONZEPT-ANMELDUNG §3a, Plan Core 86 Paket B): `Auth\Passkeys` mit
+> Tabelle `auth_passkeys`, Anmeldung ohne Passwort, zweiter Faktor, Step-up; Bibliothek `web-auth/webauthn-lib` optional.
+>
 > Stand 18.12.2026 (46): Berechtigungsmanifest nach Schema 2 im Steckbrief als `access` (#344, E24) für das Register
 > der Rechte in Ident (#36). Schema-Kopie aus EduKSX-Architektur main (PR 268, e528d70).
 >
