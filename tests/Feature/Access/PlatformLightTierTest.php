@@ -196,7 +196,7 @@ final class PlatformLightTierTest extends TestCase
         $row = DB::table(PlatformAssignments::TABLE)->where('id', $id)->first();
         $this->assertSame(PlatformAssignments::TIER_LIGHT, $row?->tier);
         $this->assertSame(Assignment::PERSON, $row->actor);   // FP8: nur Personen
-        $this->assertSame(1, DB::table(SecurityLog::table())->where('action', 'access.platform.granted')->where('result', 'ok')->count());
+        $this->assertSame(1, DB::table(SecurityLog::table())->where('action', 'access.platform.granted')->whereNull('result')->count());
         Event::assertDispatched(PlatformRoleGranted::class, fn (PlatformRoleGranted $e): bool => $e->assignmentId === $id);
         // FP9: Wer vergibt, erhält dadurch keine Fachrechte
         $this->assertFalse(self::allowed('verwaltung-1', 'proposals.moderate'));
@@ -223,11 +223,11 @@ final class PlatformLightTierTest extends TestCase
 
         $this->expectException(QueryException::class);
         $now = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');
-        DB::table(PlatformAssignments::TABLE)->insert([
+        DB::transaction(fn () => DB::table(PlatformAssignments::TABLE)->insert([
             'id' => (string) Str::uuid7(), 'actor' => 'person', 'subject' => 'verwaltung-1', 'role' => 'moderation', 'valid_from' => $now,
             'valid_until' => self::until()->format('Y-m-d H:i:s'), 'state' => 'active', 'tier' => 'light', 'requested_by_id' => 'verwaltung-1',
             'decided_by_id' => 'verwaltung-2', 'decided_at' => $now, 'created_at' => $now, 'updated_at' => $now,
-        ]);
+        ]));   // Sicherungspunkt: PostgreSQL bricht sonst die Transaktion des Tests ab
     }
 
     /** E41: In der Stufe standard verlangt die Datenbank weiterhin die zweite Person. */
@@ -235,11 +235,11 @@ final class PlatformLightTierTest extends TestCase
     {
         $this->expectException(QueryException::class);
         $now = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');
-        DB::table(PlatformAssignments::TABLE)->insert([
+        DB::transaction(fn () => DB::table(PlatformAssignments::TABLE)->insert([
             'id' => (string) Str::uuid7(), 'actor' => 'person', 'subject' => 'redaktion-1', 'role' => 'global_editor', 'valid_from' => $now,
             'valid_until' => self::until()->format('Y-m-d H:i:s'), 'state' => 'active', 'requested_by_id' => 'verwaltung-1',
             'decided_by_id' => 'verwaltung-1', 'decided_at' => $now, 'created_at' => $now, 'updated_at' => $now,
-        ]);
+        ]));
     }
 
     /** E88 (FP3), E65: Vergeben darf nur, wer das Recht der Rechteverwaltung hat, ohne Leserecht auf das Protokoll, mit zweitem Faktor. */
@@ -281,7 +281,7 @@ final class PlatformLightTierTest extends TestCase
         $this->refused(fn () => PlatformAssignments::sight($id, 'betrieb-2', true));      // schon gesichtet
 
         $this->assertTrue($entry(PlatformAssignments::overview('betrieb-1', true))['sighted'] ?? false);
-        $this->assertContains('access.platform.sighted', DB::table(SecurityLog::table())->where('result', 'ok')->pluck('action')->all());
+        $this->assertContains('access.platform.sighted', DB::table(SecurityLog::table())->whereNull('result')->pluck('action')->all());
     }
 
     /** E88 (FP5): jährliche Überprüfung; die Stufe standard sperrt weiter nach einem halben Jahr und 30 Tagen. */
@@ -315,7 +315,7 @@ final class PlatformLightTierTest extends TestCase
         $this->assertFalse(self::allowed('moderation-1', 'proposals.moderate'));
         $this->assertSame(PlatformAssignments::ACTIVE, PlatformAssignments::state($standard));
         foreach (['access.platform.reviewed', 'access.platform.revoked'] as $action) {
-            $this->assertSame(1, DB::table(SecurityLog::table())->where('action', $action)->where('result', 'ok')->count(), $action);
+            $this->assertSame(1, DB::table(SecurityLog::table())->where('action', $action)->whereNull('result')->count(), $action);
         }
     }
 
