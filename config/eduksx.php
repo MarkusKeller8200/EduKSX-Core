@@ -160,6 +160,7 @@ return [
         'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
+        'profile_claims' => [],                 // #184 F2: an syncProfile() (nur email, given_name, family_name, name, locale; Zweck je Feld in DATENSCHUTZ.md)
         'ident_provider' => null,               // Schlüssel des Anbieters für Ident (#184): Sperre, Löschung, Organisation aus S4 ans Modul (AccountLifecycle)
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],

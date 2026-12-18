@@ -60,14 +60,19 @@ final class Federation
         self::$completer = $completer;
     }
 
-    /** Geprüfte Identität übergeben; wirft FederationFailed, wenn nichts eingerichtet ist. */
-    public static function complete(Request $request, Identity $identity): Response
+    /**
+     * Geprüfte Identität übergeben; wirft FederationFailed, wenn nichts eingerichtet ist.
+     *
+     * @param  array<string, ?string>  $profile  freigegebene Profilangaben (#184 F2); nur FederatedLogin gibt sie an
+     *                                           `ProfileSync` weiter, ein eigener Abschluss (completeUsing) erhält sie nicht
+     */
+    public static function complete(Request $request, Identity $identity, #[\SensitiveParameter] array $profile = []): Response
     {
         if (self::$completer !== null) {
             return (self::$completer)($request, $identity);
         }
         if (self::$accounts !== null) {
-            return FederatedLogin::complete($request, $identity, self::$accounts);
+            return FederatedLogin::complete($request, $identity, self::$accounts, $profile);
         }
 
         throw FederationFailed::because('not_configured');

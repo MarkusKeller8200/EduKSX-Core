@@ -83,7 +83,7 @@ final class FederationController
             }
             $metadata = Discovery::metadata($config);
             $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
-            $identity = IdTokenVerifier::verify($config, $tokens->idToken, $pending['nonce']);
+            [$identity, $profile] = IdTokenVerifier::verifyWithProfile($config, $tokens->idToken, $pending['nonce']);
         } catch (FederationFailed $e) {
             return $this->failed($request, $e);
         }
@@ -93,7 +93,7 @@ final class FederationController
         try {
             $guard = Auth::guard(config('eduksx.federation.guard'));
             $before = $guard->user();
-            $response = Federation::complete($request, $identity);
+            $response = Federation::complete($request, $identity, $profile);
             // Modulliste aus Ident nur nach einer neuen, erfolgreichen Anmeldung, nie bei offener Verknüpfung und nie in die
             // Sitzung einer schon angemeldeten Person, wenn der Abschluss niemanden angemeldet hat (#232, N4)
             $after = $guard->user();
