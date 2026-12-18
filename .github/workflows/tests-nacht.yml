@@ -1,8 +1,8 @@
 name: tests-nacht
 
-# Nachtlauf (#99, docs/TESTEN.md): echte Anbieter mit Testkonten (Suite «extern»), Mutationstests mit Infection (MSI je
-# Bereich aus tests/bausteine.php), Verträglichkeit der Module Glossary, Ident und Registry mit Core aus main und Tests
-# mit den niedrigsten erlaubten Abhängigkeiten (#164).
+# Nachtlauf (#99, docs/TESTEN.md): echte Anbieter mit Testkonten (Suite «extern»), Mutationstests mit Infection in Teilen
+# je Bereichsgruppe (#370, MSI je Bereich aus tests/bausteine.php), Verträglichkeit der Module Glossary, Ident und
+# Registry mit Core aus main und Tests mit den niedrigsten erlaubten Abhängigkeiten (#164).
 # Läuft auch, wenn VERSION auf main geändert wird: release.yml wartet darauf (versionierung.release_nach).
 # Schlägt ein geplanter Lauf fehl, entsteht ein Issue «Nachtlauf fehlgeschlagen» (bzw. ein Kommentar darin).
 on:
@@ -63,11 +63,16 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  mutation:
-    name: mutation
+  # Mutationstests in Teilen (#370, Architektur 273 Variante A): Der Vorlauf misst die Abdeckung einmal und bildet die
+  # Gruppen aus tests/bausteine.php; jede Gruppe läuft als eigener Job und prüft die MSI-Grenze ihrer ganzen Bereiche
+  # selbst. Ein roter Teil bricht die anderen nicht ab und lässt sich mit «Re-run failed jobs» einzeln wiederholen.
+  mutation-vorlauf:
+    name: mutation (Vorlauf)
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mutation) }}
-    timeout-minutes: 120
+    timeout-minutes: 30
+    outputs:
+      gruppen: ${{ steps.gruppen.outputs.gruppen }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,28 +88,147 @@ jobs:
         with:
           php-version: '8.5'
           extensions: pdo_sqlite
-          tools: composer:v2, infection
+          tools: composer:v2
           coverage: pcov
 
       - name: Abhängigkeiten
         run: composer install --no-interaction --no-progress
 
-      - name: Infection
-        run: infection --threads=max --log-verbosity=all --no-progress
+      - name: Abdeckung für Infection
+        # Dieselben Suiten wie testFrameworkOptions in infection.json5; die Teile überspringen damit den eigenen Vorlauf
+        run: >-
+          vendor/bin/phpunit --testsuite=unit,feature,vertrag,integration
+          --coverage-xml=build/coverage/coverage-xml --log-junit=build/coverage/junit.xml
 
-      - name: MSI je Bereich
-        if: ${{ always() }}
-        shell: bash
+      - name: Gruppen bilden
+        id: gruppen
+        run: echo "gruppen=$(php bin/eduksx-msi gruppen --teile="$TEILE" --abdeckung=build/coverage)" >> "$GITHUB_OUTPUT"
+        env:
+          # Zielzahl der Teile; gewichtet nach Testlaufzeit über die abgedeckten Zeilen (Probeläufe 18.12.2026: nach
+          # Zeilen geteilt lagen die Teile zwischen 4 und über 40 Minuten), Ziel höchstens 15 Minuten je Teil
+          TEILE: '20'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-abdeckung
+          path: build/coverage/
+          retention-days: 3
+          if-no-files-found: error
+
+  mutation:
+    name: mutation (${{ matrix.gruppe }})
+    runs-on: ubuntu-latest
+    needs: mutation-vorlauf
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.mutation-vorlauf.outputs.gruppen) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Testdienste starten (Mailpit, WireMock)
         run: |
-          php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php | tee build/msi.txt
+          bash tests/dienste/zertifikate.sh
+          docker compose -f compose.test.yaml up -d --wait mailpit mailpit-tls wiremock
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite
+          # Version fest (#370): Ergebnisse und Laufzeiten bleiben vergleichbar; Wechsel bewusst per PR
+          tools: composer:v2, infection:0.35.16
+          coverage: pcov
+
+      - name: Abhängigkeiten
+        run: composer install --no-interaction --no-progress
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-abdeckung
+          path: build/coverage/
+
+      - name: Infection
+        env:
+          FILTER: ${{ matrix.filter }}
+        run: >-
+          infection --threads=max --log-verbosity=all --no-progress
+          --coverage=build/coverage --skip-initial-tests --filter="$FILTER"
+
+      - name: MSI der Gruppe
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GRUPPE: ${{ matrix.gruppe }}
+          PRUEFEN: ${{ matrix.pruefen }}
+        run: |
+          [ -f build/infection.json ] || { echo "Kein Bericht von Infection."; exit 1; }
+          set +e
+          php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php --pruefen="$PRUEFEN" > build/msi.txt
+          status=$?
+          set -e
+          cat build/msi.txt
           {
-            echo '### Mutationstests'
+            echo "### Mutationstests: $GRUPPE"
             echo '```'
             cat build/infection-summary.log 2>/dev/null || true
             cat build/msi.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php > /dev/null
+          exit $status
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && hashFiles('build/infection.json') != '' }}
+        with:
+          name: mutation-teil-${{ matrix.kennung }}
+          path: build/infection.json
+          retention-days: 7
+          overwrite: true
+
+  mutation-bericht:
+    name: mutation (MSI je Bereich)
+    runs-on: ubuntu-latest
+    needs: [mutation-vorlauf, mutation]
+    # Auch wenn ein Teil rot ist: die Tabelle zeigt alle Bereiche, ein ausgefallener Teil erscheint als «FEHLT»
+    if: ${{ !cancelled() && needs.mutation-vorlauf.result == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: none
+          coverage: none
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-teil-*
+          path: build/teile/
+
+      - name: MSI je Bereich
+        shell: bash
+        run: |
+          shopt -s nullglob
+          berichte=(build/teile/*/infection.json)
+          [ ${#berichte[@]} -gt 0 ] || { echo "Keine Teilberichte."; exit 1; }
+          set +e
+          php bin/eduksx-msi "${berichte[@]}" --bereiche=tests/bausteine.php --vollstaendig > build/msi.txt
+          status=$?
+          set -e
+          sed -i "s#$PWD/build/teile/##g" build/msi.txt
+          cat build/msi.txt
+          {
+            echo '### Mutationstests: MSI je Bereich'
+            echo '```'
+            cat build/msi.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
   module:
     name: module (${{ matrix.modul }})
@@ -192,7 +316,7 @@ jobs:
   meldung:
     name: meldung
     runs-on: ubuntu-latest
-    needs: [extern, mutation, module, niedrigste]
+    needs: [extern, mutation-vorlauf, mutation, mutation-bericht, module, niedrigste]
     if: ${{ failure() && github.event_name == 'schedule' }}
     permissions:
       issues: write

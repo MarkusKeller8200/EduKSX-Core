@@ -4,7 +4,7 @@ namespace EduKSX\Core\Tests\Unit\Werkzeuge;
 
 use PHPUnit\Framework\TestCase;
 
-/** bin/eduksx-msi (#99): Anteil erkannter Mutationen je Bereich aus dem JSON-Bericht von Infection. */
+/** bin/eduksx-msi (#99, #370): Anteil erkannter Mutationen je Bereich aus Berichten von Infection, Gruppen des Nachtlaufs. */
 final class MsiScriptTest extends TestCase
 {
     /** @var list<string> */
@@ -25,13 +25,31 @@ final class MsiScriptTest extends TestCase
         return $this->files[] = $file;
     }
 
-    /** @return array{0: int, 1: string} */
-    private function msi(string $report, string $areas): array
+    /**
+     * @param  list<string>  $extra
+     * @return array{0: int, 1: string}
+     */
+    private function msi(string $report, string $areas, array $extra = []): array
     {
         $root = dirname(__DIR__, 3);
-        exec('cd '.escapeshellarg($root).' && '.escapeshellarg(PHP_BINARY).' bin/eduksx-msi '.escapeshellarg($report).' --bereiche='.escapeshellarg($areas).' 2>&1', $output, $status);
+        $args = implode(' ', array_map('escapeshellarg', [...explode(' ', $report), '--bereiche='.$areas, ...$extra]));
+        exec('cd '.escapeshellarg($root).' && '.escapeshellarg(PHP_BINARY).' bin/eduksx-msi '.$args.' 2>&1', $output, $status);
 
         return [$status, implode("\n", $output)];
+    }
+
+    /**
+     * @param  list<string>  $args
+     * @return array{0: int, 1: string, 2: string}
+     */
+    private function matrix(array $args = []): array
+    {
+        $root = dirname(__DIR__, 3);
+        $stderr = (string) tempnam(sys_get_temp_dir(), 'msi-');
+        $this->files[] = $stderr;
+        exec('cd '.escapeshellarg($root).' && '.escapeshellarg(PHP_BINARY).' bin/eduksx-msi gruppen '.implode(' ', array_map('escapeshellarg', $args)).' 2>'.escapeshellarg($stderr), $output, $status);
+
+        return [$status, implode("\n", $output), (string) file_get_contents($stderr)];
     }
 
     private function report(): string
@@ -45,6 +63,14 @@ final class MsiScriptTest extends TestCase
             'escaped' => [$m('src/Auth/Totp.php'), $m('src/Codes/Canton.php')],
             'uncovered' => [$m('src/Codes/Canton.php')],
         ]));
+    }
+
+    /** Zweiter Teilbericht: eine weitere entkommene Mutation in Auth */
+    private function secondReport(): string
+    {
+        $root = dirname(__DIR__, 3);
+
+        return $this->file((string) json_encode(['escaped' => [['mutator' => ['originalFilePath' => $root.'/src/Auth/Domains.php']]]]));
     }
 
     public function test_reports_msi_per_area(): void
@@ -73,5 +99,127 @@ final class MsiScriptTest extends TestCase
         [$status] = $this->msi('/nicht/vorhanden.json', 'tests/bausteine.php');
 
         $this->assertSame(2, $status);
+    }
+
+    public function test_adds_up_several_partial_reports(): void
+    {
+        $areas = $this->file("<?php return ['Auth' => ['abdeckung' => 90, 'msi' => 60]];");
+
+        [$status, $output] = $this->msi($this->report().' '.$this->secondReport(), $areas);
+
+        $this->assertSame(0, $status, $output);
+        $this->assertMatchesRegularExpression('/ok\s+Auth\s+66\.7 %.*\(4 von 6/', $output);
+    }
+
+    public function test_checks_only_listed_areas(): void
+    {
+        $areas = $this->file("<?php return ['Auth' => ['abdeckung' => 90, 'msi' => 90], 'Codes' => ['abdeckung' => 80, 'msi' => 10]];");
+
+        [$status, $output] = $this->msi($this->report(), $areas, ['--pruefen=Codes']);
+
+        $this->assertSame(0, $status, $output);
+        $this->assertStringContainsString('teil   Auth', $output);
+        $this->assertStringContainsString('ok     Codes', $output);
+
+        [$status, $output] = $this->msi($this->report(), $areas, ['--pruefen=']);
+
+        $this->assertSame(0, $status, $output);
+        $this->assertStringContainsString('teil   Codes', $output);
+    }
+
+    public function test_complete_report_needs_every_area_with_limit(): void
+    {
+        $areas = $this->file("<?php return ['Auth' => ['abdeckung' => 90, 'msi' => 50], 'Mail' => ['abdeckung' => 90, 'msi' => 60], 'Spam' => ['abdeckung' => 90, 'msi' => null], 'Werkzeuge' => ['pfade' => ['bin/'], 'abdeckung' => null, 'msi' => 10]];");
+
+        [$status, $output] = $this->msi($this->report(), $areas);
+        $this->assertSame(0, $status, $output);
+
+        [$status, $output] = $this->msi($this->report(), $areas, ['--vollstaendig']);
+
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('FEHLT  Mail', $output);
+        $this->assertStringNotContainsString('Spam', $output);
+        $this->assertStringNotContainsString('Werkzeuge', $output);
+    }
+
+    public function test_groups_cover_every_source_file_exactly_once(): void
+    {
+        [$status, $json, $overview] = $this->matrix(['--teile=12']);
+
+        $this->assertSame(0, $status, $overview);
+        $matrix = json_decode($json, true);
+        $this->assertIsArray($matrix);
+        $root = dirname(__DIR__, 3);
+        $files = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root.'/src', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php') {
+                $files[substr($file->getPathname(), strlen($root) + 1)] = 0;
+            }
+        }
+        foreach ($matrix['include'] as $group) {
+            $this->assertMatchesRegularExpression('/^[a-z0-9-]+$/', $group['kennung']);
+            foreach (explode(',', $group['filter']) as $filter) {
+                // Infection vergleicht den Filter als Teilstück des Pfads
+                foreach (array_keys($files) as $file) {
+                    $files[$file] += str_contains('/'.$file, '/'.$filter) ? 1 : 0;
+                }
+            }
+        }
+        $this->assertSame([], array_filter($files, fn (int $n): bool => $n !== 1), 'Jede Datei unter src/ gehört genau einer Gruppe');
+        $this->assertSame(count($matrix['include']), count(array_unique(array_column($matrix['include'], 'kennung'))));
+    }
+
+    public function test_large_area_is_split_and_not_checked_in_its_parts(): void
+    {
+        [$status, $json] = $this->matrix(['--teile=16']);
+
+        $this->assertSame(0, $status);
+        $parts = array_values(array_filter(json_decode($json, true)['include'], fn (array $g): bool => str_starts_with($g['gruppe'], 'Access ')));
+        $this->assertGreaterThan(1, count($parts));
+        foreach ($parts as $part) {
+            $this->assertSame('', $part['pruefen']);
+        }
+        $checked = array_merge(...array_map(fn (array $g): array => array_filter(explode(',', $g['pruefen'])), json_decode($json, true)['include']));
+        $this->assertNotContains('Access', $checked);
+        $this->assertContains('Codes', $checked);
+    }
+
+    public function test_weights_come_from_test_time_over_covered_lines(): void
+    {
+        $dir = sys_get_temp_dir().'/msi-abdeckung-'.bin2hex(random_bytes(4));
+        mkdir($dir.'/coverage-xml/Spam', 0777, true);
+        file_put_contents($dir.'/junit.xml', '<testsuites><testsuite name="x">'
+            .'<testcase name="test_a" class="T\\ATest" time="5.0"/>'
+            .'<testcase name="test_b with data set #0" class="T\\BTest" time="1.0"/>'
+            .'<testcase name="test_b with data set #1" class="T\\BTest" time="3.0"/>'
+            .'</testsuite></testsuites>');
+        file_put_contents($dir.'/coverage-xml/Spam/SpamGuard.php.xml', '<phpunit><file><coverage>'
+            .'<line nr="3"><covered by="T\\ATest::test_a"/><covered by="T\\BTest::test_b#0"/></line>'
+            .'<line nr="4"><covered by="T\\Unbekannt::x"/></line>'
+            .'</coverage></file></phpunit>');
+
+        try {
+            [$status, $json, $overview] = $this->matrix(['--teile=2', '--abdeckung='.$dir]);
+        } finally {
+            exec('rm -rf '.escapeshellarg($dir));
+        }
+
+        $this->assertSame(0, $status, $overview);
+        $spam = array_values(array_filter(json_decode($json, true)['include'], fn (array $g): bool => $g['gruppe'] === 'Spam'));
+        // 5 s (test_a) + 2 s (Mittel der Datensätze von test_b) + 3,5 s (unbekannt = Mittel aller Tests)
+        $this->assertCount(1, $spam, $overview);
+        $this->assertSame(10.5, (float) $spam[0]['gewicht']);
+        $this->assertSame('Spam', $spam[0]['pruefen'], 'Eine einzelne Datei lässt sich nicht teilen und prüft ihre Grenze selbst');
+    }
+
+    public function test_file_without_area_stops_the_groups(): void
+    {
+        $areas = $this->file("<?php return ['Codes' => ['schicht' => 'basis', 'suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null]];");
+
+        [$status, , $overview] = $this->matrix(['--bereiche='.$areas]);
+
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('Ohne Bereich', $overview);
+        $this->assertStringContainsString('src/Access/', $overview);
     }
 }

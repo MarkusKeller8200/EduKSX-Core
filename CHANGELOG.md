@@ -29,6 +29,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `Location` usw.; Ausnahmen wie `Date` und `X-Request-Id` in `processingRestrictionVolatileHeaders()`) und verlangt,
   dass eine Abweisung weder `ETag` noch `Location` und nur die Felder des Fehlerformats trägt. Neu, freiwillig: `$writeOnly` (nur Schreibrecht ohne Leserecht: `403 processing_restricted`) und `$bulk`
   (Sammelaufruf: je Element zählt das Leserecht). Bestehende Aufrufe mit zwei Angaben laufen unverändert weiter.
+- **Nachtlauf: Mutationstests in Teilen (#370, Architektur 273 Variante A):** `tests-nacht` misst die Abdeckung einmal
+  (`mutation (Vorlauf)`), startet Infection je Bereichsgruppe als eigenen Job (`fail-fast` aus, MSI-Grenze je Teil) und
+  fasst die Teilberichte im Job `mutation (MSI je Bereich)` zusammen. Ein roter Teil lässt sich einzeln wiederholen.
+  `bin/eduksx-msi` liest mehrere Berichte, kennt `--pruefen=`, `--vollstaendig` und `gruppen` (Gruppen aus
+  `tests/bausteine.php`, gewichtet nach Testlaufzeit über die abgedeckten Zeilen, schwere Bereiche nach Dateien
+  geteilt). Infection fest auf 0.35.16 (auch `mutation-pr`). Der
+  Sprung der Laufzeit (21 auf 86 Minuten) kam vom Wachstum des Codes (10 000 auf 25 000 Zeilen), nicht von Infection.
 
 ### Abgekündigt
 - `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` mit Unix-Zeit für den zweiten Faktor (F100 e): entfällt
