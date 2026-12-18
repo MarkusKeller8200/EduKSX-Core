@@ -59,7 +59,8 @@ kein 0.9.0 an.
 | #188, Seite «Protokoll» der Rechteverwaltung (`Http\Controllers\AccessAuditController`, Ansicht `access/audit`, Adresse `protokoll`): Liste, Auskunft zu einem Konto, Export mit zweitem Faktor; F82 | Im Test |
 | #188, Entscheide 18.12.2026: Halt endet nach 5 Jahren und wird nach 30 Tagen Überfälligkeit gemeldet (`SecurityHolds::expire()/escalate()`, Ereignis `SecurityHoldOverdue`); gleiche Ablehnungen je Stunde ein Eintrag (`AccessAudit::flushDenied()`); F78 b, F81 d | Im Test |
 | #188, letzter Teil: Halt mit eigenem Recht `access.audit.hold` und Bestätigung durch eine zweite Person (`Access\AuditHolds`, Tabelle `security_hold_requests`, Seite «Halt» unter `protokoll/halt`); E76, F83, Konzept 1.21 | Im Test |
-| #188, offen aus F77 b, F80, F81 und F82: Ziel bei Zuordnung und Rollen, Abgleich der Hüllen, Folgenabschätzung, Umfang der Auskunft, Exportdatei, Weg zur Bestätigung mit dem zweiten Faktor | Offen |
+| #287 und EduKSX-Architektur #250: Frist ab dem Ende für Zuordnung, Stand des Manifests und eigene Rolle; Einträge zum Halt bis zu dessen Ende und danach 12 Monate (Kategorie `holds`); F77 b, F83 b und d | Im Test |
+| #188, offen aus F80, F81, F82 und F83: Abgleich der Hüllen, Folgenabschätzung, Umfang der Auskunft, Exportdatei, Weg zur Bestätigung mit dem zweiten Faktor | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
 | #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |
 | #157, sechster Teil: geerbte Rechte eines Updates warten auf die Freigabe (Vorlage und Elternrollen im freigegebenen Stand; R11, E74, F54). E74 nach Empfehlung gewählt, Bestätigung Markus offen | Im Test |

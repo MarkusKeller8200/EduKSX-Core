@@ -8,6 +8,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -49,7 +50,7 @@ final class AuditHolds
 
     public const STEPS = [self::PLACE, self::EXTEND, self::RELEASE];
 
-    public const TABLE = 'security_hold_requests';
+    public const TABLE = SecurityHolds::REQUESTS;
 
     /** Tage, nach denen ein offener Antrag verfällt. */
     public const OPEN_DAYS = 30;
@@ -147,6 +148,8 @@ final class AuditHolds
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, 'access.audit.hold_rejected', self::target($requestId));
         $request = self::open($organizationId, $requestId);
         self::decide($request['id'], 'rejected', $by, $request['hold_id']);
+        // ein abgelehnter Antrag hat nichts bewirkt: Seine Einträge folgen ab jetzt der Grundfrist (DB-E25)
+        SecurityRetention::end(['type' => SecurityHolds::REQUEST_TARGET, 'id' => $request['id']]);
         SecurityLog::step('access.audit.hold_rejected', self::target($request['id']), 'ok', $organizationId,
             [...self::by($by), 'step' => $request['step'], 'withdrawn' => $request['requested_by'] === $by], null, $actor);
     }
@@ -205,8 +208,18 @@ final class AuditHolds
         }
         $now = CarbonImmutable::now('UTC');
 
-        return DB::table(self::TABLE)->where('state', 'open')->where('created_at', '<', $now->subDays(self::OPEN_DAYS)->toDateTimeString())->delete()
-            + DB::table(self::TABLE)->where('state', '<>', 'open')->where('decided_at', '<', $now->subDays(self::DECIDED_DAYS)->toDateTimeString())->delete();
+        $expired = DB::table(self::TABLE)->where('state', 'open')->where('created_at', '<', $now->subDays(self::OPEN_DAYS)->toDateTimeString())->pluck('id')->all();
+        foreach ($expired as $id) {
+            // verfallen: Die Einträge zum Antrag folgen ab jetzt der Grundfrist (DB-E25)
+            SecurityRetention::end(['type' => SecurityHolds::REQUEST_TARGET, 'id' => (string) $id], $now->toDateTimeString());
+        }
+
+        // bestätigte Anträge bleiben, solange ihr Halt läuft: Mit seinem Ende beginnt die Frist ihrer Einträge
+        return ($expired === [] ? 0 : DB::table(self::TABLE)->whereIn('id', $expired)->where('state', 'open')->delete())
+            + DB::table(self::TABLE)->where('state', '<>', 'open')->where('decided_at', '<', $now->subDays(self::DECIDED_DAYS)->toDateTimeString())
+                ->where(fn ($q) => $q->whereNull('security_hold_id')
+                    ->orWhereNotIn('security_hold_id', fn ($sub) => $sub->select('id')->from(SecurityHolds::TABLE)->whereNull('released_at')))
+                ->delete();
     }
 
     /**
@@ -405,7 +418,7 @@ final class AuditHolds
     /** @return array{type: string, id: string}|null */
     private static function target(string $requestId): ?array
     {
-        return Str::isUuid($requestId) ? ['type' => 'security_hold_request', 'id' => strtolower($requestId)] : null;
+        return Str::isUuid($requestId) ? ['type' => SecurityHolds::REQUEST_TARGET, 'id' => strtolower($requestId)] : null;
     }
 
     /**

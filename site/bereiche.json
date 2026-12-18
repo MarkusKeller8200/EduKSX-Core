@@ -111,7 +111,7 @@
         {
             "von": "Access",
             "nach": "Auth",
-            "rueckbezug": false
+            "rueckbezug": true
         },
         {
             "von": "Access",
@@ -166,7 +166,7 @@
         {
             "von": "Auth",
             "nach": "Security",
-            "rueckbezug": false
+            "rueckbezug": true
         },
         {
             "von": "Auth",
@@ -470,6 +470,11 @@
         },
         {
             "von": "Security",
+            "nach": "Access",
+            "rueckbezug": true
+        },
+        {
+            "von": "Security",
             "nach": "Data",
             "rueckbezug": false
         },
@@ -544,5 +549,8 @@
             "rueckbezug": false
         }
     ],
-    "verstoesse": []
+    "verstoesse": [
+        "Security → Access: verweist auf eine höhere Schicht (dienste → fach)",
+        "Kreis: Access → Auth → Security → Access"
+    ]
 }

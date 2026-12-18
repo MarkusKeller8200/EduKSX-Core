@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (35): Sicherheitsprotokoll: Frist ab dem Ende auch für Zuordnung, Stand des Manifests und eigene
+> Rolle (#287); Einträge zu einem Halt bleiben bis zu dessen Ende und danach 12 Monate (EduKSX-Architektur #250).
+>
 > Stand 18.12.2026 (34): Sicherheitsprotokoll, letzter Teil (#188): Halt mit eigenem Recht `access.audit.hold` und
 > Bestätigung durch eine zweite Person, Seite «Halt» der Rechteverwaltung; Rollenkonzept Version 1.21 (E76, F83).
 >

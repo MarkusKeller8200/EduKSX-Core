@@ -135,6 +135,51 @@ final class SecurityRetentionTest extends TestCase
         $this->assertSame(0, DB::table('security_events')->where('action', 'access.assignment.granted')->count());
     }
 
+    /**
+     * F77 b, DB-E25 (#287, EduKSX-Architektur #250): Auch bei Zuordnung, eigener Rolle und Halt läuft die Frist ab dem
+     * Ende des Ziels, mit oder ohne eigenen Ende-Eintrag.
+     */
+    public function test_frist_laeuft_ab_dem_ende_weiterer_ziele(): void
+    {
+        $superseded = ['type' => 'access_mapping', 'id' => '0193a1b2-0000-7000-8000-0000000a0011'];
+        $current = ['type' => 'access_mapping', 'id' => '0193a1b2-0000-7000-8000-0000000a0012'];
+        $role = ['type' => 'custom_role', 'id' => '0193a1b2-0000-7000-8000-0000000a0013'];
+        $hold = ['type' => 'security_hold', 'id' => '0193a1b2-0000-7000-8000-0000000a0014'];
+        $running = ['type' => 'security_hold', 'id' => '0193a1b2-0000-7000-8000-0000000a0015'];
+        $request = ['type' => SecurityHolds::REQUEST_TARGET, 'id' => '0193a1b2-0000-7000-8000-0000000a0016'];
+        $this->travel(-2200)->days();
+        SecurityLog::step('access.mapping.published', $superseded, 'ok', self::ORG);
+        SecurityLog::step('access.mapping.published', $current, 'ok', self::ORG);
+        SecurityLog::step('access.role.created', $role, 'ok', self::ORG);
+        $this->travelBack();
+        $this->travel(-1830)->days();
+        SecurityRetention::end($superseded);   // abgelöst: kein eigener Eintrag
+        SecurityLog::step('access.role.archived', $role, 'ok', self::ORG);
+        $this->travelBack();
+        $this->travel(-800)->days();
+        SecurityLog::step('security_log.hold_placed', $hold, 'ok', self::ORG);
+        SecurityLog::step('security_log.hold_placed', $running, 'ok', self::ORG);
+        SecurityLog::step('access.audit.hold_requested', $request, 'ok', self::ORG);
+        SecurityLog::step('access.audit.hold_requested', null, 'denied', self::ORG);
+        $this->travelBack();
+        $this->travel(-400)->days();
+        SecurityLog::step('security_log.hold_released', $hold, 'ok', self::ORG);
+        SecurityRetention::end($request);
+        SecurityRetention::end(['type' => '', 'id' => 'x']);   // ohne Art: nichts
+        $this->travelBack();
+        SecurityLog::record('debug.enabled', self::ORG);
+
+        $this->assertSame(7, SecurityLog::prune());
+
+        $this->assertSame(['holds' => 4, 'roles' => 3], json_decode((string) DB::table('security_events')->where('action', 'security_log.pruned')->value('details'), true)['erased']);
+        $this->assertSame([$current['id'], $running['id']], DB::table('security_events')->whereIn('action', ['access.mapping.published', 'security_log.hold_placed'])
+            ->orderBy('id')->pluck('target_id')->all(), 'was noch gilt, bleibt über die Frist hinaus');
+        $this->assertSame(4, DB::table('security_target_ends')->count());
+        $this->assertSame('holds', SecurityRetention::category('access.audit.hold_confirmed'));
+        $this->assertSame('security', SecurityRetention::category('access.audit.holds_viewed'));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
     /** E40: Die Organisation stellt die Fristen ein; eigene Aktionen des Moduls erhalten eine Kategorie. */
     public function test_fristen_und_kategorien_sind_einstellbar(): void
     {

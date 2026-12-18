@@ -271,14 +271,16 @@ return [
         // Grundfrist in Tagen (Kategorie `security`)
         'retention_days' => 365,
         // Fristen je Kategorie in Tagen (DB-Standard B9, Rollenkonzept E40): Vorgaben ab Werk, keine Rechtsauskunft.
-        // `roles` und `approvals` laufen ab dem Eintrag, der das Ende desselben Ziels festhält.
+        // `roles`, `approvals` und `holds` laufen ab dem Ende desselben Ziels; `holds` sind die Einträge zu einem Halt
+        // (bis zu dessen Ende und danach diese Frist, DB-Standard A7a Regel 8).
         'retention' => [
             'roles' => 1825,
             'approvals' => 1825,
             'sensitive' => 1825,
             'emergency' => 1825,
+            'holds' => 365,
         ],
-        // Eigene Aktionen des Moduls: Anfang der Aktion → Kategorie (security, roles, approvals, sensitive, emergency)
+        // Eigene Aktionen des Moduls: Anfang der Aktion → Kategorie (security, roles, approvals, sensitive, emergency, holds)
         'categories' => [],
         // Eigene Aktionen des Moduls, die das Ende ihres Ziels festhalten
         'end_actions' => [],

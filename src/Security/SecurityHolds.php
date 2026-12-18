@@ -4,6 +4,7 @@ namespace EduKSX\Core\Security;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -49,6 +50,12 @@ final class SecurityHolds
     public const ENTRIES = 'security_hold_entries';
 
     /** Höchstdauer eines Halts in Jahren ab dem Setzen (Entscheid 18.12.2026, F78 b). */
+    /** Anträge auf einen Halt ({@see AuditHolds}). */
+    public const REQUESTS = 'security_hold_requests';
+
+    /** Art des Ziels in den Einträgen zu einem Antrag. */
+    public const REQUEST_TARGET = 'security_hold_request';
+
     public const MAX_YEARS = 5;
 
     /** Tage nach der fälligen Überprüfung, bis der Halt dem Schulpräsidium gemeldet wird (F78 b). */
@@ -256,6 +263,13 @@ final class SecurityHolds
                 $ids = array_keys(array_filter($pending, fn (string $mode): bool => in_array($mode, $modes, true)));
                 if ($ids !== [] && Schema::hasColumn(SecurityLog::table(), $column)) {
                     DB::table(SecurityLog::table())->whereIn('id', $ids)->update([$column => null]);
+                }
+            }
+
+            // mit dem Halt enden auch seine Anträge: Ab jetzt läuft die Frist ihrer Einträge (DB-E25)
+            if (Schema::hasTable(self::REQUESTS)) {
+                foreach (DB::table(self::REQUESTS)->where('security_hold_id', $holdId)->pluck('id')->all() as $requestId) {
+                    SecurityRetention::end(['type' => self::REQUEST_TARGET, 'id' => (string) $requestId], $now->toDateTimeString());
                 }
             }
 

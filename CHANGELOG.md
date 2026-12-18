@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Fristen ab dem Ende für weitere Ziele (#287, EduKSX-Architektur #250):** Die Protokolleinträge zu Zuordnung,
+  Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
+  abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach
+  12 Monate (DB-E25). Festlegungen F77 b, F83 b und d.
 - **Halt mit eigenem Recht und zweiter Person (#188, letzter Teil):** Neues Recht `access.audit.hold` (E76, Konzept
   1.21; ab Werk nur Informationssicherheit und Datenschutz). `Access\AuditHolds` nimmt Anträge zum Setzen, Verschieben
   und Aufheben eines Halts entgegen; sie wirken erst nach Bestätigung durch eine zweite Person mit demselben Recht.
