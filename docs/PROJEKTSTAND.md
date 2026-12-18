@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (40): Eingeschränkte Bearbeitung (`Access\ProcessingRestrictions`, Recht `<ressource>.restrict_processing`)
+> im Test (#318, E84, F87); Rollenkonzept Version 1.26 (E84 h, Verweise F83 a/c auf Ident #93). Weg über das Schulpräsidium
+> mit Ident und Halt im Betrieb mit Ident (#320): offen.
+>
 > Stand 18.12.2026 (39): Plattformrollen im lokalen Betrieb (`Access\PlatformAssignments`, `LocalClaim::forPlatform()`),
 > Übernahme bestehender Rollen als Vorschlag (`Access\RoleProposals`) und Anleitung für Module im Test (#292,
 > EduKSX-Architektur #254); Rollenkonzept Version 1.25 (E82, E83). Seite für den Plattformbetrieb und die Vorschläge: offen.
