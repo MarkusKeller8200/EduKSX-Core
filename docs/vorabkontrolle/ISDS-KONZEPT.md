@@ -35,7 +35,7 @@ als Entwurf zur Prüfung vorgelegt.
 | Anmeldedienst (Zitadel) | Anmeldung, zweiter Faktor, Ausstellen der Tokens; wahlweise Anmeldung über Edulog | ja | Offen (Betrieb auf test und prod) |
 | EduKSX-Ident («Brücke») | Konten, Organisationen, Zugehörigkeiten und Rollen führen; dem Anmeldedienst die Angaben für das Token liefern; Module über Änderungen benachrichtigen | ja | Im Test |
 | EduKSX-Core | Gemeinsame Bibliothek in Ident und in jedem Modul: Zugriffsprüfung, Sperrstand, Zuweisungen, Zugang ohne Konto, Sicherheitsprotokoll. Kein eigener Dienst, keine eigene Datenbank | über das einbindende Modul | Im Test |
-| Module der Plattform | Facharbeit; prüfen jedes Recht mit dem Core, rufen Sperrstand und Herkunft bei Ident ab | je Modul | je Modul |
+| Module der Plattform | Facharbeit; prüfen jedes Recht mit dem Core, rufen Sperrstand und Herkunft bei Ident ab | je Modul | Offen (je Modul) |
 
 ### 2.2 Datenflüsse
 
@@ -60,6 +60,8 @@ Abschnitt 4 (Entscheid DZ3).
 
 - Personendaten der Module laufen nie über Dienste von Anbietern ausserhalb der Schweiz; solche Dienste sind auf
   öffentliche Inhalte und den Zugangsschutz vor Verwaltungsoberflächen des Betriebs beschränkt (DZ3). Status: Im Test.
+- ZU PRÜFEN, **[Betrieb]**: ob über diesen Zugangsschutz Verwaltungsoberflächen von Ident oder des Anmeldedienstes
+  laufen, auf denen Personendaten sichtbar sind; wenn ja, im Formular unter «Bekanntgaben» ausweisen. Status: Offen.
 - Quellcode und Issues liegen öffentlich auf GitHub; dort stehen keine echten Daten. Status: Im Test.
 - **[Betrieb]**: Systemübersicht mit Servern, Netzzonen, Übergängen und Verwaltungszugängen. Status: Offen.
 
@@ -73,8 +75,8 @@ Abschnitt 4 (Entscheid DZ3).
 | Schnittstellen | HTTP-Schnittstellen nach dem API-Standard des Projekts, Fehler ohne technische Einzelheiten, Abruflimits | Im Test |
 | Geheimnisse | Passwörter liegen nur beim Anmeldedienst; Schlüssel und Geheimnisse verschlüsselt, nie im Quellcode; Zugang ohne Konto nur als Prüfwert | Im Test |
 
-Neue Technologien im Sinn von § 24 IDV (zum Beispiel Biometrie, künstliche Intelligenz für Entscheide über Personen)
-werden nicht eingesetzt.
+Einschätzung des Projekts: Neue Technologien im Sinn von § 24 IDV (zum Beispiel Biometrie, künstliche Intelligenz für
+Entscheide über Personen) werden nicht eingesetzt. Status: Im Test.
 
 ## 4. Schutzbedarf und Sicherheitsstufe
 
@@ -95,7 +97,7 @@ KONZEPT-DATENSCHUTZ-ZH, Abschnitt 2 (Entscheid DZ1).
 | Verfügbarkeit | mittel | Ohne Ident keine Anmeldung; Unterricht und Notfälle hängen nicht unmittelbar davon ab. **[Organ]** bestätigt | Offen |
 | Nachvollziehbarkeit | hoch | Vergaben und heikle Zugriffe müssen über mehrere Schuljahre belegbar sein | Im Test |
 
-**Höchste Stufe: vertraulich.** Informationen der Stufe «geheim» des Kantons werden in EduKSX nicht bearbeitet.
+**Höchste Stufe nach Einschätzung des Projekts: vertraulich.** Informationen der Stufe «geheim» des Kantons werden in EduKSX nicht bearbeitet.
 **[Organ]**: Sicherheitsstufe nach der Verordnung über die Informationsverwaltung und -sicherheit (IVSV, LS 170.8)
 festlegen bzw. bestätigen. Status: Offen.
 
@@ -134,9 +136,9 @@ Spalte «Zuständig»: Anwendung (Ident, Core, Modul), Betrieb (Plattformbetrieb
 | M3 | Mandantentrennung | Jede Prüfung im Kontext genau einer Organisation; ein Token je Modul und Organisation; Tests mit zwei Organisationen | Anwendung | A | Im Test |
 | M4 | Berechtigung | Rollenkonzept nach Abschnitt 6: Vier-Augen-Prinzip bei sensiblen Rollen, keine Selbstzuweisung, Vorschau vor jeder Änderung, Freigabe neuer Rechte nach einem Update | Anwendung, Organ | A | Im Test (Core), Offen (Ident, Etappe 3) |
 | M5 | Lebensdauer der Rechte | Enddatum oder jährliche Überprüfung, Sperre bei Versäumnis; Klassen und Gruppen enden mit dem Schuljahr; Externe immer befristet und mit Grundlage | Anwendung, Organ | C | Im Test (Core), Offen (Ident) |
-| M6 | Zugang ohne Konto | Link und Code über getrennte Wege, nur Prüfwerte gespeichert, Sperre nach Fehlversuchen, höchstens 90 Tage, nie privilegierte Rechte oder besondere Personendaten | Anwendung, Organ | B | Im Test |
+| M6 | Zugang ohne Konto | Link und Code über getrennte Wege; über denselben Weg nur ein Einmalcode, der erst in der laufenden Anmeldung entsteht und höchstens 10 Minuten gilt; mehrfach gültiger Zugangscode nur per Brief oder persönlich; nur Prüfwerte gespeichert, Sperre nach Fehlversuchen, höchstens 90 Tage, nie privilegierte Rechte oder besondere Personendaten | Anwendung, Organ | B | Im Test |
 | M7 | Schnittstellen | Aufrufe zwischen Anmeldedienst, Ident und Modulen signiert bzw. mit Token; Schutz vor Wiederholung; Abruflimits; Fehler ohne technische Einzelheiten | Anwendung | A, B | Im Test |
-| M8 | Protokollierung | Sicherheitsprotokoll mit Schutz vor Veränderung; keine Inhalte, Codes oder Geheimnisse; Lesen nur für Kontrollrollen; Fristen 12 Monate bzw. 5 Jahre je Kategorie mit selbsttätiger Löschung | Anwendung | E, F | In Arbeit (#188, #157) |
+| M8 | Protokollierung | Sicherheitsprotokoll mit Schutz vor Veränderung; keine Inhalte, Codes oder Geheimnisse; Lesen nur für Kontrollrollen; Fristen 12 Monate bzw. 5 Jahre je Kategorie mit selbsttätiger Löschung | Anwendung | D, E, F | In Arbeit (#188, #157) |
 | M9 | Betriebsprotokolle | Personendaten in technischen Protokollen maskiert, Kennungen nur als Prüfwert | Anwendung, Betrieb | D | Im Test |
 | M10 | Plattformbetrieb | Keine Rechte in einer Organisation; Plattformrollen getrennt, mit zweiter Person, zweitem Faktor und Befristung; Notfallzugriff nach Abschnitt 8.3 | Anwendung, Betrieb | E | Im Test (Core), Offen (Ident, Betrieb) |
 | M11 | Servicekonten | Fachrechte nur nach Freigabe, Geheimnis nur einmal angezeigt, Enddatum, Zugriffe protokolliert | Anwendung | D | Im Test (Core), Offen (Ident) |
@@ -148,6 +150,15 @@ Spalte «Zuständig»: Anwendung (Ident, Core, Modul), Betrieb (Plattformbetrieb
 | M17 | Verfügbarkeit | Ident mit zwei Instanzen und Zustandsprüfung, Überwachung mit Meldung beim Ausfall einer Instanz | Betrieb, Anwendung | F | Im Test (Anwendung), Offen (Betrieb) |
 | M18 | Verträge | Vertrag über das Bearbeiten im Auftrag nach den AGB des Kantons, Geheimhaltungspflichten, Liste der Unterauftragnehmer | Organ, Betrieb | D, E | Offen |
 | M19 | Organisation der Schule | Rollen sorgfältig vergeben, Austritte melden, jährliche Überprüfung durchführen, Protokolle kontrollieren, Mitarbeitende und Eltern informieren | Organ | A, C, E | Offen |
+
+### 5.4 Rechte der betroffenen Personen
+
+| Recht | Umsetzung | Zuständig | Status |
+| --- | --- | --- | --- |
+| Auskunft | Eigene Rolle für Auskünfte mit Vier-Augen-Prinzip; Ident sieht eine Auskunft über die eigenen Daten vor | Organ, Anwendung | Offen |
+| Berichtigung | Stammdaten des Kontos beim Anmeldedienst bzw. bei der Schule; Ablauf bei Ident noch nicht beschrieben | Organ, Anwendung | Offen |
+| Löschung | Kontolöschung beim Anmeldedienst löscht bei Ident Konto, Zugehörigkeiten und Rollen sofort; Protokolle und Historie nach den Fristen (O4) | Anwendung, Organ | In Arbeit |
+| Information | Musterinformationen für Mitarbeitende und zum Zugang ohne Konto (#242, #243); die Schule informiert | Organ | Offen |
 
 ## 6. Rollen- und Berechtigungskonzept
 
@@ -181,13 +192,14 @@ steht in der Fassung des Organs, nicht hier. Status: Offen.
 | P3 | Sicherheitsnachweis: Prüfung nach OWASP ASVS Level 2, Scan und Penetrationstest für Ident und jedes Modul | vor Produktivbetrieb, danach **[Betrieb]**: Rhythmus | Betrieb, Projekt | Offen |
 | P4 | Prüfung der Unterlagen durch eine Fachperson für Datenschutz (O1, EduKSX-Architektur #22) | vor dem ersten Kunden | Projekt | In Arbeit |
 | P5 | Vorabkontrolle durch die Datenschutzbeauftragte | Konzeptphase, spätestens vor Produktivbetrieb | Organ | Offen |
-| P6 | Abnahme durch das Organ: Massnahmen M1 bis M19 geprüft, Restrisiko getragen, Freigabe unterschrieben | vor Produktivbetrieb | Organ | Offen |
+| P6 | Abnahme durch das Organ: Massnahmen M1 bis M19 und die geplanten Massnahmen N1 bis N5 des Formulars geprüft, Restrisiko getragen, Freigabe unterschrieben | vor Produktivbetrieb | Organ | Offen |
 | P7 | Jährliche Überprüfung der Zuweisungen; Kontrolle der Protokolle und der Rollen-Rechte-Matrix durch die Kontrollrollen | jährlich | Organ | Offen |
 | P8 | Wiederherstellungstest der Sicherung | **[Betrieb]**: Rhythmus | Betrieb | Offen |
 | P9 | Nachführen dieses Konzepts und der Folgenabschätzung bei neuer Datenkategorie, neuem Empfänger oder neuem Zugangsweg | bei Änderung | Projekt, Organ | Offen |
 
 Je Modul liefert das Projekt einen Nachweis für das ISMS der Schule (`docs/NACHWEIS-ISMS.md`): was das Modul erfüllt,
-was beim Betrieb liegt und was die Schule selbst tut.
+was beim Betrieb liegt und was die Schule selbst tut. Für Ident liegt er als Entwurf vor; für den Core als Bibliothek
+gibt es keinen eigenen. Status: In Arbeit.
 
 ## 8. Notfallkonzept und -planung
 

@@ -69,6 +69,7 @@ der Einreichung stellen kann.
 | --- | --- | --- |
 | Das Formular der Datenschutzbeauftragten lag beim Schreiben nicht im Original vor. Der Aufbau folgt einer beim Kanton veröffentlichten Fassung der Vorlage (Hermes-Vorlagen des Kantons Zürich) und den Merkblättern | Vor dem Übertragen den Aufbau mit dem aktuellen Formular vergleichen | Offen |
 | Die Folgenabschätzung von Ident ist erst teilweise ausgefüllt | Die Angaben zu Ident stammen aus dem Verzeichnis, den Entscheiden in `docs/DATENSCHUTZ.md` und dem Betriebsdokument von Ident; die eigene Bewertung der Risiken von Ident fehlt (Ident #68) | Offen |
+| Ident hält in `docs/DATENSCHUTZ.md` fest «keine besonderen Personendaten»; das Formular kreuzt das Merkmal vorsorglich an, weil Zuweisungen auf einzelne Lernende mit Etappe 3 bei Ident liegen werden | Beim Fertigstellen der Folgenabschätzung von Ident abgleichen (Ident #68) | Offen |
 | Die Etappen 3 und 4 (Zuweisungen und Gegenstellen in Ident, externe Schulgemeinden) sind noch nicht gebaut | Die Unterlagen beschreiben das beschlossene Konzept; vor dem Produktivbetrieb werden sie gegen den gebauten Stand nachgeführt | Offen |
 | Verweise meinen das bisherige IDG; das totalrevidierte IDG ist noch nicht in Kraft | Begriffe und Paragrafen vor der Einreichung prüfen (EduKSX-Architektur #234) | Offen |
 

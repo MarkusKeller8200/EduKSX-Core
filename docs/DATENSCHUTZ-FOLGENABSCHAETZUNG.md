@@ -87,12 +87,15 @@ werden sie wie besonders schützenswert behandelt (DB B10, B11; Risiko 7).
 | Teil | Etappe | Status |
 | --- | --- | --- |
 | Katalog, Manifest, Claim, Sperrstand, Zugriffsprüfung, Herkunft, Protokollpflicht | 2a (#148, #159) | Im Test |
-| Lokale Zuweisungen, Vergabe, Sperren, Vier-Augen | 2b (#156) | Offen |
-| Zuordnung, Veröffentlichung, Sicherheitsprotokoll, Aufbewahrung | 2c (#157) | Offen |
+| Lokale Zuweisungen, Vergabe, Sperren, Vier-Augen | 2b (#156) | Im Test |
+| Zuordnung, Veröffentlichung, Sicherheitsprotokoll, Aufbewahrung | 2c (#157) | In Arbeit (Zuordnung und Veröffentlichung im Test; Sicherheitsprotokoll #188 und Aufbewahrung offen) |
 | Zuweisungen und Gegenstellen in Ident | 3 (Ident #36) | Offen |
 | Externe Schulgemeinden (Übertritt) | 4 (Ident #37) | Offen |
-| Zugang ohne Konto | 5 (#149) | Offen |
-| Rechte-Inspektor, Lebenszyklus, gemeinsame Rechteverwaltung | 8–10 (#152, #153, #154) | Offen |
+| Zugang ohne Konto | 5 (#149) | Im Test |
+| Rechte-Inspektor, Lebenszyklus, gemeinsame Rechteverwaltung | 8–10 (#152, #153, #154) | Im Test (lokaler Betrieb; Gegenstellen mit Ident offen) |
+
+Stand der Tabelle: 18.12.2026, nach `docs/UEBERGABE.md`. Der Status je Risiko in Abschnitt 3 und der Satz zum heutigen
+Stand in Abschnitt 6 stammen vom Stand «nur 2a» und sind noch nicht nachgeführt (Status: Offen).
 
 Die Abschätzung beurteilt das beschlossene Konzept. Wo eine Massnahme noch nicht gebaut ist, steht das im Status. Vor
 dem Produktivbetrieb wird sie gegen den dann gebauten Stand nachgeführt.

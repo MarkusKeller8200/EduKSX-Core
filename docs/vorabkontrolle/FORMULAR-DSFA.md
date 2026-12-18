@@ -47,6 +47,7 @@ Status: Im Test
   Beginn und Ende, Grundlage, Freigabe
 - Anträge und Genehmigungen (Vier-Augen-Prinzip), Delegationen und Stellvertretungen
 - Angaben im Token: technische Kennungen, Modulrollen, Geltungsbereiche; nie Geltungsbereiche auf ein einzelnes Kind
+  oder eine Beziehung
 - Sperrstand: technische Kennungen gesperrter Konten, Zuweisungen, Rollen und Sitzungen
 - Zugang ohne Konto: Prüfwerte von Link und Code, Funktionsrolle, Geltungsbereich, Grundlage, Frist, Fehlversuche
 - Servicekonten: technische Identität, Rollen, verwaltende Person
@@ -75,12 +76,18 @@ Status: Im Test
   sperren und entziehen sie. Niemand weist sich selbst Rechte zu; sensible Rollen brauchen eine zweite Person.
 - **Zugriff prüfen:** Ein Modul erhält im Token nur die Rollen der angemeldeten Person für dieses Modul und diese
   Organisation. Es prüft jedes einzelne Recht auf dem Server und ruft den Sperrstand bei Ident ab (Abrufverfahren).
-- **Zugang ohne Konto:** Die Schule stellt einen befristeten Zugang aus (Link und Code über getrennte Wege),
-  höchstens 90 Tage, nie für privilegierte Rechte oder besondere Personendaten.
+- **Zugang ohne Konto:** Die Schule stellt einen befristeten Zugang aus, höchstens 90 Tage, nie für privilegierte
+  Rechte oder besondere Personendaten. Drei Formen: Link und Code über getrennte Wege; Link mit einem Einmalcode, der
+  erst in der laufenden Anmeldung entsteht, höchstens 10 Minuten gilt und über denselben Weg kommen darf (E70); Link
+  mit einem Zugangscode, der nur per Brief oder persönlich übergeben wird und bis zur Frist mehrfach gilt (E71).
 - **Protokollieren:** Vergaben, Sperren, heikle Zugriffe, Exporte und Notfallzugriffe werden protokolliert; die
   Einträge werden nach festen Fristen selbsttätig gelöscht (12 Monate bzw. 5 Jahre je Kategorie, Vorgabe ab Werk).
 - **Löschen:** Wird ein Konto beim Anmeldedienst gelöscht, löscht Ident Konto, Zugehörigkeiten und Rollen sofort; in
-  Protokollen bleibt ein nicht rückführbarer Verweis (Haltung des Projekts zu O4).
+  Protokollen bleibt nur ein Verweis, der sich nicht mehr auf die Person zurückführen lassen soll (Haltung des
+  Projekts zu O4). ZU PRÜFEN (Status: Offen): ob der heute bei Ident verwendete Prüfwert der Kennung das erfüllt.
+- **Fristen bei Ident:** Meldungen an die Module 7 Tage nach Zustellung, sonst höchstens 30 Tage. Die Aufbewahrung der
+  Historie der Zugehörigkeiten und die Rechtsgrundlagen je Bearbeitung sind im Verzeichnis von Ident noch offen
+  (Ident #68). Status: Offen.
 
 **Bekanntgaben und Empfangende:**
 
@@ -91,7 +98,7 @@ Status: Im Test
 | Kontrollrollen der eigenen Organisation (Datenschutz, Informationssicherheit, Revision) | Protokolle und Rollen-Rechte-Matrix, keine Fachdaten | Im Test |
 | Andere Schulgemeinde beim Übertritt | Personen der anderen Gemeinde arbeiten mit einer bestätigten, befristeten Zuweisung der aufnehmenden Organisation | Offen (Etappe 4) |
 | Plattformbetrieb als Auftragsbearbeiter | Betrieb und Sicherung; keine Rechte in einer Organisation, besondere Personendaten nur über den protokollierten Notfallzugriff | Offen (Vertrag) |
-| Ausland | keine Bekanntgabe vorgesehen; Datenort Schweiz | Offen (Bestätigung durch den Betrieb) |
+| Ausland | Keine Bekanntgabe vorgesehen; Datenort Schweiz. ZU PRÜFEN: Vor Verwaltungsoberflächen des Betriebs steht der Zugangsschutz eines Anbieters ausserhalb der Schweiz (ISDS-Konzept 2.3). Der Betrieb klärt, ob dort Personendaten aus Ident oder dem Anmeldedienst sichtbar sind; wenn ja, wird es hier ausgewiesen | Offen (Bestätigung durch den Betrieb) |
 
 ### 2.3 Zu welchem Zweck sollen Personendaten bearbeitet werden?
 
@@ -129,9 +136,9 @@ sind hier zu sechs Gruppen zusammengezogen; die Spalte «Beilage» nennt die Ein
 | --- | --- | --- | --- | --- |
 | A | Unbefugter Zugriff: über die Grenze der Organisation hinweg, durch zu weite Rechte (Vererbung, Zuordnung, Update, Fehlkonfiguration der Schule) oder weil sich jemand selbst Rechte verschafft | alle | Risiken 1, 2, 3, 15, 16, 20 | Im Test |
 | B | Zugriff mit fremder Identität: gestohlenes Konto oder Token, abgefangener Link und Code eines Zugangs ohne Konto, Übernahme eines Kontos bei der Verknüpfung mit der Anmeldung | alle | Risiken 5, 6, 19; Ident: Kontoübernahme | Im Test |
-| C | Rechte bestehen ohne Grund: Aufgabe beendet, Stammdaten oder Beziehungen veraltet, Externe über das Auftragsende hinaus | Lernende, Eltern | Risiken 4, 11, 18, 23 | Im Test |
-| D | Rückschluss auf besondere Personendaten aus Zuweisungen und Abfluss über Listen, Exporte, Berichte oder Servicekonten | Lernende, Mitarbeitende | Risiken 7, 12, 21 | Im Test |
-| E | Überwachung und Missbrauch von innen: Protokolle dienen der Verhaltenskontrolle der Mitarbeitenden; der Plattformbetrieb missbraucht den Notfallzugriff | Mitarbeitende, Lernende | Risiken 8, 9 | Im Test |
+| C | Rechte bestehen ohne Grund: Aufgabe beendet, Stammdaten oder Beziehungen veraltet, Externe über das Auftragsende hinaus | Lernende, Eltern, Mitarbeitende | Risiken 4, 11, 18, 23 | Im Test |
+| D | Rückschluss auf besondere Personendaten aus Zuweisungen und Abfluss über Listen, Exporte, Berichte oder Servicekonten | alle, vor allem Lernende | Risiken 7, 12, 21 | Im Test |
+| E | Überwachung und Missbrauch von innen: Protokolle dienen der Verhaltenskontrolle der Mitarbeitenden; der Plattformbetrieb missbraucht den Notfallzugriff | alle, vor allem Mitarbeitende und Lernende | Risiken 8, 9 | Im Test |
 | F | Verlust von Nachvollziehbarkeit, Verfügbarkeit und Betroffenenrechten: Protokoll fehlt oder ist verändert, Ident fällt aus, Berechtigungsdaten gehen verloren, Auskunft oder Löschung lassen sich nicht erfüllen, Übergangszeit mit zwei Modellen | alle | Risiken 10, 13, 14, 17, 22; Ident: Ausfall der Brücke | Im Test |
 
 ### 3.2 Besondere Risikofaktoren
@@ -147,7 +154,7 @@ Einordnung (Beilage A).
 | Personendaten, die in grossem Umfang bearbeitet werden | ja | Alle Mitarbeitenden der angeschlossenen Schulen, mit dem Zugang ohne Konto auch Eltern | Im Test |
 | Zusammenführen bzw. Kombinieren von Personendaten aus unterschiedlichen Prozessen | ja, teilweise | Angaben aus dem Anmeldedienst und Edulog, Stammdaten der Schule, Zuweisungen | Im Test |
 | Einsatz neuer Technologien oder biometrischer Verfahren | nein | Rollenmodell mit Geltungsbereichen und OpenID Connect sind verbreitete Verfahren; keine Biometrie | Im Test |
-| Zusammenarbeit von mehr als drei Amtsstellen | ja, im Plattformbetrieb | Mehrere Schulen bzw. Schulgemeinden auf derselben Plattform; im Übertritt arbeiten abgebende und aufnehmende Gemeinde zusammen. [Vom Organ zu bestätigen: Anzahl] | Offen |
+| Zusammenarbeit von mehr als drei Amtsstellen | ja, im Plattformbetrieb | Mehrere Schulen bzw. Schulgemeinden auf derselben Plattform; im Übertritt arbeiten abgebende und aufnehmende Gemeinde zusammen. Die Verordnung nennt «mindestens drei» öffentliche Organe; den Wortlaut der Schwelle am aktuellen Formular prüfen. [Vom Organ zu bestätigen: Anzahl] | Offen |
 | Scoring/Profiling | nein | Keine Bewertung von Personen. Eine «Auswertung ungenutzter Rechte» steht nur im Ausblick des Konzepts; würde sie beschlossen, ist die Folgenabschätzung nachzuführen | Im Test |
 | Online-Zugriffe/Abrufverfahren | ja | Module beziehen Rollen im Token und rufen Sperrstand und Herkunft bei Ident ab | Im Test |
 | Andere Risikofaktoren | nein | – | Im Test |
@@ -155,16 +162,17 @@ Einordnung (Beilage A).
 
 ## 4. Bewertung der Risiken
 
-Bewertet ohne Massnahmen, mit den Stufen des Formulars (gering, mittel, schwer). Je Gruppe gilt die höchste Stufe
-ihrer Einzelrisiken aus der Beilage (dort: tief, mittel, hoch). Die letzte Spalte nennt das angestrebte Restrisiko
+Bewertet ohne Massnahmen. Das Formular kennt für Schwere und Wahrscheinlichkeit die Spalten gering, mittel und schwer;
+die Beilage nennt die Stufen tief, mittel und hoch. Hier steht bei der Wahrscheinlichkeit «hoch» für die Spalte
+«schwer». Je Gruppe gilt die höchste Stufe ihrer Einzelrisiken aus der Beilage. Die letzte Spalte nennt das angestrebte Restrisiko
 mit allen Massnahmen; es ist erst erreicht, wenn die Massnahmen aus Ziffer 5 umgesetzt und geprüft sind. Die Bewertung
 ist ein Vorschlag und wird von einer Fachperson geprüft (O1).
 
 | Nr. | Risiko (Kurzform) | Schwere des Eingriffs | Wahrscheinlichkeit | Angestrebtes Restrisiko | Status |
 | --- | --- | --- | --- | --- | --- |
-| A | Unbefugter Zugriff | schwer | mittel | gering bis mittel (mittel bei Fehlkonfiguration durch die Schule) | Im Test |
+| A | Unbefugter Zugriff | schwer | hoch (Fehlkonfiguration durch die Schule, sonst mittel) | gering bis mittel (mittel bei Fehlkonfiguration durch die Schule) | Im Test |
 | B | Fremde Identität | schwer | mittel | mittel | Im Test |
-| C | Rechte ohne Grund | schwer | schwer (hoch) | gering bis mittel | Im Test |
+| C | Rechte ohne Grund | schwer | hoch | gering bis mittel | Im Test |
 | D | Rückschluss und Abfluss | schwer | mittel | mittel | Im Test |
 | E | Überwachung und Missbrauch von innen | schwer | mittel | gering bis mittel (mittel beim Notfallzugriff, Frage F2) | Im Test |
 | F | Nachvollziehbarkeit, Verfügbarkeit, Betroffenenrechte | schwer (einzelne Teilrisiken, dort Wahrscheinlichkeit gering) | mittel | gering bis mittel | Im Test |
@@ -173,16 +181,17 @@ ist ein Vorschlag und wird von einer Fachperson geprüft (O1).
 
 ### 5.1 Bereits getroffene Massnahmen
 
-«Getroffen» heisst: im Konzept beschlossen und im Core gebaut und in der Testphase. Die Gegenstellen in Ident und der
-Betrieb fehlen noch (5.2).
+«Getroffen» heisst: im Konzept beschlossen und im Core gebaut und in der Testphase (Stand 18.12.2026, Etappen 2a, 2b,
+5 und 8 bis 10; `docs/UEBERGABE.md`). Die Gegenstellen in Ident und der Betrieb fehlen noch (5.2). Die Massnahmen im
+Einzelnen stehen im [ISDS-Konzept](ISDS-KONZEPT.md), Abschnitt 5.3 (M1 bis M19).
 
 | Nr. | Massnahme | Wirkt auf | Dokumentation vorhanden | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Zugriff nur mit ausdrücklichem Recht, geprüft auf dem Server im Kontext genau einer Organisation; ein Token je Modul und Organisation; Vererbung nur additiv und nie für besondere Personendaten | A | ja: Rollenkonzept, Beilage Risiken 1, 2 | Im Test |
-| 2 | Kurzlebige Tokens (höchstens 5 Minuten), Sperren wirken ab Eingang der Meldung, zweiter Faktor für privilegierte Rechte; Zugang ohne Konto befristet, nur als Prüfwert gespeichert, Sperre nach Fehlversuchen | B, C | ja: Rollenkonzept, Beilage Risiken 5, 6 | Im Test |
-| 3 | Vergabe mit Funktionstrennung: keine Zuweisung an die eigene Person, zweite Person bei sensiblen Rollen, Verwalten gibt keine Fachrechte; Befristung und jährliche Überprüfung mit Sperre bei Versäumnis | A, C | ja: Rollenkonzept, Beilage Risiken 3, 4 | Im Test |
-| 4 | Datenminimierung: nur technische Kennungen in Token, Meldungen und Sperrstand; Geltungsbereiche auf ein einzelnes Kind nie im Token; Protokolle ohne Inhalte; kein lückenloses Protokoll erlaubter Zugriffe | D, E | ja: Rollenkonzept, Beilage Abschnitt 2, Risiken 7, 9 | Im Test |
-| 5 | Protokollpflicht: ohne angeschlossenes Sicherheitsprotokoll wird ein protokollpflichtiger Zugriff verweigert; automatisierte Sicherheitstests je Regel und unabhängige Datenschutzprüfung je Etappe | E, F | ja: Rollenkonzept, Regelnachweis in den Tests | Im Test |
+| G1 | Zugriff nur mit ausdrücklichem Recht, geprüft auf dem Server im Kontext genau einer Organisation; ein Token je Modul und Organisation; Vererbung nur additiv und nie für besondere Personendaten | A | ja: Rollenkonzept, Beilage Risiken 1, 2 | Im Test |
+| G2 | Kurzlebige Tokens (höchstens 5 Minuten), Sperren wirken ab Eingang der Meldung, zweiter Faktor für privilegierte Rechte; Zugang ohne Konto befristet, nur als Prüfwert gespeichert, Sperre nach Fehlversuchen. Verbleibend: Wer beim Einmalcode auf Anforderung das Postfach hat, hat Link und Code; wer Brief und Link hat, kommt bis zur Frist hinein | B, C | ja: Rollenkonzept, Beilage Risiken 5, 6 | Im Test |
+| G3 | Vergabe mit Funktionstrennung: keine Zuweisung an die eigene Person, zweite Person bei sensiblen Rollen, Verwalten gibt keine Fachrechte; Befristung und jährliche Überprüfung mit Sperre bei Versäumnis | A, C | ja: Rollenkonzept, Beilage Risiken 3, 4 | Im Test |
+| G4 | Datenminimierung: nur technische Kennungen in Token, Meldungen und Sperrstand; Geltungsbereiche auf ein einzelnes Kind oder eine Beziehung nie im Token; Protokolle ohne Inhalte; kein lückenloses Protokoll erlaubter Zugriffe | D, E | ja: Rollenkonzept, Beilage Abschnitt 2, Risiken 7, 9 | Im Test |
+| G5 | Protokollpflicht: ohne angeschlossenes Sicherheitsprotokoll wird ein protokollpflichtiger Zugriff verweigert; automatisierte Sicherheitstests je Regel und unabhängige Datenschutzprüfung je Etappe | E, F | ja: Rollenkonzept, Regelnachweis in den Tests | Im Test |
 
 ### 5.2 Geplante Massnahmen
 
@@ -190,11 +199,15 @@ Termine setzt das Organ mit dem Projekt und dem Betrieb. Alle Massnahmen sind Vo
 
 | Nr. | Massnahme | Wirkt auf | Geplant per | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Zuweisungen, Vergabe und Gegenstellen in Ident (Etappe 3, Ident #36); externe Schulgemeinden im Übertritt (Etappe 4, Ident #37) | A, B, C | [Datum], vor Produktivbetrieb | Offen |
-| 2 | Sicherheitsprotokoll vollständig: Fristen je Kategorie, Lesezugriff nur für Kontrollrollen, Schutz vor Veränderung, Leseprotokoll für besondere Personendaten (#188, #157) | D, E, F | [Datum], vor Produktivbetrieb | In Arbeit |
-| 3 | Sicherheitsnachweis für Ident und jedes Modul: Prüfung nach OWASP ASVS Level 2, Scan und Penetrationstest | A, B, D | [Datum], vor Produktivbetrieb | Offen |
-| 4 | Betrieb: Ident mit zwei Instanzen, Überwachung, Sicherung und Wiederherstellungstest, Ablauf bei Datenschutzverletzungen; Vertrag über das Bearbeiten im Auftrag | B, F | [Datum], vor Produktivbetrieb | Offen |
-| 5 | Organisation der Schule: Rechtsgrundlagenanalyse (#241), Aufbewahrungsfristen bestätigen, Information der Mitarbeitenden und der Eltern (#242, #243), Anleitung der Organisations-Admins, Folgenabschätzung von Ident fertigstellen (Ident #68) | C, E, F | [Datum], vor Produktivbetrieb | Offen |
+| N1 | Zuweisungen, Vergabe und Gegenstellen in Ident (Etappe 3, Ident #36); externe Schulgemeinden im Übertritt (Etappe 4, Ident #37); klären, wer im Anmeldedienst die Angaben für die Verknüpfung mit Edulog setzen darf | A, B, C | [Datum], vor Produktivbetrieb | Offen |
+| N2 | Sicherheitsprotokoll vollständig: Fristen je Kategorie, Lesezugriff nur für Kontrollrollen, Schutz vor Veränderung, Leseprotokoll für besondere Personendaten (#188, #157) | D, E, F | [Datum], vor Produktivbetrieb | In Arbeit |
+| N3 | Sicherheitsnachweis für Ident und jedes Modul: Prüfung nach OWASP ASVS Level 2, Scan und Penetrationstest | A, B, D | [Datum], vor Produktivbetrieb | Offen |
+| N4 | Betrieb: Ident mit zwei Instanzen, Überwachung, Sicherung und Wiederherstellungstest, Ablauf bei Datenschutzverletzungen; Vertrag über das Bearbeiten im Auftrag | B, F | [Datum], vor Produktivbetrieb | Offen |
+| N5 | Organisation der Schule: Rechtsgrundlagenanalyse (#241), Aufbewahrungsfristen und Umgang mit Protokollen nach einer Kontolöschung bestätigen (O4), Information der Mitarbeitenden und der Eltern (#242, #243), Anleitung der Organisations-Admins, Folgenabschätzung von Ident fertigstellen (Ident #68) | C, E, F | [Datum], vor Produktivbetrieb | Offen |
+
+Das Restrisiko ist aus Sicht des Projekts erst tragbar, wenn N1 bis N5 umgesetzt und geprüft sind, Rechte-Inspektor und
+Rollen-Rechte-Matrix (Etappen 8 und 10) abgenommen sind oder eine dokumentierte Ersatzmassnahme besteht und die Punkte
+O3, O4 und O7 geklärt sind (Beilage, Abschnitt 6). Status: Offen.
 
 ## 6. Notwendigkeit der Vorabkontrolle
 
@@ -246,8 +259,7 @@ Status: Offen
   dokumentierter Anlass, begrenzter Umfang, zweiter Faktor, höchstens 60 Minuten. Organisations-Admins,
   Informationssicherheit und Datenschutz der betroffenen Organisation erhalten eine Meldung. Die Sichtung erfolgt innert
   fünf Arbeitstagen, sonst geht eine Meldung an das Schulpräsidium (Entscheid E42 im Rollenkonzept). Eine vorgängige
-  Freigabe durch eine zweite Person ist nicht vorgesehen, damit der Zugriff auch ausserhalb der Arbeitszeit der
-  Schule möglich bleibt.
+  Freigabe durch eine zweite Person ist nicht vorgesehen.
 - **Frage:** Genügt die nachträgliche Sichtung, oder verlangt die Datenschutzbeauftragte eine vorgängige Freigabe
   durch eine zweite Person, allenfalls nur für Zugriffe auf besondere Personendaten?
 - **Haltung des Projekts:** E42 bleibt, bis die Antwort vorliegt.
