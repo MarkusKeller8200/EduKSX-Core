@@ -392,6 +392,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `Auth\LoginThrottle` nutzt denselben Baustein, ebenso neu die Anmeldung über Ident (benannte Limiter
   `eduksx-federation`, `eduksx-federation-link` statt `throttle:N,1`), `/metrics` (`eduksx-metrics`), die Zähler der
   Kontoverknüpfung (Sitzung und Adresse, Anmeldekennung, Identität) und des Step-up (Auflagen privacy-reviewer).
+  **Ohne `APP_KEY` antworten gedrosselte Routen (API, Ereignisse, Anmeldung) mit 500**; die Systemprüfung `app_key`
+  meldet den fehlenden Schlüssel.
 - **`SecurityLog::prune()` löscht nicht mehr ganze Einträge** (#188): Mit der Migration `2026_12_18_000800` bleibt
   von einem abgelaufenen Eintrag die leere Hülle, und `verify()` liefert zusätzlich `erased`. Ohne die Migration
   bleibt es beim bisherigen Löschen nach der Grundfrist. Die Kopie eines Eintrags im Anwendungsprotokoll enthält aus
