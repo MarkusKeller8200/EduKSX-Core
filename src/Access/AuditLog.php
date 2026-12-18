@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Access;
 
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
@@ -212,7 +213,7 @@ final class AuditLog
             $freshFactor && ! str_ends_with($right, '.export')
                 => 'Der Export verlangt ein eigenes Recht mit der Aktion «export» (wie access.audit.export, E75).',
             ! AccessCheck::decidePlatform($claim, $right)->allowed => 'Für diesen Schritt fehlt das Recht der Plattform (R45).',
-            $freshFactor && ! $claim->hasFreshSecondFactor() => 'Der Export verlangt eine frische Bestätigung mit dem zweiten Faktor.',
+            $freshFactor && ! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')) => 'Der Export verlangt eine frische Bestätigung mit dem zweiten Faktor.',
             default => null,
         };
         if ($problem !== null) {
