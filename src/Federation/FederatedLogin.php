@@ -29,7 +29,8 @@ final class FederatedLogin
 
     public const TTL = 600;
 
-    public static function complete(Request $request, Identity $identity, AccountResolver $accounts): Response
+    /** @param  array<string, ?string>  $profile  freigegebene Profilangaben (ProfileClaims), gehen nur an syncProfile() */
+    public static function complete(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile = []): Response
     {
         $accountId = IdentityLinks::accountFor($identity);
         if ($accountId !== null) {
@@ -44,7 +45,7 @@ final class FederatedLogin
                 throw FederationFailed::because('account_locked');
             }
 
-            return self::login($request, $accounts, $account, $identity);
+            return self::login($request, $accounts, $account, $identity, $profile);
         }
 
         $account = $accounts->provision($identity);
@@ -55,7 +56,7 @@ final class FederatedLogin
             IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
             FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier());
 
-            return self::login($request, $accounts, $account, $identity);
+            return self::login($request, $accounts, $account, $identity, $profile);
         }
 
         $request->session()->put(self::SESSION, Crypt::encryptString((string) json_encode([
@@ -106,9 +107,18 @@ final class FederatedLogin
         return self::login($request, $accounts, $account, $identity);
     }
 
-    /** Anmelden, Anbieter der Sitzung merken (für das Abmelden, nur der Schlüssel) und protokollieren. */
-    private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity): Response
+    /**
+     * Anmelden, Profil abgleichen (#184 F2, nur mit ProfileSync und Freigabe; nach `confirm()` erst bei der nächsten
+     * Anmeldung), Anbieter der Sitzung merken (für das
+     * Abmelden, nur der Schlüssel) und protokollieren.
+     *
+     * @param  array<string, ?string>  $profile
+     */
+    private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity, #[\SensitiveParameter] array $profile = []): Response
     {
+        if ($profile !== [] && $accounts instanceof ProfileSync) {
+            $accounts->syncProfile($account, $profile);
+        }
         $response = $accounts->login($request, $account, $identity);
         $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
         AuthMode::rememberProbe($request, $identity->provider, (string) $account->getAuthIdentifier());

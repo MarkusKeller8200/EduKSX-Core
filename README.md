@@ -381,6 +381,7 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 | Abmelden `POST {präfix}/abmelden` (`eduksx.federation.logout`): zuerst endet die Sitzung im Modul, dann RP-initiated Logout beim Anbieter mit `client_id` und `post_logout_redirect_uri` (`eduksx.federation.after_logout`); antwortet der Anbieter nicht, bleibt es dabei. `Federation\FederationAudit` schreibt `login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused` mit Anbieter, interner Konto-ID und Fehlercode ins Sicherheitsprotokoll, nie Subjekt, E-Mail-Adresse oder Token. Befehl `php artisan eduksx:anmeldung-pruefen {anbieter}` prüft Einstellungen, Discovery, Schlüssel und Geheimnis und nennt die Adresse für die Anmeldung im Browser | #220 | In Arbeit |
 | Anmeldemodus `auth.mode` (`local`, `federated`, `mixed` nur mit `eduksx.federation.mixed_allowed`): `Federation\AuthMode::switchTo()` verlangt Verwaltungsrecht, frischen zweiten Faktor und in Richtung Anbieter die Probeanmeldung desselben Kontos (höchstens 10 Minuten, einmalig) sowie ein bereites Notfallkonto; beim Umschalten enden lokale Sitzungen normaler Konten. Das Modul setzt dazu `Federation\ModeAccounts` um und ruft im lokalen Login `AuthMode::attemptLocal()` und danach `AuthMode::localLoginSucceeded()` auf – ohne diesen Aufruf gibt es keine Sperre. Konto-IDs sind UUIDs; wer den Resolver später nicht mehr einbindet, sperrt auch die Notfallkonten (zuerst `eduksx:anmeldemodus local`). Tabelle `auth_mode_changes` (ohne Konto-ID, 1 Jahr). Ereignisse `AuthModeChanged`, `BreakGlassLogin`, `FederationGraceEnding` (7 Tage vor Fristende), `UnlinkedAccountsDeactivated`; das Modul informiert die Betroffenen. Befehl `php artisan eduksx:anmeldemodus` (Stand, `--deaktivieren` als Probelauf, mit `--bestaetigt` wirksam, Notfall zurück: `local --konto=<id>`) | #189 | In Arbeit |
 | Konten aus Ident (S3): Mit `eduksx.federation.ident_provider` (Schlüssel des Anbieters) gibt Core die S4-Ereignisse `ident.user.disabled` (sperren, Sitzungen beenden), `ident.user.deleted` (löschen nach Löschkonzept, danach Verknüpfung und Konto-ID im Sicherheitsprotokoll entfernt) und `ident.organization.deleted` an `Federation\AccountLifecycle` des Moduls weiter. Zuordnung über Aussteller und Subjekt in `identity_links`; unbekanntes Subjekt ohne Wirkung; Fehler im Modul → 500, Ident wiederholt; Methoden müssen idempotent sein. Sicherheitsprotokoll `account.locked_by_ident`, `account.deleted_by_ident`, `organization.removed_by_ident` | #184 | In Arbeit |
+| Profilabgleich (S3, F2): `eduksx.federation.profile_claims` (Standard leer; erlaubt `email`, `given_name`, `family_name`, `name`, `locale`, Zweck je Feld in der `DATENSCHUTZ.md` des Moduls) gibt bei jeder Anmeldung über den Ident-Anbieter nur diese Claims an `ProfileSync::syncProfile()` (eigene, optionale Schnittstelle), fehlende als null; nie in Sitzung oder Protokoll; nach der Bestätigung einer Verknüpfung erst bei der nächsten Anmeldung. Der Anbieter fordert genau die nötigen Scopes `profile`/`email` an, sonst melden `eduksx:anmeldung-pruefen` und die Anmeldung einen Fehler. `Identity::$organizationId` nennt bei der ersten Anmeldung die Zielorganisation | #184 | In Arbeit |
 
 ### Anmeldung (Stufe 1)
 
@@ -597,6 +598,31 @@ $account = $accounts->create($user, 'Intranet', 'Begriffe anzeigen', ['glossary:
 ['plain' => $einmalAnzeigen] = $accounts->createToken($user, $account, 'prod', 365);
 Route::middleware('eduksx.service-token:glossary:terms.read')->get('/api/v1/terms', …);   // 401/403 als problem+json
 ServiceAccounts::denyTokensUsing(fn ($user) => TestMode::isPersona($user) ? 'Testpersonen erhalten keine Tokens.' : null);
+```
+
+**Eigene Modelle und alte Scope-Namen (#291):** Ein Modul kann eigene Modellklassen einsetzen, die von
+`ServiceAccount`, `ServiceAccountToken` bzw. `ServiceAccountAudit` erben (z. B. für eigenen Änderungsverlauf und
+Beziehungen zu Konten und Organisationen); andere Klassen weist Core ab. Alte Scope-Namen gelten über die ganze Kette
+(`propose` → `proposals.create` → `proposals.write`). `stored_aliases` speichert bisherige Namen mit (Rücksprung auf
+die Vorversion); angezeigt wird mit `ServiceAccounts::current()` nur der heutige Name, denn `$account->scopes` enthält
+auch die mitgespeicherten. Das Protokoll nennt nur die heutigen Namen.
+
+- Tabellen kommen immer aus `eduksx.service_accounts.tables`; `$table` in der Unterklasse wirkt nicht.
+- Regeln bleiben bei Core: `hasScope()`, `isActive()`, `isUsable()`, `tokens()`, `account()` und `getTable()` sind
+  `final`; Unveränderlichkeit und `event_id` des Protokolls gelten auch mit eigenem `booted()`.
+- Ein eigener Trait `RecordsDataChanges` des Moduls ersetzt den von Core (Laravel bootet je Methodenname einmal): Der
+  Änderungsverlauf läuft dann nur über das Modul.
+- Ein angebotener Scope darf kein Schlüssel in `legacy_scopes` sein, und ein Alias muss über `legacy_scopes` auf den
+  neuen Namen führen, ohne weitere Rechte; sonst `LogicException`.
+
+```php
+// config/eduksx.php
+'service_accounts' => [
+    'models' => ['account' => App\Models\ServiceAccount::class, 'token' => App\Models\ServiceAccountToken::class],
+    'legacy_scopes' => ['propose' => ['glossary:proposals.create', 'glossary:proposals.read'],
+        'glossary:proposals.create' => ['glossary:proposals.write']],
+    'stored_aliases' => ['glossary:proposals.write' => 'glossary:proposals.create'],   // bis 1.0
+],
 ```
 
 **Token wechseln ohne Unterbruch (#163):** `rotateToken()` stellt ein Nachfolge-Token aus; das alte gilt noch für die

@@ -21,6 +21,23 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Zweckkategorie und Referenzen, nie Feldinhalte; ein Export ist `access.decision.exported` (Frist 5 Jahre).
   Rollen-Rechte-Matrix (Seite und Export), Seite der Zuordnungsversion und Inspektor zeigen «erhöhter Schutz» als
   eigenes Merkmal (Texte de, en, fr, it). Datenschutzprüfung: «unbedenklich mit Auflagen» (P1–P8).
+- **Servicekonten für Module erweitert (#291, Glossary #697):** Eigene Modellklassen über
+  `eduksx.service_accounts.models` (Unterklassen der Core-Modelle; eigener Änderungsverlauf und Beziehungen bleiben).
+  Alte Scope-Namen (`legacy_scopes`) werden transitiv aufgelöst, mit Schutz gegen Zyklen. `stored_aliases`
+  (neuer Name → bisheriger) speichert beim Anlegen und Ändern den alten Namen mit, damit eine Vorversion nach einem
+  Rücksprung das Konto weiter versteht; die Anzeige (`current()`) blendet ihn aus. Ein Alias, der kein alter Name des
+  Scopes ist oder mehr Rechte gäbe, ist ein Konfigurationsfehler (`LogicException`), ebenso ein angebotener Scope als
+  Schlüssel in `legacy_scopes`. Die Prüfmethoden der Modelle sind `final`, die Regeln des Protokolls stehen im Trait
+  `ServiceAccountAuditRules` (Auflagen privacy-reviewer).
+- **Konten aus Ident, Etappe 2 (#184, F1, F2):** Profilabgleich bei jeder Anmeldung über den Ident-Anbieter mit der
+  Freigabeliste `eduksx.federation.profile_claims` (Standard leer, Entscheid K4): `Federation\ProfileClaims`,
+  `ProfileSync::syncProfile()` (eigene, optionale Schnittstelle), fehlende Claims als null, nie in Sitzung oder Protokoll; unpassende Scopes melden
+  `eduksx:anmeldung-pruefen` und die Anmeldung. Bei der ersten Anmeldung nennt `Identity::$organizationId` die
+  Zielorganisation (`eduksx_roles`). Auflage Q2.
+- **Fristen ab dem Ende für weitere Ziele (#287, EduKSX-Architektur #250):** Die Protokolleinträge zu Zuordnung,
+  Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
+  abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach
+  12 Monate (DB-E25). Festlegungen F77 b, F83 b und d.
 - **Modulliste aus Ident (#232, S7 Stufe 2):** `Platform\IdentModules` holt die Module bei der Anmeldung über den
   Ident-Anbieter einmal bei Ident (`eduksx.modules_from_ident`) und hält sie in der Sitzung; `ModuleList::build()`
   nimmt sie, sonst die Konfiguration (Stufe 1). Access-Token nur im Speicher (`Federation\TokenSet`), Organisation aus
