@@ -15,9 +15,10 @@ kein 0.9.0 an.
 | Punkt | Status |
 | --- | --- |
 | #310: Bestandsabgleich mit Ident (`eduksx:bestandsabgleich`, `Events\IdentReconciliation`, `Federation\AccountReconciliation`), zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen, Systemprüfung, Kennzahlen; ab Werk aus. Offen: Löschung bei `unknown` (`delete_unknown`) erst nach Klärung der Stabilität der Subjekte in Zitadel (Konzept §4.4, Auflage C10); Module müssen `AccountReconciliation` umsetzen und `isSuspended()`/`loginBlocked()` bei Sitzung und «Angemeldet bleiben» prüfen; Ident #91/#84 vor dem Einschalten | Im Test |
-| #317 (F89, Version 1.29 nach Merge von 1.28): `Security\Disclosures`, Pflichtangaben je Bekanntgabe; Plan und Auflagen P1–P8 in der Datenschutzprüfung. Offen: Durchsetzung über Manifest `audit` (Etappe 2c), Auskunft nach Referenz (O15, #299) | In Arbeit |
+| #317 (F89, Version 1.29 nach Merge von 1.28): `Security\Disclosures`, Pflichtangaben je Bekanntgabe; Plan und Auflagen P1–P8 in der Datenschutzprüfung. Offen: Durchsetzung über Manifest `audit` (Etappe 2c), Auskunft nach Referenz (O15, #299) | Im Test (PR 328) |
 | #326 (E87–E89, F88): fachliche Plattformrolle mit leichter Stufe der Vergabe (`functional_platform_roles`, `PlatformAssignments::grant()`/`sight()`, Ereignis `PlatformRoleGranted`, Migration `2026_12_18_002000`, `StrictSchema::replaceChecks()`). Grundrechte des Kontos und selbst gegründete Organisation stehen nur im Konzept (E89; Umsetzung im Modul). Offen: F88 a–h | Im Test |
-| #314 (E80): `GuestAccess` weist Rollen von Lernenden ab, Bestand wird im täglichen Lauf widerrufen. #315 (E81): erlaubte Zugriffe mit `sensitive`-Rechten als `access.decision.sensitive`, 5 Jahre. Status von E80/E81 in KONZEPT-ROLLEN «Entscheide 1.24» nachführen (Nummern über den Koordinator) | In Arbeit (PR 322) |
+| #314 (E80): `GuestAccess` weist Rollen von Lernenden ab, Bestand wird im täglichen Lauf widerrufen. #315 (E81): erlaubte Zugriffe mit `sensitive`-Rechten als `access.decision.sensitive`, 5 Jahre. Status von E80/E81 in KONZEPT-ROLLEN «Entscheide 1.24» nachführen (Nummern über den Koordinator) | Im Test (PR 322) |
+| #316: Notfallzugriff im neuen Rollenmodell (`Access\EmergencyGrants`, `AccessCheck::decideEmergency()`, Recht `access.emergency.review`, Tabelle `access_emergency_grants`, Ereignis `EmergencyGrantChanged`); altes `EmergencyAccess` veraltet. Datenschutzprüfung des Codes «unbedenklich mit Auflagen», Code-Auflagen A1–A4, A6–A8 eingearbeitet (Index für einen laufenden Zugriff, Entzug der Startrolle im Minutenlauf, Export in jedem Teil des Namens, Protokoll bei abgewiesenem Ende). Offen: Ersatz, wenn das Präsidium nicht besetzt ist (Q11, **OFFEN**); optionaler Geltungsbereich im Umfang (Q6); `access.emergency.review` nie zusammen mit Vergaberechten auch bei eigenen Rollen (Q1); Befristung des alten `EmergencyAccess` und Ausschluss beider Wege (Q14, A5); Sichtung mit Ident prüft das Modul (`$authorized`, Step-up?); Seite für die Sichtung; Rollenkonzept 1.30 (E90, F90 a–h) | In Arbeit |
 | #195: Schlussprüfung des Rollenkonzepts (Stand 1.22) durch den `privacy-reviewer`, Urteil «unbedenklich mit Auflagen»; eingearbeitet als Version 1.24 (E79–E81), offene Punkte mit Status im Abschnitt «Entscheide 1.24». #293: E77 d, m, q, r verweisen auf DB-Standard B2b. #303: Recht `<ressource>.restrict_processing` für die eingeschränkte Bearbeitung (E84) | Im Test |
 | #282: Eigenschaft `elevated` im Code (Manifest, Zugriffsprüfung, Gate mit `AccessRecord`, Protokoll mit Referenzen der Datensätze, Matrix, Inspektor). Offen: E77 p (Wechsel der Einstufung, Meldung an die Organisation) und s (auffällige Zugriffe, **ZU PRÜFEN**); Status in KONZEPT-ROLLEN «Entscheide 1.22» nachführen | In Arbeit |
 | #211: Feldgruppe «erhöhter Schutz» im Rollenkonzept (Version 1.22, E77): Eigenschaft `elevated`, nicht vererbbar, Delegation ab Werk aus. Umsetzung im Code: #282 (`triage`). Vorgaben an die Module (Sperrvermerke, Ressourcenschnitt): EduKSX-Architektur #247 (`triage`). Danach #195: Schlussprüfung des ganzen Konzepts durch den `privacy-reviewer` | Im Test |
@@ -117,6 +118,50 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
+
+## Registrierung mit Einladung (18.12.2026, #354)
+
+Grundlage: EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` §3b (RG1–RG11, AN9, PR 271), Plan «Anmeldung Stufe 2»
+Paket E. Freigabe Markus (Meilenstein 0.9.0). Rechte `accounts.invite`, `accounts.approve` (Rollenkonzept 1.36, E100).
+
+| Punkt | Festlegung | Status |
+| --- | --- | --- |
+| Einladung mit Vier-Augen-Rolle (RG1) | keine Anfrage in `role_requests` (dort braucht es ein Konto), sondern Status `pending_approval`: eine zweite Person mit `accounts.approve` bestätigt, erst dann geht die Mail hinaus | Im Test |
+| Rolle bei der Freigabe einer Registrierung | Rollen mit Vier-Augen-Pflicht sind dort gesperrt; sie folgen nach der Aktivierung über einen Rollenantrag | Im Test |
+| Stufe `open` (RG4) | `confirm()` gibt den Aktivierungs-Token zurück, das Modul leitet direkt weiter; keine zweite Mail | Im Test |
+| Bestehendes Konto, offene Anfrage, fremde Domäne bei der Registrierung (RG7) | keine Mail, kein Eintrag; die Antwort an die Person ist dieselbe | Im Test |
+| Konto kann bei der Annahme nicht entstehen | Anfrage endet als `revoked` (Protokoll `failed`), Meldung wie bei einem ungültigen Link | Im Test |
+| Frist der Links | eine Spalte `expires_at` je Schritt statt `token_expires_at` aus dem Plan | Im Test |
+| Heikle Aktion «Freigeben» | Step-up über die Middleware `eduksx.step-up` an der Route des Moduls (keine Prüfung im Dienst) | Offen |
+| Gleiche Antwortzeit (Auflage P1) | mit Warteschlange `sync` gilt höchstens die Stufe `invitation`; Selbstregistrierung erst mit echter Warteschlange | Im Test |
+| Spam-Schutz (RG2) | Pflicht: mit `eduksx.spam.provider = none` weist `register()` ab | Im Test |
+| Organisation bei der Selbstregistrierung (P2) | `AccountProvisioning::acceptsRegistration()`; sonst still verworfen | Im Test |
+| Verfall (P3) | `eduksx:kontoanfragen` lässt Anfragen auch ohne Bindung des Moduls verfallen, je Zeile gesperrt | Im Test |
+| Einsicht | wer nur `accounts.invite` hat, sieht nur die eigenen Einladungen | Im Test |
+| Begrenzung je Adresse (P4) | gilt über alle Organisationen (Schutz vor Mailmissbrauch); die Meldung «Zu viele Einladungen» nennt keine Adresse, kann aber verraten, dass dieselbe Adresse anderswo eingeladen wurde – bewusst hingenommen | Im Test |
+| Fehlgeschlagene Aufträge (P5) | enthalten die Adresse verschlüsselt; Modul plant `queue:prune-failed --hours=720` | Offen (je Modul) |
+| Abschalten der Registrierung (P6) | offene Anfragen bleiben bis zum Verfall (höchstens 30 Tage), Annahme und Freigabe sind gesperrt | Im Test |
+| Rollen über `Access\Assignments` (Plan §3) | die Rolle setzt das Modul in `AccountProvisioning::create()`; Vier-Augen-Pflicht nach RG1 als Anfrage `pending_approval` (Wortlaut Konzept: «Antrag, den eine zweite Person bestätigt») | Im Test |
+| Texte | Mails und Meldungen nur Deutsch | Offen |
+| Masken (Einladen, Registrieren, Bestätigen, Aktivieren, Freigabeliste) | baut das Modul bzw. später `@eduksx/ui` | Offen |
+## Passkeys (18.12.2026, #351)
+
+Paket B aus dem Plan zu Core 86 (Projektdateien `core-86/plan-86.md`), Regeln KONZEPT-ANMELDUNG §3a PK1–PK8.
+
+| Punkt | Stand | Status |
+| --- | --- | --- |
+| Bibliothek `web-auth/webauthn-lib` 5.3.19 unter PHP 8.5 | löst auf, Unit-Tests der Kapsel laufen unter PHP 8.5.14; 17 weitere Pakete, alle MIT; `suggest` und `conflict <5.3.18`, in `require-dev` für die Tests | Im Test |
+| Tabelle `auth_passkeys` (R2) | Feldliste nach PK2, Zweck je Spalte in `DataClasses` und `CoreDescriptions`; kein `backup_state` (keine Regel wertet ihn aus) | Im Test |
+| Anmeldung, zweiter Faktor, Step-up (PK1, PK6) | ohne Liste bei der Anmeldung ohne Passwort; Benutzerverifikation überall Pflicht; Prüfung «Konto aktiv» durch das Modul vor `login.succeeded`; Aufgabe einmal, 5 Minuten, je Schritt und Konto | Im Test |
+| Löschen mit dem Konto (R3, PK7) | `Passkeys::forgetAccount()`, zusätzlich Schritt in `SecurityLog::forget` | Im Test |
+| Nichts von Gerät und Attestation (R4, PK8) | nur `none`, AAGUID/Trust-Path nie gespeichert (Tests), kein Metadatendienst; Text `passkey_biometrics_hint` für die Information | Im Test |
+| Protokoll (R12) | `passkey.added/removed`, `login.*` und `mfa.step_up` mit `method: passkey`; Präfix `passkey.` in `SecurityRetention` (1 Jahr) | Im Test |
+| Notfallkonten nur gerätegebunden (Q6, NK3) | `registrationOptions(…, deviceBoundOnly: true)`, `count(…, deviceBoundOnly: true)`; Anschluss in Paket C (#352). «Gerätegebunden» meldet das Gerät selbst und lässt sich ohne Attestation nicht nachprüfen (Restrisiko, in KONZEPT-ANMELDUNG und DSFA festhalten) | Offen |
+| DSFA und Information (R13, Urteil privacy-reviewer S2/S3) | DSFA um `auth_passkeys`, `passkey.*` und `method: passkey` ergänzen; Name und Anzeigename gehen bei synchronisierten Passkeys an den Plattformanbieter, deshalb nur Anmeldename übergeben; gehört zu Paket A (Architektur #270) | Offen |
+| Module: Routen mit Drosselung und `->block()` | Begrenzung der Versuche und Sitzungssperre liegen beim Modul; bei der Umstellung prüfen | Offen |
+| Masken in `@eduksx/ui`, Umstellung der Module | später, nicht 0.9.0 | Offen |
+
+Hinweis: Lokal fehlte `orchestra/testbench` (Download gesperrt); die Feature-Tests liefen deshalb nur in der CI.
 
 ## Datensicherung, erster Block (18.12.2026, #276, #277, #278)
 

@@ -32,6 +32,16 @@ final class ArchitekturRegeln
             ->because('Bausteine kennen keinen Fachcode einzelner Module (Nichtziel in AGENTS.md)');
     }
 
+    public function test_passkeys_ohne_metadatendienst(): Rule
+    {
+        return PHPat::rule()
+            ->classes(Selector::inNamespace('EduKSX\Core'))
+            ->excluding(Selector::inNamespace('EduKSX\Core\Tests'))
+            ->shouldNotDependOn()
+            ->classes(Selector::inNamespace('Webauthn\MetadataService'))
+            ->because('Passkeys arbeiten ohne Netzwerkzugriff, kein Metadatendienst (KONZEPT-ANMELDUNG PK8, #351)');
+    }
+
     public function test_testhilfen_nur_in_tests(): Rule
     {
         return PHPat::rule()

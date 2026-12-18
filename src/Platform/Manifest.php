@@ -3,16 +3,19 @@
 namespace EduKSX\Core\Platform;
 
 use EduKSX\Core\Access\Abilities;
+use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Module;
 use EduKSX\Core\Spec\Schemas;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use stdClass;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Steckbrief des Moduls `GET /.well-known/eduksx-module.json` (Plattform S5, spec/v1/module-manifest.schema.json).
  * Werte aus config/eduksx.php (`module`, `version`, `manifest.*`); öffentlich, ohne Geheimnisse und ohne Hostnamen
- * (Adressen relativ zur Herkunft des Steckbriefs).
+ * (Adressen relativ zur Herkunft des Steckbriefs). Ein gültiges Berechtigungsmanifest nach Schema 2 (`eduksx.access`)
+ * steht als `access` darin (E24, #344); Ident liest es als Register der Rechte.
  *
  * @api
  */
@@ -28,6 +31,13 @@ final class Manifest
             'health' => '/health',
         ], (array) ($config['urls'] ?? [])), fn ($v) => $v !== null && $v !== '');
 
+        /** @var array<array-key, mixed> $access */
+        $access = (array) config('eduksx.access', []);
+        $legacy = AccessManifest::schema($access) === 1;   // bisheriges Modell (E32)
+        $published = $legacy ? null : self::access($access);
+        // Rollen nur aus dem bisherigen Modell oder einem gültigen Manifest nach Schema 2
+        $roles = $legacy ? array_keys(Abilities::roles()) : (is_array($published['roles'] ?? null) ? array_keys($published['roles']) : []);
+
         $manifest = [
             'manifest_version' => '1',
             'module' => Module::key(),
@@ -39,8 +49,9 @@ final class Manifest
             'scopes_offered' => array_values((array) ($config['scopes_offered'] ?? [])),
             'scopes_required' => array_values((array) ($config['scopes_required'] ?? [])),
             // Rollen und Rechte aus `access` (KONZEPT-ROLLEN), sofern der Steckbrief sie nicht selbst nennt
-            'roles' => array_values((array) (($config['roles'] ?? []) ?: array_keys(Abilities::roles()))),
-            'abilities' => Abilities::manifest() ?: null,
+            'roles' => array_values((array) (($config['roles'] ?? []) ?: $roles)),
+            'abilities' => $legacy ? (Abilities::manifest() ?: null) : null,
+            'access' => $published,
             'events_emitted' => array_values((array) ($config['events_emitted'] ?? [])),
             'events_consumed' => array_values((array) ($config['events_consumed'] ?? [])),
             'classification' => $config['classification'] ?? null,
@@ -68,6 +79,35 @@ final class Manifest
         }
 
         return $standards;
+    }
+
+    /**
+     * Berechtigungsmanifest für den Steckbrief (E24): nur ein gültiges nach Schema 2 (`AccessManifest::problems()`
+     * leer), sonst keines (E32). `abilities` und `roles` stehen immer darin; leere Zuordnungen bleiben JSON-Objekte.
+     *
+     * Der Steckbrief ist öffentlich: `eduksx.access` gibt nur die Werkseinstellung des Moduls aus dem Code wieder. Werte
+     * einer Instanz (aus `.env`, der Datenbank oder je Schule) gehören nie hinein, und `label` beschreibt nur eine
+     * Funktion, nie Personen oder Organisationen (#344). Anpassungen der Schulen (Zuordnung, eigene Rollen) erscheinen
+     * nicht.
+     *
+     * @param  array<array-key, mixed>  $access
+     * @return array<string, mixed>|null
+     */
+    private static function access(array $access): ?array
+    {
+        if (! AccessManifest::isValid($access)) {
+            return null;
+        }
+        $access['abilities'] ??= [];
+        $access['roles'] ??= [];
+        foreach (['abilities', 'roles', 'function_roles'] as $map) {
+            if (array_key_exists($map, $access) && $access[$map] === []) {
+                $access[$map] = new stdClass;
+            }
+        }
+
+        /** @var array<string, mixed> $access */
+        return $access;
     }
 
     /** @return list<string> Fehler gegen das Schema; leer, wenn gültig. */

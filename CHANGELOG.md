@@ -14,6 +14,47 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Konfigurationsversion, Step-up beim Anbieter (`GET {präfix}/{anbieter}/bestaetigen`). Refresh-Token und Claims liegen
   verschlüsselt im Cache, in der Sitzung nur ein Griff (Ausnahme P3a, Entscheid 18.12.2026, Auflagen P221). Test-Anbieter
   `Testing\FakeIdent`.
+- **Registrierung mit Einladung und Freigabe (#354, KONZEPT-ANMELDUNG §3b, RG1–RG10):** Neuer Bereich `Accounts` mit
+  `Accounts\AccountRequests` und Tabelle `account_requests` (Tag `eduksx-account-request-migrations`). Stufe über die
+  Einstellung `auth.registration` (`off` ab Werk, `invitation`, `approval`, `open`); wirkt nur mit hinterlegter Version
+  des Datenschutzhinweises (`auth.privacy_notice_version`, RG8). Einladung mit `accounts.invite` (Link einmal gültig,
+  7 Tage, höchstens 14; Rolle mit Vier-Augen-Pflicht geht erst nach Bestätigung durch eine zweite Person mit
+  `accounts.approve` hinaus). Selbstregistrierung nur mit Opt-in (24 Stunden) und Spam-Schutz; `register()` antwortet
+  immer gleich und prüft Domäne, bestehendes Konto und offene Anfrage im Hintergrund (`ProcessRegistration`,
+  verschlüsselt in der Warteschlange). Freigabe bzw. Ablehnung mit `accounts.approve` (neutrale Mail, keine Sperre,
+  Q8). Das Konto entsteht erst mit `accept()` über die neue Schnittstelle `Accounts\AccountProvisioning`; das Passwort
+  setzt das Modul im Rückruf. Adresse und Name liegen verschlüsselt, mit dem Abschluss werden sie samt Hashes geleert;
+  unbestätigte Anfragen verschwinden mit dem Verfall, die übrigen Zeilen nach 30 Tagen (`eduksx:kontoanfragen
+  --prune`, stündlich). Begrenzung je Adresse, Herkunft, einladender Person und Organisation (pseudonyme Schlüssel).
+  Sicherheitsprotokoll `accounts.invited`, `accounts.request_approved`, `accounts.request_rejected` (5 Jahre),
+  `accounts.request_revoked`, `accounts.request_expired`, `accounts.created`, ohne Adresse, Hash oder Token.
+  Mails ohne Freitext und Namen (`mail/account-request.blade.php`). Datenschutz: privacy-reviewer, Auflagen R7–R10,
+  R12. Masken baut das Modul; die Benutzerverwaltung folgt mit #95.
+- **Passkeys (#351, KONZEPT-ANMELDUNG §3a PK1–PK8, Plan Core 86 Paket B):** `Auth\Passkeys` richtet Passkeys ein und
+  prüft sie zur Anmeldung ohne Passwort (nur mit Benutzerverifikation, gilt als beide Faktoren, ohne Liste der
+  Passkeys; das Modul prüft mit einer Funktion, ob das Konto aktiv ist), als zweiten Faktor nach dem Passwort und
+  für Step-up (`StepUp::confirmed`), jeweils nur mit Benutzerverifikation. Die Aufgabe liegt nur in der
+  Sitzung, gilt einmal, 5 Minuten und für genau einen Schritt. Tabelle `auth_passkeys` (Tag
+  `eduksx-passkey-migrations`) mit abschliessender Feldliste: Konto, zufällige Benutzerkennung, Kennung, öffentlicher
+  Schlüssel, Zähler, Transportwege, «synchronisierbar», Bezeichnung (höchstens 40 Zeichen), Datum der Einrichtung
+  und der letzten Nutzung; kein AAGUID, keine Attestation, kein User-Agent. Nur Attestation `none`, kein Metadatendienst.
+  Gerätegebundene Passkeys für Notfallkonten erzwingbar (`deviceBoundOnly`, NK3). Die letzte Nutzung gibt nur
+  `forOwner()` heraus, die Verwaltung erhält nur `count()`. Der letzte Faktor bei Pflicht zum zweiten Faktor lässt
+  sich nicht entfernen. Passkeys gehen mit dem Konto (`forgetAccount()`, auch über `SecurityLog::forget`).
+  Sicherheitsprotokoll `passkey.added`, `passkey.removed`, Anmeldung als `login.succeeded`/`login.failed` und Step-up
+  als `mfa.step_up` mit `method: passkey`, nie Kennung, Benutzerkennung oder Bezeichnung (Frist 1 Jahr). Bibliothek
+  `web-auth/webauthn-lib` ab 5.3.18 als optionale Abhängigkeit (`suggest`, `conflict` mit älteren Ständen, 17 weitere
+  Pakete, alle MIT, unter PHP 8.5 geprüft); Texte `passkey_*` in vier Sprachen.
+- **Notfallzugriff im neuen Rollenmodell mit Meldung und Sichtung (#316; Rollenkonzept R8, E42, E79, F90):**
+  `Access\EmergencyGrants` mit `start()` (Plattformrolle aus `eduksx.emergency.start_roles`, ab Werk die Betriebsrolle;
+  frischer zweiter Faktor; 1–60 Minuten; Anlass aus festem Satz; Auftragsreferenz ohne Leerzeichen; einzelne Rechte mit
+  `sensitive` oder `elevated`, nie Exporte; keine Verlängerung), `end()`, `expire()` (jede Minute, auch Entzug bei
+  gesperrtem Plattformkonto), `review()` und `overview()` mit dem neuen Recht `access.emergency.review` (ab Werk ISV
+  und Datenschutz, nie das auslösende Konto), `escalate()` (täglich 07:45, überfällige Sichtung ans Präsidium),
+  `prune()` (5 Jahre nach Ende, nicht bei laufendem Halt). `AccessCheck::decideEmergency()` prüft jede Nutzung und
+  protokolliert sie mit den Referenzen der Datensätze (`access.emergency_used`); ohne Eintrag kein Zugriff. Ereignis
+  `EmergencyGrantChanged` mit Empfängerrollen und nicht besetzten Rollen. Tabelle `access_emergency_grants`
+  (`eduksx-access-assignment-migrations`), Einstellungen `eduksx.emergency.*`.
 - **Google, Entra und Faktor des Anbieters (#353, Teil von #86; KONZEPT-ANMELDUNG §4 FA1–FA7):** Anbieterart
   `google` mit festem Aussteller `https://accounts.google.com` und Pflichtliste `domains`; das ID-Token braucht `hd` aus
   dieser Liste (nur geprüft, nie gespeichert; die E-Mail-Adresse zählt nicht). `Federation\ProviderFactor` wertet
@@ -69,6 +110,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   die Anzahl (mindestens 5). Grundlage als `<quelle>:<verweis>` (z. B. `zgb:314c`), nie ein Name oder eine Kennzahl
   einer Person. Ohne diese Angaben, mit weiteren Angaben oder mit Freitext weist der Baustein ab, `SecurityLog` auch beim direkten Schreiben.
   `failed()` vermerkt eine danach gescheiterte Herausgabe derselben Organisation. Konzept: F89 in Version 1.29 (folgt). Kategorie `sensitive` (ab Werk 5 Jahre).
+- **Berechtigungsmanifest im Steckbrief (#344; Rollenkonzept E24, E32; Ident #36):** `Platform\Manifest` gibt ein
+  gültiges Manifest nach Schema 2 (`eduksx.access`, `AccessManifest::problems()` leer) als `access` aus; Ident liest
+  es als Register der Rechte. Ohne Schema 2 bleibt alles wie bisher; ein ungültiges oder anderes Schema erscheint
+  nicht. Mit Schema 2 entfällt die alte Liste `abilities`, und `roles` kommt aus `access.roles`. Kopie von
+  `spec/v1/module-manifest.schema.json` nachgeführt (EduKSX-Architektur #268); das Update bringt die noch
+  ungenutzten Schemas `v2/account-status*` aus dem Architektur-Repository mit. `access` enthält nur die
+  Werkseinstellung des Moduls, nie Werte einer Instanz oder Schule.
 - **Sicherheitsprotokoll ohne Organisation (#329):** `SecurityLogReader::platformPage()`, `platformAll()` und
   `platformSubject()` lesen nur Einträge ohne Organisation (Plattformkontext), nie mehrere Organisationen zugleich.
   `AuditLog::platformEntries()`, `platformSubject()` und `platformExport()` verlangen ein Plattformrecht des Moduls
@@ -532,7 +580,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Vollständigkeit prüfen (Registry: `SitemapTest`), nehmen `/metrics` in die Ausnahmen auf; der Nachtlauf mit Core aus
   main meldet das bis dahin.
 
+### Veraltet
+- `Access\EmergencyAccess` (Notfallzugriff des Super-Admins im alten Modell) gilt nur noch bis zum Umstieg des Moduls
+  auf das Rollenmodell; danach `Access\EmergencyGrants` (#316, Entscheid 18.12.2026).
+
 ### Geändert
+- **Eingeschränkte Bearbeitung, Schulpräsidium (#330 a/b, F87):** `confirmLiftAsApprovingAuthority()` nimmt statt
+  einer Unix-Zeit auch die Anfrage und liest den zweiten Faktor dann aus der Sitzung (`StepUp::isFresh()`); eine
+  Unix-Zeit in der Zukunft gilt nicht mehr. Die Sperre von 30 Tagen greift auch, wenn das Recht über eine neue
+  Zuordnung entzogen wurde (`RoleMappings::formerManifests()`: seither abgelöste Versionen, bei der ersten Version die
+  Vorlage), solange jemand die betroffene Funktionsrolle hat oder in der Frist hatte.
 - **Plattform-Schemas aus EduKSX-Architektur @ 12400cc:** S4 `event` v1/v2 mit optionalem `subject` in
   `ident.membership.*` und `ident.role.changed` (Plan S3 K5, EduKSX-Ident #87; braucht Core #184 zum Zuordnen des
   Entzugs). Mitgekommen: Beschreibung S7 `me-modules` (#232) und in `oidc-claims` v2 stehen `pupil` und `relation`
@@ -574,6 +631,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.events.signature_rejected`.
 
 ### Behoben
+- **Beispiel `mit-berechtigungsmanifest.json` (Steckbrief mit `access`, #344):** `function_roles` nannte die Wurzel `person`,
+  die `AccessManifest::problems` abweist (S2); jetzt `pedagogy.teacher`, mit Test gegen den Baustein (gefunden in Ident #36).
 - **Mail-Protokoll ohne Fehlertext (#214):** Gespeichert und angezeigt wird bei Fehlern nur noch ein fester
   Fehlerschlüssel (Kurzname der Ausnahme, sonst «Fehler»; neu `MailLog::errorKind()`), nie Freitext. Die Übersicht
   bereinigt auch den Altbestand beim Lesen: Fehlertexte werden zu Schlüsseln, unmaskierte Adressen werden maskiert.
