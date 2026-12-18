@@ -14,8 +14,8 @@ use Carbon\CarbonImmutable;
  *     AccessCheck::scopes($claim, new AccessRequest('pupils.read', $organizationId), ['class', 'site']);   // für die Abfrage
  *
  * Geprüft wird jedes Mal neu gegen den lokalen Sperrstand: gesperrte Konten, Zuweisungen, Rollen, Gastsitzungen und
- * das Modul, die Konfigurationsversion (E56) und ob der Stand veraltet ist (R38). Step-up liest die Prüfung aus dem
- * Token (zweiter Faktor, höchstens 15 Minuten alt, R7). Der Claim muss zur Organisation der
+ * das Modul, die Konfigurationsversion (E56) und ob der Stand veraltet ist (R38). Die Art des Akteurs (E60) und Step-up
+ * (zweiter Faktor, höchstens 15 Minuten alt, R7) liest die Prüfung aus dem Token. Der Claim muss zur Organisation der
  * Frage gehören (R22). Ohne eingeschalteten Sperrstand (`eduksx.access_state.enabled`) wird alles verweigert (R34),
  * ebenso bei lokalem Betrieb in Produktion ohne eigene Bestätigung (E59). Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
  * diese Klasse erst produktiv auf, wenn Etappe 2a abgeschlossen ist.
@@ -36,7 +36,7 @@ final class AccessCheck
             return new AccessDecision(false, AccessDecision::NO_PATH, $request->ability);
         }
 
-        return AccessResolver::decide(self::manifest(), AccessState::allowed($claim), $request, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
+        return AccessResolver::decide(self::manifest(), AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
     }
 
     /**
@@ -52,7 +52,7 @@ final class AccessCheck
             return [];
         }
 
-        return AccessResolver::scopes(self::manifest(), AccessState::allowed($claim), $request, $types, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
+        return AccessResolver::scopes(self::manifest(), AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
     }
 
     /** @return array<array-key, mixed> */

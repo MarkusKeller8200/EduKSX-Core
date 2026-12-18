@@ -1,0 +1,62 @@
+{
+  "iss": "https://ident.eduksx.ch",
+  "sub": "312845729384756201",
+  "aud": "registry",
+  "exp": 1797500300,
+  "iat": 1797500000,
+  "eduksx_orgs": [
+    {
+      "id": "0193a1b2-0000-7000-8000-00000000a001",
+      "name": "Schule Beispiel"
+    }
+  ],
+  "eduksx_roles": {
+    "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+    "version": "42",
+    "actor": "admin",
+    "modules": {
+      "registry": [
+        {
+          "role": "reader",
+          "scopes": {
+            "class": "class-3a"
+          },
+          "inherited": true,
+          "assignment": "a-17",
+          "source_role": "pedagogy.teacher",
+          "valid_until": "2027-07-31T22:00:00Z"
+        },
+        {
+          "role": "class_teacher",
+          "scopes": {
+            "class": "class-3a"
+          },
+          "inherited": false,
+          "assignment": "a-17",
+          "source_role": "pedagogy.class_teacher",
+          "valid_until": "2027-07-31T22:00:00Z"
+        },
+        {
+          "role": "reader",
+          "scopes": {
+            "site": "site-nord",
+            "level": "cycle-3"
+          },
+          "inherited": true,
+          "assignment": "a-23",
+          "source_role": "pedagogy.teacher"
+        },
+        {
+          "role": "editor",
+          "scopes": {
+            "site": "site-nord",
+            "level": "cycle-3"
+          },
+          "inherited": false,
+          "assignment": "a-23",
+          "source_role": "org.pedagogy.cycle3_head"
+        }
+      ]
+    }
+  }
+}

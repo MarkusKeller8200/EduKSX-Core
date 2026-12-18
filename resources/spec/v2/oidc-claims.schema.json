@@ -133,6 +133,7 @@
       "required": [
         "organization_id",
         "version",
+        "actor",
         "modules"
       ],
       "additionalProperties": false,
@@ -147,6 +148,14 @@
           "minLength": 1,
           "maxLength": 100,
           "description": "Freigegebene Version der Berechtigungskonfiguration der Organisation (R30)."
+        },
+        "actor": {
+          "enum": [
+            "person",
+            "guest",
+            "service"
+          ],
+          "description": "Art des Akteurs: person = Konto einer Person, guest = Zugang ohne Konto (Gastsitzung), service = Servicekonto. Der Core liest die Art nur hier, nie aus einer Angabe des Moduls (Rollenkonzept im Core, E60)."
         },
         "modules": {
           "type": "object",

@@ -50,6 +50,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenkonzept Version 1.10 (#148):** Lokaler Betrieb ohne Ident gilt in Produktion nur mit eigener Bestätigung
   (`EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION`, E59); sonst verweigert `AccessCheck` alles (`local_not_confirmed`) und
   `eduksx:zugriffsstand` endet mit Fehler.
+- **Rollenmodell, Etappe 2a, Akteur aus dem Token (#148, E60):** `RoleClaim` liest die Art des Akteurs (`actor`:
+  `person`, `guest`, `service`) aus dem Claim; ein Gast ohne `sid` wird abgewiesen. `AccessRequest` hat kein Feld
+  `actor` mehr, `AccessCheck` nimmt die Art aus dem Token. Schema `spec/v2/oidc-claims` aus EduKSX-Architektur
+  übernommen (Pflichtfeld `eduksx_roles.actor`).
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

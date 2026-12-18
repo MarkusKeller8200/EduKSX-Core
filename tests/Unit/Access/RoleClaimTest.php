@@ -227,4 +227,33 @@ final class RoleClaimTest extends TestCase
         $this->assertFalse($entry->validAt(self::at(100)));
         $this->assertTrue((new ClaimEntry('reader', ['class' => 'class-3a'], false, 'a-1', 'pedagogy.teacher'))->validAt(self::at(100000)));
     }
+
+    /** E60: Die Art des Akteurs steht im Claim; ohne oder mit unbekanntem Wert wird abgewiesen. */
+    public function test_reads_actor_and_rejects_unknown(): void
+    {
+        $this->assertSame(RoleClaim::PERSON, RoleClaim::read(self::example(), 'registry', self::ORGANIZATION, 'registry', self::at())->actor);
+
+        $service = self::example();
+        $service['eduksx_roles']['actor'] = 'service';
+        $this->assertSame(RoleClaim::SERVICE, RoleClaim::read($service, 'registry', self::ORGANIZATION, 'registry', self::at())->actor);
+
+        foreach (['ohne-akteur', 'unbekannter-akteur'] as $name) {
+            $claims = json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/oidc-claims/invalid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertNotSame([], $this->reasons($claims), $name);
+        }
+    }
+
+    /** E56, E60: Ein Gast ohne Sitzungs-ID liesse sich nicht sperren und wird abgewiesen. */
+    public function test_guest_needs_a_session_id(): void
+    {
+        $guest = self::example();
+        $guest['eduksx_roles']['actor'] = 'guest';
+        unset($guest['sid']);
+        $this->assertStringContainsString('Gastsitzung', implode(' ', $this->reasons($guest)));
+
+        $guest['sid'] = 's-7';
+        $claim = RoleClaim::read($guest, 'registry', self::ORGANIZATION, 'registry', self::at());
+        $this->assertSame(RoleClaim::GUEST, $claim->actor);
+        $this->assertSame('s-7', $claim->sessionId);
+    }
 }

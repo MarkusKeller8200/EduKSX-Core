@@ -2,8 +2,8 @@
     "note": "Unverändert übernommen aus spec/ (Core C11). Nicht von Hand ändern: php bin/spec.php update",
     "repository": "MarkusKeller8200/EduKSX-Architektur",
     "release": "unveröffentlicht",
-    "commit": "0a05c36c674b34d35a51f475577c99c21fa834fa",
-    "date": "2026-12-17",
+    "commit": "4f758e0d85f6b2cde734628ee7db7ea40f795f22",
+    "date": "2026-12-18",
     "files": {
         "v1/connector-problem.schema.json": "add3c3e2e944880e5dec03893c250d88cc73db2bbf447998b16cf0618fbda1ca",
         "v1/connector-profile-deepsign-signature.schema.json": "5002d4d11220c218a26c922e7c176fecd85e52e469dc0afc04762609a57d58c8",
@@ -110,14 +110,16 @@
         "v2/examples/event/valid/access-changed-konfiguration.json": "d97fc6cba71150853ff36d8e6eb0a41ed77fe8379731696fd6b60d593f838151",
         "v2/examples/event/valid/access-changed.json": "dd35a8f1fb70e61fd9de32d399dff53fa4241284acdc29c4d58cf521f4e56bc0",
         "v2/examples/event/valid/user-deleted.json": "1959cb2c54c53e66b4d6980779ca93e14f7a1f7f7df86cf5d399a659d46c53f9",
-        "v2/examples/oidc-claims/invalid/delegation-ohne-quelle.json": "1050b139dee8180eab98845b848bba231bbbef1b8e195729b8689d42b4166f66",
-        "v2/examples/oidc-claims/invalid/leerer-geltungsbereich.json": "2659e251ca715dd1c66b11e83fffe0c1cda15a811b994aba5d543f6f75ff5e31",
-        "v2/examples/oidc-claims/invalid/rollenliste-aus-v1.json": "0e56ede385a1482c67f462bc86d3109d29574e2057dab5945ecd15a7e93707db",
-        "v2/examples/oidc-claims/invalid/unbekannter-geltungsbereich.json": "751476559b06f8eec12ea42a286ca92bca682f9b885ea34a0b177a07b85d4aeb",
-        "v2/examples/oidc-claims/invalid/zwei-module.json": "06d7670907edc7e6ecccd9693903f6ed99316011228258d103da0425c4802eff",
-        "v2/examples/oidc-claims/valid/delegation.json": "57c2057755d2684485f7b7445711a1cff662071082325a2194979f03c86ed10e",
-        "v2/examples/oidc-claims/valid/ohne-rollen.json": "905b4283fb46ae7c100b8632bb747b9bdc36a773bb7aa1813a494c21dda21dfb",
-        "v2/examples/oidc-claims/valid/zwei-zuweisungen.json": "c8191d40b2084f09d9846c18d8987b63429a15cc6569fe3955867448087e7333",
-        "v2/oidc-claims.schema.json": "b67e59adfec3bb8a938866002e674f41589c061344424868715562020faabd74"
+        "v2/examples/oidc-claims/invalid/delegation-ohne-quelle.json": "03a14388bc26fbe024b4c0433286bb3bab4d2f6b90d6fe44f1160895bfc49112",
+        "v2/examples/oidc-claims/invalid/leerer-geltungsbereich.json": "ae0b258a1e3c163a8c9852a7e204e949a24f934964ea96e97f99f966701a998f",
+        "v2/examples/oidc-claims/invalid/ohne-akteur.json": "c8191d40b2084f09d9846c18d8987b63429a15cc6569fe3955867448087e7333",
+        "v2/examples/oidc-claims/invalid/rollenliste-aus-v1.json": "f9afcde989ca35420de8655ddc9270a0d226fe27db678f96d48a95331a83683b",
+        "v2/examples/oidc-claims/invalid/unbekannter-akteur.json": "9955628804a6d670d59ec91c9405ac51ccd18d34f8a4501b0d26b035e8d7b295",
+        "v2/examples/oidc-claims/invalid/unbekannter-geltungsbereich.json": "80d4b18ce5d74d03cc7e08f915d795dd6be1f54c165ebdd3cf03055a384f4ba6",
+        "v2/examples/oidc-claims/invalid/zwei-module.json": "0be76ea152b81c85b3ddc82e9e194443f1f4619567b301e5094abfdc282d0bd8",
+        "v2/examples/oidc-claims/valid/delegation.json": "0b68b22f2420f8b8f8c6b26e4370d6463e0d05dd984e20b9419df3d67959e910",
+        "v2/examples/oidc-claims/valid/ohne-rollen.json": "ac008099985eae6cd28148755ee3f5d77693be5a7599a7f9e68571f8ab399630",
+        "v2/examples/oidc-claims/valid/zwei-zuweisungen.json": "c7117e83f694e573c2fa682a828c744297e4d0f445d73cd77ff443fe028bd9e8",
+        "v2/oidc-claims.schema.json": "a13c68a5c38e186213a6855c8259d35ca9b563bbe9331a6fb07274b84c571bf1"
     }
 }

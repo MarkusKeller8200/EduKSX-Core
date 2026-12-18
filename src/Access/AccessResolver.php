@@ -23,12 +23,13 @@ final class AccessResolver
     /**
      * @param  array<array-key, mixed>  $manifest  Inhalt von `eduksx.access` (Schema 2)
      * @param  list<ClaimEntry>  $entries  Geltende, nicht gesperrte Einträge des Claims ({@see AccessState::allowed()})
+     * @param  string  $actor  Art des Akteurs aus dem Token ({@see RoleClaim::$actor})
      * @param  bool  $stale  Sperrstand veraltet ({@see AccessState::isStale()})
      * @param  bool  $stepUp  Zweiter Faktor frisch bestätigt ({@see RoleClaim::hasFreshSecondFactor()})
      */
-    public static function decide(array $manifest, array $entries, AccessRequest $request, bool $stale, bool $stepUp): AccessDecision
+    public static function decide(array $manifest, array $entries, AccessRequest $request, string $actor, bool $stale, bool $stepUp): AccessDecision
     {
-        $ability = self::ability($manifest, $request, $stale, $stepUp);
+        $ability = self::ability($manifest, $request, $actor, $stale, $stepUp);
         if (is_string($ability)) {
             return new AccessDecision(false, $ability, $request->ability);
         }
@@ -64,9 +65,9 @@ final class AccessResolver
      * @param  list<string>  $types
      * @return list<array<string, string>>
      */
-    public static function scopes(array $manifest, array $entries, AccessRequest $request, array $types, bool $stale, bool $stepUp): array
+    public static function scopes(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp): array
     {
-        $ability = self::ability($manifest, $request, $stale, $stepUp);
+        $ability = self::ability($manifest, $request, $actor, $stale, $stepUp);
         if (is_string($ability)) {
             return [];
         }
@@ -91,7 +92,7 @@ final class AccessResolver
      * @param  array<array-key, mixed>  $manifest
      * @return array<string, mixed>|string
      */
-    private static function ability(array $manifest, AccessRequest $request, bool $stale, bool $stepUp): array|string
+    private static function ability(array $manifest, AccessRequest $request, string $actor, bool $stale, bool $stepUp): array|string
     {
         if (AccessManifest::problems($manifest) !== []) {
             return AccessDecision::MANIFEST_INVALID;
@@ -107,7 +108,7 @@ final class AccessResolver
         if ($ability['protection'] === 'system') {
             return AccessDecision::SYSTEM;
         }
-        if (! in_array($request->actor, (array) $ability['actors'], true)) {
+        if (! in_array($actor, (array) $ability['actors'], true)) {
             return AccessDecision::ACTOR;
         }
         if ($stale && ($ability['protection'] !== 'normal' || $ability['sensitive'] === true)) {
