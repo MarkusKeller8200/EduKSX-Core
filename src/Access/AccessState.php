@@ -404,45 +404,38 @@ final class AccessState
             return [];
         }
 
-        $parents = null;
-        // lokal: Ist die zugewiesene Rolle selbst oder eine Rolle darüber gesperrt, fallen auch ihre geerbten Einträge weg
+        // lokal: Die Sperre einer Rolle gilt auch für die Rollen darunter. Ist die zugewiesene Rolle selbst oder eine Rolle
+        // darüber gesperrt, fallen auch ihre geerbten Einträge weg. Mit Ident gilt, was Ident im Sperrstand nennt.
         $assigned = [];
-        if (self::local() && array_filter(array_keys($blocked), fn (string $key): bool => str_starts_with($key, self::ROLE.' ')) !== []) {
+        $parents = [];
+        $roleLocks = self::local() && array_filter(array_keys($blocked), fn (string $key): bool => str_starts_with($key, self::ROLE.' ')) !== [];
+        if ($roleLocks) {
             $assigned = Assignments::functionRoles($claim->organizationId, array_map(fn (ClaimEntry $entry): string => $entry->assignment, $entries));
             $parents = CustomRoles::parents($claim->organizationId);
         }
 
-        return array_values(array_filter($entries, function (ClaimEntry $entry) use ($blocked, $claim, $assigned, &$parents): bool {
-            foreach (isset($assigned[$entry->assignment]) ? CustomRole::sources($assigned[$entry->assignment], $parents ?? []) : [] as $role) {
-                if (isset($blocked[self::ROLE.' '.$role])) {
-                    return false;
-                }
+        return array_values(array_filter($entries, function (ClaimEntry $entry) use ($blocked, $assigned, $parents, $roleLocks): bool {
+            if ($roleLocks && (self::chainBlocked($blocked, $entry->sourceRole, $parents)
+                || (isset($assigned[$entry->assignment]) && self::chainBlocked($blocked, $assigned[$entry->assignment], $parents)))) {
+                return false;
             }
 
-            return ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
-                && ! isset($blocked[self::ROLE.' '.$entry->sourceRole]) && ! self::ancestorBlocked($blocked, $claim->organizationId, $entry->sourceRole, $parents)
+            return ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment]) && ! isset($blocked[self::ROLE.' '.$entry->sourceRole])
                 && ($entry->delegatedFrom === null || ! isset($blocked[self::ASSIGNMENT.' '.$entry->delegatedFrom]));
         }));
     }
 
     /**
-     * Ist eine Rolle über der Quellrolle gesperrt («Lebenszyklus einer Rolle»: Die Sperre einer Elternrolle gilt auch
-     * für die abgeleiteten Rollen)? Nur im lokalen Betrieb: Mit Ident gilt, was Ident im Sperrstand nennt. Eigene
-     * Rollen der Organisation folgen ihrer Elternkette ({@see CustomRoles}); sie wird höchstens einmal je Prüfung gelesen.
+     * Ist die Rolle selbst oder eine Rolle ihrer Elternkette gesperrt («Lebenszyklus einer Rolle»)? Eigene Rollen der
+     * Organisation folgen ihrer Elternkette ({@see CustomRoles}).
      *
      * @param  array<string, true>  $blocked
-     * @param  array<string, string>|null  $parents  eigene Rollen der Organisation, bei Bedarf geladen
+     * @param  array<string, string>  $parents  eigene Rollen der Organisation → Elternrolle
      */
-    private static function ancestorBlocked(array $blocked, string $organizationId, string $role, ?array &$parents): bool
+    private static function chainBlocked(array $blocked, string $role, array $parents): bool
     {
-        if (! self::local()) {
-            return false;
-        }
-        if (RoleCatalog::isCustomKey($role)) {
-            $parents ??= CustomRoles::parents($organizationId);
-        }
-        foreach (array_slice(CustomRole::sources($role, $parents ?? []), 1) as $parent) {
-            if (isset($blocked[self::ROLE.' '.$parent])) {
+        foreach (CustomRole::sources($role, $parents) as $source) {
+            if (isset($blocked[self::ROLE.' '.$source])) {
                 return true;
             }
         }
