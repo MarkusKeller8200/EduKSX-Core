@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (48): Seite «Plattformbetrieb» ohne Organisation erreichbar, abgewiesene Aufrufe je Zeitfenster
+> zusammengefasst (#334, Entscheide zu F86 b, d, e) im Test. Rollenkonzept Version 1.31 (E91, F91).
+>
 > Stand 18.12.2026 (47): Passkeys im Test (#351, KONZEPT-ANMELDUNG §3a, Plan Core 86 Paket B): `Auth\Passkeys` mit
 > Tabelle `auth_passkeys`, Anmeldung ohne Passwort, zweiter Faktor, Step-up; Bibliothek `web-auth/webauthn-lib` optional.
 >

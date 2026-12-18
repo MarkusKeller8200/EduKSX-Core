@@ -732,8 +732,11 @@ final class PlatformAssignments
     private static function deny(string $action, ?string $id, string $by, string $reason): void
     {
         $known = $id !== null && Str::isUuid($id);
-        SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null,
-            ['reason' => $reason, ...self::by($by)], null, new Actor('user', Str::isUuid($by) ? $by : null));
+        $details = ['reason' => $reason, ...self::by($by)];
+        // ohne Ziel (Aufruf einer Seite): gleiche Ablehnungen desselben Kontos je Zeitfenster ein Eintrag mit Anzahl (F81 d, E91)
+        $write = fn () => SecurityLog::step($action, $known ? ['type' => self::TARGET, 'id' => strtolower((string) $id)] : null, 'denied', null, $details, null,
+            new Actor('user', Str::isUuid($by) ? $by : null));
+        $known ? $write() : AccessAudit::deniedOnce($action, null, ['user', Str::isUuid($by) ? $by : null], $details, $write);
     }
 
     /** Hat diese Person die Rolle in der leichten Stufe selbst vergeben? Dann überprüft und entsperrt sie sie nicht. */
