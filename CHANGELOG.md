@@ -20,6 +20,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
     `eduksx.backups.download_middleware` (Anmeldung, `can:`, `eduksx.step-up`).
   - Unterlagen: Nachtrag Folgenabschätzung (Risiken 24 bis 28, O13, O14), ISDS-Konzept (M20 bis M22), Frage F4 für die
     Vorabkontrolle, `docs/DATENSICHERUNG-KOPIEN.md` (Regel für heruntergeladene Kopien, Textbausteine).
+- **Entzug der Zugehörigkeit aus Ident (#302, Folge von #184):** `ident.membership.removed` geht über `subject` an die
+  neue Methode `Federation\AccountLifecycle::removeMembership($accountId, $organizationId)`: Zugehörigkeit und Rollen
+  entfernen, Sitzungen in der Organisation beenden, ohne weitere Zugehörigkeit Konto sperren bis zur Löschfrist
+  (30 Tage, K2/K6). Ereignis ohne `subject` oder mit unbekanntem Subjekt bleibt ohne Wirkung. Sicherheitsprotokoll
+  `membership.removed_by_ident` mit Konto und Organisation. **Bruch für Module**, die `AccountLifecycle` schon umsetzen
+  (Schnittstelle `@experimental`): Methode ergänzen. Vertrag EduKSX-Architektur PR 257.
 - **Rollenkonzept Version 1.23 (E78):** Rechte der Datensicherung `backups.read`, `backups.create`, `backups.download`
   nur im Plattformkontext, privilegiert mit Step-up und Protokoll, nie vererbbar oder delegierbar, nie für Gäste,
   Servicekonten oder den Organisations-Admin (KONZEPT-DATENSICHERUNG SI11).

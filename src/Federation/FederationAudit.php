@@ -21,7 +21,7 @@ final class FederationAudit
     public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
-    public const LIFECYCLE_EVENTS = ['account.locked_by_ident', 'account.deleted_by_ident', 'organization.removed_by_ident'];
+    public const LIFECYCLE_EVENTS = ['account.locked_by_ident', 'account.deleted_by_ident', 'membership.removed_by_ident', 'organization.removed_by_ident'];
 
     public static function record(string $event, ?string $provider, ?string $accountId = null, ?string $reason = null): void
     {
