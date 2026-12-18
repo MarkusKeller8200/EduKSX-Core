@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (16): Etappe 2c, erster Teil (#157): `Access\RoleMapping` (anpassbare Zuordnung als reine Regeln,
+> Wirkungsanalyse).
+>
 > Stand 18.12.2026 (15): Etappe 2b, achter Teil (#156): Auflagen der Datenschutzprüfung zum Abschluss eingearbeitet
 > (F34–F39), `Assignments::prune()` nach E40; Etappe 2b im Regelnachweis als umgesetzt.
 >

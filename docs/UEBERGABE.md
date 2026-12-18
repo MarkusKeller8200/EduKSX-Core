@@ -47,6 +47,8 @@ kein 0.9.0 an.
 | #156, sechster Teil: sensibel aus dem Manifest (`AssignmentRules::sensitive()`, E43), Delegation (`Assignments::delegate()`; E30, R36; F30–F32) | Im Test |
 | #156: E73 (Delegation erst nach Bestätigung durch eine zweite Person mit `access.delegations.manage`) ist nach Empfehlung umgesetzt; Bestätigung durch Projektverantwortliche:n steht aus | Offen |
 | #156, siebter Teil: lokale Herkunft (`LocalClaim::origin()`, `AccessOrigin` im lokalen Betrieb; F33) | Im Test |
+| #157 (Etappe 2c), erster Teil: `Access\RoleMapping` (reine Regeln der anpassbaren Zuordnung, Wirkungsanalyse; F40, F41) | Im Test |
+| #157, weitere Teile: Zuordnung je Organisation speichern, freigeben und atomar veröffentlichen (R39, R40); eigene Rollen `org.…` (R4); Lebenszyklus des Moduls (R28, R29, E39, E46); Sicherheitsprotokoll nach #188; Datenschutzprüfung zum Abschluss | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
 | #156: Aufbewahrungsfrist der Zuweisungen (5 Jahre nach E40) ist eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an | Offen |
