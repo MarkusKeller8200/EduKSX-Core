@@ -11,6 +11,7 @@ use EduKSX\Core\Tests\TestCase;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Http;
 use OpenSSLAsymmetricKey;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Discovery, Schlüssel und Prüfung des ID-Tokens (docs/PLAN-OIDC-CLIENT-2026-12.md §3 Regeln 1, 6, 7; #217). Schlüssel
@@ -121,25 +122,95 @@ final class IdTokenVerifierTest extends TestCase
 
     public function test_acr_und_amr_nur_mit_freigabe_als_zweiter_faktor(): void
     {
-        $identity = IdTokenVerifier::verify($this->generic(), $this->token(['acr' => 'mfa', 'amr' => ['otp']]), self::NONCE);
+        $identity = IdTokenVerifier::verify($this->generic(), $this->token(['acr' => 'mfa', 'amr' => ['pwd', 'mfa']]), self::NONCE);
 
-        $this->assertNull($identity->acr);
-        $this->assertSame([], $identity->amr);
+        $this->assertFalse($identity->providerFactor, 'ab Werk aus (R6)');
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: bool}> */
+    public static function belege(): array
+    {
+        return [
+            'amr mit mfa' => [['amr' => ['pwd', 'mfa']], true],
+            'amr ohne mfa' => [['amr' => ['pwd', 'otp']], false],
+            'nur acr mfa' => [['acr' => 'mfa'], false],
+            'amr als Text' => [['amr' => 'mfa'], false],
+            'ohne Beleg' => [[], false],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $claims */
+    #[DataProvider('belege')]
+    public function test_faktor_des_anbieters_nur_mit_mfa_in_amr(array $claims, bool $expected): void
+    {
+        $provider = Provider::fromArray('gen', ['kind' => 'generic', 'issuer' => self::ISSUER, 'client_id' => 'client-1', 'second_factor' => true]);
+
+        $identity = IdTokenVerifier::verify($provider, $this->token($claims), self::NONCE);
+
+        $this->assertSame($expected, $identity->providerFactor);
+        $this->assertFalse($identity->freshFactor, 'ohne max_age nie frisch');
+    }
+
+    public function test_entra_belegt_den_faktor_ueber_amr(): void
+    {
+        $issuer = 'https://login.microsoftonline.com/'.self::TENANT.'/v2.0';
+        $this->fakeProvider($issuer);
+        $entra = Provider::fromArray('entra', ['kind' => 'entra', 'tenant_id' => self::TENANT, 'client_id' => 'client-1', 'second_factor' => true]);
+        $base = ['iss' => $issuer, 'tid' => self::TENANT, 'oid' => self::OID];
+
+        $this->assertTrue(IdTokenVerifier::verify($entra, $this->token($base + ['amr' => ['pwd', 'mfa']]), self::NONCE)->providerFactor);
+        $this->assertFalse(IdTokenVerifier::verify($entra, $this->token($base + ['amr' => ['pwd']]), self::NONCE)->providerFactor);
+        $this->assertFalse(IdTokenVerifier::verify($entra, $this->token($base + ['acr' => '1']), self::NONCE)->providerFactor, 'acr aus v1.0 zählt nicht');
+    }
+
+    public function test_frischer_faktor_nur_mit_auth_time_nach_dem_start(): void
+    {
+        $provider = Provider::fromArray('gen', ['kind' => 'generic', 'issuer' => self::ISSUER, 'client_id' => 'client-1', 'second_factor' => true]);
+        $now = CarbonImmutable::now()->getTimestamp();
+        $since = $now - 30;
+        $fresh = fn (array $claims): bool => IdTokenVerifier::verifyWithProfile($provider, $this->token(['amr' => ['mfa']] + $claims), self::NONCE, $since)[0]->freshFactor;
+
+        $this->assertTrue($fresh(['auth_time' => $now - 5]));
+        $this->assertTrue($fresh(['auth_time' => $since - 60]), 'Toleranz');
+        $this->assertFalse($fresh(['auth_time' => $since - 61]), 'alte Anmeldung beim Anbieter');
+        $this->assertFalse($fresh(['auth_time' => $now + 61]), 'in der Zukunft');
+        $this->assertFalse($fresh(['auth_time' => (string) $now]), 'kein Zahlwert');
+        $this->assertFalse($fresh([]), 'ohne auth_time');
+    }
+
+    public function test_google_verlangt_eine_freigegebene_domaene(): void
+    {
+        $this->fakeProvider(Provider::GOOGLE_ISSUER);
+        $google = Provider::fromArray('google', ['kind' => 'google', 'client_id' => 'client-1', 'domains' => ['schule.example']]);
+        $base = ['iss' => Provider::GOOGLE_ISSUER];
+
+        $identity = IdTokenVerifier::verify($google, $this->token($base + ['hd' => 'Schule.Example', 'amr' => ['mfa']]), self::NONCE);
+        $this->assertSame('sub-0001', $identity->subject);
+        $this->assertFalse($identity->providerFactor, 'Google belegt nie einen Faktor');
+        $this->assertStringNotContainsString('schule.example', strtolower(serialize($identity)), 'hd wird nicht gespeichert (R6)');
+
+        $this->assertRefused('domain', $this->token($base), $google);
+        $this->assertRefused('domain', $this->token($base + ['hd' => 'andere.example']), $google);
+        $this->assertRefused('domain', $this->token($base + ['hd' => 'sub.schule.example']), $google);
+        $this->assertRefused('domain', $this->token($base + ['hd' => ['schule.example']]), $google);
+        // gleiche E-Mail-Domäne ohne hd (privates Konto) genügt nicht
+        $this->assertRefused('domain', $this->token($base + ['email' => 'person@schule.example', 'email_verified' => true]), $google);
     }
 
     public function test_gueltiges_token_ergibt_nur_die_identitaet(): void
     {
         $provider = Provider::fromArray('gen', ['kind' => 'generic', 'issuer' => self::ISSUER, 'client_id' => 'client-1', 'second_factor' => true]);
-        $identity = IdTokenVerifier::verify($provider, $this->token(['email' => 'person@example.test', 'name' => 'Erfunden', 'acr' => 'mfa', 'amr' => ['pwd', 'otp'], 'sid' => 'sid-1']), self::NONCE);
+        $identity = IdTokenVerifier::verify($provider, $this->token(['email' => 'person@example.test', 'name' => 'Erfunden', 'acr' => 'urn:geheim-acr', 'amr' => ['pwd', 'mfa'], 'sid' => 'sid-1']), self::NONCE);
 
         $this->assertSame('gen', $identity->provider);
         $this->assertSame(self::ISSUER, $identity->issuer);
         $this->assertSame('sub-0001', $identity->subject);
-        $this->assertSame('mfa', $identity->acr);
-        $this->assertSame(['pwd', 'otp'], $identity->amr);
+        $this->assertTrue($identity->providerFactor);
         $this->assertSame('sid-1', $identity->sid);
         $this->assertNull($identity->tenantId);
-        $this->assertStringNotContainsString('person@example.test', serialize($identity));
+        foreach (['person@example.test', 'urn:geheim-acr', 'pwd'] as $raw) {
+            $this->assertStringNotContainsString($raw, serialize($identity), 'nur das Ergebnis (R6)');
+        }
     }
 
     public function test_es256_wird_angenommen(): void
