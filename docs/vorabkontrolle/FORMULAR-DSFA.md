@@ -71,11 +71,14 @@ Status: Im Test
 
 - **Anmeldung:** Die Person meldet sich über den Anmeldedienst der Plattform an (Zitadel, wahlweise über Edulog). Ident
   führt keine Passwörter und keine eigene Anmeldung. Beim ersten Mal legt Ident ein Konto an und schlägt eine
-  Zugehörigkeit vor; sie gilt erst, wenn ein Organisations-Admin sie bestätigt hat.
+  Zugehörigkeit vor; sie gilt erst nach einer Bestätigung. Vorgesehen ist die Bestätigung durch einen
+  Organisations-Admin; heute bestätigt der Plattformbetrieb mit einem protokollierten Befehl (Ident, Risiko I2).
 - **Rollen vergeben:** Berechtigte Personen der Schule weisen Funktionsrollen zu, befristen, überprüfen jährlich,
   sperren und entziehen sie. Niemand weist sich selbst Rechte zu; sensible Rollen brauchen eine zweite Person.
 - **Zugriff prüfen:** Ein Modul erhält im Token nur die Rollen der angemeldeten Person für dieses Modul und diese
   Organisation. Es prüft jedes einzelne Recht auf dem Server und ruft den Sperrstand bei Ident ab (Abrufverfahren).
+  So ist es beschlossen; heute nennt das Token von Ident noch die Rollen aller Module, ohne Bezug zur Organisation
+  (Ident, Risiko I1; ändert mit Etappe 3).
 - **Zugang ohne Konto:** Die Schule stellt einen befristeten Zugang aus, höchstens 90 Tage, nie für privilegierte
   Rechte oder besondere Personendaten. Drei Formen: Link und Code über getrennte Wege; Link mit einem Einmalcode, der
   erst in der laufenden Anmeldung entsteht, höchstens 10 Minuten gilt und über denselben Weg kommen darf (E70); Link
@@ -93,7 +96,7 @@ Status: Im Test
 
 | Empfangende | Was | Status |
 | --- | --- | --- |
-| Module der Plattform | Rollen im Token, Sperrstand, Meldungen über Änderungen; nur was das Modul und die angefragte Organisation betrifft | Im Test |
+| Module der Plattform | Rollen im Token, Sperrstand, Meldungen über Änderungen; nur was das Modul und die angefragte Organisation betrifft | Im Test (Core), Offen (Ident, Etappe 3) |
 | Anmeldedienst (Zitadel), Edulog | Profil, E-Mail-Adresse und technische Kennungen für die Anmeldung | Im Test |
 | Kontrollrollen der eigenen Organisation (Datenschutz, Informationssicherheit, Revision) | Protokolle und Rollen-Rechte-Matrix, keine Fachdaten | Im Test |
 | Andere Schulgemeinde beim Übertritt | Personen der anderen Gemeinde arbeiten mit einer bestätigten, befristeten Zuweisung der aufnehmenden Organisation | Offen (Etappe 4) |
@@ -187,7 +190,7 @@ Einzelnen stehen im [ISDS-Konzept](ISDS-KONZEPT.md), Abschnitt 5.3 (M1 bis M19).
 
 | Nr. | Massnahme | Wirkt auf | Dokumentation vorhanden | Status |
 | --- | --- | --- | --- | --- |
-| G1 | Zugriff nur mit ausdrücklichem Recht, geprüft auf dem Server im Kontext genau einer Organisation; ein Token je Modul und Organisation; Vererbung nur additiv und nie für besondere Personendaten | A | ja: Rollenkonzept, Beilage Risiken 1, 2 | Im Test |
+| G1 | Zugriff nur mit ausdrücklichem Recht, geprüft auf dem Server im Kontext genau einer Organisation; ein Token je Modul und Organisation; Vererbung nur additiv und nie für besondere Personendaten | A | ja: Rollenkonzept, Beilage Risiken 1, 2 | Im Test (Core), Offen (Token von Ident, Etappe 3) |
 | G2 | Kurzlebige Tokens (höchstens 5 Minuten), Sperren wirken ab Eingang der Meldung, zweiter Faktor für privilegierte Rechte; Zugang ohne Konto befristet, nur als Prüfwert gespeichert, Sperre nach Fehlversuchen. Verbleibend: Wer beim Einmalcode auf Anforderung das Postfach hat, hat Link und Code; wer Brief und Link hat, kommt bis zur Frist hinein | B, C | ja: Rollenkonzept, Beilage Risiken 5, 6 | Im Test |
 | G3 | Vergabe mit Funktionstrennung: keine Zuweisung an die eigene Person, zweite Person bei sensiblen Rollen, Verwalten gibt keine Fachrechte; Befristung und jährliche Überprüfung mit Sperre bei Versäumnis | A, C | ja: Rollenkonzept, Beilage Risiken 3, 4 | Im Test |
 | G4 | Datenminimierung: nur technische Kennungen in Token, Meldungen und Sperrstand; Geltungsbereiche auf ein einzelnes Kind oder eine Beziehung nie im Token; Protokolle ohne Inhalte; kein lückenloses Protokoll erlaubter Zugriffe | D, E | ja: Rollenkonzept, Beilage Abschnitt 2, Risiken 7, 9 | Im Test |
@@ -199,7 +202,7 @@ Termine setzt das Organ mit dem Projekt und dem Betrieb. Alle Massnahmen sind Vo
 
 | Nr. | Massnahme | Wirkt auf | Geplant per | Status |
 | --- | --- | --- | --- | --- |
-| N1 | Zuweisungen, Vergabe und Gegenstellen in Ident (Etappe 3, Ident #36); externe Schulgemeinden im Übertritt (Etappe 4, Ident #37); klären, wer im Anmeldedienst die Angaben für die Verknüpfung mit Edulog setzen darf | A, B, C | [Datum], vor Produktivbetrieb | Offen |
+| N1 | Zuweisungen, Vergabe und Gegenstellen in Ident (Etappe 3, Ident #36); externe Schulgemeinden im Übertritt (Etappe 4, Ident #37); klären, wer im Anmeldedienst die Angaben für die Verknüpfung mit Edulog setzen darf; Lücken aus der Folgenabschätzung von Ident schliessen (I1 Token je Modul und Organisation, I2 Bestätigung durch Organisations-Admins, I13 Konten ohne Löschweg, I14 Konten ohne Rollenprüfung) | A, B, C | [Datum], vor Produktivbetrieb | Offen |
 | N2 | Sicherheitsprotokoll vollständig: Fristen je Kategorie, Lesezugriff nur für Kontrollrollen, Schutz vor Veränderung, Leseprotokoll für besondere Personendaten (#188, #157) | D, E, F | [Datum], vor Produktivbetrieb | In Arbeit |
 | N3 | Sicherheitsnachweis für Ident und jedes Modul: Prüfung nach OWASP ASVS Level 2, Scan und Penetrationstest | A, B, D | [Datum], vor Produktivbetrieb | Offen |
 | N4 | Betrieb: Ident mit zwei Instanzen, Überwachung, Sicherung und Wiederherstellungstest, Ablauf bei Datenschutzverletzungen; Vertrag über das Bearbeiten im Auftrag | B, F | [Datum], vor Produktivbetrieb | Offen |
@@ -282,4 +285,4 @@ Status: Offen
 ## Verlauf
 
 - 2026-12-18: angelegt als Entwurf (#244), auf Grundlage der Folgenabschätzung zum Rollenmodell (Stand 18.12.2026) und
-  der Unterlagen von Ident (Stand 17./18.12.2026).
+  der Unterlagen von Ident (Stand 18.12.2026, Risiken I1 bis I14).

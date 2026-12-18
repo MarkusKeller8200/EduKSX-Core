@@ -43,7 +43,7 @@ als Entwurf zur Prüfung vorgelegt.
 | --- | --- | --- | --- | --- |
 | Person | Anmeldedienst | Anmeldung, zweiter Faktor | verschlüsselte Verbindung | Offen (Betrieb) |
 | Anmeldedienst | Ident | Aufrufe beim Anmelden und beim Ausstellen des Tokens, Meldung gelöschter Konten | signiert, je Ziel eigener Schlüssel, jede Signatur gilt nur einmal | Im Test |
-| Ident über den Anmeldedienst | Modul | Token mit Organisationen und Modulrollen, höchstens 5 Minuten gültig; nur technische Kennungen | signiertes Token, ein Token je Modul und Organisation | Im Test |
+| Ident über den Anmeldedienst | Modul | Token mit Organisationen und Modulrollen, höchstens 5 Minuten gültig; nur technische Kennungen | signiertes Token, ein Token je Modul und Organisation | Im Test (Core), Offen (Ident: heute Rollen aller Module ohne Bezug zur Organisation, Etappe 3) |
 | Modul | Ident | Abruf von Sperrstand und Herkunft | nur für das eigene Modul und die angefragte Organisation | Offen (Gegenstellen, Etappe 3) |
 | Ident | Module | Meldungen über Änderungen an Konten, Zugehörigkeiten und Rollen; nur Kennungen, keine Namen | signiert, nur verschlüsselte Verbindung, nur abonnierte Arten | Im Test |
 
@@ -133,7 +133,7 @@ Spalte «Zuständig»: Anwendung (Ident, Core, Modul), Betrieb (Plattformbetrieb
 | --- | --- | --- | --- | --- | --- |
 | M1 | Anmeldung | Anmeldung nur über den Anmeldedienst; zweiter Faktor, höchstens 15 Minuten alt, für privilegierte Vergaben und wo ein Recht ihn verlangt | Betrieb, Anwendung | B | Im Test (Core), Offen (Anmeldedienst) |
 | M2 | Sitzung | Tokens höchstens 5 Minuten; Kontosperre wirkt ab Eingang der Meldung; reguläre Entzüge nach höchstens 5 Minuten | Anwendung | B, C | Im Test |
-| M3 | Mandantentrennung | Jede Prüfung im Kontext genau einer Organisation; ein Token je Modul und Organisation; Tests mit zwei Organisationen | Anwendung | A | Im Test |
+| M3 | Mandantentrennung | Jede Prüfung im Kontext genau einer Organisation; ein Token je Modul und Organisation; Tests mit zwei Organisationen | Anwendung | A | Im Test (Core), Offen (Token von Ident, Etappe 3) |
 | M4 | Berechtigung | Rollenkonzept nach Abschnitt 6: Vier-Augen-Prinzip bei sensiblen Rollen, keine Selbstzuweisung, Vorschau vor jeder Änderung, Freigabe neuer Rechte nach einem Update | Anwendung, Organ | A | Im Test (Core), Offen (Ident, Etappe 3) |
 | M5 | Lebensdauer der Rechte | Enddatum oder jährliche Überprüfung, Sperre bei Versäumnis; Klassen und Gruppen enden mit dem Schuljahr; Externe immer befristet und mit Grundlage | Anwendung, Organ | C | Im Test (Core), Offen (Ident) |
 | M6 | Zugang ohne Konto | Link und Code über getrennte Wege; über denselben Weg nur ein Einmalcode, der erst in der laufenden Anmeldung entsteht und höchstens 10 Minuten gilt; mehrfach gültiger Zugangscode nur per Brief oder persönlich; nur Prüfwerte gespeichert, Sperre nach Fehlversuchen, höchstens 90 Tage, nie privilegierte Rechte oder besondere Personendaten | Anwendung, Organ | B | Im Test |

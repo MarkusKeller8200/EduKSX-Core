@@ -34,7 +34,7 @@ Als Beilagen dienen die ausführlichen Fassungen, aus denen das Formular zusamme
 | Beilage | Wo | Status |
 | --- | --- | --- |
 | Folgenabschätzung zum Rollenmodell (23 Risiken, offene Punkte O1–O11) | [DATENSCHUTZ-FOLGENABSCHAETZUNG.md](../DATENSCHUTZ-FOLGENABSCHAETZUNG.md) | Im Test |
-| Folgenabschätzung von Ident | [EduKSX-Ident, DATENSCHUTZ-FOLGENABSCHAETZUNG.md](https://github.com/MarkusKeller8200/EduKSX-Ident/blob/main/docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md) | Offen (Abschnitte 2, 4 und 5 und die Bewertung von fünf Risiken sind noch leer, Ident #68) |
+| Folgenabschätzung von Ident | [EduKSX-Ident, DATENSCHUTZ-FOLGENABSCHAETZUNG.md](https://github.com/MarkusKeller8200/EduKSX-Ident/blob/main/docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md) | Im Test (Entwurf mit den Risiken I1 bis I14, Ident #68) |
 | Verzeichnis der Bearbeitungen von Ident | [EduKSX-Ident, DATENSCHUTZ-VERZEICHNIS.md](https://github.com/MarkusKeller8200/EduKSX-Ident/blob/main/docs/DATENSCHUTZ-VERZEICHNIS.md) | In Arbeit (Rechtsgrundlagen, Löschfristen und Datenort offen) |
 | Rollenkonzept | [KONZEPT-ROLLEN.md](../KONZEPT-ROLLEN.md) | Im Test |
 | Musterinformation zum Zugang ohne Konto | [MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md](../MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md) (#243) | Im Test |
@@ -69,7 +69,7 @@ der Einreichung stellen kann.
 | Punkt | Folge | Status |
 | --- | --- | --- |
 | Das Formular der Datenschutzbeauftragten lag beim Schreiben nicht im Original vor. Der Aufbau folgt einer beim Kanton veröffentlichten Fassung der Vorlage (Hermes-Vorlagen des Kantons Zürich) und den Merkblättern | Vor dem Übertragen den Aufbau mit dem aktuellen Formular vergleichen | Offen |
-| Die Folgenabschätzung von Ident ist erst teilweise ausgefüllt | Die Angaben zu Ident stammen aus dem Verzeichnis, den Entscheiden in `docs/DATENSCHUTZ.md` und dem Betriebsdokument von Ident; die eigene Bewertung der Risiken von Ident fehlt (Ident #68) | Offen |
+| Ident erfüllt das beschlossene Rollenmodell noch nicht: Das Token nennt die Rollen aller Module ohne Bezug zur Organisation (I1), Zugehörigkeiten bestätigt heute nur der Plattformbetrieb (I2), Konten ohne abgeschlossene Anmeldung haben keinen Löschweg (I13), ausserhalb von Edulog entstehen Konten ohne Rollenprüfung (I14) | Vor der Einreichung schliessen oder im Formular als geplante Massnahme mit Termin führen (N1) | Offen |
 | Ident hält in `docs/DATENSCHUTZ.md` fest «keine besonderen Personendaten»; das Formular kreuzt das Merkmal vorsorglich an, weil Zuweisungen auf einzelne Lernende mit Etappe 3 bei Ident liegen werden | Beim Fertigstellen der Folgenabschätzung von Ident abgleichen (Ident #68) | Offen |
 | Die Etappen 3 und 4 (Zuweisungen und Gegenstellen in Ident, externe Schulgemeinden) sind noch nicht gebaut | Die Unterlagen beschreiben das beschlossene Konzept; vor dem Produktivbetrieb werden sie gegen den gebauten Stand nachgeführt | Offen |
 | Verweise meinen das bisherige IDG; das totalrevidierte IDG ist noch nicht in Kraft | Begriffe und Paragrafen vor der Einreichung prüfen (EduKSX-Architektur #234) | Offen |
