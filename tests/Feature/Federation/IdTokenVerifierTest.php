@@ -80,7 +80,11 @@ final class IdTokenVerifierTest extends TestCase
     {
         $details = openssl_pkey_get_details(self::privateKey($kid));
         if (str_starts_with($kid, 'ec')) {
-            return ['kty' => 'EC', 'crv' => 'P-256', 'kid' => $kid, 'use' => 'sig', 'x' => JWT::urlsafeB64Encode($details['ec']['x']), 'y' => JWT::urlsafeB64Encode($details['ec']['y'])];
+            // OpenSSL lässt führende Nullbytes weg; RFC 7518 §6.2.1.2 verlangt volle 32 Bytes (#250)
+            $x = str_pad($details['ec']['x'], 32, "\0", STR_PAD_LEFT);
+            $y = str_pad($details['ec']['y'], 32, "\0", STR_PAD_LEFT);
+
+            return ['kty' => 'EC', 'crv' => 'P-256', 'kid' => $kid, 'use' => 'sig', 'x' => JWT::urlsafeB64Encode($x), 'y' => JWT::urlsafeB64Encode($y)];
         }
 
         return ['kty' => 'RSA', 'kid' => $kid, 'use' => 'sig', 'n' => JWT::urlsafeB64Encode($details['rsa']['n']), 'e' => JWT::urlsafeB64Encode($details['rsa']['e'])];
@@ -143,6 +147,21 @@ final class IdTokenVerifierTest extends TestCase
         $this->published[] = $this->jwk('ec-1');
 
         $this->assertSame('sub-0001', IdTokenVerifier::verify($this->generic(), $this->token([], 'ec-1'), self::NONCE)->subject);
+    }
+
+    public function test_es256_mit_fuehrender_null_in_der_koordinate(): void
+    {
+        for ($i = 0; $i < 5000 && ! isset(self::$keys['ec-null']); $i++) {
+            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+            $ec = $key !== false ? (openssl_pkey_get_details($key)['ec'] ?? null) : null;
+            if (is_array($ec) && (strlen($ec['x']) < 32 || strlen($ec['y']) < 32)) {
+                self::$keys['ec-null'] = $key;
+            }
+        }
+        $this->assertArrayHasKey('ec-null', self::$keys, 'Schlüssel mit führender Null gefunden');
+        $this->published[] = $this->jwk('ec-null');
+
+        $this->assertSame('sub-0001', IdTokenVerifier::verify($this->generic(), $this->token([], 'ec-null'), self::NONCE)->subject);
     }
 
     public function test_alg_none_und_hs256_werden_abgelehnt(): void

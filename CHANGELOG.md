@@ -268,6 +268,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.events.signature_rejected`.
 
 ### Behoben
+- **Test ES256 (#250):** Die Testhilfe füllt die EC-Koordinaten auf 32 Bytes auf (RFC 7518 §6.2.1.2); bisher schlug
+  `IdTokenVerifierTest` in etwa 2 von 256 Läufen fehl. Neuer Test mit führender Null.
 - **PHPStan 2.4:** überflüssiges `array_values()` in `ArchiveOffers::files()` entfernt (Meldung `arrayValues.list`).
 
 ### Doku
