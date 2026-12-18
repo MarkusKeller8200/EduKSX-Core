@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Seite «Protokoll» der Rechteverwaltung (#188):** Unter `protokoll` zeigt die gemeinsame Rechteverwaltung das
+  Sicherheitsprotokoll der eigenen Organisation (Filter nach Aktion, Ergebnis, Zeitraum), gibt Auskunft zu einem Konto
+  und exportiert mit `access.audit.export`, Begründung und frischem zweitem Faktor. Festlegung F82.
 - **Musterinformation Protokollierung (#242):** `docs/MUSTERINFORMATION-PROTOKOLLIERUNG.md` für Mitarbeitende (Umfang,
   Zweck, Fristen, Leserechte, Rechte der Betroffenen), abgeglichen mit dem Sicherheitsprotokoll.
 - **Sicherheitsprotokoll lesen, Auskunft und Export (#188, dritter Teil; #157):** `Security\SecurityLogReader`

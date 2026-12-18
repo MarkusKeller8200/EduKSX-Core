@@ -56,6 +56,7 @@ kein 0.9.0 an.
 | #188, erster Teil (K1, K2, K7): `SecurityLog::step()` mit Ziel und Ergebnis, Hash-Version 2, `Actor::console()`; Plan K1–K8 mit fünf offenen Entscheiden liegt als Kachel bei Markus | Im Test |
 | #188, zweiter Teil (K4, K5, K8; Entscheide 18.12.2026): Fristen je Kategorie, leere Hülle (DB-Standard A7a, EduKSX-Architektur #238), Halt auf Auswahl (`Security\SecurityHolds`), Vergessen, Löschnachweis; F76–F80. Datenschutzprüfung «unbedenklich mit Auflagen», Code-Auflagen eingearbeitet. Merge erst nach dem Nachtrag in EduKSX-Architektur | Im Test |
 | #188, dritter Teil (K3, K6): `Security\SecurityLogReader`, `Access\AuditLog` (Lesen, Auskunft, Export mit `access.audit.export`, E75), `AccessAudit::toSecurityLog()` (R43); F81. `2c` steht in `umgesetzt` | Im Test |
+| #188, Seite «Protokoll» der Rechteverwaltung (`Http\Controllers\AccessAuditController`, Ansicht `access/audit`, Adresse `protokoll`): Liste, Auskunft zu einem Konto, Export mit zweitem Faktor; F82 | Im Test |
 | #188, offen aus F77, F78, F80 und F81: Obergrenze, Ziel bei Zuordnung und Rollen, Recht, Seite und Höchstdauer für den Halt, Abgleich der Hüllen, Folgenabschätzung, zweiter Faktor vor dem Export, Seite «Protokoll» | Offen |
 | #157, vierter Teil: eigene Rollen der Schule (`Access\CustomRole`, `Access\CustomRoles`, Tabelle `access_custom_roles`; R4, R24; F48–F51) | Im Test |
 | #157, fünfter Teil: Rollen-Rechte-Matrix (`Access\RoleMatrix`, `Access\MatrixExport`; R10) und Deaktivierung des Moduls je Organisation (`AccessLocks::suspendModule()`; R28); F52, F53 | Im Test |

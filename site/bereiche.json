@@ -370,6 +370,11 @@
         },
         {
             "von": "Http",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
             "nach": "Service",
             "rueckbezug": false
         },
