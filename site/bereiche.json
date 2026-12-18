@@ -278,6 +278,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Backup",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Console",
             "rueckbezug": false
         },
@@ -348,7 +353,17 @@
         },
         {
             "von": "Events",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
             "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Kern",
             "rueckbezug": false
         },
         {
@@ -584,6 +599,11 @@
         {
             "von": "System",
             "nach": "Erasure",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Events",
             "rueckbezug": false
         },
         {

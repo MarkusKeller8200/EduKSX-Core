@@ -47,23 +47,24 @@ final class IdentReconciliationCommand extends Command
         try {
             if ($this->option('freigeben') || $this->option('verwerfen')) {
                 $decided = $this->option('freigeben')
-                    ? IdentReconciliation::release((string) $this->option('lauf'), (string) $this->option('person'), (string) $this->option('grund'))
-                    : IdentReconciliation::discard((string) $this->option('lauf'), (string) $this->option('person'), (string) $this->option('grund'));
+                    ? IdentReconciliation::release($this->text('lauf'), $this->text('person'), $this->text('grund'))
+                    : IdentReconciliation::discard($this->text('lauf'), $this->text('person'), $this->text('grund'));
                 $this->line("{$decided} Lauf/Läufe entschieden.");
                 if (! IdentReconciliation::enabled()) {
                     return self::SUCCESS;
                 }
             } elseif ($this->option('vermerke-aufheben')) {
-                $this->line(IdentReconciliation::releaseAll((string) $this->option('person'), (string) $this->option('grund')).' Vermerk(e) aufgehoben.');
+                $this->line(IdentReconciliation::releaseAll($this->text('person'), $this->text('grund')).' Vermerk(e) aufgehoben.');
 
                 return self::SUCCESS;
             } elseif ($this->option('schwelle') !== []) {
                 $values = [];
-                foreach ((array) $this->option('schwelle') as $pair) {
-                    [$key, $value] = array_pad(explode('=', (string) $pair, 2), 2, '');
+                $pairs = $this->option('schwelle');
+                foreach (is_array($pairs) ? $pairs : [] as $pair) {
+                    [$key, $value] = array_pad(explode('=', is_string($pair) ? $pair : '', 2), 2, '');
                     $values[$key] = is_numeric($value) ? $value + 0 : $value;
                 }
-                IdentReconciliation::setThresholds($values, (string) $this->option('person'), (string) $this->option('grund'));
+                IdentReconciliation::setThresholds($values, $this->text('person'), $this->text('grund'));
                 $this->line('Schwellen geändert.');
 
                 return self::SUCCESS;
@@ -86,6 +87,13 @@ final class IdentReconciliationCommand extends Command
         }
 
         return $result['result'] === 'failed' || $result['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function text(string $name): string
+    {
+        $value = $this->option($name);
+
+        return is_string($value) ? $value : '';
     }
 
     private function status(): int

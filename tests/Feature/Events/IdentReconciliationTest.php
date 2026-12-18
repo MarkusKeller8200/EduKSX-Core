@@ -13,11 +13,14 @@ use EduKSX\Core\Events\IdentReconciliationFailed;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AccountReconciliation;
 use EduKSX\Core\Federation\AccountResolver;
+use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Tests\TestCase;
 use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -27,6 +30,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -525,6 +529,34 @@ final class IdentReconciliationTest extends TestCase
         $this->artisan('eduksx:bestandsabgleich')->assertExitCode(1);
     }
 
+    public function test_anmeldung_ueber_ident_gesperrt_bei_unknown_und_offenem_pflichtlauf(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        foreach (range(2, 4) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+        }
+        $this->ident['sub-0001|'.self::ORG] = 'unknown';
+        IdentReconciliation::run();
+        $request = Request::create('/anmelden/extern/rueckruf');
+        $request->setLaravelSession($this->app['session.store']);
+
+        try {
+            FederatedLogin::complete($request, new Identity('ident', self::ISSUER, 'sub-0001'), $this->accounts);
+            $this->fail('Vermerk unknown');
+        } catch (FederationFailed $e) {
+            $this->assertSame('account_locked', $e->reason);
+        }
+        $this->assertSame(302, FederatedLogin::complete($request, new Identity('ident', self::ISSUER, 'sub-0002'), $this->accounts)->getStatusCode());
+
+        DB::table(IdentReconciliation::SETTINGS)->update(['restore_pending_at' => CarbonImmutable::now()]);
+        try {
+            FederatedLogin::complete($request, new Identity('ident', self::ISSUER, 'sub-0002'), $this->accounts);
+            $this->fail('Pflichtlauf offen');
+        } catch (FederationFailed $e) {
+            $this->assertSame('account_locked', $e->reason);
+        }
+    }
+
     public function test_faellig_ab_der_startzeit_der_instanz(): void
     {
         $this->account($this->acc(1), 'sub-0001');
@@ -575,7 +607,7 @@ class LifecycleOnlyAccounts implements AccountLifecycle, AccountResolver
 {
     public function find(string $accountId): ?Authenticatable
     {
-        return null;
+        return new GenericUser(['id' => $accountId]);
     }
 
     public function findByLogin(string $login): ?Authenticatable
@@ -610,7 +642,7 @@ class LifecycleOnlyAccounts implements AccountLifecycle, AccountResolver
 
     public function login(Request $request, Authenticatable $account, Identity $identity): Response
     {
-        return new Response('');
+        return new RedirectResponse('/start');
     }
 
     /** @var list<list<string>> */

@@ -39,7 +39,6 @@ final class FederatedLoginTest extends TestCase
     protected function defineDatabaseMigrations(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
-        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/ident-reconciliation');
     }
 
     protected function defineEnvironment($app): void
@@ -185,32 +184,6 @@ final class FederatedLoginTest extends TestCase
         } catch (FederationFailed $e) {
             $this->assertSame('account_locked', $e->reason);
         }
-    }
-
-    public function test_bestandsabgleich_sperrt_anmeldung_ueber_ident(): void
-    {
-        // #310: Vermerk «unknown» und offener Pflichtlauf nach dem Zurückspielen sperren nur den Anbieter für Ident
-        config()->set('eduksx.federation.ident_provider', 'gen');
-        IdentityLinks::link($this->identity(), '17');
-        DB::table('ident_reconciliation_marks')->insert(['id' => '0193a1b2-0000-7000-8000-00000000aa01', 'account_id' => '17', 'organization_id' => '00000000-0000-0000-0000-000000000000', 'status' => 'unknown', 'state_id' => '0193a1b2-0000-7000-8000-00000000d001', 'run_id' => '0193a1b2-0000-7000-8000-00000000aa02', 'first_seen_at' => now(), 'recount' => false]);
-        try {
-            FederatedLogin::complete($this->request(), $this->identity(), $this->accounts);
-            $this->fail('Vermerk unknown');
-        } catch (FederationFailed $e) {
-            $this->assertSame('account_locked', $e->reason);
-        }
-
-        DB::table('ident_reconciliation_marks')->delete();
-        DB::table('ident_reconciliation_settings')->insert(['id' => 1, 'unknown_count' => 2, 'unknown_percent' => 1, 'removed_count' => 5, 'removed_percent' => 5, 'restore_pending_at' => now()]);
-        try {
-            FederatedLogin::complete($this->request(), $this->identity('sub-0009'), $this->accounts);
-            $this->fail('Pflichtlauf offen');
-        } catch (FederationFailed $e) {
-            $this->assertSame('account_locked', $e->reason);
-        }
-
-        config()->set('eduksx.federation.ident_provider', 'anderer');
-        $this->assertSame(302, FederatedLogin::complete($this->request(), $this->identity(), $this->accounts)->getStatusCode());
     }
 
     public function test_entra_fremder_mandant_wird_abgelehnt(): void
