@@ -52,6 +52,7 @@ final class FederatedLoginTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        app()->setLocale('de');
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T03:00:00Z'));
         $this->accounts = new TestAccounts([
             ['id' => '17', 'login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'],
