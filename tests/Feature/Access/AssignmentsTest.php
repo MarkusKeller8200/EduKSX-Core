@@ -238,7 +238,7 @@ final class AssignmentsTest extends TestCase
         $officer = ['functionRole' => 'governance.data_protection_officer', 'scopes' => ['organization' => self::ORG]];
         $this->assertNotSame([], self::refused(fn () => Assignments::request(self::assignment($officer), 'konto-1')));
 
-        Assignments::request(self::assignment([...$officer, 'subject' => 'konto-20']), 'konto-1');
+        self::approved(Assignments::request(self::assignment([...$officer, 'subject' => 'konto-20']), 'konto-1'), 'governance.data_protection_officer', 'konto-2', 'konto-51');   // HI4: erst mit zweiter Person wirksam
         $this->assertNotSame([], self::refused(fn () => self::admin('konto-20')));
         Assignments::installFirstAdmin(self::OTHER, 'konto-60');
         $this->assertSame(Assignments::ACTIVE, Assignments::state(self::admin('konto-20', 'konto-60', self::OTHER)));   // je Organisation

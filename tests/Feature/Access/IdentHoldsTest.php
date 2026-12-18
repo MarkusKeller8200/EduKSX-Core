@@ -8,6 +8,7 @@ use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\ClaimAuthority;
 use EduKSX\Core\Access\ProcessingRestrictionRefused;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleClaim;
@@ -18,7 +19,9 @@ use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -97,6 +100,9 @@ final class IdentHoldsTest extends TestCase
         self::$version = 0;
         self::state();
         $this->fakeIdent();
+        Event::listen(MessageLogged::class, function (MessageLogged $m): void {
+            $this->logged[] = $m->message.' '.json_encode($m->context);
+        });
         // Einträge der betroffenen Person im Protokoll des Moduls (Kennung aus Ident nur in den Angaben)
         SecurityLog::step('login.failed', null, 'failed', self::ORG, ['by' => self::TARGET], null, new Actor('user', null));
         SecurityLog::step('login.failed', null, 'failed', self::ORG, ['by' => strtolower(self::TARGET)], null, new Actor('user', null));
@@ -200,6 +206,9 @@ final class IdentHoldsTest extends TestCase
     {
         $this->answer = [$level, $withdrawn, $override, $status];
     }
+
+    /** @var list<string> Meldungen im Anwendungsprotokoll (zur Diagnose) */
+    private array $logged = [];
 
     /** @var array{0: string, 1: bool, 2: array<string, mixed>, 3: int} */
     private array $answer = ['none', false, [], 200];
@@ -311,6 +320,7 @@ final class IdentHoldsTest extends TestCase
         $this->assertSame('open', DB::table('security_hold_requests')->where('id', $request)->value('state'));
 
         $this->staffing('one');
+        $this->assertSame(ClaimAuthority::ONE, ClaimAuthority::staffing(self::ORG, ['rights' => ['access.audit.hold']]), implode(' | ', $this->logged));
         AuditHolds::confirmAsApprovingAuthority(self::ORG, $request, self::president());
         $this->assertSame('confirmed', DB::table('security_hold_requests')->where('id', $request)->value('state'));
         $ok = DB::table('security_events')->where('action', 'access.audit.hold_confirmed')->where('result', 'ok')->sole();
@@ -352,7 +362,8 @@ final class IdentHoldsTest extends TestCase
 
         // Sicherheitsprotokoll: nur die Kennung in genau dieser Schreibweise (E102 b)
         IdentAccountEvents::forgetSubject(self::TARGET);
-        $logins = DB::table('security_events')->where('action', 'login.failed')->orderBy('id')->get(['erased_at', 'details']);
+        // die beiden ersten Einträge (setUp); ein geleerter Eintrag hat keine Aktion mehr
+        $logins = DB::table('security_events')->orderBy('id')->limit(2)->get(['erased_at', 'details']);
         $this->assertNotNull($logins[0]->erased_at);
         $this->assertNull($logins[1]->erased_at, 'andere Schreibweise ist eine andere Person');
         $this->assertStringContainsString(strtolower(self::TARGET), (string) $logins[1]->details);
