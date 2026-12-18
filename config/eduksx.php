@@ -90,6 +90,26 @@ return [
     ],
 
     /*
+    | Zugang ohne Konto per Link und Einmalcode (docs/KONZEPT-ROLLEN.md R13, E38, E44; Access\GuestAccess). Nur Hashes;
+    | der Baustein verschickt nichts, das Modul stellt Link und Code über verschiedene Kanäle zu. `max_days` kann die
+    | 90 Tage nur kürzen; auch die übrigen Werte lassen sich nur strenger einstellen (Obergrenzen in GuestAccess).
+    | Braucht das Sicherheitsprotokoll. Tabellen: php artisan vendor:publish --tag=eduksx-guest-access-migrations
+    */
+    'guest_access' => [
+        'enabled' => (bool) env('EDUKSX_GUEST_ACCESS', false),
+        'hash_key' => env('EDUKSX_GUEST_ACCESS_KEY'),   // Schlüssel für die Hashes der Codes (mind. 32 Zeichen); null = APP_KEY
+        'max_days' => 90,                       // längste Laufzeit eines Zugangs, höchstens 90 (E44)
+        'code_ttl' => 600,                      // Gültigkeit eines Einmalcodes in Sekunden
+        'code_attempts' => 5,                   // Versuche je Code
+        'code_interval' => 60,                  // Sekunden bis zum nächsten Code
+        'codes_per_day' => 10,                  // Codes je Zugang in 24 Stunden
+        'lock_after' => 10,                     // Fehlversuche bis zur Sperre des Zugangs
+        'session_idle' => 1800,                 // Sitzung endet nach so vielen Sekunden ohne Anfrage
+        'session_max' => 14400,                 // längste Dauer einer Sitzung in Sekunden
+        'retention_days' => 30,                 // leere Hülle abgelaufener und widerrufener Zugänge löschen nach so vielen Tagen
+    ],
+
+    /*
     | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
     | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
     | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | generic), `issuer`

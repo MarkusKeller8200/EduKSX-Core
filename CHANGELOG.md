@@ -7,6 +7,17 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, Etappe 5, Zugang ohne Konto (#149):** `Access\GuestAccess` stellt befristete Zugänge per Link und
+  Einmalcode aus (R13, E38, E44): Funktionsrolle, Geltungsbereiche und Grundlage wie bei einer Zuweisung, höchstens
+  90 Tage, Link und Code nur als Hash und nur über verschiedene Kanäle, Code einmal verwendbar und atomar verbraucht,
+  über denselben Kanal nur auf Anforderung in der laufenden Anmeldung und für höchstens 10 Minuten (`requestCode()`,
+  E70), dazu der mehrfach verwendbare Zugangscode per Brief oder persönlich (`accessCode()`, E71),
+  Sperre nach Fehlversuchen, Sitzung mit Leerlauf und Höchstdauer (`Access\GuestSession`); Sperre, Widerruf und Ablauf
+  beenden laufende Sitzungen; mit Widerruf und Ablauf fallen Geltungsbereiche und Grundlage weg, `forget()` löscht
+  sofort. Der Baustein verschickt nichts und kennt keine Adresse; er braucht das Sicherheitsprotokoll. Zusatzbereich, aus bis
+  `eduksx.guest_access.enabled`; Tabellen `guest_accesses`, `guest_access_codes`, `guest_access_sessions`
+  (`vendor:publish --tag=eduksx-guest-access-migrations`). Der Claim eines Gastes im lokalen Betrieb folgt mit
+  Etappe 2b; für Module ändert sich nichts.
 - **Datenklassen aus dem Glossary (#187):** `DataClasses::FRAMEWORK` (Tabellen des Frameworks, auch von den
   Konformitätstests genutzt) und `Data\Purposes` (Zwecke festlegen, `of()`, `problems()`, `highestClass()`), beide
   `@experimental`. `PersonalData` und `Anonymizer` bleiben vorerst im Glossary (Frage an Markus offen).
