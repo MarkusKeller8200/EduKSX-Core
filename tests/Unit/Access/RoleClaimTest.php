@@ -184,8 +184,10 @@ final class RoleClaimTest extends TestCase
             $claims['eduksx_roles']['modules']['registry'][0]['scopes'] = [$type => 'x-1'];
 
             // seit spec/v2/oidc-claims @ 12400cc weist schon das Schema die Typen ab (E45, E53); die Prüfung im Code bleibt
+            // ältere Prüfer-Versionen (niedrigste Abhängigkeiten) melden zusätzlich Folgefehler der übergeordneten Ebenen:
+            // massgebend sind die Kopfzeile und die erste Meldung
             $this->assertSame(['Form nach spec/v2/oidc-claims verletzt:',
-                "/eduksx_roles/modules/registry/0/scopes: Additional object properties are not allowed: {$type}"], $this->reasons($claims));
+                "/eduksx_roles/modules/registry/0/scopes: Additional object properties are not allowed: {$type}"], array_slice($this->reasons($claims), 0, 2));
         }
     }
 
