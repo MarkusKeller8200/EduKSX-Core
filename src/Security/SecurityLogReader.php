@@ -1,0 +1,176 @@
+<?php
+
+namespace EduKSX\Core\Security;
+
+use DateTimeInterface;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use stdClass;
+
+/**
+ * Sicherheitsprotokoll lesen (#188, K3, K6): immer für genau eine Organisation, gefiltert und seitenweise, ohne
+ * leere Hüllen. Der Baustein prüft kein Recht und protokolliert nichts: Aufgerufen wird er über
+ * `Access\AuditLog` (lokaler Betrieb) oder von einer Stelle, die Recht und Protokoll selbst
+ * sicherstellt.
+ *
+ * @experimental
+ */
+final class SecurityLogReader
+{
+    public const PER_PAGE = 50;
+
+    public const MAX_ROWS = 5000;
+
+    /**
+     * Einträge einer Organisation, neueste zuerst.
+     *
+     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter  `action`: Anfang der Aktion
+     * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
+     *
+     * @throws InvalidArgumentException bei unbekanntem Filter
+     */
+    public static function page(string $organizationId, array $filter = [], int $page = 1, int $perPage = self::PER_PAGE): array
+    {
+        $page = max(1, $page);
+        $perPage = max(1, min(200, $perPage));
+        $rows = self::query($organizationId, $filter)->orderByDesc('id')->offset(($page - 1) * $perPage)->limit($perPage + 1)->get()->all();
+        $more = count($rows) > $perPage;
+
+        return ['entries' => array_map(self::entry(...), array_slice($rows, 0, $perPage)), 'page' => $page, 'more' => $more];
+    }
+
+    /**
+     * Alle Treffer für einen Export, älteste zuerst, höchstens {@see MAX_ROWS}.
+     *
+     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, complete: bool}
+     */
+    public static function all(string $organizationId, array $filter = []): array
+    {
+        $rows = self::query($organizationId, $filter)->orderBy('id')->limit(self::MAX_ROWS + 1)->get()->all();
+
+        return ['entries' => array_map(self::entry(...), array_slice($rows, 0, self::MAX_ROWS)), 'complete' => count($rows) <= self::MAX_ROWS];
+    }
+
+    /** Arten von Zielen, die ein Konto meinen. */
+    public const ACCOUNT_TARGETS = ['account'];
+
+    /**
+     * Auskunft: Einträge, in denen dieses Konto handelnde Person oder Ziel ist, neueste zuerst. Ohne Angaben,
+     * Begründung und Gegenseite, damit nichts über Dritte hinausgeht. Ein Konto ohne UUID steht als handelnde Person
+     * in den Angaben (`by`) und wird dort als ganzer Wert gesucht.
+     *
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
+     */
+    public static function subject(string $organizationId, string $accountId): array
+    {
+        $id = strtolower($accountId);
+        if ($id === '') {
+            return ['entries' => [], 'complete' => true];
+        }
+        $uuid = Str::isUuid($id);   // `actor_id` ist eine UUID-Spalte
+        $withTarget = Schema::hasColumn(SecurityLog::table(), 'hash_version');
+        $by = '%'.addcslashes((string) json_encode(['by' => $id], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '%_\\');
+        $by = substr($by, 0, 1).substr($by, 2, -1).'%';   // ohne die Klammern des Objekts: `"by":"…"`
+        $rows = self::query($organizationId, [])->where(function ($q) use ($id, $uuid, $withTarget, $by): void {
+            $uuid ? $q->where('actor_id', $id) : $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$by]);
+            if ($withTarget) {
+                $q->orWhere(fn ($t) => $t->whereIn('target_type', self::ACCOUNT_TARGETS)->where('target_id', $id));
+            }
+        })->orderByDesc('id')->limit(self::MAX_ROWS + 1)->get()->all();
+
+        return [
+            'entries' => array_map(fn (stdClass $row): array => [
+                'occurred_at' => self::time((string) $row->occurred_at),
+                'action' => (string) $row->action,
+                'role' => ($row->target_id ?? null) === $id && in_array($row->target_type ?? null, self::ACCOUNT_TARGETS, true) ? 'target' : 'actor',
+                'result' => isset($row->result) ? (string) $row->result : null,
+            ], array_slice($rows, 0, self::MAX_ROWS)),
+            'complete' => count($rows) <= self::MAX_ROWS,
+        ];
+    }
+
+    /** @param  array<string, mixed>  $filter */
+    private static function query(string $organizationId, array $filter): Builder
+    {
+        if (! Str::isUuid($organizationId)) {
+            throw new InvalidArgumentException('Protokoll: Die Organisation ist Pflicht.');
+        }
+        if (array_diff(array_keys($filter), ['action', 'actor_id', 'target', 'result', 'from', 'to']) !== []) {
+            throw new InvalidArgumentException('Protokoll: unbekannter Filter.');
+        }
+        $table = SecurityLog::table();
+        $query = DB::table($table)->where('organization_id', strtolower($organizationId));
+        if (SecurityRetention::installed()) {
+            $query->whereNull('erased_at');
+        }
+        if (array_key_exists('action', $filter)) {
+            $action = $filter['action'];
+            if (! is_string($action) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $action) !== 1) {
+                throw new InvalidArgumentException('Protokoll: Die Aktion besteht aus Kleinbuchstaben, Ziffern, Punkt und Unterstrich.');
+            }
+            $query->whereRaw("action like ? escape '\\'", [str_replace('_', '\\_', $action).'%']);
+        }
+        if (array_key_exists('actor_id', $filter)) {
+            $actor = $filter['actor_id'];
+            if (! is_string($actor) || ! Str::isUuid($actor)) {
+                throw new InvalidArgumentException('Protokoll: Die handelnde Person braucht eine UUID.');
+            }
+            $query->where('actor_id', strtolower($actor));
+        }
+        if (array_key_exists('target', $filter)) {
+            $target = $filter['target'];
+            if (! is_array($target) || ! is_string($target['type'] ?? null) || ! is_string($target['id'] ?? null) || $target['id'] === '' || ! Schema::hasColumn($table, 'hash_version')) {
+                throw new InvalidArgumentException('Protokoll: Das Ziel braucht Art und ID.');
+            }
+            $query->where('target_type', $target['type'])->where('target_id', strtolower($target['id']));
+        }
+        if (array_key_exists('result', $filter)) {
+            if (! in_array($filter['result'], SecurityLog::RESULTS, true) || ! Schema::hasColumn($table, 'hash_version')) {
+                throw new InvalidArgumentException('Protokoll: unbekanntes Ergebnis.');
+            }
+            $query->where('result', $filter['result']);
+        }
+        foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
+            if (! array_key_exists($key, $filter)) {
+                continue;
+            }
+            $time = $filter[$key];
+            if (! $time instanceof DateTimeInterface) {
+                throw new InvalidArgumentException('Protokoll: Der Zeitraum braucht einen Zeitpunkt.');
+            }
+            $query->where('occurred_at', $operator, Carbon::instance($time)->utc()->toDateTimeString());
+        }
+
+        return $query;
+    }
+
+    /** @return array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>} */
+    private static function entry(stdClass $row): array
+    {
+        $details = is_string($row->details ?? null) ? json_decode($row->details, true) : null;
+
+        return [
+            'event_id' => (string) $row->event_id,
+            'occurred_at' => self::time((string) $row->occurred_at),
+            'action' => (string) $row->action,
+            'category' => SecurityRetention::category((string) $row->action),
+            'actor_type' => (string) $row->actor_type,
+            'actor_id' => isset($row->actor_id) ? (string) $row->actor_id : null,
+            'target_type' => isset($row->target_type) ? (string) $row->target_type : null,
+            'target_id' => isset($row->target_id) ? (string) $row->target_id : null,
+            'result' => isset($row->result) ? (string) $row->result : null,
+            'reason' => isset($row->reason) ? (string) $row->reason : null,
+            'details' => is_array($details) ? $details : [],
+        ];
+    }
+
+    private static function time(string $stored): string
+    {
+        return str_replace(' ', 'T', substr($stored, 0, 19)).'Z';
+    }
+}

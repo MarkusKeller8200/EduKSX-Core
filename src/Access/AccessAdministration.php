@@ -53,12 +53,16 @@ final class AccessAdministration
 
     public const AUDIT_READ = 'access.audit.read';
 
+    /** Export des Sicherheitsprotokolls: eigenes Recht, getrennt vom Ansehen (Entscheid 18.12.2026, E75). */
+    public const AUDIT_EXPORT = 'access.audit.export';
+
     /** Alle Rechte der Rechteverwaltung, in der Reihenfolge des Konzepts. */
     public const RIGHTS = [
         self::ROLES_READ, self::ROLES_CREATE, self::ROLES_UPDATE, self::ROLES_ARCHIVE, self::ROLES_SUSPEND,
         self::ASSIGNMENTS_READ, self::ASSIGNMENTS_CREATE, self::ASSIGNMENTS_REVOKE, self::ASSIGNMENTS_SUSPEND,
         self::MAPPINGS_READ, self::MAPPINGS_UPDATE, self::APPROVALS_REVIEW, self::APPROVALS_APPROVE,
         self::DELEGATIONS_MANAGE, self::REVIEWS_MANAGE, self::MATRIX_EXPORT, self::INSPECTOR_USE, self::AUDIT_READ,
+        self::AUDIT_EXPORT,
     ];
 
     /** Servicekonten verwaltet die Systemadministration (E36), nicht der Organisations-Admin. */
@@ -84,8 +88,8 @@ final class AccessAdministration
             self::MATRIX_EXPORT,
         ],
         'ict.application_manager' => [self::MAPPINGS_READ, self::MAPPINGS_UPDATE, self::MATRIX_EXPORT, self::INSPECTOR_USE],
-        'governance.data_protection_officer' => self::CONTROL,
-        'governance.security_officer' => [...self::CONTROL, self::ROLES_SUSPEND, self::ASSIGNMENTS_SUSPEND],
+        'governance.data_protection_officer' => [...self::CONTROL, self::AUDIT_EXPORT],
+        'governance.security_officer' => [...self::CONTROL, self::AUDIT_EXPORT, self::ROLES_SUSPEND, self::ASSIGNMENTS_SUSPEND],
         'governance.auditor' => [self::ROLES_READ, self::ASSIGNMENTS_READ, self::MAPPINGS_READ, self::MATRIX_EXPORT, self::AUDIT_READ],
         'board.president' => [self::APPROVALS_REVIEW, self::APPROVALS_APPROVE],
     ];

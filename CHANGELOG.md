@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sicherheitsprotokoll lesen, Auskunft und Export (#188, dritter Teil; #157):** `Security\SecurityLogReader`
+  (je Organisation, gefiltert, seitenweise), `Access\AuditLog` (`entries()`, `subject()` mit `access.audit.read`;
+  `export()` mit dem neuen Recht `access.audit.export`, E75, Konzept 1.20) und `AccessAudit::toSecurityLog()` für die
+  protokollpflichtigen Zugriffsentscheide (R43). Etappe 2c steht damit in `umgesetzt`. Festlegung F81.
 - **Unterlagen für die Vorabkontrolle (#244):** Entwurf unter `docs/vorabkontrolle/` für Ident und Rollenmodell als ein
   Paket: Inhalte für das Formular «Datenschutz-Folgenabschätzung» der Datenschutzbeauftragten des Kantons Zürich,
   ISDS-Konzept (öffentliche Fassung ohne Einzelheiten zur Absicherung) und die drei Fragen an die
