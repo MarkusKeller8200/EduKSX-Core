@@ -202,15 +202,21 @@ final class AssignmentRules
 
     /**
      * Ist die Zuweisung nach der Zuordnung dieses Moduls sensibel (E37, E43)? Ja, wenn die Funktionsrolle über ihre
-     * Modulrollen ein Recht mit `sensitive` oder `approval` gibt. Was andere Module zuordnen, weiss nur die
+     * Modulrollen ein Recht mit `sensitive` oder `approval` oder ein Recht `*.restrict_processing` gibt oder nach der
+     * Vorlage das Recht `access.audit.hold` hat (HI4, EA1). Was andere Module zuordnen, weiss nur die
      * vergebende Stelle.
      *
      * @param  array<array-key, mixed>  $manifest  Berechtigungsmanifest des Moduls (`eduksx.access`, Schema 2)
      */
     public static function sensitive(Assignment $assignment, array $manifest): bool
     {
-        foreach (self::abilities($assignment, $manifest) as $ability) {
-            if (($ability['sensitive'] ?? false) === true || ($ability['approval'] ?? false) === true) {
+        // Halt und eingeschränkte Bearbeitung: immer mit zweiter Person (HI4, EA1; wie Ident)
+        if ($assignment->functionRole !== null && AccessAdministration::grants($assignment->functionRole, AccessAdministration::AUDIT_HOLD)) {
+            return true;
+        }
+        foreach (self::abilities($assignment, $manifest) as $name => $ability) {
+            if (($ability['sensitive'] ?? false) === true || ($ability['approval'] ?? false) === true
+                || (is_string($name) && AccessManifest::restrictsProcessing($name))) {
                 return true;
             }
         }
@@ -240,7 +246,7 @@ final class AssignmentRules
      * Elternrollen nur die vererbbaren (R27).
      *
      * @param  array<array-key, mixed>  $manifest
-     * @return list<array<array-key, mixed>>
+     * @return array<string, array<array-key, mixed>> Name → Definition
      */
     private static function abilities(Assignment $assignment, array $manifest): array
     {
@@ -262,8 +268,8 @@ final class AssignmentRules
         foreach ($paths as $moduleRole => $inherited) {
             foreach (is_array($roles[$moduleRole] ?? null) ? $roles[$moduleRole] : [] as $key) {
                 $ability = is_string($key) ? ($defined[$key] ?? null) : null;
-                if (is_array($ability) && (! $inherited || ($ability['inheritable'] ?? false) === true)) {
-                    $abilities[] = $ability;
+                if (is_string($key) && is_array($ability) && (! $inherited || ($ability['inheritable'] ?? false) === true)) {
+                    $abilities[$key] = $ability;
                 }
             }
         }

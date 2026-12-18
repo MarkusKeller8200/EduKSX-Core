@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/access-staffing.schema.json",
+  "title": "EduKSX – Besetzung einer Modulrolle oder eines Rechts, Antwort (Version 2)",
+  "description": "Antwort von Ident auf `POST /api/v1/access/staffing` (KONZEPT-IDENT IA8; KONZEPT-ROLLEN EA6–EA8, HI6). Nur eine Stufe und Ja oder Nein, keine Kennungen und keine Anzahl (EA8, Auflage C10). Gezählt werden Konten mit gültiger, genehmigter, nicht gesperrter Zuweisung, ohne Konten mit Sperre im Anmeldedienst. Ident sendet `Cache-Control: no-store`; das Modul speichert die Antwort nicht. Der Core prüft organization_id, module, nonce und generated_at (höchstens 60 s Abweichung) und verweigert bei jeder anderen Antwort.",
+  "type": "object",
+  "required": [
+    "organization_id",
+    "module",
+    "nonce",
+    "level",
+    "withdrawn_30d",
+    "generated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,15}$",
+      "description": "Modul aus dem Dienst-Token."
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Einmalwert aus der Anfrage, unverändert."
+    },
+    "level": {
+      "enum": [
+        "none",
+        "one",
+        "many"
+      ],
+      "description": "none = kein Konto, one = genau ein Konto, many = zwei oder mehr."
+    },
+    "withdrawn_30d": {
+      "type": "boolean",
+      "description": "true, wenn in den letzten 30 Tagen ein Konto der Organisation eine der angefragten Rollen bzw. das Recht verloren hat (Zuweisung beendet, abgelaufen oder gesperrt, Konto gesperrt oder gelöscht, Zugehörigkeit beendet, Zuordnung bzw. Manifest geändert; EA7). Nach der Einführung und nach dem Zurückspielen einer Sicherung 30 Tage lang immer true (Auflage C2)."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  }
+}

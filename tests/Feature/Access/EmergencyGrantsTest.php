@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\Event;
  */
 final class EmergencyGrantsTest extends TestCase
 {
+    use ApprovesSecondPerson;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -69,6 +70,7 @@ final class EmergencyGrantsTest extends TestCase
         PlatformAssignments::installOperator('betrieb-1', 'GS-2026-17');
         PlatformAssignments::installOperator('betrieb-2', 'GS-2026-17');
         Assignments::installFirstAdmin(self::ORG, 'konto-1');
+        self::role('konto-2', 'org_admin');   // genehmigt die Rollen der Kontrolle (HI4)
         self::role('konto-9', 'governance.security_officer');
         self::role('konto-10', 'governance.data_protection_officer');
     }
@@ -116,8 +118,8 @@ final class EmergencyGrantsTest extends TestCase
 
     private static function role(string $subject, string $role, string $organization = self::ORG): string
     {
-        return Assignments::request(new Assignment('person', $subject, $organization, $role, [], ['organization' => $organization],
-            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1');
+        return self::approved(Assignments::request(new Assignment('person', $subject, $organization, $role, [], ['organization' => $organization],
+            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1'), $role, 'konto-2');
     }
 
     private static function claim(string $subject = 'betrieb-1', bool $factor = true): PlatformClaim

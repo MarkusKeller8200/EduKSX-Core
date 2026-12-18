@@ -25,6 +25,7 @@ use InvalidArgumentException;
  */
 final class AuditLogTest extends TestCase
 {
+    use ApprovesSecondPerson;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -83,8 +84,8 @@ final class AuditLogTest extends TestCase
 
     private static function role(string $subject, string $role): string
     {
-        return Assignments::request(new Assignment('person', $subject, self::ORG, $role, [], ['organization' => self::ORG],
-            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1');
+        return self::approved(Assignments::request(new Assignment('person', $subject, self::ORG, $role, [], ['organization' => self::ORG],
+            new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1'), $role, 'konto-2');
     }
 
     /** @return list<string> */

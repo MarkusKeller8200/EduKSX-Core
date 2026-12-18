@@ -23,6 +23,7 @@ use LogicException;
  */
 final class AccessLocksTest extends TestCase
 {
+    use ApprovesSecondPerson;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -88,8 +89,8 @@ final class AccessLocksTest extends TestCase
 
     private static function role(string $subject, string $role, string $grantor = 'konto-1', string $organization = self::ORG): string
     {
-        return Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => $role, 'organizationId' => $organization,
-            'scopes' => ['organization' => $organization], 'validUntil' => null]), $grantor);
+        return self::approved(Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => $role, 'organizationId' => $organization,
+            'scopes' => ['organization' => $organization], 'validUntil' => null]), $grantor), $role, 'konto-2');
     }
 
     /** @return list<string> */

@@ -28,6 +28,7 @@ use Throwable;
  */
 final class AssignmentsTest extends TestCase
 {
+    use ApprovesSecondPerson;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -98,8 +99,8 @@ final class AssignmentsTest extends TestCase
     /** Organisationsweite Rolle ohne zweite Person vergeben. */
     private static function role(string $subject, string $role, string $grantor = 'konto-1', string $organization = self::ORG): string
     {
-        return Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => $role, 'organizationId' => $organization,
-            'scopes' => ['organization' => $organization]]), $grantor);
+        return self::approved(Assignments::request(self::assignment(['subject' => $subject, 'functionRole' => $role, 'organizationId' => $organization,
+            'scopes' => ['organization' => $organization]]), $grantor), $role, 'konto-2', 'konto-51');
     }
 
     /** R1, R17: Eine zulässige Zuweisung durch eine andere Person ist sofort wirksam und kommt unverändert zurück. */

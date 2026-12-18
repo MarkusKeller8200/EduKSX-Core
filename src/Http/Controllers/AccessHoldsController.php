@@ -3,11 +3,15 @@
 namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Access\AccessAdmin;
+use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\ClaimAuthority;
+use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +24,11 @@ use Symfony\Component\HttpFoundation\Response;
  * Anträge ansehen, einen Schritt beantragen und als zweite Person bestätigen oder ablehnen. Die Regeln setzt
  * {@see AuditHolds} durch; die Seite ruft nur auf und zeigt an.
  *
- * - Jeder Schritt kommt per POST und verlangt eine frische Bestätigung mit dem zweiten Faktor ({@see StepUp}).
+ * - Jeder Schritt kommt per POST und verlangt eine frische Bestätigung mit dem zweiten Faktor: lokal aus der Sitzung
+ *   ({@see StepUp}), mit Ident aus dem Token; fehlt sie, schickt die Seite zur Bestätigung beim Anbieter
+ *   ({@see ResolveIdentClaims::stepUp()}, HI7).
+ * - Mit Ident (HI10, #320) handelt der geprüfte Claim der Anfrage ({@see AccessGates::ROLE_CLAIM}, Middleware
+ *   `ResolveIdentClaims`); die übrige Rechteverwaltung bleibt lokal.
  * - Eingaben stehen weder in der Adresse noch in der Sitzung: Nach einem Fehler ist das Formular leer.
  *
  * @internal
@@ -44,14 +52,14 @@ final class AccessHoldsController
         ])->withHeaders(self::HEADERS);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): Response
     {
         $who = $this->who($request, 'access.audit.hold_requested');
         $back = redirect()->route('eduksx.access.holds')->withHeaders(self::HEADERS);
-        if (! StepUp::isFresh($request)) {
+        if (! $this->fresh($request, $who)) {
             $this->note($who, 'access.audit.hold_requested', 'failed');
 
-            return $back->withErrors(['schritt' => __('eduksx::access.hold_step_up')]);
+            return $this->stepUp($request, $who, $back);
         }
         $text = function (string $field) use ($request): ?string {
             $value = $request->input($field);
@@ -80,7 +88,7 @@ final class AccessHoldsController
         return $back->with('status', __('eduksx::access.hold_requested'));
     }
 
-    public function decide(Request $request, string $id, string $step): RedirectResponse
+    public function decide(Request $request, string $id, string $step): Response
     {
         if (! in_array($step, ['bestaetigen', 'ablehnen'], true)) {
             abort(404);
@@ -88,10 +96,10 @@ final class AccessHoldsController
         $action = $step === 'bestaetigen' ? 'access.audit.hold_confirmed' : 'access.audit.hold_rejected';
         $who = $this->who($request, $action);
         $back = redirect()->route('eduksx.access.holds')->withHeaders(self::HEADERS);
-        if (! StepUp::isFresh($request)) {
+        if (! $this->fresh($request, $who)) {
             $this->note($who, $action, 'failed');
 
-            return $back->withErrors(['schritt' => __('eduksx::access.hold_step_up')]);
+            return $this->stepUp($request, $who, $back);
         }
         try {
             $step === 'bestaetigen'
@@ -108,10 +116,23 @@ final class AccessHoldsController
      * Wer handelt; ohne das Recht steht der abgewiesene Versuch mit der Aktion des Pfads im Protokoll, ohne Eingaben,
      * die Antwort bleibt 403.
      *
-     * @return array{organization: string, account: string}
+     * @return array{organization: string, account: string|RoleClaim}
      */
     private function who(Request $request, string $action): array
     {
+        if (ClaimAuthority::identMode() && config('eduksx.access_admin.enabled', false) === true && $request->hasSession() && SecurityLog::installed()) {
+            $claim = $request->attributes->get(AccessGates::ROLE_CLAIM);
+            if (! $claim instanceof RoleClaim) {
+                abort(403);
+            }
+            $who = ['organization' => $claim->organizationId, 'account' => $claim];
+            if (! ClaimAuthority::usable($claim, $claim->organizationId) || ClaimAuthority::templateEntry($claim, AccessAdministration::AUDIT_HOLD) === null) {
+                $this->note($who, $action, 'denied');
+                abort(403);
+            }
+
+            return $who;
+        }
         if (! AccessAdmin::available() || ! $request->hasSession()) {
             abort(404);
         }
@@ -124,18 +145,40 @@ final class AccessHoldsController
         return $who;
     }
 
+    /** @param  array{organization: string, account: string|RoleClaim}  $who */
+    private function fresh(Request $request, array $who): bool
+    {
+        return $who['account'] instanceof RoleClaim ? $who['account']->hasFreshSecondFactor() : StepUp::isFresh($request);
+    }
+
+    /** @param  array{organization: string, account: string|RoleClaim}  $who */
+    private function stepUp(Request $request, array $who, RedirectResponse $back): Response
+    {
+        if ($who['account'] instanceof RoleClaim) {
+            // zur Bestätigung beim Anbieter; danach wiederholt die Person den Schritt (nichts wird nachgeholt)
+            $response = ResolveIdentClaims::stepUp($request);
+            $response->headers->set('Cache-Control', self::HEADERS['Cache-Control']);
+
+            return $response;
+        }
+
+        return $back->withErrors(['schritt' => __('eduksx::access.hold_step_up')]);
+    }
+
     /**
      * Versuch ohne Recht oder ohne frischen zweiten Faktor im Protokoll festhalten (wie F82), nie mit Eingaben.
      *
-     * @param  array{organization: string, account: string}  $who
+     * @param  array{organization: string, account: string|RoleClaim}  $who
      */
     private function note(array $who, string $action, string $result): void
     {
         if (! SecurityLog::installed() || ! Str::isUuid($who['organization'])) {
             return;
         }
+        $account = $who['account'] instanceof RoleClaim ? $who['account']->subject : $who['account'];
+        $uuid = $who['account'] instanceof RoleClaim ? ClaimAuthority::uuidOrNull($account) : (Str::isUuid($account) ? $account : null);
         SecurityLog::step($action, null, $result, strtolower($who['organization']),
-            ($result === 'failed' ? ['step_up' => false] : []) + (Str::isUuid($who['account']) ? [] : ['by' => $who['account']]), null,
-            new Actor('user', Str::isUuid($who['account']) ? $who['account'] : null));
+            ($result === 'failed' ? ['step_up' => false] : []) + ($uuid !== null ? [] : ['by' => $account]), null,
+            new Actor('user', $uuid));
     }
 }
