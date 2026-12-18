@@ -28,9 +28,10 @@ final class ResumeAdminCommand extends Command
 
             return self::FAILURE;
         }
+        $id = $this->argument('zuweisung');
         $reference = $this->option('auftrag');
         try {
-            Assignments::resumeByOrder((string) $this->argument('zuweisung'), is_string($reference) ? $reference : '');
+            Assignments::resumeByOrder(is_string($id) ? $id : '', is_string($reference) ? $reference : '');
         } catch (AssignmentRefused $e) {
             foreach ($e->problems as $problem) {
                 $this->error($problem);

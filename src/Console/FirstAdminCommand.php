@@ -28,8 +28,10 @@ final class FirstAdminCommand extends Command
 
             return self::FAILURE;
         }
+        $organization = $this->argument('organisation');
+        $account = $this->argument('konto');
         try {
-            $id = Assignments::installFirstAdmin((string) $this->argument('organisation'), (string) $this->argument('konto'));
+            $id = Assignments::installFirstAdmin(is_string($organization) ? $organization : '', is_string($account) ? $account : '');
         } catch (AssignmentRefused $e) {
             foreach ($e->problems as $problem) {
                 $this->error($problem);
