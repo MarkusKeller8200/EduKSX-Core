@@ -218,7 +218,7 @@ final class SecurityLogReader
             'event_id' => (string) $row->event_id,
             'occurred_at' => self::time((string) $row->occurred_at),
             'action' => (string) $row->action,
-            'category' => SecurityRetention::category((string) $row->action),
+            'category' => SecurityRetention::category((string) $row->action, isset($row->result) ? (string) $row->result : null),
             'actor_type' => (string) $row->actor_type,
             'actor_id' => isset($row->actor_id) ? (string) $row->actor_id : null,
             'target_type' => isset($row->target_type) ? (string) $row->target_type : null,

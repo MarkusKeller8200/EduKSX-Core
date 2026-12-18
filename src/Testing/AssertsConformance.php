@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Testing;
 
+use Closure;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Data\DataClasses;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
 
 /**
  * Konformitätstest der EduKSX-Plattform (DB-Standard E5, API-Standard D8) für die CI jedes Moduls.
@@ -296,6 +298,34 @@ trait AssertsConformance
                 "Protokoll enthält Personendaten ({$value}) – tap EduKSX\\Core\\Logging\\UseEduksxFormat im Kanal fehlt (KONZEPT-PROTOKOLLIERUNG §6).");
         }
         $this->assertStringContainsString(Masking::MASK, $output);
+    }
+
+    /**
+     * DB-Standard B13 EB7 und EB8 (DB-E30, #338): Reihenfolge der Prüfung bei eingeschränkter Bearbeitung. Das Modul
+     * gibt zwei Schreibversuche auf denselben Datensatz; jeder setzt oder entfernt die Einschränkung nach dem Argument
+     * und liefert die Antwort.
+     *
+     * - Ohne Leserecht (und ohne Schreibrecht) ist die Antwort mit und ohne Einschränkung dieselbe (Status und Inhalt
+     *   ohne `request_id`), nie `processing_restricted`.
+     * - Mit Leserecht und ungültigen Angaben antwortet ein eingeschränkter Datensatz mit `403 processing_restricted`,
+     *   vor Validierung, `If-Match` und Eindeutigkeit.
+     *
+     * @param  Closure(bool): TestResponse  $withoutRead
+     * @param  Closure(bool): TestResponse  $withReadInvalid
+     */
+    public function assertProcessingRestrictionOrderConforms(Closure $withoutRead, Closure $withReadInvalid): void
+    {
+        $plain = $withoutRead(false);
+        $restricted = $withoutRead(true);
+        $this->assertNotSame('processing_restricted', $restricted->json('code'), 'Ohne Leserecht nie processing_restricted (B13 EB7, DB-E30).');
+        $this->assertSame($plain->getStatusCode(), $restricted->getStatusCode(), 'Ohne Leserecht verrät der Status die Einschränkung (B13 EB7).');
+        $strip = fn (mixed $body): mixed => is_array($body) ? array_diff_key($body, ['request_id' => true]) : $body;
+        $this->assertSame($strip($plain->json()), $strip($restricted->json()), 'Ohne Leserecht verrät die Antwort die Einschränkung (B13 EB7).');
+
+        $refused = $withReadInvalid(true);
+        $this->assertSame(403, $refused->getStatusCode(), 'Mit Leserecht antwortet ein eingeschränkter Datensatz mit 403, vor der Validierung (B13 EB7).');
+        $this->assertSame('processing_restricted', $refused->json('code'), 'Mit Leserecht erwartet: processing_restricted (B13 EB3, EB7).');
+        $this->assertNotSame('processing_restricted', $withReadInvalid(false)->json('code'), 'Ohne Einschränkung nie processing_restricted.');
     }
 
     /**
