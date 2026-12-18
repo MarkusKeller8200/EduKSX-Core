@@ -43,15 +43,15 @@ final class FederationLinkController
             'code' => ['nullable', 'string', 'max:20'],
         ]);
         $accounts = Federation::accounts();
-        if ($accounts === null || FederatedLogin::pending($request) === null) {
+        $identity = FederatedLogin::pending($request);
+        if ($accounts === null || $identity === null) {
             return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
         }
         // Zähler je Sitzung und Adresse, je Anmeldekennung und je Identität: auch mit neuen Sitzungen nicht zu umgehen
-        $identity = FederatedLogin::pending($request);
         $keys = [
             'eduksx-federation-link:'.sha1($request->session()->getId().'|'.$request->ip()),
             'eduksx-federation-link-login:'.sha1(mb_strtolower(trim((string) $data['login']))),
-            'eduksx-federation-link-identity:'.sha1($identity === null ? '' : $identity->issuer.'|'.$identity->subject),
+            'eduksx-federation-link-identity:'.sha1($identity->issuer.'|'.$identity->subject),
         ];
         foreach ($keys as $key) {
             if (RateLimiter::tooManyAttempts($key, self::ATTEMPTS)) {

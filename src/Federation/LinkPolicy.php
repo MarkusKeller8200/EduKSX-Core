@@ -24,11 +24,8 @@ final class LinkPolicy
     public static function confirm(AccountResolver $accounts, string $login, #[\SensitiveParameter] string $password, #[\SensitiveParameter] ?string $code): Authenticatable
     {
         $account = $login !== '' ? $accounts->findByLogin($login) : null;
-        $passwordOk = $account !== null && $accounts->verifyPassword($account, $password);
-        if ($account === null) {
-            // gleiche Arbeit wie bei einem bekannten Konto, damit die Antwortzeit nichts verrät
-            password_verify($password, self::BLIND_HASH);
-        }
+        // ohne Konto gleiche Arbeit wie bei einem bekannten Konto, damit die Antwortzeit nichts verrät
+        $passwordOk = $account !== null ? $accounts->verifyPassword($account, $password) : password_verify($password, self::BLIND_HASH);
         if ($account === null || ! $passwordOk || $accounts->isLocked($account)) {
             throw FederationFailed::because('link_refused');
         }
