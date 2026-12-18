@@ -23,6 +23,7 @@ use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Http\Controllers\FederationController;
+use EduKSX\Core\Http\Controllers\FederationLinkController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
 use EduKSX\Core\Http\Controllers\ReceivePlatformEvent;
 use EduKSX\Core\Http\Controllers\StepUpController;
@@ -243,6 +244,9 @@ final class CoreServiceProvider extends ServiceProvider
         if (Federation::enabled()) {
             Route::middleware((array) config('eduksx.federation.middleware', ['web']))->prefix(Federation::prefix())->name('eduksx.federation.')
                 ->where(['provider' => '[a-z][a-z0-9]{1,30}'])->group(function (): void {
+                    // vor {provider}, damit «verknuepfen» nicht als Anbieter gilt
+                    Route::get('verknuepfen', [FederationLinkController::class, 'show'])->name('link');
+                    Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:10,1')->name('link.confirm');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:20,1')->name('redirect');
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
                 });

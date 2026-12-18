@@ -97,6 +97,12 @@ Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; opens
   `completeUsing`, `Referrer-Policy: no-referrer`): Für den Betrieb festhalten, dass Zugriffsprotokolle von Webserver
   und Proxy die Adressen `*/rueck` (mit `code` und `state`) nicht aufzeichnen und Debug-Werkzeuge (Telescope, Debugbar,
   Pulse) den Token-Endpunkt nicht mitschreiben (Operation). Status: Offen.
+- Aus der Datenschutzprüfung zu Etappe 4 (18.12.2026, «mit Auflagen», Code-Auflagen behoben: Ratenbegrenzung zusätzlich
+  je Anmeldekennung und je Identität, wartende Verknüpfung verschlüsselt in der Sitzung, Pflicht für `provision()` im
+  Docblock, wartender Eintrag nach Ablehnung entfernt, Code nie als alte Eingabe). Offen: Befehl, der verwaiste
+  Verknüpfungen entfernt (P5, Löschkonzept der Module); `identity.linked` und `identity.link_refused` im Protokoll (#220,
+  nur interne Konto-ID); Meldung an die Person bei neuer Verknüpfung, Übersicht und Lösen im Konto, Prüfung der
+  Verknüpfungen beim Zurücksetzen des Passworts (Konzept, Architektur). Status: Offen.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)

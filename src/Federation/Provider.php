@@ -48,7 +48,7 @@ final readonly class Provider
      */
     public static function fromArray(string $key, array $config): self
     {
-        if (preg_match('/^[a-z][a-z0-9]{1,30}$/', $key) !== 1) {
+        if (preg_match('/^[a-z][a-z0-9]{1,30}$/', $key) !== 1 || $key === 'verknuepfen') {
             throw new InvalidArgumentException("Anbieter «{$key}»: Schlüssel nur aus Kleinbuchstaben und Ziffern (2 bis 31 Zeichen).");
         }
         $unknown = array_diff(array_map('strval', array_keys($config)), self::KEYS);

@@ -26,6 +26,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Anmeldung über OIDC, Etappe 4 (#219):** Verknüpfung der Identität mit dem Konto des Moduls. Das Modul setzt
+  `Federation\AccountResolver` um und bindet es mit `Federation::accountsUsing()` ein. Verknüpft wird nach Aussteller
+  und Subjekt (bei Entra mit `tid`/`oid`), nie über die E-Mail-Adresse: Bestehende Konten bestätigen einmalig mit dem
+  lokalen Passwort, Konten mit Verwaltungsrechten zusätzlich mit dem zweiten Faktor (Seite `{präfix}/verknuepfen`, 5
+  Versuche in 5 Minuten, gleiche Antwort für jede Ablehnung). Gesperrte Konten melden sich nicht an. Beim Löschen eines
+  Kontos ruft das Modul `IdentityLinks::forgetAccount()` auf.
 - **Anmeldung über OIDC, Etappe 3 (#218):** Ablauf im Browser mit PKCE (S256), `state` und `nonce` nur in der Sitzung
   und einmalig, Code-Tausch als vertraulicher Client (Geheimnis verschlüsselt in den Einstellungen,
   `federation.{anbieter}.client_secret` bzw. `EDUKSX_FEDERATION_{ANBIETER}_SECRET`), Prüfung von Rücksprungadresse und
