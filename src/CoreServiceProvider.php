@@ -4,6 +4,7 @@ namespace EduKSX\Core;
 
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\EmergencyAccess;
+use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Auth\AllowedDomains;
@@ -111,6 +112,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
 
         if ($this->app->runningInConsole()) {
             $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
@@ -128,6 +130,9 @@ final class CoreServiceProvider extends ServiceProvider
                 if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
                     $schedule->command('eduksx:zugriffsstand', ['--voll' => true])->dailyAt('03:40')->name('eduksx-access-state-full');
+                }
+                if (GuestAccess::enabled()) {
+                    $schedule->call(fn () => GuestAccess::purge())->dailyAt('03:50')->name('eduksx-guest-access-prune');
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');

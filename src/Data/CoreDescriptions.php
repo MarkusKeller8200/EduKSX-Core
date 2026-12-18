@@ -25,6 +25,9 @@ final class CoreDescriptions
         'role_requests' => ['Antrag auf eine sensible Rolle (Vier-Augen-Prinzip)', 'Organisation', 'gestellt und bestätigt in der Kontoverwaltung'],
         'access_states' => ['Stand der Sperren und Entzüge je Organisation', 'Organisation', 'Kopie des Stands von Ident, nachgeführt durch Meldung und Abgleich (R38)'],
         'access_state_entries' => ['Sperre oder Entzug', 'Organisation', 'Kopie des Stands von Ident, geprüft bei jedem geschützten Zugriff (R38)'],
+        'guest_accesses' => ['Zugang ohne Konto', 'Organisation', 'ausgestellt vom Modul, eingelöst mit Link und Einmalcode (R13)'],
+        'guest_access_codes' => ['Einmalcode eines Zugangs ohne Konto', 'Organisation', 'ausgestellt auf Anfrage, einmal verwendbar'],
+        'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
     ];
 
     /** Tabelle → Spalte → Begriff | [Begriff, Herkunft/Verwendung, Werte]. */
@@ -156,6 +159,38 @@ final class CoreDescriptions
             'security_version' => ['Sicherheitsversion', 'Version, mit der die Änderung wirksam wurde'],
             'effective_at' => ['Wirksam ab', 'Zeitpunkt laut Ident, leer bei einer Meldung ohne Zeitpunkt'],
             'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident das Konto oder die Organisation als gelöscht meldet (E57)'],
+        ],
+        'guest_accesses' => [
+            'purpose' => ['Zweck', 'Schlüssel des Moduls, z. B. transition.teacher'],
+            'function_role' => ['Funktionsrolle', 'Schlüssel aus dem Rollenkatalog; leer bei einer reinen Bestätigung (E54)'],
+            'scopes' => ['Geltungsbereiche', 'Typ und technische ID, z. B. Klasse im Übertritt oder ein Kind; nie ein Name'],
+            'basis' => ['Grundlage', 'Verweis auf Vertrag, Auftrag oder Verfahren (E49); nie ein Name oder eine Adresse'],
+            'link_channel' => ['Kanal des Links', 'der Code geht über einen anderen Kanal (E44)', ['mail' => 'E-Mail', 'sms' => 'SMS', 'letter' => 'Brief', 'in_person' => 'persönlich', 'phone' => 'Telefon']],
+            'token_hash' => ['Hash des Links', 'SHA-256; der Link selbst wird nie gespeichert'],
+            'single_use' => ['Einmalig', 'lässt sich genau einmal einlösen'],
+            'expires_at' => ['Gültig bis', 'höchstens 90 Tage nach dem Ausstellen (E44)'],
+            'revoked_at' => ['Widerrufen am', 'endgültig, beendet laufende Sitzungen'],
+            'locked_at' => ['Gesperrt am', 'nach zu vielen Fehlversuchen oder durch die Verwaltung'],
+            'used_at' => ['Eingelöst am', 'nur bei einmaligen Zugängen'],
+            'last_used_at' => ['Zuletzt eingelöst am', 'Beginn der letzten Sitzung'],
+            'failed_attempts' => ['Fehlversuche', 'seit dem letzten erfolgreichen Einlösen'],
+            'session_version' => ['Sitzungsversion', 'steigt bei Sperre und Widerruf; ältere Sitzungen gelten nicht mehr'],
+        ],
+        'guest_access_codes' => [
+            'guest_access_id' => ['Zugang', 'Verweis auf den Zugang ohne Konto'],
+            'code_hash' => ['Hash des Codes', 'HMAC-SHA-256; der Code selbst wird nie gespeichert'],
+            'channel' => ['Kanal des Codes', 'nie der Kanal des Links', ['mail' => 'E-Mail', 'sms' => 'SMS', 'letter' => 'Brief', 'in_person' => 'persönlich', 'phone' => 'Telefon']],
+            'expires_at' => ['Gültig bis', 'wenige Minuten nach dem Ausstellen'],
+            'attempts' => ['Versuche', 'Eingaben gegen diesen Code'],
+            'consumed_at' => ['Verbraucht am', 'ein Code gilt genau einmal'],
+        ],
+        'guest_access_sessions' => [
+            'guest_access_id' => ['Zugang', 'Verweis auf den Zugang ohne Konto'],
+            'session_version' => ['Sitzungsversion', 'Version des Zugangs beim Beginn der Sitzung'],
+            'started_at' => ['Begonnen am', 'Zeitpunkt des Einlösens'],
+            'last_seen_at' => ['Zuletzt aktiv am', 'für das Ende nach Untätigkeit'],
+            'expires_at' => ['Gültig bis', 'längste Dauer der Sitzung, nie länger als der Zugang'],
+            'ended_at' => ['Beendet am', 'durch Abmelden, Sperre oder Widerruf'],
         ],
     ];
 }

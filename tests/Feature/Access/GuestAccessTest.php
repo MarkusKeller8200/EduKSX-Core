@@ -1,0 +1,422 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Access;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\GuestAccess;
+use EduKSX\Core\Access\GuestSession;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use LogicException;
+
+/**
+ * Zugang ohne Konto per Link und Einmalcode (docs/KONZEPT-ROLLEN.md «Zuweisung und Zugang», #149). Jeder Test nennt
+ * die Regel bzw. den Entscheid, den er belegt (R35). Nur erfundene Daten.
+ */
+final class GuestAccessTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
+
+    private const OTHER = '0193a1b2-0000-7000-8000-00000000a002';
+
+    private const SCOPES = ['transition' => 't-2027', 'sending_organization' => 'so-1', 'transition_class' => 'tc-6a'];
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/guest-access');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('eduksx.module', 'registry');
+        $app['config']->set('eduksx.guest_access.enabled', true);
+        $app['config']->set('eduksx.guest_access.hash_key', str_repeat('k', 40));
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    private static function later(int $seconds): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::now('UTC')->addSeconds($seconds));
+    }
+
+    /** @return array{id: string, token: string} */
+    private static function issue(int $days = 30, bool $singleUse = false, string $organization = self::ORG): array
+    {
+        return GuestAccess::issue($organization, 'transition.teacher', 'transition.teacher', self::SCOPES,
+            CarbonImmutable::now('UTC')->addDays($days), 'Übertritt 2027', GuestAccess::MAIL, $singleUse);
+    }
+
+    private static function open(array $access): GuestSession
+    {
+        $code = GuestAccess::code($access['id'], GuestAccess::SMS);
+        self::assertIsString($code);
+        $session = GuestAccess::redeem($access['token'], $code);
+        self::assertInstanceOf(GuestSession::class, $session);
+
+        return $session;
+    }
+
+    /** E38: Der Zugang trägt Funktionsrolle und Geltungsbereiche wie eine Zuweisung; die Sitzung nennt beides. */
+    public function test_redeem_starts_a_session_with_role_and_scopes(): void
+    {
+        $access = self::issue();
+        $session = self::open($access);
+
+        $this->assertSame($access['id'], $session->accessId);
+        $this->assertSame(self::ORG, $session->organizationId);
+        $this->assertSame('transition.teacher', $session->functionRole);
+        $this->assertEquals(self::SCOPES, $session->scopes);
+        $this->assertSame('transition.teacher', $session->purpose);
+        $this->assertEquals($session, GuestAccess::session($session->id));
+    }
+
+    /** E44: In der Datenbank und im Sicherheitsprotokoll steht weder der Link noch der Code im Klartext. */
+    public function test_only_hashes_are_stored(): void
+    {
+        $access = self::issue();
+        $code = GuestAccess::code($access['id'], GuestAccess::SMS);
+        GuestAccess::redeem($access['token'], 'FALSCH00');
+        GuestAccess::redeem($access['token'], (string) $code);
+
+        $dump = json_encode([
+            DB::table('guest_accesses')->get(), DB::table('guest_access_codes')->get(),
+            DB::table('guest_access_sessions')->get(), DB::table('security_events')->get(),
+        ], JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString($access['token'], $dump);
+        $this->assertStringNotContainsString(substr($access['token'], strlen(GuestAccess::TOKEN_PREFIX)), $dump);
+        $this->assertStringNotContainsString((string) $code, $dump);
+        $this->assertSame(64, strlen((string) DB::table('guest_accesses')->value('token_hash')));
+        $this->assertSame(
+            ['guest_access.issued', 'guest_access.code_issued', 'guest_access.failed', 'guest_access.redeemed'],
+            DB::table('security_events')->orderBy('id')->pluck('action')->all(),
+        );
+    }
+
+    /** E44: Link und Code gehen über verschiedene Kanäle; derselbe Kanal wird abgewiesen. */
+    public function test_code_never_uses_the_channel_of_the_link(): void
+    {
+        $access = self::issue();
+
+        $this->expectException(InvalidArgumentException::class);
+        GuestAccess::code($access['id'], GuestAccess::MAIL);
+    }
+
+    /** R13, E44: Ein Zugang ist immer befristet und gilt höchstens 90 Tage; die Einstellung kann nur kürzen. */
+    public function test_access_is_limited_to_ninety_days(): void
+    {
+        $this->assertNotSame('', self::issue(90)['id']);
+        config(['eduksx.guest_access.max_days' => 400]);
+        try {
+            self::issue(91);
+            $this->fail('91 Tage dürfen nicht möglich sein.');
+        } catch (InvalidArgumentException) {
+        }
+        config(['eduksx.guest_access.max_days' => 14]);
+        $this->expectException(InvalidArgumentException::class);
+        self::issue(15);
+    }
+
+    /** R13: Ein Zugang in der Vergangenheit wird nicht ausgestellt. */
+    public function test_access_needs_a_future_end(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        GuestAccess::issue(self::ORG, 'transition.teacher', 'transition.teacher', self::SCOPES, CarbonImmutable::now('UTC')->subMinute(), 'Übertritt 2027', GuestAccess::MAIL);
+    }
+
+    /** E38, E49: Mit Funktionsrolle sind Geltungsbereich und Grundlage Pflicht; unbekannte Rollen und Typen werden abgewiesen. */
+    public function test_role_needs_scope_and_basis(): void
+    {
+        $until = CarbonImmutable::now('UTC')->addDays(10);
+        $cases = [
+            ['transition.teacher', [], 'Übertritt 2027'],
+            ['transition.teacher', self::SCOPES, null],
+            ['transition.teacher', self::SCOPES, ' '],
+            ['transition.teacher', ['unbekannt' => 'x'], 'Übertritt 2027'],
+            ['transition', self::SCOPES, 'Übertritt 2027'],
+            ['gibt.es_nicht', self::SCOPES, 'Übertritt 2027'],
+            [null, self::SCOPES, null],
+            [null, [], 'Übertritt 2027'],
+        ];
+        foreach ($cases as $index => [$role, $scopes, $basis]) {
+            try {
+                GuestAccess::issue(self::ORG, 'transition.teacher', $role, $scopes, $until, $basis, GuestAccess::MAIL);
+                $this->fail("Fall {$index} hätte abgewiesen werden müssen.");
+            } catch (InvalidArgumentException) {
+            }
+        }
+        $this->assertSame(0, DB::table('guest_accesses')->count());
+    }
+
+    /** E44: Ein Code gilt genau einmal; eine zweite Sitzung braucht einen neuen Code. */
+    public function test_code_is_consumed_once(): void
+    {
+        $access = self::issue();
+        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $code));
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+        $this->assertSame(1, DB::table('guest_access_sessions')->count());
+    }
+
+    /** E44: Der Verbrauch ist atomar: Ist der Code zwischen Vergleich und Verbrauch schon verbraucht, entsteht keine Sitzung. */
+    public function test_consumed_code_never_opens_a_second_session(): void
+    {
+        $access = self::issue();
+        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        DB::table('guest_access_codes')->update(['consumed_at' => '2026-12-18 08:00:00']);
+
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+        $this->assertSame(0, DB::table('guest_access_sessions')->count());
+    }
+
+    /** E44: Ein Code gilt nur kurz; ein neuer Code macht den alten ungültig. */
+    public function test_code_expires_and_is_replaced(): void
+    {
+        $access = self::issue();
+        $first = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS), 'kein zweiter Code in derselben Minute');
+        self::later(61);
+        $second = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+
+        $this->assertNull(GuestAccess::redeem($access['token'], $first));
+        self::later(601);
+        $this->assertNull(GuestAccess::redeem($access['token'], $second));
+    }
+
+    /** E44: Je Zugang gibt es in 24 Stunden nur eine begrenzte Zahl Codes. */
+    public function test_codes_per_day_are_limited(): void
+    {
+        config(['eduksx.guest_access.codes_per_day' => 3]);
+        $access = self::issue();
+        foreach ([1, 2, 3] as $n) {
+            $this->assertIsString(GuestAccess::code($access['id'], GuestAccess::SMS), "Code {$n}");
+            self::later(61);
+        }
+
+        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS));
+    }
+
+    /** R13: Nach zu vielen Fehlversuchen ist der Zugang gesperrt, auch mit dem richtigen Code; die Verwaltung entsperrt. */
+    public function test_access_locks_after_failed_attempts(): void
+    {
+        config(['eduksx.guest_access.lock_after' => 3]);
+        $access = self::issue();
+        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        foreach ([1, 2, 3] as $n) {
+            $this->assertNull(GuestAccess::redeem($access['token'], 'FALSCH0'.$n));
+        }
+
+        $this->assertNotNull(DB::table('guest_accesses')->value('locked_at'));
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS));
+
+        $this->assertTrue(GuestAccess::unlock($access['id']));
+        $this->assertSame(0, (int) DB::table('guest_accesses')->value('failed_attempts'));
+        self::later(61);
+        self::open($access);
+    }
+
+    /** R13: Je Code zählen die Versuche; nach der Grenze gilt auch der richtige Code nicht mehr. */
+    public function test_attempts_per_code_are_limited(): void
+    {
+        config(['eduksx.guest_access.code_attempts' => 2, 'eduksx.guest_access.lock_after' => 50]);
+        $access = self::issue();
+        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        GuestAccess::redeem($access['token'], 'FALSCH01');
+        GuestAccess::redeem($access['token'], 'FALSCH02');
+
+        $this->assertNull(GuestAccess::redeem($access['token'], $code));
+        $this->assertSame(2, (int) DB::table('guest_access_codes')->value('attempts'));
+    }
+
+    /** R13, E56: Widerruf und Sperre beenden laufende Sitzungen sofort. */
+    public function test_revoke_and_lock_end_running_sessions(): void
+    {
+        $revoked = self::issue();
+        $session = self::open($revoked);
+        $this->assertTrue(GuestAccess::revoke($revoked['id']));
+        $this->assertNull(GuestAccess::session($session->id));
+        $this->assertFalse(GuestAccess::revoke($revoked['id']));
+        $this->assertNull(GuestAccess::code($revoked['id'], GuestAccess::SMS));
+
+        $locked = self::issue();
+        $session = self::open($locked);
+        $this->assertTrue(GuestAccess::lock($locked['id']));
+        $this->assertNull(GuestAccess::session($session->id));
+        $this->assertTrue(GuestAccess::unlock($locked['id']));
+        $this->assertNull(GuestAccess::session($session->id), 'eine frühere Sitzung lebt nach dem Entsperren nicht wieder auf');
+    }
+
+    /** R13: Der Ablauf des Zugangs gilt auch für eine laufende Sitzung; eine Sitzung dauert nie länger als der Zugang. */
+    public function test_expiry_ends_running_sessions(): void
+    {
+        $access = GuestAccess::issue(self::ORG, 'transition.teacher', 'transition.teacher', self::SCOPES,
+            CarbonImmutable::now('UTC')->addMinutes(20), 'Übertritt 2027', GuestAccess::MAIL);
+        $session = self::open($access);
+
+        $this->assertSame('2026-12-18 08:20:00', $session->expiresAt->format('Y-m-d H:i:s'));
+        self::later(19 * 60);
+        $this->assertNotNull(GuestAccess::session($session->id));
+        self::later(61);
+        $this->assertNull(GuestAccess::session($session->id));
+        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::SMS));
+    }
+
+    /** R13: Eine Sitzung endet nach Untätigkeit, nach der längsten Dauer und beim Abmelden. */
+    public function test_session_ends_by_idle_maximum_and_logout(): void
+    {
+        config(['eduksx.guest_access.session_idle' => 600, 'eduksx.guest_access.session_max' => 1500]);
+        $access = self::issue();
+
+        $idle = self::open($access);
+        self::later(601);
+        $this->assertNull(GuestAccess::session($idle->id));
+
+        self::later(61);
+        $long = self::open($access);
+        foreach ([1, 2, 3] as $n) {
+            self::later(480);
+            $this->assertNotNull(GuestAccess::session($long->id), "Abfrage {$n}");
+        }
+        self::later(120);
+        $this->assertNull(GuestAccess::session($long->id));
+
+        self::later(61);
+        $logout = self::open($access);
+        GuestAccess::end($logout->id);
+        $this->assertNull(GuestAccess::session($logout->id));
+    }
+
+    /** E54: Ein einmaliger Zugang ohne Funktionsrolle (Bestätigung) lässt sich genau einmal einlösen und gibt keine Rechte. */
+    public function test_single_use_confirmation_without_role(): void
+    {
+        $access = GuestAccess::issue(self::ORG, 'access.first_admin', null, [], CarbonImmutable::now('UTC')->addDays(14), null, GuestAccess::LETTER, true);
+        $code = (string) GuestAccess::code($access['id'], GuestAccess::MAIL);
+        $session = GuestAccess::redeem($access['token'], $code);
+
+        $this->assertNotNull($session);
+        $this->assertNull($session->functionRole);
+        $this->assertSame([], $session->scopes);
+        self::later(61);
+        $this->assertNull(GuestAccess::code($access['id'], GuestAccess::MAIL));
+        $this->assertNotNull(DB::table('guest_accesses')->value('used_at'));
+    }
+
+    /** R22: Ein Link gilt nur für seinen Zugang; ein Code eines anderen Zugangs öffnet ihn nicht. */
+    public function test_code_of_another_access_does_not_match(): void
+    {
+        $one = self::issue();
+        $two = self::issue(organization: self::OTHER);
+        $code = (string) GuestAccess::code($two['id'], GuestAccess::SMS);
+        GuestAccess::code($one['id'], GuestAccess::SMS);
+
+        $this->assertNull(GuestAccess::redeem($one['token'], $code));
+        $session = GuestAccess::redeem($two['token'], $code);
+        $this->assertSame(self::OTHER, $session?->organizationId);
+    }
+
+    /** R34: Unbekannte oder missgebildete Links, Codes und Sitzungen geben nichts frei. */
+    public function test_unknown_input_gives_nothing(): void
+    {
+        $access = self::issue();
+        GuestAccess::code($access['id'], GuestAccess::SMS);
+
+        $this->assertNull(GuestAccess::redeem('eduksx_ga_unbekannt', 'ABCDEFGH'));
+        $this->assertNull(GuestAccess::redeem('', ''));
+        $this->assertNull(GuestAccess::redeem(str_repeat('x', 5000), str_repeat('9', 5000)));
+        $this->assertNull(GuestAccess::session('keine-uuid'));
+        $this->assertNull(GuestAccess::session('0193a1b2-0000-7000-8000-00000000ffff'));
+        $this->assertNull(GuestAccess::code('0193a1b2-0000-7000-8000-00000000ffff', GuestAccess::SMS));
+        $this->assertFalse(GuestAccess::revoke('keine-uuid'));
+        $this->assertSame(0, (int) DB::table('guest_accesses')->value('failed_attempts'), 'ein fremder Link zählt nicht gegen diesen Zugang');
+    }
+
+    /** E44: Die Eingabe des Codes verzeiht Kleinbuchstaben, Leerzeichen, Striche und verwechselbare Zeichen. */
+    public function test_code_input_is_normalized(): void
+    {
+        $this->assertSame('0123ABCD', GuestAccess::normalize(' o12 3-ab cd '));
+        $this->assertSame('1100', GuestAccess::normalize('ILoO'));
+
+        $access = self::issue();
+        $code = (string) GuestAccess::code($access['id'], GuestAccess::SMS);
+        $this->assertMatchesRegularExpression('/^['.GuestAccess::CODE_ALPHABET.']{8}$/', $code);
+        $this->assertNotNull(GuestAccess::redeem($access['token'], strtolower(substr($code, 0, 4)).' - '.substr($code, 4)));
+    }
+
+    /** R13: Beim Abschluss enden alle Zugänge eines Zwecks, nur in der eigenen Organisation. */
+    public function test_revoke_purpose_closes_all_accesses_of_the_organization(): void
+    {
+        $one = self::issue();
+        self::issue();
+        $foreign = self::issue(organization: self::OTHER);
+        $session = self::open($one);
+
+        $this->assertSame(2, GuestAccess::revokePurpose(self::ORG, 'transition.teacher'));
+        $this->assertNull(GuestAccess::session($session->id));
+        $this->assertIsString(GuestAccess::code($foreign['id'], GuestAccess::SMS));
+    }
+
+    /** E44: Abgelaufene und widerrufene Zugänge werden nach der Frist samt Codes und Sitzungen gelöscht. */
+    public function test_purge_removes_old_accesses(): void
+    {
+        $old = self::issue(5);
+        self::open($old);
+        $keep = self::issue(60);
+        self::later(40 * 86400);
+
+        $this->assertSame(1, GuestAccess::purge());
+        $this->assertSame([$keep['id']], DB::table('guest_accesses')->pluck('id')->all());
+        $this->assertSame(0, DB::table('guest_access_codes')->count());
+        $this->assertSame(0, DB::table('guest_access_sessions')->count());
+    }
+
+    /** R34: Ohne Schalter stellt der Baustein nichts aus und lässt nichts ein. */
+    public function test_disabled_gives_nothing(): void
+    {
+        $access = self::issue();
+        $session = self::open($access);
+        config(['eduksx.guest_access.enabled' => false]);
+
+        $this->assertNull(GuestAccess::session($session->id));
+        $this->assertNull(GuestAccess::redeem($access['token'], 'ABCDEFGH'));
+        $this->assertSame(0, GuestAccess::purge());
+        $this->expectException(LogicException::class);
+        self::issue();
+    }
+
+    /** R34: Ohne ausreichend langen Schlüssel werden keine Codes ausgestellt. */
+    public function test_missing_key_refuses(): void
+    {
+        $access = self::issue();
+        config(['eduksx.guest_access.hash_key' => null, 'app.key' => 'kurz']);
+
+        $this->expectException(LogicException::class);
+        GuestAccess::code($access['id'], GuestAccess::SMS);
+    }
+
+    /** R13: Das Aufräumen läuft im Zeitplan, sobald der Baustein ein ist. */
+    public function test_schedule_runs_only_when_enabled(): void
+    {
+        $names = array_map(fn ($event): ?string => $event->description, $this->app->make(Schedule::class)->events());
+
+        $this->assertContains('eduksx-guest-access-prune', $names);
+    }
+}
