@@ -132,4 +132,42 @@ final class PlatformClaimTest extends TestCase
         $claims['auth_time'] = self::ISSUED - 1000;
         $this->assertFalse(PlatformClaim::read($claims, 'registry', 'registry', self::at())->hasFreshSecondFactor(self::at()));
     }
+
+    /** E41: Eine Plattformrolle, die länger als 12 Monate gälte, wird abgewiesen. */
+    public function test_validity_of_more_than_twelve_months_is_rejected(): void
+    {
+        $claims = self::example();
+        $claims['eduksx_platform']['modules']['registry'][0]['valid_until'] = '2028-01-31T22:00:00Z';
+
+        $this->assertStringContainsString('12 Monate', implode(' ', $this->reasons($claims)));
+    }
+
+    /** E60, F10: Ein Token nennt in beiden Claims dieselbe Art des Akteurs; sonst gilt keiner der beiden. */
+    public function test_actor_must_be_the_same_in_both_claims(): void
+    {
+        $claims = self::example();
+        $claims['eduksx_platform']['actor'] = 'service';
+
+        $this->assertStringContainsString('F10', implode(' ', $this->reasons($claims)));
+        try {
+            RoleClaim::read($claims, 'registry', $claims['eduksx_roles']['organization_id'], 'registry', self::at());
+            $this->fail('Der Claim der Organisation hätte abgewiesen werden müssen.');
+        } catch (InvalidRoleClaim $e) {
+            $this->assertStringContainsString('F10', implode(' ', $e->reasons));
+            $this->assertSame('Claim abgewiesen.', $e->getMessage());
+        }
+    }
+
+    /** F9, R22: Die Null-UUID, unter der der Stand der Plattform liegt, gilt nie als Organisation eines Claims. */
+    public function test_nil_uuid_is_no_organization(): void
+    {
+        $claims = self::example();
+        $claims['eduksx_roles']['organization_id'] = '00000000-0000-0000-0000-000000000000';
+        try {
+            RoleClaim::read($claims, 'registry', '00000000-0000-0000-0000-000000000000', 'registry', self::at());
+            $this->fail('Die Null-UUID hätte abgewiesen werden müssen.');
+        } catch (InvalidRoleClaim $e) {
+            $this->assertNotSame([], $e->reasons);
+        }
+    }
 }

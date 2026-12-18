@@ -23,6 +23,7 @@ use Exception;
  * - Zielorganisation: genau die angefragte, nie eine andere (R22, E23)
  * - Modul: nur Einträge des eigenen Moduls (E22)
  * - Geltungsbereiche `pupil` und `relation` stehen nie im Token (E45)
+ * - Trägt das Token auch `eduksx_platform`, nennen beide Claims dieselbe Art des Akteurs (F10)
  * - Quellrolle mit gültigem Schlüssel (R20); abgelaufene Einträge zählen nicht (Ablauf exklusiv)
  *
  * Der Claim ersetzt nicht die Prüfung gegen den Sperr- und Sicherheitsversionsstand (R38); sie folgt beim Zugriff.
@@ -98,13 +99,19 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_roles: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_platform?: array{actor: string}, eduksx_roles: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         $reasons = self::tokenProblems($data, $audience, $now);
         $roles = $data['eduksx_roles'];
         if ($organizationId === '' || strtolower($roles['organization_id']) !== strtolower($organizationId)) {
             $reasons[] = 'Claim gilt für eine andere Organisation (R22).';
+        }
+        if (strtolower($roles['organization_id']) === PlatformClaim::STATE_KEY) {
+            $reasons[] = 'Die Null-UUID ist keine Organisation (F9).';
+        }
+        if (isset($data['eduksx_platform']) && $data['eduksx_platform']['actor'] !== $roles['actor']) {
+            $reasons[] = 'Die Art des Akteurs ist in beiden Claims des Tokens verschieden (F10).';
         }
         foreach (array_keys($roles['modules']) as $key) {
             $key = (string) $key;

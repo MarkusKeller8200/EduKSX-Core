@@ -70,6 +70,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `IdentAccessClient::platformState()`); veraltet verweigert er alle Plattformrechte. `eduksx:zugriffsstand` gleicht
   ihn ab, sobald das Manifest Rechte der Plattform kennt; `AccessGates::register()` nimmt dafür einen zweiten Abruf
   des Claims. Schemas `spec/v2` aus EduKSX-Architektur übernommen (#218 dort). Festlegung F9 im Konzept.
+- **Rollenmodell, Auflagen zum Plattformkontext (#148; Konzept 1.12, F9, F10, E63):** Die Null-UUID gilt nie als
+  Organisation (Claim, `track()`); ein Modul ohne Rechte der Plattform führt deren Sperrstand nicht und löscht einen
+  alten; ein Token nennt in beiden Claims dieselbe Art des Akteurs; Plattformrollen gelten höchstens 12 Monate ab
+  jetzt (E41). Die Meldung von `InvalidRoleClaim` lautet neu «Claim abgewiesen.». Entscheid E63 (Token nur mit
+  Plattformrollen) im Konzept; das Schema folgt über EduKSX-Architektur.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

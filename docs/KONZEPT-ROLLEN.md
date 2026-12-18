@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-18 (Version 1.11, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-18 (Version 1.12, Meilenstein 0.9.0; Festlegungen der Etappe 2a ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -8,7 +8,7 @@ Version 1.3 ergänzt die Entscheide E21–E30 aus dem Review vom 17.12.2026 (Mar
 acht Stellen; siehe Abschnitt «Entscheide 1.3».
 Version 1.4 ergänzt die Entscheide E31–E39 aus der Zweitmeinung vom 17.12.2026 (Markus, alle wie empfohlen); siehe
 Abschnitt «Entscheide 1.4». Version 1.5 legt die Vorgaben für die Aufbewahrung (E40) und die Regeln für
-Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
+Plattformrollen (E41) fest und führt den Stand des IDG nach; siehe Abschnitt «Entscheide 1.5». Version 1.6 arbeitet die Auflagen aus der Datenschutzprüfung zu Version 1.4 ein (E42–E50, #172); siehe Abschnitt «Entscheide 1.6». Version 1.7 nimmt das Glossary als Etappe 6b in den Umsetzungsplan auf (E51, #191). Version 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); siehe Abschnitt «Abgrenzung Ident und Core». Version 1.9 arbeitet die Auflagen aus der Datenschutzprüfung zu Claim, Sperrstand und Abruf ein (E56–E58); siehe Abschnitt «Entscheide 1.9». Version 1.10 arbeitet die Auflagen aus der Datenschutzprüfung der Zugriffsprüfung ein (ab E59); siehe Abschnitt «Entscheide 1.10». Version 1.11 legt den Plattformkontext fest (E61, E62); siehe Abschnitt «Entscheide 1.11». Version 1.12 arbeitet die Datenschutzprüfung des Plattformkontexts ein (E63, F10); siehe Abschnitt «Entscheide 1.12». Was noch in einer Etappe festzulegen ist, steht in der Tabelle «Offen je Etappe».
 Der Abschnitt «Ausblick» bleibt vorbereitet, aber nicht beschlossen. Ein Konzept ist keine Freigabe:
 Jede Etappe wird erst umgesetzt, wenn ihr Issue auf `_1 bereit` steht. Technische Detailentscheide
 und organisationsspezifische Aufbewahrungsfristen werden in der jeweiligen Etappe dokumentiert.
@@ -833,6 +833,20 @@ Die Schemas `spec/v2/event` (Art `ident.access.changed`), `spec/v2/access-state`
 | E61 | Plattformrollen in einem eigenen Claim `eduksx_platform` ohne Organisation und Geltungsbereiche; getrennte Prüfung je Kontext | Claim und Entzug, R45 | #148, Ident #36, Glossary #682, Architektur #218 | Im Test (Core: `Access\PlatformClaim`; Gegenstelle in Ident offen) |
 | E62 | Eigener Sperrstand der Plattform je Modul; Entzug und Sperre einer Plattformrolle wirken sofort; veraltet = verweigert | Claim und Entzug, R18, R38 | #148, #159, Ident #36, Architektur #218 | Im Test (Core: `Access\AccessState::PLATFORM`; Gegenstelle in Ident offen) |
 
+## Entscheide 1.12
+
+**Datenschutzprüfung des Plattformkontexts vom 18.12.2026: «unbedenklich mit Auflagen».** Was im Code behebbar war, ist behoben (F9 geschärft, F10). Markus hat per Kachel entschieden: «Schema lockern».
+
+| Nr. | Entscheid oder Punkt | betrifft | Status |
+| --- | --- | --- | --- |
+| E63 | Ein Token braucht `eduksx_roles` oder `eduksx_platform`, nicht beide. Ein Konto des Plattformbetriebs braucht keine Mitgliedschaft in einer Organisation; `eduksx_orgs` ist nur mit `eduksx_roles` Pflicht | #148, Ident #36, Architektur #225 | Offen (Schema in EduKSX-Architektur, danach Übernahme im Core) |
+| – | Gäste und Servicekonten im Plattformkontext: Sind sie zugelassen? Die Sperre einer Gastsitzung in einer Organisation erreicht den Stand der Plattform heute nicht | #148, Ident #36 | OFFEN (Kachel gestellt) |
+| – | Schutz der Plattformrechte: E62 nennt sie alle privilegiert, das Manifest erzwingt weder die Schutzklasse noch Step-up | #148 | OFFEN (Kachel gestellt) |
+| – | Protokoll der Zugriffe im Plattformkontext (Inhalt, Ort, Frist) | 2c (#157) | OFFEN (mit dem Zugriffsprotokoll der Etappe 2c) |
+| – | Löschung von Einträgen gelöschter Konten nach einem vollständigen Abgleich hängt daran, dass Ident das Konto nicht mehr führt | Ident #36 | OFFEN (Gegenstelle in Ident) |
+
+Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuweisung unerreichbar (R8).
+
 ### Nachweis je Regel (R35)
 
 `tests/regeln-rollen.php` ordnet jede Regel R1–R45 der Etappe zu, in der der Core sie durchsetzt; eine Regel, die mehrere Etappen betrifft, steht bei der ersten. Der Test `RegelnachweisTest` läuft in der CI und schlägt fehl, wenn eine Regel des Konzepts keine Etappe hat oder eine Regel einer umgesetzten Etappe keinen Test, der sie im Kommentar nennt.
@@ -857,7 +871,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Autorisierung über die Gates von Laravel: `Access\AccessGates`, Objekte nennen ihre Geltungsbereiche über `Access\AccessScoped` (F8) | 2a (#148) | Im Test |
 | Claim aus dem geprüften Token der Anmeldung an die Gates übergeben (#162) | 2a (#148) | OFFEN |
 | Rechte im Plattformkontext (E61, E62): Schemas in `spec/v2` (Architektur #218), Claim `eduksx_platform` (`Access\PlatformClaim`), Sperrstand der Plattform und Prüfung je Kontext im Core (F9) | 2a (#148, #159) | Im Test |
-| Token nur mit Plattformrollen: `spec/v2/oidc-claims` verlangt heute immer auch `eduksx_orgs` und `eduksx_roles`; ein Konto des Plattformbetriebs ohne Organisation bekäme so kein gültiges Token | 2a (#148, Architektur) | OFFEN |
+| Token nur mit Plattformrollen (E63): `spec/v2/oidc-claims` verlangt heute immer auch `eduksx_orgs` und `eduksx_roles`; Schema lockern über Architektur #225, danach im Core übernehmen | 2a (#148, Architektur #225) | Offen |
 | Schema des Manifests (Version 2): siehe «Festlegungen der Etappe 2a» | 2a (#148) | Im Test |
 | Vertrag «Quelle der Geltungsbereiche»: Das Modul nennt in `Access\AccessRequest` alle Geltungsbereiche des Objekts; fehlt einer, wird verweigert | 2a (#148) | Im Test |
 | Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
@@ -890,7 +904,8 @@ jeweiligen Pull Requests als von Markus bestätigt; geprüft werden sie in `Acce
 | F6 | Die Vorlage `function_roles` nennt nur Grundrollen des Katalogs, keine eigenen Rollen der Schule und keine Plattformrollen. | Eigene Rollen kennt nur die Schule (S10); R45 | Im Test |
 | F7 | Die Manifestversion (E24) ist ein Fingerabdruck über den Inhalt, unabhängig von der Reihenfolge. | Eindeutig ohne Pflege von Hand (R30) | Im Test |
 | F8 | Mit gesetztem `access.schema` registriert das bisherige Modell keine Gates und verweigert. Gates nach Schema 2 entstehen nur über `Access\AccessGates` aus einem gültigen Manifest; sie entscheiden je Aufruf über Claim, Geltungsbereich und Sperrstand, ohne Super-Admin daran vorbei. | R34; kein Modul läuft unbemerkt mit halbem Modell | Im Test |
-| F9 | Der Sperrstand der Plattform liegt im Core in denselben Tabellen wie der einer Organisation, unter der Null-UUID an der Stelle der Organisation (`AccessState::PLATFORM`); als Organisation wird sie von aussen nie angenommen. Im Stand der Plattform meint die Art `role` die Modulrolle des Eintrags (es gibt keine Quellrolle). Gates für Rechte der Plattform fragen nur den Claim der Plattform und nehmen kein Objekt mit Geltungsbereichen an. | E61, E62, R45; keine zweite Tabellenfamilie, kein Weg von einem Kontext in den anderen | Im Test |
+| F9 | Der Sperrstand der Plattform liegt im Core in denselben Tabellen wie der einer Organisation, unter der Null-UUID an der Stelle der Organisation (`AccessState::PLATFORM`); als Organisation wird sie nie angenommen, weder in Meldung und Abgleich noch in einem Claim oder beim Aufnehmen in den Abgleich. Ein Modul ohne Rechte der Plattform führt diesen Stand nicht und löscht einen alten. Im Stand der Plattform meint die Art `role` die Modulrolle des Eintrags (es gibt keine Quellrolle). Gates für Rechte der Plattform fragen nur den Claim der Plattform und nehmen kein Objekt mit Geltungsbereichen an. | E61, E62, R45; keine zweite Tabellenfamilie, kein Weg von einem Kontext in den anderen | Im Test |
+| F10 | Trägt ein Token beide Claims (`eduksx_roles`, `eduksx_platform`), nennen beide dieselbe Art des Akteurs; sonst gilt keiner der beiden. Eine Plattformrolle im Claim gilt höchstens 12 Monate ab jetzt (E41). | E60, E41; ein Token steht für genau einen Akteur | Im Test |
 
 ## Ausblick
 
