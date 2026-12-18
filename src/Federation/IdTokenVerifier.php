@@ -53,6 +53,22 @@ final class IdTokenVerifier
      */
     public static function verifyWithProfile(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] string $expectedNonce, ?int $freshSince = null): array
     {
+        $result = self::verifyWithClaims($provider, $idToken, $expectedNonce, null, $freshSince);
+
+        return [$result[0], $result[1]];
+    }
+
+    /**
+     * Wie verifyWithProfile(); zusätzlich, nur bei der Art `ident`, die geprüften Claims für `Access\IdentClaims` (#221).
+     * Bei allen anderen Anbietern ist das dritte Element leer (Auflage P2).
+     *
+     * `$expectedNonce` null heisst Erneuerung mit dem Refresh-Token (OpenID Connect Core 1.0 §12.2): dann ist `nonce`
+     * nicht verlangt; ist es da, muss sein SHA-256 gleich `$nonceHash` der ersten Anmeldung sein.
+     *
+     * @return array{0: Identity, 1: array<string, ?string>, 2: array<string, mixed>}
+     */
+    public static function verifyWithClaims(Provider $provider, #[\SensitiveParameter] string $idToken, #[\SensitiveParameter] ?string $expectedNonce, ?string $nonceHash = null, ?int $freshSince = null): array
+    {
         $header = self::header($idToken);
         $algorithm = $header['alg'] ?? null;
         if (! is_string($algorithm) || ! in_array($algorithm, self::ALGORITHMS, true)) {
@@ -83,7 +99,11 @@ final class IdTokenVerifier
             throw FederationFailed::because('claims');
         }
         $nonce = $claims['nonce'] ?? null;
-        if ($expectedNonce === '' || ! is_string($nonce) || ! hash_equals($expectedNonce, $nonce)) {
+        if ($expectedNonce !== null) {
+            if ($expectedNonce === '' || ! is_string($nonce) || ! hash_equals($expectedNonce, $nonce)) {
+                throw FederationFailed::because('nonce');
+            }
+        } elseif ($nonce !== null && (! is_string($nonce) || $nonceHash === null || ! hash_equals($nonceHash, hash('sha256', $nonce)))) {
             throw FederationFailed::because('nonce');
         }
         $subject = $claims['sub'] ?? null;
@@ -121,7 +141,7 @@ final class IdTokenVerifier
             $tenantId,
             $objectId,
             self::organization($provider, $claims),
-        ), ProfileClaims::from($provider, $claims)];
+        ), ProfileClaims::from($provider, $claims), $provider->isIdent() ? $claims : []];
     }
 
     /**
@@ -132,7 +152,7 @@ final class IdTokenVerifier
      */
     private static function organization(Provider $provider, array $claims): ?string
     {
-        if ($provider->key !== config('eduksx.federation.ident_provider')) {
+        if (! $provider->isIdent() && $provider->key !== config('eduksx.federation.ident_provider')) {
             return null;
         }
         $roles = $claims['eduksx_roles'] ?? null;

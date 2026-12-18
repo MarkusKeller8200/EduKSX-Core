@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
+use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
@@ -14,6 +15,7 @@ use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\TokenClient;
+use EduKSX\Core\Federation\TokenSet;
 use EduKSX\Core\Platform\IdentModules;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
@@ -38,6 +40,8 @@ use Throwable;
  *   Faktor dabei neu eingegeben wurde, bestimmt der Anbieter (z. B. gemerkte MFA bei Entra). Toleranz bei `auth_time`
  *   wie beim Token (höchstens 60 Sekunden). `acr_values=mfa` kommt aus der gemeinsamen Anfrage für Ident (#221).
  *   Das Modul bietet den Weg auf seiner Bestätigungsseite an, wenn `Federation::provider()` `second_factor` hat.
+ *   Bei der Art `ident` (#221) ersetzt der Rücksprung zusätzlich die Claims (`Access\IdentClaims::completeStepUp()`,
+ *   auch mit `acr` = `mfa`); verlangt einen laufenden Claim-Zustand dieser Sitzung.
  *
  * Fehler führen zurück zur Anmeldeseite (`eduksx.auth.login_path`) mit einem allgemeinen Hinweis; der Grund steht nur
  * als fester Code in FederationFailed. Keine Tokens in Sitzung, Datenbank oder Protokoll (Auflage P3).
@@ -58,11 +62,14 @@ final class FederationController
         return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]))));
     }
 
-    /** Frische Bestätigung des zweiten Faktors beim Anbieter (#353). */
+    /** Frische Bestätigung des zweiten Faktors beim Anbieter (#353; Art ident: R7, #221, P221-11). */
     public function stepUp(Request $request, string $provider): Response
     {
         $config = $this->provider($provider);
-        if (! $config->secondFactor || self::user() === null || $request->session()->get(Federation::SESSION_PROVIDER) !== $config->key) {
+        $allowed = $config->isIdent()
+            ? $config->secondFactor && IdentClaims::active($request, $config)
+            : $config->secondFactor && self::user() !== null && $request->session()->get(Federation::SESSION_PROVIDER) === $config->key;
+        if (! $allowed) {
             abort(403);
         }
         try {
@@ -113,12 +120,14 @@ final class FederationController
             }
             $metadata = Discovery::metadata($config);
             $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
-            [$identity, $profile] = IdTokenVerifier::verifyWithProfile($config, $tokens->idToken, $pending['nonce'], $pending['step_up'] ? $pending['at'] : null);
+            [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['step_up'] ? $pending['at'] : null);
         } catch (FederationFailed $e) {
             return $pending !== null && $pending['step_up'] ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
         }
         if ($pending['step_up']) {
-            return $this->completeStepUp($request, $config, $identity);
+            return $config->isIdent()
+                ? $this->completeIdentStepUp($request, $config, $claims, $tokens, $pending['nonce'], $pending['at'])
+                : $this->completeStepUp($request, $config, $identity);
         }
         $request->session()->regenerate();
         IdentModules::forget($request->session());
@@ -132,6 +141,8 @@ final class FederationController
             $after = $guard->user();
             if ($after !== null && $after !== $before && FederatedLogin::pending($request) === null) {
                 IdentModules::refresh($request->session(), $identity, $tokens);
+                // Claims für die Zugriffsprüfung (#221): nur Art ident, verschlüsselt ausserhalb der Sitzung (P3a)
+                IdentClaims::store($request, $config, $claims, $tokens, $pending['nonce'], (string) $after->getAuthIdentifier());
             }
 
             return self::noReferrer($response);
@@ -165,6 +176,25 @@ final class FederationController
         $request->session()->regenerate();
         StepUp::confirmed($request);
         FederationAudit::record('step_up.succeeded', $config->key, $accountId, providerFactor: true);
+
+        return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed')));
+    }
+
+    /**
+     * Bestätigung bei Ident (R7, #221, P221-11): gleiches Subjekt und gleiche Organisation, `acr` = `mfa`, `auth_time`
+     * nach dem Start; ersetzt die Claims (neuer Griff) und gilt auch als `StepUp::confirmed()`.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function completeIdentStepUp(Request $request, Provider $config, array $claims, TokenSet $tokens, string $nonce, int $startedAt): Response
+    {
+        try {
+            IdentClaims::completeStepUp($request, $config, $claims, $tokens, $nonce, $startedAt);
+        } catch (FederationFailed $e) {
+            return self::user() === null ? $this->failed($request, $e) : $this->stepUpFailed($request, $config, $e);
+        }
+        $request->session()->regenerate();
+        StepUp::confirmed($request);
 
         return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed')));
     }
@@ -206,6 +236,7 @@ final class FederationController
         if (is_string($key) && $user !== null) {
             FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier());
         }
+        IdentClaims::forget($request);   // Claims und Refresh-Token weg, Widerruf beim Anbieter (P221-5, P221-6)
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();
         $request->session()->invalidate();

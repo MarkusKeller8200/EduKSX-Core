@@ -22,6 +22,8 @@ final class FederationFailed extends RuntimeException
         'account_missing',
         // Google und Faktor des Anbieters (#353)
         'domain', 'step_up_failed', 'subject_mismatch',
+        // Claims von Ident (#221, P221-12)
+        'refresh_failed', 'organization_mismatch', 'claims_invalid', 'state_stale',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)

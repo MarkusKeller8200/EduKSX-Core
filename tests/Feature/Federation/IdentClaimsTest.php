@@ -1,0 +1,502 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Federation;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\AccessDecision;
+use EduKSX\Core\Access\AccessGates;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Federation\AccountResolver;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
+use EduKSX\Core\Http\Middleware\SessionTimeout;
+use EduKSX\Core\Testing\FakeIdent;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Auth\GenericUser;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Token von Ident an die Zugriffsprüfung (#221; KONZEPT-ROLLEN «Claim und Entzug», R7, R18, R38, E56; Auflagen
+ * P221-1 bis P221-14). Der Anbieter ist {@see FakeIdent}; alle Werte sind erfunden.
+ */
+final class IdentClaimsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
+
+    private const SITE = [['site' => ['site-nord'], 'level' => ['cycle-3']]];
+
+    private FakeIdent $ident;
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
+        $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.federation.routes', true);
+        $app['config']->set('eduksx.access', self::manifest());
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T15:00:00Z'));
+        AccessAudit::using(function (array $entry): void {});
+        $this->ident = FakeIdent::install(module: 'registry');
+        $this->ident->subject = '312845729384756201';
+        $this->ident->organization = self::ORG;
+        $this->ident->version = '42';
+        $this->ident->roles = ['registry' => [
+            ['role' => 'reader', 'scopes' => ['site' => 'site-nord', 'level' => 'cycle-3'], 'inherited' => true, 'assignment' => 'a-23', 'source_role' => 'pedagogy.teacher'],
+            ['role' => 'editor', 'scopes' => ['site' => 'site-nord', 'level' => 'cycle-3'], 'inherited' => false, 'assignment' => 'a-23', 'source_role' => 'pedagogy.teacher'],
+        ]];
+        Federation::accountsUsing(new IdentTestAccounts);
+        AccessGates::registerFromRequest();
+        self::state('42');
+        Route::middleware(['web', ResolveIdentClaims::class])->get('/probe/{ability}', function (Request $request, string $ability) {
+            $decision = AccessGates::decide(fn ($u) => $request->attributes->get(AccessGates::ROLE_CLAIM), Auth::user(), $ability, self::SITE[0]);
+
+            return response()->json([
+                'allowed' => Gate::allows($ability, self::SITE),
+                'reason' => $decision->reason,
+                'failure' => $request->attributes->get(IdentClaims::FAILURE),
+            ]);
+        });
+        Route::middleware(['web', ResolveIdentClaims::class])->get('/merge', function (Request $request) {
+            $decision = AccessGates::decide(fn ($u) => $request->attributes->get(AccessGates::ROLE_CLAIM), Auth::user(), 'pupils.merge', self::SITE[0]);
+
+            return $decision->reason === AccessDecision::STEP_UP ? ResolveIdentClaims::stepUp($request) : response()->json(['allowed' => $decision->allowed]);
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        AccessAudit::using(null);
+        Federation::accountsUsing(null);
+        CarbonImmutable::setTestNow();
+        putenv('EDUKSX_FEDERATION_IDENT_SECRET');
+        parent::tearDown();
+    }
+
+    /** @return array<string, mixed> */
+    private static function manifest(): array
+    {
+        $ability = fn (string $label, array $override = []): array => [...[
+            'inheritable' => true, 'delegable' => true, 'protection' => 'normal', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'scope_types' => ['organization', 'site', 'level', 'class'], 'label' => $label,
+        ], ...$override];
+
+        return [
+            'schema' => 2,
+            'mode' => 'organization',
+            'abilities' => [
+                'pupils.read' => $ability('Lernende lesen'),
+                'pupils.merge' => $ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
+            ],
+            'roles' => ['reader' => ['pupils.read'], 'editor' => ['pupils.merge']],
+            'function_roles' => ['pedagogy.teacher' => ['reader', 'editor']],
+        ];
+    }
+
+    /** @param  list<array<string, mixed>>  $entries */
+    private static function state(string $configuration, int $version = 1, array $entries = []): void
+    {
+        AccessState::applyState([
+            'organization_id' => self::ORG,
+            'module' => 'registry',
+            'security_version' => $version,
+            'configuration_version' => $configuration,
+            'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
+            'complete' => true,
+            'entries' => $entries,
+        ]);
+    }
+
+    private function login(): void
+    {
+        $location = (string) $this->get('/anmelden/extern/ident')->headers->get('Location');
+        $this->get($this->ident->authorize($location))->assertRedirect('/start/17');
+        $this->actingAs(new GenericUser(['id' => '17', 'remember_token' => null]));
+    }
+
+    /** @return array{allowed: bool, reason: string, failure: ?string} */
+    private function probe(string $ability = 'pupils.read'): array
+    {
+        return $this->getJson('/probe/'.$ability)->assertOk()->json();
+    }
+
+    private static function cacheEntries(): int
+    {
+        $store = Cache::getStore();
+        $storage = (fn () => $this->storage)->call($store);
+
+        return count(array_filter(array_keys($storage), fn (string $k): bool => preg_match('/^eduksx\.ident_claims\.[0-9a-f]{64}$/', $k) === 1));
+    }
+
+    public function test_modul_braucht_fuer_die_gates_keinen_eigenen_code(): void
+    {
+        $this->login();
+
+        $this->assertTrue($this->probe()['allowed']);
+        $this->assertContains('offline_access', explode(' ', $this->ident->authorizations[0]['scope']));
+    }
+
+    public function test_sitzung_haelt_nur_den_griff_und_der_cache_nur_verschluesseltes(): void
+    {
+        $this->login();
+        $session = json_encode(session()->all());
+        $this->assertStringNotContainsString(self::ORG, $session);
+        $this->assertStringNotContainsString($this->ident->subject, $session);
+        $this->assertStringNotContainsString('fake-refresh-', $session);
+        $this->assertSame(43, strlen((string) session(IdentClaims::SESSION)));
+        $storage = json_encode((fn () => $this->storage)->call(Cache::getStore()));
+        $this->assertStringNotContainsString('fake-refresh-', $storage);
+        $this->assertStringNotContainsString(self::ORG, $storage);
+        $this->assertStringNotContainsString('Schule Beispiel', $storage);
+        $this->assertSame(1, self::cacheEntries());
+    }
+
+    public function test_abgelaufenes_token_wird_ohne_neue_anmeldung_erneuert(): void
+    {
+        $this->login();
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));   // weniger als 30 s Restlaufzeit
+        self::state('42');   // Abgleich aktuell
+
+        $this->assertTrue($this->probe()['allowed']);
+        $this->assertSame(1, $this->ident->refreshes);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(10));
+        $this->assertTrue($this->probe()['allowed']);
+        $this->assertSame(1, $this->ident->refreshes, 'das neue Token gilt wieder 5 Minuten');
+    }
+
+    public function test_gescheiterte_erneuerung_verweigert_und_loescht_den_zustand(): void
+    {
+        $this->login();
+        $this->ident->revokeAll();
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(301));
+        self::state('42');
+
+        $result = $this->probe();
+        $this->assertFalse($result['allowed']);
+        $this->assertSame('refresh_failed', $result['failure']);
+        $this->assertNull(session(IdentClaims::SESSION));
+        $this->assertSame(0, self::cacheEntries());
+    }
+
+    public function test_abweichende_konfigurationsversion_holt_ein_neues_token(): void
+    {
+        $this->login();
+        self::state('43', 2);
+        $this->ident->version = '43';
+
+        $this->assertTrue($this->probe()['allowed']);
+        $this->assertSame(1, $this->ident->refreshes);
+    }
+
+    public function test_bei_veraltetem_sperrstand_wird_nicht_erneuert(): void
+    {
+        $this->login();
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(290));   // Stand älter als 2 Minuten
+
+        $result = $this->probe();
+        $this->assertSame(0, $this->ident->refreshes);
+        $this->assertSame('state_stale', $result['failure']);
+        $this->assertTrue($result['allowed'], 'übrige Rechte bis zum Ablauf des Tokens (R38)');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(20));
+        $this->assertFalse($this->probe()['allowed']);
+    }
+
+    public function test_token_fuer_ein_anderes_modul_gibt_keine_rechte(): void
+    {
+        $this->ident->roles['glossary'] = [['role' => 'reader', 'scopes' => ['site' => 'site-nord'], 'inherited' => true, 'assignment' => 'a-99', 'source_role' => 'pedagogy.teacher']];
+        $this->login();
+
+        $result = $this->probe();
+        $this->assertFalse($result['allowed']);
+        $this->assertSame('claims_invalid', $result['failure']);
+    }
+
+    public function test_erneuerung_mit_anderer_organisation_beendet_die_sitzung(): void
+    {
+        $this->login();
+        $this->ident->organization = '0193a1b2-0000-7000-8000-00000000a002';
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+
+        $result = $this->probe();
+        $this->assertFalse($result['allowed']);
+        $this->assertSame('organization_mismatch', $result['failure']);
+        $this->assertSame(0, self::cacheEntries());
+    }
+
+    public function test_recht_mit_step_up_verlangt_die_frische_bestaetigung(): void
+    {
+        $this->login();
+        $this->assertSame(AccessDecision::STEP_UP, $this->probe('pupils.merge')['reason'], json_encode($this->probe('pupils.merge')));
+
+        $this->get('/merge')->assertRedirect(route('eduksx.federation.step-up', ['provider' => 'ident']));
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $query = $this->ident->authorizations;
+        $this->ident->mfa = true;
+        $callback = $this->ident->authorize($location);
+        $this->assertSame(['login', '0', 'mfa'], [$this->ident->authorizations[1]['prompt'], $this->ident->authorizations[1]['max_age'], $this->ident->authorizations[1]['acr_values']]);
+        $this->assertCount(1, $query);
+
+        $this->get($callback)->assertRedirect('/merge');
+        $this->assertTrue($this->probe('pupils.merge')['allowed']);
+        $this->assertSame(1, self::cacheEntries(), 'neuer Griff, alter Eintrag gelöscht');
+    }
+
+    public function test_step_up_ohne_zweiten_faktor_bleibt_verweigert(): void
+    {
+        $this->login();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->get($this->ident->authorize($location))->assertRedirect(url('/'));   // angemeldet bleiben, zurück zur Bestätigung des Moduls (#353)
+
+        $this->assertSame(AccessDecision::STEP_UP, $this->probe('pupils.merge')['reason']);
+    }
+
+    public function test_step_up_mit_fremdem_subjekt_beendet_die_sitzung(): void
+    {
+        $this->login();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->mfa = true;
+        $this->ident->subject = '999999999999999999';
+        $this->get($this->ident->authorize($location))->assertRedirect('/anmelden');
+
+        $this->assertNull(session(IdentClaims::SESSION));
+        $this->assertSame(0, self::cacheEntries());
+    }
+
+    public function test_step_up_nur_mit_laufendem_zustand(): void
+    {
+        $this->actingAs(new GenericUser(['id' => '17', 'remember_token' => null]));
+        $this->get('/anmelden/extern/ident/bestaetigen')->assertForbidden();
+    }
+
+    public function test_abmelden_loescht_den_zustand_und_widerruft_beim_anbieter(): void
+    {
+        $this->login();
+        $this->post('/anmelden/extern/abmelden');
+
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertStringStartsWith('fake-refresh-', $this->ident->revoked[0]);
+    }
+
+    public function test_andere_person_in_der_sitzung_erhaelt_die_claims_nicht(): void
+    {
+        $this->login();
+        $this->actingAs(new GenericUser(['id' => '18', 'remember_token' => null]));
+
+        $this->assertFalse($this->probe()['allowed']);
+        $this->assertSame(0, self::cacheEntries());
+    }
+
+    public function test_loeschung_des_kontos_in_ident_loescht_den_zustand(): void
+    {
+        $this->login();
+        IdentClaims::forgetSubject(FakeIdent::ISSUER, $this->ident->subject);
+
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertFalse($this->probe()['allowed']);
+    }
+
+    public function test_gesperrtes_konto_im_sperrstand_loescht_den_zustand(): void
+    {
+        $this->login();
+        self::state('42', 2, [['kind' => AccessState::ACCOUNT, 'effect' => 'locked', 'id' => $this->ident->subject, 'security_version' => 2, 'effective_at' => '2026-12-18T15:00:00Z']]);
+
+        $result = $this->probe();
+        $this->assertFalse($result['allowed']);
+        $this->assertSame('account_locked', $result['failure']);
+        $this->assertSame(0, self::cacheEntries());
+    }
+
+    public function test_acr_zaehlt_nur_mit_freigegebenem_zweiten_faktor(): void
+    {
+        config(['eduksx.federation.providers.ident.second_factor' => false]);
+        $this->ident->mfa = true;
+        $this->login();
+
+        $claim = null;
+        Route::middleware(['web', ResolveIdentClaims::class])->get('/claim', function (Request $request) use (&$claim) {
+            $claim = $request->attributes->get(AccessGates::ROLE_CLAIM);
+
+            return response('ok');
+        });
+        $this->get('/claim')->assertOk();
+        $this->assertInstanceOf(RoleClaim::class, $claim);
+        $this->assertFalse($claim->secondFactor);
+    }
+
+    public function test_erneuerung_ohne_neues_refresh_token_behaelt_das_bisherige(): void
+    {
+        $this->login();
+        $this->ident->rotate = false;
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->assertTrue($this->probe()['allowed']);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->assertTrue($this->probe()['allowed']);
+        $this->assertSame(2, $this->ident->refreshes);
+    }
+
+    public function test_abweichende_version_erneuert_hoechstens_einmal_je_minute(): void
+    {
+        $this->login();
+        self::state('43', 2);   // Ident liefert noch die alte Version 42
+
+        $this->probe();
+        $this->probe();
+        $this->assertSame(1, $this->ident->refreshes);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(61));
+        self::state('43', 2);
+        $this->probe();
+        $this->assertSame(2, $this->ident->refreshes);
+    }
+
+    public function test_step_up_widerruft_das_alte_refresh_token(): void
+    {
+        $this->login();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->mfa = true;
+        $this->get($this->ident->authorize($location))->assertRedirect();
+
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertSame(1, self::cacheEntries());
+    }
+
+    public function test_loeschung_der_organisation_in_ident_loescht_den_zustand(): void
+    {
+        $this->login();
+        IdentClaims::forgetOrganization(self::ORG);
+
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertFalse($this->probe()['allowed']);
+    }
+
+    public function test_ablauf_der_sitzung_loescht_den_zustand(): void
+    {
+        Route::middleware(['web', SessionTimeout::class])->get('/timeout', fn () => response('ok'));
+        $this->login();
+        $old = CarbonImmutable::now()->subHours(9)->getTimestamp();   // Leerlauf über 8 Stunden
+        $this->withSession([SessionTimeout::STARTED => $old, SessionTimeout::SEEN => $old])->get('/timeout');
+
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertCount(1, $this->ident->revoked);
+    }
+
+    public function test_protokoll_und_sitzung_ohne_token_und_subjekt(): void
+    {
+        Log::spy();
+        $this->login();
+        $this->ident->revokeAll();
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(301));
+        self::state('42');
+        $this->probe();
+
+        Log::shouldNotHaveReceived('error');
+        $session = json_encode(session()->all());
+        $this->assertStringNotContainsString('fake-refresh-', $session);
+        $this->assertStringNotContainsString($this->ident->subject, $session);
+    }
+
+    public function test_hoechstens_ein_anbieter_der_art_ident(): void
+    {
+        config(['eduksx.federation.providers.zweit' => ['kind' => 'ident', 'issuer' => 'https://ident2.eduksx.invalid', 'client_id' => 'c2']]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        Federation::provider('ident');
+    }
+
+    public function test_ident_provider_muss_auf_den_anbieter_der_art_ident_zeigen(): void
+    {
+        config(['eduksx.federation.ident_provider' => 'anderer']);
+
+        $this->expectException(\InvalidArgumentException::class);
+        Federation::providers();
+    }
+
+    public function test_test_anbieter_in_produktion_abgewiesen(): void
+    {
+        $this->app->detectEnvironment(fn () => 'production');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            Federation::provider('ident');
+        } finally {
+            $this->app->detectEnvironment(fn () => 'testing');
+        }
+    }
+}
+
+/** Kontomodell für die Tests: meldet über den Guard an. */
+final class IdentTestAccounts implements AccountResolver
+{
+    public function find(string $accountId): ?Authenticatable
+    {
+        return new GenericUser(['id' => $accountId, 'remember_token' => null]);
+    }
+
+    public function findByLogin(string $login): ?Authenticatable
+    {
+        return null;
+    }
+
+    public function isLocked(Authenticatable $account): bool
+    {
+        return false;
+    }
+
+    public function isPrivileged(Authenticatable $account): bool
+    {
+        return false;
+    }
+
+    public function verifyPassword(Authenticatable $account, string $password): bool
+    {
+        return false;
+    }
+
+    public function verifySecondFactor(Authenticatable $account, string $code): bool
+    {
+        return false;
+    }
+
+    public function provision(Identity $identity): ?Authenticatable
+    {
+        return new GenericUser(['id' => '17', 'remember_token' => null]);
+    }
+
+    public function login(Request $request, Authenticatable $account, Identity $identity): Response
+    {
+        Auth::guard()->setUser($account);
+
+        return redirect('/start/'.$account->getAuthIdentifier());
+    }
+}

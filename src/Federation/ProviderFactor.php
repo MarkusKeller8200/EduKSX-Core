@@ -32,6 +32,8 @@ final class ProviderFactor
 
         return match ($provider->kind) {
             ProviderKind::Entra, ProviderKind::Generic => in_array(self::MFA, $amr, true),
+            // Ident (Vertrag S1, spec/v2/oidc-claims): `acr` = `mfa` belegt den zweiten Faktor (#221)
+            ProviderKind::Ident => ($claims['acr'] ?? null) === self::MFA,
             default => false,
         };
     }
