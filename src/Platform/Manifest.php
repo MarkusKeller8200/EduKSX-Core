@@ -105,6 +105,7 @@ final class Manifest
                 $access[$map] = new stdClass;
             }
         }
+
         /** @var array<string, mixed> $access */
         return $access;
     }
