@@ -14,4 +14,5 @@ return [
     'step_up_wrong_code' => 'Il codice non è corretto.',
     'step_up_locked' => 'Troppi tentativi. Riprovare tra :seconds secondi.',
     'step_up_confirmed' => "Confermato. Ora è possibile eseguire l'azione.",
+    'federation_failed' => 'L\'accesso tramite il fornitore non è riuscito. Riprovare o accedere in un altro modo.',
 ];

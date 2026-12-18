@@ -19,6 +19,8 @@ use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
 use EduKSX\Core\Http\Controllers\ReceivePlatformEvent;
 use EduKSX\Core\Http\Controllers\StepUpController;
@@ -75,6 +77,9 @@ final class CoreServiceProvider extends ServiceProvider
             AllowedDomains::register($settings);
             if (config('eduksx.auth.local', false)) {
                 LocalLogin::register($settings);
+            }
+            if (Federation::enabled()) {
+                Federation::register($settings);
             }
 
             return $settings;
@@ -232,6 +237,13 @@ final class CoreServiceProvider extends ServiceProvider
                 // ohne Sitzung und Cookies; 404, solange kein EDUKSX_METRICS_TOKEN gesetzt ist (#161)
                 Route::get('/metrics', fn (Request $request) => Metrics::response($request))->middleware('throttle:60,1')->name('eduksx.metrics');
             }
+        }
+        if (Federation::enabled()) {
+            Route::middleware((array) config('eduksx.federation.middleware', ['web']))->prefix(Federation::prefix())->name('eduksx.federation.')
+                ->where(['provider' => '[a-z][a-z0-9]{1,30}'])->group(function (): void {
+                    Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:20,1')->name('redirect');
+                    Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
+                });
         }
         if (config('eduksx.step_up.routes', false)) {
             $path = trim((string) config('eduksx.step_up.path', 'bestaetigen'), '/');

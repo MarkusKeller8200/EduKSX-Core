@@ -72,6 +72,11 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
   im Protokoll (#220) nur `FederationFailed::$reason`, nie `getPrevious()`, nie `subject`, `sid`, `amr`; in #218 die
   `Identity` nicht ganz in die Sitzung legen, `acr`/`amr` nur mit `second_factor`; Adressen aus der Discovery (SSRF) im
   Konzept festhalten. Status: Offen.
+- Aus der Datenschutzprüfung zu Etappe 3 (18.12.2026, «mit Auflagen», Code-Auflagen behoben: Test «Geheimnis, Code und
+  Prüfwert nie in Protokoll, Antwort oder Sitzung», `acr`/`amr` nur mit `second_factor`, Hinweis zur Sitzung an
+  `completeUsing`, `Referrer-Policy: no-referrer`): Für den Betrieb festhalten, dass Zugriffsprotokolle von Webserver
+  und Proxy die Adressen `*/rueck` (mit `code` und `state`) nicht aufzeichnen und Debug-Werkzeuge (Telescope, Debugbar,
+  Pulse) den Token-Endpunkt nicht mitschreiben (Operation). Status: Offen.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)

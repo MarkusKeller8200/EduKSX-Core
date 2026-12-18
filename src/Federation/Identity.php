@@ -7,7 +7,7 @@ namespace EduKSX\Core\Federation;
  * übrigen Claims werden nach der Prüfung verworfen (Auflage P2), das Token selbst wird nie gespeichert (P3).
  *
  * - `issuer`, `subject`: Schlüssel der Verknüpfung (KONZEPT-ANMELDUNG §4)
- * - `acr`, `amr`: zählen nur als zweiter Faktor, wenn der Anbieter dafür freigegeben ist (Provider::$secondFactor)
+ * - `acr`, `amr`: nur gesetzt, wenn der Anbieter als zweiter Faktor freigegeben ist (Provider::$secondFactor)
  * - `sid`: Sitzung beim Anbieter, für das Abmelden
  * - `tenantId`, `objectId`: nur bei Entra (`tid`, `oid`)
  *

@@ -14,4 +14,5 @@ return [
     'step_up_wrong_code' => 'The code is not correct.',
     'step_up_locked' => 'Too many attempts. Please try again in :seconds seconds.',
     'step_up_confirmed' => 'Confirmed. You can now carry out the action.',
+    'federation_failed' => 'Signing in with the provider did not work. Please try again or sign in another way.',
 ];

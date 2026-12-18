@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Federation;
 
+use Closure;
+use EduKSX\Core\Settings\Settings;
+use Illuminate\Http\Request;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Baustein «Federation»: Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; #162).
@@ -21,6 +25,51 @@ final class Federation
 
     /** Publish-Tag der Migration. */
     public const MIGRATIONS_TAG = 'eduksx-federation-migrations';
+
+    /** Schlüssel des allgemeinen Hinweises in der Sitzung (Flash) und des Fehlercodes in den Anfrage-Attributen. */
+    public const FAILURE = 'eduksx_federation_error';
+
+    /** @var (Closure(Request, Identity): Response)|null */
+    private static ?Closure $completer = null;
+
+    /**
+     * Was nach geprüfter Identität geschieht (Konto suchen, anmelden). Bis Etappe 4 (#219) setzt das Modul es selbst;
+     * ohne Angabe wird die Anmeldung mit `not_configured` abgewiesen. Die Identity gehört nicht in die Sitzung: dort
+     * steht nur die Konto-ID, nie `subject`, `sid` oder `amr` (Datenschutzprüfung Etappe 2 und 3).
+     *
+     * @param  (Closure(Request, Identity): Response)|null  $completer
+     */
+    public static function completeUsing(?Closure $completer): void
+    {
+        self::$completer = $completer;
+    }
+
+    /** Geprüfte Identität übergeben; wirft FederationFailed, wenn nichts eingerichtet ist. */
+    public static function complete(Request $request, Identity $identity): Response
+    {
+        if (self::$completer === null) {
+            throw FederationFailed::because('not_configured');
+        }
+
+        return (self::$completer)($request, $identity);
+    }
+
+    /**
+     * Einstellungen der Client-Geheimnisse (Typ `secret`, verschlüsselt) je eingerichtetem Anbieter; Umgebungsvariable
+     * `EDUKSX_FEDERATION_{ANBIETER}_SECRET` sperrt den Wert (ST5).
+     */
+    public static function register(Settings $settings): void
+    {
+        foreach (array_keys((array) config('eduksx.federation.providers', [])) as $key) {
+            $key = (string) $key;
+            $settings->define('federation.'.$key.'.client_secret', [
+                'type' => 'secret',
+                'label' => 'Client-Geheimnis '.$key,
+                'group' => 'Anmeldung',
+                'env' => 'EDUKSX_FEDERATION_'.strtoupper($key).'_SECRET',
+            ]);
+        }
+    }
 
     /** Ist der Baustein eingeschaltet (Routen unter `eduksx.federation.prefix`)? */
     public static function enabled(): bool

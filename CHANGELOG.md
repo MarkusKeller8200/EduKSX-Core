@@ -26,6 +26,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Anmeldung über OIDC, Etappe 3 (#218):** Ablauf im Browser mit PKCE (S256), `state` und `nonce` nur in der Sitzung
+  und einmalig, Code-Tausch als vertraulicher Client (Geheimnis verschlüsselt in den Einstellungen,
+  `federation.{anbieter}.client_secret` bzw. `EDUKSX_FEDERATION_{ANBIETER}_SECRET`), Prüfung von Rücksprungadresse und
+  `iss`, neue Sitzungs-ID nach der Anmeldung. Routen `eduksx.federation.redirect` und `.callback` unter
+  `eduksx.federation.prefix`; was nach der Anmeldung geschieht, legt das Modul mit `Federation::completeUsing()` fest.
+  Access- und Refresh-Token werden verworfen, nichts vom Token bleibt in Sitzung, Datenbank oder Protokoll. `Http\Middleware\SecurityHeaders`
+  lässt eine strengere `Referrer-Policy` einer Route stehen (hier `no-referrer`).
 - **Spam-Schutz (#97):** Neuer Bereich `Spam` mit `SpamGuard` für öffentliche Formulare. Vorgabe ist ein Honeypot mit
   Zeitprüfung ohne externen Dienst; Cloudflare Turnstile (aus dem Glossary) gilt nur mit beiden Schlüsseln, nur nach Freigabe je Instanz, und der Server sendet
   keine IP-Adresse mit. Einstellungen unter `eduksx.spam`, Text `eduksx::spam.failed` in vier Sprachen; die
