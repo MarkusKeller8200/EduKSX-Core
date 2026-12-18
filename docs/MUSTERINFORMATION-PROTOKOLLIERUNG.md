@@ -47,7 +47,8 @@ Protokolliert werden:
 
 - **Abgelehnte Zugriffe:** wenn jemand etwas tun wollte, wozu das Recht fehlte.
 - **Heikle Zugriffe:** Zugriffe mit Rechten, die besonders geschützt sind oder ausdrücklich ein Protokoll verlangen,
-  sowie Bekanntgaben und Exporte.
+  sowie Bekanntgaben und Exporte. Bei Angaben mit erhöhtem Schutz steht jeder einzelne Zugriff im Protokoll, mit der
+  technischen Kennung der betroffenen Datensätze, nie mit dem Inhalt.
 - **Rechteverwaltung:** alle Vorgänge, die Rechte betreffen: Rollen zuweisen, ändern, entziehen, sperren, beantragen,
   genehmigen oder ablehnen, Stellvertretungen, Überprüfungen.
 - **Notfallzugriff** des Plattformbetriebs und die Sichtung danach.
