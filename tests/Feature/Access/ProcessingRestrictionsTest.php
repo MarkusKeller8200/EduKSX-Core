@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use DateTimeImmutable;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessCheck;
@@ -36,6 +37,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\AssertionFailedError;
 
 /**
  * Eingeschränkte Bearbeitung (docs/KONZEPT-ROLLEN.md E84; DB-Standard B13 EB1–EB8; #318) im lokalen Betrieb. Jeder
@@ -50,6 +53,8 @@ final class ProcessingRestrictionsTest extends TestCase
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
 
     private const RECORD = '0193a1b2-0000-7000-8000-0000000000e1';
+
+    private const HIDDEN = '0193a1b2-0000-7000-8000-0000000000e2';
 
     private const SCOPES = ['class' => ['class-3a']];
 
@@ -85,6 +90,34 @@ final class ProcessingRestrictionsTest extends TestCase
             }
 
             return ['data' => ['id' => $id]];
+        });
+        // Import ohne Claim: nur Schreibrecht, kein Leserecht (#346). `X-Leak` stellt ein fehlerhaftes Modul nach.
+        Route::put('api/v1/import/pupils/{id}', function (Request $request, string $id) {
+            if ($request->header('X-Leak') === 'unchecked') {
+                return response()->json(['data' => ['id' => $id]])->header('ETag', '"v2"');
+            }
+            ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', $id, false, true);
+
+            return response()->json(['data' => ['id' => $id]])->header('ETag', '"v2"');
+        });
+        // Sammelaufruf: je Element zählt das Leserecht (#346). Der Datensatz HIDDEN liegt ausserhalb des Geltungsbereichs.
+        Route::post('api/v1/pupils/bulk', function (Request $request) {
+            $claim = LocalClaim::forAccount(self::ORG, (string) $request->header('X-Account'), CarbonImmutable::now()->getTimestamp() - 60);
+            $readable = [];
+            foreach ((array) $request->input('ids') as $id) {
+                $readable[(string) $id] = $id !== self::HIDDEN
+                    && AccessCheck::decide($claim, new AccessRequest('pupils.read', self::ORG, self::SCOPES, [(string) $id]))->allowed;
+            }
+            if ($request->header('X-Leak') === 'all') {
+                $readable = array_map(fn (): bool => true, $readable);   // fehlerhaft: Leserecht nicht je Element
+            }
+            $refused = ProcessingRestrictions::refusedForWrite(self::ORG, 'pupils', $readable, false);
+            if ($refused !== []) {
+                throw ProblemException::common(403, 'processing_restricted', '', [], ['ids' => $refused]);
+            }
+
+            return ['data' => array_map(fn (string $id, bool $read): array => ['id' => $id, 'result' => $read ? 'updated' : 'not_found'],
+                array_keys($readable), $readable)];
         });
     }
 
@@ -664,7 +697,114 @@ final class ProcessingRestrictionsTest extends TestCase
 
                 return $this->putJson('api/v1/pupils/'.self::RECORD, [], ['X-Account' => 'konto-12']);
             },
+            function (bool $on) use ($toggle) {
+                $toggle($on);
+
+                return $this->putJson('api/v1/import/pupils/'.self::RECORD, ['name' => 'Beispiel']);
+            },
+            fn (bool $hidden, bool $visible) => $this->bulk($hidden, $visible),
         );
+    }
+
+    /**
+     * Sammelaufruf mit einem verborgenen und einem sichtbaren Element; die Argumente schränken sie ein.
+     *
+     * @param  array<string, string>  $headers
+     */
+    private function bulk(bool $hidden, bool $visible, array $headers = []): TestResponse
+    {
+        ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD);
+        ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::HIDDEN);
+        if ($visible) {
+            self::restrict();
+        }
+        if ($hidden) {
+            ProcessingRestrictions::restrict(self::claim('konto-10'), 'pupils', self::HIDDEN, self::SCOPES, 'DS-2026-032', '2027-03-01');
+        }
+
+        return $this->postJson('api/v1/pupils/bulk', ['ids' => [self::HIDDEN, self::RECORD]], ['X-Account' => 'konto-12', ...$headers]);
+    }
+
+    /** B13 EB7 (#346): Der Konformitätstest erkennt Kopfzeilen, «nur Schreibrecht» und Sammelaufrufe, die etwas verraten. */
+    public function test_conformance_fails_for_endpoints_that_leak(): void
+    {
+        $toggle = function (bool $on): void {
+            ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD);
+            if ($on) {
+                self::restrict();
+            }
+        };
+        $withoutRead = function (bool $on) use ($toggle) {
+            $toggle($on);
+
+            return $this->putJson('api/v1/pupils/'.self::RECORD, ['name' => 'Beispiel'], ['X-Account' => 'konto-77']);
+        };
+        $withReadInvalid = function (bool $on) use ($toggle) {
+            $toggle($on);
+
+            return $this->putJson('api/v1/pupils/'.self::RECORD, [], ['X-Account' => 'konto-12']);
+        };
+        $fails = function (Closure $check, string $expected): void {
+            try {
+                $check();
+            } catch (AssertionFailedError $e) {
+                $this->assertStringContainsString($expected, $e->getMessage());
+
+                return;
+            }
+            $this->fail("Erwartet: Der Konformitätstest schlägt fehl ({$expected}).");
+        };
+
+        // Kopfzeile: gleiche Antwort, aber ein ETag nur mit Einschränkung
+        $fails(fn () => $this->assertProcessingRestrictionOrderConforms(
+            function (bool $on) use ($withoutRead) {
+                $response = $withoutRead($on);
+                if ($on) {
+                    $response->headers->set('ETag', '"v1"');
+                }
+
+                return $response;
+            },
+            $withReadInvalid,
+        ), 'Kopfzeile etag');
+
+        // Abweisung mit Location
+        $fails(fn () => $this->assertProcessingRestrictionOrderConforms(
+            $withoutRead,
+            function (bool $on) use ($withReadInvalid) {
+                $response = $withReadInvalid($on);
+                $response->headers->set('Location', '/api/v1/pupils/'.self::RECORD);
+
+                return $response;
+            },
+        ), 'Kopfzeile Location');
+
+        // Abweisung mit Geschäftsnummer
+        $fails(fn () => $this->assertProcessingRestrictionOrderConforms(
+            $withoutRead,
+            function (bool $on) use ($withReadInvalid) {
+                $response = $withReadInvalid($on);
+                if ($on) {
+                    $response->setContent((string) json_encode([...(array) json_decode((string) $response->getContent(), true), 'case_ref' => 'DS-2026-031']));
+                }
+
+                return $response;
+            },
+        ), 'keine weiteren Felder');
+
+        // nur Schreibrecht: Das Modul schreibt, ohne die Einschränkung zu prüfen
+        $fails(fn () => $this->assertProcessingRestrictionOrderConforms($withoutRead, $withReadInvalid,
+            function (bool $on) use ($toggle) {
+                $toggle($on);
+
+                return $this->putJson('api/v1/import/pupils/'.self::RECORD, ['name' => 'Beispiel'], ['X-Leak' => 'unchecked']);
+            },
+        ), 'Nur mit Schreibrecht');
+
+        // Sammelaufruf: Leserecht nicht je Element, das verborgene Element verrät seine Einschränkung
+        $fails(fn () => $this->assertProcessingRestrictionOrderConforms($withoutRead, $withReadInvalid, null,
+            fn (bool $hidden, bool $visible) => $this->bulk($hidden, $visible, ['X-Leak' => 'all']),
+        ), 'Sammelaufruf, Element ohne Leserecht');
     }
 
     /** B13 EB7 (#338): Im Sammelaufruf zählt das Leserecht je Element. */

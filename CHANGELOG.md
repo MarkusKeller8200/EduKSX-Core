@@ -37,6 +37,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `access.processing.*`: abgewiesene Versuche, Erinnerungen und `authority_viewed` 12 Monate, die Schritte 5 Jahre
   (`category()` nimmt das Ergebnis). `access.processing.removed` nennt den gelöschten Datensatz nicht mehr. Der
   Problemcode bleibt `processing_restricted` (snake_case wie alle Codes).
+- **Konformitätstest der eingeschränkten Bearbeitung geschärft (#346 a; DB-Standard B13 EB7):**
+  `assertProcessingRestrictionOrderConforms()` vergleicht ohne Lese- und Schreibrecht auch alle Kopfzeilen (`ETag`,
+  `Location` usw.; Ausnahmen wie `Date` und `X-Request-Id` in `processingRestrictionVolatileHeaders()`) und verlangt,
+  dass eine Abweisung weder `ETag` noch `Location` und nur die Felder des Fehlerformats trägt. Neu, freiwillig: `$writeOnly` (nur Schreibrecht ohne Leserecht: `403 processing_restricted`) und `$bulk`
+  (Sammelaufruf: je Element zählt das Leserecht). Bestehende Aufrufe mit zwei Angaben laufen unverändert weiter.
 - **Nachtlauf: Mutationstests in Teilen (#370, Architektur 273 Variante A):** `tests-nacht` misst die Abdeckung einmal
   (`mutation (Vorlauf)`), startet Infection je Bereichsgruppe als eigenen Job (`fail-fast` aus, MSI-Grenze je Teil) und
   fasst die Teilberichte im Job `mutation (MSI je Bereich)` zusammen. Ein roter Teil lässt sich einzeln wiederholen.
@@ -51,6 +56,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ### Doku
 
+- Rollenkonzept 1.38 (#346): E101 (Konto nur mit Schreibrecht erhält `processing_restricted`; Datensatz-Referenz im
+  Protokoll wird beim Löschen geleert; der Core protokolliert abgewiesene Schreibversuche) und F101 (geschärfter
+  Konformitätstest). Folgenabschätzung: Risiko 29 und O20 nachgeführt. Umsetzung von E101 b und c in #372 und #373.
 - Rollenkonzept: E73 (Delegation erst nach Bestätigung durch eine zweite Person) und E74 (geerbte Rechte eines
   Updates warten auf die Freigabe) sind von der Projektverantwortung bestätigt; Status in `docs/KONZEPT-ROLLEN.md`,
   `docs/UEBERGABE.md` und `docs/PROJEKTSTAND.md` nachgeführt. Kein Wechsel der Konzeptversion, keine Änderung am Code.

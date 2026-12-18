@@ -585,7 +585,19 @@ ProcessingRestrictions::confirmLiftAsApprovingAuthority($organisation, $id, $kon
   Angaben. Das Modul fragt die Einschränkung vorher nicht selbst ab (`isRestricted()` nur für Anzeige und Listen),
   sonst verraten Zeitverhalten oder Protokoll, was die Antwort verbirgt. `assertWritableFor()` nimmt die Ergebnisse
   der eigenen Rechteprüfung (ohne Claim). Der Konformitätstest
-  `assertProcessingRestrictionOrderConforms()` belegt die Reihenfolge an einem Endpunkt.
+  `assertProcessingRestrictionOrderConforms()` belegt die Reihenfolge an einem Endpunkt: Ohne Lese- und Schreibrecht
+  sind Status, Inhalt und alle Kopfzeilen (`ETag`, `Location` usw.; ohne `Date`, `X-Request-Id`, Cookies und Zähler
+  der Ratenbegrenzung) mit und ohne Einschränkung gleich; eine Abweisung trägt weder `ETag` noch `Location` und nur
+  die Felder des Fehlerformats. Zeitverhalten und «nichts geschrieben» belegt das Modul selbst. Zwei weitere, freiwillige Angaben prüfen den Schreibzugriff nur mit Schreibrecht
+  (Import, Servicekonto) und einen Sammelaufruf je Element (#346):
+```php
+$this->assertProcessingRestrictionOrderConforms(
+    fn (bool $eingeschraenkt) => $this->schreibenOhneLeserecht($eingeschraenkt),
+    fn (bool $eingeschraenkt) => $this->schreibenMitLeserechtUngueltig($eingeschraenkt),
+    fn (bool $eingeschraenkt) => $this->schreibenNurMitSchreibrecht($eingeschraenkt),
+    fn (bool $verborgenes, bool $sichtbares) => $this->sammelaufruf($verborgenes, $sichtbares),   // ein verborgenes, ein sichtbares Element
+);
+```
 - Protokoll `access.processing.*`: wer, wann, Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht der Zweck;
   jede Ablehnung. Fristen gestuft (E84 g, #338): Setzen, Überprüfen, Antrag, Bestätigung, Ablehnung des Antrags,
   Verfall, Einsicht und Entfernen 5 Jahre (`sensitive`); abgewiesene Versuche, Erinnerungen (`review_due`,
