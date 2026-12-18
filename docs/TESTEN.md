@@ -20,8 +20,9 @@ Dazu kommen:
 - **Architekturregeln** (`tests/Vertrag/Kern/ArchitekturRegeln.php`, phpat in `composer analyse`): `src/` hängt nicht
   von `tests/` ab, kennt keinen Fachcode von Modulen (`App\…`, andere `EduKSX\…`), Testhilfen (`Testing`, PHPUnit,
   Testbench) nur in Tests.
-- **Mutationstests** mit [Infection](https://infection.github.io/) (`infection.json5`): nachts vollständig, im PR nur für
-  geänderte Dateien (Anmerkungen, keine Pflichtprüfung).
+- **Mutationstests** mit [Infection](https://infection.github.io/) (`infection.json5`, Version 0.35.16 fest): nachts
+  vollständig in Teilen je Bereichsgruppe (siehe «Mutationstests im Nachtlauf»), im PR nur für geänderte Dateien
+  (Anmerkungen, keine Pflichtprüfung).
 
 ## Pflicht je Baustein
 
@@ -109,10 +110,33 @@ Dienste: `EDUKSX_TEST_SMTP_HOST`, `_SMTP_PORT`, `_SMTPS_HOST`, `_SMTPS_PORT`, `_
 - **`tests`** (Pflichtprüfung, jeder Push und PR): `composer ci:check` mit SQLite (Version, Schemas, Pint, PHPStan Stufe 8
   mit Architekturregeln, Suiten `unit` bis `integration` mit Abdeckung je Bereich), danach dieselben Suiten mit
   PostgreSQL 18. Job `postgres-17` prüft PostgreSQL 17, `mutation-pr` die geänderten Dateien.
-- **`tests-nacht`** (täglich 02:30 Uhr, von Hand, und wenn `VERSION` auf main ändert): `extern`, `mutation` (nicht bei
-  `VERSION`) und `module` (Glossary, Ident, Registry gegen Core aus main, unter der Version, die das Modul verlangt). Ein
+- **`tests-nacht`** (täglich 02:30 Uhr, von Hand, und wenn `VERSION` auf main ändert): `extern`, die Mutationstests
+  (nicht bei `VERSION`) und `module` (Glossary, Ident, Registry gegen Core aus main, unter der Version, die das Modul verlangt). Ein
   Fehler in `module` ist ein Hinweis, keine Sperre. Ein fehlgeschlagener geplanter Lauf legt das Issue «Nachtlauf
   fehlgeschlagen» an. `release.yml` wartet auf `tests` und `tests-nacht` (`versionierung.release_nach`).
+
+### Mutationstests im Nachtlauf (#370)
+
+Ein einziger Infection-Lauf über ganz `src/` dauerte am 18.12.2026 86 Minuten (14 229 Mutationen); ein Bereich knapp
+unter seiner Grenze machte danach alles rot, die Wiederholung kostete wieder die volle Zeit. Darum läuft die Mutation in
+Teilen (Architektur 273, Variante A):
+
+1. **`mutation (Vorlauf)`** misst die Abdeckung einmal (`--coverage-xml`, `--log-junit`, Artefakt `mutation-abdeckung`)
+   und bildet die Gruppen mit `php bin/eduksx-msi gruppen --max-zeilen=4000`.
+2. **`mutation (<Gruppe>)`** je Gruppe ein Job (`fail-fast` aus): Infection mit `--filter` auf die Pfade der Gruppe und
+   `--coverage=build/coverage --skip-initial-tests`. Der Job prüft die MSI-Grenze der ganzen Bereiche in seiner Gruppe
+   selbst (`--pruefen=…`) und legt seinen Bericht als Artefakt `mutation-teil-<kennung>` ab.
+3. **`mutation (MSI je Bereich)`** fasst alle Teilberichte zur Tabelle zusammen (`--vollstaendig`): prüft alle Grenzen,
+   auch die geteilter Bereiche, und meldet einen Bereich ohne Bericht als «FEHLT».
+
+Gruppen: Kleine Bereiche werden je Schicht (`basis`, `dienste`, `fach`, `einstieg`) zu möglichst wenigen, gleich grossen
+Gruppen bis 4000 Zeilen zusammengefasst. Ein grösserer Bereich (heute `Access`) wird nach Dateien in gleich grosse Teile
+geteilt; seine Grenze prüft erst der Schlussjob. Die Gruppen passen sich dem Code von selbst an; eine Datei unter `src/`
+ohne Bereich in `tests/bausteine.php` stoppt den Vorlauf. Richtwert: rund 3,4 Minuten je 1000 Zeilen, Ziel höchstens
+15 Minuten je Teil (`MAX_ZEILEN` im Vorlauf anpassen).
+
+Ein roter Teil: im Lauf «Re-run failed jobs» wählt nur diesen Teil und den Schlussjob neu. Lokal eine Gruppe nachstellen:
+`infection --filter=src/Service/ --threads=max` und `php bin/eduksx-msi build/infection.json --pruefen=Service`.
 
 ### Testkonten für `extern`
 

@@ -5,63 +5,243 @@
  * Anteil erkannter Mutationen (MSI) je Bereich (#99) aus dem JSON-Bericht von Infection
  * (`infection --logger-json=build/infection.json --log-verbosity=all`):
  *
- *   php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php
+ *   php bin/eduksx-msi build/infection.json [weitere.json …] [--bereiche=tests/bausteine.php] [--pruefen=A,B] [--vollstaendig]
  *
  * Erkannt = getötet, Zeitüberschreitung, Fehler, Syntaxfehler; nicht erkannt = entkommen, nicht abgedeckt.
  * Scheitert, wenn ein Bereich mit Grenze (`msi`) darunter liegt; Bereiche mit `msi => null` werden nur angezeigt.
+ * Mehrere Berichte (Teile des Nachtlaufs, #370) werden zusammengezählt.
+ * --pruefen=A,B   nur diese Bereiche gegen ihre Grenze prüfen; die übrigen erscheinen als «teil» (ein Teil, der nur
+ *                 einen Ausschnitt eines grossen Bereichs mutiert hat). Leer = keinen Bereich prüfen.
+ * --vollstaendig  Schlussbericht: ein Bereich mit Grenze ohne Mutationen gilt als fehlend (Teil ausgefallen).
+ *
+ * Gruppen für die Matrix des Nachtlaufs (#370):
+ *
+ *   php bin/eduksx-msi gruppen [--bereiche=tests/bausteine.php] [--max-zeilen=4000]
+ *
+ * Gibt `{"include":[{"gruppe":…,"kennung":…,"filter":…,"pruefen":…,"zeilen":…}]}` aus (eine Zeile, für
+ * `strategy.matrix`), die Übersicht auf STDERR. Kleine Bereiche werden je Schicht zusammengefasst, bis die Gruppe
+ * `--max-zeilen` Zeilen erreicht (so wenige Gruppen wie nötig, ausgeglichen); ein grösserer Bereich wird nach Dateien in gleich grosse Teile geteilt. Scheitert,
+ * wenn eine PHP-Datei unter src/ keinem Bereich gehört.
  */
 $args = array_slice($argv, 1);
-$report = null;
+$report = [];
 $areasFile = 'tests/bausteine.php';
+$check = null;
+$complete = false;
+$maxLines = 4000;
+$mode = 'msi';
 foreach ($args as $arg) {
     if (str_starts_with($arg, '--bereiche=')) {
         $areasFile = substr($arg, 11);
+    } elseif (str_starts_with($arg, '--pruefen=')) {
+        $check = array_values(array_filter(array_map('trim', explode(',', substr($arg, 10)))));
+    } elseif ($arg === '--vollstaendig') {
+        $complete = true;
+    } elseif (str_starts_with($arg, '--max-zeilen=')) {
+        $maxLines = max(1, (int) substr($arg, 13));
+    } elseif ($arg === 'gruppen' && $report === []) {
+        $mode = 'gruppen';
     } else {
-        $report = $arg;
+        $report[] = $arg;
     }
 }
-if ($report === null || ! is_file($report)) {
-    fwrite(STDERR, "Aufruf: eduksx-msi <infection.json> [--bereiche=tests/bausteine.php] – Bericht fehlt.\n");
+if (! is_file($areasFile)) {
+    fwrite(STDERR, "Bereiche {$areasFile} fehlen.\n");
     exit(2);
-}
-$data = json_decode((string) file_get_contents($report), true);
-if (! is_array($data)) {
-    fwrite(STDERR, "Bericht {$report} ist kein gültiges JSON.\n");
-    exit(1);
 }
 $areas = require $areasFile;
 $root = getcwd().'/';
+
+if ($mode === 'gruppen') {
+    exit(groups($areas, $maxLines));
+}
+
+if ($report === [] || array_filter($report, fn (string $r): bool => ! is_file($r)) !== []) {
+    fwrite(STDERR, "Aufruf: eduksx-msi <infection.json> [weitere.json …] [--bereiche=tests/bausteine.php] – Bericht fehlt.\n");
+    exit(2);
+}
 $detected = ['killed', 'timeouted', 'errored', 'syntaxErrors'];
 $missed = ['escaped', 'uncovered'];
 $counts = [];
-foreach (array_merge($detected, $missed) as $kind) {
-    foreach ($data[$kind] ?? [] as $mutant) {
-        $file = (string) ($mutant['mutator']['originalFilePath'] ?? '');
-        $relative = str_starts_with($file, $root) ? substr($file, strlen($root)) : $file;
-        foreach ($areas as $area => $entry) {
-            foreach ($entry['pfade'] ?? ['src/'.$area.'/'] as $p) {
-                if ($relative === $p || (str_ends_with($p, '/') && str_starts_with($relative, $p))) {
-                    $counts[$area] ??= [0, 0];
-                    $counts[$area][0] += in_array($kind, $detected, true) ? 1 : 0;
-                    $counts[$area][1]++;
-                    break 2;
-                }
+foreach ($report as $file) {
+    $data = json_decode((string) file_get_contents($file), true);
+    if (! is_array($data)) {
+        fwrite(STDERR, "Bericht {$file} ist kein gültiges JSON.\n");
+        exit(1);
+    }
+    foreach (array_merge($detected, $missed) as $kind) {
+        foreach ($data[$kind] ?? [] as $mutant) {
+            $path = (string) ($mutant['mutator']['originalFilePath'] ?? '');
+            $relative = str_starts_with($path, $root) ? substr($path, strlen($root)) : $path;
+            $area = areaOf($areas, $relative);
+            if ($area !== null) {
+                $counts[$area] ??= [0, 0];
+                $counts[$area][0] += in_array($kind, $detected, true) ? 1 : 0;
+                $counts[$area][1]++;
             }
         }
     }
 }
 $failed = false;
-fwrite(STDOUT, "MSI je Bereich ({$report}):\n");
+fwrite(STDOUT, 'MSI je Bereich ('.implode(', ', $report)."):\n");
 foreach ($areas as $area => $entry) {
     [$found, $total] = $counts[$area] ?? [0, 0];
+    $limit = $entry['msi'] ?? null;
     if ($total === 0) {
+        if ($complete && $limit !== null && inSource($entry, $area)) {
+            $failed = true;
+            fwrite(STDOUT, sprintf("  FEHLT  %-10s   –      Grenze %3d %%  (kein Bericht, Teil prüfen)\n", $area, $limit));
+        }
+
         continue;
     }
     $msi = $found / $total * 100;
-    $limit = $entry['msi'] ?? null;
+    $checked = $check === null || in_array($area, $check, true);
     $ok = $limit === null || $msi + 1e-9 >= $limit;
-    $failed = $failed || ! $ok;
+    $status = $checked ? ($ok ? 'ok    ' : 'FEHLER') : 'teil  ';
+    $failed = $failed || ($checked && ! $ok);
     fwrite(STDOUT, sprintf("  %s %-10s %5.1f %%  Grenze %s  (%d von %d Mutationen erkannt)\n",
-        $ok ? 'ok    ' : 'FEHLER', $area, $msi, $limit === null ? '  –  ' : sprintf('%3d %%', $limit), $found, $total));
+        $status, $area, $msi, $limit === null ? '  –  ' : sprintf('%3d %%', $limit), $found, $total));
 }
 exit($failed ? 1 : 0);
+
+/** @param array<string, array<string, mixed>> $areas */
+function areaOf(array $areas, string $relative): ?string
+{
+    foreach ($areas as $area => $entry) {
+        foreach ($entry['pfade'] ?? ['src/'.$area.'/'] as $p) {
+            if ($relative === $p || (str_ends_with($p, '/') && str_starts_with($relative, $p))) {
+                return $area;
+            }
+        }
+    }
+
+    return null;
+}
+
+/** @param array<string, mixed> $entry */
+function inSource(array $entry, string $area): bool
+{
+    foreach ($entry['pfade'] ?? ['src/'.$area.'/'] as $p) {
+        if (str_starts_with($p, 'src/')) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** @return array<string, int> Datei (relativ) => Zeilen, sortiert */
+function phpFiles(string $path): array
+{
+    $files = [];
+    if (is_file($path)) {
+        $files[$path] = count(file($path) ?: []);
+    } elseif (is_dir($path)) {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(rtrim($path, '/'), FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $file) {
+            if ($file->isFile() && $file->getExtension() === 'php') {
+                $relative = str_replace('\\', '/', $file->getPathname());
+                $files[$relative] = count(file($relative) ?: []);
+            }
+        }
+    }
+    ksort($files);
+
+    return $files;
+}
+
+/** @param array<string, array<string, mixed>> $areas */
+function groups(array $areas, int $maxLines): int
+{
+    $layers = ['basis', 'dienste', 'fach', 'einstieg'];
+    $assigned = [];
+    $split = [];
+    $packed = [];
+    foreach ($areas as $area => $entry) {
+        $paths = array_values(array_filter($entry['pfade'] ?? ['src/'.$area.'/'], fn (string $p): bool => str_starts_with($p, 'src/')));
+        if ($paths === []) {
+            continue;
+        }
+        $files = [];
+        foreach ($paths as $p) {
+            $files += phpFiles($p);
+        }
+        $assigned += $files;
+        $lines = array_sum($files);
+        if ($lines === 0) {
+            continue;
+        }
+        if ($lines > $maxLines) {
+            // Grosser Bereich: nach Dateien in k etwa gleich grosse, zusammenhängende Teile
+            $k = (int) ceil($lines / $maxLines);
+            $parts = array_fill(0, $k, []);
+            $sum = 0;
+            $i = 0;
+            foreach ($files as $file => $n) {
+                if ($i < $k - 1 && $parts[$i] !== [] && $sum + $n / 2 > $lines * ($i + 1) / $k) {
+                    $i++;
+                }
+                $parts[$i][$file] = $n;
+                $sum += $n;
+            }
+            foreach (array_values(array_filter($parts)) as $j => $part) {
+                $split[] = [
+                    'gruppe' => sprintf('%s %d von %d', $area, $j + 1, $k),
+                    'kennung' => strtolower($area).'-'.($j + 1),
+                    'filter' => implode(',', array_keys($part)),
+                    'pruefen' => '',
+                    'zeilen' => array_sum($part),
+                ];
+            }
+
+            continue;
+        }
+        $layer = in_array($entry['schicht'] ?? null, $layers, true) ? $entry['schicht'] : 'basis';
+        $packed[$layer][] = ['bereich' => $area, 'pfade' => $paths, 'zeilen' => $lines];
+    }
+
+    $unassigned = array_diff_key(phpFiles('src/'), $assigned);
+    if ($unassigned !== []) {
+        fwrite(STDERR, "Ohne Bereich in tests/bausteine.php:\n  ".implode("\n  ", array_keys($unassigned))."\n");
+
+        return 1;
+    }
+
+    $result = $split;
+    foreach ($layers as $layer) {
+        // Kleine Bereiche je Schicht: so wenige Gruppen wie nötig, der grösste Bereich zuerst in die leichteste Gruppe
+        $items = $packed[$layer] ?? [];
+        $k = (int) ceil(array_sum(array_column($items, 'zeilen')) / $maxLines);
+        $groups = array_fill(0, $k, ['bereiche' => [], 'pfade' => [], 'zeilen' => 0]);
+        $order = array_keys($items);
+        usort($order, fn (int $a, int $b): int => $items[$b]['zeilen'] <=> $items[$a]['zeilen'] ?: $a <=> $b);
+        $target = [];
+        foreach ($order as $index) {
+            $lightest = array_keys(array_column($groups, 'zeilen'), min(array_column($groups, 'zeilen')))[0];
+            $groups[$lightest]['zeilen'] += $items[$index]['zeilen'];
+            $target[$index] = $lightest;
+        }
+        foreach ($items as $index => $item) {
+            $groups[$target[$index]]['bereiche'][] = $item['bereich'];
+            $groups[$target[$index]]['pfade'] = array_merge($groups[$target[$index]]['pfade'], $item['pfade']);
+        }
+        foreach ($groups as $j => $g) {
+            $result[] = [
+                'gruppe' => count($groups) > 1 ? sprintf('%s %d von %d', $layer, $j + 1, count($groups)) : $layer,
+                'kennung' => $layer.'-'.($j + 1),
+                'filter' => implode(',', $g['pfade']),
+                'pruefen' => implode(',', $g['bereiche']),
+                'zeilen' => $g['zeilen'],
+            ];
+        }
+    }
+
+    fwrite(STDERR, sprintf("Gruppen für die Mutationstests (höchstens %d Zeilen je Gruppe):\n", $maxLines));
+    foreach ($result as $g) {
+        fwrite(STDERR, sprintf("  %-18s %6d Zeilen  %s\n", $g['gruppe'], $g['zeilen'], $g['pruefen'] !== '' ? $g['pruefen'] : '(Teil, Grenze im Schlussbericht)'));
+    }
+    fwrite(STDOUT, json_encode(['include' => $result], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+
+    return 0;
+}
