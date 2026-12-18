@@ -7,6 +7,7 @@
   "datacontenttype": "application/json",
   "data": {
     "user_id": "0193a1b2-0000-7000-8000-00000000b001",
+    "subject": "312845729384756201",
     "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
     "module": "glossary",
     "roles": ["moderator"]

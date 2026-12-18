@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v2/event.schema.json",
   "title": "EduKSX S4 – Ereignis (CloudEvents 1.0, JSON, Version 2)",
-  "description": "Ereignisse von Ident an Module (Plattform S4, API B7). Hülle nach CloudEvents 1.0 im strukturierten JSON-Format. Ereignisse tragen nur IDs, keine personenbezogenen Werte; Abnehmer holen Einzelheiten mit Recht über die API. Signatur siehe signature.schema.json. Version 2 ergänzt die Art `ident.access.changed` für Sperren und Entzüge nach dem Rollenkonzept im Core (docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52); alle Arten aus Version 1 gelten unverändert.",
+  "description": "Ereignisse von Ident an Module (Plattform S4, API B7). Hülle nach CloudEvents 1.0 im strukturierten JSON-Format. Ereignisse tragen nur IDs und pseudonyme Kennungen (`user_id`, `subject`), keine Namen und keine Adressen; Abnehmer holen Einzelheiten mit Recht über die API. Signatur siehe signature.schema.json. Version 2 ergänzt die Art `ident.access.changed` für Sperren und Entzüge nach dem Rollenkonzept im Core (docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52); alle Arten aus Version 1 gelten unverändert.",
   "type": "object",
   "required": [
     "specversion",
@@ -109,6 +109,11 @@
         "user_id": {
           "$ref": "#/$defs/uuid"
         },
+        "subject": {
+          "type": "string",
+          "pattern": "^[^@\\s]+$",
+          "description": "`sub` aus dem ID-Token (Zitadel-Kennung), damit das Modul die Person über Aussteller und Subjekt zuordnet (Plan S3 K5, EduKSX-Ident #87). Fehlt, solange das Konto in Ident noch nicht mit einer Anmeldung verknüpft ist; dann kennt kein Modul die Person."
+        },
         "role": {
           "enum": [
             "admin",
@@ -128,6 +133,11 @@
       "properties": {
         "user_id": {
           "$ref": "#/$defs/uuid"
+        },
+        "subject": {
+          "type": "string",
+          "pattern": "^[^@\\s]+$",
+          "description": "`sub` aus dem ID-Token (Zitadel-Kennung), damit das Modul die Person über Aussteller und Subjekt zuordnet (Plan S3 K5, EduKSX-Ident #87). Fehlt, solange das Konto in Ident noch nicht mit einer Anmeldung verknüpft ist; dann kennt kein Modul die Person."
         },
         "organization_id": {
           "$ref": "#/$defs/uuid"
