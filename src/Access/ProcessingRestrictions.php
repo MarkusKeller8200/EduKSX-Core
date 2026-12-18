@@ -492,8 +492,8 @@ final class ProcessingRestrictions
     private static function typed(object $row): object
     {
         return (object) [
-            'id' => (string) $row->id, 'organization_id' => (string) $row->organization_id, 'resource' => (string) $row->resource,
-            'record_id' => (string) $row->record_id, 'case_ref' => (string) $row->case_ref,
+            'id' => (string) ($row->id ?? ''), 'organization_id' => (string) ($row->organization_id ?? ''), 'resource' => (string) ($row->resource ?? ''),
+            'record_id' => (string) ($row->record_id ?? ''), 'case_ref' => (string) ($row->case_ref ?? ''),
             'lift_requested_by_id' => is_string($row->lift_requested_by_id ?? null) ? $row->lift_requested_by_id : null,
             'lift_requested_at' => is_string($row->lift_requested_at ?? null) ? $row->lift_requested_at : null,
         ];
