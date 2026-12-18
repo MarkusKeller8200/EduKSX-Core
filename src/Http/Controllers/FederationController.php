@@ -202,9 +202,9 @@ final class FederationController
         $key = $request->session()->get(Federation::SESSION_PROVIDER);
         $user = self::user();
         // Abmelden protokollieren (#353, FA6): Anbieter und Konto-ID; gilt für diesen Weg. Module, die eine über einen
-        // Anbieter angemeldete Sitzung anders beenden, schreiben `logout` mit FederationAudit::record() selbst.
+        // Anbieter angemeldete Sitzung anders beenden, schreiben `logout.succeeded` mit FederationAudit::record() selbst.
         if (is_string($key) && $user !== null) {
-            FederationAudit::record('logout', $key, (string) $user->getAuthIdentifier());
+            FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier());
         }
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();

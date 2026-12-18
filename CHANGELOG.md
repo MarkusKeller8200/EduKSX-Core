@@ -15,7 +15,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   steht nur das Ergebnis (`Federation::providerFactor($request)`); ohne Beleg verlangt das Modul seinen eigenen Faktor.
   Frische Bestätigung über den Anbieter: Route `GET {präfix}/{anbieter}/bestaetigen` (`eduksx.federation.step-up`,
   `prompt=login`, `max_age=0`), gültig nur mit `mfa`, `auth_time` nach dem Start und demselben Konto; danach gilt
-  `Auth\StepUp` als bestätigt. Sicherheitsprotokoll: `logout`, `step_up.succeeded`, `step_up.failed`, Zusatzangabe
+  `Auth\StepUp` als bestätigt. Sicherheitsprotokoll: `logout.succeeded`, `step_up.succeeded`, `step_up.failed`, Zusatzangabe
   `factor: provider` bei `login.succeeded`. **Bruch (experimentell):** `Identity` trägt statt `acr`/`amr` die Felder
   `providerFactor` und `freshFactor`.
 - **Folgenabschätzung: Nachtrag Anmeldung Stufe 2 (#86, #95):** Abschnitt 7a nennt die neuen Bestände (Passkeys,

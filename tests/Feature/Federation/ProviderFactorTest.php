@@ -250,7 +250,7 @@ final class ProviderFactorTest extends TestCase
         $this->post('/anmelden/extern/abmelden')->assertRedirect('/');
 
         $events = $this->events();
-        $this->assertSame(['logout'], array_column($events, 'action'));
+        $this->assertSame(['logout.succeeded'], array_column($events, 'action'));
         $this->assertSame(self::ACCOUNT, $events[0]['actor_id']);
         $this->assertSame(['method' => 'oidc', 'provider' => 'gen'], $events[0]['details']);
         $this->assertNull(session(Federation::SESSION_FACTOR));

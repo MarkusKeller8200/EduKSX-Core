@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * DB-E15); eine eigene Frist für das Anmeldeprotokoll (AN6) entscheidet die projektverantwortliche Person. Die Konto-ID
  * steht nur als handelnde Person im Protokoll, wenn sie eine UUID ist (Spalte `actor_id`, DB-Standard); sonst ohne Person.
  *
- * #353 (Auflage R12): `logout` beim Abmelden; `step_up.succeeded`/`step_up.failed` bei der Bestätigung über den Anbieter;
+ * #353 (Auflage R12): `logout.succeeded` beim Abmelden; `step_up.succeeded`/`step_up.failed` bei der Bestätigung über den Anbieter;
  * bei `login.succeeded` und `step_up.succeeded` die Zusatzangabe `factor: provider`, wenn der Anbieter den zweiten
  * Faktor belegt hat. Nie `acr`/`amr` selbst, nie `hd`. Alle drei fallen in die Grundfrist des Sicherheitsprotokolls
  * (Kategorie `security`, 1 Jahr; kein eigenes Präfix in SecurityRetention).
@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
  */
 final class FederationAudit
 {
-    public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout', 'step_up.succeeded', 'step_up.failed'];
+    public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
     public const LIFECYCLE_EVENTS = [
