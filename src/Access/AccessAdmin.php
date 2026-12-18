@@ -82,4 +82,25 @@ final class AccessAdmin
 
         return GrantAuthority::problems($right, Assignments::effective($organizationId, $account), $whole, Module::key()) === [];
     }
+
+    /**
+     * Angemeldeter Kontext mit mindestens einem dieser Rechte, für die Seiten der Rechteverwaltung: sonst 404 (nicht
+     * eingeschaltet oder ohne Sitzung, also ohne CSRF-Schutz) oder 403.
+     *
+     * @param  list<string>  $rights
+     * @return array{organization: string, account: string}
+     */
+    public static function require(Request $request, array $rights): array
+    {
+        if (! self::available() || ! $request->hasSession()) {
+            abort(404);
+        }
+        $who = self::context($request) ?? abort(403);
+        foreach ($rights as $right) {
+            if (self::allows($who['organization'], $who['account'], $right)) {
+                return $who;
+            }
+        }
+        abort(403);
+    }
 }

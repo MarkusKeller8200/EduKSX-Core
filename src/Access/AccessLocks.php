@@ -247,6 +247,12 @@ final class AccessLocks
         return AccessState::isBlocked(strtolower($organizationId), AccessState::MODULE, Module::key());
     }
 
+    /** Ist genau diese Rolle in dieser Organisation gesperrt (nicht nur eine Rolle darüber)? */
+    public static function lockedItself(string $organizationId, string $role): bool
+    {
+        return AccessState::isBlocked(strtolower($organizationId), AccessState::ROLE, $role);
+    }
+
     /** Ist die Rolle selbst oder eine Rolle darüber in dieser Organisation gesperrt? */
     public static function roleBlocked(string $organizationId, string $role): bool
     {

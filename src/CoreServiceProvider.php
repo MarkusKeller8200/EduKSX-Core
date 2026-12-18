@@ -28,6 +28,7 @@ use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
+use EduKSX\Core\Http\Controllers\AccessRolesController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
@@ -282,13 +283,17 @@ final class CoreServiceProvider extends ServiceProvider
             // die Rechte prüft jede Seite selbst (AccessAdmin); die Middleware des Moduls sorgt für die Anmeldung
             Route::middleware((array) config('eduksx.access_admin.middleware', ['web', 'auth']))
                 ->prefix(trim((string) config('eduksx.access_admin.path', 'rechte'), '/'))->name('eduksx.access.')
-                ->where(['id' => '[0-9a-fA-F-]{36}', 'step' => '[a-z]{1,30}'])->group(function (): void {
+                ->where(['id' => '[0-9a-fA-F-]{36}', 'step' => '[a-z]{1,30}', 'key' => 'org\\.[a-z0-9_.]{1,116}'])->group(function (): void {
                     Route::get('/', [AccessAdminController::class, 'index'])->name('index');
                     Route::get('zuordnung', [AccessAdminController::class, 'mapping'])->name('mapping');
                     Route::post('zuordnung', [AccessAdminController::class, 'store'])->middleware('throttle:30,1')->name('mapping.store');
                     Route::post('zuordnung/zuruecksetzen', [AccessAdminController::class, 'reset'])->middleware('throttle:30,1')->name('mapping.reset');
                     Route::get('zuordnung/{id}', [AccessAdminController::class, 'show'])->name('version');
                     Route::post('zuordnung/{id}/{step}', [AccessAdminController::class, 'step'])->middleware('throttle:30,1')->name('version.step');
+                    Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
+                    Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('throttle:30,1')->name('roles.store');
+                    Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');
+                    Route::post('rollen/{key}/{step}', [AccessRolesController::class, 'step'])->middleware('throttle:30,1')->name('role.step');
                 });
         }
         if (config('eduksx.step_up.routes', false)) {

@@ -6,8 +6,10 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\CustomRoles;
 use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -175,5 +177,45 @@ final class AccessAdminTest extends TestCase
 
         AccessAdmin::using(null);
         $this->get('/rechte', self::as('konto-8'))->assertNotFound();
+    }
+
+    /** R23, R24, R37: Eigene Rollen lassen sich über die Seiten entwerfen, freigeben, sperren, ablösen, migrieren und archivieren. */
+    public function test_own_roles_follow_their_lifecycle(): void
+    {
+        $key = 'org.pedagogy.cycle3_head';
+        self::role('konto-2', 'org_admin');
+        $this->get('/rechte/rollen', self::as('konto-1'))->assertOk()->assertSee('Die Schule führt noch keine eigenen Rollen.');
+
+        $this->post('/rechte/rollen', ['key' => $key, 'parent' => 'pedagogy.teacher', 'name' => 'Stufenleitung Zyklus 3', 'draft' => '1'], self::as('konto-1'))
+            ->assertRedirect('/rechte/rollen/'.$key);
+        $this->get('/rechte/rollen/'.$key, self::as('konto-1'))->assertOk()->assertSee('Entwurf freigeben');
+        $this->post('/rechte/rollen/'.$key.'/freigeben', [], self::as('konto-1'))->assertSessionHasErrors('schritt');   // nie der eigene Entwurf
+        $this->post('/rechte/rollen/'.$key.'/freigeben', [], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->assertSame('active', CustomRoles::all(self::ORG)[0]['state']);
+        self::role('konto-20', $key);
+
+        $this->post('/rechte/rollen/'.$key.'/sperren', [], self::as('konto-1'))->assertSessionHasNoErrors();
+        $this->assertTrue(AccessLocks::roleBlocked(self::ORG, $key));
+        $this->get('/rechte/rollen/'.$key, self::as('konto-1'))->assertOk()->assertSee('Wirkung, wenn die Sperre aufgehoben wird')->assertDontSee('konto-20');
+        $this->post('/rechte/rollen/'.$key.'/entsperren', [], self::as('konto-1'))->assertSessionHasNoErrors();
+
+        $this->post('/rechte/rollen/'.$key.'/archivieren', [], self::as('konto-1'))->assertSessionHasErrors('schritt');   // an der Rolle hängt noch eine Zuweisung (R24)
+        $this->post('/rechte/rollen/'.$key.'/abloesen', ['successor' => 'pedagogy.teacher'], self::as('konto-1'))->assertSessionHasNoErrors();
+        $this->get('/rechte/rollen/'.$key, self::as('konto-1'))->assertOk()->assertSee('Abgelöst')->assertSee('Zuweisungen an die Nachfolgerolle übertragen');
+        $this->post('/rechte/rollen/'.$key.'/migrieren', [], self::as('konto-1'))->assertSessionHasNoErrors();
+        $this->post('/rechte/rollen/'.$key.'/archivieren', [], self::as('konto-1'))->assertSessionHasNoErrors();
+        $this->assertSame('archived', CustomRoles::all(self::ORG)[0]['state']);
+        $this->assertSame(1, DB::table('access_assignments')->where('subject', 'konto-20')->where('function_role', 'pedagogy.teacher')->where('state', 'active')->count());
+    }
+
+    /** R26: Die Seiten der eigenen Rollen verlangen `access.roles.*`; fremde oder unbekannte Schlüssel gibt es nicht. */
+    public function test_role_pages_need_the_right(): void
+    {
+        $this->get('/rechte/rollen', self::as('konto-17'))->assertForbidden();
+        $this->get('/rechte/rollen', self::as('konto-8'))->assertForbidden();   // Zuordnung ja, Rollen nein
+        $this->post('/rechte/rollen', ['key' => 'org.pedagogy.neu', 'parent' => 'pedagogy.teacher', 'name' => 'Neu'], self::as('konto-8'))->assertForbidden();
+        $this->get('/rechte/rollen/org.pedagogy.unbekannt', self::as('konto-1'))->assertNotFound();
+        $this->post('/rechte/rollen/org.pedagogy.unbekannt/sperren', [], self::as('konto-1'))->assertNotFound();
+        $this->assertSame([], CustomRoles::all(self::ORG));
     }
 }
