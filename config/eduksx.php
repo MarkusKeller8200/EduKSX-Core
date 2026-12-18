@@ -351,7 +351,11 @@ return [
     | - scope_abilities: Scope → Recht(e), die die anlegende Person dafür braucht; sonst jedes Recht mit diesem Scope
     | - ability: Recht zum Anlegen und Verwalten eigener Konten; manage_all_ability: alle Konten (null = keine Prüfung bzw.
     |   niemand)
-    | - legacy_prefixes / legacy_scopes: alte Token-Präfixe und Scope-Namen, die weiter gelten (Glossary «gls_»)
+    | - legacy_prefixes / legacy_scopes: alte Token-Präfixe und Scope-Namen, die weiter gelten (Glossary «gls_»);
+    |   alte Scope-Namen werden transitiv aufgelöst (#291)
+    | - stored_aliases: neuer Scope-Name → bisheriger, der beim Speichern mitgeht (Rücksprung auf die Vorversion, #291)
+    | - models: eigene Modellklassen des Moduls (Unterklassen von ServiceAccount, ServiceAccountToken,
+    |   ServiceAccountAudit; null = Core-Modell, #291)
     | Tabellen: php artisan vendor:publish --tag=eduksx-service-account-migrations
     */
     'service_accounts' => [
@@ -361,6 +365,12 @@ return [
         'manage_all_ability' => null,
         'legacy_prefixes' => [],
         'legacy_scopes' => [],
+        'stored_aliases' => [],
+        'models' => [
+            'account' => null,
+            'token' => null,
+            'audit' => null,
+        ],
         'tables' => [
             'accounts' => 'service_accounts',
             'tokens' => 'service_account_tokens',

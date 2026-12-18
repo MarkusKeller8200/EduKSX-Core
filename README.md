@@ -599,6 +599,22 @@ Route::middleware('eduksx.service-token:glossary:terms.read')->get('/api/v1/term
 ServiceAccounts::denyTokensUsing(fn ($user) => TestMode::isPersona($user) ? 'Testpersonen erhalten keine Tokens.' : null);
 ```
 
+**Eigene Modelle und alte Scope-Namen (#291):** Ein Modul kann eigene Modellklassen einsetzen, die von
+`ServiceAccount`, `ServiceAccountToken` bzw. `ServiceAccountAudit` erben (z. B. für eigenen Änderungsverlauf und
+Beziehungen zu Konten und Organisationen); andere Klassen weist Core ab. Alte Scope-Namen gelten über die ganze Kette
+(`propose` → `proposals.create` → `proposals.write`). `stored_aliases` speichert bisherige Namen mit (Rücksprung auf
+die Vorversion); angezeigt wird mit `ServiceAccounts::current()` nur der heutige Name.
+
+```php
+// config/eduksx.php
+'service_accounts' => [
+    'models' => ['account' => App\Models\ServiceAccount::class, 'token' => App\Models\ServiceAccountToken::class],
+    'legacy_scopes' => ['propose' => ['glossary:proposals.create', 'glossary:proposals.read'],
+        'glossary:proposals.create' => ['glossary:proposals.write']],
+    'stored_aliases' => ['glossary:proposals.write' => 'glossary:proposals.create'],   // bis 1.0
+],
+```
+
 **Token wechseln ohne Unterbruch (#163):** `rotateToken()` stellt ein Nachfolge-Token aus; das alte gilt noch für die
 Übergangszeit (Vorgabe 24 Stunden, höchstens 7 Tage) und läuft dann von selbst ab. Verlängert wird das alte nie.
 `expiringTokens($tage)` liefert gültige Tokens aktiver Konten, die bald ablaufen, für Hinweise an die

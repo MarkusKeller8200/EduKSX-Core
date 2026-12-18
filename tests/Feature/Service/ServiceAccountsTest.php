@@ -8,7 +8,12 @@ use EduKSX\Core\Service\ServiceAccount;
 use EduKSX\Core\Service\ServiceAccountAudit;
 use EduKSX\Core\Service\ServiceAccountDenied;
 use EduKSX\Core\Service\ServiceAccounts;
+use EduKSX\Core\Service\ServiceAccountToken;
 use EduKSX\Core\Tests\Fixtures\Account as User;
+use EduKSX\Core\Tests\Fixtures\Note;
+use EduKSX\Core\Tests\Fixtures\ServiceAccounts\ModuleServiceAccount;
+use EduKSX\Core\Tests\Fixtures\ServiceAccounts\ModuleServiceAccountAudit;
+use EduKSX\Core\Tests\Fixtures\ServiceAccounts\ModuleServiceAccountToken;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -76,6 +81,7 @@ final class ServiceAccountsTest extends TestCase
     {
         ServiceAccounts::denyTokensUsing(null);
         ServiceAccounts::manageUsing(null);
+        ModuleServiceAccount::$created = [];
         parent::tearDown();
     }
 
@@ -550,6 +556,111 @@ final class ServiceAccountsTest extends TestCase
 
         $this->assertSame([$five->id, $ten->id], $this->accounts()->expiringTokens(30)->pluck('id')->all());
         $this->assertSame([$five->id], $this->accounts()->expiringTokens(5)->pluck('id')->all());
+    }
+
+    public function test_eigene_modellklassen_des_moduls(): void
+    {
+        config()->set('eduksx.service_accounts.models', [
+            'account' => ModuleServiceAccount::class,
+            'token' => ModuleServiceAccountToken::class,
+            'audit' => ModuleServiceAccountAudit::class,
+        ]);
+        $editor = $this->user(self::EDITOR);
+
+        $account = $this->accounts()->create($editor, 'Intranet', 'Begriffe', ['demo:terms.write']);
+        $this->assertInstanceOf(ModuleServiceAccount::class, $account);
+        $this->assertSame([$account->id], ModuleServiceAccount::$created);
+
+        ['token' => $token, 'plain' => $plain] = $this->accounts()->createToken($editor, $account, 'prod', 30);
+        $this->assertInstanceOf(ModuleServiceAccountToken::class, $token);
+        $this->assertInstanceOf(ModuleServiceAccountToken::class, $account->tokens()->first());
+
+        $used = $this->accounts()->authenticate($plain, 'demo:terms.write');
+        $this->assertInstanceOf(ModuleServiceAccountToken::class, $used);
+        $this->assertInstanceOf(ModuleServiceAccount::class, $used->account);
+        $this->postJson('/api/v1/demo', [], ['Authorization' => 'Bearer '.$plain])->assertOk();
+
+        ['token' => $next] = $this->accounts()->rotateToken($editor, $token, 30);
+        $this->assertInstanceOf(ModuleServiceAccountToken::class, $next);
+        $this->assertInstanceOf(ModuleServiceAccount::class, $this->accounts()->visibleFor($editor)->firstOrFail());
+        $this->assertSame([$next->id], $this->accounts()->expiringTokens(30)->pluck('id')->all());
+
+        $this->assertInstanceOf(ModuleServiceAccountAudit::class, ModuleServiceAccountAudit::query()->latest('id')->firstOrFail());
+        $this->assertSame(['service.created', 'token.created', 'token.rotated'], ServiceAccountAudit::query()->orderBy('id')->pluck('action')->all());
+    }
+
+    public function test_modellklasse_muss_vom_core_modell_erben(): void
+    {
+        config()->set('eduksx.service_accounts.models.token', null);
+        $this->assertSame(ServiceAccountToken::class, ServiceAccounts::tokenModel());
+
+        config()->set('eduksx.service_accounts.models.account', Note::class);
+        $this->expectException(LogicException::class);
+        $this->accounts()->create($this->user(self::EDITOR), 'X', 'Y', ['demo:terms.read']);
+    }
+
+    public function test_alte_scope_namen_transitiv_und_ohne_endlosschleife(): void
+    {
+        config()->set('eduksx.service_accounts.legacy_scopes', [
+            'propose' => ['demo:terms.create', 'demo:terms.read'],
+            'demo:terms.create' => ['demo:terms.write'],
+            'kreis-a' => ['kreis-b'],
+            'kreis-b' => ['kreis-a'],
+        ]);
+        $this->assertSame(['propose', 'demo:terms.create', 'demo:terms.read', 'demo:terms.write'], ServiceAccounts::expand(['propose']));
+        $this->assertSame(['kreis-a', 'kreis-b'], ServiceAccounts::expand(['kreis-a']));
+        $this->assertSame(['demo:terms.read', 'demo:terms.write'], ServiceAccounts::current(['propose']));
+
+        $editor = $this->user(self::EDITOR);
+        $account = $this->accounts()->create($editor, 'X', 'Y', ['propose']);
+        $this->assertSame(['demo:terms.read', 'demo:terms.write'], $account->scopes);
+
+        // gespeichert vor der Umbenennung: gilt über die ganze Kette
+        $old = $this->accounts()->create($editor, 'Alt', 'Y', ['demo:terms.read']);
+        $old->forceFill(['scopes' => ['propose']])->save();
+        $this->assertTrue($old->fresh()?->hasScope('demo:terms.write'));
+        $this->assertSame(['demo:terms.read', 'demo:terms.write'], ServiceAccounts::current($old->fresh()?->scopes ?? []));
+    }
+
+    public function test_alte_namen_mitspeichern_und_in_der_anzeige_ausblenden(): void
+    {
+        config()->set('eduksx.service_accounts.legacy_scopes', ['demo:terms.edit' => ['demo:terms.write']]);
+        config()->set('eduksx.service_accounts.stored_aliases', ['demo:terms.write' => 'demo:terms.edit']);
+        $editor = $this->user(self::EDITOR);
+
+        $account = $this->accounts()->create($editor, 'X', 'Y', ['demo:terms.write']);
+        $this->assertSame(['demo:terms.write', 'demo:terms.edit'], $account->fresh()?->scopes);
+        $this->assertSame(['demo:terms.write'], ServiceAccounts::current($account->scopes));
+        $created = ServiceAccountAudit::query()->where('action', 'service.created')->firstOrFail();
+        $this->assertSame(['demo:terms.write'], $created->details['scopes'] ?? null);
+
+        // Eingabe mit dem alten Namen: heutiger Name, alter mitgespeichert, nichts doppelt
+        $legacy = $this->accounts()->create($editor, 'Alt', 'Y', ['demo:terms.edit', 'demo:terms.write']);
+        $this->assertSame(['demo:terms.write', 'demo:terms.edit'], $legacy->scopes);
+
+        $this->accounts()->updateScopes($editor, $account, ['demo:terms.read']);
+        $this->assertSame(['demo:terms.read'], $account->fresh()?->scopes);
+        $this->accounts()->updateScopes($editor, $account, ['demo:terms.read', 'demo:terms.write']);
+        $this->assertSame(['demo:terms.read', 'demo:terms.write', 'demo:terms.edit'], $account->fresh()?->scopes);
+    }
+
+    public function test_mitgespeicherter_name_gibt_nie_mehr_rechte(): void
+    {
+        // ein angebotener Scope ist kein alter Name
+        config()->set('eduksx.service_accounts.stored_aliases', ['demo:terms.read' => 'demo:terms.write']);
+        $editor = $this->user(self::EDITOR);
+        try {
+            $this->accounts()->create($editor, 'X', 'Y', ['demo:terms.read']);
+            $this->fail('LogicException erwartet');
+        } catch (LogicException) {
+            $this->assertSame(0, ServiceAccount::query()->count());
+        }
+
+        // ein alter Name, der über legacy_scopes weitere Rechte bringt
+        config()->set('eduksx.service_accounts.legacy_scopes', ['demo:alt' => ['demo:terms.read', 'demo:users.admin']]);
+        config()->set('eduksx.service_accounts.stored_aliases', ['demo:terms.read' => 'demo:alt']);
+        $this->expectException(LogicException::class);
+        $this->accounts()->create($editor, 'X', 'Y', ['demo:terms.read']);
     }
 
     public function test_datenklassen_fuer_alle_spalten(): void

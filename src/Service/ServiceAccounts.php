@@ -7,9 +7,11 @@ use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Module;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Servicekonten als gemeinsamer Baustein (#51, KONZEPT-ADMIN AD16), herausgelöst aus dem Glossary
@@ -27,6 +29,9 @@ use Illuminate\Support\Str;
  *   Übergangszeit (Vorgabe 24 Stunden, höchstens 7 Tage) und läuft dann ab. `expiringTokens()` nennt, was bald abläuft.
  * - Das Modul kann Personen von Tokens ausschliessen (`denyTokensUsing()`, z. B. Testpersonen des Registry-Testmodus).
  * - Jede Änderung und jeder abgewiesene Zugriff mit bekanntem Token steht im Protokoll `service_account_audit`.
+ * - Eigene Modellklassen des Moduls (#291) über `eduksx.service_accounts.models` (Unterklassen der Core-Modelle, z. B.
+ *   für eigenen Änderungsverlauf und Beziehungen); alte Scope-Namen (`legacy_scopes`) werden transitiv aufgelöst,
+ *   `stored_aliases` speichert bisherige Namen mit (Rücksprung auf die Vorversion).
  *
  * Tabellen: php artisan vendor:publish --tag=eduksx-service-account-migrations
  *
@@ -57,6 +62,50 @@ final class ServiceAccounts
         self::$manage = $callback;
     }
 
+    /**
+     * Modellklasse des Kontos: `eduksx.service_accounts.models.account`, sonst ServiceAccount.
+     *
+     * @return class-string<ServiceAccount>
+     */
+    public static function accountModel(): string
+    {
+        return self::model('account', ServiceAccount::class);
+    }
+
+    /** @return class-string<ServiceAccountToken> */
+    public static function tokenModel(): string
+    {
+        return self::model('token', ServiceAccountToken::class);
+    }
+
+    /** @return class-string<ServiceAccountAudit> */
+    public static function auditModel(): string
+    {
+        return self::model('audit', ServiceAccountAudit::class);
+    }
+
+    /**
+     * Eigene Klasse des Moduls (#291) muss vom Core-Modell erben: Regeln, Felder und Tabellen bleiben dieselben.
+     *
+     * @template T of Model
+     *
+     * @param  class-string<T>  $base
+     * @return class-string<T>
+     */
+    private static function model(string $key, string $base): string
+    {
+        $class = config('eduksx.service_accounts.models.'.$key);
+        if ($class === null || $class === '' || $class === $base) {
+            return $base;
+        }
+        if (! is_string($class) || ! is_a($class, $base, true)) {
+            throw new LogicException("eduksx.service_accounts.models.{$key} muss eine Unterklasse von {$base} sein.");
+        }
+
+        /** @var class-string<T> $class */
+        return $class;
+    }
+
     /** Präfix der Tokens: `<modul>_sa_`. */
     public static function prefix(): string
     {
@@ -81,7 +130,9 @@ final class ServiceAccounts
     }
 
     /**
-     * Scopes inklusive der neuen Namen für gespeicherte alte (`legacy_scopes`, z. B. Glossary «propose»).
+     * Scopes inklusive der neuen Namen für gespeicherte alte (`legacy_scopes`, z. B. Glossary «propose»). Transitiv bis
+     * zum Fixpunkt (#291: `propose` → `proposals.create` → `proposals.write`); Zyklen in der Konfiguration enden, weil
+     * jeder Name nur einmal aufgenommen wird.
      *
      * @param  list<string>  $scopes
      * @return list<string>
@@ -90,11 +141,16 @@ final class ServiceAccounts
     {
         $legacy = (array) config('eduksx.service_accounts.legacy_scopes', []);
         $out = [];
-        foreach ($scopes as $scope) {
-            $out = array_merge($out, [$scope], array_map('strval', (array) ($legacy[$scope] ?? [])));
+        $queue = array_map('strval', $scopes);
+        while ($queue !== []) {
+            $scope = array_shift($queue);
+            if (! in_array($scope, $out, true)) {
+                $out[] = $scope;
+                array_push($queue, ...array_map('strval', (array) ($legacy[$scope] ?? [])));
+            }
         }
 
-        return array_values(array_unique($out));
+        return $out;
     }
 
     /**
@@ -115,13 +171,13 @@ final class ServiceAccounts
      */
     public function visibleFor(Authenticatable $user): Builder
     {
-        $query = ServiceAccount::query();
+        $query = self::accountModel()::query();
         if ($this->allows($user, config('eduksx.service_accounts.manage_all_ability'))) {
             return $query;
         }
         $manage = self::$manage;
         $ids = $manage !== null
-            ? ServiceAccount::query()->whereNotNull('organization_id')->get()->filter(fn (ServiceAccount $a): bool => (bool) $manage($user, $a))->modelKeys()
+            ? self::accountModel()::query()->whereNotNull('organization_id')->get()->filter(fn (ServiceAccount $a): bool => (bool) $manage($user, $a))->modelKeys()
             : [];
 
         return $query->where(function (Builder $q) use ($user, $ids): void {
@@ -157,9 +213,9 @@ final class ServiceAccounts
             throw $e;
         }
 
-        $account = ServiceAccount::query()->create([
+        $account = self::accountModel()::query()->create([
             'name' => $name, 'purpose' => $purpose, 'responsible_user_id' => (string) $actor->getAuthIdentifier(),
-            'status' => 'active', 'scopes' => $scopes, 'organization_id' => $organizationId,
+            'status' => 'active', 'scopes' => self::stored($scopes), 'organization_id' => $organizationId,
         ]);
         $this->log($actor, $account, null, 'service.created', $details);
 
@@ -216,7 +272,7 @@ final class ServiceAccounts
             // Prüfen, Ausstellen, Kürzen und Protokoll gehören zusammen; die Sperre verhindert zwei Nachfolger
             return DB::transaction(function () use ($actor, $token, $days, $overlapHours, $details): array {
                 // frisch laden: Zustand von Token und Konto, wie er jetzt in der Datenbank steht
-                $locked = ServiceAccountToken::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
+                $locked = self::tokenModel()::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
                 $account = $locked->account;
                 $this->requireManage($actor, $account);
                 $this->denyPerson($actor);
@@ -263,7 +319,7 @@ final class ServiceAccounts
      */
     public function expiringTokens(int $days = 30): Builder
     {
-        return ServiceAccountToken::query()
+        return self::tokenModel()::query()
             ->whereNull('revoked_at')
             ->where('expires_at', '>', now())
             ->where('expires_at', '<=', now()->addDays($days))
@@ -279,7 +335,7 @@ final class ServiceAccounts
      */
     private function rotatedTokenIds(): Builder
     {
-        return ServiceAccountAudit::query()->where('action', 'token.rotated')->where('result', 'ok')->whereNotNull('token_id');
+        return self::auditModel()::query()->where('action', 'token.rotated')->where('result', 'ok')->whereNotNull('token_id');
     }
 
     public function revokeToken(Authenticatable $actor, ServiceAccountToken $token): void
@@ -305,7 +361,7 @@ final class ServiceAccounts
             $this->requireManage($actor, $account);
             $this->requireScopes($actor, array_values(array_diff($scopes, $old)));
         }, ['old' => $old, 'new' => $scopes]);
-        $account->forceFill(['scopes' => $scopes])->save();
+        $account->forceFill(['scopes' => self::stored($scopes)])->save();
     }
 
     public function setStatus(Authenticatable $actor, ServiceAccount $account, bool $active): void
@@ -370,7 +426,7 @@ final class ServiceAccounts
             return null;
         }
 
-        return ServiceAccountToken::query()->where('token_hash', hash('sha256', $plain))->with('account')->first();
+        return self::tokenModel()::query()->where('token_hash', hash('sha256', $plain))->with('account')->first();
     }
 
     private function hasKnownPrefix(string $plain): bool
@@ -385,7 +441,8 @@ final class ServiceAccounts
     }
 
     /**
-     * Alte Scope-Namen umsetzen, unbekannte für die Prüfung behalten.
+     * Eingabe beim Anlegen und Ändern: alte Scope-Namen in die heutigen umsetzen (transitiv, nur Namen am Ende der Kette),
+     * unbekannte für die Prüfung behalten.
      *
      * @param  list<string>  $scopes
      * @return list<string>
@@ -395,10 +452,45 @@ final class ServiceAccounts
         $legacy = (array) config('eduksx.service_accounts.legacy_scopes', []);
         $out = [];
         foreach ($scopes as $scope) {
-            array_push($out, ...array_map('strval', (array) ($legacy[$scope] ?? [$scope])));
+            $scope = (string) $scope;
+            array_push($out, ...(array_key_exists($scope, $legacy)
+                ? array_filter(self::expand([$scope]), fn (string $s): bool => ! array_key_exists($s, $legacy))
+                : [$scope]));
         }
 
         return array_values(array_unique($out));
+    }
+
+    /**
+     * Zum Speichern (#291): neben den heutigen Namen auch die bisherigen aus `stored_aliases` (neuer Name → alter Name)
+     * ablegen, damit eine Vorversion nach einem Rücksprung das Konto weiter versteht. Angezeigt wird nur der heutige Name
+     * (`current()`). Mitgespeichert wird nur ein echter alter Name: kein angebotener Scope, über `legacy_scopes` auf den
+     * heutigen Namen abgebildet und ohne weitere Rechte als dieser. Sonst ist die Konfiguration falsch (LogicException),
+     * damit ein Alias nie mehr Rechte gibt als das Konto erhalten hat.
+     *
+     * @param  list<string>  $scopes  bereits geprüfte heutige Namen
+     * @return list<string>
+     */
+    private static function stored(array $scopes): array
+    {
+        $aliases = (array) config('eduksx.service_accounts.stored_aliases', []);
+        $offered = self::scopes();
+        $out = $scopes;
+        foreach ($scopes as $scope) {
+            foreach (array_map('strval', (array) ($aliases[$scope] ?? [])) as $alias) {
+                if ($alias === '' || in_array($alias, $out, true)) {
+                    continue;
+                }
+                $grants = self::expand([$alias]);
+                if (isset($offered[$alias]) || ! in_array($scope, $grants, true)
+                    || array_diff($grants, [$alias], self::expand([$scope])) !== []) {
+                    throw new LogicException("eduksx.service_accounts.stored_aliases: «{$alias}» ist kein alter Name von «{$scope}».");
+                }
+                $out[] = $alias;
+            }
+        }
+
+        return $out;
     }
 
     private function allows(Authenticatable $user, mixed $ability, bool $whenUnset = true): bool
@@ -462,7 +554,7 @@ final class ServiceAccounts
     /** @param  array<mixed>|null  $details */
     private function log(?Authenticatable $actor, ?ServiceAccount $account, ?ServiceAccountToken $token, string $action, ?array $details, string $result = 'ok'): void
     {
-        ServiceAccountAudit::query()->create([
+        self::auditModel()::query()->create([
             'service_account_id' => $account?->id,
             'token_id' => $token?->id,
             'actor_id' => $actor !== null ? (string) $actor->getAuthIdentifier() : null,

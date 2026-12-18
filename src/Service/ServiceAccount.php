@@ -46,7 +46,7 @@ class ServiceAccount extends Model
     /** @return HasMany<ServiceAccountToken, $this> */
     public function tokens(): HasMany
     {
-        return $this->hasMany(ServiceAccountToken::class, 'service_account_id');
+        return $this->hasMany(ServiceAccounts::tokenModel(), 'service_account_id');
     }
 
     public function isActive(): bool

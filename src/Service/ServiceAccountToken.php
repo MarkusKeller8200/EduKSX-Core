@@ -51,7 +51,7 @@ class ServiceAccountToken extends Model
     /** @return BelongsTo<ServiceAccount, $this> */
     public function account(): BelongsTo
     {
-        return $this->belongsTo(ServiceAccount::class, 'service_account_id');
+        return $this->belongsTo(ServiceAccounts::accountModel(), 'service_account_id');
     }
 
     public function isUsable(): bool

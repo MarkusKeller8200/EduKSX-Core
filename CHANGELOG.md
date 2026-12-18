@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Servicekonten für Module erweitert (#291, Glossary #697):** Eigene Modellklassen über
+  `eduksx.service_accounts.models` (Unterklassen der Core-Modelle; eigener Änderungsverlauf und Beziehungen bleiben).
+  Alte Scope-Namen (`legacy_scopes`) werden transitiv aufgelöst, mit Schutz gegen Zyklen. `stored_aliases`
+  (neuer Name → bisheriger) speichert beim Anlegen und Ändern den alten Namen mit, damit eine Vorversion nach einem
+  Rücksprung das Konto weiter versteht; die Anzeige (`current()`) blendet ihn aus. Ein Alias, der kein alter Name des
+  Scopes ist oder mehr Rechte gäbe, ist ein Konfigurationsfehler (`LogicException`).
 - **Fristen ab dem Ende für weitere Ziele (#287, EduKSX-Architektur #250):** Die Protokolleinträge zu Zuordnung,
   Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
   abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach
