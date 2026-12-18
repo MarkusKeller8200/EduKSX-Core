@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Unterlagen für die Vorabkontrolle (#244):** Entwurf unter `docs/vorabkontrolle/` für Ident und Rollenmodell als ein
+  Paket: Inhalte für das Formular «Datenschutz-Folgenabschätzung» der Datenschutzbeauftragten des Kantons Zürich,
+  ISDS-Konzept (öffentliche Fassung ohne Einzelheiten zur Absicherung) und die drei Fragen an die
+  Datenschutzbeauftragte (O2, O7, O8). Einreichen und rechtliche Wertung bleiben beim öffentlichen Organ.
 - **Sicherheitsprotokoll, Aufbewahrung (#188, zweiter Teil):** Fristen je Kategorie (`Security\SecurityRetention`,
   Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre, einstellbar unter `eduksx.security_log.retention`). Abgelaufene Einträge
   werden zur leeren Hülle (DB-Standard A7a), Hüllen am Anfang der Kette entfernt; jeder Lauf schreibt

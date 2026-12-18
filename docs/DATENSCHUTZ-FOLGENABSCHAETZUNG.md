@@ -87,12 +87,15 @@ werden sie wie besonders schützenswert behandelt (DB B10, B11; Risiko 7).
 | Teil | Etappe | Status |
 | --- | --- | --- |
 | Katalog, Manifest, Claim, Sperrstand, Zugriffsprüfung, Herkunft, Protokollpflicht | 2a (#148, #159) | Im Test |
-| Lokale Zuweisungen, Vergabe, Sperren, Vier-Augen | 2b (#156) | Offen |
-| Zuordnung, Veröffentlichung, Sicherheitsprotokoll, Aufbewahrung | 2c (#157) | Offen |
+| Lokale Zuweisungen, Vergabe, Sperren, Vier-Augen | 2b (#156) | Im Test |
+| Zuordnung, Veröffentlichung, Sicherheitsprotokoll, Aufbewahrung | 2c (#157) | In Arbeit (Zuordnung und Veröffentlichung im Test; Sicherheitsprotokoll #188 und Aufbewahrung offen) |
 | Zuweisungen und Gegenstellen in Ident | 3 (Ident #36) | Offen |
 | Externe Schulgemeinden (Übertritt) | 4 (Ident #37) | Offen |
-| Zugang ohne Konto | 5 (#149) | Offen |
-| Rechte-Inspektor, Lebenszyklus, gemeinsame Rechteverwaltung | 8–10 (#152, #153, #154) | Offen |
+| Zugang ohne Konto | 5 (#149) | Im Test |
+| Rechte-Inspektor, Lebenszyklus, gemeinsame Rechteverwaltung | 8–10 (#152, #153, #154) | Im Test (lokaler Betrieb; Gegenstellen mit Ident offen) |
+
+Stand der Tabelle: 18.12.2026, nach `docs/UEBERGABE.md`. Der Status je Risiko in Abschnitt 3 und der Satz zum heutigen
+Stand in Abschnitt 6 stammen vom Stand «nur 2a» und sind noch nicht nachgeführt (Status: Offen).
 
 Die Abschätzung beurteilt das beschlossene Konzept. Wo eine Massnahme noch nicht gebaut ist, steht das im Status. Vor
 dem Produktivbetrieb wird sie gegen den dann gebauten Stand nachgeführt.
@@ -210,7 +213,7 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O6 | Zugang ohne Konto für Eltern und Lernende: zulässige Kanäle für Link und Code, Information der Betroffenen, Umgang mit Minderjährigen (Risiko 6) | öffentliches Organ, Fachperson | Die Kanäle gelten mit E44, E70 und E71 als entschieden. Lernende erhalten vorerst keinen eigenen Zugang, er läuft über die Eltern. Das Projekt liefert eine Musterinformation ([MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md](MUSTERINFORMATION-ZUGANG-OHNE-KONTO.md)); das Organ passt sie an | #243, Architektur #235 | Im Test |
 | O7 | Notfallzugriff ohne vorgängige Zweitfreigabe (nachträgliche Sichtung nach E42): genügt das? (Risiko 8) | Datenschutzbeauftragte:r | E42 bleibt; die Frage geht ausdrücklich in die Unterlagen der Vorabkontrolle | #244 | Offen |
 | O8 | Einordnung der Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» (Abschnitt 4) | Datenschutzbeauftragte:r | Beide eher nein, mit der Begründung aus Abschnitt 4; die Frage geht in die Unterlagen der Vorabkontrolle | #244 | Offen |
-| O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Als Issue vorgemerkt, gemeinsam mit Ident; umgesetzt wird nach Freigabe | #244 | Offen |
+| O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Als Entwurf vorbereitet, gemeinsam mit Ident: [vorabkontrolle/](vorabkontrolle/README.md) (Formular, ISDS-Konzept, Fragen F1–F3 zu O2, O7 und O8). Das Organ überträgt, ergänzt und reicht ein | #244 | Im Test |
 | O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Für alle Repos an einem Ort vorgemerkt | Architektur #234 | Offen |
 | O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Dauerhaft wie besonders schützenswert, mit Leseprotokoll nach B11; im Code schon so eingestuft (`DataClass::Sensitive`) | Architektur #235 | In Arbeit |
 
@@ -230,6 +233,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: O9 als Entwurf vorbereitet: Unterlagen für die Vorabkontrolle unter [vorabkontrolle/](vorabkontrolle/README.md) (#244).
 - 2026-12-18: O3 und O6 verweisen auf die Vorlage Rechtsgrundlagenanalyse (#241) und die Musterinformation Zugang ohne Konto (#243).
 - 2026-12-18: Zeile «Zugang ohne Konto» an den Baustein angeglichen (#149).
 - 2026-12-18: Risiko 6 um E70 (Code auf Anforderung über denselben Kanal) und E71 (Zugangscode) ergänzt; O6 bleibt offen.
