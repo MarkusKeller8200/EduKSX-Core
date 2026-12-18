@@ -139,7 +139,7 @@ final class ServiceAccounts
      */
     public static function expand(array $scopes): array
     {
-        $legacy = (array) config('eduksx.service_accounts.legacy_scopes', []);
+        $legacy = self::legacy();
         $out = [];
         $queue = array_map('strval', $scopes);
         while ($queue !== []) {
@@ -148,6 +148,26 @@ final class ServiceAccounts
                 $out[] = $scope;
                 array_push($queue, ...array_map('strval', (array) ($legacy[$scope] ?? [])));
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Alte Scope-Namen (`legacy_scopes`). Ein angebotener Scope darf kein Schlüssel sein: Sonst erhielten alle Konten mit
+     * diesem Scope weitere Rechte, ohne dass jemand sie vergeben hat (#291, Auflage privacy-reviewer).
+     *
+     * @return array<string, list<string>>
+     */
+    private static function legacy(): array
+    {
+        $out = [];
+        foreach ((array) config('eduksx.service_accounts.legacy_scopes', []) as $old => $new) {
+            $out[(string) $old] = array_map('strval', (array) $new);
+        }
+        $offered = array_intersect(array_keys($out), array_keys(self::scopes()));
+        if ($offered !== []) {
+            throw new LogicException('eduksx.service_accounts.legacy_scopes: angebotene Scopes sind keine alten Namen: '.implode(', ', $offered).'.');
         }
 
         return $out;
@@ -356,12 +376,14 @@ final class ServiceAccounts
     public function updateScopes(Authenticatable $actor, ServiceAccount $account, array $scopes): void
     {
         $scopes = $this->normalize($scopes);
+        // vor dem Protokoll: ein Konfigurationsfehler darf keinen Eintrag «ok» ohne Speichern hinterlassen
+        $stored = self::stored($scopes);
         $old = self::current($account->scopes);
         $this->guard($actor, $account, null, 'service.scopes', function () use ($actor, $account, $scopes, $old): void {
             $this->requireManage($actor, $account);
             $this->requireScopes($actor, array_values(array_diff($scopes, $old)));
         }, ['old' => $old, 'new' => $scopes]);
-        $account->forceFill(['scopes' => self::stored($scopes)])->save();
+        $account->forceFill(['scopes' => $stored])->save();
     }
 
     public function setStatus(Authenticatable $actor, ServiceAccount $account, bool $active): void
@@ -441,15 +463,16 @@ final class ServiceAccounts
     }
 
     /**
-     * Eingabe beim Anlegen und Ändern: alte Scope-Namen in die heutigen umsetzen (transitiv, nur Namen am Ende der Kette),
-     * unbekannte für die Prüfung behalten.
+     * Eingabe beim Anlegen und Ändern: alte Scope-Namen in die heutigen umsetzen (transitiv, nur Namen am Ende der Kette,
+     * weil ein angebotener Scope nie ein alter Name ist), unbekannte für die Prüfung behalten: Ein Ziel, das nicht
+     * angeboten wird, weist `requireScopes()` als unbekannt ab (das Glossary liess es bisher still weg).
      *
      * @param  list<string>  $scopes
      * @return list<string>
      */
     private function normalize(array $scopes): array
     {
-        $legacy = (array) config('eduksx.service_accounts.legacy_scopes', []);
+        $legacy = self::legacy();
         $out = [];
         foreach ($scopes as $scope) {
             $scope = (string) $scope;

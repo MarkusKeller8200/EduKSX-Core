@@ -12,7 +12,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Alte Scope-Namen (`legacy_scopes`) werden transitiv aufgelöst, mit Schutz gegen Zyklen. `stored_aliases`
   (neuer Name → bisheriger) speichert beim Anlegen und Ändern den alten Namen mit, damit eine Vorversion nach einem
   Rücksprung das Konto weiter versteht; die Anzeige (`current()`) blendet ihn aus. Ein Alias, der kein alter Name des
-  Scopes ist oder mehr Rechte gäbe, ist ein Konfigurationsfehler (`LogicException`).
+  Scopes ist oder mehr Rechte gäbe, ist ein Konfigurationsfehler (`LogicException`), ebenso ein angebotener Scope als
+  Schlüssel in `legacy_scopes`. Die Prüfmethoden der Modelle sind `final`, die Regeln des Protokolls stehen im Trait
+  `ServiceAccountAuditRules` (Auflagen privacy-reviewer).
 - **Fristen ab dem Ende für weitere Ziele (#287, EduKSX-Architektur #250):** Die Protokolleinträge zu Zuordnung,
   Stand des Manifests und eigener Rolle tragen ihr Ziel; ihre Frist läuft ab dessen Ende (abgelehnt, archiviert oder
   abgelöst). Die Einträge zu einem Halt bilden die Kategorie `holds` und bleiben bis zu dessen Ende und danach

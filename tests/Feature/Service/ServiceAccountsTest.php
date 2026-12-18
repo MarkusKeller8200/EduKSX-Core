@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use LogicException;
 
 /** Servicekonten als gemeinsamer Baustein (#51), Verhalten wie im Glossary (#47). */
@@ -82,6 +83,7 @@ final class ServiceAccountsTest extends TestCase
         ServiceAccounts::denyTokensUsing(null);
         ServiceAccounts::manageUsing(null);
         ModuleServiceAccount::$created = [];
+        ModuleServiceAccountAudit::$created = 0;
         parent::tearDown();
     }
 
@@ -585,8 +587,14 @@ final class ServiceAccountsTest extends TestCase
         $this->assertInstanceOf(ModuleServiceAccount::class, $this->accounts()->visibleFor($editor)->firstOrFail());
         $this->assertSame([$next->id], $this->accounts()->expiringTokens(30)->pluck('id')->all());
 
-        $this->assertInstanceOf(ModuleServiceAccountAudit::class, ModuleServiceAccountAudit::query()->latest('id')->firstOrFail());
+        $this->assertSame(3, ModuleServiceAccountAudit::$created);
         $this->assertSame(['service.created', 'token.created', 'token.rotated'], ServiceAccountAudit::query()->orderBy('id')->pluck('action')->all());
+
+        // Regeln des Protokolls gelten auch für die Klasse des Moduls
+        $entry = ModuleServiceAccountAudit::query()->latest('id')->firstOrFail();
+        $this->assertTrue(Str::isUuid($entry->event_id));
+        $this->expectException(LogicException::class);
+        $entry->forceFill(['result' => 'denied'])->save();
     }
 
     public function test_modellklasse_muss_vom_core_modell_erben(): void
@@ -642,6 +650,27 @@ final class ServiceAccountsTest extends TestCase
         $this->assertSame(['demo:terms.read'], $account->fresh()?->scopes);
         $this->accounts()->updateScopes($editor, $account, ['demo:terms.read', 'demo:terms.write']);
         $this->assertSame(['demo:terms.read', 'demo:terms.write', 'demo:terms.edit'], $account->fresh()?->scopes);
+    }
+
+    public function test_konfigurationsfehler_beim_aendern_ohne_eintrag_ok(): void
+    {
+        $editor = $this->user(self::EDITOR);
+        $account = $this->accounts()->create($editor, 'X', 'Y', ['demo:terms.read']);
+        config()->set('eduksx.service_accounts.stored_aliases', ['demo:terms.write' => 'demo:users.admin']);
+        try {
+            $this->accounts()->updateScopes($editor, $account, ['demo:terms.read', 'demo:terms.write']);
+            $this->fail('LogicException erwartet');
+        } catch (LogicException) {
+            $this->assertSame(['demo:terms.read'], $account->fresh()?->scopes);
+            $this->assertSame(0, ServiceAccountAudit::query()->where('action', 'service.scopes')->count());
+        }
+    }
+
+    public function test_angebotener_scope_ist_kein_alter_name(): void
+    {
+        config()->set('eduksx.service_accounts.legacy_scopes', ['demo:terms.read' => ['demo:terms.write']]);
+        $this->expectException(LogicException::class);
+        ServiceAccounts::expand(['demo:terms.read']);
     }
 
     public function test_mitgespeicherter_name_gibt_nie_mehr_rechte(): void

@@ -32,7 +32,7 @@ class ServiceAccount extends Model
     /** @var list<string> */
     protected $fillable = ['name', 'purpose', 'responsible_user_id', 'status', 'scopes', 'organization_id'];
 
-    public function getTable(): string
+    final public function getTable(): string
     {
         return (string) config('eduksx.service_accounts.tables.accounts', 'service_accounts');
     }
@@ -44,17 +44,17 @@ class ServiceAccount extends Model
     }
 
     /** @return HasMany<ServiceAccountToken, $this> */
-    public function tokens(): HasMany
+    final public function tokens(): HasMany
     {
         return $this->hasMany(ServiceAccounts::tokenModel(), 'service_account_id');
     }
 
-    public function isActive(): bool
+    final public function isActive(): bool
     {
         return $this->status === 'active';
     }
 
-    public function hasScope(string $scope): bool
+    final public function hasScope(string $scope): bool
     {
         return in_array($scope, ServiceAccounts::expand($this->scopes), true);
     }

@@ -34,7 +34,7 @@ class ServiceAccountToken extends Model
     /** @var list<string> */
     protected $hidden = ['token_hash'];
 
-    public function getTable(): string
+    final public function getTable(): string
     {
         return (string) config('eduksx.service_accounts.tables.tokens', 'service_account_tokens');
     }
@@ -49,12 +49,12 @@ class ServiceAccountToken extends Model
     }
 
     /** @return BelongsTo<ServiceAccount, $this> */
-    public function account(): BelongsTo
+    final public function account(): BelongsTo
     {
         return $this->belongsTo(ServiceAccounts::accountModel(), 'service_account_id');
     }
 
-    public function isUsable(): bool
+    final public function isUsable(): bool
     {
         return $this->revoked_at === null && $this->expires_at->isFuture();
     }

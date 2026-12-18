@@ -603,7 +603,16 @@ ServiceAccounts::denyTokensUsing(fn ($user) => TestMode::isPersona($user) ? 'Tes
 `ServiceAccount`, `ServiceAccountToken` bzw. `ServiceAccountAudit` erben (z. B. für eigenen Änderungsverlauf und
 Beziehungen zu Konten und Organisationen); andere Klassen weist Core ab. Alte Scope-Namen gelten über die ganze Kette
 (`propose` → `proposals.create` → `proposals.write`). `stored_aliases` speichert bisherige Namen mit (Rücksprung auf
-die Vorversion); angezeigt wird mit `ServiceAccounts::current()` nur der heutige Name.
+die Vorversion); angezeigt wird mit `ServiceAccounts::current()` nur der heutige Name, denn `$account->scopes` enthält
+auch die mitgespeicherten. Das Protokoll nennt nur die heutigen Namen.
+
+- Tabellen kommen immer aus `eduksx.service_accounts.tables`; `$table` in der Unterklasse wirkt nicht.
+- Regeln bleiben bei Core: `hasScope()`, `isActive()`, `isUsable()`, `tokens()`, `account()` und `getTable()` sind
+  `final`; Unveränderlichkeit und `event_id` des Protokolls gelten auch mit eigenem `booted()`.
+- Ein eigener Trait `RecordsDataChanges` des Moduls ersetzt den von Core (Laravel bootet je Methodenname einmal): Der
+  Änderungsverlauf läuft dann nur über das Modul.
+- Ein angebotener Scope darf kein Schlüssel in `legacy_scopes` sein, und ein Alias muss über `legacy_scopes` auf den
+  neuen Namen führen, ohne weitere Rechte; sonst `LogicException`.
 
 ```php
 // config/eduksx.php
