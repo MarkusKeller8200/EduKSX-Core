@@ -1,5 +1,14 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (50): Rollenkonzept Version 1.33 (E95, #333): Plattformrecht für das Sicherheitsprotokoll ohne
+> Organisation entschieden (feste Rechte, eigene Plattformrolle, Trennung vom Betrieb); Folgenabschätzung ergänzt
+> (Risiken 35 bis 40). Umsetzung in #343 (F96, Version 1.34). Der Sammel-PR enthält auch die Versionen 1.34 bis
+> 1.36 (F96, F98, E100/F99).
+>
+> Stand 18.12.2026 (49): Rollenkonzept Version 1.32 (E93, #330): offene Punkte der eingeschränkten Bearbeitung
+> entschieden (Reihenfolge der Prüfung, gestufte Fristen, Schulpräsidium mit Ident); Folgenabschätzung ergänzt
+> (Risiken 29 bis 34). Umsetzung offen in #338 und #339.
+>
 > Stand 18.12.2026 (48): Seite «Plattformbetrieb» ohne Organisation erreichbar, abgewiesene Aufrufe je Zeitfenster
 > zusammengefasst (#334, Entscheide zu F86 b, d, e) im Test. Rollenkonzept Version 1.31 (E91, F91).
 >
