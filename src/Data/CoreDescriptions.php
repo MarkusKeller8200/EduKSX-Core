@@ -40,6 +40,9 @@ final class CoreDescriptions
         'access_mappings' => ['Version der Zuordnung Funktionsrolle → Modulrollen', 'Organisation', 'entworfen, freigegeben und veröffentlicht in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
+        'ident_reconciliation_marks' => ['Vermerk des Bestandsabgleichs: Konto gesperrt bzw. Zugehörigkeit ruhend', 'Plattform', 'gesetzt, wenn Ident ein Konto oder eine Zugehörigkeit nicht mehr kennt; gelöscht beim Aufheben, mit der Ausführung nach 24 Stunden, mit dem Konto oder ohne Verknüpfung (#310)'],
+        'ident_reconciliation_runs' => ['Lauf des Bestandsabgleichs mit Ident', 'Plattform', 'je Lauf Zahlen ohne Personendaten; gelöscht nach 1 Jahr (#310)'],
+        'ident_reconciliation_settings' => ['Einstellungen des Bestandsabgleichs', 'Plattform', 'Schwellen der Notbremse und offener Pflichtlauf nach dem Zurückspielen (#310)'],
     ];
 
     /** Tabelle → Spalte → Begriff | [Begriff, Herkunft/Verwendung, Werte]. */
@@ -209,6 +212,21 @@ final class CoreDescriptions
             'tenant_id' => ['Mandant', 'nur bei Entra: Mandanten-ID (tid)'],
             'object_id' => ['Objekt-ID', 'nur bei Entra: Objekt-ID der Person (oid)'],
             'linked_at' => ['Verknüpft am', 'Zeitpunkt der Verknüpfung, für die Übergangsfrist (AN5)'],
+        ],
+        'ident_reconciliation_marks' => [
+            'account_id' => ['Konto', 'Verweis auf das Konto im Modul; nie das Subjekt'],
+            'organization_id' => ['Organisation', 'Zugehörigkeit; die Null-UUID steht für das ganze Konto'],
+            'status' => ['Status', 'Antwort von Ident', ['unknown' => 'unbekannt (gelöscht)', 'removed' => 'Zugehörigkeit entfernt', 'unassigned' => 'ohne Zuweisung zum Modul']],
+            'state_id' => ['Stand-Kennung', 'Stand von Ident beim ersten Lauf mit dieser Abweichung (BA15)'],
+            'run_id' => ['Lauf', 'Lauf, der die Abweichung zuerst gesehen hat'],
+            'first_seen_at' => ['Erstmals gesehen', 'Beginn der Bestätigungsfrist von 24 Stunden (BA6)'],
+            'recount' => ['Neu zählen', 'gesetzt beim Verwerfen eines gehaltenen Laufs (BA16)'],
+        ],
+        'ident_reconciliation_runs' => [
+            'result' => ['Ergebnis', 'Ausgang des Laufs', ['running' => 'läuft', 'ok' => 'erfolgreich', 'held' => 'Notbremse hält', 'state_changed' => 'Stand-Kennung gewechselt', 'failed' => 'ohne Wirkung abgebrochen']],
+            'reason' => ['Grund', 'festes Wort bei einem Abbruch, z. B. unreachable oder invalid'],
+            'held_counts' => ['Zahlen je Organisation', 'neue Abweichungen je Organisation und Status bei gehaltener Notbremse; nie Konten'],
+            'decision' => ['Entscheid', 'zu einem gehaltenen Lauf', ['released' => 'freigegeben', 'discarded' => 'verworfen', 'superseded' => 'durch neue Stand-Kennung überholt']],
         ],
         'access_state_entries' => [
             'kind' => ['Art', 'worauf sich der Eintrag bezieht', ['account' => 'Konto', 'assignment' => 'Zuweisung', 'role' => 'Funktionsrolle', 'guest_session' => 'Gastsitzung', 'configuration' => 'Berechtigungskonfiguration', 'module' => 'Modul']],

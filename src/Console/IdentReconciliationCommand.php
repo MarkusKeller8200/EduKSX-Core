@@ -1,0 +1,118 @@
+<?php
+
+namespace EduKSX\Core\Console;
+
+use EduKSX\Core\Events\IdentReconciliation;
+use EduKSX\Core\Events\IdentReconciliationFailed;
+use Illuminate\Console\Command;
+use InvalidArgumentException;
+
+/**
+ * Bestandsabgleich mit Ident (KONZEPT-BESTANDSABGLEICH, #310): Lauf, Stand und Entscheide des Betriebs. Ausgaben nennen
+ * nie ein Subjekt oder eine Konto-ID, nur Zahlen und Organisationen (BA11, BA16).
+ *
+ *     php artisan eduksx:bestandsabgleich                       # Lauf jetzt
+ *     php artisan eduksx:bestandsabgleich --falls-faellig       # Zeitplan (alle 15 Minuten)
+ *     php artisan eduksx:bestandsabgleich --status              # Stand, gehaltene Läufe je Organisation
+ *     php artisan eduksx:bestandsabgleich --freigeben --person=<UUID> --grund="…"
+ *     php artisan eduksx:bestandsabgleich --verwerfen --person=<UUID> --grund="…"
+ *     php artisan eduksx:bestandsabgleich --schwelle=unknown_count=4 --person=<UUID> --grund="…"
+ *
+ * @internal
+ */
+final class IdentReconciliationCommand extends Command
+{
+    protected $signature = 'eduksx:bestandsabgleich
+        {--falls-faellig : nur laufen, wenn ein Lauf fällig ist (Zeitplan)}
+        {--status : Stand zeigen, nichts ändern}
+        {--freigeben : gehaltene Läufe freigeben (Notbremse), danach Lauf}
+        {--verwerfen : gehaltene Läufe verwerfen; Sperren bleiben, Paare zählen neu, danach Lauf}
+        {--schwelle=* : Schwelle der Notbremse ändern, z. B. unknown_count=4 (höchstens das Vierfache)}
+        {--person= : UUID des Kontos der handelnden Person im Betrieb}
+        {--grund= : Grund, Pflicht bei Entscheiden (ohne Namen von Personen)}';
+
+    protected $description = 'Bestand der Konten aus Ident abgleichen (verpasste Löschungen und Entzüge nachholen)';
+
+    public function handle(): int
+    {
+        if ($this->option('status')) {
+            return $this->status();
+        }
+        if ($this->option('falls-faellig') && ! IdentReconciliation::due()) {
+            return self::SUCCESS;
+        }
+        try {
+            if ($this->option('freigeben') || $this->option('verwerfen')) {
+                $decided = $this->option('freigeben')
+                    ? IdentReconciliation::release((string) $this->option('person'), (string) $this->option('grund'))
+                    : IdentReconciliation::discard((string) $this->option('person'), (string) $this->option('grund'));
+                $this->line($decided === 0 ? 'Kein gehaltener Lauf.' : "{$decided} Lauf/Läufe entschieden.");
+                if ($decided === 0) {
+                    return self::SUCCESS;
+                }
+            } elseif ($this->option('schwelle') !== []) {
+                $values = [];
+                foreach ((array) $this->option('schwelle') as $pair) {
+                    [$key, $value] = array_pad(explode('=', (string) $pair, 2), 2, '');
+                    $values[$key] = is_numeric($value) ? $value + 0 : $value;
+                }
+                IdentReconciliation::setThresholds($values, (string) $this->option('person'), (string) $this->option('grund'));
+                $this->line('Schwellen geändert.');
+
+                return self::SUCCESS;
+            }
+            $result = IdentReconciliation::run();
+        } catch (InvalidArgumentException $e) {
+            $this->error($e->getMessage());
+
+            return self::INVALID;
+        } catch (IdentReconciliationFailed $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->line(sprintf('Lauf %s: %s%s; %d Paare, %d gesperrt bzw. ruhend, %d aufgehoben, %d ausgeführt, %d Fehler.',
+            $result['id'], $result['result'], $result['reason'] !== null ? " ({$result['reason']})" : '', $result['pairs'], $result['suspended'], $result['released'], $result['executed'], $result['failed']));
+        if ($result['held']) {
+            $this->warn('Notbremse hält Schritt 2 zurück: --status zeigt die Zahlen je Organisation.');
+        }
+
+        return $result['result'] === 'failed' || $result['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function status(): int
+    {
+        $wrong = IdentReconciliation::misconfiguration();
+        if ($wrong !== null) {
+            $this->error($wrong);
+
+            return self::FAILURE;
+        }
+        if (! IdentReconciliation::enabled()) {
+            $this->line('Bestandsabgleich nicht eingeschaltet.');
+
+            return self::SUCCESS;
+        }
+        $last = IdentReconciliation::lastSuccess();
+        $this->line('Letzter erfolgreicher Lauf: '.($last?->toDateTimeString() ?? 'noch keiner').' UTC');
+        $this->line('Start täglich: '.sprintf('%02d:%02d', 1 + intdiv(IdentReconciliation::slotMinutes(), 60), IdentReconciliation::slotMinutes() % 60).(config('eduksx.ident_reconciliation.hourly') ? ' (stündlich eingestellt)' : ''));
+        $counts = IdentReconciliation::counts();
+        $this->line("Vermerke: unknown {$counts['unknown']}, removed {$counts['removed']}, unassigned {$counts['unassigned']}; davon unbestätigt {$counts['unconfirmed']}; Konten ohne Zugehörigkeit {$counts['without_membership']}");
+        $t = IdentReconciliation::thresholds();
+        $this->line("Notbremse: unknown > {$t['unknown_count']} und > {$t['unknown_percent']} %, removed/unassigned > {$t['removed_count']} und > {$t['removed_percent']} %");
+        if (IdentReconciliation::restorePending()) {
+            $this->warn('Pflichtlauf nach dem Zurückspielen offen: Anmeldung über Ident gesperrt.');
+        }
+        foreach (IdentReconciliation::holds() as $hold) {
+            $this->warn("Gehalten: Lauf {$hold['id']} vom {$hold['started_at']} UTC");
+            $rows = [];
+            foreach ($hold['counts'] as $organizationId => $byStatus) {
+                $rows[] = [$organizationId === IdentReconciliation::ACCOUNT_SCOPE ? 'Konto (alle Organisationen)' : $organizationId, $byStatus['unknown'] ?? 0, $byStatus['removed'] ?? 0, $byStatus['unassigned'] ?? 0];
+            }
+            $this->table(['Organisation', 'unknown', 'removed', 'unassigned'], $rows);
+        }
+
+        return self::SUCCESS;
+    }
+}

@@ -109,8 +109,20 @@ final class IdentAccountEvents
             return;
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->delete($accountId));
+        self::deleted($provider, $accountId);
+    }
+
+    /**
+     * Nach `AccountLifecycle::delete()`: Verknüpfungen und Vermerke des Bestandsabgleichs entfernen, Ausführung
+     * festhalten, Bezug im Sicherheitsprotokoll entfernen. Ein Weg für Ereignis und Bestandsabgleich (#310, §4.2).
+     *
+     * @param  array<string, string>  $details  z. B. `origin: reconciliation`
+     */
+    public static function deleted(string $provider, string $accountId, array $details = []): void
+    {
         IdentityLinks::forgetAccount($accountId);
-        FederationAudit::lifecycle('account.deleted_by_ident', $provider, 'account', $accountId);
+        IdentReconciliation::forgetAccount($accountId);
+        FederationAudit::lifecycle('account.deleted_by_ident', $provider, 'account', $accountId, null, $details);
         // Bezug auf das Konto im Sicherheitsprotokoll entfernen (F79): der Nachweis bleibt mit dem Pseudonym `target_ref` (D3)
         if (SecurityLog::installed()) {
             SecurityLog::forget($accountId);
@@ -134,7 +146,19 @@ final class IdentAccountEvents
             return;
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->removeMembership($accountId, $organizationId));
-        FederationAudit::lifecycle('membership.removed_by_ident', $provider, 'account', $accountId, $organizationId);
+        self::membershipGone($provider, $accountId, $organizationId);
+    }
+
+    /**
+     * Nach `AccountLifecycle::removeMembership()`: Vermerke dieser Zugehörigkeit entfernen und die Ausführung festhalten.
+     * Ein Weg für Ereignis und Bestandsabgleich (#310).
+     *
+     * @param  array<string, string>  $details  z. B. `origin: reconciliation`
+     */
+    public static function membershipGone(string $provider, string $accountId, string $organizationId, array $details = []): void
+    {
+        IdentReconciliation::forgetMembership($accountId, $organizationId);
+        FederationAudit::lifecycle('membership.removed_by_ident', $provider, 'account', $accountId, $organizationId, $details);
     }
 
     public static function organizationDeleted(PlatformEventReceived $event): void

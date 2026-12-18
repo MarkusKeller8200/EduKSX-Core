@@ -52,6 +52,7 @@ final class ZusatzbereicheTest extends TestCase
         $this->assertNotContains('eduksx-events-prune', $scheduled);
         $this->assertNotContains('eduksx-auth-mode-reminder', $scheduled);
         $this->assertNotContains('eduksx-auth-mode-prune', $scheduled);
+        $this->assertNotContains('eduksx-ident-reconciliation', $scheduled);
     }
 
     public function test_migrationen_der_zusatzbereiche_werden_nie_von_selbst_geladen(): void
@@ -62,6 +63,7 @@ final class ZusatzbereicheTest extends TestCase
             || str_contains($path, 'database/migrations/archive') || str_contains($path, 'database/migrations/role-requests')
             || str_contains($path, 'database/migrations/access-state') || str_contains($path, 'database/migrations/guest-access')
             || str_contains($path, 'database/migrations/access-assignments')
-            || str_contains($path, 'database/migrations/federation'))));
+            || str_contains($path, 'database/migrations/federation')
+            || str_contains($path, 'database/migrations/ident-reconciliation'))));
     }
 }

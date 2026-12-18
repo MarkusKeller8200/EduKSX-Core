@@ -7,6 +7,23 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH BA1–BA16):** Befehl `eduksx:bestandsabgleich` und
+  `Events\IdentReconciliation` holen verpasste Löschungen und Entzüge nach. Neue Schnittstelle
+  `Federation\AccountReconciliation` (erweitert `AccountLifecycle`: `memberships()`, `hasLocalAssignment()`,
+  `suspend()`, `release()`). Der Lauf fragt `POST /api/v1/accounts/status` (`spec/v2/account-status`, übernommen aus
+  EduKSX-Architektur #258) in Blöcken zu 500 Paaren, prüft Aussteller, Stand-Kennung und Vollständigkeit und ändert bei
+  einer ungültigen Antwort nichts. Schritt 1 sofort (Konto gesperrt bzw. Zugehörigkeit ruhend, Vermerk in
+  `ident_reconciliation_marks`), Schritt 2 frühestens 24 Stunden später mit gleicher Stand-Kennung über denselben Weg
+  wie die Ereignisse (`account.deleted_by_ident` bzw. `membership.removed_by_ident` mit `origin: reconciliation`).
+  Notbremse (nur neue Abweichungen, `unknown` strenger) mit Freigabe und Verwerfen durch den Betrieb (Person als UUID,
+  Grund, Zahlen je Organisation in `--status`), Schwellen bis zum Vierfachen. Wechsel der Stand-Kennung: nichts
+  anwenden, Bestätigungen neu. Pflichtlauf nach dem Zurückspielen (`BackupRestore::after`), bis dahin verweigert
+  `FederatedLogin` die Anmeldung über Ident; ebenso bei Vermerk `unknown`. Zeitplan alle 15 Minuten
+  `--falls-faellig` (täglich ab fester Zeit je Instanz 01:00–05:00, `hourly` für Instanzen ohne eingehende
+  Verbindungen). Systemprüfung `ident_reconciliation` (3 bzw. 7 Tage ohne Lauf, Notbremse 7 Tage, Token), Kennzahlen
+  `ident_reconciliation_*`. Ab Werk aus (`EDUKSX_IDENT_RECONCILIATION`); Löschung bei `unknown` zusätzlich erst mit
+  `EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN` (Auflage C10, Stabilität der Subjekte). Die Tabellen des Abgleichs
+  kommen nie aus einer Sicherung (`BackupRestore::KEEP`). Datenschutz: privacy-reviewer, Auflagen C1–C11.
 - **Lernende vorerst ohne Zugang ohne Konto (#314, E80):** `Access\GuestAccess::issue()` weist Funktionsrollen des
   Bereichs `pupil` ab (auch eigene Rollen `org.pupil.…`), mit Grund in der Meldung; ein bestehender Zugang mit einer
   solchen Rolle lässt sich nicht mehr einlösen, erhält keine Codes, und laufende Sitzungen gelten nicht mehr

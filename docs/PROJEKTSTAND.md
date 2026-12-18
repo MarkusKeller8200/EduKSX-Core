@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 18.12.2026 (41): Bestandsabgleich mit Ident im Test (#310, KONZEPT-BESTANDSABGLEICH): `eduksx:bestandsabgleich`,
+> zwei Schritte, Notbremse, Stand-Kennung, Pflichtlauf nach dem Zurückspielen; ab Werk aus, Löschung bei `unknown`
+> zusätzlich ausgeschaltet bis zur Klärung der Subjekte.
+>
 > Stand 18.12.2026 (40): Lernende vorerst ohne Zugang ohne Konto (E80, #314); erlaubte Zugriffe mit `sensitive`-Rechten
 > 5 Jahre im Sicherheitsprotokoll (`access.decision.sensitive`, E81, #315).
 >
@@ -200,6 +204,7 @@
 | Bereich | Stand | Seit Version | Konzept |
 |---|---|---|---|
 | Grundgerüst Paket | im Beta-Test | 0.1.0 | EduKSX-Architektur `docs/KONZEPT-CORE.md` |
+| Bestandsabgleich mit Ident (`Events\IdentReconciliation`, `eduksx:bestandsabgleich`, #310) | im Test | unveröffentlicht | EduKSX-Architektur `docs/KONZEPT-BESTANDSABGLEICH.md` |
 | HTTP-Basis (problem+json, Request-ID, Kopfzeilen, Abruflimit) | im Beta-Test | 0.1.0 | API-Standard A6, C5–C7 |
 | DB-Basis (StrictSchema, lock_version) | im Beta-Test | 0.1.0 | DB-Standard A4, A6 |
 | Listen (Cursor, ETag, CORS) | im Beta-Test | 0.1.0 | API-Standard A5, B2, B5, C6 |

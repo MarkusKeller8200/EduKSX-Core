@@ -225,6 +225,7 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O12 | Sicherheitsprotokoll enthält bei Feldern mit erhöhtem Schutz (E77, #282) je Zugriff die technischen Referenzen der betroffenen Datensätze (meist Lernende, nur UUID oder ULID), Merkmal und Zweckkategorie; Aufbewahrung 12 Monate, Exporte 5 Jahre. Datentabelle (Abschnitt 2) ergänzen; Auskunft nach Datensatz-Referenz (§ 20 IDG) und Erkennung auffälliger Zugriffe (E77 s) klären | Fachperson | Referenzen nur als UUID oder ULID; Auskunft und Auswertung als Folge-Issue | #282 | Offen |
 | O13 | Datensicherung im Core (Risiken 24 bis 28): Erweitert der Baustein die Vorabkontrolle? Genügen 30 Tage Verbleib gelöschter Daten in Snapshots? Meldepflicht bei Verlust eines Dumps oder Schlüssels | Fachperson, Datenschutzbeauftragte:r | Die Frage geht als F4 in die Unterlagen der Vorabkontrolle; bis zur Antwort bleibt der Download auf `prod` ausgeschaltet | #279, Architektur Prüfauftrag Frage 14 | Offen |
 | O14 | Verzeichnis der Bearbeitungen und Information der Organisationen um die Datensicherung ergänzen (Zweck des Downloads: Umzug einer Instanz; Löschregister; Fristen) | öffentliches Organ | Textbausteine in [DATENSICHERUNG-KOPIEN.md](DATENSICHERUNG-KOPIEN.md) | #279 | Im Test |
+| O15 | Bestandsabgleich mit Ident (#310, KONZEPT-BESTANDSABGLEICH): Vermerke mit Konto-ID, Organisation, Status, Stand-Kennung und Zeitpunkten, ohne Subjekt; gelöscht beim Aufheben, mit der Ausführung, mit dem Konto und ohne Verknüpfung. Empfänger der Anfrage: Ident (Subjekt, Organisation). Protokoll pseudonym. Rechtsgrundlage der Abfrage, Nachtrag der Folgenabschätzung je Modul und Vorabkontrolle sind ZU PRÜFEN | Fachperson, Datenschutzbeauftragte:r | Ab Werk ausgeschaltet; Löschung bei `unknown` erst nach Klärung der Stabilität der Subjekte (Auflage C10) | Architektur #245 (§4.5) | Offen |
 
 ## 8. Nachführen
 
@@ -242,6 +243,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-18: O15 Bestandsabgleich mit Ident (#310).
 - 2026-12-18: Lernende vorerst ohne Zugang ohne Konto (E80, #314); Zugriffe mit besonders schützenswerten Rechten 5 Jahre im Sicherheitsprotokoll (E81, #315).
 - 2026-12-18: Nachtrag Datensicherung im Core: Risiken 24 bis 28, O13, O14 (#279).
 - 2026-12-18: O5 verweist auf die Musterinformation Protokollierung (#242).

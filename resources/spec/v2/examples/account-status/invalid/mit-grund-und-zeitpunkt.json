@@ -1,0 +1,14 @@
+{
+  "issuer": "https://ident.eduksx.example",
+  "state_id": "0193a1b2-0000-7000-8000-0000000005a1",
+  "generated_at": "2026-12-18T02:17:00Z",
+  "accounts": [
+    {
+      "subject": "312845729384756203",
+      "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+      "status": "removed",
+      "reason": "left_school",
+      "removed_at": "2026-12-01T08:00:00Z"
+    }
+  ]
+}
