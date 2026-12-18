@@ -562,7 +562,8 @@ ProcessingRestrictions::forgetRecord($organisation, 'pupils', $schuelerId);   //
 - Ereignisse `ProcessingRestricted` und `ProcessingRestrictionLifted` tragen nur IDs. Das Modul blendet eingeschränkte
   Datensätze in Listen aus (`restricted()`) und liefert bei der Einsicht nur Felder der genannten Leserechte.
 - Protokoll `access.processing.*`: wer, wann, Geschäftsnummer, Ressource und Datensatz-ID, bei der Einsicht der Zweck;
-  jede Ablehnung; Frist 5 Jahre ab dem Aufheben.
+  jede Ablehnung; Kategorie `sensitive`, Frist 5 Jahre. Datensätze nur mit technischer ID (UUID oder Zahl),
+  Geschäftsnummern mit mindestens einer Ziffer.
 
 ### Mail-Protokoll
 

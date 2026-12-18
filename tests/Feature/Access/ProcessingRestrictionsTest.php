@@ -14,11 +14,15 @@ use EduKSX\Core\Access\ProcessingRestrictionRefused;
 use EduKSX\Core\Access\ProcessingRestrictionReviewDue;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Data\CoreDescriptions;
+use EduKSX\Core\Data\DataClasses;
+use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Eingeschränkte Bearbeitung (docs/KONZEPT-ROLLEN.md E84; DB-Standard B13 EB1–EB8; #318) im lokalen Betrieb. Jeder
@@ -144,7 +148,7 @@ final class ProcessingRestrictionsTest extends TestCase
         $this->assertSame('ok', $entry['result']);
         $this->assertSame(['pupils', self::RECORD, 'DS-2026-031', '2027-03-01', 'konto-10'],
             [$entry['details']['resource'], $entry['details']['record_id'], $entry['details']['case_ref'], $entry['details']['review_on'], $entry['details']['by']]);
-        $this->assertSame('approvals', SecurityRetention::category('access.processing.restricted'));   // 5 Jahre ab dem Aufheben
+        $this->assertSame('sensitive', SecurityRetention::category('access.processing.restricted'));   // E84 g: 5 Jahre
     }
 
     /** B13 EB3: Schreibzugriffe auf einen eingeschränkten Datensatz beantwortet das Modul mit 403 «processing_restricted». */
@@ -154,6 +158,16 @@ final class ProcessingRestrictionsTest extends TestCase
 
         $this->assertSame([403, 'processing_restricted', true], [$problem->status, $problem->problemCode, $problem->common]);
         $this->assertStringNotContainsString('DS-', $problem->getMessage());
+    }
+
+    /** Tabelle nach den Datenbank-Standards: Hilfstabelle, jede Spalte mit Datenklasse und Beschreibung. */
+    public function test_table_conforms_to_standard(): void
+    {
+        $this->assertSame([], TableKinds::problems(ProcessingRestrictions::TABLE));
+        foreach (Schema::getColumnListing(ProcessingRestrictions::TABLE) as $column) {
+            $this->assertTrue(DataClasses::has(ProcessingRestrictions::TABLE, $column), $column);
+        }
+        $this->assertArrayHasKey(ProcessingRestrictions::TABLE, CoreDescriptions::TABLES);
     }
 
     /** E84 b, f: Nur mit dem Recht und frischem zweitem Faktor; Lehrpersonen mit Leserecht nie. Jede Ablehnung steht im Protokoll. */
@@ -176,12 +190,17 @@ final class ProcessingRestrictionsTest extends TestCase
         $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', self::RECORD, self::SCOPES, 'DS-1', '2026-12-18'), 'Überprüfung');
         $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', self::RECORD, self::SCOPES, 'DS-1', '2028-01-01'), 'Überprüfung');
         $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', 'anna@example.org', self::SCOPES, 'DS-1', '2027-03-01'), 'ungültig');
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', '756.1234.5678.97', self::SCOPES, 'DS-1', '2027-03-01'), 'technischen ID');
+        $this->assertRefused(fn () => ProcessingRestrictions::restrict($claim, 'pupils', self::RECORD, self::SCOPES, 'Muster.Anna', '2027-03-01'), 'Ziffer');
 
         self::restrict();
         $this->assertRefused(fn () => self::restrict(), 'bereits');
         // ungültige Angaben stehen nie im Protokoll (E84 g)
         $this->assertStringNotContainsString('example.org', (string) json_encode(self::logged('access.processing.restricted')));
         $this->assertStringNotContainsString('Muster', (string) json_encode(self::logged('access.processing.restricted')));
+        $this->assertStringNotContainsString('756.1234', (string) json_encode(self::logged('access.processing.restricted')));
+        // Zahlen als technische ID gehen
+        $this->assertNotSame('', ProcessingRestrictions::restrict($claim, 'pupils', '4711', self::SCOPES, 'DS-2', '2027-03-01'));
     }
 
     /** E84 d: Aufheben ist ein Antrag; bestätigen kann nur eine zweite Person mit demselben Recht. */
@@ -282,6 +301,7 @@ final class ProcessingRestrictionsTest extends TestCase
 
         $this->assertRefused(fn () => ProcessingRestrictions::openForAuthority(self::ORG, 'konto-30'), 'lokalen Betrieb');
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp()), 'lokalen Betrieb');
+        $this->assertSame(['denied'], array_column(self::logged('access.processing.authority_viewed'), 'result'));   // E84 g: jede Ablehnung
     }
 
     /** E84 c: Am Datum meldet der Lauf die Überprüfung einmal, nach 30 weiteren Tagen ein zweites Mal; die Einschränkung endet nie von selbst. */
@@ -312,6 +332,9 @@ final class ProcessingRestrictionsTest extends TestCase
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
 
         $this->assertSame(2, ProcessingRestrictions::forget('konto-10'));
+        $expired = self::logged('access.processing.lift_expired')[0]['details'];
+        $this->assertTrue($expired['account_deleted']);
+        $this->assertStringNotContainsString('konto-10', (string) json_encode($expired));
         $row = DB::table(ProcessingRestrictions::TABLE)->where('id', $id)->first();
         $this->assertNotNull($row);
         $this->assertNull($row->restricted_by_id);

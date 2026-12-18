@@ -183,9 +183,11 @@ final class CoreServiceProvider extends ServiceProvider
                 if (GuestAccess::enabled()) {
                     $schedule->call(fn () => GuestAccess::purge())->dailyAt('03:50')->name('eduksx-guest-access-prune');
                 }
-                // eingeschränkte Bearbeitung (E84): fällige Überprüfungen melden, offene Anträge auf Aufheben verfallen lassen
-                $schedule->call(fn () => ProcessingRestrictions::reviewsDue())->dailyAt('07:35')->name('eduksx-processing-reviews');
-                $schedule->call(fn () => ProcessingRestrictions::expire())->dailyAt('03:55')->name('eduksx-processing-expire');
+                // eingeschränkte Bearbeitung (E84): nur mit Tabelle; fällige Überprüfungen melden, offene Anträge verfallen lassen
+                if (rescue(fn (): bool => ProcessingRestrictions::installed(), false, false)) {
+                    $schedule->call(fn () => ProcessingRestrictions::reviewsDue())->dailyAt('07:35')->name('eduksx-processing-reviews');
+                    $schedule->call(fn () => ProcessingRestrictions::expire())->dailyAt('03:55')->name('eduksx-processing-expire');
+                }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
                 }

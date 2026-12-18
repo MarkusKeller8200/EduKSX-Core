@@ -50,14 +50,13 @@ final class SecurityRetention
         'access.emergency_' => 'emergency',
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',
-        'access.processing.' => 'approvals',   // eingeschränkte Bearbeitung (E84): 5 Jahre ab dem Aufheben
+        'access.processing.' => 'sensitive',   // eingeschränkte Bearbeitung (E84 g)
     ];
 
     /** Einträge, die das Ende ihres Ziels festhalten. */
     public const END_ACTIONS = [
         'access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended',
         'access.mapping.rejected', 'access.manifest.rejected', 'access.role.archived', 'security_log.hold_released',
-        'access.processing.lift_confirmed', 'access.processing.removed',
     ];
 
     /** Obergrenze ohne Ende-Eintrag: 10 Jahre; zugleich die längste einstellbare Frist. */
