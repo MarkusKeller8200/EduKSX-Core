@@ -1,0 +1,38 @@
+{{-- Rahmen der gemeinsamen Rechteverwaltung (#154). Eigene Gestaltung: php artisan vendor:publish --tag=eduksx-views --}}
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title') – {{ __('eduksx::access.title') }}</title>
+</head>
+<body>
+<a href="#inhalt">{{ __('eduksx::access.skip') }}</a>
+<header>
+    <nav aria-label="{{ __('eduksx::access.title') }}">
+        <ul>
+            <li><a href="{{ route('eduksx.access.index') }}" @if (request()->routeIs('eduksx.access.index')) aria-current="page" @endif>{{ __('eduksx::access.matrix') }}</a></li>
+            @if ($mappings ?? true)
+                <li><a href="{{ route('eduksx.access.mapping') }}" @if (request()->routeIs('eduksx.access.mapping')) aria-current="page" @endif>{{ __('eduksx::access.mapping') }}</a></li>
+            @endif
+        </ul>
+    </nav>
+</header>
+<main id="inhalt">
+    <h1>@yield('title')</h1>
+    @if (session('status'))
+        <p role="status">{{ session('status') }}</p>
+    @endif
+    @if ($errors->any())
+        <div role="alert">
+            <ul>
+                @foreach ($errors->all() as $message)
+                    <li>{{ $message }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+    @yield('content')
+</main>
+</body>
+</html>

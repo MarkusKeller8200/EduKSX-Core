@@ -263,6 +263,56 @@ final class RoleMappings
         return $manifest;
     }
 
+    /**
+     * Eine Version ansehen, ohne sie zu ändern: Zustand, Inhalt und Wirkung gegenüber der veröffentlichten Zuordnung
+     * (R31), für die Rechteverwaltung ({@see AccessAdmin}). Verlangt `access.mappings.read` für die ganze Organisation.
+     *
+     * @return array{id: string, version: int, state: string, needs_approval: bool, own: bool, outdated: bool, content: array<string, list<string>>, roles: array<string, array{gained: list<string>, lost: list<string>}>}
+     *
+     * @throws MappingRefused
+     */
+    public static function preview(string $organizationId, string $id, string $by): array
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        self::authorize($organizationId, $by, AccessAdministration::MAPPINGS_READ);
+        $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('organization_id', $organizationId)->where('id', strtolower($id))->first() : null;
+        if ($row === null) {
+            throw new MappingRefused([self::NOT_ALLOWED]);
+        }
+        $content = self::content($row);
+        $open = in_array($row->state, [self::DRAFT, self::VALIDATED, self::SUBMITTED, self::APPROVED], true);
+
+        return [
+            'id' => (string) $row->id, 'version' => (int) $row->version, 'state' => (string) $row->state,
+            'needs_approval' => (bool) $row->needs_approval, 'own' => $row->created_by_id === $by,
+            'outdated' => $open && (int) $row->base_version !== self::version($organizationId),
+            'content' => $content,
+            'roles' => $open ? RoleMapping::impact(self::base($organizationId), self::current($organizationId), $content)['roles'] : [],
+        ];
+    }
+
+    /**
+     * Versionen, die noch nicht veröffentlicht, abgelehnt oder abgelöst sind, neueste zuerst. Verlangt
+     * `access.mappings.read` für die ganze Organisation.
+     *
+     * @return list<array{id: string, version: int, state: string}>
+     *
+     * @throws MappingRefused
+     */
+    public static function open(string $organizationId, string $by): array
+    {
+        $organizationId = self::prepare($organizationId, $by);
+        self::authorize($organizationId, $by, AccessAdministration::MAPPINGS_READ);
+        $open = [];
+        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)
+            ->whereIn('state', [self::DRAFT, self::VALIDATED, self::SUBMITTED, self::APPROVED])->orderByDesc('version')->get(['id', 'version', 'state']);
+        foreach ($rows as $row) {
+            $open[] = ['id' => (string) $row->id, 'version' => (int) $row->version, 'state' => (string) $row->state];
+        }
+
+        return $open;
+    }
+
     /** Zustand einer Version oder null, wenn es sie in dieser Organisation nicht gibt. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`). */
     public static function state(string $organizationId, string $id): ?string
     {

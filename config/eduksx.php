@@ -362,6 +362,18 @@ return [
     ],
 
     /*
+    | Gemeinsame Rechteverwaltung (docs/KONZEPT-ROLLEN.md, E55; Access\AccessAdmin): Seiten für Matrix und Zuordnung
+    | aus dem Core. Nur im lokalen Betrieb mit `access_mappings.enabled`. Das Modul schaltet sie ein, legt die
+    | Middleware fest (Anmeldung, zweiter Faktor) und nennt mit AccessAdmin::using(), wer in welcher Organisation
+    | handelt. Jede Seite verlangt zusätzlich das passende `access.*`-Recht.
+    */
+    'access_admin' => [
+        'enabled' => false,
+        'path' => 'rechte',
+        'middleware' => ['web', 'auth'],
+    ],
+
+    /*
     | Step-up (#50, KONZEPT-ADMIN AD8): frische TOTP-Bestätigung vor heiklen Aktionen. Optional: `routes` = true legt die
     | Bestätigungsseite an (GET/POST `path`, Name `eduksx.step-up`); geschützt wird mit der Middleware `eduksx.step-up`
     | an den Routen, die das Modul wählt. `view`: eigene Ansicht (Vorgabe eduksx::step-up), `home`: Ziel ohne Rücksprung.
