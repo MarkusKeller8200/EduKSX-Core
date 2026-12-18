@@ -42,7 +42,7 @@ final class MsiScriptTest extends TestCase
      * @param  list<string>  $args
      * @return array{0: int, 1: string, 2: string}
      */
-    private function groups(array $args = []): array
+    private function matrix(array $args = []): array
     {
         $root = dirname(__DIR__, 3);
         $stderr = (string) tempnam(sys_get_temp_dir(), 'msi-');
@@ -144,7 +144,7 @@ final class MsiScriptTest extends TestCase
 
     public function test_groups_cover_every_source_file_exactly_once(): void
     {
-        [$status, $json, $overview] = $this->groups(['--max-zeilen=4000']);
+        [$status, $json, $overview] = $this->matrix(['--max-zeilen=4000']);
 
         $this->assertSame(0, $status, $overview);
         $matrix = json_decode($json, true);
@@ -172,7 +172,7 @@ final class MsiScriptTest extends TestCase
 
     public function test_large_area_is_split_and_not_checked_in_its_parts(): void
     {
-        [$status, $json] = $this->groups(['--max-zeilen=3000']);
+        [$status, $json] = $this->matrix(['--max-zeilen=3000']);
 
         $this->assertSame(0, $status);
         $parts = array_values(array_filter(json_decode($json, true)['include'], fn (array $g): bool => str_starts_with($g['gruppe'], 'Access ')));
@@ -189,7 +189,7 @@ final class MsiScriptTest extends TestCase
     {
         $areas = $this->file("<?php return ['Codes' => ['schicht' => 'basis', 'suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null]];");
 
-        [$status, , $overview] = $this->groups(['--bereiche='.$areas]);
+        [$status, , $overview] = $this->matrix(['--bereiche='.$areas]);
 
         $this->assertSame(1, $status);
         $this->assertStringContainsString('Ohne Bereich', $overview);
