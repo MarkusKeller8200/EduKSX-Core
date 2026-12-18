@@ -218,4 +218,58 @@ final class AccessAdminTest extends TestCase
         $this->post('/rechte/rollen/org.pedagogy.unbekannt/sperren', [], self::as('konto-1'))->assertNotFound();
         $this->assertSame([], CustomRoles::all(self::ORG));
     }
+
+    /** R6, R9, R37: Zuweisungen lassen sich über die Seiten vergeben, ansehen, sperren und entziehen; die Einsicht steht im Protokoll, das Konto nie in der Adresse. */
+    public function test_assignments_are_granted_viewed_locked_and_revoked(): void
+    {
+        self::role('konto-2', 'org_admin');
+        $form = ['konto' => 'konto-30', 'rolle' => 'pedagogy.teacher', 'bereich_typ' => 'site', 'bereich_wert' => 'site-nord', 'gueltig_ab' => '2026-12-18', 'gueltig_bis' => '2027-07-31'];
+
+        $this->post('/rechte/zuweisungen', $form, self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
+        $id = (string) DB::table('access_assignments')->where('subject', 'konto-30')->value('id');
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
+
+        $page = $this->post('/rechte/zuweisungen/konto', ['konto' => 'konto-30'], self::as('konto-1'));
+        $page->assertOk()->assertSee('pedagogy.teacher')->assertSee('site-nord')->assertSee('Wirksam')->assertSee('Entziehen');
+        $viewed = DB::table('security_events')->where('action', 'access.assignments.viewed')->first();
+        $this->assertNotNull($viewed);
+        $this->assertSame('konto-30', $viewed->target_id);
+
+        $this->post('/rechte/zuweisungen/'.$id.'/sperren', [], self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
+        $this->assertSame(Assignments::SUSPENDED, Assignments::state($id));
+        $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Gesperrt');   // das Konto kommt aus der Sitzung
+        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', [], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->assertSame(Assignments::REVOKED, Assignments::state($id));
+    }
+
+    /** R25, R32: Die eigene Zuweisung ist ein Antrag; nur eine andere Person sieht die Schaltfläche und genehmigt. */
+    public function test_own_request_waits_for_a_second_person(): void
+    {
+        self::role('konto-2', 'org_admin');
+        $form = ['konto' => 'konto-1', 'rolle' => 'pedagogy.teacher', 'bereich_typ' => 'site', 'bereich_wert' => 'site-nord', 'gueltig_ab' => '2026-12-18', 'gueltig_bis' => '2027-07-31'];
+        $this->post('/rechte/zuweisungen', $form, self::as('konto-1'))->assertSessionHasNoErrors();
+        $id = (string) DB::table('access_assignments')->where('subject', 'konto-1')->where('function_role', 'pedagogy.teacher')->value('id');
+        $this->assertSame(Assignments::REQUESTED, Assignments::state($id));
+
+        $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Offene Anträge')->assertSee('Eine andere Person entscheidet.');
+        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', [], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->get('/rechte/zuweisungen', self::as('konto-2'))->assertOk()->assertSee('Genehmigen');
+        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', [], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
+    }
+
+    /** R26: Die Seiten der Zuweisungen verlangen `access.assignments.*` oder `access.approvals.*`; fremde Zuweisungen gibt es nicht. */
+    public function test_assignment_pages_need_the_right(): void
+    {
+        $this->get('/rechte/zuweisungen', self::as('konto-17'))->assertForbidden();
+        $this->get('/rechte/zuweisungen', self::as('konto-8'))->assertForbidden();
+        $this->post('/rechte/zuweisungen/konto', ['konto' => 'konto-1'], self::as('konto-8'))->assertForbidden();
+        $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'org_admin', 'bereich_typ' => 'organization', 'gueltig_ab' => '2026-12-18'], self::as('konto-8'))->assertForbidden();
+        $this->post('/rechte/zuweisungen/0193a1b2-0000-7000-8000-00000000ffff/entziehen', [], self::as('konto-1'))->assertNotFound();
+        $this->assertSame(0, DB::table('access_assignments')->where('subject', 'konto-30')->count());
+        $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'pedagogy.teacher', 'bereich_typ' => 'pupil', 'bereich_wert' => 'p-1', 'gueltig_ab' => '2026-12-18'], self::as('konto-1'))
+            ->assertSessionHasErrors('bereich_typ');
+        $this->assertSame(0, DB::table('security_events')->where('action', 'access.assignments.viewed')->where('result', 'ok')->count());
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignments.viewed')->where('result', 'denied')->count());
+    }
 }

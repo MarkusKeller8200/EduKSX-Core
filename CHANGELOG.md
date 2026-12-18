@@ -15,6 +15,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Gemeinsame Rechteverwaltung, zweiter Teil (#154):** Seiten für die eigenen Rollen der Schule (Liste, Entwurf und
   Freigabe, Ablösen, Migrieren, Archivieren, Sperren, je mit Wirkungsanzeige). Neu `AccessAdmin::require()` und
   `AccessLocks::lockedItself()`. Festlegung F67.
+- **Gemeinsame Rechteverwaltung, dritter Teil (#154):** Seite für Zuweisungen (Konto nachschlagen, erfassen, genehmigen,
+  ablehnen, sperren, entsperren, entziehen; offene Anträge). Keine Liste aller Konten, Kennung nie in der Adresse,
+  jede Einsicht im Sicherheitsprotokoll. Neu `Assignments::listFor()` und `Assignments::pending()`. Festlegung F68.
 - **Lebenszyklus eigener Rollen (#153, Etappe 9):** `CustomRoles::draft()`/`activate()` (Entwurf, Freigabe durch eine
   zweite Person), `retire()`/`reinstate()` (abgelöst: keine neuen Zuweisungen und Ableitungen), `migrate()` (geführte
   Migration der Zuweisungen an eine Zielrolle vor dem Archivieren), `AccessLocks::resumeImpact()` (Wirkung vor dem

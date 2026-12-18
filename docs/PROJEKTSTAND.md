@@ -3,6 +3,9 @@
 > Stand 18.12.2026 (3): Rollenkonzept Version 1.9 (E56–E58) nach der Datenschutzprüfung zu Claim, Sperrstand und
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
+> Stand 18.12.2026 (27): Gemeinsame Rechteverwaltung, zweiter und dritter Teil (#154): Seiten für die eigenen Rollen
+> der Schule und für Zuweisungen (Konto nachschlagen, erfassen, genehmigen, sperren, entziehen).
+>
 > Stand 18.12.2026 (26): Gemeinsame Rechteverwaltung, erster Teil (#154): Seiten für Matrix und Zuordnung aus dem
 > Core (`Access\AccessAdmin`).
 >
