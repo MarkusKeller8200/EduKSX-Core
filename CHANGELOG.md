@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, eigene Rollen der Schule (#157, Etappe 2c, vierter Teil):** `Access\CustomRoles` legt im lokalen
+  Betrieb eigene Rollen `org.<bereich>.<rolle>` an (Tabelle `access_custom_roles`, Schalter `EDUKSX_ACCESS_MAPPINGS`),
+  benennt sie um und archiviert sie; die Regeln stehen in `Access\CustomRole` (genau eine Elternrolle, höchstens drei
+  eigene Ebenen, Bereich der Grundrolle). Eigene Rollen erben die vererbbaren Rechte ihrer Elternkette, erhalten
+  eigene Modulrollen über die anpassbare Zuordnung, lassen sich sperren und zuweisen. `LocalClaim::entries()` nimmt
+  dafür die Elternrollen als vierten Parameter. Festlegungen F48–F51.
 - **Sicherheitsprotokoll, Ziel und Ergebnis (#188, erster Teil):** `SecurityLog::step()` hält zu einem Schritt das Ziel
   (Art und ID) und das Ergebnis (`ok`, `denied`, `failed`) fest; beide gehören zur Kette (Hash-Version 2). Neue
   Migration im Ordner `security` (fünf Spalten, alle optional); ohne sie stehen die Angaben in `details`.

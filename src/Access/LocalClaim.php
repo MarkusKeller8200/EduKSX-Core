@@ -24,7 +24,7 @@ use LogicException;
  * - Nur was jetzt gilt: genehmigt, nicht gesperrt, innerhalb der Gültigkeit ({@see Assignments::effective()}).
  * - Modulrollen aus der Zuordnung des Manifests (`function_roles`): die der zugewiesenen Rolle direkt, die ihrer
  *   Elternrollen als geerbt (R2, R27); hat die Organisation eine Anpassung veröffentlicht ({@see RoleMappings}),
- *   gilt diese. Eigene Rollen der Schule folgen in Etappe 2c.
+ *   gilt diese. Eigene Rollen der Schule ({@see CustomRoles}) erben über ihre Elternkette.
  * - Der Claim gilt höchstens 5 Minuten (R18) und wird bei jeder Anfrage neu ausgestellt; er wird nie gespeichert.
  * - Zuweisungen mit Geltungsbereichen, die nie im Token stehen (`pupil`, `relation`, E45), und Servicekonten
  *   stellt der lokale Baustein noch nicht aus: Sie geben lokal nichts frei.
@@ -57,7 +57,7 @@ final class LocalClaim
     {
         $entries = [];
         foreach (Assignments::effective($organizationId, $subject) as $id => $assignment) {
-            $entries = [...$entries, ...self::entries((string) $id, $assignment, self::mapping($organizationId))];
+            $entries = [...$entries, ...self::entries((string) $id, $assignment, self::mapping($organizationId), self::parents($organizationId))];
         }
 
         return self::issue($organizationId, $subject, RoleClaim::PERSON, $entries, $sessionId, $secondFactorAt);
@@ -81,7 +81,7 @@ final class LocalClaim
         $entries = [];
         if ($functionRole !== null && RoleCatalog::keyProblems($functionRole) === []) {
             $guest = new Assignment(Assignment::PERSON, $sessionId, $organizationId, $functionRole, [], $scopes, new DateTimeImmutable('@0'), $expiresAt);
-            $entries = self::entries($accessId, $guest, self::mapping($organizationId));
+            $entries = self::entries($accessId, $guest, self::mapping($organizationId), self::parents($organizationId));
         }
 
         return self::issue($organizationId, $sessionId, RoleClaim::GUEST, $entries, $sessionId, null);
@@ -91,9 +91,10 @@ final class LocalClaim
      * Einträge des Claims aus einer Zuweisung: je Modulrolle der Zuordnung einer, direkt oder geerbt.
      *
      * @param  array<array-key, mixed>  $mapping  Zuordnung Funktionsrolle → Modulrollen (`function_roles` im Manifest)
+     * @param  array<array-key, mixed>  $parents  eigene Rollen der Organisation → Elternrolle ({@see CustomRole})
      * @return list<array<string, mixed>>
      */
-    public static function entries(string $id, Assignment $assignment, array $mapping): array
+    public static function entries(string $id, Assignment $assignment, array $mapping, array $parents = []): array
     {
         $role = $assignment->functionRole;
         if ($assignment->actor !== Assignment::PERSON || $role === null || $assignment->scopes === []) {
@@ -106,7 +107,7 @@ final class LocalClaim
         }
         $entries = [];
         $seen = [];
-        $sources = RoleCatalog::has($role) ? [$role, ...RoleCatalog::ancestors($role)] : [$role];
+        $sources = CustomRole::sources($role, $parents);
         foreach ($sources as $source) {
             $moduleRoles = $mapping[$source] ?? [];
             foreach (is_array($moduleRoles) ? $moduleRoles : [] as $moduleRole) {
@@ -172,7 +173,7 @@ final class LocalClaim
             'security_version' => AccessState::securityVersion($organizationId) ?? 0,
             'entries' => array_map(
                 fn (array $entry): array => ['role' => $entry['role'], 'inherited' => $entry['inherited'], 'source_role' => $entry['source_role']],
-                self::entries($id, $assignment, self::mapping($assignment->organizationId)),
+                self::entries($id, $assignment, self::mapping($assignment->organizationId), self::parents($assignment->organizationId)),
             ),
         ];
         if ($assignment->validUntil !== null) {
@@ -225,6 +226,16 @@ final class LocalClaim
         }
 
         return RoleClaim::read($claims, $module, $organizationId, $module, $now);
+    }
+
+    /**
+     * Eigene Rollen der Organisation → Elternrolle.
+     *
+     * @return array<string, string>
+     */
+    private static function parents(string $organizationId): array
+    {
+        return CustomRoles::parents($organizationId);
     }
 
     /** @return array<array-key, mixed> */

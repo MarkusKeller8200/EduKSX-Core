@@ -1,0 +1,229 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Access;
+
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\AccessLocks;
+use EduKSX\Core\Access\Assignment;
+use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\CustomRoleRefused;
+use EduKSX\Core\Access\CustomRoles;
+use EduKSX\Core\Access\LocalClaim;
+use EduKSX\Core\Access\MappingRefused;
+use EduKSX\Core\Access\RoleMappings;
+use EduKSX\Core\Data\CoreDescriptions;
+use EduKSX\Core\Data\DataClasses;
+use EduKSX\Core\Database\TableKinds;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Eigene Rollen der Schule im lokalen Betrieb (docs/KONZEPT-ROLLEN.md «Anpassung durch die Schule»; Etappe 2c,
+ * #157). Jeder Test nennt die Regel, die er belegt (R35).
+ */
+final class CustomRolesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
+
+    private const HEAD = 'org.pedagogy.cycle3_head';
+
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-assignments');
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('eduksx.module', 'registry');
+        $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access_state.local', true);
+        $app['config']->set('eduksx.access_state.ident_url', null);
+        $app['config']->set('eduksx.access_mappings.enabled', true);
+        $app['config']->set('eduksx.access', [
+            'schema' => 2,
+            'mode' => 'organization',
+            'abilities' => [
+                'pupils.read' => self::ability('Lernende lesen'),
+                'pupils.contact' => self::ability('Erziehungsberechtigte kontaktieren', ['inheritable' => false]),
+                'plans.update' => self::ability('Stufenplanung bearbeiten', ['inheritable' => false]),
+            ],
+            'roles' => ['reader' => ['pupils.read'], 'contact' => ['pupils.contact'], 'planner' => ['plans.update']],
+            'function_roles' => ['pedagogy.teacher' => ['reader', 'contact']],
+        ]);
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
+        AccessAudit::using(function (array $entry): void {});   // Protokoll angeschlossen (E68)
+        Assignments::installFirstAdmin(self::ORG, 'konto-1');
+        self::role('konto-8', 'ict.application_manager');
+    }
+
+    protected function tearDown(): void
+    {
+        AccessAudit::using(null);
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    /**
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private static function ability(string $label, array $override = []): array
+    {
+        return [...[
+            'inheritable' => true, 'delegable' => true, 'protection' => 'normal', 'category' => 'functional',
+            'actors' => ['person'], 'sensitive' => false, 'approval' => false, 'step_up' => false,
+            'expiry_required' => false, 'audit' => true, 'scope_types' => ['organization', 'site', 'level', 'class'],
+            'label' => $label,
+        ], ...$override];
+    }
+
+    /** @param  array<string, string>|null  $scopes */
+    private static function role(string $subject, string $role, ?array $scopes = null): string
+    {
+        return Assignments::request(new Assignment('person', $subject, self::ORG, $role, [], $scopes ?? ['organization' => self::ORG],
+            new DateTimeImmutable('2026-08-17T00:00:00Z'), $scopes !== null ? new DateTimeImmutable('2027-08-01T00:00:00Z') : null), 'konto-1');
+    }
+
+    /** @return list<string> */
+    private static function refused(callable $step): array
+    {
+        try {
+            // eigene Teiltransaktion: eine Ablehnung bricht unter PostgreSQL die Testtransaktion nicht ab
+            DB::transaction($step);
+        } catch (CustomRoleRefused|AssignmentRefused|MappingRefused $e) {
+            return $e->problems;
+        }
+
+        return [];
+    }
+
+    /**
+     * Modulrollen im lokalen Claim des Kontos: direkt und geerbt.
+     *
+     * @return array{direct: list<string>, inherited: list<string>}
+     */
+    private static function claimed(string $subject = 'konto-20'): array
+    {
+        $roles = ['direct' => [], 'inherited' => []];
+        foreach (LocalClaim::forAccount(self::ORG, $subject)->entries as $entry) {
+            $roles[$entry->inherited ? 'inherited' : 'direct'][] = $entry->role;
+        }
+
+        return $roles;
+    }
+
+    /** R4: Ohne eigene Zuordnung gibt die eigene Rolle nur die vererbbaren Rechte ihrer Elternkette; jeder Schritt steht im Protokoll. */
+    public function test_custom_role_inherits_from_its_chain(): void
+    {
+        CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung Zyklus 3', 'konto-1');
+        self::role('konto-20', self::HEAD, ['site' => 'site-nord']);
+
+        $this->assertTrue(CustomRoles::has(self::ORG, self::HEAD));
+        $this->assertSame([self::HEAD, 'pedagogy.teacher', 'pedagogy', 'staff', 'person'], CustomRoles::sources(self::ORG, self::HEAD));
+        // geerbt wird die Modulrolle der Elternrolle; ihre nicht vererbbaren Rechte lässt die Prüfung nicht durch (R27)
+        $this->assertSame(['direct' => [], 'inherited' => ['reader', 'contact']], self::claimed());
+        $this->assertSame([['key' => self::HEAD, 'parent' => 'pedagogy.teacher', 'name' => 'Stufenleitung Zyklus 3', 'archived' => false]], CustomRoles::all(self::ORG));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.role.created')->count());
+    }
+
+    /** R4, R2: Eigene Modulrollen erhält die eigene Rolle nur über eine veröffentlichte Zuordnung; sie gibt nur dazu. */
+    public function test_mapping_adds_module_roles(): void
+    {
+        CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung Zyklus 3', 'konto-1');
+        self::role('konto-20', self::HEAD, ['site' => 'site-nord']);
+
+        $id = RoleMappings::draft(self::ORG, [self::HEAD => ['planner']], 'konto-8');
+        $impact = RoleMappings::validate($id, 'konto-8');
+        $this->assertSame([self::HEAD => ['gained' => ['plans.update'], 'lost' => []]], $impact['roles']);
+        RoleMappings::publish($id, 'konto-8');
+
+        $this->assertSame(['direct' => ['planner'], 'inherited' => ['reader', 'contact']], self::claimed());
+        // eine Rolle, die die Organisation nicht führt, nimmt die Zuordnung nicht an
+        $this->assertNotSame([], self::refused(fn () => RoleMappings::draft(self::ORG, ['org.pedagogy.unknown' => ['planner']], 'konto-8')));
+    }
+
+    /** R4, R20, R26: Anlegen verlangt das Recht; abgewiesen werden fremde Bereiche, unbekannte Elternrollen und doppelte Schlüssel. */
+    public function test_creation_is_checked(): void
+    {
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung', 'konto-8')));
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::create(self::ORG, 'org.ict.cycle3_head', 'pedagogy.teacher', 'Stufenleitung', 'konto-1')));
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::create(self::ORG, self::HEAD, 'org.pedagogy.unknown', 'Stufenleitung', 'konto-1')));
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::create(self::ORG, 'org.governance.second_admin', 'org_admin', 'Zweiter Admin', 'konto-1')));
+        $this->assertSame([], CustomRoles::all(self::ORG));
+
+        CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung Zyklus 3', 'konto-1');
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Noch einmal', 'konto-1')));
+        CustomRoles::rename(self::ORG, self::HEAD, 'Leitung Zyklus 3', 'konto-1');
+        $this->assertSame('Leitung Zyklus 3', CustomRoles::all(self::ORG)[0]['name']);
+    }
+
+    /** R4, R34: Eine eigene Rolle, die die Organisation nicht führt, lässt sich nicht zuweisen. */
+    public function test_unknown_custom_role_is_not_assignable(): void
+    {
+        $this->assertNotSame([], self::refused(fn () => self::role('konto-20', self::HEAD, ['site' => 'site-nord'])));
+        $this->assertSame(0, DB::table('access_assignments')->where('function_role', self::HEAD)->count());
+    }
+
+    /** R37: Die Sperre einer Elternrolle gilt auch für die abgeleitete eigene Rolle; eine eigene Rolle lässt sich selbst sperren. */
+    public function test_locks_follow_the_chain(): void
+    {
+        CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung Zyklus 3', 'konto-1');
+        self::role('konto-20', self::HEAD, ['site' => 'site-nord']);
+
+        AccessLocks::suspendRole(self::ORG, 'pedagogy.teacher', 'konto-1');
+        $this->assertTrue(AccessLocks::roleBlocked(self::ORG, self::HEAD));
+        $this->assertSame(['direct' => [], 'inherited' => []], self::claimed());
+        AccessLocks::resumeRole(self::ORG, 'pedagogy.teacher', 'konto-1');
+        $this->assertSame(['reader', 'contact'], self::claimed()['inherited']);
+
+        AccessLocks::suspendRole(self::ORG, self::HEAD, 'konto-1');
+        $this->assertSame(['direct' => [], 'inherited' => []], self::claimed());
+        $this->assertFalse(AccessLocks::roleBlocked(self::ORG, 'pedagogy.teacher'));
+    }
+
+    /** R24: Archiviert wird nur, was nichts mehr trägt; die Wirkung ist vorher sichtbar, und der Schlüssel wird nie neu vergeben. */
+    public function test_archive_needs_no_dependencies(): void
+    {
+        CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Stufenleitung Zyklus 3', 'konto-1');
+        CustomRoles::create(self::ORG, 'org.pedagogy.cycle3_deputy', self::HEAD, 'Stellvertretung Zyklus 3', 'konto-1');
+        $assignment = self::role('konto-20', self::HEAD, ['site' => 'site-nord']);
+
+        $this->assertSame(['roles' => ['org.pedagogy.cycle3_deputy'], 'assignments' => 1, 'mapped' => false], CustomRoles::impact(self::ORG, self::HEAD));
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::archive(self::ORG, self::HEAD, 'konto-1')));
+
+        CustomRoles::archive(self::ORG, 'org.pedagogy.cycle3_deputy', 'konto-1');
+        Assignments::revoke($assignment, 'konto-1');
+        CustomRoles::archive(self::ORG, self::HEAD, 'konto-1');
+
+        $this->assertFalse(CustomRoles::has(self::ORG, self::HEAD));
+        $this->assertTrue(CustomRoles::all(self::ORG)[0]['archived']);
+        $this->assertNotSame([], self::refused(fn () => self::role('konto-21', self::HEAD, ['site' => 'site-nord'])));
+        $this->assertNotSame([], self::refused(fn () => CustomRoles::create(self::ORG, self::HEAD, 'pedagogy.teacher', 'Neu', 'konto-1')));
+        $this->assertSame(2, DB::table('security_events')->where('action', 'access.role.archived')->count());
+    }
+
+    /** Tabelle nach den Datenbank-Standards: Hauptobjekt der Organisation, jede Spalte mit Datenklasse und Beschreibung. */
+    public function test_table_conforms_to_standard(): void
+    {
+        $this->assertSame([], TableKinds::problems('access_custom_roles'));
+        foreach (Schema::getColumnListing('access_custom_roles') as $column) {
+            $this->assertTrue(DataClasses::has('access_custom_roles', $column), $column);
+        }
+        $this->assertArrayHasKey('access_custom_roles', CoreDescriptions::TABLES);
+    }
+}
