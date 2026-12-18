@@ -50,6 +50,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Archivangebot «anbieten, dann löschen» (PDF/A + CSV, Prüfsummen, Erinnerung) | `Archive\ArchiveOffers`, `Archive\ArchivePackage` | DB B3 |
 | Deutsche Beschreibungen je Tabelle, Spalte und Wert, Kommentar in PostgreSQL | `Data\Descriptions`, `StrictSchema::comment()` | DB A8 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
+| Excel und CSV lesen und schreiben, Download, Schutz gegen Formeln | `Spreadsheet\SpreadsheetReader`, `Spreadsheet\SpreadsheetWriter`, `Spreadsheet\Download` | #96 |
 
 ### Kern und Zusatz
 
@@ -369,6 +370,28 @@ SocialSecurityNumber::format($eingabe);                      // '756.1234.5678.9
 // Import: falsche Prüfziffer nur als Hinweis, Zeile bleibt
 $rule = new SocialSecurityNumberRule(checkDigit: false);
 $hinweis = SocialSecurityNumber::problem($eingabe) === SocialSecurityNumber::CHECK_DIGIT;
+```
+
+### Excel und CSV
+
+Aus dem Glossary übernommen (#96), ohne Zusatzpaket; für Excel braucht PHP die Erweiterung `zip`.
+
+- **Lesen:** `SpreadsheetReader::read($pfad, $originalname, $spalten, $maxZeilen = 5000)` liest das erste Blatt einer
+  `.xlsx` oder eine CSV (UTF-8 oder Windows-1252, Trenner `;`, `,` oder Tab). Zurück kommen nur die verlangten Spalten (auch im
+  Kopf); alle anderen werden verworfen. Grenzen: Zeilen, CSV höchstens 50 MB, `.xlsx` entpackt höchstens 50 MB, 1000
+  Einträge und Spalten bis XFD. Fehler als `SpreadsheetException` mit festem Text, der in der Oberfläche erscheinen darf.
+- **Schreiben:** `SpreadsheetWriter::csv()` (UTF-8 mit BOM, Semikolon, wie Excel Schweiz) und `::xlsx()` (Texte,
+  erste Zeile fett und fixiert, Filter). In CSV bekommen Werte mit `=`, `+`, `-`, `@`, Tab oder Wagenrücklauf am Anfang
+  ein «'» davor (`SpreadsheetWriter::safe()`); in `.xlsx` sind alle Zellen Text.
+- **Herunterladen:** `Download::table('xlsx'|'csv', $kopf, $zeilen, 'faecher')` liefert die Datei mit
+  `Cache-Control: private, no-store` und meldet `Spreadsheet\TableExported` (Format, Dateiname, Zahl der Zeilen, nie
+  Inhalte). Das Modul protokolliert den Export mit eigenem Kontext; `Download::file()` und `SpreadsheetWriter`
+  allein melden nichts. Der Dateiname beschreibt den Inhalt und nennt nie
+  eine Person; Core kürzt ihn auf Buchstaben, Ziffern, `.`, `-` und `_`.
+
+```php
+['rows' => $zeilen] = SpreadsheetReader::read($datei->getRealPath(), $datei->getClientOriginalName(), ['Name', 'Kürzel']);
+return Download::table('xlsx', ['Name', 'Kürzel'], $faecher, 'faecher', sheet: 'Fächer');
 ```
 
 ### Sicherheitsprotokoll
