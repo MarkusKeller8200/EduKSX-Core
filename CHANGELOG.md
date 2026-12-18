@@ -6,6 +6,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Eingeschränkte Bearbeitung, Reihenfolge und Fristen (#338; DB-Standard B13 EB7, DB-E30; E84 g):**
+  `ProcessingRestrictions::assertWritable()`, `assertWritableFor()` und `refusedForWrite()` geben die Reihenfolge vor:
+  ohne Lese- und Schreibrecht nie `processing_restricted`, mit Leserecht oder nur Schreibrecht nie geschrieben, je
+  Element im Sammelaufruf. Konformitätstest `assertProcessingRestrictionOrderConforms()`. `SecurityRetention` stuft
+  `access.processing.*`: abgewiesene Versuche, Erinnerungen und `authority_viewed` 12 Monate, die Schritte 5 Jahre
+  (`category()` nimmt das Ergebnis). `access.processing.removed` nennt den gelöschten Datensatz nicht mehr. Der
+  Problemcode bleibt `processing_restricted` (snake_case wie alle Codes).
+
 ### Doku
 
 - Rollenkonzept: E73 (Delegation erst nach Bestätigung durch eine zweite Person) und E74 (geerbte Rechte eines
@@ -620,13 +629,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   auf das Rollenmodell; danach `Access\EmergencyGrants` (#316, Entscheid 18.12.2026).
 
 ### Geändert
-- **Eingeschränkte Bearbeitung, Reihenfolge und Fristen (#338; DB-Standard B13 EB7, DB-E30; E84 g):**
-  `ProcessingRestrictions::assertWritable()`, `assertWritableFor()` und `refusedForWrite()` geben die Reihenfolge vor:
-  ohne Lese- und Schreibrecht nie `processing_restricted`, mit Leserecht oder nur Schreibrecht nie geschrieben, je
-  Element im Sammelaufruf. Konformitätstest `assertProcessingRestrictionOrderConforms()`. `SecurityRetention` stuft
-  `access.processing.*`: abgewiesene Versuche, Erinnerungen und `authority_viewed` 12 Monate, die Schritte 5 Jahre
-  (`category()` nimmt das Ergebnis). `access.processing.removed` nennt den gelöschten Datensatz nicht mehr. Der
-  Problemcode bleibt `processing_restricted` (snake_case wie alle Codes).
 - **Eingeschränkte Bearbeitung, Schulpräsidium (#330 a/b, F87):** `confirmLiftAsApprovingAuthority()` nimmt statt
   einer Unix-Zeit auch die Anfrage und liest den zweiten Faktor dann aus der Sitzung (`StepUp::isFresh()`); eine
   Unix-Zeit in der Zukunft gilt nicht mehr. Die Sperre von 30 Tagen greift auch, wenn das Recht über eine neue
