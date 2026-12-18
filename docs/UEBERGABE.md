@@ -32,6 +32,9 @@ kein 0.9.0 an.
 | #148: Freigabe nur bei der Zuweisung (E67); Protokollpflicht in der Prüfung, `Access\AccessAudit` (E68, Konzept 1.15) | Im Test |
 | Abschlussprüfung 2a durch den privacy-reviewer: «unbedenklich mit Auflagen»; Auflagen im Code behoben (Protokolleintrag mit Referenzen, frühe Ablehnungen im Protokoll) | Im Test |
 | Vertrag des Protokollschreibers, Exporte immer `audit`, Sichtbarkeitsprüfungen (mit 2c, #157) | Offen |
+| #176: Folgenabschätzung zum Rollenmodell (`docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md`, 23 Risiken, offene Punkte O1–O11 für Fachperson und Datenschutzbeauftragte) | Im Test |
+| #149 (Etappe 5): Zugang ohne Konto, `Access\GuestAccess` und `Access\GuestSession`; Code auf Anforderung (E70) und Zugangscode (E71), Konzept 1.17 (EduKSX-Architektur #233) | Im Test |
+| #149: Umstellung von Registry auf den Baustein (Registry #322); Claim eines Gastes im lokalen Betrieb (`LocalClaim::forGuest()`, #156) | Offen |
 | #156 (Etappe 2b), erster Teil: `Access\Assignment`, `Access\AssignmentRules` (reine Regeln der Vergabe, F11–F13) | Im Test |
 | #156, zweiter Teil: `Access\Assignments` (Tabelle `access_assignments`; erfassen, genehmigen, sperren, entziehen; letzter Organisations-Admin beim Entzug geschützt; F14–F16) | Im Test |
 | #156: Der letzte Organisations-Admin lässt sich sofort sperren, mit Meldung (E69, Konzept 1.16; Ereignis `LastOrgAdminSuspended`) | Im Test |
@@ -98,6 +101,12 @@ Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; opens
   `completeUsing`, `Referrer-Policy: no-referrer`): Für den Betrieb festhalten, dass Zugriffsprotokolle von Webserver
   und Proxy die Adressen `*/rueck` (mit `code` und `state`) nicht aufzeichnen und Debug-Werkzeuge (Telescope, Debugbar,
   Pulse) den Token-Endpunkt nicht mitschreiben (Operation). Status: Offen.
+- Aus der Datenschutzprüfung zu Etappe 4 (18.12.2026, «mit Auflagen», Code-Auflagen behoben: Ratenbegrenzung zusätzlich
+  je Anmeldekennung und je Identität, wartende Verknüpfung verschlüsselt in der Sitzung, Pflicht für `provision()` im
+  Docblock, wartender Eintrag nach Ablehnung entfernt, Code nie als alte Eingabe). Offen: Befehl, der verwaiste
+  Verknüpfungen entfernt (P5, Löschkonzept der Module); `identity.linked` und `identity.link_refused` im Protokoll (#220,
+  nur interne Konto-ID); Meldung an die Person bei neuer Verknüpfung, Übersicht und Lösen im Konto, Prüfung der
+  Verknüpfungen beim Zurücksetzen des Passworts (Konzept, Architektur). Status: Offen.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)

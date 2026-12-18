@@ -7,6 +7,17 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollenmodell, Etappe 5, Zugang ohne Konto (#149):** `Access\GuestAccess` stellt befristete Zugänge per Link und
+  Einmalcode aus (R13, E38, E44): Funktionsrolle, Geltungsbereiche und Grundlage wie bei einer Zuweisung, höchstens
+  90 Tage, Link und Code nur als Hash und nur über verschiedene Kanäle, Code einmal verwendbar und atomar verbraucht,
+  über denselben Kanal nur auf Anforderung in der laufenden Anmeldung und für höchstens 10 Minuten (`requestCode()`,
+  E70), dazu der mehrfach verwendbare Zugangscode per Brief oder persönlich (`accessCode()`, E71),
+  Sperre nach Fehlversuchen, Sitzung mit Leerlauf und Höchstdauer (`Access\GuestSession`); Sperre, Widerruf und Ablauf
+  beenden laufende Sitzungen; mit Widerruf und Ablauf fallen Geltungsbereiche und Grundlage weg, `forget()` löscht
+  sofort. Der Baustein verschickt nichts und kennt keine Adresse; er braucht das Sicherheitsprotokoll. Zusatzbereich, aus bis
+  `eduksx.guest_access.enabled`; Tabellen `guest_accesses`, `guest_access_codes`, `guest_access_sessions`
+  (`vendor:publish --tag=eduksx-guest-access-migrations`). Der Claim eines Gastes im lokalen Betrieb folgt mit
+  Etappe 2b; für Module ändert sich nichts.
 - **Datenklassen aus dem Glossary (#187):** `DataClasses::FRAMEWORK` (Tabellen des Frameworks, auch von den
   Konformitätstests genutzt) und `Data\Purposes` (Zwecke festlegen, `of()`, `problems()`, `highestClass()`), beide
   `@experimental`. `PersonalData` und `Anonymizer` bleiben vorerst im Glossary (Frage an Markus offen).
@@ -26,6 +37,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
   Einreichung liegen beim öffentlichen Organ. Nur Doku.
+- **Anmeldung über OIDC, Etappe 4 (#219):** Verknüpfung der Identität mit dem Konto des Moduls. Das Modul setzt
+  `Federation\AccountResolver` um und bindet es mit `Federation::accountsUsing()` ein. Verknüpft wird nach Aussteller
+  und Subjekt (bei Entra mit `tid`/`oid`), nie über die E-Mail-Adresse: Bestehende Konten bestätigen einmalig mit dem
+  lokalen Passwort, Konten mit Verwaltungsrechten zusätzlich mit dem zweiten Faktor (Seite `{präfix}/verknuepfen`, 5
+  Versuche in 5 Minuten, gleiche Antwort für jede Ablehnung). Gesperrte Konten melden sich nicht an. Beim Löschen eines
+  Kontos ruft das Modul `IdentityLinks::forgetAccount()` auf.
 - **Anmeldung über OIDC, Etappe 3 (#218):** Ablauf im Browser mit PKCE (S256), `state` und `nonce` nur in der Sitzung
   und einmalig, Code-Tausch als vertraulicher Client (Geheimnis verschlüsselt in den Einstellungen,
   `federation.{anbieter}.client_secret` bzw. `EDUKSX_FEDERATION_{ANBIETER}_SECRET`), Prüfung von Rücksprungadresse und

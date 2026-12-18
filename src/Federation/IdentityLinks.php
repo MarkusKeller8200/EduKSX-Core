@@ -1,0 +1,67 @@
+<?php
+
+namespace EduKSX\Core\Federation;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Verknüpfungen Identität → Konto in `identity_links` (docs/PLAN-OIDC-CLIENT-2026-12.md §2, Auflagen P1 und P5; #219).
+ * Schlüssel ist Aussteller und Subjekt, bei Entra ergänzend `tid` und `oid` (KONZEPT-ANMELDUNG §4).
+ *
+ * @experimental
+ */
+final class IdentityLinks
+{
+    /** Konto-ID zur Identität; null ohne Verknüpfung. Bei Entra müssen `tid` und `oid` zur gespeicherten passen. */
+    public static function accountFor(Identity $identity): ?string
+    {
+        $row = DB::table(Federation::TABLE)->where('issuer', $identity->issuer)->where('subject', $identity->subject)->first();
+        if ($row === null) {
+            return null;
+        }
+        if ($row->tenant_id !== $identity->tenantId || $row->object_id !== $identity->objectId) {
+            throw FederationFailed::because('tenant');
+        }
+
+        return (string) $row->account_id;
+    }
+
+    /** Verknüpfung anlegen; eine schon verknüpfte Identität wird abgewiesen (`already_linked`). */
+    public static function link(Identity $identity, string $accountId): void
+    {
+        try {
+            DB::transaction(fn () => DB::table(Federation::TABLE)->insert([
+                'id' => (string) Str::uuid7(),
+                'issuer' => $identity->issuer,
+                'subject' => $identity->subject,
+                'account_id' => $accountId,
+                'tenant_id' => $identity->tenantId,
+                'object_id' => $identity->objectId,
+                'linked_at' => CarbonImmutable::now(),
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            throw FederationFailed::because('already_linked');
+        }
+    }
+
+    /** Verknüpfung einer Identität lösen. */
+    public static function unlink(Identity $identity): int
+    {
+        return DB::table(Federation::TABLE)->where('issuer', $identity->issuer)->where('subject', $identity->subject)->delete();
+    }
+
+    /** Pflicht beim Löschen eines Kontos (Auflage P5): alle Verknüpfungen des Kontos entfernen. */
+    public static function forgetAccount(string $accountId): int
+    {
+        return DB::table(Federation::TABLE)->where('account_id', $accountId)->delete();
+    }
+
+    /** Ist das Konto mit einem Anbieter verknüpft? (Übergangsfrist AN5, #189) */
+    public static function isLinked(string $accountId): bool
+    {
+        return DB::table(Federation::TABLE)->where('account_id', $accountId)->exists();
+    }
+}
