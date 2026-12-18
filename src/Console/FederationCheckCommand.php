@@ -1,0 +1,77 @@
+<?php
+
+namespace EduKSX\Core\Console;
+
+use EduKSX\Core\Federation\Discovery;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\Jwks;
+use EduKSX\Core\Settings\Settings;
+use Illuminate\Console\Command;
+use InvalidArgumentException;
+
+/**
+ * Probeanmeldung, technischer Teil (docs/PLAN-OIDC-CLIENT-2026-12.md §6 Etappe 5, #220): prüft Einstellungen, Discovery,
+ * Schlüssel und Client-Geheimnis eines Anbieters und nennt die Adresse für die Anmeldung im Browser. Gibt nie das
+ * Geheimnis oder Antworten des Anbieters aus, nur feste Fehlercodes.
+ *
+ * @internal
+ */
+final class FederationCheckCommand extends Command
+{
+    protected $signature = 'eduksx:anmeldung-pruefen {anbieter : Schlüssel des Anbieters unter eduksx.federation.providers}';
+
+    protected $description = 'Anmeldung über OIDC prüfen: Einstellungen, Discovery, Schlüssel, Geheimnis';
+
+    public function handle(Settings $settings): int
+    {
+        $key = (string) $this->argument('anbieter');
+        if (! Federation::enabled()) {
+            $this->error('Der Baustein ist aus: eduksx.federation.routes einschalten.');
+
+            return self::FAILURE;
+        }
+        try {
+            $provider = Federation::provider($key);
+        } catch (InvalidArgumentException $e) {
+            $this->error('Einstellungen ungültig: '.$e->getMessage());
+
+            return self::FAILURE;
+        }
+        if ($provider === null) {
+            $this->error("Anbieter «{$key}» ist nicht eingerichtet.");
+
+            return self::FAILURE;
+        }
+        $this->line("Anbieter {$provider->key} ({$provider->kind->value}), Aussteller {$provider->issuer}");
+
+        try {
+            Discovery::forget($provider);
+            $metadata = Discovery::metadata($provider);
+            $this->info('Discovery: in Ordnung.');
+            $keys = Jwks::usable($provider, $metadata);
+        } catch (FederationFailed $e) {
+            $this->error('Anbieter nicht erreichbar oder Antwort ungültig ('.$e->reason.').');
+
+            return self::FAILURE;
+        }
+        if ($keys === 0) {
+            $this->error('Keine brauchbaren Signaturschlüssel (RS256 oder ES256).');
+
+            return self::FAILURE;
+        }
+        $this->info("Schlüssel: {$keys} brauchbar.");
+        if ((string) $settings->get($provider->secretSetting()) === '') {
+            $this->error('Client-Geheimnis fehlt: Einstellung '.$provider->secretSetting().' setzen.');
+
+            return self::FAILURE;
+        }
+        $this->info('Client-Geheimnis: gesetzt.');
+        if ($metadata->endSessionEndpoint === null) {
+            $this->warn('Der Anbieter nennt keine Abmeldeadresse: Abmelden beendet nur die Sitzung im Modul.');
+        }
+        $this->line('Jetzt im Browser anmelden: '.route('eduksx.federation.redirect', ['provider' => $provider->key]));
+
+        return self::SUCCESS;
+    }
+}

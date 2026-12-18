@@ -106,6 +106,8 @@ return [
         'jwks_ttl' => 3600,                     // Schlüsselmenge vorhalten (Sekunden)
         'jwks_refresh_seconds' => 60,           // Sperrfrist für den Neuabruf bei unbekannter kid
         'leeway' => 60,                         // Toleranz bei exp/nbf/iat, höchstens 60 Sekunden
+        'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
+        'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
         ],

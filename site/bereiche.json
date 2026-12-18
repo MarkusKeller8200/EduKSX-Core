@@ -190,6 +190,11 @@
         },
         {
             "von": "Console",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
             "nach": "Kern",
             "rueckbezug": false
         },
@@ -211,6 +216,11 @@
         {
             "von": "Console",
             "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Settings",
             "rueckbezug": false
         },
         {
@@ -281,6 +291,16 @@
         {
             "von": "Events",
             "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Federation",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Federation",
+            "nach": "Security",
             "rueckbezug": false
         },
         {

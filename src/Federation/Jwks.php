@@ -44,6 +44,26 @@ final class Jwks
         return $key ?? throw FederationFailed::because('unknown_key');
     }
 
+    /**
+     * Zahl der brauchbaren Signaturschlüssel (RS256 oder ES256) nach frischem Abruf; für die Probeanmeldung.
+     */
+    public static function usable(Provider $provider, Metadata $metadata): int
+    {
+        self::forget($provider, $metadata);
+        $count = 0;
+        foreach ((array) (self::load($provider, $metadata)['keys'] ?? []) as $jwk) {
+            $kid = is_array($jwk) && is_string($jwk['kid'] ?? null) ? $jwk['kid'] : null;
+            foreach (IdTokenVerifier::ALGORITHMS as $algorithm) {
+                if ($kid !== null && self::find(['keys' => [$jwk]], $kid, $algorithm) !== null) {
+                    $count++;
+                    break;
+                }
+            }
+        }
+
+        return $count;
+    }
+
     /** Vorgehaltene Schlüssel verwerfen. */
     public static function forget(Provider $provider, Metadata $metadata): void
     {

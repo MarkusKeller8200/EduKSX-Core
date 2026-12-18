@@ -111,7 +111,7 @@ Entschieden von der projektverantwortlichen Person am 17.12.2026: alle fünf Pun
 | 2 | `Discovery`, `Jwks`, `IdTokenVerifier` (#217) | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | In Arbeit |
 | 3 | Ablauf mit PKCE, Routen, Controller (#218) | gegen WireMock: falscher `state`, wiederholter Code, falsche Rücksprungadresse. Umgesetzt mit `Http::fake` in der Suite `feature`, weil der Client nur https zulässt und WireMock im Testaufbau über http läuft | In Arbeit |
 | 4 | `IdentityLinks`, `LinkPolicy`, `FederatedLogin` (#219) | keine Verknüpfung über E-Mail, doppelte Verknüpfung, gesperrtes Konto, Mandantenprüfung bei Entra, Löschen des Kontos löscht die Verknüpfung | In Arbeit |
-| 5 | Abmelden, Sicherheitsprotokoll ohne Tokens, README, Befehl für die Probeanmeldung | Maskierung; lokales Login unverändert | Offen |
+| 5 | Abmelden, Sicherheitsprotokoll ohne Tokens, README, Befehl für die Probeanmeldung (#220) | Maskierung; lokales Login unverändert | In Arbeit |
 
 Jede Etappe ist ein eigener PR; vor jedem Abschluss prüfen `reviewer` und `privacy-reviewer`.
 
