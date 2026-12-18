@@ -1,0 +1,171 @@
+<?php
+
+namespace EduKSX\Core\System;
+
+use Closure;
+use EduKSX\Core\Mail\MailConnections;
+use EduKSX\Core\Platform\Health;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
+use Throwable;
+
+/**
+ * Prüfungen der Konfiguration für die Systemseite der Administration (#93, aus dem Glossary `ConfigCheck`): fehlende,
+ * unsichere oder widersprüchliche Einstellungen als Liste von {@see SystemCheck}. Gibt nie Werte von Geheimnissen aus.
+ *
+ * Eingebaute Prüfungen (Auswahl in `eduksx.system.checks`): app_key, debug, url, secure_cookies, database, storage,
+ * mail, queue, health (die Prüfungen von `/health` als eigener Bereich). Eigene Prüfungen im Modul:
+ *
+ *     SystemChecks::register('backup', fn () => [SystemCheck::ok('Daten', 'Sicherung', 'zuletzt 18.12.2026 03:00')]);
+ *
+ * Wirft eine Prüfung, erscheint sie als Fehler mit festem Text; Einzelheiten nur im Protokoll (Klasse, nie Meldung).
+ *
+ * @experimental
+ */
+final class SystemChecks
+{
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health'];
+
+    /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
+    private static array $custom = [];
+
+    /** @param  Closure(): (SystemCheck|list<SystemCheck>)  $check */
+    public static function register(string $name, Closure $check): void
+    {
+        if (in_array($name, self::BUILT_IN, true)) {
+            throw new InvalidArgumentException("«{$name}» ist eine eingebaute Prüfung; bitte einen eigenen Namen wählen.");
+        }
+        self::$custom[$name] = $check;
+    }
+
+    public static function forget(): void
+    {
+        self::$custom = [];
+    }
+
+    /** @return list<SystemCheck> */
+    public static function run(): array
+    {
+        $out = [];
+        $selected = array_values(array_intersect(self::BUILT_IN, (array) config('eduksx.system.checks', self::BUILT_IN)));
+        foreach ($selected as $name) {
+            array_push($out, ...self::guarded($name, fn (): array => self::builtIn($name)));
+        }
+        foreach (self::$custom as $name => $check) {
+            array_push($out, ...self::guarded($name, function () use ($check): array {
+                $result = $check();
+
+                return $result instanceof SystemCheck ? [$result] : $result;
+            }));
+        }
+
+        return $out;
+    }
+
+    /** @param  list<SystemCheck>  $checks */
+    public static function hasErrors(array $checks): bool
+    {
+        return array_filter($checks, fn (SystemCheck $c): bool => $c->status === SystemCheck::ERROR) !== [];
+    }
+
+    /**
+     * @param  Closure(): list<SystemCheck>  $run
+     * @return list<SystemCheck>
+     */
+    private static function guarded(string $name, Closure $run): array
+    {
+        try {
+            return $run();
+        } catch (Throwable $e) {
+            Log::warning('eduksx.system.check_failed', ['check' => $name, 'exception' => $e::class]);
+
+            return [SystemCheck::error('Prüfungen', $name, 'Prüfung fehlgeschlagen; Einzelheiten im Protokoll.')];
+        }
+    }
+
+    /** @return list<SystemCheck> */
+    private static function builtIn(string $name): array
+    {
+        $production = app()->environment('production');
+
+        return match ($name) {
+            'app_key' => [(string) config('app.key') !== ''
+                ? SystemCheck::ok('Anwendung', 'Schlüssel (APP_KEY)')
+                : SystemCheck::error('Anwendung', 'Schlüssel (APP_KEY)', 'APP_KEY bzw. APP_KEY_FILE setzen.')],
+            'debug' => [$production && (bool) config('app.debug')
+                ? SystemCheck::error('Anwendung', 'Fehleranzeige (APP_DEBUG)', 'Im Betrieb APP_DEBUG=false setzen – sonst sieht man Details zu Fehlern.')
+                : SystemCheck::ok('Anwendung', 'Fehleranzeige (APP_DEBUG)')],
+            'url' => [self::url($production)],
+            'secure_cookies' => [$production && ! (bool) config('session.secure')
+                ? SystemCheck::error('Anwendung', 'Sichere Cookies (SESSION_SECURE_COOKIE)', 'Im Betrieb SESSION_SECURE_COOKIE=true setzen.')
+                : SystemCheck::ok('Anwendung', 'Sichere Cookies (SESSION_SECURE_COOKIE)')],
+            'database' => [self::database()],
+            'storage' => [is_writable(storage_path())
+                ? SystemCheck::ok('Daten', 'Speicher beschreibbar (storage/)')
+                : SystemCheck::error('Daten', 'Speicher beschreibbar (storage/)', 'Rechte des Volumens prüfen.')],
+            'mail' => [MailConnections::configured()
+                ? SystemCheck::ok('Mail', 'Versand eingerichtet', MailConnections::locked() ? 'über die Umgebung' : 'über die Administration')
+                : SystemCheck::warning('Mail', 'Versand eingerichtet', 'Kein geprüfter Versand: Verbindung in der Administration testen oder MAIL_MAILER und MAIL_FROM_ADDRESS setzen.')],
+            'queue' => [$production && config('queue.default') === 'sync'
+                ? SystemCheck::warning('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', 'Mit «sync» gibt es keine Wiederholung bei Fehlern; «database» mit einem Worker verwenden.')
+                : SystemCheck::ok('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', (string) config('queue.default'))],
+            'health' => self::health(),
+            default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
+        };
+    }
+
+    private static function url(bool $production): SystemCheck
+    {
+        $url = (string) config('app.url');
+        $host = (string) (parse_url($url, PHP_URL_HOST) ?? '');
+        if ($production && ! str_starts_with($url, 'https://')) {
+            return SystemCheck::error('Anwendung', 'Adresse (APP_URL)', 'Im Betrieb mit https:// – sonst stimmen Links und sichere Cookies nicht.');
+        }
+        if ($host === '' || in_array($host, ['localhost', '127.0.0.1'], true)) {
+            return $production
+                ? SystemCheck::error('Anwendung', 'Adresse (APP_URL)', 'APP_URL auf die öffentliche Adresse setzen.')
+                : SystemCheck::ok('Anwendung', 'Adresse (APP_URL)', 'lokal');
+        }
+
+        return SystemCheck::ok('Anwendung', 'Adresse (APP_URL)', $host);
+    }
+
+    private static function database(): SystemCheck
+    {
+        try {
+            DB::select('select 1');
+        } catch (Throwable $e) {
+            Log::warning('eduksx.system.database_unreachable', ['exception' => $e::class]);
+
+            return SystemCheck::error('Daten', 'Datenbank erreichbar', 'Verbindung bzw. Datei prüfen; Einzelheiten im Protokoll.');
+        }
+        $detail = DB::getDriverName();
+        if ($detail === 'pgsql') {
+            $row = (array) DB::selectOne("select current_setting('server_version') as v, current_schema() as s");
+            $detail = 'PostgreSQL '.$row['v'].', Schema '.$row['s'];
+        }
+
+        return SystemCheck::ok('Daten', 'Datenbank erreichbar', $detail);
+    }
+
+    /**
+     * Die Prüfungen von `/health` mit ihren festen Meldungen; ok → ok, degraded → Warnung, fail → Fehler.
+     *
+     * @return list<SystemCheck>
+     */
+    private static function health(): array
+    {
+        $out = [];
+        foreach (Health::report()['checks'] as $name => $check) {
+            $status = match ($check['status'] ?? 'fail') {
+                'ok' => SystemCheck::OK,
+                'degraded' => SystemCheck::WARNING,
+                default => SystemCheck::ERROR,
+            };
+            $out[] = new SystemCheck('Bereitschaft (/health)', (string) $name, $status, (string) ($check['message'] ?? ''));
+        }
+
+        return $out;
+    }
+}

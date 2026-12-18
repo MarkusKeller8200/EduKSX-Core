@@ -52,6 +52,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 | Excel und CSV lesen und schreiben, Download, Schutz gegen Formeln | `Spreadsheet\SpreadsheetReader`, `Spreadsheet\SpreadsheetWriter`, `Spreadsheet\Download` | #96 |
 | Spam-Schutz für öffentliche Formulare (Honeypot oder Turnstile) | `Spam\SpamGuard` | #97 |
+| Systemseite: Prüfungen, Umgebung, Versionen | `System\SystemOverview`, `System\SystemChecks`, `System\EnvironmentOverview`, `System\UpdateCheck` | #93 |
 
 ### Kern und Zusatz
 
@@ -445,6 +446,27 @@ Bei `honeypot` sendet das Formular beide Felder versteckt mit: `honeypot_field` 
 Sicherheitskopfzeilen `frame-src` selbst um `https://challenges.cloudflare.com`; bei einem Ausfall von Cloudflare wird
 abgewiesen. Der Honeypot hält einfache Bots ab, nicht gezielte Angriffe (der Zeitpunkt ist nicht einmalig); die Route
 zusätzlich mit einem Abruflimit schützen. Die Anzeige im Formular gehört zu `@eduksx/ui`.
+### Systemseite
+
+Daten für die Seite «System» der Administration (#93, aus dem Glossary). Die Seite gehört hinter ein Recht für
+Administrator:innen; die Anzeige baut das Modul bzw. `@eduksx/ui`.
+
+```php
+return Inertia::render('admin/system', SystemOverview::toArray());
+SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 'zuletzt 18.12.2026 03:00'));
+```
+
+- **Prüfungen** (`SystemChecks::run()`): Liste aus Bereich, Name, Status `ok`/`warning`/`error` und Hinweis.
+  Eingebaut (Auswahl in `eduksx.system.checks`): APP_KEY, APP_DEBUG und APP_URL im Betrieb, sichere Cookies,
+  Datenbank, Speicher, Mail-Versand, Warteschlange und alle Prüfungen von `/health`. Wirft eine Prüfung, erscheint ein
+  Fehler mit festem Text; Einzelheiten nur im Protokoll.
+- **Umgebung** (`EnvironmentOverview::items()`): gemeinsame Werte, ergänzt um `eduksx.system.environment`. Geheimnisse
+  nur «gesetzt / nicht gesetzt»; als geheim gilt auch jeder Name mit KEY, SECRET, PASSWORD, TOKEN oder DSN. Bei
+  `NAME_FILE` nur «aus Datei».
+- **Umgebung der Instanz:** `SystemOverview::stage()` → `dev`, `test` oder `prod` aus `APP_ENV`.
+- **Neuere Version** (`UpdateCheck::status()`): fragt höchstens täglich die Releases auf GitHub ab (nur die
+  Versionsnummer). Aus, bis das Modul `EDUKSX_UPDATE_REPO` (`owner/name`) setzt; abschaltbar mit
+  `EDUKSX_UPDATE_CHECK=false`.
 
 ### Sicherheitsprotokoll
 
