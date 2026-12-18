@@ -567,6 +567,24 @@ return [
     ],
 
     /*
+    | Suchmaschinen (EduKSX-Architektur#177, KONZEPT-MODULVORLAGE §4.5 S5/S6, #209), ab Werk aus. Eingeschaltet liefert
+    | Core `/robots.txt` und `/sitemap.xml` und setzt `X-Robots-Tag: noindex, nofollow` auf jede Antwort, die nicht in
+    | den Suchindex darf. Indexiert wird nur in der Produktion und nur public_paths: Seiten ohne Anmeldung, Token oder
+    | Code (Startseite, Info-, Hilfe-, Rechtsseiten), ohne Platzhalter oder Parameter. Adressen aus APP_URL.
+    | asset_paths: Ordner mit Stilen und Skripten, die Suchmaschinen zum Darstellen der Seiten lesen dürfen.
+    | setting: optional eine Einstellung (Wahr/Falsch) des Moduls, mit der die Instanz das Indexieren abschaltet.
+    | Bewusst ohne env(): was öffentlich ist, legt das Modul fest, nicht die Instanz. Ausserhalb der Produktion trägt
+    | jede Antwort `noindex` auch ohne enabled. Wichtig: `public/robots.txt` des Laravel-Gerüsts löschen, sonst liefert
+    | der Webserver diese Datei statt der Route aus.
+    */
+    'search_index' => [
+        'enabled' => false,
+        'public_paths' => [],      // z. B. ['/', '/info', '/hilfe', '/rechtliches']
+        'asset_paths' => ['/build/'],
+        'setting' => null,
+    ],
+
+    /*
     | Sicherheitskopfzeilen (API-Standard C6, Plattform §6). frame-src ergänzen nur, wenn das Modul etwas einbettet.
     */
     'security_headers' => [

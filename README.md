@@ -31,6 +31,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Fehler nach RFC 9457, modul-eigene Codes | `Http\Problem` (Ausgabe), `Problem\ProblemException` (Fehler werfen) | API A6 |
 | Request-ID | `Http\Middleware\AssignRequestId` | API C7 |
 | Sicherheitskopfzeilen | `Http\Middleware\SecurityHeaders` | API C6 |
+| Suchmaschinen: `/robots.txt`, `/sitemap.xml` (nur Produktion, nur öffentliche Seiten), `X-Robots-Tag` (ausserhalb der Produktion immer `noindex`) | `Http\SearchIndex`, `Http\Middleware\SearchIndexHeaders` (`eduksx.search_index`, ab Werk aus; `public/robots.txt` des Gerüsts löschen) | Modulvorlage §4.5 S5/S6 |
 | Abruflimit je Token bzw. Adresse | `RateLimiter` «api» | API C5 |
 | STRICT-Tabellen und CHECK-Regeln | `Database\StrictSchema` | DB A4 |
 | Optimistisches Sperren mit `lock_version` | `Eloquent\OptimisticLocking` (409 `conflict`) | DB A6, API B2 |
