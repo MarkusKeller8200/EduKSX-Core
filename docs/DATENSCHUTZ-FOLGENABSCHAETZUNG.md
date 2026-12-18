@@ -5,8 +5,8 @@ Geprüft durch Fachperson: **OFFEN** · Freigabe durch die verantwortliche Stell
 
 **Ergebnis in Kürze (Einschätzung, keine Rechtsberatung):** Die Folgenabschätzung ist nötig. Im Plattformbetrieb mit
 Ident treffen mehrere Merkmale für besondere Risiken zu; eine **Vorabkontrolle ist dort voraussichtlich nötig**. Das
-Restrisiko ist aus Sicht des Projekts tragbar, sobald die Massnahmen der Etappen 2b, 2c, 3 und 5 umgesetzt und geprüft
-sind. Ob die Vorabkontrolle tatsächlich nötig ist, entscheidet die bzw. der Datenschutzbeauftragte; einreichen muss das
+Restrisiko ist aus Sicht des Projekts erst tragbar, wenn die Massnahmen aller für ein Modul nötigen Etappen umgesetzt
+und geprüft sind, der Sicherheitsnachweis vorliegt und die offenen Punkte O3, O4 und O7 geklärt sind (Abschnitt 6). Ob die Vorabkontrolle tatsächlich nötig ist, entscheidet die bzw. der Datenschutzbeauftragte; einreichen muss das
 öffentliche Organ, das EduKSX einsetzt. Rechtliche Wertungen bleiben bei Projektverantwortliche:r und der bzw. dem
 Datenschutzbeauftragten.
 
@@ -18,7 +18,8 @@ Datenschutzbeauftragten; dieses Dokument bereitet es vor und ersetzt es nicht. N
 Personendaten.
 
 Status an jedem Punkt: Offen · In Arbeit · Im Test · Erledigt 🟢. «Im Test» heisst: im Core umgesetzt und in der
-Testphase, oder als Entwurf zur Prüfung vorgelegt.
+Testphase, oder als Entwurf zur Prüfung vorgelegt. Rechtsverweise meinen das bisherige IDG; das totalrevidierte IDG
+ist noch nicht in Kraft (O10).
 
 ## 1. Vorhaben
 
@@ -54,14 +55,20 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Antrag und Genehmigung (Vier-Augen) | antragstellende, begünstigte und genehmigende Person, Umfang, Entscheid | wie oben | Ident, lokal im Modul | personenbezogen | 5 Jahre (E40) |
 | Claim im Token | technische IDs, Modulrollen, Geltungsbereiche ohne `pupil` und `relation`, Ablauf | angemeldete Personen, Gäste, Servicekonten | Token, höchstens 5 Minuten | personenbezogen | keine Ablage |
 | Sperr- und Sicherheitsversionsstand | technische IDs gesperrter Konten, Zuweisungen, Rollen und Sitzungen; Versionen | gesperrte Personen | Modul (`access_states`, `access_state_entries`) | personenbezogen (nur IDs) | bis nicht mehr nötig, täglicher Abgleich (E57) |
-| Herkunft (Zwischenspeicher) | Geltungsbereiche einer Zuweisung | angemeldete Personen | Cache des Moduls | personenbezogen; mit `pupil` oder `relation` erhöhter Schutz | höchstens bis Tokenablauf (E53) |
+| Herkunft (Zwischenspeicher) | Geltungsbereiche einer Zuweisung | angemeldete Personen | Cache des Moduls | personenbezogen; mit `pupil` oder `relation` erhöhter Schutz | höchstens bis Tokenablauf (Schnittstelle E53, Festlegung der Etappe 2a) |
+| Delegation und Stellvertretung | vertretene und vertretende Person, Quellzuweisung, Umfang, Ende | Mitarbeitende | Ident, lokal im Modul | personenbezogen | wie Zuweisung |
+| Rollenvorschlag aus Edulog | vorgeschlagene Funktionsrolle je Konto, bis zur Bestätigung | Mitarbeitende | Ident | personenbezogen | bis Bestätigung oder Ablehnung (E29) |
+| Bestätigung des ersten Organisations-Admins | Referenz des Auftrags, vorgesehene Person, bestätigende Stelle, Hash von Link und Code | Organisations-Admin, bestätigende Stelle | Ident, lokal im Modul | personenbezogen | Antrag 14 Tage, Protokoll 5 Jahre (E54, E40) |
+| Rechte-Inspektor und Matrix | Einsicht in wirksame Rechte anderer Personen, Export der Matrix | alle Akteure | Modul, Ident | personenbezogen | keine eigene Ablage; Export bei der Organisation |
 | Zugang ohne Konto | Hash von Link und Code, Funktionsrolle, Geltungsbereich, Frist, Fehlversuche, Sitzung | abgebende Lehrpersonen, Eltern, Lernende | Modul | personenbezogen | bis Frist oder Abschluss, höchstens 90 Tage (E44) |
 | Servicekonto | technische Identität, Modulrollen, verwaltende Person | Verwaltende | Ident, lokal im Modul | intern, Geheimnis: geheim | bis Enddatum |
 | Sicherheitsprotokoll | Zeitpunkt, Akteur, Organisation, Modul, Recht, Ergebnis und Grund, Referenzen; keine Inhalte | alle Akteure | Modul, Ident | personenbezogen | 12 Monate bzw. 5 Jahre je Kategorie (E40) |
 | Notfallzugriff | Anlass, Umfang, Beginn und Ende, Sichtung | Plattformbetrieb, mittelbar Betroffene der eingesehenen Daten | Modul | personenbezogen | 5 Jahre (E40) |
 
-Das Modell speichert selbst keine besonderen Personendaten. Es steuert aber den Zugang zu solchen Daten in den
-Modulen, und einzelne Zuweisungen lassen Rückschlüsse zu (Risiko 7).
+Das Modell speichert keine Fachinhalte. Es steuert aber den Zugang zu besonderen Personendaten in den Modulen.
+**ZU PRÜFEN (O11, Status: Offen):** ob Zuweisungen mit `pupil` oder `relation`, die Protokolleinträge zu Zugriffen auf
+besonders schützenswerte Daten und das Feld «Grundlage» selbst als besondere Personendaten gelten. Bis zur Klärung
+werden sie wie besonders schützenswert behandelt (DB B10, B11; Risiko 7).
 
 ### 1.4 Empfänger und Bekanntgaben
 
@@ -83,6 +90,7 @@ Modulen, und einzelne Zuweisungen lassen Rückschlüsse zu (Risiko 7).
 | Lokale Zuweisungen, Vergabe, Sperren, Vier-Augen | 2b (#156) | Offen |
 | Zuordnung, Veröffentlichung, Sicherheitsprotokoll, Aufbewahrung | 2c (#157) | Offen |
 | Zuweisungen und Gegenstellen in Ident | 3 (Ident #36) | Offen |
+| Externe Schulgemeinden (Übertritt) | 4 (Ident #37) | Offen |
 | Zugang ohne Konto | 5 (#149) | Offen |
 | Rechte-Inspektor, Lebenszyklus, gemeinsame Rechteverwaltung | 8–10 (#152, #153, #154) | Offen |
 
@@ -93,16 +101,16 @@ dem Produktivbetrieb wird sie gegen den dann gebauten Stand nachgeführt.
 
 | Frage | Antwort | Status |
 | --- | --- | --- |
-| Ist jede Datenkategorie für den Zweck nötig? Was wurde weggelassen? | Ja. Token, Meldungen und Sperrstand tragen nur technische IDs, keine Namen und keine Fachdaten (E52). Protokolle enthalten keine Inhalte, Codes, Tokens oder Geheimnisse. Geltungsbereiche auf ein einzelnes Kind stehen nie im Token (E45). Vom Zugang ohne Konto werden nur Hashes gespeichert. Der Zwischenspeicher hält nur Geltungsbereiche, nie die ganze Herkunft. | Im Test |
+| Ist jede Datenkategorie für den Zweck nötig? Was wurde weggelassen? | Ja. Token, Meldungen und Sperrstand tragen nur technische IDs, keine Namen und keine Fachdaten (E52). Protokolle enthalten keine Inhalte, Codes, Tokens oder Geheimnisse. Geltungsbereiche auf ein einzelnes Kind stehen nie im Token (E45). Vom Zugang ohne Konto werden nur Hashes gespeichert. Der Zwischenspeicher hält nur Geltungsbereiche, nie die ganze Herkunft. | Im Test (Token, Sperrstand, Zwischenspeicher), Offen (Protokoll 2c, Zugang ohne Konto #149) |
 | Gibt es eine mildere Lösung? | Geprüft und verworfen: Rollen ohne Geltungsbereich (zu weite Zugriffe), ein lückenloses Protokoll aller Zugriffe (Verhaltenskontrolle der Mitarbeitenden, E33), dauerhafte Konten für Eltern und Lernende (mehr Daten als nötig; stattdessen befristeter Zugang ohne Konto), lange gültige Tokens (Entzug würde zu spät wirken). | Erledigt 🟢 |
 | Wie lange werden die Daten aufbewahrt, und warum so lange? | Zugriffsentscheide 12 Monate; Rechteverwaltung, Freigaben, Bekanntgaben und Notfallzugriff 5 Jahre (E40), damit Vergaben und heikle Zugriffe über mehrere Schuljahre nachvollziehbar bleiben. Die Werte sind Vorgaben ab Werk; jede Organisation legt ihre Fristen vor dem Produktivbetrieb fest. Der Core löscht nach Ablauf von selbst. | Offen (Bestätigung der Fristen, Abschnitt 7) |
-| Werden Daten Minderjähriger bearbeitet? Welche Schutzmassnahmen gelten? | Ja, sobald Lernende einen Zugang ohne Konto oder später ein Konto erhalten: Rolle `pupil.student` nur mit dem Geltungsbereich «Selbst»; Zugang immer befristet; nie privilegierte oder besonders schützenswerte Rechte; jeder Zugriff protokolliert (E44). Konten für Lernende weist Ident heute ab; ihre Einführung braucht ein eigenes Issue und eine Nachführung dieser Abschätzung. | Offen |
+| Werden Daten Minderjähriger bearbeitet? Welche Schutzmassnahmen gelten? | Ja, sobald Lernende einen Zugang ohne Konto oder später ein Konto erhalten: Rolle `pupil.student` nur mit dem Geltungsbereich «Selbst» (Rollenkatalog); Zugang immer befristet, nie privilegierte oder besonders schützenswerte Rechte, jeder Zugriff protokolliert (E44). Konten für Lernende weist Ident heute ab; ihre Einführung braucht ein eigenes Issue und eine Nachführung dieser Abschätzung. | Offen |
 | Ist die Bearbeitung für die Betroffenen durchschaubar? | Jede Entscheidung ist erklärbar (R19); die Rollen-Rechte-Matrix zeigt je Organisation, welche Rolle was darf. Die Information der Betroffenen (Mitarbeitende, Eltern) ist Sache der Organisation. | Offen (Inspektor und Matrix: Etappen 8, 10) |
 
 ## 3. Risiken für die Betroffenen
 
-Eintrittswahrscheinlichkeit (W) und Schwere (S): tief / mittel / hoch, bewertet ohne Massnahmen. Das Restrisiko gilt
-mit allen genannten Massnahmen. Der Status nennt den Stand der Massnahmen im Core. Die Bewertung ist ein Vorschlag des
+Eintrittswahrscheinlichkeit (W) und Schwere (S): tief / mittel / hoch, bewertet ohne Massnahmen. Das Restrisiko ist das
+angestrebte Restrisiko mit allen genannten Massnahmen; solange der Status «Offen» nennt, ist es nicht erreicht. Der Status nennt den Stand der Massnahmen im Core. Die Bewertung ist ein Vorschlag des
 Projekts und wird von der Fachperson geprüft.
 
 | Nr. | Risiko | Betroffene | W | S | Massnahmen | Restrisiko | Status |
@@ -110,22 +118,28 @@ Projekts und wird von der Fachperson geprüft.
 | 1 | Zugriff über die Grenze der Organisation hinweg | alle | mittel | hoch | Jede Prüfung im Kontext genau einer Organisation (R22); ein Token je Modul und Organisation (E22, E23); externe Personen nur mit bestätigter Zuweisung in der Zielorganisation (R42); Tests mit zwei Organisationen | tief | Im Test |
 | 2 | Zu weite Rechte durch Vererbung, Zuordnung oder Modul-Update | Lernende, Eltern, Mitarbeitende | mittel | hoch | Vererbung nur additiv und nie für besonders schützenswerte Rechte (R2, R5, E43); neue Rechte erst nach Vorschau und Freigabe (R29, R31, E39, E46); kein Ausweiten über Geltungsbereiche (R17, R21); ohne Recht kein Zugriff (R14, R34) | tief | Im Test (Prüfung), Offen (Freigabe, 2c) |
 | 3 | Jemand verschafft sich oder Nahestehenden selbst Rechte | alle | mittel | hoch | Verwalten ist nicht Sehen (R6); keine Zuweisung an die eigene Person, keine Selbstgenehmigung (R32, E36); Vier-Augen bei sensiblen Rollen (E37, E43); Kontrolle und Vergabe nie bei derselben Person (E47); alles protokolliert (R10) | tief | Offen (2b, 3) |
-| 4 | Rechte bleiben bestehen, obwohl die Aufgabe geendet hat | Lernende, Eltern | hoch | mittel | Enddatum oder jährliche Überprüfung, Sperre bei versäumter Überprüfung (R9, E28); Klassen, Gruppen und Kurse enden mit dem Schuljahr (E35); Sperren wirken sofort, Entzug nach höchstens 5 Minuten (R18, R38) | tief | Im Test (Sperrstand), Offen (Überprüfung, 2b, 3) |
-| 5 | Zugriff mit gestohlenem Konto oder Token | alle | mittel | hoch | Tokens höchstens 5 Minuten; zweiter Faktor für privilegierte Rechte, höchstens 15 Minuten alt (R7); Sperre von Konto und Sitzung wirkt sofort (E56); Anmeldung und zweiter Faktor liegen bei Ident | mittel | Im Test |
+| 4 | Rechte bleiben bestehen, obwohl die Aufgabe geendet hat | Lernende, Eltern | hoch | mittel | Enddatum oder jährliche Überprüfung, Sperre bei versäumter Überprüfung (R9, E28); Klassen, Gruppen und Kurse enden mit dem Schuljahr (E35); Sperren wirken ab Eingang der Meldung, spätestens nach dem nächsten Abgleich, reguläre Entzüge nach höchstens 5 Minuten (R18, R38) | tief | Im Test (Sperrstand), Offen (Überprüfung, 2b, 3) |
+| 5 | Zugriff mit gestohlenem Konto oder Token | alle | mittel | hoch | Tokens höchstens 5 Minuten; zweiter Faktor, höchstens 15 Minuten alt, bei privilegierten Vergaben und wo das Recht ihn verlangt (R7); Kontosperre wirkt ab Eingang der Meldung (R18, R37), eine gesperrte Gastsitzung gilt nie (E56); Anmeldung und zweiter Faktor liegen bei Ident | mittel | Im Test (Core), Offen (Anmeldung, Ident, 3) |
 | 6 | Link und Code eines Zugangs ohne Konto geraten in falsche Hände | Lernende, Eltern, abgebende Lehrpersonen | mittel | mittel | Link und Code über getrennte Kanäle; nur Hashes gespeichert; Sperre nach Fehlversuchen; Code einmal verwendbar; höchstens 90 Tage; gebunden an Organisation, Zweck und eine Klasse bzw. ein Kind; nie privilegierte oder besonders schützenswerte Rechte; jeder Zugriff protokolliert (R13, E38, E44) | mittel | Offen (#149) |
 | 7 | Aus einer Zuweisung lässt sich auf besondere Personendaten schliessen (z. B. Therapie oder Sonderschulung eines Kindes) | Lernende | mittel | hoch | Geltungsbereiche `pupil` und `relation` nie im Token, nur als Verweis auf dem Server (E45); Zwischenspeicher getrennt je Akteur und nur bis Tokenablauf (E53); Zuweisungen sieht nur, wer das Recht dazu hat, nur in der eigenen Organisation; Grundlage als Pflichtfeld bei Externen (E49) | mittel | Im Test (Token, Zwischenspeicher), Offen (Verwaltung, 2b, 3) |
-| 8 | Missbrauch des Notfallzugriffs durch den Plattformbetrieb | alle, vor allem Lernende | tief | hoch | Dokumentierter Anlass, begrenzter Umfang, zweiter Faktor, höchstens 60 Minuten; Meldung an Organisations-Admins, Informationssicherheit und Datenschutz; Sichtung innert 5 Arbeitstagen, sonst Meldung an das Schulpräsidium (R8, E42) | mittel | Offen (2c) |
+| 8 | Missbrauch des Notfallzugriffs durch den Plattformbetrieb | alle, vor allem Lernende | mittel | hoch | Dokumentierter Anlass, begrenzter Umfang, zweiter Faktor, höchstens 60 Minuten (Konzept, Abschnitt «Administration», R8); Meldung an Organisations-Admins, Informationssicherheit und Datenschutz; Sichtung innert 5 Arbeitstagen, sonst Meldung an das Schulpräsidium (E42); keine vorgängige Zweitfreigabe (O7) | mittel | Offen (2c) |
 | 9 | Protokolle werden zur Leistungs- oder Verhaltenskontrolle der Mitarbeitenden | Mitarbeitende | mittel | mittel | Begrenzter Protokollumfang, kein lückenloses Protokoll erlaubter Zugriffe (E33); Zweckbindung; eigene Leserechte, getrennt von der Verwaltung (R43, E47); feste Fristen und selbsttätige Löschung (E40) | tief | Offen (2c) |
 | 10 | Ein heikler Zugriff lässt sich nicht nachvollziehen, weil das Protokoll fehlt oder verändert wurde | alle | tief | hoch | Ohne angeschlossenes Protokoll wird ein protokollpflichtiger Zugriff verweigert (E68); Integritätsschutz und restriktive Löschung (R43); ein Modul kann die Protokollierung nicht abschalten | tief | Im Test (Verweigern), Offen (Protokoll, 2c) |
-| 11 | Externe, Partnerschulen und Dienstleister erhalten Daten ohne Grundlage oder über das Auftragsende hinaus | Lernende, Mitarbeitende | mittel | hoch | Grundlage bzw. Vertragsreferenz als Pflichtfeld (E49); immer befristet; Freigabe durch die fachlich verantwortliche Stelle; Dienstleister-Zugriffe protokolliert; Zuweisungen im Übertritt enden mit dem Abschluss | mittel | Offen (2b, 3, 4) |
-| 12 | Ein Servicekonto wird als Umweg zu Fachdaten benutzt | alle | tief | hoch | Fachrechte nur nach Freigabe der fachlich verantwortlichen Stelle (E36); Geheimnis nur einmal angezeigt, Wechsel und Zugriffe protokolliert (E47); nur Rechte, die für Servicekonten zugelassen sind; Enddatum | tief | Offen (2b, 3) |
-| 13 | Ident ist nicht erreichbar: Sperren kommen verspätet an, oder berechtigte Zugriffe sind blockiert | alle | mittel | mittel | Lokaler Sperrstand mit Abgleich jede Minute; bei veraltetem Stand werden privilegierte und besonders schützenswerte Rechte verweigert, übrige höchstens bis Tokenablauf (R38, E66); für bekannte Sperren nie ein veraltetes «erlaubt» | tief | Im Test |
+| 11 | Externe, Partnerschulen und Dienstleister erhalten Daten ohne Grundlage oder über das Auftragsende hinaus | Lernende, Mitarbeitende | mittel | hoch | Grundlage bzw. Vertragsreferenz als Pflichtfeld (E49); immer befristet und von der Zielorganisation bestätigt (R42); Dienstleister mit Adminrechten nur mit Freigabe der ADV; Dienstleister-Zugriffe protokolliert; Zuweisungen im Übertritt enden mit dem Abschluss | mittel | Offen (2b, 3, 4) |
+| 12 | Ein Servicekonto wird als Umweg zu Fachdaten benutzt | alle | tief | hoch | Fachrechte nur nach Freigabe der ADV des Moduls (E36); Geheimnis nur einmal angezeigt, Wechsel und Zugriffe protokolliert (E47); nur Rechte, die für Servicekonten zugelassen sind; Enddatum | tief | Offen (2b, 3) |
+| 13 | Ident ist nicht erreichbar: Sperren kommen verspätet an, oder berechtigte Zugriffe sind blockiert | alle | mittel | mittel | Lokaler Sperrstand mit Abgleich jede Minute (E52); bei veraltetem Stand werden privilegierte und besonders schützenswerte Rechte verweigert, übrige höchstens bis Tokenablauf (R38, E66); für bekannte Sperren nie ein veraltetes «erlaubt» | tief | Im Test |
 | 14 | Übergangszeit: Module laufen noch mit dem bisherigen Modell, oder ein Modul geht mit halb umgesetztem Modell in Betrieb | alle | mittel | mittel | Altes und neues Modell mischen sich nie (E32, F8); kein Modul stellt produktiv um, bevor die nötigen Prüfungen gebaut sind; Registry dokumentiert Restrisiko und Ersatzmassnahmen bis zur Umstellung (E50) | mittel | Im Test (F8), Offen (E50) |
-| 15 | Die Schule konfiguriert falsch: zu grosser Geltungsbereich, falsche Zuordnung | Lernende, Eltern | hoch | mittel | Vorschau vor jeder Änderung (R31); kein stiller Standard «ganze Organisation» (E29); Rechte-Inspektor und Matrix; jährliche Überprüfung; Anleitung der Organisations-Admins | mittel | Offen (2b, 2c, 8, 10) |
-| 16 | Plattformrollen wirken in eine Organisation hinein | alle | tief | hoch | Getrennte Kontexte, eine Plattformrolle gibt nie Fachrechte einer Organisation (R45, E61, E62); Vergabe mit zweiter Person, zweitem Faktor und Befristung (E41, E65); Gäste ausgeschlossen (E64) | tief | Im Test |
-| 17 | Betroffenenrechte lassen sich nicht erfüllen (Auskunft, Löschung) | alle | mittel | mittel | Eigene Rolle für Auskünfte mit Vier-Augen (E50); Sperrstand wird bei gelöschtem Konto bereinigt (E57); Fristen und Löschung je Kategorie (E40). Offen: Löschung der Zuweisungshistorie und der Protokolle nach Kontolöschung gegenüber der Aufbewahrung | mittel | Offen (2c, 3) |
+| 15 | Die Schule konfiguriert falsch: zu grosser Geltungsbereich, falsche Zuordnung | Lernende, Eltern | hoch | mittel | Vorschau vor jeder Änderung (R31); der Geltungsbereich «ganze Organisation» wird nie aus einer leeren Angabe abgeleitet, auch nicht bei Vorschlägen aus Edulog (E29); Rechte-Inspektor und Matrix; jährliche Überprüfung; Anleitung der Organisations-Admins | mittel | Offen (2b, 2c, 8, 10) |
+| 16 | Plattformrollen wirken in eine Organisation hinein | alle | tief | hoch | Getrennte Kontexte, eine Plattformrolle gibt nie Fachrechte einer Organisation (R45, E61, E62); Vergabe mit zweiter Person, zweitem Faktor und Befristung (E41, E65); Gäste ausgeschlossen (E64) | tief | Im Test (Core), Offen (Vergabe und Gegenstellen bei Ident, 3) |
+| 17 | Betroffenenrechte lassen sich nicht erfüllen (Auskunft, Löschung) | alle | mittel | mittel | Eigene Rolle für Auskünfte mit Vier-Augen (`governance.subject_access`, Rollenkatalog), Ergänzungen werden ausgewiesen (E50); Sperrstand wird bei gelöschtem Konto bereinigt (E57); Fristen und Löschung je Kategorie (E40). Offen: Löschung der Zuweisungshistorie und der Protokolle nach Kontolöschung gegenüber der Aufbewahrung | mittel | Offen (2c, 3) |
+| 18 | Falsche oder veraltete Stammdaten bzw. Beziehungen geben Zugriff (z. B. ein nicht mehr berechtigter Elternteil, falsche Klassenzuteilung) | Lernende, Eltern | mittel | hoch | Rechte als Eltern hängen an der aktuellen Beziehung, nicht an der Rolle (R17); Geltungsbereiche werden im Zielmandanten gegen die angemeldete Quelle geprüft, ohne Quelle wird verweigert (E35, R34); Klassen enden mit dem Schuljahr. Die Richtigkeit der Stammdaten liegt bei der Organisation bzw. connect | mittel | Im Test (Prüfung), Offen (Quelle, 2b, 7) |
+| 19 | Die Bestätigung des ersten Organisations-Admins wird abgefangen oder erschlichen | alle einer Organisation | tief | hoch | Schriftlicher Auftrag der Schule; Link und Code über getrennte Kanäle, 14 Tage, einmal verwendbar, nur als Hash; bestätigende Stelle und vorgesehene Person nie dieselbe; `org_admin` hat keine Fachrechte (E25, E54, R6) | tief | Offen (3, 5) |
+| 20 | Delegation oder Stellvertretung weitet Rechte aus oder überdauert die Quelle | Lernende, Mitarbeitende | mittel | mittel | Nur delegierbare, wirksame Rechte im eigenen Umfang und in der eigenen Laufzeit; endet mit der Quellzuweisung; besonders schützenswerte Rechte nie delegierbar; bei sensiblen Rollen zweite Person (R7, R12, R36, E30, E38, E43) | tief | Im Test (Filter am Recht), Offen (Vergabe, 2b, 3) |
+| 21 | Daten fliessen über Listen, Exporte, Berichte, Matrix oder Inspektor ab | alle | mittel | hoch | Autorisierung gilt auch für Abfragen, Suche, Berichte, Exporte, Dateien und Hintergrundprozesse (R41); Exporte und Bekanntgaben werden protokolliert (E33); Matrix und Inspektor nur mit eigenem Recht und nur für die eigene Organisation | mittel | Im Test (Abfrageeinschränkung), Offen (2c, 8, 10 und je Modul) |
+| 22 | Berechtigungsdaten gehen verloren oder werden verfälscht; ein Rücksetzen hebt Sperren auf | alle | tief | hoch | Versionierte, atomare Veröffentlichung; ein Rücksetzen hebt keine Sperre und keinen Entzug auf (R30, R39, R40); der Sperrstand geht nie zurück; Sicherung und Wiederherstellung nach Betriebskonzept (DB C2) | tief | Im Test (Sperrstand), Offen (Veröffentlichung, 2c) |
+| 23 | Die Ausnahme für den letzten Organisations-Admin lässt eine nicht überprüfte Zuweisung weiterlaufen | alle einer Organisation | tief | mittel | Höchstens 30 weitere Tage; Meldung an Schulpräsidium, Informationssicherheit und Datenschutz; danach Verfahren nach E25 (E37, E48); `org_admin` hat keine Fachrechte | tief | Offen (2b, 3) |
 
-**Höchste Restrisiken:** 5 bis 8, 11, 14, 15 und 17 bleiben «mittel». Bei 6, 11 und 15 hängt das Restrisiko stark von
+**Höchste Restrisiken:** 5 bis 8, 11, 14, 15, 17, 18 und 21 bleiben «mittel». Bei 6, 11 und 15 hängt das Restrisiko stark von
 der Organisation ab (Versandkanäle, Verträge, Sorgfalt bei der Vergabe); die Technik kann es begrenzen, nicht beheben.
 
 ## 4. Besondere Risikofaktoren
@@ -136,7 +150,7 @@ Oktober 2025). Einschätzung des Projekts als Arbeitshilfe.
 | Merkmal | Trifft zu? | Begründung |
 | --- | --- | --- |
 | Abrufverfahren | ja (mit Ident) | Module beziehen Rollen im Token und rufen Sperrstand und Herkunft bei Ident ab |
-| Vielzahl besonderer Personendaten | mittelbar | Das Modell speichert keine; es steuert aber den Zugang dazu, und Zuweisungen auf einzelne Lernende lassen Rückschlüsse zu (Risiko 7) |
+| Vielzahl besonderer Personendaten | zu prüfen | Das Modell speichert keine Fachinhalte, steuert aber den Zugang dazu; ob Zuweisungen auf einzelne Lernende und zugehörige Protokolleinträge selbst besondere Personendaten sind, ist offen (O11, Risiko 7) |
 | Neue Technologien | nein | Rollenmodell mit Geltungsbereichen und OpenID Connect sind verbreitete Verfahren |
 | Gemeinsame Bearbeitung durch mindestens drei öffentliche Organe | ja (Plattform) | Ab drei Schulen bzw. Schulgemeinden auf derselben Plattform; im Übertritt arbeiten zudem abgebende und aufnehmende Gemeinde zusammen |
 | Grosse Anzahl betroffener Personen | ja (Plattform) | alle Mitarbeitenden der angeschlossenen Schulen, mit Zugang ohne Konto auch Eltern und Lernende |
@@ -147,11 +161,11 @@ Oktober 2025). Einschätzung des Projekts als Arbeitshilfe.
 
 **Folgerung:**
 
-- **Plattformbetrieb mit Ident:** Mindestens drei Merkmale treffen zu. Eine Vorabkontrolle ist voraussichtlich nötig.
+- **Plattformbetrieb mit Ident:** Mehrere Merkmale treffen zu. Eine Vorabkontrolle ist voraussichtlich nötig.
   Das deckt sich mit der Einschätzung für Ident (Ident #42). Sinnvoll ist eine gemeinsame Einreichung von Ident und
   Rollenmodell, weil das Modell im Plattformbetrieb über Ident läuft.
 - **Lokaler Betrieb eines einzelnen Moduls bei einer einzelnen Organisation:** Die Merkmale «Abrufverfahren» und
-  «drei öffentliche Organe» entfallen. Ob eine Vorabkontrolle nötig ist, ergibt dann die Folgenabschätzung des Moduls
+  «drei öffentliche Organe» entfallen; eine grosse Anzahl Betroffener kann weiterhin zutreffen. Ob eine Vorabkontrolle nötig ist, ergibt dann die Folgenabschätzung des Moduls
   nach seinen Fachdaten.
 
 ## 5. Massnahmen und Nachweise
@@ -174,7 +188,7 @@ Oktober 2025). Einschätzung des Projekts als Arbeitshilfe.
 | Punkt | Ergebnis | Status |
 | --- | --- | --- |
 | Folgenabschätzung nötig | Ja (DB-Standard B10: das Modell steuert den Zugang zu besonders schützenswerten Daten und stellt Personendaten vielen Personen online bereit) | Im Test (dieser Entwurf) |
-| Restrisiko | Aus Sicht des Projekts tragbar, sobald die Massnahmen der Etappen 2b, 2c, 3 und 5 umgesetzt und geprüft sind. Mit dem heutigen Stand (nur 2a) ist ein Produktivbetrieb des neuen Modells nicht vorgesehen | Offen (Urteil der verantwortlichen Stelle) |
+| Restrisiko | Aus Sicht des Projekts erst tragbar, wenn (a) die Massnahmen der für das jeweilige Modul nötigen Etappen umgesetzt und geprüft sind (2b, 2c, 5; mit Ident zusätzlich 3, mit Übertritt 4; für Risiko 15 und 21 auch 8 und 10 oder eine dokumentierte Ersatzmassnahme), (b) der Sicherheitsnachweis vorliegt und (c) O3, O4 und O7 geklärt sind. Mit dem heutigen Stand (nur 2a) ist ein Produktivbetrieb des neuen Modells nicht vorgesehen | Offen (Urteil der verantwortlichen Stelle) |
 | Vorabkontrolle nötig | Plattformbetrieb mit Ident: voraussichtlich ja. Lokaler Betrieb: nach der Folgenabschätzung des Moduls. Den Entscheid trifft die bzw. der Datenschutzbeauftragte | Offen (Bestätigung) |
 | Einreichung | Durch das öffentliche Organ, das EduKSX einsetzt (Schule bzw. Schulgemeinde), in der Konzeptphase, spätestens vor dem Produktivbetrieb. Unterlagen nach Merkblatt: ISDS-Konzept, Folgenabschätzung auf dem Formular der Datenschutzbeauftragten, Rechtsgrundlagenanalyse; bei Auslagerung zusätzlich Nachweis der Geheimhaltungspflichten und Vertragsentwurf | Offen |
 | Freigabe durch die verantwortliche Stelle (Kunde) | Name, Funktion, Datum | Offen |
@@ -195,6 +209,7 @@ Diese Punkte kann das Projekt nicht selbst entscheiden.
 | O8 | Einordnung der Merkmale «automatisierte Einzelentscheidungen» und «systematische Überwachung» (Abschnitt 4) | Datenschutzbeauftragte:r | Offen |
 | O9 | Inhalte auf das Formular der Datenschutzbeauftragten übertragen; ISDS-Konzept erstellen | öffentliches Organ mit Projekt | Offen |
 | O10 | Begriffe und Verweise nach Inkrafttreten des totalrevidierten IDG prüfen | Projekt | Offen |
+| O11 | Einstufung von Zuweisungen mit `pupil` oder `relation`, zugehörigen Protokolleinträgen und dem Feld «Grundlage» als besondere Personendaten; Folgen für das Leseprotokoll (DB B11) und die Aufbewahrung | Fachperson | Offen |
 
 ## 8. Nachführen
 
@@ -205,11 +220,12 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 ## 9. Quellen
 
 - Gesetz über die Information und den Datenschutz des Kantons Zürich (IDG, LS 170.4), § 10; Verordnung (IDV,
-  LS 170.41), § 24
+  LS 170.41), § 24 (bisheriges Recht)
 - Datenschutzbeauftragte des Kantons Zürich: Merkblatt «Datenschutz-Folgenabschätzung» (V 2.1, Oktober 2025) und
   Merkblatt «Vorabkontrolle» (V 3.1, Oktober 2025), [datenschutz.ch](https://www.datenschutz.ch)
 - EduKSX-Architektur: DB-Standard B10, B11, B13; KONZEPT-DATENSCHUTZ-ZH; Vorlage `DATENSCHUTZ-FOLGENABSCHAETZUNG.md`
 
 ## 10. Verlauf
 
-- 2026-12-18: angelegt als Entwurf (#176), auf Grundlage von Konzept 1.15.
+- 2026-12-18: angelegt als Entwurf (#176), auf Grundlage von Konzept 1.15; Auflagen der unabhängigen Datenschutzprüfung
+  eingearbeitet (Risiken 18–23, O11, Bedingungen für das Restrisiko, Status je Risiko geschärft).
