@@ -4,6 +4,8 @@ namespace EduKSX\Core\Tests\Unit\Federation;
 
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderKind;
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -76,5 +78,20 @@ final class ProviderTest extends TestCase
         $provider = Provider::fromArray('gen', ['kind' => 'generic', 'issuer' => 'https://id.example.test', 'client_id' => 'c', 'scopes' => ['profile']]);
 
         $this->assertSame(['openid', 'profile'], $provider->scopes);
+    }
+
+    public function test_zielgruppe_der_ident_api_nur_beim_ident_anbieter(): void
+    {
+        $container = Container::getInstance();
+        $container->instance('config', new Repository(['eduksx' => ['federation' => ['ident_provider' => 'ident']]]));
+        $config = ['kind' => 'generic', 'issuer' => 'https://id.example.test', 'client_id' => 'c', 'scopes' => ['openid', 'urn:zitadel:iam:org:project:id:123456:aud']];
+
+        $this->assertSame(['openid', 'urn:zitadel:iam:org:project:id:123456:aud'], Provider::fromArray('ident', $config)->scopes);
+        try {
+            $this->expectException(InvalidArgumentException::class);
+            Provider::fromArray('gen', $config);
+        } finally {
+            $container->forgetInstance('config');
+        }
     }
 }

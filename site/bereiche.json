@@ -475,6 +475,11 @@
         },
         {
             "von": "Platform",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
             "nach": "Kern",
             "rueckbezug": false
         },
