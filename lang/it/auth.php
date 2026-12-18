@@ -15,4 +15,12 @@ return [
     'step_up_locked' => 'Troppi tentativi. Riprovare tra :seconds secondi.',
     'step_up_confirmed' => "Confermato. Ora è possibile eseguire l'azione.",
     'federation_failed' => 'L\'accesso tramite il fornitore non è riuscito. Riprovare o accedere in un altro modo.',
+    'federation_link_title' => 'Collegare l\'account',
+    'federation_link_hint' => 'Accedete per la prima volta tramite questo fornitore. Confermate una sola volta con l\'accesso abituale quale account vi appartiene.',
+    'federation_link_login' => 'Accesso abituale (indirizzo e-mail o nome utente)',
+    'federation_link_password' => 'Password abituale',
+    'federation_link_code' => 'Codice dell\'app di autenticazione',
+    'federation_link_code_hint' => 'Necessario solo se l\'account ha diritti di amministrazione.',
+    'federation_link_submit' => 'Confermare e collegare',
+    'federation_link_failed' => 'I dati non corrispondono. Verificare e riprovare.',
 ];

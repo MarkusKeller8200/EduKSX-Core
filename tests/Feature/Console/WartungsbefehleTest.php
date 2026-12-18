@@ -45,6 +45,7 @@ final class WartungsbefehleTest extends TestCase
     public function test_mailprotokoll_nennt_frist_und_meldet_fehlende_tabelle(): void
     {
         config()->set('eduksx.mail_log.retention_days', 30);
+        MailLog::flush();   // Merker aus früheren Tests (Reihenfolge unter Infection) verwerfen
         $this->artisan('eduksx:mailprotokoll')->expectsOutput('Frist: 30 Tage. Mit --prune aufräumen.')->assertSuccessful();
 
         Schema::drop('mail_log');

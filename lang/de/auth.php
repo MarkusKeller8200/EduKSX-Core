@@ -15,4 +15,12 @@ return [
     'step_up_locked' => 'Zu viele Versuche. Bitte in :seconds Sekunden nochmals.',
     'step_up_confirmed' => 'Bestätigt. Sie können die Aktion jetzt ausführen.',
     'federation_failed' => 'Die Anmeldung beim Anbieter hat nicht geklappt. Bitte nochmals versuchen oder anders anmelden.',
+    'federation_link_title' => 'Konto verknüpfen',
+    'federation_link_hint' => 'Sie melden sich zum ersten Mal über diesen Anbieter an. Bestätigen Sie einmalig mit Ihrer bisherigen Anmeldung, welches Konto zu Ihnen gehört.',
+    'federation_link_login' => 'Bisherige Anmeldung (E-Mail-Adresse oder Benutzername)',
+    'federation_link_password' => 'Bisheriges Passwort',
+    'federation_link_code' => 'Code aus der Authenticator-App',
+    'federation_link_code_hint' => 'Nur nötig, wenn Ihr Konto Verwaltungsrechte hat.',
+    'federation_link_submit' => 'Bestätigen und verknüpfen',
+    'federation_link_failed' => 'Die Angaben passen nicht. Bitte prüfen und nochmals versuchen.',
 ];

@@ -15,4 +15,12 @@ return [
     'step_up_locked' => 'Too many attempts. Please try again in :seconds seconds.',
     'step_up_confirmed' => 'Confirmed. You can now carry out the action.',
     'federation_failed' => 'Signing in with the provider did not work. Please try again or sign in another way.',
+    'federation_link_title' => 'Link your account',
+    'federation_link_hint' => 'You are signing in with this provider for the first time. Confirm once with your previous sign-in which account is yours.',
+    'federation_link_login' => 'Previous sign-in (email address or user name)',
+    'federation_link_password' => 'Previous password',
+    'federation_link_code' => 'Code from the authenticator app',
+    'federation_link_code_hint' => 'Only needed if your account has administration rights.',
+    'federation_link_submit' => 'Confirm and link',
+    'federation_link_failed' => 'The details do not match. Please check and try again.',
 ];
