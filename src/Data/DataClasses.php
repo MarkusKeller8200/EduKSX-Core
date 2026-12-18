@@ -192,6 +192,15 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'identity_links' => [
+            'id' => DataClass::Internal,
+            'issuer' => DataClass::Internal,
+            'subject' => DataClass::Personal,      // pseudonyme Kennung der Person beim Anbieter (Plan OIDC §2)
+            'account_id' => DataClass::Internal,
+            'tenant_id' => DataClass::Internal,
+            'object_id' => DataClass::Personal,    // Objekt-ID der Person bei Entra
+            'linked_at' => DataClass::Internal,
+        ],
         'access_state_entries' => [
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,

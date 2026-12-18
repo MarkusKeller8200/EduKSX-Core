@@ -90,6 +90,24 @@ return [
     ],
 
     /*
+    | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
+    | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
+    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | generic), `issuer`
+    | (https; bei Entra aus `tenant_id` gebildet, «common» verboten), `client_id`, `scopes` (nur openid, profile, email;
+    | profile und email nur mit fachlichem Grund), `second_factor` (acr/amr des Anbieters zählen als zweiter Faktor,
+    | Vorgabe false), `label`. Das Client-Geheimnis steht nie hier, sondern verschlüsselt in den Einstellungen unter
+    | `federation.{anbieter}.client_secret`. Tabelle: php artisan vendor:publish --tag=eduksx-federation-migrations
+    */
+    'federation' => [
+        'routes' => false,
+        'prefix' => 'anmelden/extern',
+        'middleware' => ['web'],
+        'providers' => [
+            // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
+        ],
+    ],
+
+    /*
     | Archivangebot «anbieten, dann löschen» (DB-Standard B3, DB-E20; KONZEPT-DATENSCHUTZ-ZH §5): Pakete auf `disk`
     | unter `path`, Erinnerung nach `reminder_days` ohne Antwort. Nur für Module mit Geschäftsunterlagen; die Löschung
     | registriert das Modul mit ArchiveOffers::deleteUsing(). Tabelle: vendor:publish --tag=eduksx-archive-migrations
