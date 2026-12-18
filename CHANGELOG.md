@@ -82,6 +82,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Token nur mit Plattformrollen (#148, E63):** Schema `spec/v2/oidc-claims` aus EduKSX-Architektur übernommen
   (`eduksx_roles` oder `eduksx_platform`; dazu `spec/v1/me-modules` und das Feld `icon` im Steckbrief). `PlatformClaim`
   liest ein Token ohne Organisation; `RoleClaim` weist ein Token ohne `eduksx_roles` ab.
+- **Rollenmodell, Etappe 2a, Herkunft (#148, #159; E53):** `Access\AccessOrigin` holt die vollständige Herkunft einer
+  Zuweisung aus dem Claim bei Ident und hält sie höchstens bis zum Ablauf des Tokens vor, getrennt nach Organisation,
+  Konto und Zuweisung. Eine Sperre aus dem Sperrstand geht vor; ohne passende Antwort wird nichts freigegeben.
 - **Schemas `spec/v2` (#159):** Core liefert neu auch die Schemas der Version 2 aus (`oidc-claims`, `event` mit
   `ident.access.changed`, `access-state`, `access-assignment`; Entscheide E52, E53). Aufruf mit Version:
   `Schemas::errors('oidc-claims', $claims, 'v2')`; `Schemas::VERSIONS` nennt die Schemas je Version. `v1` bleibt

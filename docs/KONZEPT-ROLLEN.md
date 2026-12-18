@@ -886,7 +886,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Schema des Claims `eduksx_roles` in `spec/v2` (Architektur): in den Core übernommen, `Access\RoleClaim` | 2a (#148, #159) | Im Test |
 | Schemas für `ident.access.changed`, `access-state` und `access-assignment` in `spec/v2` (Architektur, E52, E53): übernommen; `Access\AccessState`, `Access\IdentAccessClient` | 2a (#159) | Im Test |
 | Anschluss von Claim und Sperrstand an die Zugriffsprüfung (`Access\AccessCheck`) | 2a (#148) | Im Test |
-| Zwischenspeicher der Herkunft (E53) | 2a (#148) | OFFEN |
+| Zwischenspeicher der Herkunft (E53): `Access\AccessOrigin`, höchstens bis zum Ablauf des Tokens, getrennt nach Organisation, Konto und Zuweisung; eine Sperre geht vor. Im lokalen Betrieb folgt die Herkunft mit Etappe 2b | 2a (#148, #159) | Im Test |
 | Art des Akteurs aus dem Token (E60): Feld `actor` im Schema `oidc-claims` Version 2 (Architektur #216) übernommen, `Access\RoleClaim` liest es, `AccessRequest` ohne Angabe des Moduls; ein Gast ohne `sid` wird abgewiesen | 2a (#148) | Im Test |
 | Ident setzt `actor` im Claim (E60); Art des Akteurs im lokalen Betrieb aus dem eigenen Konto | 3 (Ident #36), 2b (#156) | OFFEN |
 | Auswertung von `approval` und `audit` bei der Prüfung; Inhalt und Aufbewahrung des Zugriffsprotokolls | 2a/2c (#148, #157) | OFFEN |

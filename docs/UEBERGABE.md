@@ -26,7 +26,8 @@ kein 0.9.0 an.
 | Datenschutzprüfung des Plattformkontexts («unbedenklich mit Auflagen»): Code-Auflagen behoben (F9, F10, Konzept 1.12) | Im Test |
 | Plattformkontext: keine Gäste (E64), Plattformrechte mindestens privilegiert mit Step-up, Servicekonten ausgenommen (E65); Konzept 1.13 | Im Test |
 | Protokoll der Plattformzugriffe (mit dem Zugriffsprotokoll der Etappe 2c, #157) | Offen |
-| #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162); Zwischenspeicher der Herkunft (E53) | Offen |
+| #148/#159: Zwischenspeicher der Herkunft (E53), `Access\AccessOrigin` | Im Test |
+| #148, weitere Teile: Claim aus der Anmeldung an die Gates übergeben (#162, eigene Issues); Auswertung von `approval` und `audit`; lokale Herkunft (2b) | Offen |
 | #148, sechster Teil: Nachweis «jede Regel hat einen Test» (R35): `tests/regeln-rollen.php`, `RegelnachweisTest`; neue Regel im Konzept braucht dort eine Etappe | Im Test |
 | #159, erster Teil: Schemas `spec/v2` aus EduKSX-Architektur übernommen (`Schemas::VERSIONS`, Aufruf mit `'v2'`) | Im Test |
 | #148, dritter Teil: lokaler Sperr- und Sicherheitsversionsstand (`AccessState`: Meldung, Antwort des Abgleichs, lokaler Betrieb, veraltet nach 2 Minuten oder bei Lücke) | Im Test |
