@@ -7,6 +7,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Anmeldung über OIDC, Etappe 1 (#216):** Gerüst des Bausteins `Federation` (`@experimental`): Anbieter als
+  Wertobjekt `Federation\Provider` (Arten `entra` und `generic`, bei Entra feste Mandanten-ID, Scopes nur `openid`,
+  `profile`, `email`, Geheimnis nur verschlüsselt in den Einstellungen), Konfiguration `eduksx.federation` (Vorgabe aus)
+  und Tabelle `identity_links` mit abschliessender Feldliste (`vendor:publish --tag=eduksx-federation-migrations`).
+  Für Module ändert sich nichts.
+- **Excel und CSV (#96):** Neuer Bereich `Spreadsheet`, aus dem Glossary übernommen und ohne Zusatzpaket:
+  `SpreadsheetReader` (erstes Blatt einer `.xlsx` oder CSV, nur verlangte Spalten, Grenzen für Zeilen, Grösse und
+  ZIP-Inhalt), `SpreadsheetWriter` (CSV für Excel Schweiz mit Schutz gegen Formeln, `.xlsx` nur mit Texten),
+  `Download` (Anhang mit `private, no-store`, bereinigter Dateiname) und das Ereignis `TableExported` zum
+  Protokollieren im Modul. Für Excel braucht PHP die Erweiterung `zip` (in `composer.json` unter `suggest`).
 - **Rollenmodell, Datenschutz-Folgenabschätzung (#176):** `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md` beurteilt das
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und

@@ -40,6 +40,7 @@ final class TableKinds
         'access_states' => TableKind::Helper,           // Kopie des Sperrstands von Ident (R38), keine Fachdaten
         'access_state_entries' => TableKind::Helper,
         'access_assignments' => TableKind::Organization,   // lokale Zuweisungen ohne Ident (Etappe 2b)
+        'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
     ];
 
     /** @var array<string, array{kind: TableKind, immutable: bool}> */

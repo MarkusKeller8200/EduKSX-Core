@@ -26,6 +26,7 @@ final class CoreDescriptions
         'access_states' => ['Stand der Sperren und Entzüge je Organisation', 'Organisation', 'Kopie des Stands von Ident, nachgeführt durch Meldung und Abgleich (R38)'],
         'access_state_entries' => ['Sperre oder Entzug', 'Organisation', 'Kopie des Stands von Ident, geprüft bei jedem geschützten Zugriff (R38)'],
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident'],
+        'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
     ];
 
     /** Tabelle → Spalte → Begriff | [Begriff, Herkunft/Verwendung, Werte]. */
@@ -149,6 +150,14 @@ final class CoreDescriptions
             'synced_at' => ['Abgeglichen am', 'letzter erfolgreicher Abgleich mit Ident'],
             'gap_at' => ['Lücke seit', 'Lücke in der Versionsfolge, bis ein Abgleich sie schliesst'],
             'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident die Organisation als gelöscht meldet (E57)'],
+        ],
+        'identity_links' => [
+            'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],
+            'subject' => ['Subjekt', 'Kennung der Person beim Anbieter (sub); nie Name oder E-Mail-Adresse'],
+            'account_id' => ['Konto', 'Verweis auf das Konto im Modul'],
+            'tenant_id' => ['Mandant', 'nur bei Entra: Mandanten-ID (tid)'],
+            'object_id' => ['Objekt-ID', 'nur bei Entra: Objekt-ID der Person (oid)'],
+            'linked_at' => ['Verknüpft am', 'Zeitpunkt der Verknüpfung, für die Übergangsfrist (AN5)'],
         ],
         'access_state_entries' => [
             'kind' => ['Art', 'worauf sich der Eintrag bezieht', ['account' => 'Konto', 'assignment' => 'Zuweisung', 'role' => 'Funktionsrolle', 'guest_session' => 'Gastsitzung', 'configuration' => 'Berechtigungskonfiguration', 'module' => 'Modul']],
