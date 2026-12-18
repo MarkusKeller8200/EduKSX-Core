@@ -138,7 +138,7 @@ final class Assignments
             $row = Str::isUuid($sourceId) ? DB::table(self::TABLE)->where('id', strtolower($sourceId))->lockForUpdate()->first() : null;
             $source = $row !== null ? self::assignment($row) : null;
             // nur die eigene, jetzt wirksame Zuweisung; nach aussen dieselbe Meldung, ob es sie gibt oder nicht
-            if ($row === null || $source === null || $source->subject !== $by || $source->actor !== Assignment::PERSON
+            if ($row === null || $source->subject !== $by || $source->actor !== Assignment::PERSON
                 || ! isset(self::effective($source->organizationId, $by)[(string) $row->id])) {
                 throw new AssignmentRefused(['Delegieren lässt sich nur eine eigene, jetzt wirksame Zuweisung (R7).']);
             }
