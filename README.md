@@ -330,7 +330,7 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 | --- | --- | --- |
 | `Federation\Provider`, `ProviderKind`: Anbieter `entra` (feste Mandanten-ID, «common» verboten) und `generic`; Scopes nur `openid`, `profile`, `email`; Geheimnis nur in den Einstellungen (`federation.{anbieter}.client_secret`, Typ `secret`) | #216 | In Arbeit |
 | Tabelle `identity_links` (Aussteller, Subjekt, Konto, bei Entra `tid`/`oid`, Zeitpunkt der Verknüpfung; kein Name, keine E-Mail-Adresse, keine Tokens) | #216 | In Arbeit |
-| Discovery, Schlüssel, Prüfung des ID-Tokens | #217 | Offen |
+| `Federation\Discovery` (Aussteller genau wie eingerichtet, nur https, 1 Stunde vorgehalten), `Federation\Jwks` (1 Stunde, bei unbekannter `kid` ein Neuabruf mit Sperrfrist 60 Sekunden), `Federation\IdTokenVerifier` (nur RS256/ES256, `kid` Pflicht, `iss`, `aud`, `azp`, `exp`, `iat`, `nbf`, `nonce`, bei Entra `tid`/`oid`; Toleranz höchstens 60 Sekunden). Ergebnis ist nur eine `Federation\Identity`, alle übrigen Claims werden verworfen; Fehler als `FederationFailed` mit festem Code | #217 | In Arbeit |
 | Ablauf mit PKCE, Routen, Controller | #218 | Offen |
 | Verknüpfung mit dem Konto (`AccountResolver` im Modul) | #219 | Offen |
 | Abmelden, Sicherheitsprotokoll, Probeanmeldung | #220 | Offen |

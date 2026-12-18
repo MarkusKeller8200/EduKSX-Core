@@ -92,6 +92,10 @@ return [
         'routes' => false,
         'prefix' => 'anmelden/extern',
         'middleware' => ['web'],
+        'discovery_ttl' => 3600,                // Discovery vorhalten (Sekunden)
+        'jwks_ttl' => 3600,                     // Schlüsselmenge vorhalten (Sekunden)
+        'jwks_refresh_seconds' => 60,           // Sperrfrist für den Neuabruf bei unbekannter kid
+        'leeway' => 60,                         // Toleranz bei exp/nbf/iat, höchstens 60 Sekunden
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
         ],
