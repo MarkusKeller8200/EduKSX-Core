@@ -8,7 +8,8 @@ use JsonSerializable;
  * Entscheid der einheitlichen Prüfung mit Erklärung (docs/KONZEPT-ROLLEN.md «Einheitliche serverseitige Prüfung»,
  * R27, #148). Erlaubt ist ein Zugriff nur, wenn mindestens ein vollständiger Weg zulässig ist; `$paths` nennt die
  * Herkunft jedes zulässigen Wegs, `$rejected` je verworfenem Weg den Grund. `$reason` ist bei einer Verweigerung der
- * Grund, der vor allen Wegen griff, sonst `no_path`.
+ * Grund, der vor allen Wegen griff, sonst `no_path`. `$audit` sagt, ob der Entscheid protokollpflichtig ist (E33, E68;
+ * {@see AccessAudit}).
  *
  * Die Erklärung (`explain()`) ist nur für den Inspektor der Rechteverwaltung gedacht; sie enthält Zuweisungs-IDs,
  * Rollen und Geltungsbereiche, aber keine Namen. Ins Protokoll gehört `forLog()`. An den Aufrufer geht nur «erlaubt»
@@ -52,6 +53,9 @@ final readonly class AccessDecision implements JsonSerializable
     /** Das Recht verlangt eine frische Bestätigung mit dem zweiten Faktor (R16). */
     public const STEP_UP = 'step_up_required';
 
+    /** Der Zugriff ist protokollpflichtig, aber kein Protokoll ist angeschlossen oder es konnte nicht schreiben (E68). */
+    public const AUDIT_UNAVAILABLE = 'audit_unavailable';
+
     /** Kein vollständiger Weg ist zulässig. */
     public const NO_PATH = 'no_path';
 
@@ -83,6 +87,7 @@ final readonly class AccessDecision implements JsonSerializable
         public string $ability,
         public array $paths = [],
         public array $rejected = [],
+        public bool $audit = false,
     ) {}
 
     /**

@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessCheck;
 use EduKSX\Core\Access\AccessDecision;
 use EduKSX\Core\Access\AccessManifest;
@@ -46,10 +47,12 @@ final class AccessCheckTest extends TestCase
     {
         parent::setUp();
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17T22:31:00Z'));
+        AccessAudit::using(function (array $entry): void {});   // Protokoll angeschlossen (E68)
     }
 
     protected function tearDown(): void
     {
+        AccessAudit::using(null);
         CarbonImmutable::setTestNow();
         $this->app?->detectEnvironment(fn (): string => 'testing');   // sonst fragt das Zurückrollen der Migrationen nach
         parent::tearDown();
@@ -313,5 +316,62 @@ final class AccessCheckTest extends TestCase
         $this->assertSame([], AccessCheck::scopes($guest, self::request(), self::TYPES));
         $this->assertTrue(AccessCheck::decide($guest, self::request('pupils.contact'))->allowed, 'für Gäste zugelassenes Recht');
         $this->assertSame(AccessDecision::ACTOR, AccessCheck::decide(self::claim($roles('service')), self::request('pupils.contact'))->reason);
+    }
+
+    /** E33, E68: Ein protokollpflichtiger Entscheid ist gekennzeichnet und geht ohne Rollen und Geltungsbereiche ans Protokoll. */
+    public function test_audited_decision_is_marked_and_written(): void
+    {
+        self::state(5);
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = $entry;
+        });
+
+        $decision = AccessCheck::decide(self::claim(), self::request());
+
+        $this->assertTrue($decision->allowed);
+        $this->assertTrue($decision->audit);
+        $this->assertSame([['ability' => 'pupils.read', 'allowed' => true, 'reason' => AccessDecision::ALLOWED, 'assignments' => ['a-17', 'a-23'], 'actor' => 'person', 'context' => 'organization']], $entries);
+
+        $this->assertNotSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
+        $this->assertTrue($entries[1]['query']);
+        $this->assertSame([], $entries[1]['assignments']);
+    }
+
+    /** E68, R34: Ohne angeschlossenes Protokoll wird ein protokollpflichtiger Zugriff verweigert, auch in der Abfrage. */
+    public function test_audited_access_is_denied_without_audit(): void
+    {
+        self::state(5);
+        AccessAudit::using(null);
+
+        $decision = AccessCheck::decide(self::claim(), self::request());
+        $this->assertFalse($decision->allowed);
+        $this->assertSame(AccessDecision::AUDIT_UNAVAILABLE, $decision->reason);
+        $this->assertSame([], $decision->paths);
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
+
+        AccessAudit::using(fn (array $entry) => throw new \RuntimeException('Protokoll nicht erreichbar'));
+        $this->assertSame(AccessDecision::AUDIT_UNAVAILABLE, AccessCheck::decide(self::claim(), self::request())->reason);
+        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
+    }
+
+    /** E33: Ein normales Recht ohne `audit` braucht kein Protokoll; eine Ablehnung bleibt auch ohne Protokoll eine Ablehnung mit ihrem Grund. */
+    public function test_plain_access_needs_no_audit_and_denials_keep_their_reason(): void
+    {
+        self::state(5);
+        AccessAudit::using(null);
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.read']['audit'] = false;
+        config(['eduksx.access' => $manifest]);
+
+        $decision = AccessCheck::decide(self::claim(), self::request());
+        $this->assertTrue($decision->allowed);
+        $this->assertFalse($decision->audit);
+        $this->assertNotSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
+
+        $denied = AccessCheck::decide(self::claim(), self::request('pupils.read', ['class' => ['class-9z'], 'site' => ['site-sued'], 'level' => ['cycle-1']]));
+        $this->assertFalse($denied->allowed);
+        $this->assertSame(AccessDecision::NO_PATH, $denied->reason);
+        $this->assertTrue($denied->audit);
     }
 }
