@@ -64,7 +64,8 @@ final class AccessAudit
             $organization = is_string($entry['organization_id'] ?? null) && Str::isUuid($entry['organization_id']) ? $entry['organization_id'] : null;
             // nur bekannte Angaben: Was ein Aufrufer sonst mitgibt, gelangt nicht ins Protokoll
             $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query']));
-            if ($subject !== null && ! Str::isUuid($subject)) {
+            $uuid = $subject !== null && Str::isUuid($subject);
+            if ($subject !== null && ! $uuid) {
                 // Kennung ohne UUID (lokales Konto, Sitzung): als Angabe; eine UUID steht als handelnde Stelle im Eintrag
                 $details[$kind === RoleClaim::GUEST ? 'session' : 'by'] = $subject;
             }
@@ -75,7 +76,7 @@ final class AccessAudit
                     RoleClaim::SERVICE => 'service',
                     RoleClaim::GUEST => 'guest',
                     default => 'unknown',
-                }, $subject !== null && Str::isUuid($subject) ? $subject : null));
+                }, $uuid ? $subject : null));
         });
     }
 
