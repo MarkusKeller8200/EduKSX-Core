@@ -101,11 +101,39 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
   weitere Plattformrolle beantragt der Plattformbetrieb (`PlatformAssignments::request()`), und eine zweite Person
   bestätigt sie (`approve()`); beides verlangt eine frische Bestätigung mit dem zweiten Faktor. Plattformrollen gelten
   höchstens 12 Monate und werden halbjährlich überprüft (`review()`).
-- **Zweiter Faktor:** Die Methoden nehmen `$freshFactor` entgegen. Das Modul übergibt dort ausschliesslich
-  `StepUp::isFresh($request)`, nie einen festen Wert. Solange der Core dafür keine eigene Seite mitbringt, gehört
-  dieser Aufruf in die Prüfung des Moduls (Test und Review); vorher ist ein produktiver Einsatz lokaler
-  Plattformrollen nicht vorgesehen. Status: Offen.
+- **Seite «Plattformbetrieb» (#321):** Mit `eduksx.access_admin.enabled` bringt der Core die Seite `rechte/plattform`
+  mit (Übersicht, Antrag, Bestätigung, Überprüfung, Wiederaufnahme, Entzug, Vorschläge für Plattformrollen). Sie prüft
+  die Betriebsrolle und die Frische des zweiten Faktors bei jedem Schritt selbst (`Auth\StepUp`). Status: Im Test.
+- **Echtheit der Bestätigung:** Die Bestätigung mit dem zweiten Faktor nimmt weiterhin das Modul entgegen
+  (`StepUp::verifyUsing()`); dass sie echt ist, gehört in Test und Review des Moduls. Status: Offen.
+- **Kennungen:** Beide Seiten zeigen die stabile Referenz des Kontos und die bisherige Rolle. Das Modul liefert als
+  Referenz nie einen Namen oder eine Adresse. Status: Offen (Prüfung je Modul).
+- **Zweiter Faktor bei eigenen Aufrufen:** Wer die Methoden ausserhalb der Seite aufruft, übergibt bei `$freshFactor`
+  ausschliesslich `StepUp::isFresh($request)`, nie einen festen Wert. Produktiv ist dafür die Seite des Core
+  vorgesehen. Status: Im Test.
 - Die Auftragsnummer enthält keine Leerzeichen und mindestens eine Ziffer, z. B. `GS-2026-17`.
+
+### Fachliche Plattformrolle (leichte Stufe)
+
+Eine Plattformrolle ohne unmittelbare Aussenwirkung, etwa die Moderation von Vorschlägen, darf eine Person der
+Rechteverwaltung ohne zweite Person vergeben (E87, E88; Architektur KONZEPT-ROLLEN RO13):
+
+1. Im Manifest kennzeichnen: `'functional_platform_roles' => ['moderation']`. Das Schema weist die Kennzeichnung ab,
+   wenn ein Recht der Rolle nicht im Kontext `platform` liegt, nicht `category: functional` ist oder `sensitive`,
+   `elevated`, `approval` oder die Schutzklasse `system` trägt. Was das Schema nicht prüfen kann (keine Personendaten
+   Dritter über den Anzeigenamen hinaus, keine Suche oder Liste über Beitragende, kein endgültiges Löschen, keine
+   Aussenwirkung), hält die Datenschutzprüfung des Moduls je Rolle fest.
+2. Das Plattformrecht der Rechteverwaltung nennen: `eduksx.access_platform.grant_ability`, z. B. `'users.manage'`
+   (Kontext `platform`, `category: access`). Die Rolle mit diesem Recht vergibt der Plattformbetrieb nach E41.
+   Wer zusätzlich ein Kontrollrecht hat (`category: governance`, etwa das Lesen des Sicherheitsprotokolls), vergibt
+   nicht.
+3. Vergeben: `PlatformAssignments::grant($konto, 'moderation', $bis, $wer, StepUp::isFresh($request))`. Sofort
+   wirksam, höchstens 12 Monate, nur an Personen, nie an sich selbst. Servicekonten erhalten jede Plattformrolle mit
+   `request()` und `approve()`.
+4. Melden: Das Modul hört auf `PlatformRoleGranted` und meldet die Vergabe dem Plattformbetrieb; dieser sichtet sie mit
+   `sight()` (in `overview()` steht `sighted`). Wer vergeben darf, sieht in `overview()` nur die Rollen der leichten
+   Stufe und überprüft oder entzieht sie (`review()`, `revoke()`), jährlich; ohne Überprüfung ist die Rolle 30 Tage
+   nach der Frist gesperrt.
 
 ## 7. Bestehende Rollen übernehmen
 
@@ -118,9 +146,10 @@ Keine bisherige Rolle wird still übernommen (E83):
 3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --probe` nennt nur Anzahlen.
 4. Anlegen: derselbe Befehl ohne `--probe`. Er lässt sich wiederholen: Was schon offen oder bestätigt ist oder unter
    demselben Auftrag abgelehnt wurde, legt er nicht nochmals an.
-5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge (`RoleProposals::open()`), bestätigt jeden einzeln
-   und wählt dabei den Geltungsbereich (`confirm()`); daraus entsteht eine gewöhnliche Zuweisung mit allen Regeln.
-   Vorschläge für Plattformrollen bestätigt der Plattformbetrieb (`confirmPlatform()`), danach eine zweite Person.
+5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge auf der Seite `rechte/vorschlaege`
+   (`RoleProposals::open()`), bestätigt jeden einzeln und wählt dabei den Geltungsbereich (`confirm()`); daraus entsteht
+   eine gewöhnliche Zuweisung mit allen Regeln. Vorschläge für Plattformrollen bestätigt der Plattformbetrieb auf der
+   Seite `rechte/plattform` (`confirmPlatform()`), danach eine zweite Person.
 6. Offene Vorschläge verfallen nach 30 Tagen. Bis das Modul umgeschaltet ist, gilt das bisherige Modell weiter.
 
 Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgaben; das ist nicht Teil des Core.
@@ -129,7 +158,8 @@ Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgab
 
 `php artisan eduksx:zuweisungen-pruefen` täglich einplanen: Überprüfung zum Schuljahreswechsel, Sperre nach versäumter
 Überprüfung (auch der Plattformrollen), Verfall offener Vorschläge, Löschung nach Ablauf der Aufbewahrung. Das Modul
-hört auf die Ereignisse `AssignmentReviewOverdue`, `LastOrgAdminSuspended` und `PlatformReviewOverdue` und verschickt
+hört auf die Ereignisse `AssignmentReviewOverdue`, `LastOrgAdminSuspended`, `PlatformReviewOverdue` und
+`PlatformRoleGranted` und verschickt
 die Meldungen. Löschen und Verfall laufen auch nach einem späteren Wechsel zu Ident weiter, bis die Tabellen leer sind.
 
 ## 9. Bisheriges Modell entfernen

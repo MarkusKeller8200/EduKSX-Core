@@ -116,6 +116,100 @@ final class StrictSchema
         }
     }
 
+    /**
+     * Benannte CHECK-Regeln einer bestehenden Tabelle ersetzen oder ergänzen. PostgreSQL: Constraint löschen und neu
+     * setzen. SQLite kennt kein ALTER für CHECK: Die Tabelle wird mit derselben Definition (STRICT, Indizes) neu
+     * aufgebaut und die Zeilen werden übernommen. Nur für Tabellen, auf die kein Fremdschlüssel zeigt.
+     *
+     * @param  array<string, string>  $checks  Name der Regel → neuer SQL-Ausdruck (neu oder ersetzt)
+     *
+     * @throws RuntimeException wenn ein Fremdschlüssel auf die Tabelle zeigt (SQLite)
+     */
+    public static function replaceChecks(string $table, array $checks): void
+    {
+        /** @var Connection $db */
+        $db = Schema::getConnection();
+        if ($db->getDriverName() !== 'sqlite') {
+            $db->transaction(function () use ($db, $table, $checks): void {   // eine verletzte Regel: alles bleibt, wie es war
+                foreach ($checks as $name => $expression) {
+                    $db->statement("alter table \"{$table}\" drop constraint if exists \"{$name}\"");
+                    $db->statement("alter table \"{$table}\" add constraint \"{$name}\" check ({$expression})");
+                }
+            });
+
+            return;
+        }
+        if ($db->table('sqlite_master')->where('type', 'trigger')->where('tbl_name', $table)->exists()
+            || $db->table('sqlite_master')->where('type', 'view')->where('sql', 'like', '%'.$table.'%')->exists()) {
+            throw new RuntimeException("replaceChecks({$table}): Trigger oder View auf der Tabelle; Neuaufbau würde sie verlieren.");
+        }
+        foreach ($db->select("select name from sqlite_master where type = 'table' and name <> ?", [$table]) as $other) {
+            foreach ($db->select('select "table" from pragma_foreign_key_list(?)', [$other->name]) as $reference) {
+                if ($reference->table === $table) {
+                    throw new RuntimeException("replaceChecks({$table}): {$other->name} verweist darauf; Neuaufbau nicht möglich.");
+                }
+            }
+        }
+        $create = (string) $db->scalar("select sql from sqlite_master where type = 'table' and name = ?", [$table]);
+        foreach (array_keys($checks) as $name) {
+            $create = self::withoutCheck($create, $name);
+        }
+        $extra = '';
+        foreach ($checks as $name => $expression) {
+            $extra .= ", constraint \"{$name}\" check ({$expression})";
+        }
+        $strict = preg_match('/\)\s*strict\s*$/i', $create) === 1;
+        $body = $strict ? (string) preg_replace('/\)\s*strict\s*$/i', '', $create) : substr($create, 0, (int) strrpos($create, ')'));
+        $temporary = $table.'__neu';
+        $sql = (string) preg_replace('/^create table\s+("?)'.preg_quote($table, '/').'\1/i', "create table \"{$temporary}\"", $body).$extra.')'.($strict ? ' strict' : '');
+        /** @var list<object{sql: string}> $indexes */
+        $indexes = $db->select("select sql from sqlite_master where type = 'index' and tbl_name = ? and sql is not null", [$table]);
+        $columns = implode(', ', array_map(fn (string $c): string => "\"{$c}\"", Schema::getColumnListing($table)));
+        $db->transaction(function () use ($db, $sql, $temporary, $table, $columns, $indexes): void {
+            $db->statement($sql);
+            $db->statement("insert into \"{$temporary}\" ({$columns}) select {$columns} from \"{$table}\"");   // ungültige Zeile: Abbruch, Tabelle bleibt
+            $db->statement("drop table \"{$table}\"");
+            $db->statement("alter table \"{$temporary}\" rename to \"{$table}\"");
+            foreach ($indexes as $index) {
+                $db->statement($index->sql);
+            }
+        });
+    }
+
+    /** Eine benannte Regel «constraint "name" check (…)» aus einem CREATE TABLE entfernen (Klammern und Texte beachtet). */
+    private static function withoutCheck(string $create, string $name): string
+    {
+        $start = stripos($create, "constraint \"{$name}\" check");
+        if ($start === false) {
+            return $create;
+        }
+        $open = strpos($create, '(', $start);
+        if ($open === false) {
+            return $create;
+        }
+        $depth = 0;
+        $quoted = false;
+        $end = $open;
+        for ($i = $open, $n = strlen($create); $i < $n; $i++) {
+            $char = $create[$i];
+            if ($char === "'") {
+                $quoted = ! $quoted;
+            } elseif (! $quoted && $char === '(') {
+                $depth++;
+            } elseif (! $quoted && $char === ')' && --$depth === 0) {
+                $end = $i;
+                break;
+            }
+        }
+        // vorangehendes Komma (Regel der Tabelle) oder Leerzeichen (Regel einer Spalte) mit entfernen
+        $before = rtrim(substr($create, 0, $start));
+        if (str_ends_with($before, ',')) {
+            $before = substr($before, 0, -1);
+        }
+
+        return $before.substr($create, $end + 1);
+    }
+
     /** Regel «Spalte in (0, 1)» für Wahrheitswerte unter SQLite. */
     public static function isBooleanCheck(string $expression): bool
     {
