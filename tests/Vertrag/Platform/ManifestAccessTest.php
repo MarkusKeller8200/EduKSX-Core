@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Tests\Vertrag\Platform;
 
+use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Tests\TestCase;
@@ -109,5 +110,15 @@ final class ManifestAccessTest extends TestCase
         config(['eduksx.access' => self::access()]);
 
         $this->assertSame(['schema', 'mode', 'abilities', 'roles', 'function_roles'], array_keys($this->manifest()['access']));
+    }
+
+    public function test_beispiel_mit_access_besteht_auch_den_baustein(): void
+    {
+        // das JSON-Schema prüft `access` nur in der Form; Ident liest es mit AccessManifest::problems (Ident #36)
+        $path = dirname(__DIR__, 3).'/resources/spec/v1/examples/module-manifest/valid/mit-berechtigungsmanifest.json';
+        $example = json_decode((string) file_get_contents($path), true);
+        $this->assertIsArray($example);
+        $this->assertSame([], Schemas::errors('module-manifest', $example));
+        $this->assertSame([], AccessManifest::problems($example['access']));
     }
 }

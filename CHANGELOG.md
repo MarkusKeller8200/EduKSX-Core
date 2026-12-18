@@ -593,6 +593,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.events.signature_rejected`.
 
 ### Behoben
+- **Beispiel `mit-berechtigungsmanifest.json` (Steckbrief mit `access`, #344):** `function_roles` nannte die Wurzel `person`,
+  die `AccessManifest::problems` abweist (S2); jetzt `pedagogy.teacher`, mit Test gegen den Baustein (gefunden in Ident #36).
 - **Mail-Protokoll ohne Fehlertext (#214):** Gespeichert und angezeigt wird bei Fehlern nur noch ein fester
   Fehlerschlüssel (Kurzname der Ausnahme, sonst «Fehler»; neu `MailLog::errorKind()`), nie Freitext. Die Übersicht
   bereinigt auch den Altbestand beim Lesen: Fehlertexte werden zu Schlüsseln, unmaskierte Adressen werden maskiert.
