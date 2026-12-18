@@ -62,6 +62,10 @@
             "schicht": "basis",
             "kurz": "Excel und CSV lesen und schreiben"
         },
+        "System": {
+            "schicht": "fach",
+            "kurz": "Systemseite: Prüfungen, Umgebung, Versionen"
+        },
         "Settings": {
             "schicht": "dienste",
             "kurz": "Einstellungen, Schalter"
@@ -432,6 +436,21 @@
         {
             "von": "Settings",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Platform",
             "rueckbezug": false
         },
         {

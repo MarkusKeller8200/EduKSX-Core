@@ -348,6 +348,18 @@ return [
     ],
 
     /*
+    | Systemseite der Administration (#93, System\SystemOverview): eingebaute Prüfungen, zusätzliche Werte der Umgebung
+    | ([Name, Gruppe, geheim, Bedeutung]) und Hinweis auf neuere Versionen (Opt-in je
+    | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
+    */
+    'system' => [
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health'],
+        'environment' => [],
+        'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
+        'update_repo' => env('EDUKSX_UPDATE_REPO'),
+    ],
+
+    /*
     | Sicherheitskopfzeilen (API-Standard C6, Plattform §6). frame-src ergänzen nur, wenn das Modul etwas einbettet.
     */
     'security_headers' => [
