@@ -5,10 +5,12 @@ namespace EduKSX\Core\Http\Controllers;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\MappingRefused;
+use EduKSX\Core\Access\MatrixExport;
 use EduKSX\Core\Access\RoleMapping;
 use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Access\RoleMatrix;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
+use EduKSX\Core\Spreadsheet\Download;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as BaseResponse;
@@ -36,7 +38,24 @@ final class AccessAdminController
             'rows' => RoleMatrix::rows($manifest, RoleMappings::current($who['organization'])),
             'version' => RoleMappings::version($who['organization']),
             'mappings' => AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::MAPPINGS_READ),
+            'exportable' => AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::MATRIX_EXPORT),
         ]);
+    }
+
+    /** Matrix als Datei (R10): Rollen und Rechte, keine Personen; jeder Export steht im Sicherheitsprotokoll. */
+    public function export(Request $request): BaseResponse
+    {
+        $who = $this->who($request, [AccessAdministration::MATRIX_EXPORT]);
+        $format = $request->input('format') === 'xlsx' ? 'xlsx' : 'csv';
+        try {
+            $matrix = MatrixExport::create($who['organization'], $who['account']);
+        } catch (MappingRefused $e) {
+            return redirect()->route('eduksx.access.index')->withErrors(['schritt' => $e->problems]);
+        }
+        $response = Download::table($format, RoleMatrix::HEADER, RoleMatrix::table($matrix['rows']), 'rollen-rechte');
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     public function mapping(Request $request): BaseResponse

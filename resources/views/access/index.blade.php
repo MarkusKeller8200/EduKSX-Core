@@ -29,4 +29,15 @@
         @endforeach
         </tbody>
     </table>
+    @if ($exportable ?? false)
+        <form method="post" action="{{ route('eduksx.access.export') }}">
+            @csrf
+            <label for="export-format">{{ __('eduksx::access.export_format') }}</label>
+            <select id="export-format" name="format">
+                <option value="csv">CSV</option>
+                <option value="xlsx">XLSX</option>
+            </select>
+            <button type="submit">{{ __('eduksx::access.export') }}</button>
+        </form>
+    @endif
 @endsection

@@ -307,4 +307,32 @@ final class AccessAdminTest extends TestCase
         $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, 'konto-17'));
         $this->post('/rechte/zuweisungen/konto/loeschen', ['konto' => 'konto-17'], self::as('konto-1'))->assertNotFound();
     }
+
+    /** R9, R32: Die Seite der jährlichen Überprüfung zeigt, was offen ist; bestätigt wird nie die eigene Zuweisung. */
+    public function test_review_page_lists_and_confirms(): void
+    {
+        $this->get('/rechte/ueberpruefung', self::as('konto-8'))->assertForbidden();
+        $this->get('/rechte/ueberpruefung', self::as('konto-1'))->assertOk()->assertSee('In diesem Durchgang ist nichts mehr zu bestätigen.');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-06-15T08:00:00Z'));   // neuer Durchgang ab 1. Juni
+        $this->get('/rechte/ueberpruefung', self::as('konto-1'))->assertOk()->assertSee('konto-17')->assertSee('Bestätigen');
+        $id = (string) DB::table('access_assignments')->where('subject', 'konto-17')->value('id');
+        $this->post('/rechte/ueberpruefung/'.$id, [], self::as('konto-1'))->assertRedirect('/rechte/ueberpruefung')->assertSessionHasNoErrors();
+        $this->get('/rechte/ueberpruefung', self::as('konto-1'))->assertOk()->assertDontSee('konto-17');
+        $own = (string) DB::table('access_assignments')->where('subject', 'konto-1')->value('id');
+        $this->post('/rechte/ueberpruefung/'.$own, [], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->assertSame(3, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'ok')->count());
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'denied')->count());
+    }
+
+    /** R10: Die Matrix lässt sich über die Seite exportieren; jeder Export steht im Protokoll. */
+    public function test_matrix_is_exported(): void
+    {
+        $this->get('/rechte', self::as('konto-8'))->assertOk()->assertSee('Matrix exportieren');
+        $file = $this->post('/rechte/export', ['format' => 'csv'], self::as('konto-8'));
+        $file->assertOk();
+        $this->assertStringContainsString('rollen-rechte', (string) $file->headers->get('Content-Disposition'));
+        $this->post('/rechte/export', ['format' => 'csv'], self::as('konto-17'))->assertForbidden();
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.matrix.exported')->count());
+    }
 }
