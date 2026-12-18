@@ -22,6 +22,8 @@ abstract class TestCase extends Orchestra
     {
         $app['config']->set('eduksx.module', 'demo');
         $app['config']->set('app.debug', false);
+        // wie jede eingerichtete Anwendung: Drosselung und Verschlüsselung brauchen den App-Schlüssel (#309)
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('t', 32)));
         $driver = env('DB_CONNECTION', 'sqlite');
         if ($driver === 'pgsql') {
             $app['config']->set('database.default', 'pgsql');
