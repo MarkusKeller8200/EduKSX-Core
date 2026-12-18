@@ -2,8 +2,8 @@
 
 namespace EduKSX\Core\Tests\Feature\Auth;
 
-use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\PasskeyFailed;
+use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Data\Descriptions;
@@ -260,7 +260,13 @@ final class PasskeysTest extends TestCase
     {
         $device = new SoftAuthenticator;
         $this->enrol($device);
-        $user = (new User)->forceFill(['id' => self::ACCOUNT]);
+        // Konto mit UUID als Schlüssel (ohne Umwandlung in eine Zahl)
+        $user = (new class extends User
+        {
+            public $incrementing = false;
+
+            protected $keyType = 'string';
+        })->forceFill(['id' => self::ACCOUNT]);
 
         $this->assertFalse(StepUp::isFresh($this->request));
         $options = Passkeys::stepUpOptions($this->request, $user);
