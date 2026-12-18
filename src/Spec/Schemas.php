@@ -22,7 +22,7 @@ final class Schemas
 {
     public const BASE_ID = 'https://docs.eduksx.ch/spec/';
 
-    public const NAMES = ['event', 'health', 'module-manifest', 'oidc-claims', 'signature'];
+    public const NAMES = ['event', 'health', 'me-modules', 'module-manifest', 'oidc-claims', 'signature'];
 
     /**
      * Schemas je Version. `v2` gilt parallel zu `v1`: Claims und Verträge nach dem Rollenkonzept (docs/KONZEPT-ROLLEN.md,

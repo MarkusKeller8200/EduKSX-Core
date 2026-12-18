@@ -16,7 +16,7 @@ und [PLAN-S3-S6-S7-2026-12](https://github.com/MarkusKeller8200/EduKSX-Architekt
 | Anmeldung | Core kennt nur das lokale Login (`src/Auth/LocalLogin.php`, Schalter `eduksx.auth.local`). Konten, Anmelderouten und Controller liegen im Modul | 🟢 Erledigt |
 | OIDC | Weder OIDC-Ablauf noch Prüfung von JWT; `composer.json` verlangt nur `laravel/framework` und `opis/json-schema` | Offen |
 | Nutzbar | `SecurityLog`, `Settings`, `Masking` (maskiert JWT), `Problem`, Einstellung `auth.federation_grace_days`, WireMock in `compose.test.yaml` | 🟢 Erledigt |
-| Doku | `docs/PROJEKTSTAND.md` nennt «Core 0.3: OIDC-Client»; 0.3 erschien ohne. Wird mit Etappe 1 berichtigt | Offen |
+| Doku | `docs/PROJEKTSTAND.md` nennt «Core 0.3: OIDC-Client»; 0.3 erschien ohne. Mit Etappe 1 berichtigt (#216) | Im Test |
 
 ## 2. Baustein `EduKSX\Core\Federation`
 
@@ -107,8 +107,8 @@ Entschieden von der projektverantwortlichen Person am 17.12.2026: alle fünf Pun
 
 | Nr. | Inhalt | Tests | Status |
 | --- | --- | --- | --- |
-| 1 | Gerüst: Ordner, Zeile in `tests/bausteine.php`, Konfiguration, Migration `identity_links` unter `database/migrations/federation/` mit eigenem Publish-Tag (Muster `eduksx-mail-connection-migrations`), Doku berichtigt | Eindeutigkeit, Schicht | Offen |
-| 2 | `Discovery`, `Jwks`, `IdTokenVerifier` | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | Offen |
+| 1 | Gerüst: Ordner, Zeile in `tests/bausteine.php`, Konfiguration, Migration `identity_links` unter `database/migrations/federation/` mit eigenem Publish-Tag (Muster `eduksx-mail-connection-migrations`), Doku berichtigt (#216) | Eindeutigkeit, Schicht | In Arbeit |
+| 2 | `Discovery`, `Jwks`, `IdTokenVerifier` (#217) | Signatur, `iss`, `aud`, `exp`, `nonce`; `alg=none`, HS256 und unbekannter Schlüssel abgelehnt; Schlüsselwechsel | In Arbeit |
 | 3 | Ablauf mit PKCE, Routen, Controller | gegen WireMock: falscher `state`, wiederholter Code, falsche Rücksprungadresse | Offen |
 | 4 | `IdentityLinks`, `LinkPolicy`, `FederatedLogin` | keine Verknüpfung über E-Mail, doppelte Verknüpfung, gesperrtes Konto, Mandantenprüfung bei Entra, Löschen des Kontos löscht die Verknüpfung | Offen |
 | 5 | Abmelden, Sicherheitsprotokoll ohne Tokens, README, Befehl für die Probeanmeldung | Maskierung; lokales Login unverändert | Offen |

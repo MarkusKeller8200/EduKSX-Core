@@ -36,6 +36,16 @@ return [
     ],
 
     /*
+    | Module für die Kopfzeile (Plattform S7 Stufe 1, #185): Liste ohne Ident, angezeigt mit dem Baustein
+    | `ModuleSwitcher`. Je Eintrag `module` (Modulschlüssel), `name`, `url` (https) und optional `icon` (https). Nur
+    | Angaben zum Modul, keine zur Person und keine Rollen. `Platform\ModuleList::build()` liefert sie nach
+    | spec/v1/me-modules sortiert; ungültige Einträge fallen weg (die Kopfzeile bleibt bedienbar).
+    */
+    'modules' => [
+        // ['module' => 'glossary', 'name' => 'Glossary', 'url' => 'https://glossary.example.ch', 'icon' => 'https://…'],
+    ],
+
+    /*
     | Rechte und Rollen (KONZEPT-ROLLEN RO1, RO2): Recht `<ressource>.<aktion>` mit scope_action (read, write, delete,
     | admin), label, class (normal, privileged, system) und sensitive. Rollen: Liste von Rechten bzw. Rollennamen
     | (= alle Rechte dieser Rolle); mindestens reader, editor, admin. Ergibt `roles` und `abilities` im Steckbrief und
@@ -77,6 +87,28 @@ return [
         'ident_url' => env('EDUKSX_IDENT_URL'),             // https://…; Abgleich jede Minute und Herkunftsabfrage
         'token' => env('EDUKSX_IDENT_TOKEN'),               // Dienst-Token des Moduls bei Ident (S2), nur in der Umgebung
         'origin_store' => env('EDUKSX_ACCESS_ORIGIN_STORE'),   // Cache-Store für vorgehaltene Geltungsbereiche (E53); null = Standard
+    ],
+
+    /*
+    | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
+    | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
+    | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | generic), `issuer`
+    | (https; bei Entra aus `tenant_id` gebildet, «common» verboten), `client_id`, `scopes` (nur openid, profile, email;
+    | profile und email nur mit fachlichem Grund), `second_factor` (acr/amr des Anbieters zählen als zweiter Faktor,
+    | Vorgabe false), `label`. Das Client-Geheimnis steht nie hier, sondern verschlüsselt in den Einstellungen unter
+    | `federation.{anbieter}.client_secret`. Tabelle: php artisan vendor:publish --tag=eduksx-federation-migrations
+    */
+    'federation' => [
+        'routes' => false,
+        'prefix' => 'anmelden/extern',
+        'middleware' => ['web'],
+        'discovery_ttl' => 3600,                // Discovery vorhalten (Sekunden)
+        'jwks_ttl' => 3600,                     // Schlüsselmenge vorhalten (Sekunden)
+        'jwks_refresh_seconds' => 60,           // Sperrfrist für den Neuabruf bei unbekannter kid
+        'leeway' => 60,                         // Toleranz bei exp/nbf/iat, höchstens 60 Sekunden
+        'providers' => [
+            // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
+        ],
     ],
 
     /*

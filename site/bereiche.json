@@ -14,6 +14,10 @@
             "schicht": "dienste",
             "kurz": "Anmeldung, Step-up, Domains"
         },
+        "Federation": {
+            "schicht": "dienste",
+            "kurz": "Anmeldung über OIDC (im Aufbau)"
+        },
         "Events": {
             "schicht": "fach",
             "kurz": "Plattform-Ereignisse (S4)"

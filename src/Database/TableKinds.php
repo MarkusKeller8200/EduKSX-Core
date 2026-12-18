@@ -39,6 +39,7 @@ final class TableKinds
         'mail_connections' => TableKind::Main,
         'access_states' => TableKind::Helper,           // Kopie des Sperrstands von Ident (R38), keine Fachdaten
         'access_state_entries' => TableKind::Helper,
+        'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
     ];
 
     /** @var array<string, array{kind: TableKind, immutable: bool}> */
