@@ -13,6 +13,7 @@ use EduKSX\Core\Console\AccessStateCommand;
 use EduKSX\Core\Console\ArchiveOffersCommand;
 use EduKSX\Core\Console\AssignmentReviewCommand;
 use EduKSX\Core\Console\DebugCommand;
+use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
@@ -126,7 +127,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, FirstAdminCommand::class, ResumeAdminCommand::class, DebugCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, FirstAdminCommand::class, ResumeAdminCommand::class, DebugCommand::class, FederationCheckCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -262,7 +263,8 @@ final class CoreServiceProvider extends ServiceProvider
         if (Federation::enabled()) {
             Route::middleware((array) config('eduksx.federation.middleware', ['web']))->prefix(Federation::prefix())->name('eduksx.federation.')
                 ->where(['provider' => '[a-z][a-z0-9]{1,30}'])->group(function (): void {
-                    // vor {provider}, damit «verknuepfen» nicht als Anbieter gilt
+                    // vor {provider}, damit «verknuepfen» und «abmelden» nicht als Anbieter gelten
+                    Route::post('abmelden', [FederationController::class, 'logout'])->middleware('throttle:20,1')->name('logout');
                     Route::get('verknuepfen', [FederationLinkController::class, 'show'])->name('link');
                     Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:10,1')->name('link.confirm');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:20,1')->name('redirect');

@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -70,6 +71,7 @@ final class FederationLinkController
                 return $this->refused($request, __('eduksx::auth.federation_link_failed'));
             }
             $request->session()->forget(FederatedLogin::SESSION);
+            FederationAudit::record('login.failed', null, null, $e->reason);
 
             return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
         }

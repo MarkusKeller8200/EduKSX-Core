@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -35,6 +36,7 @@ final class FederatedLogin
             $account = $accounts->find($accountId);
             if ($account === null) {
                 IdentityLinks::forgetAccount($accountId);
+                FederationAudit::record('identity.unlinked', $identity->provider, $accountId, 'account_missing');
 
                 throw FederationFailed::because('account_missing');
             }
@@ -42,7 +44,7 @@ final class FederatedLogin
                 throw FederationFailed::because('account_locked');
             }
 
-            return $accounts->login($request, $account, $identity);
+            return self::login($request, $accounts, $account, $identity);
         }
 
         $account = $accounts->provision($identity);
@@ -51,8 +53,9 @@ final class FederatedLogin
                 throw FederationFailed::because('account_locked');
             }
             IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+            FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier());
 
-            return $accounts->login($request, $account, $identity);
+            return self::login($request, $accounts, $account, $identity);
         }
 
         $request->session()->put(self::SESSION, Crypt::encryptString((string) json_encode([
@@ -88,11 +91,28 @@ final class FederatedLogin
     public static function confirm(Request $request, AccountResolver $accounts, string $login, #[\SensitiveParameter] string $password, #[\SensitiveParameter] ?string $code): Response
     {
         $identity = self::pending($request) ?? throw FederationFailed::because('link_expired');
-        $account = LinkPolicy::confirm($accounts, $login, $password, $code);
+        try {
+            $account = LinkPolicy::confirm($accounts, $login, $password, $code);
+        } catch (FederationFailed $e) {
+            FederationAudit::record('identity.link_refused', $identity->provider, null, $e->reason);
+
+            throw $e;
+        }
         IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+        FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier());
         $request->session()->forget(self::SESSION);
         $request->session()->regenerate();
 
-        return $accounts->login($request, $account, $identity);
+        return self::login($request, $accounts, $account, $identity);
+    }
+
+    /** Anmelden, Anbieter der Sitzung merken (für das Abmelden, nur der Schlüssel) und protokollieren. */
+    private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity): Response
+    {
+        $response = $accounts->login($request, $account, $identity);
+        $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
+        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier());
+
+        return $response;
     }
 }
