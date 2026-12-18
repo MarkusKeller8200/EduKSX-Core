@@ -204,7 +204,7 @@ final class IdentAccountEvents
         AuditHolds::forget($subject, true);
         ProcessingRestrictions::forget($subject, true);
         if (SecurityLog::installed()) {
-            SecurityLog::forget($subject, true);
+            SecurityLog::forgetIdentSubject($subject);
         }
     }
 

@@ -279,13 +279,28 @@ final class SecurityLog
      * und `target_ref` halten die Kette gültig. Einträge, in deren Angaben oder Begründung das Konto noch steht,
      * werden zur leeren Hülle, auch wenn ihre Frist noch läuft (#188, K5). Einträge unter einem Halt bleiben bis
      * zu dessen Ende; beim Aufheben wird genau das nachgeholt ({@see SecurityHolds::release()}). Der Lauf steht als
-     * `security_log.forgotten` im Protokoll: nur Anzahlen, kein Konto. Mit `$exact` (Kennung aus Ident, HI3) zählt nur
-     * die Kennung in genau dieser Schreibweise, und die Schritte von {@see forgetting()} laufen nicht (sie kennen nur
-     * lokale Konten; Anträge vergisst der Aufrufer selbst).
+     * `security_log.forgotten` im Protokoll: nur Anzahlen, kein Konto.
      *
      * @return int Anzahl der geänderten Einträge
      */
-    public static function forget(string $actorId, bool $exact = false): int
+    public static function forget(string $actorId): int
+    {
+        return self::forgetReference($actorId, false);
+    }
+
+    /**
+     * Wie {@see forget()} für eine Kennung aus Ident (`sub`, E102 b, Core #320): Es zählt nur die Kennung in genau
+     * dieser Schreibweise, und die Schritte von {@see forgetting()} laufen nicht (sie kennen nur lokale Konten;
+     * Anträge vergisst der Aufrufer selbst).
+     *
+     * @return int Anzahl der geänderten Einträge
+     */
+    public static function forgetIdentSubject(string $subject): int
+    {
+        return self::forgetReference($subject, true);
+    }
+
+    private static function forgetReference(string $actorId, bool $exact): int
     {
         $id = $exact ? $actorId : strtolower($actorId);
         if ($id === '') {
