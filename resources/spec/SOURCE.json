@@ -2,7 +2,7 @@
     "note": "Unverändert übernommen aus spec/ (Core C11). Nicht von Hand ändern: php bin/spec.php update",
     "repository": "MarkusKeller8200/EduKSX-Architektur",
     "release": "unveröffentlicht",
-    "commit": "e528d7009012ab3150e939810e4f3ea12c7fb2c3",
+    "commit": "0eca0bc7d1f82942eba83a4d8c99068da9ef7675",
     "date": "2026-12-18",
     "files": {
         "v1/connector-problem.schema.json": "add3c3e2e944880e5dec03893c250d88cc73db2bbf447998b16cf0618fbda1ca",
@@ -74,7 +74,7 @@
         "v1/examples/module-manifest/invalid/widget-ohne-bindestrich.json": "122f77088a716b0b58c96e91f9530772bd1efb566a1dc8914019d308d6e36ef0",
         "v1/examples/module-manifest/valid/glossary-entwurf.json": "e42ea89e72cd0de2860f77e11d6d2ae48d9d49d9b680751357e2833b2ab36f3e",
         "v1/examples/module-manifest/valid/intranet-isoliert.json": "481a95d2f3b055c91b5b60264a03f7fb07183829502cb134e27c25b59bcb7bf6",
-        "v1/examples/module-manifest/valid/mit-berechtigungsmanifest.json": "6785ab5d35df81e22c7ba97ba16bb3415be9172c8b65033c3bbd677486bddddd",
+        "v1/examples/module-manifest/valid/mit-berechtigungsmanifest.json": "2d4db58ef84aa189a8d622e7923a0bed594d21a1d6e2e00c0b580e660ecad5d5",
         "v1/examples/oidc-claims/invalid/sub-ist-email.json": "c46b628c735cc1b756fee7817e7e27c3960eeb859397de6881bc92dbf5840529",
         "v1/examples/oidc-claims/invalid/unbekannte-org-rolle.json": "b966e31b50b7812ad321cd58aeaa8c04bf024f5b67544278e3343c5752c55569",
         "v1/examples/oidc-claims/valid/lehrperson-mit-mfa.json": "6b862903269a137b87cb241e498c12f4b6951abc4a255c277a1efdb7e5826d62",
