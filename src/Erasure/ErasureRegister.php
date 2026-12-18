@@ -363,7 +363,7 @@ final class ErasureRegister
         $files = glob(self::directory().'/register-*.jsonl') ?: [];
         sort($files);
 
-        return array_values($files);
+        return $files;
     }
 
     /** Hash der letzten Zeile der Datei vor $file oder, wenn es keine gibt, des Kopfs. */

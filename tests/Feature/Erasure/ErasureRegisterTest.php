@@ -199,7 +199,7 @@ final class ErasureRegisterTest extends TestCase
         });
         DB::table('people')->insert([['id' => self::PERSON, 'display_name' => 'Testperson A'], ['id' => self::OTHER, 'display_name' => 'Testperson B']]);
         DB::table('enrolments')->insert(['id' => '0193a1b2-0000-7000-8000-0000000f0001', 'person_id' => self::PERSON]);
-        DB::table('data_changes')->insert(['event_id' => '0193a1b2-0000-7000-8000-0000000f0002', 'subject_type' => 'person', 'subject_id' => self::PERSON, 'action' => 'created', 'actor_type' => 'system', 'source' => 'ui', 'transaction_id' => '0193a1b2-0000-7000-8000-0000000f0003', 'schema_version' => '1', 'occurred_at' => now()]);
+        DB::table('data_changes')->insert(['event_id' => '0193a1b2-0000-7000-8000-0000000f0002', 'subject_type' => 'person', 'subject_id' => self::PERSON, 'action' => 'created', 'actor_type' => 'system', 'source' => 'web', 'transaction_id' => '0193a1b2-0000-7000-8000-0000000f0003', 'schema_version' => '1', 'occurred_at' => now()]);
         $backup = ['people' => DB::table('people')->get()->map(fn ($r) => (array) $r)->all(), 'enrolments' => DB::table('enrolments')->get()->map(fn ($r) => (array) $r)->all(), 'data_changes' => DB::table('data_changes')->get()->map(fn ($r) => (array) $r)->all()];
         $backupAt = CarbonImmutable::now();
 
