@@ -73,7 +73,7 @@ final class SecurityHolds
      * Halt auf eine Auswahl setzen.
      *
      * @param  string  $caseRef  Geschäftsnummer des Vorfalls, Gesuchs oder Verfahrens; keine Namen
-     * @param  array{event_ids?: list<string>, actor_id?: string, target?: array{type: string, id: string}, from?: DateTimeInterface, to?: DateTimeInterface}  $select  Auswahl: einzelne Einträge, eine handelnde Person oder ein Ziel, wahlweise mit Zeitraum
+     * @param  array{event_ids?: list<string>, actor_id?: string, target?: array{type: string, id: string}, from?: DateTimeInterface, to?: DateTimeInterface}  $select  Auswahl: einzelne Einträge, eine handelnde Person (UUID oder Kennung aus Ident, zeichengenau) oder ein Ziel, wahlweise mit Zeitraum
      * @param  string|null  $responsibleId  Konto der verantwortlichen Person
      * @return string ID des Halts
      *
@@ -99,11 +99,18 @@ final class SecurityHolds
         if ($events !== []) {
             $query->whereIn('event_id', array_map(strtolower(...), $events));
         }
+        $byRef = null;
         if ($actorId !== null) {
-            if (! Str::isUuid($actorId)) {
-                throw new InvalidArgumentException('Halt: Die handelnde Person braucht eine UUID.');
+            if (Str::isUuid($actorId)) {
+                $query->where('actor_id', strtolower($actorId));
+            } elseif ($actorId === '' || strlen($actorId) > 255 || preg_match('/[@\s]/', $actorId) === 1) {
+                throw new InvalidArgumentException('Halt: Die handelnde Person braucht eine UUID oder eine Kennung aus Ident ohne Leerzeichen und @.');
+            } else {
+                // Kennung aus Ident ohne UUID (HI3): steht zeichengenau in den Angaben (`by`); Vorauswahl hier (`%` und `_` weiten sie nur), genau unten
+                $byRef = $actorId;
+                $like = '%'.addcslashes(trim((string) json_encode($actorId, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '"'), '%_\\').'%';
+                $query->whereNull('actor_id')->whereRaw("cast(details as text) like ? escape '\\'", [$like]);
             }
-            $query->where('actor_id', strtolower($actorId));
         }
         if ($target !== null) {
             $query->where('target_type', $target['type'])->where('target_id', strtolower($target['id']));
@@ -114,7 +121,12 @@ final class SecurityHolds
         if (isset($select['to'])) {
             $query->where('occurred_at', '<=', CarbonImmutable::instance($select['to'])->utc()->toDateTimeString());
         }
-        $ids = $query->orderBy('id')->pluck('id')->all();
+        $ids = $byRef === null ? $query->orderBy('id')->pluck('id')->all() : $query->orderBy('id')->get(['id', 'details'])
+            ->filter(function (object $row) use ($byRef): bool {
+                $details = is_string($row->details) ? json_decode($row->details, true) : null;
+
+                return is_array($details) && ($details['by'] ?? null) === $byRef;
+            })->pluck('id')->all();
         if ($ids === []) {
             throw new InvalidArgumentException('Halt: Die Auswahl trifft keinen Eintrag dieser Organisation.');
         }

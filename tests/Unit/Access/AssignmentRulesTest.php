@@ -203,6 +203,10 @@ final class AssignmentRulesTest extends TestCase
         $this->assertFalse(AssignmentRules::sensitive(self::assignment(['functionRole' => 'administration.clerk']), self::manifest()));
         $this->assertFalse(AssignmentRules::sensitive(self::assignment(), []));
         $this->assertFalse(AssignmentRules::sensitive(self::assignment(), ['abilities' => 'x', 'roles' => 7, 'function_roles' => null]));
+        // Halt (HI4): Die Rollen mit `access.audit.hold` nach der Vorlage brauchen immer eine zweite Person (#320)
+        $this->assertTrue(AssignmentRules::sensitive(self::assignment(['functionRole' => 'governance.security_officer']), []));
+        $this->assertTrue(AssignmentRules::sensitive(self::assignment(['functionRole' => 'governance.data_protection_officer']), []));
+        $this->assertFalse(AssignmentRules::sensitive(self::assignment(['functionRole' => 'governance.auditor']), []));
     }
 
     /** R27, E43: Über eine Elternrolle zählen nur vererbbare Rechte; ein nicht vererbbares Freigaberecht der Elternrolle macht die Unterrolle nicht sensibel. */

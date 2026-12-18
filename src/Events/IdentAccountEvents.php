@@ -2,7 +2,9 @@
 
 namespace EduKSX\Core\Events;
 
+use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
@@ -11,6 +13,7 @@ use EduKSX\Core\Federation\ProfileClaims;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -106,6 +109,11 @@ final class IdentAccountEvents
 
     public static function userDeleted(PlatformEventReceived $event): void
     {
+        $subject = $event->data['subject'] ?? null;
+        if (is_string($subject) && $subject !== '') {
+            // auch ohne lokale Verknüpfung: Anträge und Einträge mit der Kennung aus Ident (HI8, P2)
+            self::forgetSubject($subject);
+        }
         [$provider, $accountId] = self::account($event);
         if ($accountId === null) {
             return;
@@ -123,6 +131,15 @@ final class IdentAccountEvents
      */
     public static function deleted(string $provider, string $accountId, array $details = []): void
     {
+        // vor dem Entfernen der Verknüpfung: die Kennungen aus Ident dieses Kontos vergessen (HI8; auch Bestandsabgleich)
+        $issuer = self::issuerOf($provider);
+        if ($issuer !== null && Schema::hasTable(Federation::TABLE)) {
+            foreach (DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->pluck('subject')->all() as $subject) {
+                if (is_string($subject) && $subject !== '') {
+                    self::forgetSubject($subject);
+                }
+            }
+        }
         IdentityLinks::forgetAccount($accountId);
         IdentReconciliation::forgetAccount($accountId);
         FederationAudit::lifecycle('account.deleted_by_ident', $provider, 'account', $accountId, null, $details);
@@ -174,6 +191,30 @@ final class IdentAccountEvents
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->removeOrganization($organizationId));
         IdentClaims::forgetOrganization($organizationId);   // Claims dieser Organisation löschen (#221, P221-5)
         FederationAudit::lifecycle('organization.removed_by_ident', $provider, 'organization', $organizationId, $organizationId);
+    }
+
+    /**
+     * Ein Konto ist in Ident gelöscht (HI8, Core #320): offene Anträge auf einen Halt und auf Aufhebung einer
+     * Einschränkung, die es gestellt hat oder deren Auswahl es nennt, fallen weg; in entschiedenen wird die Kennung
+     * entfernt, im Sicherheitsprotokoll der Bezug (F79). Wie das Vergessen im lokalen Betrieb, mit der Kennung aus Ident
+     * zeichengenau.
+     */
+    public static function forgetSubject(string $subject): void
+    {
+        AuditHolds::forget($subject, true);
+        ProcessingRestrictions::forget($subject, true);
+        if (SecurityLog::installed()) {
+            SecurityLog::forgetIdentSubject($subject);
+        }
+    }
+
+    private static function issuerOf(string $provider): ?string
+    {
+        try {
+            return Federation::provider($provider)?->issuer;   // gelesen wie beim Ereignis
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
     }
 
     /** Claims von Ident zum `subject` des Ereignisses löschen (#221, P221-5). */

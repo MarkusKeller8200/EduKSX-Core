@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\ClaimAuthority;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
@@ -90,6 +91,11 @@ final class FederationCheckCommand extends Command
                 return self::FAILURE;
             }
             $this->info('Konten aus Ident: Ereignisse gehen an das Kontomodell des Moduls.');
+            $hold = ClaimAuthority::holdMappingWarning();
+            if ($hold !== null) {
+                $this->warn($hold);
+            }
+            $this->line('Halt und eingeschränkte Bearbeitung mit Ident brauchen für das Dienst-Token des Moduls den Scope ident:access.staffing (E102).');
         }
         $this->line('Jetzt im Browser anmelden: '.route('eduksx.federation.redirect', ['provider' => $provider->key]));
 

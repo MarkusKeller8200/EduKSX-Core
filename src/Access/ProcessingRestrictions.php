@@ -380,9 +380,9 @@ final class ProcessingRestrictions
      *
      * @throws ProcessingRestrictionRefused
      */
-    public static function openForAuthority(string $organizationId, string $by): array
+    public static function openForAuthority(string $organizationId, string|RoleClaim $by): array
     {
-        [$organizationId, $actor] = self::authority($organizationId, $by, 'access.processing.authority_viewed', null);
+        [$organizationId, $actor, $by] = self::authority($organizationId, $by, 'access.processing.authority_viewed', null);
         $out = [];
         foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->whereNotNull('lift_requested_at')->orderBy('lift_requested_at')->get() as $row) {
             $out[] = ['id' => (string) $row->id, 'case_ref' => (string) $row->case_ref, 'requested_at' => (string) $row->lift_requested_at];
@@ -407,14 +407,27 @@ final class ProcessingRestrictions
      * `eduksx.access_mappings.enabled` oder einer Änderung der Rechte im Manifest und nach dem Ablauf einer Zuweisung
      * ({@see RestrictionWithdrawals}, F100). Der technische Sperrgrund steht nur im Protokoll (`block`).
      *
-     * @param  int|Request|null  $secondFactorAt  Anfrage mit Sitzung; die Unix-Zeit ist abgekündigt (F100 e) und entfällt mit 0.11.0
+     * **Mit Ident (RO15, EA2–EA10, #339):** `$by` ist der geprüfte Claim der laufenden Anfrage. Als Schulpräsidium gilt
+     * der Eintrag mit der Quellrolle `board.president` ({@see ClaimAuthority::president()}); der zweite Faktor kommt aus
+     * dem Token. Statt der lokalen Zählung fragt der Baustein Ident in einem Schritt mit der Bestätigung nach der
+     * Besetzung der Modulrollen mit dem Recht (KONZEPT-IDENT IA8) und bestätigt nur bei «eine» ohne Entzug in 30 Tagen;
+     * jede andere Antwort, ein Fehler oder keine Antwort lässt die Einschränkung bestehen. Hat das Schulpräsidium selbst
+     * das Recht, bestätigt es als zweite Person ({@see confirmLift()}), nicht hier (EA5).
+     *
+     * @param  int|Request|null  $secondFactorAt  Anfrage mit Sitzung; die Unix-Zeit ist abgekündigt (F100 e) und entfällt mit 0.11.0; mit Ident null
      *
      * @throws ProcessingRestrictionRefused
      */
-    public static function confirmLiftAsApprovingAuthority(string $organizationId, string $restrictionId, string $by, int|Request|null $secondFactorAt): void
+    public static function confirmLiftAsApprovingAuthority(string $organizationId, string $restrictionId, string|RoleClaim $by, int|Request|null $secondFactorAt = null): void
     {
         $target = Str::isUuid($restrictionId) ? ['type' => self::TARGET, 'id' => strtolower($restrictionId)] : null;
-        [$organizationId, $actor] = self::authority($organizationId, $by, 'access.processing.lift_confirmed', $target);
+        $claim = $by instanceof RoleClaim ? $by : null;
+        [$organizationId, $actor, $by] = self::authority($organizationId, $by, 'access.processing.lift_confirmed', $target);
+        if ($claim !== null) {
+            self::confirmWithIdent($organizationId, $target, $claim, $actor);
+
+            return;
+        }
         if (! self::freshFactor($secondFactorAt, $by)) {
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Dafür ist eine frische Bestätigung mit dem zweiten Faktor nötig.');
         }
@@ -442,6 +455,75 @@ final class ProcessingRestrictions
     }
 
     /**
+     * Bestätigung des Schulpräsidiums mit Ident (EA4–EA7, EA10).
+     *
+     * @param  array{type: string, id: string}|null  $target
+     */
+    private static function confirmWithIdent(string $organizationId, ?array $target, RoleClaim $claim, Actor $actor): void
+    {
+        $by = $claim->subject;
+        if (! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Dafür ist eine frische Bestätigung mit dem zweiten Faktor nötig.');
+        }
+        $row = $target === null ? null : DB::table(self::TABLE)->where('id', $target['id'])->where('organization_id', $organizationId)->first();
+        if ($row === null || $row->lift_requested_at === null) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Für diese Einschränkung ist keine Aufhebung beantragt.');
+        }
+        $details = self::record((string) $row->resource, (string) $row->record_id);
+        $requester = is_string($row->lift_requested_by_id) ? $row->lift_requested_by_id : '';
+        if ($requester === $by) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Den eigenen Antrag bestätigt eine zweite Person.', $details);
+        }
+        $right = $row->resource.'.'.AccessManifest::RESTRICT_ACTION;
+        $roles = self::moduleRolesWith($right);
+        if (self::claimGives($claim, $roles)) {
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Mit dem Recht für die eingeschränkte Bearbeitung bestätigt das Schulpräsidium als zweite Person.', $details);
+        }
+        // die antragstellende Person hat das Recht noch (EA6): kein gesperrtes Konto; ein Entzug zeigt sich in EA7
+        $level = $requester === '' || AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $requester) ? 'requester'
+            : ($roles === [] || count($roles) > 20 ? ClaimAuthority::UNAVAILABLE : ClaimAuthority::staffing($organizationId, ['roles' => $roles]));
+        if ($level !== ClaimAuthority::ONE) {
+            // neutral, ohne Stufe und ohne Entzug (A5); der Grund steht nur im Protokoll
+            self::refuseAuthority($organizationId, $target, $actor, $by, 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich. Eine zweite Person mit dem Recht kann die Aufhebung bestätigen.', [...$details, 'staffing' => $level]);
+        }
+        self::lift(self::typed($row), null, 'access.processing.lift_confirmed', $actor, [...$details, 'authority' => true, 'staffing' => ClaimAuthority::ONE, ...self::by($by)]);
+    }
+
+    /**
+     * Modulrollen dieses Moduls, die das Recht geben (für die Abfrage der Besetzung, EA6).
+     *
+     * @return list<string>
+     */
+    private static function moduleRolesWith(string $right): array
+    {
+        $out = [];
+        foreach ((array) config('eduksx.access.roles', []) as $role => $abilities) {
+            if (is_string($role) && is_array($abilities) && in_array($right, $abilities, true)) {
+                $out[] = $role;
+            }
+        }
+        sort($out);
+
+        return $out;
+    }
+
+    /**
+     * Gibt der Claim eine dieser Modulrollen (nach dem Sperrstand)?
+     *
+     * @param  list<string>  $roles
+     */
+    private static function claimGives(RoleClaim $claim, array $roles): bool
+    {
+        foreach (AccessState::allowed($claim) as $entry) {
+            if (in_array($entry->role, $roles, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Der Datensatz wird gelöscht (Löschfristen laufen weiter, B13 EB6): Einschränkung entfernen, ohne Ereignis an
      * Fremdsysteme. Ruft das Modul beim Löschen auf. Der Eintrag `access.processing.removed` nennt nur die
      * Einschränkung und die Ressource, nicht den gelöschten Datensatz (#338).
@@ -461,16 +543,17 @@ final class ProcessingRestrictions
     }
 
     /**
-     * Kontolöschung: das Konto als setzende Person entfernen; offene Anträge, die es gestellt hat, verfallen.
+     * Kontolöschung: das Konto als setzende Person entfernen; offene Anträge, die es gestellt hat, verfallen. Mit
+     * `$exact` (Kennung aus Ident, E102 b) nur in genau dieser Schreibweise.
      *
      * @return int Anzahl der bereinigten Einschränkungen
      */
-    public static function forget(string $accountId): int
+    public static function forget(string $accountId, bool $exact = false): int
     {
         if ($accountId === '' || ! self::installed()) {
             return 0;
         }
-        $ids = array_values(array_unique([$accountId, strtolower($accountId)]));
+        $ids = $exact ? [$accountId] : array_values(array_unique([$accountId, strtolower($accountId)]));
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
         $count = 0;
         // offene Anträge des Kontos verfallen; das Protokoll nennt den Antrag, nie das Konto
@@ -626,11 +709,13 @@ final class ProcessingRestrictions
      * nicht delegiert, mit dem Recht, Anträge zu genehmigen.
      *
      * @param  array{type: string, id: string}|null  $target
-     * @return array{0: string, 1: Actor}
+     * @return array{0: string, 1: Actor, 2: string}
      */
-    private static function authority(string $organizationId, string $by, string $action, ?array $target): array
+    private static function authority(string $organizationId, string|RoleClaim $by, string $action, ?array $target): array
     {
         self::ready();
+        $claim = $by instanceof RoleClaim ? $by : null;
+        $by = $by instanceof RoleClaim ? $by->subject : $by;
         $validBy = $by !== '' && strlen($by) <= 255 && preg_match('/[@\s]/', $by) !== 1;
         // jede Ablehnung steht im Protokoll (E84 g); ein ungültiges Konto nie
         $refuse = function (string $problem) use ($organizationId, $by, $validBy, $action, $target): never {
@@ -641,13 +726,29 @@ final class ProcessingRestrictions
 
             throw new ProcessingRestrictionRefused([$problem]);
         };
-        if (! AccessState::enabled() || ! AccessState::local()) {
-            $refuse('Die Bestätigung durch das Schulpräsidium gibt es nur im lokalen Betrieb; mit Ident ist sie noch nicht festgelegt, die Einschränkung bleibt bestehen.');
+        if ($claim === null && (! AccessState::enabled() || ! AccessState::local())) {
+            $refuse('Mit Ident nimmt die Bestätigung durch das Schulpräsidium nur den geprüften Claim der Anfrage.');
         }
         if (! Str::isUuid($organizationId) || ! $validBy) {
             $refuse('Organisation oder handelndes Konto fehlt.');
         }
         $organizationId = strtolower($organizationId);
+        if ($claim !== null) {
+            $actor = new Actor('user', ClaimAuthority::uuidOrNull($by));
+            if (! ClaimAuthority::usable($claim, $organizationId) || ClaimAuthority::president($claim) === null) {
+                SecurityLog::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
+
+                throw new ProcessingRestrictionRefused(['Das kann nur das Schulpräsidium für die ganze Organisation.']);
+            }
+            if (! $claim->secondFactor) {
+                // auch die Übersicht nur nach einer Anmeldung mit zweitem Faktor (wie beim Halt, E102 f)
+                SecurityLog::step($action, $target, 'failed', $organizationId, ['authority' => true, 'step_up' => false, ...self::by($by)], null, $actor);
+
+                throw new ProcessingRestrictionRefused(['Dafür ist eine Anmeldung mit dem zweiten Faktor nötig.']);
+            }
+
+            return [$organizationId, $actor, $by];
+        }
         $actor = new Actor('user', self::uuidOrNull($by));
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new \DateTimeImmutable('@0'));
         $president = false;
@@ -662,7 +763,7 @@ final class ProcessingRestrictions
             throw new ProcessingRestrictionRefused(['Das kann nur das Schulpräsidium für die ganze Organisation.']);
         }
 
-        return [$organizationId, $actor];
+        return [$organizationId, $actor, $by];
     }
 
     /**
@@ -810,12 +911,18 @@ final class ProcessingRestrictions
 
     private static function account(RoleClaim $claim): string
     {
-        return Str::isUuid($claim->subject) ? strtolower($claim->subject) : $claim->subject;
+        // mit Ident zeichengenau (EA3); lokal eine UUID in Kleinschrift
+        return ! ClaimAuthority::identMode() && Str::isUuid($claim->subject) ? strtolower($claim->subject) : $claim->subject;
     }
 
+    /** Dieselbe Person? Mit Ident zeichengenau (EA3, E58), lokal ohne Unterschied der Schreibweise. */
     private static function same(?string $a, ?string $b): bool
     {
-        return $a !== null && $b !== null && strtolower($a) === strtolower($b);
+        if ($a === null || $b === null) {
+            return false;
+        }
+
+        return ClaimAuthority::identMode() ? $a === $b : strtolower($a) === strtolower($b);
     }
 
     /** @param  list<string>  $list */

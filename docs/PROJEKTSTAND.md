@@ -1,8 +1,12 @@
 # EduKSX-Core – Projektstand
 
-> Stand 18.12.2026 (53): Eingeschränkte Bearbeitung, offene Punkte aus der Umsetzung entschieden (#346, Rollenkonzept
+> Stand 18.12.2026 (54): Eingeschränkte Bearbeitung, offene Punkte aus der Umsetzung entschieden (#346, Rollenkonzept
 > 1.38, E101, F101; Architektur DB-E31 bis DB-E33): Konformitätstest mit Kopfzeilen, «nur Schreibrecht» und
 > Sammelaufruf im Test; Leeren der Datensatz-Referenz (#372) und Protokoll des abgewiesenen Schreibversuchs (#373) offen.
+>
+> Stand 18.12.2026 (53): Halt und eingeschränkte Bearbeitung im Betrieb mit Ident im Test (#320, #339, Rollenkonzept
+> 1.39, E102, F102): Claim der Anfrage, Kennung zeichengenau, Schulpräsidium beim Halt in beiden Betriebsarten,
+> Besetzung als Stufe aus Ident (`access/staffing`). Offen: O29, O30; E102 h entschieden (über die Zuordnung, mit Warnung).
 >
 > Stand 18.12.2026 (52): Sperrfrist des Schulpräsidiums erkennt weitere Entzugswege im Test (#340, Rollenkonzept 1.37,
 > F100): abgelöste Manifest-Freigaben, Wechsel des Schalters der Zuordnung, Änderung der Rechte im Manifest, Ablauf

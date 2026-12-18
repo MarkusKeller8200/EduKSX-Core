@@ -6,6 +6,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Halt und eingeschränkte Bearbeitung im Betrieb mit Ident (#320, #339; Rollenkonzept 1.39, E102, F102;
+  EduKSX-Architektur §8a RO11 und §8c RO15):** `Access\AuditHolds` und `Access\ProcessingRestrictions` nehmen den
+  geprüften Claim der Anfrage (`RoleClaim`); das Recht `access.audit.hold` gilt mit Ident nur aus einem Eintrag nach der
+  Vorlage E27 für die ganze Organisation, nicht geerbt, nicht delegiert. Kennung `sub` zeichengenau, auch in der
+  Auswahl eines Halts. Ein offener Antrag merkt sich Zuweisung, Quellrolle, Version und Ablauf der antragstellenden
+  Person. Neu bestätigt das Schulpräsidium einen Halt, wenn ausser der antragstellenden Person niemand das Recht hat
+  (`AuditHolds::confirmAsApprovingAuthority()`, `openForAuthority()`, lokal und mit Ident). Mit Ident fragt der Core die
+  Besetzung als Stufe bei Ident ab (`IdentAccessClient::staffing()`, `POST access/staffing`, Scope
+  `ident:access.staffing`, KONZEPT-IDENT IA8) und verweigert bei jeder anderen Antwort. Die Seite «Halt» nimmt mit Ident
+  den Claim der Anfrage. Die Löschung eines Kontos in Ident vergisst die Kennung auch ohne lokale Verknüpfung.
+  Die Zuweisung einer Rolle mit `access.audit.hold` oder `*.restrict_processing` braucht lokal eine zweite Person.
+
 ### Geändert
 - **Sperrfrist des Schulpräsidiums erkennt weitere Entzugswege (#340; E84 h, F87 b, F100):**
   `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` sperrt den Weg über das Schulpräsidium 30 Tage auch nach
