@@ -109,6 +109,25 @@ PHP 8.5 fehlt in der Cloud-Umgebung, PHPUnit und Pint lassen sich dort nicht ins
 - `eduksx/core` ist auf Packagist veröffentlicht, Aktualisierung automatisch. Status: 🟢 Erledigt.
 - Registry, Glossary, Ident und die Testplattform der Connectors beziehen das Paket von dort. Status: Im Test.
 
+## Datensicherung, erster Block (18.12.2026, #276, #277, #278)
+
+Grundlage: EduKSX-Architektur `docs/KONZEPT-DATENSICHERUNG.md` (SI1–SI21, BESCHLOSSEN). Freigabe Markus per Kachel
+«Erster Block». PR #285 gemergt (Squash 9985d43), Betrieb in MarKusSX-Operation PR 210. reviewer und privacy-reviewer:
+«unbedenklich mit Auflagen», Code-Auflagen behoben. Rollenkonzept Version 1.23 mit E78 (Rechte `backups.*`).
+
+| Punkt | Status |
+| --- | --- |
+| #276 Löschregister `Erasure\ErasureRegister`, Befehl `eduksx:loeschregister`, Systemprüfung `erasure` | Im Test |
+| #277 Liste, Schalter je Modul, Seite «Sicherungen» (`eduksx.backups.routes`), Systemprüfung `backup` | Im Test |
+| #278 verschlüsselter Dump `BackupWriter`/`BackupCipher`/`BackupArchive`, Befehle `eduksx:sicherung`, `eduksx:sicherungen` | Im Test |
+| Rechte `backups.read`, `backups.create`, `backups.download` im Rollenkonzept (E78) | 🟢 Erledigt |
+| Rechte im Manifest der Module eintragen (Modus `hybrid`, E78 a) | Offen |
+| Ablage des Löschregisters: Entscheid Markus «Eigenes Volume, eigene Sicherung» → MarKusSX-Operation #211 (`triage`), vor dem ersten Modul im Betrieb | Offen |
+| Kette erkennt fehlende letzte Zeilen nicht; Schutz nur über die getrennte Ablage | Offen (mit Operation #211) |
+| Ereignisname für abgelehnte Sicherungen mit KONZEPT-PROTOKOLLIERUNG abgleichen (E78 d, ZU PRÜFEN) | Offen |
+| Nicht freigegeben (`triage`): #279 DSFA/ISDS, #280 Download, #281 Restore, Registry #389, Glossary #741 | Offen |
+| #94 (Plan) geschlossen; Punkt 3 lebt in Registry #389 und Glossary #741 | 🟢 Erledigt |
+
 ## Kleine Bausteine aus dem Glossary (18.12.2026, #96, #97, #93)
 
 Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; openspout aus dem Vorschlag in #96 nicht
