@@ -5,6 +5,7 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Sicherheitsprotokoll prüfen und Prüfpunkt ins Protokoll schreiben (DB-Standard A7); --prune leert nach Frist
@@ -31,6 +32,7 @@ final class SecurityLogCommand extends Command
         $overdue = SecurityHolds::overdue();
         if ($overdue > 0) {
             $this->warn("{$overdue} Halt(e) mit fälliger Überprüfung: prüfen, verlängern oder aufheben.");
+            Log::warning('eduksx.security.holds_overdue', ['count' => $overdue]);
         }
         $result = SecurityLog::checkpoint();
         if (! $result['valid']) {

@@ -4,7 +4,7 @@
 > Abruf; im Core umgesetzt (Gastsitzung, Konfigurationsversion, Bereinigung des Sperrstands).
 >
 > Stand 18.12.2026 (30): Sicherheitsprotokoll, zweiter Teil (#188): Fristen je Kategorie, leere Hülle, Halt auf
-> Auswahl, Löschnachweis (F76–F79).
+> Auswahl, Löschnachweis (F76–F80).
 >
 > Stand 18.12.2026 (29): Gemeinsame Rechteverwaltung, fünfter Teil (#154): jährliche Überprüfung und Export der Matrix.
 >

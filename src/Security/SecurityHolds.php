@@ -18,8 +18,8 @@ use InvalidArgumentException;
  * - Ein Halt gehört zu einer Organisation, trägt eine Geschäftsnummer und ein Datum der Überprüfung (höchstens ein
  *   Jahr voraus; {@see extend()} verlängert nach erneuter Prüfung).
  * - Setzen, Verlängern und Aufheben stehen im Sicherheitsprotokoll, ohne Geschäftsnummer.
- * - Wird ein Konto gelöscht, während seine Einträge gehalten sind, bleiben sie bis zum Ende des Halts und werden
- *   beim Aufheben sofort zur leeren Hülle.
+ * - Wird ein Konto gelöscht, während seine Einträge gehalten sind, bleiben sie bis zum Ende des Halts; beim
+ *   Aufheben wird nachgeholt, was ohne Halt geschehen wäre (Bezug entfernen oder Eintrag leeren).
  * - Der Baustein prüft keine Rechte: Die aufrufende Stelle stellt sicher, dass nur befugte Personen einen Halt
  *   setzen oder aufheben.
  *
@@ -43,6 +43,9 @@ final class SecurityHolds
 
     public const ENTRIES = 'security_hold_entries';
 
+    /** Geschäftsnummer: ein Aktenzeichen ohne Leerzeichen, damit kein Name hineingerät. */
+    public const CASE_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,99}$/';
+
     /** Tabellen angelegt (Migration 2026_12_18_000800)? */
     public static function installed(): bool
     {
@@ -64,8 +67,8 @@ final class SecurityHolds
         self::assertInstalled();
         $organizationId = strtolower($organizationId);
         $caseRef = trim($caseRef);
-        if (! Str::isUuid($organizationId) || $caseRef === '' || mb_strlen($caseRef) > 100 || ! in_array($kind, self::KINDS, true)) {
-            throw new InvalidArgumentException('Halt: Organisation, Geschäftsnummer (höchstens 100 Zeichen) und Art (incident, request, proceeding) sind Pflicht.');
+        if (! Str::isUuid($organizationId) || preg_match(self::CASE_PATTERN, $caseRef) !== 1 || ! in_array($kind, self::KINDS, true)) {
+            throw new InvalidArgumentException('Halt: Organisation, Geschäftsnummer (Buchstaben, Ziffern, Punkt, Strich, Schrägstrich; höchstens 100 Zeichen, keine Namen) und Art (incident, request, proceeding) sind Pflicht.');
         }
         $events = $select['event_ids'] ?? [];
         $actorId = $select['actor_id'] ?? null;
@@ -80,6 +83,9 @@ final class SecurityHolds
             $query->whereIn('event_id', array_map(strtolower(...), $events));
         }
         if ($actorId !== null) {
+            if (! Str::isUuid($actorId)) {
+                throw new InvalidArgumentException('Halt: Die handelnde Person braucht eine UUID.');
+            }
             $query->where('actor_id', strtolower($actorId));
         }
         if ($target !== null) {
@@ -107,7 +113,7 @@ final class SecurityHolds
             foreach (array_chunk($ids, 200) as $chunk) {
                 DB::table(self::ENTRIES)->insert(array_map(fn (mixed $id): array => [
                     'id' => (string) Str::uuid7(), 'organization_id' => $organizationId, 'security_hold_id' => $holdId,
-                    'security_event_id' => (int) $id, 'forget_pending' => false, 'created_at' => $now, 'updated_at' => $now,
+                    'security_event_id' => (int) $id, 'forget_mode' => null, 'created_at' => $now, 'updated_at' => $now,
                 ], $chunk));
             }
         });
@@ -155,13 +161,22 @@ final class SecurityHolds
             if ($changed !== 1) {
                 throw new InvalidArgumentException('Halt: unbekannt oder bereits aufgehoben.');
             }
-            $pending = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->where('forget_pending', true)->pluck('security_event_id')->all();
+            /** @var array<int, string> $pending Eintrag → was nach einer Kontolöschung nachzuholen ist */
+            $pending = array_map(strval(...), DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->whereNotNull('forget_mode')->pluck('forget_mode', 'security_event_id')->all());
             $released = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->delete();
-            // nur leeren, was kein anderer Halt mehr hält; dort bleibt der Vermerk stehen
-            $pending = array_values(array_diff(array_map(intval(...), $pending),
-                array_map(intval(...), DB::table(self::ENTRIES)->whereIn('security_event_id', $pending)->pluck('security_event_id')->all())));
+            // nur nachholen, was kein anderer Halt mehr hält; dort bleibt der Vermerk stehen
+            foreach (DB::table(self::ENTRIES)->whereIn('security_event_id', array_keys($pending))->pluck('security_event_id')->all() as $still) {
+                unset($pending[(int) $still]);
+            }
+            $erased = SecurityRetention::erase(array_keys(array_filter($pending, fn (string $mode): bool => $mode === 'erase')), $now);
+            foreach (['actor_id' => ['actor', 'both'], 'target_id' => ['target', 'both']] as $column => $modes) {
+                $ids = array_keys(array_filter($pending, fn (string $mode): bool => in_array($mode, $modes, true)));
+                if ($ids !== [] && Schema::hasColumn(SecurityLog::table(), $column)) {
+                    DB::table(SecurityLog::table())->whereIn('id', $ids)->update([$column => null]);
+                }
+            }
 
-            return [$released, SecurityRetention::erase($pending, $now)];
+            return [$released, $erased];
         });
         SecurityLog::step('security_log.hold_released', ['type' => 'security_hold', 'id' => $holdId], 'ok', $organizationId,
             ['entries' => $released, 'erased' => $erased], null, $actor);

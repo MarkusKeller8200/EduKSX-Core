@@ -12,7 +12,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   werden zur leeren Hülle (DB-Standard A7a), Hüllen am Anfang der Kette entfernt; jeder Lauf schreibt
   `security_log.pruned` mit der Anzahl je Kategorie. Neu `Security\SecurityHolds` (Halt auf einer Auswahl von
   Einträgen mit Geschäftsnummer und Überprüfung). `SecurityLog::forget()` leert auch Einträge mit dem Konto in den
-  Angaben. Neue Migration `2026_12_18_000800` (Tag `eduksx-security-migrations`). Festlegungen F76 bis F79.
+  Angaben und schreibt `security_log.forgotten`. Neue Migration `2026_12_18_000800` (Tag
+  `eduksx-security-migrations`). Festlegungen F76 bis F80.
 - **Gemeinsame Rechteverwaltung, erster Teil (#154, Etappe 10):** Seiten für Matrix und Zuordnung aus dem Core
   (`Access\AccessAdmin`, Ansichten `eduksx::access.*`, Texte in vier Sprachen): Zuordnung ändern, Vorschau der
   Wirkung, einreichen, freigeben, veröffentlichen und auf die Vorlage zurücksetzen. Einschalten mit
@@ -318,7 +319,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ### Geändert
 - **`SecurityLog::prune()` löscht nicht mehr ganze Einträge** (#188): Mit der Migration `2026_12_18_000800` bleibt
   von einem abgelaufenen Eintrag die leere Hülle, und `verify()` liefert zusätzlich `erased`. Ohne die Migration
-  bleibt es beim bisherigen Löschen nach der Grundfrist.
+  bleibt es beim bisherigen Löschen nach der Grundfrist. Die Kopie eines Eintrags im Anwendungsprotokoll enthält aus
+  den Angaben nur noch Zählwerte.
 - **Rollenkonzept 1.8 – Abgrenzung Ident und Core:** Neuer Abschnitt mit den Verträgen zwischen Ident und Core
   (E52–E55): Meldung über S4 und Abgleich des Sperrstands, Leseschnittstelle für Herkunft und Verweise, Verfahren für
   den ersten Organisations-Admin, Oberfläche als ein gemeinsamer Baustein. Nur Doku.

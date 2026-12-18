@@ -21,7 +21,8 @@ use InvalidArgumentException;
  *   geänderte, gelöschte oder eingeschobene Einträge.
  * - Prüfpunkt (letzter Hash) täglich ausserhalb der Datenbank: Befehl `eduksx:sicherheitsprotokoll` schreibt ihn ins
  *   Protokoll (Protokollspeicher des Betriebs, Leitstand).
- * - Jeder Eintrag geht zusätzlich als Kopie ins Anwendungsprotokoll (`eduksx.security.<aktion>`).
+ * - Jeder Eintrag geht zusätzlich als Kopie ins Anwendungsprotokoll (`eduksx.security.<aktion>`): Aktion,
+ *   Organisation, Art der handelnden Stelle und Zählwerte, keine Kennungen aus den Angaben.
  * - Angaben (`details`) werden maskiert; Inhalte, Tokens und Geheimnisse gehören nie hinein.
  * - Ziel (`target`) und Ergebnis (`result`) sind eigene Felder und Teil der Kette, sobald die Tabelle die Spalten
  *   dazu hat (Migration 2026_12_18_000500); ohne sie stehen beide in den Angaben.
@@ -119,11 +120,14 @@ final class SecurityLog
         // Gleichzeitige Einträge: previous_hash ist eindeutig – wer verliert, hängt sich an den neuen letzten Eintrag
         for ($attempt = 1; ; $attempt++) {
             try {
-                DB::transaction(function () use (&$row): void {
+                DB::transaction(function () use (&$row, $target): void {
                     $last = DB::table(self::table())->orderByDesc('id')->lockForUpdate()->value('hash');
                     $row['previous_hash'] = is_string($last) ? $last : null;
                     $row['hash'] = self::hash($row);
                     DB::table(self::table())->insert($row);
+                    if ($target !== null) {
+                        SecurityRetention::ended((string) $row['action'], $target, (string) $row['occurred_at']);
+                    }
                 });
                 break;
             } catch (UniqueConstraintViolationException $e) {
@@ -134,11 +138,13 @@ final class SecurityLog
             }
         }
 
+        $counts = array_filter($details, fn (mixed $v): bool => is_int($v) || is_float($v) || is_bool($v));
         Log::info('eduksx.security.'.$action, array_filter([
             'security_event_id' => $eventId,
             'organization_id' => $row['organization_id'],
             'actor_type' => $row['actor_type'],
-            'details' => $details === [] ? null : $details,
+            // nur Zählwerte: Kennungen blieben in der Kopie stehen, wenn der Eintrag geleert oder ein Konto vergessen wird
+            'details' => $counts === [] ? null : $counts,
         ], fn (mixed $v): bool => $v !== null));
 
         return $eventId;
@@ -244,51 +250,110 @@ final class SecurityLog
      * Kontolöschung: Bezug auf die Person entfernen, als handelnde Person und als Ziel; die Pseudonyme `actor_ref`
      * und `target_ref` halten die Kette gültig. Einträge, in deren Angaben oder Begründung das Konto noch steht,
      * werden zur leeren Hülle, auch wenn ihre Frist noch läuft (#188, K5). Einträge unter einem Halt bleiben bis
-     * zu dessen Ende und werden beim Aufheben geleert ({@see SecurityHolds::release()}).
+     * zu dessen Ende; beim Aufheben wird genau das nachgeholt ({@see SecurityHolds::release()}). Der Lauf steht als
+     * `security_log.forgotten` im Protokoll: nur Anzahlen, kein Konto.
      *
      * @return int Anzahl der geänderten Einträge
      */
     public static function forget(string $actorId): int
     {
         $id = strtolower($actorId);
+        if ($id === '') {
+            return 0;
+        }
         $table = self::table();
         $withTarget = Schema::hasColumn($table, 'hash_version');
         $hulls = SecurityRetention::installed();
         $holds = $hulls && SecurityHolds::installed();
-        $free = fn () => DB::table($table)->when($holds, fn ($q) => $q->whereNotIn('id', fn ($sub) => $sub->select('security_event_id')->from(SecurityHolds::ENTRIES)));
-        $mentions = function ($q) use ($id): void {
-            // Angaben: der Wert als ganzer JSON-Text; Begründung: nur eine UUID ist als Teil eines Satzes eindeutig
-            $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", ['%"'.addcslashes($id, '%_\\').'"%']);
-            if (Str::isUuid($id)) {
-                $q->orWhereRaw('lower(reason) like ?', ['%'.$id.'%']);
-            }
-        };
+        $uuid = Str::isUuid($id);   // `actor_id` ist eine UUID-Spalte: andere Kennungen können dort nicht stehen
 
-        if ($holds) {
-            $heldIds = DB::table($table)->whereIn('id', fn ($sub) => $sub->select('security_event_id')->from(SecurityHolds::ENTRIES))
-                ->where(function ($q) use ($id, $withTarget, $mentions): void {
-                    $q->where('actor_id', $id)->orWhere($mentions);
-                    if ($withTarget) {
-                        $q->orWhere('target_id', $id);
+        return DB::transaction(function () use ($id, $table, $withTarget, $hulls, $holds, $uuid): int {
+            /** @var array<int, string> $held Eintrag → was beim Aufheben des Halts nachzuholen ist */
+            $held = [];
+            $heldIds = $holds ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->distinct()->pluck('security_event_id')->all()) : [];
+            $erase = [];
+            if ($hulls) {
+                $like = '%'.addcslashes($id, '%_\\').'%';
+                $candidates = DB::table($table)->whereNull('erased_at')->where(function ($q) use ($like, $uuid): void {
+                    $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like]);
+                    if ($uuid) {
+                        $q->orWhereRaw("lower(reason) like ? escape '\\'", [$like]);
                     }
-                })->pluck('id')->all();
-            foreach (array_chunk($heldIds, 500) as $chunk) {
-                DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $chunk)->update(['forget_pending' => true]);
+                })->get(['id', 'details', 'reason']);
+                foreach ($candidates as $row) {
+                    $details = is_string($row->details) ? json_decode($row->details, true) : null;
+                    $inReason = $uuid && is_string($row->reason) && str_contains(strtolower($row->reason), $id);
+                    if (! $inReason && ! (is_array($details) && self::mentions($details, $id))) {
+                        continue;
+                    }
+                    if (in_array((int) $row->id, $heldIds, true)) {
+                        $held[(int) $row->id] = 'erase';
+                    } else {
+                        $erase[] = (int) $row->id;
+                    }
+                }
             }
-            DB::table(SecurityHolds::TABLE)->where('responsible_id', $id)->update(['responsible_id' => null]);
+            $count = SecurityRetention::erase($erase);
+
+            foreach ([['actor_id', 'actor', $uuid], ['target_id', 'target', $withTarget]] as [$column, $mode, $applies]) {
+                if (! $applies) {
+                    continue;
+                }
+                foreach ($heldIds === [] ? [] : DB::table($table)->where($column, $id)->whereIn('id', $heldIds)->pluck('id')->all() as $rowId) {
+                    $held[(int) $rowId] = match ($held[(int) $rowId] ?? null) {
+                        null, $mode => $mode,
+                        'erase' => 'erase',
+                        default => 'both',
+                    };
+                }
+                $count += DB::table($table)->where($column, $id)->when($heldIds !== [], fn ($q) => $q->whereNotIn('id', $heldIds))->update([$column => null]);
+            }
+
+            foreach ($held as $rowId => $mode) {
+                foreach (DB::table(SecurityHolds::ENTRIES)->where('security_event_id', $rowId)->get(['id', 'forget_mode']) as $entry) {
+                    $merged = match (true) {
+                        $entry->forget_mode === null, $entry->forget_mode === $mode => $mode,
+                        $entry->forget_mode === 'erase' || $mode === 'erase' => 'erase',
+                        default => 'both',
+                    };
+                    DB::table(SecurityHolds::ENTRIES)->where('id', $entry->id)->update(['forget_mode' => $merged]);
+                }
+            }
+            if ($holds) {
+                DB::table(SecurityHolds::TABLE)->where('responsible_id', $id)->update(['responsible_id' => null]);
+            }
+            if ($hulls && ($count > 0 || $held !== [])) {
+                // Nachweis ohne Konto: Damit lässt sich die Anzahl der Hüllen ausserhalb der Datenbank abgleichen
+                self::step('security_log.forgotten', null, 'ok', null, ['erased' => count($erase), 'cleared' => $count - count($erase), 'deferred' => count($held)], null, Actor::system());
+            }
+
+            return $count;
+        });
+    }
+
+    /**
+     * Steht die Kennung als Wert in den Angaben (auch verschachtelt)? Schlüsselnamen zählen nicht; eine Zahl zählt
+     * nur unter einem Schlüssel, der eine Kennung nennt (`id`, `…_id`, `by`), sonst träfe sie jeden Zählwert.
+     *
+     * @param  array<array-key, mixed>  $details
+     */
+    private static function mentions(array $details, string $id): bool
+    {
+        foreach ($details as $key => $value) {
+            if (is_array($value)) {
+                if (self::mentions($value, $id)) {
+                    return true;
+                }
+
+                continue;
+            }
+            $names = is_string($value) || ((is_int($value) || is_float($value)) && preg_match('/(^|_)(id|by)$/', (string) $key) === 1);
+            if ($names && strtolower((string) $value) === $id) {
+                return true;
+            }
         }
 
-        $count = 0;
-        if ($hulls) {
-            $ids = $free()->whereNull('erased_at')->where($mentions)->pluck('id')->all();
-            $count += SecurityRetention::erase(array_map(intval(...), $ids));
-        }
-        $count += $free()->where('actor_id', $id)->update(['actor_id' => null]);
-        if ($withTarget) {
-            $count += $free()->where('target_id', $id)->update(['target_id' => null]);
-        }
-
-        return $count;
+        return false;
     }
 
     /** Tabelle angelegt (Migration veröffentlicht)? */

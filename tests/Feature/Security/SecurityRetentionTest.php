@@ -245,14 +245,61 @@ final class SecurityRetentionTest extends TestCase
         $this->assertSame(1, SecurityLog::forget(self::PERSON), 'nur der Eintrag ohne Halt');
 
         $this->assertSame(self::PERSON, DB::table('security_events')->where('action', 'login.failed')->value('actor_id'));
-        $this->assertSame(1, DB::table('security_hold_entries')->where('forget_pending', true)->count());
+        $this->assertSame('actor', DB::table('security_hold_entries')->value('forget_mode'));
+        $forgotten = DB::table('security_events')->where('action', 'security_log.forgotten')->sole();
+        $this->assertSame(['erased' => 1, 'cleared' => 0, 'deferred' => 1], json_decode((string) $forgotten->details, true));
+        $this->assertStringNotContainsString(self::PERSON, (string) $forgotten->details.$forgotten->actor_id.$forgotten->target_id);
         $this->assertNull(DB::table('security_holds')->value('responsible_id'), 'auch die verantwortliche Person wird vergessen');
 
         SecurityHolds::release(self::ORG, $hold);
 
-        $this->assertSame(0, DB::table('security_events')->whereNotNull('actor_id')->where('actor_id', self::PERSON)->count());
-        $this->assertSame(2, DB::table('security_events')->whereNotNull('erased_at')->count());
-        $this->assertSame(['entries' => 1, 'erased' => 1], json_decode((string) DB::table('security_events')->where('action', 'security_log.hold_released')->value('details'), true));
+        $kept = DB::table('security_events')->where('action', 'login.failed')->sole();
+        $this->assertNull($kept->actor_id, 'nachgeholt wird nur, was ohne Halt geschehen wäre: der Bezug fällt weg, der Eintrag bleibt');
+        $this->assertNull($kept->erased_at);
+        $this->assertSame(1, DB::table('security_events')->whereNotNull('erased_at')->count());
+        $this->assertSame(['entries' => 1, 'erased' => 0], json_decode((string) DB::table('security_events')->where('action', 'security_log.hold_released')->value('details'), true));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** K5 und Halt: Steht das Konto in den Angaben eines gehaltenen Eintrags, wird er beim Aufheben zur Hülle. */
+    public function test_gehaltener_eintrag_mit_konto_in_den_angaben_wird_beim_aufheben_geleert(): void
+    {
+        SecurityLog::record('roles.changed', self::ORG, ['user_id' => self::PERSON, 'count' => 4711, 'nested' => ['by' => 'Admin-7']], null, new Actor('user', self::ADMIN));
+        $event = (string) DB::table('security_events')->value('event_id');
+        $hold = SecurityHolds::place(self::ORG, 'DSB-8', SecurityHolds::REQUEST, ['event_ids' => [$event]], now()->addMonth());
+
+        $this->assertSame(0, SecurityLog::forget('user_id'), 'Schlüsselnamen sind keine Treffer');
+        $this->assertSame(0, SecurityLog::forget('471'), 'nur ganze Werte');
+        $this->assertSame(0, SecurityLog::forget(self::PERSON));
+        $this->assertSame('erase', DB::table('security_hold_entries')->value('forget_mode'));
+        SecurityHolds::release(self::ORG, $hold);
+        $this->assertNotNull(DB::table('security_events')->orderBy('id')->value('erased_at'));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        SecurityLog::record('roles.changed', self::ORG, ['count' => 4711, 'nested' => ['by' => 'Admin-7']]);
+        $this->assertSame(1, SecurityLog::forget('admin-7'), 'verschachtelte Werte, ohne Gross- und Kleinschreibung');
+        SecurityLog::record('roles.changed', self::ORG, ['user_id' => 4711, 'count' => 12]);
+        $this->assertSame(0, SecurityLog::forget('12'), 'Zählwerte sind keine Kennung');
+        $this->assertSame(1, SecurityLog::forget('4711'), 'Zahl unter einem Schlüssel, der eine Kennung nennt');
+    }
+
+    /** Auflage der Datenschutzprüfung: Das Ende eines Ziels gilt auch, wenn der Ende-Eintrag vor den übrigen geleert wird. */
+    public function test_ende_gilt_auch_nach_dem_leeren_des_ende_eintrags(): void
+    {
+        $target = ['type' => 'assignment', 'id' => '0193a1b2-0000-7000-8000-0000000a0003'];
+        $this->travel(-2200)->days();
+        $granted = SecurityLog::step('access.assignment.granted', $target, 'ok', self::ORG);
+        $this->travelBack();
+        $this->travel(-1830)->days();
+        SecurityLog::step('access.assignment.revoked', $target, 'ok', self::ORG);
+        $this->travelBack();
+        $hold = SecurityHolds::place(self::ORG, 'ISV-3', SecurityHolds::INCIDENT, ['event_ids' => [$granted]], now()->addMonth());
+
+        $this->assertSame(1, SecurityLog::prune(), 'der Ende-Eintrag läuft ab, die Vergabe ist gehalten');
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.granted')->count());
+        SecurityHolds::release(self::ORG, $hold);
+        $this->assertSame(1, SecurityLog::prune(), 'nach dem Halt gilt die Frist ab dem festgehaltenen Ende, nicht die Obergrenze');
+        $this->assertSame(0, DB::table('security_events')->where('action', 'access.assignment.granted')->count());
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 

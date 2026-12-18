@@ -49,6 +49,7 @@ final class TableKinds
         'auth_mode_changes' => TableKind::Helper,       // Anmeldemodus (#189); nur anhängen, ohne Konto-ID
         'security_holds' => TableKind::Helper,          // Halt im Sicherheitsprotokoll (#188): Geschäftsnummer und Überprüfung, keine Fachdaten
         'security_hold_entries' => TableKind::Helper,
+        'security_target_ends' => TableKind::Helper,    // Ende eines Ziels für die Frist im Sicherheitsprotokoll (#188)
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
     ];
 

@@ -18,6 +18,7 @@ final class CoreDescriptions
         'security_events' => ['Eintrag im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben von SecurityLog, hash-verkettet; Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre (E40, einstellbar), danach leere Hülle (A7a)'],
         'security_holds' => ['Halt im Sicherheitsprotokoll', 'Organisation', 'gesetzt bei Vorfall, Auskunftsgesuch oder Verfahren; endet durch ausdrückliches Aufheben, die Zeile bleibt 1 Jahr als Nachweis'],
         'security_hold_entries' => ['Eintrag unter einem Halt', 'Organisation', 'Auswahl beim Setzen des Halts, gelöscht beim Aufheben'],
+        'security_target_ends' => ['Ende eines Ziels im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben mit dem Ende-Eintrag, gelöscht nach Ablauf der längsten Frist'],
         'mail_log' => ['Versand einer Mail ohne Inhalt', 'Plattform', 'geschrieben beim Versand, Übersicht der Systemseite, Frist 90 Tage'],
         'archive_offers' => ['Archivangebot vor dem Löschen', 'Organisation', '«anbieten, dann löschen» nach B3'],
         'mail_connections' => ['Verbindung für den E-Mail-Versand', 'Plattform', 'eingerichtet in der Administration, geprüft mit einer Testmail'],
@@ -91,7 +92,12 @@ final class CoreDescriptions
         'security_hold_entries' => [
             'security_hold_id' => ['Halt', 'Verweis auf den Halt'],
             'security_event_id' => ['Eintrag', 'Verweis auf den Eintrag im Sicherheitsprotokoll'],
-            'forget_pending' => ['Löschung vorgemerkt', 'das Konto wurde gelöscht; der Eintrag wird beim Aufheben des Halts geleert'],
+            'forget_mode' => ['Löschung vorgemerkt', 'das Konto wurde gelöscht; beim Aufheben des Halts wird nachgeholt', ['actor' => 'handelnde Person entfernen', 'target' => 'Ziel entfernen', 'both' => 'beides entfernen', 'erase' => 'Eintrag leeren']],
+        ],
+        'security_target_ends' => [
+            'target_type' => ['Art des Ziels', 'z. B. assignment'],
+            'target_id' => ['Ziel', 'Verweis auf das beendete Ziel, keine Person'],
+            'ended_at' => ['Beendet am', 'ab hier läuft die Frist der Einträge zu diesem Ziel'],
         ],
         'mail_log' => [
             'kind' => ['Art der Mail', 'z. B. Anmeldung oder Benachrichtigung'],

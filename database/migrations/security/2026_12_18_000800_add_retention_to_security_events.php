@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Schema;
  * `security_events_erased_check` erlaubt das nur zusammen mit der Löschmarke.
  * `security_holds` und `security_hold_entries`: Halt bei Vorfall, Gesuch oder Verfahren auf einer benannten Auswahl von
  * Einträgen (ohne Fremdschlüssel auf das Protokoll: Dessen Einträge werden nie über eine Beziehung verändert).
+ * `security_target_ends`: Ende eines Ziels (z. B. einer Zuweisung), damit die Frist ab dem Ende auch gilt, wenn der
+ * Ende-Eintrag selbst schon geleert ist.
  * Veröffentlicht mit php artisan vendor:publish --tag=eduksx-security-migrations.
  */
 return new class extends Migration
@@ -59,20 +61,33 @@ return new class extends Migration
                 $t->uuid('organization_id');
                 $t->uuid('security_hold_id')->index('security_hold_entries_hold_index');
                 $t->unsignedBigInteger('security_event_id')->index('security_hold_entries_event_index');
-                $t->boolean('forget_pending')->default(false);
+                $t->string('forget_mode', 10)->nullable();
                 $t->timestamps();
                 $t->unique(['security_hold_id', 'security_event_id'], 'security_hold_entries_unique');
             });
             StrictSchema::harden('security_hold_entries', [
-                'security_hold_entries_pending_check' => '"forget_pending" in (0, 1)',
+                'security_hold_entries_forget_check' => "\"forget_mode\" is null or \"forget_mode\" in ('actor', 'target', 'both', 'erase')",
             ]);
             StrictSchema::comment('security_hold_entries');
+        }
+        if (! Schema::hasTable('security_target_ends')) {
+            Schema::create('security_target_ends', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('target_type', 40);
+                $t->string('target_id', 255);
+                $t->timestamp('ended_at')->index('security_target_ends_ended_index');
+                $t->timestamps();
+                $t->unique(['target_type', 'target_id'], 'security_target_ends_unique');
+            });
+            StrictSchema::harden('security_target_ends');
+            StrictSchema::comment('security_target_ends');
         }
     }
 
     public function down(): void
     {
         // Hüllen brauchen die gelockerten Spalten; die Spalte `erased_at` gehört zur Kette und bleibt.
+        Schema::dropIfExists('security_target_ends');
         Schema::dropIfExists('security_hold_entries');
         Schema::dropIfExists('security_holds');
     }

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Aufbewahrung im Sicherheitsprotokoll (#188, K4, K5, K8; DB-Standard A7a und B9, Rollenkonzept E40).
@@ -46,8 +47,10 @@ final class SecurityRetention
     /** Einträge, die das Ende ihres Ziels festhalten. */
     public const END_ACTIONS = ['access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended'];
 
-    /** Obergrenze ohne Ende-Eintrag: 10 Jahre. */
+    /** Obergrenze ohne Ende-Eintrag: 10 Jahre; zugleich die längste einstellbare Frist. */
     public const MAX_DAYS = 3650;
+
+    public const ENDS = 'security_target_ends';
 
     /** Inhalt eines Eintrags; in einer Hülle sind alle diese Spalten leer. */
     public const CONTENT = ['event_id', 'occurred_at', 'organization_id', 'action', 'actor_type', 'actor_id', 'actor_ref', 'reason', 'details', 'request_id'];
@@ -75,12 +78,12 @@ final class SecurityRetention
     {
         $days = config('eduksx.security_log.retention.'.$category);
         if (is_int($days) && $days >= 1) {
-            return $days;
+            return min($days, self::MAX_DAYS);
         }
         if ($category === 'security') {
             $base = config('eduksx.security_log.retention_days', 365);
 
-            return is_int($base) && $base >= 1 ? $base : 365;
+            return is_int($base) && $base >= 1 ? min($base, self::MAX_DAYS) : 365;
         }
 
         return self::DAYS[$category] ?? self::DAYS['security'];
@@ -103,7 +106,7 @@ final class SecurityRetention
         $now = CarbonImmutable::now('UTC');
         $shortest = $days ?? min(array_map(self::days(...), array_keys(self::DAYS)));
         $max = config('eduksx.security_log.max_days', self::MAX_DAYS);
-        $max = is_int($max) && $max >= 1 ? $max : self::MAX_DAYS;
+        $max = is_int($max) && $max >= 1 ? min($max, self::MAX_DAYS) : self::MAX_DAYS;
         $ends = self::endActions();
         $withTarget = Schema::hasColumn($table, 'hash_version');
         $held = SecurityHolds::installed();
@@ -124,7 +127,11 @@ final class SecurityRetention
                     if ($days === null && $withTarget && in_array($category, self::FROM_END, true) && $row->target_id !== null && $row->target_type !== null) {
                         $key = $row->target_type.'|'.$row->target_id;
                         if (! array_key_exists($key, $ended)) {
-                            $end = DB::table($table)->where('target_type', $row->target_type)->where('target_id', $row->target_id)
+                            // das festgehaltene Ende gilt auch, wenn der Ende-Eintrag selbst schon geleert ist
+                            $end = Schema::hasTable(self::ENDS)
+                                ? DB::table(self::ENDS)->where('target_type', $row->target_type)->where('target_id', $row->target_id)->value('ended_at')
+                                : null;
+                            $end ??= DB::table($table)->where('target_type', $row->target_type)->where('target_id', $row->target_id)
                                 ->whereIn('action', $ends)->max('occurred_at');
                             $ended[$key] = is_string($end) ? $end : null;
                         }
@@ -144,6 +151,9 @@ final class SecurityRetention
         if ($held) {
             // aufgehobene Halte bleiben ein Jahr als Nachweis
             DB::table(SecurityHolds::TABLE)->whereNotNull('released_at')->where('released_at', '<', $now->subYear()->toDateTimeString())->delete();
+        }
+        if (Schema::hasTable(self::ENDS)) {
+            DB::table(self::ENDS)->where('ended_at', '<', $now->subDays(2 * self::MAX_DAYS)->toDateTimeString())->delete();
         }
         if ($erased !== [] || $removed > 0) {
             ksort($erased);
@@ -186,6 +196,22 @@ final class SecurityRetention
         }
 
         return $first === null ? 0 : DB::table($table)->whereNotNull('erased_at')->where('id', '<', $first)->delete();
+    }
+
+    /**
+     * Ende eines Ziels festhalten, sobald ein Ende-Eintrag geschrieben wird.
+     *
+     * @param  array{type: string, id: string}  $target
+     */
+    public static function ended(string $action, array $target, string $occurredAt): void
+    {
+        if (! in_array($action, self::endActions(), true) || ! Schema::hasTable(self::ENDS)) {
+            return;
+        }
+        $key = ['target_type' => $target['type'], 'target_id' => strtolower($target['id'])];
+        if (DB::table(self::ENDS)->where($key)->update(['ended_at' => $occurredAt, 'updated_at' => $occurredAt]) === 0) {
+            DB::table(self::ENDS)->insertOrIgnore([...$key, 'id' => (string) Str::uuid7(), 'ended_at' => $occurredAt, 'created_at' => $occurredAt, 'updated_at' => $occurredAt]);
+        }
     }
 
     /** @return list<string> */
