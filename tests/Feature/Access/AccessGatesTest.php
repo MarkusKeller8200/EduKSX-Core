@@ -137,7 +137,7 @@ final class AccessGatesTest extends TestCase
         };
     }
 
-    /** R27: Das Gate entscheidet über Claim, Geltungsbereich und Sperrstand; das Objekt nennt seine Geltungsbereiche. */
+    /** R33, R27: Das Gate entscheidet auf dem Server über Claim, Geltungsbereich und Sperrstand; das Objekt nennt seine Geltungsbereiche. */
     public function test_gate_decides_by_claim_and_scopes(): void
     {
         self::state(5);
