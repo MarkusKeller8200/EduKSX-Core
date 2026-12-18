@@ -5,6 +5,7 @@ namespace EduKSX\Core\Federation;
 use Closure;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,6 +29,12 @@ final class Federation
 
     /** Schlüssel des Anbieters der laufenden Sitzung (nur der Schlüssel, für das Abmelden). */
     public const SESSION_PROVIDER = 'eduksx.federation.provider';
+
+    /**
+     * Ergebnis «zweiter Faktor vom Anbieter belegt» der laufenden Sitzung (#353, Auflage R6): nur die Konto-ID, für die es
+     * gilt, nie `acr`/`amr`. Gebunden an das Konto, damit eine andere Anmeldung in derselben Sitzung es nicht erbt.
+     */
+    public const SESSION_FACTOR = 'eduksx.federation.provider_factor';
 
     /** Schlüssel des allgemeinen Hinweises in der Sitzung (Flash) und des Fehlercodes in den Anfrage-Attributen. */
     public const FAILURE = 'eduksx_federation_error';
@@ -93,6 +100,23 @@ final class Federation
                 'env' => 'EDUKSX_FEDERATION_'.strtoupper($key).'_SECRET',
             ]);
         }
+    }
+
+    /**
+     * Hat der Anbieter bei der Anmeldung dieser Sitzung den zweiten Faktor belegt (#353)? Nur dann darf das Modul auf
+     * seinen eigenen Faktor verzichten; sonst verlangt es ihn. Der Wert ist nicht «frisch»: für heikle Aktionen gilt
+     * weiterhin Auth\StepUp (über den Anbieter mit `eduksx.federation.step-up`).
+     */
+    public static function providerFactor(Request $request): bool
+    {
+        if (! $request->hasSession()) {
+            return false;
+        }
+        $for = $request->session()->get(self::SESSION_FACTOR);
+        $guard = config('eduksx.federation.guard');
+        $id = Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->id();
+
+        return is_string($for) && $id !== null && hash_equals($for, (string) $id);
     }
 
     /** Ist der Baustein eingeschaltet (Routen unter `eduksx.federation.prefix`)? */

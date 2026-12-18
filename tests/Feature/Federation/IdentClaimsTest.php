@@ -273,7 +273,7 @@ final class IdentClaimsTest extends TestCase
     {
         $this->login();
         $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
-        $this->get($this->ident->authorize($location))->assertRedirect('/anmelden');
+        $this->get($this->ident->authorize($location))->assertRedirect(url('/'));   // angemeldet bleiben, zurück zur Bestätigung des Moduls (#353)
 
         $this->assertSame(AccessDecision::STEP_UP, $this->probe('pupils.merge')['reason']);
     }

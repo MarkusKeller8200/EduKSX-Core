@@ -83,7 +83,9 @@ werden sie wie besonders schützenswert behandelt (DB B10, B11; Risiko 7).
   protokollierten Notfallzugriff (R8).
 - Beim Übertritt arbeiten Personen einer anderen Schulgemeinde mit; Eigentümerin der Zuweisung ist die aufnehmende
   Organisation (R42).
-- Bekanntgaben ins Ausland sieht das Modell nicht vor. Anbieter und Standorte regelt
+- Föderierte Anmeldung über Google Workspace oder Microsoft Entra ID (optional, ab Werk aus): Bekanntgabe an den
+  Anbieter siehe Abschnitt 7a, AS5 und AO3.
+- Bekanntgaben ins Ausland sieht das Rollenmodell nicht vor. Anbieter und Standorte regelt
   [KONZEPT-DATENSCHUTZ-ZH](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/KONZEPT-DATENSCHUTZ-ZH.md).
 
 ### 1.5 Stand der Umsetzung
@@ -259,7 +261,7 @@ Stufe 2 führt der Core selbst zwei Tabellen mit Personendaten.
 | AS2 | Einladungen oder Registrierungen werden missbraucht, um fremden Adressen Mails zu schicken | mittel | tief | RG7: Begrenzung je Adresse, Herkunft, einladender Person und Organisation; kein Freitext und kein Name in Mails; keine Erinnerungen; erlaubte Domänen | tief | Offen |
 | AS3 | Antworten verraten, ob jemand ein Konto hat (Aufzählung) | mittel | mittel | RG7, PK6: gleiche Antwort, nicht unterscheidbare Antwortzeit; keine Liste der Passkeys vor geprüftem Passwort; Auskunft «Adresse vergeben» nur in der eigenen Organisation (RG9) | tief | Offen |
 | AS4 | Adressen von Personen, die nie ein Konto erhalten, bleiben liegen | mittel | mittel | RG4 bis RG6: Konto erst nach Annahme bzw. Freigabe; sofortige Löschung nach Abschluss; unbestätigte Anfragen ganz gelöscht | tief | Offen |
-| AS5 | Bekanntgabe an Google oder Microsoft bei der Anmeldung (Zeitpunkt und Dienst der Anmeldung, bei `max_age` auch die erneute Anmeldung) | hoch | mittel | FA1 bis FA5: minimale Scopes, kein `login_hint`, `hd` und `acr`/`amr` nur geprüft und nicht gespeichert; Anerkennung des Faktors ab Werk aus; Vertrag und Standort vor dem Einschalten (FA7) | mittel, abhängig vom Vertrag der Schule | Offen |
+| AS5 | Bekanntgabe an Google oder Microsoft bei der Anmeldung (Zeitpunkt und Dienst der Anmeldung, bei `max_age` auch die erneute Anmeldung) | hoch | mittel | FA1 bis FA5: minimale Scopes, kein `login_hint`, `hd` und `acr`/`amr` nur geprüft und nicht gespeichert; Anerkennung des Faktors ab Werk aus; Vertrag und Standort vor dem Einschalten (FA7). Umgesetzt mit Core #353 | mittel, abhängig vom Vertrag der Schule | Im Test |
 | AS6 | Synchronisierte Passkeys liegen beim Anbieter der Plattform; wer dessen Konto übernimmt, erhält den Passkey | tief | hoch | PK3, PK5, NK3: Information der Betroffenen; Notfallkonten nur gerätegebunden, soweit das Gerät es meldet; Benutzerverifikation Pflicht für die Anrechnung als zweiter Faktor | mittel | Offen |
 | AS7 | Notfallkonten werden im Alltag genutzt, oder ihre Nutzung bleibt unbemerkt | tief | hoch | NK1 bis NK6: genau zwei, nicht personengebunden, Zugang versiegelt; Meldung an zwei Funktionsadressen ohne Personendaten; Protokoll; Versandfehler sichtbar | tief | Offen |
 | AS8 | Die Benutzerverwaltung zeigt mehr als nötig (z. B. letzte Anmeldung) oder dient der Überwachung von Mitarbeitenden | mittel | mittel | feste Feldliste für `accounts.view` ohne letzte Anmeldung, ohne Einzelheiten zu Passkeys, ohne Export; Rechte `accounts.*` privilegiert | tief | Offen |

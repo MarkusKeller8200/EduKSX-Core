@@ -103,7 +103,7 @@ final class FederationAuditLogoutTest extends TestCase
 
     public function test_protokoll_mit_fester_feldliste_ohne_subjekt_und_tokens(): void
     {
-        $identity = new Identity('gen', self::ISSUER, 'sub-geheim-0001', acr: 'mfa', amr: ['otp'], sid: 'sid-geheim-0001');
+        $identity = new Identity('gen', self::ISSUER, 'sub-geheim-0001', sid: 'sid-geheim-0001');
         FederatedLogin::complete($this->request(), $identity, Federation::accounts());
         $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'falsch']);
         $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'])->assertRedirect('/start/0f1e2d3c-0000-4000-8000-000000000017');

@@ -40,6 +40,18 @@ final class ProviderTest extends TestCase
         $this->assertNull($provider->label);
     }
 
+    public function test_google_mit_festem_aussteller_und_domaenen(): void
+    {
+        $provider = Provider::fromArray('google', ['kind' => 'google', 'client_id' => 'c', 'domains' => ' Schule.Example, ksx.example ,schule.example']);
+
+        $this->assertSame(ProviderKind::Google, $provider->kind);
+        $this->assertSame(Provider::GOOGLE_ISSUER, $provider->issuer);
+        $this->assertSame(['schule.example', 'ksx.example'], $provider->domains);
+        $this->assertFalse($provider->secondFactor);
+        $this->assertSame(['openid'], $provider->scopes);
+        $this->assertSame(['schule.example'], Provider::fromArray('google', ['kind' => 'google', 'issuer' => 'https://accounts.google.com/', 'client_id' => 'c', 'domains' => ['schule.example']])->domains);
+    }
+
     /** @return array<string, array{0: string, 1: array<string, mixed>}> */
     public static function ungueltig(): array
     {
@@ -61,6 +73,13 @@ final class ProviderTest extends TestCase
             'mit Zugangsdaten' => ['gen', ['kind' => 'generic', 'issuer' => 'https://u:p@id.example.test', 'client_id' => 'c']],
             'ohne Aussteller' => ['gen', ['kind' => 'generic', 'client_id' => 'c']],
             'Geheimnis in der Konfiguration' => ['entra', $entra + ['client_secret' => 'geheim']],
+            'Google ohne Domäne' => ['google', ['kind' => 'google', 'client_id' => 'c']],
+            'Google mit leerer Domänenliste' => ['google', ['kind' => 'google', 'client_id' => 'c', 'domains' => ' , ']],
+            'Google mit ungültiger Domäne' => ['google', ['kind' => 'google', 'client_id' => 'c', 'domains' => ['schule']]],
+            'Google mit fremdem Aussteller' => ['google', ['kind' => 'google', 'issuer' => 'https://accounts.example.test', 'client_id' => 'c', 'domains' => ['schule.example']]],
+            'Google mit Faktor des Anbieters' => ['google', ['kind' => 'google', 'client_id' => 'c', 'domains' => ['schule.example'], 'second_factor' => true]],
+            'Domänen bei Entra' => ['entra', $entra + ['domains' => ['schule.example']]],
+            'Domänen bei allgemeinem OIDC' => ['gen', ['kind' => 'generic', 'issuer' => 'https://id.example.test', 'client_id' => 'c', 'domains' => ['schule.example']]],
             'Scope zum Nachladen' => ['gen', ['kind' => 'generic', 'issuer' => 'https://id.example.test', 'client_id' => 'c', 'scopes' => ['openid', 'offline_access']]],
         ];
     }

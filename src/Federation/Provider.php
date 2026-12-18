@@ -16,7 +16,10 @@ use InvalidArgumentException;
  * - Art `ident` (#221): zusätzlich `offline_access` (immer gesetzt) und der Audience-Scope von Zitadel; `acr` zählt nur
  *   mit `second_factor`.
  * - `second_factor`: `acr`/`amr` des Anbieters zählen nur als zweiter Faktor, wenn das für den Anbieter freigegeben ist
- *   (KONZEPT-ANMELDUNG §4, Plan §3 Zeile 4). Vorgabe: nein.
+ *   (KONZEPT-ANMELDUNG §4, Plan §3 Zeile 4). Vorgabe: nein. Bei Google nicht erlaubt: Google belegt keinen Faktor
+ *   (#353, {@see ProviderFactor}).
+ * - Google (#353): Aussteller fest `https://accounts.google.com`; `domains` (Pflicht) nennt die Workspace-Domänen, deren
+ *   `hd` angenommen wird. `domains` gibt es nur bei Google.
  *
  * @experimental
  */
@@ -38,9 +41,18 @@ final readonly class Provider
     public const ENTRA_MULTI_TENANT = ['common', 'organizations', 'consumers'];
 
     /** Erlaubte Einstellungen; alles andere (z. B. ein versehentlich eingetragenes `client_secret`) wird abgewiesen. */
-    public const KEYS = ['kind', 'issuer', 'client_id', 'tenant_id', 'scopes', 'second_factor', 'label'];
+    public const KEYS = ['kind', 'issuer', 'client_id', 'tenant_id', 'scopes', 'second_factor', 'label', 'domains'];
 
-    /** @param  list<string>  $scopes */
+    /** Fester Aussteller von Google (OpenID-Connect-Referenz von Google, Claim `iss`). */
+    public const GOOGLE_ISSUER = 'https://accounts.google.com';
+
+    /** Eine Domäne mit mindestens einem Punkt, Teile aus Buchstaben, Ziffern und Bindestrich (wie Auth\AllowedDomains). */
+    private const DOMAIN = '/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/';
+
+    /**
+     * @param  list<string>  $scopes
+     * @param  list<string>  $domains  nur Google: freigegebene Werte für `hd`, klein geschrieben
+     */
     private function __construct(
         public string $key,
         public ProviderKind $kind,
@@ -50,6 +62,7 @@ final readonly class Provider
         public ?string $tenantId,
         public bool $secondFactor,
         public ?string $label,
+        public array $domains = [],
     ) {}
 
     /**
@@ -67,7 +80,7 @@ final readonly class Provider
             throw new InvalidArgumentException("Anbieter «{$key}»: unbekannte Einstellung ".implode(', ', $unknown).'; das Client-Geheimnis gehört verschlüsselt in die Einstellungen.');
         }
         $kind = ProviderKind::tryFrom((string) ($config['kind'] ?? ''))
-            ?? throw new InvalidArgumentException("Anbieter «{$key}»: Art muss entra, generic oder ident sein.");
+            ?? throw new InvalidArgumentException("Anbieter «{$key}»: Art muss entra, google, generic oder ident sein.");
         $issuer = rtrim(trim((string) ($config['issuer'] ?? '')), '/');
         $clientId = trim((string) ($config['client_id'] ?? ''));
         if ($clientId === '') {
@@ -86,6 +99,13 @@ final readonly class Provider
             }
             if ($issuer !== $expected) {
                 throw new InvalidArgumentException("Anbieter «{$key}»: Aussteller passt nicht zur Mandanten-ID.");
+            }
+        } elseif ($kind === ProviderKind::Google) {
+            if ($issuer === '') {
+                $issuer = self::GOOGLE_ISSUER;
+            }
+            if ($issuer !== self::GOOGLE_ISSUER) {
+                throw new InvalidArgumentException("Anbieter «{$key}»: Google hat den festen Aussteller ".self::GOOGLE_ISSUER.'.');
             }
         } elseif (! self::isHttpsUrl($issuer)) {
             throw new InvalidArgumentException("Anbieter «{$key}»: Aussteller muss eine https-Adresse ohne Anfrage und Fragment sein.");
@@ -107,9 +127,43 @@ final readonly class Provider
             throw new InvalidArgumentException("Anbieter «{$key}»: Scopes nicht erlaubt: ".implode(', ', $unknown).' (nur '.implode(', ', self::SCOPES).').');
         }
 
+        $secondFactor = (bool) ($config['second_factor'] ?? false);
+        $domains = self::domains($key, $kind, $config['domains'] ?? null);
+        if ($kind === ProviderKind::Google && $secondFactor) {
+            throw new InvalidArgumentException("Anbieter «{$key}»: Google belegt keinen zweiten Faktor; second_factor bleibt aus.");
+        }
+
         $label = isset($config['label']) ? trim((string) $config['label']) : null;
 
-        return new self($key, $kind, $issuer, $clientId, $scopes, $tenantId, (bool) ($config['second_factor'] ?? false), $label === '' ? null : $label);
+        return new self($key, $kind, $issuer, $clientId, $scopes, $tenantId, $secondFactor, $label === '' ? null : $label, $domains);
+    }
+
+    /**
+     * Freigegebene Domänen für `hd` (#353): bei Google Pflicht, sonst nicht erlaubt.
+     *
+     * @return list<string>
+     */
+    private static function domains(string $key, ProviderKind $kind, mixed $value): array
+    {
+        if ($kind !== ProviderKind::Google) {
+            if ($value !== null) {
+                throw new InvalidArgumentException("Anbieter «{$key}»: domains gibt es nur bei Google.");
+            }
+
+            return [];
+        }
+        $list = is_string($value) ? explode(',', $value) : (is_array($value) ? $value : []);
+        $domains = array_values(array_unique(array_filter(array_map(fn ($d): string => strtolower(trim((string) $d)), $list), fn (string $d): bool => $d !== '')));
+        if ($domains === []) {
+            throw new InvalidArgumentException("Anbieter «{$key}»: Google braucht mindestens eine freigegebene Domäne (domains).");
+        }
+        foreach ($domains as $domain) {
+            if (preg_match(self::DOMAIN, $domain) !== 1) {
+                throw new InvalidArgumentException("Anbieter «{$key}»: «{$domain}» ist keine Domäne.");
+            }
+        }
+
+        return $domains;
     }
 
     /** Ist das der Anbieter EduKSX-Ident mit Claims nach spec/v2 (#221)? */

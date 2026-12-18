@@ -73,7 +73,7 @@ final class FederatedLoginTest extends TestCase
     {
         return $entra
             ? new Identity('entra', self::ENTRA, $subject, tenantId: $tenant, objectId: self::OID)
-            : new Identity('gen', self::ISSUER, $subject, acr: 'mfa', amr: ['otp'], sid: 'sid-1');
+            : new Identity('gen', self::ISSUER, $subject, providerFactor: true, sid: 'sid-1');
     }
 
     private function request(): Request

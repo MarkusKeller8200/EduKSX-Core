@@ -147,6 +147,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Export höchstens 5000 Einträge | F81 | Im Test |
 | Notfallzugriff: Meldung und Sichtung innert 5 Arbeitstagen | E42 | Im Test |
 | Kontrolle und Vergabe nie bei derselben Person | E47 | Im Test |
+| Anmeldung über einen Anbieter (OIDC): `login.*`, `identity.*`, `logout.succeeded`, `step_up.*` mit Zeitpunkt, Anbieter, interner Konto-ID, Fehlercode und «Faktor vom Anbieter ja/nein»; nie Subjekt, Domäne, `acr`/`amr`, E-Mail-Adresse, Token oder IP; Aufbewahrung 1 Jahr | Core #220, #353; `FederationAudit` | Im Test |
 
 ## Offene Punkte
 
