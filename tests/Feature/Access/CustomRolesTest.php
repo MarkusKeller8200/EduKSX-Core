@@ -274,7 +274,7 @@ final class CustomRolesTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => CustomRoles::migrate(self::ORG, self::HEAD, 'konto-1')));   // zuerst ablösen
 
         CustomRoles::retire(self::ORG, self::HEAD, 'konto-1', 'pedagogy.teacher');
-        DB::table('access_assignments')->where('subject', 'konto-21')->update(['sensitive' => true]);
+        DB::table('access_assignments')->where('subject', 'konto-21')->update(['sensitive' => true, 'decided_by_id' => 'konto-2', 'decided_at' => '2026-12-01 08:00:00']);
         $result = CustomRoles::migrate(self::ORG, self::HEAD, 'konto-1');
 
         // die als sensibel erfasste Zuweisung bleibt ein Antrag für die zweite Person; die alte wirkt bis dahin weiter
