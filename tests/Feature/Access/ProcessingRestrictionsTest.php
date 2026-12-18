@@ -8,6 +8,7 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\LocalClaim;
+use EduKSX\Core\Access\ManifestReleases;
 use EduKSX\Core\Access\ProcessingRestricted;
 use EduKSX\Core\Access\ProcessingRestrictionLifted;
 use EduKSX\Core\Access\ProcessingRestrictionRefused;
@@ -326,6 +327,7 @@ final class ProcessingRestrictionsTest extends TestCase
     public function test_withdrawal_through_the_mapping_blocks_the_approving_authority(): void
     {
         config(['eduksx.access_mappings.enabled' => true]);
+        ManifestReleases::baseline(self::ORG);   // freigegebener Stand des Manifests (R28)
         $id = self::restrict();
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
         $now = CarbonImmutable::now('UTC');
@@ -347,6 +349,7 @@ final class ProcessingRestrictionsTest extends TestCase
     public function test_withdrawal_through_the_first_mapping_counts_the_template(): void
     {
         config(['eduksx.access_mappings.enabled' => true]);
+        ManifestReleases::baseline(self::ORG);   // freigegebener Stand des Manifests (R28)
         $id = self::restrict();
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
         $now = CarbonImmutable::now('UTC');
