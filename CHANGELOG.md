@@ -14,6 +14,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `access.processing.*`: abgewiesene Versuche, Erinnerungen und `authority_viewed` 12 Monate, die Schritte 5 Jahre
   (`category()` nimmt das Ergebnis). `access.processing.removed` nennt den gelöschten Datensatz nicht mehr. Der
   Problemcode bleibt `processing_restricted` (snake_case wie alle Codes).
+- **Konformitätstest der eingeschränkten Bearbeitung geschärft (#346 a; DB-Standard B13 EB7):**
+  `assertProcessingRestrictionOrderConforms()` vergleicht ohne Lese- und Schreibrecht auch die Kopfzeilen (`ETag`,
+  `Location`, `Content-Location`, `Last-Modified`, `Content-Type`, `Content-Length`, `Cache-Control`, `Link`, `Allow`,
+  `Vary`; Liste in `$processingRestrictionHeaders`) und verlangt, dass eine Abweisung weder `ETag` noch `Location`
+  trägt. Neu, freiwillig: `$writeOnly` (nur Schreibrecht ohne Leserecht: `403 processing_restricted`) und `$bulk`
+  (Sammelaufruf: je Element zählt das Leserecht). Bestehende Aufrufe mit zwei Angaben laufen unverändert weiter.
 
 ### Doku
 

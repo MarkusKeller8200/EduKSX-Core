@@ -301,31 +301,87 @@ trait AssertsConformance
     }
 
     /**
-     * DB-Standard B13 EB7 und EB8 (DB-E30, #338): Reihenfolge der Prüfung bei eingeschränkter Bearbeitung. Das Modul
-     * gibt zwei Schreibversuche auf denselben Datensatz; jeder setzt oder entfernt die Einschränkung nach dem Argument
-     * und liefert die Antwort.
+     * DB-Standard B13 EB7 und EB8 (DB-E30, #338, #346): Reihenfolge der Prüfung bei eingeschränkter Bearbeitung. Das
+     * Modul gibt Schreibversuche auf denselben Datensatz; jeder setzt oder entfernt die Einschränkung nach dem
+     * Argument und liefert die Antwort.
      *
-     * - Ohne Leserecht (und ohne Schreibrecht) ist die Antwort mit und ohne Einschränkung dieselbe (Status und Inhalt
-     *   ohne `request_id`), nie `processing_restricted`.
+     * - Ohne Lese- und ohne Schreibrecht ist die Antwort mit und ohne Einschränkung dieselbe: Status, Inhalt ohne
+     *   `request_id` und die Kopfzeilen aus {@see $processingRestrictionHeaders} (u. a. `ETag`, `Location`); nie
+     *   `processing_restricted`.
      * - Mit Leserecht und ungültigen Angaben antwortet ein eingeschränkter Datensatz mit `403 processing_restricted`,
-     *   vor Validierung, `If-Match` und Eindeutigkeit.
+     *   vor Validierung, `If-Match` und Eindeutigkeit, ohne `ETag` und `Location`.
+     * - Nur mit Schreibrecht, ohne Leserecht (Import, Servicekonto; `$writeOnly`, gültige Angaben): eingeschränkt
+     *   `403 processing_restricted` ohne `ETag` und `Location`, ohne Einschränkung nie dieser Code.
+     * - Sammelaufruf (`$bulk`): je Element zählt das Leserecht. Der Aufruf enthält ein Element, das die Person nicht
+     *   sehen darf, und eines, das sie sehen darf; das erste Argument schränkt das verborgene, das zweite das sichtbare
+     *   Element ein. Das verborgene Element verändert die Antwort nie; das sichtbare meldet `processing_restricted`.
+     *   Scheitert der Aufruf schon ohne Einschränkung am verborgenen Element (alles oder nichts, API-Standard), entfällt
+     *   die Meldung des sichtbaren Elements; die übrigen Vergleiche gelten weiter.
+     *
+     * Module ohne Schreibzugriff nur mit Schreibrecht bzw. ohne Sammelaufrufe lassen `$writeOnly` bzw. `$bulk` weg.
      *
      * @param  Closure(bool): TestResponse  $withoutRead
      * @param  Closure(bool): TestResponse  $withReadInvalid
+     * @param  (Closure(bool): TestResponse)|null  $writeOnly
+     * @param  (Closure(bool, bool): TestResponse)|null  $bulk
      */
-    public function assertProcessingRestrictionOrderConforms(Closure $withoutRead, Closure $withReadInvalid): void
+    public function assertProcessingRestrictionOrderConforms(Closure $withoutRead, Closure $withReadInvalid, ?Closure $writeOnly = null, ?Closure $bulk = null): void
     {
         $plain = $withoutRead(false);
         $restricted = $withoutRead(true);
         $this->assertNotSame('processing_restricted', $restricted->json('code'), 'Ohne Leserecht nie processing_restricted (B13 EB7, DB-E30).');
-        $this->assertSame($plain->getStatusCode(), $restricted->getStatusCode(), 'Ohne Leserecht verrät der Status die Einschränkung (B13 EB7).');
-        $strip = fn (mixed $body): mixed => is_array($body) ? array_diff_key($body, ['request_id' => true]) : $body;
-        $this->assertSame($strip($plain->json()), $strip($restricted->json()), 'Ohne Leserecht verrät die Antwort die Einschränkung (B13 EB7).');
+        $this->assertProcessingRestrictionHidden($plain, $restricted, 'Ohne Leserecht');
 
         $refused = $withReadInvalid(true);
-        $this->assertSame(403, $refused->getStatusCode(), 'Mit Leserecht antwortet ein eingeschränkter Datensatz mit 403, vor der Validierung (B13 EB7).');
-        $this->assertSame('processing_restricted', $refused->json('code'), 'Mit Leserecht erwartet: processing_restricted (B13 EB3, EB7).');
+        $this->assertProcessingRestrictionRefused($refused, 'Mit Leserecht, vor der Validierung');
         $this->assertNotSame('processing_restricted', $withReadInvalid(false)->json('code'), 'Ohne Einschränkung nie processing_restricted.');
+
+        if ($writeOnly !== null) {
+            $this->assertProcessingRestrictionRefused($writeOnly(true), 'Nur mit Schreibrecht (Import, Servicekonto)');
+            $this->assertNotSame('processing_restricted', $writeOnly(false)->json('code'), 'Nur mit Schreibrecht, ohne Einschränkung nie processing_restricted.');
+        }
+
+        if ($bulk !== null) {
+            $free = $bulk(false, false);
+            $this->assertStringNotContainsString('processing_restricted', (string) $free->getContent(), 'Sammelaufruf ohne Einschränkung nie processing_restricted.');
+            $this->assertProcessingRestrictionHidden($free, $bulk(true, false), 'Sammelaufruf, Element ohne Leserecht');
+            $visible = $bulk(false, true);
+            if ($free->getStatusCode() < 400) {
+                $this->assertStringContainsString('processing_restricted', (string) $visible->getContent(), 'Sammelaufruf: Das sichtbare, eingeschränkte Element meldet processing_restricted (B13 EB7).');
+            }
+            $this->assertProcessingRestrictionHidden($visible, $bulk(true, true), 'Sammelaufruf, Element ohne Leserecht neben einem abgewiesenen Element');
+        }
+    }
+
+    /**
+     * Kopfzeilen, an denen sich eine Einschränkung ablesen liesse (B13 EB7). `Date`, `X-Request-Id`, Cookies und
+     * Zähler der Ratenbegrenzung weichen zwischen zwei Aufrufen zu Recht ab und fehlen deshalb.
+     *
+     * @var list<string>
+     */
+    protected array $processingRestrictionHeaders = [
+        'ETag', 'Location', 'Content-Location', 'Last-Modified', 'Content-Type', 'Content-Length', 'Cache-Control', 'Link', 'Allow', 'Vary',
+    ];
+
+    /** Zwei Antworten verraten die Einschränkung nicht: Status, Kopfzeilen und Inhalt (ohne `request_id`) sind gleich. */
+    private function assertProcessingRestrictionHidden(TestResponse $plain, TestResponse $restricted, string $case): void
+    {
+        $this->assertSame($plain->getStatusCode(), $restricted->getStatusCode(), "{$case}: Der Status verrät die Einschränkung (B13 EB7).");
+        foreach ($this->processingRestrictionHeaders as $header) {
+            $this->assertSame($plain->headers->get($header), $restricted->headers->get($header), "{$case}: Die Kopfzeile {$header} verrät die Einschränkung (B13 EB7).");
+        }
+        $strip = fn (mixed $body): mixed => is_array($body) ? array_diff_key($body, ['request_id' => true]) : $body;
+        $this->assertSame($strip($plain->json()), $strip($restricted->json()), "{$case}: Die Antwort verrät die Einschränkung (B13 EB7).");
+    }
+
+    /** Abgewiesener Schreibversuch: `403 processing_restricted`, nichts ausgeführt, also weder `ETag` noch `Location`. */
+    private function assertProcessingRestrictionRefused(TestResponse $refused, string $case): void
+    {
+        $this->assertSame(403, $refused->getStatusCode(), "{$case}: Ein eingeschränkter Datensatz antwortet mit 403 (B13 EB7).");
+        $this->assertSame('processing_restricted', $refused->json('code'), "{$case}: erwartet processing_restricted (B13 EB3, EB7).");
+        foreach (['ETag', 'Location'] as $header) {
+            $this->assertFalse($refused->headers->has($header), "{$case}: Die Abweisung trägt keine Kopfzeile {$header}; der Schreibzugriff wird nie ausgeführt (B13 EB7).");
+        }
     }
 
     /**
