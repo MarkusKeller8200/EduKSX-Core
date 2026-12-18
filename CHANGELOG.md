@@ -15,6 +15,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.guest_access.enabled`; Tabellen `guest_accesses`, `guest_access_codes`, `guest_access_sessions`
   (`vendor:publish --tag=eduksx-guest-access-migrations`). Der Claim eines Gastes im lokalen Betrieb folgt mit
   Etappe 2b; für Module ändert sich nichts.
+- **Excel und CSV (#96):** Neuer Bereich `Spreadsheet`, aus dem Glossary übernommen und ohne Zusatzpaket:
+  `SpreadsheetReader` (erstes Blatt einer `.xlsx` oder CSV, nur verlangte Spalten, Grenzen für Zeilen, Grösse und
+  ZIP-Inhalt), `SpreadsheetWriter` (CSV für Excel Schweiz mit Schutz gegen Formeln, `.xlsx` nur mit Texten),
+  `Download` (Anhang mit `private, no-store`, bereinigter Dateiname) und das Ereignis `TableExported` zum
+  Protokollieren im Modul. Für Excel braucht PHP die Erweiterung `zip` (in `composer.json` unter `suggest`).
 - **Rollenmodell, Datenschutz-Folgenabschätzung (#176):** `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md` beurteilt das
   Rollen- und Berechtigungsmodell (Daten des Modells, Verhältnismässigkeit, 23 Risiken mit Massnahmen, Merkmale für
   die Vorabkontrolle, offene Punkte für die Fachperson). Entwurf: Prüfung, Entscheid über die Vorabkontrolle und
@@ -102,6 +107,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   angeschlossene Protokoll. Ohne angeschlossenes Protokoll verweigert `AccessCheck` solche Zugriffe (Grund
   `audit_unavailable`). Die Freigabe (`approval`) wird nur bei der Zuweisung geprüft. Das Protokoll selbst folgt mit
   Etappe 2c (#157).
+- **Rollenmodell, Etappe 2b, erster Teil (#156):** `Access\Assignment` (lokale Zuweisung als Wertobjekt) und
+  `Access\AssignmentRules` (Regeln der Vergabe als reine Prüfung: zuweisbare Rolle, Geltungsbereiche, Enddatum
+  Pflicht nach R9, Grundlage nach E49, Funktionstrennung nach E47, zweite Person nach E36 und R32). Festlegungen
+  F11–F13 im Konzept. Noch ohne Speicherung; für Module ändert sich nichts.
 - **Protokollpflicht, Auflagen der Abschlussprüfung 2a (#148; E33, E68):** Der Eintrag ans Protokoll nennt neu
   Referenz des Akteurs, Organisation und Konfigurationsversion (`AccessAudit::record()`); auch frühe Ablehnungen
   (Sperrstand aus, fremde Organisation, leere Abfrage, Gate ohne Claim) werden gekennzeichnet und vermerkt; der

@@ -50,6 +50,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Archivangebot «anbieten, dann löschen» (PDF/A + CSV, Prüfsummen, Erinnerung) | `Archive\ArchiveOffers`, `Archive\ArchivePackage` | DB B3 |
 | Deutsche Beschreibungen je Tabelle, Spalte und Wert, Kommentar in PostgreSQL | `Data\Descriptions`, `StrictSchema::comment()` | DB A8 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
+| Excel und CSV lesen und schreiben, Download, Schutz gegen Formeln | `Spreadsheet\SpreadsheetReader`, `Spreadsheet\SpreadsheetWriter`, `Spreadsheet\Download` | #96 |
 
 ### Kern und Zusatz
 
@@ -271,6 +272,7 @@ Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Mode
 | `Access\IdentAccessClient`, Befehl `eduksx:zugriffsstand` | Abruf bei Ident mit dem Dienst-Token des Moduls (S2): Abgleich des Sperrstands jede Minute und sofort bei einer Lücke (`AccessState::sync()`, E52), Herkunft einer Zuweisung (`assignment()`, E53). Antworten werden gegen `spec/v2` geprüft; misslingt der Abruf, wird nichts freigegeben. Organisationen nimmt `AccessState::track()` in den Abgleich auf. Die Gegenstelle in Ident folgt mit Ident #36 | Im Test |
 | `Access\AccessCheck`, `Access\AccessRequest`, `Access\AccessDecision`, `Access\AccessResolver` | Einheitliche Prüfung: `AccessCheck::decide($claim, $request)` entscheidet für ein Objekt, `scopes()` liefert dieselben Wege für die Einschränkung von Abfragen. Das Modul nennt in `AccessRequest` alle Geltungsbereiche des Objekts (Typ → IDs); fehlt einer, den die Zuweisung verlangt, wird verweigert (R34). Geprüft wird je Weg: Modulrolle enthält das Recht, vererbbar (R27), delegierbar (E38), Befristung, zulässige Geltungsbereiche (R16), alle Geltungsbereiche treffen das Objekt (R17, R21); davor Schutzklasse `system` (R8), Akteur, Step-up, veralteter Sperrstand bei privilegierten und besonders schützenswerten Rechten (R38). Die Art des Akteurs (`actor` im Claim, E60) und Step-up (zweiter Faktor, höchstens 15 Minuten alt, R7) liest die Prüfung aus dem Token, nie vom Modul. `scopes()` verlangt die Typen, die das Modul in die Abfrage übersetzt, und lässt Wege mit anderen Typen weg. `AccessDecision::explain()` nennt Herkunft und Gründe ohne Namen und ist nur für den Inspektor der Rechteverwaltung; ins Protokoll gehört `forLog()`, als JSON geht nur «erlaubt» oder «verweigert» hinaus | Im Test |
 | `Access\AccessAudit` | Protokollpflicht der Zugriffsprüfung (E33, E68): `AccessAudit::required()` sagt, welche Entscheide ins Sicherheitsprotokoll gehören (Ablehnungen, privilegierte und besonders schützenswerte Rechte, `audit`, `access.*`, Plattformkontext, Gäste und Servicekonten); `AccessDecision->audit` kennzeichnet sie. `AccessAudit::using($schreiber)` schliesst das Protokoll an (Etappe 2c); der Eintrag nennt Recht, Entscheid, Grund, Zuweisungen, Art und Referenz des Akteurs, Organisation, Konfigurationsversion und Kontext – keine Namen, Rollen oder Geltungsbereiche. **Ohne angeschlossenes Protokoll verweigert `AccessCheck` protokollpflichtige Zugriffe** (Grund `audit_unavailable`) | Im Test |
+| `Access\Assignment`, `Access\AssignmentRules` | Etappe 2b, erster Teil: lokale Zuweisung als Wertobjekt (Person mit Funktionsrolle oder Servicekonto mit Modulrollen, Geltungsbereiche, Gültigkeit in UTC mit exklusivem Ende, Grundlage, Stellvertretung) und die Regeln der Vergabe als reine Prüfung: `problems()` (Rolle, Bereiche, Enddatum Pflicht R9, Grundlage E49), `combinationProblems()` (Funktionstrennung E47), `grantProblems()` (zweite Person, E36, R32). Speicherung, Vergabebefugnis und Sperren folgen | Im Test |
 | `Access\AccessGates`, `Access\AccessScoped` | Gates von Laravel für Schema 2: `AccessGates::register($claimOf)` legt je Recht ein Gate an, das über `AccessCheck` entscheidet. `Gate::allows('pupils.read', $pupil)` nimmt die Geltungsbereiche aus `AccessScoped::accessScopes()` oder aus einer Liste; ohne Objekt gelten nur Wege für die ganze Organisation. Kein `Gate::before`, kein Super-Admin an der Prüfung vorbei (F8) | Im Test |
 | `Access\PlatformClaim`, `Access\PlatformEntry`, `AccessCheck::decidePlatform()` | Plattformkontext (R45, E61, E62): liest den eigenen Claim `eduksx_platform` (Modulrolle, Zuweisung, Ablauf; keine Organisation, keine Geltungsbereiche) und prüft Rechte mit Kontext `platform` nur gegen ihn; `eduksx_roles` gilt dafür nie und umgekehrt. Der Sperrstand der Plattform je Modul liegt unter `AccessState::PLATFORM` (Meldung und Abgleich mit `context: platform`); ist er veraltet, werden alle Plattformrechte verweigert. Ein Plattformrecht ist mindestens `privileged` und verlangt Step-up (E65); Gäste erhalten keines (E64), Servicekonten sind vom Step-up ausgenommen. `eduksx:zugriffsstand` gleicht ihn ab, sobald das Manifest Rechte der Plattform kennt; `AccessGates::register($claimOf, $platformClaimOf)` schliesst die Gates an | Im Test |
 | `Access\AccessOrigin` | Vollständige Herkunft einer Zuweisung aus dem Claim (E53): `AccessOrigin::of($claim, $assignment)` holt sie für den Inspektor immer frisch bei Ident; `scopes()` liefert die Geltungsbereiche, auch `pupil` und `relation` (E45), und hält nur diese kurz vor (höchstens bis zum Ablauf des Tokens und der Zuweisung, getrennt nach Modul, Organisation, Akteur, Zuweisung und Konfigurationsversion; jeder Treffer wird erneut gegen den Claim geprüft). Nur für geltende, nicht gesperrte Zuweisungen des Claims und nur bei aktuellem Sperrstand; passt die Antwort nicht zum Claim (bei Gästen zur Gastsitzung) oder ist Ident nicht erreichbar, gibt es `null` und der Aufrufer verweigert. Eigener Cache-Store mit `EDUKSX_ACCESS_ORIGIN_STORE` (`eduksx.access_state.origin_store`). Im lokalen Betrieb folgt die Herkunft mit Etappe 2b | Im Test |
@@ -370,6 +372,28 @@ SocialSecurityNumber::format($eingabe);                      // '756.1234.5678.9
 // Import: falsche Prüfziffer nur als Hinweis, Zeile bleibt
 $rule = new SocialSecurityNumberRule(checkDigit: false);
 $hinweis = SocialSecurityNumber::problem($eingabe) === SocialSecurityNumber::CHECK_DIGIT;
+```
+
+### Excel und CSV
+
+Aus dem Glossary übernommen (#96), ohne Zusatzpaket; für Excel braucht PHP die Erweiterung `zip`.
+
+- **Lesen:** `SpreadsheetReader::read($pfad, $originalname, $spalten, $maxZeilen = 5000)` liest das erste Blatt einer
+  `.xlsx` oder eine CSV (UTF-8 oder Windows-1252, Trenner `;`, `,` oder Tab). Zurück kommen nur die verlangten Spalten (auch im
+  Kopf); alle anderen werden verworfen. Grenzen: Zeilen, CSV höchstens 50 MB, `.xlsx` entpackt höchstens 50 MB, 1000
+  Einträge und Spalten bis XFD. Fehler als `SpreadsheetException` mit festem Text, der in der Oberfläche erscheinen darf.
+- **Schreiben:** `SpreadsheetWriter::csv()` (UTF-8 mit BOM, Semikolon, wie Excel Schweiz) und `::xlsx()` (Texte,
+  erste Zeile fett und fixiert, Filter). In CSV bekommen Werte mit `=`, `+`, `-`, `@`, Tab oder Wagenrücklauf am Anfang
+  ein «'» davor (`SpreadsheetWriter::safe()`); in `.xlsx` sind alle Zellen Text.
+- **Herunterladen:** `Download::table('xlsx'|'csv', $kopf, $zeilen, 'faecher')` liefert die Datei mit
+  `Cache-Control: private, no-store` und meldet `Spreadsheet\TableExported` (Format, Dateiname, Zahl der Zeilen, nie
+  Inhalte). Das Modul protokolliert den Export mit eigenem Kontext; `Download::file()` und `SpreadsheetWriter`
+  allein melden nichts. Der Dateiname beschreibt den Inhalt und nennt nie
+  eine Person; Core kürzt ihn auf Buchstaben, Ziffern, `.`, `-` und `_`.
+
+```php
+['rows' => $zeilen] = SpreadsheetReader::read($datei->getRealPath(), $datei->getClientOriginalName(), ['Name', 'Kürzel']);
+return Download::table('xlsx', ['Name', 'Kürzel'], $faecher, 'faecher', sheet: 'Fächer');
 ```
 
 ### Sicherheitsprotokoll
