@@ -4,8 +4,8 @@ namespace EduKSX\Core\Http\Controllers;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAdmin;
-use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessAdministration;
+use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\ClaimAuthority;
