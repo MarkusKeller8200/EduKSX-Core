@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 /**
  * Registrierung mit Einladung und Freigabe (#354, KONZEPT-ANMELDUNG §3b, AN9, RG1–RG10). Stufe je Modul über die
@@ -68,7 +69,7 @@ final class AccountRequests
                 'options' => ['off' => 'aus', 'invitation' => 'nur Einladung', 'approval' => 'Selbstregistrierung mit Freigabe', 'open' => 'Selbstregistrierung ohne Freigabe'],
                 'hint' => 'Wirkt erst mit hinterlegter Version des Datenschutzhinweises. Einladungen sind in jeder Stufe ausser «aus» möglich.'],
             self::PRIVACY_NOTICE => ['type' => 'text', 'label' => 'Version des Datenschutzhinweises', 'default' => '', 'group' => 'auth',
-                'pattern' => '/^[A-Za-z0-9._-]{0,20}$/', 'patternHint' => 'z. B. 2026-12 oder 1.2 (höchstens 20 Zeichen)'],
+                'pattern' => '/^[A-Za-z0-9._-]{1,20}$/', 'pattern_hint' => 'z. B. 2026-12 oder 1.2 (höchstens 20 Zeichen)'],
             'auth.invitation_days' => ['type' => 'int', 'label' => 'Einladung gültig', 'default' => 7, 'min' => 1, 'max' => 14, 'unit' => 'Tage', 'group' => 'auth'],
             'auth.registration_confirm_hours' => ['type' => 'int', 'label' => 'Bestätigungslink der Registrierung gültig', 'default' => 24, 'min' => 1, 'max' => 24, 'unit' => 'Stunden', 'group' => 'auth'],
             'auth.activation_hours' => ['type' => 'int', 'label' => 'Aktivierungslink gültig', 'default' => 72, 'min' => 1, 'max' => 72, 'unit' => 'Stunden', 'group' => 'auth'],
@@ -99,8 +100,21 @@ final class AccountRequests
         if (! in_array($mode, self::MODES, true) || self::privacyNoticeVersion() === '') {
             return 'off';
         }
+        // gleiche Antwortzeit nur mit echter Warteschlange (RG7): mit `sync` bleibt nur die Einladung
+        if (in_array($mode, ['approval', 'open'], true) && ! self::asyncQueue()) {
+            return 'invitation';
+        }
 
         return $mode;
+    }
+
+    /** Läuft die Warteschlange getrennt von der Anfrage? `allow_sync_queue` nur für Tests. */
+    public static function asyncQueue(): bool
+    {
+        $connection = (string) config('queue.default', 'sync');
+
+        return config('queue.connections.'.$connection.'.driver', $connection) !== 'sync'
+            || (bool) config('eduksx.account_requests.allow_sync_queue', false);
     }
 
     public static function privacyNoticeVersion(): string
@@ -134,7 +148,7 @@ final class AccountRequests
         if ($this->accounts->exists($email, $organizationId)) {
             return 'exists';
         }
-        $this->expireOverdue();
+        self::expireOverdue();
         $fourEyes = RoleRequests::requiresRequest($role);
         $request = new AccountRequest;
         $request->forceFill([
@@ -171,6 +185,9 @@ final class AccountRequests
         if (! in_array(self::mode(), ['approval', 'open'], true)) {
             $this->deny('email', 'Die Registrierung ist nicht offen.');
         }
+        if (SpamGuard::active() === 'none') {
+            $this->deny('form', 'Die Registrierung braucht einen Spam-Schutz.');   // RG2: Pflicht
+        }
         SpamGuard::check($request);
         $email = $this->normalizeEmail($email);
         $displayName = $this->normalizeName($displayName);
@@ -197,10 +214,10 @@ final class AccountRequests
         if (! in_array(self::mode(), ['approval', 'open'], true) || ! AllowedDomains::allows($email)) {
             return;
         }
-        if ($this->accounts->exists($email, $organizationId)) {
+        if (! $this->accounts->acceptsRegistration($organizationId) || $this->accounts->exists($email, $organizationId)) {
             return;
         }
-        $this->expireOverdue();
+        self::expireOverdue();
         $hours = $this->setting('auth.registration_confirm_hours', 24, 24);
         $request = new AccountRequest;
         $request->forceFill([
@@ -242,7 +259,11 @@ final class AccountRequests
 
                 return null;
             }
-            $request->forceFill(['status' => 'invited', 'role' => $this->accounts->lowestRole($request->organization_id),
+            $lowest = $this->accounts->lowestRole($request->organization_id);
+            if (! in_array($lowest, $this->accounts->assignableRoles($request->organization_id), true) || RoleRequests::requiresRequest($lowest)) {
+                throw new LogicException('AccountProvisioning::lowestRole() muss eine vergebbare Rolle ohne Vier-Augen-Pflicht liefern (RG4).');
+            }
+            $request->forceFill(['status' => 'invited', 'role' => $lowest,
                 'expires_at' => now()->addHours($this->activationHours())]);
             $next = $this->newToken($request);
             $request->save();
@@ -253,7 +274,8 @@ final class AccountRequests
 
     /**
      * Offene Anfragen der eigenen Organisation für die Freigabe (RG3, RG9): wartend auf Freigabe bzw. auf die zweite
-     * Person und verschickte Einladungen. Ohne Organisation nur Anfragen der Plattform (R10).
+     * Person und verschickte Einladungen. Ohne Organisation nur Anfragen der Plattform (R10). Wer nur einladen darf,
+     * sieht nur die eigenen Einladungen.
      *
      * @return Collection<int, AccountRequest>
      */
@@ -261,9 +283,12 @@ final class AccountRequests
     {
         $this->assertActor($actor, AccountRights::APPROVE, AccountRights::INVITE);
         $organizationId = $this->accounts->organizationId($actor);
+        $approver = $this->allows($actor, AccountRights::APPROVE);
 
         return AccountRequest::query()
             ->when($organizationId === null, fn ($q) => $q->whereNull('organization_id'), fn ($q) => $q->where('organization_id', $organizationId))
+            // ohne Freigaberecht nur die eigenen Einladungen (Datenminimierung)
+            ->when(! $approver, fn ($q) => $q->where('kind', AccountRequest::INVITATION)->where('requested_by_id', $this->id($actor)))
             ->whereIn('status', ['pending_approval', 'invited'])
             ->where('expires_at', '>', now())
             ->orderBy('created_at')
@@ -291,7 +316,9 @@ final class AccountRequests
                 if ($locked->requested_by_id === $this->id($actor)) {
                     $this->deny('request', 'Die Bestätigung muss eine zweite Person geben, nicht die einladende.');
                 }
-                $role = $locked->role;
+                $role = (string) $locked->role;
+                $scopes = null;   // Rolle und Geltungsbereiche der Einladung bleiben (Vier-Augen-Prinzip)
+                $this->assertRole($role, $locked->organization_id, 'role');
             } else {
                 if ($role === null) {
                     $this->deny('role', 'Bitte eine Rolle wählen.');
@@ -433,18 +460,30 @@ final class AccountRequests
      *
      * @return int Anzahl
      */
-    public function expireOverdue(): int
+    public static function expireOverdue(): int
     {
         if (! self::installed()) {
             return 0;
         }
         $count = AccountRequest::query()->where('status', 'unconfirmed')->where('expires_at', '<=', now())->delete();
-        AccountRequest::query()->whereIn('status', ['pending_approval', 'invited'])->where('expires_at', '<=', now())
-            ->lazyById(200)->each(function (AccountRequest $request) use (&$count): void {
-                $this->close($request, 'expired', null);
-                $this->log('accounts.request_expired', $request, null, ['kind' => $request->kind]);
-                $count++;
+        $ids = AccountRequest::query()->whereIn('status', ['pending_approval', 'invited'])->where('expires_at', '<=', now())->pluck('id');
+        foreach ($ids as $id) {
+            // je Zeile gesperrt und neu geprüft: ein paralleler Schritt (Freigabe, zweiter Lauf) gewinnt
+            $expired = DB::transaction(function () use ($id): ?AccountRequest {
+                $request = AccountRequest::query()->lockForUpdate()->find($id);
+                if (! $request instanceof AccountRequest || ! in_array($request->status, ['pending_approval', 'invited'], true) || $request->expires_at->isFuture()) {
+                    return null;
+                }
+                self::clear($request, 'expired');
+                $request->save();
+
+                return $request;
             });
+            if ($expired instanceof AccountRequest) {
+                self::record('accounts.request_expired', $expired, null, ['kind' => $expired->kind]);
+                $count++;
+            }
+        }
 
         return $count;
     }
@@ -504,17 +543,16 @@ final class AccountRequests
     /** Abschluss: Angaben und Hashes löschen, Status setzen (RG6). */
     private function close(AccountRequest $request, string $status, ?Authenticatable $actor): void
     {
-        $request->forceFill([
-            'status' => $status,
-            'email' => null,
-            'email_hash' => null,
-            'display_name' => null,
-            'token_hash' => null,
-        ]);
+        self::clear($request, $status);
         if ($actor !== null && $request->decided_by_id === null && $request->requested_by_id !== $this->id($actor)) {
             $request->forceFill(['decided_by_id' => $this->id($actor), 'decided_at' => now()]);
         }
         $request->save();
+    }
+
+    private static function clear(AccountRequest $request, string $status): void
+    {
+        $request->forceFill(['status' => $status, 'email' => null, 'email_hash' => null, 'display_name' => null, 'token_hash' => null]);
     }
 
     private function newToken(AccountRequest $request): string
@@ -639,10 +677,16 @@ final class AccountRequests
     /** @param  array<string, mixed>  $details  nur Art, Rolle, Zahlen (R12): nie Adresse, Hash, Token, Name */
     private function log(string $action, AccountRequest $request, ?Authenticatable $actor, array $details, string $result = 'ok', ?string $accountId = null): void
     {
+        self::record($action, $request, $actor, $details, $result, $accountId);
+    }
+
+    /** @param  array<string, mixed>  $details */
+    private static function record(string $action, AccountRequest $request, ?Authenticatable $actor, array $details, string $result = 'ok', ?string $accountId = null): void
+    {
         if (! SecurityLog::installed()) {
             return;
         }
-        $id = $actor !== null ? $this->id($actor) : null;
+        $id = $actor !== null ? (string) $actor->getAuthIdentifier() : null;
         $details += $accountId !== null ? ['account_id' => $accountId] : [];
         SecurityLog::step($action, ['type' => 'account_request', 'id' => $request->id], $result, $request->organization_id, $details, null,
             $actor !== null ? new Actor('user', Str::isUuid((string) $id) ? $id : null) : Actor::system());

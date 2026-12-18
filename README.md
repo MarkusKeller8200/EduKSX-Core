@@ -70,6 +70,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Bestätigung mit zweitem Faktor | `eduksx.step_up.routes` | – | Routen `eduksx.step-up*` |
 | Archivangebot | `eduksx.archive_offers.enabled` | `eduksx-archive-migrations` | Zeitplan `eduksx-archive-offers` |
 | Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
+| Registrierung mit Einladung (#354) | `eduksx.auth.local`, Einstellung `auth.registration` mit Version des Datenschutzhinweises; `AccountProvisioning` binden | `eduksx-account-request-migrations` | Zeitplan `eduksx-account-requests` (stündlich, erst mit Tabelle) |
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich) |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |

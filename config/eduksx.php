@@ -88,6 +88,9 @@ return [
     | - links: Pfade im Modul für Bestätigung und Aktivierung; der Token wird als letzter Teil angehängt
     | - limits: [Anzahl, Sekunden] je Adresse, Herkunft, einladender Person, Organisation (RG7)
     | - retention_days: abgeschlossene Zeilen ohne Personendaten, höchstens 30 (RG6)
+    | Selbstregistrierung braucht eine echte Warteschlange (gleiche Antwortzeit, RG7; mit `sync` gilt nur Einladung)
+    | und einen Spam-Schutz. Fehlgeschlagene Aufträge enthalten die Adresse verschlüsselt: queue:prune-failed
+    | --hours=720 im Zeitplan des Moduls. allow_sync_queue nur für Tests.
     | Tabelle: php artisan vendor:publish --tag=eduksx-account-request-migrations
     */
     'account_requests' => [
@@ -105,6 +108,7 @@ return [
             'invitations_per_organization' => [200, 86400],
         ],
         'retention_days' => 30,
+        'allow_sync_queue' => false,
     ],
 
     /*

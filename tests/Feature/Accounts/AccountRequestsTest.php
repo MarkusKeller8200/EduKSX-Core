@@ -11,6 +11,7 @@ use EduKSX\Core\Accounts\NewAccount;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Settings\Settings;
+use EduKSX\Core\Spam\SpamGuard;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
@@ -36,6 +37,7 @@ final class AccountRequestsTest extends TestCase
 
     protected function defineDatabaseMigrations(): void
     {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/history');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/settings');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/account-requests');
@@ -45,7 +47,10 @@ final class AccountRequestsTest extends TestCase
     {
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.auth.local', true);
-        $app['config']->set('eduksx.spam.provider', 'none');
+        $app['config']->set('eduksx.spam.provider', 'honeypot');
+        $app['config']->set('eduksx.spam.min_seconds', 0);
+        $app['config']->set('queue.default', 'sync');
+        $app['config']->set('eduksx.account_requests.allow_sync_queue', true);
         $app['config']->set('eduksx.access', [
             'abilities' => [
                 'accounts.invite' => ['scope_action' => 'admin'],
@@ -121,9 +126,13 @@ final class AccountRequestsTest extends TestCase
         }
     }
 
+    /** Formular mit leerem Honeypot und gültigem Zeitpunkt (Spam-Schutz ist Pflicht, RG2). */
     private function registerRequest(): Request
     {
-        return Request::create('/registrieren', 'POST', server: ['REMOTE_ADDR' => '192.0.2.10']);
+        $fields = SpamGuard::fields();
+
+        return Request::create('/registrieren', 'POST', [SpamGuard::HONEYPOT_FIELD => '', SpamGuard::TIME_FIELD => $fields['time'] ?? ''],
+            server: ['REMOTE_ADDR' => '192.0.2.10']);
     }
 
     public function test_aus_ohne_einstellung_und_ohne_datenschutzhinweis(): void
@@ -221,7 +230,7 @@ final class AccountRequestsTest extends TestCase
     public function test_selbstregistrierung_ohne_opt_in_kein_zugang_ohne_freigabe_kein_konto(): void
     {
         $this->enable('approval');
-        $this->service()->register($this->registerRequest(), 'neu@schule.example');
+        $this->service()->register($this->registerRequest(), 'neu@schule.example', null, self::ORG_A);
         $request = AccountRequest::query()->sole();
         $this->assertSame('unconfirmed', $request->status);
         $this->assertSame('2026-12', $request->privacy_notice_version);
@@ -303,7 +312,6 @@ final class AccountRequestsTest extends TestCase
     public function test_spam_schutz_weist_ab(): void
     {
         $this->enable('approval');
-        config(['eduksx.spam.provider' => 'honeypot']);
         $request = $this->registerRequest();
         $request->merge(['eduksx_website' => 'http://spam.example']);
         $this->expectException(ValidationException::class);
@@ -423,7 +431,7 @@ final class AccountRequestsTest extends TestCase
         $this->service()->confirm($this->tokenFrom('confirm'));
         $this->service()->reject($this->user('2', 'approver'), AccountRequest::query()->where('status', 'pending_approval')->sole());
 
-        $rows = DB::table('security_events')->where('action', 'like', 'accounts.%')->get();
+        $rows = DB::table('security_events')->where('action', 'like', 'accounts.%')->orderBy('id')->get();
         $this->assertSame(['accounts.invited', 'accounts.created', 'accounts.request_rejected'], $rows->pluck('action')->all());
         foreach ($rows as $row) {
             $this->assertSame('account_request', $row->target_type);
@@ -457,6 +465,143 @@ final class AccountRequestsTest extends TestCase
         $this->assertStringContainsString('Nicht angefordert?', $html);
         $this->assertStringContainsString('7 Tage', $html);
         $this->assertStringNotContainsString('versteckt', $html);
+    }
+
+    public function test_spam_schutz_ist_pflicht_und_form_wird_geprueft(): void
+    {
+        $this->enable('approval');
+        config(['eduksx.spam.provider' => 'none']);
+        $this->assertDenied(fn () => $this->service()->register($this->registerRequest(), 'neu@schule.example'), 'Spam-Schutz');
+        config(['eduksx.spam.provider' => 'honeypot', 'eduksx.account_requests.display_name' => true]);
+        $this->assertDenied(fn () => $this->service()->register($this->registerRequest(), 'neu@schule.example', ' '), 'Namen angeben');
+        $this->assertDenied(fn () => $this->service()->register($this->registerRequest(), 'neu@schule.example', 'Name<b>'), 'Namen angeben');
+        $this->assertDenied(fn () => $this->service()->register($this->registerRequest(), 'neu@schule.example', 'Name', 'keine-uuid'), 'Organisation');
+        $this->assertSame(0, AccountRequest::query()->count());
+    }
+
+    public function test_organisation_ohne_registrierung_verwirft_still(): void
+    {
+        $this->enable('approval');
+        $this->service()->register($this->registerRequest(), 'neu@schule.example', null, '0193a1b2-0000-7000-8000-0000000000ff');
+        $this->assertSame(0, AccountRequest::query()->count());
+        Mail::assertNothingQueued();
+    }
+
+    public function test_ohne_echte_warteschlange_nur_einladung(): void
+    {
+        config(['eduksx.account_requests.allow_sync_queue' => false]);
+        $this->enable('approval');
+        $this->assertSame('invitation', AccountRequests::mode());
+        $this->assertFalse(AccountRequests::asyncQueue());
+        config(['queue.default' => 'database', 'queue.connections.database.driver' => 'database']);
+        $this->assertTrue(AccountRequests::asyncQueue());
+        $this->assertSame('approval', AccountRequests::mode());
+    }
+
+    public function test_stufe_aus_sperrt_freigabe_link_und_annahme(): void
+    {
+        $this->service()->invite($this->user('1', 'inviter'), 'aus@schule.example', 'reader');
+        $token = $this->tokenFrom('invitation');
+        $request = AccountRequest::query()->sole();
+        $this->enable('off');
+        $this->assertNull($this->service()->inspect($token));
+        $this->assertDenied(fn () => $this->service()->accept($token), 'ungültig oder abgelaufen');
+        $this->assertDenied(fn () => $this->service()->approve($this->user('2', 'approver'), $request), 'ausgeschaltet');
+        $this->assertDenied(fn () => $this->service()->confirm($token), 'ungültig oder abgelaufen');
+    }
+
+    public function test_widerruf_durch_freigabe_recht_und_einsicht_nur_eigener_einladungen(): void
+    {
+        $this->enable('approval');
+        $inviter = $this->user('1', 'inviter');
+        $other = $this->user('2', 'inviter');
+        $this->service()->invite($inviter, 'eigen@schule.example', 'reader');
+        $this->service()->invite($other, 'fremd@schule.example', 'reader');
+        $this->service()->register($this->registerRequest(), 'reg@schule.example', null, self::ORG_A);
+        $this->service()->confirm($this->tokenFrom('confirm'));
+
+        $this->assertSame(['invitation'], $this->service()->open($inviter)->pluck('kind')->all());
+        $this->assertCount(3, $this->service()->open($this->user('3', 'approver')));
+        $this->assertDenied(fn () => $this->service()->open($this->user('4', 'reader')), 'fehlt das Recht');
+
+        $foreign = AccountRequest::query()->where('requested_by_id', $other->id)->sole();
+        $this->service()->revoke($this->user('5', 'approver'), $foreign);
+        $this->assertSame('revoked', $foreign->refresh()->status);
+        $this->assertDenied(fn () => $this->service()->revoke($inviter, $foreign), 'erledigt');
+    }
+
+    public function test_bestaetigte_einladung_behaelt_geltungsbereiche(): void
+    {
+        $this->service()->invite($this->user('1', 'admin'), 'bereich@schule.example', 'admin', ['class-3a']);
+        $request = AccountRequest::query()->sole();
+        $this->service()->approve($this->user('2', 'approver'), $request, 'reader', ['alles']);
+        $this->assertSame(['class-3a'], $request->refresh()->scopes);
+    }
+
+    public function test_tiefste_rolle_muss_vergebbar_sein(): void
+    {
+        $this->enable('open');
+        $this->service()->register($this->registerRequest(), 'falsch@schule.example', null, self::ORG_A);
+        $this->app->bind(AccountProvisioning::class, ArBadProvisioning::class);
+        $this->expectException(\LogicException::class);
+        $this->service()->confirm($this->tokenFrom('confirm'));
+    }
+
+    public function test_mail_kennt_nur_feste_arten_und_befehl_ohne_tabelle(): void
+    {
+        try {
+            new AccountRequestMail('werbung');
+            $this->fail('Unbekannte Art erwartet');
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
+        Schema::drop('account_requests');
+        $this->assertSame('off', AccountRequests::mode());
+        $this->assertSame(0, AccountRequests::expireOverdue());
+        $this->assertSame(0, AccountRequests::prune());
+        $this->assertSame(0, AccountRequests::forgetAccount('0193a1b2-0000-7000-8000-000000000001'));
+        $this->artisan('eduksx:kontoanfragen', ['--prune' => true])->expectsOutputToContain('Tabelle fehlt')->assertSuccessful();
+    }
+}
+
+/** Kontomodell mit falscher tiefster Rolle (Fehlkonfiguration des Moduls). */
+final class ArBadProvisioning implements AccountProvisioning
+{
+    public function __construct(private readonly ArProvisioning $inner = new ArProvisioning) {}
+
+    public function organizationId(Authenticatable $actor): ?string
+    {
+        return $this->inner->organizationId($actor);
+    }
+
+    public function isActive(Authenticatable $actor): bool
+    {
+        return $this->inner->isActive($actor);
+    }
+
+    public function exists(string $email, ?string $organizationId): bool
+    {
+        return $this->inner->exists($email, $organizationId);
+    }
+
+    public function assignableRoles(?string $organizationId): array
+    {
+        return $this->inner->assignableRoles($organizationId);
+    }
+
+    public function acceptsRegistration(?string $organizationId): bool
+    {
+        return true;
+    }
+
+    public function lowestRole(?string $organizationId): string
+    {
+        return 'admin';   // Vier-Augen-Pflicht: unzulässig
+    }
+
+    public function create(NewAccount $account): ?Authenticatable
+    {
+        return $this->inner->create($account);
     }
 }
 
@@ -495,6 +640,11 @@ final class ArProvisioning implements AccountProvisioning
     public function assignableRoles(?string $organizationId): array
     {
         return $organizationId === null ? ['platform_operator'] : ['reader', 'editor', 'admin'];
+    }
+
+    public function acceptsRegistration(?string $organizationId): bool
+    {
+        return $organizationId !== '0193a1b2-0000-7000-8000-0000000000ff';
     }
 
     public function lowestRole(?string $organizationId): string

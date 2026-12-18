@@ -52,6 +52,7 @@ return new class extends Migration
         ]);
         // höchstens eine offene Anfrage je Adresse und Organisation; ohne Organisation zählt die Plattform (R10)
         DB::statement('create unique index "account_requests_open_unique" on "account_requests" (coalesce("organization_id", \'00000000-0000-0000-0000-000000000000\'), "email_hash") where "email_hash" is not null');
+        StrictSchema::comment('account_requests');
     }
 
     public function down(): void

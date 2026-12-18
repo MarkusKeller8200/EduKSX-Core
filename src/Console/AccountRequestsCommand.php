@@ -2,7 +2,6 @@
 
 namespace EduKSX\Core\Console;
 
-use EduKSX\Core\Accounts\AccountProvisioning;
 use EduKSX\Core\Accounts\AccountRequests;
 use Illuminate\Console\Command;
 
@@ -25,9 +24,8 @@ final class AccountRequestsCommand extends Command
 
             return self::SUCCESS;
         }
-        if (app()->bound(AccountProvisioning::class)) {
-            $this->line(app(AccountRequests::class)->expireOverdue().' Anfrage(n) verfallen.');
-        }
+        // unabhängig von der Bindung des Moduls: offene Anfragen mit Adresse dürfen die Frist nie überleben (RG6)
+        $this->line(AccountRequests::expireOverdue().' Anfrage(n) verfallen.');
         if ($this->option('prune')) {
             $this->line(AccountRequests::prune().' Anfrage(n) gelöscht.');
         }

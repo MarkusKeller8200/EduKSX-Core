@@ -34,6 +34,12 @@ interface AccountProvisioning
      */
     public function assignableRoles(?string $organizationId): array;
 
+    /**
+     * Nimmt diese Organisation Selbstregistrierungen an (besteht sie, hat sie die Registrierung eingeschaltet)? null =
+     * Plattform. Core fragt im Hintergrund und verwirft sonst still (RG7, RG9).
+     */
+    public function acceptsRegistration(?string $organizationId): bool;
+
     /** Tiefste, nicht privilegierte Rolle für die Stufe `open` (RG4). */
     public function lowestRole(?string $organizationId): string;
 
