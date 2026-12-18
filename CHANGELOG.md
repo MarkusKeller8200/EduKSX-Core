@@ -182,6 +182,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2b, vierter Teil (#156):** `Access\LocalClaim` stellt im lokalen Betrieb aus den wirksamen
   Zuweisungen denselben Claim aus, den sonst Ident liefert (`forAccount()`, für Gastsitzungen `forGuest()`); die
   Zugriffsprüfung und die Gates arbeiten damit unverändert. Festlegungen F23 und F24 im Konzept.
+- **Rollenmodell, Etappe 2c, erster Teil (#157):** `Access\RoleMapping` – anpassbare Zuordnung Funktionsrolle →
+  Modulrollen als reine Regeln: drei Zustände (Standard, Individuell, Keine Zuordnung), geltende Zuordnung,
+  Rechte einer Rolle samt geerbten (R2), Wirkungsanalyse (R31) mit Kennzeichen für die zweite Person (R15) und
+  Fingerabdruck für die Freigabe (R40). Noch ohne Wirkung auf die Prüfung; Speichern und Veröffentlichen folgen.
+  Festlegungen F40 und F41.
 - **Rollenmodell, Etappe 2b, achter Teil (#156):** Abschluss nach der Datenschutzprüfung. Ohne eingerichtetes
   Sicherheitsprotokoll ändert die lokale Rechteverwaltung nichts (E33). `eduksx:erster-admin` verlangt neu
   `--auftrag=<referenz>`. Rechte der Rechteverwaltung gelten nie aus einer Delegation; als letzter

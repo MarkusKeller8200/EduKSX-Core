@@ -1000,6 +1000,13 @@ Einzelheiten, die das Konzept der Etappe überlässt (#156). Sie ändern keinen 
 | F38 | Aufbewahrung der lokalen Zuweisungen nach E40 («Rollenverwaltung und Zuordnungen»): Beendete Zuweisungen (entzogen, abgelehnt, abgelaufen) löscht der Core 5 Jahre nach dem Ende, täglich mit `eduksx:zuweisungen-pruefen`; vermerkt wird nur die Anzahl. Die Frist ist eine Vorgabe ab Werk (`eduksx.access_assignments.retention_years`), keine Rechtsauskunft | Im Test |
 | F39 | Löschung eines Kontos im lokalen Betrieb: Was mit den Zuweisungen und mit den Kontoreferenzen in den Protokolleinträgen geschieht (Anonymisierung nach dem Entscheid zu O4), legt das Konzept in EduKSX-Architektur fest (Architektur #235); das Protokoll selbst folgt mit Etappe 2c (#157, #188). Bis dahin gilt für Zuweisungen nur die Frist nach F38 | Offen |
 
+### Festlegungen der Etappe 2c
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| F40 | Die Anpassung einer Organisation nennt nur, was von der Vorlage abweicht: je Funktionsrolle die Liste ihrer Modulrollen (Individuell) oder eine leere Liste (Keine Zuordnung); ohne Eintrag gilt die Vorlage (Standard). Zurücksetzen entfernt den Eintrag. Angepasst werden nur zuweisbare Rollen des Katalogs mit Modulrollen des Manifests; eine Modulrolle mit einem Recht der Schutzklasse `system` vergibt die Schule nie neu | Im Test |
+| F41 | Wirkungsanalyse (R31): Der Core vergleicht je zuweisbarer Rolle die Rechte vor und nach der Änderung, einschliesslich der vererbbaren Rechte aus der Elternkette. Eine zweite Person bestätigt (R15), sobald eine Rolle ein Recht gewinnt, das nicht `normal` ist oder `sensitive` oder `approval` verlangt; das gilt auch beim Zurücksetzen auf die Vorlage. Eine Freigabe ist an den Fingerabdruck der Anpassung gebunden (R40) | Im Test |
+
 ## Ausblick
 
 **Diese Erweiterungen sind in der Architektur vorbereitet, aber nicht beschlossen.** Modulrollen aus Einzelrechten, automatische Zuweisung aus Stammdaten, Gruppen aus Entra ID, SCIM-Provisionierung, befristete privilegierte Rechte auf Abruf (Just-in-Time), beantragbare Rechtepakete, Konfigurationsvorlagen je Schultyp, Auswertung ungenutzter Rechte, feinere API-Scopes und feldbezogene Rechte.
