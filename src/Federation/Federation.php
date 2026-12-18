@@ -26,6 +26,9 @@ final class Federation
     /** Publish-Tag der Migration. */
     public const MIGRATIONS_TAG = 'eduksx-federation-migrations';
 
+    /** Schlüssel des Anbieters der laufenden Sitzung (nur der Schlüssel, für das Abmelden). */
+    public const SESSION_PROVIDER = 'eduksx.federation.provider';
+
     /** Schlüssel des allgemeinen Hinweises in der Sitzung (Flash) und des Fehlercodes in den Anfrage-Attributen. */
     public const FAILURE = 'eduksx_federation_error';
 

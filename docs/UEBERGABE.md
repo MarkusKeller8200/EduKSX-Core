@@ -106,6 +106,12 @@ Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; opens
   Verknüpfungen entfernt (P5, Löschkonzept der Module); `identity.linked` und `identity.link_refused` im Protokoll (#220,
   nur interne Konto-ID); Meldung an die Person bei neuer Verknüpfung, Übersicht und Lösen im Konto, Prüfung der
   Verknüpfungen beim Zurücksetzen des Passworts (Konzept, Architektur). Status: Offen.
+- Etappe 5 (#220): Das Anmeldeprotokoll folgt der Frist des Sicherheitsprotokolls (1 Jahr, DB-E15). Eine eigene Frist
+  nach KONZEPT-ANMELDUNG AN6 entscheidet die projektverantwortliche Person. Status: Offen.
+- Aus der Datenschutzprüfung zu Etappe 5 (18.12.2026, «mit Auflagen», Code-Auflagen behoben: Guard des Moduls beim
+  Abmelden (`eduksx.federation.guard`), Ratenbegrenzung beim Abmelden, `after_logout` nur als Pfad, Fehler auf der
+  Bestätigungsseite als `login.failed`). Offen: Abmelden protokollieren (nicht in Regel 10)? Back-Channel-Logout
+  (R18, R38, Core #184); Kopie im Anwendungsprotokoll mit gleicher Frist und gleichem Schutz (Operation). Status: Offen.
 - Auflagen P1 bis P9 der Datenschutzsichtung gelten für jede Etappe. Status: Offen.
 
 ## Öffentliche Schnittstelle (17.12.2026, #164)
