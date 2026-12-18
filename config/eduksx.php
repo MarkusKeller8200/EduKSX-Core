@@ -226,6 +226,13 @@ return [
         'operation_path' => env('EDUKSX_BACKUP_OPERATION_PATH'),
         'environments' => ['dev', 'test', 'staging', 'prod'],
         'skip_tables' => ['sessions', 'cache', 'cache_locks'],
+        // Tabellen, die beim Zurückspielen im laufenden System bleiben, zusätzlich zu Sicherheitsprotokoll, Halten und
+        // Sperrstand (BackupRestore::KEEP, SI15); in ein leeres Zielsystem (Umzug) kommen sie aus der Sicherung
+        'keep_tables' => [],
+        // Download (#280): Middleware mit Anmeldung, Recht und zweitem Faktor Pflicht, z. B.
+        // ['web', 'auth', 'can:backups.download', 'eduksx.step-up']; Obergrenze der Aufträge je 24 Stunden (SI12)
+        'download_middleware' => null,
+        'download_limit' => 2,
         'retention_days' => 30,                                 // Sicherungen auf dem Server (SI14), höchstens 30
         'manifest_retention_days' => 365,                       // Manifest einer gelöschten Sicherung (SI14), höchstens 365
         'max_age_hours' => 26,                                  // Systemprüfung: letzte Sicherung zu alt
