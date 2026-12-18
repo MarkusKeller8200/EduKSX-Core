@@ -43,7 +43,8 @@ final class AccessOrigin
 
     /**
      * Ganze Herkunft der Zuweisung nach `spec/v2/access-assignment`, für die Erklärung im Inspektor. Immer frisch von
-     * Ident und nie vorgehalten; Ident protokolliert jeden Abruf.
+     * Ident und nie vorgehalten; Ident protokolliert jeden Abruf. Der Aufrufer prüft vorher das Recht des Inspektors
+     * (`access.inspector.use`); diese Methode prüft es nicht.
      *
      * @return array<string, mixed>|null
      */

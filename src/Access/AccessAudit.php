@@ -29,6 +29,8 @@ final class AccessAudit
     /** @var (Closure(array<string, mixed>): void)|null */
     private static ?Closure $writer = null;
 
+    private static bool $warned = false;
+
     /**
      * Protokoll anschliessen; null trennt es wieder. Der Schreiber wirft, wenn er den Eintrag nicht sichern kann.
      *
@@ -63,6 +65,26 @@ final class AccessAudit
     }
 
     /**
+     * Entscheid mit den technischen Referenzen des Akteurs an das Protokoll geben (ohne Namen, Rollen und
+     * Geltungsbereiche): Art und Referenz des Akteurs (`sub`, bei Gästen die Gastsitzung), Organisation,
+     * Konfigurationsversion und Kontext. Zeitpunkt, Modul und Korrelations-ID ergänzt das Protokoll (Etappe 2c).
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    public static function record(AccessDecision $decision, RoleClaim|PlatformClaim|null $claim, string $context, array $extra = []): bool
+    {
+        return self::write([
+            ...$decision->forLog(),
+            'actor' => $claim?->actor,
+            'subject' => $claim === null ? null : ($claim->actor === RoleClaim::GUEST ? $claim->sessionId : $claim->subject),
+            'organization_id' => $claim instanceof RoleClaim ? $claim->organizationId : null,
+            'configuration_version' => $claim?->version,
+            'context' => $context,
+            ...$extra,
+        ]);
+    }
+
+    /**
      * Eintrag an das angeschlossene Protokoll geben; false, wenn keines angeschlossen ist oder es nicht schreiben
      * konnte.
      *
@@ -71,6 +93,11 @@ final class AccessAudit
     public static function write(array $entry): bool
     {
         if (self::$writer === null) {
+            if (! self::$warned) {
+                self::$warned = true;   // einmal je Prozess, nicht je Zugriff
+                Log::warning('eduksx.access_audit.not_connected');
+            }
+
             return false;
         }
         try {

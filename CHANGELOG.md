@@ -90,6 +90,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   angeschlossene Protokoll. Ohne angeschlossenes Protokoll verweigert `AccessCheck` solche Zugriffe (Grund
   `audit_unavailable`). Die Freigabe (`approval`) wird nur bei der Zuweisung geprüft. Das Protokoll selbst folgt mit
   Etappe 2c (#157).
+- **Protokollpflicht, Auflagen der Abschlussprüfung 2a (#148; E33, E68):** Der Eintrag ans Protokoll nennt neu
+  Referenz des Akteurs, Organisation und Konfigurationsversion (`AccessAudit::record()`); auch frühe Ablehnungen
+  (Sperrstand aus, fremde Organisation, leere Abfrage, Gate ohne Claim) werden gekennzeichnet und vermerkt; der
+  Eintrag einer Abfrage nennt die Zuweisungen (`AccessResolver::scopePaths()`).
 - **Herkunft, Auflagen der Datenschutzprüfung (#148, #159; E53):** `AccessOrigin` hält nur noch die Geltungsbereiche
   vor (`scopes()`), nie die ganze Antwort; `of()` fragt immer bei Ident. Jeder Treffer wird erneut gegen den Claim
   geprüft; getrennt auch nach Modul und Konfigurationsversion; bei Gästen zählt die Gastsitzung; Gültigkeit der

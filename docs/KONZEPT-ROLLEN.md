@@ -908,7 +908,8 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Art des Akteurs aus dem Token (E60): Feld `actor` im Schema `oidc-claims` Version 2 (Architektur #216) übernommen, `Access\RoleClaim` liest es, `AccessRequest` ohne Angabe des Moduls; ein Gast ohne `sid` wird abgewiesen | 2a (#148) | Im Test |
 | Ident setzt `actor` im Claim (E60); Art des Akteurs im lokalen Betrieb aus dem eigenen Konto | 3 (Ident #36), 2b (#156) | OFFEN |
 | Auswertung von `approval` und `audit` bei der Prüfung: festgelegt mit E67 und E68; `Access\AccessAudit` kennzeichnet und verweigert ohne Protokoll | 2a (#148) | Im Test |
-| Inhalt und Aufbewahrung des Zugriffsprotokolls; Protokoll an `AccessAudit::using()` anschliessen; Umgang mit häufigen Ablehnungen (z. B. Sichtbarkeitsprüfungen der Oberfläche) | 2c (#157) | OFFEN |
+| Inhalt und Aufbewahrung des Zugriffsprotokolls; Protokoll an `AccessAudit::using()` anschliessen; Umgang mit Sichtbarkeitsprüfungen der Oberfläche (erlaubt und abgelehnt) | 2c (#157) | OFFEN |
+| Vertrag des Protokollschreibers: nur durch den Core gesetzt und von Modulen nicht ersetzbar, schreibt synchron und dauerhaft; Exporte und Bekanntgaben verlangen im Manifest immer `audit`; Notfallzugriff im neuen Modell | 2c (#157) | OFFEN |
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
 | Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |

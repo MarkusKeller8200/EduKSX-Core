@@ -63,7 +63,7 @@ final class AccessGates
             // eigener Kontext (R45): nur der Claim der Plattform, nie ein Objekt mit Geltungsbereichen
             $claim = $user === null || $platformClaimOf === null ? null : $platformClaimOf($user);
             if (! $claim instanceof PlatformClaim || $subject !== null) {
-                return new AccessDecision(false, AccessDecision::NO_PATH, $ability);
+                return AccessCheck::denied($ability, $claim instanceof PlatformClaim ? $claim : null, 'platform');
             }
 
             return AccessCheck::decidePlatform($claim, $ability);
@@ -71,7 +71,7 @@ final class AccessGates
         $claim = $user === null ? null : $claimOf($user);
         $scopes = self::scopesOf($subject);
         if (! $claim instanceof RoleClaim || $scopes === null) {
-            return new AccessDecision(false, AccessDecision::NO_PATH, $ability);
+            return AccessCheck::denied($ability, $claim instanceof RoleClaim ? $claim : null, 'organization');
         }
 
         return AccessCheck::decide($claim, new AccessRequest($ability, $claim->organizationId, $scopes));

@@ -16,6 +16,9 @@ namespace EduKSX\Core\Access;
  * `scopes()` liefert dieselben Wege für die Einschränkung von Abfragen: Ein Objekt ist genau dann sichtbar, wenn es
  * in allen Geltungsbereichen mindestens eines Wegs liegt – deckungsgleich mit `decide()`.
  *
+ * Module rufen diese Klasse nicht direkt auf: Sie kennt weder Sperrstand noch Protokollpflicht. Der Weg für Module
+ * ist {@see AccessCheck} oder das Gate ({@see AccessGates}).
+ *
  * @experimental
  */
 final class AccessResolver
@@ -94,11 +97,25 @@ final class AccessResolver
      */
     public static function scopes(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp): array
     {
+        return self::scopePaths($manifest, $entries, $request, $types, $actor, $stale, $stepUp)['scopes'];
+    }
+
+    /**
+     * Wie `scopes()`, dazu die Zuweisungen der zulässigen Wege (für das Protokoll, E33).
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  list<ClaimEntry>  $entries
+     * @param  list<string>  $types
+     * @return array{scopes: list<array<string, string>>, assignments: list<string>}
+     */
+    public static function scopePaths(array $manifest, array $entries, AccessRequest $request, array $types, string $actor, bool $stale, bool $stepUp): array
+    {
         $ability = self::ability($manifest, $request->ability, 'organization', $actor, $stale, $stepUp);
         if (is_string($ability)) {
-            return [];
+            return ['scopes' => [], 'assignments' => []];
         }
         $scopes = [];
+        $assignments = [];
         foreach (self::candidates($manifest, $entries, $request->ability) as $entry) {
             $organization = $entry->scopes['organization'] ?? null;
             if (self::pathProblem($ability, $entry) !== null || ($organization !== null && strtolower($organization) !== strtolower($request->organizationId))
@@ -108,9 +125,10 @@ final class AccessResolver
             $sorted = $entry->scopes;
             ksort($sorted);
             $scopes[json_encode($sorted, JSON_THROW_ON_ERROR)] ??= $entry->scopes;
+            $assignments[$entry->assignment] = true;
         }
 
-        return array_values($scopes);
+        return ['scopes' => array_values($scopes), 'assignments' => array_map(strval(...), array_keys($assignments))];
     }
 
     /**
