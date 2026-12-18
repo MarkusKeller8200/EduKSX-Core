@@ -39,7 +39,7 @@ final class AccessCheck
             return self::audited(new AccessDecision(false, AccessDecision::NO_PATH, $request->ability), $claim, 'organization');
         }
 
-        return self::audited(AccessResolver::decide(self::manifest(), AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))), $claim, 'organization');
+        return self::audited(AccessResolver::decide(self::manifest($claim->organizationId), AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))), $claim, 'organization');
     }
 
     /**
@@ -81,7 +81,7 @@ final class AccessCheck
     {
         $paths = ['scopes' => [], 'assignments' => []];
         if (AccessState::enabled() && ! AccessState::localUnconfirmed() && strtolower($request->organizationId) === $claim->organizationId) {
-            $paths = AccessResolver::scopePaths(self::manifest(), AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
+            $paths = AccessResolver::scopePaths(self::manifest($claim->organizationId), AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
         }
         $allowed = $paths['scopes'] !== [];
         if (! AccessAudit::required(self::manifest(), $request->ability, $claim->actor, $allowed)) {
@@ -111,9 +111,16 @@ final class AccessCheck
         return new AccessDecision(false, AccessDecision::AUDIT_UNAVAILABLE, $decision->ability, [], $decision->rejected, true);
     }
 
-    /** @return array<array-key, mixed> */
-    private static function manifest(): array
+    /**
+     * Manifest des Moduls; mit Organisation der für sie freigegebene Stand ({@see ManifestReleases}, R29).
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function manifest(?string $organizationId = null): array
     {
+        if ($organizationId !== null && RoleMappings::enabled()) {
+            return ManifestReleases::effective($organizationId);
+        }
         $manifest = config('eduksx.access');
 
         return is_array($manifest) ? $manifest : [];

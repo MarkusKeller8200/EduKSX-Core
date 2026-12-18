@@ -182,6 +182,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rollenmodell, Etappe 2b, vierter Teil (#156):** `Access\LocalClaim` stellt im lokalen Betrieb aus den wirksamen
   Zuweisungen denselben Claim aus, den sonst Ident liefert (`forAccount()`, für Gastsitzungen `forGuest()`); die
   Zugriffsprüfung und die Gates arbeiten damit unverändert. Festlegungen F23 und F24 im Konzept.
+- **Rollenmodell, Etappe 2c, dritter Teil (#157):** Lebenszyklus des Moduls im lokalen Betrieb (R28, R29, E39,
+  E46): `Access\ManifestRelease` und `Access\ManifestReleases` halten je Organisation den freigegebenen Stand des
+  Manifests fest (Tabelle `access_manifest_releases`). Mit `EDUKSX_ACCESS_MAPPINGS=true` gibt die Zugriffsprüfung
+  nur freigegebene Rechte; neue oder geänderte Rechte eines Updates warten auf die Freigabe, entfernte sind sofort
+  weg. Neuer Befehl `eduksx:manifest-freigeben`, Ereignis `ManifestRightsReleased`. Festlegungen F45–F47.
+  **Beim Einschalten zu beachten:** Bestehende Organisationen brauchen einmal `eduksx:manifest-freigeben`, sonst
+  gibt keine Modulrolle ein Recht.
 - **Rollenmodell, Etappe 2c, zweiter Teil (#157):** `Access\RoleMappings` speichert die Anpassung der Zuordnung je
   Organisation als Versionen (Tabelle `access_mappings`, Tag `eduksx-access-assignment-migrations`) und
   veröffentlicht sie nach Wirkungsanalyse und, wo nötig, Freigabe durch eine zweite Person (R15, R31, R39, R40).

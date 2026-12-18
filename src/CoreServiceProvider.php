@@ -18,6 +18,7 @@ use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
+use EduKSX\Core\Console\ManifestBaselineCommand;
 use EduKSX\Core\Console\ModuleInitCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
@@ -128,7 +129,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, FirstAdminCommand::class, ResumeAdminCommand::class, DebugCommand::class, FederationCheckCommand::class, LogPackageCommand::class, MailLogCommand::class, ModuleInitCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, DebugCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, ResumeAdminCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

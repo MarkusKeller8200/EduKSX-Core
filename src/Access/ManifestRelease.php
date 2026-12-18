@@ -1,0 +1,151 @@
+<?php
+
+namespace EduKSX\Core\Access;
+
+/**
+ * Lebenszyklus eines Moduls als reine Regeln (docs/KONZEPT-ROLLEN.md «Lebenszyklus eines Moduls»; R28, R29, E39,
+ * E46; Etappe 2c, #157): Welche Rechte eines Manifests sind für eine Organisation freigegeben, welche warten?
+ *
+ *     $stand = ManifestRelease::snapshot($manifest);               // Modulrolle → Recht → Fingerabdruck
+ *     ManifestRelease::pending($manifest, $freigegeben);           // neue oder geänderte Rechte je Modulrolle
+ *     ManifestRelease::filter($manifest, $freigegeben);            // Manifest, wie es für die Organisation gilt
+ *
+ * Regeln:
+ *
+ * - Ein Update macht neue Rechte nie allein dadurch wirksam, dass eine schon zugewiesene Modulrolle im Code
+ *   erweitert wurde: Es gilt nur, was im freigegebenen Stand steht und seither unverändert ist (R29).
+ * - Entfernte Rechte und Modulrollen sind sofort weg; sie brauchen keine Freigabe.
+ * - Ein Recht, dessen Eigenschaften sich geändert haben, wartet wie ein neues, bis es freigegeben ist. Die
+ *   Bezeichnung (`label`) zählt nicht.
+ * - Von selbst freigeben lässt sich nur ein Recht der Schutzklasse `normal` ohne `sensitive` und `approval`, das
+ *   weder Gäste noch Servicekonten zulässt (E39, E46).
+ *
+ * @experimental
+ */
+final class ManifestRelease
+{
+    /**
+     * Stand eines Manifests: je Modulrolle ihre Rechte mit dem Fingerabdruck der Eigenschaften.
+     *
+     * @param  array<array-key, mixed>  $manifest  Berechtigungsmanifest (`eduksx.access`, Schema 2)
+     * @return array<string, array<string, string>>
+     */
+    public static function snapshot(array $manifest): array
+    {
+        $defined = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
+        $snapshot = [];
+        foreach (is_array($manifest['roles'] ?? null) ? $manifest['roles'] : [] as $role => $abilities) {
+            $entry = [];
+            foreach (is_array($abilities) ? $abilities : [] as $ability) {
+                if (is_string($ability) && is_array($defined[$ability] ?? null)) {
+                    $entry[$ability] = self::fingerprint($defined[$ability]);
+                }
+            }
+            ksort($entry);
+            $snapshot[(string) $role] = $entry;
+        }
+        ksort($snapshot);
+
+        return $snapshot;
+    }
+
+    /**
+     * Rechte, die auf eine Freigabe warten: neu in einer Modulrolle oder mit geänderten Eigenschaften.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  array<array-key, mixed>  $released  freigegebener Stand ({@see snapshot()})
+     * @return array<string, list<string>> Modulrolle → Rechte
+     */
+    public static function pending(array $manifest, array $released): array
+    {
+        $pending = [];
+        foreach (self::snapshot($manifest) as $role => $abilities) {
+            $known = is_array($released[$role] ?? null) ? $released[$role] : [];
+            foreach ($abilities as $ability => $fingerprint) {
+                if (($known[$ability] ?? null) !== $fingerprint) {
+                    $pending[$role][] = $ability;
+                }
+            }
+        }
+
+        return $pending;
+    }
+
+    /**
+     * Manifest, wie es für die Organisation gilt: Modulrollen nur mit den freigegebenen, unveränderten Rechten.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  array<array-key, mixed>  $released
+     * @return array<array-key, mixed>
+     */
+    public static function filter(array $manifest, array $released): array
+    {
+        $roles = [];
+        foreach (self::snapshot($manifest) as $role => $abilities) {
+            $known = is_array($released[$role] ?? null) ? $released[$role] : [];
+            $roles[$role] = [];
+            foreach ($abilities as $ability => $fingerprint) {
+                if (($known[$ability] ?? null) === $fingerprint) {
+                    $roles[$role][] = $ability;
+                }
+            }
+        }
+        $manifest['roles'] = $roles;
+
+        return $manifest;
+    }
+
+    /**
+     * Darf dieses Recht auf Einstellung der Organisation von selbst wirksam werden (E39, E46)?
+     *
+     * @param  array<array-key, mixed>  $manifest
+     */
+    public static function autoEligible(array $manifest, string $ability): bool
+    {
+        $definition = is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
+        if (! is_array($definition)) {
+            return false;
+        }
+
+        return ($definition['protection'] ?? null) === 'normal' && ($definition['sensitive'] ?? null) === false
+            && ($definition['approval'] ?? null) === false && ($definition['actors'] ?? null) === ['person'];
+    }
+
+    /**
+     * Stand, der entsteht, wenn von den wartenden Rechten nur die von selbst freigebbaren dazukommen.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  array<array-key, mixed>  $released
+     * @return array<string, array<string, string>>
+     */
+    public static function withAutoReleased(array $manifest, array $released): array
+    {
+        $next = [];
+        foreach (self::snapshot($manifest) as $role => $abilities) {
+            $known = is_array($released[$role] ?? null) ? $released[$role] : [];
+            $next[$role] = [];
+            foreach ($abilities as $ability => $fingerprint) {
+                if (($known[$ability] ?? null) === $fingerprint || self::autoEligible($manifest, $ability)) {
+                    $next[$role][$ability] = $fingerprint;
+                }
+            }
+        }
+
+        return $next;
+    }
+
+    /** @param  array<array-key, mixed>  $definition */
+    private static function fingerprint(array $definition): string
+    {
+        unset($definition['label']);
+        ksort($definition);
+        foreach ($definition as $key => $value) {
+            if (is_array($value)) {
+                sort($value);
+                $definition[$key] = $value;
+            }
+        }
+
+        return hash('sha256', (string) json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+}

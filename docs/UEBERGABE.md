@@ -49,7 +49,8 @@ kein 0.9.0 an.
 | #156, siebter Teil: lokale Herkunft (`LocalClaim::origin()`, `AccessOrigin` im lokalen Betrieb; F33) | Im Test |
 | #157 (Etappe 2c), erster Teil: `Access\RoleMapping` (reine Regeln der anpassbaren Zuordnung, Wirkungsanalyse; F40, F41) | Im Test |
 | #157, zweiter Teil: `Access\RoleMappings` (Versionen der Anpassung je Organisation, Freigabe, Veröffentlichung; Tabelle `access_mappings`; F42–F44) | Im Test |
-| #157, weitere Teile: eigene Rollen `org.…` (R4); Lebenszyklus des Moduls (R28, R29, E39, E46); Sicherheitsprotokoll nach #188; Datenschutzprüfung zum Abschluss | Offen |
+| #157, dritter Teil: Lebenszyklus des Moduls (`Access\ManifestRelease`, `Access\ManifestReleases`, Befehl `eduksx:manifest-freigeben`, Tabelle `access_manifest_releases`; R28, R29, E39, E46; F45–F47) | Im Test |
+| #157, weitere Teile: eigene Rollen `org.…` (R4); Deaktivierung und Deinstallation eines Moduls (R28); Sicherheitsprotokoll nach #188; Datenschutzprüfung zum Abschluss | Offen |
 | #156, achter Teil: Auflagen der Datenschutzprüfung zum Abschluss (ohne Sicherheitsprotokoll kein Schritt, `eduksx:erster-admin --auftrag`, Delegation gibt keine Rechte der Rechteverwaltung, letzter Organisations-Admin nur für die ganze Organisation, gesperrte Rolle ohne neue Zuweisungen, `Assignments::prune()` nach E40; F34–F38); Etappe 2b im Regelnachweis als umgesetzt | Im Test |
 | #156: Löschung eines Kontos im lokalen Betrieb (Zuweisungen, Kontoreferenzen in Protokolleinträgen; F39) wartet auf das Konzept in EduKSX-Architektur (#235) und auf das Protokoll der Etappe 2c | Offen |
 | #156: Aufbewahrungsfrist der Zuweisungen (5 Jahre nach E40) ist eine Vorgabe ab Werk; die Organisation passt sie vor dem Produktivbetrieb an | Offen |
