@@ -212,6 +212,63 @@ final class MsiScriptTest extends TestCase
         $this->assertSame('Spam', $spam[0]['pruefen'], 'Eine einzelne Datei lässt sich nicht teilen und prüft ihre Grenze selbst');
     }
 
+    public function test_unchanged_areas_are_taken_from_the_store(): void
+    {
+        $dir = sys_get_temp_dir().'/msi-speicher-'.bin2hex(random_bytes(4));
+
+        try {
+            [$status, $json] = $this->matrix(['--teile=12', '--ausgabe='.$dir, '--extra=infection test']);
+            $this->assertSame(0, $status);
+            $this->assertNotSame([], json_decode($json, true)['include'], 'Ohne Speicher wird alles mutiert');
+            $keys = json_decode((string) file_get_contents($dir.'/schluessel.json'), true);
+            $this->assertArrayHasKey('Access', $keys);
+            $this->assertArrayHasKey('Kern', $keys);
+            $this->assertArrayNotHasKey('Werkzeuge', $keys, 'bin/ wird nicht mutiert');
+
+            // Speicher mit allen Schlüsseln ausser Spam: nur Spam wird neu mutiert
+            $store = [];
+            foreach ($keys as $area => $key) {
+                $store[$area] = ['schluessel' => $area === 'Spam' ? 'alt' : $key, 'erkannt' => 1, 'gesamt' => 2];
+            }
+            file_put_contents($dir.'/alt.json', (string) json_encode(['version' => 1, 'bereiche' => $store]));
+            [$status, $json, $overview] = $this->matrix(['--teile=12', '--ausgabe='.$dir, '--extra=infection test', '--speicher='.$dir.'/alt.json']);
+            $this->assertSame(0, $status, $overview);
+            $this->assertSame(['Spam'], array_column(json_decode($json, true)['include'], 'bereiche'));
+            $this->assertArrayNotHasKey('Spam', json_decode((string) file_get_contents($dir.'/wiederverwendet.json'), true));
+
+            // Andere Version von Infection: neuer Schlüssel für alle Bereiche
+            [, $json] = $this->matrix(['--teile=12', '--ausgabe='.$dir, '--extra=infection anders', '--speicher='.$dir.'/alt.json']);
+            $this->assertGreaterThan(1, count(json_decode($json, true)['include']));
+        } finally {
+            exec('rm -rf '.escapeshellarg($dir));
+        }
+    }
+
+    public function test_final_report_counts_reused_areas_and_writes_the_store(): void
+    {
+        $dir = sys_get_temp_dir().'/msi-schluss-'.bin2hex(random_bytes(4));
+        mkdir($dir.'/mutation-teil-a-1', 0777, true);
+        $report = $dir.'/mutation-teil-a-1/infection.json';
+        copy($this->report(), $report);
+        file_put_contents($dir.'/gruppen.json', (string) json_encode(['include' => [['kennung' => 'a-1', 'bereiche' => 'Auth'], ['kennung' => 'b-1', 'bereiche' => 'Mail']]]));
+        file_put_contents($dir.'/schluessel.json', (string) json_encode(['Auth' => 'k1', 'Mail' => 'k2', 'Spam' => 'k3']));
+        file_put_contents($dir.'/wiederverwendet.json', (string) json_encode(['Spam' => ['schluessel' => 'k3', 'erkannt' => 9, 'gesamt' => 10]]));
+        $areas = $this->file("<?php return ['Auth' => ['msi' => 50], 'Mail' => ['msi' => 50], 'Spam' => ['msi' => 80]];");
+
+        try {
+            [$status, $output] = $this->msi($report, $areas, ['--vollstaendig', '--dazu='.$dir.'/wiederverwendet.json',
+                '--matrix='.$dir.'/gruppen.json', '--schluessel='.$dir.'/schluessel.json', '--speichern='.$dir.'/neu/msi.json']);
+            $store = json_decode((string) file_get_contents($dir.'/neu/msi.json'), true)['bereiche'];
+        } finally {
+            exec('rm -rf '.escapeshellarg($dir));
+        }
+
+        $this->assertSame(1, $status, 'Mail fehlt (Teil b-1 ohne Bericht)');
+        $this->assertMatchesRegularExpression('/ok\s+Spam\s+90\.0 %.*übernommen/', $output);
+        $this->assertStringContainsString('FEHLT  Mail', $output);
+        $this->assertSame(['Auth' => ['schluessel' => 'k1', 'erkannt' => 4, 'gesamt' => 5], 'Spam' => ['schluessel' => 'k3', 'erkannt' => 9, 'gesamt' => 10]], $store);
+    }
+
     public function test_file_without_area_stops_the_groups(): void
     {
         $areas = $this->file("<?php return ['Codes' => ['schicht' => 'basis', 'suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null]];");

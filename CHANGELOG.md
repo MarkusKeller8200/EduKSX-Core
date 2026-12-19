@@ -34,6 +34,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Die Zuweisung einer Rolle mit `access.audit.hold` oder `*.restrict_processing` braucht lokal eine zweite Person.
 
 ### Geändert
+- **Nachtlauf: nur Geändertes neu mutieren (#382, Architektur 273 Variante B):** Schlüssel je Bereich aus Quellen,
+  Abhängigkeiten, Tests der nutzenden Bereiche, Testhilfen und Versionen; unveränderte Bereiche übernimmt der Vorlauf
+  aus dem Speicher im Actions-Cache. `bin/eduksx-msi gruppen --ausgabe= --speicher= --extra=`, Schlussbericht mit
+  `--dazu=`, `--matrix=`, `--schluessel=`, `--speichern=`. Sonntags und mit der Eingabe `voll` ohne Speicher.
 - **Mutationstests: Access und Events über der MSI-Grenze (#377):** zusätzliche Tests für `IdentReconciliation`,
   `Signer`, `IdentAccountStatusClient`, `IdentAccountEvents`, `CloudEvent`, `ReceivedEvent`, `AccessManifest`,
   `AccessAudit` und `Abilities`. Grenzen unverändert (Access 72 %, Events 63 %).

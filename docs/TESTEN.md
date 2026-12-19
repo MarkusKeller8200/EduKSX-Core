@@ -140,6 +140,19 @@ Probeläufe vom 18.12.2026: nach Zeilen geteilt lagen die Teile zwischen 4 und 3
 1 und 24 Minuten, gesamt 26 statt geschätzt über 120 Minuten. Zwei einzelne Dateien lassen sich nicht weiter teilen:
 `CoreServiceProvider.php` (24 Minuten, jeder Test bootet ihn) und `Access/Assignments.php` (20 Minuten).
 
+**Nur Geändertes neu mutieren (#382, Variante B):** Der Vorlauf bildet je Bereich einen Schlüssel aus allem, was sein
+Ergebnis ändern kann: Quellen des Bereichs und seiner Abhängigkeiten (`bin/bereiche.php`), Tests des Bereichs und aller
+Bereiche, die ihn nutzen, gemeinsame Testhilfen unter `tests/` (z. B. `TestCase.php`, `Testhost/`, `dienste/`),
+`composer.lock`, `infection.json5`, `phpunit.xml` sowie die Versionen von Infection und PHP. Steht derselbe Schlüssel
+im Speicher des letzten Laufs (Actions-Cache `mutation-speicher-*`, nur Zähler je Bereich), übernimmt der Vorlauf das
+Ergebnis und der Bereich kommt in keine Gruppe. Der Schlussbericht zählt übernommene Bereiche mit (Vermerk
+«übernommen»), prüft alle Grenzen und schreibt den Speicher neu; ein Bereich mit ausgefallenem Teil wird nicht
+gespeichert und läuft das nächste Mal neu. `CoreServiceProvider.php` zählt nur für `Kern`, sonst würde jede neue
+Registrierung alles neu auslösen.
+
+Absicherung gegen einen zu engen Schlüssel: **sonntags** und von Hand mit **`voll`** läuft alles ohne Speicher. Ein
+Bereich unter seiner Grenze bleibt rot, bis sich sein Schlüssel ändert (Tests ergänzt) oder der nächste Volllauf kommt.
+
 Ein roter Teil: im Lauf «Re-run failed jobs» wählt nur diesen Teil und den Schlussjob neu. Lokal eine Gruppe nachstellen:
 `infection --filter=src/Service/ --threads=max` und `php bin/eduksx-msi build/infection.json --pruefen=Service`.
 
