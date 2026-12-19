@@ -20,6 +20,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Die Zuweisung einer Rolle mit `access.audit.hold` oder `*.restrict_processing` braucht lokal eine zweite Person.
 
 ### Geändert
+- **CodeQL-Workflow auf Blueprint-Stand 0.15.0-beta.1 (#348):** `codeql-erweitert.yml` übernimmt die Sparregeln
+  (#201 im Blueprint: `concurrency`, Lauf erst bei «Bereit zur Prüfung») und behält die neuere CodeQL-Action 4.39.7
+  (Dependabot). Die Datei steht neu in `[aktualisieren] eigene_dateien`; die Konformität meldet sie nicht mehr als offen.
 - **Sperrfrist des Schulpräsidiums erkennt weitere Entzugswege (#340; E84 h, F87 b, F100):**
   `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` sperrt den Weg über das Schulpräsidium 30 Tage auch nach
   einem abgelösten Stand der Manifest-Freigabe, nach einem Wechsel von `eduksx.access_mappings.enabled` oder einer
