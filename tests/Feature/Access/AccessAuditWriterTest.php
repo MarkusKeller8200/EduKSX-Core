@@ -7,6 +7,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /** Schreiber des Sicherheitsprotokolls: Art des Akteurs, Aktion, Angaben, Fehlerwege (Core #377, Mutationstests). Nur erfundene Referenzen. */
 final class AccessAuditWriterTest extends TestCase
@@ -142,7 +143,7 @@ final class AccessAuditWriterTest extends TestCase
     public function test_without_log_table_the_writer_fails_and_write_reports_false(): void
     {
         AccessAudit::toSecurityLog();
-        \Illuminate\Support\Facades\Schema::drop('security_events');
+        Schema::drop('security_events');
         Log::spy();
 
         $this->assertFalse(AccessAudit::write(self::entry()));

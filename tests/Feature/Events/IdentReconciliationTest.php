@@ -25,10 +25,12 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -655,13 +657,13 @@ final class IdentReconciliationTest extends TestCase
 
     private function insertRun(CarbonImmutable $startedAt, string $result = 'ok'): void
     {
-        DB::table(IdentReconciliation::RUNS)->insert(['id' => (string) \Illuminate\Support\Str::uuid7(), 'started_at' => $startedAt->toDateTimeString(), 'mandatory' => false, 'result' => $result]);
+        DB::table(IdentReconciliation::RUNS)->insert(['id' => (string) Str::uuid7(), 'started_at' => $startedAt->toDateTimeString(), 'mandatory' => false, 'result' => $result]);
     }
 
     private function insertMark(string $accountId, string $organizationId, string $status = 'unknown'): void
     {
         DB::table(IdentReconciliation::MARKS)->insert([
-            'id' => (string) \Illuminate\Support\Str::uuid7(), 'account_id' => $accountId, 'organization_id' => $organizationId, 'status' => $status,
+            'id' => (string) Str::uuid7(), 'account_id' => $accountId, 'organization_id' => $organizationId, 'status' => $status,
             'state_id' => self::STATE, 'run_id' => '0193a1b2-0000-7000-8000-00000000d0aa',
             'first_seen_at' => '2026-12-18 02:00:00', 'recount' => false, 'created_at' => '2026-12-18 02:00:00', 'updated_at' => '2026-12-18 02:00:00',
         ]);
@@ -848,7 +850,7 @@ final class IdentReconciliationTest extends TestCase
         $this->assertSame(0, DB::table(IdentReconciliation::RUNS)->count());
 
         config(['eduksx.ident_reconciliation.enabled' => true]);
-        $lock = \Illuminate\Support\Facades\Cache::lock('eduksx:ident-reconciliation', 60);
+        $lock = Cache::lock('eduksx:ident-reconciliation', 60);
         $this->assertTrue($lock->get());
         try {
             IdentReconciliation::run();
@@ -885,7 +887,7 @@ final class IdentReconciliationTest extends TestCase
         $result = IdentReconciliation::run();
 
         $this->assertSame(['result' => 'ok', 'reason' => null, 'pairs' => 7, 'suspended' => 3, 'released' => 0, 'executed' => 0, 'failed' => 0, 'held' => false], array_diff_key($result, ['id' => 0]));
-        $this->assertTrue(\Illuminate\Support\Str::isUuid($result['id']));
+        $this->assertTrue(Str::isUuid($result['id']));
         $this->assertSame(
             ['pairs' => 7, 'active' => 3, 'unassigned' => 1, 'removed' => 1, 'unknown' => 2, 'new_unknown' => 2, 'new_removed' => 2, 'suspended' => 3, 'released' => 0, 'executed' => 0, 'failed' => 0, 'without_membership' => 1],
             $this->runCounts($result['id']),
@@ -1183,7 +1185,7 @@ final class IdentReconciliationTest extends TestCase
     public function test_pflichtlauf_der_nicht_starten_kann_wird_nur_protokolliert(): void
     {
         $this->account($this->acc(1), 'sub-0001');
-        $lock = \Illuminate\Support\Facades\Cache::lock('eduksx:ident-reconciliation', 60);
+        $lock = Cache::lock('eduksx:ident-reconciliation', 60);
         $this->assertTrue($lock->get());
         Log::spy();
 
