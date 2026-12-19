@@ -63,11 +63,17 @@
     <a href="#v0.1.0">0.1.0</a>
   </nav>
 
-  <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes <small>noch nicht veröffentlicht</small></h2>
-    <p class="thema">Rollenkonzept: Entscheide E73 und E74 bestätigt (nur Dokumentation).</p>
+  <section class="version" id="v0.10.0">
+    <h2>0.10.0 <small>19. Dezember 2026</small></h2>
+    <p class="thema">Eingeschränkte Bearbeitung und Halt im Betrieb mit Ident, Sperrfrist des Schulpräsidiums, leerbare Angabe im Sicherheitsprotokoll, schnellerer Nachtlauf.</p>
     <ul>
-      <li><span class="tag">Geändert</span>Rollenkonzept: Delegation erst nach Bestätigung durch eine zweite Person (E73) und Freigabe geerbter Rechte nach einem Update (E74) sind bestätigt; kein Wechsel der Konzeptversion, keine Änderung am Code.</li>
+      <li><span class="tag">Neu</span>Halt und eingeschränkte Bearbeitung im Betrieb mit Ident: <code>AuditHolds</code> und <code>ProcessingRestrictions</code> nehmen den geprüften Claim der Anfrage; das Schulpräsidium bestätigt, wenn niemand sonst das Recht hat (Besetzung wird bei Ident abgefragt).</li>
+      <li><span class="tag">Neu</span>Abgewiesene Schreibversuche stehen als <code>access.processing.write_refused</code> im Protokoll (12 Monate, Sammelaufruf als eine Anzahl).</li>
+      <li><span class="tag">Neu</span>Sicherheitsprotokoll: <code>SecurityLog::step()</code> nimmt eine leerbare Angabe (<code>$erasable</code>); <code>forgetRecord()</code> leert die Datensatz-Referenz. <strong>Migration nötig:</strong> <code>eduksx-security-migrations</code> neu veröffentlichen und <code>2026_12_19_000100</code> ausführen.</li>
+      <li><span class="tag">Geändert</span>Sperrfrist des Schulpräsidiums (30 Tage) erkennt weitere Wege des Entzugs; Migrationen für <code>superseded_at</code> und <code>processing_restriction_watch</code> neu veröffentlichen.</li>
+      <li><span class="tag">Geändert</span>Eingeschränkte Bearbeitung: feste Reihenfolge der Prüfung, gestufte Fristen (12 Monate und 5 Jahre), geschärfter Konformitätstest.</li>
+      <li><span class="tag">Geändert</span>Nachtlauf mutiert in Teilen je Bereichsgruppe und übernimmt unveränderte Bereiche aus dem Speicher; Access und Events liegen über ihrer MSI-Grenze.</li>
+      <li><span class="tag">Geändert</span>Abgekündigt: <code>confirmLiftAsApprovingAuthority()</code> mit Unix-Zeit für den zweiten Faktor entfällt mit 0.11.0; die Anfrage mit Sitzung übergeben.</li>
     </ul>
   </section>
 
