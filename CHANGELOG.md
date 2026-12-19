@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.10.0] – 2026-12-19
+
 ### Hinzugefügt
 - **Eingeschränkte Bearbeitung: abgewiesene Schreibversuche im Protokoll (#373; DB-Standard B13 EB8, DB-E33):**
   `assertWritable()`, `assertWritableFor()` und `refusedForWrite()` schreiben `access.processing.write_refused`
