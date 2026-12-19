@@ -549,7 +549,7 @@ final class SecurityLog
     }
 
     /**
-     * @param  list<int>  $ids
+     * @param  array<int>  $ids
      * @return array{cleared: int, deferred: int}
      */
     private static function clearErasableIds(array $ids): array
