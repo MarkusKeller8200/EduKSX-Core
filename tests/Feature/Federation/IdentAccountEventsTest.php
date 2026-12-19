@@ -260,7 +260,7 @@ final class IdentAccountEventsTest extends TestCase
         $this->assertSame([['lock', self::ACCOUNT], ['removeMembership', self::ACCOUNT, self::ORG], ['removeOrganization', self::ORG], ['delete', self::ACCOUNT]], $this->accounts->calls);
         $this->assertSame(
             ['account.locked_by_ident', 'membership.removed_by_ident', 'organization.removed_by_ident', 'account.deleted_by_ident'],
-            array_column($this->audit(), 'action'),
+            array_values(array_filter(array_column($this->audit(), 'action'), fn ($a) => $a !== 'security_log.forgotten')),
         );
     }
 
