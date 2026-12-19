@@ -25,6 +25,22 @@
  * je Gruppe: kleine Bereiche werden je Schicht zu möglichst wenigen, ausgeglichenen Gruppen zusammengefasst, ein
  * schwererer Bereich wird nach Dateien geteilt (eine einzelne Datei lässt sich nicht teilen). Scheitert, wenn eine
  * PHP-Datei unter src/ keinem Bereich gehört.
+ *
+ * Nur Geändertes neu mutieren (#382, Architektur 273 Variante B):
+ *
+ *   gruppen … --ausgabe=build/coverage [--speicher=build/speicher/msi.json] [--extra="infection 0.35.16 php 8.5.1"]
+ *
+ * schreibt nach --ausgabe `schluessel.json` (Schlüssel je Bereich) und `wiederverwendet.json` (Bereiche, deren
+ * Schlüssel im Speicher steht: Zähler werden übernommen, der Bereich kommt in keine Gruppe). Der Schlüssel fasst
+ * zusammen, was das Ergebnis eines Bereichs ändern kann: seine Quellen und die seiner Abhängigkeiten (`bin/bereiche.php`),
+ * die Tests des Bereichs und aller Bereiche, die ihn nutzen, gemeinsame Testhilfen unter tests/, `composer.lock`,
+ * `infection.json5`, `phpunit.xml` und --extra. Ohne --speicher wird nichts übernommen (Volllauf).
+ *
+ *   eduksx-msi <berichte> --vollstaendig --dazu=wiederverwendet.json --matrix=gruppen.json \
+ *       --schluessel=schluessel.json --speichern=build/speicher/msi.json
+ *
+ * zählt die übernommenen Bereiche mit (Vermerk «übernommen») und schreibt den Speicher neu: übernommene Bereiche und
+ * jeden neu mutierten Bereich, dessen Teile alle einen Bericht haben (Bericht unter …/mutation-teil-<kennung>/).
  */
 $args = array_slice($argv, 1);
 $report = [];
@@ -34,6 +50,7 @@ $complete = false;
 $parts = 16;
 $coverage = null;
 $mode = 'msi';
+$opt = ['ausgabe' => null, 'speicher' => null, 'extra' => '', 'dazu' => null, 'matrix' => null, 'schluessel' => null, 'speichern' => null];
 foreach ($args as $arg) {
     if (str_starts_with($arg, '--bereiche=')) {
         $areasFile = substr($arg, 11);
@@ -45,6 +62,8 @@ foreach ($args as $arg) {
         $parts = max(1, (int) substr($arg, 8));
     } elseif (str_starts_with($arg, '--abdeckung=')) {
         $coverage = rtrim(substr($arg, 12), '/');
+    } elseif (preg_match('/^--(ausgabe|speicher|extra|dazu|matrix|schluessel|speichern)=(.*)$/s', $arg, $m) === 1) {
+        $opt[$m[1]] = $m[2];
     } elseif ($arg === 'gruppen' && $report === []) {
         $mode = 'gruppen';
     } else {
@@ -59,10 +78,10 @@ $areas = require $areasFile;
 $root = getcwd().'/';
 
 if ($mode === 'gruppen') {
-    exit(groups($areas, $parts, $coverage));
+    exit(groups($areas, $parts, $coverage, $opt));
 }
 
-if ($report === [] || array_filter($report, fn (string $r): bool => ! is_file($r)) !== []) {
+if (($report === [] && $opt['dazu'] === null) || array_filter($report, fn (string $r): bool => ! is_file($r)) !== []) {
     fwrite(STDERR, "Aufruf: eduksx-msi <infection.json> [weitere.json …] [--bereiche=tests/bausteine.php] – Bericht fehlt.\n");
     exit(2);
 }
@@ -88,13 +107,23 @@ foreach ($report as $file) {
         }
     }
 }
+// Übernommene Bereiche (#382): Zähler aus dem Speicher, nur im Schlussbericht (--vollstaendig) für alle Bereiche
+$reused = [];
+if ($opt['dazu'] !== null && is_file($opt['dazu'])) {
+    foreach (json_decode((string) file_get_contents($opt['dazu']), true) ?: [] as $area => $entry) {
+        if (! isset($counts[$area]) && ($complete || $check === null)) {
+            $counts[$area] = [(int) $entry['erkannt'], (int) $entry['gesamt']];
+            $reused[$area] = true;
+        }
+    }
+}
 $failed = false;
 fwrite(STDOUT, 'MSI je Bereich ('.implode(', ', $report)."):\n");
 foreach ($areas as $area => $entry) {
     [$found, $total] = $counts[$area] ?? [0, 0];
     $limit = $entry['msi'] ?? null;
     if ($total === 0) {
-        if ($complete && $limit !== null && inSource($entry, $area)) {
+        if ($complete && $limit !== null && inSource($entry, $area) && ! isset($reused[$area])) {
             $failed = true;
             fwrite(STDOUT, sprintf("  FEHLT  %-10s   –      Grenze %3d %%  (kein Bericht, Teil prüfen)\n", $area, $limit));
         }
@@ -106,8 +135,11 @@ foreach ($areas as $area => $entry) {
     $ok = $limit === null || $msi + 1e-9 >= $limit;
     $status = $checked ? ($ok ? 'ok    ' : 'FEHLER') : 'teil  ';
     $failed = $failed || ($checked && ! $ok);
-    fwrite(STDOUT, sprintf("  %s %-10s %5.1f %%  Grenze %s  (%d von %d Mutationen erkannt)\n",
-        $status, $area, $msi, $limit === null ? '  –  ' : sprintf('%3d %%', $limit), $found, $total));
+    fwrite(STDOUT, sprintf("  %s %-10s %5.1f %%  Grenze %s  (%d von %d Mutationen erkannt)%s\n",
+        $status, $area, $msi, $limit === null ? '  –  ' : sprintf('%3d %%', $limit), $found, $total, isset($reused[$area]) ? '  übernommen' : ''));
+}
+if ($opt['speichern'] !== null) {
+    store($opt, $report, $counts, $reused);
 }
 exit($failed ? 1 : 0);
 
@@ -158,6 +190,171 @@ function phpFiles(string $path): array
 }
 
 /**
+ * Schreibt den Ergebnisspeicher (#382): übernommene Bereiche und neu mutierte Bereiche, deren Teile laut Matrix alle einen
+ * Bericht haben. Ein Bereich ohne Schlüssel oder mit ausgefallenem Teil wird nicht gespeichert und läuft das nächste Mal neu.
+ *
+ * @param  array<string, string|null>  $opt
+ * @param  list<string>  $reports
+ * @param  array<string, array{0: int, 1: int}>  $counts
+ * @param  array<string, true>  $reused
+ */
+function store(array $opt, array $reports, array $counts, array $reused): void
+{
+    $keys = json_decode((string) @file_get_contents((string) $opt['schluessel']), true);
+    $matrix = json_decode((string) @file_get_contents((string) $opt['matrix']), true);
+    if (! is_array($keys) || ! is_array($matrix)) {
+        fwrite(STDERR, "Speicher nicht geschrieben: --schluessel und --matrix fehlen oder sind ungültig.\n");
+
+        return;
+    }
+    $present = [];
+    foreach ($reports as $r) {
+        if (preg_match('#mutation-teil-([a-z0-9-]+)/#', str_replace('\\', '/', $r), $m) === 1) {
+            $present[$m[1]] = true;
+        }
+    }
+    $incomplete = [];
+    foreach ($matrix['include'] ?? [] as $group) {
+        if (! isset($present[$group['kennung']])) {
+            foreach (explode(',', (string) ($group['bereiche'] ?? '')) as $area) {
+                $incomplete[$area] = true;
+            }
+        }
+    }
+    $mutated = [];
+    foreach ($matrix['include'] ?? [] as $group) {
+        foreach (array_filter(explode(',', (string) ($group['bereiche'] ?? ''))) as $area) {
+            $mutated[$area] = true;
+        }
+    }
+    $out = [];
+    foreach ($keys as $area => $key) {
+        if (isset($incomplete[$area]) || ! (isset($reused[$area]) || isset($mutated[$area]))) {
+            continue;
+        }
+        [$found, $total] = $counts[$area] ?? [0, 0];
+        $out[$area] = ['schluessel' => $key, 'erkannt' => $found, 'gesamt' => $total];
+    }
+    @mkdir(dirname((string) $opt['speichern']), 0777, true);
+    file_put_contents((string) $opt['speichern'], json_encode(['version' => 1, 'bereiche' => $out], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    fwrite(STDERR, sprintf("Speicher: %d Bereiche gespeichert, %d nicht (Teil ausgefallen).\n", count($out), count(array_intersect_key($keys, $incomplete))));
+}
+
+/**
+ * Schlüssel je Bereich (#382): Hash über alles, was das Ergebnis der Mutationstests des Bereichs ändern kann.
+ *
+ * @param  array<string, array<string, mixed>>  $areas
+ * @return array<string, string>
+ */
+function areaKeys(array $areas, string $extra): array
+{
+    $graph = json_decode((string) shell_exec(escapeshellarg(PHP_BINARY).' bin/bereiche.php json'), true);
+    $deps = [];
+    $users = [];
+    foreach ($graph['abhaengigkeiten'] ?? [] as $edge) {
+        $deps[$edge['von']][] = $edge['nach'];
+        $users[$edge['nach']][] = $edge['von'];
+    }
+    $closure = function (string $start, array $edges): array {
+        $seen = [$start => true];
+        $todo = [$start];
+        while ($todo !== []) {
+            foreach ($edges[array_pop($todo)] ?? [] as $next) {
+                if (! isset($seen[$next])) {
+                    $seen[$next] = true;
+                    $todo[] = $next;
+                }
+            }
+        }
+
+        return array_keys($seen);
+    };
+    // CoreServiceProvider ist in bin/bereiche.php ein eigener Knoten (verbindet alles); seine Datei zählt nur für Kern selbst,
+    // seine Tests liegen bei Kern
+    $sourcesOf = function (string $node) use ($areas): array {
+        if ($node === 'CoreServiceProvider') {
+            return ['src/CoreServiceProvider.php'];
+        }
+        $files = [];
+        foreach ($areas[$node]['pfade'] ?? ['src/'.$node.'/'] as $p) {
+            if (str_starts_with($p, 'src/') && $p !== 'src/CoreServiceProvider.php') {
+                $files = array_merge($files, array_keys(phpFiles($p)));
+            }
+        }
+
+        return $files;
+    };
+    $asArea = fn (array $nodes): array => array_values(array_unique(array_map(fn (string $n): string => $n === 'CoreServiceProvider' ? 'Kern' : $n, $nodes)));
+
+    $hash = fn (string $file): string => $file."\0".hash_file('sha256', $file);
+    $suites = ['Unit', 'Feature', 'Vertrag', 'Integration', 'Fixtures'];
+    $testsOf = function (string $area) use ($suites): array {
+        $files = [];
+        foreach ($suites as $suite) {
+            foreach (array_keys(allFiles('tests/'.$suite.'/'.$area)) as $f) {
+                $files[] = $f;
+            }
+        }
+
+        return $files;
+    };
+    // Gemeinsame Testhilfen: alles unter tests/ ausser den Ordnern je Bereich und der Suite extern
+    $infra = [];
+    foreach (array_keys(allFiles('tests')) as $f) {
+        if (preg_match('#^tests/(Extern|('.implode('|', $suites).')/[^/]+)/#', $f) !== 1) {
+            $infra[] = $f;
+        }
+    }
+    foreach (['composer.lock', 'infection.json5', 'phpunit.xml', 'phpunit.xml.dist'] as $f) {
+        if (is_file($f)) {
+            $infra[] = $f;
+        }
+    }
+    sort($infra);
+    $common = hash('sha256', implode("\n", array_map($hash, $infra))."\n".$extra);
+
+    $keys = [];
+    foreach ($areas as $area => $entry) {
+        if (! inSource($entry, $area)) {
+            continue;
+        }
+        $sourceNodes = $closure($area, $deps);
+        if ($area === 'Kern') {
+            $sourceNodes = array_unique(array_merge($sourceNodes, $closure('CoreServiceProvider', $deps)));
+        }
+        $userAreas = $asArea($closure($area, $users));
+        $files = [];
+        foreach ($sourceNodes as $node) {
+            $files = array_merge($files, $sourcesOf($node));
+        }
+        foreach ($userAreas as $a) {
+            $files = array_merge($files, $testsOf($a));
+        }
+        $files = array_values(array_unique($files));
+        sort($files);
+        $keys[$area] = hash('sha256', $common."\n".implode("\n", array_map($hash, $files)));
+    }
+
+    return $keys;
+}
+
+/** @return array<string, true> alle Dateien unter einem Ordner (relativ), sortiert */
+function allFiles(string $dir): array
+{
+    $files = [];
+    if (is_dir($dir)) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->isFile()) {
+                $files[str_replace('\\', '/', $file->getPathname())] = true;
+            }
+        }
+    }
+    ksort($files);
+
+    return $files;
+}
+
+/**
  * Gewicht je Datei aus der Abdeckung: Summe der Laufzeit (Sekunden) aller Tests, die eine Zeile abdecken, über alle
  * Zeilen der Datei. Testzeiten aus junit.xml je Testmethode (Datensätze gemittelt); unbekannte Tests zählen mit dem
  * Mittelwert.
@@ -198,8 +395,11 @@ function coverageWeights(string $coverage, array $files): array
     return $weights;
 }
 
-/** @param array<string, array<string, mixed>> $areas */
-function groups(array $areas, int $parts, ?string $coverage): int
+/**
+ * @param  array<string, array<string, mixed>>  $areas
+ * @param  array<string, string|null>  $opt
+ */
+function groups(array $areas, int $parts, ?string $coverage, array $opt = []): int
 {
     $layers = ['basis', 'dienste', 'fach', 'einstieg'];
     $byArea = [];
@@ -229,6 +429,26 @@ function groups(array $areas, int $parts, ?string $coverage): int
     $total = array_sum($weights);
     $limit = $total > 0 ? $total / $parts : 1.0;
 
+    // Nur Geändertes (#382): Bereiche mit unverändertem Schlüssel übernehmen statt mutieren. Das Ziel je Gruppe bleibt
+    // am ganzen Code gemessen, damit ein einzelner geänderter Bereich nicht in viele kleine Teile zerfällt.
+    $reused = [];
+    if (($opt['ausgabe'] ?? null) !== null) {
+        $keys = areaKeys($areas, (string) ($opt['extra'] ?? ''));
+        $old = [];
+        if (($opt['speicher'] ?? null) !== null && is_file((string) $opt['speicher'])) {
+            $old = json_decode((string) file_get_contents((string) $opt['speicher']), true)['bereiche'] ?? [];
+        }
+        foreach ($keys as $area => $key) {
+            if (($old[$area]['schluessel'] ?? null) === $key) {
+                $reused[$area] = $old[$area];
+            }
+        }
+        @mkdir((string) $opt['ausgabe'], 0777, true);
+        file_put_contents($opt['ausgabe'].'/schluessel.json', json_encode($keys, JSON_PRETTY_PRINT)."\n");
+        file_put_contents($opt['ausgabe'].'/wiederverwendet.json', json_encode((object) $reused, JSON_PRETTY_PRINT)."\n");
+        $byArea = array_diff_key($byArea, $reused);
+    }
+
     $split = [];
     $packed = [];
     foreach ($byArea as $area => $item) {
@@ -241,7 +461,7 @@ function groups(array $areas, int $parts, ?string $coverage): int
             $bins = array_values(array_filter($bins, fn (array $b): bool => $b['teile'] !== []));
             if (count($bins) === 1) {
                 // Nur eine Datei: lässt sich nicht teilen, läuft als eigene Gruppe und prüft ihre Grenze selbst
-                $split[] = ['gruppe' => $area, 'kennung' => strtolower($area).'-1', 'filter' => implode(',', $item['pfade']), 'pruefen' => $area, 'gewicht' => round($weight, 1)];
+                $split[] = ['gruppe' => $area, 'kennung' => strtolower($area).'-1', 'filter' => implode(',', $item['pfade']), 'pruefen' => $area, 'bereiche' => $area, 'gewicht' => round($weight, 1)];
 
                 continue;
             }
@@ -253,6 +473,7 @@ function groups(array $areas, int $parts, ?string $coverage): int
                     'kennung' => strtolower($area).'-'.($j + 1),
                     'filter' => implode(',', $names),
                     'pruefen' => '',
+                    'bereiche' => $area,
                     'gewicht' => round($bin['gewicht'], 1),
                 ];
             }
@@ -278,6 +499,7 @@ function groups(array $areas, int $parts, ?string $coverage): int
                 'kennung' => $layer.'-'.($j + 1),
                 'filter' => implode(',', array_merge(...array_map(fn (string $a): array => $byArea[$a]['pfade'], $names))),
                 'pruefen' => implode(',', $names),
+                'bereiche' => implode(',', $names),
                 'gewicht' => round($bin['gewicht'], 1),
             ];
         }
@@ -285,6 +507,9 @@ function groups(array $areas, int $parts, ?string $coverage): int
 
     fwrite(STDERR, sprintf("Gruppen für die Mutationstests (%s, Ziel höchstens %.1f je Gruppe, gesamt %.1f):\n",
         $coverage !== null ? 'Gewicht = Sekunden Testlaufzeit über abgedeckte Zeilen' : 'Gewicht = Zeilen', $limit, $total));
+    if ($reused !== []) {
+        fwrite(STDERR, '  übernommen (unverändert): '.implode(', ', array_keys($reused))."\n");
+    }
     foreach ($result as $g) {
         fwrite(STDERR, sprintf("  %-18s %9.1f  %s\n", $g['gruppe'], $g['gewicht'], $g['pruefen'] !== '' ? $g['pruefen'] : '(Teil, Grenze im Schlussbericht)'));
     }
