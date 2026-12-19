@@ -20,6 +20,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Die Zuweisung einer Rolle mit `access.audit.hold` oder `*.restrict_processing` braucht lokal eine zweite Person.
 
 ### Geändert
+- **Mutationstests: Access und Events über der MSI-Grenze (#377):** zusätzliche Tests für `IdentReconciliation`,
+  `Signer`, `IdentAccountStatusClient`, `IdentAccountEvents`, `CloudEvent`, `ReceivedEvent`, `AccessManifest`,
+  `AccessAudit` und `Abilities`. Grenzen unverändert (Access 72 %, Events 63 %).
 - **CodeQL-Workflow auf Blueprint-Stand 0.15.0-beta.1 (#348):** `codeql-erweitert.yml` übernimmt die Sparregeln
   (#201 im Blueprint: `concurrency`, Lauf erst bei «Bereit zur Prüfung») und behält die neuere CodeQL-Action 4.39.7
   (Dependabot). Die Datei steht neu in `[aktualisieren] eigene_dateien`; die Konformität meldet sie nicht mehr als offen.

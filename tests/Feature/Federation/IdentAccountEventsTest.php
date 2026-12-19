@@ -3,11 +3,13 @@
 namespace EduKSX\Core\Tests\Feature\Federation;
 
 use EduKSX\Core\Events\IdentAccountEvents;
+use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Testing\SendsPlatformEvents;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -15,6 +17,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -50,6 +54,7 @@ final class IdentAccountEventsTest extends TestCase
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/events');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/ident-reconciliation');
     }
 
     protected function setUp(): void
@@ -226,6 +231,147 @@ final class IdentAccountEventsTest extends TestCase
         $this->postPlatformEvent('ident.user.disabled', ['user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001'])->assertNoContent();
 
         $this->assertSame([], $this->accounts->calls);
+    }
+
+    // ── Mutationstests (Core #377): direkte Aufrufe, Fehlertexte, Vermerke des Bestandsabgleichs ─────────────────────
+
+    /** @param  array<string, mixed>  $data */
+    private static function received(string $type, array $data): PlatformEventReceived
+    {
+        return new PlatformEventReceived((string) Str::uuid7(), $type, 'https://ident.example.test', '2026-12-18T02:00:00Z', null, $data);
+    }
+
+    private function insertMark(string $accountId, string $organizationId): void
+    {
+        DB::table('ident_reconciliation_marks')->insert([
+            'id' => (string) Str::uuid7(), 'account_id' => $accountId, 'organization_id' => $organizationId, 'status' => 'unknown',
+            'state_id' => '0193a1b2-0000-7000-8000-00000000d001', 'run_id' => '0193a1b2-0000-7000-8000-00000000d002',
+            'first_seen_at' => '2026-12-18 02:00:00', 'recount' => false, 'created_at' => '2026-12-18 02:00:00', 'updated_at' => '2026-12-18 02:00:00',
+        ]);
+    }
+
+    public function test_die_vier_listener_lassen_sich_direkt_aufrufen(): void
+    {
+        IdentAccountEvents::userDisabled(self::received(IdentAccountEvents::USER_DISABLED, ['subject' => 'sub-0001']));
+        IdentAccountEvents::membershipRemoved(self::received(IdentAccountEvents::MEMBERSHIP_REMOVED, ['subject' => 'sub-0001', 'organization_id' => self::ORG]));
+        IdentAccountEvents::organizationDeleted(self::received(IdentAccountEvents::ORGANIZATION_DELETED, ['organization_id' => self::ORG]));
+        IdentAccountEvents::userDeleted(self::received(IdentAccountEvents::USER_DELETED, ['subject' => 'sub-0001']));
+
+        $this->assertSame([['lock', self::ACCOUNT], ['removeMembership', self::ACCOUNT, self::ORG], ['removeOrganization', self::ORG], ['delete', self::ACCOUNT]], $this->accounts->calls);
+        $this->assertSame(
+            ['account.locked_by_ident', 'membership.removed_by_ident', 'organization.removed_by_ident', 'account.deleted_by_ident'],
+            array_column($this->audit(), 'action'),
+        );
+    }
+
+    public function test_loeschung_ohne_subjekt_bleibt_ohne_wirkung(): void
+    {
+        IdentAccountEvents::userDeleted(self::received(IdentAccountEvents::USER_DELETED, ['user_id' => '0193a1b2-0000-7000-8000-0000000c0001']));
+        IdentAccountEvents::userDeleted(self::received(IdentAccountEvents::USER_DELETED, ['subject' => '']));
+
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertSame([], $this->audit());
+        $this->assertTrue(IdentityLinks::isLinked(self::ACCOUNT));
+    }
+
+    public function test_fehlender_anbieter_meldet_text_und_protokoll(): void
+    {
+        config(['eduksx.federation.ident_provider' => 'fehlt']);
+        Log::spy();
+
+        try {
+            IdentAccountEvents::organizationDeleted(self::received(IdentAccountEvents::ORGANIZATION_DELETED, ['organization_id' => self::ORG]));
+            $this->fail('nicht abgewiesen');
+        } catch (ProblemException $e) {
+            $this->assertSame(500, $e->status);
+            $this->assertSame('event_failed', $e->problemCode);
+            $this->assertTrue($e->common);
+            $this->assertSame('Anbieter für Ident ist nicht eingerichtet.', $e->getMessage());
+        }
+        Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context = []): bool => $message === 'eduksx.federation.ident_provider_missing'
+            && $context === ['type' => 'ident.organization.deleted']);
+        $this->assertSame([], $this->accounts->calls);
+    }
+
+    public function test_kontomodell_ohne_lifecycle_meldet_text_und_protokoll(): void
+    {
+        Federation::accountsUsing(null);
+        Log::spy();
+
+        try {
+            IdentAccountEvents::userDisabled(self::received(IdentAccountEvents::USER_DISABLED, ['subject' => 'sub-0001']));
+            $this->fail('nicht abgewiesen');
+        } catch (ProblemException $e) {
+            $this->assertSame(500, $e->status);
+            $this->assertSame('event_failed', $e->problemCode);
+            $this->assertSame('Das Modul nimmt Konto-Ereignisse nicht entgegen.', $e->getMessage());
+        }
+        Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context = []): bool => $message === 'eduksx.federation.lifecycle_missing'
+            && $context === ['type' => 'ident.user.disabled']);
+        $this->assertSame([], $this->audit());
+    }
+
+    public function test_fehler_im_modul_meldet_text_und_nur_die_klasse(): void
+    {
+        $this->accounts->fail = true;
+        Log::spy();
+
+        try {
+            IdentAccountEvents::userDisabled(self::received(IdentAccountEvents::USER_DISABLED, ['subject' => 'sub-0001']));
+            $this->fail('nicht abgewiesen');
+        } catch (ProblemException $e) {
+            $this->assertSame('Das Modul hat das Ereignis nicht verarbeitet.', $e->getMessage());
+        }
+        Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context = []): bool => $message === 'eduksx.federation.lifecycle_failed'
+            && $context === ['type' => 'ident.user.disabled', 'error' => 'RuntimeException']);
+    }
+
+    public function test_fehlende_tabelle_der_verknuepfungen_wird_gemeldet(): void
+    {
+        $this->assertNull(IdentAccountEvents::misconfiguration());
+
+        Schema::drop(Federation::TABLE);
+
+        $this->assertSame('Tabelle '.Federation::TABLE.' fehlt: vendor:publish --tag='.Federation::MIGRATIONS_TAG.' und migrieren.', IdentAccountEvents::misconfiguration());
+    }
+
+    public function test_loeschung_entfernt_die_vermerke_des_bestandsabgleichs_nur_dieses_kontos(): void
+    {
+        $other = '0193a1b2-0000-7000-8000-0000000a0002';
+        $this->insertMark(self::ACCOUNT, self::ORG);
+        $this->insertMark(self::ACCOUNT, '00000000-0000-0000-0000-000000000000');
+        $this->insertMark($other, self::ORG);
+
+        $this->postPlatformEvent('ident.user.deleted', ['user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001'])->assertNoContent();
+
+        $this->assertSame([$other], DB::table('ident_reconciliation_marks')->pluck('account_id')->all());
+    }
+
+    public function test_entzug_entfernt_nur_den_vermerk_dieser_zugehoerigkeit(): void
+    {
+        $org2 = '0193a1b2-0000-7000-8000-0000000b0002';
+        $this->insertMark(self::ACCOUNT, self::ORG);
+        $this->insertMark(self::ACCOUNT, $org2);
+
+        $this->postPlatformEvent('ident.membership.removed', [
+            'organization_id' => self::ORG, 'user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001', 'role' => 'member',
+        ])->assertNoContent();
+
+        $this->assertSame([$org2], DB::table('ident_reconciliation_marks')->pluck('organization_id')->all());
+    }
+
+    public function test_zusatzangaben_der_ausfuehrung_landen_im_protokoll(): void
+    {
+        IdentAccountEvents::membershipGone('ident', self::ACCOUNT, self::ORG, ['origin' => 'reconciliation', 'status' => 'removed', 'subject' => 'sub-0001']);
+
+        $row = DB::table('security_events')->first();
+        $this->assertSame('membership.removed_by_ident', $row->action);
+        $this->assertSame(self::ORG, $row->organization_id);
+        $details = json_decode((string) $row->details, true);
+        $this->assertSame('reconciliation', $details['origin']);
+        $this->assertSame('removed', $details['status']);
+        $this->assertArrayNotHasKey('subject', $details);
+        $this->assertStringNotContainsString('sub-0001', (string) $row->details);
     }
 }
 

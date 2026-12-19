@@ -650,6 +650,655 @@ final class IdentReconciliationTest extends TestCase
         $this->assertTrue(IdentReconciliation::tripped(0, 6, 50));
         $this->assertSame(0, IdentReconciliation::openHolds());
     }
+
+    // ── Mutationstests (Core #377): Grenzwerte, Texte, Zahlen eines Laufs, Zeitplan, Befunde ─────────────────────────
+
+    private function insertRun(CarbonImmutable $startedAt, string $result = 'ok'): void
+    {
+        DB::table(IdentReconciliation::RUNS)->insert(['id' => (string) \Illuminate\Support\Str::uuid7(), 'started_at' => $startedAt->toDateTimeString(), 'mandatory' => false, 'result' => $result]);
+    }
+
+    private function insertMark(string $accountId, string $organizationId, string $status = 'unknown'): void
+    {
+        DB::table(IdentReconciliation::MARKS)->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid7(), 'account_id' => $accountId, 'organization_id' => $organizationId, 'status' => $status,
+            'state_id' => self::STATE, 'run_id' => '0193a1b2-0000-7000-8000-00000000d0aa',
+            'first_seen_at' => '2026-12-18 02:00:00', 'recount' => false, 'created_at' => '2026-12-18 02:00:00', 'updated_at' => '2026-12-18 02:00:00',
+        ]);
+    }
+
+    private function insertRestorePending(): void
+    {
+        DB::table(IdentReconciliation::SETTINGS)->insert([
+            'id' => 1, 'unknown_count' => 2, 'unknown_percent' => 1, 'removed_count' => 5, 'removed_percent' => 5,
+            'restore_pending_at' => '2026-12-18 02:00:00', 'created_at' => '2026-12-18 02:00:00', 'updated_at' => '2026-12-18 02:00:00',
+        ]);
+    }
+
+    /** Neue Konten mit der Antwort «unknown» in allen genannten Organisationen (Vorgabe: ORG). */
+    private function unknownAccounts(int $count, string ...$organizations): void
+    {
+        $organizations = $organizations === [] ? [self::ORG] : $organizations;
+        foreach (range(1, $count) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n), ...$organizations);
+            foreach ($organizations as $organization) {
+                $this->ident[sprintf('sub-%04d|', $n).$organization] = 'unknown';
+            }
+        }
+    }
+
+    /** @return array<string, int> */
+    private function runCounts(string $runId): array
+    {
+        $row = (array) DB::table(IdentReconciliation::RUNS)->where('id', $runId)->first();
+
+        return array_map(intval(...), array_intersect_key($row, array_flip(['pairs', 'active', 'unassigned', 'removed', 'unknown', 'new_unknown', 'new_removed', 'suspended', 'released', 'executed', 'failed', 'without_membership'])));
+    }
+
+    public function test_startzeit_der_instanz_hat_einen_festen_wert(): void
+    {
+        $this->assertSame(49, IdentReconciliation::slotMinutes());
+
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('u', 32))]);
+        $this->assertSame((int) (hexdec(substr(hash('sha256', 'base64:'.base64_encode(str_repeat('u', 32)).'|demo|ident-reconciliation'), 0, 7)) % 240), IdentReconciliation::slotMinutes());
+    }
+
+    public function test_taeglich_faellig_genau_ab_der_startzeit_nach_dem_letzten_lauf(): void
+    {
+        $slot = CarbonImmutable::parse('2026-12-19 00:00:00', 'UTC')->addMinutes(60 + IdentReconciliation::slotMinutes());
+        $now = $slot->addHours(3);
+
+        $this->assertTrue(IdentReconciliation::due($now), 'noch nie gelaufen');
+
+        $this->insertRun($slot->subSecond());
+        $this->assertTrue(IdentReconciliation::due($now), 'letzter Lauf vor der Startzeit von heute');
+
+        DB::table(IdentReconciliation::RUNS)->delete();
+        $this->insertRun($slot);
+        $this->assertFalse(IdentReconciliation::due($now), 'Lauf genau zur Startzeit zählt');
+
+        DB::table(IdentReconciliation::RUNS)->delete();
+        $this->insertRun($slot->addMinute());
+        $this->assertFalse(IdentReconciliation::due($now));
+
+        // vor der Startzeit gilt die von gestern
+        $before = $slot->subMinute();
+        DB::table(IdentReconciliation::RUNS)->delete();
+        $this->insertRun($slot->subDay()->subSecond());
+        $this->assertTrue(IdentReconciliation::due($before));
+        DB::table(IdentReconciliation::RUNS)->delete();
+        $this->insertRun($slot->subDay());
+        $this->assertFalse(IdentReconciliation::due($before));
+    }
+
+    public function test_stuendlich_faellig_nach_55_minuten(): void
+    {
+        config(['eduksx.ident_reconciliation.hourly' => true]);
+        $now = CarbonImmutable::parse('2026-12-19 12:00:00', 'UTC');
+        $this->assertTrue(IdentReconciliation::due($now), 'noch nie gelaufen');
+
+        DB::table(IdentReconciliation::RUNS)->delete();
+        $this->insertRun($now->subMinutes(55));
+        $this->assertTrue(IdentReconciliation::due($now), 'genau 55 Minuten');
+
+        DB::table(IdentReconciliation::RUNS)->delete();
+        $this->insertRun($now->subMinutes(54)->subSeconds(30));
+        $this->assertFalse(IdentReconciliation::due($now), 'noch keine 55 Minuten');
+
+        DB::table(IdentReconciliation::RUNS)->delete();
+        $this->insertRun($now->subMinutes(56));
+        $this->assertTrue(IdentReconciliation::due($now));
+    }
+
+    public function test_offener_pflichtlauf_macht_faellig_und_ausgeschaltet_nie(): void
+    {
+        $slot = CarbonImmutable::parse('2026-12-19 00:00:00', 'UTC')->addMinutes(60 + IdentReconciliation::slotMinutes());
+        $this->insertRun($slot->addMinute());
+        $this->assertFalse(IdentReconciliation::due($slot->addHours(3)));
+
+        $this->insertRestorePending();
+        $this->assertTrue(IdentReconciliation::due($slot->addHours(3)), 'Pflichtlauf offen');
+
+        config(['eduksx.ident_reconciliation.enabled' => false]);
+        $this->assertFalse(IdentReconciliation::due($slot->addHours(3)));
+    }
+
+    public function test_notbremse_an_den_grenzen(): void
+    {
+        $this->assertFalse(IdentReconciliation::tripped(2, 0, 1), 'genau die Anzahl hält nicht');
+        $this->assertTrue(IdentReconciliation::tripped(3, 0, 1));
+        $this->assertFalse(IdentReconciliation::tripped(3, 0, 300), 'genau 1 % hält nicht');
+        $this->assertTrue(IdentReconciliation::tripped(3, 0, 299));
+        $this->assertFalse(IdentReconciliation::tripped(0, 5, 1), 'genau die Anzahl hält nicht');
+        $this->assertTrue(IdentReconciliation::tripped(0, 6, 1));
+        $this->assertFalse(IdentReconciliation::tripped(0, 6, 120), 'genau 5 % hält nicht');
+        $this->assertTrue(IdentReconciliation::tripped(0, 6, 119));
+        $this->assertFalse(IdentReconciliation::tripped(2, 5, 1), 'beide Arten unter der Anzahl');
+        $this->assertFalse(IdentReconciliation::tripped(3, 6, 1_000_000), 'beide Arten unter dem Anteil');
+        $this->assertFalse(IdentReconciliation::tripped(10_000, 0, 1_000_000), 'genau 1 % bei grossem Bestand');
+        $this->assertTrue(IdentReconciliation::tripped(10_001, 0, 1_000_000));
+    }
+
+    public function test_vermerke_gelten_unabhaengig_von_der_schreibweise_der_kennungen(): void
+    {
+        $this->insertMark('Konto-ABC-1', self::ORG);
+        $this->insertMark('Konto-ABC-1', '00000000-0000-0000-0000-000000000000');
+        $this->insertMark('Konto-XYZ-2', self::ORG2);
+
+        $this->assertTrue(IdentReconciliation::isSuspended('KONTO-abc-1', strtoupper(self::ORG)));
+        $this->assertTrue(IdentReconciliation::isSuspended('KONTO-abc-1'), 'Vermerk für das ganze Konto');
+        $this->assertTrue(IdentReconciliation::isSuspended('KONTO-abc-1', self::ORG2), 'ein gesperrtes Konto gilt in jeder Organisation');
+        $this->assertFalse(IdentReconciliation::isSuspended('Konto-XYZ-2'), 'nur die Zugehörigkeit, nicht das Konto');
+        $this->assertTrue(IdentReconciliation::isSuspended('Konto-XYZ-2', self::ORG2));
+        $this->assertFalse(IdentReconciliation::isSuspended('Konto-XYZ-2', 'keine-uuid'));
+        $this->assertTrue(IdentReconciliation::loginBlocked('KONTO-ABC-1'));
+        $this->assertFalse(IdentReconciliation::loginBlocked('Konto-XYZ-2'));
+
+        $this->assertSame(1, IdentReconciliation::forgetMembership('KONTO-ABC-1', strtoupper(self::ORG)));
+        $this->assertSame(0, IdentReconciliation::forgetMembership('KONTO-ABC-1', strtoupper(self::ORG)));
+        $this->assertSame(1, IdentReconciliation::forgetAccount('konto-abc-1'), 'der Vermerk für das ganze Konto');
+        $this->assertSame(0, IdentReconciliation::forgetAccount('konto-abc-1'));
+        $this->assertSame(1, DB::table(IdentReconciliation::MARKS)->count());
+    }
+
+    public function test_ohne_tabelle_der_vermerke_bleibt_alles_ohne_wirkung(): void
+    {
+        $this->assertTrue(IdentReconciliation::installed());
+        Schema::drop(IdentReconciliation::MARKS);
+
+        $this->assertFalse(IdentReconciliation::installed(), 'jede der drei Tabellen gehört dazu');
+        $this->assertSame('Tabellen des Bestandsabgleichs fehlen: vendor:publish --tag=eduksx-ident-reconciliation-migrations und migrieren.', IdentReconciliation::misconfiguration());
+        $this->assertSame([['error', (string) IdentReconciliation::misconfiguration()]], IdentReconciliation::health());
+        $this->assertFalse(IdentReconciliation::isSuspended($this->acc(1)));
+        $this->assertFalse(IdentReconciliation::loginBlocked($this->acc(1)));
+        $this->assertFalse(IdentReconciliation::restorePending());
+        $this->assertFalse(IdentReconciliation::due());
+        $this->assertSame(0, IdentReconciliation::forgetAccount($this->acc(1)));
+        $this->assertSame(0, IdentReconciliation::forgetMembership($this->acc(1), self::ORG));
+        $this->assertSame(['unknown' => 0, 'removed' => 0, 'unassigned' => 0, 'unconfirmed' => 0, 'without_membership' => 0], IdentReconciliation::counts());
+        $this->assertSame([], IdentReconciliation::holds());
+        $this->assertSame(0, IdentReconciliation::openHolds());
+        $this->assertNull(IdentReconciliation::heldSince());
+        $this->assertNull(IdentReconciliation::lastSuccess());
+        $this->assertSame(IdentReconciliation::DEFAULT_THRESHOLDS, IdentReconciliation::thresholds());
+        $this->assertSame(0, IdentReconciliation::releaseAll(self::PERSON, 'Tabelle fehlt'));
+
+        IdentReconciliation::markRestored();
+        $this->assertSame(0, DB::table(IdentReconciliation::RUNS)->count(), 'ohne Tabellen kein Lauf');
+        $this->assertNotContains('ident_reconciliation.restore_pending', $this->actions());
+    }
+
+    public function test_zaehler_bei_leeren_tabellen_sind_null(): void
+    {
+        $this->assertSame(['unknown' => 0, 'removed' => 0, 'unassigned' => 0, 'unconfirmed' => 0, 'without_membership' => 0], IdentReconciliation::counts());
+        $this->assertSame([], IdentReconciliation::holds());
+        $this->assertSame(IdentReconciliation::DEFAULT_THRESHOLDS, IdentReconciliation::thresholds());
+    }
+
+    public function test_nicht_eingeschaltet_oder_laufend_wirft_mit_festem_grund_und_text(): void
+    {
+        config(['eduksx.ident_reconciliation.enabled' => false]);
+        try {
+            IdentReconciliation::run();
+            $this->fail('nicht eingerichtet');
+        } catch (IdentReconciliationFailed $e) {
+            $this->assertSame('not_configured', $e->reason);
+            $this->assertSame((string) IdentReconciliation::misconfiguration(), $e->getMessage());
+        }
+        $this->assertSame(0, DB::table(IdentReconciliation::RUNS)->count());
+
+        config(['eduksx.ident_reconciliation.enabled' => true]);
+        $lock = \Illuminate\Support\Facades\Cache::lock('eduksx:ident-reconciliation', 60);
+        $this->assertTrue($lock->get());
+        try {
+            IdentReconciliation::run();
+            $this->fail('läuft schon');
+        } catch (IdentReconciliationFailed $e) {
+            $this->assertSame('busy', $e->reason);
+            $this->assertSame('Bestandsabgleich: Es läuft schon ein Lauf.', $e->getMessage());
+        }
+        $lock->release();
+
+        $this->account($this->acc(1), 'sub-0001');
+        $this->assertSame('ok', IdentReconciliation::run()['result'], 'die Sperre wird nach dem Lauf freigegeben');
+        $this->assertSame('ok', IdentReconciliation::run()['result']);
+    }
+
+    public function test_lauf_haelt_alle_zahlen_fest_und_raeumt_alte_laeufe_auf(): void
+    {
+        $this->insertRun(CarbonImmutable::now()->subDays(366), 'failed');
+        $this->insertRun(CarbonImmutable::now()->subDays(364), 'failed');
+        $keptId = (string) DB::table(IdentReconciliation::RUNS)->orderByDesc('started_at')->value('id');
+        $this->account($this->acc(1), 'sub-0001', self::ORG, self::ORG2);
+        $this->account($this->acc(2), 'sub-0002', self::ORG, self::ORG2);
+        $this->account($this->acc(3), 'sub-0003', self::ORG);
+        // Zugehörigkeiten mit Ungültigem, Doppeltem und Grossschreibung: nur eine gültige Organisation bleibt
+        $this->account($this->acc(4), 'sub-0004', self::ORG, 'keine-uuid', IdentReconciliation::ACCOUNT_SCOPE, strtoupper(self::ORG));
+        $this->account($this->acc(5), 'sub-0005');
+        $this->account($this->acc(6), 'sub-0006');
+        $this->accounts->memberships[$this->acc(6)] = [];
+        $this->ident['sub-0001|'.self::ORG] = 'unknown';
+        $this->ident['sub-0001|'.self::ORG2] = 'unknown';
+        $this->ident['sub-0002|'.self::ORG2] = 'removed';
+        $this->ident['sub-0003|'.self::ORG] = 'unassigned';
+
+        $result = IdentReconciliation::run();
+
+        $this->assertSame(['result' => 'ok', 'reason' => null, 'pairs' => 7, 'suspended' => 3, 'released' => 0, 'executed' => 0, 'failed' => 0, 'held' => false], array_diff_key($result, ['id' => 0]));
+        $this->assertTrue(\Illuminate\Support\Str::isUuid($result['id']));
+        $this->assertSame(
+            ['pairs' => 7, 'active' => 3, 'unassigned' => 1, 'removed' => 1, 'unknown' => 2, 'new_unknown' => 2, 'new_removed' => 2, 'suspended' => 3, 'released' => 0, 'executed' => 0, 'failed' => 0, 'without_membership' => 1],
+            $this->runCounts($result['id']),
+        );
+        $run = DB::table(IdentReconciliation::RUNS)->where('id', $result['id'])->first();
+        $this->assertSame('ok', $run->result);
+        $this->assertSame('2026-12-18 02:00:00', $run->started_at);
+        $this->assertSame('2026-12-18 02:00:00', $run->finished_at);
+        $this->assertSame(strtolower(self::STATE), $run->state_id);
+        $this->assertFalse((bool) $run->mandatory);
+        $this->assertTrue(DB::table(IdentReconciliation::RUNS)->where('id', $keptId)->exists(), 'jüngerer Lauf bleibt');
+        $this->assertSame(2, DB::table(IdentReconciliation::RUNS)->count(), 'Lauf vor mehr als einem Jahr gelöscht');
+
+        $marks = DB::table(IdentReconciliation::MARKS)->orderBy('status')->get();
+        $this->assertSame(
+            [[$this->acc(2), self::ORG2, 'removed'], [$this->acc(3), self::ORG, 'unassigned'], [$this->acc(1), IdentReconciliation::ACCOUNT_SCOPE, 'unknown']],
+            $marks->map(fn ($m): array => [$m->account_id, $m->organization_id, $m->status])->all(),
+        );
+        foreach ($marks as $mark) {
+            $this->assertSame($result['id'], $mark->run_id);
+            $this->assertSame(strtolower(self::STATE), $mark->state_id);
+            $this->assertSame('2026-12-18 02:00:00', $mark->first_seen_at);
+            $this->assertFalse((bool) $mark->recount);
+        }
+        $actions = array_count_values(array_diff($this->actions(), ['ident_reconciliation.completed']));
+        ksort($actions);
+        $this->assertSame(['account.suspended_by_reconciliation' => 1, 'membership.suspended_by_reconciliation' => 2], $actions);
+        $completed = DB::table('security_events')->where('action', 'ident_reconciliation.completed')->first();
+        $details = json_decode((string) $completed->details, true);
+        $this->assertEquals(['pairs' => 7, 'active' => 3, 'unassigned' => 1, 'removed' => 1, 'unknown' => 2, 'suspended' => 3, 'released' => 0, 'executed' => 0, 'failed' => 0], array_intersect_key($details, array_flip(['pairs', 'active', 'unassigned', 'removed', 'unknown', 'suspended', 'released', 'executed', 'failed'])));
+        $this->assertArrayHasKey('run', $details);
+
+        $this->assertSame(['unknown' => 1, 'removed' => 1, 'unassigned' => 1, 'unconfirmed' => 3, 'without_membership' => 1], IdentReconciliation::counts());
+        CarbonImmutable::setTestNow('2026-12-19 01:59:59');
+        $this->assertSame(3, IdentReconciliation::counts()['unconfirmed'], 'noch keine 24 Stunden');
+        CarbonImmutable::setTestNow('2026-12-19 02:00:00');
+        $this->assertSame(0, IdentReconciliation::counts()['unconfirmed'], 'genau 24 Stunden gelten als bestätigt');
+    }
+
+    public function test_nur_der_pflichtlauf_ist_als_zwingend_vermerkt(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $this->assertFalse((bool) DB::table(IdentReconciliation::RUNS)->where('id', IdentReconciliation::run()['id'])->value('mandatory'));
+        $this->assertTrue((bool) DB::table(IdentReconciliation::RUNS)->where('id', IdentReconciliation::run(true)['id'])->value('mandatory'));
+    }
+
+    public function test_ausfuehrung_genau_nach_24_stunden(): void
+    {
+        foreach (range(1, 4) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+        }
+        $this->ident['sub-0001|'.self::ORG] = 'unknown';
+        IdentReconciliation::run();
+
+        CarbonImmutable::setTestNow('2026-12-19 01:59:59');
+        $this->assertSame(0, IdentReconciliation::run()['executed'], '23:59:59 Stunden');
+        CarbonImmutable::setTestNow('2026-12-19 02:00:00');
+        $this->assertSame(1, IdentReconciliation::run()['executed'], 'genau 24 Stunden');
+        $this->assertSame(['delete', $this->acc(1)], $this->accounts->calls[1]);
+    }
+
+    public function test_notbremse_haelt_unknown_je_organisation_sortiert_und_protokolliert(): void
+    {
+        $this->unknownAccounts(3, self::ORG2, self::ORG);
+        Log::spy();
+
+        $result = IdentReconciliation::run();
+
+        $this->assertSame('held', $result['result']);
+        $this->assertTrue($result['held']);
+        $this->assertSame(3, $result['suspended']);
+        $this->assertSame(6, $this->runCounts($result['id'])['new_unknown'], 'je Paar des Kontos');
+        $this->assertSame([self::ORG => ['unknown' => 3], self::ORG2 => ['unknown' => 3]], IdentReconciliation::holds()[0]['counts'], 'nach Organisation sortiert');
+        Log::shouldHaveReceived('warning')->with('eduksx.ident_reconciliation.halted', ['new_unknown' => 6, 'new_removed' => 0]);
+        $halted = DB::table('security_events')->where('action', 'ident_reconciliation.halted')->first();
+        $this->assertNotNull($halted);
+        $details = json_decode((string) $halted->details, true);
+        $this->assertEquals(['new_unknown' => 6, 'new_removed' => 0, 'pairs' => 6], array_intersect_key($details, array_flip(['new_unknown', 'new_removed', 'pairs'])));
+        $this->assertArrayHasKey('run', $details);
+    }
+
+    public function test_notbremse_haelt_entzuege_und_zaehlt_sie_je_organisation(): void
+    {
+        foreach (range(1, 6) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+            $this->ident[sprintf('sub-%04d|', $n).self::ORG] = 'removed';
+        }
+        Log::spy();
+
+        $result = IdentReconciliation::run();
+
+        $this->assertTrue($result['held']);
+        $this->assertSame(6, $result['suspended']);
+        $this->assertSame(6, $this->runCounts($result['id'])['new_removed']);
+        $this->assertSame([self::ORG => ['removed' => 6]], IdentReconciliation::holds()[0]['counts']);
+        Log::shouldHaveReceived('warning')->with('eduksx.ident_reconciliation.halted', ['new_unknown' => 0, 'new_removed' => 6]);
+    }
+
+    public function test_gehaltene_notbremse_eskaliert_erst_nach_sieben_tagen(): void
+    {
+        $this->unknownAccounts(3);
+        Log::spy();
+        IdentReconciliation::run();
+        Log::shouldNotHaveReceived('warning', ['eduksx.ident_reconciliation.escalated', ['reason' => 'held']]);
+
+        $this->later(24 * 7);
+        IdentReconciliation::run();
+        Log::shouldNotHaveReceived('warning', ['eduksx.ident_reconciliation.escalated', ['reason' => 'held']]);
+
+        $this->later(1);
+        IdentReconciliation::run();
+        Log::shouldHaveReceived('warning')->with('eduksx.ident_reconciliation.escalated', ['reason' => 'held']);
+    }
+
+    public function test_ohne_erfolg_eskaliert_der_lauf_erst_nach_sieben_tagen(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $this->httpStatus = 503;
+        Log::spy();
+
+        IdentReconciliation::run();
+        $this->later(24 * 7);
+        IdentReconciliation::run();
+        Log::shouldNotHaveReceived('warning', ['eduksx.ident_reconciliation.escalated', ['reason' => 'no_success']]);
+
+        $this->later(1);
+        IdentReconciliation::run();
+        Log::shouldHaveReceived('warning')->with('eduksx.ident_reconciliation.escalated', ['reason' => 'no_success']);
+    }
+
+    public function test_wechsel_der_stand_kennung_ersetzt_gehaltene_laeufe_und_meldet_die_zahl_der_vermerke(): void
+    {
+        $this->unknownAccounts(3);
+        IdentReconciliation::run();
+        $heldId = IdentReconciliation::holds()[0]['id'];
+        $newState = '0193a1b2-0000-7000-8000-00000000d002';
+        $this->stateId = $newState;
+        $this->later(1);
+        Log::spy();
+
+        $result = IdentReconciliation::run();
+
+        $this->assertSame('state_changed', $result['result']);
+        $held = DB::table(IdentReconciliation::RUNS)->where('id', $heldId)->first();
+        $this->assertSame('superseded', $held->decision);
+        $this->assertSame('2026-12-18 03:00:00', $held->decided_at);
+        $this->assertSame(0, IdentReconciliation::openHolds());
+        Log::shouldHaveReceived('warning')->with('eduksx.ident_reconciliation.state_changed');
+        $event = DB::table('security_events')->where('action', 'ident_reconciliation.state_changed')->first();
+        $this->assertNotNull($event);
+        $this->assertEquals(['marks' => 3], json_decode((string) $event->details, true));
+        $this->assertSame([$newState], DB::table(IdentReconciliation::MARKS)->pluck('state_id')->unique()->values()->all());
+        $this->assertSame(['2026-12-18 03:00:00'], DB::table(IdentReconciliation::MARKS)->pluck('first_seen_at')->unique()->values()->all());
+    }
+
+    public function test_entscheid_nennt_person_grund_und_laeufe_und_loescht_die_zahlen(): void
+    {
+        $this->unknownAccounts(3);
+        $id = IdentReconciliation::run()['id'];
+
+        $count = IdentReconciliation::release(strtoupper($id), strtoupper(self::PERSON), '  Rücksprache mit der Schule  ');
+
+        $this->assertSame(1, $count);
+        $run = DB::table(IdentReconciliation::RUNS)->where('id', $id)->first();
+        $this->assertSame('released', $run->decision);
+        $this->assertSame('2026-12-18 02:00:00', $run->decided_at);
+        $this->assertNull($run->held_counts);
+        $event = DB::table('security_events')->where('action', 'ident_reconciliation.released')->first();
+        $this->assertSame(self::PERSON, $event->actor_id);
+        $this->assertSame('Rücksprache mit der Schule', $event->reason);
+        $this->assertCount(1, json_decode((string) $event->details, true)['runs']);
+    }
+
+    public function test_verwerfen_setzt_die_vermerke_des_laufs_zurueck(): void
+    {
+        $this->unknownAccounts(3);
+        $id = IdentReconciliation::run()['id'];
+        $this->later(5);
+
+        IdentReconciliation::discard($id, self::PERSON, 'Stand wird geprüft');
+
+        $marks = DB::table(IdentReconciliation::MARKS)->get();
+        $this->assertCount(3, $marks);
+        foreach ($marks as $mark) {
+            $this->assertTrue((bool) $mark->recount);
+            $this->assertSame('2026-12-18 07:00:00', $mark->first_seen_at);
+        }
+        $this->assertSame('discarded', DB::table(IdentReconciliation::RUNS)->where('id', $id)->value('decision'));
+        $this->assertNotNull(DB::table('security_events')->where('action', 'ident_reconciliation.discarded')->first());
+    }
+
+    public function test_entscheide_pruefen_kennung_person_und_grund_mit_festen_texten(): void
+    {
+        $this->unknownAccounts(3);
+        $id = IdentReconciliation::run()['id'];
+        $messages = [];
+        foreach ([
+            [$id, 'betrieb', 'Grund'],
+            [$id, self::PERSON, '   '],
+            [$id, self::PERSON, str_repeat('a', 501)],
+            ['keine-uuid', self::PERSON, 'Grund'],
+            ['0193a1b2-0000-7000-8000-00000000ffff', self::PERSON, 'Grund'],
+        ] as [$run, $person, $reason]) {
+            try {
+                IdentReconciliation::release($run, $person, $reason);
+                $this->fail('nicht abgewiesen');
+            } catch (InvalidArgumentException $e) {
+                $messages[] = $e->getMessage();
+            }
+        }
+
+        $this->assertSame([
+            'Handelnde Person: UUID des Kontos der Person im Betrieb.',
+            'Grund: Pflicht, höchstens 500 Zeichen, ohne Namen von Personen.',
+            'Grund: Pflicht, höchstens 500 Zeichen, ohne Namen von Personen.',
+            'Lauf: Kennung eines gehaltenen, nicht entschiedenen Laufs aus --status.',
+            'Lauf: Kennung eines gehaltenen, nicht entschiedenen Laufs aus --status.',
+        ], $messages);
+        $this->assertSame(1, IdentReconciliation::openHolds());
+
+        $this->assertSame(1, IdentReconciliation::release($id, self::PERSON, str_repeat('ä', 500)), '500 Zeichen sind erlaubt, auch wenn es mehr Bytes sind');
+    }
+
+    public function test_ohne_sicherheitsprotokoll_keine_entscheide(): void
+    {
+        $this->unknownAccounts(3);
+        $id = IdentReconciliation::run()['id'];
+        Schema::drop('security_events');
+
+        try {
+            IdentReconciliation::release($id, self::PERSON, 'Grund');
+            $this->fail('nicht abgewiesen');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame('Ohne Sicherheitsprotokoll keine Entscheide zum Bestandsabgleich.', $e->getMessage());
+        }
+    }
+
+    public function test_schwellen_an_den_grenzen_mit_festen_texten(): void
+    {
+        $messages = [];
+        foreach ([['unknown_count', 9], ['unknown_count', -1], ['unknown_percent', 4.01], ['removed_count', 21], ['removed_percent', 20.5], ['removed_percent', 'viel'], ['gibtsnicht', 1]] as [$key, $value]) {
+            try {
+                IdentReconciliation::setThresholds([$key => $value], self::PERSON, 'Grenzwert prüfen');
+                $this->fail('nicht abgewiesen: '.$key);
+            } catch (InvalidArgumentException $e) {
+                $messages[] = $e->getMessage();
+            }
+        }
+        $this->assertSame([
+            'Schwelle «unknown_count»: 0 bis höchstens das Vierfache der Vorgabe (8).',
+            'Schwelle «unknown_count»: 0 bis höchstens das Vierfache der Vorgabe (8).',
+            'Schwelle «unknown_percent»: 0 bis höchstens das Vierfache der Vorgabe (4).',
+            'Schwelle «removed_count»: 0 bis höchstens das Vierfache der Vorgabe (20).',
+            'Schwelle «removed_percent»: 0 bis höchstens das Vierfache der Vorgabe (20).',
+            'Schwelle «removed_percent»: 0 bis höchstens das Vierfache der Vorgabe (20).',
+            'Schwelle «gibtsnicht»: 0 bis höchstens das Vierfache der Vorgabe (0).',
+        ], $messages);
+        $this->assertSame(IdentReconciliation::DEFAULT_THRESHOLDS, IdentReconciliation::thresholds());
+
+        IdentReconciliation::setThresholds(['unknown_count' => 8, 'removed_count' => '20', 'unknown_percent' => 4.0, 'removed_percent' => 0], self::PERSON, 'Obergrenzen');
+        $this->assertSame(['unknown_count' => 8, 'unknown_percent' => 4.0, 'removed_count' => 20, 'removed_percent' => 0.0], IdentReconciliation::thresholds());
+        IdentReconciliation::setThresholds(['unknown_count' => 0], self::PERSON, 'Untergrenze');
+        $this->assertSame(0, IdentReconciliation::thresholds()['unknown_count']);
+    }
+
+    public function test_schwellen_werden_gerundet_gespeichert_und_mit_alt_und_neu_protokolliert(): void
+    {
+        IdentReconciliation::setThresholds(['unknown_percent' => 2.345, 'removed_count' => '7'], self::PERSON, 'Bestand wächst');
+
+        $this->assertSame(['unknown_count' => 2, 'unknown_percent' => 2.35, 'removed_count' => 7, 'removed_percent' => 5.0], IdentReconciliation::thresholds());
+        $event = DB::table('security_events')->where('action', 'ident_reconciliation.thresholds_changed')->first();
+        $details = json_decode((string) $event->details, true);
+        $this->assertEquals(['unknown_count' => 2, 'unknown_percent' => 1.0, 'removed_count' => 5, 'removed_percent' => 5.0], $details['old']);
+        $this->assertEquals(['unknown_count' => 2, 'unknown_percent' => 2.35, 'removed_count' => 7, 'removed_percent' => 5.0], $details['new']);
+        $this->assertSame('Bestand wächst', $event->reason);
+        $this->assertSame(self::PERSON, $event->actor_id);
+    }
+
+    public function test_pflichtlauf_wird_vermerkt_protokolliert_und_sofort_versucht(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $this->httpStatus = 503;
+
+        IdentReconciliation::markRestored();
+
+        $this->assertTrue(IdentReconciliation::restorePending(), 'der erste Versuch scheitert, der Pflichtlauf bleibt offen');
+        $this->assertContains('ident_reconciliation.restore_pending', $this->actions());
+        $run = DB::table(IdentReconciliation::RUNS)->first();
+        $this->assertNotNull($run, 'erster Versuch');
+        $this->assertTrue((bool) $run->mandatory);
+        $this->assertSame('failed', $run->result);
+        $this->assertSame('unreachable', $run->reason);
+    }
+
+    public function test_pflichtlauf_der_nicht_starten_kann_wird_nur_protokolliert(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $lock = \Illuminate\Support\Facades\Cache::lock('eduksx:ident-reconciliation', 60);
+        $this->assertTrue($lock->get());
+        Log::spy();
+
+        IdentReconciliation::markRestored();
+
+        $this->assertTrue(IdentReconciliation::restorePending());
+        Log::shouldHaveReceived('warning')->with('eduksx.ident_reconciliation.mandatory_failed', ['error' => 'busy']);
+        $lock->release();
+    }
+
+    public function test_befund_ohne_lauf_und_nach_erfolg(): void
+    {
+        $this->assertSame([['warning', 'Noch kein Lauf des Bestandsabgleichs.']], IdentReconciliation::health());
+
+        $this->account($this->acc(1), 'sub-0001');
+        IdentReconciliation::run();
+
+        $this->assertSame([['ok', 'letzter erfolgreicher Lauf 2026-12-18 02:00:00 UTC']], IdentReconciliation::health());
+    }
+
+    public function test_befund_ohne_erfolg_an_den_grenzen_von_drei_und_sieben_tagen(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $this->httpStatus = 503;
+        IdentReconciliation::run();
+        $start = CarbonImmutable::now();
+        $noRun = [['warning', 'Noch kein erfolgreicher Lauf des Bestandsabgleichs.']];
+        $warn = [['warning', 'Seit mehr als 3 Tagen kein erfolgreicher Lauf (BA12).']];
+        $error = [['error', 'Seit mehr als 7 Tagen kein erfolgreicher Lauf: an die projektverantwortliche Person melden (BA12).']];
+
+        $this->assertSame($noRun, IdentReconciliation::health($start->addDays(3)));
+        $this->assertSame($warn, IdentReconciliation::health($start->addDays(3)->addSecond()));
+        $this->assertSame($warn, IdentReconciliation::health($start->addDays(7)));
+        $this->assertSame($error, IdentReconciliation::health($start->addDays(7)->addSecond()));
+    }
+
+    public function test_befund_offener_pflichtlauf(): void
+    {
+        $this->insertRestorePending();
+        $this->assertSame(
+            [['error', 'Pflichtlauf nach dem Zurückspielen offen: Anmeldung über Ident gesperrt, bis ein Lauf gelingt.'], ['warning', 'Noch kein Lauf des Bestandsabgleichs.']],
+            IdentReconciliation::health(),
+        );
+    }
+
+    public function test_befund_ohne_zugehoerigkeit_und_mit_token_des_sperrstands(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $this->accounts->memberships[$this->acc(1)] = [];
+        IdentReconciliation::run();
+
+        $this->assertSame([['warning', 'Verknüpfte Konten ohne Zugehörigkeit im letzten Lauf: nach der Frist des Moduls löschen (K2, 30 Tage).']], IdentReconciliation::health());
+
+        config(['eduksx.ident_reconciliation.token' => null, 'eduksx.access_state.token' => 'sperrstand-token-erfunden-0123']);
+        $this->assertSame(
+            [['warning', 'Bestandsabgleich nutzt das Dienst-Token des Sperrstands; es braucht zusätzlich den Scope ident:accounts.status (eigenes Token empfohlen).'], ['warning', 'Verknüpfte Konten ohne Zugehörigkeit im letzten Lauf: nach der Frist des Moduls löschen (K2, 30 Tage).']],
+            IdentReconciliation::health(),
+        );
+    }
+
+    public function test_befund_gehaltene_notbremse_und_gesperrte_unknown(): void
+    {
+        $this->unknownAccounts(3);
+        IdentReconciliation::run();
+        $start = CarbonImmutable::now();
+        $held = ['warning', 'Notbremse hält: freigeben oder verwerfen nach Rücksprache mit der Organisation (eduksx:bestandsabgleich --status).'];
+
+        $this->assertSame([$held], IdentReconciliation::health());
+
+        config(['eduksx.ident_reconciliation.delete_unknown' => false]);
+        $this->assertSame([$held, ['warning', 'Konten mit Status unknown bleiben gesperrt: Löschung erst nach Klärung der Subjekte (eduksx.ident_reconciliation.delete_unknown).']], IdentReconciliation::health());
+
+        config(['eduksx.ident_reconciliation.delete_unknown' => true]);
+        $this->assertSame([['warning', 'Seit mehr als 3 Tagen kein erfolgreicher Lauf (BA12).'], $held], IdentReconciliation::health($start->addDays(7)));
+        $this->assertSame(
+            [['error', 'Seit mehr als 7 Tagen kein erfolgreicher Lauf: an die projektverantwortliche Person melden (BA12).'], ['error', 'Notbremse hält seit mehr als 7 Tagen: an die projektverantwortliche Person melden (BA16).']],
+            IdentReconciliation::health($start->addDays(7)->addSecond()),
+        );
+    }
+
+    public function test_ausgeschaltet_mit_vermerken_meldet_den_festen_text(): void
+    {
+        $this->insertMark($this->acc(1), self::ORG);
+        config(['eduksx.ident_reconciliation.enabled' => false, 'eduksx.federation.ident_provider' => null]);
+
+        $this->assertSame([['warning', 'Bestandsabgleich ausgeschaltet, aber Vermerke bestehen: einschalten oder mit eduksx:bestandsabgleich --vermerke-aufheben aufheben.']], IdentReconciliation::health());
+    }
+
+    public function test_misconfiguration_texte_und_installiert(): void
+    {
+        $this->assertNull(IdentReconciliation::misconfiguration());
+        $this->assertTrue(IdentReconciliation::installed());
+
+        config(['eduksx.ident_reconciliation.enabled' => false]);
+        $this->assertSame('Anmeldung über Ident ist eingeschaltet, der Bestandsabgleich nicht (eduksx.ident_reconciliation.enabled).', IdentReconciliation::misconfiguration());
+        config(['eduksx.ident_reconciliation.enabled' => true, 'eduksx.ident_reconciliation.token' => null, 'eduksx.access_state.token' => null]);
+        $this->assertSame('Adresse (https) oder Dienst-Token für den Bestandsabgleich fehlt (eduksx.ident_reconciliation).', IdentReconciliation::misconfiguration());
+        config(['eduksx.federation.ident_provider' => null]);
+        $this->assertNull(IdentReconciliation::misconfiguration(), 'ohne Anbieter für Ident ist der Abgleich kein Thema');
+        $this->assertFalse(IdentReconciliation::enabled());
+    }
+
+    public function test_antwort_mit_gemischter_schreibweise_der_organisation_und_der_stand_kennung_gilt(): void
+    {
+        $this->account($this->acc(1), 'sub-0001');
+        $this->ident['sub-0001|'.self::ORG] = 'active';
+        $this->stateId = strtoupper(self::STATE);
+
+        $first = IdentReconciliation::run();
+        $second = IdentReconciliation::run();
+
+        $this->assertSame('ok', $first['result']);
+        $this->assertSame('ok', $second['result'], 'Stand-Kennung ohne Rücksicht auf Gross- und Kleinschreibung gleich');
+        $this->assertSame(strtolower(self::STATE), DB::table(IdentReconciliation::RUNS)->where('id', $second['id'])->value('state_id'));
+    }
 }
 
 /** Kontomodell ohne Bestandsabgleich: nur Ereignisse. */
