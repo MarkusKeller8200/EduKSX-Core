@@ -10,4 +10,5 @@
  * @return array<string, string>
  */
 return [
+    'EduKSX\\Core\\Security\\SecurityLog::step()' => 'Neue optionale Angabe $erasable am Ende (leerbare Angabe, DB-Standard A7a Regel 10, #372); bestehende Aufrufe laufen unverändert.',
 ];

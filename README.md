@@ -575,6 +575,21 @@ ProcessingRestrictions::forgetRecord($organisation, 'pupils', $schuelerId);   //
 ```php
 ProcessingRestrictions::confirmLiftAsApprovingAuthority($organisation, $id, $konto, $request);   // zweiter Faktor aus der Sitzung
 ```
+- Abgewiesene Schreibversuche (B13 EB8, DB-E33, #373) protokolliert der Core selbst als
+  `access.processing.write_refused` (12 Monate): Konto bzw. Servicekonto, Ressource, Einschränkung, Recht und die
+  Datensatz-Referenz, ohne Nutzdaten und ohne Freitext; nur im Zweig, der abweist, nie ohne Lese- und Schreibrecht.
+  Gleiche Versuche stehen je Zeitfenster (`eduksx.security_log.denied_window_minutes`) einmal im Protokoll, ein
+  Sammelaufruf einmal mit der Anzahl. Das Modul protokolliert den Versuch **nicht** zusätzlich und übergibt bei
+  `assertWritableFor()` und `refusedForWrite()` Akteur und Recht (`new Actor('service', $id)`, `'pupils.import'`).
+  Zweck ist der Nachweis, dass die Einschränkung gewirkt hat, keine Auswertung von Verhalten oder Leistung.
+  `assertWritable()` vor einer eigenen Datenbank-Transaktion aufrufen: Ein Rollback nähme sonst den Eintrag mit.
+- Nach `forgetRecord()` nennt kein Eintrag `access.processing.*` den Datensatz mehr (DB-E32, #372), auch nicht aus
+  früher aufgehobenen Einschränkungen; Geschäftsnummer, wer und wann bleiben. Die Referenz steht dafür als leerbare
+  Angabe neben der Kette (DB-Standard A7a Regel 10: im Hash nur ein Verweis mit Salz). Ein Halt geht vor. Sicherungen
+  und bereits erstellte Exporte des Protokolls folgen ihren eigenen Fristen; nach einer Wiederherstellung holt das
+  Löschregister das Leeren nach, wenn das Modul die Löschung dort einträgt. Alte Zeilenversionen, Write-Ahead-Log und
+  Replikate räumt der Betrieb nach seinen Fristen auf. Migration neu veröffentlichen:
+  `php artisan vendor:publish --tag=eduksx-security-migrations`.
 - Offene Anträge verfallen nach 30 Tagen; am Datum der Überprüfung meldet der Zeitplan das Ereignis
   `ProcessingRestrictionReviewDue`, nach 30 weiteren Tagen ein zweites Mal. Die Einschränkung endet nie von selbst.
 - Ereignisse `ProcessingRestricted` und `ProcessingRestrictionLifted` tragen nur IDs. Das Modul blendet eingeschränkte

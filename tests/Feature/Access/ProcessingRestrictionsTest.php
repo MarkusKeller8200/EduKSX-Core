@@ -21,10 +21,13 @@ use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RestrictionWithdrawals;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Data\CoreDescriptions;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Problem\ProblemException;
+use EduKSX\Core\Security\SecurityHolds;
+use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Testing\AssertsConformance;
 use EduKSX\Core\Tests\TestCase;
@@ -218,8 +221,12 @@ final class ProcessingRestrictionsTest extends TestCase
         Event::assertDispatched(ProcessingRestricted::class, fn (ProcessingRestricted $e): bool => $e->restrictionId === $id && $e->recordId === self::RECORD);
         $entry = self::logged('access.processing.restricted')[0];
         $this->assertSame('ok', $entry['result']);
-        $this->assertSame(['pupils', self::RECORD, 'DS-2026-031', '2027-03-01', 'konto-10'],
-            [$entry['details']['resource'], $entry['details']['record_id'], $entry['details']['case_ref'], $entry['details']['review_on'], $entry['details']['by']]);
+        $this->assertSame(['pupils', 'DS-2026-031', '2027-03-01', 'konto-10'],
+            [$entry['details']['resource'], $entry['details']['case_ref'], $entry['details']['review_on'], $entry['details']['by']]);
+        // Datensatz als leerbare Angabe ausserhalb der Kette (A7a Regel 10, #372)
+        $this->assertArrayNotHasKey('record_id', $entry['details']);
+        $this->assertSame(['record'], array_keys($entry['details']['erasable']));
+        $this->assertSame('pupils/'.self::RECORD, DB::table('security_events')->where('action', 'access.processing.restricted')->value('erasable_value'));
         $this->assertSame('sensitive', SecurityRetention::category('access.processing.restricted'));   // E84 g: 5 Jahre
     }
 
@@ -675,6 +682,149 @@ final class ProcessingRestrictionsTest extends TestCase
         ProcessingRestrictions::assertWritable(self::claim('konto-12'), 'pupils', self::RECORD, self::SCOPES, 'pupils.read');
         ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', self::RECORD, true, true);
         $this->assertNotSame('', $id);
+    }
+
+    /** DB-E33 (#373): Ein abgewiesener Schreibversuch steht einmal im Protokoll, nur wenn wirklich abgewiesen wird. */
+    public function test_refused_write_is_logged_once(): void
+    {
+        $id = self::restrict();
+        $nobody = LocalClaim::forAccount(self::ORG, 'konto-77', null);
+        ProcessingRestrictions::assertWritable($nobody, 'pupils', self::RECORD, self::SCOPES, 'pupils.update');
+        ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', self::RECORD, false, false, new Actor('service', null), 'pupils.import');
+        $this->assertSame([], self::logged(ProcessingRestrictions::WRITE_REFUSED));   // Auflage 11: ohne Lese- und Schreibrecht nie
+
+        for ($i = 0; $i < 3; $i++) {
+            try {
+                ProcessingRestrictions::assertWritable(self::claim('konto-12'), 'pupils', self::RECORD, self::SCOPES, 'pupils.update');
+                $this->fail('Erwartet: processing_restricted.');
+            } catch (ProblemException $e) {
+                $this->assertSame('processing_restricted', $e->problemCode);
+            }
+        }
+        $entries = self::logged(ProcessingRestrictions::WRITE_REFUSED);
+        $this->assertCount(1, $entries);   // Auflage 15: gleiche Versuche zusammengefasst
+        $this->assertSame('denied', $entries[0]['result']);
+        $this->assertSame(['resource' => 'pupils', 'restriction' => $id, 'ability' => 'pupils.update', 'by' => 'konto-12'],
+            array_diff_key($entries[0]['details'], ['erasable' => true]));
+        $row = DB::table('security_events')->where('action', ProcessingRestrictions::WRITE_REFUSED)->first();
+        $this->assertNotNull($row);
+        $this->assertSame([ProcessingRestrictions::TARGET, $id, 'pupils/'.self::RECORD], [$row->target_type, $row->target_id, $row->erasable_value]);
+        $this->assertStringNotContainsString('DS-2026-031', (string) $row->details);   // keine Geschäftsnummer, keine Nutzdaten
+        $this->assertSame('security', SecurityRetention::category(ProcessingRestrictions::WRITE_REFUSED, 'denied'));   // 12 Monate
+
+        // Import mit nur Schreibrecht: eigener Akteur, eigenes Recht, eigener Eintrag
+        try {
+            ProcessingRestrictions::assertWritableFor(self::ORG, 'pupils', self::RECORD, false, true, new Actor('service', '0193a1b2-0000-7000-8000-0000000000f1'), 'pupils.import');
+            $this->fail('Erwartet: processing_restricted.');
+        } catch (ProblemException) {
+        }
+        $import = DB::table('security_events')->where('action', ProcessingRestrictions::WRITE_REFUSED)->orderByDesc('id')->first();
+        $this->assertNotNull($import);
+        $this->assertSame(['service', '0193a1b2-0000-7000-8000-0000000000f1'], [$import->actor_type, $import->actor_id]);
+        $this->assertSame('pupils.import', json_decode((string) $import->details, true)['ability']);
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** DB-E33 (#373, Auflage 15): Ein Sammelaufruf ergibt einen Eintrag mit Anzahl, ohne Datensatz-IDs. */
+    public function test_bulk_refusal_is_one_entry_with_count(): void
+    {
+        self::restrict();
+        ProcessingRestrictions::restrict(self::claim('konto-10'), 'pupils', self::HIDDEN, self::SCOPES, 'DS-2026-032', '2027-03-01');
+
+        $this->assertSame([], ProcessingRestrictions::refusedForWrite(self::ORG, 'pupils', [self::RECORD => false, self::HIDDEN => false], false));
+        $this->assertSame([], self::logged(ProcessingRestrictions::WRITE_REFUSED));
+
+        $refused = ProcessingRestrictions::refusedForWrite(self::ORG, 'pupils', [self::RECORD => true, self::HIDDEN => true, '0193a1b2-0000-7000-8000-0000000000e9' => true], false,
+            new Actor('user', '0193a1b2-0000-7000-8000-0000000000f2'), 'pupils.update');
+        sort($refused);
+        $this->assertSame([self::RECORD, self::HIDDEN], $refused);
+        $entries = self::logged(ProcessingRestrictions::WRITE_REFUSED);
+        $this->assertCount(1, $entries);
+        $this->assertSame(['resource' => 'pupils', 'ability' => 'pupils.update', 'count' => 2], $entries[0]['details']);
+        $row = DB::table('security_events')->where('action', ProcessingRestrictions::WRITE_REFUSED)->first();
+        $this->assertNotNull($row);
+        $this->assertNull($row->erasable_value);
+        $this->assertNull($row->target_id);
+    }
+
+    /** DB-E32 (#372): Nach dem Löschen nennt kein Eintrag den Datensatz mehr; Geschäftsnummer bleibt, die Kette ist gültig. */
+    public function test_forget_record_clears_the_reference(): void
+    {
+        $id = self::restrict();
+        try {
+            ProcessingRestrictions::assertWritable(self::claim('konto-12'), 'pupils', self::RECORD, self::SCOPES, 'pupils.update');
+        } catch (ProblemException) {
+        }
+        ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
+        // früher aufgehobene Einschränkung: Zeile weg, Einträge stehen noch
+        DB::table(ProcessingRestrictions::TABLE)->where('id', $id)->delete();
+        $this->assertGreaterThanOrEqual(3, DB::table('security_events')->where('erasable_value', 'pupils/'.self::RECORD)->count());
+
+        $this->assertFalse(ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD));   // Auflage 7: auch ohne Einschränkung
+
+        $this->assertSame(0, DB::table('security_events')->where('erasable_value', 'like', '%'.self::RECORD.'%')->count());
+        $this->assertSame(0, DB::table('security_events')->where('details', 'like', '%'.self::RECORD.'%')->count());
+        $restricted = self::logged('access.processing.restricted')[0]['details'];
+        $this->assertSame(['DS-2026-031', 'konto-10'], [$restricted['case_ref'], $restricted['by']]);
+        $this->assertNull(DB::table('security_events')->where('action', 'access.processing.restricted')->value('erasable_salt'));
+        $check = SecurityLog::verify();
+        $this->assertTrue($check['valid']);
+        $this->assertGreaterThanOrEqual(3, $check['cleared']);
+        $proof = self::logged('security_log.erasable_cleared');
+        $this->assertCount(1, $proof);
+        $this->assertSame($check['cleared'], $proof[0]['details']['cleared']);
+        $this->assertStringNotContainsString(self::RECORD, (string) json_encode($proof));
+    }
+
+    /** DB-E32 (#372, Auflage 8): Ein Halt geht vor; geleert wird beim Aufheben. Geänderter Wert bricht die Kette. */
+    public function test_hold_defers_clearing_and_tampering_breaks_the_chain(): void
+    {
+        $id = self::restrict();
+        $hold = SecurityHolds::place(self::ORG, 'ISV-2026-020', SecurityHolds::INCIDENT, ['target' => ['type' => ProcessingRestrictions::TARGET, 'id' => $id]], now()->addMonth());
+
+        ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD);
+        $this->assertSame('pupils/'.self::RECORD, DB::table('security_events')->where('action', 'access.processing.restricted')->value('erasable_value'));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        SecurityHolds::release(self::ORG, $hold);
+        $this->assertNull(DB::table('security_events')->where('action', 'access.processing.restricted')->value('erasable_value'));
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        // geänderter Wert: Verweis passt nicht, Fehler; Salz ohne Wert ebenso
+        $other = self::restrict();
+        DB::table('security_events')->where('target_id', $other)->where('action', 'access.processing.restricted')->update(['erasable_value' => 'pupils/0193a1b2-0000-7000-8000-0000000000e3']);
+        $this->assertFalse(SecurityLog::verify()['valid']);
+        DB::table('security_events')->where('target_id', $other)->where('action', 'access.processing.restricted')->update(['erasable_value' => null, 'erasable_salt' => null]);
+        $this->assertTrue(SecurityLog::verify()['valid']);   // geleert: gültig
+    }
+
+    /** A7a Regel 1, 10 (#372, Q9): Die Hülle leert Wert und Salz mit. */
+    public function test_hull_clears_the_erasable_columns(): void
+    {
+        self::restrict();
+        $row = DB::table('security_events')->where('action', 'access.processing.restricted')->first();
+        $this->assertNotNull($row);
+        SecurityRetention::erase([(int) $row->id]);
+        $hull = DB::table('security_events')->where('id', $row->id)->first();
+        $this->assertNotNull($hull);
+        $this->assertSame([null, null], [$hull->erasable_value, $hull->erasable_salt]);
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** A7a Regel 10 h (#372): Ältere Einträge mit der Referenz im verketteten Inhalt werden zur Hülle. */
+    public function test_legacy_entries_become_hulls(): void
+    {
+        SecurityLog::step('access.processing.inspected', ['type' => ProcessingRestrictions::TARGET, 'id' => '0193a1b2-0000-7000-8000-0000000000d1'], 'ok', self::ORG,
+            ['resource' => 'pupils', 'record_id' => self::RECORD, 'purpose' => 'correction'], null, new Actor('user', null));
+        SecurityLog::step('access.processing.inspected', ['type' => ProcessingRestrictions::TARGET, 'id' => '0193a1b2-0000-7000-8000-0000000000d2'], 'ok', self::ORG,
+            ['resource' => 'grades', 'record_id' => self::RECORD, 'purpose' => 'correction'], null, new Actor('user', null));
+
+        ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD);
+
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.processing.inspected')->count());   // nur die andere Ressource bleibt
+        $this->assertSame(1, DB::table('security_events')->whereNotNull('erased_at')->count());
+        $this->assertSame(1, self::logged('security_log.erasable_cleared')[0]['details']['erased']);   // Nachweis mit Anzahl
+        $this->assertTrue(SecurityLog::verify()['valid']);
     }
 
     /** B13 EB7, EB8 (#338): Der Konformitätstest belegt die Reihenfolge an einem Endpunkt des Moduls. */

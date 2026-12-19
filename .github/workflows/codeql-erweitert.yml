@@ -10,11 +10,14 @@ name: CodeQL erweitert
 # Reine Doku-Änderungen ([codeql] nur_doku_ueberspringen, doku_muster) überspringen die Analyse im Job «plan» – bewusst
 # ohne paths-ignore, damit der Workflow immer einen Status meldet (Pflichtprüfungen blockieren sonst den Merge).
 # Der wöchentliche Lauf und «Run workflow» analysieren immer alles.
+# Sparregeln (#201): im PR nur, wenn Code oder Workflows geändert sind ([codeql] nur_bei_code); Entwürfe erst bei
+# «Bereit zur Prüfung» ([codeql] entwurf_ueberspringen); ein neuer Push bricht den laufenden PR-Lauf ab.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "17 4 * * 1" # montags: findet neu bekannte Muster auch ohne Änderung
   workflow_dispatch:
@@ -35,6 +38,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: codeql-erweitert-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:

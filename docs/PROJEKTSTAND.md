@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 19.12.2026 (55): Eingeschränkte Bearbeitung, Protokoll im Test (#373, #372, Rollenkonzept 1.40, F103;
+> Architektur DB-E33, DB-E34, A7a Regel 10): abgewiesene Schreibversuche als `access.processing.write_refused`,
+> Datensatz-Referenz als leerbare Angabe mit Verweis mit Salz, geleert beim Löschen des Datensatzes. Offen: F103 d.
+>
 > Stand 18.12.2026 (54): Eingeschränkte Bearbeitung, offene Punkte aus der Umsetzung entschieden (#346, Rollenkonzept
 > 1.38, E101, F101; Architektur DB-E31 bis DB-E33): Konformitätstest mit Kopfzeilen, «nur Schreibrecht» und
 > Sammelaufruf im Test; Leeren der Datensatz-Referenz (#372) und Protokoll des abgewiesenen Schreibversuchs (#373) offen.

@@ -212,7 +212,8 @@ final class AccessAudit
     private const DENIED_MAX = 5000;
 
     /**
-     * Schlüssel des Zählers: Organisation, Akteur, Recht, Grund, Kontext. Nur ein Hash, keine Kennung im Klartext.
+     * Schlüssel des Zählers: Organisation, Akteur, Recht, Grund, Kontext, Ressource und Einschränkung (Core #373). Nur ein
+     * Hash, keine Kennung im Klartext.
      * Null: keine Zusammenfassung (Fenster 0).
      *
      * @param  array{0: string, 1: string|null}  $actor
@@ -223,7 +224,7 @@ final class AccessAudit
         if (self::deniedWindow() === 0) {
             return null;
         }
-        $same = array_intersect_key($details, array_flip(['ability', 'reason', 'context', 'by', 'session']));
+        $same = array_intersect_key($details, array_flip(['ability', 'reason', 'context', 'by', 'session', 'resource', 'restriction']));
         ksort($same);
 
         return 'eduksx.access.denied.'.hash('sha256', (string) json_encode($action === self::DENIED ? [$organization, $actor, $same] : [$organization, $actor, $same, $action],

@@ -61,19 +61,34 @@ final class SecurityLog
      * @param  array{type: string, id: string}|null  $target  Ziel des Schritts: Art (z. B. `assignment`, `account`) und stabile ID
      * @param  string|null  $result  {@see RESULTS}: `ok`, `denied` (von einer Regel abgelehnt) oder `failed` (technisch gescheitert)
      * @param  array<string, mixed>  $details  IDs und Kennzahlen, keine Inhalte
+     * @param  array{name: string, value: string}|null  $erasable  leerbare Angabe (DB-Standard A7a Regel 10, DB-E34): steht
+     *                                                             ausserhalb der Kette, in den Angaben nur ihr Verweis mit Salz;
+     *                                                             {@see clearErasable()} leert sie, ohne die Kette zu brechen.
+     *                                                             Ohne die Spalten (Migration 2026_12_19_000100) steht sie
+     *                                                             unter ihrem Namen in den Angaben.
      * @return string event_id
      */
-    public static function step(string $action, ?array $target, ?string $result, ?string $organizationId = null, array $details = [], ?string $reason = null, ?Actor $actor = null): string
+    public static function step(string $action, ?array $target, ?string $result, ?string $organizationId = null, array $details = [], ?string $reason = null, ?Actor $actor = null, ?array $erasable = null): string
     {
-        return self::write($action, $organizationId, $details, $reason, $actor, $target, $result);
+        return self::write($action, $organizationId, $details, $reason, $actor, $target, $result, $erasable);
+    }
+
+    /** Spalten für die leerbare Angabe angelegt (Migration 2026_12_19_000100)? */
+    public static function erasableInstalled(): bool
+    {
+        return Schema::hasColumn(self::table(), 'erasable_value');
     }
 
     /**
      * @param  array<string, mixed>  $details
      * @param  array{type: string, id: string}|null  $target
+     * @param  array{name: string, value: string}|null  $erasable
      */
-    private static function write(string $action, ?string $organizationId, array $details, ?string $reason, ?Actor $actor, ?array $target, ?string $result): string
+    private static function write(string $action, ?string $organizationId, array $details, ?string $reason, ?Actor $actor, ?array $target, ?string $result, ?array $erasable = null): string
     {
+        if ($erasable !== null && (preg_match('/^[a-z][a-z0-9_]{0,39}$/', $erasable['name']) !== 1 || $erasable['value'] === '' || strlen($erasable['value']) > 255)) {
+            throw new InvalidArgumentException('Leerbare Angabe: Name in Kleinbuchstaben (höchstens 40 Zeichen) und ein Wert (höchstens 255 Zeichen).');
+        }
         if (preg_match(self::ACTION_PATTERN, $action) !== 1 || strlen($action) > 60) {
             throw new InvalidArgumentException("Aktion «{$action}» passt nicht zum Muster (z. B. debug.enabled).");
         }
@@ -96,6 +111,18 @@ final class SecurityLog
         $reason = $reason !== null && $reason !== '' ? mb_substr(Masking::text($reason), 0, 500) : null;
         $requestId = RequestId::fromContext();
         $eventId = (string) Str::uuid7();
+        $erasableColumns = [];
+        if ($erasable !== null) {
+            $value = strtolower($erasable['value']);
+            if (self::erasableInstalled()) {
+                // A7a Regel 10: im Hash nur der Verweis; Wert und Salz liegen ausserhalb und werden zusammen geleert
+                $salt = bin2hex(random_bytes(16));
+                $details['erasable'] = [$erasable['name'] => self::erasableRef($salt, $erasable['name'], $value)];
+                $erasableColumns = ['erasable_value' => $value, 'erasable_salt' => $salt];
+            } else {
+                $details[$erasable['name']] = $value;
+            }
+        }
 
         $row = [
             'event_id' => $eventId,
@@ -108,7 +135,7 @@ final class SecurityLog
             'reason' => $reason,
             'details' => $details === [] ? null : json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'request_id' => is_string($requestId) ? mb_substr($requestId, 0, 100) : null,
-        ];
+        ] + $erasableColumns;
 
         if ($target !== null || $result !== null) {
             if (Schema::hasColumn(self::table(), 'hash_version')) {
@@ -163,7 +190,10 @@ final class SecurityLog
      * Kette prüfen, vom ältesten verbliebenen Eintrag an. Eine leere Hülle (A7a) gilt, wenn sie an ihren Vorgänger
      * anschliesst und keinen Inhalt mehr trägt; `erased` nennt ihre Anzahl, `broken_at` bei einer Hülle `#<id>`.
      *
-     * @return array{valid: bool, entries: int, erased: int, last_event_id: ?string, last_hash: ?string, broken_at: ?string}
+     * Eine leerbare Angabe (A7a Regel 10) wird nachgerechnet, solange sie da ist; `cleared` nennt die Anzahl der
+     * geleerten Angaben, die sich wie die Hüllen mit den Nachweisen `security_log.erasable_cleared` abgleichen lässt.
+     *
+     * @return array{valid: bool, entries: int, erased: int, cleared: int, last_event_id: ?string, last_hash: ?string, broken_at: ?string}
      */
     public static function verify(): array
     {
@@ -172,14 +202,15 @@ final class SecurityLog
         $last = null;
         $broken = null;
         $erased = 0;
-        DB::table(self::table())->orderBy('id')->chunk(500, function ($rows) use (&$previous, &$count, &$last, &$broken, &$erased): bool {
+        $cleared = 0;
+        DB::table(self::table())->orderBy('id')->chunk(500, function ($rows) use (&$previous, &$count, &$last, &$broken, &$erased, &$cleared): bool {
             foreach ($rows as $row) {
                 $data = (array) $row;
                 $linked = $count === 0 || $data['previous_hash'] === $previous;
                 if (($data['erased_at'] ?? null) !== null || $data['event_id'] === null) {
                     // Hülle: nur Verkettung und Leere prüfen, der Inhalt ist gelöscht
                     $empty = ($data['erased_at'] ?? null) !== null;
-                    foreach ([...SecurityRetention::CONTENT, ...SecurityRetention::CONTENT_V2] as $field) {
+                    foreach ([...SecurityRetention::CONTENT, ...SecurityRetention::CONTENT_V2, ...SecurityRetention::CONTENT_ERASABLE] as $field) {
                         $empty = $empty && ($data[$field] ?? null) === null;
                     }
                     if (! $linked || ! $empty || ! is_string($data['hash']) || strlen($data['hash']) !== 64) {
@@ -195,11 +226,13 @@ final class SecurityLog
                 }
                 $actorOk = $data['actor_id'] === null || hash_equals((string) $data['actor_ref'], self::actorRef((string) $data['event_id'], strtolower((string) $data['actor_id'])));
                 $actorOk = $actorOk && (($data['target_id'] ?? null) === null || hash_equals((string) ($data['target_ref'] ?? ''), self::actorRef((string) $data['event_id'], strtolower((string) $data['target_id']))));
-                if (! $linked || ! $actorOk || ! hash_equals((string) $data['hash'], self::hash($data))) {
+                $erasable = self::erasableState($data);
+                if (! $linked || ! $actorOk || $erasable === null || ! hash_equals((string) $data['hash'], self::hash($data))) {
                     $broken = (string) $data['event_id'];
 
                     return false;
                 }
+                $cleared += $erasable === 'cleared' ? 1 : 0;
                 $previous = (string) $data['hash'];
                 $last = (string) $data['event_id'];
                 $count++;
@@ -212,6 +245,7 @@ final class SecurityLog
             'valid' => $broken === null,
             'entries' => $count,
             'erased' => $erased,
+            'cleared' => $cleared,
             'last_event_id' => $last,
             'last_hash' => $broken === null ? $previous : null,
             'broken_at' => $broken,
@@ -222,7 +256,7 @@ final class SecurityLog
      * Prüfpunkt für die Ablage ausserhalb der Datenbank (A7): Prüfung, letzter Hash und Anzahl der Hüllen als
      * Protokolleintrag. Die Anzahl der Hüllen lässt sich ausserhalb mit den Löschnachweisen vergleichen.
      *
-     * @return array{valid: bool, entries: int, erased: int, last_event_id: ?string, last_hash: ?string, broken_at: ?string}
+     * @return array{valid: bool, entries: int, erased: int, cleared: int, last_event_id: ?string, last_hash: ?string, broken_at: ?string}
      */
     public static function checkpoint(): array
     {
@@ -416,6 +450,168 @@ final class SecurityLog
     public static function table(): string
     {
         return (string) config('eduksx.security_log.table', 'security_events');
+    }
+
+    /**
+     * Leerbare Angabe leeren (DB-Standard A7a Regel 10, DB-E34): Wert und Salz werden leer, der Verweis in der Kette
+     * bleibt und lässt sich nicht mehr nachrechnen. Erfasst alle Einträge mit Inhalt, deren Aktion mit
+     * `$actionPrefix` beginnt, in der Organisation und mit genau diesem Wert. Einträge unter einem Halt werden
+     * vorgemerkt und beim Aufheben geleert ({@see SecurityHolds}). Ein Lauf mit Wirkung steht als
+     * `security_log.erasable_cleared` im Protokoll: nur Anzahlen, ohne Wert.
+     *
+     * @param  list<string>  $values
+     * @return array{cleared: int, deferred: int}
+     */
+    public static function clearErasable(string $actionPrefix, ?string $organizationId, array $values): array
+    {
+        $values = array_values(array_unique(array_map(strtolower(...), array_filter($values, fn (string $v): bool => $v !== ''))));
+        if ($values === [] || $actionPrefix === '' || ! self::installed() || ! self::erasableInstalled()) {
+            return ['cleared' => 0, 'deferred' => 0];
+        }
+        $table = self::table();
+        $like = addcslashes($actionPrefix, '%_\\').'%';
+
+        return DB::transaction(function () use ($table, $like, $organizationId, $values): array {
+            $ids = [];
+            foreach (array_chunk($values, 500) as $chunk) {
+                $query = DB::table($table)->whereNull('erased_at')->whereIn('erasable_value', $chunk)->whereRaw("action like ? escape '\\'", [$like]);
+                if ($organizationId !== null) {
+                    $query->where('organization_id', strtolower($organizationId));
+                }
+                $ids = [...$ids, ...array_map(intval(...), $query->pluck('id')->all())];
+            }
+
+            return self::clearErasableIds($ids);
+        });
+    }
+
+    /**
+     * Nach einer Wiederherstellung (A7a Regel 9 und 10 f): Angaben leeren, deren Wert auf eine der gelöschten IDs
+     * endet («<ressource>/<id>»). Aufgerufen von `ErasureRegister::apply()`.
+     *
+     * @internal
+     *
+     * @param  list<string>  $ids
+     * @param  string  $actionPrefix  nur Einträge dieser Aktionen (heute die eingeschränkte Bearbeitung)
+     * @return array{cleared: int, deferred: int}
+     */
+    public static function clearErasableEndingWith(array $ids, string $actionPrefix = 'access.processing.'): array
+    {
+        $ids = array_values(array_unique(array_map(strtolower(...), array_filter($ids, fn (string $v): bool => $v !== ''))));
+        if ($ids === [] || ! self::installed() || ! self::erasableInstalled()) {
+            return ['cleared' => 0, 'deferred' => 0];
+        }
+        $table = self::table();
+        $wanted = array_fill_keys($ids, true);
+
+        return DB::transaction(function () use ($table, $wanted, $actionPrefix): array {
+            // wenige Zeilen tragen einen Wert: lesen und genau vergleichen statt «like» mit führendem Platzhalter
+            $rows = [];
+            $like = addcslashes($actionPrefix, '%_\\').'%';
+            foreach (DB::table($table)->whereNull('erased_at')->whereNotNull('erasable_value')->whereRaw("action like ? escape '\\'", [$like])
+                ->orderBy('id')->lazy(500) as $row) {
+                $value = (string) $row->erasable_value;
+                $slash = strrpos($value, '/');
+                if ($slash !== false && isset($wanted[substr($value, $slash + 1)])) {
+                    $rows[] = (int) $row->id;
+                }
+            }
+
+            return self::clearErasableIds($rows);
+        });
+    }
+
+    /**
+     * Einträge zur Hülle machen; Einträge unter einem Halt werden vorgemerkt (wie bei der Kontolöschung). Für ältere
+     * Einträge, die eine leerbare Angabe noch im verketteten Inhalt tragen (A7a Regel 10 h).
+     *
+     * @internal
+     *
+     * @param  list<int>  $ids
+     * @return array{erased: int, deferred: int}
+     */
+    public static function eraseOrDefer(array $ids): array
+    {
+        if ($ids === [] || ! SecurityRetention::installed()) {
+            return ['erased' => 0, 'deferred' => 0];
+        }
+        $held = SecurityHolds::installed() ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
+        if ($held !== []) {
+            DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $held)->update(['forget_mode' => 'erase']);
+        }
+        $erased = SecurityRetention::erase(array_values(array_diff($ids, $held)));
+        if ($erased > 0 || $held !== []) {
+            // Nachweis ohne Wert (A7a Regel 6): damit lässt sich die Anzahl der Hüllen abgleichen
+            self::step('security_log.erasable_cleared', null, 'ok', null, ['erased' => $erased, 'deferred' => count($held)], null, Actor::system());
+        }
+
+        return ['erased' => $erased, 'deferred' => count($held)];
+    }
+
+    /**
+     * @param  array<int>  $ids
+     * @return array{cleared: int, deferred: int}
+     */
+    private static function clearErasableIds(array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        if ($ids === []) {
+            return ['cleared' => 0, 'deferred' => 0];
+        }
+        $table = self::table();
+        $held = SecurityHolds::installed() && Schema::hasColumn(SecurityHolds::ENTRIES, 'clear_erasable')
+            ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
+        if ($held !== []) {
+            DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $held)->update(['clear_erasable' => true]);
+        }
+        $cleared = 0;
+        foreach (array_chunk(array_values(array_diff($ids, $held)), 500) as $chunk) {
+            $cleared += DB::table($table)->whereIn('id', $chunk)->whereNotNull('erasable_value')->update(['erasable_value' => null, 'erasable_salt' => null]);
+        }
+        if ($cleared > 0 || $held !== []) {
+            // Nachweis ohne Wert (A7a Regel 6, 10 e)
+            self::step('security_log.erasable_cleared', null, 'ok', null, ['cleared' => $cleared, 'deferred' => count($held)], null, Actor::system());
+        }
+
+        return ['cleared' => $cleared, 'deferred' => count($held)];
+    }
+
+    /**
+     * Zustand der leerbaren Angabe eines Eintrags: `none` (keine), `present` (Verweis passt zu Wert und Salz),
+     * `cleared` (geleert, Verweis bleibt) oder null (Fehler: Verweis passt nicht, Wert ohne Salz, Salz ohne Wert).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function erasableState(array $data): ?string
+    {
+        $value = $data['erasable_value'] ?? null;
+        $salt = $data['erasable_salt'] ?? null;
+        if (($value === null) !== ($salt === null)) {
+            return null;
+        }
+        $details = is_string($data['details'] ?? null) ? json_decode((string) $data['details'], true) : null;
+        $refs = is_array($details) && is_array($details['erasable'] ?? null) ? $details['erasable'] : null;
+        if ($refs === null) {
+            return $value === null ? 'none' : null;
+        }
+        if (count($refs) !== 1) {
+            return null;
+        }
+        $name = (string) array_key_first($refs);
+        $ref = $refs[$name];
+        if (! is_string($ref)) {
+            return null;
+        }
+        if ($value === null) {
+            return 'cleared';
+        }
+
+        return hash_equals($ref, self::erasableRef((string) $salt, $name, (string) $value)) ? 'present' : null;
+    }
+
+    private static function erasableRef(string $salt, string $name, string $value): string
+    {
+        return hash_hmac('sha256', $name.'|'.$value, $salt);
     }
 
     /** @param  array<string, mixed>  $row */

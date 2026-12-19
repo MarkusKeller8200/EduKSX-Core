@@ -5,6 +5,7 @@ namespace EduKSX\Core\Access;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\DataChanges;
 use EduKSX\Core\Module;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
@@ -60,6 +61,15 @@ final class ProcessingRestrictions
 
     /** Ziel im Sicherheitsprotokoll. */
     public const TARGET = 'processing_restriction';
+
+    /** Abgewiesener Schreibversuch auf einen eingeschränkten Datensatz (DB-E33, Core #373). */
+    public const WRITE_REFUSED = 'access.processing.write_refused';
+
+    private const ACTION_PREFIX = 'access.processing.';
+
+    private const ABILITY_PATTERN = '/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/D';
+
+    private static bool $actorWarned = false;
 
     /** Tage, nach denen ein offener Antrag auf Aufhebung verfällt (E84 d, wie F83). */
     public const OPEN_DAYS = 30;
@@ -202,20 +212,20 @@ final class ProcessingRestrictions
     {
         $read = AccessCheck::decide($claim, new AccessRequest($resource.'.read', $claim->organizationId, $scopes, [$recordId]))->allowed;
         $write = $read || AccessCheck::decide($claim, new AccessRequest($writeRight, $claim->organizationId, $scopes, [$recordId]))->allowed;
-        self::assertWritableFor($claim->organizationId, $resource, $recordId, $read, $write);
+        self::refuseWrite($claim->organizationId, $resource, $recordId, $read, $write, new Actor('user', self::uuidOrNull($claim->subject)), self::by($claim->subject), $writeRight);
     }
 
     /**
      * Wie {@see assertWritable()}, mit den Ergebnissen der Rechteprüfung des Moduls (z. B. für ein Servicekonto oder
-     * einen Import ohne Claim). `$canRead` und `$canWrite` gelten für genau diesen Datensatz.
+     * einen Import ohne Claim). `$canRead` und `$canWrite` gelten für genau diesen Datensatz. `$actor` (Konto bzw.
+     * Servicekonto) und `$ability` (Recht des Schreibzugriffs) gehen in den Eintrag `access.processing.write_refused`;
+     * fehlt der Akteur, nimmt das Protokoll den angemeldeten Akteur der Anfrage und warnt einmal im Log.
      *
      * @throws ProblemException
      */
-    public static function assertWritableFor(string $organizationId, string $resource, string $recordId, bool $canRead, bool $canWrite): void
+    public static function assertWritableFor(string $organizationId, string $resource, string $recordId, bool $canRead, bool $canWrite, ?Actor $actor = null, ?string $ability = null): void
     {
-        if (($canRead || $canWrite) && self::isRestricted($organizationId, $resource, $recordId)) {
-            throw self::problem();
-        }
+        self::refuseWrite($organizationId, $resource, $recordId, $canRead, $canWrite, $actor, [], $ability);
     }
 
     /**
@@ -223,11 +233,16 @@ final class ProcessingRestrictions
      * Leserecht auf den eingeschränkten Datensatz; Elemente ohne Lese- und ohne Schreibrecht behandelt das Modul wie
      * ohne Einschränkung.
      *
+     * Gibt es abgewiesene Elemente, steht der Aufruf einmal als `access.processing.write_refused` im Protokoll, mit
+     * der Anzahl (`count`), ohne Datensatz-IDs (DB-E33, Core #373); das Modul schreibt keinen eigenen Eintrag.
+     *
      * @param  array<string, bool>  $readable  Datensatz-ID → darf die Person ihn sehen?
      * @param  bool  $canWrite  Schreibrecht für den Sammelaufruf (Import, Servicekonto)
+     * @param  Actor|null  $actor  Konto bzw. Servicekonto; fehlt er, nimmt das Protokoll den angemeldeten Akteur
+     * @param  string|null  $ability  Recht des Schreibzugriffs, z. B. `pupils.import`
      * @return list<string>
      */
-    public static function refusedForWrite(string $organizationId, string $resource, array $readable, bool $canWrite): array
+    public static function refusedForWrite(string $organizationId, string $resource, array $readable, bool $canWrite, ?Actor $actor = null, ?string $ability = null): array
     {
         $ids = [];
         foreach ($readable as $id => $read) {
@@ -235,8 +250,89 @@ final class ProcessingRestrictions
                 $ids[] = (string) $id;
             }
         }
+        $refused = self::restricted($organizationId, $resource, $ids);
+        if ($refused !== []) {
+            self::logRefused($organizationId, $resource, null, null, count($refused), $actor, [], $ability);
+        }
 
-        return self::restricted($organizationId, $resource, $ids);
+        return $refused;
+    }
+
+    /**
+     * Gemeinsamer Weg der Einzelprüfung: Nur wenn wirklich abgewiesen wird, entsteht der Eintrag (Auflage 11).
+     *
+     * @param  array<string, string>  $by
+     *
+     * @throws ProblemException
+     */
+    private static function refuseWrite(string $organizationId, string $resource, string $recordId, bool $canRead, bool $canWrite, ?Actor $actor, array $by, ?string $ability): void
+    {
+        if (! $canRead && ! $canWrite) {
+            return;
+        }
+        $restriction = self::find($organizationId, $resource, $recordId);
+        if ($restriction === null) {
+            return;
+        }
+        self::logRefused($organizationId, $resource, $recordId, $restriction, null, $actor, $by, $ability);
+
+        throw self::problem();
+    }
+
+    /**
+     * Abgewiesener Schreibversuch (DB-Standard B13 EB8, DB-E33; Core #373): Akteur, Ressource, Einschränkung als Ziel,
+     * Recht; die Datensatz-Referenz nur im Einzelfall und als leerbare Angabe (A7a Regel 10). Keine Nutzdaten, kein
+     * Freitext. Gleiche Versuche (Organisation, Akteur, Recht, Einschränkung) stehen je Zeitfenster einmal im Protokoll,
+     * die Wiederholungen als Anzahl ({@see AccessAudit::deniedOnce()}); der Zähler kennt den Datensatz nicht. Zweck ist
+     * der Nachweis, dass die Einschränkung gewirkt hat, keine Auswertung von Verhalten oder Leistung. Ein Fehler beim
+     * Schreiben ändert die Antwort nicht.
+     *
+     * @param  array<string, string>  $by
+     */
+    private static function logRefused(string $organizationId, string $resource, ?string $recordId, ?string $restriction, ?int $count, ?Actor $actor, array $by, ?string $ability): void
+    {
+        if (! SecurityLog::installed() || ! Str::isUuid($organizationId)) {
+            return;
+        }
+        if ($actor === null && ! self::$actorWarned) {
+            self::$actorWarned = true;
+            Log::warning('Eingeschränkte Bearbeitung: abgewiesener Schreibversuch ohne Akteur; bitte Konto bzw. Servicekonto übergeben.');
+        }
+        $actor ??= DataChanges::actor();
+        $organization = strtolower($organizationId);
+        $details = [
+            ...(preg_match(self::RESOURCE_PATTERN, $resource) === 1 && strlen($resource) <= 100 ? ['resource' => $resource] : []),
+            ...($restriction !== null ? ['restriction' => $restriction] : []),
+            ...($ability !== null && preg_match(self::ABILITY_PATTERN, $ability) === 1 ? ['ability' => $ability] : []),
+            ...($count !== null ? ['count' => $count] : []),
+            ...$by,
+        ];
+        $target = $restriction !== null ? ['type' => self::TARGET, 'id' => $restriction] : null;
+        $record = $recordId !== null ? self::record($resource, $recordId) : [];
+        try {
+            AccessAudit::deniedOnce(self::WRITE_REFUSED, $organization, [$actor->type, $actor->id !== null ? strtolower($actor->id) : null], $details,
+                fn () => self::step(self::WRITE_REFUSED, $target, 'denied', $organization, [...$details, ...$record], null, $actor));
+        } catch (Throwable $e) {
+            Log::warning('Eingeschränkte Bearbeitung: Schreibversuch nicht protokolliert', ['error' => $e::class]);
+        }
+    }
+
+    /**
+     * Wie {@see SecurityLog::step()}; eine Datensatz-Referenz in den Angaben (`record_id`) wird zur leerbaren Angabe
+     * «<ressource>/<id>» (A7a Regel 10, DB-E34), damit {@see forgetRecord()} sie leeren kann, ohne die Kette zu brechen.
+     *
+     * @param  array{type: string, id: string}|null  $target
+     * @param  array<string, mixed>  $details
+     */
+    private static function step(string $action, ?array $target, ?string $result, ?string $organizationId, array $details, ?string $reason, ?Actor $actor): string
+    {
+        $erasable = null;
+        if (is_string($details['record_id'] ?? null) && is_string($details['resource'] ?? null) && SecurityLog::erasableInstalled()) {
+            $erasable = ['name' => 'record', 'value' => $details['resource'].'/'.$details['record_id']];
+            unset($details['record_id']);
+        }
+
+        return SecurityLog::step($action, $target, $result, $organizationId, $details, $reason, $actor, $erasable);
     }
 
     /**
@@ -387,7 +483,7 @@ final class ProcessingRestrictions
         foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->whereNotNull('lift_requested_at')->orderBy('lift_requested_at')->get() as $row) {
             $out[] = ['id' => (string) $row->id, 'case_ref' => (string) $row->case_ref, 'requested_at' => (string) $row->lift_requested_at];
         }
-        SecurityLog::step('access.processing.authority_viewed', null, 'ok', $organizationId, ['count' => count($out), ...self::by($by)], null, $actor);
+        self::step('access.processing.authority_viewed', null, 'ok', $organizationId, ['count' => count($out), ...self::by($by)], null, $actor);
 
         return $out;
     }
@@ -525,21 +621,50 @@ final class ProcessingRestrictions
 
     /**
      * Der Datensatz wird gelöscht (Löschfristen laufen weiter, B13 EB6): Einschränkung entfernen, ohne Ereignis an
-     * Fremdsysteme. Ruft das Modul beim Löschen auf. Der Eintrag `access.processing.removed` nennt nur die
-     * Einschränkung und die Ressource, nicht den gelöschten Datensatz (#338).
+     * Fremdsysteme. Ruft das Modul beim Löschen auf, auch wenn keine Einschränkung (mehr) gilt. Der Eintrag
+     * `access.processing.removed` nennt nur die Einschränkung und die Ressource, nicht den gelöschten Datensatz (#338).
+     *
+     * Danach nennt kein Eintrag `access.processing.*` den Datensatz mehr (DB-E32, Core #372): Die Datensatz-Referenz
+     * wird geleert, auch in Einträgen früher aufgehobener Einschränkungen und abgewiesener Versuche; Geschäftsnummer,
+     * wer und wann bleiben bis zum Fristende. Die Kette bleibt prüfbar (A7a Regel 10). Ein Halt geht vor: geleert wird
+     * beim Aufheben. Ältere Einträge mit der Referenz im verketteten Inhalt werden zur Hülle. Sicherungen und bereits
+     * erstellte Exporte folgen ihren eigenen Fristen; nach einer Wiederherstellung holt das Löschregister das Leeren
+     * nach, sofern das Modul die Löschung dort eingetragen hat.
+     *
+     * @return bool ob eine Einschränkung galt
      */
     public static function forgetRecord(string $organizationId, string $resource, string $recordId): bool
     {
         $id = self::find($organizationId, $resource, $recordId);
-        if ($id === null) {
-            return false;
+        if ($id !== null) {
+            DB::table(self::TABLE)->where('id', $id)->delete();
+            if (SecurityLog::installed()) {
+                self::step('access.processing.removed', ['type' => self::TARGET, 'id' => $id], 'ok', strtolower($organizationId), preg_match(self::RESOURCE_PATTERN, $resource) === 1 ? ['resource' => $resource] : [], null, Actor::system());   // ohne Datensatz (#338)
+            }
         }
-        DB::table(self::TABLE)->where('id', $id)->delete();
-        if (SecurityLog::installed()) {
-            SecurityLog::step('access.processing.removed', ['type' => self::TARGET, 'id' => $id], 'ok', strtolower($organizationId), preg_match(self::RESOURCE_PATTERN, $resource) === 1 ? ['resource' => $resource] : [], null, Actor::system());   // ohne Datensatz (#338)
+        if (Str::isUuid($organizationId) && self::validRecord($resource, $recordId) && SecurityLog::installed()) {
+            SecurityLog::clearErasable(self::ACTION_PREFIX, $organizationId, [$resource.'/'.$recordId]);
+            self::eraseLegacy(strtolower($organizationId), $resource, $recordId);
         }
 
-        return true;
+        return $id !== null;
+    }
+
+    /** Ältere Einträge mit `record_id` in den verketteten Angaben (vor A7a Regel 10): zur Hülle (Regel 10 h). */
+    private static function eraseLegacy(string $organizationId, string $resource, string $recordId): void
+    {
+        $table = SecurityLog::table();
+        $like = '%'.addcslashes('"record_id":"'.strtolower($recordId).'"', '%_\\').'%';
+        $ids = [];
+        foreach (DB::table($table)->whereNull('erased_at')->where('organization_id', $organizationId)
+            ->whereRaw("action like ? escape '\\'", [addcslashes(self::ACTION_PREFIX, '%_\\').'%'])
+            ->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like])->get(['id', 'details']) as $row) {
+            $details = is_string($row->details) ? json_decode($row->details, true) : null;
+            if (is_array($details) && is_string($details['record_id'] ?? null) && strtolower($details['record_id']) === strtolower($recordId) && ($details['resource'] ?? null) === $resource) {
+                $ids[] = (int) $row->id;
+            }
+        }
+        SecurityLog::eraseOrDefer($ids);
     }
 
     /**
@@ -561,7 +686,7 @@ final class ProcessingRestrictions
             if (self::clearRequest((string) $row->id) > 0) {
                 $count++;
                 if (SecurityLog::installed()) {
-                    SecurityLog::step('access.processing.lift_expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
+                    self::step('access.processing.lift_expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
                         [...self::record((string) $row->resource, (string) $row->record_id), 'account_deleted' => true], null, Actor::system());
                 }
             }
@@ -587,7 +712,7 @@ final class ProcessingRestrictions
             if (self::clearRequest((string) $row->id) > 0) {
                 $count++;
                 if (SecurityLog::installed()) {
-                    SecurityLog::step('access.processing.lift_expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
+                    self::step('access.processing.lift_expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
                         [...self::record((string) $row->resource, (string) $row->record_id), 'case_ref' => (string) $row->case_ref], null, Actor::system());
                 }
             }
@@ -622,7 +747,7 @@ final class ProcessingRestrictions
             }
             DB::table(self::TABLE)->where('id', $row->id)->update([$escalate ? 'escalated_at' : 'review_reported_at' => $now, 'updated_at' => $now]);
             if (SecurityLog::installed()) {
-                SecurityLog::step($escalate ? 'access.processing.review_escalated' : 'access.processing.review_due', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
+                self::step($escalate ? 'access.processing.review_escalated' : 'access.processing.review_due', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
                     (string) $row->organization_id, ['review_on' => $reviewOn], null, Actor::system());
             }
             $count++;
@@ -720,7 +845,7 @@ final class ProcessingRestrictions
         // jede Ablehnung steht im Protokoll (E84 g); ein ungültiges Konto nie
         $refuse = function (string $problem) use ($organizationId, $by, $validBy, $action, $target): never {
             if (Str::isUuid($organizationId)) {
-                SecurityLog::step($action, $target, 'denied', strtolower($organizationId), ['authority' => true, ...($validBy ? self::by($by) : [])], null,
+                self::step($action, $target, 'denied', strtolower($organizationId), ['authority' => true, ...($validBy ? self::by($by) : [])], null,
                     new Actor('user', $validBy ? self::uuidOrNull($by) : null));
             }
 
@@ -736,13 +861,13 @@ final class ProcessingRestrictions
         if ($claim !== null) {
             $actor = new Actor('user', ClaimAuthority::uuidOrNull($by));
             if (! ClaimAuthority::usable($claim, $organizationId) || ClaimAuthority::president($claim) === null) {
-                SecurityLog::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
+                self::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
 
                 throw new ProcessingRestrictionRefused(['Das kann nur das Schulpräsidium für die ganze Organisation.']);
             }
             if (! $claim->secondFactor) {
                 // auch die Übersicht nur nach einer Anmeldung mit zweitem Faktor (wie beim Halt, E102 f)
-                SecurityLog::step($action, $target, 'failed', $organizationId, ['authority' => true, 'step_up' => false, ...self::by($by)], null, $actor);
+                self::step($action, $target, 'failed', $organizationId, ['authority' => true, 'step_up' => false, ...self::by($by)], null, $actor);
 
                 throw new ProcessingRestrictionRefused(['Dafür ist eine Anmeldung mit dem zweiten Faktor nötig.']);
             }
@@ -758,7 +883,7 @@ final class ProcessingRestrictions
             }
         }
         if (! $president || GrantAuthority::problems(AccessAdministration::APPROVALS_APPROVE, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
-            SecurityLog::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
+            self::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
 
             throw new ProcessingRestrictionRefused(['Das kann nur das Schulpräsidium für die ganze Organisation.']);
         }
@@ -776,7 +901,7 @@ final class ProcessingRestrictions
      */
     private static function refuseAuthority(string $organizationId, ?array $target, Actor $actor, string $by, string $problem, array $details = []): never
     {
-        SecurityLog::step('access.processing.lift_confirmed', $target, 'denied', $organizationId, ['authority' => true, ...$details, ...self::by($by)], null, $actor);
+        self::step('access.processing.lift_confirmed', $target, 'denied', $organizationId, ['authority' => true, ...$details, ...self::by($by)], null, $actor);
 
         throw new ProcessingRestrictionRefused([$problem]);
     }
@@ -854,11 +979,11 @@ final class ProcessingRestrictions
         // nur genau den gelesenen Antrag bestätigen, nie einen inzwischen neu gestellten
         $deleted = DB::table(self::TABLE)->where('id', $row->id)->where('lift_requested_at', $row->lift_requested_at)->delete();
         if ($deleted === 0) {
-            SecurityLog::step($action, ['type' => self::TARGET, 'id' => $row->id], 'denied', $row->organization_id, $details, null, $actor);
+            self::step($action, ['type' => self::TARGET, 'id' => $row->id], 'denied', $row->organization_id, $details, null, $actor);
 
             throw new ProcessingRestrictionRefused(['Für diese Einschränkung ist keine Aufhebung beantragt.']);
         }
-        SecurityLog::step($action, ['type' => self::TARGET, 'id' => $row->id], 'ok', $row->organization_id, [...$details, 'case_ref' => $row->case_ref], null, $actor);
+        self::step($action, ['type' => self::TARGET, 'id' => $row->id], 'ok', $row->organization_id, [...$details, 'case_ref' => $row->case_ref], null, $actor);
         self::dispatch(new ProcessingRestrictionLifted($row->organization_id, $row->id, $row->resource, $row->record_id));
     }
 
@@ -872,7 +997,7 @@ final class ProcessingRestrictions
     private static function log(string $action, ?string $id, string $result, RoleClaim $claim, array $details): void
     {
         $target = $id !== null ? ['type' => self::TARGET, 'id' => $id] : null;
-        SecurityLog::step($action, $target, $result, $claim->organizationId, [...$details, ...self::by($claim->subject)], null, new Actor('user', self::uuidOrNull($claim->subject)));
+        self::step($action, $target, $result, $claim->organizationId, [...$details, ...self::by($claim->subject)], null, new Actor('user', self::uuidOrNull($claim->subject)));
     }
 
     /**

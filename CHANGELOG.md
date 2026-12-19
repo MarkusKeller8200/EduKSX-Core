@@ -7,6 +7,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Eingeschränkte Bearbeitung: abgewiesene Schreibversuche im Protokoll (#373; DB-Standard B13 EB8, DB-E33):**
+  `assertWritable()`, `assertWritableFor()` und `refusedForWrite()` schreiben `access.processing.write_refused`
+  (`denied`, 12 Monate) nur im Zweig, der mit `processing_restricted` abweist: Akteur, Ressource, Einschränkung als Ziel,
+  Recht, Datensatz-Referenz (Sammelaufruf: nur Anzahl). Gleiche Versuche je Zeitfenster einmal (`AccessAudit::deniedOnce()`,
+  Schlüssel neu mit Ressource und Einschränkung). `assertWritableFor()` und `refusedForWrite()` nehmen optional
+  `?Actor $actor` und `?string $ability`.
+- **Leerbare Angabe im Sicherheitsprotokoll (#372; DB-Standard A7a Regel 10, DB-E34):** `SecurityLog::step()` nimmt
+  optional `$erasable` (Name und Wert); in der Kette steht nur `HMAC-SHA256(Salz, Name | Wert)`, Wert und Salz in den
+  neuen Spalten `erasable_value` und `erasable_salt`. `SecurityLog::clearErasable()` leert sie, Einträge unter einem Halt
+  beim Aufheben (`security_hold_entries.clear_erasable`); `verify()` rechnet den Verweis nach und meldet `cleared`,
+  Nachweis `security_log.erasable_cleared`. `ErasureRegister::apply()` holt das Leeren nach einer Wiederherstellung nach.
+  `ProcessingRestrictions::forgetRecord()` leert die Datensatz-Referenz in allen `access.processing.*`-Einträgen, auch
+  ohne aktive Einschränkung; ältere Einträge mit der Referenz im verketteten Inhalt werden zur Hülle. **Übernahme nötig:**
+  `php artisan vendor:publish --tag=eduksx-security-migrations` und Migration `2026_12_19_000100` ausführen.
 - **Halt und eingeschränkte Bearbeitung im Betrieb mit Ident (#320, #339; Rollenkonzept 1.39, E102, F102;
   EduKSX-Architektur §8a RO11 und §8c RO15):** `Access\AuditHolds` und `Access\ProcessingRestrictions` nehmen den
   geprüften Claim der Anfrage (`RoleClaim`); das Recht `access.audit.hold` gilt mit Ident nur aus einem Eintrag nach der
@@ -20,6 +34,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Die Zuweisung einer Rolle mit `access.audit.hold` oder `*.restrict_processing` braucht lokal eine zweite Person.
 
 ### Geändert
+- **Mutationstests: Access und Events über der MSI-Grenze (#377):** zusätzliche Tests für `IdentReconciliation`,
+  `Signer`, `IdentAccountStatusClient`, `IdentAccountEvents`, `CloudEvent`, `ReceivedEvent`, `AccessManifest`,
+  `AccessAudit` und `Abilities`. Grenzen unverändert (Access 72 %, Events 63 %).
+- **CodeQL-Workflow auf Blueprint-Stand 0.15.0-beta.1 (#348):** `codeql-erweitert.yml` übernimmt die Sparregeln
+  (#201 im Blueprint: `concurrency`, Lauf erst bei «Bereit zur Prüfung») und behält die neuere CodeQL-Action 4.39.7
+  (Dependabot). Die Datei steht neu in `[aktualisieren] eigene_dateien`; die Konformität meldet sie nicht mehr als offen.
 - **Sperrfrist des Schulpräsidiums erkennt weitere Entzugswege (#340; E84 h, F87 b, F100):**
   `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` sperrt den Weg über das Schulpräsidium 30 Tage auch nach
   einem abgelösten Stand der Manifest-Freigabe, nach einem Wechsel von `eduksx.access_mappings.enabled` oder einer

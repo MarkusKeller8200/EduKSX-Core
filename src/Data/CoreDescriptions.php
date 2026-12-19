@@ -93,6 +93,8 @@ final class CoreDescriptions
             'result' => ['Ergebnis', 'Ausgang des Schritts', ['ok' => 'ausgeführt', 'denied' => 'abgelehnt', 'failed' => 'gescheitert']],
             'hash_version' => ['Version des Prüfwerts', 'leer = bisherige Feldliste, 2 = mit Ziel und Ergebnis'],
             'erased_at' => ['Geleert am', 'Löschmarke: Der Inhalt ist nach Ablauf der Frist gelöscht, der Prüfwert bleibt (A7a)'],
+            'erasable_value' => ['Leerbare Angabe', 'z. B. Datensatz-Referenz; wird beim Löschen des Datensatzes geleert, ausserhalb des Prüfwerts (A7a Regel 10)'],
+            'erasable_salt' => ['Salz der leerbaren Angabe', 'zufällig je Eintrag; wird mit der Angabe geleert, danach lässt sich der Verweis nicht nachrechnen'],
         ],
         'security_holds' => [
             'kind' => ['Anlass', 'weshalb die Einträge bleiben', ['incident' => 'Sicherheitsvorfall', 'request' => 'Auskunftsgesuch', 'proceeding' => 'Verfahren']],
@@ -105,6 +107,7 @@ final class CoreDescriptions
             'security_hold_id' => ['Halt', 'Verweis auf den Halt'],
             'security_event_id' => ['Eintrag', 'Verweis auf den Eintrag im Sicherheitsprotokoll'],
             'forget_mode' => ['Löschung vorgemerkt', 'das Konto wurde gelöscht; beim Aufheben des Halts wird nachgeholt', ['actor' => 'handelnde Person entfernen', 'target' => 'Ziel entfernen', 'both' => 'beides entfernen', 'erase' => 'Eintrag leeren']],
+            'clear_erasable' => ['Leeren vorgemerkt', 'der Datensatz wurde gelöscht; die leerbare Angabe wird beim Aufheben des Halts geleert'],
         ],
         'security_hold_requests' => [
             'security_hold_id' => ['Halt', 'Verweis auf den Halt; leer, solange ein neuer Halt beantragt ist'],
