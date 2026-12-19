@@ -245,6 +245,18 @@ final class ErasureRegister
                     $counts[$kind.':extern'] = (self::$callbacks[$kind])(array_map('strval', array_keys($ids[$kind])));
                 }
             }
+            // leerbare Angaben im Sicherheitsprotokoll nachholen (DB-Standard A7a Regel 10 f), z. B. Datensatz-Referenzen der
+            // eingeschränkten Bearbeitung; nur in der Verbindung, in die das Protokoll schreibt
+            if ($connection === null && $ids !== []) {
+                $all = [];
+                foreach ($ids as $set) {
+                    $all = [...$all, ...array_map('strval', array_keys($set))];
+                }
+                $cleared = SecurityLog::clearErasableEndingWith($all)['cleared'];
+                if ($cleared > 0) {
+                    $counts['security_events.erasable_value'] = $cleared;
+                }
+            }
         } catch (Throwable $e) {
             if (SecurityLog::installed()) {
                 SecurityLog::step('erasure.applied', null, 'failed', null, ['entries' => array_sum(array_map('count', $ids))]);

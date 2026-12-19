@@ -78,6 +78,8 @@ final class DataClasses
             'result' => DataClass::Internal,
             'hash_version' => DataClass::Internal,
             'erased_at' => DataClass::Internal,
+            'erasable_value' => DataClass::Personal,
+            'erasable_salt' => DataClass::Internal,
         ],
         'security_holds' => [
             'id' => DataClass::Internal,
@@ -96,6 +98,7 @@ final class DataClasses
             'security_hold_id' => DataClass::Internal,
             'security_event_id' => DataClass::Internal,
             'forget_mode' => DataClass::Internal,
+            'clear_erasable' => DataClass::Internal,
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],

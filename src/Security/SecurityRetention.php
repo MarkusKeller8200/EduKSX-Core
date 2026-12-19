@@ -91,6 +91,9 @@ final class SecurityRetention
     /** Inhalt seit Hash-Version 2. */
     public const CONTENT_V2 = ['target_type', 'target_id', 'target_ref', 'result'];
 
+    /** Leerbare Angabe (A7a Regel 10, Migration 2026_12_19_000100): wird mit der Hülle mitgeleert. */
+    public const CONTENT_ERASABLE = ['erasable_value', 'erasable_salt'];
+
     /** Kategorie eines Eintrags; mit `$result` gelten die gestuften Fristen ({@see SHORT_WHEN_REFUSED}). */
     public static function category(string $action, ?string $result = null): string
     {
@@ -235,7 +238,7 @@ final class SecurityRetention
             return 0;
         }
         $table = SecurityLog::table();
-        $columns = [...self::CONTENT, ...(Schema::hasColumn($table, 'hash_version') ? self::CONTENT_V2 : [])];
+        $columns = [...self::CONTENT, ...(Schema::hasColumn($table, 'hash_version') ? self::CONTENT_V2 : []), ...(Schema::hasColumn($table, 'erasable_value') ? self::CONTENT_ERASABLE : [])];
         $hull = array_fill_keys($columns, null);
         $hull['erased_at'] = ($now ?? CarbonImmutable::now('UTC'))->toDateTimeString();
         $count = 0;

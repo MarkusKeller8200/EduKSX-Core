@@ -258,7 +258,7 @@ final class SecurityHolds
         $holdId = strtolower($holdId);
         $organizationId = strtolower($organizationId);
         $now = CarbonImmutable::now('UTC');
-        [$released, $erased] = DB::transaction(function () use ($holdId, $organizationId, $now): array {
+        [$released, $erased, $clearedCount] = DB::transaction(function () use ($holdId, $organizationId, $now): array {
             $changed = DB::table(self::TABLE)->where('id', $holdId)->where('organization_id', $organizationId)->whereNull('released_at')
                 ->update(['released_at' => $now->toDateTimeString(), 'responsible_id' => null, 'updated_at' => $now->toDateTimeString()]);
             if ($changed !== 1) {
@@ -266,11 +266,16 @@ final class SecurityHolds
             }
             /** @var array<int, string> $pending Eintrag → was nach einer Kontolöschung nachzuholen ist */
             $pending = array_map(strval(...), DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->whereNotNull('forget_mode')->pluck('forget_mode', 'security_event_id')->all());
+            /** @var array<int, true> $clear Eintrag → leerbare Angabe nachholen (A7a Regel 10) */
+            $clear = Schema::hasColumn(self::ENTRIES, 'clear_erasable')
+                ? array_fill_keys(array_map(intval(...), DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->where('clear_erasable', true)->pluck('security_event_id')->all()), true) : [];
             $released = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->delete();
             // nur nachholen, was kein anderer Halt mehr hält; dort bleibt der Vermerk stehen
-            foreach (DB::table(self::ENTRIES)->whereIn('security_event_id', array_keys($pending))->pluck('security_event_id')->all() as $still) {
-                unset($pending[(int) $still]);
+            foreach (DB::table(self::ENTRIES)->whereIn('security_event_id', [...array_keys($pending), ...array_keys($clear)])->pluck('security_event_id')->all() as $still) {
+                unset($pending[(int) $still], $clear[(int) $still]);
             }
+            $clearedRows = $clear === [] ? 0
+                : DB::table(SecurityLog::table())->whereIn('id', array_keys($clear))->whereNotNull('erasable_value')->update(['erasable_value' => null, 'erasable_salt' => null]);
             $erased = SecurityRetention::erase(array_keys(array_filter($pending, fn (string $mode): bool => $mode === 'erase')), $now);
             foreach (['actor_id' => ['actor', 'both'], 'target_id' => ['target', 'both']] as $column => $modes) {
                 $ids = array_keys(array_filter($pending, fn (string $mode): bool => in_array($mode, $modes, true)));
@@ -287,10 +292,14 @@ final class SecurityHolds
                 }
             }
 
-            return [$released, $erased];
+            return [$released, $erased, $clearedRows];
         });
+        if ($clearedCount > 0) {
+            // Nachweis wie beim Leeren ohne Halt (A7a Regel 10 e), damit die Summe zu `verify()['cleared']` passt
+            SecurityLog::step('security_log.erasable_cleared', null, 'ok', null, ['cleared' => $clearedCount, 'deferred' => 0], null, Actor::system());
+        }
         SecurityLog::step('security_log.hold_released', ['type' => 'security_hold', 'id' => $holdId], 'ok', $organizationId,
-            ['entries' => $released, 'erased' => $erased] + ($cause !== null ? ['cause' => $cause] : []), null, $actor);
+            ['entries' => $released, 'erased' => $erased] + ($clearedCount > 0 ? ['cleared' => $clearedCount] : []) + ($cause !== null ? ['cause' => $cause] : []), null, $actor);
 
         return $released;
     }
