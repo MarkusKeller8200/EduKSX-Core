@@ -188,6 +188,15 @@ def plan_pruefungen(cfg: dict, ev: dict) -> dict:
     entwurf = entwurf_schnell(cfg, ev)
     if entwurf:   # #201: im Entwurf nur das erste System; alle bei «Bereit zur Prüfung»
         systems = systems[:1]
+    elif "pull_request" in ev and _list(c.get("betriebssysteme_pr")):
+        # #203: im Pull Request nur diese Systeme (z. B. ohne Windows); alle auf main, von Hand und wenn eine Datei nach
+        # ci.alle_systeme_bei geändert ist (z. B. Skripte). Unbekannte Dateien: alle Systeme.
+        files = changed_files(ev)
+        muster = _list(c.get("alle_systeme_bei"))
+        alle = files is None or any(fnmatch.fnmatch(f, m) or fnmatch.fnmatch(os.path.basename(f), m)
+                                    for f in files for m in muster)
+        if not alle:
+            systems = [s for s in systems if s in _list(c["betriebssysteme_pr"])] or systems
     langs = {k: _list(c.get(k)) or [""] for k in ("python", "node", "java", "dotnet")}
     include = []
     for os_name in systems:
