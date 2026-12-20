@@ -6,6 +6,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Zweitmeinung zum Rollenkonzept als gekürzte Fassung (#387):** `docs/ZWEITMEINUNG-ROLLENKONZEPT-2026-12.md` hält
+  die Begründung zu den Entscheiden E31 ff. fest, mit Status je Punkt (Stand 20.12.2026). Reine Dokumentation.
+
 ## [0.10.0] – 2026-12-19
 
 ### Hinzugefügt
