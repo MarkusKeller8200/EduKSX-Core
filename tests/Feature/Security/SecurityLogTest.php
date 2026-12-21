@@ -116,9 +116,13 @@ final class SecurityLogTest extends TestCase
         $this->assertNotNull($row->actor_ref);
         $this->assertTrue(SecurityLog::verify()['valid']);
 
-        // Ein Salz ohne Kennung lässt schon die Datenbank nicht zu
-        $this->expectException(QueryException::class);
-        DB::table('security_events')->where('event_id', $id)->update(['actor_salt' => str_repeat('a', 32)]);
+        // Ein Salz ohne Kennung lässt schon die Datenbank nicht zu (Savepoint, damit PostgreSQL weiterarbeitet)
+        try {
+            DB::transaction(fn () => DB::table('security_events')->where('event_id', $id)->update(['actor_salt' => str_repeat('a', 32)]));
+            $this->fail('Erwartet: abgewiesen.');
+        } catch (QueryException) {
+            $this->assertNull(DB::table('security_events')->where('event_id', $id)->value('actor_salt'));
+        }
     }
 
     /** E104: Wer das Salz entfernt, um auf das frühere Verfahren auszuweichen, bricht die Kette. */
