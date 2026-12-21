@@ -201,10 +201,9 @@ final class AccountReferences
             return $query->where($column, $id);
         }
 
-        // Spaltenname aus COLUMNS (fest im Code), vom Grammar gequotet.
-        /** @var literal-string $lower */
+        // Spaltenname stammt aus COLUMNS (fest im Code) und wird vom Grammar gequotet; die Kennung geht als Bindung.
         $lower = 'lower('.$query->getGrammar()->wrap($column).')';
 
-        return $query->where(new Expression($lower), '=', $id);
+        return $query->where(new Expression($lower), '=', $id); // @phpstan-ignore argument.type (Spalte aus COLUMNS, kein Eingabewert)
     }
 }
