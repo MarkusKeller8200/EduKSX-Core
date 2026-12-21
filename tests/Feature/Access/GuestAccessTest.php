@@ -356,7 +356,9 @@ final class GuestAccessTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame('sms', $row->channel);
         $this->assertNotSame($step['challenge'], $row->challenge_hash);
-        $this->assertLessThanOrEqual(GuestAccess::ON_DEMAND_TTL, CarbonImmutable::parse((string) $row->expires_at, 'UTC')->diffInSeconds(CarbonImmutable::now('UTC')));
+        $ttl = CarbonImmutable::now('UTC')->diffInSeconds(CarbonImmutable::parse((string) $row->expires_at, 'UTC'));
+        $this->assertGreaterThan(0, $ttl);
+        $this->assertLessThanOrEqual(GuestAccess::ON_DEMAND_TTL, $ttl);
 
         $session = GuestAccess::redeem($access['token'], $step['code'], $step['challenge']);
         $this->assertNotNull($session);
@@ -386,9 +388,9 @@ final class GuestAccessTest extends TestCase
     {
         $access = self::issue();
         $letter = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::IN_PERSON);
-        foreach ([GuestAccess::LETTER, GuestAccess::IN_PERSON] as $channel) {
+        foreach ([[GuestAccess::LETTER, $letter], [GuestAccess::IN_PERSON, $letter], [GuestAccess::IN_PERSON, 'FALSCH000000']] as [$channel, $given]) {
             try {
-                GuestAccess::verifyAccessCode($access['token'], $letter, $channel);
+                GuestAccess::verifyAccessCode($access['token'], $given, $channel);
                 $this->fail('Kanal '.$channel.' wurde angenommen.');
             } catch (InvalidArgumentException) {
             }

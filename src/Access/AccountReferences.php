@@ -21,8 +21,13 @@ use Illuminate\Support\Facades\Schema;
  * verschieden, die eigene Zuweisung bleibt die eigene). Die Fristen nach E40 laufen unverändert weiter.
  *
  * Was noch läuft, endet mit dem Konto: offene Anträge gelten als abgelehnt bzw. verfallen, aktive und ruhende
- * Zuweisungen als entzogen, laufende Notfallzugriffe als widerrufen (Sichtung bleibt fällig), offene Anfragen zur
- * Einsicht ins Plattformprotokoll fallen weg. Handelnd steht dann `system`.
+ * Zuweisungen als entzogen (mit Sperrstand und abhängigen Delegationen wie bei `Assignments::revoke()`), laufende
+ * Notfallzugriffe als widerrufen (Sichtung bleibt fällig), offene Anfragen zur Einsicht ins Plattformprotokoll, die das
+ * Konto betreffen oder gestellt hat, fallen weg. Handelnd steht dann `system`.
+ *
+ * Jede Schreibweise der Kennung erhält ihre eigene Ersatzreferenz: So bleiben Prüfregeln, die zeichengenau vergleichen,
+ * erfüllt. Spalten mit Fremdschlüssel oder vom Typ UUID (z. B. `role_requests` der Registry, auf `users` verwiesen)
+ * bleiben dem Modul überlassen, das den Datensatz löscht.
  *
  * Im lokalen Betrieb ruft `SecurityLog::forget()` den Schritt auf (registriert im Service-Provider), mit Ident
  * `IdentAccountEvents::forgetSubject()` mit der Kennung zeichengenau (E102 b). Der Lauf steht als
@@ -44,6 +49,7 @@ final class AccountReferences
         'access_emergency_grants' => ['subject', 'reviewed_by_id', 'created_by_id', 'updated_by_id'],
         'access_platform_audit_requests' => ['requested_by'],
         'role_requests' => ['target_user_id', 'requested_by_id', 'decided_by_id'],
+        'access_state_entries' => ['entry_id'],
     ];
 
     /** Ist der Wert eine Ersatzreferenz nach {@see forget()}? */
@@ -68,20 +74,28 @@ final class AccountReferences
         if ($tables === []) {
             return 0;
         }
-        $replacement = self::PREFIX.bin2hex(random_bytes(16));
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
 
-        [$ended, $changed] = DB::transaction(function () use ($tables, $id, $exact, $replacement, $now): array {
+        [$ended, $changed] = DB::transaction(function () use ($tables, $id, $exact, $now): array {
             $ended = self::endRunning($tables, $id, $exact, $now);
-            $changed = 0;
+            $columns = [];
+            $spellings = [];
             foreach ($tables as $table) {
                 foreach (self::COLUMNS[$table] as $column) {
-                    if (! Schema::hasColumn($table, $column)) {
-                        continue;
+                    if (self::replaceable($table, $column)) {
+                        $columns[] = [$table, $column];
+                        foreach (self::match(DB::table($table), $column, $id, $exact)->distinct()->pluck($column)->all() as $value) {
+                            $spellings[(string) $value] = true;
+                        }
                     }
-                    // je Spalte einzeln: Die Prüfregeln vergleichen Spalten derselben Zeile; mit derselben Ersatzreferenz
-                    // bleiben Gleichheit und Ungleichheit erhalten
-                    $changed += self::match(DB::table($table), $column, $id, $exact)->update([$column => $replacement]);
+                }
+            }
+            // je Schreibweise eine Ersatzreferenz, für alle Spalten dieselbe: Gleichheit und Ungleichheit in einer Zeile bleiben
+            $replacements = array_map(fn (): string => self::PREFIX.bin2hex(random_bytes(16)), $spellings);
+            $changed = 0;
+            foreach ($columns as [$table, $column]) {
+                foreach ($replacements as $value => $replacement) {
+                    $changed += DB::table($table)->where($column, (string) $value)->update([$column => $replacement]);
                 }
             }
 
@@ -100,7 +114,10 @@ final class AccountReferences
     private static function endRunning(array $tables, string $id, bool $exact, string $now): int
     {
         $ended = 0;
-        foreach (['access_assignments', 'access_platform_assignments'] as $table) {
+        if (in_array('access_assignments', $tables, true)) {
+            $ended += self::endAssignments($id, $exact, $now);
+        }
+        foreach (['access_platform_assignments'] as $table) {
             if (! in_array($table, $tables, true)) {
                 continue;
             }
@@ -117,15 +134,61 @@ final class AccountReferences
             $ended += self::match(DB::table('access_role_proposals'), 'subject', $id, $exact)->where('state', 'open')
                 ->update(['state' => 'expired', 'decided_at' => $now, 'previous_role' => null, 'updated_at' => $now]);
         }
-        if (in_array('role_requests', $tables, true)) {
+        if (in_array('role_requests', $tables, true) && self::replaceable('role_requests', 'target_user_id')) {
             $ended += self::match(DB::table('role_requests'), 'target_user_id', $id, $exact)->where('status', 'pending')
                 ->update(['status' => 'expired', 'decided_at' => $now, 'updated_at' => $now]);
         }
         if (in_array('access_platform_audit_requests', $tables, true)) {
-            $ended += self::match(DB::table('access_platform_audit_requests'), 'account', $id, $exact)->delete();
+            $ended += self::match(DB::table('access_platform_audit_requests'), 'account', $id, $exact)->delete()
+                + self::match(DB::table('access_platform_audit_requests'), 'requested_by', $id, $exact)->delete();
         }
 
         return $ended;
+    }
+
+    /** Lokale Zuweisungen wie {@see Assignments::revoke()}: Sperrstand, abhängige Delegationen, Version der Zeile. */
+    private static function endAssignments(string $id, bool $exact, string $now): int
+    {
+        $ended = 0;
+        $local = AccessState::local();
+        $rows = self::match(DB::table('access_assignments'), 'subject', $id, $exact)->whereIn('state', ['requested', 'active', 'suspended'])->lockForUpdate()->get();
+        foreach ($rows as $row) {
+            $ended += self::endAssignment($row, $now, $local);
+            foreach (DB::table('access_assignments')->where('delegated_from', $row->id)->whereIn('state', ['requested', 'active', 'suspended'])->lockForUpdate()->get() as $delegation) {
+                $ended += self::endAssignment($delegation, $now, $local);
+            }
+        }
+
+        return $ended;
+    }
+
+    private static function endAssignment(object $row, string $now, bool $local): int
+    {
+        $open = $row->state === 'requested';
+        if (! $open && $local) {
+            AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);
+        }
+
+        return DB::table('access_assignments')->where('id', $row->id)->where('state', $row->state)->update([
+            ...($open ? ['state' => 'rejected', 'decided_by_id' => 'system', 'decided_at' => $now]
+                : ['state' => 'revoked', 'ended_by_id' => 'system', 'ended_at' => $now]),
+            'updated_at' => $now, 'updated_by_id' => 'system', 'lock_version' => (int) $row->lock_version + 1,
+        ]);
+    }
+
+    /** Spalte vorhanden, ohne Fremdschlüssel und nicht vom Typ UUID? Sonst löscht das Modul den Datensatz selbst. */
+    private static function replaceable(string $table, string $column): bool
+    {
+        if (! Schema::hasColumn($table, $column) || str_contains(strtolower(Schema::getColumnType($table, $column)), 'uuid')) {
+            return false;
+        }
+        foreach (Schema::getForeignKeys($table) as $key) {
+            if (in_array($column, (array) ($key['columns'] ?? []), true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static function match(Builder $query, string $column, string $id, bool $exact): Builder

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Sicherheitsprotokoll (DB-Standard A7, DB-E7, KONZEPT-PROTOKOLLIERUNG §3): Anmeldungen, Rechteänderungen, Debug ein
@@ -348,6 +349,10 @@ final class SecurityLog
         $id = $exact ? $actorId : strtolower($actorId);
         if ($id === '') {
             return 0;
+        }
+        // E104: ohne Salz und ohne Hüllen bliebe die Referenz nachrechenbar; dann wird nicht still weitergemacht
+        if (! self::refSaltInstalled() || ! SecurityRetention::installed()) {
+            throw new LogicException('Konto vergessen braucht die Migrationen des Sicherheitsprotokolls bis 2026_12_21_000200 (E104): vendor:publish --tag=eduksx-security-migrations, dann migrate.');
         }
         if (! $exact) {
             foreach (self::$forgetting as $step) {

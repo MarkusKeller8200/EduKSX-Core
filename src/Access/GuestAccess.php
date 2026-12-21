@@ -352,6 +352,10 @@ final class GuestAccess
             return null;
         }
         $letter = self::letter((string) $access->id, $now);
+        // Kanal vor dem Vergleich prüfen: Die Antwort verrät nie, ob der Zugangscode stimmt
+        if ($letter !== null && $channel === $letter->channel) {
+            throw new InvalidArgumentException('Der Einmalcode geht nie über den Kanal des Zugangscodes (E103).');
+        }
         if ($letter === null || ! hash_equals((string) $letter->code_hash, self::codeHash((string) $access->id, $accessCode))) {
             if ($letter === null) {
                 self::codeHash((string) $access->id, $accessCode);
@@ -359,9 +363,6 @@ final class GuestAccess
             self::failed($access, $now);
 
             return null;
-        }
-        if ($channel === $letter->channel) {
-            throw new InvalidArgumentException('Der Einmalcode geht nie über den Kanal des Zugangscodes (E103).');
         }
 
         $code = self::random(self::CODE_LENGTH);
@@ -519,6 +520,9 @@ final class GuestAccess
 
         // E103: Gilt ein Zugangscode, zählt nur der Einmalcode aus verifyAccessCode(), nie der Zugangscode selbst
         $letter = self::letter((string) $access->id, $now);
+        if ($letter !== null && ! self::secondFactorInstalled()) {
+            return null;   // E103 d: ohne Migration nie der Zugangscode allein
+        }
         $open = DB::table(self::CODES)->where('guest_access_id', $access->id)->whereNull('consumed_at')
             ->where('expires_at', '>', self::stamp($now))->where('reusable', false);
         if ($letter !== null) {

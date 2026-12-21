@@ -92,6 +92,8 @@ final class AccountReferencesTest extends TestCase
         $this->assertSame(1, preg_match('/^forgotten:[0-9a-f]{32}$/', (string) $row->subject));
         $this->assertSame('revoked', $row->state);
         $this->assertSame('system', $row->ended_by_id);
+        $this->assertSame('system', $row->updated_by_id);
+        $this->assertSame(1, (int) $row->lock_version);
         $this->assertSame('konto-1', $row->requested_by_id, 'andere Personen bleiben');
 
         $logged = DB::table('security_events')->where('action', 'access.references_forgotten')->first();

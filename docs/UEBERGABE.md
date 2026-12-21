@@ -15,7 +15,7 @@ Rollenkonzept 1.41 (E103, E104, F104). Branch `claude/project-thread-qmho7t`.
 | #391 Punkte 1 bis 3: zweiter Kanal der Eltern, Kontaktdaten, Weg ohne zweiten Kanal (Kacheln 21.12.2026) | Offen |
 | #391: Registry #322 über den Bruch informieren (zwei Schritte statt Zugangscode allein) | Offen |
 | #397: `Access\AccountReferences` (Ersatzreferenz in der Rechteverwaltung), Referenzen im Sicherheitsprotokoll mit Salz (Migration `2026_12_21_000200`); F39, F57, O4, O11, Risiko 17 nachgeführt | Im Test |
-| F104 c: physische Löschung in Sicherungen und Replikaten; Kontokennungen in Tabellen der Module | Offen |
+| F104 c: physische Löschung in Sicherungen und Replikaten; Kontokennungen in Tabellen der Module; übrige Core-Tabellen in #398 (`triage`) | Offen |
 
 ## Version 0.9.0 in Arbeit (17.12.2026, Auftrag Markus)
 
