@@ -280,7 +280,8 @@ final class SecurityHolds
             foreach (['actor_id' => ['actor', 'both'], 'target_id' => ['target', 'both']] as $column => $modes) {
                 $ids = array_keys(array_filter($pending, fn (string $mode): bool => in_array($mode, $modes, true)));
                 if ($ids !== [] && Schema::hasColumn(SecurityLog::table(), $column)) {
-                    DB::table(SecurityLog::table())->whereIn('id', $ids)->update([$column => null]);
+                    $salt = str_replace('_id', '_salt', $column);
+                    DB::table(SecurityLog::table())->whereIn('id', $ids)->update([$column => null] + (Schema::hasColumn(SecurityLog::table(), $salt) ? [$salt => null] : []));
                 }
             }
 

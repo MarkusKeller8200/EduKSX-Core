@@ -5,6 +5,7 @@ namespace EduKSX\Core;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\EmergencyGrants;
@@ -162,6 +163,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(AccountRequests::forgetAccount(...), 'account-requests');
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
+        // in der Rechteverwaltung bleibt nur eine nicht rückführbare Ersatzreferenz (E104, F104; RO22 a)
+        SecurityLog::forgetting(fn (string $accountId) => AccountReferences::forget($accountId), 'access-references');
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');

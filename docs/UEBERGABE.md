@@ -5,6 +5,20 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## #391 und #397 (21.12.2026, Freigabe Markus)
+
+Rollenkonzept 1.41 (E103, E104, F104). Branch `claude/project-thread-qmho7t`.
+
+| Punkt | Status |
+| --- | --- |
+| #391: Zugangscode aus dem Brief nur mit Einmalcode je Sitzung (`verifyAccessCode()`, `redeem(..., $challenge)`, Migration `2026_12_21_000100`), Sperre für beide Codes, Musterinformation Variante B, Folgenabschätzung Risiko 6/O6 | Im Test |
+| #391 Punkt 1: zweiter Kanal E-Mail oder SMS (Kachel 21.12.2026), `SECOND_FACTOR_CHANNELS` eingeengt | Im Test |
+| #391 Punkt 2: eine Adresse je Zugang, nur im Modul, gelöscht mit dem Ende des Zugangs (E103 e, Kachel 21.12.2026) | Im Test |
+| #391 Punkt 3: ohne E-Mail und SMS Einmalcode der Verwaltung persönlich oder am Telefon (`handoverCode()`, `redeemHandover()`, E103 f) | Im Test |
+| #391: Registry #322 über den Bruch informieren (zwei Schritte statt Zugangscode allein) | Offen |
+| #397: `Access\AccountReferences` (Ersatzreferenz in der Rechteverwaltung), Referenzen im Sicherheitsprotokoll mit Salz (Migration `2026_12_21_000200`); F39, F57, O4, O11, Risiko 17 nachgeführt | Im Test |
+| F104 c: physische Löschung in Sicherungen und Replikaten; Kontokennungen in Tabellen der Module; übrige Core-Tabellen in #398 (`triage`) | Offen |
+
 ## Version 0.9.0 in Arbeit (17.12.2026, Auftrag Markus)
 
 Alle offenen Issues liegen im Meilenstein 0.9.0. Freigegeben sind die Etappen des Rollenkonzepts (#148, #156, #157,

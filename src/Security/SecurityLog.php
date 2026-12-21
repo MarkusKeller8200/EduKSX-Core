@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Sicherheitsprotokoll (DB-Standard A7, DB-E7, KONZEPT-PROTOKOLLIERUNG §3): Anmeldungen, Rechteänderungen, Debug ein
@@ -73,6 +74,12 @@ final class SecurityLog
         return self::write($action, $organizationId, $details, $reason, $actor, $target, $result, $erasable);
     }
 
+    /** Spalten für das Salz der Referenzen angelegt (Migration 2026_12_21_000200, E104)? */
+    public static function refSaltInstalled(): bool
+    {
+        return Schema::hasColumn(self::table(), 'actor_salt');
+    }
+
     /** Spalten für die leerbare Angabe angelegt (Migration 2026_12_19_000100)? */
     public static function erasableInstalled(): bool
     {
@@ -124,6 +131,9 @@ final class SecurityLog
             }
         }
 
+        // E104: Referenz mit Salz je Eintrag; mit dem Salz geleert, lässt sie sich nicht mehr nachrechnen
+        $salted = self::refSaltInstalled();
+        $actorSalt = $salted && $actor->id !== null ? bin2hex(random_bytes(16)) : null;
         $row = [
             'event_id' => $eventId,
             'occurred_at' => now()->utc()->toDateTimeString(),
@@ -131,21 +141,22 @@ final class SecurityLog
             'action' => $action,
             'actor_type' => mb_substr($actor->type, 0, 20),
             'actor_id' => $actor->id !== null ? strtolower($actor->id) : null,
-            'actor_ref' => $actor->id !== null ? self::actorRef($eventId, strtolower($actor->id)) : null,
+            'actor_ref' => $actor->id !== null ? self::actorRef($eventId, strtolower($actor->id), $actorSalt) : null,
             'reason' => $reason,
             'details' => $details === [] ? null : json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'request_id' => is_string($requestId) ? mb_substr($requestId, 0, 100) : null,
-        ] + $erasableColumns;
+        ] + $erasableColumns + ($salted ? ['actor_salt' => $actorSalt] : []);
 
         if ($target !== null || $result !== null) {
             if (Schema::hasColumn(self::table(), 'hash_version')) {
+                $targetSalt = $salted && $target !== null ? bin2hex(random_bytes(16)) : null;
                 $row += [
                     'target_type' => $target['type'] ?? null,
                     'target_id' => $target !== null ? strtolower($target['id']) : null,
-                    'target_ref' => $target !== null ? self::actorRef($eventId, strtolower($target['id'])) : null,
+                    'target_ref' => $target !== null ? self::actorRef($eventId, strtolower($target['id']), $targetSalt) : null,
                     'result' => $result,
                     'hash_version' => 2,
-                ];
+                ] + ($salted ? ['target_salt' => $targetSalt] : []);
             } else {
                 // Tabelle ohne die neuen Spalten: Ziel und Ergebnis stehen in den Angaben, die Kette bleibt beim bisherigen Format
                 $details = [...$details, ...($target !== null ? ['target_type' => $target['type'], 'target_id' => strtolower($target['id'])] : []), ...($result !== null ? ['result' => $result] : [])];
@@ -210,7 +221,7 @@ final class SecurityLog
                 if (($data['erased_at'] ?? null) !== null || $data['event_id'] === null) {
                     // Hülle: nur Verkettung und Leere prüfen, der Inhalt ist gelöscht
                     $empty = ($data['erased_at'] ?? null) !== null;
-                    foreach ([...SecurityRetention::CONTENT, ...SecurityRetention::CONTENT_V2, ...SecurityRetention::CONTENT_ERASABLE] as $field) {
+                    foreach ([...SecurityRetention::CONTENT, ...SecurityRetention::CONTENT_V2, ...SecurityRetention::CONTENT_ERASABLE, ...SecurityRetention::CONTENT_SALTS] as $field) {
                         $empty = $empty && ($data[$field] ?? null) === null;
                     }
                     if (! $linked || ! $empty || ! is_string($data['hash']) || strlen($data['hash']) !== 64) {
@@ -224,8 +235,7 @@ final class SecurityLog
 
                     continue;
                 }
-                $actorOk = $data['actor_id'] === null || hash_equals((string) $data['actor_ref'], self::actorRef((string) $data['event_id'], strtolower((string) $data['actor_id'])));
-                $actorOk = $actorOk && (($data['target_id'] ?? null) === null || hash_equals((string) ($data['target_ref'] ?? ''), self::actorRef((string) $data['event_id'], strtolower((string) $data['target_id']))));
+                $actorOk = self::refOk($data, 'actor') && self::refOk($data, 'target');
                 $erasable = self::erasableState($data);
                 if (! $linked || ! $actorOk || $erasable === null || ! hash_equals((string) $data['hash'], self::hash($data))) {
                     $broken = (string) $data['event_id'];
@@ -340,6 +350,10 @@ final class SecurityLog
         if ($id === '') {
             return 0;
         }
+        // E104: ohne Salz und ohne Hüllen bliebe die Referenz nachrechenbar; dann wird nicht still weitergemacht
+        if (! self::refSaltInstalled() || ! SecurityRetention::installed()) {
+            throw new LogicException('Konto vergessen braucht die Migrationen des Sicherheitsprotokolls bis 2026_12_21_000200 (E104): vendor:publish --tag=eduksx-security-migrations, dann migrate.');
+        }
         if (! $exact) {
             foreach (self::$forgetting as $step) {
                 $step($id);
@@ -347,34 +361,45 @@ final class SecurityLog
         }
         $table = self::table();
         $withTarget = Schema::hasColumn($table, 'hash_version');
-        $hulls = SecurityRetention::installed();
-        $holds = $hulls && SecurityHolds::installed();
+        // Löschmarke und Salz sind oben geprüft
+        $holds = SecurityHolds::installed();
         // `actor_id` ist eine UUID-Spalte in Kleinschrift: andere Kennungen können dort nicht stehen
         $uuid = Str::isUuid($id) && $id === strtolower($id);
 
-        return DB::transaction(function () use ($id, $table, $withTarget, $hulls, $holds, $uuid, $exact): int {
+        return DB::transaction(function () use ($id, $table, $withTarget, $holds, $uuid, $exact): int {
             /** @var array<int, string> $held Eintrag → was beim Aufheben des Halts nachzuholen ist */
             $held = [];
             $heldIds = $holds ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->distinct()->pluck('security_event_id')->all()) : [];
             $erase = [];
-            if ($hulls) {
-                $like = '%'.addcslashes(strtolower($id), '%_\\').'%';
-                $candidates = DB::table($table)->whereNull('erased_at')->where(function ($q) use ($like, $uuid): void {
-                    $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like]);
-                    if ($uuid) {
-                        $q->orWhereRaw("lower(reason) like ? escape '\\'", [$like]);
-                    }
-                })->get(['id', 'details', 'reason']);
-                foreach ($candidates as $row) {
-                    $details = is_string($row->details) ? json_decode($row->details, true) : null;
-                    $inReason = $uuid && is_string($row->reason) && str_contains(strtolower($row->reason), $id);
-                    if (! $inReason && ! (is_array($details) && self::mentions($details, $id, $exact))) {
-                        continue;
-                    }
-                    if (in_array((int) $row->id, $heldIds, true)) {
-                        $held[(int) $row->id] = 'erase';
-                    } else {
-                        $erase[] = (int) $row->id;
+            $like = '%'.addcslashes(strtolower($id), '%_\\').'%';
+            $candidates = DB::table($table)->whereNull('erased_at')->where(function ($q) use ($like, $uuid): void {
+                $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like]);
+                if ($uuid) {
+                    $q->orWhereRaw("lower(reason) like ? escape '\\'", [$like]);
+                }
+            })->get(['id', 'details', 'reason']);
+            foreach ($candidates as $row) {
+                $details = is_string($row->details) ? json_decode($row->details, true) : null;
+                $inReason = $uuid && is_string($row->reason) && str_contains(strtolower($row->reason), $id);
+                if (! $inReason && ! (is_array($details) && self::mentions($details, $id, $exact))) {
+                    continue;
+                }
+                if (in_array((int) $row->id, $heldIds, true)) {
+                    $held[(int) $row->id] = 'erase';
+                } else {
+                    $erase[] = (int) $row->id;
+                }
+            }
+            // E104: Einträge aus der Zeit vor dem Salz liessen die Referenz nachrechnen; sie werden zur Hülle
+            foreach ([['actor_id', 'actor_salt', $uuid], ['target_id', 'target_salt', $withTarget]] as [$column, $saltColumn, $applies]) {
+                if (! $applies) {
+                    continue;
+                }
+                foreach (DB::table($table)->where($column, $id)->whereNull($saltColumn)->whereNull('erased_at')->pluck('id')->all() as $rowId) {
+                    if (in_array((int) $rowId, $heldIds, true)) {
+                        $held[(int) $rowId] = 'erase';
+                    } elseif (! in_array((int) $rowId, $erase, true)) {
+                        $erase[] = (int) $rowId;
                     }
                 }
             }
@@ -391,7 +416,8 @@ final class SecurityLog
                         default => 'both',
                     };
                 }
-                $count += DB::table($table)->where($column, $id)->when($heldIds !== [], fn ($q) => $q->whereNotIn('id', $heldIds))->update([$column => null]);
+                $count += DB::table($table)->where($column, $id)->when($heldIds !== [], fn ($q) => $q->whereNotIn('id', $heldIds))
+                    ->update([$column => null, $mode.'_salt' => null]);
             }
 
             foreach ($held as $rowId => $mode) {
@@ -407,7 +433,7 @@ final class SecurityLog
             if ($holds) {
                 DB::table(SecurityHolds::TABLE)->where('responsible_id', $id)->update(['responsible_id' => null]);
             }
-            if ($hulls && ($count > 0 || $held !== [])) {
+            if ($count > 0 || $held !== []) {
                 // Nachweis ohne Konto: Damit lässt sich die Anzahl der Hüllen ausserhalb der Datenbank abgleichen
                 self::step('security_log.forgotten', null, 'ok', null, ['erased' => count($erase), 'cleared' => $count - count($erase), 'deferred' => count($held)], null, Actor::system());
             }
@@ -631,8 +657,28 @@ final class SecurityLog
         return hash('sha256', (string) json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
-    private static function actorRef(string $eventId, string $actorId): string
+    /**
+     * Referenz einer Kennung im Eintrag. Mit Salz (E104): HMAC, nach dem Leeren des Salzes nicht nachrechenbar; ohne
+     * Salz das frühere Verfahren für Einträge aus der Zeit vor der Migration 2026_12_21_000200.
+     */
+    private static function actorRef(string $eventId, string $actorId, ?string $salt = null): string
     {
-        return hash('sha256', $eventId.'|'.$actorId);
+        return $salt !== null ? hash_hmac('sha256', $eventId.'|'.$actorId, $salt) : hash('sha256', $eventId.'|'.$actorId);
+    }
+
+    /**
+     * Referenz nachrechnen, solange die Kennung da ist. Ein Salz ohne Kennung ist ein Bruch (es wird mit ihr geleert).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function refOk(array $data, string $kind): bool
+    {
+        $id = $data[$kind.'_id'] ?? null;
+        $salt = $data[$kind.'_salt'] ?? null;
+        if ($id === null) {
+            return $salt === null;
+        }
+
+        return hash_equals((string) ($data[$kind.'_ref'] ?? ''), self::actorRef((string) $data['event_id'], strtolower((string) $id), is_string($salt) ? $salt : null));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Events;
 
+use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\ProcessingRestrictions;
@@ -203,6 +204,7 @@ final class IdentAccountEvents
     {
         AuditHolds::forget($subject, true);
         ProcessingRestrictions::forget($subject, true);
+        AccountReferences::forget($subject, true);   // E104: nur eine nicht rückführbare Ersatzreferenz bleibt
         if (SecurityLog::installed()) {
             SecurityLog::forgetIdentSubject($subject);
         }

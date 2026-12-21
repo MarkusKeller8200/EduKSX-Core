@@ -1,5 +1,11 @@
 # EduKSX-Core – Projektstand
 
+> Stand 21.12.2026 (56): Zugangscode aus dem Brief nur mit Einmalcode je Sitzung im Test (#391, Rollenkonzept 1.41,
+> E103; Architektur RO21 b): `GuestAccess::verifyAccessCode()` und `redeem(..., $challenge)`, Sperre für beide Codes.
+> Nicht rückführbare Referenz nach der Kontolöschung im Test (#397, E104, F104; F39, F57; Architektur RO22):
+> `Access\AccountReferences`, Referenzen im Sicherheitsprotokoll mit Salz je Eintrag. Offen: Kanal, Kontaktdaten und
+> Kanal E-Mail oder SMS, eine Adresse je Zugang im Modul, ohne beides Einmalcode der Verwaltung (E103 b, e, f). Offen: F104 c.
+>
 > Stand 19.12.2026 (55): Eingeschränkte Bearbeitung, Protokoll im Test (#373, #372, Rollenkonzept 1.40, F103;
 > Architektur DB-E33, DB-E34, A7a Regel 10): abgewiesene Schreibversuche als `access.processing.write_refused`,
 > Datensatz-Referenz als leerbare Angabe mit Verweis mit Salz, geleert beim Löschen des Datensatzes. Offen: F103 d.
