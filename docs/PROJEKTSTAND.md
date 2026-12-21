@@ -4,7 +4,7 @@
 > E103; Architektur RO21 b): `GuestAccess::verifyAccessCode()` und `redeem(..., $challenge)`, Sperre für beide Codes.
 > Nicht rückführbare Referenz nach der Kontolöschung im Test (#397, E104, F104; F39, F57; Architektur RO22):
 > `Access\AccountReferences`, Referenzen im Sicherheitsprotokoll mit Salz je Eintrag. Offen: Kanal, Kontaktdaten und
-> Weg ohne zweiten Kanal für Eltern (#391 Punkte 1 bis 3), F104 c.
+> Kanal E-Mail oder SMS, eine Adresse je Zugang im Modul, ohne beides Einmalcode der Verwaltung (E103 b, e, f). Offen: F104 c.
 >
 > Stand 19.12.2026 (55): Eingeschränkte Bearbeitung, Protokoll im Test (#373, #372, Rollenkonzept 1.40, F103;
 > Architektur DB-E33, DB-E34, A7a Regel 10): abgewiesene Schreibversuche als `access.processing.write_refused`,

@@ -24,7 +24,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   RO21 b):** `GuestAccess::redeem()` löst keinen Zugangscode mehr allein ein. Neu prüft `verifyAccessCode($token,
   $zugangscode, $kanal)` den Zugangscode und stellt einen Einmalcode für einen zweiten Kanal (nie Brief, nie der Kanal
   des Zugangscodes, höchstens 10 Minuten) mit einer Bestätigung aus; `redeem($token, $einmalcode, $challenge)` beginnt
-  die Sitzung. Fehlversuche beider Codes sperren den Zugang. **Bruch für Module, die den Zugangscode schon nutzen**
+  die Sitzung. Zweiter Kanal nur E-Mail oder SMS; für Eltern ohne beides erzeugt die Verwaltung mit `handoverCode()`
+  einen Einmalcode (persönlich oder Telefon), eingelöst mit `redeemHandover($token, $zugangscode, $einmalcode)`.
+  Fehlversuche beider Codes sperren den Zugang. **Bruch für Module, die den Zugangscode schon nutzen**
   (Registry #322): auf die zwei Schritte umstellen.
 
 ## [0.10.0] – 2026-12-19

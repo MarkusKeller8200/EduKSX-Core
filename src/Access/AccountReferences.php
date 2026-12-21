@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\Schema;
  * Im lokalen Betrieb ruft `SecurityLog::forget()` den Schritt auf (registriert im Service-Provider), mit Ident
  * `IdentAccountEvents::forgetSubject()` mit der Kennung zeichengenau (E102 b). Der Lauf steht als
  * `access.references_forgotten` im Sicherheitsprotokoll: nur Anzahlen, nie Kennung oder Ersatzreferenz.
+ *
+ * @internal
  */
 final class AccountReferences
 {

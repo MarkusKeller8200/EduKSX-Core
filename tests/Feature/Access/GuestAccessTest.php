@@ -383,12 +383,12 @@ final class GuestAccessTest extends TestCase
         $this->assertNotNull(GuestAccess::redeem($access['token'], $step['code'], $step['challenge']));
     }
 
-    /** E103: Der Einmalcode geht nie per Brief und nie über den Kanal des Zugangscodes; ein falscher Zugangscode gibt keinen. */
+    /** E103 b: Der Einmalcode geht nur per E-Mail oder SMS, nie per Brief, Telefon oder persönlich; ein falscher Zugangscode gibt keinen. */
     public function test_one_time_code_uses_a_second_channel(): void
     {
         $access = self::issue();
         $letter = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::IN_PERSON);
-        foreach ([[GuestAccess::LETTER, $letter], [GuestAccess::IN_PERSON, $letter], [GuestAccess::IN_PERSON, 'FALSCH000000']] as [$channel, $given]) {
+        foreach ([[GuestAccess::LETTER, $letter], [GuestAccess::IN_PERSON, $letter], [GuestAccess::PHONE, $letter], [GuestAccess::IN_PERSON, 'FALSCH000000']] as [$channel, $given]) {
             try {
                 GuestAccess::verifyAccessCode($access['token'], $given, $channel);
                 $this->fail('Kanal '.$channel.' wurde angenommen.');
@@ -398,7 +398,7 @@ final class GuestAccessTest extends TestCase
         $this->assertNull(GuestAccess::verifyAccessCode($access['token'], 'FALSCH000000', GuestAccess::MAIL));
         $this->assertSame(0, DB::table('guest_access_codes')->whereNotNull('challenge_hash')->count());
         $this->assertSame(1, (int) DB::table('guest_accesses')->value('failed_attempts'));
-        $this->assertNotNull(GuestAccess::verifyAccessCode($access['token'], $letter, GuestAccess::PHONE));
+        $this->assertNotNull(GuestAccess::verifyAccessCode($access['token'], $letter, GuestAccess::SMS));
     }
 
     /** E103, R13: Fehlversuche beider Codes zählen auf dieselbe Sperre. */
@@ -415,6 +415,47 @@ final class GuestAccessTest extends TestCase
 
         $this->assertNotNull(DB::table('guest_accesses')->value('locked_at'));
         $this->assertNull(GuestAccess::redeem($access['token'], $step['code'], $step['challenge']));
+    }
+
+    /** E103 f: Eltern ohne E-Mail und SMS erhalten den Einmalcode von der Verwaltung persönlich oder am Telefon, nur mit Zugangscode. */
+    public function test_handover_code_needs_the_access_code(): void
+    {
+        $access = self::issue();
+        $this->assertNull(GuestAccess::handoverCode(self::ORG, $access['id'], GuestAccess::PHONE), 'ohne Zugangscode keine Übergabe');
+        $letter = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        foreach ([GuestAccess::MAIL, GuestAccess::SMS, GuestAccess::LETTER] as $channel) {
+            try {
+                GuestAccess::handoverCode(self::ORG, $access['id'], $channel);
+                $this->fail('Kanal '.$channel.' wurde angenommen.');
+            } catch (InvalidArgumentException) {
+            }
+        }
+        $code = (string) GuestAccess::handoverCode(self::ORG, $access['id'], GuestAccess::PHONE);
+        $this->assertSame(GuestAccess::CODE_LENGTH, strlen($code));
+
+        $this->assertNull(GuestAccess::redeem($access['token'], $code), 'nie ohne Zugangscode');
+        $this->assertNull(GuestAccess::redeem($access['token'], $code, GuestAccess::CHALLENGE_PREFIX.'x'));
+        $this->assertNull(GuestAccess::redeemHandover($access['token'], 'FALSCH000000', $code));
+        $this->assertSame(3, (int) DB::table('guest_accesses')->value('failed_attempts'));
+        $session = GuestAccess::redeemHandover($access['token'], $letter, $code);
+        $this->assertNotNull($session);
+        $this->assertNull(GuestAccess::redeemHandover($access['token'], $letter, $code), 'einmal');
+        $this->assertStringContainsString('handover', (string) DB::table('security_events')->where('action', 'guest_access.redeemed')->value('details'));
+    }
+
+    /** E103 f: Der übergebene Einmalcode gilt nur kurz; ein Code aus dem ersten Schritt lässt sich nicht als Übergabe einlösen. */
+    public function test_handover_code_expires_and_is_separate(): void
+    {
+        $access = self::issue();
+        $letter = (string) GuestAccess::accessCode(self::ORG, $access['id'], GuestAccess::LETTER);
+        $code = (string) GuestAccess::handoverCode(self::ORG, $access['id'], GuestAccess::IN_PERSON);
+        self::later(901);
+        $this->assertNull(GuestAccess::redeemHandover($access['token'], $letter, $code));
+
+        $step = GuestAccess::verifyAccessCode($access['token'], $letter, GuestAccess::MAIL);
+        $this->assertNotNull($step);
+        $this->assertNull(GuestAccess::redeemHandover($access['token'], $letter, $step['code']));
+        $this->assertNotNull(GuestAccess::redeem($access['token'], $step['code'], $step['challenge']));
     }
 
     /** E103: Ein neuer Zugangscode macht einen begonnenen Schritt ungültig (Verlust des Briefs). */

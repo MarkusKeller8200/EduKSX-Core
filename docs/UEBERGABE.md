@@ -12,7 +12,9 @@ Rollenkonzept 1.41 (E103, E104, F104). Branch `claude/project-thread-qmho7t`.
 | Punkt | Status |
 | --- | --- |
 | #391: Zugangscode aus dem Brief nur mit Einmalcode je Sitzung (`verifyAccessCode()`, `redeem(..., $challenge)`, Migration `2026_12_21_000100`), Sperre für beide Codes, Musterinformation Variante B, Folgenabschätzung Risiko 6/O6 | Im Test |
-| #391 Punkte 1 bis 3: zweiter Kanal der Eltern, Kontaktdaten, Weg ohne zweiten Kanal (Kacheln 21.12.2026) | Offen |
+| #391 Punkt 1: zweiter Kanal E-Mail oder SMS (Kachel 21.12.2026), `SECOND_FACTOR_CHANNELS` eingeengt | Im Test |
+| #391 Punkt 2: eine Adresse je Zugang, nur im Modul, gelöscht mit dem Ende des Zugangs (E103 e, Kachel 21.12.2026) | Im Test |
+| #391 Punkt 3: ohne E-Mail und SMS Einmalcode der Verwaltung persönlich oder am Telefon (`handoverCode()`, `redeemHandover()`, E103 f) | Im Test |
 | #391: Registry #322 über den Bruch informieren (zwei Schritte statt Zugangscode allein) | Offen |
 | #397: `Access\AccountReferences` (Ersatzreferenz in der Rechteverwaltung), Referenzen im Sicherheitsprotokoll mit Salz (Migration `2026_12_21_000200`); F39, F57, O4, O11, Risiko 17 nachgeführt | Im Test |
 | F104 c: physische Löschung in Sicherungen und Replikaten; Kontokennungen in Tabellen der Module; übrige Core-Tabellen in #398 (`triage`) | Offen |

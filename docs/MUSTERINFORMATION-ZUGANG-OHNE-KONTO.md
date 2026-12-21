@@ -16,8 +16,9 @@ E70, E71, E103) · Issue #243 · Status der Vorlage: **Im Test**
   schliessen sich je Zugang aus: Solange ein Zugangscode gilt, gibt es keine Einmalcodes ausser dem, der in Variante B
   nach dem Zugangscode entsteht (E103).
 - **Variante B seit E103:** Der Zugangscode genügt nie allein; jede Anmeldung braucht zusätzlich einen Einmalcode über
-  einen zweiten Kanal. Welcher Kanal das ist (`[E-Mail/SMS]`), welche Kontaktdaten das Modul dafür hält und was für Eltern
-  ohne zweiten Kanal gilt, ist noch **Offen** (Core #391); der Text unten nennt die Stellen in eckigen Klammern.
+  einen zweiten Kanal: E-Mail oder SMS (entschieden 21.12.2026). Das Modul hält dafür je Zugang genau eine Adresse und
+  löscht sie mit dem Ende des Zugangs (E103 e). Eltern ohne E-Mail und SMS erhalten den Einmalcode bei Bedarf
+  persönlich oder am Telefon von der Schule (E103 f).
 - **Lernende:** Lernende erhalten vorerst keinen eigenen Zugang ohne Konto; der Zugang läuft über die Eltern. Module
   schreiben deshalb keine Information an Lernende und stellen für sie keine Zugänge aus. Die Anpassung des Konzepts
   läuft über EduKSX-Architektur (#235).
@@ -82,9 +83,12 @@ Ihr Zugang besteht aus einem **Link** und einem **Code**. Wer beides hat, kommt 
 - **Variante B (Zugangscode im Brief):** Den Link erhalten Sie per [E-Mail/SMS], den **Zugangscode** (12 Zeichen) in
   einem **separaten Brief** oder persönlich, nie zusammen mit dem Link. Der Zugangscode gilt bis zum Ende des Zugangs,
   aber **nie allein**: Nach dem Zugangscode erhalten Sie bei jeder Anmeldung zusätzlich einen **Einmalcode** (8 Zeichen)
-  per [E-Mail/SMS an die Adresse, die Sie der Schule angegeben haben]. Er gilt **einmal** und höchstens **10 Minuten**
+  per [E-Mail/SMS] an die eine Adresse, die Sie der Schule dafür angegeben haben. Die Schule nutzt diese Adresse nur dafür
+  und löscht sie, wenn der Zugang endet, spätestens nach 90 Tagen. Der Einmalcode gilt **einmal** und höchstens **10 Minuten**
   und nur in der Anmeldung, in der Sie den Zugangscode eingegeben haben. Den Einmalcode erhalten Sie nie per Brief.
-  [Haben Sie keine E-Mail-Adresse und kein Mobiltelefon: Weg nach Entscheid der Schule.] Bewahren Sie den Brief sicher
+  Haben Sie keine E-Mail-Adresse und kein Mobiltelefon, erhalten Sie den Einmalcode bei Bedarf von [Kontakt der Schule]
+  persönlich oder am Telefon; er gilt dann höchstens [10] Minuten, einmal und nur zusammen mit dem Zugangscode. Die
+  Schule fragt Sie nie nach dem Zugangscode. Bewahren Sie den Brief sicher
   auf und vernichten Sie ihn nach dem Ende des Zugangs.
 - Öffnen Sie den Link nur in Ihrem eigenen Gerät und Browser, nicht an einem fremden oder öffentlichen Computer. Teilen
   Sie ihn nicht in Chats, sozialen Medien oder Foren und fügen Sie ihn nicht in Dokumente ein.
@@ -148,7 +152,9 @@ Zur Prüfung der Aussagen im Mustertext. Quelle: `src/Access/GuestAccess.php`, `
 | Neuer Zugangscode ersetzt den alten, beendet Sitzungen, auch bei gesperrtem Zugang | `accessCode()` (E71) | Im Test |
 | Zugangscode nie allein: je Anmeldung zusätzlich ein Einmalcode über einen zweiten Kanal, nie per Brief, höchstens 10 Minuten, nur in derselben Anmeldung | `verifyAccessCode()`, `redeem(..., $challenge)`, `SECOND_FACTOR_CHANNELS` (E103) | Im Test (Core #391) |
 | Fehlversuche beider Codes führen zur Sperre | `failed()`, `lock_after` (E103 c) | Im Test (Core #391) |
-| Kanal des Einmalcodes, Kontaktdaten der Eltern, Weg ohne zweiten Kanal | Entscheid offen (Core #391 Punkte 1 bis 3) | Offen |
+| Einmalcode nur per E-Mail oder SMS | `SECOND_FACTOR_CHANNELS` (E103 b) | Im Test (Core #391) |
+| Eine Adresse je Zugang, nur für den Einmalcode, gelöscht mit dem Ende des Zugangs | E103 e, Pflicht des Moduls (Registry #322) | Im Test |
+| Ohne E-Mail und SMS: Einmalcode der Schule persönlich oder am Telefon, nur mit Zugangscode | `handoverCode()`, `redeemHandover()`, `HANDOVER_CHANNELS` (E103 f) | Im Test (Core #391) |
 | Sperre nach Fehlversuchen, Entsperren durch die Verwaltung | `lock_after`, `lock()`, `unlock()` | Im Test |
 | Sitzung endet nach Untätigkeit (Vorgabe 30 Minuten) und nach höchstens 4 Stunden | `session_idle = 1800`, `session_max = 14400` | Im Test |
 | Sperre, Widerruf und Ablauf wirken auf laufende Sitzungen | `session()` prüft bei jeder Anfrage (R13, E56) | Im Test |

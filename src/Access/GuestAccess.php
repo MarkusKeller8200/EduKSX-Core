@@ -47,9 +47,13 @@ use stdClass;
  *   Funktionsrolle. Ein neuer Zugangscode ersetzt den alten und beendet laufende Sitzungen.
  * - Zugangscode nie allein (E103, EduKSX-Architektur RO21 b): Solange er gilt, löst `redeem()` keinen Zugangscode
  *   ein. `verifyAccessCode()` prüft ihn und stellt erst dann einen Einmalcode für einen zweiten Kanal aus, nie für
- *   den Brief und nie für den Kanal des Zugangscodes; er gilt höchstens {@see ON_DEMAND_TTL} Sekunden und nur mit der
+ *   den Brief und nie für den Kanal des Zugangscodes (nur E-Mail oder SMS); er gilt höchstens {@see ON_DEMAND_TTL} Sekunden und nur mit der
  *   Bestätigung (`challenge`) aus demselben Schritt. Die Verwaltung und der Link allein erzeugen für diesen Zugang
  *   keine Einmalcodes (`code()`, `requestCode()` liefern null). Fehlversuche beider Codes zählen auf dieselbe Sperre.
+ *   Ausnahme für Eltern ohne E-Mail und SMS (E103 f): `handoverCode()` (Verwaltung, persönlich oder Telefon) und
+ *   `redeemHandover($token, $zugangscode, $einmalcode)`; der Zugangscode bleibt auch dann nötig.
+ *   Das Modul hält dafür je Zugang genau eine Adresse (E-Mail oder Mobilnummer), nur für diesen Zweck, und löscht
+ *   sie mit Ablauf, Widerruf oder `forget()` des Zugangs (E103 e).
  * - Fehlversuche zählen atomar; nach `lock_after` ist der Zugang gesperrt, bis ihn die Verwaltung entsperrt.
  * - Ein Zugang gilt höchstens 90 Tage (die Organisation kann kürzen, nie verlängern) und trägt mit einer
  *   Funktionsrolle immer Geltungsbereiche und Grundlage (E38, E49).
@@ -112,8 +116,11 @@ final class GuestAccess
     /** Kanäle, über die ein Zugangscode hinausgehen darf (E71). */
     public const ACCESS_CODE_CHANNELS = [self::LETTER, self::IN_PERSON];
 
-    /** Kanäle für den Einmalcode zum Zugangscode (E103): nie der Brief, ausserdem nie der Kanal des Zugangscodes. */
-    public const SECOND_FACTOR_CHANNELS = [self::MAIL, self::SMS, self::PHONE, self::IN_PERSON];
+    /** Kanäle für den Einmalcode zum Zugangscode (E103 b, Entscheid 21.12.2026): E-Mail oder SMS, nie Brief, Telefon oder persönlich. */
+    public const SECOND_FACTOR_CHANNELS = [self::MAIL, self::SMS];
+
+    /** Kanäle für den Einmalcode der Verwaltung an Eltern ohne E-Mail und SMS (E103 f, Entscheid 21.12.2026). */
+    public const HANDOVER_CHANNELS = [self::IN_PERSON, self::PHONE];
 
     /** Präfix der Bestätigung aus {@see verifyAccessCode()}; das Modul hält sie nur in seiner Serversitzung. */
     public const CHALLENGE_PREFIX = 'eduksx_gc_';
@@ -526,7 +533,7 @@ final class GuestAccess
         $open = DB::table(self::CODES)->where('guest_access_id', $access->id)->whereNull('consumed_at')
             ->where('expires_at', '>', self::stamp($now))->where('reusable', false);
         if ($letter !== null) {
-            $open->whereNotNull('challenge_hash');
+            $open->whereNotNull('challenge_hash')->whereIn('channel', self::SECOND_FACTOR_CHANNELS);
         } elseif (self::secondFactorInstalled()) {
             $open->whereNull('challenge_hash');
         }
@@ -548,6 +555,129 @@ final class GuestAccess
             return null;
         }
 
+        return self::start($access, $current, $letter, $now, $letter !== null ? ['second_factor' => 'yes'] : []);
+    }
+
+    /**
+     * Ausnahme für Eltern ohne E-Mail und SMS (E103 f, Entscheid 21.12.2026): Die Verwaltung erzeugt bei Bedarf einen
+     * Einmalcode und übergibt ihn persönlich oder am Telefon. Nur für Zugänge mit gültigem Zugangscode; nie für den
+     * Kanal des Zugangscodes; gilt höchstens `code_ttl` Sekunden und einmal; ältere offene Einmalcodes verfallen. Die
+     * Eltern lösen ihn nur zusammen mit dem Zugangscode ein ({@see redeemHandover()}). Liefert null, wenn der Zugang
+     * nicht nutzbar ist, kein Zugangscode gilt oder die Grenzen `code_interval` und `codes_per_day` greifen.
+     *
+     * @param  string  $channel  {@see HANDOVER_CHANNELS}: persönlich oder Telefon
+     * @return string|null der einzige Klartext des Codes
+     */
+    public static function handoverCode(string $organizationId, string $accessId, string $channel): ?string
+    {
+        self::assertEnabled();
+        if (! in_array($channel, self::HANDOVER_CHANNELS, true)) {
+            throw new InvalidArgumentException('Ein Einmalcode der Verwaltung zum Zugangscode geht nur persönlich oder am Telefon (E103 f).');
+        }
+        if (! self::secondFactorInstalled()) {
+            return null;
+        }
+        $organizationId = self::organization($organizationId);
+        if (! Str::isUuid($accessId)) {
+            return null;
+        }
+        $accessId = strtolower($accessId);
+        $now = CarbonImmutable::now('UTC');
+        $code = self::random(self::CODE_LENGTH);
+
+        $issued = DB::transaction(function () use ($organizationId, $accessId, $channel, $code, $now): bool {
+            $access = DB::table(self::ACCESSES)->where('id', $accessId)->where('organization_id', $organizationId)->lockForUpdate()->first();
+            if (! $access instanceof stdClass || ! self::usable($access, $now)) {
+                return false;
+            }
+            $letter = self::letter($accessId, $now);
+            if ($letter === null) {
+                return false;
+            }
+            if ($channel === $letter->channel) {
+                throw new InvalidArgumentException('Der Einmalcode geht nie über den Kanal des Zugangscodes (E103).');
+            }
+            $recent = DB::table(self::CODES)->where('guest_access_id', $accessId)->where('reusable', false);
+            if ((clone $recent)->where('created_at', '>', self::stamp($now->subSeconds(self::setting('code_interval', 60))))->exists()
+                || (clone $recent)->where('created_at', '>', self::stamp($now->subDay()))->count() >= self::setting('codes_per_day', 10)) {
+                return false;
+            }
+            DB::table(self::CODES)->where('guest_access_id', $accessId)->where('reusable', false)->whereNull('consumed_at')
+                ->where('expires_at', '>', self::stamp($now))->update(['expires_at' => self::stamp($now), 'updated_at' => self::stamp($now)]);
+            DB::table(self::CODES)->insert([
+                'id' => (string) Str::uuid7(),
+                'organization_id' => $organizationId,
+                'guest_access_id' => $accessId,
+                'code_hash' => self::codeHash($accessId, $code),
+                'channel' => $channel,
+                'reusable' => false,
+                // Bestätigung, die niemand kennt: Über redeem() lässt sich dieser Code nie einlösen
+                'challenge_hash' => self::challengeHash(bin2hex(random_bytes(32))),
+                'expires_at' => self::stamp($now->addSeconds(self::setting('code_ttl', 600))),
+                'attempts' => 0,
+                'created_at' => self::stamp($now),
+                'updated_at' => self::stamp($now),
+            ]);
+
+            return true;
+        });
+        if (! $issued) {
+            return null;
+        }
+        self::log('guest_access.code_issued', $organizationId, $accessId, ['channel' => $channel, 'on_demand' => 'no', 'second_factor' => 'yes', 'handover' => 'yes']);
+
+        return $code;
+    }
+
+    /**
+     * Sitzung mit Zugangscode und dem übergebenen Einmalcode der Verwaltung ({@see handoverCode()}, E103 f). Beide
+     * Codes müssen stimmen; jeder Fehler zählt als Fehlversuch und liefert null, ohne Unterschied.
+     */
+    public static function redeemHandover(string $token, string $accessCode, string $code): ?GuestSession
+    {
+        if (! self::enabled() || ! SecurityLog::installed() || ! self::secondFactorInstalled()) {
+            return null;
+        }
+        $now = CarbonImmutable::now('UTC');
+        $accessCode = self::normalize($accessCode);
+        $code = self::normalize($code);
+        $access = str_starts_with($token, self::TOKEN_PREFIX) && strlen($token) <= 100
+            ? DB::table(self::ACCESSES)->where('token_hash', self::tokenHash($token))->first()
+            : null;
+        if (! $access instanceof stdClass || ! self::usable($access, $now)) {
+            self::codeHash('00000000-0000-0000-0000-000000000000', $code);
+
+            return null;
+        }
+        $letter = self::letter((string) $access->id, $now);
+        $current = DB::table(self::CODES)->where('guest_access_id', $access->id)->where('reusable', false)->whereNull('consumed_at')
+            ->where('expires_at', '>', self::stamp($now))->whereIn('channel', self::HANDOVER_CHANNELS)->whereNotNull('challenge_hash')
+            ->orderByDesc('created_at')->orderByDesc('id')->first();
+        $letterOk = $letter !== null && hash_equals((string) $letter->code_hash, self::codeHash((string) $access->id, $accessCode));
+        if ($current === null) {
+            self::codeHash((string) $access->id, $code);
+            self::failed($access, $now);
+
+            return null;
+        }
+        $counted = DB::table(self::CODES)->where('id', $current->id)->whereNull('consumed_at')
+            ->where('attempts', '<', self::setting('code_attempts', 5))->increment('attempts', 1, ['updated_at' => self::stamp($now)]);
+        if ($counted !== 1 || ! $letterOk || ! hash_equals((string) $current->code_hash, self::codeHash((string) $access->id, $code))) {
+            self::failed($access, $now);
+
+            return null;
+        }
+
+        return self::start($access, $current, $letter, $now, ['second_factor' => 'yes', 'handover' => 'yes']);
+    }
+
+    /**
+     * Code verbrauchen und Sitzung beginnen.
+     *
+     * @param  array<string, string>  $details  zusätzliche Angaben für das Protokoll
+     */
+    private static function start(stdClass $access, stdClass $current, ?stdClass $letter, CarbonImmutable $now, array $details): ?GuestSession
+    {
         // Einmalcode atomar verbrauchen: Von zwei gleichzeitigen Anfragen mit demselben Code gewinnt genau eine.
         // Verbrauch, Zugang und Sitzung in einer Transaktion: Misslingt die Sitzung, ist der Code nicht verbrannt.
         // Beim Zugangscode (E103) muss dieser bis zuletzt gelten: Ein neuer Zugangscode macht den Schritt ungültig.
@@ -588,7 +718,7 @@ final class GuestAccess
         if (! $started) {
             return null;
         }
-        self::log('guest_access.redeemed', (string) $access->organization_id, (string) $access->id, ['session_id' => $sid] + ($letter !== null ? ['second_factor' => 'yes'] : []));
+        self::log('guest_access.redeemed', (string) $access->organization_id, (string) $access->id, ['session_id' => $sid] + $details);
 
         return self::session($sid);
     }
