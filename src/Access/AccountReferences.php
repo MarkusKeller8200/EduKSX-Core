@@ -197,6 +197,14 @@ final class AccountReferences
 
     private static function match(Builder $query, string $column, string $id, bool $exact): Builder
     {
-        return $exact ? $query->where($column, $id) : $query->where(new Expression('lower('.$query->getGrammar()->wrap($column).')'), '=', $id);
+        if ($exact) {
+            return $query->where($column, $id);
+        }
+
+        // Spaltenname aus COLUMNS (fest im Code), vom Grammar gequotet.
+        /** @var literal-string $lower */
+        $lower = 'lower('.$query->getGrammar()->wrap($column).')';
+
+        return $query->where(new Expression($lower), '=', $id);
     }
 }
