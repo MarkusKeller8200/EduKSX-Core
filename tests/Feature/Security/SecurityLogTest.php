@@ -6,6 +6,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Testing\AssertsConformance;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -115,9 +116,9 @@ final class SecurityLogTest extends TestCase
         $this->assertNotNull($row->actor_ref);
         $this->assertTrue(SecurityLog::verify()['valid']);
 
-        // Salz ohne Kennung oder entferntes Salz bei vorhandener Kennung bricht die Prüfung
+        // Ein Salz ohne Kennung lässt schon die Datenbank nicht zu
+        $this->expectException(QueryException::class);
         DB::table('security_events')->where('event_id', $id)->update(['actor_salt' => str_repeat('a', 32)]);
-        $this->assertFalse(SecurityLog::verify()['valid']);
     }
 
     /** E104: Wer das Salz entfernt, um auf das frühere Verfahren auszuweichen, bricht die Kette. */

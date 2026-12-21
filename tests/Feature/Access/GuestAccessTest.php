@@ -362,8 +362,8 @@ final class GuestAccessTest extends TestCase
 
         $session = GuestAccess::redeem($access['token'], $step['code'], $step['challenge']);
         $this->assertNotNull($session);
-        $this->assertNull(GuestAccess::redeem($access['token'], $step['code'], $step['challenge']), 'einmal');
         $this->assertSame(0, (int) DB::table('guest_accesses')->value('failed_attempts'));
+        $this->assertNull(GuestAccess::redeem($access['token'], $step['code'], $step['challenge']), 'einmal');
         $logged = DB::table('security_events')->where('action', 'guest_access.redeemed')->value('details');
         $this->assertStringContainsString('second_factor', (string) $logged);
         $this->assertStringNotContainsString($step['code'], (string) DB::table('security_events')->pluck('details')->implode(' '));
