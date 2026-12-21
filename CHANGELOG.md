@@ -7,8 +7,25 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Kontolöschung mit nicht rückführbarer Referenz (#397; Rollenkonzept 1.41, E104, F104; Architektur RO22):**
+  `Access\AccountReferences::forget()` ersetzt die Kennung eines vergessenen Kontos in allen Tabellen der
+  Rechteverwaltung durch eine zufällige Ersatzreferenz und beendet, was noch läuft; lokal über `SecurityLog::forget()`,
+  mit Ident über `IdentAccountEvents::forgetSubject()`. F39 und F57 sind damit umgesetzt.
+- **Migration `2026_12_21_000200` (Sicherheitsprotokoll):** Spalten `actor_salt` und `target_salt`; `actor_ref` und
+  `target_ref` sind ab dann mit einem Salz je Eintrag gebildet, das beim Vergessen mit der Kennung geleert wird. Ältere
+  Einträge, die das vergessene Konto nennen, werden zur leeren Hülle. Mit `vendor:publish --tag=eduksx-security-migrations`.
+- **Migration `2026_12_21_000100` (Zugang ohne Konto):** Spalte `guest_access_codes.challenge_hash`. Ohne sie stellt
+  `GuestAccess::accessCode()` keinen Zugangscode mehr aus.
 - **Zweitmeinung zum Rollenkonzept als gekürzte Fassung (#387):** `docs/ZWEITMEINUNG-ROLLENKONZEPT-2026-12.md` hält
   die Begründung zu den Entscheiden E31 ff. fest, mit Status je Punkt (Stand 20.12.2026). Reine Dokumentation.
+
+### Geändert
+- **Zugangscode aus dem Brief nur mit Einmalcode je Sitzung (#391; Rollenkonzept 1.41, E103, ändert E71; Architektur
+  RO21 b):** `GuestAccess::redeem()` löst keinen Zugangscode mehr allein ein. Neu prüft `verifyAccessCode($token,
+  $zugangscode, $kanal)` den Zugangscode und stellt einen Einmalcode für einen zweiten Kanal (nie Brief, nie der Kanal
+  des Zugangscodes, höchstens 10 Minuten) mit einer Bestätigung aus; `redeem($token, $einmalcode, $challenge)` beginnt
+  die Sitzung. Fehlversuche beider Codes sperren den Zugang. **Bruch für Module, die den Zugangscode schon nutzen**
+  (Registry #322): auf die zwei Schritte umstellen.
 
 ## [0.10.0] – 2026-12-19
 

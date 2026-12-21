@@ -1,7 +1,7 @@
 # Musterinformation: Zugang ohne Konto
 
-Stand: 2026-12-18 · Grundlage: Baustein `Access\GuestAccess`, [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) Version 1.17 (R13, E44,
-E70, E71) · Issue #243 · Status der Vorlage: **Im Test**
+Stand: 2026-12-21 · Grundlage: Baustein `Access\GuestAccess`, [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) Version 1.41 (R13, E44,
+E70, E71, E103) · Issue #243 · Status der Vorlage: **Im Test**
 
 **Hinweis für das Organ und die Module (nicht Teil des Textes für die Betroffenen):**
 
@@ -13,7 +13,11 @@ E70, E71) · Issue #243 · Status der Vorlage: **Im Test**
   die Werte in `eduksx.guest_access` kürzer ein (Laufzeit, Sitzungsdauer, Fehlversuche), passt es den Text an.
 - **Zwei Varianten:** Wo der Code erst auf Anforderung in der laufenden Anmeldung entsteht und an dieselbe Adresse wie
   der Link geht (E70), gilt Variante A. Wo Eltern einen Zugangscode im Brief erhalten (E71), gilt Variante B. Sie
-  schliessen sich je Zugang aus: Solange ein Zugangscode gilt, gibt es keine Einmalcodes.
+  schliessen sich je Zugang aus: Solange ein Zugangscode gilt, gibt es keine Einmalcodes ausser dem, der in Variante B
+  nach dem Zugangscode entsteht (E103).
+- **Variante B seit E103:** Der Zugangscode genügt nie allein; jede Anmeldung braucht zusätzlich einen Einmalcode über
+  einen zweiten Kanal. Welcher Kanal das ist (`[E-Mail/SMS]`), welche Kontaktdaten das Modul dafür hält und was für Eltern
+  ohne zweiten Kanal gilt, ist noch **Offen** (Core #391); der Text unten nennt die Stellen in eckigen Klammern.
 - **Lernende:** Lernende erhalten vorerst keinen eigenen Zugang ohne Konto; der Zugang läuft über die Eltern. Module
   schreiben deshalb keine Information an Lernende und stellen für sie keine Zugänge aus. Die Anpassung des Konzepts
   läuft über EduKSX-Architektur (#235).
@@ -76,11 +80,15 @@ Ihr Zugang besteht aus einem **Link** und einem **Code**. Wer beides hat, kommt 
   sehen; schützen Sie diese Geräte und löschen Sie die Nachricht, wenn Sie fertig sind. Fordern Sie keinen Code an, wenn
   Sie sich nicht anmelden wollen.
 - **Variante B (Zugangscode im Brief):** Den Link erhalten Sie per [E-Mail/SMS], den **Zugangscode** (12 Zeichen) in
-  einem **separaten Brief** oder persönlich, nie zusammen mit dem Link. Der Zugangscode gilt bei jeder Anmeldung bis zum
-  Ende des Zugangs. Bewahren Sie den Brief sicher auf und vernichten Sie ihn nach dem Ende des Zugangs.
+  einem **separaten Brief** oder persönlich, nie zusammen mit dem Link. Der Zugangscode gilt bis zum Ende des Zugangs,
+  aber **nie allein**: Nach dem Zugangscode erhalten Sie bei jeder Anmeldung zusätzlich einen **Einmalcode** (8 Zeichen)
+  per [E-Mail/SMS an die Adresse, die Sie der Schule angegeben haben]. Er gilt **einmal** und höchstens **10 Minuten**
+  und nur in der Anmeldung, in der Sie den Zugangscode eingegeben haben. Den Einmalcode erhalten Sie nie per Brief.
+  [Haben Sie keine E-Mail-Adresse und kein Mobiltelefon: Weg nach Entscheid der Schule.] Bewahren Sie den Brief sicher
+  auf und vernichten Sie ihn nach dem Ende des Zugangs.
 - Öffnen Sie den Link nur in Ihrem eigenen Gerät und Browser, nicht an einem fremden oder öffentlichen Computer. Teilen
   Sie ihn nicht in Chats, sozialen Medien oder Foren und fügen Sie ihn nicht in Dokumente ein.
-- **Sperre:** Wird der Code mehrmals falsch eingegeben, sperrt sich der Zugang automatisch. Das schützt vor Raten. Wer den
+- **Sperre:** Wird ein Code (Zugangscode oder Einmalcode) mehrmals falsch eingegeben, sperrt sich der Zugang automatisch. Das schützt vor Raten. Wer den
   Link kennt, kann den Zugang durch falsche Eingaben sperren; [Name des Organs] entsperrt ihn oder stellt Ihnen einen
   neuen Zugang aus.
 
@@ -138,6 +146,9 @@ Zur Prüfung der Aussagen im Mustertext. Quelle: `src/Access/GuestAccess.php`, `
 | Code auf Anforderung darf über denselben Kanal gehen, je Zugang wählbar | `requestCode()`, `$codeOnDemand` (E70) | Im Test |
 | Zugangscode: 12 Zeichen, nur per Brief oder persönlich, gilt mehrfach bis zur Frist | `ACCESS_CODE_LENGTH = 12`, `ACCESS_CODE_CHANNELS` (E71) | Im Test |
 | Neuer Zugangscode ersetzt den alten, beendet Sitzungen, auch bei gesperrtem Zugang | `accessCode()` (E71) | Im Test |
+| Zugangscode nie allein: je Anmeldung zusätzlich ein Einmalcode über einen zweiten Kanal, nie per Brief, höchstens 10 Minuten, nur in derselben Anmeldung | `verifyAccessCode()`, `redeem(..., $challenge)`, `SECOND_FACTOR_CHANNELS` (E103) | Im Test (Core #391) |
+| Fehlversuche beider Codes führen zur Sperre | `failed()`, `lock_after` (E103 c) | Im Test (Core #391) |
+| Kanal des Einmalcodes, Kontaktdaten der Eltern, Weg ohne zweiten Kanal | Entscheid offen (Core #391 Punkte 1 bis 3) | Offen |
 | Sperre nach Fehlversuchen, Entsperren durch die Verwaltung | `lock_after`, `lock()`, `unlock()` | Im Test |
 | Sitzung endet nach Untätigkeit (Vorgabe 30 Minuten) und nach höchstens 4 Stunden | `session_idle = 1800`, `session_max = 14400` | Im Test |
 | Sperre, Widerruf und Ablauf wirken auf laufende Sitzungen | `session()` prüft bei jeder Anfrage (R13, E56) | Im Test |
@@ -153,5 +164,6 @@ bleiben im Text offen. Die Folgenabschätzung (O6, Risiko 6) verweist auf diesen
 
 ## Verlauf
 
+- 2026-12-21: Variante B an E103 angepasst: Zugangscode nur zusammen mit einem Einmalcode je Anmeldung (#391).
 - 2026-12-18: Lernende ohne Zugang ohne Konto im Baustein umgesetzt (E80, #314).
 - 2026-12-18: angelegt (#243).

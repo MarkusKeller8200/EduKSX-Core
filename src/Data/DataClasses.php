@@ -80,6 +80,8 @@ final class DataClasses
             'erased_at' => DataClass::Internal,
             'erasable_value' => DataClass::Personal,
             'erasable_salt' => DataClass::Internal,
+            'actor_salt' => DataClass::Internal,
+            'target_salt' => DataClass::Internal,
         ],
         'security_holds' => [
             'id' => DataClass::Internal,
@@ -403,6 +405,7 @@ final class DataClasses
             'channel' => DataClass::Internal,
             'expires_at' => DataClass::Internal,
             'reusable' => DataClass::Internal,
+            'challenge_hash' => DataClass::Secret,
             'attempts' => DataClass::Internal,
             'consumed_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,

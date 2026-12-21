@@ -93,6 +93,42 @@ final class SecurityLogTest extends TestCase
         $this->assertFalse(SecurityLog::verify()['valid']);
     }
 
+    /** E104 (RO22 a): Die Referenz ist mit einem Salz je Eintrag gebildet; nach dem Vergessen lässt sie sich nicht nachrechnen. */
+    public function test_referenz_nach_dem_vergessen_nicht_nachrechenbar(): void
+    {
+        $person = '0193a1b2-0000-7000-8000-00000000b002';
+        $id = SecurityLog::step('access.account.suspended', ['type' => 'account', 'id' => $person], 'ok', null, [], null, new Actor('user', $person));
+        $row = DB::table('security_events')->where('event_id', $id)->first();
+        $this->assertNotNull($row);
+        $this->assertSame(32, strlen((string) $row->actor_salt));
+        $this->assertNotSame($row->actor_salt, $row->target_salt);
+        $this->assertNotSame(hash('sha256', $id.'|'.$person), $row->actor_ref, 'nicht mehr ohne Salz');
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        SecurityLog::forget($person);
+        $row = DB::table('security_events')->where('event_id', $id)->first();
+        $this->assertNotNull($row);
+        $this->assertNull($row->actor_id);
+        $this->assertNull($row->actor_salt);
+        $this->assertNull($row->target_id);
+        $this->assertNull($row->target_salt);
+        $this->assertNotNull($row->actor_ref);
+        $this->assertTrue(SecurityLog::verify()['valid']);
+
+        // Salz ohne Kennung oder entferntes Salz bei vorhandener Kennung bricht die Prüfung
+        DB::table('security_events')->where('event_id', $id)->update(['actor_salt' => str_repeat('a', 32)]);
+        $this->assertFalse(SecurityLog::verify()['valid']);
+    }
+
+    /** E104: Wer das Salz entfernt, um auf das frühere Verfahren auszuweichen, bricht die Kette. */
+    public function test_salz_entfernen_bricht_die_pruefung(): void
+    {
+        $id = SecurityLog::record('login.succeeded', self::ORG, [], null, new Actor('user', self::ACTOR));
+        DB::table('security_events')->where('event_id', $id)->update(['actor_salt' => null]);
+
+        $this->assertFalse(SecurityLog::verify()['valid']);
+    }
+
     /** #188 K5: Vergessen entfernt die Person auch als Ziel; die Kette bleibt gültig. */
     public function test_vergessen_entfernt_auch_das_ziel(): void
     {
