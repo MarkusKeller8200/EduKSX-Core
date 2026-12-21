@@ -6,8 +6,10 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use stdClass;
 
 /**
  * Kontoreferenzen der Rechteverwaltung beim Vergessen eines Kontos (docs/KONZEPT-ROLLEN.md E104, F104; F39, F57;
@@ -72,7 +74,7 @@ final class AccountReferences
         if ($id === '' || self::isForgotten($id) || $id === 'system') {
             return 0;
         }
-        $tables = array_filter(array_keys(self::COLUMNS), Schema::hasTable(...));
+        $tables = array_values(array_filter(array_keys(self::COLUMNS), Schema::hasTable(...)));
         if ($tables === []) {
             return 0;
         }
@@ -164,7 +166,7 @@ final class AccountReferences
         return $ended;
     }
 
-    private static function endAssignment(object $row, string $now, bool $local): int
+    private static function endAssignment(stdClass $row, string $now, bool $local): int
     {
         $open = $row->state === 'requested';
         if (! $open && $local) {
@@ -185,7 +187,7 @@ final class AccountReferences
             return false;
         }
         foreach (Schema::getForeignKeys($table) as $key) {
-            if (in_array($column, (array) ($key['columns'] ?? []), true)) {
+            if (in_array($column, $key['columns'], true)) {
                 return false;
             }
         }
@@ -195,6 +197,6 @@ final class AccountReferences
 
     private static function match(Builder $query, string $column, string $id, bool $exact): Builder
     {
-        return $exact ? $query->where($column, $id) : $query->whereRaw('lower("'.$column.'") = ?', [$id]);
+        return $exact ? $query->where($column, $id) : $query->where(new Expression('lower('.$query->getGrammar()->wrap($column).')'), '=', $id);
     }
 }

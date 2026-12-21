@@ -361,50 +361,45 @@ final class SecurityLog
         }
         $table = self::table();
         $withTarget = Schema::hasColumn($table, 'hash_version');
-        $hulls = SecurityRetention::installed();
-        $holds = $hulls && SecurityHolds::installed();
+        // Löschmarke und Salz sind oben geprüft
+        $holds = SecurityHolds::installed();
         // `actor_id` ist eine UUID-Spalte in Kleinschrift: andere Kennungen können dort nicht stehen
         $uuid = Str::isUuid($id) && $id === strtolower($id);
 
-        return DB::transaction(function () use ($id, $table, $withTarget, $hulls, $holds, $uuid, $exact): int {
+        return DB::transaction(function () use ($id, $table, $withTarget, $holds, $uuid, $exact): int {
             /** @var array<int, string> $held Eintrag → was beim Aufheben des Halts nachzuholen ist */
             $held = [];
             $heldIds = $holds ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->distinct()->pluck('security_event_id')->all()) : [];
             $erase = [];
-            if ($hulls) {
-                $like = '%'.addcslashes(strtolower($id), '%_\\').'%';
-                $candidates = DB::table($table)->whereNull('erased_at')->where(function ($q) use ($like, $uuid): void {
-                    $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like]);
-                    if ($uuid) {
-                        $q->orWhereRaw("lower(reason) like ? escape '\\'", [$like]);
-                    }
-                })->get(['id', 'details', 'reason']);
-                foreach ($candidates as $row) {
-                    $details = is_string($row->details) ? json_decode($row->details, true) : null;
-                    $inReason = $uuid && is_string($row->reason) && str_contains(strtolower($row->reason), $id);
-                    if (! $inReason && ! (is_array($details) && self::mentions($details, $id, $exact))) {
-                        continue;
-                    }
-                    if (in_array((int) $row->id, $heldIds, true)) {
-                        $held[(int) $row->id] = 'erase';
-                    } else {
-                        $erase[] = (int) $row->id;
-                    }
+            $like = '%'.addcslashes(strtolower($id), '%_\\').'%';
+            $candidates = DB::table($table)->whereNull('erased_at')->where(function ($q) use ($like, $uuid): void {
+                $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$like]);
+                if ($uuid) {
+                    $q->orWhereRaw("lower(reason) like ? escape '\\'", [$like]);
+                }
+            })->get(['id', 'details', 'reason']);
+            foreach ($candidates as $row) {
+                $details = is_string($row->details) ? json_decode($row->details, true) : null;
+                $inReason = $uuid && is_string($row->reason) && str_contains(strtolower($row->reason), $id);
+                if (! $inReason && ! (is_array($details) && self::mentions($details, $id, $exact))) {
+                    continue;
+                }
+                if (in_array((int) $row->id, $heldIds, true)) {
+                    $held[(int) $row->id] = 'erase';
+                } else {
+                    $erase[] = (int) $row->id;
                 }
             }
-            $salted = self::refSaltInstalled();
-            if ($hulls && $salted) {
-                // E104: Einträge aus der Zeit vor dem Salz liessen die Referenz nachrechnen; sie werden zur Hülle
-                foreach ([['actor_id', 'actor_salt', $uuid], ['target_id', 'target_salt', $withTarget]] as [$column, $saltColumn, $applies]) {
-                    if (! $applies) {
-                        continue;
-                    }
-                    foreach (DB::table($table)->where($column, $id)->whereNull($saltColumn)->whereNull('erased_at')->pluck('id')->all() as $rowId) {
-                        if (in_array((int) $rowId, $heldIds, true)) {
-                            $held[(int) $rowId] = 'erase';
-                        } elseif (! in_array((int) $rowId, $erase, true)) {
-                            $erase[] = (int) $rowId;
-                        }
+            // E104: Einträge aus der Zeit vor dem Salz liessen die Referenz nachrechnen; sie werden zur Hülle
+            foreach ([['actor_id', 'actor_salt', $uuid], ['target_id', 'target_salt', $withTarget]] as [$column, $saltColumn, $applies]) {
+                if (! $applies) {
+                    continue;
+                }
+                foreach (DB::table($table)->where($column, $id)->whereNull($saltColumn)->whereNull('erased_at')->pluck('id')->all() as $rowId) {
+                    if (in_array((int) $rowId, $heldIds, true)) {
+                        $held[(int) $rowId] = 'erase';
+                    } elseif (! in_array((int) $rowId, $erase, true)) {
+                        $erase[] = (int) $rowId;
                     }
                 }
             }
@@ -422,7 +417,7 @@ final class SecurityLog
                     };
                 }
                 $count += DB::table($table)->where($column, $id)->when($heldIds !== [], fn ($q) => $q->whereNotIn('id', $heldIds))
-                    ->update([$column => null] + ($salted ? [$mode.'_salt' => null] : []));
+                    ->update([$column => null, $mode.'_salt' => null]);
             }
 
             foreach ($held as $rowId => $mode) {
@@ -438,7 +433,7 @@ final class SecurityLog
             if ($holds) {
                 DB::table(SecurityHolds::TABLE)->where('responsible_id', $id)->update(['responsible_id' => null]);
             }
-            if ($hulls && ($count > 0 || $held !== [])) {
+            if ($count > 0 || $held !== []) {
                 // Nachweis ohne Konto: Damit lässt sich die Anzahl der Hüllen ausserhalb der Datenbank abgleichen
                 self::step('security_log.forgotten', null, 'ok', null, ['erased' => count($erase), 'cleared' => $count - count($erase), 'deferred' => count($held)], null, Actor::system());
             }
