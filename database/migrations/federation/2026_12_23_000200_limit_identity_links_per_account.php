@@ -28,9 +28,14 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (! Schema::hasTable('identity_links')) {
+            return;
+        }
         Schema::table('identity_links', function (Blueprint $t) {
             $t->index('account_id', 'identity_links_account_index');
-            $t->dropUnique('identity_links_account_issuer_unique');
+            if (Schema::hasIndex('identity_links', 'identity_links_account_issuer_unique')) {
+                $t->dropUnique('identity_links_account_issuer_unique');
+            }
         });
     }
 };
