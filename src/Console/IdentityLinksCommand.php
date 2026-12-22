@@ -19,6 +19,7 @@ final class IdentityLinksCommand extends Command
     protected $signature = 'eduksx:verknuepfungen-pruefen
         {--loesen= : ID der Verknüpfung, die nicht gilt}
         {--geklaert= : ID eines Kontos, dessen verbliebene Verknüpfung nach der Klärung gilt}
+        {--anbieter= : mit --geklaert, wenn das Konto bei mehreren Anbietern ruht}
         {--sitzungen-beendet : alle Sitzungen des Kontos sind bereits von Hand beendet}
         {--bestaetigt : mit --loesen oder --geklaert wirklich ausführen}';
 
@@ -57,12 +58,12 @@ final class IdentityLinksCommand extends Command
             $this->info('Verknüpfung gelöst.');
         }
         if ($action === 'geklaert') {
-            if (! LinkManagement::clarifyOnServer($account)) {
-                $this->error('Nichts vermerkt: Das Konto ruht nicht oder hat noch mehrere Verknüpfungen.');
+            if (! LinkManagement::clarifyOnServer($account, is_string($this->option('anbieter')) ? $this->option('anbieter') : null)) {
+                $this->error('Nichts vermerkt: Das Konto ruht nicht, hat noch mehrere Verknüpfungen oder ruht bei mehreren Anbietern (--anbieter angeben).');
 
                 return self::FAILURE;
             }
-            $this->info('Konto geklärt.');
+            $this->info('Konto geklärt. Hat die Löschung beim Anbieter das Konto gesperrt, hebt die Kontoverwaltung die Sperre im Modul auf.');
         }
         $accounts = LinkManagement::allAmbiguous();
         if ($accounts === []) {

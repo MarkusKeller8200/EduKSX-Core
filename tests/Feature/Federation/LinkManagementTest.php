@@ -235,6 +235,7 @@ final class LinkManagementTest extends TestCase
         $this->assertFalse(LinkManagement::clarifyOnServer(self::PERSON), 'zwei Verknüpfungen: nichts zu bestätigen');
         LinkManagement::dropDeleted(self::ISSUER, 'sub-0002', 'ident', $this->accounts);
 
+        $this->assertSame([[], ['sub-0001'], true], [IdentAccounts::of(self::PERSON)['subjects'], IdentAccounts::of('sub-0001')['subjects'], IdentAccounts::of(self::PERSON)['ambiguous']]);
         $this->assertCount(1, LinkManagement::ambiguous($this->request(self::ADMIN, fresh: true)));
         $this->accounts->managed = [];
         $this->assertSame([], LinkManagement::ambiguous($this->request(self::ADMIN, fresh: true)));
@@ -273,6 +274,7 @@ final class LinkManagementTest extends TestCase
         $this->assertSame(2, DB::table('identity_links')->count());
         LinkManagement::dropDeleted(self::ISSUER, 'sub-0002', 'ident', $plain);
         $this->assertSame([self::PERSON], $plain->locked, 'die Sperre beendet die Sitzungen');
+        $this->assertCount(1, $this->events('account.locked_by_ident'));
         $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $this->linkId(), '--bestaetigt' => true, '--sitzungen-beendet' => true])->assertSuccessful();
         $this->assertSame(0, DB::table('identity_links')->count());
         $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity(), self::PERSON));

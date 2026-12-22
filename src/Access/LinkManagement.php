@@ -173,22 +173,20 @@ final class LinkManagement
     }
 
     /**
-     * Ruhendes Konto auf dem Server als geklärt vermerken; false, wenn nichts zu klären ist oder noch mehrere bestehen.
+     * Ruhendes Konto auf dem Server als geklärt vermerken; false, wenn nichts zu klären ist oder noch mehrere bestehen. Ruht
+     * das Konto bei mehreren Anbietern, braucht es den Anbieter (Schlüssel oder Aussteller).
      *
      * @internal Prüfbefehl
      */
-    public static function clarifyOnServer(string $accountId): bool
+    public static function clarifyOnServer(string $accountId, ?string $provider = null): bool
     {
-        $settled = false;
-        foreach (self::allAmbiguous() as $entry) {
-            if ($entry['account_id'] === $accountId) {
-                foreach (DB::table(IdentityLinks::BLOCKS)->where('account_id', $accountId)->whereNotNull('unclear_since')->pluck('issuer') as $issuer) {
-                    $settled = self::settle((string) $issuer, $accountId, 'operator', Actor::console()) || $settled;
-                }
-            }
+        if (! Schema::hasTable(IdentityLinks::BLOCKS)) {
+            return false;
         }
+        $issuers = DB::table(IdentityLinks::BLOCKS)->where('account_id', $accountId)->whereNotNull('unclear_since')->pluck('issuer')->map(strval(...))
+            ->filter(fn (string $issuer): bool => $provider === null || $issuer === $provider || self::providerOf($issuer) === $provider)->values()->all();
 
-        return $settled;
+        return count($issuers) === 1 && self::settle($issuers[0], $accountId, 'operator', Actor::console());
     }
 
     /** @param  'management'|'operator'  $by */
@@ -245,6 +243,7 @@ final class LinkManagement
         $lock = ! self::endsSessions($provider, $accounts);
         if ($lock) {
             $lifecycle->lock((string) $row->account_id);
+            FederationAudit::lifecycle('account.locked_by_ident', $provider, 'account', (string) $row->account_id);
         }
         self::remove($row, $provider, 'provider', Actor::system(), $accounts, $lock);
 
@@ -331,7 +330,10 @@ final class LinkManagement
     {
         $managerId = (string) $manager->getAuthIdentifier();
         $account = $accounts->find($accountId);
-        if ($account === null || strtolower($managerId) === strtolower($accountId) || ! $accounts->mayManageLinks($manager, $account)) {
+        if ($account === null) {
+            throw FederationFailed::because('unlink_refused');   // ohne Eintrag: Die Angabe könnte eine Adresse statt einer ID sein (VK7)
+        }
+        if (strtolower($managerId) === strtolower($accountId) || ! $accounts->mayManageLinks($manager, $account)) {
             self::refuse($provider, $accountId, $managerId, 'unlink_refused', 'management');
         }
 

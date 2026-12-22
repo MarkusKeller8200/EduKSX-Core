@@ -10,7 +10,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Höchstens eine Verknüpfung je Konto und Anbieter (#453, KONZEPT-ANMELDUNG §4a):** Ein zweites Verknüpfen wird abgewiesen,
   nach der Bestätigung mit Grund; die bestehende Verknüpfung bleibt.
   Notfallkonten lassen sich nicht verknüpfen. **Migrationen nötig** (`--tag=eduksx-federation-migrations`). Reihenfolge:
-  1. Version einspielen und danach **alle Sitzungen beenden**; der Core beendet laufende Sitzungen betroffener Konten nicht.
+  1. Version einspielen und danach **alle Sitzungen und «Angemeldet bleiben» beenden**; der Core beendet laufende Sitzungen betroffener Konten nicht.
   2. Migrationen starten. Die zweite bricht ab, wenn ein Konto schon mehrere Verknüpfungen zum selben Anbieter hat. Deren
      Anmeldung über den Anbieter ruht bis zur Klärung, auch ohne die Migrationen.
   3. `eduksx:verknuepfungen-pruefen` nennt die Konten. Nach der Klärung mit der Person die falsche Verknüpfung mit `--loesen=…`

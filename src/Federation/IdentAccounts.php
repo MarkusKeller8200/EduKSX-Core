@@ -23,7 +23,7 @@ final class IdentAccounts
      * Einträge unter der anderen Angabe können fehlen. Die Auskunft sagt das.
      *
      * `ambiguous`: Das Konto hat oder hatte mehrere Verknüpfungen zum selben Anbieter, auch wenn dieser nicht Ident ist. Solange
-     * es mehrere sind, nennt `subjects` nur eine ausdrücklich angegebene Kennung, nie die der anderen Person. Einträge unter einer
+     * offen ist, wem das Konto gehört, nennt `subjects` nur eine ausdrücklich angegebene Kennung, nie die der anderen Person. Einträge unter einer
      * Kennung können dann fehlen; die Auskunft weist auf beides hin (KONZEPT-ANMELDUNG §4a, VK11).
      *
      * @return array{account: string, subjects: list<string>, linked: bool|null, ambiguous: bool}
@@ -36,7 +36,7 @@ final class IdentAccounts
         }
         $subjects = self::subjects($issuer, $reference);
         if ($subjects !== []) {
-            return ['account' => $reference, 'subjects' => count($subjects) > 1 ? [] : $subjects, 'linked' => true, 'ambiguous' => self::ambiguous($reference)];
+            return ['account' => $reference, 'subjects' => IdentityLinks::ambiguous($issuer, $reference) || count($subjects) > 1 ? [] : $subjects, 'linked' => true, 'ambiguous' => self::ambiguous($reference)];
         }
         $account = IdentityLinks::accountForSubject($issuer, $reference);
 
@@ -45,7 +45,7 @@ final class IdentAccounts
         }
         $subjects = self::subjects($issuer, $account);
 
-        return ['account' => $account, 'subjects' => count($subjects) > 1 ? [$reference] : $subjects, 'linked' => true, 'ambiguous' => self::ambiguous($account)];
+        return ['account' => $account, 'subjects' => IdentityLinks::ambiguous($issuer, $account) || count($subjects) > 1 ? [$reference] : $subjects, 'linked' => true, 'ambiguous' => self::ambiguous($account)];
     }
 
     /** Aussteller von Ident: der Anbieter der Art `ident`, auch ohne `ident_provider`; sonst der dort genannte. */
