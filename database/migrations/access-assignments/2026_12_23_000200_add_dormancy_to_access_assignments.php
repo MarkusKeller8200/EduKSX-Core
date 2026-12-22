@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Schema;
  * - `dormant_at`, `dormant_reason` an beiden Zuweisungstabellen: Die Zuweisung ruht und wirkt in keiner Sitzung (MX6).
  *   Zurück kommt sie nur als neue Vergabe durch eine andere Person (`Access\DormantAssignments`).
  * - Stufe `emergency` an der Plattformzuweisung: feste Rolle eines Notfallkontos, nur per Befehl (MX10).
+ * - `access_rest_register`: eine Zeile, welche Zeile des Ruheregisters die Datenbank kennt und ob der Pflichtlauf nach
+ *   dem Zurückspielen offen ist (MX6). Sie kommt mit der Sicherung zurück, daran erkennt der Core den Rückstand.
  * - `access_ident_transitions`: seit wann Ident eine Organisation führt (MX9) bzw. seit wann das Modul an Ident
  *   angeschlossen ist (Null-UUID, MX7). Der Beginn bleibt, damit eine Frist nie neu startet. Hilfstabelle nach A3a, ohne
  *   Personendaten.
@@ -30,7 +32,7 @@ return new class extends Migration
                 $t->timestamp('dormant_at')->nullable();
                 $t->string('dormant_reason', 20)->nullable();
             }, [
-                'dormant_reason' => [$table.'_dormant_check', "(\"dormant_at\" is null) = (\"dormant_reason\" is null) and (\"dormant_reason\" is null or \"dormant_reason\" in ('linked', 'organization', 'platform', 'mode'))"],
+                'dormant_reason' => [$table.'_dormant_check', "(\"dormant_at\" is null) = (\"dormant_reason\" is null) and (\"dormant_reason\" is null or \"dormant_reason\" in ('linked', 'organization', 'platform', 'mode', 'register'))"],
             ]);
             StrictSchema::comment($table);
         }
@@ -40,6 +42,16 @@ return new class extends Migration
                 'access_platform_assignments_tier_check' => "\"tier\" in ('standard', 'light', 'emergency')",
                 'access_platform_assignments_emergency_check' => '"tier" <> \'emergency\' or ("actor" = \'person\' and "requested_by_id" = \'system\')',
             ]);
+        }
+        if (! Schema::hasTable('access_rest_register')) {
+            Schema::create('access_rest_register', function (Blueprint $t) {
+                $t->unsignedTinyInteger('id')->primary();
+                $t->string('position', 64)->nullable();
+                $t->timestamp('pending_at')->nullable();
+                $t->timestamps();
+            });
+            StrictSchema::harden('access_rest_register', ['access_rest_register_single_check' => '"id" = 1']);
+            StrictSchema::comment('access_rest_register');
         }
         if (Schema::hasTable('access_ident_transitions')) {
             return;

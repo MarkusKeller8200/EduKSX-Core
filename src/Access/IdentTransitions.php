@@ -103,6 +103,7 @@ final class IdentTransitions
                 self::log('access.organization.released', strtolower($organizationId), ['confirmed_local' => 1], null);
             }
             if ($ended === 1) {
+                RestRegister::recordAfterCommit(RestRegister::RELEASED, strtolower($organizationId));
                 self::log('access.organization.released', strtolower($organizationId), [], null);
             }
         });
@@ -220,6 +221,21 @@ final class IdentTransitions
             ->whereNull('ended_at')->orderBy('organization_id')->pluck('organization_id')->all())) : [];
     }
 
+    /**
+     * Stand aus dem Ruheregister nach dem Zurückspielen: geführt oder nicht, mit dem alten Beginn.
+     *
+     * @internal für {@see RestRegister}
+     */
+    public static function fromRegister(string $organizationId, CarbonImmutable $startedAt, ?string $identOrganizationId, bool $led): void
+    {
+        if (! self::installed() || ! Str::isUuid($organizationId)) {
+            return;
+        }
+        self::start($organizationId);
+        DB::table(self::TABLE)->where('organization_id', $organizationId)->update(['started_at' => $startedAt, 'updated_at' => self::now(),
+            'ident_organization_id' => $identOrganizationId, 'ended_at' => $led ? null : self::now()]);
+    }
+
     /** Beginn festhalten, ruhen lassen und mit der Anzahl der Konten ohne Weg über Ident protokollieren, nie mit Namen (MX19). */
     private static function begin(string $organizationId, ?string $identOrganizationId, int $open, ?Actor $actor): int
     {
@@ -229,6 +245,8 @@ final class IdentTransitions
             ...($identOrganizationId !== null ? ['ident_organization_id' => strtolower($identOrganizationId)] : [])]);
         $rested = DormantAssignments::restOrganization($organizationId);
         if ($before !== self::identOrganization($organizationId)) {
+            $ident = self::identOrganization($organizationId);
+            RestRegister::record(RestRegister::LED, $organizationId, self::ledSince($organizationId), $ident === $organizationId ? null : $ident);
             self::log('access.organization.led', $organizationId, ['accounts_without_ident' => $open, 'rested' => $rested], $actor);
         }
 

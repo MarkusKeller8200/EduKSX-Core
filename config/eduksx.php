@@ -121,7 +121,8 @@ return [
         'local' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL', false),
         'local_production' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION', false),   // E59: lokal in Produktion eigens bestätigen
         // E108: lokale Zuweisungen neben Ident, je nach Sitzung. Ohne diesen Schalter führt mit `ident_url` allein Ident;
-        // in Produktion bleibt der lokale Teil neben Ident vorerst aus (#442, Teil 2)
+        // ausserhalb von Entwicklung und Test braucht er rest_register mit eigener Ablage, ident_reconciliation,
+        // service_accounts.check_responsible und local_production; sonst bleibt er aus (F108 j)
         'local_with_ident' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT', false),
         'ident_url' => env('EDUKSX_IDENT_URL'),             // https://…; Abgleich jede Minute und Herkunftsabfrage
         'token' => env('EDUKSX_IDENT_TOKEN'),               // Dienst-Token des Moduls bei Ident (S2), nur in der Umgebung
@@ -344,6 +345,17 @@ return [
     ],
 
     /*
+    | Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 k; Access\RestRegister): Bau wie das
+    | Löschregister, aber eigener Schlüssel (`php artisan eduksx:ruheregister --schluessel`) und eigene Ablage ausserhalb
+    | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb.
+    */
+    'rest_register' => [
+        'key' => env('EDUKSX_REST_REGISTER_KEY'),
+        'previous_keys' => [],
+        'path' => env('EDUKSX_REST_REGISTER_PATH'),   // null = storage/app/eduksx/ruheregister (nur Entwicklung und Test)
+    ],
+
+    /*
     | Bereitschaft GET /health (S5, API D6). Kritische Prüfungen führen bei «fail» zu 503, die übrigen zu «degraded».
     */
     'health' => [
@@ -541,6 +553,8 @@ return [
             'audience' => env('EDUKSX_IDENT_SERVICE_AUDIENCE'),
             'per_minute' => 120,                // Abruflimit je Dienst
         ],
+        // Verantwortliche Person jedes Servicekontos täglich prüfen (F108 k, MX15); neben Ident im Betrieb Pflicht
+        'check_responsible' => (bool) env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false),
         'scopes' => [],
         'scope_abilities' => [],
         'ability' => null,

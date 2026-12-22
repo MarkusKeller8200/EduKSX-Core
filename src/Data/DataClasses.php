@@ -433,6 +433,13 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'access_rest_register' => [
+            'id' => DataClass::Internal,
+            'position' => DataClass::Internal,
+            'pending_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
         'access_ident_transitions' => [
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,

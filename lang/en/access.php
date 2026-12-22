@@ -135,6 +135,7 @@ return [
     'dormant_reason_organization' => 'EduKSX-Ident manages the organisation',
     'dormant_reason_platform' => 'role comes from EduKSX-Ident',
     'dormant_reason_mode' => 'no local sign-in in the current sign-in mode',
+    'dormant_reason_register' => 'after restoring a backup',
     'assignment_status_source_not_effective' => 'Source not effective',
     'assignment_status_effective' => 'Effective',
     'assignment_refused' => 'This step is not possible.',

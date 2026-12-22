@@ -150,6 +150,7 @@ final class EmergencyRole
             $now = self::now();
             AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'revoked', $id);
             DB::table(PlatformAssignments::TABLE)->where('id', $id)->update(['state' => PlatformAssignments::REVOKED, 'ended_by_id' => 'system', 'ended_at' => $now, 'updated_at' => $now, 'updated_by_id' => 'system']);
+            RestRegister::record(RestRegister::REVOKED, $id);   // die Rolle läuft nie ab: keine Sicherung darf sie zurückbringen
             self::log('access.platform.emergency_removed', $id, $reference);
 
             return $id;
@@ -180,6 +181,17 @@ final class EmergencyRole
     public static function works(stdClass $row): bool
     {
         return $row->actor === Assignment::PERSON && $row->role === self::role() && LocalStanding::isEmergencyAccount((string) $row->subject);
+    }
+
+    /**
+     * Nach dem Zurückspielen: entfernte Rolle wieder entziehen.
+     *
+     * @internal für {@see RestRegister}
+     */
+    public static function fromRegister(string $id): void
+    {
+        $now = self::now();
+        self::rows()->where('id', $id)->update(['state' => PlatformAssignments::REVOKED, 'ended_by_id' => 'system', 'ended_at' => $now, 'updated_at' => $now, 'updated_by_id' => 'system']);
     }
 
     private static function rows(): Builder

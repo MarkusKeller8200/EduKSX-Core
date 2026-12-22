@@ -103,6 +103,7 @@ final class Assignments
     public static function request(Assignment $assignment, string $grantor, bool $sensitive = false): string
     {
         self::assertWritable();
+        LocalStanding::assertNotPaused();
         $sensitive = $sensitive || $assignment->actor !== Assignment::PERSON || AssignmentRules::sensitive($assignment, self::manifest($assignment->organizationId));
         $problems = [...AssignmentRules::problems($assignment), ...self::idProblems($grantor)];
         if ($assignment->delegatedFrom !== null) {
@@ -148,6 +149,7 @@ final class Assignments
     public static function delegate(string $sourceId, string $to, DateTimeImmutable $from, DateTimeImmutable $until, string $by): string
     {
         self::assertWritable();
+        LocalStanding::assertNotPaused();
         $problems = self::idProblems($by);
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
@@ -646,6 +648,9 @@ final class Assignments
             AccessState::hold((string) $row->organization_id);
             if ($row->dormant_at !== null && ! in_array($action, ['access.assignment.revoked', 'access.assignment.rejected'], true)) {
                 throw new AssignmentRefused([self::DORMANT]);
+            }
+            if (! in_array($action, ['access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.suspended'], true)) {
+                LocalStanding::assertNotPaused();
             }
             $update = $step($row, self::assignment($row));
             $updated = DB::table(self::TABLE)->where('id', $row->id)->where('lock_version', $row->lock_version)->update([
@@ -1205,6 +1210,9 @@ final class Assignments
     {
         if (! AccessState::connected()) {
             return true;
+        }
+        if (RestRegister::paused()) {
+            return false;   // nach dem Zurückspielen bis zum Pflichtlauf (MX6)
         }
         $subject = (string) $row->subject;
 

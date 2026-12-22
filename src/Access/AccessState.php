@@ -159,12 +159,28 @@ final class AccessState
     }
 
     /**
-     * Verlangt, aber abgelehnt: Ausserhalb der Entwicklungs- und Testumgebungen ({@see BESIDE_ENVIRONMENTS}) läuft der lokale Teil neben Ident noch nicht, weil eine Wiederherstellung
-     * aus einer Sicherung ruhende Zuweisungen wecken könnte (MX6; Teil 2 von #442). Sitzungen über Ident bleiben.
+     * Verlangt, aber abgelehnt: Ausserhalb der Entwicklungs- und Testumgebungen ({@see BESIDE_ENVIRONMENTS}) braucht der
+     * lokale Teil neben Ident alle Voraussetzungen aus {@see besideProblems()}. Sitzungen über Ident bleiben.
      */
     public static function besideRefused(): bool
     {
-        return self::localRequested() && self::connected() && ! app()->environment(self::BESIDE_ENVIRONMENTS);
+        return self::localRequested() && self::connected() && ! app()->environment(self::BESIDE_ENVIRONMENTS) && self::besideProblems() !== [];
+    }
+
+    /**
+     * Was für den lokalen Teil neben Ident im Betrieb noch fehlt (F108 j, M7). Prüft nur die Einrichtung: Fällt das
+     * Ruheregister im Betrieb aus, bleibt der lokale Teil eingeschaltet und wirkt nur für Notfallkonten.
+     *
+     * @return list<string>
+     */
+    public static function besideProblems(): array
+    {
+        return array_values(array_filter([
+            RestRegister::separate() ? null : 'Ruheregister mit eigenem Schlüssel und eigener Ablage ausserhalb des Speichers (EDUKSX_REST_REGISTER_KEY, EDUKSX_REST_REGISTER_PATH)',
+            config('eduksx.ident_reconciliation.enabled') === true ? null : 'Bestandsabgleich mit Ident (EDUKSX_IDENT_RECONCILIATION)',
+            config('eduksx.service_accounts.check_responsible') === true ? null : 'Prüfung der verantwortlichen Personen von Servicekonten (EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE)',
+            config('eduksx.access_state.local_production') === true ? null : 'Bestätigung des lokalen Betriebs in Produktion (EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION)',
+        ]));
     }
 
     /** Quelle, wenn keine genannt ist: Ident, sobald es Zuweisungen führt, sonst dieses Modul. */

@@ -44,6 +44,7 @@ final class TableKinds
         'guest_access_sessions' => TableKind::Helper,
         'access_assignments' => TableKind::Organization,   // lokale Zuweisungen ohne Ident (Etappe 2b)
         'access_platform_assignments' => TableKind::Helper,   // Plattformrollen ohne Ident (#292): ohne Organisation, eigener Kontext (R45)
+        'access_rest_register' => TableKind::Helper,       // Stand des Ruheregisters (#442): eine Zeile, keine Personendaten
         'access_ident_transitions' => TableKind::Helper,   // Organisationen, die Ident führt, mit Beginn der Frist (#442): keine Personendaten
         'access_platform_audit_requests' => TableKind::Helper,   // Auskunft zu zweit aus dem Protokoll der Plattform (RO16 PP6, #343): ohne Organisation, höchstens 24 h
         'access_role_proposals' => TableKind::Helper,         // Vorschläge aus der Übernahme bestehender Rollen (#292); ohne Organisation bei Plattformrollen

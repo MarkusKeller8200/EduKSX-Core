@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core;
 
+use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessState;
@@ -15,6 +16,7 @@ use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
+use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
@@ -41,6 +43,7 @@ use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\ManifestBaselineCommand;
 use EduKSX\Core\Console\ModuleInitCommand;
 use EduKSX\Core\Console\PlatformOperatorCommand;
+use EduKSX\Core\Console\RestRegisterCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
@@ -198,7 +201,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -291,6 +294,12 @@ final class CoreServiceProvider extends ServiceProvider
             }
             if ($issuer !== null && AccessState::connected()) {
                 DormantAssignments::restAccount($event->accountId);
+                if ($event->linked) {
+                    RestRegister::record(RestRegister::LINKED, $event->accountId);
+                }
+            }
+            if (! $event->linked) {
+                RestRegister::recordAfterCommit(RestRegister::UNLINKED, $event->accountId);
             }
             if (! $event->linked && Schema::hasTable('access_state_entries')) {
                 AccessState::keepLocks($event->subject, $event->accountId);
@@ -315,6 +324,14 @@ final class CoreServiceProvider extends ServiceProvider
         // Konten aus Ident (#184): Sperre, Löschung und gelöschte Organisation an das Kontomodell des Moduls
         if (IdentAccountEvents::enabled()) {
             IdentAccountEvents::listen();
+        }
+
+        // Ruheregister (Rollenkonzept F108 k, #442): prüfen vor dem Zurückspielen, danach anwenden, vor dem Pflichtlauf
+        if (AccessState::enabled() && AccessState::connected()) {
+            BackupRestore::before('rest_register', fn (CarbonImmutable $createdAt): ?string => RestRegister::refusal($createdAt));
+            BackupRestore::after('eduksx-rest-register', function (): void {
+                RestRegister::restored();
+            });
         }
 
         // Bestandsabgleich (#310): Vermerke eines gelöschten Kontos entfernen (C1), Pflichtlauf nach dem Zurückspielen

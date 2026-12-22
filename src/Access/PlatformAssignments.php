@@ -273,6 +273,7 @@ final class PlatformAssignments
             throw new AssignmentRefused([self::OWN]);
         }
         self::assertAssignable(Assignment::PERSON, $subject, $role);
+        LocalStanding::assertNotPaused();
 
         $id = DB::transaction(function () use ($subject, $role, $validUntil, $by, $now): string {
             AccessState::hold(AccessState::PLATFORM);
@@ -403,6 +404,7 @@ final class PlatformAssignments
 
         self::authorize($by, $freshFactor, 'access.platform.requested');
         self::assertAssignable($actor, $subject, $role);
+        LocalStanding::assertNotPaused();
 
         return DB::transaction(function () use ($actor, $subject, $role, $validUntil, $by, $now): string {
             AccessState::hold(AccessState::PLATFORM);
@@ -750,6 +752,9 @@ final class PlatformAssignments
         if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
             return EmergencyRole::works($row);
         }
+        if (RestRegister::paused()) {
+            return false;   // nach dem Zurückspielen bis zum Pflichtlauf (MX6)
+        }
 
         return $row->actor !== Assignment::PERSON
             || (! LocalStanding::isEmergency((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
@@ -946,6 +951,9 @@ final class PlatformAssignments
                 }
                 if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
                     throw new AssignmentRefused([self::FIXED]);
+                }
+                if (! in_array($action, ['access.platform.revoked', 'access.platform.rejected', 'access.platform.sighted'], true)) {
+                    LocalStanding::assertNotPaused();
                 }
                 $values = $decide($row);
                 DB::table(self::TABLE)->where('id', $id)->update([...$values, 'updated_at' => self::store(self::now()), 'updated_by_id' => $by]);

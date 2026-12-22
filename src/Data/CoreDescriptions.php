@@ -37,6 +37,7 @@ final class CoreDescriptions
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, ohne Ident oder in lokalen Sitzungen neben Ident (E108); gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
         'access_platform_assignments' => ['Zuweisung einer Plattformrolle', 'Plattform', 'gesetzt auf schriftlichen Auftrag, beantragt und von einer zweiten Person des Plattformbetriebs bestätigt oder als fachliche Plattformrolle in der leichten Stufe vergeben (E88), ohne Ident oder in lokalen Sitzungen neben Ident (E108); höchstens 12 Monate gültig, gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
+        'access_rest_register' => ['Stand des Ruheregisters', 'Plattform', 'eine Zeile ohne Personendaten: letzte bekannte Zeile des Registers und offener Pflichtlauf nach dem Zurückspielen (F108 k)'],
         'access_ident_transitions' => ['Organisation, die EduKSX-Ident führt', 'Organisation', 'angelegt beim Zuordnen von Hand oder mit dem ersten Token von Ident; ohne Personendaten (E108)'],
         'access_platform_audit_requests' => ['Auskunft zu zweit aus dem Protokoll der Plattform', 'Plattform', 'von einer Person des Plattformbetriebs angestellt, von einer zweiten bestätigt, wenn niemand die Rolle «Informationssicherheit der Plattform» hat (RO16 PP6); gelöscht mit der Bestätigung, der Ablehnung oder nach 24 Stunden'],
         'access_role_proposals' => ['Vorschlag aus einer bisherigen Rolle', 'Organisation', 'angelegt bei der Umstellung des Moduls auf das Rollenmodell, bestätigt oder abgelehnt in der Rechteverwaltung; offene Vorschläge verfallen nach 30 Tagen, entschiedene und verfallene werden nach 1 Jahr gelöscht'],
@@ -421,6 +422,10 @@ final class CoreDescriptions
             'sighted_by_id' => ['Gesichtet von', 'Konto des Plattformbetriebs, das gesichtet hat; nie die vergebende oder die begünstigte Person'],
             'dormant_at' => ['Ruht seit', 'gesetzt, wenn die Zuweisung neben EduKSX-Ident nicht mehr wirkt (E108); sie endet spätestens nach 12 Monaten'],
             'dormant_reason' => ['Grund des Ruhens', 'fester Wert', ['linked' => 'Konto mit Ident verknüpft', 'organization' => 'Ident führt die Organisation', 'platform' => 'Plattformrolle kommt aus Ident', 'mode' => 'Anmeldemodus lässt keine lokale Anmeldung zu']],
+        ],
+        'access_rest_register' => [
+            'position' => ['Letzte bekannte Zeile', 'Hash der letzten Zeile des Ruheregisters, die diese Datenbank kennt'],
+            'pending_at' => ['Pflichtlauf offen seit', 'gesetzt nach dem Zurückspielen; bis zum gelungenen Abgleich wirken nur Notfallkonten'],
         ],
         'access_ident_transitions' => [
             'organization_id' => ['Organisation', 'Organisation im Modul; die Null-UUID steht für den Anschluss des Moduls an Ident'],

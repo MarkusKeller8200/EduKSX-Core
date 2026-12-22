@@ -6,6 +6,9 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\EmergencyRole;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\IdentTransitions;
+use EduKSX\Core\Access\RestRegister;
+use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
+use EduKSX\Core\Events\IdentReconciliation;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -39,7 +42,10 @@ final class AccessStateCommand extends Command
             return self::FAILURE;
         }
         if (AccessState::besideRefused()) {
-            $this->warn('Lokale Zuweisungen neben Ident sind ausserhalb von Entwicklung und Test noch nicht möglich (EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT, E108): Es gelten nur Rollen aus Ident.');
+            $this->warn('Lokale Zuweisungen neben Ident bleiben aus, es gelten nur Rollen aus Ident (E108). Es fehlt:');
+            foreach (AccessState::besideProblems() as $problem) {
+                $this->warn('  - '.$problem);
+            }
         }
         foreach (EmergencyRole::problems() as $problem) {
             $this->warn($problem);
@@ -49,6 +55,7 @@ final class AccessStateCommand extends Command
             $this->line('Notfallkonten mit fester Rolle: '.count($roles).implode('', array_map(fn (array $role): string => ', seit '.$role['since'].($role['effective'] ? '' : ' (wirkt nicht)'), $roles)));
         }
         if (! $this->option('status')) {
+            $this->catchUp();
             AccessState::purge();
             IdentTransitions::connect();
         }
@@ -78,5 +85,20 @@ final class AccessStateCommand extends Command
         $this->line(count($organizations).' Stand/Stände abgeglichen, '.$failed.' misslungen.');
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** Datenbank ohne den eigenen Befehl zurückgespielt: Ruheregister anwenden, dann der Pflichtlauf (F108 k). */
+    private function catchUp(): void
+    {
+        if (! AccessState::connected() || ! RestRegister::behind()) {
+            return;
+        }
+        try {
+            RestRegister::restored();
+            IdentReconciliation::markRestored();
+            $this->warn('Die Datenbank lag hinter dem Ruheregister; es ist angewendet. Bis zum Pflichtlauf wirken nur Notfallkonten.');
+        } catch (ErasureRegisterUnavailable $e) {
+            $this->error($e->getMessage().' Bis dahin wirken nur Notfallkonten.');
+        }
     }
 }

@@ -18,6 +18,7 @@ use stdClass;
  * - {@see LINKED}: Das Konto ist mit Ident verknüpft.
  * - {@see ORGANIZATION}: Ident führt die Organisation.
  * - {@see PLATFORM}: Plattformrolle ohne fachliche Kennzeichnung, sie kommt nur noch aus Ident.
+ * - {@see REGISTER}: aus dem Ruheregister nach dem Zurückspielen einer Sicherung.
  * - {@see MODE}: Das Konto darf sich im geltenden Anmeldemodus nicht lokal anmelden.
  *
  * Nichts weckt sie von selbst, auch nicht das Lösen der Verknüpfung, das Ausschalten von Ident oder ein Befehl. Zurück
@@ -35,6 +36,9 @@ final class DormantAssignments
     public const PLATFORM = 'platform';
 
     public const MODE = 'mode';
+
+    /** Nach dem Zurückspielen einer Sicherung aus dem Ruheregister ({@see RestRegister}), mit dem Zeitpunkt von damals. */
+    public const REGISTER = 'register';
 
     /** Spätestens nach so vielen Monaten endet eine ruhende Zuweisung (MX6; Frist ZU PRÜFEN). */
     public const MAX_MONTHS = 12;
@@ -178,6 +182,63 @@ final class DormantAssignments
     }
 
     /**
+     * Was nach dem Ruheregister ruhen muss, mit dem Zeitpunkt aus dem Register: Fristen laufen weiter (MX6).
+     *
+     * @internal für {@see RestRegister}
+     *
+     * @param  array<string, string>  $where
+     * @param  CarbonImmutable|null  $createdBefore  nur bis zu diesem Zeitpunkt angelegte Zeilen
+     */
+    public static function fromRegister(bool $platform, array $where, CarbonImmutable $at, ?CarbonImmutable $createdBefore = null): int
+    {
+        $table = $platform ? PlatformAssignments::TABLE : 'access_assignments';
+        if (! self::ready($table)) {
+            return 0;
+        }
+
+        return DB::table($table)->where($where)->where('actor', Assignment::PERSON)->whereIn('state', self::OPEN)->whereNull('dormant_at')
+            ->when($platform, fn ($query) => $query->where('tier', '<>', EmergencyRole::TIER))
+            ->when($createdBefore !== null, fn ($query) => $query->where('created_at', '<=', $createdBefore?->format('Y-m-d H:i:s')))
+            ->update(['dormant_at' => $at->format('Y-m-d H:i:s'), 'dormant_reason' => self::REGISTER, 'updated_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s'), 'updated_by_id' => 'system',
+                ...($platform ? [] : ['lock_version' => DB::raw('lock_version + 1')])]);
+    }
+
+    /**
+     * Alle lokalen Zuweisungen ruhen lassen, ausser den festen Rollen der Notfallkonten (Notfallweg).
+     *
+     * @internal für {@see RestRegister}
+     */
+    public static function restAll(): int
+    {
+        $count = 0;
+        foreach (array_keys(self::TABLES) as $table) {
+            foreach (self::rows($table) as $row) {
+                $count += ($row->tier ?? null) === EmergencyRole::TIER ? 0 : self::rest($table, $row, self::REGISTER);
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Was jetzt ruht, für den Anfang des Ruheregisters.
+     *
+     * @internal für {@see RestRegister}
+     *
+     * @return iterable<array{0: bool, 1: string, 2: CarbonImmutable}>
+     */
+    public static function open(): iterable
+    {
+        foreach (array_keys(self::TABLES) as $table) {
+            if (self::ready($table)) {
+                foreach (DB::table($table)->whereIn('state', self::OPEN)->whereNotNull('dormant_at')->orderBy('id')->get(['id', 'dormant_at']) as $row) {
+                    yield [$table === PlatformAssignments::TABLE, (string) $row->id, CarbonImmutable::parse((string) $row->dormant_at, 'UTC')];
+                }
+            }
+        }
+    }
+
+    /**
      * Ruhende Zeile beenden; der Aufrufer protokolliert.
      *
      * @internal
@@ -203,6 +264,7 @@ final class DormantAssignments
             if ($changed !== 1) {
                 return 0;
             }
+            RestRegister::record($table === PlatformAssignments::TABLE ? RestRegister::PLATFORM : RestRegister::ASSIGNMENT, (string) $row->id, $now);
             self::log($action.'dormant', $target, $row, ['reason' => $reason]);
             // was aus dieser Zuweisung delegiert ist, ruht mit
             foreach ($table === 'access_assignments' ? self::rows($table, ['delegated_from' => $row->id]) : [] as $delegation) {

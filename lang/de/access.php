@@ -135,6 +135,7 @@ return [
     'dormant_reason_organization' => 'EduKSX-Ident führt die Organisation',
     'dormant_reason_platform' => 'Rolle kommt aus EduKSX-Ident',
     'dormant_reason_mode' => 'keine lokale Anmeldung im geltenden Anmeldemodus',
+    'dormant_reason_register' => 'nach dem Zurückspielen einer Sicherung',
     'assignment_status_source_not_effective' => 'Quelle wirkt nicht',
     'assignment_status_effective' => 'Wirksam',
     'assignment_refused' => 'Der Schritt ist nicht möglich.',

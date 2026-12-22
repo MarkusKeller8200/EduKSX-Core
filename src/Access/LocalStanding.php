@@ -94,6 +94,19 @@ final class LocalStanding
         return $user !== null && $accounts->isEmergency($user);
     }
 
+    /**
+     * Keine neuen lokalen Zuweisungen, solange nach dem Zurückspielen einer Sicherung der Pflichtlauf offen ist (MX6).
+     * Ausgenommen sind nur die Befehle auf dem Server.
+     *
+     * @throws AssignmentRefused
+     */
+    public static function assertNotPaused(): void
+    {
+        if (RestRegister::paused()) {
+            throw new AssignmentRefused(['Nach dem Zurückspielen einer Sicherung lassen sich Zuweisungen erst nach dem Abgleich mit EduKSX-Ident wieder vergeben (MX6).']);
+        }
+    }
+
     /** Trägt das Konto eine Kennung von Ident? Verknüpfungen mit Entra ID oder Google zählen nicht. */
     public static function isLinked(string $account): bool
     {
