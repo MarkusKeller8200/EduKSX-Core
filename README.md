@@ -434,6 +434,11 @@ StepUp::confirmed($request);                                     // nach Anmeldu
 StepUp::verifyUsing(fn ($user, $code) => …);                     // andere Ablage des Geheimnisses, Testmodus
 ```
 
+Eine Bestätigung bei Ident oder einem anderen Anbieter genügt ab Werk auch hier. Mit `'step_up' => ['own_factor' => true]`
+verlangt das Modul danach zusätzlich den eigenen Faktor, wenn das Konto einen hat (`two_factor_secret` oder Passkey;
+andere Ablage: `StepUp::ownFactorUsing(fn ($user) => …)`). Das gilt für Routen mit `eduksx.step-up`; Rechte mit `step_up` im
+Betrieb mit Ident prüft der Core weiterhin am Token von Ident (#427).
+
 ### AHV-Nummer prüfen
 
 Format (`756.XXXX.XXXX.XX`, Trenner Punkt, Leerzeichen oder Bindestrich) und Kontrollziffer nach EAN-13 (#119). Die

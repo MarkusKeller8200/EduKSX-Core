@@ -37,6 +37,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Zugriffstoken von Ident für Dienste (#417):** `eduksx.service_accounts.ident` (ab Werk aus) nimmt neben Servicekonten
   auch Tokens aus Client Credentials an, mit denselben Scopes. Wer aufruft, nennt `Service\ServiceCaller` bei beiden Arten.
   Ident muss dafür `actor` = `service` und den Claim `scope` ausstellen.
+- **Eigener zweiter Faktor trotz Bestätigung beim Anbieter (#427):** `eduksx.step_up.own_factor` (ab Werk aus). Eingeschaltet
+  verlangt das Modul nach einer Bestätigung bei Ident oder einem anderen Anbieter zusätzlich den eigenen Faktor, wenn das
+  Konto einen hat; eigene Ablage mit `StepUp::ownFactorUsing()`. Ohne Einstellung ändert sich nichts.
 - `Testing\FakeIdent`: `logoutToken()`, `serviceToken()`, `$sid`, `$freshLogin`, `$extraClaims`.
 
 ### Geändert
