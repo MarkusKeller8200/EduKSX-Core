@@ -413,7 +413,15 @@ final class LocalBesideIdentTest extends TestCase
     {
         self::insert(self::LED, self::ADMIN, 'org_admin');
         self::insert(self::LED, self::PERSON, 'pedagogy.teacher');
-        $this->assertSame(1, IdentTransitions::lead(self::LED));
+        // MX19: Konten ohne Weg über Ident zeigen, mit ihrer Anzahl bestätigen und ohne Namen protokollieren
+        $this->assertSame([self::ADMIN => ['org_admin'], self::PERSON => ['pedagogy.teacher']], IdentTransitions::withoutIdent(self::LED));
+        $this->assertStringContainsString('MX19', self::refused(fn () => IdentTransitions::lead(self::LED))[0]);
+        $this->assertNull(IdentTransitions::ledSince(self::LED));
+        $this->assertSame(0, self::logged('access.organization.led'));
+        $this->assertSame(1, IdentTransitions::lead(self::LED, null, 2));
+        $entry = DB::table(SecurityLog::table())->where('action', 'access.organization.led')->sole();
+        $this->assertSame(2, json_decode((string) $entry->details, true)['accounts_without_ident']);
+        $this->assertStringNotContainsString(self::PERSON, (string) $entry->details);
 
         $this->assertSame([], Assignments::effective(self::LED, self::ADMIN));
         $this->assertCount(1, Assignments::effective(self::LED, self::PERSON));
@@ -426,6 +434,7 @@ final class LocalBesideIdentTest extends TestCase
         $this->assertSame([], Assignments::effective(self::LED, self::PERSON));
         // aufheben und neu zuordnen startet die Frist nicht neu
         IdentTransitions::release(self::LED);
+        $this->assertSame(1, self::logged('access.organization.released'));
         IdentTransitions::lead(self::LED);
         $this->assertSame('2026-12-23', IdentTransitions::ledSince(self::LED)?->format('Y-m-d'));
         $this->assertSame('dormant', self::shownStatus(self::LED, self::PERSON));

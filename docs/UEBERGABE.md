@@ -15,7 +15,7 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 (E108, F108), EduK
 | Erster Teil: Quelle je Sitzung, Stand je Quelle, Ruhen, Übergang, Vergabe, Seiten «Rechte» | Im Test |
 | Merge erst nach der fertigen 0.11.0 und nach PR 423 (Passkey-Pflicht), per Kachel; danach Glossary informieren (Paket A) | Offen |
 | Zweiter Teil (F108 k); vorher bleibt der Schalter in Produktion wirkungslos | Offen |
-| #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (`triage`) | Offen |
+| #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (Architektur MX20), freigegeben am 22.12.2026 | Im Test |
 
 ## Vorbereitung 0.11.0 (22.12.2026)
 

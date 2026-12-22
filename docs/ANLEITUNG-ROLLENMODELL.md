@@ -122,7 +122,7 @@ Zuweisungen. Die Gates entscheiden das selbst.
 | --- | --- |
 | Migrationen übernehmen und ausführen, bevor der Schalter gesetzt wird | `vendor:publish --tag=eduksx-access-state-migrations` und `--tag=eduksx-access-assignment-migrations`, dann `migrate` |
 | Der Person sagen, warum Funktionen fehlen oder dass sie sich neu anmelden muss | `AccessSession::hint()` |
-| Organisation von Hand einer Organisation in Ident zuordnen, mit eigener Rechteprüfung; nie über den Namen | `IdentTransitions::lead()`, `release()` |
+| Organisation von Hand einer Organisation in Ident zuordnen, mit eigener Rechteprüfung und zweitem Faktor, nie über den Namen; vorher die Konten ohne Verknüpfung zeigen (weder speichern noch exportieren) und bestätigen lassen (MX19) | `IdentTransitions::withoutIdent()`, `lead()`, `release()` |
 | In `mixed`: bestätigen, dass Externe ausserhalb des Core keine Verwaltungsrechte haben | `ExternalPrivileges` am Resolver der Konten |
 | Zweiten Faktor bei der lokalen Anmeldung verlangen, wenn der Core es sagt | `AuthMode::requiresSecondFactor()` |
 | Kurze Leerlaufzeit für Externe mit Rolle | Middleware `SessionTimeout` |

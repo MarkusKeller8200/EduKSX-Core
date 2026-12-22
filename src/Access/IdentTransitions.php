@@ -3,6 +3,8 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -13,7 +15,8 @@ use stdClass;
  * Seit wann führt Ident eine Organisation, und seit wann ist das Modul an Ident angeschlossen (Architektur
  * KONZEPT-ROLLEN §8h MX7, MX9; #442)?
  *
- *     IdentTransitions::lead($organizationId, $identOrganizationId);   // von Hand zugeordnet
+ *     $open = IdentTransitions::withoutIdent($organizationId);         // Konten mit Rollen, aber ohne Weg über Ident
+ *     IdentTransitions::lead($organizationId, $identOrganizationId, count($open));   // von Hand zugeordnet und bestätigt
  *     IdentTransitions::release($organizationId);                      // Zuordnung aufgehoben
  *
  * Eine selbst gegründete Organisation bleibt lokal, bis jemand sie von Hand zuordnet (SG8): nie über den Namen, und der
@@ -33,25 +36,56 @@ final class IdentTransitions
 
     /**
      * Ident führt diese Organisation ab jetzt. Lokale Zuweisungen mit besonderem Schutz ruhen sofort, die übrigen nach
-     * {@see LocalStanding::TRANSITION_DAYS} Tagen. Wer zuordnen darf, prüft das Modul.
+     * {@see LocalStanding::TRANSITION_DAYS} Tagen. Das Modul prüft, wer zuordnen darf, mit zweitem Faktor, zeigt der
+     * Person vorher {@see withoutIdent()} und lässt sie es ausdrücklich bestätigen (MX19).
      *
      * @param  string|null  $identOrganizationId  ID der Organisation in Ident, wenn sie im Modul anders lautet
+     * @param  int  $confirmed  bestätigte Anzahl der Konten aus {@see withoutIdent()}; stimmt sie nicht, geschieht nichts
      * @return int Anzahl sofort ruhender Zuweisungen
+     *
+     * @throws AssignmentRefused
      */
-    public static function lead(string $organizationId, ?string $identOrganizationId = null): int
+    public static function lead(string $organizationId, ?string $identOrganizationId = null, int $confirmed = 0): int
     {
         if (! Str::isUuid($organizationId) || strtolower($organizationId) === AccessState::PLATFORM || ($identOrganizationId !== null && ! Str::isUuid($identOrganizationId))) {
             throw new InvalidArgumentException('Von Ident geführte Organisation: ID ungültig.');
         }
         $organizationId = strtolower($organizationId);
 
-        return DB::transaction(function () use ($organizationId, $identOrganizationId): int {
-            self::start($organizationId);
-            DB::table(self::TABLE)->where('organization_id', $organizationId)->update(['ended_at' => null, 'updated_at' => self::now(),
-                ...($identOrganizationId !== null ? ['ident_organization_id' => strtolower($identOrganizationId)] : [])]);
+        return DB::transaction(function () use ($organizationId, $identOrganizationId, $confirmed): int {
+            $open = count(self::withoutIdent($organizationId));
+            if (self::ledSince($organizationId) === null && $open !== $confirmed) {
+                throw new AssignmentRefused(["{$open} Konten mit einer Rolle in dieser Organisation sind nicht mit Ident verknüpft. Die Zuordnung braucht eine Bestätigung mit genau dieser Anzahl (MX19)."]);
+            }
 
-            return DormantAssignments::restOrganization($organizationId);
+            return self::begin($organizationId, $identOrganizationId, $open, null);
         });
+    }
+
+    /**
+     * Konten mit einer lokalen Rolle in dieser Organisation, die nicht mit Ident verknüpft sind (MX19). Sie verlieren die
+     * Rolle mit der Zuordnung, sofort oder nach der Frist. Nur für die Person anzeigen, die zuordnen darf; weder speichern
+     * noch exportieren. Namen ergänzt das Modul.
+     *
+     * @return array<string, list<string>> Konto-ID → Funktionsrollen
+     */
+    public static function withoutIdent(string $organizationId): array
+    {
+        if (! Schema::hasTable('access_assignments')) {
+            return [];
+        }
+        $rows = DB::table('access_assignments')->where('organization_id', strtolower($organizationId))->where('actor', Assignment::PERSON)
+            ->whereIn('state', [Assignments::REQUESTED, Assignments::ACTIVE, Assignments::SUSPENDED])->whereNull('dormant_at')
+            ->where(fn ($query) => $query->whereNull('valid_until')->orWhere('valid_until', '>', self::now()->format('Y-m-d H:i:s')))
+            ->orderBy('subject')->orderBy('function_role')->get(['subject', 'function_role']);
+        $accounts = [];
+        foreach ($rows->groupBy('subject') as $account => $roles) {
+            if (! LocalStanding::isLinked((string) $account)) {
+                $accounts[(string) $account] = array_values(array_unique(array_map(strval(...), $roles->pluck('function_role')->filter()->all())));
+            }
+        }
+
+        return $accounts;
     }
 
     /** Ident führt die Organisation nicht mehr. Ruhende Zuweisungen ruhen weiter (MX6). */
@@ -59,8 +93,11 @@ final class IdentTransitions
     {
         DB::transaction(function () use ($organizationId): void {
             DormantAssignments::restOrganization(strtolower($organizationId));   // was schon hätte ruhen müssen, zuerst festhalten
-            DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('organization_id', '<>', AccessState::PLATFORM)
+            $ended = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('organization_id', '<>', AccessState::PLATFORM)
                 ->whereNull('ended_at')->update(['ended_at' => self::now(), 'updated_at' => self::now()]);
+            if ($ended === 1) {
+                self::log('access.organization.released', strtolower($organizationId), [], null);
+            }
         });
     }
 
@@ -72,7 +109,8 @@ final class IdentTransitions
     public static function seen(string $organizationId): void
     {
         if (AccessState::connected() && self::installed() && self::ledSince($organizationId) === null) {
-            self::lead($organizationId);
+            $organizationId = strtolower($organizationId);
+            DB::transaction(fn () => self::begin($organizationId, null, count(self::withoutIdent($organizationId)), Actor::system()));   // Ident führt sie schon, da gibt es nichts zu bestätigen
         }
     }
 
@@ -121,6 +159,29 @@ final class IdentTransitions
     {
         return self::installed() ? array_values(array_map(strval(...), DB::table(self::TABLE)->where('organization_id', '<>', AccessState::PLATFORM)
             ->whereNull('ended_at')->orderBy('organization_id')->pluck('organization_id')->all())) : [];
+    }
+
+    /** Beginn festhalten, ruhen lassen und mit der Anzahl der Konten ohne Weg über Ident protokollieren, nie mit Namen (MX19). */
+    private static function begin(string $organizationId, ?string $identOrganizationId, int $open, ?Actor $actor): int
+    {
+        $before = self::ledSince($organizationId) === null ? null : self::identOrganization($organizationId);
+        self::start($organizationId);
+        DB::table(self::TABLE)->where('organization_id', $organizationId)->update(['ended_at' => null, 'updated_at' => self::now(),
+            ...($identOrganizationId !== null ? ['ident_organization_id' => strtolower($identOrganizationId)] : [])]);
+        $rested = DormantAssignments::restOrganization($organizationId);
+        if ($before !== self::identOrganization($organizationId)) {
+            self::log('access.organization.led', $organizationId, ['accounts_without_ident' => $open, 'rested' => $rested], $actor);
+        }
+
+        return $rested;
+    }
+
+    /** @param  array<string, int>  $details */
+    private static function log(string $action, string $organizationId, array $details, ?Actor $actor): void
+    {
+        if (SecurityLog::installed()) {
+            SecurityLog::step($action, ['type' => 'organization', 'id' => $organizationId], 'ok', $organizationId, $details, null, $actor);
+        }
     }
 
     private static function start(string $organizationId): void

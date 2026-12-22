@@ -1,6 +1,6 @@
 # Plan: Lokale Zuweisungen und Zuweisungen aus Ident nebeneinander (#442)
 
-Grundlage: EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8h (RO25, MX1–MX18) und `docs/KONZEPT-ANMELDUNG.md` AN15,
+Grundlage: EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8h (RO25, MX1–MX20) und `docs/KONZEPT-ANMELDUNG.md` AN15,
 freigegeben am 22.12.2026. Freigabe der Umsetzung: Projektverantwortliche:r, 22.12.2026 (Kachel «325, danach 442»).
 Version: 0.12.0, Merge erst nach der fertigen 0.11.0. Status je Punkt: Offen, In Arbeit, Im Test, Erledigt 🟢.
 
@@ -22,6 +22,7 @@ Zustandsbefehl.
 | L5 | Ruhen | Spalten `dormant_at`, `dormant_reason` an beiden Zuweisungstabellen. Beim Verknüpfen in derselben Transaktion gesetzt, beim Lösen nie zurückgenommen. Zurück nur mit `reinstate()`: neue Vergabe nach den geltenden Regeln durch eine andere Person; die ruhende Zeile endet. Ende spätestens nach 12 Monaten | MX6 |
 | L6 | Von Ident geführt | Tabelle `access_ident_transitions`: je Organisation (Null-UUID für die Installation) der Beginn. Keine neuen lokalen Zuweisungen; sensible, privilegierte und besonders geschützte wirken ab sofort nicht mehr, die übrigen 30 Tage und nur bei aktuellem Stand. Plattformrollen ohne fachliche Kennzeichnung ruhen 30 Tage nach dem Beginn, in `mixed` und `federated` sofort | MX7, MX8, MX9 |
 | L7 | Selbst gegründete Organisation | bleibt lokal, bis das Modul sie von Hand zuordnet (`IdentTransitions::lead()`), nie über den Namen, keine Meldung an Ident | SG8 |
+| L12 | Vor der Zuordnung | `IdentTransitions::withoutIdent()` nennt Konten mit Rolle ohne Verknüpfung; `lead()` verlangt ihre Anzahl als Bestätigung und protokolliert nur sie | MX19 |
 | L8 | Vergabe fachlicher Plattformrollen | neben Ident nur aus einer Sitzung über Ident, deren Token das Recht der Rechteverwaltung gibt; der Core liest es selbst aus dem Claim der Anfrage | MX8, MX11, FP3 |
 | L9 | Lokale Anmeldung Externer | `AuthMode::allowsLocal()` lässt in `mixed` Externe mit Verwaltungsrechten nur zu, wenn das Modul (`ExternalPrivileges`) und der Core bestätigen, dass es nur gekennzeichnete fachliche Rollen sind. Zweiter Faktor bei jeder Anmeldung, 30 Minuten Leerlauf | MX8 |
 | L10 | Protokoll | `source` an Zugriffen und Rechteverwaltung, sobald Ident angeschlossen ist; eigene Einträge für Ruhen, Rückweg, Ablauf und lokale Anmeldung eines verknüpften Kontos, ohne Kennung aus Ident | MX16 |
