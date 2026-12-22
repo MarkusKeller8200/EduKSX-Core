@@ -50,6 +50,8 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
+    <a href="#unveroeffentlicht">0.11.0 (Beta)</a>
+    <a href="#v0.10.0">0.10.0</a>
     <a href="#v0.9.0">0.9.0</a>
     <a href="#v0.8.0">0.8.0</a>
     <a href="#v0.7.0">0.7.0</a>
@@ -64,15 +66,18 @@
   </nav>
 
   <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes <small>noch nicht veröffentlicht</small></h2>
+    <h2>Kommt als Nächstes: 0.11.0 <small>Vorabversion 0.11.0-beta.1 zum Testen</small></h2>
     <p class="thema">Zugang ohne Konto mit zweitem Schritt, Kontoreferenzen beim Vergessen ersetzt (Rollenkonzept 1.41).</p>
     <ul>
+      <li><span class="tag bruch">Bruch</span><code>confirmLiftAsApprovingAuthority()</code> nimmt keine Unix-Zeit für den zweiten Faktor mehr an; die Anfrage mit Sitzung übergeben.</li>
       <li><span class="tag">Geändert</span>Der Zugangscode aus dem Brief öffnet den Zugang nur noch zusammen mit einem Einmalcode per E-Mail oder SMS; die Schule kann vor Ort einen Übergabe-Code ausgeben (E103). Bruch für Abnehmer, die den Zugangscode direkt einlösen.</li>
       <li><span class="tag">Hinzugefügt</span>Beim Vergessen eines Kontos ersetzt der Core die Kennung in der Rechteverwaltung durch eine nicht rückführbare Ersatzreferenz und beendet laufende Zuweisungen (E104); Referenzen im Sicherheitsprotokoll sind danach nicht mehr nachrechenbar.</li>
       <li><span class="tag">Behoben</span>Spam-Schutz: Formulare mit leerem verstecktem Feld werden nicht mehr abgewiesen, wenn Laravel leere Felder in <code>null</code> umwandelt.</li>
       <li><span class="tag">Behoben</span>Geplante Befehle brechen nicht mehr ab, auch die Löschläufe für Sicherheitsprotokoll, Mail-Protokoll, Protokollpakete und Sicherungen.</li>
       <li><span class="tag">Behoben</span>Sicherheitsprotokoll: eine ergänzende Migration schliesst Lücken, wenn Migrationen einzeln und in anderer Reihenfolge übernommen wurden. <strong>Migration nötig:</strong> <code>eduksx-security-migrations</code> ganz veröffentlichen und alle Dateien zusammen ausführen, nie einzelne.</li>
-      <li><span class="tag">Behoben</span>Scheitert eine Bestätigung oder Anmeldung über Ident, widerruft der Core das neue Refresh-Token beim Anbieter.</li>
+      <li><span class="tag">Behoben</span>Scheitert eine Bestätigung oder Anmeldung über Ident, widerruft der Core das neue Refresh-Token beim Anbieter, auch wenn die Sitzung gleichzeitig endet.</li>
+      <li><span class="tag">Behoben</span>Sicherheitsprotokoll: Eine Vormerkung zum Leeren bleibt erhalten, wenn ein zweiter Halt auf denselben Eintrag gesetzt wird.</li>
+      <li><span class="tag">Geändert</span>Der zweite Faktor von Ident wird an <code>amr</code> erkannt statt an <code>acr</code>. Ausserhalb von Testumgebungen erst nach der Erprobung einschalten.</li>
     </ul>
   </section>
 

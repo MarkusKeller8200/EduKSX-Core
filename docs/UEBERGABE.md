@@ -9,9 +9,10 @@ danach wird er geschlossen.
 
 | Punkt | Status |
 | --- | --- |
-| #418: abgekündigte Unix-Zeit beim zweiten Faktor entfernt (F100 e) | Im Test |
+| #418: abgekündigte Unix-Zeit beim zweiten Faktor entfernt (F100 e), PR 420 gemergt | Erledigt |
 | #352, #95, #86, #365, #386, #98 in den Meilenstein «0.13.0 – Notfallkonten und Benutzerverwaltung» verschoben (Kachel 22.12.2026); Glossary #202 wartet auf #352 | Erledigt |
-| Vorabversion 0.11.0-beta.1 freigeben, damit ein Modul #401, #402 und #405 auf test prüfen kann | Offen |
+| Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
+| Ein Modul auf test auf 0.11.0-beta.1 umstellen und #401, #402 und #405 dort prüfen | Offen |
 | #401, #402, #404, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## #409 und #410 (22.12.2026, Freigabe Markus)
