@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Service;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Service\ServiceAccount;
@@ -191,7 +192,8 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
         [$account] = self::account();
         self::service()->proposeResponsible(self::user(self::PERSON), $account, self::user(self::ADMIN));
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(15));
-        ServiceResponsibles::run();
+        config(['eduksx.service_accounts.check_responsible' => false]);   // aufräumen hängt nicht am Schalter
+        $this->assertSame(1, ServiceResponsibles::prune());
         $this->assertNull($account->refresh()->responsible_proposed_id);
     }
 
@@ -202,6 +204,25 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
         self::loseAccess();
         $this->assertSame(['started' => 0, 'suspended' => 1], ServiceResponsibles::run(true));
         $this->assertFalse($account->refresh()->isActive());
+    }
+
+    /** Bis zum Pflichtlauf nach dem Zurückspielen ist der Zugang unbekannt: keine Frist beginnt, keine endet, niemand übernimmt. */
+    public function test_waits_for_the_release_of_the_rest_register(): void
+    {
+        [$account] = self::account();
+        [$lost] = self::account();
+        $lost->forceFill(['responsible_lost_at' => CarbonImmutable::now()->subDays(3)])->save();
+        RestRegister::restored();
+        $this->assertTrue(RestRegister::paused());
+        $this->assertSame(['started' => 0, 'suspended' => 0], ServiceResponsibles::run(true));
+        $this->assertNull($account->refresh()->responsible_lost_at);
+        $this->assertNotNull($lost->refresh()->responsible_lost_at);
+        self::denied(fn () => self::service()->proposeResponsible(self::user(self::PERSON), $account, self::user(self::ADMIN)));
+
+        self::loseAccess();
+        RestRegister::release();
+        $this->assertFalse($account->refresh()->isActive());   // jetzt feststellbar, Beginn unbekannt: sofort
+        $this->assertFalse($lost->refresh()->isActive());
     }
 
     public function test_switch_and_setup(): void

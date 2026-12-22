@@ -4,10 +4,12 @@ namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
@@ -150,7 +152,12 @@ final class EmergencyRole
             $now = self::now();
             AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'revoked', $id);
             DB::table(PlatformAssignments::TABLE)->where('id', $id)->update(['state' => PlatformAssignments::REVOKED, 'ended_by_id' => 'system', 'ended_at' => $now, 'updated_at' => $now, 'updated_by_id' => 'system']);
-            RestRegister::record(RestRegister::REVOKED, $id);   // die Rolle läuft nie ab: keine Sicherung darf sie zurückbringen
+            try {
+                RestRegister::record(RestRegister::REVOKED, $id);   // die Rolle läuft nie ab: keine Sicherung darf sie zurückbringen
+            } catch (ErasureRegisterUnavailable $e) {
+                // entziehen geht immer; ohne Eintrag nach dem nächsten Zurückspielen von Hand prüfen
+                Log::warning('eduksx.rest_register.not_written', ['kind' => RestRegister::REVOKED, 'error' => $e->getMessage()]);
+            }
             self::log('access.platform.emergency_removed', $id, $reference);
 
             return $id;
@@ -169,7 +176,8 @@ final class EmergencyRole
         }
 
         return array_values(self::rows()->orderBy('id')->get()->map(fn (stdClass $row): array => [
-            'since' => substr((string) $row->valid_from, 0, 10), 'effective' => self::works($row),
+            'since' => substr((string) $row->valid_from, 0, 10), 'effective' => $row->state === PlatformAssignments::ACTIVE && $row->dormant_at === null && self::works($row)
+                && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL),
         ])->all());
     }
 
@@ -181,6 +189,19 @@ final class EmergencyRole
     public static function works(stdClass $row): bool
     {
         return $row->actor === Assignment::PERSON && $row->role === self::role() && LocalStanding::isEmergencyAccount((string) $row->subject);
+    }
+
+    /**
+     * Alle festen Rollen beenden, wenn das Ruheregister nicht ganz lesbar ist: Es ist nicht mehr bekannt, welche davon
+     * entzogen waren.
+     *
+     * @internal für {@see RestRegister}
+     */
+    public static function endAll(): void
+    {
+        foreach (self::rows()->pluck('id') as $id) {
+            self::fromRegister((string) $id);
+        }
     }
 
     /**

@@ -86,7 +86,7 @@ final class ClaimAuthority
     /**
      * Zuweisungen der angemeldeten Person aus dem geprüften Claim dieser Anfrage, für Schritte an lokalen Zuweisungen in
      * einer Sitzung über Ident (MX11): nur Person, gleiche Organisation, Stand aktuell, Version passend, nicht geerbt und
-     * nicht delegiert. Der Claim muss zu einer Kennung gehören, die mit dem handelnden Konto verknüpft ist. Leer heisst:
+     * nicht delegiert, angemeldet mit zweitem Faktor. Der Claim muss zu einer Kennung gehören, die mit dem handelnden Konto verknüpft ist. Leer heisst:
      * keine Befugnis. Es wird nichts gespeichert (MX12).
      *
      * @return array<string, Assignment> ID der Zuweisung in Ident → Zuweisung, mit der ID der Organisation im Modul
@@ -94,7 +94,7 @@ final class ClaimAuthority
     public static function assignments(string $organizationId, string $account): array
     {
         $claim = app()->bound('request') ? request()->attributes->get(AccessGates::ROLE_CLAIM) : null;
-        if (! $claim instanceof RoleClaim || Federation::currentAccount() !== $account
+        if (! $claim instanceof RoleClaim || ! $claim->secondFactor || Federation::currentAccount() !== $account
             || ! self::usable($claim, IdentTransitions::identOrganization($organizationId))
             || ! in_array($claim->subject, IdentAccounts::of($account)['subjects'], true)) {
             return [];

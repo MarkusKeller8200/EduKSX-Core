@@ -204,7 +204,7 @@ final class DormantAssignments
     }
 
     /**
-     * Alle lokalen Zuweisungen ruhen lassen, ausser den festen Rollen der Notfallkonten (Notfallweg).
+     * Alle lokalen Zuweisungen von Personen ruhen lassen, ausser den festen Rollen der Notfallkonten (Notfallweg).
      *
      * @internal für {@see RestRegister}
      */
@@ -213,7 +213,7 @@ final class DormantAssignments
         $count = 0;
         foreach (array_keys(self::TABLES) as $table) {
             foreach (self::rows($table) as $row) {
-                $count += ($row->tier ?? null) === EmergencyRole::TIER ? 0 : self::rest($table, $row, self::REGISTER);
+                $count += ($row->tier ?? null) === EmergencyRole::TIER || $row->actor !== Assignment::PERSON ? 0 : self::rest($table, $row, self::REGISTER);
             }
         }
 

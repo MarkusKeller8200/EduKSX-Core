@@ -21,6 +21,7 @@ use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAssignments;
+use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\FederationFailed;
@@ -30,6 +31,7 @@ use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -75,10 +77,16 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         $this->artisan('eduksx:zugriffsstand', ['--status' => true])->expectsOutputToContain('bleiben aus')->assertSuccessful();
 
         // mit allen Voraussetzungen, einzeln geprüft
-        $all = ['eduksx.rest_register.key' => ErasureRegister::generateKey(), 'eduksx.rest_register.path' => '/mnt/ruheregister', 'eduksx.ident_reconciliation.enabled' => true,
+        $path = sys_get_temp_dir().'/eduksx-ruhe-'.bin2hex(random_bytes(4));
+        $all = ['eduksx.rest_register.key' => ErasureRegister::generateKey(), 'eduksx.rest_register.path' => $path, 'eduksx.ident_reconciliation.enabled' => true,
             'eduksx.service_accounts.check_responsible' => true, 'eduksx.access_state.local_production' => true];
         config($all);
+        $this->assertFalse(AccessState::beside());   // Register noch nicht begonnen
+        RestRegister::initialize();
         $this->assertTrue(AccessState::beside());
+        File::deleteDirectory($path);   // ein späterer Ausfall sperrt, schaltet aber nicht um
+        $this->assertTrue(AccessState::beside());
+        $this->assertTrue(RestRegister::paused());
         foreach (array_keys($all) as $key) {
             config([...$all, $key => $key === 'eduksx.rest_register.path' ? storage_path('app/ruheregister') : null]);
             $this->assertFalse(AccessState::beside(), $key);

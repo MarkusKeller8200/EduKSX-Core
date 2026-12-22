@@ -252,18 +252,28 @@ final class ServiceAccounts
      */
     public function createToken(Authenticatable $actor, ServiceAccount $account, string $name, int $days): array
     {
-        $this->guard($actor, $account, null, 'token.created', function () use ($actor, $account, $days): void {
-            $this->requireManage($actor, $account);
-            $this->denyPerson($actor);
-            if (! $account->isActive()) {
-                throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
-            }
-            if ($days < 1 || $days > self::MAX_DAYS) {
-                throw new ServiceAccountDenied('Gültigkeit 1 bis '.self::MAX_DAYS.' Tage.');
-            }
-        }, ['name' => $name, 'days' => $days]);
+        $details = ['name' => $name, 'days' => $days];
+        try {
+            // Sperre wie beim Wechsel der verantwortlichen Person: Kein Token entsteht neben deren Widerruf
+            return DB::transaction(function () use ($actor, $account, $name, $days, $details): array {
+                $locked = self::accountModel()::query()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
+                $this->requireManage($actor, $locked);
+                $this->denyPerson($actor);
+                if (! $locked->isActive()) {
+                    throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
+                }
+                if ($days < 1 || $days > self::MAX_DAYS) {
+                    throw new ServiceAccountDenied('Gültigkeit 1 bis '.self::MAX_DAYS.' Tage.');
+                }
+                $this->log($actor, $locked, null, 'token.created', $details);
 
-        return $this->issue($account, $name, $days);
+                return $this->issue($locked, $name, $days);
+            });
+        } catch (ServiceAccountDenied $e) {
+            $this->log($actor, $account, null, 'token.created', ['reason' => $e->getMessage()] + $details, 'denied');
+
+            throw $e;
+        }
     }
 
     /** @return array{token: ServiceAccountToken, plain: string} */

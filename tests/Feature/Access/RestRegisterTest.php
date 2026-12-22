@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyRole;
@@ -76,8 +77,18 @@ final class RestRegisterTest extends BesideIdentTestCase
     /** Die letzte Zeile liegt länger zurück als die Toleranz für laufende Transaktionen. */
     private function aged(): void
     {
-        foreach (glob($this->root.'/ruhe/register-*.jsonl') ?: [] as $file) {
-            touch($file, time() - 60);
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(31));
+        RestRegister::forget();
+    }
+
+    private static function aborted(\Closure $step): void
+    {
+        try {
+            DB::transaction(function () use ($step): void {
+                $step();
+                throw new \RuntimeException('Abbruch');
+            });
+        } catch (\RuntimeException) {
         }
     }
 
@@ -146,22 +157,108 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
     }
 
-    /** Rücknahme der Transaktion: Ein überzähliger Eintrag lässt höchstens ruhen, ein lockernder entsteht gar nicht. */
+    /** Rücknahme der Transaktion: Ein lockernder Eintrag entsteht gar nicht, ein schützender gilt danach nicht. */
     public function test_rollback_never_loosens(): void
     {
-        self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $id = self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
         IdentityLinks::link(self::identity(), self::PERSON);
         $entries = RestRegister::status()['entries'];
-        try {
-            DB::transaction(function (): void {
-                IdentityLinks::unlink(self::identity());
-                throw new \RuntimeException('Abbruch');
-            });
-        } catch (\RuntimeException) {
-        }
+        self::aborted(fn () => IdentityLinks::unlink(self::identity()));
         $this->assertSame($entries, RestRegister::status()['entries']);
         $this->aged();
         $this->assertFalse(RestRegister::behind());
+
+        $other = self::insert(self::ORG, self::ADMIN, 'pedagogy.teacher');
+        self::aborted(fn () => IdentityLinks::link(self::identity('sub-2'), self::ADMIN));
+        self::aborted(fn () => self::aborted(fn () => IdentityLinks::link(self::identity('sub-2'), self::ADMIN)));   // verschachtelt
+        $this->aged();
+        $this->assertFalse(RestRegister::behind());
+        $this->assertNull(DB::table('access_assignments')->where('id', $other)->value('dormant_at'));
+
+        // auch nach dem Anwenden bleibt der abgebrochene Schritt ohne Wirkung
+        RestRegister::restored();
+        $this->assertNull(DB::table('access_assignments')->where('id', $other)->value('dormant_at'));
+        $this->assertNotNull(DB::table('access_assignments')->where('id', $id)->value('dormant_at'));
+    }
+
+    /** Ein abgebrochener Schritt nach dem Zurückspielen verdeckt den Rückstand nicht; auch neue Einträge tun es nicht. */
+    public function test_later_steps_do_not_hide_a_restore(): void
+    {
+        $backup = self::snapshot();
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->putBack($backup);
+        $this->assertTrue(RestRegister::behind());
+        self::aborted(fn () => IdentityLinks::link(self::identity('sub-2'), self::ADMIN));
+        $this->assertTrue(RestRegister::behind());
+        IdentityLinks::link(self::identity('sub-2'), self::ADMIN);
+        $this->assertTrue(RestRegister::behind());
+    }
+
+    /** Das Ruhen überdauert das Ausschalten von Ident (MX6). */
+    public function test_restore_without_ident(): void
+    {
+        $id = self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $other = self::insert(self::ORG, self::ADMIN, 'pedagogy.teacher');
+        $backup = self::snapshot();
+        IdentityLinks::link(self::identity(), self::PERSON);
+        config(['eduksx.access_state.ident_url' => null]);
+        $this->putBack($backup);
+        $this->assertFalse(AccessState::connected());
+        $this->assertTrue(RestRegister::paused());
+        $this->assertSame([], Assignments::effective(self::ORG, self::ADMIN));
+        $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertSuccessful();
+        $this->assertSame('register', DB::table('access_assignments')->where('id', $id)->value('dormant_reason'));
+        $this->assertTrue(RestRegister::paused());
+        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
+        $this->assertArrayHasKey($other, Assignments::effective(self::ORG, self::ADMIN));
+    }
+
+    /** Bevor das Register begonnen ist, geschieht nichts still; ready() ist die Bedingung für die Produktion. */
+    public function test_nothing_starts_by_itself(): void
+    {
+        $this->assertTrue(RestRegister::ready());
+        DB::table('access_rest_register')->delete();
+        File::deleteDirectory($this->root.'/ruhe');
+        RestRegister::forget();
+        $this->assertFalse(RestRegister::ready());
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->assertDirectoryDoesNotExist($this->root.'/ruhe');
+        $this->assertFalse(RestRegister::paused());
+        RestRegister::initialize();
+        $this->assertSame(1, RestRegister::status()['entries']);
+
+        config(['eduksx.erasure.key' => config('eduksx.rest_register.key')]);
+        $this->assertFalse(RestRegister::separate());
+        config(['eduksx.erasure.key' => null, 'eduksx.rest_register.path' => $this->root.'/../'.basename(storage_path())]);
+        $this->assertFalse(RestRegister::separate());
+        config(['eduksx.rest_register.path' => storage_path('ruhe')]);
+        $this->assertFalse(RestRegister::separate());
+    }
+
+    /** Unlesbares Register: neu beginnen, das alte aufbewahren; unklare Notfallrollen enden. */
+    public function test_everything_rests_with_a_broken_register(): void
+    {
+        self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
+        IdentityLinks::link(self::identity(), self::ADMIN);
+        File::append((glob($this->root.'/ruhe/register-*.jsonl') ?: [''])[0], "kaputt\n");
+        RestRegister::forget();
+        $this->assertTrue(RestRegister::paused());
+        $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->expectsOutputToContain('nicht ganz lesen')->assertSuccessful();
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
+        $this->assertNotSame([], glob($this->root.'/ruhe/alt-*/register-*.jsonl'));
+        $this->aged();
+        $this->assertFalse(RestRegister::behind());
+        $this->assertNull(RestRegister::status()['problem']);
+    }
+
+    /** Entziehen geht immer, auch wenn sich das Register nicht schreiben lässt. */
+    public function test_emergency_role_ends_without_register(): void
+    {
+        EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
+        File::delete($this->root.'/ruhe/register.json');
+        EmergencyRole::remove(self::EMERGENCY, 'GS-2026-18');
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
     }
 
     /** Fällt das Register aus, wirkt nur das Notfallkonto, und nichts Schützendes geschieht ohne Eintrag. */
@@ -172,6 +269,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         IdentityLinks::link(self::identity('sub-2'), self::STAFF);
         File::move($this->root.'/ruhe/register.json', $this->root.'/weg.json');
         File::delete(glob($this->root.'/ruhe/register-*.jsonl') ?: []);
+        RestRegister::forget();
         $this->assertTrue(RestRegister::paused());
         $this->assertSame([], Assignments::effective(self::ORG, self::PERSON));
         $this->assertCount(1, PlatformAssignments::effective(self::EMERGENCY));
@@ -192,6 +290,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
         IdentityLinks::link(self::identity(), self::ADMIN);
         DB::table('access_rest_register')->delete();
+        RestRegister::forget();
         $this->assertTrue(RestRegister::paused());
         $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertFailed();
         $this->assertNull(DB::table('access_assignments')->where('id', $id)->value('dormant_at'));

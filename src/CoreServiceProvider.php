@@ -17,6 +17,7 @@ use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RestRegister;
+use EduKSX\Core\Access\RestRegisterReleased;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
@@ -221,6 +222,7 @@ final class CoreServiceProvider extends ServiceProvider
                 if (ServiceResponsibles::enabled()) {
                     $schedule->call(fn () => ServiceResponsibles::run())->dailyAt('04:20')->name('eduksx-service-responsibles')->withoutOverlapping();
                 }
+                $schedule->call(fn () => ServiceResponsibles::prune())->dailyAt('02:50')->name('eduksx-service-proposals-prune');
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
@@ -331,7 +333,8 @@ final class CoreServiceProvider extends ServiceProvider
         }
 
         // Ruheregister (Rollenkonzept F108 k, #442): prüfen vor dem Zurückspielen, danach anwenden, vor dem Pflichtlauf
-        if (AccessState::enabled() && AccessState::connected()) {
+        // auch ohne Ident: Das Ruhen überdauert das Ausschalten (MX6)
+        if (AccessState::enabled()) {
             BackupRestore::before('rest_register', fn (CarbonImmutable $createdAt): ?string => RestRegister::refusal($createdAt));
             BackupRestore::after('eduksx-rest-register', function (): void {
                 RestRegister::restored();
@@ -342,6 +345,9 @@ final class CoreServiceProvider extends ServiceProvider
         if (ServiceResponsibles::enabled()) {
             BackupRestore::after('eduksx-service-responsibles', function (): void {
                 ServiceResponsibles::run(true);
+            });
+            Event::listen(RestRegisterReleased::class, function (): void {
+                ServiceResponsibles::run(true);   // solange lokale Zuweisungen gesperrt sind, ist der Zugang unbekannt
             });
         }
 

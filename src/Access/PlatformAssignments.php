@@ -752,7 +752,7 @@ final class PlatformAssignments
         if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
             return EmergencyRole::works($row);
         }
-        if (RestRegister::paused()) {
+        if ($row->actor === Assignment::PERSON && RestRegister::paused()) {
             return false;   // nach dem Zurückspielen bis zum Pflichtlauf (MX6)
         }
 

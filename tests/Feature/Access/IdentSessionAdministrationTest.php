@@ -13,10 +13,10 @@ use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\RoleClaim;
-use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Spec\Schemas;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
@@ -46,13 +46,16 @@ final class IdentSessionAdministrationTest extends BesideIdentTestCase
         parent::tearDown();
     }
 
-    /** @param  list<array<string, mixed>>  $entries */
-    private static function claim(array $entries, string $subject = 'sub-1', string $organization = self::LED): RoleClaim
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     * @param  list<string>  $amr
+     */
+    private static function claim(array $entries, string $subject = 'sub-1', string $organization = self::LED, array $amr = ['mfa']): RoleClaim
     {
         $now = CarbonImmutable::now()->getTimestamp();
         $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/plattformrolle.json'), true, flags: JSON_THROW_ON_ERROR);
         unset($claims['eduksx_platform']);
-        $claims = [...$claims, 'iss' => self::ISSUER, 'sub' => $subject, 'aud' => 'client-1', 'iat' => $now, 'exp' => $now + 300, 'amr' => ['mfa'], 'auth_time' => $now];
+        $claims = [...$claims, 'iss' => self::ISSUER, 'sub' => $subject, 'aud' => 'client-1', 'iat' => $now, 'exp' => $now + 300, 'amr' => $amr, 'auth_time' => $now];
         $claims['eduksx_orgs'] = [['id' => $organization, 'name' => 'Schule Beispiel']];
         $claims['eduksx_roles'] = [...$claims['eduksx_roles'], 'organization_id' => $organization, 'version' => '1', 'actor' => 'person', 'modules' => ['glossary' => array_map(
             fn (array $entry): array => ['role' => 'reader', 'scopes' => ['organization' => $organization], 'inherited' => false, 'assignment' => 'i-1', 'source_role' => 'org_admin', ...$entry], $entries)]];
@@ -111,6 +114,9 @@ final class IdentSessionAdministrationTest extends BesideIdentTestCase
             'ohne Token' => fn () => $this->signedIn(self::ADMIN, 'ident'),
             'anderer Anbieter' => function (): void {
                 $this->signedIn(self::ADMIN, 'google')->attributes->set(AccessGates::ROLE_CLAIM, self::claim([[]]));
+            },
+            'ohne zweiten Faktor' => function (): void {
+                $this->signedIn(self::ADMIN, 'ident')->attributes->set(AccessGates::ROLE_CLAIM, self::claim([[]], amr: ['pwd']));
             },
             'lokale Sitzung' => function (): void {
                 $this->signedIn(self::ADMIN)->attributes->set(AccessGates::ROLE_CLAIM, self::claim([[]]));

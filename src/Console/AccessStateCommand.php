@@ -51,6 +51,9 @@ final class AccessStateCommand extends Command
             $this->warn($problem);
         }
         if ($this->option('status') && AccessState::beside() && AccessState::platformNeeded()) {
+            if (in_array(config('eduksx.access_platform.emergency_role'), [null, ''], true)) {
+                $this->warn('Keine Rolle für Notfallkonten bestimmt (eduksx.access_platform.emergency_role): Fällt Ident aus, hat niemand ein Plattformrecht.');
+            }
             $roles = EmergencyRole::status();
             $this->line('Notfallkonten mit fester Rolle: '.count($roles).implode('', array_map(fn (array $role): string => ', seit '.$role['since'].($role['effective'] ? '' : ' (wirkt nicht)'), $roles)));
         }
@@ -90,13 +93,13 @@ final class AccessStateCommand extends Command
     /** Datenbank ohne den eigenen Befehl zurückgespielt: Ruheregister anwenden, dann der Pflichtlauf (F108 k). */
     private function catchUp(): void
     {
-        if (! AccessState::connected() || ! RestRegister::behind()) {
+        if (! RestRegister::behind()) {
             return;
         }
         try {
             RestRegister::restored();
             IdentReconciliation::markRestored();
-            $this->warn('Die Datenbank lag hinter dem Ruheregister; es ist angewendet. Bis zum Pflichtlauf wirken nur Notfallkonten.');
+            $this->warn('Die Datenbank lag hinter dem Ruheregister; es ist angewendet. Bis zum Pflichtlauf wirken nur Notfallkonten. Bitte auch das Löschregister anwenden (eduksx:loeschregister --anwenden): Gelöschte Konten können zurück sein.');
         } catch (ErasureRegisterUnavailable $e) {
             $this->error($e->getMessage().' Bis dahin wirken nur Notfallkonten.');
         }

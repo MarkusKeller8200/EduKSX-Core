@@ -12,6 +12,7 @@ use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use LogicException;
 
 /**
@@ -48,6 +49,9 @@ final class ServiceResponsibles
     /** Gesperrt: Das Servicekonto wird sofort gesperrt. */
     public const LOCKED = 'locked';
 
+    /** Nicht feststellbar: Nach dem Zurückspielen wirken lokale Zuweisungen bis zum Pflichtlauf nicht. Ändert keine Frist. */
+    public const UNKNOWN = 'unknown';
+
     public static function enabled(): bool
     {
         return config('eduksx.service_accounts.check_responsible', false) === true;
@@ -60,11 +64,17 @@ final class ServiceResponsibles
         if ($user === null) {
             return self::LOST;
         }
-        if (self::accounts()->isLocked($user) || self::blocked($person, $organizationId)) {
+        if (self::locked($person, $organizationId)) {
             return self::LOCKED;
         }
 
-        return LocalStanding::isEmergencyAccount($person) || ! self::hasAccess($person, $organizationId) ? self::LOST : self::PRESENT;
+        $access = LocalStanding::isEmergencyAccount($person) ? false : self::hasAccess($person, $organizationId);
+
+        return match ($access) {
+            true => self::PRESENT,
+            false => self::LOST,
+            null => self::UNKNOWN,
+        };
     }
 
     /**
@@ -81,8 +91,7 @@ final class ServiceResponsibles
             return $result;
         }
         $model = ServiceAccounts::accountModel();
-        $model::query()->whereNotNull('responsible_proposed_at')->where('responsible_proposed_at', '<', self::now()->subDays(self::PROPOSAL_DAYS))
-            ->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null]);
+        self::prune();
         foreach ($model::query()->where('status', 'active')->orderBy('id')->pluck('id') as $id) {
             $step = self::check((string) $id, $restored);
             if ($step !== null) {
@@ -91,6 +100,19 @@ final class ServiceResponsibles
         }
 
         return $result;
+    }
+
+    /** Nicht angenommene Vorschläge nach {@see PROPOSAL_DAYS} Tagen entfernen; läuft täglich, auch bei ausgeschalteter Prüfung. */
+    public static function prune(): int
+    {
+        $model = ServiceAccounts::accountModel();
+        $table = (new $model)->getTable();
+        if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'responsible_proposed_at')) {
+            return 0;
+        }
+
+        return $model::query()->whereNotNull('responsible_proposed_at')->where('responsible_proposed_at', '<', self::now()->subDays(self::PROPOSAL_DAYS))
+            ->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null]);
     }
 
     /**
@@ -104,7 +126,7 @@ final class ServiceResponsibles
         if (! self::enabled() || ! $account->isActive()) {
             return $account->isActive();
         }
-        if (! self::overdue($account) && self::standing($account->responsible_user_id, $account->organization_id) !== self::LOCKED) {
+        if (! self::overdue($account) && ! self::locked($account->responsible_user_id, $account->organization_id)) {
             return true;
         }
         self::check($account->id, false);
@@ -145,6 +167,9 @@ final class ServiceResponsibles
 
                 return null;
             }
+            if ($standing === self::UNKNOWN && ! self::overdue($account)) {
+                return null;
+            }
             $lost = $account->responsible_lost_at ?? self::now();
             if ($standing === self::LOCKED || $restored || self::overdue($account)) {
                 $account->forceFill(['status' => 'disabled', 'responsible_lost_at' => $lost])->save();
@@ -183,6 +208,13 @@ final class ServiceResponsibles
             ? self::PRIVILEGED_DAYS : self::DAYS;
     }
 
+    private static function locked(?string $person, ?string $organizationId): bool
+    {
+        $user = $person === null || $person === '' ? null : self::accounts()->find($person);
+
+        return $user !== null && (self::accounts()->isLocked($user) || self::blocked((string) $person, $organizationId));
+    }
+
     /** Sperre im Sperrstand der Organisation oder der Plattform, aus beiden Quellen. */
     private static function blocked(string $person, ?string $organizationId): bool
     {
@@ -195,13 +227,16 @@ final class ServiceResponsibles
     }
 
     /**
-     * Neben Ident braucht ein nicht verknüpftes Konto eine wirksame lokale Zuweisung; sonst genügt das Konto. Bis zum
-     * Pflichtlauf nach dem Zurückspielen wirkt keine lokale Zuweisung, das zählt nicht als Verlust.
+     * Neben Ident braucht ein nicht verknüpftes Konto eine wirksame lokale Zuweisung; sonst genügt das Konto. Null, solange
+     * lokale Zuweisungen nach dem Zurückspielen gesperrt sind.
      */
-    private static function hasAccess(string $person, ?string $organizationId): bool
+    private static function hasAccess(string $person, ?string $organizationId): ?bool
     {
-        if (! AccessState::enabled() || ! AccessState::beside() || LocalStanding::isLinked($person) || RestRegister::paused()) {
+        if (! AccessState::enabled() || ! AccessState::beside() || LocalStanding::isLinked($person)) {
             return true;
+        }
+        if (RestRegister::paused()) {
+            return null;
         }
         if (KnownTables::has(PlatformAssignments::TABLE) && PlatformAssignments::effective($person) !== []) {
             return true;

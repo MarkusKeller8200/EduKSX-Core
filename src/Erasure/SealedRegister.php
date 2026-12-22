@@ -152,17 +152,51 @@ final class SealedRegister
         return $this->previousFileHash($this->directory.'/register-~');
     }
 
-    /** Zeitpunkt der letzten Änderung (Unix); null ohne Einträge. */
-    public function changedAt(): ?int
+    /** Ist ein Register angefangen (Kopf oder Einträge vorhanden)? */
+    public function started(): bool
     {
-        $files = $this->files();
-        if ($files === []) {
+        return is_file($this->directory.'/'.self::HEADER) || $this->files() !== [];
+    }
+
+    /**
+     * Bisheriges Register in einen Unterordner legen, damit ein neues beginnt. Es bleibt erhalten und lesbar.
+     *
+     * @return string|null Unterordner; null ohne bisheriges Register
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public function archive(): ?string
+    {
+        if (! $this->started()) {
             return null;
         }
-        $file = $files[count($files) - 1];
-        clearstatcache(true, $file);
+        $target = $this->directory.'/alt-'.CarbonImmutable::now('UTC')->format('Ymd-His').'-'.bin2hex(random_bytes(2));
+        if (! @mkdir($target, 0700)) {
+            throw $this->unavailable('ist nicht beschreibbar.');
+        }
+        foreach ([...$this->files(), $this->directory.'/'.self::HEADER] as $file) {
+            if (is_file($file) && ! @rename($file, $target.'/'.basename($file))) {
+                throw $this->unavailable('ist nicht beschreibbar.');
+            }
+        }
 
-        return @filemtime($file) ?: null;
+        return $target;
+    }
+
+    /**
+     * {@see archive()} rückgängig machen; das inzwischen begonnene Register kommt seinerseits in einen Unterordner.
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public function restore(string $archive): void
+    {
+        $this->archive();
+        foreach (glob($archive.'/*') ?: [] as $file) {
+            if (! @rename($file, $this->directory.'/'.basename($file))) {
+                throw $this->unavailable('ist nicht beschreibbar.');
+            }
+        }
+        @rmdir($archive);
     }
 
     /**

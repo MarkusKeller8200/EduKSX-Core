@@ -388,7 +388,7 @@ final class CoreDescriptions
             'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
             'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung (E48)'],
             'dormant_at' => ['Ruht seit', 'gesetzt, wenn die Zuweisung neben EduKSX-Ident nicht mehr wirkt (E108); sie endet spätestens nach 12 Monaten'],
-            'dormant_reason' => ['Grund des Ruhens', 'fester Wert', ['linked' => 'Konto mit Ident verknüpft', 'organization' => 'Ident führt die Organisation', 'platform' => 'Plattformrolle kommt aus Ident', 'mode' => 'Anmeldemodus lässt keine lokale Anmeldung zu']],
+            'dormant_reason' => ['Grund des Ruhens', 'fester Wert', ['linked' => 'Konto mit Ident verknüpft', 'organization' => 'Ident führt die Organisation', 'platform' => 'Plattformrolle kommt aus Ident', 'mode' => 'Anmeldemodus lässt keine lokale Anmeldung zu', 'register' => 'nach dem Zurückspielen aus dem Ruheregister']],
         ],
         'access_emergency_grants' => [
             'subject' => ['Plattformkonto', 'stabile Referenz des Plattformkontos, das den Notfallzugriff ausgelöst hat; nie ein Name oder eine Adresse'],
@@ -424,7 +424,7 @@ final class CoreDescriptions
             'sighted_at' => ['Gesichtet am', 'Zeitpunkt, zu dem der Plattformbetrieb die Vergabe der leichten Stufe nachträglich gesichtet hat (E88)'],
             'sighted_by_id' => ['Gesichtet von', 'Konto des Plattformbetriebs, das gesichtet hat; nie die vergebende oder die begünstigte Person'],
             'dormant_at' => ['Ruht seit', 'gesetzt, wenn die Zuweisung neben EduKSX-Ident nicht mehr wirkt (E108); sie endet spätestens nach 12 Monaten'],
-            'dormant_reason' => ['Grund des Ruhens', 'fester Wert', ['linked' => 'Konto mit Ident verknüpft', 'organization' => 'Ident führt die Organisation', 'platform' => 'Plattformrolle kommt aus Ident', 'mode' => 'Anmeldemodus lässt keine lokale Anmeldung zu']],
+            'dormant_reason' => ['Grund des Ruhens', 'fester Wert', ['linked' => 'Konto mit Ident verknüpft', 'organization' => 'Ident führt die Organisation', 'platform' => 'Plattformrolle kommt aus Ident', 'mode' => 'Anmeldemodus lässt keine lokale Anmeldung zu', 'register' => 'nach dem Zurückspielen aus dem Ruheregister']],
         ],
         'access_rest_register' => [
             'position' => ['Letzte bekannte Zeile', 'Hash der letzten Zeile des Ruheregisters, die diese Datenbank kennt'],

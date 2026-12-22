@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Erasure\ErasureRegister;
@@ -45,19 +46,24 @@ final class RestRegisterCommand extends Command
                 return self::SUCCESS;
             }
             if ($this->option('alles-ruhen')) {
-                $this->info(RestRegister::restEverything($reference).' Zuweisung(en) ruhen neu. Bis zum Pflichtlauf wirken nur Notfallkonten.');
+                $result = RestRegister::restEverything($reference);
+                $this->info($result['rested'].' Zuweisung(en) ruhen neu. Bis zum Pflichtlauf wirken nur Notfallkonten.');
+                if (! $result['complete']) {
+                    $this->warn('Das bisherige Register liess sich nicht ganz lesen: Die festen Rollen der Notfallkonten sind beendet (neu setzen mit eduksx:notfallkonto-rolle), und gelöste Verknüpfungen mit EduKSX-Ident können zurück sein; bitte von Hand prüfen.');
+                }
                 IdentReconciliation::markRestored();
 
                 return self::SUCCESS;
             }
             if ($this->option('anwenden')) {
                 $this->info('Angewendet: '.RestRegister::restored().' Zuweisung(en) ruhen neu. Bis zum Pflichtlauf wirken nur Notfallkonten.');
+                $this->warn('Bitte auch das Löschregister anwenden (eduksx:loeschregister --anwenden) und die Tokens der Servicekonten durchsehen: Gelöschte Konten und widerrufene Tokens können zurück sein.');
                 IdentReconciliation::markRestored();
 
                 return self::SUCCESS;
             }
             if ($this->option('freigeben')) {
-                if (IdentReconciliation::enabled()) {
+                if (AccessState::connected() && IdentReconciliation::enabled()) {   // ohne Ident läuft kein Abgleich mehr
                     $this->error('Der Bestandsabgleich ist eingeschaltet: Er gibt nach dem gelungenen Pflichtlauf selbst frei.');
 
                     return self::FAILURE;
@@ -84,6 +90,11 @@ final class RestRegisterCommand extends Command
     private function show(): int
     {
         $status = RestRegister::status();
+        if ($status['enabled'] && $status['since'] === null && ! $status['behind']) {
+            $this->warn('Noch nicht begonnen: Bis «--einrichten» gelaufen ist, hält nichts fest, was ruht.');
+
+            return self::SUCCESS;
+        }
         if (! $status['enabled']) {
             $this->warn('Nicht eingerichtet (EDUKSX_REST_REGISTER_KEY oder Tabelle fehlt): Nach dem Zurückspielen einer Sicherung könnten ruhende Zuweisungen wieder wirken.');
 
@@ -101,7 +112,7 @@ final class RestRegisterCommand extends Command
         if ($status['behind']) {
             $this->error('Die Datenbank liegt hinter dem Register: Es wirken nur Notfallkonten, bis es angewendet ist (--anwenden).');
         } elseif ($status['pending']) {
-            $this->error('Pflichtlauf nach dem Zurückspielen offen: Es wirken nur Notfallkonten.');
+            $this->error('Pflichtlauf nach dem Zurückspielen offen: Es wirken nur Notfallkonten.'.(AccessState::connected() ? '' : ' Ident ist ausgeschaltet; freigeben mit --freigeben --auftrag=….'));
         }
 
         return $status['behind'] || $status['pending'] ? self::FAILURE : self::SUCCESS;

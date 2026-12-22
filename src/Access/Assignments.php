@@ -1214,11 +1214,11 @@ final class Assignments
     /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja. */
     private static function usable(stdClass $row): bool
     {
+        if ($row->actor === Assignment::PERSON && RestRegister::paused()) {
+            return false;   // nach dem Zurückspielen bis zum Pflichtlauf, auch wenn Ident inzwischen ausgeschaltet ist (MX6)
+        }
         if (! AccessState::connected()) {
             return true;
-        }
-        if (RestRegister::paused()) {
-            return false;   // nach dem Zurückspielen bis zum Pflichtlauf (MX6)
         }
         $subject = (string) $row->subject;
 

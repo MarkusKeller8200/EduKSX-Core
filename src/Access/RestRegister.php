@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use stdClass;
+use Throwable;
 
 /**
  * Ruheregister ausserhalb der Datenbank (Architektur KONZEPT-ROLLEN §8h MX6; docs/KONZEPT-ROLLEN.md F108 k; #442): Eine
@@ -61,22 +62,48 @@ final class RestRegister
 
     public const RELEASED = 'released';
 
+    /** Zeile aus einem abgebrochenen Schritt: gilt nicht. Die ID ist der Hash der Zeile. */
+    private const VOID = 'void';
+
     private const KINDS = [self::ASSIGNMENT, self::PLATFORM, self::REVOKED, self::LINKED, self::UNLINKED, self::LED, self::RELEASED];
 
     /** So viele Sekunden darf die Datenbank zurückliegen: Eine Anfrage schreibt die Zeile vor dem Abschluss ihrer Transaktion. */
     private const TOLERANCE = 30;
+
+    /** So viele Sekunden gilt die Antwort von {@see paused()} im selben Prozess; eigene Schritte verwerfen sie. */
+    private const MEMO = 1.0;
 
     public static function enabled(): bool
     {
         return self::file()->enabled() && KnownTables::has(self::TABLE);
     }
 
-    /** Eingerichtet mit eigener Ablage ausserhalb des Speichers des Moduls? Bedingung für die Produktion (M7, A5). */
+    /**
+     * Voraussetzung für die Produktion (M7, A5): eigener Schlüssel, eigene Ablage ausserhalb des Speichers des Moduls und
+     * mit `--einrichten` begonnen. Ein späterer Ausfall der Ablage zählt nicht dazu; er sperrt nur ({@see paused()}).
+     */
+    public static function ready(): bool
+    {
+        return self::separate() && KnownTables::has(self::TABLE) && (self::position() !== null || self::file()->started());
+    }
+
+    /** Eigener Schlüssel, nicht der des Löschregisters, und eigene Ablage ausserhalb des Speichers des Moduls? */
     public static function separate(): bool
     {
         $path = config('eduksx.rest_register.path');
+        if (! self::file()->enabled() || ! is_string($path) || $path === '' || config('eduksx.rest_register.key') === config('eduksx.erasure.key')) {
+            return false;
+        }
+        $within = fn (string $directory, string $parent): bool => str_starts_with(rtrim($directory, '/').'/', rtrim($parent, '/').'/');
 
-        return self::file()->enabled() && is_string($path) && $path !== '' && ! str_starts_with(rtrim($path, '/').'/', rtrim(storage_path(), '/').'/');
+        return ! str_contains($path, '..') && ! $within($path, storage_path())
+            && ! $within(realpath($path) ?: $path, realpath(storage_path()) ?: storage_path());
+    }
+
+    /** Gelten die Regeln dieses Bausteins? Ja mit Ident und danach, solange das Register eingerichtet ist: Das Ruhen überdauert das Ausschalten (MX6). */
+    private static function applies(): bool
+    {
+        return KnownTables::has(self::TABLE) && (AccessState::connected() || self::file()->enabled());
     }
 
     public static function directory(): string
@@ -92,24 +119,82 @@ final class RestRegister
      * @internal
      *
      * @throws ErasureRegisterUnavailable
+     * @throws InvalidArgumentException
      */
     public static function record(string $kind, string $id, ?CarbonImmutable $at = null, ?string $identId = null): void
     {
+        if (! self::enabled() || (self::position() === null && ! self::file()->started())) {
+            return;   // ohne Schlüssel oder noch nicht eingerichtet: Der Zustandsbefehl meldet es
+        }
         if (! in_array($kind, self::KINDS, true) || $id === '' || strlen($id) > 255 || preg_match('/[\s@]/', $id) === 1) {
             throw new InvalidArgumentException('Ruheregister: Art oder Kennung ungültig.');
         }
-        if (! self::enabled()) {
+        DB::transaction(function () use ($kind, $id, $at, $identId): void {
+            // eine nach der anderen, bis zum Abschluss der äusseren Transaktion: Sonst kennte die Datenbank eine Zeile nicht,
+            // die ein gleichzeitiger Schritt gerade anhängt, und gälte als zurückgespielt
+            $known = self::position(true) ?? throw new ErasureRegisterUnavailable('Ruheregister: Die Datenbank kennt dieses Register nicht. Mit «eduksx:ruheregister --alles-ruhen» neu beginnen.');
+            self::file()->header();   // eingerichtet, aber der Kopf fehlt: nicht still neu beginnen
+            [$before, $after] = self::append($kind, $id, $at, $identId);
+            // lag sie schon vorher zurück, darf der Abbruch das nicht verdecken
+            $expected = hash_equals($known, $before) ? $known : null;
+            DB::afterRollBack(fn () => self::undo($expected, $after));
+            if (hash_equals($known, $before)) {   // sonst bleibt der Rückstand sichtbar
+                self::settle($after);
+            }
+        });
+    }
+
+    /** @return array{0: string, 1: string} Hash der Zeile davor und der eigenen */
+    private static function append(string $kind, string $id, ?CarbonImmutable $at = null, ?string $identId = null): array
+    {
+        self::forget();
+        $now = CarbonImmutable::now()->utc();
+
+        return self::file()->append(['kind' => $kind, 'id' => $id, 'at' => ($at ?? $now)->utc()->toIso8601ZuluString(), 'w' => $now->toIso8601ZuluString(),
+            ...($identId !== null ? ['ident' => $identId] : [])]);
+    }
+
+    /**
+     * Der Schritt ist abgebrochen, seine Zeile gilt nicht: im Register vermerken und die Datenbank nachführen. Scheitert
+     * das, gilt die Datenbank als zurückliegend; das sperrt, gibt aber nie Rechte.
+     */
+    private static function undo(?string $known, string $line): void
+    {
+        // nur ein Teilschritt ist abgebrochen: erst nachführen, wenn feststeht, was aus dem ganzen wird
+        if (DB::transactionLevel() > 0 && ! self::outermost()) {
+            DB::afterCommit(fn () => self::undo($known, $line));
+            DB::afterRollBack(fn () => self::undo($known, $line));
+
             return;
         }
-        if (self::position() === null) {
-            self::initialize();
-        } else {
-            self::file()->header();   // eingerichtet, aber der Kopf fehlt: nicht still neu beginnen
+        // eigene Transaktion am Laravel-Verwalter vorbei: DB::transaction() führte hier auch die afterCommit-Schritte der
+        // abgebrochenen Transaktion aus
+        $pdo = DB::connection()->getPdo();
+        $own = ! $pdo->inTransaction();
+        try {
+            if ($own) {
+                $pdo->beginTransaction();
+            }
+            $position = self::position(true);
+            [$before, $after] = self::append(self::VOID, $line);
+            if ($position !== null && in_array($position, [$known, $before], true)) {
+                self::settle($after);
+            }
+            if ($own) {
+                $pdo->commit();
+            }
+        } catch (Throwable $e) {
+            if ($own) {
+                rescue(fn () => $pdo->rollBack(), null, false);   // ohne Wirkung, wenn schon der Beginn scheiterte
+            }
+            Log::warning('eduksx.rest_register.not_undone', ['error' => class_basename($e)]);
         }
-        [$before, $after] = self::file()->append(['kind' => $kind, 'id' => $id, 'at' => ($at ?? CarbonImmutable::now())->utc()->toIso8601ZuluString(),
-            ...($identId !== null ? ['ident' => $identId] : [])]);
-        // nur weiterrücken, wenn die Datenbank die Zeile davor kennt: ein Rückstand bleibt sichtbar
-        DB::table(self::TABLE)->where('id', 1)->where('position', $before)->update(['position' => $after, 'updated_at' => self::now()]);
+    }
+
+    /** Läuft keine Transaktion, auf deren Abschluss sich warten lässt (in Tests zählt die umschliessende nicht)? */
+    private static function outermost(): bool
+    {
+        return app('db.transactions')->callbackApplicableTransactions()->isEmpty();
     }
 
     /**
@@ -123,7 +208,7 @@ final class RestRegister
         DB::afterCommit(function () use ($kind, $id): void {
             try {
                 self::record($kind, $id);
-            } catch (ErasureRegisterUnavailable $e) {
+            } catch (ErasureRegisterUnavailable|InvalidArgumentException $e) {
                 Log::warning('eduksx.rest_register.not_written', ['kind' => $kind, 'error' => $e->getMessage()]);
             }
         });
@@ -142,19 +227,28 @@ final class RestRegister
             throw new ErasureRegisterUnavailable('Ruheregister: Tabelle fehlt (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, dann migrate).');
         }
 
-        return DB::transaction(function (): array {
-            $result = self::file()->initialize();
-            if (self::position() !== null) {
-                return $result;
-            }
-            if (! $result['created'] && self::file()->count() > 0) {
-                throw new ErasureRegisterUnavailable('Ruheregister: Die Datenbank kennt dieses Register nicht; sie stammt aus einer älteren Sicherung. Mit «--alles-ruhen» neu beginnen.');
-            }
-            self::settle(self::file()->position());
-            self::baseline();
+        $created = false;
+        try {
+            return DB::transaction(function () use (&$created): array {
+                $result = self::file()->initialize();
+                $created = $result['created'];
+                if (self::position() !== null) {
+                    return $result;
+                }
+                if (! $created && self::file()->count() > 0) {
+                    throw new ErasureRegisterUnavailable('Ruheregister: Die Datenbank kennt dieses Register nicht; sie stammt aus einer älteren Sicherung. Mit «--alles-ruhen» neu beginnen.');
+                }
+                self::settle(self::file()->position());
+                self::baseline();
 
-            return $result;
-        });
+                return $result;
+            });
+        } catch (Throwable $e) {
+            if ($created) {
+                self::file()->archive();   // angefangen, aber nicht übernommen: beim nächsten Mal von vorn
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -163,12 +257,28 @@ final class RestRegister
      */
     public static function paused(): bool
     {
-        if (! AccessState::connected() || ! KnownTables::has(self::TABLE)) {
+        if (! self::applies()) {
             return false;
         }
+        $memo = app()->bound(self::class.'.paused') ? app(self::class.'.paused') : null;
+        if (is_array($memo) && hrtime(true) - $memo['at'] < self::MEMO * 1e9) {
+            return $memo['paused'] === true;
+        }
         $row = self::row();
+        $paused = ($row !== null && $row->pending_at !== null) || self::behind();
+        app()->instance(self::class.'.paused', ['at' => hrtime(true), 'paused' => $paused]);
 
-        return ($row !== null && $row->pending_at !== null) || self::behind();
+        return $paused;
+    }
+
+    /**
+     * Gemerkte Antwort von {@see paused()} verwerfen.
+     *
+     * @internal
+     */
+    public static function forget(): void
+    {
+        app()->forgetInstance(self::class.'.paused');
     }
 
     /** Kennt die Datenbank die letzte Zeile des Registers nicht, oder ist es nicht lesbar? */
@@ -179,18 +289,25 @@ final class RestRegister
         }
         $known = self::position();
         if ($known === null) {
-            return self::file()->count() > 0;   // noch nie eingerichtet: nichts, wohinter sie liegen könnte
+            return self::file()->started();   // noch nie eingerichtet: nichts, wohinter sie liegen könnte
         }
         try {
             if (hash_equals($known, self::file()->position())) {
                 return false;
             }
+            // die erste Zeile, die die Datenbank nicht kennt: eben erst geschrieben gehört sie zu einer laufenden Transaktion
+            $found = hash_equals($known, self::file()->header()['hash']);
+            foreach (self::file()->read() as $hash => $entry) {
+                if ($found) {
+                    return ! is_string($entry['w'] ?? null) || CarbonImmutable::parse($entry['w'])->lessThan(CarbonImmutable::now()->subSeconds(self::TOLERANCE));
+                }
+                $found = hash_equals($known, $hash);
+            }
+
+            return ! $found;
         } catch (ErasureRegisterUnavailable) {
             return true;
         }
-        $changed = self::file()->changedAt();
-
-        return $changed === null || $changed < time() - self::TOLERANCE;
     }
 
     /**
@@ -199,7 +316,7 @@ final class RestRegister
      */
     public static function refusal(CarbonImmutable $backupCreatedAt): ?string
     {
-        if (! self::enabled() || ! AccessState::connected()) {
+        if (! self::enabled() || ! self::file()->started()) {
             return null;
         }
         try {
@@ -224,14 +341,14 @@ final class RestRegister
      */
     public static function restored(): int
     {
-        if (! AccessState::connected() || ! KnownTables::has(self::TABLE)) {
+        if (! self::applies()) {
             return 0;
         }
 
         return DB::transaction(function (): int {
             $known = self::row() === null ? null : self::position();
             $rested = 0;
-            if (self::enabled()) {
+            if (self::enabled() && self::file()->started()) {
                 if ($known === null) {
                     throw new ErasureRegisterUnavailable('Ruheregister: Die Datenbank kennt dieses Register nicht. Mit «eduksx:ruheregister --alles-ruhen» neu beginnen.');
                 }
@@ -245,35 +362,102 @@ final class RestRegister
     }
 
     /**
-     * Notfallweg: alle lokalen Zuweisungen ruhen lassen ausser den festen Rollen der Notfallkonten, und den Stand des
-     * Registers neu übernehmen. Nicht umkehrbar: Jede Rolle vergibt danach eine andere Person neu (MX6).
+     * Notfallweg: alle lokalen Zuweisungen von Personen ruhen lassen und das Register neu beginnen; das bisherige bleibt
+     * im Unterordner erhalten. Nicht umkehrbar: Jede Rolle vergibt danach eine andere Person neu (MX6). Vorher gilt, was
+     * sich im bisherigen Register noch lesen lässt: entzogene Rollen von Notfallkonten und gelöste Verknüpfungen. Lässt es
+     * sich nicht ganz lesen, enden auch die festen Rollen der Notfallkonten; `eduksx:notfallkonto-rolle` setzt sie neu.
      *
      * @param  string  $reference  Geschäfts- oder Beschlussnummer des Auftrags
+     * @return array{rested: int, complete: bool} `complete`: das bisherige Register liess sich ganz lesen; sonst die
+     *                                            Verknüpfungen mit Ident von Hand prüfen
      *
      * @throws AssignmentRefused
      * @throws ErasureRegisterUnavailable
      */
-    public static function restEverything(string $reference): int
+    public static function restEverything(string $reference): array
     {
         self::assertReference($reference);
-        if (! KnownTables::has(self::TABLE)) {
-            throw new ErasureRegisterUnavailable('Ruheregister: Tabelle fehlt.');
+        if (! self::applies()) {
+            throw new ErasureRegisterUnavailable('Ruheregister: nicht eingerichtet (Schlüssel oder Tabelle fehlt); es gibt nichts zu tun.');
         }
 
-        return DB::transaction(function () use ($reference): int {
-            if (self::file()->enabled()) {
-                self::file()->initialize();
-                self::settle(self::file()->position());
-            }
-            $rested = DormantAssignments::restAll();
-            if (self::file()->enabled()) {
-                self::baseline();
-            }
-            self::settle(null, true);
-            self::log('access.rest_register.everything_rested', ['rested' => $rested], trim($reference), new Actor('console'));
+        $archive = null;
+        try {
+            return DB::transaction(function () use ($reference, &$archive): array {
+                $complete = ! self::file()->enabled() || ! self::file()->started() || self::salvage();
+                if (! $complete) {
+                    EmergencyRole::endAll();
+                }
+                if (self::file()->enabled()) {
+                    $archive = self::file()->archive();
+                    self::file()->initialize();
+                    self::settle(self::file()->position());
+                }
+                $rested = DormantAssignments::restAll();
+                if (self::file()->enabled()) {
+                    self::baseline();
+                }
+                self::settle(null, true);
+                self::log('access.rest_register.everything_rested', ['rested' => $rested, 'complete' => $complete ? 1 : 0], trim($reference), new Actor('console'));
 
-            return $rested;
-        });
+                return ['rested' => $rested, 'complete' => $complete];
+            });
+        } catch (Throwable $e) {
+            if ($archive !== null) {
+                self::file()->restore($archive);   // nichts übernommen: das bisherige Register gilt weiter
+            }
+            throw $e;
+        }
+    }
+
+    /** Lesbare Einträge anwenden, die sonst mit dem alten Register verloren gingen. Gibt zurück, ob es ganz lesbar war. */
+    private static function salvage(): bool
+    {
+        $entries = [];
+        $complete = true;
+        try {
+            foreach (self::file()->read() as $hash => $entry) {
+                $entries[$hash] = $entry;
+            }
+        } catch (ErasureRegisterUnavailable) {
+            $complete = false;
+        }
+        $linked = [];
+        foreach (self::valid($entries) as $entry) {
+            $id = is_string($entry['id'] ?? null) ? $entry['id'] : '';
+            match ($entry['kind'] ?? null) {
+                self::REVOKED => EmergencyRole::fromRegister($id),
+                self::LINKED, self::UNLINKED => $linked[$id] = $entry['kind'] === self::LINKED,
+                default => null,
+            };
+        }
+        foreach (array_keys($linked, false, true) as $account) {
+            self::detach((string) $account);
+        }
+
+        return $complete;
+    }
+
+    /**
+     * Ohne die Zeilen abgebrochener Schritte.
+     *
+     * @param  array<string, array<array-key, mixed>>  $entries
+     * @return array<string, array<array-key, mixed>>
+     */
+    private static function valid(array $entries): array
+    {
+        $void = array_flip(array_filter(array_map(fn (array $entry): mixed => ($entry['kind'] ?? null) === self::VOID ? $entry['id'] ?? null : null, $entries), is_string(...)));
+
+        return array_filter($entries, fn (array $entry, string $hash): bool => ($entry['kind'] ?? null) !== self::VOID && ! isset($void[$hash]), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Seither gelöst: Die Sicherung brächte die Verknüpfung zurück, und die Anmeldung über Ident führte wieder in dieses Konto. */
+    private static function detach(string $account): void
+    {
+        $issuer = IdentAccounts::issuer();
+        if ($issuer !== null && KnownTables::has(Federation::TABLE)) {
+            DB::table(Federation::TABLE)->where('account_id', $account)->where('issuer', $issuer)->delete();
+        }
     }
 
     /**
@@ -292,7 +476,9 @@ final class RestRegister
             return false;
         }
         $released = DB::table(self::TABLE)->where('id', 1)->whereNotNull('pending_at')->update(['pending_at' => null, 'updated_at' => self::now()]) === 1;
+        self::forget();
         if ($released) {
+            RestRegisterReleased::dispatch();
             self::log('access.rest_register.released', [], $reference === null ? null : trim($reference), $reference === null ? Actor::system() : new Actor('console'));
         }
 
@@ -332,8 +518,12 @@ final class RestRegister
     {
         $assignments = $revoked = $accounts = $organizations = [];
         $found = hash_equals($known, self::file()->header()['hash']);
+        $entries = [];
         foreach (self::file()->read() as $hash => $entry) {
             $found = $found || hash_equals($known, $hash);
+            $entries[$hash] = $entry;
+        }
+        foreach (self::valid($entries) as $entry) {
             $kind = $entry['kind'] ?? null;
             $id = $entry['id'] ?? null;
             if (! is_string($id) || ! is_string($entry['at'] ?? null)) {
@@ -363,14 +553,12 @@ final class RestRegister
                 $rested += DormantAssignments::fromRegister($kind === self::PLATFORM, ['id' => (string) $id], $at);
             }
         }
-        $issuer = IdentAccounts::issuer();
         foreach ($accounts as $account => $entry) {
             foreach ([false, true] as $platform) {
                 $rested += DormantAssignments::fromRegister($platform, ['subject' => (string) $account], $entry['at'], $entry['linked'] ? null : $entry['at']);
             }
-            if (! $entry['linked'] && $issuer !== null && KnownTables::has(Federation::TABLE)) {
-                // seither gelöst: Die Sicherung brächte sie zurück, und die Anmeldung über Ident führte wieder in dieses Konto
-                DB::table(Federation::TABLE)->where('account_id', (string) $account)->where('issuer', $issuer)->delete();
+            if (! $entry['linked']) {
+                self::detach((string) $account);
             }
         }
         foreach ($revoked as $id) {
@@ -402,14 +590,16 @@ final class RestRegister
     /** Stand der Datenbank festhalten: letzte bekannte Zeile bzw. offener Pflichtlauf. */
     private static function settle(?string $position, bool $pending = false): void
     {
+        self::forget();
         $now = self::now();
         DB::table(self::TABLE)->insertOrIgnore(['id' => 1, 'created_at' => $now, 'updated_at' => $now]);
         DB::table(self::TABLE)->where('id', 1)->update([...($position !== null ? ['position' => $position] : []), ...($pending ? ['pending_at' => $now] : []), 'updated_at' => $now]);
     }
 
-    private static function position(): ?string
+    /** @param  bool  $lock  die Zeile bis zum Abschluss der Transaktion sperren */
+    private static function position(bool $lock = false): ?string
     {
-        $position = self::row()?->position;
+        $position = $lock ? DB::table(self::TABLE)->where('id', 1)->lockForUpdate()->value('position') : self::row()?->position;
 
         return is_string($position) && $position !== '' ? $position : null;
     }
