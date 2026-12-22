@@ -154,7 +154,7 @@ final class IdentHoldsTest extends TestCase
         ];
         if ($fresh) {
             $claims['auth_time'] = $now - 60;
-            $claims['acr'] = 'mfa';
+            $claims['amr'] = ['mfa'];
         }
         $claim = RoleClaim::read($claims, 'registry', self::ORG, 'registry', CarbonImmutable::now());
         if ($inRequest) {

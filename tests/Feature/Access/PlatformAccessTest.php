@@ -106,7 +106,7 @@ final class PlatformAccessTest extends TestCase
         $claims['iat'] = CarbonImmutable::now()->getTimestamp() - 10;
         $claims['exp'] = $claims['iat'] + 300;
         if ($secondFactor) {
-            $claims['acr'] = 'mfa';
+            $claims['amr'] = ['mfa'];
             $claims['auth_time'] = $claims['iat'] - 60;
         }
 

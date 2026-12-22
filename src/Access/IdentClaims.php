@@ -9,6 +9,7 @@ use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\Provider;
+use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
 use EduKSX\Core\Federation\TokenSet;
 use Firebase\JWT\JWT;
@@ -45,9 +46,12 @@ use Illuminate\Support\Facades\Cache;
  * Gates verweigern. Danach liegen {@see RoleClaim} und {@see PlatformClaim} in den Anfrage-Attributen
  * ({@see AccessGates::ROLE_CLAIM}, {@see AccessGates::PLATFORM_CLAIM}).
  *
- * **Step-up (R7):** `ResolveIdentClaims::stepUp()` schickt zur Bestätigung beim Anbieter (`prompt=login`, `max_age=0`,
- * `acr_values=mfa`); der Rücksprung ersetzt den Zustand nur bei gleichem Subjekt, gleicher Organisation, `auth_time`
- * nach dem Start und `acr` = `mfa` bei freigegebenem zweiten Faktor ({@see completeStepUp()}).
+ * **Step-up (R7):** `ResolveIdentClaims::stepUp()` schickt zur Bestätigung beim Anbieter (`prompt=login`, `max_age=0`);
+ * der Rücksprung ersetzt den Zustand nur bei gleichem Subjekt, gleicher Organisation, `auth_time` nach dem Start und
+ * belegtem, freigegebenem zweiten Faktor ({@see completeStepUp()}, {@see ProviderFactor}).
+ *
+ * **Zweiter Faktor (#402):** Der Beleg steht in `amr`, nicht in `acr`. Im Zustand bleibt nur das Ergebnis: `amr` ist
+ * `['mfa']` oder fehlt; welche Mittel (Passwort, Code, Passkey) die Person verwendet hat, wird verworfen (FA3).
  *
  * @experimental
  */
@@ -59,8 +63,8 @@ final class IdentClaims
     /** Erneuern, wenn das Token in weniger als so vielen Sekunden abläuft. */
     public const RENEW_BEFORE = 30;
 
-    /** Claims, die im Zustand bleiben (Auflage P221-8); alles andere wird verworfen. */
-    public const KEEP = ['iss', 'sub', 'aud', 'azp', 'exp', 'iat', 'sid', 'auth_time', 'acr', 'eduksx_roles', 'eduksx_platform'];
+    /** Claims, die im Zustand bleiben (Auflage P221-8); alles andere wird verworfen. `amr` nur als Ergebnis ({@see minimize()}). */
+    public const KEEP = ['iss', 'sub', 'aud', 'azp', 'exp', 'iat', 'sid', 'auth_time', 'eduksx_roles', 'eduksx_platform'];
 
     /** Anfrage-Attribut mit dem festen Code, warum keine Claims vorliegen (für Hinweis oder Weiterleitung). */
     public const FAILURE = 'eduksx.ident_claims.failure';
@@ -92,7 +96,7 @@ final class IdentClaims
         $state = [
             'provider' => $provider->key,
             'account' => $accountId,
-            'claims' => self::minimize($claims),
+            'claims' => self::minimize($provider, $claims),
             'refresh' => $tokens->refreshToken,
             'nonce_hash' => $nonce !== null ? hash('sha256', $nonce) : null,
             'renewed_at' => null,
@@ -196,7 +200,7 @@ final class IdentClaims
             throw FederationFailed::because($mismatch);
         }
         $authTime = $claims['auth_time'] ?? null;
-        if (! $provider->secondFactor || ($claims['acr'] ?? null) !== 'mfa' || ! is_int($authTime) || $authTime < $startedAt - RoleClaim::CLOCK_SKEW) {
+        if (! ProviderFactor::proven($provider, $claims) || ! is_int($authTime) || $authTime < $startedAt - RoleClaim::CLOCK_SKEW) {
             FederationAudit::record('step_up.failed', $provider->key, $account, 'step_up_failed');
 
             throw FederationFailed::because('step_up_failed');
@@ -266,7 +270,7 @@ final class IdentClaims
 
                     return null;
                 }
-                $state['claims'] = self::minimize($claims);
+                $state['claims'] = self::minimize($provider, $claims);
                 $state['refresh'] = $tokens->refreshToken;
                 $state['renewed_at'] = CarbonImmutable::now()->getTimestamp();
                 self::save($handle, $state);
@@ -303,7 +307,7 @@ final class IdentClaims
             return;
         }
         if (! $provider->secondFactor) {
-            unset($claims['acr']);   // acr zählt nur bei freigegebenem zweiten Faktor (Plan §3 Regel 4)
+            unset($claims['amr']);   // zählt nur bei freigegebenem zweiten Faktor, auch wenn die Freigabe später endet (Plan §3 Regel 4)
         }
         $now = CarbonImmutable::now('UTC');
         if (isset($claims['eduksx_roles'])) {
@@ -402,12 +406,16 @@ final class IdentClaims
     }
 
     /**
+     * Nur {@see KEEP}, dazu vom Faktor des Anbieters das Ergebnis als `amr` = `['mfa']`, nie die Rohwerte (FA3, #402).
+     *
      * @param  array<string, mixed>  $claims
      * @return array<string, mixed>
      */
-    private static function minimize(array $claims): array
+    private static function minimize(Provider $provider, array $claims): array
     {
-        return array_intersect_key($claims, array_flip(self::KEEP));
+        $kept = array_intersect_key($claims, array_flip(self::KEEP));
+
+        return ProviderFactor::proven($provider, $claims) ? $kept + ['amr' => [ProviderFactor::MFA]] : $kept;
     }
 
     private static function fail(Request $request, string $reason, Provider $provider, string $account): void

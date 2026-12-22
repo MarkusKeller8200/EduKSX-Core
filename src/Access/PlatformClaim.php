@@ -39,7 +39,7 @@ final readonly class PlatformClaim
      * @param  list<PlatformEntry>  $entries  Einträge des eigenen Moduls, wie im Claim
      * @param  string|null  $sessionId  Sitzungs-ID (`sid`)
      * @param  int|null  $authenticatedAt  Zeitpunkt der Anmeldung (`auth_time`)
-     * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`acr` = `mfa`)
+     * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`amr` enthält `mfa`, #402)
      * @param  string  $actor  Art des Akteurs aus dem Token: `person` oder `service` (E60, E64)
      */
     private function __construct(
@@ -78,7 +78,7 @@ final readonly class PlatformClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, acr?: string, eduksx_roles?: array{actor: string}, eduksx_platform?: array{version: string, actor: string, modules: array<string, list<array{role: string, assignment: string, valid_until: string}>>}} $data */
+        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_roles?: array{actor: string}, eduksx_platform?: array{version: string, actor: string, modules: array<string, list<array{role: string, assignment: string, valid_until: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
         if (! isset($data['eduksx_platform'])) {
             throw new InvalidRoleClaim(['Das Token trägt keine Rollen der Plattform (eduksx_platform, E61).']);
@@ -116,7 +116,7 @@ final readonly class PlatformClaim
             throw new InvalidRoleClaim($reasons);
         }
 
-        return new self($data['sub'], $platform['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, ($data['acr'] ?? null) === 'mfa', $platform['actor']);
+        return new self($data['sub'], $platform['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, in_array('mfa', $data['amr'] ?? [], true), $platform['actor']);
     }
 
     /**

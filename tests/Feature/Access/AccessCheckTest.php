@@ -239,11 +239,11 @@ final class AccessCheckTest extends TestCase
 
         $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(), self::request('pupils.merge'))->reason);
         $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['auth_time' => $now - 60]), self::request('pupils.merge'))->reason, 'ohne zweiten Faktor');
-        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 901]), self::request('pupils.merge'))->reason, 'älter als 15 Minuten');
-        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa']), self::request('pupils.merge'))->reason, 'ohne Zeitpunkt');
-        $this->assertTrue(AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 900]), self::request('pupils.merge'))->allowed);
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['amr' => ['mfa'], 'auth_time' => $now - 901]), self::request('pupils.merge'))->reason, 'älter als 15 Minuten');
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['amr' => ['mfa']]), self::request('pupils.merge'))->reason, 'ohne Zeitpunkt');
+        $this->assertTrue(AccessCheck::decide(self::claim(['amr' => ['mfa'], 'auth_time' => $now - 900]), self::request('pupils.merge'))->allowed);
         $this->assertSame([], AccessCheck::scopes(self::claim(), self::request('pupils.merge'), self::TYPES));
-        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(['acr' => 'mfa', 'auth_time' => $now - 60]), self::request('pupils.merge'), self::TYPES));
+        $this->assertSame([['site' => 'site-nord', 'level' => 'cycle-3']], AccessCheck::scopes(self::claim(['amr' => ['mfa'], 'auth_time' => $now - 60]), self::request('pupils.merge'), self::TYPES));
     }
 
     /** E56, R38: Gesperrte Gastsitzung, gesperrtes Modul und gesperrte Quellrolle geben keinen Weg. */
@@ -400,7 +400,7 @@ final class AccessCheckTest extends TestCase
             $entries[] = $entry;
         });
         $request = fn (array $records): AccessRequest => new AccessRequest('pupils.read_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], $records);
-        $mfa = self::claim(['acr' => 'mfa']);
+        $mfa = self::claim(['amr' => ['mfa']]);
 
         $this->assertSame(AccessDecision::SECOND_FACTOR, AccessCheck::decide(self::claim(), $request([self::RECORD]))->reason, 'ohne zweiten Faktor');
         $this->assertSame(AccessDecision::RECORDS_MISSING, AccessCheck::decide($mfa, $request([]))->reason);
@@ -449,8 +449,8 @@ final class AccessCheckTest extends TestCase
         $now = CarbonImmutable::now()->getTimestamp();
         $request = new AccessRequest('pupils.export_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], [self::RECORD]);
 
-        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['acr' => 'mfa']), $request)->reason);
-        $decision = AccessCheck::decide(self::claim(['acr' => 'mfa', 'auth_time' => $now - 60]), $request);
+        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['amr' => ['mfa']]), $request)->reason);
+        $decision = AccessCheck::decide(self::claim(['amr' => ['mfa'], 'auth_time' => $now - 60]), $request);
         $this->assertTrue($decision->allowed);
         $this->assertTrue(end($entries)['export']);
         $this->assertSame(['a-23'], end($entries)['assignments']);

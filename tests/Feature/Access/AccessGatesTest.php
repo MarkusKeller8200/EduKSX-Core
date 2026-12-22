@@ -207,7 +207,7 @@ final class AccessGatesTest extends TestCase
     public function test_gate_passes_the_record_for_elevated_rights(): void
     {
         self::state(5);
-        $claim = self::claim(['acr' => 'mfa']);
+        $claim = self::claim(['amr' => ['mfa']]);
         AccessGates::register(fn (): RoleClaim => $claim);
         $gate = Gate::forUser(self::user());
         $record = new class implements AccessRecord, AccessScoped

@@ -153,7 +153,7 @@ final class PlatformClaimTest extends TestCase
     /** R7: Step-up kommt aus dem Token (zweiter Faktor, höchstens 15 Minuten alt). */
     public function test_step_up_comes_from_token(): void
     {
-        $claims = self::example() + ['acr' => 'mfa', 'auth_time' => self::ISSUED - 100];
+        $claims = self::example() + ['amr' => ['mfa'], 'auth_time' => self::ISSUED - 100];
 
         $this->assertTrue(PlatformClaim::read($claims, 'registry', 'registry', self::at())->hasFreshSecondFactor(self::at()));
         $this->assertFalse(PlatformClaim::read(self::example(), 'registry', 'registry', self::at())->hasFreshSecondFactor(self::at()));

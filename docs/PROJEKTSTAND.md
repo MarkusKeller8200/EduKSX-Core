@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 22.12.2026 (59): Zweiter Faktor von Ident über `amr` statt `acr` im Test (#402, KONZEPT-ANMELDUNG §4); Beleg für
+> eine Anmeldung mit Passkey vorbereitet, die Pflicht folgt mit #396. Offen: Erprobung auf test.
+>
 > Stand 22.12.2026 (58): Geplante Befehle mit Schalter brechen nicht mehr ab, auch die Löschläufe (#401), im Test.
 > #380, #393, #394 und #395 sind erledigt und geschlossen.
 >

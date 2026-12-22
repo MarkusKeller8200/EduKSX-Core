@@ -13,9 +13,9 @@ use InvalidArgumentException;
  *   werden abgewiesen, damit nichts nachgeladen wird.
  * - Das Client-Geheimnis steht nie hier: es liegt verschlüsselt in den Einstellungen unter secretSetting() (Auflage P3);
  *   unbekannte Schlüssel wie `client_secret` werden abgewiesen.
- * - Art `ident` (#221): zusätzlich `offline_access` (immer gesetzt) und der Audience-Scope von Zitadel; `acr` zählt nur
+ * - Art `ident` (#221): zusätzlich `offline_access` (immer gesetzt) und der Audience-Scope von Zitadel; `amr` zählt nur
  *   mit `second_factor`.
- * - `second_factor`: `acr`/`amr` des Anbieters zählen nur als zweiter Faktor, wenn das für den Anbieter freigegeben ist
+ * - `second_factor`: `amr` des Anbieters zählt nur als zweiter Faktor, wenn das für den Anbieter freigegeben ist
  *   (KONZEPT-ANMELDUNG §4, Plan §3 Zeile 4). Vorgabe: nein. Bei Google nicht erlaubt: Google belegt keinen Faktor
  *   (#353, {@see ProviderFactor}).
  * - Google (#353): Aussteller fest `https://accounts.google.com`; `domains` (Pflicht) nennt die Workspace-Domänen, deren

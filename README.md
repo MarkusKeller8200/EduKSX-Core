@@ -333,7 +333,7 @@ AccessManifest::problems(config('eduksx.access'));     // [] = gültig; sonst Li
 RoleCatalog::ancestors('pedagogy.class_teacher');      // ['pedagogy.teacher', 'pedagogy', 'staff', 'person']
 RoleCatalog::keyProblems('org.pedagogy.cycle3_head');  // [] – gültiger Schlüssel einer eigenen Rolle
 
-$claim = RoleClaim::read($claims, 'registry', $organizationId, audience: 'registry');   // wirft InvalidRoleClaim
+$claim = RoleClaim::read($claims, 'registry', $organizationId, audience: 'registry');   // wirft InvalidRoleClaim; rohe Token-Claims nur über IdentClaims (prüft `second_factor`, #402)
 foreach ($claim->entriesAt(now()) as $entry) { /* $entry->role, ->scopes, ->inherited, ->assignment, ->sourceRole */ }
 
 $request = new AccessRequest('pupils.read', $organizationId, ['class' => ['class-3a'], 'site' => ['site-nord']]);

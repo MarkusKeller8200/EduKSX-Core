@@ -129,7 +129,7 @@ final class LocalClaim
         }
         if ($secondFactorAt !== null) {
             $claims['auth_time'] = $secondFactorAt;
-            $claims['acr'] = 'mfa';
+            $claims['amr'] = ['mfa'];
         }
 
         return PlatformClaim::read($claims, $module, $module, $now);
@@ -271,7 +271,7 @@ final class LocalClaim
         }
         if ($secondFactorAt !== null) {
             $claims['auth_time'] = $secondFactorAt;
-            $claims['acr'] = 'mfa';
+            $claims['amr'] = ['mfa'];
         }
 
         return RoleClaim::read($claims, $module, $organizationId, $module, $now);

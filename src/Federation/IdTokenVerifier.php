@@ -23,7 +23,7 @@ use Throwable;
  * - Entra: `tid` gleich der eingerichteten Mandanten-ID, `oid` Pflicht.
  * - Google: `hd` Pflicht und eine der freigegebenen Domänen (#353); `hd` wird nur geprüft, nie gespeichert (Auflage R6).
  *   Die E-Mail-Adresse spielt dafür keine Rolle.
- * - Faktor des Anbieters aus `acr`/`amr` nur als Ergebnis ({@see ProviderFactor}); frisch nur mit geprüfter `auth_time`.
+ * - Faktor des Anbieters aus `amr` nur als Ergebnis ({@see ProviderFactor}); frisch nur mit geprüfter `auth_time`.
  *
  * Ergebnis ist nur eine Identity; alle übrigen Claims werden verworfen (Auflage P2). Token und `nonce` sind
  * `#[\SensitiveParameter]` und erscheinen nie in Fehlerspuren (P3).

@@ -25,8 +25,8 @@ final class AuthorizationRequest
 
     public const TTL = 600;
 
-    /** Bestätigung mit dem zweiten Faktor beim Anbieter (R7, #221): frische Anmeldung verlangen. */
-    public const STEP_UP_PARAMETERS = ['prompt' => 'login', 'max_age' => '0', 'acr_values' => 'mfa'];
+    /** Bestätigung mit dem zweiten Faktor beim Anbieter (R7, #221): frische Anmeldung verlangen; `acr_values` wertet kein Anbieter aus (#402). */
+    public const STEP_UP_PARAMETERS = ['prompt' => 'login', 'max_age' => '0'];
 
     /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7). */
     public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false): string
