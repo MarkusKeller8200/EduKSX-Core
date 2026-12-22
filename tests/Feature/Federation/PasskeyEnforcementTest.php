@@ -282,19 +282,33 @@ final class PasskeyEnforcementTest extends TestCase
     public function test_change_and_log_entry_belong_together(): void
     {
         Event::fake([PasskeyEnforcementChanged::class]);
+        $this->login(false, self::PASSKEY);
         $this->stage('on');
+        StepUp::confirmed($this->request(), passkey: true);
         DB::listen(function ($query): void {
             if (str_contains($query->sql, 'insert into "security_events"')) {
                 throw new \RuntimeException('Protokoll nicht beschreibbar');
             }
         });
         try {
-            PasskeyEnforcement::disableByCommand(self::ADMIN);
+            PasskeyEnforcement::disable($this->request(), $this->admin());
             $this->fail('ohne Protokoll kein Wechsel');
         } catch (\RuntimeException) {
             $this->assertSame('on', PasskeyEnforcement::stage());
         }
         Event::assertNotDispatched(PasskeyEnforcementChanged::class);
+        PasskeyEnforcement::disableByCommand(self::ADMIN);   // der Notausgang geht trotzdem
+        $this->assertSame('off', PasskeyEnforcement::stage());
+        Event::assertDispatchedTimes(PasskeyEnforcementChanged::class, 1);
+    }
+
+    public function test_emergency_off_works_with_a_slow_clock_and_a_failing_listener(): void
+    {
+        Event::listen(PasskeyEnforcementChanged::class, fn () => throw new \RuntimeException('Mailversand gestört'));
+        $this->stage('on');
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->subMinutes(5));
+        $this->artisan('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => self::ADMIN])->assertSuccessful();
+        $this->assertSame('off', PasskeyEnforcement::recorded());
     }
 
     public function test_incomplete_provider_does_not_break_the_manifest_of_a_module_without_enforcement(): void

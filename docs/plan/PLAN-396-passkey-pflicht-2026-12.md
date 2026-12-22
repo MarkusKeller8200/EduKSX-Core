@@ -26,7 +26,7 @@ Merkmal braucht (PD6). Massgebend: KONZEPT-ANMELDUNG §3d (EduKSX-Architektur).
 | E3 | Mindestens zwei bereite Notfallkonten, über die neue Schnittstelle `PasskeyEnforcementAccounts` | PM7 «beide Notfallkonten»; die bisherige Abfrage genügt schon mit einem | Im Test |
 | E4 | Der Core löst Ereignisse aus, die Module senden die Meldung an die Funktionsadresse | Der Core kennt die Adresse nicht | Im Test |
 | E5 | Nach einer Abweisung verlangt der nächste Versuch eine neue Anmeldung (`prompt=login`) | sonst scheitert die bestehende Sitzung beim Anmeldedienst immer wieder | Im Test |
-| E6 | Wechsel, Protokoll und Sperre in einer Transaktion | Ausschalten im Notfall geht einem gleichzeitigen Einschalten vor | Im Test |
+| E6 | Wechsel, Protokoll und Sperre in einer Transaktion; der Notausgang (Befehl, Wechsel auf `local`) wirkt auch ohne Protokoll und schreibt dann ins Betriebslog | Ausschalten im Notfall geht allem anderen vor | Im Test |
 
 ## Abgrenzung
 
@@ -44,14 +44,16 @@ Merkmal braucht (PD6). Massgebend: KONZEPT-ANMELDUNG §3d (EduKSX-Architektur).
 | --- | --- |
 | EduKSX-Ident #118: T1 (`amr`), T2 (U2F aus), T8 (erste Einrichtung) | Offen |
 | #402 G1: `prompt=login` beginnt eine neue Sitzung beim Anmeldedienst | Offen |
+| Alle bestehenden Konten des Moduls sind mit Ident verknüpft, oder PP8 (Verknüpfung mit Passkey) ist umgesetzt | Offen |
+| Module mit eigener Bestätigungsseite fragen `PasskeyEnforcement::stepUpProvider()` ab | Offen |
 | Vertrauenswürdige Proxys je Modul richtig gesetzt, sonst teilen sich alle die Grenze für den Steckbrief | Offen |
 
 ## Prüfungen (22.12.2026)
 
 `privacy-reviewer`: «mit Auflagen», ab Werk aus vertretbar. `reviewer`: zwei blockierende Befunde (gleichzeitiges
 Umschalten, Steckbrief bei unvollständigem Anbieter). Alle Befunde sind behoben oder stehen oben unter «Abgrenzung»;
-eine zweite Prüfung der Korrekturen steht im Pull Request. Keine Rechtsauskunft.
+die Nachprüfung der Korrekturen («mit Auflagen») ergab drei weitere Punkte, ebenfalls eingearbeitet. Keine Rechtsauskunft.
 
 | Prüfung | Status |
 | --- | --- |
-| Datenschutz- und Code-Prüfung der ersten Fassung | Erledigt 🟢 |
+| Datenschutz- und Code-Prüfung, Nachprüfung der Korrekturen | Erledigt 🟢 |

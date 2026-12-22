@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Durchsetzung der Passkey-Pflicht für Konten aus EduKSX-Ident (KONZEPT-ANMELDUNG §3d, PM1 bis PM8 und PD1 bis PD3;
@@ -270,7 +271,7 @@ final class PasskeyEnforcement
             throw PasskeyEnforcementRefused::because('account_missing');
         }
         if (self::installed()) {
-            self::change(null, 'off', 'command', null, new Actor('console'), ['account' => Str::isUuid($accountId) ? strtolower($accountId) : null]);
+            self::turnOff('command', null, new Actor('console'), ['account' => Str::isUuid($accountId) ? strtolower($accountId) : null]);
         }
     }
 
@@ -283,7 +284,7 @@ final class PasskeyEnforcement
     public static function endForLocalMode(?Authenticatable $admin, ?Actor $actor = null): void
     {
         if (self::installed()) {
-            self::change(null, 'off', 'mode_local', $admin, $actor);
+            self::turnOff('mode_local', $admin, $actor);
         }
     }
 
@@ -414,6 +415,22 @@ final class PasskeyEnforcement
     }
 
     /**
+     * Notausgang (Befehl, Wechsel auf `local`): schaltet auch dann aus, wenn das Sicherheitsprotokoll nicht schreibbar ist.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    private static function turnOff(string $reason, ?Authenticatable $admin, ?Actor $actor, array $details = []): void
+    {
+        try {
+            self::change(null, 'off', $reason, $admin, $actor, $details);
+        } catch (Throwable $e) {
+            rescue(fn () => report($e), report: false);
+            self::change(null, 'off', $reason, $admin, $actor, log: false);
+            rescue(fn () => Log::critical('Passkey-Durchsetzung ausgeschaltet, Eintrag im Sicherheitsprotokoll fehlt.', ['reason' => $reason]), report: false);
+        }
+    }
+
+    /**
      * Stand wechseln: unter Sperre neu gelesen, Zeile und Protokoll zusammen oder gar nicht, Ereignis nach dem Abschluss.
      * So überschreibt ein gleichzeitiges Einschalten nie das Ausschalten im Notfall.
      *
@@ -421,9 +438,9 @@ final class PasskeyEnforcement
      * @param  array<string, mixed>  $details
      * @return bool false, wenn der Stand inzwischen ein anderer ist (ohne Wirkung)
      */
-    private static function change(?string $expected, string $to, string $reason, ?Authenticatable $admin, ?Actor $actor = null, array $details = []): bool
+    private static function change(?string $expected, string $to, string $reason, ?Authenticatable $admin, ?Actor $actor = null, array $details = [], bool $log = true): bool
     {
-        return DB::transaction(function () use ($expected, $to, $reason, $admin, $actor, $details): bool {
+        return DB::transaction(function () use ($expected, $to, $reason, $admin, $actor, $details, $log): bool {
             self::latest(lock: true);   // wartet auf einen laufenden Wechsel; dessen neue Zeile zeigt erst das zweite Lesen
             $latest = self::latest(lock: true);
             $from = self::effective($latest);
@@ -435,10 +452,14 @@ final class PasskeyEnforcement
             } elseif ($expected === null ? $from === $to : $from !== $expected) {
                 return false;
             }
-            $now = CarbonImmutable::now();
-            DB::table(self::TABLE)->insert(['id' => (string) Str::uuid7(), 'stage' => $to, 'reason' => $reason, 'changed_at' => $latest !== null && $latest['at']->greaterThan($now) ? $latest['at'] : $now]);
-            self::log('auth.passkey_enforcement_changed', ['from' => $from, 'to' => $to] + $details, $actor ?? ($admin !== null ? self::actor($admin) : Actor::system()), $reason);
-            DB::afterCommit(fn () => event(new PasskeyEnforcementChanged($from, $to, $reason)));
+            // immer nach der letzten Zeile, auch wenn die Uhr dieses Servers nachgeht: sonst gälte die alte weiter
+            $now = CarbonImmutable::now()->startOfSecond();
+            DB::table(self::TABLE)->insert(['id' => (string) Str::uuid7(), 'stage' => $to, 'reason' => $reason, 'changed_at' => $latest !== null && $latest['at']->greaterThanOrEqualTo($now) ? $latest['at']->addSecond() : $now]);
+            if ($log) {
+                self::log('auth.passkey_enforcement_changed', ['from' => $from, 'to' => $to] + $details, $actor ?? ($admin !== null ? self::actor($admin) : Actor::system()), $reason);
+            }
+            // ein Fehler beim Melden ändert nichts am Wechsel
+            DB::afterCommit(fn () => rescue(fn () => event(new PasskeyEnforcementChanged($from, $to, $reason))));
 
             return true;
         });

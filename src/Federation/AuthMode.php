@@ -154,13 +154,13 @@ final class AuthMode
         if ($mode === $from) {
             return;
         }
-        DB::transaction(function () use ($mode, $provider, $accountId, $from, $admin): void {
+        DB::transaction(function () use ($mode, $provider, $admin): void {
             self::store($mode, $provider, $mode === 'local' ? 'step_up' : 'probe');
-            self::log('auth.mode_changed', $accountId, ['from' => $from, 'to' => $mode, 'provider' => $provider]);
             if ($mode === 'local') {
                 PasskeyEnforcement::endForLocalMode($admin);
             }
         });
+        self::log('auth.mode_changed', $accountId, ['from' => $from, 'to' => $mode, 'provider' => $provider]);
         if ($mode !== 'local' && $accounts instanceof ModeAccounts) {
             $accounts->revokeLocalSessions($admin);
         }
@@ -180,11 +180,11 @@ final class AuthMode
         if ($from === 'local') {
             return;
         }
-        DB::transaction(function () use ($accountId, $from): void {
+        DB::transaction(function (): void {
             self::store('local', null, 'command');
-            self::log('auth.mode_changed', null, ['from' => $from, 'to' => 'local', 'provider' => null, 'account' => Str::isUuid($accountId) ? strtolower($accountId) : null], 'command', new Actor('console'));
             PasskeyEnforcement::endForLocalMode(null, new Actor('console'));
         });
+        self::log('auth.mode_changed', null, ['from' => $from, 'to' => 'local', 'provider' => null, 'account' => Str::isUuid($accountId) ? strtolower($accountId) : null], 'command', new Actor('console'));
         event(new AuthModeChanged($from, 'local', null));
     }
 
