@@ -5,6 +5,18 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## #404 und #405 (22.12.2026, Freigabe Markus)
+
+Branch `claude/project-thread-1kvfoy`. Datenschutzprüfung des Codes: «mit Auflagen», nichts Blockierendes.
+
+| Punkt | Status |
+| --- | --- |
+| #404: Migration `2026_12_22_000100` ergänzt `clear_erasable`, `target_salt` und den Index auf das Ziel; `000500` und `000800` legen sie bei anderer Reihenfolge selbst an; Leeren ohne `erased_at` bricht nicht ab | Im Test |
+| #405: Refresh-Token, das der Core nicht behält, wird widerrufen (Bestätigung, Anmeldung, Erneuerung) | Im Test |
+| Widerruf auch in Randfällen (gleichzeitiges Abmelden, Antwort ohne ID-Token), Verhalten von Ident bei Sperre: #409 (`triage`) | Offen |
+| Vormerkung zum Leeren geht bei einem zweiten Halt verloren: #410 (`triage`) | Offen |
+| Auf test prüfen, ob der Widerruf bei Zitadel nur das neue Token trifft (Testliste #405) | Offen |
+
 ## #402 (22.12.2026, Freigabe Markus)
 
 Plan und Prüfung: [PLAN-402](plan/PLAN-402-faktor-ueber-amr-2026-12.md). Branch `claude/project-thread-csltam`.

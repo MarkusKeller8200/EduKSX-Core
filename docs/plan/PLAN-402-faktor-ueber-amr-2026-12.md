@@ -56,4 +56,4 @@ Urteil: Code und Nachtrag im Konzept (PP8, §4) «mit Auflagen». Keine Rechtsau
 | Doku an den Code angleichen (F98, PLAN-OIDC, Folgenabschätzung, CHANGELOG) | nachgeführt | Erledigt 🟢 |
 | Risiko «älterer Faktor gilt als frisch» in der Folgenabschätzung | AS-Tabelle | Erledigt 🟢 |
 | Vorschläge zu PP-O6 schärfen (oben eingearbeitet), «derselbe Beleg» in §4 klarstellen, Beschreibung von `acr` im Schema | Issue in EduKSX-Architektur | Offen |
-| Gescheiterte Bestätigung: neu erhaltenes Refresh-Token widerrufen (bestand schon vorher) | eigenes Issue | Offen |
+| Gescheiterte Bestätigung: neu erhaltenes Refresh-Token widerrufen (bestand schon vorher) | #405 | Im Test |

@@ -19,6 +19,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Zweitmeinung zum Rollenkonzept als gekürzte Fassung (#387):** `docs/ZWEITMEINUNG-ROLLENKONZEPT-2026-12.md` hält
   die Begründung zu den Entscheiden E31 ff. fest, mit Status je Punkt (Stand 20.12.2026). Reine Dokumentation.
 
+- **Migration `2026_12_22_000100` (Sicherheitsprotokoll, #404):** ergänzt Spalten und einen Index, die fehlen, wenn ein
+  Modul die Migrationen einzeln und in anderer Reihenfolge übernommen hat (`security_hold_entries.clear_erasable`,
+  `security_events.target_salt`, `security_events_target_index`). Bei vollständigem Stand ändert sie nichts.
+  **Übernahme nötig:** `php artisan vendor:publish --tag=eduksx-security-migrations`, dann `migrate`. **Reihenfolge:** immer
+  den ganzen Tag veröffentlichen und alle Dateien zusammen ausführen, nie einzelne auswählen; Laravel führt sie nach
+  Dateiname in der richtigen Reihenfolge aus.
+
 ### Geändert
 - **Zugangscode aus dem Brief nur mit Einmalcode je Sitzung (#391; Rollenkonzept 1.41, E103, ändert E71; Architektur
   RO21 b):** `GuestAccess::redeem()` löst keinen Zugangscode mehr allein ein. Neu prüft `verifyAccessCode($token,
@@ -32,6 +39,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   aufruft (Tests), setzt `amr` = `['mfa']`. `Testing\FakeIdent` stellt `amr` wie Zitadel aus (`$mfa`, neu `$amr`).
 
 ### Behoben
+- **Leerbare Angabe leeren ohne Aufbewahrung (#404):** `SecurityLog::clearErasable()`, `clearErasableEndingWith()` und
+  `ProcessingRestrictions::forgetRecord()` brachen ab, wenn die Spalte `erased_at` (Migration `2026_12_18_000800`)
+  fehlte. Fehlt nur `clear_erasable`, geht ein Halt trotzdem vor; der Eintrag wird dann beim Aufheben ganz geleert.
+  `2026_12_18_000500` und `2026_12_18_000800` legen abhängige Spalten jetzt auch bei anderer Reihenfolge selbst an.
+- **Refresh-Token von Ident, das der Core nicht behält, wird widerrufen (#405):** nach gescheiterter Bestätigung,
+  abgewiesener Anmeldung und abgewiesener Erneuerung. Die laufende Sitzung behält ihr eigenes Token.
 - **Zweiter Faktor über Ident (#402; KONZEPT-ANMELDUNG §4 «Belege je Anbieterart»):** Der Core erkennt ihn an `mfa` in
   `amr`; bisher verlangte er `acr` = `mfa`, das Zitadel nicht liefert. Im Claim-Zustand steht nur das Ergebnis, nie das
   verwendete Mittel. Die Bestätigung schickt kein `acr_values` mehr. Neu nennt `ProviderFactor::passkey()` den Beleg für

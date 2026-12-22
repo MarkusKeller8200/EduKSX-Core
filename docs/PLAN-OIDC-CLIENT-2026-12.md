@@ -194,7 +194,7 @@ Code im Modul. Step-up (R7): `GET {präfix}/{anbieter}/bestaetigen` mit `prompt=
 | P221-3 | Schlüssel aus `APP_KEY` und Griff | HKDF-SHA256, AES-256-GCM je Griff | Im Test |
 | P221-4 | Griff 256 Bit, neu bei Anmeldung und Step-up, alter Eintrag sofort weg | `store()`; bei anderen Wechseln der Sitzungs-ID zieht der Griff mit (an das Konto gebunden) | Im Test |
 | P221-5 | Löschen bei Abmelden, Ablauf der Sitzung, gescheiterter Erneuerung, Sperre, Löschung von Konto und Organisation | `FederationController::logout`, `SessionTimeout`, `IdentClaims::fail()`, Sperrstand, `IdentAccountEvents` | Im Test |
-| P221-6 | Widerruf beim Anbieter | `TokenClient::revoke()` (RFC 7009) beim Abmelden, Ablauf, Fehler, Step-up und neuer Anmeldung | Im Test |
+| P221-6 | Widerruf beim Anbieter | `TokenClient::revoke()` (RFC 7009) beim Abmelden, Ablauf, Fehler, Step-up und neuer Anmeldung; das neue Token auch nach gescheiterter Bestätigung, Anmeldung oder Erneuerung (`IdentClaims::revokeUnused()`, #405). Randfälle: #409 | Im Test |
 | P221-7 | Eigener Präfix; Cache-Store im Datenschutzdokument des Moduls nennen, Datenbank-Cache ins Löschkonzept | Präfix `eduksx.ident_claims.`; Pflicht im Modul (ANLEITUNG-ROLLENMODELL §5) | Offen (je Modul) |
 | P221-8 | Kein `eduksx_orgs`, nur nötige Claims; Verzeichnisse ohne Klartext | `IdentClaims::KEEP`; Verzeichnisse mit HMAC | Im Test |
 | P221-9 | Lebensdauer, Rotation und Widerruf der Refresh-Tokens in Ident | EduKSX-Ident #36 | Offen |

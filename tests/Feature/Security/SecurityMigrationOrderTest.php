@@ -6,8 +6,10 @@ use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
+use EduKSX\Core\Testing\AssertsConformance;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -15,6 +17,7 @@ use Illuminate\Support\Facades\Schema;
 /** Migrationen des Sicherheitsprotokolls einzeln und in anderer Reihenfolge übernommen (Core #404). */
 final class SecurityMigrationOrderTest extends TestCase
 {
+    use AssertsConformance;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000c001';
@@ -65,7 +68,7 @@ final class SecurityMigrationOrderTest extends TestCase
     public function test_leerbare_angabe_vor_der_aufbewahrung(): void
     {
         $this->rebuild(self::CREATE, self::ERASABLE, self::TARGET, self::RETENTION, self::REQUESTS);
-        $this->assertFalse(Schema::hasColumn('security_hold_entries', 'clear_erasable'), 'Ausgangslage aus #404');
+        Schema::table('security_hold_entries', fn (Blueprint $t) => $t->dropColumn('clear_erasable'));   // Stand mit den Migrationen bis 0.10.0
 
         $this->migrate(self::COMPLETE);
 
@@ -83,11 +86,35 @@ final class SecurityMigrationOrderTest extends TestCase
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 
+    /** Spalte samt Regel entfernen; SQLite baut dafür nichts neu, die Regel hängt an der Spalte. */
+    private function dropTargetSalt(): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('alter table "security_events" drop constraint "security_events_target_salt_check"');
+        }
+        DB::statement('alter table "security_events" drop column "target_salt"');
+    }
+
+    /** Die ergänzende Migration lief schon, bevor die fehlenden dazukommen: Diese legen alles selbst an. */
+    public function test_abschluss_vor_den_uebrigen(): void
+    {
+        $this->rebuild(self::CREATE, self::ERASABLE, self::SALTS, self::COMPLETE, self::TARGET, self::RETENTION);
+
+        $this->assertTrue(Schema::hasColumn('security_hold_entries', 'clear_erasable'));
+        $this->assertTrue(Schema::hasColumn('security_events', 'target_salt'));
+        $this->assertTrue(Schema::hasIndex('security_events', 'security_events_target_index'));
+
+        $this->rebuild(self::CREATE, self::RETENTION, self::COMPLETE, self::TARGET);
+        $this->assertTrue(Schema::hasIndex('security_events', 'security_events_target_index'));
+        $this->assertDatabaseConforms();
+    }
+
     public function test_salz_vor_dem_ziel(): void
     {
         $this->rebuild(self::CREATE, self::RETENTION, self::SALTS, self::TARGET);
-        $this->assertFalse(Schema::hasColumn('security_events', 'target_salt'));
-        $this->assertFalse(Schema::hasIndex('security_events', 'security_events_target_index'));
+        // Stand mit den Migrationen bis 0.10.0: Salz und Index fehlen
+        Schema::table('security_events', fn (Blueprint $t) => $t->dropIndex('security_events_target_index'));
+        $this->dropTargetSalt();
 
         $this->migrate(self::COMPLETE);
 
@@ -136,6 +163,7 @@ final class SecurityMigrationOrderTest extends TestCase
     public function test_halt_geht_vor_auch_ohne_die_spalte(): void
     {
         $this->rebuild(self::CREATE, self::ERASABLE, self::TARGET, self::RETENTION);
+        Schema::table('security_hold_entries', fn (Blueprint $t) => $t->dropColumn('clear_erasable'));
         $event = $this->restricted();
         $hold = SecurityHolds::place(self::ORG, 'G-1', 'incident', ['event_ids' => [$event]], now()->addDays(30));
 
