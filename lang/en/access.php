@@ -203,6 +203,7 @@ return [
     'audit_disclose' => 'Show information',
     'audit_disclosure_for' => 'Information about account :account',
     'audit_disclosure_caption' => 'Entries about this account',
+    'audit_scope' => 'Scope: only entries of this organisation. The part without an organisation (for example failed sign-ins, platform roles) is supplied by the platform operator on request; please ask for it there and add it to the disclosure. Entries of other organisations are not visible here; the person asks for them there directly.',
     'audit_role' => 'Role of the account',
     'audit_role_actor' => 'Acted',
     'audit_role_target' => 'Was the target',

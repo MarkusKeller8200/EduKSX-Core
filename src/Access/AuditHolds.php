@@ -6,9 +6,8 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
-use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
-use EduKSX\Core\Federation\ProviderKind;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
@@ -295,32 +294,27 @@ final class AuditHolds
      */
     private static function accountOf(string $subject): ?string
     {
-        $issuer = self::issuer();
+        $issuer = IdentAccounts::issuer();
         $account = $issuer !== null ? IdentityLinks::accountForSubject($issuer, $subject) : null;
 
         return $account !== null && Str::isUuid($account) ? strtolower($account) : null;
     }
 
+    /**
+     * Fehlt zur ausgewählten Person die Verknüpfung zwischen Kennung aus Ident und Konto im Modul? Dann erfasst der Halt
+     * nur Einträge mit genau dieser Angabe. Falsch, wenn das Modul keine Anmeldung über Ident hat.
+     */
+    private static function unlinked(string $actorId): bool
+    {
+        return IdentAccounts::issuer() !== null && self::accountOf($actorId) === null && self::subjectOf($actorId) === null;
+    }
+
     /** Kennung aus Ident zu einem Konto im Modul, wenn die Auswahl das Konto nennt. */
     private static function subjectOf(string $account): ?string
     {
-        $issuer = self::issuer();
+        $issuer = IdentAccounts::issuer();
 
         return $issuer !== null && Str::isUuid($account) ? IdentityLinks::subjectForAccount($issuer, $account) : null;
-    }
-
-    /** Aussteller von Ident: der Anbieter der Art `ident`, auch ohne `ident_provider`; sonst der dort genannte. */
-    private static function issuer(): ?string
-    {
-        $key = config('eduksx.federation.ident_provider');
-        foreach ((array) config('eduksx.federation.providers', []) as $name => $provider) {
-            if (is_array($provider) && ($provider['kind'] ?? null) === ProviderKind::Ident->value) {
-                $key = (string) $name;
-            }
-        }
-        $provider = is_string($key) && $key !== '' ? Federation::provider($key) : null;
-
-        return $provider !== null && Schema::hasTable(Federation::TABLE) ? $provider->issuer : null;
     }
 
     /**
@@ -391,9 +385,10 @@ final class AuditHolds
     }
 
     /**
-     * Laufende Halte und offene Anträge der Organisation.
+     * Laufende Halte und offene Anträge der Organisation. `unlinked`: Im Betrieb mit Ident fehlt zur ausgewählten Person
+     * die Verknüpfung zwischen Kennung und Konto; die Oberfläche warnt, dass der Halt Anmeldungen nicht erfasst (#434).
      *
-     * @return array{holds: list<array{id: string, kind: string, case_ref: string, review_on: string, entries: int, overdue: bool, pending: bool}>, requests: list<array{id: string, step: string, hold_id: string|null, case_ref: string|null, kind: string|null, review_on: string|null, selection: string|null, requested_at: string, own: bool}>}
+     * @return array{holds: list<array{id: string, kind: string, case_ref: string, review_on: string, entries: int, overdue: bool, pending: bool}>, requests: list<array{id: string, step: string, hold_id: string|null, case_ref: string|null, kind: string|null, review_on: string|null, selection: string|null, unlinked: bool, requested_at: string, own: bool}>}
      *
      * @throws AssignmentRefused ohne das Recht
      */
@@ -422,6 +417,8 @@ final class AuditHolds
                     $target !== null && is_string($target['type'] ?? null) && is_string($target['id'] ?? null) => $target['type'].': '.$target['id'],
                     default => null,
                 },
+                // ohne Verknüpfung zwischen Kennung und Konto fehlen dem Halt die Einträge der anderen Seite (#434)
+                'unlinked' => $mark !== null && $row->step === self::PLACE && is_string($payload['actor_id'] ?? null) && self::unlinked($payload['actor_id']),
                 'requested_at' => str_replace(' ', 'T', substr((string) $row->created_at, 0, 19)).'Z', 'own' => is_string($row->requested_by_id) && self::same($row->requested_by_id, $by, $mark !== null),
             ];
         }

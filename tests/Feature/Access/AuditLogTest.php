@@ -189,6 +189,7 @@ final class AuditLogTest extends TestCase
         $result = AuditLog::subject(self::ORG, self::PERSON, 'konto-9');
         $entries = $result['entries'];
         $this->assertTrue($result['complete']);
+        $this->assertSame('organization', $result['scope'], '#434: der Umfang steht in der Auskunft');
 
         $this->assertSame([
             ['occurred_at' => '2026-12-18T08:00:00Z', 'action' => 'login.succeeded', 'role' => 'actor', 'result' => null],

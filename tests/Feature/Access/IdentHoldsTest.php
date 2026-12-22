@@ -15,10 +15,12 @@ use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\FederationAudit;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityLogReader;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -288,6 +290,43 @@ final class IdentHoldsTest extends TestCase
 
         $own = AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, ['actor_id' => $dsb, 'case_ref' => 'ISV-2026-015'] + self::place());
         $this->assertSame(['Wer in der Auswahl steht, entscheidet den Antrag nicht.'], self::refused(fn () => AuditHolds::confirm(self::ORG, $own, self::dsb())));
+    }
+
+    /** #434: Fehlt die Verknüpfung, warnt die Übersicht, dass der Halt nur eine Seite erfasst. */
+    public function test_overview_marks_a_selection_without_link(): void
+    {
+        AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, self::place());
+        $unlinked = fn (): array => array_column(AuditHolds::overview(self::ORG, self::dsb())['requests'], 'unlinked');
+        $this->assertSame([false], $unlinked(), 'ohne Anmeldung über Ident keine Warnung');
+
+        config(['eduksx.federation.providers' => ['ident' => ['kind' => 'ident', 'issuer' => self::IDENT, 'client_id' => 'registry']]]);
+        $this->assertSame([true], $unlinked());
+
+        IdentityLinks::link(new Identity('ident', self::IDENT, self::TARGET), '0f1e2d3c-0000-4000-8000-000000000017');
+        $this->assertSame([false], $unlinked());
+    }
+
+    /** #434: Auskunft über Konto und Kennung zusammen, Kennung zeichengenau, Umfang genannt; nur diese Organisation. */
+    public function test_disclosure_covers_account_and_ident_subject(): void
+    {
+        config(['eduksx.federation.providers' => ['ident' => ['kind' => 'ident', 'issuer' => self::IDENT, 'client_id' => 'registry']]]);
+        $account = '0f1e2d3c-0000-4000-8000-000000000017';
+        IdentityLinks::link(new Identity('ident', self::IDENT, self::TARGET), $account);
+        FederationAudit::record('login.succeeded', 'ident', $account, organizationId: self::ORG);
+        FederationAudit::record('login.succeeded', 'ident', $account);
+        SecurityLog::step('access.x', null, 'ok', null, ['by' => self::TARGET], null, new Actor('user', null));
+
+        foreach ([$account, strtoupper($account), self::TARGET] as $reference) {
+            $who = IdentAccounts::of($reference);
+            $own = SecurityLogReader::subject(self::ORG, $who['account'], $who['subjects']);
+            $this->assertSame(['login.succeeded', 'login.failed'], array_column($own['entries'], 'action'), $reference);   // die Kennung in anderer Schreibweise fehlt
+            $this->assertSame(['actor', 'actor'], array_column($own['entries'], 'role'));
+            $this->assertSame(['organization', true], [$own['scope'], $own['complete']]);
+            $platform = SecurityLogReader::platformSubject($who['account'], $who['subjects']);
+            $this->assertSame(['access.x', 'login.succeeded'], array_column($platform['entries'], 'action'));
+            $this->assertSame('platform', $platform['scope']);
+        }
+        $this->assertSame(['account' => 'fremd', 'subjects' => []], IdentAccounts::of('fremd'));
     }
 
     /** HI1, F18, F35: Das Recht gilt nur aus einem Eintrag der Vorlage für die ganze Organisation, nicht geerbt, nicht delegiert, nicht nur für das Modul. */

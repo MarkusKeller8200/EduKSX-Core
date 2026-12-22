@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
 use Illuminate\Support\Facades\DB;
@@ -183,7 +184,7 @@ final class PlatformAudit
     {
         self::assertReady();
         self::prune();
-        $account = strtolower(trim($account));
+        $account = trim($account);   // nicht klein geschrieben: Kennungen aus Ident gelten zeichengenau (#434)
         $target = self::accountTarget($account);
         [$actor, $by] = self::authorizeOperator($claim, 'access.audit.disclosure_requested', $target, $case);
 
@@ -203,7 +204,7 @@ final class PlatformAudit
      * Zweiter Schritt (PP6): Eine zweite Person des Plattformbetriebs bestätigt, erst dann liefert der Core die Auskunft.
      * Der Vorgang wird danach gelöscht; das Konto bleibt nur im Eintrag der Auskunft (wie bei {@see AuditLog::platformSubject()}).
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform'}
      *
      * @throws AssignmentRefused
      */
@@ -220,13 +221,15 @@ final class PlatformAudit
         $target = self::accountTarget($account);
         [$actor, $by] = self::authorizeOperator($claim, 'access.audit.disclosed', $target, $case, (string) $row->requested_by);
 
-        /** @var array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool} $result */
+        /** @var array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform'} $result */
         $result = DB::transaction(function () use ($row, $account): array {
             if (DB::table(self::REQUESTS)->where('id', $row->id)->delete() !== 1) {
                 throw new AssignmentRefused(['Der Vorgang ist bereits erledigt.']);
             }
 
-            return SecurityLogReader::platformSubject($account);
+            $who = IdentAccounts::of($account);
+
+            return SecurityLogReader::platformSubject($who['account'], $who['subjects']);
         });
         SecurityLog::step('access.audit.disclosed', $target, 'ok', null,
             [...PlatformAssignments::by($by), 'platform' => true, 'operators' => true, 'request_id' => (string) $row->id,
@@ -388,7 +391,7 @@ final class PlatformAudit
             throw new AssignmentRefused(['Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
         }
 
-        return ['type' => 'account', 'id' => $account];
+        return ['type' => 'account', 'id' => strtolower($account)];
     }
 
     private static function heldWithin(string $subject, string $role): bool

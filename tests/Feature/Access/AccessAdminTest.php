@@ -357,7 +357,7 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/protokoll?von=2026-12-19&bis=2026-12-18', self::as('konto-9'))->assertSessionHasErrors('filter');
 
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
-            ->assertSee('Auskunft zum Konto konto-17')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('konto');
+            ->assertSee('Auskunft zum Konto konto-17')->assertSee('Umfang: nur Einträge dieser Organisation.')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('konto');
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'vorname.name@schule.example'], self::as('konto-9'))->assertSessionHasErrors('konto');
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-17'))->assertForbidden();
 

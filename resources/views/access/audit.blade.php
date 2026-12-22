@@ -84,6 +84,7 @@
     @if ($disclosure !== null)
         <section aria-labelledby="auskunft-titel">
             <h3 id="auskunft-titel">{{ __('eduksx::access.audit_disclosure_for', ['account' => $disclosure['account']]) }}</h3>
+            <p>{{ __('eduksx::access.audit_scope') }}</p>
             @if (! $disclosure['complete'])
                 <p role="alert">{{ __('eduksx::access.audit_incomplete') }}</p>
             @endif

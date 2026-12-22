@@ -203,6 +203,7 @@ return [
     'audit_disclose' => 'Mostrare le informazioni',
     'audit_disclosure_for' => 'Informazioni sul conto :account',
     'audit_disclosure_caption' => 'Voci relative a questo conto',
+    'audit_scope' => 'Portata: solo voci di questa organizzazione. La parte senza organizzazione (per esempio accessi non riusciti, ruoli della piattaforma) è fornita su richiesta dal gestore della piattaforma; richiederla e allegarla alle informazioni. Le voci di altre organizzazioni non sono visibili qui; la persona le richiede direttamente a queste.',
     'audit_role' => 'Ruolo del conto',
     'audit_role_actor' => 'Ha agito',
     'audit_role_target' => 'Era la destinazione',

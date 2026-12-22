@@ -542,12 +542,18 @@ SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch od
 $seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
 $export = AuditLog::export($organizationId, $wer, ['from' => $von], 'Auftrag ISV-2026-014');   // eigenes Recht `access.audit.export`
 $seite = AuditLog::platformEntries($plattformClaim, PlatformAudit::INCIDENT, 'ISV-2026-0042', ['action' => 'auth.']);   // nur ohne Organisation, feste Rechte des Core (#343), ab Werk aus
-$auskunft = AuditLog::platformSubject($plattformClaim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);   // Auskunft mit Plattformrollen; dazu subject() je Organisation
+$auskunft = AuditLog::platformSubject($plattformClaim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);   // Teil ohne Organisation, geht an die Schule, die Auskunft gibt
 $vorgang = PlatformAudit::requestDisclosure($betrieb1, $konto, 'ISV-2026-0044');   // ohne dritte Person: Auskunft zu zweit (PP6)
 $auskunft = PlatformAudit::confirmDisclosure($betrieb2, $vorgang);
 $antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold_id' => $hold]);   // Recht `access.audit.hold`
 AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
 ```
+
+**Auskunft an eine Person (#434):** Die Schule gibt sie. `AuditLog::subject()` liefert ihre Einträge und nennt in `scope` den
+Umfang; den Teil ohne Organisation liefert der Plattformbetrieb zu (`platformSubject()`), Einträge anderer Schulen sieht sie
+nie. Ohne `AuditLog` (Betrieb mit Ident) gehören Konto und Kennung aus Ident zusammen, sonst fehlt ein Teil:
+`$p = IdentAccounts::of($konto); SecurityLogReader::subject($organizationId, $p['account'], $p['subjects'])`. Ist die
+Verknüpfung gelöst, findet die Abfrage nur die übergebene Seite.
 
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur
 Kette (Hash-Version 2, Migration `2026_12_18_000500`); ältere Einträge bleiben mit ihrem bisherigen Hash gültig. Beim

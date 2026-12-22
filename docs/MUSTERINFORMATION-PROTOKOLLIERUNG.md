@@ -118,7 +118,8 @@ Kantons Zürich unter anderem verlangen:
 - **Auskunft:** [Das Organ gibt auf Anfrage eine Auskunft aus dem Protokoll.] Das System liefert dafür eine Übersicht zu
   Ihrem Konto: Zeitpunkt, Art des Vorgangs, Ihre Rolle dabei (handelnd oder betroffen) und Ergebnis, bei
   zusammengefassten Zugriffen auch Anzahl, Beginn und letzten Zeitpunkt. Sie nennt nichts
-  über Dritte und sagt, ob sie vollständig ist. [Ob Sie zusätzliche Angaben erhalten und ob die Auskunft bei einem
+  über Dritte und sagt, ob sie vollständig ist und welchen Umfang sie hat: Einträge dieser Schule. Den Teil ohne Schule
+  holt die Schule beim Plattformbetrieb; Einträge anderer Schulen verlangen Sie dort. [Ob Sie zusätzliche Angaben erhalten und ob die Auskunft bei einem
   laufenden Verfahren eingeschränkt wird, entscheidet das Organ im Einzelfall.]
 - die **Berichtigung** unrichtiger Angaben; geschützte Einträge lassen sich nicht ändern, Sie können aber eine
   Stellungnahme beilegen lassen,
@@ -147,6 +148,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Zugriffe mit besonders schützenswerten Rechten 5 Jahre, Zugriffe mit erhöhtem Schutz 12 Monate | E81, E77 l; `access.decision.sensitive` in Kategorie `sensitive` (#315) | Im Test |
 | Frist ab Ende der Zuweisung bei Rollen und Freigaben; höchstens 10 Jahre ohne Ende | F76; `FROM_END`, `MAX_DAYS` | Im Test |
 | Nach Ablauf bleibt eine leere Hülle ohne Angaben zur Person | F76; `SecurityRetention::CONTENT` | Im Test |
+| Auskunft: Schule gibt sie, Plattformbetrieb liefert den Teil ohne Schule zu (**ZU PRÜFEN** durch die Fachperson Datenschutz) | #434; `scope` in der Auskunft | Im Test |
 | Halt bei Vorfall, Auskunftsgesuch oder Verfahren | F78; `SecurityHolds` | Im Test |
 | Bekanntgaben an Stellen ohne Anmeldung (z. B. Volksschulamt, KESB): erfasst werden Grundlage (Typ und Verweis), Art der empfangenden Stelle und die Referenzen der Datensätze, nie Angaben zur empfangenden Person; Aufbewahrung 5 Jahre; Auskunft nach Datensatz noch offen (O15) | F89; `Security\Disclosures` (#317) | Im Test |
 | Lesen nur eigene Organisation, mit `access.audit.read`; Export mit `access.audit.export`, Begründung, zweitem Faktor | R43, E75, F81; `AuditLog` | Im Test |

@@ -5,6 +5,7 @@ namespace EduKSX\Core\Access;
 use DateTimeImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
@@ -83,7 +84,7 @@ final class AuditLog
     /**
      * Auskunft: Einträge zu einem Konto, ohne Angaben zu Dritten.
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool} `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'organization'} `scope`: nur diese Organisation, der Rest kommt vom Plattformbetrieb bzw. von anderen Organisationen; `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
      *
      * @throws AssignmentRefused ohne das Recht
      */
@@ -94,7 +95,8 @@ final class AuditLog
         }
         $target = ['type' => 'account', 'id' => $account];
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.disclosed', $target);
-        $result = SecurityLogReader::subject($organizationId, $account);
+        $who = IdentAccounts::of($account);   // Konto und Kennung aus Ident zusammen (#434)
+        $result = SecurityLogReader::subject($organizationId, $who['account'], $who['subjects']);
         SecurityLog::step('access.audit.disclosed', $target, 'ok', $organizationId,
             [...self::by($by), 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
 
@@ -154,7 +156,7 @@ final class AuditLog
      * Auskunft zu einem Konto aus den Einträgen ohne Organisation, ohne Angaben zu Dritten (#329; RO16, #343). Recht
      * {@see PlatformAudit::DISCLOSE}; enthält die Schritte zu den Plattformrollen des Kontos (PP9). Gemeldet (PP7).
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform'}
      *
      * @throws AssignmentRefused ohne das Recht, ohne Zweck oder Geschäftsnummer
      */
@@ -163,10 +165,10 @@ final class AuditLog
         if ($account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
             throw new AssignmentRefused(['Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
         }
-        $account = strtolower($account);
-        $target = ['type' => 'account', 'id' => $account];
+        $target = ['type' => 'account', 'id' => strtolower($account)];
         [$actor, $by] = self::authorizePlatform($claim, PlatformAudit::DISCLOSE, 'access.audit.disclosed', $target, $purpose, $case);
-        $result = SecurityLogReader::platformSubject($account);
+        $who = IdentAccounts::of($account);   // vor dem Kleinschreiben: Kennungen aus Ident zeichengenau
+        $result = SecurityLogReader::platformSubject($who['account'], $who['subjects']);
         SecurityLog::step('access.audit.disclosed', $target, 'ok', null,
             [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
         PlatformAudit::report('disclosure', $purpose, count($result['entries']));

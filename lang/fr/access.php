@@ -203,6 +203,7 @@ return [
     'audit_disclose' => 'Afficher les renseignements',
     'audit_disclosure_for' => 'Renseignements sur le compte :account',
     'audit_disclosure_caption' => 'Entrées concernant ce compte',
+    'audit_scope' => 'Étendue : uniquement les entrées de cette organisation. La partie sans organisation (par exemple connexions échouées, rôles de la plateforme) est fournie sur demande par l’exploitant de la plateforme ; veuillez la demander et la joindre aux renseignements. Les entrées d’autres organisations ne sont pas visibles ici ; la personne les demande directement à celles-ci.',
     'audit_role' => 'Rôle du compte',
     'audit_role_actor' => 'A agi',
     'audit_role_target' => 'Était la cible',

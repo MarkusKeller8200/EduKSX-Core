@@ -203,6 +203,7 @@ return [
     'audit_disclose' => 'Auskunft anzeigen',
     'audit_disclosure_for' => 'Auskunft zum Konto :account',
     'audit_disclosure_caption' => 'Einträge zu diesem Konto',
+    'audit_scope' => 'Umfang: nur Einträge dieser Organisation. Den Teil ohne Organisation (zum Beispiel gescheiterte Anmeldungen, Rollen der Plattform) liefert der Plattformbetrieb auf Anfrage dazu; bitte dort anfordern und der Auskunft beilegen. Einträge anderer Organisationen sind hier nicht sichtbar; die Person verlangt sie direkt dort.',
     'audit_role' => 'Rolle des Kontos',
     'audit_role_actor' => 'Hat gehandelt',
     'audit_role_target' => 'War Ziel',
