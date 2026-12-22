@@ -49,7 +49,7 @@ final class FederatedLogin
             $account = $accounts->find($accountId);
             if ($account === null) {
                 IdentityLinks::forgetAccount($accountId);
-                FederationAudit::record('identity.unlinked', $identity->provider, $accountId, 'account_missing');
+                FederationAudit::record('identity.unlinked', $identity->provider, $accountId, 'account_missing', organizationId: $identity->organizationId);
 
                 throw FederationFailed::because('account_missing');
             }
@@ -76,7 +76,7 @@ final class FederatedLogin
             return $account;
         });
         if ($account !== null) {
-            FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier());
+            FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier(), organizationId: $identity->organizationId);
 
             return self::login($request, $accounts, $account, $identity, $profile);
         }
@@ -119,6 +119,8 @@ final class FederatedLogin
             'object_id' => $identity->objectId,
             'at' => CarbonImmutable::now()->getTimestamp(),
         ] + ($accountId !== null ? ['account' => $accountId] : [])
+            // für das Protokoll (#428), nur verschlüsselt und nur bis zur Bestätigung
+            + ($identity->organizationId !== null ? ['organization_id' => $identity->organizationId] : [])
             // Abmeldung vom Anbieter während der Bestätigung (#415), nur HMAC-Werte
             + (FederatedSessions::enabled() ? ['logout' => FederatedSessions::describe($identity)] : []))));
 
@@ -147,7 +149,7 @@ final class FederatedLogin
     {
         $data = self::pendingData($request);
 
-        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
+        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null, organizationId: $data['organization_id'] ?? null);
     }
 
     /** @return array<string, mixed>|null */
@@ -189,7 +191,7 @@ final class FederatedLogin
             throw $e;
         }
         IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
-        FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier());
+        FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier(), organizationId: $identity->organizationId);
         $request->session()->forget(self::SESSION);
         $request->session()->regenerate();
 
@@ -220,7 +222,7 @@ final class FederatedLogin
             $request->session()->forget(Federation::SESSION_FACTOR);
         }
         AuthMode::rememberProbe($request, $identity->provider, (string) $account->getAuthIdentifier());
-        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier(), providerFactor: $identity->providerFactor);
+        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier(), providerFactor: $identity->providerFactor, organizationId: $identity->organizationId);
 
         return $response;
     }

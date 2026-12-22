@@ -61,6 +61,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   einen Zeitpunkt übergeben; Glossary, Registry und Ident nutzen die Funktion nicht.
 
 ### Behoben
+- **Halt der Schule erfasst Anmeldungen über Ident (#428):** Anmelden, Abmelden, Verknüpfen und Bestätigen über Ident tragen
+  im Sicherheitsprotokoll die Organisation aus dem geprüften Token, wo sie bekannt ist. Damit sehen sie auch Personen der
+  Schule mit `access.audit.read`; die Liste der Plattform zeigt sie nicht mehr. Ein Halt auf die Kennung aus Ident findet sie
+  über das verknüpfte Konto. Ohne bekannte Organisation (z. B. gescheiterte Anmeldung) bleibt ein Eintrag bei der Plattform
+  und fällt unter keinen Halt einer Schule. Ältere Einträge ändern sich nicht. Schreibt ein Modul selbst mit
+  `FederationAudit::record()`, übergibt es `organizationId`.
 - **Token ohne Modulrollen, aber mit Plattformrollen (#414):** Der Core wies ein Token von Ident mit leerem `modules` als
   ungültig ab (`claims_invalid`); die Plattformrollen galten dann nicht.
 - **Offene Verknüpfung endet mit der nächsten Anmeldung (#419):** Bisher liess sie sich in derselben Browsersitzung noch bis
