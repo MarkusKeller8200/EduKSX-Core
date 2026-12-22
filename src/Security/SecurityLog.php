@@ -564,6 +564,7 @@ final class SecurityLog
         if ($ids === [] || ! SecurityRetention::installed()) {
             return ['erased' => 0, 'deferred' => 0];
         }
+
         return DB::transaction(function () use ($ids): array {
             SecurityHolds::lockEvents($ids);
             $held = SecurityHolds::installed() ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
