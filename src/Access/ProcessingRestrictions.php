@@ -494,10 +494,8 @@ final class ProcessingRestrictions
      * {@see AUTHORITY_BLOCK_DAYS} Tagen keiner Person das Recht entzogen oder gesperrt wurde, weder über die Zuweisung
      * noch über eine Änderung der Zuordnung (F87 b).
      *
-     * Den zweiten Faktor liest der Core am besten selbst aus der Sitzung: Das Modul gibt die Anfrage weiter
-     * ({@see StepUp::isFresh()}, F87 a); angemeldet sein muss dort die bestätigende Person `$by`. Gibt es eine Unix-Zeit, muss sie aus dem geprüften Token (`auth_time`) oder der
-     * eigenen Sitzung stammen, nie aus einer Eingabe; sie darf höchstens {@see RoleClaim::STEP_UP_MAX_AGE} Sekunden alt
-     * und nicht in der Zukunft liegen.
+     * Den zweiten Faktor liest der Core selbst aus der Sitzung der übergebenen Anfrage ({@see StepUp::isFresh()}, F87 a);
+     * angemeldet sein muss dort die bestätigende Person `$by`. Ein Zeitpunkt genügt nicht mehr (F100 e, #418).
      *
      * Gesperrt ist der Weg auch nach einem Entzug über die Freigabe des Manifests, nach einem Wechsel des Schalters
      * `eduksx.access_mappings.enabled` oder einer Änderung der Rechte im Manifest und nach dem Ablauf einer Zuweisung
@@ -510,11 +508,11 @@ final class ProcessingRestrictions
      * jede andere Antwort, ein Fehler oder keine Antwort lässt die Einschränkung bestehen. Hat das Schulpräsidium selbst
      * das Recht, bestätigt es als zweite Person ({@see confirmLift()}), nicht hier (EA5).
      *
-     * @param  int|Request|null  $secondFactorAt  Anfrage mit Sitzung; die Unix-Zeit ist abgekündigt (F100 e) und entfällt mit 0.11.0; mit Ident null
+     * @param  Request|null  $secondFactorAt  Anfrage mit der Sitzung der bestätigenden Person; mit Ident null
      *
      * @throws ProcessingRestrictionRefused
      */
-    public static function confirmLiftAsApprovingAuthority(string $organizationId, string $restrictionId, string|RoleClaim $by, int|Request|null $secondFactorAt = null): void
+    public static function confirmLiftAsApprovingAuthority(string $organizationId, string $restrictionId, string|RoleClaim $by, ?Request $secondFactorAt = null): void
     {
         $target = Str::isUuid($restrictionId) ? ['type' => self::TARGET, 'id' => strtolower($restrictionId)] : null;
         $claim = $by instanceof RoleClaim ? $by : null;
@@ -928,25 +926,13 @@ final class ProcessingRestrictions
     }
 
     /**
-     * Frischer zweiter Faktor (F87 a): aus der Sitzung der Anfrage, die der bestätigenden Person gehören muss, oder als
-     * Unix-Zeit, nie älter und nie in der Zukunft.
+     * Frischer zweiter Faktor (F87 a): aus der Sitzung der Anfrage, die der bestätigenden Person gehören muss.
      */
-    private static function freshFactor(int|Request|null $secondFactor, string $by): bool
+    private static function freshFactor(?Request $secondFactor, string $by): bool
     {
-        if ($secondFactor instanceof Request) {
-            $user = $secondFactor->user();
+        $user = $secondFactor?->user();
 
-            return $user !== null && self::same((string) $user->getAuthIdentifier(), $by) && StepUp::isFresh($secondFactor);
-        }
-        if ($secondFactor === null) {
-            return false;
-        }
-        // abgekündigt (F100 e): ohne Bindung an die bestätigende Person; entfällt mit 0.11.0. Nie `$by` oder die Zeit ins Log
-        @trigger_error('ProcessingRestrictions::confirmLiftAsApprovingAuthority() mit Unix-Zeit ist abgekündigt und entfällt mit 0.11.0; bitte die Anfrage mit Sitzung übergeben.', E_USER_DEPRECATED);
-        Log::warning('Eingeschränkte Bearbeitung: zweiter Faktor als Unix-Zeit übergeben (abgekündigt, entfällt mit 0.11.0).');
-        $age = CarbonImmutable::now('UTC')->getTimestamp() - $secondFactor;
-
-        return $age >= -RoleClaim::CLOCK_SKEW && $age <= RoleClaim::STEP_UP_MAX_AGE;
+        return $secondFactor !== null && $user !== null && self::same((string) $user->getAuthIdentifier(), $by) && StepUp::isFresh($secondFactor);
     }
 
     /**

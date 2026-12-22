@@ -5,15 +5,24 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
-## #409 und #410 (22.12.2026, Freigabe Markus)
-
-Branch `claude/project-thread-fyx4uv`.
+## Vorbereitung 0.11.0 (22.12.2026)
 
 | Punkt | Status |
 | --- | --- |
-| #409: Claim-Zustand entsteht nach dem Abmelden während einer Erneuerung nicht neu; jedes nicht verwendete Refresh-Token wird widerrufen, auch aus einer Antwort ohne ID-Token und bei unerwarteten Fehlern | Im Test |
-| #409 Punkt 3: Bei Sperre oder Löschung über Ident löscht der Core nur den Zustand, die Ungültigkeit des Tokens ist Sache von Ident (`docs/PLAN-OIDC-CLIENT-2026-12.md` §10, P221-9) | Im Test |
-| #410: Ein zweiter Halt übernimmt die Vormerkung; beim Aufheben geht sie auf die verbleibenden Halte über | Im Test |
+| #418: abgekündigte Unix-Zeit beim zweiten Faktor entfernt (F100 e) | Im Test |
+| #352, #95, #86, #365, #386, #98 in den Meilenstein «0.13.0 – Notfallkonten und Benutzerverwaltung» verschoben (Kachel 22.12.2026); Glossary #202 wartet auf #352 | Erledigt |
+| Vorabversion 0.11.0-beta.1 freigeben, damit ein Modul #401, #402 und #405 auf test prüfen kann | Offen |
+| #401, #402, #404, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+
+## #409 und #410 (22.12.2026, Freigabe Markus)
+
+PR 416 gemergt, beide Issues geschlossen.
+
+| Punkt | Status |
+| --- | --- |
+| #409: Claim-Zustand entsteht nach dem Abmelden während einer Erneuerung nicht neu; jedes nicht verwendete Refresh-Token wird widerrufen, auch aus einer Antwort ohne ID-Token und bei unerwarteten Fehlern | Erledigt |
+| #409 Punkt 3: Bei Sperre oder Löschung über Ident löscht der Core nur den Zustand, die Ungültigkeit des Tokens ist Sache von Ident (`docs/PLAN-OIDC-CLIENT-2026-12.md` §10, P221-9) | Erledigt |
+| #410: Ein zweiter Halt übernimmt die Vormerkung; beim Aufheben geht sie auf die verbleibenden Halte über | Erledigt |
 | Auf test prüfen, ob Zitadel nach Sperre und Löschung keine Tokens mehr ausstellt (P221-9, Ident `docs/BETRIEB.md` §13) | Offen |
 
 ## #404 und #405 (22.12.2026, Freigabe Markus)
@@ -24,8 +33,8 @@ Branch `claude/project-thread-1kvfoy`. Datenschutzprüfung des Codes: «mit Aufl
 | --- | --- |
 | #404: Migration `2026_12_22_000100` ergänzt `clear_erasable`, `target_salt` und den Index auf das Ziel; `000500` und `000800` legen sie bei anderer Reihenfolge selbst an; Leeren ohne `erased_at` bricht nicht ab | Im Test |
 | #405: Refresh-Token, das der Core nicht behält, wird widerrufen (Bestätigung, Anmeldung, Erneuerung) | Im Test |
-| Widerruf auch in Randfällen (gleichzeitiges Abmelden, Antwort ohne ID-Token), Verhalten von Ident bei Sperre: #409 | Im Test |
-| Vormerkung zum Leeren geht bei einem zweiten Halt verloren: #410 | Im Test |
+| Widerruf auch in Randfällen (gleichzeitiges Abmelden, Antwort ohne ID-Token), Verhalten von Ident bei Sperre: #409 | Erledigt |
+| Vormerkung zum Leeren geht bei einem zweiten Halt verloren: #410 | Erledigt |
 | Auf test prüfen, ob der Widerruf bei Zitadel nur das neue Token trifft (Testliste #405) | Offen |
 
 ## #402 (22.12.2026, Freigabe Markus)
