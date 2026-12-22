@@ -1,5 +1,7 @@
 # EduKSX-Core – Projektstand
 
+> Stand 22.12.2026 (69): Vorabversion 0.11.0-beta.4 mit #439 (Organisation bei der Anmeldung über Ident), zum Prüfen auf test.
+>
 > Stand 22.12.2026 (68): Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431 und #434, zum Prüfen auf test.
 >
 > Stand 22.12.2026 (67): Prüfungen nur für die Anzeige stehen nicht mehr als Zugriff im Sicherheitsprotokoll
