@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 22.12.2026 (67): Prüfungen nur für die Anzeige stehen nicht mehr als Zugriff im Sicherheitsprotokoll
+> (`AccessGates::shows()`, #431, Rollenkonzept 1.44); Rollenkonzept 1.43 zu #428. Im Test, nicht veröffentlicht.
+>
 > Stand 22.12.2026 (66): Gleiche erlaubte Zugriffe mit fachlichen Plattformrechten stehen je Stunde einmal im
 > Sicherheitsprotokoll, mit Anzahl (#379, Rollenkonzept 1.42, E105); im Test, nicht veröffentlicht.
 >

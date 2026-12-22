@@ -32,7 +32,7 @@ Urteil des `privacy-reviewer`: vertretbar, mit Auflagen.
 | Entscheid zu E33 und F81 d einholen | Kachel vom 22.12.2026, RO23 | Erledigt 🟢 |
 | Nur Rechte fachlicher Plattformrollen (E87) statt aller fachlichen Rechte | Nicht übernommen: Der Entscheid fiel in Kenntnis dieser Auflage auf alle fachlichen Plattformrechte, weil sonst die Prüfung «Offizielle Felder ändern» weiter jeden geöffneten Begriff festhielte | Erledigt 🟢 |
 | Zähler bei Kennungen aus Ident verwerfen; Auskunft kennzeichnen; `last_at`; Ergebnis `ok`, Zähler erst nach gesichertem Eintrag weg; Cacheausfall; eigene Obergrenze | Z3 bis Z8 mit Tests | Im Test |
-| Prüfungen nur für die Anzeige getrennt behandeln | Core #431 (`triage`) | Offen |
+| Prüfungen nur für die Anzeige getrennt behandeln | Core #431 (`AccessGates::shows()`) | Im Test |
 | Cache wie das Protokoll schützen (F81 d) | Betrieb, vor dem Produktivbetrieb | Offen |
 
 ## Unverändert

@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Prüfung nur für die Anzeige (#431; Rollenkonzept 1.44, E107, F107):** `AccessGates::shows()` sagt, ob ein Knopf oder
+  Menüpunkt sichtbar sein soll, ohne Eintrag im Sicherheitsprotokoll. Sie gibt nie einen Zugriff frei; vor der Aktion
+  prüft weiter das Gate. Module stellen `Gate::allows()` und `@can` für die Anzeige darauf um.
 - **Kontolöschung mit nicht rückführbarer Referenz (#397; Rollenkonzept 1.41, E104, F104; Architektur RO22):**
   `Access\AccountReferences::forget()` ersetzt die Kennung eines vergessenen Kontos in allen Tabellen der
   Rechteverwaltung durch eine zufällige Ersatzreferenz und beendet, was noch läuft; lokal über `SecurityLog::forget()`,
