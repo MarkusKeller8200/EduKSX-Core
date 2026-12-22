@@ -280,6 +280,7 @@ return [
     'platform_state_requested' => 'Requested',
     'platform_state_active' => 'Effective',
     'platform_state_suspended' => 'Suspended',
+    'platform_emergency' => 'Fixed role of an emergency account; changed only by the command on the server',
     'platform_review_due' => 'Review due',
     'platform_step_bestaetigen' => 'Confirm',
     'platform_step_ablehnen' => 'Reject or withdraw',

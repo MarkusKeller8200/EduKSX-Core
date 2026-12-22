@@ -30,6 +30,7 @@ use EduKSX\Core\Console\BackupCommand;
 use EduKSX\Core\Console\BackupListCommand;
 use EduKSX\Core\Console\BackupRestoreCommand;
 use EduKSX\Core\Console\DebugCommand;
+use EduKSX\Core\Console\EmergencyRoleCommand;
 use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
@@ -197,7 +198,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

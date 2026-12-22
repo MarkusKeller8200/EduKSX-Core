@@ -104,6 +104,8 @@ final class PlatformAssignments
 
     private const NOT_LOCAL = 'Neben EduKSX-Ident vergibt das Modul lokal nur fachliche Plattformrollen, und nur an Konten, die nicht mit Ident verknüpft sind (MX5, MX8).';
 
+    private const FIXED = 'Die Rolle eines Notfallkontos ist fest. Setzen und entfernen lässt sie sich nur mit dem Befehl auf dem Server (MX10).';
+
     private const OWN = 'Niemand vergibt sich selbst eine Rolle (R6, FP3).';
 
     /** Wer einen Schritt tun darf: der Plattformbetrieb, wer fachliche Plattformrollen vergibt, oder beide. */
@@ -745,19 +747,24 @@ final class PlatformAssignments
     /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja. */
     private static function usable(stdClass $row): bool
     {
-        return $row->actor !== Assignment::PERSON || LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role);
+        if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
+            return EmergencyRole::works($row);
+        }
+
+        return $row->actor !== Assignment::PERSON
+            || (! LocalStanding::isEmergency((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
     }
 
     /**
-     * Neben Ident entstehen lokal nur fachliche Plattformrollen für nicht verknüpfte Konten (MX5, MX8). Ausgenommen ist
-     * das Notfallkonto mit seiner einen Rolle (MX10).
+     * Neben Ident entstehen lokal nur fachliche Plattformrollen für nicht verknüpfte Konten (MX5, MX8). Ein Notfallkonto
+     * erhält seine Rolle nur mit {@see EmergencyRole} (MX10).
      *
      * @throws AssignmentRefused
      */
     private static function assertAssignable(string $actor, string $subject, string $role): void
     {
-        if (AccessState::connected() && $actor === Assignment::PERSON && ! LocalStanding::isEmergency($subject)
-            && (! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
+        if (AccessState::connected() && $actor === Assignment::PERSON
+            && (LocalStanding::isEmergency($subject) || ! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
             throw new AssignmentRefused([self::NOT_LOCAL]);
         }
     }
@@ -778,7 +785,7 @@ final class PlatformAssignments
         return DB::transaction(function () use ($id, $by, $freshFactor, $light): string {
             AccessState::hold(AccessState::PLATFORM);
             $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
-            if ($row === null || $row->dormant_at === null || $row->state !== self::ACTIVE || $by === $row->subject) {
+            if ($row === null || $row->dormant_at === null || $row->state !== self::ACTIVE || $by === $row->subject || $row->tier === EmergencyRole::TIER) {
                 throw new AssignmentRefused(['Neu vergeben lässt sich nur eine ruhende, nicht gesperrte Plattformrolle, und nie die eigene (MX6).']);
             }
             if (LocalStanding::isLinked((string) $row->subject)) {   // auch, wenn Ident gerade nicht angeschlossen ist (MX6)
@@ -936,6 +943,9 @@ final class PlatformAssignments
                 }
                 if ($row->dormant_at !== null && ! in_array($action, ['access.platform.revoked', 'access.platform.rejected', 'access.platform.sighted'], true)) {
                     throw new AssignmentRefused(['Die Plattformrolle ruht. Sie lässt sich nur entziehen oder neu vergeben (MX6).']);
+                }
+                if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
+                    throw new AssignmentRefused([self::FIXED]);
                 }
                 $values = $decide($row);
                 DB::table(self::TABLE)->where('id', $id)->update([...$values, 'updated_at' => self::store(self::now()), 'updated_by_id' => $by]);

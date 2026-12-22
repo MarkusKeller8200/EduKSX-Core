@@ -82,9 +82,12 @@ final class LocalStanding
      */
     public static function isEmergency(string $account): bool
     {
-        if (! AccessState::beside()) {
-            return false;
-        }
+        return AccessState::beside() && self::isEmergencyAccount($account);
+    }
+
+    /** Meldet das Modul das Konto als Notfallkonto, gleich ob Ident angeschlossen ist? */
+    public static function isEmergencyAccount(string $account): bool
+    {
         $accounts = Federation::accounts();
         $user = $accounts instanceof ModeAccounts ? self::account($account) : null;
 

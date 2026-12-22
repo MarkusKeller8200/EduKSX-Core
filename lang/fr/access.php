@@ -280,6 +280,7 @@ return [
     'platform_state_requested' => 'Demandé',
     'platform_state_active' => 'Effectif',
     'platform_state_suspended' => 'Bloqué',
+    'platform_emergency' => 'Rôle fixe d’un compte d’urgence; modifiable uniquement par la commande sur le serveur',
     'platform_review_due' => 'Vérification due',
     'platform_step_bestaetigen' => 'Confirmer',
     'platform_step_ablehnen' => 'Refuser ou retirer',

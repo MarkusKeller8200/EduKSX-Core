@@ -19,6 +19,7 @@ use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\DormantAssignments;
+use EduKSX\Core\Access\EmergencyRole;
 use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\LocalStanding;
@@ -107,12 +108,13 @@ final class LocalBesideIdentTest extends TestCase
                 'proposals.moderate' => $platform,
                 'users.manage' => [...$platform, 'category' => 'access', 'label' => 'Plattformrollen verwalten'],
                 'platform.manage' => [...$platform, 'category' => 'technical', 'label' => 'Plattform verwalten'],
+                'signin.repair' => [...$platform, 'category' => 'technical', 'label' => 'Anmeldung prüfen und zurückstellen'],
             ],
-            'roles' => ['reader' => ['terms.read'], 'moderation' => ['proposals.moderate'], 'user_admin' => ['users.manage'], 'platform_admin' => ['platform.manage']],
+            'roles' => ['reader' => ['terms.read'], 'moderation' => ['proposals.moderate'], 'user_admin' => ['users.manage'], 'platform_admin' => ['platform.manage'], 'signin_repair' => ['signin.repair']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'org_admin' => ['reader']],
             'functional_platform_roles' => ['moderation'],
         ]);
-        $config->set('eduksx.access_platform', [...(array) $config->get('eduksx.access_platform'), 'operator_role' => 'platform_admin', 'grant_ability' => 'users.manage']);
+        $config->set('eduksx.access_platform', [...(array) $config->get('eduksx.access_platform'), 'operator_role' => 'platform_admin', 'grant_ability' => 'users.manage', 'emergency_role' => 'signin_repair']);
     }
 
     protected function setUp(): void
@@ -672,15 +674,55 @@ final class LocalBesideIdentTest extends TestCase
     public function test_emergency_account(): void
     {
         self::mode('federated');
-        PlatformAssignments::installOperator(self::EMERGENCY, 'GS-2026-17');
+        self::refused(fn () => PlatformAssignments::installOperator(self::EMERGENCY, 'GS-2026-17'));   // nur mit dem eigenen Befehl
+        self::platformRole(self::EMERGENCY, 'platform_admin');   // aus der Zeit davor: wirkt neben Ident nicht mehr
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
+        $command = 'eduksx:notfallkonto-rolle';
+        $this->artisan($command, ['konto' => self::EMERGENCY])->assertFailed();   // ohne Auftrag
+        $this->artisan($command, ['konto' => self::PERSON, '--auftrag' => 'GS-2026-17'])->assertFailed();   // kein Notfallkonto
+        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17'])->assertSuccessful();
+        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17'])->assertFailed();   // schon gesetzt
+        $this->assertSame(1, self::logged('access.platform.emergency_set'));
         $this->signedIn(self::EMERGENCY);
         $this->assertCount(1, PlatformAssignments::effective(self::EMERGENCY));
         $this->assertFalse(PlatformAssignments::isOperator(self::EMERGENCY));
         self::refused(fn () => Assignments::installFirstAdmin(self::ORG, self::EMERGENCY));
         DormantAssignments::run();
+        $this->assertSame(['signin_repair'], array_column(PlatformAssignments::effective(self::EMERGENCY), 'role'));
+        $this->assertSame('platform', DB::table('access_platform_assignments')->where('tier', 'standard')->value('dormant_reason'));
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addYears(3));   // fest: weder Ablauf noch versäumte Überprüfung
+        self::synced(AccessState::PLATFORM);
+        PlatformAssignments::lockOverdue();
         $this->assertCount(1, PlatformAssignments::effective(self::EMERGENCY));
-        $this->expectException(FederationFailed::class);
-        IdentityLinks::link(self::identity(), self::EMERGENCY);
+        try {
+            IdentityLinks::link(self::identity(), self::EMERGENCY);
+            $this->fail('Ein Notfallkonto wird nie verknüpft.');
+        } catch (FederationFailed) {
+        }
+        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])->assertSuccessful();
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
+        $this->assertSame(1, self::logged('access.platform.emergency_removed'));
+    }
+
+    /** MX10: Die Seite ändert die feste Rolle nicht, und sie wirkt nur, solange das Konto ein Notfallkonto ist. */
+    public function test_emergency_role_is_fixed_and_narrow(): void
+    {
+        $id = EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
+        $request = $this->signedIn(self::ADMIN, 'ident');
+        $request->attributes->set(AccessGates::PLATFORM_CLAIM, self::identPlatformClaim('platform_admin'));
+        self::refused(fn () => PlatformAssignments::revoke($id, self::ADMIN, true));
+        self::refused(fn () => PlatformAssignments::review($id, self::ADMIN, true));
+
+        DB::table('access_platform_assignments')->where('id', $id)->update(['subject' => self::PERSON]);
+        $this->assertSame([], PlatformAssignments::effective(self::PERSON));
+        config(['eduksx.access_state.ident_url' => null]);   // auch ohne Ident
+        $this->assertSame([], PlatformAssignments::effective(self::PERSON));
+
+        foreach (['platform_admin', 'moderation', 'user_admin', 'gibt_es_nicht'] as $role) {
+            config(['eduksx.access_platform.emergency_role' => $role]);
+            $this->assertNotSame([], EmergencyRole::problems(), $role);
+            $this->assertNull(EmergencyRole::role());
+        }
     }
 
     /** MX8: Externe mit fachlicher Rolle melden sich in `mixed` lokal an, mit zweitem Faktor und kurzer Leerlaufzeit. */

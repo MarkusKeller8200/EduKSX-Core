@@ -416,7 +416,7 @@ final class CoreDescriptions
             'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
             'reviewed_at' => ['Überprüft am', 'letzte Bestätigung: halbjährlich (E41), in der leichten Stufe jährlich (E88)'],
             'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung der letzten Betriebsrolle'],
-            'tier' => ['Stufe der Vergabe', 'wie die Rolle vergeben wurde', ['standard' => 'mit zweiter Person (E41)', 'light' => 'fachliche Plattformrolle ohne zweite Person (E88)']],
+            'tier' => ['Stufe der Vergabe', 'wie die Rolle vergeben wurde', ['standard' => 'mit zweiter Person (E41)', 'light' => 'fachliche Plattformrolle ohne zweite Person (E88)', 'emergency' => 'feste Rolle eines Notfallkontos, nur per Befehl (F108 k)']],
             'sighted_at' => ['Gesichtet am', 'Zeitpunkt, zu dem der Plattformbetrieb die Vergabe der leichten Stufe nachträglich gesichtet hat (E88)'],
             'sighted_by_id' => ['Gesichtet von', 'Konto des Plattformbetriebs, das gesichtet hat; nie die vergebende oder die begünstigte Person'],
             'dormant_at' => ['Ruht seit', 'gesetzt, wenn die Zuweisung neben EduKSX-Ident nicht mehr wirkt (E108); sie endet spätestens nach 12 Monaten'],

@@ -280,6 +280,7 @@ return [
     'platform_state_requested' => 'Beantragt',
     'platform_state_active' => 'Wirksam',
     'platform_state_suspended' => 'Gesperrt',
+    'platform_emergency' => 'Feste Rolle eines Notfallkontos; ändern nur mit dem Befehl auf dem Server',
     'platform_review_due' => 'Überprüfung fällig',
     'platform_step_bestaetigen' => 'Bestätigen',
     'platform_step_ablehnen' => 'Ablehnen oder zurückziehen',

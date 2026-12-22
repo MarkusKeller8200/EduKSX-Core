@@ -108,6 +108,8 @@ final class DormantAssignments
                         $row->actor !== Assignment::PERSON => null,
                         LocalStanding::isLinked($account) => self::LINKED,
                         ! AccessState::beside() => null,   // Notfallkonten und Externe kennt nur der eingeschaltete lokale Teil
+                        LocalStanding::isEmergency($account) => ($row->tier ?? null) === EmergencyRole::TIER ? null : self::PLATFORM,   // nur die feste Rolle (MX10)
+                        ($row->tier ?? null) === EmergencyRole::TIER => null,   // kein Notfallkonto mehr: wirkt nicht, der Befehl entfernt sie
                         ! LocalStanding::allows($account) => self::MODE,
                         $platform && ! LocalStanding::allowsPlatformRole($account, (string) $row->role) => self::PLATFORM,
                         default => null,

@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\EmergencyRole;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\IdentTransitions;
 use Illuminate\Console\Command;
@@ -39,6 +40,13 @@ final class AccessStateCommand extends Command
         }
         if (AccessState::besideRefused()) {
             $this->warn('Lokale Zuweisungen neben Ident sind ausserhalb von Entwicklung und Test noch nicht möglich (EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT, E108): Es gelten nur Rollen aus Ident.');
+        }
+        foreach (EmergencyRole::problems() as $problem) {
+            $this->warn($problem);
+        }
+        if ($this->option('status') && AccessState::beside() && AccessState::platformNeeded()) {
+            $roles = EmergencyRole::status();
+            $this->line('Notfallkonten mit fester Rolle: '.count($roles).implode('', array_map(fn (array $role): string => ', seit '.$role['since'].($role['effective'] ? '' : ' (wirkt nicht)'), $roles)));
         }
         if (! $this->option('status')) {
             AccessState::purge();

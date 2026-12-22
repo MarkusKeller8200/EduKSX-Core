@@ -162,6 +162,8 @@ return [
     | `grant_ability` nennt das Plattformrecht der Rechteverwaltung (category access), mit dem eine Person fachliche
     | Plattformrollen (`functional_platform_roles` im Manifest) ohne zweite Person vergibt (E87, E88); ohne Angabe gibt
     | es die leichte Stufe nicht. Wer ein Kontrollrecht (category governance) hat, vergibt nicht.
+    | `emergency_role` nennt die eigene Plattformrolle der Notfallkonten mit nur technischen Rechten; gesetzt wird sie
+    | nur mit `eduksx:notfallkonto-rolle` (Access\EmergencyRole, F108 k).
     | `audit_enabled` schaltet das Lesen des Sicherheitsprotokolls der Plattform ein (Access\PlatformAudit, Architektur
     | RO16; #343): erst, wenn Aufgabe und Grundlage des Lesens geklärt sind und die Folgenabschätzung nachgeführt ist
     | (PP12). Ab Werk aus; dann gibt es keine Liste, keine Auskunft und keinen Export der Plattform.
@@ -169,6 +171,7 @@ return [
     'access_platform' => [
         'operator_role' => null,
         'grant_ability' => null,
+        'emergency_role' => null,
         'audit_enabled' => (bool) env('EDUKSX_PLATFORM_AUDIT_ENABLED', false),
     ],
 
