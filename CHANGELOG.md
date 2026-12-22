@@ -37,8 +37,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   verwendete Mittel. Die Bestätigung schickt kein `acr_values` mehr. Neu nennt `ProviderFactor::passkey()` den Beleg für
   eine Anmeldung mit Passkey; die Passkey-Pflicht selbst folgt mit #396. `second_factor` für Ident ausserhalb von test
   erst nach der Erprobung einschalten.
-
-### Behoben
 - **Spam-Schutz weist korrekt gesendete Formulare nicht mehr ab (#380):** Laravel macht aus dem leeren versteckten Feld
   `null` (`ConvertEmptyStringsToNull`); `SpamGuard` behandelt `null` jetzt wie ein leeres Feld. Ein gefülltes Feld wird
   weiter abgewiesen. Module, die das Feld selbst normalisieren (Glossary #739), können das entfernen.
