@@ -1,0 +1,378 @@
+<?php
+
+namespace EduKSX\Core\Tests\Feature\Federation;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\LinkManagement;
+use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Events\IdentAccountEvents;
+use EduKSX\Core\Events\PlatformEventReceived;
+use EduKSX\Core\Federation\AccountLifecycle;
+use EduKSX\Core\Federation\FederatedLogin;
+use EduKSX\Core\Federation\FederatedSessions;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\IdentAccounts;
+use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\ManagesIdentityLinks;
+use EduKSX\Core\Tests\TestCase;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+/** Höchstens eine Verknüpfung je Konto und Aussteller; ruhen, lösen, freigeben (KONZEPT-ANMELDUNG §4a, #453). Alle Werte erfunden. */
+final class LinkManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ISSUER = 'https://ident.example.test';
+
+    private const PERSON = '0f1e2d3c-0000-4000-8000-000000000017';
+
+    private const ADMIN = '0f1e2d3c-0000-4000-8000-000000000018';
+
+    private LinkAccounts $accounts;
+
+    protected function defineDatabaseMigrations(): void
+    {
+        foreach (['federation', 'security', 'ident-reconciliation'] as $group) {
+            $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/'.$group);
+        }
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
+        $app['config']->set('eduksx.federation.routes', true);
+        $app['config']->set('eduksx.federation.backchannel_logout', true);
+        $app['config']->set('eduksx.federation.providers', ['ident' => ['kind' => 'generic', 'issuer' => self::ISSUER, 'client_id' => 'client-1']]);
+        $app['config']->set('eduksx.federation.ident_provider', 'ident');
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app()->setLocale('de');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23T08:00:00Z'));
+        $this->accounts = new LinkAccounts([
+            ['id' => self::PERSON, 'login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'],
+            ['id' => self::ADMIN, 'login' => 'admin@example.test', 'password' => 'Passwort-0002', 'privileged' => true, 'code' => '123456'],
+        ]);
+        Federation::accountsUsing($this->accounts);
+    }
+
+    protected function tearDown(): void
+    {
+        Federation::accountsUsing(null);
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    private static function identity(string $subject = 'sub-0001'): Identity
+    {
+        return new Identity('ident', self::ISSUER, $subject);
+    }
+
+    /** Bestand von vor #453: ohne den eindeutigen Index. */
+    private function second(string $subject = 'sub-0002'): string
+    {
+        if (Schema::hasIndex('identity_links', 'identity_links_account_issuer_unique')) {
+            Schema::table('identity_links', fn (Blueprint $t) => $t->dropUnique('identity_links_account_issuer_unique'));
+        }
+        DB::table('identity_links')->insert(['id' => $id = (string) Str::uuid7(), 'issuer' => self::ISSUER, 'subject' => $subject, 'account_id' => self::PERSON, 'linked_at' => CarbonImmutable::now()]);
+
+        return $id;
+    }
+
+    private function request(?string $as = null, bool $fresh = false): Request
+    {
+        $request = Request::create('/');
+        $request->setLaravelSession(app('session.store'));
+        StepUp::forget($request);
+        if ($as !== null) {
+            Auth::setUser($this->accounts->find($as) ?? $this->fail('Konto fehlt'));
+        }
+        if ($fresh) {
+            StepUp::confirmed($request);
+        }
+
+        return $request;
+    }
+
+    private function assertFails(string $reason, callable $step): void
+    {
+        try {
+            $step();
+        } catch (FederationFailed $e) {
+            $this->assertSame($reason, $e->reason);
+
+            return;
+        }
+        $this->fail('Nicht abgewiesen: '.$reason);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function events(string $action): array
+    {
+        return DB::table('security_events')->where('action', $action)->orderBy('id')->get()
+            ->map(fn ($row): array => ['actor' => $row->actor_id, 'target' => $row->target_id, 'result' => $row->result] + (array) json_decode((string) $row->details, true))->all();
+    }
+
+    private function linkId(): string
+    {
+        return (string) DB::table('identity_links')->orderBy('linked_at')->value('id');
+    }
+
+    public function test_zweite_verknuepfung_wird_erst_nach_der_bestaetigung_mit_grund_abgewiesen(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        FederatedLogin::complete($this->request(), self::identity('sub-0002'), $this->accounts);
+
+        $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'falsch'])
+            ->assertSessionHasErrors(['login' => __('eduksx::auth.federation_link_failed')]);
+        $response = $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'Passwort-0001']);
+
+        $response->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, __('eduksx::auth.federation_account_linked'));
+        $this->assertSame(['sub-0001'], DB::table('identity_links')->pluck('subject')->all());
+        $refused = $this->events('identity.link_refused');
+        $this->assertSame([[null, 'link_refused'], [self::PERSON, 'account_linked']], array_map(fn (array $e): array => [$e['actor'], $e['reason']], $refused));
+    }
+
+    public function test_datenbank_erzwingt_eine_verknuepfung_je_aussteller(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::link(new Identity('anderer', 'https://login.example.test', 'sub-0001'), self::PERSON);
+        $this->assertFails('account_linked', fn () => IdentityLinks::link(self::identity('sub-0002'), self::PERSON));
+        $this->assertFails('already_linked', fn () => IdentityLinks::link(self::identity(), self::ADMIN));
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        DB::transaction(fn () => DB::table('identity_links')->insert(['id' => (string) Str::uuid7(), 'issuer' => self::ISSUER, 'subject' => 'sub-0002', 'account_id' => self::PERSON, 'linked_at' => now()]));
+    }
+
+    public function test_mehrere_verknuepfungen_ruhen_und_die_person_erfaehrt_den_grund(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->second();
+        foreach (['sub-0001', 'sub-0002'] as $subject) {
+            $this->assertFails('link_ambiguous', fn () => FederatedLogin::complete($this->request(), self::identity($subject), $this->accounts));
+        }
+        $this->assertNull(IdentityLinks::subjectForAccount(self::ISSUER, self::PERSON));
+        $this->assertSame(__('eduksx::auth.federation_link_ambiguous'), FederationFailed::because('link_ambiguous')->message());
+        $this->assertSame(['account' => self::PERSON, 'subjects' => [], 'linked' => true, 'ambiguous' => true], IdentAccounts::of(self::PERSON));
+        $this->assertSame(['sub-0002'], IdentAccounts::of('sub-0002')['subjects'], 'nie die Kennung der anderen Person');
+    }
+
+    public function test_migration_bricht_mit_anzahl_ab_und_laeuft_nach_der_klaerung(): void
+    {
+        /** @var Migration&object{up: callable, down: callable} $migration */
+        $migration = require __DIR__.'/../../../database/migrations/federation/2026_12_23_000100_limit_identity_links_per_account.php';
+        $migration->down();
+        IdentityLinks::link(self::identity(), self::PERSON);
+        CarbonImmutable::setTestNow('2026-12-23T09:00:00Z');
+        $second = $this->second();
+        try {
+            $migration->up();
+            $this->fail('Migration muss abbrechen');
+        } catch (RuntimeException $e) {
+            $this->assertStringStartsWith('1 Konto/Konten', $e->getMessage());
+            $this->assertStringContainsString('eduksx:verknuepfungen-pruefen', $e->getMessage());
+        }
+        $this->assertFalse(Schema::hasTable('identity_link_blocks'));
+
+        $this->artisan('eduksx:verknuepfungen-pruefen')->expectsOutputToContain('Konto '.self::PERSON)->doesntExpectOutputToContain('sub-000')->assertFailed();
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second])->assertSuccessful();
+        $this->assertSame(2, DB::table('identity_links')->count(), 'Probelauf löst nichts');
+        CarbonImmutable::setTestNow('2026-12-23T10:00:00Z');
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second, '--bestaetigt' => true])->assertSuccessful();
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $this->linkId(), '--bestaetigt' => true])->assertFailed();
+        $this->assertSame(['sub-0001'], DB::table('identity_links')->pluck('subject')->all(), 'die letzte Verknüpfung bleibt');
+
+        $period = $this->events('identity.ambiguous');
+        $this->assertCount(1, $period);
+        $this->assertSame([self::PERSON, '2026-12-23T09:00:00Z', '2026-12-23T10:00:00Z'], [$period[0]['target'], $period[0]['from'], $period[0]['until']]);
+        $this->assertTrue(IdentAccounts::of(self::PERSON)['ambiguous'], 'die Auskunft nennt die Zeit davor');
+        $this->assertStringNotContainsString('sub-000', (string) json_encode(DB::table('security_events')->get()));
+
+        $migration->up();
+        $this->assertTrue(Schema::hasIndex('identity_links', 'identity_links_account_issuer_unique'));
+    }
+
+    public function test_loeschung_aus_ident_loest_bei_mehreren_nur_diese_verknuepfung(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->second();
+        $event = fn (string $subject): PlatformEventReceived => new PlatformEventReceived((string) Str::uuid7(), 'ident.user.deleted', 'https://ident.example.test', '2026-12-23T08:00:00Z', null, ['subject' => $subject]);
+
+        IdentAccountEvents::userDeleted($event('sub-0002'));
+        $this->assertSame([], $this->accounts->deleted);
+        $this->assertSame(['sub-0001'], DB::table('identity_links')->pluck('subject')->all());
+
+        IdentAccountEvents::userDeleted($event('sub-0001'));
+        $this->assertSame([self::PERSON], $this->accounts->deleted, 'danach ist wieder klar, wem das Konto gehört');
+    }
+
+    public function test_person_loest_selbst_und_verknuepft_neu(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $session = FederatedSessions::describe(self::identity());
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'falsch'));
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident'));
+
+        LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'Passwort-0001');
+        $this->assertSame([[self::PERSON, 'ident']], $this->accounts->ended);
+        $this->assertTrue(FederatedSessions::loggedOut($session));
+        $this->assertSame([], $this->accounts->changes, 'eigenes Lösen braucht keine Nachricht');
+        $this->assertSame([self::PERSON, self::PERSON, 'self'], [($e = $this->events('identity.unlinked')[0])['actor'], $e['target'], $e['by']]);
+
+        IdentityLinks::link(self::identity('sub-0002'), self::PERSON);
+        $this->assertSame(1, DB::table('identity_links')->count());
+    }
+
+    public function test_selbst_loesen_nur_mit_anderem_anmeldeweg_und_nie_bei_verwaltung_ohne_faktor(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::link(self::identity('sub-0003'), self::ADMIN);
+        $this->accounts->otherLogin = false;
+        $this->assertFails('unlink_by_management', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'Passwort-0001'));
+        $this->accounts->otherLogin = true;
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkOwn($this->request(self::ADMIN), 'ident', 'Passwort-0002'));
+        DB::table('auth_mode_changes')->insert(['id' => (string) Str::uuid7(), 'mode' => 'federated', 'provider' => 'ident', 'reason' => 'probe', 'changed_at' => now()]);
+        $this->assertFails('unlink_by_management', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON, fresh: true), 'ident'));
+        $this->assertSame(2, DB::table('identity_links')->count());
+        $this->assertCount(3, $this->events('identity.unlink_refused'));
+    }
+
+    public function test_versuche_beim_loesen_sind_begrenzt(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'falsch'));
+        }
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'Passwort-0001'));
+        $this->assertSame(1, DB::table('identity_links')->count());
+    }
+
+    public function test_kontoverwaltung_loest_und_gibt_befristet_frei(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->assertFails('step_up_failed', fn () => LinkManagement::unlinkFor($this->request(self::ADMIN), $this->linkId()));
+        $links = LinkManagement::links($this->request(self::ADMIN, fresh: true), self::PERSON);
+        $this->assertSame(['id', 'provider', 'linked_at'], array_keys($links[0]));
+
+        LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $links[0]['id']);
+        $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity('sub-0002'), self::PERSON));
+
+        LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+        $this->assertSame(['unlinked', 'released'], $this->accounts->changes);
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(LinkManagement::RELEASE_DAYS)->addSecond());
+        $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity('sub-0002'), self::PERSON));
+
+        LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+        IdentityLinks::link(self::identity('sub-0002'), self::PERSON);
+        $this->assertSame(0, DB::table('identity_link_blocks')->count());
+        $this->assertSame([self::ADMIN, self::PERSON, 'management'], [($e = $this->events('identity.unlinked')[0])['actor'], $e['target'], $e['by']]);
+        $this->assertCount(2, $this->events('identity.relink_released'));
+    }
+
+    public function test_kontoverwaltung_nie_am_eigenen_oder_fremden_konto(): void
+    {
+        IdentityLinks::link(self::identity(), self::ADMIN);
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId()));
+        $this->accounts->managed = [];
+        $this->assertFails('unlink_refused', fn () => LinkManagement::links($this->request(self::ADMIN, fresh: true), self::PERSON));
+        $this->assertFails('unlink_refused', fn () => LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident'));
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), 'unbekannt'));
+        $this->assertSame(1, DB::table('identity_links')->count());
+    }
+
+    public function test_scheitert_das_beenden_der_sitzungen_bleibt_die_verknuepfung(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->accounts->failEnding = true;
+        try {
+            LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
+            $this->fail('Fehler des Moduls muss durchkommen');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Modul nicht bereit', $e->getMessage());
+        }
+        $this->assertSame(1, DB::table('identity_links')->count());
+        $this->assertSame(0, DB::table('identity_link_blocks')->count());
+        $this->assertSame([], $this->events('identity.unlinked'));
+    }
+
+    public function test_ohne_ergaenzung_im_modul_laesst_sich_nichts_loesen(): void
+    {
+        Federation::accountsUsing(new TestAccounts([['id' => self::PERSON, 'login' => 'x', 'password' => 'y']]));
+        $this->assertFails('not_configured', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'y'));
+    }
+
+    public function test_loeschen_des_kontos_entfernt_die_sperre(): void
+    {
+        IdentityLinks::block(self::ISSUER, self::PERSON);
+        IdentityLinks::forgetAccount(self::PERSON);
+        $this->assertSame(0, DB::table('identity_link_blocks')->count());
+    }
+}
+
+final class LinkAccounts extends TestAccounts implements AccountLifecycle, ManagesIdentityLinks
+{
+    public bool $otherLogin = true;
+
+    public bool $failEnding = false;
+
+    /** @var list<string>|null */
+    public ?array $managed = null;
+
+    /** @var list<array{string, string}> */
+    public array $ended = [];
+
+    /** @var list<string> */
+    public array $changes = [];
+
+    /** @var list<string> */
+    public array $deleted = [];
+
+    public function hasOtherLogin(Authenticatable $account, string $provider): bool
+    {
+        return $this->otherLogin;
+    }
+
+    public function mayManageLinks(Authenticatable $manager, Authenticatable $account): bool
+    {
+        return ($manager->privileged ?? false) && ($this->managed === null || in_array($account->getAuthIdentifier(), $this->managed, true));
+    }
+
+    public function endingLink(string $accountId, string $provider): void
+    {
+        if ($this->failEnding) {
+            throw new RuntimeException('Modul nicht bereit');
+        }
+        $this->ended[] = [$accountId, $provider];
+    }
+
+    public function linkChanged(Authenticatable $account, string $provider, string $change): void
+    {
+        $this->changes[] = $change;
+    }
+
+    public function lock(string $accountId): void {}
+
+    public function delete(string $accountId): void
+    {
+        $this->deleted[] = $accountId;
+    }
+
+    public function removeMembership(string $accountId, string $organizationId): void {}
+
+    public function removeOrganization(string $organizationId): void {}
+}

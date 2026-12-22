@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Höchstens eine Verknüpfung je Konto und Anbieter (#453, KONZEPT-ANMELDUNG §4a):** Ein zweites Verknüpfen wird abgewiesen,
+  nach der Bestätigung mit Grund; die bestehende Verknüpfung bleibt.
+  **Migration nötig** (`--tag=eduksx-federation-migrations`): Sie bricht ab, wenn ein Konto schon mehrere Verknüpfungen zum selben
+  Anbieter hat. `eduksx:verknuepfungen-pruefen` nennt die Konten und löst einzelne Verknüpfungen nach der Klärung. Bis dahin
+  ruht ihre Anmeldung über den Anbieter, auch ohne die Migration. Laufende Sitzungen dieser Konten beendet das Modul.
+- **Verknüpfungen lösen (#453):** `Access\LinkManagement` für die Person selbst und für die Kontoverwaltung, mit Freigabe zum neuen
+  Verknüpfen. Das Modul setzt dafür `Federation\ManagesIdentityLinks` um und liefert die Seite.
 - **Erwartete Organisation bei der Anmeldung über Ident (#439):** `Federation::start()` und `startLink()` nehmen eine
   Organisations-ID an und fordern sie bei Ident an. Ein Modul
   mit fest zugeordneter Organisation gibt sie mit `Federation::organizationUsing()` für jede Anmeldung vor. Nennt das Token

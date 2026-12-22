@@ -66,7 +66,7 @@ final class IdentityLinksTableTest extends TestCase
     public function test_aussteller_und_subjekt_sind_zusammen_eindeutig(): void
     {
         $this->link();
-        $this->link(['subject' => 'sub-0002']);
+        $this->link(['subject' => 'sub-0002', 'account_id' => '19']);
         $this->link(['issuer' => 'https://other.example.test']);
 
         $this->expectException(QueryException::class);

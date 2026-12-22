@@ -205,6 +205,7 @@ return [
     'audit_disclosure_caption' => 'Einträge zu diesem Konto',
     'audit_scope' => 'Umfang: nur Einträge dieser Organisation. Den Teil ohne Organisation (zum Beispiel Anmeldungen ohne bekannte Organisation, Rollen der Plattform) liefert der Plattformbetrieb auf Anfrage dazu; bitte dort anfordern und der Auskunft beilegen. Einträge anderer Organisationen sind hier nicht sichtbar; die Person verlangt sie direkt dort. Gescheiterte Anmeldungen über einen Anbieter nennen kein Konto und lassen sich keiner Person zuordnen.',
     'audit_unlinked' => 'Zu dieser Angabe ist keine Verknüpfung zwischen Konto und Kennung aus Ident bekannt. Einträge unter der anderen Angabe können fehlen; bitte auch diese abfragen, falls bekannt.',
+    'audit_ambiguous' => 'Dieses Konto war oder ist mit mehreren Personen beim selben Anbieter verknüpft. Handlungen aus dieser Zeit lassen sich nicht eindeutig einer Person zuordnen.',
     'audit_role' => 'Rolle des Kontos',
     'audit_role_actor' => 'Hat gehandelt',
     'audit_role_target' => 'War Ziel',

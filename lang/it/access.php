@@ -205,6 +205,7 @@ return [
     'audit_disclosure_caption' => 'Voci relative a questo conto',
     'audit_scope' => 'Portata: solo voci di questa organizzazione. La parte senza organizzazione (per esempio accessi senza organizzazione nota, ruoli della piattaforma) è fornita su richiesta dal gestore della piattaforma; richiederla e allegarla alle informazioni. Le voci di altre organizzazioni non sono visibili qui; la persona le richiede direttamente a queste. Gli accessi non riusciti tramite un fornitore non indicano alcun conto e non si possono attribuire a una persona.',
     'audit_unlinked' => 'Per questa indicazione non è noto alcun collegamento tra il conto e l’identificativo di Ident. Possono mancare voci sotto l’altra indicazione; se è nota, interrogare anche quella.',
+    'audit_ambiguous' => 'Questo account è o è stato collegato a più persone presso lo stesso fornitore. Le azioni di quel periodo non possono essere attribuite chiaramente a una persona.',
     'audit_role' => 'Ruolo del conto',
     'audit_role_actor' => 'Ha agito',
     'audit_role_target' => 'Era la destinazione',

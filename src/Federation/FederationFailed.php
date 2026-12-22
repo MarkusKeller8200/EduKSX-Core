@@ -26,11 +26,24 @@ final class FederationFailed extends RuntimeException
         'refresh_failed', 'organization_mismatch', 'claims_invalid', 'state_stale',
         // neue Anmeldung verlangt (#419), Abmeldung vom Anbieter (#415), Zugriffstoken von Diensten (#417)
         'login_not_fresh', 'token_type', 'replayed', 'logout_failed',
+        // höchstens eine Verknüpfung je Konto und Aussteller, Lösen (#453)
+        'account_linked', 'link_ambiguous', 'relink_not_released', 'unlink_refused', 'unlink_by_management',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)
     {
         parent::__construct('Anmeldung beim Anbieter abgewiesen ('.$reason.').', 0, $previous);
+    }
+
+    /** Meldung an die Person: nennt den Grund nur, wo sie sich schon ausgewiesen hat und ihn kennen muss (VK3, VK9). */
+    public function message(): string
+    {
+        return __(match ($this->reason) {
+            'link_ambiguous' => 'eduksx::auth.federation_link_ambiguous',
+            'account_linked' => 'eduksx::auth.federation_account_linked',
+            'relink_not_released' => 'eduksx::auth.federation_relink_not_released',
+            default => 'eduksx::auth.federation_failed',
+        });
     }
 
     public static function because(string $reason, ?Throwable $previous = null): self

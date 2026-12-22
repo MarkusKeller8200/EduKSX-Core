@@ -7,6 +7,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AccountReconciliation;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
@@ -492,6 +493,9 @@ final class IdentReconciliation
                     if (! $deleteUnknown) {
                         continue;   // Auflage C10: gesperrt lassen, bis die Löschung eingeschaltet ist
                     }
+                    if (IdentityLinks::ambiguous($provider->issuer, $accountId)) {
+                        continue;   // mehrere Verknüpfungen: gesperrt lassen, bis geklärt ist, wem das Konto gehört (VK10)
+                    }
                     $accounts->delete($accountId);
                     IdentAccountEvents::deleted($provider->key, $accountId, $details);
                 } else {
@@ -576,12 +580,13 @@ final class IdentReconciliation
                 $answers[$index[$key]] = $entry['status'];
             }
         }
-        // unknown gilt für das Konto: alle Paare eines Kontos müssen es melden
-        $byAccount = [];
-        foreach ($pairs as $i => [$accountId]) {
-            $byAccount[$accountId][$answers[$i] === 'unknown' ? 'unknown' : 'known'] = true;
+        // unknown gilt für die Person bei Ident: alle Paare ihrer Kennung müssen es melden. Nicht je Konto, denn eines mit
+        // mehreren Verknüpfungen (Bestand von vor #453) würde sonst den ganzen Lauf verhindern
+        $bySubject = [];
+        foreach ($pairs as $i => [, $subject]) {
+            $bySubject['s'.$subject][$answers[$i] === 'unknown' ? 'unknown' : 'known'] = true;
         }
-        foreach ($byAccount as $kinds) {
+        foreach ($bySubject as $kinds) {
             if (count($kinds) > 1) {
                 throw new IdentReconciliationFailed('invalid', 'Ident: Ein Konto ist in derselben Antwort zugleich bekannt und unbekannt.');
             }

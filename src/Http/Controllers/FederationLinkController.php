@@ -75,7 +75,7 @@ final class FederationLinkController
             $request->session()->forget(FederatedLogin::SESSION);
             FederationAudit::record('login.failed', null, null, $e->reason);
 
-            return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
+            return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, $e->message());
         }
         foreach ($keys as $key) {
             RateLimiter::clear($key);

@@ -22,23 +22,29 @@ final class IdentAccounts
      * Anmeldung über Ident; false, wenn keine Verknüpfung besteht: Dann gilt nur die Angabe selbst, zeichengenau, und
      * Einträge unter der anderen Angabe können fehlen. Die Auskunft sagt das.
      *
-     * @return array{account: string, subjects: list<string>, linked: bool|null}
+     * `ambiguous`: Das Konto hat oder hatte mehrere Verknüpfungen zu Ident. Solange es so ist, nennt `subjects` nur eine ausdrücklich angegebene
+     * Kennung, nie die der anderen Person, und die Auskunft weist darauf hin (KONZEPT-ANMELDUNG §4a, VK11).
+     *
+     * @return array{account: string, subjects: list<string>, linked: bool|null, ambiguous: bool}
      */
     public static function of(string $reference): array
     {
         $issuer = $reference === '' ? null : self::issuer();
         if ($issuer === null) {
-            return ['account' => $reference, 'subjects' => [], 'linked' => null];
+            return ['account' => $reference, 'subjects' => [], 'linked' => null, 'ambiguous' => false];
         }
         $subjects = self::subjects($issuer, $reference);
         if ($subjects !== []) {
-            return ['account' => $reference, 'subjects' => $subjects, 'linked' => true];
+            return ['account' => $reference, 'subjects' => count($subjects) > 1 ? [] : $subjects, 'linked' => true, 'ambiguous' => count($subjects) > 1 || FederationAudit::wasAmbiguous($reference)];
         }
         $account = IdentityLinks::accountForSubject($issuer, $reference);
 
-        return $account === null
-            ? ['account' => $reference, 'subjects' => [$reference], 'linked' => false]
-            : ['account' => $account, 'subjects' => self::subjects($issuer, $account), 'linked' => true];
+        if ($account === null) {
+            return ['account' => $reference, 'subjects' => [$reference], 'linked' => false, 'ambiguous' => FederationAudit::wasAmbiguous($reference)];
+        }
+        $subjects = self::subjects($issuer, $account);
+
+        return ['account' => $account, 'subjects' => count($subjects) > 1 ? [$reference] : $subjects, 'linked' => true, 'ambiguous' => count($subjects) > 1 || FederationAudit::wasAmbiguous($account)];
     }
 
     /** Aussteller von Ident: der Anbieter der Art `ident`, auch ohne `ident_provider`; sonst der dort genannte. */
