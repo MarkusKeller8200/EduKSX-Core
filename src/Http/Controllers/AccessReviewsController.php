@@ -28,7 +28,7 @@ final class AccessReviewsController
             abort(404);
         }
         $who = AccessAdmin::context($request) ?? abort(403);
-        if (! AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::REVIEWS_MANAGE)) {
+        if (! AccessAdmin::allowsAssignments($who['organization'], $who['account'], AccessAdministration::REVIEWS_MANAGE)) {
             try {
                 Assignments::reviewsDue($who['organization'], $who['account']);   // hält den abgewiesenen Versuch im Protokoll fest
             } catch (AssignmentRefused) {
@@ -51,7 +51,7 @@ final class AccessReviewsController
 
     public function confirm(Request $request, string $id): RedirectResponse
     {
-        $who = AccessAdmin::require($request, [AccessAdministration::REVIEWS_MANAGE]);
+        $who = AccessAdmin::require($request, [AccessAdministration::REVIEWS_MANAGE], true);
         $assignment = Assignments::find($id);
         if ($assignment === null || strtolower($assignment->organizationId) !== $who['organization']) {
             abort(404);   // nur Zuweisungen der eigenen Organisation

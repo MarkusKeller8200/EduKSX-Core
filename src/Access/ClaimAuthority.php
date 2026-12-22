@@ -3,6 +3,9 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccounts;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -78,6 +81,41 @@ final class ClaimAuthority
         return self::identMode() && self::fromRequest($claim) && AccessState::sourceOf($claim) === AccessState::IDENT && $claim->actor === RoleClaim::PERSON
             && $claim->organizationId === strtolower($organizationId) && ! AccessState::isStale($claim->organizationId)
             && AccessState::versionMatches($claim);
+    }
+
+    /**
+     * Zuweisungen der angemeldeten Person aus dem geprüften Claim dieser Anfrage, für Schritte an lokalen Zuweisungen in
+     * einer Sitzung über Ident (MX11): nur Person, gleiche Organisation, Stand aktuell, Version passend, nicht geerbt und
+     * nicht delegiert. Der Claim muss zu einer Kennung gehören, die mit dem handelnden Konto verknüpft ist. Leer heisst:
+     * keine Befugnis. Es wird nichts gespeichert (MX12).
+     *
+     * @return array<string, Assignment> ID der Zuweisung in Ident → Zuweisung, mit der ID der Organisation im Modul
+     */
+    public static function assignments(string $organizationId, string $account): array
+    {
+        $claim = app()->bound('request') ? request()->attributes->get(AccessGates::ROLE_CLAIM) : null;
+        if (! $claim instanceof RoleClaim || Federation::currentAccount() !== $account
+            || ! self::usable($claim, IdentTransitions::identOrganization($organizationId))
+            || ! in_array($claim->subject, IdentAccounts::of($account)['subjects'], true)) {
+            return [];
+        }
+        $assignments = [];
+        foreach (AccessState::allowed($claim) as $entry) {
+            if ($entry->inherited || $entry->delegated || $entry->delegatedFrom !== null) {
+                continue;
+            }
+            $scopes = $entry->scopes;
+            if (isset($scopes['organization'])) {
+                if (strtolower($scopes['organization']) !== $claim->organizationId) {
+                    continue;
+                }
+                $scopes['organization'] = strtolower($organizationId);
+            }
+            $assignments[$entry->assignment] = new Assignment(Assignment::PERSON, $account, strtolower($organizationId), $entry->sourceRole, [], $scopes,
+                new DateTimeImmutable('@0'), $entry->validUntil);
+        }
+
+        return $assignments;
     }
 
     /**
