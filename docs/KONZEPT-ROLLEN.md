@@ -1108,7 +1108,7 @@ Stand der Punkte aus F87:
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
-| F87 a | Zweiter Faktor für das Schulpräsidium: Mit einer Anfrage liest der Core ihn aus der Sitzung; die Sitzung muss der bestätigenden Person gehören. Eine Unix-Zeit gilt nur aus dem geprüften Token, höchstens 900 Sekunden alt und nie in der Zukunft | Im Test (#330, PR 342) |
+| F87 a | Zweiter Faktor für das Schulpräsidium: Mit einer Anfrage liest der Core ihn aus der Sitzung; die Sitzung muss der bestätigenden Person gehören. Die Unix-Zeit als zweiter Weg ist mit 0.11.0 entfallen (F100 e) | Im Test (#330, PR 342) |
 | F87 b | Die Sperre von 30 Tagen zählt auch einen Entzug über eine neue Zuordnung (abgelöste Versionen und die Vorlage vor der ersten Version). Manifest-Freigabe, eigene Rollen, Schalter und Ablauf siehe F100 | Im Test (#330, PR 342; #340) |
 | F87 c | Reihenfolge der Prüfung: E93 a, E101 a | Im Test (Core #338, PR 360; #346) |
 | F87 d | Fristen des Protokolls: E93 b; Referenz nach dem Löschen und abgewiesene Schreibversuche: E101 b, c | Im Test (Core #338, PR 360); E101 b, c Offen (Core #372, #373); Fristen **ZU PRÜFEN** (Frage 19) |
@@ -1194,7 +1194,7 @@ Kein neuer Entscheid: Die Punkte a–e des Issues sind Festlegungen der Umsetzun
 | F100 b | Eigene Rollen: kein eigener Weg nötig. Das Recht ist nie vererbbar (E84 b); Elternrolle und zurückgehaltene Elternrollen ändern es nicht. Archivieren verlangt eine Zuordnung ohne die Rolle und keine offene Zuweisung (R24), die Migration beendet die alte Zuweisung; beides erkennt die Frist schon. Neu zählt auch eine Zuweisung, die in der Frist über `valid_until` abgelaufen ist | Im Test (Core #340) |
 | F100 c | Schalter `eduksx.access_mappings.enabled`: Wechsel in beide Richtungen zählen. Schalter und Manifest sind Konfiguration ohne Zeitstempel; der tägliche Lauf (03:55) und jede Bestätigung durch das Schulpräsidium beobachten den Stand in der Hilfstabelle `processing_restriction_watch`, als Zeitpunkt gilt die erste Beobachtung nach dem Wechsel. Die erste Beobachtung überhaupt zählt als Wechsel, wenn Hinweise bestehen: ausgeschaltet, aber Zuordnung oder Freigabe vorhanden; eingeschaltet und ein aktiver Stand seit weniger als 30 Tagen wirksam (Bestätigung bzw. Anlegen) oder abweichend vom Manifest. Fehlt die Tabelle oder lässt sich die Beobachtung nicht schreiben, ist der Weg gesperrt. Restrisiko: Ein Hin- und Zurückschalten zwischen zwei Beobachtungen bleibt unerkannt | Im Test (Core #340) |
 | F100 d | Zeitpunkt der Ablösung als eigenes Feld `superseded_at` in `access_mappings` und `access_manifest_releases`; bestehende abgelöste Zeilen übernehmen `updated_at` (nie früher, also strenger). Fehlt die Migration oder der Wert, gilt `updated_at` | Im Test (Core #340) |
-| F100 e | Unix-Zeit als Weg für den zweiten Faktor ist abgekündigt (0.10.0) und entfällt mit 0.11.0; nur noch die Anfrage mit Sitzung der bestätigenden Person. Bis dahin Hinweis als `E_USER_DEPRECATED` und Warnung im Log ohne Konto und ohne Zeitwert. Kein Modul nutzt den Weg (Registry, Glossary, Connectors, Ident geprüft) | Im Test (Core #340) |
+| F100 e | Unix-Zeit als Weg für den zweiten Faktor war mit 0.10.0 abgekündigt und ist mit 0.11.0 entfallen (#418); nur noch die Anfrage mit Sitzung der bestätigenden Person. Kein Modul nutzt den Weg (Registry, Glossary, Connectors, Ident geprüft) | Im Test (Core #340, #418) |
 
 ## Entscheide 1.38
 

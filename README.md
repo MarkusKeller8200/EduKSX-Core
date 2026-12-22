@@ -565,9 +565,9 @@ ProcessingRestrictions::forgetRecord($organisation, 'pupils', $schuelerId);   //
 ```
 
 - Fehlt eine zweite Person mit dem Recht, bestätigt das Schulpräsidium (E84 h): `openForAuthority()` zeigt nur Antrag,
-  Geschäftsnummer und Datum, `confirmLiftAsApprovingAuthority()` verlangt einen frischen zweiten Faktor: am besten
-  die Anfrage übergeben, dann liest der Core ihn aus der Sitzung (`StepUp`), in der die bestätigende Person angemeldet
-  sein muss; eine Unix-Zeit stammt nur aus dem geprüften Token und darf nicht in der Zukunft liegen. Nur im lokalen
+  Geschäftsnummer und Datum, `confirmLiftAsApprovingAuthority()` verlangt einen frischen zweiten Faktor: Das
+  Modul übergibt die Anfrage, der Core liest ihn aus der Sitzung (`StepUp`), in der die bestätigende Person angemeldet
+  sein muss. Ein Zeitpunkt (Unix-Zeit) wird seit 0.11.0 nicht mehr angenommen. Nur im lokalen
   Betrieb und nur, wenn in den letzten 30 Tagen niemandem das Recht entzogen wurde, über die Zuweisung (beendet,
   gesperrt) oder über eine neue Zuordnung. Noch nicht erkannt wird ein Entzug über die Freigabe des Manifests, über
   eigene Rollen oder durch Abschalten der anpassbaren Zuordnung (#340). Mit Ident ist dieser Weg noch offen.

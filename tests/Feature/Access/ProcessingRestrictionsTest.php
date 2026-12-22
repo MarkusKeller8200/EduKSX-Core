@@ -36,7 +36,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -355,10 +354,10 @@ final class ProcessingRestrictionsTest extends TestCase
         $this->assertRefused(fn () => ProcessingRestrictions::openForAuthority(self::ORG, 'konto-12'), 'Schulpräsidium');
 
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', null), 'zweiten Faktor');
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-12', $now - 60), 'Schulpräsidium');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-12', self::fresh('konto-12')), 'Schulpräsidium');
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
 
-        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - 60);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30'));
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
         $confirmed = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'ok'));
         $this->assertTrue($confirmed[0]['details']['authority']);
@@ -374,14 +373,25 @@ final class ProcessingRestrictionsTest extends TestCase
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
         $now = CarbonImmutable::now()->getTimestamp();
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - 60), 'zweite Person');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), 'zweite Person');
 
         Assignments::revoke($other, 'konto-1');
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), '30 Tagen');
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }
 
-    /** F87 a (#330): Den zweiten Faktor liest der Core aus der Sitzung; eine Unix-Zeit in der Zukunft gilt nie. */
+    /** Anfrage mit Sitzung dieser Person und frischer Bestätigung mit dem zweiten Faktor. */
+    private static function fresh(string $account): Request
+    {
+        $request = Request::create('/');
+        $request->setLaravelSession(app('session.store'));
+        $request->setUserResolver(fn () => new GenericUser(['id' => $account]));
+        StepUp::confirmed($request);
+
+        return $request;
+    }
+
+    /** F87 a (#330): Den zweiten Faktor liest der Core aus der Sitzung der bestätigenden Person. */
     public function test_approving_authority_reads_the_second_factor_from_the_session(): void
     {
         $id = self::restrict();
@@ -392,8 +402,6 @@ final class ProcessingRestrictionsTest extends TestCase
         $request->setUserResolver(fn () => new GenericUser(['id' => 'konto-30']));
 
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $request), 'zweiten Faktor');
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now + 3600), 'zweiten Faktor');
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now - RoleClaim::STEP_UP_MAX_AGE - 1), 'zweiten Faktor');
         $request->session()->put(StepUp::SESSION, $now - (StepUp::minutes() * 60) - 1);
         $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $request), 'zweiten Faktor');
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
@@ -419,13 +427,13 @@ final class ProcessingRestrictionsTest extends TestCase
         $old = self::mapping(1, ['pedagogy.teacher' => ['reader', 'restrictor']], 'superseded', $now->subDays(60), $now->subDays(5));
         self::mapping(2, ['pedagogy.teacher' => ['reader']], 'published', $now->subDays(5), $now->subDays(5));
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), '30 Tagen');
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
 
         // liegt die Ablösung länger als 30 Tage zurück, ist der Weg wieder offen
         DB::table('access_mappings')->where('id', $old)->update(['updated_at' => $now->subDays(31)]);
         DB::table('access_mappings')->where('version', 2)->update(['published_at' => $now->subDays(31), 'updated_at' => $now->subDays(31)]);
-        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30'));
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }
 
@@ -440,10 +448,10 @@ final class ProcessingRestrictionsTest extends TestCase
         $now = CarbonImmutable::now('UTC');
         self::mapping(1, ['governance.subject_access' => ['reader']], 'published', $now->subDays(2), $now->subDays(2));
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), '30 Tagen');
 
         DB::table('access_mappings')->where('version', 1)->update(['published_at' => $now->subDays(31), 'updated_at' => $now->subDays(31)]);
-        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30'));
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }
 
@@ -466,13 +474,13 @@ final class ProcessingRestrictionsTest extends TestCase
             'updated_at' => $now->subDays(3), 'updated_by_id' => 'konto-1', 'superseded_at' => $now->subDays(3),
         ]);
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), '30 Tagen');
         $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
         $this->assertSame(RestrictionWithdrawals::WITHDRAWN, end($denied)['details']['block']);
 
         // massgebend ist der Zeitpunkt der Ablösung, nicht ein späterer Schreibvorgang (F100 d)
         DB::table('access_manifest_releases')->where('id', $old)->update(['superseded_at' => $now->subDays(31)]);
-        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30'));
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }
 
@@ -485,13 +493,13 @@ final class ProcessingRestrictionsTest extends TestCase
         config(['eduksx.access_mappings.enabled' => true]);
         ManifestReleases::baseline(self::ORG);
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), '30 Tagen');
         $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
         $this->assertSame(RestrictionWithdrawals::CONFIGURATION, end($denied)['details']['block']);
         $this->assertNotNull(DB::table(RestrictionWithdrawals::WATCH)->value('mappings_switched_at'));
 
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(31));
-        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30'));
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }
 
@@ -507,7 +515,7 @@ final class ProcessingRestrictionsTest extends TestCase
         $label = self::manifest();
         $label['abilities']['pupils.restrict_processing']['label'] = 'Anderer Text';
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), '30 Tagen');
         $this->assertNotNull(DB::table(RestrictionWithdrawals::WATCH)->value('restrict_changed_at'));
 
         // Beschriftungen und andere Rechte zählen nicht
@@ -531,10 +539,10 @@ final class ProcessingRestrictionsTest extends TestCase
         $now = CarbonImmutable::now('UTC');
         DB::table('access_assignments')->where('id', $other)->update(['valid_until' => $now->subDays(2)]);
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60), '30 Tagen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), '30 Tagen');
 
         DB::table('access_assignments')->where('id', $other)->update(['valid_until' => $now->subDays(31)]);
-        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $now->getTimestamp() - 60);
+        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30'));
         $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }
 
@@ -545,26 +553,25 @@ final class ProcessingRestrictionsTest extends TestCase
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
         Schema::drop(RestrictionWithdrawals::WATCH);
 
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60), 'Betrieb benachrichtigen');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), 'Betrieb benachrichtigen');
         $denied = array_values(array_filter(self::logged('access.processing.lift_confirmed'), fn (array $e): bool => $e['result'] === 'denied'));
         $this->assertSame(RestrictionWithdrawals::UNOBSERVED, end($denied)['details']['block']);
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
     }
 
-    /** F100 e (#340): Die Unix-Zeit ist abgekündigt; der Hinweis im Log nennt weder Konto noch Zeitwert. */
-    public function test_unix_time_for_the_second_factor_is_deprecated(): void
+    /** F100 e (#418): Ein Zeitpunkt ohne Bindung an die Person wird nicht mehr angenommen. */
+    public function test_unix_time_for_the_second_factor_is_rejected(): void
     {
         self::watched();
         $id = self::restrict();
         ProcessingRestrictions::requestLift(self::claim('konto-10'), $id, self::SCOPES);
-        $at = CarbonImmutable::now()->getTimestamp() - 60;
-        Log::spy();
-
-        ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', $at);
-
-        $this->assertFalse(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
-        Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => str_contains($message, 'abgekündigt')
-            && $context === [] && ! str_contains($message, 'konto-30') && ! str_contains($message, (string) $at))->once();
+        try {
+            (new \ReflectionMethod(ProcessingRestrictions::class, 'confirmLiftAsApprovingAuthority'))
+                ->invoke(null, self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp() - 60);
+            $this->fail('Unix-Zeit angenommen');
+        } catch (\TypeError) {
+            $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
+        }
     }
 
     /** Auflage A3 (#340): Ausgeschaltet, aber mit Stand des Manifests: Die erste Beobachtung zählt als Wechsel. */
@@ -603,7 +610,7 @@ final class ProcessingRestrictionsTest extends TestCase
 
         // mit Ident nur über den geprüften Claim der Anfrage (EA2, #339), nie über eine Konto-ID
         $this->assertRefused(fn () => ProcessingRestrictions::openForAuthority(self::ORG, 'konto-30'), 'geprüften Claim');
-        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', CarbonImmutable::now()->getTimestamp()), 'geprüften Claim');
+        $this->assertRefused(fn () => ProcessingRestrictions::confirmLiftAsApprovingAuthority(self::ORG, $id, 'konto-30', self::fresh('konto-30')), 'geprüften Claim');
         $this->assertSame(['denied'], array_column(self::logged('access.processing.authority_viewed'), 'result'));   // E84 g: jede Ablehnung
     }
 

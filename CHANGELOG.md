@@ -38,6 +38,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Zweiter Faktor in `RoleClaim` und `PlatformClaim` aus `amr` statt `acr` (#402):** Wer `read()` mit eigenen Claims
   aufruft (Tests), setzt `amr` = `['mfa']`. `Testing\FakeIdent` stellt `amr` wie Zitadel aus (`$mfa`, neu `$amr`).
 
+### Entfernt
+- **Unix-Zeit für den zweiten Faktor (#418, F100 e):** `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` nimmt
+  nur noch die Anfrage mit der Sitzung der bestätigenden Person an (abgekündigt seit 0.10.0). **Bruch** für Module, die
+  einen Zeitpunkt übergeben; Glossary, Registry und Ident nutzen die Funktion nicht.
+
 ### Behoben
 - **Leerbare Angabe leeren ohne Aufbewahrung (#404):** `SecurityLog::clearErasable()`, `clearErasableEndingWith()` und
   `ProcessingRestrictions::forgetRecord()` brachen ab, wenn die Spalte `erased_at` (Migration `2026_12_18_000800`)
