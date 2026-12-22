@@ -26,9 +26,11 @@ EduKSX-Architektur #321 (RO23). Plan: [PLAN-379](plan/PLAN-379-protokollmenge-20
 | --- | --- |
 | Gleiche erlaubte Zugriffe je Person und Recht 60 Minuten zusammenfassen (`Access\AllowedRepeats`) | Im Test |
 | Zähler verfallen auch beim Löschen von Kennungen aus Ident | Im Test |
-| Prüfungen nur für die Anzeige getrennt (#431): `AccessGates::shows()`, Rollenkonzept 1.44 (E107, F107) | Im Test |
-| Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary, Registry) | Offen |
-| Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24); Folge-Issues #436, #437 (`triage`) | Im Test |
+| Prüfungen nur für die Anzeige getrennt (#431): `AccessGates::shows()`, Rollenkonzept 1.44 (E107, F107), PR 438 gemergt | Im Test |
+| Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary #804, Registry #437, `triage`) | Offen |
+| #379 und #431 abhaken und schliessen, sobald ein Modul die nächste Beta auf test nutzt (Kachel 22.12.2026) | Offen |
+| Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24, geschlossen) | Im Test |
+| Folge-Issues: Zweck beim Lesen durch die Schule (#436), Protokoll einer gelöschten Organisation (#437), beide `triage` | Offen |
 | Glossary: Auflage 79 abschliessen, dann Rollenmodell auf test einschalten (Glossary #682) | Offen |
 
 ## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)
