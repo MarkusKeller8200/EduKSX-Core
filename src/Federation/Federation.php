@@ -6,6 +6,7 @@ use Closure;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -44,6 +45,9 @@ final class Federation
 
     private static ?AccountResolver $accounts = null;
 
+    /** @var (Closure(): ?string)|null */
+    private static ?Closure $organization = null;
+
     /** Kontomodell des Moduls einbinden (Entscheid D); dann übernimmt FederatedLogin die Anmeldung und Verknüpfung. */
     public static function accountsUsing(?AccountResolver $accounts): void
     {
@@ -65,6 +69,56 @@ final class Federation
     public static function completeUsing(?Closure $completer): void
     {
         self::$completer = $completer;
+    }
+
+    /**
+     * Modul mit fest zugeordneter Organisation, z. B. eine Instanz je Schule (#439): nennt ihre ID bei Ident. Jede Anmeldung
+     * und jedes Verknüpfen über Ident fordert dann diese Organisation an. Nennt das Token eine andere oder keine, scheitert
+     * die Anmeldung mit `organization_mismatch`, bevor ein Konto angelegt, verknüpft oder angemeldet wird, auch bei
+     * bestehenden Konten und bei Personen nur mit Plattformrollen. Liefert die Funktion keine UUID, ist keine Anmeldung über
+     * Ident möglich (`not_configured`). Andere Anbieter kennen keine Organisation; für sie gilt die Vorgabe nicht.
+     *
+     * Die Vorgabe gilt für neue Anmeldungen. Laufende Sitzungen bleiben bestehen: Nach dem Setzen oder Ändern beendet der
+     * Betrieb alle Sitzungen.
+     *
+     *     Federation::organizationUsing(fn (): ?string => Einrichtung::aktuelle()?->ident_id);
+     *
+     * @param  (Closure(): ?string)|null  $organization
+     */
+    public static function organizationUsing(?Closure $organization): void
+    {
+        self::$organization = $organization;
+    }
+
+    /**
+     * Organisation, für die eine Anmeldung bei diesem Anbieter gelten muss; null ohne Vorgabe.
+     *
+     * @param  string|null  $requested  vom Modul für diese Anmeldung gewählt
+     *
+     * @throws FederationFailed `not_configured` bei ungültiger Angabe oder falschem Anbieter, `organization_mismatch`, wenn
+     *                          die Wahl der festen Organisation widerspricht
+     *
+     * @internal
+     */
+    public static function expectedOrganization(Provider $provider, ?string $requested = null): ?string
+    {
+        $ident = $provider->isIdent();
+        $fixed = null;
+        if (self::$organization !== null && ($ident || $provider->key === config('eduksx.federation.ident_provider'))) {
+            $fixed = (self::$organization)();
+            if (! $ident || ! is_string($fixed) || ! Str::isUuid($fixed)) {
+                throw FederationFailed::because('not_configured');   // nur die Art `ident` kann die Organisation anfordern
+            }
+        }
+        if ($requested !== null && (! $ident || ! Str::isUuid($requested))) {
+            throw FederationFailed::because('not_configured');
+        }
+        if ($fixed !== null && $requested !== null && strtolower($fixed) !== strtolower($requested)) {
+            throw FederationFailed::because('organization_mismatch');
+        }
+        $organizationId = $fixed ?? $requested;
+
+        return $organizationId !== null ? strtolower($organizationId) : null;
     }
 
     /**
@@ -107,13 +161,19 @@ final class Federation
      * geteilten Gerät nie die noch offene Sitzung einer anderen Person verknüpft (#419). Die Angabe liegt in der Sitzung
      * und kommt nur vom Aufruf hier, nie aus der Adresse.
      *
+     * Mit `$organizationId` gilt das Token für diese Organisation (#439), nur beim Anbieter der Art `ident`: für Personen mit
+     * mehreren Organisationen, die sonst keine Rollen erhalten. Kommt eine andere oder keine zurück, scheitert die
+     * Anmeldung mit `organization_mismatch`; Erneuerung und Bestätigung behalten die Organisation. Die Auswahl zeigt das
+     * Modul und schickt sie per POST: Laravel merkt sich GET-Adressen in der Sitzung, die UUID gehört nicht dorthin (Q7).
+     * Ein Modul mit fester Organisation nutzt {@see organizationUsing()}.
+     *
      * Zum Verknüpfen des angemeldeten Kontos ist {@see startLink()} da.
      *
      * Wirft FederationFailed, wenn es den Anbieter nicht gibt oder er nicht erreichbar ist.
      */
-    public static function start(Request $request, string $provider, bool $freshLogin = false): Response
+    public static function start(Request $request, string $provider, bool $freshLogin = false, ?string $organizationId = null): Response
     {
-        return self::authorize($request, $provider, $freshLogin, null);
+        return self::authorize($request, $provider, $freshLogin, null, $organizationId);
     }
 
     /**
@@ -123,20 +183,23 @@ final class Federation
      * Vorgang mit `already_linked`, nach einer Abmeldung oder einem Wechsel mit `subject_mismatch`. Einen eigenen Abschluss
      * (completeUsing) ruft Core dabei nicht auf; es braucht den `AccountResolver`.
      *
+     * `$organizationId` wie bei {@see start()}, ebenfalls nur per POST.
+     *
      * Wirft FederationFailed wie {@see start()} und mit `subject_mismatch`, wenn im Guard der Anmeldung niemand angemeldet ist.
      */
-    public static function startLink(Request $request, string $provider): Response
+    public static function startLink(Request $request, string $provider, ?string $organizationId = null): Response
     {
-        return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'));
+        return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'), $organizationId);
     }
 
-    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor): Response
+    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId): Response
     {
         $config = self::enabled() ? self::provider($provider) : null;
         if ($config === null) {
             throw FederationFailed::because('unknown_provider');
         }
-        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor);
+        $organizationId = self::expectedOrganization($config, $organizationId);
+        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId);
 
         return redirect()->away($url)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
     }
