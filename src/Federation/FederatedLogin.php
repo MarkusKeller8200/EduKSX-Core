@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Auth\StepUp;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
@@ -244,6 +245,9 @@ final class FederatedLogin
     {
         if ($profile !== [] && $accounts instanceof ProfileSync) {
             $accounts->syncProfile($account, $profile);
+        }
+        if (Federation::currentAccount() !== (string) $account->getAuthIdentifier()) {
+            StepUp::forget($request);   // Bestätigung einer anderen Person in diesem Browser gilt nicht weiter (#427)
         }
         $response = $accounts->login($request, $account, $identity);
         $request->session()->forget(self::SESSION);   // keine offene Bestätigung einer früheren Anmeldung übrig lassen

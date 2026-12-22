@@ -13,10 +13,12 @@ use EduKSX\Core\Testing\FakeIdent;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Eigener zweiter Faktor nach einer Bestätigung bei Ident (#427). Alle Werte erfunden. */
@@ -107,14 +109,39 @@ final class OwnFactorTest extends TestCase
 
     public function test_ohne_eigenen_faktor_genuegt_ident_auch_mit_der_einstellung(): void
     {
-        config(['eduksx.step_up.own_factor' => true]);
+        config(['eduksx.step_up.own_factor' => '1']);
+        StepUp::verifyUsing(null);
         $this->confirmAtIdent();
 
         $this->get('/heikel')->assertOk();
     }
 
+    public function test_eigene_ablage_ohne_erkennung_gibt_nie_still_nach(): void
+    {
+        config(['eduksx.step_up.own_factor' => true]);
+        $request = Request::create('/');
+        $request->setLaravelSession($this->app['session.store']);
+
+        $this->expectException(LogicException::class);
+        StepUp::confirmedByProvider($request, new GenericUser(['id' => '17']));
+    }
+
+    public function test_bestaetigung_gilt_nicht_fuer_die_naechste_person(): void
+    {
+        $this->actingAs(new GenericUser(['id' => '18', 'remember_token' => null]));
+        session([StepUp::SESSION => now()->getTimestamp()]);
+        $this->get('/heikel')->assertOk();
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/start/17');
+
+        $this->get('/heikel')->assertRedirect(route('eduksx.step-up'));
+    }
+
     public function test_eigener_faktor_wird_am_geheimnis_erkannt(): void
     {
+        StepUp::verifyUsing(null);
+        $unconfirmed = new class extends User {};
+        $unconfirmed->forceFill(['id' => 17, 'two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_confirmed_at' => null]);
+        $this->assertFalse(StepUp::hasOwnFactor($unconfirmed));
         $this->assertTrue(StepUp::hasOwnFactor(new GenericUser(['id' => '17', 'two_factor_secret' => 'JBSWY3DPEHPK3PXP'])));
         $this->assertFalse(StepUp::hasOwnFactor(new GenericUser(['id' => '17', 'two_factor_secret' => null])));
         $this->assertFalse(StepUp::hasOwnFactor(new GenericUser(['id' => '17'])));

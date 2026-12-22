@@ -228,7 +228,7 @@ final class FederationController
         $request->session()->regenerate();
         FederatedSessions::extend($request, $identity);
         $user = self::user();
-        $complete = $user === null || StepUp::confirmedByProvider($request, $user);
+        $complete = $user !== null && StepUp::confirmedByProvider($request, $user);
 
         return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __($complete ? 'eduksx::auth.step_up_confirmed' : 'eduksx::auth.step_up_required')));
     }

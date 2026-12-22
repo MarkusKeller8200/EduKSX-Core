@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Frische Bestätigung mit TOTP vor heiklen Aktionen (Step-up, #50, KONZEPT-ADMIN AD8; Vorbild Registry
@@ -47,7 +48,7 @@ final class StepUp
 
     /**
      * Eigene Antwort, ob das Konto im Modul einen zweiten Faktor hat; null = Standard ({@see hasOwnFactor()}). Nötig mit
-     * `eduksx.step_up.own_factor`, wenn das Modul das Geheimnis anders ablegt.
+     * `eduksx.step_up.own_factor`, sobald das Modul {@see verifyUsing()} setzt.
      */
     public static function ownFactorUsing(?Closure $check): void
     {
@@ -84,7 +85,7 @@ final class StepUp
      */
     public static function confirmedByProvider(Request $request, Authenticatable $user): bool
     {
-        if (config('eduksx.step_up.own_factor', false) === true && self::hasOwnFactor($user)) {
+        if (filter_var(config('eduksx.step_up.own_factor', false), FILTER_VALIDATE_BOOL) && self::hasOwnFactor($user)) {
             return false;
         }
         self::confirmed($request);
@@ -97,6 +98,10 @@ final class StepUp
     {
         if (self::$ownFactor !== null) {
             return (bool) (self::$ownFactor)($user);
+        }
+        if (self::$verifier !== null) {
+            // der Core kennt die Ablage nicht: nie still annehmen, es gebe keinen Faktor
+            throw new LogicException('StepUp: Mit verifyUsing() und eduksx.step_up.own_factor braucht es StepUp::ownFactorUsing().');
         }
         $secret = $user->two_factor_secret ?? null;
 

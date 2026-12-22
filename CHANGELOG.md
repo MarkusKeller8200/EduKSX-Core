@@ -39,7 +39,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Ident muss dafür `actor` = `service` und den Claim `scope` ausstellen.
 - **Eigener zweiter Faktor trotz Bestätigung beim Anbieter (#427):** `eduksx.step_up.own_factor` (ab Werk aus). Eingeschaltet
   verlangt das Modul nach einer Bestätigung bei Ident oder einem anderen Anbieter zusätzlich den eigenen Faktor, wenn das
-  Konto einen hat; eigene Ablage mit `StepUp::ownFactorUsing()`. Ohne Einstellung ändert sich nichts.
+  Konto einen hat; eigene Ablage mit `StepUp::ownFactorUsing()`. Prüfungen am Token von Ident (Rechte mit `step_up`,
+  Halt, Notfallzugriff u. a.) ändert sie nicht. Ohne Einstellung ändert sich nichts.
 - `Testing\FakeIdent`: `logoutToken()`, `serviceToken()`, `$sid`, `$freshLogin`, `$extraClaims`.
 
 ### Geändert
@@ -64,6 +65,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   einen Zeitpunkt übergeben; Glossary, Registry und Ident nutzen die Funktion nicht.
 
 ### Behoben
+- **Bestätigung endet mit einem Personenwechsel (#427):** Meldet sich im selben Browser über einen Anbieter jemand anderes an,
+  gilt die Bestätigung mit zweitem Faktor der vorigen Person nicht weiter.
 - **Halt der Schule erfasst Anmeldungen über Ident (#428):** Anmelden, Abmelden, Verknüpfen und Bestätigen über Ident tragen
   im Sicherheitsprotokoll die Organisation aus dem geprüften Token, wo sie bekannt ist. Damit sehen sie auch Personen der
   Schule mit `access.audit.read`; die Liste der Plattform zeigt sie nicht mehr. Ein Halt auf die Kennung aus Ident findet sie
