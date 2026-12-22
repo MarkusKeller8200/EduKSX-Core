@@ -15,6 +15,7 @@ return [
     'step_up_locked' => 'Zu viele Versuche. Bitte in :seconds Sekunden nochmals.',
     'step_up_confirmed' => 'Bestätigt. Sie können die Aktion jetzt ausführen.',
     'federation_failed' => 'Die Anmeldung beim Anbieter hat nicht geklappt. Bitte nochmals versuchen oder anders anmelden.',
+    'session_ended_by_provider' => 'Sie wurden beim Anmeldedienst abgemeldet. Bitte melden Sie sich neu an.',
     'federation_step_up_failed' => 'Die Bestätigung beim Anbieter hat nicht geklappt. Bitte mit dem eigenen zweiten Faktor bestätigen.',
     'federation_step_up_repeat' => 'Die Bestätigung beim Anmeldedienst hat nicht geklappt. Bitte versuchen Sie es nochmals.',
     'federation_link_title' => 'Konto verknüpfen',

@@ -226,6 +226,22 @@ final class PasskeyEnforcementTest extends TestCase
         $this->assertArrayNotHasKey('prompt', $this->ident->authorizations[2]);
     }
 
+    public function test_linking_from_a_running_session_needs_the_passkey_too(): void
+    {
+        IdentityLinks::forgetAccount(self::TEACHER);
+        $this->stage('on');
+        $this->actingAs($this->admin(self::TEACHER));
+        $this->ident->subject = 'sub-new';
+        $this->ident->passkeyRequired = true;
+        $this->ident->amr = ['pwd'];
+        $request = $this->request(self::TEACHER);
+        $url = (string) Federation::startLink($request, 'ident')->headers->get('Location');
+        $this->get($this->ident->authorize($url));
+        $this->assertSame('passkey_required', $this->lastEvent('login.failed')['details']['reason']);
+        $this->assertNull(session(FederatedLogin::SESSION));
+        $this->assertFalse(IdentityLinks::isLinked(self::TEACHER));
+    }
+
     public function test_disruption_also_starts_anew_at_the_provider(): void
     {
         $this->stage('on');

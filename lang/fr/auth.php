@@ -15,6 +15,7 @@ return [
     'step_up_locked' => 'Trop de tentatives. Veuillez réessayer dans :seconds secondes.',
     'step_up_confirmed' => "Confirmé. Vous pouvez maintenant effectuer l'action.",
     'federation_failed' => "La connexion auprès du fournisseur n'a pas abouti. Veuillez réessayer ou vous connecter autrement.",
+    'session_ended_by_provider' => 'Le service de connexion a mis fin à votre session. Veuillez vous reconnecter.',
     'federation_step_up_failed' => "La confirmation auprès du fournisseur n'a pas abouti. Veuillez confirmer avec votre propre second facteur.",
     'federation_step_up_repeat' => 'La confirmation auprès du service de connexion n’a pas fonctionné. Veuillez réessayer.',
     'federation_link_title' => 'Lier le compte',

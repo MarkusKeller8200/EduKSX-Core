@@ -15,6 +15,7 @@ return [
     'step_up_locked' => 'Troppi tentativi. Riprovare tra :seconds secondi.',
     'step_up_confirmed' => "Confermato. Ora è possibile eseguire l'azione.",
     'federation_failed' => 'L\'accesso tramite il fornitore non è riuscito. Riprovare o accedere in un altro modo.',
+    'session_ended_by_provider' => 'Il servizio di accesso ha chiuso la sessione. Accedere di nuovo.',
     'federation_step_up_failed' => 'La conferma tramite il fornitore non è riuscita. Confermare con il proprio secondo fattore.',
     'federation_step_up_repeat' => 'La conferma presso il servizio di accesso non è riuscita. Riprovi.',
     'federation_link_title' => 'Collegare l\'account',

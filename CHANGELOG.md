@@ -38,6 +38,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   **Übernahme nötig:** `php artisan vendor:publish --tag=eduksx-security-migrations`, dann `migrate`. **Reihenfolge:** immer
   den ganzen Tag veröffentlichen und alle Dateien zusammen ausführen, nie einzelne auswählen; Laravel führt sie nach
   Dateiname in der richtigen Reihenfolge aus.
+- **Verknüpfen aus «Mein Konto», neue Anmeldung beim Anbieter (#419):** `Federation::startLink()` verknüpft das
+  angemeldete Konto und verlangt bei Ident immer eine neue Anmeldung; es entsteht nie ein neues Konto, und die Person
+  wechselt nie. `Federation::start(…, freshLogin: true)` verlangt die neue Anmeldung ohne angemeldetes Konto.
+- **Konto mit Profilangaben anlegen (#414):** optionale Schnittstelle `Federation\ProvisionsWithProfile` mit den
+  freigegebenen Angaben und der Zuweisung (`Federation\ModuleAssignment`). Ohne Zuweisung zum Modul entsteht kein
+  Datensatz. Bestehende Resolver laufen unverändert weiter.
+- **Abmeldung vom Anbieter, Back-Channel-Logout (#415):** `eduksx.federation.backchannel_logout` (ab Werk aus) beendet
+  Sitzungen, die Ident abmeldet. **Migration** `2026_12_22_000200` mit `vendor:publish --tag=eduksx-federation-migrations`
+  nötig, bevor der Schalter gesetzt wird. Beim Einschalten enden bestehende Sitzungen über den Anbieter einmal.
+- **Zugriffstoken von Ident für Dienste (#417):** `eduksx.service_accounts.ident` (ab Werk aus) nimmt neben Servicekonten
+  auch Tokens aus Client Credentials an, mit denselben Scopes. Wer aufruft, nennt `Service\ServiceCaller` bei beiden Arten.
+  Ident muss dafür `actor` = `service` und den Claim `scope` ausstellen.
+- `Testing\FakeIdent`: `logoutToken()`, `serviceToken()`, `$sid`, `$freshLogin`, `$extraClaims`.
 
 ### Geändert
 - **Bestätigungsseite bei eingeschalteter Passkey-Durchsetzung (#396):** Wer über Ident angemeldet ist, bestätigt heikle
@@ -59,12 +72,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Zweiter Faktor in `RoleClaim` und `PlatformClaim` aus `amr` statt `acr` (#402):** Wer `read()` mit eigenen Claims
   aufruft (Tests), setzt `amr` = `['mfa']`. `Testing\FakeIdent` stellt `amr` wie Zitadel aus (`$mfa`, neu `$amr`).
 
+- **Unbestätigte E-Mail-Adresse beim Profilabgleich (#414):** Nennt Ident die Adresse nicht als bestätigt
+  (`email_verified`), fehlt der Schlüssel `email` in `ProfileSync::syncProfile()`; das Modul lässt seine Adresse dann
+  unverändert. Bisher kam sie ungeprüft an.
+
 ### Entfernt
 - **Unix-Zeit für den zweiten Faktor (#418, F100 e):** `ProcessingRestrictions::confirmLiftAsApprovingAuthority()` nimmt
   nur noch die Anfrage mit der Sitzung der bestätigenden Person an (abgekündigt seit 0.10.0). **Bruch** für Module, die
   einen Zeitpunkt übergeben; Glossary, Registry und Ident nutzen die Funktion nicht.
 
 ### Behoben
+- **Token ohne Modulrollen, aber mit Plattformrollen (#414):** Der Core wies ein Token von Ident mit leerem `modules` als
+  ungültig ab (`claims_invalid`); die Plattformrollen galten dann nicht.
+- **Offene Verknüpfung endet mit der nächsten Anmeldung (#419):** Bisher liess sie sich in derselben Browsersitzung noch bis
+  zu 10 Minuten bestätigen, auch wenn sich danach jemand anderes angemeldet hatte.
 - **Leerbare Angabe leeren ohne Aufbewahrung (#404):** `SecurityLog::clearErasable()`, `clearErasableEndingWith()` und
   `ProcessingRestrictions::forgetRecord()` brachen ab, wenn die Spalte `erased_at` (Migration `2026_12_18_000800`)
   fehlte. Fehlt nur `clear_erasable`, geht ein Halt trotzdem vor; der Eintrag wird dann beim Aufheben ganz geleert.

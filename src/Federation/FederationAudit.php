@@ -19,11 +19,14 @@ use Illuminate\Support\Str;
  * Faktor belegt hat. Nie `acr`/`amr` selbst, nie `hd`. Alle drei fallen in die Grundfrist des Sicherheitsprotokolls
  * (Kategorie `security`, 1 Jahr; kein eigenes Präfix in SecurityRetention).
  *
+ * #415: `logout.by_provider`, wenn der Anbieter die Abmeldung einer Person mit Konto meldet; `logout.rejected` mit festem
+ * Code bei einer abgewiesenen Meldung. Nie `sid`, `sub` oder `jti`.
+ *
  * @experimental
  */
 final class FederationAudit
 {
-    public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed', 'claims.discarded'];
+    public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed', 'claims.discarded', 'logout.by_provider', 'logout.rejected'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
     public const LIFECYCLE_EVENTS = [

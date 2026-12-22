@@ -3,20 +3,16 @@
 namespace EduKSX\Core\Tests\Feature\Federation;
 
 use Carbon\CarbonImmutable;
-use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Tests\TestCase;
-use Illuminate\Auth\GenericUser;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Verknüpfung der Identität mit dem Konto (docs/PLAN-OIDC-CLIENT-2026-12.md §3 Regeln 2, 3, 8, 9, Auflagen P5 und P7;
@@ -244,66 +240,5 @@ final class FederatedLoginTest extends TestCase
         Federation::accountsUsing(null);
 
         $this->get('/anmelden/extern/verknuepfen')->assertRedirect('/anmelden');
-    }
-}
-
-/** Ersatz für das Kontomodell eines Moduls (nur Tests). */
-final class TestAccounts implements AccountResolver
-{
-    public ?string $provisionAs = null;
-
-    /** @param  list<array<string, mixed>>  $accounts */
-    public function __construct(private array $accounts) {}
-
-    public function find(string $accountId): ?Authenticatable
-    {
-        foreach ($this->accounts as $account) {
-            if ($account['id'] === $accountId) {
-                return new GenericUser($account);
-            }
-        }
-
-        return $accountId === $this->provisionAs ? new GenericUser(['id' => $accountId]) : null;
-    }
-
-    public function findByLogin(string $login): ?Authenticatable
-    {
-        foreach ($this->accounts as $account) {
-            if ($account['login'] === $login) {
-                return new GenericUser($account);
-            }
-        }
-
-        return null;
-    }
-
-    public function isLocked(Authenticatable $account): bool
-    {
-        return (bool) ($account->locked ?? false);
-    }
-
-    public function isPrivileged(Authenticatable $account): bool
-    {
-        return (bool) ($account->privileged ?? false);
-    }
-
-    public function verifyPassword(Authenticatable $account, string $password): bool
-    {
-        return isset($account->password) && hash_equals((string) $account->password, $password);
-    }
-
-    public function verifySecondFactor(Authenticatable $account, string $code): bool
-    {
-        return isset($account->code) && hash_equals((string) $account->code, $code);
-    }
-
-    public function provision(Identity $identity): ?Authenticatable
-    {
-        return $this->provisionAs !== null ? new GenericUser(['id' => $this->provisionAs]) : null;
-    }
-
-    public function login(Request $request, Authenticatable $account, Identity $identity): Response
-    {
-        return redirect('/start/'.$account->getAuthIdentifier());
     }
 }

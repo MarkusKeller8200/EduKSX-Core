@@ -1,6 +1,6 @@
 # Plan Core #396 und #413 – Passkey-Pflicht durchsetzen
 
-Stand 22.12.2026, Basis main ead4246 (0.11.0-beta.1), Ziel 0.12.0. #396 ist freigegeben (Kachel 22.12.2026). #413 trägt
+Stand 22.12.2026, Basis main 427df4a, Ziel 0.12.0. #396 ist freigegeben (Kachel 22.12.2026). #413 trägt
 noch `triage`; umgesetzt im Rahmen des Auftrags «Core vollständig umsetzen» vom 22.12.2026, weil Ident den Stand für das
 Merkmal braucht (PD6). Massgebend: KONZEPT-ANMELDUNG §3d (EduKSX-Architektur).
 
@@ -25,7 +25,7 @@ Merkmal braucht (PD6). Massgebend: KONZEPT-ANMELDUNG §3d (EduKSX-Architektur).
 | E2 | Der Wechsel auf `local` beendet die Durchsetzung und verlangt bei `on` einen Passkey | sonst gälte sie nach der Rückkehr ohne Prüfung wieder | Im Test |
 | E3 | Mindestens zwei bereite Notfallkonten, über die neue Schnittstelle `PasskeyEnforcementAccounts` | PM7 «beide Notfallkonten»; die bisherige Abfrage genügt schon mit einem | Im Test |
 | E4 | Der Core löst Ereignisse aus, die Module senden die Meldung an die Funktionsadresse | Der Core kennt die Adresse nicht | Im Test |
-| E5 | Nach einer Abweisung verlangt der nächste Versuch eine neue Anmeldung (`prompt=login`) | sonst scheitert die bestehende Sitzung beim Anmeldedienst immer wieder | Im Test |
+| E5 | Nach einer Abweisung verlangt der nächste Versuch eine neue Anmeldung (`Federation::start(…, freshLogin: true)`, #419) | sonst scheitert die bestehende Sitzung beim Anmeldedienst immer wieder | Im Test |
 | E6 | Wechsel, Protokoll und Sperre in einer Transaktion; der Notausgang (Befehl, Wechsel auf `local`) wirkt auch ohne Protokoll und schreibt dann ins Betriebslog | Ausschalten im Notfall geht allem anderen vor | Im Test |
 
 ## Abgrenzung (Folge-Issue #424)

@@ -9,7 +9,8 @@ use InvalidArgumentException;
  * `eduksx.federation.profile_claims` gehen an das Modul ({@see ProfileSync::syncProfile()}), nur beim Anbieter
  * für Ident, nur im Speicher. Standard: leer, also kein Abgleich. Erlaubt sind höchstens {@see self::ALLOWED}; das Modul
  * begründet jedes Feld in seiner `docs/DATENSCHUTZ.md` (D1), `name` und `locale` nur mit eigenem Zweck. Fehlt ein Claim
- * im Token, kommt er als null an, damit eine Berichtigung oder Entfernung im Modul ankommt.
+ * im Token, kommt er als null an, damit eine Berichtigung oder Entfernung im Modul ankommt. Nennt Ident die E-Mail-Adresse nicht als bestätigt
+ * (`email_verified` ist nicht true), fehlt der Schlüssel `email` ganz: Das Modul lässt seine Adresse dann unverändert (#414).
  *
  * Core legt die Angaben nie in Sitzung, Cache oder Protokoll und nie in eine Ausnahme.
  *
@@ -87,6 +88,9 @@ final class ProfileClaims
         $profile = [];
         foreach ($configured as $claim) {
             $value = $claims[$claim] ?? null;
+            if ($claim === 'email' && $value !== null && ($claims['email_verified'] ?? null) !== true) {
+                continue;   // unbestätigte Adresse: weder übernehmen noch (als null) die bisherige entfernen (#414)
+            }
             $profile[$claim] = is_string($value) && $value !== '' && mb_strlen($value) <= 255 ? $value : null;
         }
 

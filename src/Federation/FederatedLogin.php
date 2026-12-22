@@ -15,7 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Setzt die Anmeldung über OIDC zusammen (docs/PLAN-OIDC-CLIENT-2026-12.md §2 und §3 Regeln 2, 3, 8, 9; #219):
  *
  * 1. Verknüpfte Identität: Konto des Moduls laden; gesperrt → abgewiesen; Konto weg → Verknüpfung gelöst, abgewiesen.
- * 2. Ohne Verknüpfung: das Modul darf ein Konto anlegen, wenn es eine Zuweisung kennt (`AccountResolver::provision`).
+ * 2. Ohne Verknüpfung: das Modul darf ein Konto anlegen, wenn es eine Zuweisung kennt (`AccountResolver::provision`,
+ *    mit Profilangaben `ProvisionsWithProfile`).
  * 3. Sonst einmalige Bestätigung mit dem lokalen Passwort (bei Verwaltungsrechten zusätzlich zweiter Faktor), danach
  *    Verknüpfung. Bis dahin liegt nur der Schlüssel der Identität (Anbieter, Aussteller, Subjekt, bei Entra `tid`/`oid`)
  *    höchstens 10 Minuten verschlüsselt in der Sitzung; nie `acr`, `amr` oder `sid`, auch nicht der Faktor des Anbieters
@@ -37,8 +38,8 @@ final class FederatedLogin
 
     private const RECONCILIATION_SETTINGS = 'ident_reconciliation_settings';
 
-    /** @param  array<string, ?string>  $profile  freigegebene Profilangaben (ProfileClaims), gehen nur an syncProfile() */
-    public static function complete(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile = []): Response
+    /** @param  array<string, ?string>  $profile  freigegebene Profilangaben (ProfileClaims), gehen nur an syncProfile() und provisionWithProfile() */
+    public static function complete(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile = [], ?ModuleAssignment $assignment = null): Response
     {
         if (self::reconciliationBlocks($identity, null)) {
             throw FederationFailed::because('account_locked');   // Pflichtlauf nach dem Zurückspielen offen (#310)
@@ -59,17 +60,57 @@ final class FederatedLogin
             return self::login($request, $accounts, $account, $identity, $profile);
         }
 
-        $account = $accounts->provision($identity);
-        if ($account !== null) {
-            if ($accounts->isLocked($account)) {
-                throw FederationFailed::because('account_locked');
+        // Profilangaben nur mit Zuweisung zum Modul: ohne sie entsteht kein Datensatz (KONZEPT-ANMELDUNG §4, #414)
+        // Anlegen und Verknüpfen zusammen: nie ein Konto ohne Verknüpfung zurücklassen, das keine Löschung aus Ident erreicht
+        $account = DB::transaction(function () use ($accounts, $identity, $profile, $assignment): ?Authenticatable {
+            $account = $accounts instanceof ProvisionsWithProfile
+                ? ($assignment !== null ? $accounts->provisionWithProfile($identity, $profile, $assignment) : null)
+                : $accounts->provision($identity);
+            if ($account !== null) {
+                if ($accounts->isLocked($account)) {
+                    throw FederationFailed::because('account_locked');
+                }
+                IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
             }
-            IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+
+            return $account;
+        });
+        if ($account !== null) {
             FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier());
 
             return self::login($request, $accounts, $account, $identity, $profile);
         }
 
+        return self::await($request, $identity, null);
+    }
+
+    /**
+     * Identität mit dem angemeldeten Konto verknüpfen ({@see Federation::startLink()}, #419): legt nie ein
+     * Konto an und wechselt nie die Person. Danach bestätigt die Person das Konto mit dem Passwort wie beim ersten Mal.
+     */
+    public static function link(Request $request, Identity $identity, AccountResolver $accounts, string $accountId): Response
+    {
+        $account = Federation::currentAccount() === $accountId ? $accounts->find($accountId) : null;
+        if ($account === null) {
+            throw FederationFailed::because('subject_mismatch');   // inzwischen abgemeldet oder jemand anderes angemeldet
+        }
+        if ($accounts->isLocked($account) || self::reconciliationBlocks($identity, $accountId)) {
+            throw FederationFailed::because('account_locked');
+        }
+        $linked = IdentityLinks::accountFor($identity);
+        if ($linked === $accountId) {
+            return self::login($request, $accounts, $account, $identity);
+        }
+        if ($linked !== null) {
+            throw FederationFailed::because('already_linked');
+        }
+
+        return self::await($request, $identity, $accountId);
+    }
+
+    /** Identität bis zur Bestätigung merken; mit `$accountId` lässt sich nur dieses Konto bestätigen. */
+    private static function await(Request $request, Identity $identity, ?string $accountId): Response
+    {
         $request->session()->put(self::SESSION, Crypt::encryptString((string) json_encode([
             'provider' => $identity->provider,
             'issuer' => $identity->issuer,
@@ -77,7 +118,9 @@ final class FederatedLogin
             'tenant_id' => $identity->tenantId,
             'object_id' => $identity->objectId,
             'at' => CarbonImmutable::now()->getTimestamp(),
-        ])));
+        ] + ($accountId !== null ? ['account' => $accountId] : [])
+            // Abmeldung vom Anbieter während der Bestätigung (#415), nur HMAC-Werte
+            + (FederatedSessions::enabled() ? ['logout' => FederatedSessions::describe($identity)] : []))));
 
         return redirect()->route('eduksx.federation.link');
     }
@@ -102,26 +145,44 @@ final class FederatedLogin
     /** Wartet eine Identität auf die Bestätigung? */
     public static function pending(Request $request): ?Identity
     {
+        $data = self::pendingData($request);
+
+        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function pendingData(Request $request): ?array
+    {
         try {
             $data = json_decode(Crypt::decryptString((string) $request->session()->get(self::SESSION, '')), true);
         } catch (DecryptException) {
             $data = null;
         }
-        if (! is_array($data) || CarbonImmutable::now()->getTimestamp() - (int) ($data['at'] ?? 0) > self::TTL) {
+        if (! is_array($data) || CarbonImmutable::now()->getTimestamp() - (int) ($data['at'] ?? 0) > self::TTL
+            || (is_array($data['logout'] ?? null) && FederatedSessions::enabled() && FederatedSessions::loggedOut($data['logout']))) {
             $request->session()->forget(self::SESSION);
 
             return null;
         }
 
-        return new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
+        /** @var array<string, mixed> $data */
+        return $data;
     }
 
     /** Bestätigung prüfen, verknüpfen und anmelden; wirft `link_expired` oder `link_refused`. */
     public static function confirm(Request $request, AccountResolver $accounts, string $login, #[\SensitiveParameter] string $password, #[\SensitiveParameter] ?string $code): Response
     {
-        $identity = self::pending($request) ?? throw FederationFailed::because('link_expired');
+        $data = self::pendingData($request);
+        $identity = self::pending($request);
+        if ($data === null || $identity === null) {
+            throw FederationFailed::because('link_expired');
+        }
         try {
             $account = LinkPolicy::confirm($accounts, $login, $password, $code);
+            $only = $data['account'] ?? null;
+            if ($only !== null && ((string) $account->getAuthIdentifier() !== $only || Federation::currentAccount() !== $only)) {
+                throw FederationFailed::because('link_refused');   // nur das Konto, aus dem das Verknüpfen begann (#419)
+            }
         } catch (FederationFailed $e) {
             FederationAudit::record('identity.link_refused', $identity->provider, null, $e->reason);
 
@@ -132,7 +193,7 @@ final class FederatedLogin
         $request->session()->forget(self::SESSION);
         $request->session()->regenerate();
 
-        return self::login($request, $accounts, $account, $identity);
+        return self::login($request, $accounts, $account, $identity, logout: is_array($data['logout'] ?? null) ? $data['logout'] : null);
     }
 
     /**
@@ -141,14 +202,17 @@ final class FederatedLogin
      * Abmelden, nur der Schlüssel) und protokollieren.
      *
      * @param  array<string, ?string>  $profile
+     * @param  array<mixed>|null  $logout  Angaben für eine spätere Abmeldung beim Anbieter aus der offenen Bestätigung
      */
-    private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity, #[\SensitiveParameter] array $profile = []): Response
+    private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity, #[\SensitiveParameter] array $profile = [], ?array $logout = null): Response
     {
         if ($profile !== [] && $accounts instanceof ProfileSync) {
             $accounts->syncProfile($account, $profile);
         }
         $response = $accounts->login($request, $account, $identity);
+        $request->session()->forget(self::SESSION);   // keine offene Bestätigung einer früheren Anmeldung übrig lassen
         $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
+        FederatedSessions::begin($request, $identity, $logout);   // nur HMAC-Werte von sid und sub (#415)
         // nur das Ergebnis, nie acr/amr (R6, #353); ohne Beleg verlangt das Modul seinen eigenen Faktor
         if ($identity->providerFactor) {
             $request->session()->put(Federation::SESSION_FACTOR, (string) $account->getAuthIdentifier());

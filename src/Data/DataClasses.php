@@ -313,6 +313,13 @@ final class DataClasses
             'created_on' => DataClass::Internal,
             'last_used_on' => DataClass::Personal,    // Nutzungsverhalten, nur für die Inhaberin sichtbar (PK4)
         ],
+        'federation_logout_marks' => [
+            'id' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'key_hash' => DataClass::Personal,     // HMAC von sid, sub oder jti: pseudonym, ohne App-Schlüssel nicht zuzuordnen (#415)
+            'logged_out_at' => DataClass::Personal,
+            'expires_at' => DataClass::Internal,
+        ],
         'identity_links' => [
             'id' => DataClass::Internal,
             'issuer' => DataClass::Internal,
