@@ -264,6 +264,9 @@ agent_team = false
 # Wartbarkeit), Tokenkosten, Rückfragen als Kachel mit Empfehlung und «Eigener Text», Issues erst nach Freigabe.
 # apply.py bzw. der Update-PR führt ihn zwischen den Marken «blueprint:arbeitsweise» nach.
 arbeitsweise = true
+# Werkzeuge Dritter für Agenten (#219), zusätzlich zur Grundliste .github/blueprint/werkzeuge.toml:
+# [{ name = "playwright", version = "1.2.3", zweck = "Oberfläche testen" }] – Name wie in .mcp.json, feste Version.
+werkzeuge_zusatz = []
 
 [betrieb]
 # Trennung von Entwicklung, Test und Produktion. [] = bewusst keine: eduksx/core ist eine Bibliothek ohne eigenen
@@ -469,15 +472,6 @@ workflows_als = "kopie"
 # Beispiel: pakete = [{ name = "@eduksx/ui", repo = "MarkusKeller8200/EduKSX-UI", kennung = "EDX-UI" }]
 pakete = []
 
-[renovate]
-# Renovate für interne Pakete aus eigenen Repositorys (#129), z. B. eduksx/core als vcs-Eintrag in composer.json, für
-# die Dependabot keine Update-PRs anlegt. Leer = nichts. Mit Einträgen entsteht renovate.json (nur diese Pakete,
-# Label «abhaengigkeiten», kein Automerge), und dependabot.yml nimmt sie per «ignore» aus (keine doppelten PRs).
-# Voraussetzung: Renovate-GitHub-App für das Repository installieren (von Hand, Kennung renovate_app). Bei Composer
-# braucht der vcs-Eintrag in composer.json den Paketnamen («"name": "eduksx/core"»).
-pakete = []                       # z. B. ["eduksx/core"] oder ["@eduksx/ui"]
-intervall = "weekly"              # "daily", "weekly" oder "monthly"
-
 [test_ausrollen]
 # Optional (#155): Test-Stacks auf einem eigenen Server mit Komodo nach dem Push eines Test-Images sofort ausrollen.
 # Erzeugt den wiederverwendbaren Workflow test-ausrollen.yml; eigene Workflows rufen ihn nach dem Push auf
@@ -501,3 +495,16 @@ basis = false
 # Module, z. B. [{ name = "web", dockerfile = "Dockerfile", kontext = "." }] → ghcr.io/<owner>/<repo>-web
 images = []
 signieren = true                  # cosign-Signatur und Herkunftsnachweis bei jedem Push (nicht bei Pull Requests)
+
+[geschuetzte_pfade]
+# Dateien, die Workflows, KI-Agenten und Werkzeuge steuern (#219): Ein Pull Request, der sie ändert, braucht die
+# Bestätigung «/geprueft <Code>» der verantwortlichen Person auf GitHub. Kommentare über eine App (Agenten) zählen nicht.
+# Liste der Pfade: .github/blueprint/geschuetzte_pfade.py; Ablauf: docs/GITHUB-ABLAUF.md §6.
+# Vorgabe: aus, weil jeder solche Pull Request (auch Updates und Dependabot) einen Schritt von Hand braucht. Einschalten
+# mit aktiv = true; ausgeschaltet kommen Workflow, Skript und Ruleset nicht ins Projekt.
+aktiv = false
+# Wenn aktiv, Prüfung vor dem Merge verlangen: eigenes Ruleset ohne Ausnahme für Admins (private Repositorys im Gratis-Plan: nur
+# sichtbar, hält den Merge nicht auf). Direkte Pushes auf den Standard-Branch lehnt GitHub damit ab.
+pflicht = true
+pfade = []                        # weitere Muster, z. B. ["deploy/*", "docker/*"]
+bestaetigen = []                  # GitHub-Konten, die bestätigen dürfen; leer = Eigentümer:in (Organisation: nötig)
