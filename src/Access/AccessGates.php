@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Access;
 
 use Closure;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
 
@@ -23,6 +24,9 @@ use LogicException;
  * Liste von Geltungsbereichen ist, wird verweigert (R34). Für ein Recht mit erhöhtem Schutz (E77 k) nennt das Objekt
  * zusätzlich über {@see AccessRecord} seine stabile Referenz; sonst wird verweigert.
  *
+ * Nur für die Anzeige (Knopf, Menüpunkt) fragt ein Modul {@see shows()}: ohne Eintrag im Protokoll und ohne einen
+ * Zugriff freizugeben (E107, #431). Vor jeder Aktion und vor jeder Ausgabe von Daten steht weiter das Gate.
+ *
  * Gilt nur mit `eduksx.access.schema` = 2 und gültigem Manifest; das bisherige Modell registriert seine Gates weiter
  * über {@see Abilities::registerGates()} (E32). Produktiv erst, wenn Etappe 2a abgeschlossen ist (Anmeldung, #162).
  *
@@ -35,6 +39,9 @@ final class AccessGates
 
     /** Anfrage-Attribut mit dem geprüften {@see PlatformClaim}. */
     public const PLATFORM_CLAIM = 'eduksx.platform_claim';
+
+    /** Schlüssel im Container für die Quellen der Claims ({@see shows()}). */
+    private const SOURCES = 'eduksx.access.gates.sources';
 
     /**
      * Gates mit den Claims aus der laufenden Anfrage (#221): Mit der Middleware `ResolveIdentClaims` braucht ein Modul
@@ -81,10 +88,52 @@ final class AccessGates
         if ($problems !== []) {
             throw new LogicException('Gates nach Schema 2 brauchen ein gültiges Berechtigungsmanifest: '.implode(' | ', $problems));
         }
+        app()->instance(self::SOURCES, [$claimOf, $platformClaimOf]);
         foreach (array_keys((array) ($manifest['abilities'] ?? [])) as $ability) {
             $ability = (string) $ability;
             Gate::define($ability, fn (mixed $user, mixed $subject = null): bool => self::decide($claimOf, $user, $ability, $subject, $platformClaimOf)->allowed);
         }
+    }
+
+    /**
+     * Soll die Seite einen Knopf oder Menüpunkt zeigen? Sagt, ob das Recht der angemeldeten Person voraussichtlich gilt,
+     * mit denselben Argumenten wie das Gate (E107, #431):
+     *
+     *     if (AccessGates::shows('terms.update', $term)) { … Knopf zeigen … }
+     *     Gate::authorize('terms.update', $term);   // in der Aktion, immer
+     *
+     * - Kein Eintrag im Sicherheitsprotokoll, auch nicht bei einem Nein.
+     * - Gibt nie etwas frei: nie statt des Gates, nie vor dem Laden oder Ausgeben von Daten.
+     * - Der zweite Faktor gilt als bestätigt: Der Knopf bleibt sichtbar, die Aktion verlangt die Bestätigung. Auch ein
+     *   nicht erreichbares Protokoll zeigt sich erst bei der Aktion (E68).
+     * - Ohne angemeldete Person, ohne registrierte Gates oder bei einem unbekannten Recht: false.
+     */
+    public static function shows(string $ability, mixed $subject = null): bool
+    {
+        $user = call_user_func(Auth::userResolver());   // dieselbe Person wie im Gate
+        if ($user === null || ! app()->bound(self::SOURCES)) {
+            return false;
+        }
+        if (is_array($subject) && array_is_list($subject)) {
+            $subject = $subject[0] ?? null;   // Schreibweise des Gates: Liste der Argumente
+        }
+        /** @var array{Closure(mixed): (RoleClaim|null), (Closure(mixed): (PlatformClaim|null))|null} $sources */
+        $sources = app(self::SOURCES);
+        [$claimOf, $platformClaimOf] = $sources;
+        /** @var array<array-key, mixed> $manifest */
+        $manifest = (array) config('eduksx.access', []);
+        if (AccessManifest::context($manifest, $ability) === 'platform') {
+            $claim = $platformClaimOf === null || $subject !== null ? null : $platformClaimOf($user);
+
+            return $claim instanceof PlatformClaim && AccessCheck::showsPlatform($claim, $ability);
+        }
+        $claim = $claimOf($user);
+        $scopes = self::scopesOf($subject);
+        if (! $claim instanceof RoleClaim || $scopes === null) {
+            return false;
+        }
+
+        return AccessCheck::shows($claim, new AccessRequest($ability, $claim->organizationId, $scopes, $subject instanceof AccessRecord ? [$subject->accessRecord()] : []));
     }
 
     /**

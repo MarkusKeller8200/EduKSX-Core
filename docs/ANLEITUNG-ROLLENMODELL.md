@@ -86,6 +86,9 @@ AccessGates::register(
 - Der Claim gilt höchstens fünf Minuten und wird je Anfrage neu ausgestellt; er wird nie gespeichert.
 - Ein Recht der Plattform prüft das Gate ohne Objekt: `Gate::allows('terms.publish_global')`. Ein Recht der
   Organisation nimmt das Objekt oder seine Geltungsbereiche: `Gate::allows('terms.update', $term)`.
+- Nur für die Anzeige eines Knopfs oder Menüpunkts: `AccessGates::shows('terms.update', $term)` statt `Gate::allows()` oder
+  `@can` (E107). Das ergibt keinen Eintrag im Sicherheitsprotokoll und gibt nichts frei. In der Aktion und vor dem Laden
+  von Daten steht immer `Gate::authorize('terms.update', $term)`; dazu gehört ein Test, der die Aktion ohne Recht verweigert.
 
 ### Mit Anmeldung über Ident (#221)
 

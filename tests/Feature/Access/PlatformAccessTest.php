@@ -10,6 +10,7 @@ use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\PlatformClaim;
+use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Spec\InvalidSchemaData;
 use EduKSX\Core\Spec\Schemas;
@@ -356,5 +357,34 @@ final class PlatformAccessTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         AccessState::applyState(self::state(5));
+    }
+
+    /** E107 (#431), R45: Anzeigeprüfung im Plattformkontext ohne Eintrag; der zweite Faktor gilt als bestätigt, ein veralteter Stand nicht. */
+    public function test_display_check_for_platform_rights_leaves_no_entry(): void
+    {
+        $log = 0;
+        AccessAudit::using(function (array $entry) use (&$log): void {
+            $log++;
+        });
+        $claim = self::claim(false);
+        $this->actingAs(new GenericUser(['id' => 1]));
+        AccessGates::register(fn (): ?RoleClaim => null, fn (): PlatformClaim => $claim);
+        $this->assertFalse(AccessGates::shows('tenants.manage'), 'E62: ohne Sperrstand der Plattform');
+
+        AccessState::applyState(self::state(5));
+        $this->assertTrue(AccessGates::shows('tenants.manage'));
+        $this->assertTrue(AccessGates::shows('tenants.manage', []), 'leere Liste heisst wie im Gate: kein Objekt');
+        $this->assertFalse(AccessGates::shows('tenants.manage', ['class' => ['class-3a']]), 'R45: nie mit Geltungsbereichen');
+        $this->assertFalse(AccessGates::shows('pupils.read', ['class' => ['class-3a']]), 'R45: der Claim der Plattform gilt nie in einer Organisation');
+        config(['eduksx.access_state.enabled' => false]);
+        $this->assertFalse(AccessGates::shows('tenants.manage'));
+        config(['eduksx.access_state.enabled' => true]);
+        $this->assertSame(0, $log);
+
+        $this->assertFalse(Gate::allows('tenants.manage'), 'E65: Die Aktion verlangt den zweiten Faktor');
+        $this->assertSame(1, $log);
+
+        AccessGates::register(fn (): ?RoleClaim => null);
+        $this->assertFalse(AccessGates::shows('tenants.manage'), 'ohne Quelle für den Claim der Plattform');
     }
 }
