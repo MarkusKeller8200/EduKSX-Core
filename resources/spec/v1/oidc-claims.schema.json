@@ -31,8 +31,9 @@
     "family_name": {"type": "string"},
     "name": {"type": "string"},
     "locale": {"type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "examples": ["de-CH", "fr-CH"]},
-    "acr": {"type": "string", "description": "Stärke der Anmeldung; `mfa` für einen zweiten Faktor."},
-    "amr": {"type": "array", "items": {"type": "string"}},
+    "acr": {"type": "string", "description": "Vom Anmeldedienst (Zitadel) nicht geliefert; Module werten `acr` nicht aus. Der Beleg für den Faktor steht in `amr` (KONZEPT-ANMELDUNG §4, Tabelle «Belege je Anbieterart»)."},
+    "amr": {"type": "array", "items": {"type": "string"}, "description": "Mittel der Anmeldung nach RFC 8176. Beleg für den zweiten Faktor (`mfa`) und für die Passkey-Pflicht; die Werte je Anbieterart stehen in KONZEPT-ANMELDUNG §4. Steht nur im ID-Token. Module behalten davon nur das Ergebnis (FA3)."},
+    "eduksx_passkey_required": {"type": "boolean", "description": "Merkmal «unter der Passkey-Pflicht» (KONZEPT-ANMELDUNG §3d, PM1 bis PM8): true, wenn das Modul für dieses Konto den Passkey-Beleg aus `amr` verlangt; sonst false. Ident setzt den Wert in jedem ID-Token für das Konto einer Person ausdrücklich; Servicekonten und Gäste erhalten das Merkmal nicht. Nur im ID-Token. Nennt keinen Grund. Module werten es nur bei der Anmeldung und bei der erneuten Bestätigung aus und speichern, protokollieren oder zeigen es nie. Fehlt es oder ist es kein Wahrheitswert und setzt das Modul die Pflicht durch, gilt das Konto als unter der Pflicht (PM3)."},
     "eduksx_orgs": {
       "type": "array",
       "description": "Organisationen der Person mit ihrer Rolle in der Organisation.",
