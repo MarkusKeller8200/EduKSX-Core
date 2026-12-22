@@ -212,6 +212,18 @@ final class IdentClaims
         return $state['provider'] ?? null;
     }
 
+    /**
+     * Organisation aus den geprüften Claims dieser Sitzung, für das Protokoll (#428); null ohne Claims, bei einer
+     * anderen Person oder einem anderen Anbieter.
+     */
+    public static function organization(Request $request, string $provider): ?string
+    {
+        $handle = self::handle($request);
+        $state = $handle !== null ? self::load($handle) : null;
+
+        return $state !== null && $state['provider'] === $provider && (string) Auth::guard(self::guard())->id() === $state['account'] ? self::organizationOf($state['claims']) : null;
+    }
+
     /** Läuft für diese Sitzung ein Zustand beim Anbieter? (Voraussetzung für die Bestätigung, P221-11) */
     public static function active(Request $request, Provider $provider): bool
     {
@@ -244,12 +256,12 @@ final class IdentClaims
         }
         $authTime = $claims['auth_time'] ?? null;
         if (! ProviderFactor::proven($provider, $claims) || ! is_int($authTime) || $authTime < $startedAt - RoleClaim::CLOCK_SKEW) {
-            FederationAudit::record('step_up.failed', $provider->key, $account, 'step_up_failed');
+            FederationAudit::record('step_up.failed', $provider->key, $account, 'step_up_failed', organizationId: self::organizationOf($state['claims']));
 
             throw FederationFailed::because('step_up_failed');
         }
         self::store($request, $provider, $claims, $tokens, $nonce, $account);
-        FederationAudit::record('step_up.succeeded', $provider->key, $account);
+        FederationAudit::record('step_up.succeeded', $provider->key, $account, organizationId: self::organizationOf($state['claims']));
     }
 
     /** Zustand der Sitzung löschen und das Refresh-Token beim Anbieter widerrufen (Abmelden, Ablauf der Sitzung). */

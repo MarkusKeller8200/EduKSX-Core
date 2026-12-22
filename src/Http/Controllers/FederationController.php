@@ -177,7 +177,7 @@ final class FederationController
 
     /**
      * Bestätigung abschliessen (#353): gleiche Person wie in der Sitzung, Faktor belegt und frisch. Keine neue Anmeldung,
-     * nur `StepUp::confirmed()` und eine neue Sitzungs-ID.
+     * nur `StepUp::confirmedByProvider()` und eine neue Sitzungs-ID.
      */
     private function completeStepUp(Request $request, Provider $config, Identity $identity): Response
     {
@@ -199,15 +199,16 @@ final class FederationController
         }
         $request->session()->regenerate();
         FederatedSessions::extend($request, $identity);
-        StepUp::confirmed($request);
-        FederationAudit::record('step_up.succeeded', $config->key, $accountId, providerFactor: true);
+        $complete = StepUp::confirmedByProvider($request, $user);
+        FederationAudit::record('step_up.succeeded', $config->key, $accountId, providerFactor: true, organizationId: $identity->organizationId);
 
-        return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed')));
+        return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __($complete ? 'eduksx::auth.step_up_confirmed' : 'eduksx::auth.step_up_required')));
     }
 
     /**
      * Bestätigung bei Ident (R7, #221, P221-11): gleiches Subjekt und gleiche Organisation, `amr` = `mfa`, `auth_time`
-     * nach dem Start; ersetzt die Claims (neuer Griff) und gilt auch als `StepUp::confirmed()`.
+     * nach dem Start; ersetzt die Claims (neuer Griff) und gilt auch als Bestätigung im Modul
+     * (`StepUp::confirmedByProvider()`).
      *
      * @param  array<string, mixed>  $claims
      */
@@ -226,16 +227,17 @@ final class FederationController
         }
         $request->session()->regenerate();
         FederatedSessions::extend($request, $identity);
-        StepUp::confirmed($request);
+        $user = self::user();
+        $complete = $user !== null && StepUp::confirmedByProvider($request, $user);
 
-        return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed')));
+        return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __($complete ? 'eduksx::auth.step_up_confirmed' : 'eduksx::auth.step_up_required')));
     }
 
     /** Bestätigung gescheitert: angemeldet bleiben, zurück zur Bestätigung des Moduls (eigener Faktor). */
     private function stepUpFailed(Request $request, Provider $config, FederationFailed $e): Response
     {
         $user = self::user();
-        FederationAudit::record('step_up.failed', $config->key, $user !== null ? (string) $user->getAuthIdentifier() : null, $e->reason);
+        FederationAudit::record('step_up.failed', $config->key, $user !== null ? (string) $user->getAuthIdentifier() : null, $e->reason, organizationId: IdentClaims::organization($request, $config->key));
         $target = Route::has('eduksx.step-up') ? route('eduksx.step-up') : url('/');
 
         return self::noReferrer(redirect($target)->with('status', __('eduksx::auth.federation_step_up_failed')));
@@ -266,7 +268,7 @@ final class FederationController
         // Abmelden protokollieren (#353, FA6): Anbieter und Konto-ID; gilt für diesen Weg. Module, die eine über einen
         // Anbieter angemeldete Sitzung anders beenden, schreiben `logout.succeeded` mit FederationAudit::record() selbst.
         if (is_string($key) && $user !== null) {
-            FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier());
+            FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier(), organizationId: IdentClaims::organization($request, $key));
         }
         IdentClaims::forget($request);   // Claims und Refresh-Token weg, Widerruf beim Anbieter (P221-5, P221-6)
         $guard = config('eduksx.federation.guard');

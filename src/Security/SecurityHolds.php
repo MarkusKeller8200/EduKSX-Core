@@ -5,6 +5,7 @@ namespace EduKSX\Core\Security;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -74,7 +75,7 @@ final class SecurityHolds
      * Halt auf eine Auswahl setzen.
      *
      * @param  string  $caseRef  Geschäftsnummer des Vorfalls, Gesuchs oder Verfahrens; keine Namen
-     * @param  array{event_ids?: list<string>, actor_id?: string, target?: array{type: string, id: string}, from?: DateTimeInterface, to?: DateTimeInterface}  $select  Auswahl: einzelne Einträge, eine handelnde Person (UUID oder Kennung aus Ident, zeichengenau) oder ein Ziel, wahlweise mit Zeitraum
+     * @param  array{event_ids?: list<string>, actor_id?: string, account_id?: string, target?: array{type: string, id: string}, from?: DateTimeInterface, to?: DateTimeInterface}  $select  Auswahl: einzelne Einträge, eine handelnde Person (UUID oder Kennung aus Ident, zeichengenau) oder ein Ziel, wahlweise mit Zeitraum; `account_id` ergänzt `actor_id` um das Konto derselben Person im Modul (#428)
      * @param  string|null  $responsibleId  Konto der verantwortlichen Person
      * @return string ID des Halts
      *
@@ -90,6 +91,7 @@ final class SecurityHolds
         }
         $events = $select['event_ids'] ?? [];
         $actorId = $select['actor_id'] ?? null;
+        $accountId = is_string($select['account_id'] ?? null) && Str::isUuid($select['account_id']) ? strtolower($select['account_id']) : null;
         $target = $select['target'] ?? null;
         if ($events === [] && $actorId === null && $target === null) {
             throw new InvalidArgumentException('Halt: Auswahl fehlt (Einträge, handelnde Person oder Ziel). Einen Halt für die ganze Organisation gibt es nicht.');
@@ -103,14 +105,19 @@ final class SecurityHolds
         $byRef = null;
         if ($actorId !== null) {
             if (Str::isUuid($actorId)) {
-                $query->where('actor_id', strtolower($actorId));
+                $query->whereIn('actor_id', array_values(array_unique([strtolower($actorId), $accountId ?? strtolower($actorId)])));
             } elseif ($actorId === '' || strlen($actorId) > 255 || preg_match('/[@\s]/', $actorId) === 1) {
                 throw new InvalidArgumentException('Halt: Die handelnde Person braucht eine UUID oder eine Kennung aus Ident ohne Leerzeichen und @.');
             } else {
                 // Kennung aus Ident ohne UUID (HI3): steht zeichengenau in den Angaben (`by`); Vorauswahl hier (`%` und `_` weiten sie nur), genau unten
                 $byRef = $actorId;
                 $like = '%'.addcslashes(trim((string) json_encode($actorId, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '"'), '%_\\').'%';
-                $query->whereNull('actor_id')->whereRaw("cast(details as text) like ? escape '\\'", [$like]);
+                $query->where(function (Builder $q) use ($like, $accountId): void {
+                    $q->where(fn (Builder $by) => $by->whereNull('actor_id')->whereRaw("cast(details as text) like ? escape '\\'", [$like]));
+                    if ($accountId !== null) {
+                        $q->orWhere('actor_id', $accountId);   // Anmeldungen über Ident stehen mit dem Konto im Modul (#428)
+                    }
+                });
             }
         }
         if ($target !== null) {
@@ -122,8 +129,11 @@ final class SecurityHolds
         if (isset($select['to'])) {
             $query->where('occurred_at', '<=', CarbonImmutable::instance($select['to'])->utc()->toDateTimeString());
         }
-        $ids = $byRef === null ? $query->orderBy('id')->pluck('id')->all() : $query->orderBy('id')->get(['id', 'details'])
+        $ids = $byRef === null ? $query->orderBy('id')->pluck('id')->all() : $query->orderBy('id')->get(['id', 'actor_id', 'details'])
             ->filter(function (object $row) use ($byRef): bool {
+                if ($row->actor_id !== null) {
+                    return true;   // über das Konto im Modul gefunden
+                }
                 $details = is_string($row->details) ? json_decode($row->details, true) : null;
 
                 return is_array($details) && ($details['by'] ?? null) === $byRef;

@@ -434,6 +434,16 @@ StepUp::confirmed($request);                                     // nach Anmeldu
 StepUp::verifyUsing(fn ($user, $code) => …);                     // andere Ablage des Geheimnisses, Testmodus
 ```
 
+Eine Bestätigung bei Ident oder einem anderen Anbieter genügt ab Werk auch hier. Mit `'step_up' => ['own_factor' => true]`
+verlangt das Modul danach zusätzlich den eigenen Faktor, wenn das Konto einen hat (`two_factor_secret` oder Passkey;
+mit `StepUp::verifyUsing()` ist `StepUp::ownFactorUsing(fn ($user) => …)` Pflicht, sonst bricht die Bestätigung ab, #427).
+
+- Die Einstellung wirkt auf Prüfungen über `Auth\StepUp`, also Routen mit `eduksx.step-up`. Was der Core im Betrieb mit Ident am
+  Token prüft, bleibt beim Faktor von Ident: Rechte mit `step_up`, Halt, Notfallzugriff, Protokoll der Plattform und
+  eingeschränkte Bearbeitung.
+- Die mitgelieferte Bestätigungsseite nimmt nur Codes an. Haben Konten nur einen Passkey, braucht das Modul vor dem Einschalten
+  eine eigene Ansicht mit `Passkeys::stepUpOptions()` und `Passkeys::confirmStepUp()`; sonst kommen sie nicht weiter.
+
 ### AHV-Nummer prüfen
 
 Format (`756.XXXX.XXXX.XX`, Trenner Punkt, Leerzeichen oder Bindestrich) und Kontrollziffer nach EAN-13 (#119). Die

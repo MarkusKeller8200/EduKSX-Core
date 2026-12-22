@@ -40,6 +40,14 @@ final class IdentityLinks
         return $accountId === null ? null : (string) $accountId;
     }
 
+    /** Subjekt zu Aussteller und Konto-ID (Gegenrichtung zu {@see accountForSubject()}); null ohne Verknüpfung. */
+    public static function subjectForAccount(string $issuer, string $accountId): ?string
+    {
+        $subject = DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->orderBy('linked_at')->value('subject');
+
+        return $subject === null ? null : (string) $subject;
+    }
+
     /** Verknüpfung anlegen; eine schon verknüpfte Identität wird abgewiesen (`already_linked`). */
     public static function link(Identity $identity, string $accountId): void
     {
