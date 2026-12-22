@@ -65,7 +65,7 @@ final class AccessOrigin
         if (! self::current($claim, $assignmentId)) {
             return null;
         }
-        if (AccessState::local()) {
+        if (AccessState::sourceOf($claim) === AccessState::LOCAL) {
             // lokal liegt die Zuweisung in der eigenen Datenbank: nichts vorhalten
             $origin = self::fetch($claim, $assignmentId);
 
@@ -111,7 +111,7 @@ final class AccessOrigin
     private static function fetch(RoleClaim $claim, string $assignmentId): ?array
     {
         try {
-            $origin = AccessState::local() ? LocalClaim::origin($claim->organizationId, $assignmentId) : IdentAccessClient::assignment($claim->organizationId, $assignmentId);
+            $origin = AccessState::sourceOf($claim) === AccessState::LOCAL ? LocalClaim::origin($claim->organizationId, $assignmentId) : IdentAccessClient::assignment($claim->organizationId, $assignmentId);
         } catch (IdentAccessFailed $e) {
             Log::warning('eduksx.access_origin.failed', ['reason' => $e->getMessage()]);
 
@@ -135,7 +135,7 @@ final class AccessOrigin
      */
     private static function current(RoleClaim $claim, string $assignmentId): bool
     {
-        if (! AccessState::enabled() || AccessState::localUnconfirmed() || AccessState::isStale($claim->organizationId)) {
+        if (! AccessState::enabled() || AccessState::localUnconfirmed() || ! AccessSession::accepts($claim) || AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim))) {
             return false;
         }
         foreach (AccessState::allowed($claim) as $entry) {

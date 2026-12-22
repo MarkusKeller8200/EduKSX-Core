@@ -28,7 +28,7 @@
                 @foreach ($items as $item)
                     @php
                         $own = $item['subject'] === $account || $item['requested_by'] === $account;
-                        $steps = match ($item['state']) {
+                        $steps = $item['dormant'] !== null ? ($item['state'] === 'requested' ? ['ablehnen'] : [...($item['subject'] !== $account ? ['neu-vergeben'] : []), 'entziehen']) : match ($item['state']) {
                             'requested' => $own ? ['ablehnen'] : ['bestaetigen', 'ablehnen'],
                             'active' => $item['subject'] === $account ? ['entziehen'] : ['ueberpruefen', 'entziehen'],
                             'suspended' => $item['subject'] === $account ? ['entziehen'] : ['fortsetzen', 'entziehen'],
@@ -38,7 +38,7 @@
                     <tr>
                         <th scope="row" id="p-{{ $item['id'] }}">{{ $item['subject'] }}</th>
                         <td>{{ $item['role'] }}</td>
-                        <td>{{ __('eduksx::access.platform_state_'.$item['state']) }}</td>
+                        <td>{{ $item['dormant'] !== null ? __('eduksx::access.assignment_status_dormant').': '.__('eduksx::access.dormant_reason_'.$item['dormant']) : __('eduksx::access.platform_state_'.$item['state']) }}</td>
                         <td>{{ $item['valid_until']->format('Y-m-d') }}</td>
                         <td>{{ $item['review_due']?->format('Y-m-d') ?? '–' }}</td>
                         <td>

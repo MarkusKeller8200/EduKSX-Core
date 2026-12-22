@@ -55,6 +55,14 @@ final class IdentAccounts
         return $provider !== null && Schema::hasTable(Federation::TABLE) ? $provider->issuer : null;
     }
 
+    /** Trägt das Konto eine Kennung von Ident? Verknüpfungen mit anderen Anbietern zählen nicht. */
+    public static function isLinked(string $account): bool
+    {
+        $issuer = $account === '' ? null : self::issuer();
+
+        return $issuer !== null && self::subjects($issuer, $account) !== [];
+    }
+
     /** @return list<string> */
     private static function subjects(string $issuer, string $account): array
     {

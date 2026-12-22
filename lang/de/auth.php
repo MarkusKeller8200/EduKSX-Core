@@ -19,6 +19,7 @@ return [
     'federation_step_up_failed' => 'Die Bestätigung beim Anbieter hat nicht geklappt. Bitte mit dem eigenen zweiten Faktor bestätigen.',
     'federation_link_title' => 'Konto verknüpfen',
     'federation_link_hint' => 'Sie melden sich zum ersten Mal über diesen Anbieter an. Bestätigen Sie einmalig mit Ihrer bisherigen Anmeldung, welches Konto zu Ihnen gehört.',
+    'federation_link_dormant' => 'Mit dem Verknüpfen ruhen die Rollen, die Sie in diesem Modul lokal haben. Danach gelten die Rollen aus Ihrer Anmeldung über EduKSX-Ident.',
     'federation_link_login' => 'Bisherige Anmeldung (E-Mail-Adresse oder Benutzername)',
     'federation_link_password' => 'Bisheriges Passwort',
     'federation_link_code' => 'Code aus der Authenticator-App',

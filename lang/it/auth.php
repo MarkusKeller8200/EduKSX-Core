@@ -19,6 +19,7 @@ return [
     'federation_step_up_failed' => 'La conferma tramite il fornitore non è riuscita. Confermare con il proprio secondo fattore.',
     'federation_link_title' => 'Collegare l\'account',
     'federation_link_hint' => 'Accedete per la prima volta tramite questo fornitore. Confermate una sola volta con l\'accesso abituale quale account vi appartiene.',
+    'federation_link_dormant' => 'Collegando il conto, i ruoli che avete localmente in questo modulo vengono sospesi. In seguito valgono i ruoli dell’accesso tramite EduKSX-Ident.',
     'federation_link_login' => 'Accesso abituale (indirizzo e-mail o nome utente)',
     'federation_link_password' => 'Password abituale',
     'federation_link_code' => 'Codice dell\'app di autenticazione',

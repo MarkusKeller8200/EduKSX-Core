@@ -8,6 +8,7 @@ use DateTimeZone;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -39,7 +40,10 @@ use stdClass;
  * - Sperre, Entsperren und Entzug stehen sofort im Sperrstand der Plattform ({@see AccessState::PLATFORM}, E62).
  * - Jeder Schritt steht im Sicherheitsprotokoll: nur ID der Zuweisung und Schritt. Ohne Protokoll ändert sich nichts.
  *
- * Nur im lokalen Betrieb (`eduksx.access_state.local`); mit Ident führt Ident die Plattformrollen. Tabelle:
+ * Gilt im lokalen Betrieb (`eduksx.access_state.local`) und, wenn eingeschaltet, neben Ident (E108). Dann vergibt das
+ * Modul lokal nur noch fachliche Plattformrollen (MX8), und zwar aus einer Sitzung über Ident, deren Token das Recht der
+ * Rechteverwaltung gibt (MX11); Betriebs- und Kontrollrollen kommen aus Ident. Ein Notfallkonto wirkt nur mit seiner
+ * Rolle und entscheidet hier nichts (MX10). Tabelle:
  * `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`.
  *
  * @experimental
@@ -97,6 +101,8 @@ final class PlatformAssignments
     private const NO_FACTOR = 'Dieser Schritt verlangt eine frische Bestätigung mit dem zweiten Faktor (E41).';
 
     private const NOT_GRANTER = 'Für diesen Schritt fehlt das Plattformrecht der Rechteverwaltung, oder es trifft mit dem Leserecht auf das Sicherheitsprotokoll zusammen (E88, FP3).';
+
+    private const NOT_LOCAL = 'Neben EduKSX-Ident vergibt das Modul lokal nur fachliche Plattformrollen, und nur an Konten, die nicht mit Ident verknüpft sind (MX5, MX8).';
 
     private const OWN = 'Niemand vergibt sich selbst eine Rolle (R6, FP3).';
 
@@ -207,14 +213,15 @@ final class PlatformAssignments
         /** @var array<array-key, mixed> $manifest */
         $manifest = (array) config('eduksx.access', []);
         $has = false;
-        foreach (self::effective($subject) as $entry) {
-            if ($entry['actor'] !== Assignment::PERSON) {
-                continue;
-            }
-            if ($entry['role'] === PlatformAudit::ROLE) {
+        $roles = AccessSession::platformRolesOf($subject);
+        if ($roles === null && AccessState::beside()) {
+            return false;   // neben Ident nur aus einer Sitzung über Ident (MX8, MX11)
+        }
+        foreach ($roles ?? self::personRoles($subject) as $role) {
+            if ($role === PlatformAudit::ROLE) {
                 return false;   // die Rolle des Core liest das Protokoll: Kontrolle, nie zusammen mit Vergabe (FP3, RO16)
             }
-            foreach ((array) ($manifest['roles'][$entry['role']] ?? []) as $granted) {
+            foreach ((array) ($manifest['roles'][$role] ?? []) as $granted) {
                 if (! is_string($granted)) {
                     continue;
                 }
@@ -263,13 +270,14 @@ final class PlatformAssignments
             self::deny('access.platform.granted', null, $by, 'own');
             throw new AssignmentRefused([self::OWN]);
         }
+        self::assertAssignable(Assignment::PERSON, $subject, $role);
 
         $id = DB::transaction(function () use ($subject, $role, $validUntil, $by, $now): string {
             AccessState::hold(AccessState::PLATFORM);
             if (! self::isGranter($by)) {
                 throw new AssignmentRefused([self::NOT_GRANTER]);
             }
-            $taken = DB::table(self::TABLE)->where('subject', $subject)->where('role', $role)
+            $taken = self::live()->where('subject', $subject)->where('role', $role)
                 ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->exists();
             if ($taken) {
                 throw new AssignmentRefused(['Dieses Konto hat die Rolle bereits oder ein Antrag dafür ist offen.']);
@@ -332,11 +340,12 @@ final class PlatformAssignments
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
+        self::assertAssignable(Assignment::PERSON, $subject, $role);
 
         return DB::transaction(function () use ($subject, $role, $reference): string {
             AccessState::hold(AccessState::PLATFORM);
             $now = self::now();
-            $open = DB::table(self::TABLE)->where('role', $role)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
+            $open = self::live()->where('role', $role)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
                 ->where('valid_until', '>', self::store($now))->lockForUpdate()->get();
             if ($open->count() >= self::OPERATORS_BY_ORDER) {
                 throw new AssignmentRefused(['Der Plattformbetrieb hat bereits zwei Personen; weitere Rollen vergibt er selbst mit einer zweiten Person (E41).']);
@@ -391,11 +400,12 @@ final class PlatformAssignments
         }
 
         self::authorize($by, $freshFactor, 'access.platform.requested');
+        self::assertAssignable($actor, $subject, $role);
 
         return DB::transaction(function () use ($actor, $subject, $role, $validUntil, $by, $now): string {
             AccessState::hold(AccessState::PLATFORM);
             self::recheck($by);
-            $taken = DB::table(self::TABLE)->where('subject', $subject)->where('role', $role)
+            $taken = self::live()->where('subject', $subject)->where('role', $role)
                 ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->exists();
             if ($taken) {
                 throw new AssignmentRefused(['Dieses Konto hat die Rolle bereits oder ein Antrag dafür ist offen.']);
@@ -429,6 +439,7 @@ final class PlatformAssignments
             if (! in_array((string) $row->role, self::roles(), true)) {
                 throw new AssignmentRefused(['Die Rolle ist keine Plattformrolle dieses Moduls mehr (R45).']);
             }
+            self::assertAssignable((string) $row->actor, (string) $row->subject, (string) $row->role);
             $separation = PlatformAudit::separationProblem((string) $row->subject, (string) $row->role);
             if ($separation !== null) {
                 throw new AssignmentRefused([$separation]);   // Karenz erneut bei der Bestätigung (PP5)
@@ -497,6 +508,7 @@ final class PlatformAssignments
             if (self::grantedBy($row, $by)) {
                 throw new AssignmentRefused(['Eine Vergabe der leichten Stufe entsperrt jemand anderes als die Person, die vergeben hat (FP5).']);
             }
+            self::assertAssignable((string) $row->actor, (string) $row->subject, (string) $row->role);
 
             AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
 
@@ -517,7 +529,7 @@ final class PlatformAssignments
             if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
                 throw new AssignmentRefused(['Entziehen lässt sich nur eine wirksame oder gesperrte Plattformrolle.']);
             }
-            if ($row->role === self::operatorRole() && $row->state === self::ACTIVE && self::operators((string) $row->id) === 0) {
+            if ($row->dormant_at === null && $row->role === self::operatorRole() && $row->state === self::ACTIVE && self::operators((string) $row->id) === 0) {
                 throw new AssignmentRefused(['Die letzte wirksame Betriebsrolle der Plattform lässt sich nicht entziehen (E41).']);
             }
             AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);   // sofort im Sperrstand der Plattform (E62)
@@ -543,14 +555,14 @@ final class PlatformAssignments
             self::TIER_LIGHT => self::store($now->subMonths(self::REVIEW_MONTHS_LIGHT)->subDays(self::GRACE_DAYS)),   // FP5
         ];
         $result = ['suspended' => 0, 'reported' => 0];
-        $ids = DB::table(self::TABLE)->where('state', self::ACTIVE)->where('valid_until', '>', self::store($now))
+        $ids = self::live()->where('state', self::ACTIVE)->where('valid_until', '>', self::store($now))
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('tier', self::TIER_STANDARD)->where('reviewed_at', '<=', $limits[self::TIER_STANDARD]))
                 ->orWhere(fn ($q) => $q->where('tier', self::TIER_LIGHT)->where('reviewed_at', '<=', $limits[self::TIER_LIGHT])))
             ->orderBy('id')->pluck('id')->all();
         foreach ($ids as $id) {
             DB::transaction(function () use ($id, $now, $limits, &$result): void {
                 AccessState::hold(AccessState::PLATFORM);
-                $row = DB::table(self::TABLE)->where('id', $id)->lockForUpdate()->first();
+                $row = self::live()->where('id', $id)->lockForUpdate()->first();
                 if ($row === null || $row->state !== self::ACTIVE || (string) $row->reviewed_at > ($limits[(string) $row->tier] ?? $limits[self::TIER_STANDARD])) {
                     return;
                 }
@@ -642,9 +654,10 @@ final class PlatformAssignments
         $at = self::store($at ?? self::now());
         $roles = self::roles();
         $out = [];
-        foreach (DB::table(self::TABLE)->where('subject', $subject)->where('state', self::ACTIVE)->where('valid_from', '<=', $at)
+        foreach (self::live()->where('subject', $subject)->where('state', self::ACTIVE)->where('valid_from', '<=', $at)
             ->where('valid_until', '>', $at)->orderBy('id')->get() as $row) {
-            if (in_array((string) $row->role, $roles, true) && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id)) {
+            if (in_array((string) $row->role, $roles, true) && self::usable($row)
+                && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL)) {
                 $out[] = ['id' => (string) $row->id, 'actor' => (string) $row->actor, 'role' => (string) $row->role, 'valid_until' => self::read((string) $row->valid_until)];
             }
         }
@@ -667,8 +680,9 @@ final class PlatformAssignments
      *
      * Wer nur vergeben darf (FP3), sieht nur die Rollen der leichten Stufe. `sighted` ist false, solange der
      * Plattformbetrieb eine Vergabe der leichten Stufe noch nicht gesichtet hat (FP6); bei der Stufe E41 immer true.
+     * `dormant` nennt den Grund, wenn die Rolle neben Ident ruht ({@see DormantAssignments}), sonst null.
      *
-     * @return list<array{id: string, actor: string, subject: string, role: string, state: string, valid_until: DateTimeImmutable, requested_by: string, review_due: DateTimeImmutable|null, tier: string, sighted: bool}>
+     * @return list<array{id: string, actor: string, subject: string, role: string, state: string, valid_until: DateTimeImmutable, requested_by: string, review_due: DateTimeImmutable|null, tier: string, sighted: bool, dormant: string|null}>
      *
      * @throws AssignmentRefused
      */
@@ -686,9 +700,10 @@ final class PlatformAssignments
             $out[] = [
                 'id' => (string) $row->id, 'actor' => (string) $row->actor, 'subject' => (string) $row->subject, 'role' => (string) $row->role,
                 'state' => (string) $row->state, 'valid_until' => self::read((string) $row->valid_until), 'requested_by' => (string) $row->requested_by_id,
-                'review_due' => $row->state === self::ACTIVE && $row->reviewed_at !== null
+                'review_due' => $row->state === self::ACTIVE && $row->dormant_at === null && $row->reviewed_at !== null
                     ? CarbonImmutable::instance(self::read((string) $row->reviewed_at))->addMonths($light ? self::REVIEW_MONTHS_LIGHT : self::REVIEW_MONTHS) : null,
                 'tier' => (string) $row->tier, 'sighted' => ! $light || $row->sighted_at !== null,
+                'dormant' => $row->dormant_reason !== null ? (string) $row->dormant_reason : null,
             ];
         }
         SecurityLog::step('access.platform.viewed', null, 'ok', null, ['count' => count($out), ...($lightOnly ? ['light_only' => true] : []), ...self::by($by)], null,
@@ -702,7 +717,76 @@ final class PlatformAssignments
     {
         $role = self::operatorRole();
 
-        return $role !== null && array_filter(self::effective($subject), fn (array $entry): bool => $entry['role'] === $role && $entry['actor'] === Assignment::PERSON) !== [];
+        return $role !== null && in_array($role, AccessSession::platformRolesOf($subject) ?? self::personRoles($subject), true);
+    }
+
+    /**
+     * Lokale Plattformrollen, mit denen eine Person in der Rechteverwaltung handelt; ein Notfallkonto mit keiner (MX10).
+     *
+     * @return list<string>
+     */
+    private static function personRoles(string $subject): array
+    {
+        if (LocalStanding::isEmergency($subject) || ! AccessSession::actsLocally($subject)) {
+            return [];
+        }
+
+        return array_values(array_map(fn (array $entry): string => $entry['role'],
+            array_filter(self::effective($subject), fn (array $entry): bool => $entry['actor'] === Assignment::PERSON)));
+    }
+
+    /** Zuweisungen, die nicht ruhen. */
+    private static function live(): Builder
+    {
+        return DB::table(self::TABLE)->whereNull('dormant_at');
+    }
+
+    /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja. */
+    private static function usable(stdClass $row): bool
+    {
+        return $row->actor !== Assignment::PERSON || LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role);
+    }
+
+    /**
+     * Neben Ident entstehen lokal nur fachliche Plattformrollen für nicht verknüpfte Konten (MX5, MX8). Ausgenommen ist
+     * das Notfallkonto mit seiner einen Rolle (MX10).
+     *
+     * @throws AssignmentRefused
+     */
+    private static function assertAssignable(string $actor, string $subject, string $role): void
+    {
+        if (AccessState::connected() && $actor === Assignment::PERSON && ! LocalStanding::isEmergency($subject)
+            && (! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
+            throw new AssignmentRefused([self::NOT_LOCAL]);
+        }
+    }
+
+    /**
+     * Ruhende Plattformrolle neu vergeben (MX6): mit grant() bzw. request() nach deren Regeln, durch eine andere Person
+     * als die begünstigte; die ruhende endet. Nicht für ein verknüpftes Konto und nicht für eine gesperrte Rolle.
+     *
+     * @return string ID der neuen Zuweisung
+     *
+     * @throws AssignmentRefused
+     */
+    public static function reinstate(string $id, string $by, bool $freshFactor): string
+    {
+        $light = self::isLight($id);
+        self::authorize($by, $freshFactor, 'access.platform.reinstated', $id, $light ? self::BY_GRANTER : self::BY_OPERATOR);
+
+        return DB::transaction(function () use ($id, $by, $freshFactor, $light): string {
+            $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
+            if ($row === null || $row->dormant_at === null || $row->state !== self::ACTIVE || $by === $row->subject) {
+                throw new AssignmentRefused(['Neu vergeben lässt sich nur eine ruhende, nicht gesperrte Plattformrolle, und nie die eigene (MX6).']);
+            }
+            $until = self::read((string) $row->valid_until);
+            $new = $light ? self::grant((string) $row->subject, (string) $row->role, $until, $by, $freshFactor)
+                : self::request((string) $row->actor, (string) $row->subject, (string) $row->role, $until, $by, $freshFactor);
+            DormantAssignments::end(self::TABLE, $row, $by);
+            self::log('access.platform.reinstated', (string) $row->id, $by);
+
+            return $new;
+        });
     }
 
     /** Wirksame Betriebsrollen ausser der genannten Zuweisung. */
@@ -710,10 +794,10 @@ final class PlatformAssignments
     {
         $now = self::store(self::now());
         $count = 0;
-        foreach (DB::table(self::TABLE)->where('role', self::operatorRole())->where('state', self::ACTIVE)->where('actor', Assignment::PERSON)
-            ->where('id', '<>', $exceptId)->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get(['id', 'subject']) as $row) {
-            if (! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject)
-                && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id)) {
+        foreach (self::live()->where('role', self::operatorRole())->where('state', self::ACTIVE)->where('actor', Assignment::PERSON)
+            ->where('id', '<>', $exceptId)->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get() as $row) {
+            if (self::usable($row) && ! LocalStanding::isEmergency((string) $row->subject) && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject)
+                && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL)) {
                 $count++;
             }
         }
@@ -845,6 +929,9 @@ final class PlatformAssignments
                 if ($row === null) {
                     throw new AssignmentRefused(['Die Zuweisung gibt es nicht.']);
                 }
+                if ($row->dormant_at !== null && ! in_array($action, ['access.platform.revoked', 'access.platform.rejected', 'access.platform.sighted'], true)) {
+                    throw new AssignmentRefused(['Die Plattformrolle ruht. Sie lässt sich nur entziehen oder neu vergeben (MX6).']);
+                }
                 $values = $decide($row);
                 DB::table(self::TABLE)->where('id', $id)->update([...$values, 'updated_at' => self::store(self::now()), 'updated_by_id' => $by]);
                 self::log($action, $id, $by);
@@ -885,11 +972,11 @@ final class PlatformAssignments
         // nur IDs: wer, an welcher Zuweisung; Rolle und Konto stehen in der Zuweisung selbst. Keine Organisation (R45)
         $target = ['type' => self::TARGET, 'id' => $id];
         if ($by === self::SYSTEM) {
-            SecurityLog::step($action, $target, null, null, ['assignment_id' => $id], $reason, Actor::system());
+            SecurityLog::step($action, $target, null, null, ['assignment_id' => $id, ...AccessSession::logSource()], $reason, Actor::system());
 
             return;
         }
-        SecurityLog::step($action, $target, null, null, ['assignment_id' => $id, ...self::by($by)], $reason,
+        SecurityLog::step($action, $target, null, null, ['assignment_id' => $id, ...self::by($by), ...AccessSession::logSource()], $reason,
             new Actor('user', Str::isUuid($by) ? $by : null));
     }
 
@@ -908,14 +995,14 @@ final class PlatformAssignments
             throw new LogicException('Plattformrollen: Das Manifest braucht den Modus platform oder hybrid und `eduksx.access_platform.operator_role` eine Plattformrolle des Manifests.');
         }
         if (! SecurityLog::installed() || ! self::ready()) {
-            throw new LogicException('Plattformrollen: Tabelle, Spalte `tier` oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations, dann php artisan migrate).');
+            throw new LogicException('Plattformrollen: Tabelle, Spalte `tier` oder `dormant_at` oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations, dann php artisan migrate).');
         }
     }
 
-    /** Tabelle samt Stufe der Vergabe (#326) vorhanden? */
+    /** Tabelle samt Stufe der Vergabe (#326) und Ruhen (#442) vorhanden? */
     private static function ready(): bool
     {
-        return Schema::hasTable(self::TABLE) && Schema::hasColumn(self::TABLE, 'tier');
+        return Schema::hasTable(self::TABLE) && Schema::hasColumn(self::TABLE, 'tier') && Schema::hasColumn(self::TABLE, 'dormant_at');
     }
 
     private static function store(DateTimeImmutable $time): string

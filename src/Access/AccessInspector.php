@@ -74,7 +74,7 @@ final class AccessInspector
             $decision = new AccessDecision(false, AccessDecision::NO_PATH, $request->ability);
         } else {
             $claim = LocalClaim::forAccount($organizationId, $subject);
-            $decision = AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($organizationId), true, true);
+            $decision = AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($organizationId, AccessState::LOCAL), true, true);
         }
         $conditions = [];
         if (is_array($ability) && ($ability['step_up'] ?? false) === true) {

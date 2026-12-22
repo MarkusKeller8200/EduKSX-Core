@@ -60,7 +60,7 @@ final class ClaimAuthority
     /** Betrieb mit Ident mit eingeschaltetem Sperrstand? */
     public static function identMode(): bool
     {
-        return AccessState::enabled() && ! AccessState::local();
+        return AccessState::enabled() && AccessState::ident();
     }
 
     /** Ist der Claim der geprüfte Claim der laufenden Anfrage (P7)? */
@@ -75,7 +75,7 @@ final class ClaimAuthority
      */
     public static function usable(RoleClaim $claim, string $organizationId): bool
     {
-        return self::identMode() && self::fromRequest($claim) && $claim->actor === RoleClaim::PERSON
+        return self::identMode() && self::fromRequest($claim) && AccessState::sourceOf($claim) === AccessState::IDENT && $claim->actor === RoleClaim::PERSON
             && $claim->organizationId === strtolower($organizationId) && ! AccessState::isStale($claim->organizationId)
             && AccessState::versionMatches($claim);
     }
@@ -161,8 +161,8 @@ final class ClaimAuthority
         }
 
         return ! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)
-            && ! AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, $assignment)
-            && ! AccessState::isBlocked($organizationId, AccessState::ROLE, $role);
+            && ! AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, $assignment, AccessState::IDENT)
+            && ! AccessState::isBlocked($organizationId, AccessState::ROLE, $role, AccessState::IDENT);
     }
 
     /**

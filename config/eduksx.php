@@ -120,6 +120,9 @@ return [
         'enabled' => (bool) env('EDUKSX_ACCESS_STATE', false),
         'local' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL', false),
         'local_production' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION', false),   // E59: lokal in Produktion eigens bestätigen
+        // E108: lokale Zuweisungen neben Ident, je nach Sitzung. Ohne diesen Schalter führt mit `ident_url` allein Ident;
+        // in Produktion bleibt der lokale Teil neben Ident vorerst aus (#442, Teil 2)
+        'local_with_ident' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT', false),
         'ident_url' => env('EDUKSX_IDENT_URL'),             // https://…; Abgleich jede Minute und Herkunftsabfrage
         'token' => env('EDUKSX_IDENT_TOKEN'),               // Dienst-Token des Moduls bei Ident (S2), nur in der Umgebung
         'origin_store' => env('EDUKSX_ACCESS_ORIGIN_STORE'),   // Cache-Store für vorgehaltene Geltungsbereiche (E53); null = Standard

@@ -225,6 +225,22 @@ final class AssignmentRules
     }
 
     /**
+     * Gibt die Zuweisung in diesem Modul ein privilegiertes, besonders schützenswertes oder erweitertes Recht (MX9)?
+     *
+     * @param  array<array-key, mixed>  $manifest  Berechtigungsmanifest des Moduls (`eduksx.access`, Schema 2)
+     */
+    public static function privileged(Assignment $assignment, array $manifest): bool
+    {
+        foreach (self::abilities($assignment, $manifest) as $ability) {
+            if (($ability['protection'] ?? 'system') !== 'normal' || ($ability['elevated'] ?? false) === true) {
+                return true;
+            }
+        }
+
+        return self::sensitive($assignment, $manifest);
+    }
+
+    /**
      * Gibt die Funktionsrolle in diesem Modul mindestens ein delegierbares Recht (R36)? Ohne ein solches Recht hätte
      * eine Delegation keine Wirkung.
      *

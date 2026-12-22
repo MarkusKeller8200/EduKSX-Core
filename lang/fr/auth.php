@@ -19,6 +19,7 @@ return [
     'federation_step_up_failed' => "La confirmation auprès du fournisseur n'a pas abouti. Veuillez confirmer avec votre propre second facteur.",
     'federation_link_title' => 'Lier le compte',
     'federation_link_hint' => 'Vous vous connectez pour la première fois avec ce fournisseur. Confirmez une seule fois avec votre identifiant habituel quel compte vous appartient.',
+    'federation_link_dormant' => 'Lorsque vous liez votre compte, les rôles que vous avez localement dans ce module sont mis en veille. Ensuite, les rôles de votre connexion via EduKSX-Ident s’appliquent.',
     'federation_link_login' => 'Identifiant habituel (adresse e-mail ou nom d\'utilisateur)',
     'federation_link_password' => 'Mot de passe habituel',
     'federation_link_code' => 'Code de l\'application d\'authentification',

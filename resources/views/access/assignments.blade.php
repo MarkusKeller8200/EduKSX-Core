@@ -86,12 +86,13 @@
                         <th scope="row" id="z-{{ $item['id'] }}">{{ $item['function_role'] ?? '–' }}</th>
                         <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
                         <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
-                        <td>{{ __('eduksx::access.assignment_status_'.$item['status']) }}</td>
+                        <td>{{ __('eduksx::access.assignment_status_'.$item['status']) }}@if (isset($item['dormant'])): {{ __('eduksx::access.dormant_reason_'.$item['dormant']['reason']) }}, {{ __('eduksx::access.dormant_since', ['date' => substr($item['dormant']['since'], 0, 10)]) }}@endif</td>
                         <td>
                             @php
                                 $steps = match (true) {
                                     $item['status'] === 'assignment_locked' => [...($suspending ? ['entsperren'] : []), ...($revoking ? ['entziehen'] : [])],
                                     in_array($item['status'], ['effective', 'account_locked', 'role_locked', 'source_not_effective', 'not_yet_valid'], true) => [...($suspending ? ['sperren'] : []), ...($revoking ? ['entziehen'] : [])],
+                                    isset($item['dormant']) => [...($creatable && $item['dormant']['reason'] !== 'organization' ? ['neu-vergeben'] : []), ...($revoking ? ['entziehen'] : [])],
                                     default => [],
                                 };
                             @endphp

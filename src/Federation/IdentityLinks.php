@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Federation\Events\IdentityLinkChanged;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -51,16 +52,24 @@ final class IdentityLinks
     /** Verknüpfung anlegen; eine schon verknüpfte Identität wird abgewiesen (`already_linked`). */
     public static function link(Identity $identity, string $accountId): void
     {
+        $accounts = Federation::accounts();
+        $account = $accounts instanceof ModeAccounts ? $accounts->find($accountId) : null;
+        if ($account !== null && $accounts->isEmergency($account)) {
+            throw FederationFailed::because('link_refused');   // ein Notfallkonto wird nie verknüpft (MX10)
+        }
         try {
-            DB::transaction(fn () => DB::table(Federation::TABLE)->insert([
-                'id' => (string) Str::uuid7(),
-                'issuer' => $identity->issuer,
-                'subject' => $identity->subject,
-                'account_id' => $accountId,
-                'tenant_id' => $identity->tenantId,
-                'object_id' => $identity->objectId,
-                'linked_at' => CarbonImmutable::now(),
-            ]));
+            DB::transaction(function () use ($identity, $accountId): void {
+                DB::table(Federation::TABLE)->insert([
+                    'id' => (string) Str::uuid7(),
+                    'issuer' => $identity->issuer,
+                    'subject' => $identity->subject,
+                    'account_id' => $accountId,
+                    'tenant_id' => $identity->tenantId,
+                    'object_id' => $identity->objectId,
+                    'linked_at' => CarbonImmutable::now(),
+                ]);
+                event(new IdentityLinkChanged($identity->issuer, $identity->subject, $accountId, true));
+            });
         } catch (UniqueConstraintViolationException) {
             throw FederationFailed::because('already_linked');
         }
@@ -69,13 +78,25 @@ final class IdentityLinks
     /** Verknüpfung einer Identität lösen. */
     public static function unlink(Identity $identity): int
     {
-        return DB::table(Federation::TABLE)->where('issuer', $identity->issuer)->where('subject', $identity->subject)->delete();
+        return self::remove(['issuer' => $identity->issuer, 'subject' => $identity->subject]);
     }
 
     /** Pflicht beim Löschen eines Kontos (Auflage P5): alle Verknüpfungen des Kontos entfernen. */
     public static function forgetAccount(string $accountId): int
     {
-        return DB::table(Federation::TABLE)->where('account_id', $accountId)->delete();
+        return self::remove(['account_id' => $accountId]);
+    }
+
+    /** @param  array<string, string>  $where */
+    private static function remove(array $where): int
+    {
+        return DB::transaction(function () use ($where): int {
+            foreach (DB::table(Federation::TABLE)->where($where)->lockForUpdate()->get(['issuer', 'subject', 'account_id']) as $row) {
+                event(new IdentityLinkChanged((string) $row->issuer, (string) $row->subject, (string) $row->account_id, false));
+            }
+
+            return DB::table(Federation::TABLE)->where($where)->delete();
+        });
     }
 
     /** Ist das Konto mit einem Anbieter verknüpft? (Übergangsfrist AN5, #189) */

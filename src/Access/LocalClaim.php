@@ -119,7 +119,7 @@ final class LocalClaim
             'iat' => $now->getTimestamp(),
             'exp' => $now->getTimestamp() + RoleClaim::MAX_LIFETIME,
             'eduksx_platform' => [
-                'version' => AccessState::configurationVersion(AccessState::PLATFORM) ?? self::VERSION,
+                'version' => AccessState::configurationVersion(AccessState::PLATFORM, AccessState::LOCAL) ?? self::VERSION,
                 'actor' => $actor,
                 'modules' => [$module => $entries],
             ],
@@ -218,8 +218,8 @@ final class LocalClaim
                 $assignment->validUntil !== null && $assignment->validUntil <= $now => 'expired',
                 default => 'active',
             },
-            'configuration_version' => AccessState::configurationVersion($organizationId) ?? self::VERSION,
-            'security_version' => AccessState::securityVersion($organizationId) ?? 0,
+            'configuration_version' => AccessState::configurationVersion($organizationId, AccessState::LOCAL) ?? self::VERSION,
+            'security_version' => AccessState::securityVersion($organizationId, AccessState::LOCAL) ?? 0,
             'entries' => array_map(
                 fn (array $entry): array => ['role' => $entry['role'], 'inherited' => $entry['inherited'], 'source_role' => $entry['source_role']],
                 self::entries($id, $assignment, ...self::lineage($assignment->organizationId)),
@@ -261,7 +261,7 @@ final class LocalClaim
             'eduksx_orgs' => [['id' => $organizationId, 'name' => $organizationId]],
             'eduksx_roles' => [
                 'organization_id' => $organizationId,
-                'version' => AccessState::configurationVersion($organizationId) ?? self::VERSION,
+                'version' => AccessState::configurationVersion($organizationId, AccessState::LOCAL) ?? self::VERSION,
                 'actor' => $actor,
                 'modules' => [$module => $entries],
             ],

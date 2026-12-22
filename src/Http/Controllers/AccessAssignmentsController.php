@@ -46,6 +46,7 @@ final class AccessAssignmentsController
         'sperren' => AccessAdministration::ASSIGNMENTS_SUSPEND,
         'entsperren' => AccessAdministration::ASSIGNMENTS_SUSPEND,
         'entziehen' => AccessAdministration::ASSIGNMENTS_REVOKE,
+        'neu-vergeben' => AccessAdministration::ASSIGNMENTS_CREATE,
     ];
 
     public function index(Request $request): Response
@@ -130,6 +131,7 @@ final class AccessAssignmentsController
                 'ablehnen' => Assignments::reject($id, $who['account']),
                 'sperren' => Assignments::suspend($id, $who['account']),
                 'entsperren' => Assignments::resume($id, $who['account']),
+                'neu-vergeben' => Assignments::reinstate($id, $who['account']),
                 default => Assignments::revoke($id, $who['account']),
             };
         } catch (AssignmentRefused $e) {

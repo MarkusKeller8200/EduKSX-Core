@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
@@ -53,10 +54,13 @@ final class AuthMode
     public const REMINDER_DAYS = 7;
 
     /** Feste Ereignisse im Sicherheitsprotokoll. */
-    public const EVENTS = ['auth.mode_changed', 'auth.mode_refused', 'breakglass.login', 'auth.grace_ended', 'account.deactivated'];
+    public const EVENTS = ['auth.mode_changed', 'auth.mode_refused', 'breakglass.login', 'auth.grace_ended', 'account.deactivated', 'auth.local_login_linked'];
 
     /** Ersatz-Hash mit dem Hash-Verfahren des Moduls, damit die Antwortzeiten gleich bleiben (Auflage 6). */
     private static ?string $blindHash = null;
+
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $functionalRoles = null;
 
     public static function installed(): bool
     {
@@ -179,7 +183,8 @@ final class AuthMode
 
     /**
      * Darf sich dieses Konto lokal anmelden? `local`: ja. `federated`: nur Notfallkonten. `mixed`: zusätzlich
-     * selbstregistrierte Externe ohne Verwaltungsrechte (Auflage 4).
+     * selbstregistrierte Externe ohne Verwaltungsrechte (Auflage 4) oder nur mit solchen, die ein Modul neben Ident
+     * lokal führen darf ({@see ExternalPrivileges}, MX8).
      */
     public static function allowsLocal(Authenticatable $account): bool
     {
@@ -195,7 +200,37 @@ final class AuthMode
             return true;
         }
 
-        return $mode === 'mixed' && $accounts->isExternal($account) && ! $accounts->isPrivileged($account);
+        return $mode === 'mixed' && $accounts->isExternal($account) && (! $accounts->isPrivileged($account) || self::mayStayLocal($accounts, $account));
+    }
+
+    /**
+     * Prüfung des Core zu den Zuweisungen eines Externen (MX8); setzt der CoreServiceProvider. Ohne sie bleibt es dabei,
+     * dass Externe mit Verwaltungsrechten sich nicht lokal anmelden.
+     *
+     * @internal
+     *
+     * @param  (Closure(string): bool)|null  $check  Konto-ID → stammen alle Plattformrollen aus der fachlichen Stufe?
+     */
+    public static function functionalRolesUsing(?Closure $check): void
+    {
+        self::$functionalRoles = $check;
+    }
+
+    private static function mayStayLocal(AccountResolver $accounts, Authenticatable $account): bool
+    {
+        return $accounts instanceof ExternalPrivileges && ! $accounts->hasOtherPrivileges($account)
+            && self::$functionalRoles !== null && (self::$functionalRoles)((string) $account->getAuthIdentifier());
+    }
+
+    /**
+     * Braucht dieses Konto bei jeder lokalen Anmeldung den zweiten Faktor, ohne «diesem Gerät vertrauen»? Ja mit
+     * Verwaltungsrechten (KONZEPT-ANMELDUNG §3) und damit auch für Externe mit einer fachlichen Plattformrolle (MX8).
+     */
+    public static function requiresSecondFactor(Authenticatable $account): bool
+    {
+        $accounts = Federation::accounts();
+
+        return $accounts !== null && ($accounts->isPrivileged($account) || ($accounts instanceof ModeAccounts && $accounts->isEmergency($account)));
     }
 
     /**
@@ -214,14 +249,17 @@ final class AuthMode
         return $accounts->verifyPassword($account, $password);
     }
 
-    /** Nach erfolgreicher lokaler Anmeldung inklusive zweitem Faktor: Notfallkonto protokollieren und melden. */
+    /** Nach erfolgreicher lokaler Anmeldung inklusive zweitem Faktor: Notfallkonto protokollieren und melden, verknüpftes Konto protokollieren. */
     public static function localLoginSucceeded(Authenticatable $account): void
     {
         $accounts = Federation::accounts();
+        $id = (string) $account->getAuthIdentifier();
+        if (IdentAccounts::isLinked($id)) {
+            self::log('auth.local_login_linked', $id, ['mode' => self::current()]);   // hat in dieser Sitzung nur Grundrechte (MX5, MX16)
+        }
         if (self::current() === 'local' || ! $accounts instanceof ModeAccounts || ! $accounts->isEmergency($account)) {
             return;
         }
-        $id = (string) $account->getAuthIdentifier();
         self::log('breakglass.login', $id, ['mode' => self::current()]);
         event(new BreakGlassLogin($id));
     }

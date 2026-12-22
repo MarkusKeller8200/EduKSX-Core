@@ -11,6 +11,9 @@
 <main>
     <h1>{{ __('eduksx::auth.federation_link_title') }}</h1>
     <p>{{ __('eduksx::auth.federation_link_hint') }}</p>
+    @if (\EduKSX\Core\Access\AccessState::enabled() && \EduKSX\Core\Access\AccessState::connected())
+        <p id="dormant-hint">{{ __('eduksx::auth.federation_link_dormant') }}</p>
+    @endif
     <form method="post" action="{{ $action }}">
         @csrf
         @error('login')

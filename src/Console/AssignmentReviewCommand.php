@@ -5,6 +5,7 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentReview;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\ManifestReleases;
 use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\RoleMappings;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
  * 1. Juni, sperrt nicht bestätigte Zuweisungen 30 Tage nach Schuljahresbeginn und meldet den letzten
  * Organisations-Admin und die letzte genehmigende Stelle, statt sie zu sperren. Löscht beendete Zuweisungen nach der
  * Aufbewahrungsfrist (E40). Sperrt Plattformrollen nach versäumter halbjährlicher Überprüfung (E41, E82) und lässt
- * offene Vorschläge aus der Übernahme verfallen (E83). Läuft täglich über den Zeitplan.
+ * offene Vorschläge aus der Übernahme verfallen (E83). Mit Ident hält er fest, welche lokalen Zuweisungen ruhen (E108). Läuft täglich über den Zeitplan.
  *
  * @internal
  */
@@ -35,6 +36,12 @@ final class AssignmentReviewCommand extends Command
         $proposals = RoleProposals::expire();
         if ($platformPruned + $proposals['expired'] + $proposals['pruned'] > 0) {
             $this->line("Plattformrollen gelöscht: {$platformPruned}. Vorschläge aus der Übernahme: verfallen {$proposals['expired']}, gelöscht {$proposals['pruned']}.");
+        }
+        if (AccessState::enabled() && AccessState::connected()) {
+            $dormant = DormantAssignments::run();
+            if ($dormant['rested'] + $dormant['ended'] > 0) {
+                $this->line("Neben Ident: neu ruhend {$dormant['rested']}, nach der Frist beendet {$dormant['ended']}.");
+            }
         }
         if (! AccessState::enabled() || ! AccessState::local() || ! Schema::hasTable('access_assignments')) {
             $this->line('Nichts zu tun: nur im lokalen Betrieb mit eingeschaltetem Sperrstand und den Tabellen der Zuweisungen.');

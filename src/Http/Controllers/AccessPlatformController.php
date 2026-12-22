@@ -42,7 +42,7 @@ final class AccessPlatformController
 
     private const STEPS = [
         'bestaetigen' => 'access.platform.approved', 'ablehnen' => 'access.platform.rejected', 'ueberpruefen' => 'access.platform.reviewed',
-        'fortsetzen' => 'access.platform.resumed', 'entziehen' => 'access.platform.revoked',
+        'fortsetzen' => 'access.platform.resumed', 'entziehen' => 'access.platform.revoked', 'neu-vergeben' => 'access.platform.reinstated',
     ];
 
     public function index(Request $request): Response
@@ -111,6 +111,7 @@ final class AccessPlatformController
                 'ablehnen' => PlatformAssignments::reject($id, $account),
                 'ueberpruefen' => PlatformAssignments::review($id, $account, true),
                 'fortsetzen' => PlatformAssignments::resume($id, $account, true),
+                'neu-vergeben' => PlatformAssignments::reinstate($id, $account, true),
                 default => PlatformAssignments::revoke($id, $account, true),
             };
         } catch (AssignmentRefused $e) {

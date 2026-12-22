@@ -6,6 +6,9 @@
 > Stand 22.12.2026 (66): Gleiche erlaubte Zugriffe mit fachlichen Plattformrechten stehen je Stunde einmal im
 > Sicherheitsprotokoll, mit Anzahl (#379, Rollenkonzept 1.42, E105); im Test, nicht veröffentlicht.
 >
+> Stand 23.12.2026 (66): Lokale Zuweisungen neben Ident (#442, erster Teil, Rollenkonzept 1.45, für 0.12.0) im Test; ab Werk
+> aus und in Produktion gesperrt, bis der zweite Teil umgesetzt ist.
+>
 > Stand 22.12.2026 (65): Vorabversion 0.11.0-beta.2 mit der Ident-Anbindung der Module (PR 425), zum Prüfen auf test.
 >
 > Stand 22.12.2026 (64): Ident-Anbindung der Module: Verknüpfen aus «Mein Konto» (#419), Konto mit Profilangaben (#414),

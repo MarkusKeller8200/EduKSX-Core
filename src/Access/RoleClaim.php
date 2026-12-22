@@ -57,6 +57,7 @@ final readonly class RoleClaim
      * @param  int|null  $authenticatedAt  Zeitpunkt der Anmeldung (`auth_time`)
      * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`amr` enthält `mfa`, #402)
      * @param  string  $actor  Art des Akteurs aus dem Token: `person`, `guest` oder `service` (E60)
+     * @param  string  $source  Quelle der Zuweisungen: {@see AccessState::LOCAL} oder {@see AccessState::IDENT}, aus dem Aussteller des Tokens (MX2)
      */
     private function __construct(
         public string $subject,
@@ -68,6 +69,7 @@ final readonly class RoleClaim
         public ?int $authenticatedAt = null,
         public bool $secondFactor = false,
         public string $actor = self::PERSON,
+        public string $source = AccessState::IDENT,
     ) {}
 
     /**
@@ -99,7 +101,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         if (! isset($data['eduksx_roles'])) {
@@ -163,7 +165,7 @@ final readonly class RoleClaim
             throw new InvalidRoleClaim($reasons);
         }
 
-        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, in_array('mfa', $data['amr'] ?? [], true), $roles['actor']);
+        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, in_array('mfa', $data['amr'] ?? [], true), $roles['actor'], ($data['iss'] ?? null) === LocalClaim::ISSUER ? AccessState::LOCAL : AccessState::IDENT);
     }
 
     /**

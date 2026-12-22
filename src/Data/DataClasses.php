@@ -286,6 +286,7 @@ final class DataClasses
             'purge_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
+            'source' => DataClass::Internal,
         ],
         'auth_mode_changes' => [
             'id' => DataClass::Internal,
@@ -380,6 +381,7 @@ final class DataClasses
             'purge_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
+            'source' => DataClass::Internal,
         ],
         'guest_accesses' => [
             'id' => DataClass::Internal,
@@ -430,6 +432,15 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'access_ident_transitions' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'ident_organization_id' => DataClass::Internal,
+            'started_at' => DataClass::Internal,
+            'ended_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
         'access_platform_assignments' => [   // wer welche Plattformrolle hat: personenbezogen, nur technische Referenzen
             'id' => DataClass::Internal,
             'actor' => DataClass::Internal,
@@ -453,6 +464,8 @@ final class DataClasses
             'created_by_id' => DataClass::Personal,
             'updated_at' => DataClass::Internal,
             'updated_by_id' => DataClass::Personal,
+            'dormant_at' => DataClass::Internal,
+            'dormant_reason' => DataClass::Internal,
         ],
         'access_platform_audit_requests' => [   // Auskunft zu zweit (RO16 PP6): Konto bis zur Bestätigung, höchstens 24 h
             'id' => DataClass::Internal,
@@ -527,6 +540,8 @@ final class DataClasses
             'updated_at' => DataClass::Internal,
             'updated_by_id' => DataClass::Personal,
             'lock_version' => DataClass::Internal,
+            'dormant_at' => DataClass::Internal,
+            'dormant_reason' => DataClass::Internal,
         ],
         'access_custom_roles' => [   // eigene Rollen der Schule: Konfiguration, personenbezogen nur die handelnden Konten
             'id' => DataClass::Internal,

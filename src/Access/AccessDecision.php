@@ -50,6 +50,9 @@ final readonly class AccessDecision implements JsonSerializable
     /** Lokaler Betrieb ohne Ident ist in Produktion nicht eigens bestätigt (E59); verweigert. */
     public const LOCAL_UNCONFIRMED = 'local_not_confirmed';
 
+    /** Die Rollen stammen nicht aus der Quelle dieser Sitzung (MX2 bis MX4); verweigert, kein Rückfall. */
+    public const SOURCE = 'source_mismatch';
+
     /** Das Recht verlangt eine frische Bestätigung mit dem zweiten Faktor (R16). */
     public const STEP_UP = 'step_up_required';
 

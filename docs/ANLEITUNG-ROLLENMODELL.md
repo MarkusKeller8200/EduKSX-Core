@@ -56,6 +56,7 @@ technische Referenzen der Konten, nie Namen oder Adressen.
 | `EDUKSX_ACCESS_STATE=true` | Sperrstand einschalten |
 | `EDUKSX_ACCESS_STATE_LOCAL=true` | lokaler Betrieb ohne Ident |
 | `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` | lokalen Betrieb in Produktion eigens bestätigen (E59) |
+| `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` | lokale Zuweisungen neben Ident (E108); vorerst nicht in Produktion |
 | `EDUKSX_ACCESS_MAPPINGS=true` | anpassbare Zuordnung, eigene Rollen und Freigabe des Manifests (freiwillig) |
 | `eduksx.access_platform.operator_role` | Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
 | `eduksx.access_takeover.map` | Zuordnung der bisherigen Rollen für Schritt 7 |
@@ -110,6 +111,26 @@ AccessGates::registerFromRequest();
 - Pflicht im Modul (Auflage P221-7): den Cache-Store im eigenen Datenschutzdokument nennen; ist es ein Datenbank-Cache,
   gehört er ins Löschkonzept. Kein Cache mit Klartext-Sicherung.
 - Tests: `Testing\FakeIdent` stellt Ident nach (nur erfundene Werte, nur in Tests).
+
+### Lokale Zuweisungen neben Ident (#442, E108)
+
+Mit `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` (zusätzlich zu `EDUKSX_ACCESS_STATE_LOCAL=true`) behalten lokale Konten ihre
+Rollen, wenn Ident angeschlossen ist. In jeder Sitzung gilt genau eine Quelle: das Token von Ident oder die lokalen
+Zuweisungen. Die Gates entscheiden das selbst.
+
+| Pflicht des Moduls | Baustein |
+| --- | --- |
+| Migrationen übernehmen und ausführen, bevor der Schalter gesetzt wird | `vendor:publish --tag=eduksx-access-state-migrations` und `--tag=eduksx-access-assignment-migrations`, dann `migrate` |
+| Der Person sagen, warum Funktionen fehlen oder dass sie sich neu anmelden muss | `AccessSession::hint()` |
+| Organisation von Hand einer Organisation in Ident zuordnen, mit eigener Rechteprüfung; nie über den Namen | `IdentTransitions::lead()`, `release()` |
+| In `mixed`: bestätigen, dass Externe ausserhalb des Core keine Verwaltungsrechte haben | `ExternalPrivileges` am Resolver der Konten |
+| Zweiten Faktor bei der lokalen Anmeldung verlangen, wenn der Core es sagt | `AuthMode::requiresSecondFactor()` |
+| Kurze Leerlaufzeit für Externe mit Rolle | Middleware `SessionTimeout` |
+| Ruhende Zuweisungen in der Auskunft nennen | `DormantAssignments::of($konto)` |
+| Eigene Prüfungen ausserhalb einer Sitzung: verknüpfte Konten als privilegiert behandeln | `LocalStanding::countsAsPrivileged()` |
+
+Beim Verknüpfen ruhen alle lokalen Zuweisungen des Kontos. Sie kommen nur über die Seite «Rechte» als neue Vergabe
+durch eine andere Person zurück.
 
 ## 6. Erste Rollen
 

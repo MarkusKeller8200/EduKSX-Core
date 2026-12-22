@@ -7,10 +7,12 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
@@ -47,8 +49,12 @@ use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
+use EduKSX\Core\Federation\AuthMode;
+use EduKSX\Core\Federation\Events\AuthModeChanged;
+use EduKSX\Core\Federation\Events\IdentityLinkChanged;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
@@ -211,7 +217,7 @@ final class CoreServiceProvider extends ServiceProvider
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
-                if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
+                if (AccessState::enabled() && AccessState::ident() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
                     $schedule->command('eduksx:zugriffsstand --voll')->dailyAt('03:40')->name('eduksx-access-state-full');
                 }
@@ -223,7 +229,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->command('eduksx:anmeldemodus --erinnern')->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
                     $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                 }
-                if (AccessState::enabled() && AccessState::local()) {
+                if (AccessState::enabled() && (AccessState::local() || AccessState::connected())) {   // mit Ident: ruhende Zuweisungen (E108)
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();
                 }
                 if (GuestAccess::enabled()) {
@@ -273,6 +279,24 @@ final class CoreServiceProvider extends ServiceProvider
                 }
             });
         }
+
+        // Lokale Zuweisungen neben Ident (E108, #442): Verknüpfen lässt sie ruhen, Lösen weckt sie nicht und behält Sperren
+        Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
+            if (! AccessState::enabled() || ! AccessState::connected() || $event->issuer !== IdentAccounts::issuer()
+                || (! $event->linked && Federation::accounts()?->find($event->accountId) === null)) {   // Konto gelöscht: nichts aufbewahren
+                return;
+            }
+            DormantAssignments::restAccount($event->accountId);
+            if (! $event->linked && Schema::hasTable('access_state_entries')) {
+                AccessState::keepLocks($event->subject, $event->accountId);
+            }
+        });
+        Event::listen(AuthModeChanged::class, function (): void {
+            if (AccessState::enabled() && AccessState::connected()) {
+                DormantAssignments::run();
+            }
+        });
+        AuthMode::functionalRolesUsing(fn (string $accountId): bool => LocalStanding::onlyFunctionalRoles($accountId));
 
         // Löschregister (B3, #276): Konten, die Ident endgültig gelöscht hat, dürfen mit keiner Sicherung zurückkommen
         // immer angemeldet: ohne Schlüssel warnt record() im Protokoll, statt die Löschung still zu übergehen

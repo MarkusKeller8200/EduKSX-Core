@@ -5,6 +5,18 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Lokale Zuweisungen neben Ident: #442 (23.12.2026)
+
+Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 (E108, F108), EduKSX-Architektur §8h (RO25). Plan:
+[PLAN-442](plan/PLAN-442-LOKAL-NEBEN-IDENT-2026-12.md). Version 0.12.0.
+
+| Punkt | Status |
+| --- | --- |
+| Erster Teil: Quelle je Sitzung, Stand je Quelle, Ruhen, Übergang, Vergabe, Seiten «Rechte» | Im Test |
+| Merge erst nach der fertigen 0.11.0 und nach PR 423 (Passkey-Pflicht), per Kachel; danach Glossary informieren (Paket A) | Offen |
+| Zweiter Teil (F108 k); vorher bleibt der Schalter in Produktion wirkungslos | Offen |
+| #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (`triage`) | Offen |
+
 ## Vorbereitung 0.11.0 (22.12.2026)
 
 | Punkt | Status |

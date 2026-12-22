@@ -4,6 +4,7 @@ namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\IdentTransitions;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -31,18 +32,22 @@ final class AccessStateCommand extends Command
 
             return self::FAILURE;
         }
+        if (AccessState::besideRefused()) {
+            $this->warn('Lokale Zuweisungen neben Ident sind in Produktion noch nicht möglich (EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT, E108): Es gelten nur Rollen aus Ident.');
+        }
         if (! $this->option('status')) {
             AccessState::purge();
+            IdentTransitions::connect();
         }
         $organizations = AccessState::organizations();
         if (AccessState::platformNeeded()) {
             $organizations[] = AccessState::PLATFORM;   // Stand der Plattform für dieses Modul (E62)
         }
-        if ($this->option('status') || AccessState::local() || ! IdentAccessClient::configured()) {
+        if ($this->option('status') || ! AccessState::ident() || ! IdentAccessClient::configured()) {
             foreach ($organizations as $organizationId) {
                 $this->line(($organizationId === AccessState::PLATFORM ? 'Plattform' : $organizationId).': Version '.(AccessState::securityVersion($organizationId) ?? 0).(AccessState::isStale($organizationId) ? ', veraltet' : ', aktuell'));
             }
-            if ($this->option('status') || AccessState::local()) {
+            if ($this->option('status') || ! AccessState::ident()) {
                 if (! $this->option('status')) {
                     $this->line('Lokaler Betrieb: kein Abgleich.');
                 }

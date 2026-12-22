@@ -168,7 +168,7 @@ final class PlatformAudit
         }
         $now = self::store(self::now());
 
-        return DB::table(PlatformAssignments::TABLE)->where('role', self::ROLE)->where('actor', Assignment::PERSON)
+        return DB::table(PlatformAssignments::TABLE)->whereNull('dormant_at')->where('role', self::ROLE)->where('actor', Assignment::PERSON)
             ->where('state', PlatformAssignments::ACTIVE)->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->count();
     }
 
