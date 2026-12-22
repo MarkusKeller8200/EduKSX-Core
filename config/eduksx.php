@@ -596,6 +596,10 @@ return [
     | Step-up (#50, KONZEPT-ADMIN AD8): frische TOTP-Bestätigung vor heiklen Aktionen. Optional: `routes` = true legt die
     | Bestätigungsseite an (GET/POST `path`, Name `eduksx.step-up`); geschützt wird mit der Middleware `eduksx.step-up`
     | an den Routen, die das Modul wählt. `view`: eigene Ansicht (Vorgabe eduksx::step-up), `home`: Ziel ohne Rücksprung.
+    | `own_factor`: Nach einer Bestätigung beim Anbieter (z. B. Ident) zusätzlich den eigenen Faktor verlangen, wenn das
+    | Konto einen hat. Vorgabe aus: Die Bestätigung beim Anbieter genügt (KONZEPT-ANMELDUNG FA4, #427). Wirkt nur auf
+    | Prüfungen über `Auth\StepUp`, nicht auf solche am Token von Ident. Mit Passkeys zuerst eine Ansicht einrichten, die
+    | sie annimmt.
     */
     'step_up' => [
         'routes' => false,
@@ -603,6 +607,7 @@ return [
         'middleware' => ['web', 'auth'],
         'view' => 'eduksx::step-up',
         'home' => '/',
+        'own_factor' => false,
     ],
 
     /*

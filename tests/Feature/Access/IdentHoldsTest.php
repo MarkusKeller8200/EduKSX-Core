@@ -14,6 +14,9 @@ use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Events\IdentAccountEvents;
+use EduKSX\Core\Federation\FederationAudit;
+use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
@@ -60,6 +63,7 @@ final class IdentHoldsTest extends TestCase
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-assignments');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/processing-restrictions');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
     }
 
     protected function defineEnvironment($app): void
@@ -258,6 +262,32 @@ final class IdentHoldsTest extends TestCase
         foreach (DB::table('security_events')->where('action', 'like', 'access.audit.hold%')->get() as $entry) {
             $this->assertStringNotContainsString('ISV-2026-014', (string) $entry->details);
         }
+    }
+
+    /** #428: Anmeldungen über Ident nennen das Konto im Modul. Der Halt auf die Kennung aus Ident erfasst sie, und die Person entscheidet auch dann nicht mit, wenn ihr Konto ausgewählt ist. */
+    public function test_hold_covers_logins_through_ident(): void
+    {
+        config([
+            'eduksx.federation.providers' => ['ident' => ['kind' => 'ident', 'issuer' => self::IDENT, 'client_id' => 'registry']],
+        ]);
+        $account = '0f1e2d3c-0000-4000-8000-000000000017';
+        $dsb = '0f1e2d3c-0000-4000-8000-000000000018';
+        IdentityLinks::link(new Identity('ident', self::IDENT, self::TARGET), $account);
+        IdentityLinks::link(new Identity('ident', self::IDENT, self::DSB), $dsb);
+        FederationAudit::record('login.succeeded', 'ident', $account, organizationId: self::ORG);
+        FederationAudit::record('login.succeeded', 'ident', $account);
+        FederationAudit::record('login.succeeded', 'ident', $dsb, organizationId: self::ORG);
+
+        $hold = AuditHolds::confirm(self::ORG, AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, self::place()), self::dsb());
+        $held = DB::table('security_hold_entries')->where('security_hold_id', $hold)->pluck('security_event_id')->all();
+        $this->assertEqualsCanonicalizing(['login.failed', 'login.succeeded'], DB::table('security_events')->whereIn('id', $held)->pluck('action')->all());
+
+        // die Auswahl nennt das Konto statt der Kennung: dieselben Einträge
+        $byAccount = AuditHolds::confirm(self::ORG, AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, ['actor_id' => $account] + self::place()), self::dsb());
+        $this->assertEqualsCanonicalizing($held, DB::table('security_hold_entries')->where('security_hold_id', $byAccount)->pluck('security_event_id')->all());
+
+        $own = AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, ['actor_id' => $dsb, 'case_ref' => 'ISV-2026-015'] + self::place());
+        $this->assertSame(['Wer in der Auswahl steht, entscheidet den Antrag nicht.'], self::refused(fn () => AuditHolds::confirm(self::ORG, $own, self::dsb())));
     }
 
     /** HI1, F18, F35: Das Recht gilt nur aus einem Eintrag der Vorlage für die ganze Organisation, nicht geerbt, nicht delegiert, nicht nur für das Modul. */

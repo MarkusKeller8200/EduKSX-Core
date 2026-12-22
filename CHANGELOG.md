@@ -37,6 +37,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Zugriffstoken von Ident für Dienste (#417):** `eduksx.service_accounts.ident` (ab Werk aus) nimmt neben Servicekonten
   auch Tokens aus Client Credentials an, mit denselben Scopes. Wer aufruft, nennt `Service\ServiceCaller` bei beiden Arten.
   Ident muss dafür `actor` = `service` und den Claim `scope` ausstellen.
+- **Eigener zweiter Faktor trotz Bestätigung beim Anbieter (#427):** `eduksx.step_up.own_factor` (ab Werk aus). Eingeschaltet
+  verlangt das Modul nach einer Bestätigung bei Ident oder einem anderen Anbieter zusätzlich den eigenen Faktor, wenn das
+  Konto einen hat; eigene Ablage mit `StepUp::ownFactorUsing()`. Prüfungen am Token von Ident (Rechte mit `step_up`,
+  Halt, Notfallzugriff u. a.) ändert sie nicht. Ohne Einstellung ändert sich nichts.
 - `Testing\FakeIdent`: `logoutToken()`, `serviceToken()`, `$sid`, `$freshLogin`, `$extraClaims`.
 
 ### Geändert
@@ -66,6 +70,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   einen Zeitpunkt übergeben; Glossary, Registry und Ident nutzen die Funktion nicht.
 
 ### Behoben
+- **Bestätigung endet mit einem Personenwechsel (#427):** Meldet sich im selben Browser über einen Anbieter jemand anderes an,
+  gilt die Bestätigung mit zweitem Faktor der vorigen Person nicht weiter.
+- **Halt der Schule erfasst Anmeldungen über Ident (#428):** Anmelden, Abmelden, Verknüpfen und Bestätigen über Ident tragen
+  im Sicherheitsprotokoll die Organisation aus dem geprüften Token, wo sie bekannt ist. Damit sehen sie auch Personen der
+  Schule mit `access.audit.read`; die Liste der Plattform zeigt sie nicht mehr. Ein Halt auf die Kennung aus Ident findet sie
+  über das verknüpfte Konto. Ohne bekannte Organisation (z. B. gescheiterte Anmeldung) bleibt ein Eintrag bei der Plattform
+  und fällt unter keinen Halt einer Schule. Ältere Einträge ändern sich nicht. Schreibt ein Modul selbst mit
+  `FederationAudit::record()`, übergibt es `organizationId`.
 - **Kontolöschung mit Kennungen aus Ident (#379):** Offene Zähler zusammengefasster Ablehnungen verfallen jetzt auch hier;
   bisher konnte ihr Abschluss die gelöschte Kennung nochmals ins Sicherheitsprotokoll schreiben.
 - **Token ohne Modulrollen, aber mit Plattformrollen (#414):** Der Core wies ein Token von Ident mit leerem `modules` als

@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Frische Bestätigung mit TOTP vor heiklen Aktionen (Step-up, #50, KONZEPT-ADMIN AD8; Vorbild Registry
@@ -20,6 +21,8 @@ use Illuminate\Support\Str;
  *   als erste Bestätigung.
  * - Geprüft wird der Code mit `Auth\Totp` gegen `two_factor_secret` und `two_factor_last_step` der Person
  *   (Glossary/Registry); andere Ablage oder zusätzliche Wege (z. B. Testmodus) über `StepUp::verifyUsing()`.
+ * - Eine Bestätigung beim Anbieter (z. B. Ident) gilt ab Werk auch hier. Mit `eduksx.step_up.own_factor` verlangt das
+ *   Modul zusätzlich den eigenen Faktor, wenn das Konto einen hat (#427).
  * - Bestätigung, Fehlversuche und Sperre stehen im Sicherheitsprotokoll (`mfa.step_up`, `login.failed`,
  *   `login.locked` mit `step: step_up`), sofern die Tabelle angelegt ist.
  *
@@ -34,10 +37,22 @@ final class StepUp
     /** @var (Closure(Authenticatable, string): bool)|null */
     private static ?Closure $verifier = null;
 
+    /** @var (Closure(Authenticatable): bool)|null */
+    private static ?Closure $ownFactor = null;
+
     /** Eigene Prüfung des Codes (z. B. Ablage des Geheimnisses, Testmodus); null = Standard mit Totp. */
     public static function verifyUsing(?Closure $verifier): void
     {
         self::$verifier = $verifier;
+    }
+
+    /**
+     * Eigene Antwort, ob das Konto im Modul einen zweiten Faktor hat; null = Standard ({@see hasOwnFactor()}). Nötig mit
+     * `eduksx.step_up.own_factor`, sobald das Modul {@see verifyUsing()} setzt.
+     */
+    public static function ownFactorUsing(?Closure $check): void
+    {
+        self::$ownFactor = $check;
     }
 
     public static function minutes(): int
@@ -60,6 +75,38 @@ final class StepUp
     public static function confirmed(Request $request): void
     {
         $request->session()->put(self::SESSION, now()->getTimestamp());
+    }
+
+    /**
+     * Bestätigung beim Anbieter merken. Mit `eduksx.step_up.own_factor` zählt sie nicht für ein Konto mit eigenem Faktor:
+     * Es bestätigt danach auf der Seite des Moduls (#427). Eine frische eigene Bestätigung bleibt gültig.
+     *
+     * @return bool Gilt sie auch als Bestätigung im Modul?
+     */
+    public static function confirmedByProvider(Request $request, Authenticatable $user): bool
+    {
+        if (filter_var(config('eduksx.step_up.own_factor', false), FILTER_VALIDATE_BOOL) && self::hasOwnFactor($user)) {
+            return false;
+        }
+        self::confirmed($request);
+
+        return true;
+    }
+
+    /** Hat das Konto im Modul einen eigenen zweiten Faktor: bestätigtes TOTP-Geheimnis oder Passkey? */
+    public static function hasOwnFactor(Authenticatable $user): bool
+    {
+        if (self::$ownFactor !== null) {
+            return (bool) (self::$ownFactor)($user);
+        }
+        if (self::$verifier !== null) {
+            // der Core kennt die Ablage nicht: nie still annehmen, es gebe keinen Faktor
+            throw new LogicException('StepUp: Mit verifyUsing() und eduksx.step_up.own_factor braucht es StepUp::ownFactorUsing().');
+        }
+        $secret = $user->two_factor_secret ?? null;
+
+        return (is_string($secret) && $secret !== '' && ! self::unconfirmed($user))
+            || (Passkeys::available() && Passkeys::count((string) $user->getAuthIdentifier()) > 0);
     }
 
     /** Bestätigung verwerfen (z. B. nach Abmelden oder Wechsel des zweiten Faktors). */
