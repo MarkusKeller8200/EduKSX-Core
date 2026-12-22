@@ -110,9 +110,12 @@ final class AccessGates
      */
     public static function shows(string $ability, mixed $subject = null): bool
     {
-        $user = Auth::user();
+        $user = call_user_func(Auth::userResolver());   // dieselbe Person wie im Gate
         if ($user === null || ! app()->bound(self::SOURCES)) {
             return false;
+        }
+        if (is_array($subject) && array_is_list($subject)) {
+            $subject = $subject[0] ?? null;   // Schreibweise des Gates: Liste der Argumente
         }
         /** @var array{Closure(mixed): (RoleClaim|null), (Closure(mixed): (PlatformClaim|null))|null} $sources */
         $sources = app(self::SOURCES);

@@ -244,6 +244,10 @@ final class AccessGatesTest extends TestCase
 
         $this->assertTrue(AccessGates::shows('pupils.read', $inside));
         $this->assertTrue(AccessGates::shows('pupils.read', ['site' => ['site-nord'], 'level' => ['cycle-3']]));
+        $this->assertTrue(AccessGates::shows('pupils.read', [['site' => ['site-nord'], 'level' => ['cycle-3']]]), 'Schreibweise des Gates');
+        $this->assertTrue(AccessGates::shows('pupils.read', [$inside]));
+        $this->assertFalse(AccessGates::shows('pupils.read', []));
+        $this->assertFalse(AccessGates::shows('pupils.read', [['class' => ['class-1b']]]));
         $this->assertFalse(AccessGates::shows('pupils.read', self::object(['class' => ['class-1b']])), 'R21: ausserhalb');
         $this->assertFalse(AccessGates::shows('pupils.read'), 'R34: ohne Objekt nur Wege für die ganze Organisation');
         $this->assertFalse(AccessGates::shows('pupils.delete', $inside), 'R34: unbekanntes Recht');

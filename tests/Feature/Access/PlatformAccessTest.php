@@ -373,6 +373,7 @@ final class PlatformAccessTest extends TestCase
 
         AccessState::applyState(self::state(5));
         $this->assertTrue(AccessGates::shows('tenants.manage'));
+        $this->assertTrue(AccessGates::shows('tenants.manage', []), 'leere Liste heisst wie im Gate: kein Objekt');
         $this->assertFalse(AccessGates::shows('tenants.manage', ['class' => ['class-3a']]), 'R45: nie mit Geltungsbereichen');
         $this->assertFalse(AccessGates::shows('pupils.read', ['class' => ['class-3a']]), 'R45: der Claim der Plattform gilt nie in einer Organisation');
         config(['eduksx.access_state.enabled' => false]);
