@@ -8,11 +8,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ### Hinzugefügt
 - **Erwartete Organisation bei der Anmeldung über Ident (#439):** `Federation::start()` und `startLink()` nehmen eine
-  Organisations-ID an und fordern sie bei Ident an; Personen mit mehreren Organisationen erhalten so ihre Rollen. Ein Modul
+  Organisations-ID an und fordern sie bei Ident an. Ein Modul
   mit fest zugeordneter Organisation gibt sie mit `Federation::organizationUsing()` für jede Anmeldung vor. Nennt das Token
   eine andere oder keine, scheitert die Anmeldung mit `organization_mismatch`, bevor ein Konto angelegt, verknüpft oder
   angemeldet wird. Bestätigung und Erneuerung behalten die Organisation. Ohne Angabe ändert sich nichts.
   Nach dem Setzen oder Ändern der festen Vorgabe alle Sitzungen beenden, laufende bleiben sonst bestehen.
+  **Grenze:** Nach dem Quelltext von Zitadel 4.22.1 erreicht die Anforderung die Brücke von Ident noch nicht (auf test noch zu
+  prüfen). Personen mit Rollen in mehreren Organisationen erhalten darum weiterhin keine Rollen; mit angeforderter oder fester
+  Organisation wird ihre Anmeldung abgewiesen. Personen mit einer Organisation sind nicht betroffen.
 - **Prüfung nur für die Anzeige (#431; Rollenkonzept 1.44, E107, F107):** `AccessGates::shows()` sagt, ob ein Knopf oder
   Menüpunkt sichtbar sein soll, ohne Eintrag im Sicherheitsprotokoll. Sie gibt nie einen Zugriff frei; vor der Aktion
   prüft weiter das Gate. Module stellen `Gate::allows()` und `@can` für die Anzeige darauf um.

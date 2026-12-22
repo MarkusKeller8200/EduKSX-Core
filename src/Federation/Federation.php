@@ -162,7 +162,7 @@ final class Federation
      * und kommt nur vom Aufruf hier, nie aus der Adresse.
      *
      * Mit `$organizationId` gilt das Token für diese Organisation (#439), nur beim Anbieter der Art `ident`: für Personen mit
-     * mehreren Organisationen, die sonst keine Rollen erhalten. Kommt eine andere oder keine zurück, scheitert die
+     * mehreren Organisationen, sobald Ident die Anforderung auswerten kann (Plan OIDC AM12; bis dahin abgewiesen). Kommt eine andere oder keine zurück, scheitert die
      * Anmeldung mit `organization_mismatch`; Erneuerung und Bestätigung behalten die Organisation. Die Auswahl zeigt das
      * Modul und schickt sie per POST: Laravel merkt sich GET-Adressen in der Sitzung, die UUID gehört nicht dorthin (Q7).
      * Ein Modul mit fester Organisation nutzt {@see organizationUsing()}.
