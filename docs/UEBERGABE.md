@@ -17,8 +17,9 @@ danach wird er geschlossen.
 | #427 (eigener zweiter Faktor, `eduksx.step_up.own_factor`), PR 433; #434 (Auskunft nennt den Umfang), PR 440, O31 bestätigt die Fachperson Datenschutz | Im Test |
 | Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431, #434 (Freigabe per Kachel 22.12.2026) | Erledigt |
 | #439 (Organisation bei der Anmeldung anfordern oder fest vorgeben), Plan OIDC §11 AM11/AM12; Registry #432 wartet darauf. Auf test prüfen, ob Zitadel den Scope an die Brücke weitergibt | Im Test |
-| Glossary und Registry auf test auf 0.11.0-beta.3 umstellen und dort #401, #402 und #405 prüfen | Offen |
-| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| Vorabversion 0.11.0-beta.4 mit #439 (Freigabe per Kachel 22.12.2026) | Erledigt |
+| Glossary und Registry auf test auf 0.11.0-beta.4 umstellen und dort #401, #402 und #405 prüfen | Offen |
+| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434, #439 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
 
