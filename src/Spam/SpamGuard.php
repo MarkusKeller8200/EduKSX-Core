@@ -128,8 +128,8 @@ final class SpamGuard
 
     private static function honeypot(Request $request): bool
     {
-        $trap = $request->input(self::HONEYPOT_FIELD, '');
-        if (! is_string($trap) || $trap !== '') {
+        // Laravel macht aus dem leeren Feld null (ConvertEmptyStringsToNull); nur ein gefülltes Feld ist eine Falle (#380).
+        if (! in_array($request->input(self::HONEYPOT_FIELD), [null, ''], true)) {
             return false;
         }
         $encrypted = $request->input(self::TIME_FIELD);
