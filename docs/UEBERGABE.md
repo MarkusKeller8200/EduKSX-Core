@@ -12,8 +12,10 @@ danach wird er geschlossen.
 | #418: abgekündigte Unix-Zeit beim zweiten Faktor entfernt (F100 e), PR 420 gemergt | Erledigt |
 | #352, #95, #86, #365, #386, #98 in den Meilenstein «0.13.0 – Notfallkonten und Benutzerverwaltung» verschoben (Kachel 22.12.2026); Glossary #202 wartet auf #352 | Erledigt |
 | Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
-| Ein Modul auf test auf 0.11.0-beta.1 umstellen und #401, #402 und #405 dort prüfen | Offen |
-| #401, #402, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| Vorabversion 0.11.0-beta.2 mit #414, #415, #417, #419 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
+| #428 (Halt erfasst Anmeldungen über Ident nicht): Freigabe und Entscheid zu Einträgen ohne Organisation | Offen |
+| Ein Modul auf test auf 0.11.0-beta.2 umstellen und #401, #402 und #405 dort prüfen | Offen |
+| #401, #402, #405, #414, #415, #417, #419 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)
 
