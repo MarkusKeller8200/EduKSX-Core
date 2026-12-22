@@ -99,6 +99,7 @@ final class FederationController
         $request->query->replace([]);
         $request->server->set('QUERY_STRING', '');
         $pending = null;
+        $tokens = null;
         try {
             $pending = AuthorizationRequest::pull($request, is_string($query['state'] ?? null) ? $query['state'] : '');
             if ($pending === null || ! hash_equals($pending['provider'], $config->key)) {
@@ -122,6 +123,10 @@ final class FederationController
             $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
             [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['step_up'] ? $pending['at'] : null);
         } catch (FederationFailed $e) {
+            if ($tokens !== null) {
+                IdentClaims::revokeUnused($request, $config, $tokens);   // ID-Token abgewiesen (#405)
+            }
+
             return $pending !== null && $pending['step_up'] ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
         }
         if ($pending['step_up']) {
@@ -131,6 +136,7 @@ final class FederationController
         }
         $request->session()->regenerate();
         IdentModules::forget($request->session());
+        $kept = false;
 
         try {
             $guard = Auth::guard(config('eduksx.federation.guard'));
@@ -143,11 +149,16 @@ final class FederationController
                 IdentModules::refresh($request->session(), $identity, $tokens);
                 // Claims für die Zugriffsprüfung (#221): nur Art ident, verschlüsselt ausserhalb der Sitzung (P3a)
                 IdentClaims::store($request, $config, $claims, $tokens, $pending['nonce'], (string) $after->getAuthIdentifier());
+                $kept = true;
             }
 
             return self::noReferrer($response);
         } catch (FederationFailed $e) {
             return $this->failed($request, $e);
+        } finally {
+            if (! $kept) {
+                IdentClaims::revokeUnused($request, $config, $tokens);   // niemand angemeldet: Token wird nicht gebraucht (#405)
+            }
         }
     }
 
@@ -191,6 +202,8 @@ final class FederationController
         try {
             IdentClaims::completeStepUp($request, $config, $claims, $tokens, $nonce, $startedAt);
         } catch (FederationFailed $e) {
+            IdentClaims::revokeUnused($request, $config, $tokens);   // die laufende Sitzung behält ihr eigenes Token (#405)
+
             return self::user() === null ? $this->failed($request, $e) : $this->stepUpFailed($request, $config, $e);
         }
         $request->session()->regenerate();
