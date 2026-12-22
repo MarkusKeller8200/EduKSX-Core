@@ -28,15 +28,15 @@ Merkmal braucht (PD6). Massgebend: KONZEPT-ANMELDUNG §3d (EduKSX-Architektur).
 | E5 | Nach einer Abweisung verlangt der nächste Versuch eine neue Anmeldung (`prompt=login`) | sonst scheitert die bestehende Sitzung beim Anmeldedienst immer wieder | Im Test |
 | E6 | Wechsel, Protokoll und Sperre in einer Transaktion; der Notausgang (Befehl, Wechsel auf `local`) wirkt auch ohne Protokoll und schreibt dann ins Betriebslog | Ausschalten im Notfall geht allem anderen vor | Im Test |
 
-## Abgrenzung
+## Abgrenzung (Folge-Issue #424)
 
 | Punkt | Warum nicht jetzt | Status |
 | --- | --- | --- |
 | Lokale Konten: PP2, PP3, PP6, PP7, PP10, PP11 | Einschalten braucht zwei Notfallkonten (#352), Zurücksetzen die Benutzerverwaltung (#95); beide liegen in 0.13.0. Ohne sie könnten sich Personen aussperren | Offen |
 | PP8, letzter Satz: Verknüpfung bestehender Konten mit Passkey bestätigen | gehört zu den lokalen Konten; vor dem Einschalten in einem Modul mit nicht verknüpften Konten lösen | Offen |
 | Lernende: PL1 bis PL13 | Zurücksetzen durch die Lehrperson baut auf #95 auf; im Modus mit Ident führt Ident den Schalter | Offen |
-| PM7: ausdrückliche Bestätigung beim Ausschalten von `second_factor` | Das ist ein Wert der Konfiguration, kein Vorgang in der Oberfläche. Der Core weist dann ab, meldet die Störung und warnt in `eduksx:anmeldung-pruefen`; Klarstellung im Konzept nötig | Offen |
-| Module: Anzeige, Meldungen, Resolver | je Modul, nach 0.12.0 | Offen |
+| PM7: ausdrückliche Bestätigung beim Ausschalten von `second_factor` | Das ist ein Wert der Konfiguration, kein Vorgang in der Oberfläche. Der Core weist dann ab, meldet die Störung und warnt in `eduksx:anmeldung-pruefen`; Klarstellung im Konzept: EduKSX-Architektur #317 | Offen |
+| Module: Anzeige, Meldungen, Resolver | nach 0.12.0: Glossary #800, Registry #435 | Offen |
 
 ## Vor dem ersten Einschalten ausserhalb von test
 

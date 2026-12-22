@@ -300,7 +300,7 @@ Stufe 2 führt der Core selbst zwei Tabellen mit Personendaten.
 | AS12 | Die Durchsetzung greift nicht für alle Sitzungen sofort: Eine laufende Sitzung gilt bis zu ihrem Ende, höchstens 12 Stunden (PM5) | mittel | mittel | heikle Aktionen verlangen eine Bestätigung bei Ident, die höchstens 10 Minuten gilt; Module mit eigener Bestätigungsseite fragen `stepUpProvider()` ab | tief, sobald die Module angepasst sind | Offen |
 | AS13 | Personen werden ausgesperrt, weil Ident das Merkmal nicht liefert oder die Anerkennung des Faktors ausgeschaltet wird | tief | mittel | Einschalten nur mit eigenem Beleg und zwei Notfallkonten; eigene Störungsmeldung und Meldung an den Betrieb; Notfallbefehl auf dem Server | tief, sobald erprobt | Offen |
 | AS14 | Der Passkey-Beleg ist nicht eindeutig, wenn der Anmeldedienst U2F als zweiten Faktor zulässt (PP-O6 e) | tief | mittel | U2F im Anmeldedienst abschalten; Erprobung vor dem Einschalten (EduKSX-Ident #118, T2) | tief, sobald erprobt | Offen |
-| AS15 | Die Verknüpfung eines bestehenden Kontos mit Ident bestätigt die Person noch mit dem lokalen Passwort statt mit dem Passkey (PP8, letzter Satz) | tief | hoch | vor dem Einschalten alle Konten verknüpfen oder PP8 umsetzen (Folge-Issue zu #396); privilegierte Konten zusätzlich mit zweitem Faktor | mittel, bis umgesetzt | Offen |
+| AS15 | Die Verknüpfung eines bestehenden Kontos mit Ident bestätigt die Person noch mit dem lokalen Passwort statt mit dem Passkey (PP8, letzter Satz) | tief | hoch | vor dem Einschalten alle Konten verknüpfen oder PP8 umsetzen (#424); privilegierte Konten zusätzlich mit zweitem Faktor | mittel, bis umgesetzt | Offen |
 
 **Offene Punkte zum Nachtrag**
 

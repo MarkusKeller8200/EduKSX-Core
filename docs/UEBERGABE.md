@@ -16,8 +16,8 @@ Nicht vor der finalen 0.11.0 mergen.
 | #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Im Test |
 | SP17: Quellrolle bei Servicekonten, Schemas nachgeführt | Im Test |
 | Erprobung mit dem Anmeldedienst (EduKSX-Ident #118: T1, T2, T8; #402: G1), vorher ausserhalb von test nicht einschalten | Offen |
-| Lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13): brauchen #352 und #95 (0.13.0) | Offen |
-| Module: `PasskeyEnforcementAccounts`, Listener, Anzeige in der Administration, Migration | Offen |
+| #424: lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13); brauchen #352 und #95 (0.13.0) | Offen |
+| Module: Glossary #800, Registry #435 (Resolver, Listener, Anzeige, Migration); Konzept: EduKSX-Architektur #317 (PM7) | Offen |
 
 ## Vorbereitung 0.11.0 (22.12.2026)
 
