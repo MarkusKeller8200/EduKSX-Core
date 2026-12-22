@@ -60,7 +60,7 @@ final class ZeitplanTest extends TestCase
 
     protected function defineDatabaseMigrations(): void
     {
-        foreach (['mail', 'account-requests'] as $area) {
+        foreach (['mail', 'account-requests', 'settings', 'security'] as $area) {
             $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/'.$area);
         }
     }
