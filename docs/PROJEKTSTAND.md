@@ -1,6 +1,9 @@
 # EduKSX-Core – Projektstand
 
-> Stand 22.12.2026 (62): Abgekündigte Unix-Zeit beim zweiten Faktor entfernt (#418), im Test. #409 und #410 sind erledigt.
+> Stand 22.12.2026 (63): Vorabversion 0.11.0-beta.1 zum Prüfen von #401, #402 und #405 auf test. Die Änderungen stehen im
+> CHANGELOG bis zur finalen Version unter «Unveröffentlicht».
+>
+> Stand 22.12.2026 (62): Abgekündigte Unix-Zeit beim zweiten Faktor entfernt (#418), erledigt. #409 und #410 sind erledigt.
 > Notfallkonten und Benutzerverwaltung folgen mit 0.13.0; für die Prüfung auf test fehlt noch die Freigabe der Beta.
 >
 > Stand 22.12.2026 (61): Nicht verwendete Refresh-Tokens von Ident werden auch in Randfällen widerrufen (#409), und ein
