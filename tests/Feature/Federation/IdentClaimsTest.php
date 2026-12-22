@@ -12,6 +12,7 @@ use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Testing\FakeIdent;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -261,7 +263,8 @@ final class IdentClaimsTest extends TestCase
         $query = $this->ident->authorizations;
         $this->ident->mfa = true;
         $callback = $this->ident->authorize($location);
-        $this->assertSame(['login', '0', 'mfa'], [$this->ident->authorizations[1]['prompt'], $this->ident->authorizations[1]['max_age'], $this->ident->authorizations[1]['acr_values']]);
+        $this->assertSame(['login', '0'], [$this->ident->authorizations[1]['prompt'], $this->ident->authorizations[1]['max_age']]);
+        $this->assertArrayNotHasKey('acr_values', $this->ident->authorizations[1]);
         $this->assertCount(1, $query);
 
         $this->get($callback)->assertRedirect('/merge');
@@ -335,7 +338,7 @@ final class IdentClaimsTest extends TestCase
         $this->assertSame(0, self::cacheEntries());
     }
 
-    public function test_acr_zaehlt_nur_mit_freigegebenem_zweiten_faktor(): void
+    public function test_amr_zaehlt_nur_mit_freigegebenem_zweiten_faktor(): void
     {
         config(['eduksx.federation.providers.ident.second_factor' => false]);
         $this->ident->mfa = true;
@@ -350,6 +353,68 @@ final class IdentClaimsTest extends TestCase
         $this->get('/claim')->assertOk();
         $this->assertInstanceOf(RoleClaim::class, $claim);
         $this->assertFalse($claim->secondFactor);
+    }
+
+    /** @param  list<string>  $amr */
+    #[DataProvider('anmeldungen')]
+    public function test_step_up_nach_art_der_anmeldung(array $amr, bool $allowed): void
+    {
+        $this->login();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->amr = $amr;
+        $this->get($this->ident->authorize($location));
+
+        $this->assertSame($allowed, $this->probe('pupils.merge')['allowed']);
+    }
+
+    /** @return array<string, array{0: list<string>, 1: bool}> */
+    public static function anmeldungen(): array
+    {
+        return [
+            'nur Passwort' => [['pwd'], false],
+            'Passwort und TOTP' => [['pwd', 'otp', 'mfa'], true],
+            'Passkey' => [['user', 'mfa'], true],
+            'externer Anbieter allein' => [[], false],
+        ];
+    }
+
+    public function test_nur_acr_belegt_keinen_zweiten_faktor(): void
+    {
+        $provider = Federation::provider('ident');
+        $this->assertNotNull($provider);
+
+        $this->assertFalse(ProviderFactor::proven($provider, ['acr' => 'mfa', 'amr' => ['pwd']]));
+        $this->assertFalse(ProviderFactor::proven($provider, ['acr' => 'mfa']));
+        $this->assertTrue(ProviderFactor::proven($provider, ['amr' => ['user', 'mfa']]));
+    }
+
+    public function test_zweiter_faktor_ueberlebt_die_erneuerung_ohne_rohwerte(): void
+    {
+        $this->ident->mfa = true;
+        $this->login();
+        $claim = null;
+        Route::middleware(['web', ResolveIdentClaims::class])->get('/claim', function (Request $request) use (&$claim) {
+            $claim = $request->attributes->get(AccessGates::ROLE_CLAIM);
+
+            return response('ok');
+        });
+        $this->get('/claim')->assertOk();
+        $this->assertTrue($claim?->secondFactor);
+        $handle = (string) session(IdentClaims::SESSION);
+        $state = (fn () => self::load($handle))->bindTo(null, IdentClaims::class)();
+        $this->assertSame(['mfa'], $state['claims']['amr'] ?? null, 'nur das Ergebnis, nie `pwd` oder `otp` (FA3)');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->get('/claim')->assertOk();
+        $this->assertSame(1, $this->ident->refreshes);
+        $this->assertTrue($claim?->secondFactor);
+
+        $this->ident->mfa = false;   // Erneuerung ohne Beleg: der Faktor gilt nicht weiter
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->get('/claim')->assertOk();
+        $this->assertFalse($claim?->secondFactor);
     }
 
     public function test_erneuerung_ohne_neues_refresh_token_behaelt_das_bisherige(): void

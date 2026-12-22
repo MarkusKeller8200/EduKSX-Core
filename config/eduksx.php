@@ -236,8 +236,9 @@ return [
     | `issuer` (https; bei Entra aus `tenant_id` gebildet, «common» verboten; bei Google fest https://accounts.google.com),
     | `client_id`, `scopes` (nur openid, profile, email; profile und email nur mit fachlichem Grund), `domains` (nur und
     | Pflicht bei Google: Workspace-Domänen, deren `hd` angenommen wird), `second_factor` (Faktor des Anbieters anerkennen,
-    | Vorgabe false, bei Google nicht möglich; Entra: `amr` = `mfa`, dafür `amr` und `auth_time` als optionale Claims in der
-    | App-Registrierung eintragen; KONZEPT-ANMELDUNG FA1–FA7), `label`. Das Client-Geheimnis steht nie hier, sondern
+    | Vorgabe false, bei Google nicht möglich; Ident und Entra: `amr` = `mfa`, bei Entra dafür `amr` und `auth_time` als optionale Claims in der
+    | App-Registrierung eintragen; KONZEPT-ANMELDUNG FA1–FA7; Ident ausserhalb von test erst einschalten, wenn die
+    | Erprobung nach docs/plan/PLAN-402-faktor-ueber-amr-2026-12.md G1 und G2 bestanden ist), `label`. Das Client-Geheimnis steht nie hier, sondern
     | verschlüsselt in den Einstellungen unter `federation.{anbieter}.client_secret`. Vor dem Einschalten von Google oder
     | Entra bei einer Schule: Vertrag, Datenstandort und Zugriff aus dem Ausland klären (FA7, ZU PRÜFEN).
     | Tabelle: php artisan vendor:publish --tag=eduksx-federation-migrations

@@ -43,7 +43,7 @@ use LogicException;
  * und das Recht kommt aus den lokalen Zuweisungen. Mit Ident ist `$by` der geprüfte Claim der laufenden Anfrage
  * ({@see AccessGates::ROLE_CLAIM}); das Recht kommt aus einem Eintrag nach der Vorlage ({@see ClaimAuthority}), bei
  * aktuellem Sperrstand. Die Kennung ist dann `sub`, zeichengenau, in Antrag, Auswahl, Protokoll und beim Vergessen.
- * Jeder Schritt verlangt den frischen zweiten Faktor aus dem Token (`acr`, `auth_time`, höchstens 15 Minuten, HI7), die
+ * Jeder Schritt verlangt den frischen zweiten Faktor aus dem Token (`amr`, `auth_time`, höchstens 15 Minuten, HI7), die
  * Übersicht eine Anmeldung mit zweitem Faktor. Hat die antragstellende Person das Recht nicht mehr (Sperrstand,
  * Version, Ablauf) oder wurde der Antrag in der anderen Betriebsart gestellt, lässt er sich nur noch ablehnen (HI8).
  * Oberflächen gehen in beiden Betriebsarten nur über diese Klasse; {@see SecurityHolds} bleibt dem Core und dem

@@ -49,8 +49,11 @@ final class FakeIdent
 
     public string $actor = 'person';
 
-    /** Anmeldung mit zweitem Faktor (`acr` = `mfa`). */
+    /** Anmeldung mit zweitem Faktor: `amr` = `pwd`, `otp`, `mfa` wie bei Zitadel; sonst nur `pwd` (#402). */
     public bool $mfa = false;
+
+    /** @var list<string>|null `amr` genau so ausstellen (z. B. Passkey: `['user', 'mfa']`); null = nach {@see} */
+    public ?array $amr = null;
 
     /** Zeitpunkt der Anmeldung (`auth_time`); null = jetzt bei jeder Anmeldung über den Code. */
     public ?int $authTime = null;
@@ -158,9 +161,7 @@ final class FakeIdent
         if ($nonce !== null) {
             $claims['nonce'] = $nonce;
         }
-        if ($this->mfa) {
-            $claims['acr'] = 'mfa';
-        }
+        $claims['amr'] = $this->amr ?? ($this->mfa ? ['pwd', 'otp', 'mfa'] : ['pwd']);
         if ($this->roles !== null) {
             $claims['eduksx_orgs'] = [['id' => $this->organization, 'name' => 'Schule Beispiel']];
             $claims['eduksx_roles'] = ['organization_id' => $this->organization, 'version' => $this->version, 'actor' => $this->actor, 'modules' => (object) $this->roles];

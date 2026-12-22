@@ -70,7 +70,7 @@ Plans, beschlossen am 17.12.2026 mit dem Entscheid E (§5).
 | 1 | Authorization Code mit PKCE und vertraulichem Client; Prüfung von `state`, `nonce`, Signatur, Aussteller, Audience, Ablauf und Rücksprungadresse | Konzept §4 | Offen |
 | 2 | Schlüssel des Kontos ist Aussteller und Subjekt, bei Entra ergänzend `tid` und `oid`. Eine gleiche E-Mail-Adresse allein verknüpft nie | Konzept §4 | Offen |
 | 3 | Bestehende Konten werden einmalig mit dem lokalen Passwort bestätigt | Konzept §2 | Offen |
-| 4 | `acr` und `amr` gelten nur als zweiter Faktor, wenn das für den Anbieter freigegeben ist | Konzept §4 | Offen |
+| 4 | `amr` gilt nur als zweiter Faktor (`acr` nie, #402), wenn das für den Anbieter freigegeben ist | Konzept §4 | Offen |
 | 5 | `state` und `nonce` einmalig und an die Sitzung gebunden; Sitzungs-ID nach der Anmeldung erneuert | Vorschlag | Offen |
 | 6 | Algorithmen fest (RS256, ES256); `none` und HS* abgelehnt; `kid` muss in der Schlüsselmenge stehen; Toleranz bei `exp` höchstens 60 Sekunden | Vorschlag | Offen |
 | 7 | Entra: Aussteller aus der Konfiguration wird gegen `tid` geprüft, «common» ist nicht erlaubt | Vorschlag | Offen |
@@ -185,7 +185,7 @@ zeigen) verlangt immer `offline_access`. Nach der Anmeldung legt `Access\IdentCl
 Refresh-Token ab. Die Middleware `Http\Middleware\ResolveIdentClaims` erneuert vor Ablauf (weniger als 30 Sekunden
 Restlaufzeit) oder bei abweichender Konfigurationsversion (E56, höchstens einmal je Minute), prüft das neue ID-Token voll
 und legt `RoleClaim`/`PlatformClaim` in die Anfrage; `AccessGates::registerFromRequest()` registriert die Gates ohne
-Code im Modul. Step-up (R7): `GET {präfix}/{anbieter}/bestaetigen` mit `prompt=login`, `max_age=0`, `acr_values=mfa`.
+Code im Modul. Step-up (R7): `GET {präfix}/{anbieter}/bestaetigen` mit `prompt=login`, `max_age=0`.
 
 | Nr. | Auflage | Umsetzung | Status |
 | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ Code im Modul. Step-up (R7): `GET {präfix}/{anbieter}/bestaetigen` mit `prompt=
 | P221-8 | Kein `eduksx_orgs`, nur nötige Claims; Verzeichnisse ohne Klartext | `IdentClaims::KEEP`; Verzeichnisse mit HMAC | Im Test |
 | P221-9 | Lebensdauer, Rotation und Widerruf der Refresh-Tokens in Ident | EduKSX-Ident #36 | Offen |
 | P221-10 | Nur bei aktuellem Sperrstand erneuern; fremdes Subjekt oder fremde Organisation beendet die Sitzung | `stateCurrent()`, `mismatch()`, `endSession()` | Im Test |
-| P221-11 | Step-up an Griff, `state`, `nonce` gebunden; `auth_time` ≥ Start; `acr` nur mit `second_factor` | `IdentClaims::completeStepUp()` | Im Test |
+| P221-11 | Step-up an Griff, `state`, `nonce` gebunden; `auth_time` ≥ Start; `mfa` in `amr` (#402) nur mit `second_factor` | `IdentClaims::completeStepUp()` | Im Test |
 | P221-12 | Protokoll nur feste Codes, gleiche Fehler zusammengefasst | `claims.discarded`, `step_up.succeeded`, `step_up.failed`; 5 Minuten je Konto und Code | Im Test |
 | P221-13 | Test-Anbieter nur in Tests, Aussteller `.invalid` in Produktion abgewiesen | `FakeIdent::install()`, `Provider::fromArray()` | Im Test |
 | P221-14 | Tests ohne Token in Sitzung und Protokoll, Löschen, fremdes Subjekt | `tests/Feature/Federation/IdentClaimsTest.php` | Im Test |

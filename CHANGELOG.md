@@ -28,6 +28,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   einen Einmalcode (persönlich oder Telefon), eingelöst mit `redeemHandover($token, $zugangscode, $einmalcode)`.
   Fehlversuche beider Codes sperren den Zugang. **Bruch für Module, die den Zugangscode schon nutzen**
   (Registry #322): auf die zwei Schritte umstellen.
+- **Zweiter Faktor in `RoleClaim` und `PlatformClaim` aus `amr` statt `acr` (#402):** Wer `read()` mit eigenen Claims
+  aufruft (Tests), setzt `amr` = `['mfa']`. `Testing\FakeIdent` stellt `amr` wie Zitadel aus (`$mfa`, neu `$amr`).
+
+### Behoben
+- **Zweiter Faktor über Ident (#402; KONZEPT-ANMELDUNG §4 «Belege je Anbieterart»):** Der Core erkennt ihn an `mfa` in
+  `amr`; bisher verlangte er `acr` = `mfa`, das Zitadel nicht liefert. Im Claim-Zustand steht nur das Ergebnis, nie das
+  verwendete Mittel. Die Bestätigung schickt kein `acr_values` mehr. Neu nennt `ProviderFactor::passkey()` den Beleg für
+  eine Anmeldung mit Passkey; die Passkey-Pflicht selbst folgt mit #396. `second_factor` für Ident ausserhalb von test
+  erst nach der Erprobung einschalten.
 
 ## [0.10.0] – 2026-12-19
 

@@ -5,6 +5,16 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## #402 (22.12.2026, Freigabe Markus)
+
+Plan und Prüfung: [PLAN-402](plan/PLAN-402-faktor-ueber-amr-2026-12.md). Branch `claude/project-thread-csltam`.
+
+| Punkt | Status |
+| --- | --- |
+| Zweiter Faktor von Ident über `amr` statt `acr`, im Claim-Zustand nur das Ergebnis; `ProviderFactor::passkey()` als Beleg für #396 | Im Test |
+| Erprobung auf test: `amr` und `auth_time` im Token (T1), neue Sitzung bei `prompt=login` (G1); vorher `second_factor` für Ident ausserhalb von test nicht einschalten | Offen |
+| Merkmal «unter der Pflicht» (PP-O6): Nachtrag in EduKSX-Architektur, danach #396 | Offen |
+
 ## #391 und #397 (21.12.2026, Freigabe Markus)
 
 Rollenkonzept 1.41 (E103, E104, F104). Branch `claude/project-thread-qmho7t`.

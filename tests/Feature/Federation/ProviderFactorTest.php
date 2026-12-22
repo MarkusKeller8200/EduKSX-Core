@@ -7,6 +7,8 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\Provider;
+use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Tests\TestCase;
 use Firebase\JWT\JWT;
 use Illuminate\Auth\GenericUser;
@@ -125,6 +127,44 @@ final class ProviderFactorTest extends TestCase
     {
         $this->actingAs(new GenericUser(['id' => self::ACCOUNT, 'remember_token' => null]));
         session([Federation::SESSION_PROVIDER => $provider]);
+    }
+
+    /** @return array<string, array{0: string, 1: list<string>|string|null, 2: bool}> */
+    public static function passkeyBelege(): array
+    {
+        return [
+            'Ident: Passkey' => ['ident', ['user', 'mfa'], true],
+            'Ident: Reihenfolge egal' => ['ident', ['mfa', 'user'], true],
+            'Ident: Passwort' => ['ident', ['pwd'], false],
+            'Ident: Passwort und TOTP' => ['ident', ['pwd', 'otp', 'mfa'], false],
+            'Ident: Passwort und U2F' => ['ident', ['pwd', 'user', 'mfa'], false],
+            'Ident: Code und Passkey' => ['ident', ['user', 'otp', 'mfa'], false],
+            'Ident: U2F ohne mfa' => ['ident', ['user'], false],
+            'Ident: externer Anbieter' => ['ident', [], false],
+            'Ident: kein amr' => ['ident', null, false],
+            'Ident: amr als Text' => ['ident', 'user mfa', false],
+            'Ident: fido zählt nur bei Entra' => ['ident', ['fido', 'mfa'], false],
+            'Entra: Passkey' => ['entra', ['fido', 'mfa'], true],
+            'Entra: Windows Hello' => ['entra', ['hwk', 'mfa', 'ngcmfa'], false],
+            'Entra: Passwort und MFA' => ['entra', ['pwd', 'mfa'], false],
+            'Allgemeines OIDC' => ['generic', ['user', 'mfa'], false],
+            'Google' => ['google', ['user', 'mfa'], false],
+        ];
+    }
+
+    /** @param  list<string>|string|null  $amr */
+    #[DataProvider('passkeyBelege')]
+    public function test_beleg_fuer_passkey_je_anbieterart(string $kind, array|string|null $amr, bool $expected): void
+    {
+        $config = ['kind' => $kind, 'client_id' => 'client-1', 'second_factor' => $kind !== 'google'] + match ($kind) {
+            'entra' => ['tenant_id' => '11111111-2222-4333-8444-555555555555'],
+            'google' => ['domains' => ['schule.example']],
+            default => ['issuer' => self::ISSUER],
+        };
+        $claims = $amr === null ? [] : ['amr' => $amr];
+
+        $this->assertSame($expected, ProviderFactor::passkey(Provider::fromArray('test', $config), $claims));
+        $this->assertFalse(ProviderFactor::passkey(Provider::fromArray('test', ['second_factor' => false] + $config), $claims), 'ab Werk aus (FA2)');
     }
 
     public function test_anmeldung_mit_beleg_merkt_nur_das_ergebnis(): void

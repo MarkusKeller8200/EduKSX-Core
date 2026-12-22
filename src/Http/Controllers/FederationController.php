@@ -38,10 +38,10 @@ use Throwable;
  *   für das Konto der laufenden Sitzung. Danach gilt `Auth\StepUp` als bestätigt; sonst bleibt der eigene Faktor (Hinweis
  *   unter `status` auf der Bestätigungsseite). Grenze: `prompt=login` belegt eine frische Anmeldung; ob der zweite
  *   Faktor dabei neu eingegeben wurde, bestimmt der Anbieter (z. B. gemerkte MFA bei Entra). Toleranz bei `auth_time`
- *   wie beim Token (höchstens 60 Sekunden). `acr_values=mfa` kommt aus der gemeinsamen Anfrage für Ident (#221).
+ *   wie beim Token (höchstens 60 Sekunden).
  *   Das Modul bietet den Weg auf seiner Bestätigungsseite an, wenn `Federation::provider()` `second_factor` hat.
  *   Bei der Art `ident` (#221) ersetzt der Rücksprung zusätzlich die Claims (`Access\IdentClaims::completeStepUp()`,
- *   auch mit `acr` = `mfa`); verlangt einen laufenden Claim-Zustand dieser Sitzung.
+ *   auch mit `amr` = `mfa`); verlangt einen laufenden Claim-Zustand dieser Sitzung.
  *
  * Fehler führen zurück zur Anmeldeseite (`eduksx.auth.login_path`) mit einem allgemeinen Hinweis; der Grund steht nur
  * als fester Code in FederationFailed. Keine Tokens in Sitzung, Datenbank oder Protokoll (Auflage P3).
@@ -181,7 +181,7 @@ final class FederationController
     }
 
     /**
-     * Bestätigung bei Ident (R7, #221, P221-11): gleiches Subjekt und gleiche Organisation, `acr` = `mfa`, `auth_time`
+     * Bestätigung bei Ident (R7, #221, P221-11): gleiches Subjekt und gleiche Organisation, `amr` = `mfa`, `auth_time`
      * nach dem Start; ersetzt die Claims (neuer Griff) und gilt auch als `StepUp::confirmed()`.
      *
      * @param  array<string, mixed>  $claims
