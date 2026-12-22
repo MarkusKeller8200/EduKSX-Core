@@ -569,7 +569,8 @@ final class LocalBesideIdentTest extends TestCase
         Schema::table('access_state_entries', fn ($t) => $t->dropUnique('access_state_entries_source_unique'));
         Schema::table('access_state_entries', fn ($t) => $t->renameColumn('source', 'fehlt'));
         $this->expectException(QueryException::class);
-        AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON, AccessState::LOCAL);
+        // im Sicherungspunkt, damit PostgreSQL nach dem Fehler weiterarbeiten kann
+        DB::transaction(fn () => AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON, AccessState::LOCAL));
     }
 
     /** MX9: Führt Ident die Organisation, ruhen geschützte Rollen sofort, übrige nach 30 Tagen; neue entstehen nicht. */
