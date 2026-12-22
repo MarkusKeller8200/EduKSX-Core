@@ -554,7 +554,9 @@ return [
             'per_minute' => 120,                // Abruflimit je Dienst
         ],
         // Verantwortliche Person jedes Servicekontos täglich prüfen (F108 k, MX15); neben Ident im Betrieb Pflicht
+        // (Service\ServiceResponsibles). Privilegierte Scopes: Frist 7 statt 30 Tage; null = alle
         'check_responsible' => (bool) env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false),
+        'privileged_scopes' => null,
         'scopes' => [],
         'scope_abilities' => [],
         'ability' => null,

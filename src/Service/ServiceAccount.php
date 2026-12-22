@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Service;
 
+use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\RecordsDataChanges;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -18,6 +19,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $organization_id
  * @property string $status active | disabled
  * @property list<string> $scopes
+ * @property CarbonImmutable|null $responsible_lost_at Beginn der Frist nach MX15 ({@see ServiceResponsibles})
+ * @property string|null $responsible_proposed_id
+ * @property CarbonImmutable|null $responsible_proposed_at
  * @property-read Collection<int, ServiceAccountToken> $tokens
  *
  * @experimental
@@ -40,7 +44,7 @@ class ServiceAccount extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['scopes' => 'array', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
+        return ['scopes' => 'array', 'responsible_lost_at' => 'immutable_datetime', 'responsible_proposed_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
     }
 
     /** @return HasMany<ServiceAccountToken, $this> */

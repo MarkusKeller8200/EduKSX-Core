@@ -96,6 +96,7 @@ use EduKSX\Core\Platform\Metrics;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceAccounts;
+use EduKSX\Core\Service\ServiceResponsibles;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -217,6 +218,9 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->call(fn () => Schema::hasTable(FederatedSessions::TABLE) ? FederatedSessions::prune() : 0)->hourlyAt(35)->name('eduksx-federation-logout-prune');
                 $schedule->command('eduksx:sicherheitsprotokoll --prune')->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket --prune')->dailyAt('02:20')->name('eduksx-log-package-prune');
+                if (ServiceResponsibles::enabled()) {
+                    $schedule->call(fn () => ServiceResponsibles::run())->dailyAt('04:20')->name('eduksx-service-responsibles')->withoutOverlapping();
+                }
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
@@ -331,6 +335,13 @@ final class CoreServiceProvider extends ServiceProvider
             BackupRestore::before('rest_register', fn (CarbonImmutable $createdAt): ?string => RestRegister::refusal($createdAt));
             BackupRestore::after('eduksx-rest-register', function (): void {
                 RestRegister::restored();
+            });
+        }
+
+        // Verantwortliche Personen der Servicekonten nach dem Zurückspielen prüfen, nach dem Ruheregister (MX15)
+        if (ServiceResponsibles::enabled()) {
+            BackupRestore::after('eduksx-service-responsibles', function (): void {
+                ServiceResponsibles::run(true);
             });
         }
 

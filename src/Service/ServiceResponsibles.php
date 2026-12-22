@@ -1,0 +1,235 @@
+<?php
+
+namespace EduKSX\Core\Service;
+
+use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\LocalStanding;
+use EduKSX\Core\Access\PlatformAssignments;
+use EduKSX\Core\Access\RestRegister;
+use EduKSX\Core\Database\KnownTables;
+use EduKSX\Core\Federation\AccountResolver;
+use EduKSX\Core\Federation\Federation;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+
+/**
+ * Verantwortliche Person jedes Servicekontos prüfen (EduKSX-Architektur KONZEPT-ROLLEN §8h MX15; docs/KONZEPT-ROLLEN.md
+ * F108; #442). Ab Werk aus; einschalten mit `eduksx.service_accounts.check_responsible`.
+ *
+ * - Hat die Person keinen wirksamen Zugang mehr, beginnt eine Frist: {@see DAYS} Tage, mit privilegierten Scopes
+ *   {@see PRIVILEGED_DAYS} Tage. Danach ist das Servicekonto gesperrt. Privilegiert sind die Scopes aus
+ *   `eduksx.service_accounts.privileged_scopes`; ohne Liste gelten alle als privilegiert.
+ * - Ist die Person gesperrt, sperrt der Baustein das Servicekonto sofort, spätestens mit dem nächsten Aufruf.
+ *   {@see AccountResolver::isLocked()} meldet darum nur Sperren, nie eine Drosselung nach falschen
+ *   Passwörtern: Sonst hielten Dritte einen Dienst an.
+ * - Bei einem mit Ident verknüpften Konto erkennt das Modul nur Austritt, Löschung und Sperre (MX15).
+ * - Ein gesperrtes Servicekonto entsperrt eine berechtigte Person von Hand, erst mit einer verantwortlichen Person mit
+ *   Zugang ({@see ServiceAccounts::proposeResponsible()}).
+ *
+ * @experimental
+ */
+final class ServiceResponsibles
+{
+    public const DAYS = 30;
+
+    public const PRIVILEGED_DAYS = 7;
+
+    /** So viele Tage lässt sich ein Vorschlag annehmen. */
+    public const PROPOSAL_DAYS = 14;
+
+    /** Die Person hat Zugang. */
+    public const PRESENT = 'present';
+
+    /** Kein wirksamer Zugang mehr: Die Frist läuft. */
+    public const LOST = 'lost';
+
+    /** Gesperrt: Das Servicekonto wird sofort gesperrt. */
+    public const LOCKED = 'locked';
+
+    public static function enabled(): bool
+    {
+        return config('eduksx.service_accounts.check_responsible', false) === true;
+    }
+
+    /** Stand einer Person für ein Servicekonto dieser Organisation (null = ohne Organisation). */
+    public static function standing(?string $person, ?string $organizationId): string
+    {
+        $user = $person === null || $person === '' ? null : self::accounts()->find($person);
+        if ($user === null) {
+            return self::LOST;
+        }
+        if (self::accounts()->isLocked($user) || self::blocked($person, $organizationId)) {
+            return self::LOCKED;
+        }
+
+        return LocalStanding::isEmergencyAccount($person) || ! self::hasAccess($person, $organizationId) ? self::LOST : self::PRESENT;
+    }
+
+    /**
+     * Täglicher Lauf über alle aktiven Servicekonten: Frist beginnen, aufheben oder sperren.
+     *
+     * @param  bool  $restored  nach dem Zurückspielen einer Sicherung: Der Beginn der Frist ist nicht mehr bekannt, darum
+     *                          sperrt der Lauf auch ohne Frist
+     * @return array{started: int, suspended: int}
+     */
+    public static function run(bool $restored = false): array
+    {
+        $result = ['started' => 0, 'suspended' => 0];
+        if (! self::enabled()) {
+            return $result;
+        }
+        $model = ServiceAccounts::accountModel();
+        $model::query()->whereNotNull('responsible_proposed_at')->where('responsible_proposed_at', '<', self::now()->subDays(self::PROPOSAL_DAYS))
+            ->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null]);
+        foreach ($model::query()->where('status', 'active')->orderBy('id')->pluck('id') as $id) {
+            $step = self::check((string) $id, $restored);
+            if ($step !== null) {
+                $result[$step]++;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Vor jedem Aufruf: Darf das Servicekonto noch handeln? Sperrt es, wenn die Person gesperrt oder die Frist abgelaufen
+     * ist, auch wenn der tägliche Lauf noch aussteht.
+     *
+     * @internal für {@see ServiceAccounts::authenticate()}
+     */
+    public static function permits(ServiceAccount $account): bool
+    {
+        if (! self::enabled() || ! $account->isActive()) {
+            return $account->isActive();
+        }
+        if (! self::overdue($account) && self::standing($account->responsible_user_id, $account->organization_id) !== self::LOCKED) {
+            return true;
+        }
+        self::check($account->id, false);
+        $account->refresh();
+
+        return $account->isActive();
+    }
+
+    /**
+     * Darf das Servicekonto wieder eingeschaltet werden bzw. diese Person die Verantwortung haben?
+     *
+     * @internal
+     *
+     * @throws ServiceAccountDenied
+     */
+    public static function assertPresent(?string $person, ?string $organizationId): void
+    {
+        if (self::enabled() && self::standing($person, $organizationId) !== self::PRESENT) {
+            throw new ServiceAccountDenied('Das Servicekonto braucht zuerst eine verantwortliche Person mit wirksamem Zugang.');
+        }
+    }
+
+    /** @return 'started'|'suspended'|null */
+    private static function check(string $id, bool $restored): ?string
+    {
+        $event = null;
+        $step = DB::transaction(function () use ($id, $restored, &$event): ?string {
+            $account = ServiceAccounts::accountModel()::query()->whereKey($id)->lockForUpdate()->first();
+            if ($account === null || ! $account->isActive()) {
+                return null;
+            }
+            $standing = self::standing($account->responsible_user_id, $account->organization_id);
+            if ($standing === self::PRESENT) {
+                if ($account->responsible_lost_at !== null) {
+                    $account->forceFill(['responsible_lost_at' => null])->save();
+                    self::log($account, 'service.responsible_restored', []);
+                }
+
+                return null;
+            }
+            $lost = $account->responsible_lost_at ?? self::now();
+            if ($standing === self::LOCKED || $restored || self::overdue($account)) {
+                $account->forceFill(['status' => 'disabled', 'responsible_lost_at' => $lost])->save();
+                self::log($account, 'service.responsible_suspended', ['reason' => $standing]);
+                $event = new ServiceAccountResponsibleLost($account->id, $account->organization_id, true);
+
+                return 'suspended';
+            }
+            if ($account->responsible_lost_at !== null) {
+                return null;
+            }
+            $account->forceFill(['responsible_lost_at' => $lost])->save();
+            $until = $lost->addDays(self::days($account))->utc()->format('Y-m-d\TH:i:s\Z');
+            self::log($account, 'service.responsible_lost', ['until' => $until]);
+            $event = new ServiceAccountResponsibleLost($account->id, $account->organization_id, false, $until);
+
+            return 'started';
+        });
+        if ($event !== null) {
+            event($event);
+        }
+
+        return $step;
+    }
+
+    private static function overdue(ServiceAccount $account): bool
+    {
+        return $account->responsible_lost_at !== null && self::now()->greaterThanOrEqualTo($account->responsible_lost_at->addDays(self::days($account)));
+    }
+
+    private static function days(ServiceAccount $account): int
+    {
+        $privileged = config('eduksx.service_accounts.privileged_scopes');
+
+        return ! is_array($privileged) || array_intersect(ServiceAccounts::expand($account->scopes), array_map(strval(...), $privileged)) !== []
+            ? self::PRIVILEGED_DAYS : self::DAYS;
+    }
+
+    /** Sperre im Sperrstand der Organisation oder der Plattform, aus beiden Quellen. */
+    private static function blocked(string $person, ?string $organizationId): bool
+    {
+        if (! AccessState::enabled()) {
+            return false;
+        }
+
+        return AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, $person)
+            || ($organizationId !== null && AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $person));
+    }
+
+    /**
+     * Neben Ident braucht ein nicht verknüpftes Konto eine wirksame lokale Zuweisung; sonst genügt das Konto. Bis zum
+     * Pflichtlauf nach dem Zurückspielen wirkt keine lokale Zuweisung, das zählt nicht als Verlust.
+     */
+    private static function hasAccess(string $person, ?string $organizationId): bool
+    {
+        if (! AccessState::enabled() || ! AccessState::beside() || LocalStanding::isLinked($person) || RestRegister::paused()) {
+            return true;
+        }
+        if (KnownTables::has(PlatformAssignments::TABLE) && PlatformAssignments::effective($person) !== []) {
+            return true;
+        }
+        $organizations = $organizationId !== null ? [$organizationId]
+            : (KnownTables::has('access_assignments') ? DB::table('access_assignments')->where('subject', $person)->where('state', Assignments::ACTIVE)->distinct()->pluck('organization_id')->all() : []);
+        foreach ($organizations as $organization) {
+            if (Assignments::effective((string) $organization, $person) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function accounts(): AccountResolver
+    {
+        return Federation::accounts() ?? throw new LogicException('eduksx.service_accounts.check_responsible braucht die Konten des Moduls (Federation::accountsUsing()).');
+    }
+
+    /** @param  array<string, string>  $details */
+    private static function log(ServiceAccount $account, string $action, array $details): void
+    {
+        ServiceAccounts::auditModel()::query()->create(['service_account_id' => $account->id, 'actor_label' => 'System', 'action' => $action, 'details' => $details, 'result' => 'ok']);
+    }
+
+    private static function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now('UTC')->startOfSecond();
+    }
+}
