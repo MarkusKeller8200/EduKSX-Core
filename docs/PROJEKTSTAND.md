@@ -1,7 +1,13 @@
 # EduKSX-Core – Projektstand
 
-> Stand 22.12.2026 (57): Zweiter Faktor von Ident über `amr` statt `acr` im Test (#402, KONZEPT-ANMELDUNG §4); Beleg für
+> Stand 22.12.2026 (59): Zweiter Faktor von Ident über `amr` statt `acr` im Test (#402, KONZEPT-ANMELDUNG §4); Beleg für
 > eine Anmeldung mit Passkey vorbereitet, die Pflicht folgt mit #396. Offen: Erprobung auf test.
+>
+> Stand 22.12.2026 (58): Geplante Befehle mit Schalter brechen nicht mehr ab, auch die Löschläufe (#401), im Test.
+> #380, #393, #394 und #395 sind erledigt und geschlossen.
+>
+> Stand 22.12.2026 (57): `SpamGuard` nimmt das leere Honeypot-Feld auch als `null` an (#380), erledigt. Nachtlauf wieder
+> grün (#395, #394; behoben mit PR #399), Konformität mit dem Blueprint ohne Abweichung (#393).
 >
 > Stand 21.12.2026 (56): Zugangscode aus dem Brief nur mit Einmalcode je Sitzung im Test (#391, Rollenkonzept 1.41,
 > E103; Architektur RO21 b): `GuestAccess::verifyAccessCode()` und `redeem(..., $challenge)`, Sperre für beide Codes.

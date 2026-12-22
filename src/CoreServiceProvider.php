@@ -191,7 +191,8 @@ final class CoreServiceProvider extends ServiceProvider
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-                $schedule->command('eduksx:debug', ['--expire' => true])->everyMinute()->name('eduksx-debug-expire')->withoutOverlapping();
+                // Schalter gehören in den Befehl: ['--prune' => true] wird im Zeitplan zu --prune='1' und bricht ab (#401)
+                $schedule->command('eduksx:debug --expire')->everyMinute()->name('eduksx-debug-expire')->withoutOverlapping();
                 $schedule->call(fn () => EmergencyAccess::expire())->everyMinute()->name('eduksx-emergency-expire')->withoutOverlapping();
                 // Notfallzugriff im neuen Rollenmodell (#316): nur mit Tabelle
                 if (rescue(fn (): bool => EmergencyGrants::installed(), false, false)) {
@@ -199,24 +200,24 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->call(fn () => EmergencyGrants::escalate())->dailyAt('07:45')->name('eduksx-emergency-grants-escalate');
                     $schedule->call(fn () => EmergencyGrants::prune())->dailyAt('02:45')->name('eduksx-emergency-grants-prune');
                 }
-                $schedule->command('eduksx:sicherheitsprotokoll', ['--prune' => true])->dailyAt('02:10')->name('eduksx-security-checkpoint');
-                $schedule->command('eduksx:protokollpaket', ['--prune' => true])->dailyAt('02:20')->name('eduksx-log-package-prune');
-                $schedule->command('eduksx:mailprotokoll', ['--prune' => true])->dailyAt('02:30')->name('eduksx-mail-log-prune');
-                $schedule->command('eduksx:sicherungen', ['--prune' => true])->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
+                $schedule->command('eduksx:sicherheitsprotokoll --prune')->dailyAt('02:10')->name('eduksx-security-checkpoint');
+                $schedule->command('eduksx:protokollpaket --prune')->dailyAt('02:20')->name('eduksx-log-package-prune');
+                $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
+                $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
                 if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
-                    $schedule->command('eduksx:zugriffsstand', ['--voll' => true])->dailyAt('03:40')->name('eduksx-access-state-full');
+                    $schedule->command('eduksx:zugriffsstand --voll')->dailyAt('03:40')->name('eduksx-access-state-full');
                 }
                 if (IdentReconciliation::enabled()) {
                     // Bestandsabgleich (#310): prüft alle 15 Minuten, ob er fällig ist (Startzeit je Instanz, BA4/BA13)
-                    $schedule->command('eduksx:bestandsabgleich', ['--falls-faellig' => true])->everyFifteenMinutes()->name('eduksx-ident-reconciliation')->withoutOverlapping(120);
+                    $schedule->command('eduksx:bestandsabgleich --falls-faellig')->everyFifteenMinutes()->name('eduksx-ident-reconciliation')->withoutOverlapping(120);
                 }
                 if (Federation::enabled()) {
-                    $schedule->command('eduksx:anmeldemodus', ['--erinnern' => true])->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
-                    $schedule->command('eduksx:anmeldemodus', ['--prune' => true])->dailyAt('02:40')->name('eduksx-auth-mode-prune');
+                    $schedule->command('eduksx:anmeldemodus --erinnern')->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
+                    $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                 }
                 if (AccessState::enabled() && AccessState::local()) {
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();
@@ -235,10 +236,10 @@ final class CoreServiceProvider extends ServiceProvider
                 }
                 // Einladung und Registrierung (#354): Verfall und Aufräumen, nur mit Tabelle (RG6)
                 if (AccountRequests::installed()) {
-                    $schedule->command('eduksx:kontoanfragen', ['--prune' => true])->hourlyAt(15)->name('eduksx-account-requests')->withoutOverlapping();
+                    $schedule->command('eduksx:kontoanfragen --prune')->hourlyAt(15)->name('eduksx-account-requests')->withoutOverlapping();
                 }
                 if (RoleRequests::roles() !== []) {
-                    $schedule->command('eduksx:rollenantraege', ['--prune' => true])->hourly()->name('eduksx-role-requests');
+                    $schedule->command('eduksx:rollenantraege --prune')->hourly()->name('eduksx-role-requests');
                 }
             });
         }

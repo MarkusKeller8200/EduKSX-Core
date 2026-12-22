@@ -38,6 +38,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   eine Anmeldung mit Passkey; die Passkey-Pflicht selbst folgt mit #396. `second_factor` für Ident ausserhalb von test
   erst nach der Erprobung einschalten.
 
+### Behoben
+- **Spam-Schutz weist korrekt gesendete Formulare nicht mehr ab (#380):** Laravel macht aus dem leeren versteckten Feld
+  `null` (`ConvertEmptyStringsToNull`); `SpamGuard` behandelt `null` jetzt wie ein leeres Feld. Ein gefülltes Feld wird
+  weiter abgewiesen. Module, die das Feld selbst normalisieren (Glossary #739), können das entfernen.
+- **Geplante Befehle mit Schalter brechen nicht mehr ab (#401):** Der Zeitplan übergab Schalter mit Wert
+  (`--prune='1'`), und der Befehl endete mit einem Fehler. Betroffen waren alle geplanten Core-Befehle mit einem Schalter,
+  auch die Löschläufe von Sicherheitsprotokoll, Mail-Protokoll, Protokollpaketen und Sicherungen. Beim ersten Lauf nach dem
+  Update entfernen sie alles, was inzwischen fällig ist. Module, die den Aufruf selbst korrigieren (Glossary #760), können
+  das entfernen.
+
 ## [0.10.0] – 2026-12-19
 
 ### Hinzugefügt
