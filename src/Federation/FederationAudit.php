@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  *
  * #428: Beim Anbieter für Ident trägt ein Eintrag die Organisation aus dem geprüften Token, wo sie bekannt ist. Damit
  * gehört er zum Protokoll der Schule, und ihr Halt erfasst ihn. Ohne bekannte Organisation (gescheiterte oder abgewiesene
- * Anmeldung, Abmeldung durch den Anbieter, Sperre des ganzen Kontos) bleibt er im Protokoll der Plattform und fällt unter
+ * Anmeldung, Abmeldung durch den Anbieter, verworfene Claims, gelöste Verknüpfung, Sperre des ganzen Kontos) bleibt er im Protokoll der Plattform und fällt unter
  * keinen Halt einer Schule. Ältere Einträge ändern sich nicht.
  *
  * @experimental

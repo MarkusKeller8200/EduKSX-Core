@@ -183,7 +183,7 @@ final class IdentClaims
         }
         $organization = self::organizationOf($state['claims']);
         if ($organization !== null && AccessState::enabled() && AccessState::isBlocked($organization, AccessState::ACCOUNT, (string) $state['claims']['sub'])) {
-            self::fail($request, 'account_locked', $provider, $state);
+            self::fail($request, 'account_locked', $provider, $state['account']);
 
             return;
         }
@@ -213,15 +213,15 @@ final class IdentClaims
     }
 
     /**
-     * Organisation aus den geprüften Claims dieser Sitzung, für das Protokoll (#428); null ohne Claims oder bei einer
-     * anderen Person.
+     * Organisation aus den geprüften Claims dieser Sitzung, für das Protokoll (#428); null ohne Claims, bei einer
+     * anderen Person oder einem anderen Anbieter.
      */
-    public static function organization(Request $request): ?string
+    public static function organization(Request $request, string $provider): ?string
     {
         $handle = self::handle($request);
         $state = $handle !== null ? self::load($handle) : null;
 
-        return $state !== null && (string) Auth::guard(self::guard())->id() === $state['account'] ? self::organizationOf($state['claims']) : null;
+        return $state !== null && $state['provider'] === $provider && (string) Auth::guard(self::guard())->id() === $state['account'] ? self::organizationOf($state['claims']) : null;
     }
 
     /** Läuft für diese Sitzung ein Zustand beim Anbieter? (Voraussetzung für die Bestätigung, P221-11) */
@@ -250,7 +250,7 @@ final class IdentClaims
         }
         $mismatch = self::mismatch($state['claims'], $claims);
         if ($mismatch !== null) {
-            self::endSession($request, $mismatch, $provider, $state);
+            self::endSession($request, $mismatch, $provider, $state['account']);
 
             throw FederationFailed::because($mismatch);
         }
@@ -333,7 +333,7 @@ final class IdentClaims
                     return $state;   // eine parallele Anfrage hat schon erneuert
                 }
                 if ($state['refresh'] === null) {
-                    self::fail($request, 'refresh_failed', $provider, $state);
+                    self::fail($request, 'refresh_failed', $provider, $state['account']);
 
                     return null;
                 }
@@ -343,7 +343,7 @@ final class IdentClaims
                         $tokens = TokenClient::refresh($provider, $metadata, $state['refresh']);
                         $claims = IdTokenVerifier::verifyWithClaims($provider, $tokens->idToken, null, $state['nonce_hash'])[2];
                     } catch (FederationFailed $e) {
-                        self::fail($request, in_array($e->reason, ['refresh_failed', 'not_configured', 'discovery_failed', 'jwks_failed'], true) ? 'refresh_failed' : 'claims_invalid', $provider, $state);
+                        self::fail($request, in_array($e->reason, ['refresh_failed', 'not_configured', 'discovery_failed', 'jwks_failed'], true) ? 'refresh_failed' : 'claims_invalid', $provider, $state['account']);
                         if ($tokens !== null && $tokens->refreshToken !== $state['refresh']) {
                             self::revokeUnused($request, $provider, $tokens);   // das rotierte Token kommt nicht mehr in den Zustand (#405)
                         }
@@ -352,7 +352,7 @@ final class IdentClaims
                     }
                     $mismatch = self::mismatch($state['claims'], $claims);
                     if ($mismatch !== null) {
-                        self::endSession($request, $mismatch, $provider, $state);
+                        self::endSession($request, $mismatch, $provider, $state['account']);
                         if ($tokens->refreshToken !== $state['refresh']) {
                             self::revokeUnused($request, $provider, $tokens);
                         }
@@ -542,25 +542,20 @@ final class IdentClaims
         return ProviderFactor::proven($provider, $claims) ? $kept + ['amr' => [ProviderFactor::MFA]] : $kept;
     }
 
-    /** @param  array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}  $state */
-    private static function fail(Request $request, string $reason, Provider $provider, array $state): void
+    private static function fail(Request $request, string $reason, Provider $provider, string $account): void
     {
         self::discard($request);
         $request->attributes->set(self::FAILURE, $reason);
         // gleiche Fehler in kurzer Folge nur einmal (P221-12)
-        if (Cache::add(self::PREFIX.'audit.'.hash('sha256', $state['account']."\n".$reason), 1, 300)) {
-            FederationAudit::record('claims.discarded', $provider->key, $state['account'], $reason, organizationId: self::organizationOf($state['claims']));
+        if (Cache::add(self::PREFIX.'audit.'.hash('sha256', $account."\n".$reason), 1, 300)) {
+            FederationAudit::record('claims.discarded', $provider->key, $account, $reason);
         }
     }
 
-    /**
-     * Fremdes Subjekt oder fremde Organisation: Zustand weg, Sitzung beendet (P221-10, P221-11).
-     *
-     * @param  array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}  $state
-     */
-    private static function endSession(Request $request, string $reason, Provider $provider, array $state): void
+    /** Fremdes Subjekt oder fremde Organisation: Zustand weg, Sitzung beendet (P221-10, P221-11). */
+    private static function endSession(Request $request, string $reason, Provider $provider, string $account): void
     {
-        self::fail($request, $reason, $provider, $state);
+        self::fail($request, $reason, $provider, $account);
         Auth::guard(self::guard())->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

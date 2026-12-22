@@ -268,7 +268,6 @@ final class IdentHoldsTest extends TestCase
     public function test_hold_covers_logins_through_ident(): void
     {
         config([
-            'eduksx.federation.ident_provider' => 'ident',
             'eduksx.federation.providers' => ['ident' => ['kind' => 'ident', 'issuer' => self::IDENT, 'client_id' => 'registry']],
         ]);
         $account = '0f1e2d3c-0000-4000-8000-000000000017';
@@ -282,6 +281,10 @@ final class IdentHoldsTest extends TestCase
         $hold = AuditHolds::confirm(self::ORG, AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, self::place()), self::dsb());
         $held = DB::table('security_hold_entries')->where('security_hold_id', $hold)->pluck('security_event_id')->all();
         $this->assertEqualsCanonicalizing(['login.failed', 'login.succeeded'], DB::table('security_events')->whereIn('id', $held)->pluck('action')->all());
+
+        // die Auswahl nennt das Konto statt der Kennung: dieselben Einträge
+        $byAccount = AuditHolds::confirm(self::ORG, AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, ['actor_id' => $account] + self::place()), self::dsb());
+        $this->assertEqualsCanonicalizing($held, DB::table('security_hold_entries')->where('security_hold_id', $byAccount)->pluck('security_event_id')->all());
 
         $own = AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, ['actor_id' => $dsb, 'case_ref' => 'ISV-2026-015'] + self::place());
         $this->assertSame(['Wer in der Auswahl steht, entscheidet den Antrag nicht.'], self::refused(fn () => AuditHolds::confirm(self::ORG, $own, self::dsb())));

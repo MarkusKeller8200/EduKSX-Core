@@ -6,9 +6,11 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -49,7 +51,7 @@ final class FederatedLogin
             $account = $accounts->find($accountId);
             if ($account === null) {
                 IdentityLinks::forgetAccount($accountId);
-                FederationAudit::record('identity.unlinked', $identity->provider, $accountId, 'account_missing', organizationId: $identity->organizationId);
+                FederationAudit::record('identity.unlinked', $identity->provider, $accountId, 'account_missing');
 
                 throw FederationFailed::because('account_missing');
             }
@@ -119,12 +121,42 @@ final class FederatedLogin
             'object_id' => $identity->objectId,
             'at' => CarbonImmutable::now()->getTimestamp(),
         ] + ($accountId !== null ? ['account' => $accountId] : [])
-            // für das Protokoll (#428), nur verschlüsselt und nur bis zur Bestätigung
-            + ($identity->organizationId !== null ? ['organization_id' => $identity->organizationId] : [])
+            + (($handle = self::keepOrganization($identity)) !== null ? ['organization' => $handle] : [])
             // Abmeldung vom Anbieter während der Bestätigung (#415), nur HMAC-Werte
             + (FederatedSessions::enabled() ? ['logout' => FederatedSessions::describe($identity)] : []))));
 
         return redirect()->route('eduksx.federation.link');
+    }
+
+    /**
+     * Organisation bis zur Bestätigung für das Protokoll merken (#428): verschlüsselt im Cache, in der Sitzung steht nur ein
+     * zufälliger Griff (Auflage Q7: nie als UUID in der Sitzung).
+     */
+    private static function keepOrganization(Identity $identity): ?string
+    {
+        if ($identity->organizationId === null) {
+            return null;
+        }
+        $handle = Str::random(40);
+        Cache::put(self::organizationKey($handle), Crypt::encryptString($identity->organizationId), self::TTL);
+
+        return $handle;
+    }
+
+    /** Gemerkte Organisation einmal lesen und löschen; null, wenn keine mehr da ist. */
+    private static function keptOrganization(mixed $handle): ?string
+    {
+        $value = is_string($handle) ? Cache::pull(self::organizationKey($handle)) : null;
+        try {
+            return is_string($value) ? Crypt::decryptString($value) : null;
+        } catch (DecryptException) {
+            return null;
+        }
+    }
+
+    private static function organizationKey(string $handle): string
+    {
+        return 'eduksx.federation.link_organization.'.hash('sha256', $handle);
     }
 
     /**
@@ -149,7 +181,7 @@ final class FederatedLogin
     {
         $data = self::pendingData($request);
 
-        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null, organizationId: $data['organization_id'] ?? null);
+        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
     }
 
     /** @return array<string, mixed>|null */
@@ -191,11 +223,12 @@ final class FederatedLogin
             throw $e;
         }
         IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
-        FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier(), organizationId: $identity->organizationId);
+        $organizationId = self::keptOrganization($data['organization'] ?? null);
+        FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier(), organizationId: $organizationId);
         $request->session()->forget(self::SESSION);
         $request->session()->regenerate();
 
-        return self::login($request, $accounts, $account, $identity, logout: is_array($data['logout'] ?? null) ? $data['logout'] : null);
+        return self::login($request, $accounts, $account, $identity, logout: is_array($data['logout'] ?? null) ? $data['logout'] : null, organizationId: $organizationId);
     }
 
     /**
@@ -205,8 +238,9 @@ final class FederatedLogin
      *
      * @param  array<string, ?string>  $profile
      * @param  array<mixed>|null  $logout  Angaben für eine spätere Abmeldung beim Anbieter aus der offenen Bestätigung
+     * @param  string|null  $organizationId  Organisation aus der offenen Bestätigung, nur für das Protokoll (#428)
      */
-    private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity, #[\SensitiveParameter] array $profile = [], ?array $logout = null): Response
+    private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity, #[\SensitiveParameter] array $profile = [], ?array $logout = null, ?string $organizationId = null): Response
     {
         if ($profile !== [] && $accounts instanceof ProfileSync) {
             $accounts->syncProfile($account, $profile);
@@ -222,7 +256,7 @@ final class FederatedLogin
             $request->session()->forget(Federation::SESSION_FACTOR);
         }
         AuthMode::rememberProbe($request, $identity->provider, (string) $account->getAuthIdentifier());
-        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier(), providerFactor: $identity->providerFactor, organizationId: $identity->organizationId);
+        FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier(), providerFactor: $identity->providerFactor, organizationId: $identity->organizationId ?? $organizationId);
 
         return $response;
     }

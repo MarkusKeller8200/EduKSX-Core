@@ -235,7 +235,7 @@ final class FederationController
     private function stepUpFailed(Request $request, Provider $config, FederationFailed $e): Response
     {
         $user = self::user();
-        FederationAudit::record('step_up.failed', $config->key, $user !== null ? (string) $user->getAuthIdentifier() : null, $e->reason, organizationId: IdentClaims::organization($request));
+        FederationAudit::record('step_up.failed', $config->key, $user !== null ? (string) $user->getAuthIdentifier() : null, $e->reason, organizationId: IdentClaims::organization($request, $config->key));
         $target = Route::has('eduksx.step-up') ? route('eduksx.step-up') : url('/');
 
         return self::noReferrer(redirect($target)->with('status', __('eduksx::auth.federation_step_up_failed')));
@@ -266,7 +266,7 @@ final class FederationController
         // Abmelden protokollieren (#353, FA6): Anbieter und Konto-ID; gilt für diesen Weg. Module, die eine über einen
         // Anbieter angemeldete Sitzung anders beenden, schreiben `logout.succeeded` mit FederationAudit::record() selbst.
         if (is_string($key) && $user !== null) {
-            FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier(), organizationId: IdentClaims::organization($request));
+            FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier(), organizationId: IdentClaims::organization($request, $key));
         }
         IdentClaims::forget($request);   // Claims und Refresh-Token weg, Widerruf beim Anbieter (P221-5, P221-6)
         $guard = config('eduksx.federation.guard');

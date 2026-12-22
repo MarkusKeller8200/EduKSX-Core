@@ -8,6 +8,7 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\ProviderKind;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
@@ -294,11 +295,32 @@ final class AuditHolds
      */
     private static function accountOf(string $subject): ?string
     {
-        $key = config('eduksx.federation.ident_provider');
-        $provider = is_string($key) && $key !== '' ? Federation::provider($key) : null;
-        $account = $provider !== null && Schema::hasTable(Federation::TABLE) ? IdentityLinks::accountForSubject($provider->issuer, $subject) : null;
+        $issuer = self::issuer();
+        $account = $issuer !== null ? IdentityLinks::accountForSubject($issuer, $subject) : null;
 
         return $account !== null && Str::isUuid($account) ? strtolower($account) : null;
+    }
+
+    /** Kennung aus Ident zu einem Konto im Modul, wenn die Auswahl das Konto nennt. */
+    private static function subjectOf(string $account): ?string
+    {
+        $issuer = self::issuer();
+
+        return $issuer !== null && Str::isUuid($account) ? IdentityLinks::subjectForAccount($issuer, $account) : null;
+    }
+
+    /** Aussteller von Ident: der Anbieter der Art `ident`, auch ohne `ident_provider`; sonst der dort genannte. */
+    private static function issuer(): ?string
+    {
+        $key = config('eduksx.federation.ident_provider');
+        foreach ((array) config('eduksx.federation.providers', []) as $name => $provider) {
+            if (is_array($provider) && ($provider['kind'] ?? null) === ProviderKind::Ident->value) {
+                $key = (string) $name;
+            }
+        }
+        $provider = is_string($key) && $key !== '' ? Federation::provider($key) : null;
+
+        return $provider !== null && Schema::hasTable(Federation::TABLE) ? $provider->issuer : null;
     }
 
     /**
@@ -621,8 +643,11 @@ final class AuditHolds
         if (is_string($payload['actor_id'] ?? null)) {
             $select['actor_id'] = $payload['actor_id'];
             $account = $ident ? self::accountOf($payload['actor_id']) : null;
+            $subject = $ident && $account === null ? self::subjectOf($payload['actor_id']) : null;
             if ($account !== null) {
                 $select['account_id'] = $account;
+            } elseif ($subject !== null) {
+                $select = ['actor_id' => $subject, 'account_id' => $payload['actor_id']];   // gewählt war das Konto im Modul
             }
         }
         $target = $payload['target'] ?? null;

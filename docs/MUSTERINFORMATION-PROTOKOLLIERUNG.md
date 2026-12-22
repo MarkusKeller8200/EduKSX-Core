@@ -151,6 +151,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Notfallzugriff: Meldung und Sichtung innert 5 Arbeitstagen | E42 | Im Test |
 | Kontrolle und Vergabe nie bei derselben Person | E47 | Im Test |
 | Anmeldung über einen Anbieter (OIDC): `login.*`, `identity.*`, `logout.succeeded`, `step_up.*` mit Zeitpunkt, Anbieter, interner Konto-ID, Fehlercode und «Faktor vom Anbieter ja/nein»; nie Subjekt, Domäne, `acr`/`amr`, E-Mail-Adresse, Token oder IP; Aufbewahrung 1 Jahr | Core #220, #353; `FederationAudit` | Im Test |
+| Anmeldung über Ident mit bekannter Schule: Zeitpunkte von Anmelden, Abmelden, Verknüpfen und Bestätigen stehen im Protokoll der Schule; lesen dürfen sie Personen mit `access.audit.read`, nie zur Leistungs- oder Verhaltenskontrolle. Gescheiterte Anmeldungen ohne bekannte Schule liest nur die Plattform | Core #428; O5 | Im Test |
 
 ## Offene Punkte
 
