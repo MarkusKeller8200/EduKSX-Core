@@ -279,6 +279,7 @@ Stufe 2 führt der Core selbst zwei Tabellen mit Personendaten.
 | --- | --- | --- | --- |
 | Passkeys (`auth_passkeys`, #351) | Konto, zufällige Benutzerkennung, Kennung und öffentlicher Schlüssel des Passkeys, Zähler, Transportwege, Merkmal «synchronisierbar», Bezeichnung, Datum der Einrichtung und der letzten Nutzung. Keine biometrischen Daten, kein Gerätemodell | mit dem Konto; einzeln durch die Person | Offen |
 | Offene Einladungen und Registrierungen (`account_requests`, #354) | Adresse (verschlüsselt) und Schlüssel-Hash, bei Selbstregistrierung allenfalls der Name, Rolle, Fristen, handelnde Konten, Version des Datenschutzhinweises, Hash des Links | Adresse, Name und Hashes sofort nach Annahme, Ablehnung, Widerruf oder Verfall; Rest nach höchstens 30 Tagen; unbestätigte Anfragen ganz | Offen |
+| Stand der Passkey-Durchsetzung (`auth_passkey_enforcement_changes`, #396) | Stand, Grund des Wechsels, Zeitpunkt; keine Konto-ID. Das Merkmal `eduksx_passkey_required` aus dem Token wird nur im Speicher ausgewertet, nie abgelegt, protokolliert oder angezeigt | 1 Jahr, die geltende Zeile bleibt | Im Test |
 | Sicherheitsprotokoll, neue Ereignisse | Abmelden, Notfallkonto, Passkey eingerichtet oder entfernt, Einladung, Freigabe, Ablehnung, Sperren, Zurücksetzen; feste Feldliste, nie Adresse, Hash, Kennung des Passkeys oder Token | 1 Jahr; Freigabe und Ablehnung 5 Jahre | Offen |
 
 **Risiken und Massnahmen**
@@ -294,6 +295,11 @@ Stufe 2 führt der Core selbst zwei Tabellen mit Personendaten.
 | AS7 | Notfallkonten werden im Alltag genutzt, oder ihre Nutzung bleibt unbemerkt | tief | hoch | NK1 bis NK6: genau zwei, nicht personengebunden, Zugang versiegelt; Meldung an zwei Funktionsadressen ohne Personendaten; Protokoll; Versandfehler sichtbar | tief | Offen |
 | AS8 | Die Benutzerverwaltung zeigt mehr als nötig (z. B. letzte Anmeldung) oder dient der Überwachung von Mitarbeitenden | mittel | mittel | feste Feldliste für `accounts.view` ohne letzte Anmeldung, ohne Einzelheiten zu Passkeys, ohne Export; Rechte `accounts.*` privilegiert | tief | Offen |
 | AS9 | Ein älterer zweiter Faktor gilt bei der Bestätigung über Ident als frisch, weil `auth_time` nur die letzte Prüfung nennt | mittel | hoch | `second_factor` ab Werk aus; Einschalten für Ident ausserhalb von test erst nach der Erprobung (Core #402, `docs/plan/PLAN-402-faktor-ueber-amr-2026-12.md` G1) | tief, sobald erprobt | Offen |
+| AS10 | Das Sicherheitsprotokoll zeigt bei einer abgewiesenen Anmeldung oder Bestätigung, dass ein Konto unter der Passkey-Pflicht stand (#396) | mittel | tief | fester Grundcode ohne Wert des Merkmals; Eintrag zur Aufklärung nötig (PM8); erfolgreiche Anmeldungen nennen die Art des Belegs nicht; 1 Jahr | tief | Im Test |
+| AS11 | Der Steckbrief zeigt öffentlich, ob ein Modul die Passkey-Pflicht durchsetzt (PD10, #413) | mittel | tief | nur der Stand, keine Zahlen und keine Personen; `noindex`, Abruf begrenzt | tief (bewusst getragen) | Im Test |
+| AS12 | Die Durchsetzung greift nicht für alle Sitzungen sofort: Eine laufende Sitzung gilt bis zu ihrem Ende, höchstens 12 Stunden (PM5) | mittel | mittel | heikle Aktionen verlangen eine neue Bestätigung bei Ident; neue Anmeldungen sofort | tief | Im Test |
+| AS13 | Personen werden ausgesperrt, weil Ident das Merkmal nicht liefert oder die Anerkennung des Faktors ausgeschaltet wird | tief | mittel | Einschalten nur mit eigenem Beleg und zwei Notfallkonten; eigene Störungsmeldung und Meldung an den Betrieb; Notfallbefehl auf dem Server | tief, sobald erprobt | Offen |
+| AS14 | Der Passkey-Beleg ist nicht eindeutig, wenn der Anmeldedienst U2F als zweiten Faktor zulässt (PP-O6 e) | tief | mittel | U2F im Anmeldedienst abschalten; Erprobung vor dem Einschalten (EduKSX-Ident #118, T2) | tief, sobald erprobt | Offen |
 
 **Offene Punkte zum Nachtrag**
 

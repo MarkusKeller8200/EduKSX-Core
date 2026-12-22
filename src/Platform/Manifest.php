@@ -10,6 +10,7 @@ use EduKSX\Core\Spec\Schemas;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use InvalidArgumentException;
 use stdClass;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -136,7 +137,7 @@ final class Manifest
     {
         try {
             $json = (string) json_encode(self::build(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        } catch (QueryException $e) {
+        } catch (QueryException|InvalidArgumentException $e) {
             // Stand der Durchsetzung nicht lesbar: nie ein falsches `off` und kein fehlendes Feld, sonst hört Ident auf zu
             // liefern (PD7); bei einem Fehler behält Ident den zuletzt gelesenen Stand
             report($e);

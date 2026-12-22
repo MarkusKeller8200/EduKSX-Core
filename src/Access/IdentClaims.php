@@ -204,13 +204,14 @@ final class IdentClaims
 
             throw FederationFailed::because($mismatch);
         }
+        // nach dem Abgleich der Person und vor dem zweiten Faktor: nur mit Passwort soll der Hinweis auf den Passkey kommen (PM8, #396)
+        PasskeyEnforcement::assert($provider, $claims);
         $authTime = $claims['auth_time'] ?? null;
         if (! ProviderFactor::proven($provider, $claims) || ! is_int($authTime) || $authTime < $startedAt - RoleClaim::CLOCK_SKEW) {
             FederationAudit::record('step_up.failed', $provider->key, $account, 'step_up_failed');
 
             throw FederationFailed::because('step_up_failed');
         }
-        PasskeyEnforcement::assert($provider, $claims);   // erst nach dem Abgleich der Person (PM5, #396)
         self::store($request, $provider, $claims, $tokens, $nonce, $account);
         PasskeyEnforcement::rememberProof($request, $provider, $claims, $account);
         FederationAudit::record('step_up.succeeded', $provider->key, $account);

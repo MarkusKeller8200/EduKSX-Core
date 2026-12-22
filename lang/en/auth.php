@@ -16,6 +16,7 @@ return [
     'step_up_confirmed' => 'Confirmed. You can now carry out the action.',
     'federation_failed' => 'Signing in with the provider did not work. Please try again or sign in another way.',
     'federation_step_up_failed' => 'Confirming with the provider did not work. Please confirm with your own second factor.',
+    'federation_step_up_repeat' => 'Confirmation with the sign-in service did not work. Please try again.',
     'federation_link_title' => 'Link your account',
     'federation_link_hint' => 'You are signing in with this provider for the first time. Confirm once with your previous sign-in which account is yours.',
     'federation_link_login' => 'Previous sign-in (email address or user name)',

@@ -10,12 +10,14 @@ use EduKSX\Core\Federation\Events\PasskeyEnforcementChanged;
 use EduKSX\Core\Federation\Events\PasskeyEnforcementDisrupted;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * Durchsetzung der Passkey-Pflicht für Konten aus EduKSX-Ident (KONZEPT-ANMELDUNG §3d, PM1 bis PM8 und PD1 bis PD3;
@@ -89,10 +91,45 @@ final class PasskeyEnforcement
         return self::available() ? self::stored() : 'off';
     }
 
-    /** Wert für `auth.passkey_enforcement` im Steckbrief (PD1); null = Feld weglassen (PD12). Lesefehler werden nicht verschluckt. */
+    /**
+     * Wert für `auth.passkey_enforcement` im Steckbrief (PD1); null = Feld weglassen (PD12). Lesefehler werden nicht
+     * verschluckt, ein ungültig eingerichteter Ident-Anbieter nur dann, wenn nie etwas eingeschaltet war (PD7).
+     */
     public static function published(): ?string
     {
-        return self::available() ? self::stored() : null;
+        try {
+            return self::available() ? self::stored() : null;
+        } catch (InvalidArgumentException $e) {
+            if (self::recorded() !== 'off') {
+                throw $e;
+            }
+
+            return null;
+        }
+    }
+
+    /**
+     * Festgehaltener Stand ohne Blick auf Anbieter und Anmeldemodus; für Wege, die auch bei falsch eingerichtetem
+     * Anbieter gehen müssen (Rückkehr auf `local`, Befehl auf dem Server).
+     *
+     * @internal
+     */
+    public static function recorded(): string
+    {
+        return self::installed() ? self::stored() : 'off';
+    }
+
+    /**
+     * Heikle Aktion in einer über Ident begonnenen Sitzung bei `on`: Schlüssel des Anbieters, bei dem die Person
+     * bestätigt (`eduksx.federation.step-up`), sonst null. Der lokale Code genügt dann nicht (KONZEPT-ANMELDUNG §4
+     * «Frischer Faktor»): Ob das Konto unter der Pflicht steht, zeigt erst das neue Token. Module mit eigener
+     * Bestätigungsseite fragen das hier ab, bevor sie einen Code annehmen. Notfallkonten melden sich lokal an und sind nicht betroffen.
+     */
+    public static function stepUpProvider(Request $request): ?string
+    {
+        $key = $request->hasSession() ? $request->session()->get(Federation::SESSION_PROVIDER) : null;
+
+        return is_string($key) && self::stage() === 'on' && self::provider()?->key === $key ? $key : null;
     }
 
     /** Ende der Vorbereitung; null, wenn der Stand nicht `ready` ist. */
@@ -167,11 +204,10 @@ final class PasskeyEnforcement
     {
         self::guarded('ready', $admin, function () use ($request, $admin): void {
             self::privileged($request, $admin);
-            if (self::stage() !== 'off') {
+            if (! self::change('off', 'ready', 'admin', $admin)) {
                 throw PasskeyEnforcementRefused::because('wrong_stage');
             }
         });
-        self::change('off', 'ready', 'admin', $admin);
     }
 
     /**
@@ -200,9 +236,11 @@ final class PasskeyEnforcement
             if ($accounts->readyEmergencyAccounts() < self::EMERGENCY_ACCOUNTS) {
                 throw PasskeyEnforcementRefused::because('emergency_missing');
             }
+            if (! self::change('ready', 'on', 'admin', $admin)) {
+                throw PasskeyEnforcementRefused::because('wrong_stage');   // inzwischen ausgeschaltet: das Ausschalten gilt
+            }
         });
         $request->session()->forget(self::SESSION_PROOF);
-        self::change('ready', 'on', 'admin', $admin);
     }
 
     /**
@@ -211,17 +249,16 @@ final class PasskeyEnforcement
      */
     public static function disable(Request $request, Authenticatable $admin): void
     {
-        $from = 'off';
-        self::guarded('off', $admin, function () use ($request, $admin, &$from): void {
+        self::guarded('off', $admin, function () use ($request, $admin): void {
             self::privileged($request, $admin);
             $from = self::stage();
             if ($from === 'on' && ! StepUp::isFreshWithPasskey($request)) {
                 throw PasskeyEnforcementRefused::because('passkey_missing');
             }
+            if ($from !== 'off' && ! self::change($from, 'off', 'admin', $admin)) {
+                throw PasskeyEnforcementRefused::because('wrong_stage');
+            }
         });
-        if ($from !== 'off') {
-            self::change($from, 'off', 'admin', $admin);
-        }
     }
 
     /** Notfall auf dem Server (`eduksx:passkey-durchsetzung off`): nur ausschalten, das Konto muss bestehen. */
@@ -232,9 +269,8 @@ final class PasskeyEnforcement
 
             throw PasskeyEnforcementRefused::because('account_missing');
         }
-        $from = self::installed() ? self::stored() : 'off';
-        if ($from !== 'off') {
-            self::change($from, 'off', 'command', null, new Actor('console'), ['account' => Str::isUuid($accountId) ? strtolower($accountId) : null]);
+        if (self::installed()) {
+            self::change(null, 'off', 'command', null, new Actor('console'), ['account' => Str::isUuid($accountId) ? strtolower($accountId) : null]);
         }
     }
 
@@ -246,22 +282,15 @@ final class PasskeyEnforcement
      */
     public static function endForLocalMode(?Authenticatable $admin, ?Actor $actor = null): void
     {
-        $from = self::installed() ? self::stored() : 'off';
-        if ($from !== 'off') {
-            self::change($from, 'off', 'mode_local', $admin, $actor);
+        if (self::installed()) {
+            self::change(null, 'off', 'mode_local', $admin, $actor);
         }
     }
 
     /** Abgelaufene Vorbereitung festhalten (Zeitplan): Zeile, Eintrag im Protokoll und Ereignis. Gelten tut sie schon vorher nicht mehr. */
     public static function expireReady(): bool
     {
-        $latest = self::installed() ? self::latest() : null;
-        if ($latest === null || $latest['stage'] !== 'ready' || ! self::expired($latest['at'])) {
-            return false;
-        }
-        self::change('ready', 'off', 'ready_expired', null, Actor::system());
-
-        return true;
+        return self::installed() && self::change('ready', 'off', 'ready_expired', null, Actor::system());
     }
 
     /** Zeilen älter als ein Jahr löschen; die geltende Zeile bleibt. */
@@ -291,7 +320,12 @@ final class PasskeyEnforcement
     /** Stand aus der Tabelle, unabhängig von den Voraussetzungen; abgelaufenes `ready` zählt als `off`. */
     private static function stored(): string
     {
-        $latest = self::latest();
+        return self::effective(self::latest());
+    }
+
+    /** @param  array{id: string, stage: string, at: CarbonImmutable}|null  $latest */
+    private static function effective(?array $latest): string
+    {
         if ($latest === null || ($latest['stage'] === 'ready' && self::expired($latest['at']))) {
             return 'off';
         }
@@ -305,9 +339,9 @@ final class PasskeyEnforcement
     }
 
     /** @return array{id: string, stage: string, at: CarbonImmutable}|null */
-    private static function latest(): ?array
+    private static function latest(bool $lock = false): ?array
     {
-        $row = DB::table(self::TABLE)->orderByDesc('changed_at')->orderByDesc('id')->first(['id', 'stage', 'changed_at']);
+        $row = DB::table(self::TABLE)->orderByDesc('changed_at')->orderByDesc('id')->when($lock, fn (Builder $query) => $query->lockForUpdate())->first(['id', 'stage', 'changed_at']);
 
         return $row !== null ? ['id' => (string) $row->id, 'stage' => (string) $row->stage, 'at' => CarbonImmutable::parse((string) $row->changed_at)] : null;
     }
@@ -343,7 +377,8 @@ final class PasskeyEnforcement
             return (int) Cache::increment($key);
         }, 0);
         if ($count === max(1, (int) config('eduksx.federation.passkey_alert_after', 5))) {
-            event(new PasskeyEnforcementDisrupted($provider->key, $reason, $count));
+            // ein Fehler beim Melden (z. B. Mailversand) verhindert keine Anmeldung
+            rescue(fn () => event(new PasskeyEnforcementDisrupted($provider->key, $reason, $count)));
         }
     }
 
@@ -378,12 +413,35 @@ final class PasskeyEnforcement
         }
     }
 
-    /** @param  array<string, mixed>  $details */
-    private static function change(string $from, string $to, string $reason, ?Authenticatable $admin, ?Actor $actor = null, array $details = []): void
+    /**
+     * Stand wechseln: unter Sperre neu gelesen, Zeile und Protokoll zusammen oder gar nicht, Ereignis nach dem Abschluss.
+     * So überschreibt ein gleichzeitiges Einschalten nie das Ausschalten im Notfall.
+     *
+     * @param  string|null  $expected  Stand, von dem aus gewechselt wird; null = von jedem anderen aus
+     * @param  array<string, mixed>  $details
+     * @return bool false, wenn der Stand inzwischen ein anderer ist (ohne Wirkung)
+     */
+    private static function change(?string $expected, string $to, string $reason, ?Authenticatable $admin, ?Actor $actor = null, array $details = []): bool
     {
-        DB::table(self::TABLE)->insert(['id' => (string) Str::uuid7(), 'stage' => $to, 'reason' => $reason, 'changed_at' => CarbonImmutable::now()]);
-        self::log('auth.passkey_enforcement_changed', ['from' => $from, 'to' => $to] + $details, $actor ?? ($admin !== null ? self::actor($admin) : Actor::system()), $reason);
-        event(new PasskeyEnforcementChanged($from, $to, $reason));
+        return DB::transaction(function () use ($expected, $to, $reason, $admin, $actor, $details): bool {
+            self::latest(lock: true);   // wartet auf einen laufenden Wechsel; dessen neue Zeile zeigt erst das zweite Lesen
+            $latest = self::latest(lock: true);
+            $from = self::effective($latest);
+            if ($reason === 'ready_expired') {
+                if ($latest === null || $latest['stage'] !== 'ready' || $from !== 'off') {
+                    return false;
+                }
+                $from = 'ready';
+            } elseif ($expected === null ? $from === $to : $from !== $expected) {
+                return false;
+            }
+            $now = CarbonImmutable::now();
+            DB::table(self::TABLE)->insert(['id' => (string) Str::uuid7(), 'stage' => $to, 'reason' => $reason, 'changed_at' => $latest !== null && $latest['at']->greaterThan($now) ? $latest['at'] : $now]);
+            self::log('auth.passkey_enforcement_changed', ['from' => $from, 'to' => $to] + $details, $actor ?? ($admin !== null ? self::actor($admin) : Actor::system()), $reason);
+            DB::afterCommit(fn () => event(new PasskeyEnforcementChanged($from, $to, $reason)));
+
+            return true;
+        });
     }
 
     private static function actor(Authenticatable $admin): Actor

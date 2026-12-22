@@ -7,6 +7,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Passkey-Pflicht für Konten aus Ident durchsetzen (#396, #413; KONZEPT-ANMELDUNG §3d PM1 bis PM8, PD1 bis PD12), ab
+  Werk aus:** `Federation\PasskeyEnforcement` weist bei Stand `on` eine Anmeldung oder Bestätigung über Ident ab, wenn das
+  Konto unter der Pflicht steht (`eduksx_passkey_required` im ID-Token) und der Passkey-Beleg fehlt. Fehlt das Merkmal,
+  sieht die Person eine Störungsmeldung. Der Steckbrief nennt den Stand als `auth.passkey_enforcement` (`off`, `ready`,
+  `on`). Lokale Konten und Lernende folgen später.
+  **Übernahme nötig:** `php artisan vendor:publish --tag=eduksx-federation-migrations`, dann `migrate` (neue Tabelle
+  `auth_passkey_enforcement_changes`; ohne sie bleibt die Durchsetzung aus). **Zum Einschalten** braucht das Modul
+  `Federation\PasskeyEnforcementAccounts` (mindestens zwei bereite Notfallkonten), Listener für
+  `PasskeyEnforcementChanged` und `PasskeyEnforcementDisrupted` (Meldung an die Funktionsadresse),
+  `EDUKSX_PASSKEY_SETUP_URL` und eine Anzeige in der Administration. Ausserhalb von test erst nach der Erprobung
+  einschalten (PM7). Notfall: `php artisan eduksx:passkey-durchsetzung off --konto=<id>`.
+- `StepUp::isFreshWithPasskey()` und `StepUp::confirmed($request, passkey: true)` halten fest, ob die Bestätigung mit einem
+  Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 - **Kontolöschung mit nicht rückführbarer Referenz (#397; Rollenkonzept 1.41, E104, F104; Architektur RO22):**
   `Access\AccountReferences::forget()` ersetzt die Kennung eines vergessenen Kontos in allen Tabellen der
   Rechteverwaltung durch eine zufällige Ersatzreferenz und beendet, was noch läuft; lokal über `SecurityLog::forget()`,
@@ -27,6 +40,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Dateiname in der richtigen Reihenfolge aus.
 
 ### Geändert
+- **Bestätigungsseite bei eingeschalteter Passkey-Durchsetzung (#396):** Wer über Ident angemeldet ist, bestätigt heikle
+  Aktionen bei Ident; der lokale Code genügt dort nicht. Module mit eigener Bestätigungsseite fragen
+  `PasskeyEnforcement::stepUpProvider($request)` ab. Ohne Durchsetzung ändert sich nichts.
+- **Steckbrief (#413):** Abruf auf 60 je Minute und Adresse begrenzt, `X-Robots-Tag: noindex`; ist der Stand der
+  Durchsetzung nicht lesbar, antwortet er mit 503 statt mit einem falschen Stand.
+- **Servicekonten im Claim (SP17):** `RoleClaim::read()` nimmt bei `actor: service` die Modulrolle selbst als Quellrolle an
+  und weist jede andere ab; geerbte und delegierte Einträge weist das Schema ab. Schemas auf dem Stand von
+  EduKSX-Architektur 241addd.
 - **Zugangscode aus dem Brief nur mit Einmalcode je Sitzung (#391; Rollenkonzept 1.41, E103, ändert E71; Architektur
   RO21 b):** `GuestAccess::redeem()` löst keinen Zugangscode mehr allein ein. Neu prüft `verifyAccessCode($token,
   $zugangscode, $kanal)` den Zugangscode und stellt einen Einmalcode für einen zweiten Kanal (nie Brief, nie der Kanal

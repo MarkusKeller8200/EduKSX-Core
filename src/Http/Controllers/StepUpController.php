@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\RedirectResponse;
@@ -21,8 +22,13 @@ final class StepUpController
 {
     private const ATTEMPTS = 5;
 
-    public function show(): Response
+    public function show(Request $request): Response
     {
+        $provider = PasskeyEnforcement::stepUpProvider($request);
+        if ($provider !== null) {
+            return redirect()->route('eduksx.federation.step-up', ['provider' => $provider]);   // lokaler Code genügt nicht (#396)
+        }
+
         return response()->view((string) config('eduksx.step_up.view', 'eduksx::step-up'), [
             'action' => route('eduksx.step-up.verify'),
             'minutes' => StepUp::minutes(),
@@ -31,6 +37,10 @@ final class StepUpController
 
     public function verify(Request $request): RedirectResponse
     {
+        $provider = PasskeyEnforcement::stepUpProvider($request);
+        if ($provider !== null) {
+            return redirect()->route('eduksx.federation.step-up', ['provider' => $provider]);
+        }
         $data = $request->validate(['code' => ['required', 'string', 'max:20']]);
         /** @var Authenticatable $user */
         $user = $request->user();

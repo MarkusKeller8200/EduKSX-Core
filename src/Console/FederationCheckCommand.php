@@ -94,6 +94,10 @@ final class FederationCheckCommand extends Command
             $this->info('Konten aus Ident: Ereignisse gehen an das Kontomodell des Moduls.');
             if ($provider->isIdent()) {
                 $this->line('Passkey-Durchsetzung: '.PasskeyEnforcement::stage().'.');
+                $setup = config('eduksx.federation.passkey_setup_url');
+                if (PasskeyEnforcement::stage() !== 'off' && ! (is_string($setup) && str_starts_with($setup, 'https://'))) {
+                    $this->warn('eduksx.federation.passkey_setup_url fehlt (nur https): Die Abweisung nennt keinen Link zur Einrichtung.');
+                }
                 if (PasskeyEnforcement::stage() === 'on' && ! $provider->secondFactor) {
                     $this->warn('second_factor ist aus, die Passkey-Durchsetzung ein: Alle Konten unter der Pflicht werden abgewiesen. second_factor einschalten oder die Durchsetzung ausdrücklich ausschalten (eduksx:passkey-durchsetzung off).');
                 }

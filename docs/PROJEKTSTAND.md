@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 22.12.2026 (64): Passkey-Pflicht für Konten aus Ident im Test, ab Werk aus (#396 Teil Ident), Stand im Steckbrief
+> (#413); für 0.12.0. Offen: Erprobung mit dem Anmeldedienst, lokale Konten und Lernende (mit 0.13.0).
+>
 > Stand 22.12.2026 (63): Vorabversion 0.11.0-beta.1 zum Prüfen von #401, #402 und #405 auf test. Die Änderungen stehen im
 > CHANGELOG bis zur finalen Version unter «Unveröffentlicht».
 >

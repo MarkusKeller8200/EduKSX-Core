@@ -69,6 +69,8 @@ final class PasskeyEnforcementTest extends TestCase
         $app['config']->set('eduksx.federation.routes', true);
         $app['config']->set('eduksx.federation.passkey_setup_url', self::SETUP);
         $app['config']->set('eduksx.version', '1.0.0');
+        $app['config']->set('eduksx.step_up.routes', true);
+        $app['config']->set('eduksx.step_up.home', '/konto');
     }
 
     protected function setUp(): void
@@ -222,6 +224,88 @@ final class PasskeyEnforcementTest extends TestCase
         Auth::logout();
         $this->login(true, self::PASSKEY);
         $this->assertArrayNotHasKey('prompt', $this->ident->authorizations[2]);
+    }
+
+    public function test_disruption_also_starts_anew_at_the_provider(): void
+    {
+        $this->stage('on');
+        $this->login(null, ['pwd']);
+        $this->login(null, self::PASSKEY)->assertRedirect('/start');
+        $this->assertSame('login', $this->ident->authorizations[1]['prompt'] ?? null);
+    }
+
+    public function test_failing_alert_does_not_block_the_sign_in(): void
+    {
+        config(['eduksx.federation.passkey_alert_after' => 1]);
+        Event::listen(PasskeyEnforcementDisrupted::class, fn () => throw new \RuntimeException('Mailversand gestört'));
+        $this->stage('on');
+        $this->login(null, self::PASSKEY)->assertRedirect('/start');
+        $this->assertAuthenticated();
+    }
+
+    public function test_local_code_does_not_confirm_a_session_from_ident(): void
+    {
+        StepUp::verifyUsing(fn (): bool => true);
+        try {
+            $this->login(false, ['pwd', 'otp', 'mfa']);
+            $this->get('/bestaetigen')->assertOk();   // ohne Durchsetzung wie bisher
+            $this->stage('on');
+            $provider = route('eduksx.federation.step-up', ['provider' => 'ident']);
+            $this->get('/bestaetigen')->assertRedirect($provider);
+            $this->post('/bestaetigen', ['code' => '123456'])->assertRedirect($provider);
+            $this->assertFalse(StepUp::isFresh($this->request()));
+            // gescheitert: nicht zurück auf die Seite, die gleich wieder weiterleitet; nur Passwort zeigt den Hinweis (PM8)
+            $this->stepUp(true, ['pwd'])->assertRedirect('/konto')->assertSessionHas('status', __('eduksx::auth.federation_passkey_required'));
+            $this->stepUp(false, ['pwd'])->assertRedirect('/konto')->assertSessionHas('status', __('eduksx::auth.federation_step_up_repeat'));
+            config(['eduksx.federation.providers.ident.second_factor' => false]);
+            $this->get($provider)->assertRedirect('/konto')->assertSessionHas('status', __('eduksx::auth.federation_disrupted'));
+            // lokal angemeldetes Notfallkonto: eigener Faktor
+            session()->forget(Federation::SESSION_PROVIDER);
+            $this->post('/bestaetigen', ['code' => '123456'])->assertRedirect('/konto');
+            $this->assertTrue(StepUp::isFresh($this->request()));
+        } finally {
+            StepUp::verifyUsing(null);
+        }
+    }
+
+    public function test_emergency_off_wins_against_a_simultaneous_enable(): void
+    {
+        $this->login(false, self::PASSKEY);
+        $this->stage('ready');
+        $this->stepUp(true, self::PASSKEY);
+        // der Befehl läuft, nachdem enable() den Stand gelesen hat (zwischen Prüfung und Wechsel)
+        $this->accounts->beforeEmergency = fn () => PasskeyEnforcement::disableByCommand(self::ADMIN);
+        $this->refused('wrong_stage', fn () => PasskeyEnforcement::enable($this->request(), $this->admin()));
+        $this->assertSame('off', PasskeyEnforcement::stage());
+    }
+
+    public function test_change_and_log_entry_belong_together(): void
+    {
+        Event::fake([PasskeyEnforcementChanged::class]);
+        $this->stage('on');
+        DB::listen(function ($query): void {
+            if (str_contains($query->sql, 'insert into "security_events"')) {
+                throw new \RuntimeException('Protokoll nicht beschreibbar');
+            }
+        });
+        try {
+            PasskeyEnforcement::disableByCommand(self::ADMIN);
+            $this->fail('ohne Protokoll kein Wechsel');
+        } catch (\RuntimeException) {
+            $this->assertSame('on', PasskeyEnforcement::stage());
+        }
+        Event::assertNotDispatched(PasskeyEnforcementChanged::class);
+    }
+
+    public function test_incomplete_provider_does_not_break_the_manifest_of_a_module_without_enforcement(): void
+    {
+        config(['eduksx.federation.providers.ident.client_id' => '']);
+        $this->get('/.well-known/eduksx-module.json')->assertOk()->assertJsonMissingPath('auth');
+        $this->stage('on');
+        $this->get('/.well-known/eduksx-module.json')->assertStatus(503);   // Ident behält den letzten Stand (PD7)
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSecond());
+        AuthMode::switchToLocalByCommand(self::ADMIN);   // Notausgang geht trotzdem
+        $this->assertSame('off', PasskeyEnforcement::recorded());
     }
 
     #[DataProvider('missing')]
@@ -501,6 +585,8 @@ final class EnforcementTestAccounts implements AccountResolver, PasskeyEnforceme
 {
     public int $emergency = 2;
 
+    public ?\Closure $beforeEmergency = null;
+
     /** @param  list<array<string, mixed>>  $accounts */
     public function __construct(private readonly array $accounts) {}
 
@@ -569,6 +655,8 @@ final class EnforcementTestAccounts implements AccountResolver, PasskeyEnforceme
 
     public function readyEmergencyAccounts(): int
     {
+        ($this->beforeEmergency ?? static fn () => null)();
+
         return $this->emergency;
     }
 

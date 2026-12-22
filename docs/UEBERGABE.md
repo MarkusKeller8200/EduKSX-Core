@@ -5,6 +5,20 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## #396 (Teil Ident) und #413 (22.12.2026, für 0.12.0)
+
+Plan, Entscheide und Prüfung: [PLAN-396](plan/PLAN-396-passkey-pflicht-2026-12.md). Branch `claude/project-thread-nbx0br`.
+Nicht vor der finalen 0.11.0 mergen.
+
+| Punkt | Status |
+| --- | --- |
+| #396 Teil Ident: Durchsetzung mit Stand `off`, `ready`, `on` (PM1 bis PM8), ab Werk aus | Im Test |
+| #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Im Test |
+| SP17: Quellrolle bei Servicekonten, Schemas nachgeführt | Im Test |
+| Erprobung mit dem Anmeldedienst (EduKSX-Ident #118: T1, T2, T8; #402: G1), vorher ausserhalb von test nicht einschalten | Offen |
+| Lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13): brauchen #352 und #95 (0.13.0) | Offen |
+| Module: `PasskeyEnforcementAccounts`, Listener, Anzeige in der Administration, Migration | Offen |
+
 ## Vorbereitung 0.11.0 (22.12.2026)
 
 | Punkt | Status |
@@ -13,7 +27,8 @@ danach wird er geschlossen.
 | #352, #95, #86, #365, #386, #98 in den Meilenstein «0.13.0 – Notfallkonten und Benutzerverwaltung» verschoben (Kachel 22.12.2026); Glossary #202 wartet auf #352 | Erledigt |
 | Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
 | Ein Modul auf test auf 0.11.0-beta.1 umstellen und #401, #402 und #405 dort prüfen | Offen |
-| #401, #402, #404, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| #404 abgehakt und geschlossen (Kachel 22.12.2026) | Erledigt |
+| #401, #402, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## #409 und #410 (22.12.2026, Freigabe Markus)
 

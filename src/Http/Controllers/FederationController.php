@@ -73,6 +73,9 @@ final class FederationController
     public function stepUp(Request $request, string $provider): Response
     {
         $config = $this->provider($provider);
+        if (! $config->secondFactor && PasskeyEnforcement::stepUpProvider($request) === $config->key) {
+            return $this->stepUpFailed($request, $config, FederationFailed::because('passkey_recognition_off'));
+        }
         $allowed = $config->isIdent()
             ? $config->secondFactor && IdentClaims::active($request, $config)
             : $config->secondFactor && self::user() !== null && $request->session()->get(Federation::SESSION_PROVIDER) === $config->key;
@@ -235,9 +238,11 @@ final class FederationController
     {
         $user = self::user();
         FederationAudit::record('step_up.failed', $config->key, $user !== null ? (string) $user->getAuthIdentifier() : null, $e->reason);
-        $target = Route::has('eduksx.step-up') ? route('eduksx.step-up') : url('/');
+        // bei eingeschalteter Passkey-Durchsetzung führt die Bestätigungsseite wieder zum Anbieter: nicht im Kreis schicken (#396)
+        $again = PasskeyEnforcement::stepUpProvider($request) !== null;
+        $target = ! $again && Route::has('eduksx.step-up') ? route('eduksx.step-up') : url($again ? (string) config('eduksx.step_up.home', '/') : '/');
 
-        return self::noReferrer(redirect($target)->with(['status' => self::message($e, 'federation_step_up_failed')] + self::setupLink($e)));
+        return self::noReferrer(redirect($target)->with(['status' => self::message($e, $again ? 'federation_step_up_repeat' : 'federation_step_up_failed')] + self::setupLink($e)));
     }
 
     private static function user(): ?Authenticatable
@@ -315,7 +320,7 @@ final class FederationController
     private function failed(Request $request, FederationFailed $e, ?string $accountId = null): Response
     {
         $request->attributes->set(Federation::FAILURE, $e->reason);
-        if ($e->reason === 'passkey_required') {
+        if (in_array($e->reason, ['passkey_required', 'passkey_claim_missing', 'passkey_recognition_off'], true)) {
             $request->session()->put(Federation::SESSION_REAUTHENTICATE, (string) $request->route('provider'));
         }
         FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason);
