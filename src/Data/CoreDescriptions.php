@@ -44,6 +44,7 @@ final class CoreDescriptions
         'access_manifest_releases' => ['Freigegebener Stand des Berechtigungsmanifests', 'Organisation', 'festgehalten bei der Installation, danach freigegeben in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'access_mappings' => ['Version der Zuordnung Funktionsrolle → Modulrollen', 'Organisation', 'entworfen, freigegeben und veröffentlicht in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
+        'auth_passkey_enforcement_changes' => ['Stand der Passkey-Durchsetzung für Konten aus Ident', 'Plattform', '1 Jahr; der geltende Eintrag bleibt (KONZEPT-ANMELDUNG §3d PD3)'],
         'auth_passkeys' => ['Passkey eines Kontos zur Anmeldung und als zweiter Faktor', 'Plattform', 'eingerichtet durch die Person selbst, entfernt durch sie oder mit dem Konto (KONZEPT-ANMELDUNG §3a, PK7)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
         'ident_reconciliation_marks' => ['Vermerk des Bestandsabgleichs: Konto gesperrt bzw. Zugehörigkeit ruhend', 'Plattform', 'gesetzt, wenn Ident ein Konto oder eine Zugehörigkeit nicht mehr kennt; gelöscht beim Aufheben, mit der Ausführung nach 24 Stunden, mit dem Konto oder ohne Verknüpfung (#310)'],
@@ -249,6 +250,11 @@ final class CoreDescriptions
             'provider' => ['Anbieter', 'Schlüssel des Anbieters der Probeanmeldung; bei lokal leer'],
             'reason' => ['Weg', 'wie gewechselt wurde', ['probe' => 'Probeanmeldung', 'step_up' => 'zweiter Faktor', 'command' => 'Befehl auf dem Server']],
             'changed_at' => ['Gewechselt am', 'Beginn der Übergangsfrist (AN5)'],
+        ],
+        'auth_passkey_enforcement_changes' => [
+            'stage' => ['Stand', 'geltender Stand ab diesem Zeitpunkt', ['off' => 'aus', 'ready' => 'bereit', 'on' => 'setzt durch']],
+            'reason' => ['Weg', 'wie gewechselt wurde', ['admin' => 'Administration', 'command' => 'Befehl auf dem Server', 'ready_expired' => 'Vorbereitung nach 7 Tagen abgelaufen', 'mode_local' => 'Wechsel des Anmeldemodus auf lokal']],
+            'changed_at' => ['Gewechselt am', 'Beginn des Stands; «bereit» gilt höchstens 7 Tage'],
         ],
         'auth_passkeys' => [
             'account_id' => ['Konto', 'Verweis auf das Konto im Modul'],

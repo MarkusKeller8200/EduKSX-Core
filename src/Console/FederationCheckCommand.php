@@ -10,6 +10,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Jwks;
 use EduKSX\Core\Federation\ModeAccounts;
+use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
@@ -91,6 +92,12 @@ final class FederationCheckCommand extends Command
                 return self::FAILURE;
             }
             $this->info('Konten aus Ident: Ereignisse gehen an das Kontomodell des Moduls.');
+            if ($provider->isIdent()) {
+                $this->line('Passkey-Durchsetzung: '.PasskeyEnforcement::stage().'.');
+                if (PasskeyEnforcement::stage() === 'on' && ! $provider->secondFactor) {
+                    $this->warn('second_factor ist aus, die Passkey-Durchsetzung ein: Alle Konten unter der Pflicht werden abgewiesen. second_factor einschalten oder die Durchsetzung ausdrücklich ausschalten (eduksx:passkey-durchsetzung off).');
+                }
+            }
             $hold = ClaimAuthority::holdMappingWarning();
             if ($hold !== null) {
                 $this->warn($hold);

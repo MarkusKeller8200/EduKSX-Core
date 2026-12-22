@@ -28,4 +28,17 @@ return [
     'passkey_label_hint' => 'Nom court de l’appareil, p. ex. « Portable » (40 caractères au plus). Pas de noms ni d’autres données personnelles.',
     'passkey_biometrics_hint' => 'L’empreinte ou le visage n’est vérifié que sur votre appareil ; l’application ne reçoit aucune donnée biométrique. Les clés d’accès synchronisées sont conservées par le fournisseur de votre appareil (p. ex. Apple, Google ou Microsoft).',
     'passkey_last_factor' => 'Le dernier facteur ne peut pas être supprimé. Configurez-en d’abord un autre.',
+    'federation_passkey_required' => 'Ce compte nécessite une clé d’accès (passkey). Configurez-la auprès de votre service de connexion, puis connectez-vous avec elle.',
+    'federation_disrupted' => 'La connexion est actuellement perturbée. Veuillez réessayer plus tard. Si le problème persiste, adressez-vous à l’administration.',
+    'passkey_enforcement_refused' => [
+        'not_available' => 'Ceci n’est possible que si le module se connecte via EduKSX-Ident.',
+        'resolver_missing' => 'Ce module ne prend pas encore en charge l’obligation de clé d’accès.',
+        'not_privileged' => 'Vous n’avez pas le droit nécessaire.',
+        'wrong_stage' => 'L’état a changé entre-temps. Veuillez recharger la page.',
+        'recognition_off' => 'L’exploitant doit d’abord activer la reconnaissance du facteur d’EduKSX-Ident.',
+        'passkey_missing' => 'Veuillez d’abord confirmer avec votre clé d’accès.',
+        'claim_missing' => 'EduKSX-Ident n’a pas encore repris l’état de ce module. Faites-le relire dans l’administration d’EduKSX-Ident, puis confirmez à nouveau.',
+        'emergency_missing' => 'Les deux comptes d’urgence doivent être prêts.',
+        'account_missing' => 'Ce compte n’existe pas.',
+    ],
 ];

@@ -4,8 +4,10 @@ namespace EduKSX\Core\Platform;
 
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AccessManifest;
+use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Module;
 use EduKSX\Core\Spec\Schemas;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use stdClass;
@@ -58,9 +60,23 @@ final class Manifest
             'urls' => $urls,
             'data_license' => $config['data_license'] ?? null,
             'ui' => $config['ui'] ?? null,
+            'auth' => self::auth(),
         ];
 
         return array_filter($manifest, fn ($v) => $v !== null);
+    }
+
+    /**
+     * Stand der Passkey-Durchsetzung (KONZEPT-ANMELDUNG §3d PD1, PD12; #413): nur mit Anmeldung über Ident, erzeugt aus
+     * dem geltenden Stand der Instanz. Nie Fristen, Zahlen oder Zeitpunkte (PD10).
+     *
+     * @return array{passkey_enforcement: string}|null
+     */
+    private static function auth(): ?array
+    {
+        $stage = PasskeyEnforcement::published();
+
+        return $stage !== null ? ['passkey_enforcement' => $stage] : null;
     }
 
     /**
@@ -118,9 +134,17 @@ final class Manifest
 
     public static function response(Request $request): SymfonyResponse
     {
-        $json = (string) json_encode(self::build(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        try {
+            $json = (string) json_encode(self::build(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (QueryException $e) {
+            // Stand der Durchsetzung nicht lesbar: nie ein falsches `off` und kein fehlendes Feld, sonst hört Ident auf zu
+            // liefern (PD7); bei einem Fehler behält Ident den zuletzt gelesenen Stand
+            report($e);
+
+            return new Response('', 503, ['Cache-Control' => 'no-store', 'Retry-After' => '60', 'X-Robots-Tag' => 'noindex']);
+        }
         $etag = '"'.hash('sha256', $json).'"';
-        $headers = ['Content-Type' => 'application/json', 'ETag' => $etag, 'Cache-Control' => 'public, max-age=300'];
+        $headers = ['Content-Type' => 'application/json', 'ETag' => $etag, 'Cache-Control' => 'public, max-age=300', 'X-Robots-Tag' => 'noindex'];
         $match = array_map('trim', explode(',', (string) $request->headers->get('If-None-Match', '')));
         if (in_array($etag, $match, true) || in_array('W/'.$etag, $match, true)) {
             return new Response('', 304, $headers);

@@ -8,6 +8,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdTokenVerifier;
+use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
@@ -209,7 +210,9 @@ final class IdentClaims
 
             throw FederationFailed::because('step_up_failed');
         }
+        PasskeyEnforcement::assert($provider, $claims);   // erst nach dem Abgleich der Person (PM5, #396)
         self::store($request, $provider, $claims, $tokens, $nonce, $account);
+        PasskeyEnforcement::rememberProof($request, $provider, $claims, $account);
         FederationAudit::record('step_up.succeeded', $provider->key, $account);
     }
 

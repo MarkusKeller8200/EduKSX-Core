@@ -29,6 +29,9 @@ final class StepUp
 {
     public const SESSION = 'eduksx.step_up_at';
 
+    /** Zeitpunkt der letzten Bestätigung, wenn sie mit einem Passkey geschah (#396); sonst nicht gesetzt. */
+    public const SESSION_PASSKEY = 'eduksx.step_up_passkey_at';
+
     public const MAX_MINUTES = 10;
 
     /** @var (Closure(Authenticatable, string): bool)|null */
@@ -48,24 +51,47 @@ final class StepUp
     /** Liegt die letzte Bestätigung (Anmeldung mit zweitem Faktor oder Step-up) höchstens minutes() zurück? */
     public static function isFresh(Request $request): bool
     {
-        if (! $request->hasSession()) {
-            return false;
-        }
-        $at = (int) $request->session()->get(self::SESSION, 0);
-
-        return $at > 0 && now()->getTimestamp() - $at <= self::minutes() * 60;
+        return self::recent($request, self::SESSION);
     }
 
-    /** Bestätigung jetzt merken (nach Anmeldung mit zweitem Faktor oder richtigem Code). */
-    public static function confirmed(Request $request): void
+    /**
+     * Frisch und mit Passkey bestätigt (KONZEPT-ANMELDUNG §3d PM6)? Wahr nach {@see Passkeys} mit Benutzerverifikation
+     * oder nach einer Bestätigung über den Anbieter mit Passkey-Beleg; ein Code genügt nicht.
+     */
+    public static function isFreshWithPasskey(Request $request): bool
     {
-        $request->session()->put(self::SESSION, now()->getTimestamp());
+        return self::isFresh($request) && self::recent($request, self::SESSION_PASSKEY);
+    }
+
+    /**
+     * Bestätigung jetzt merken (nach Anmeldung mit zweitem Faktor oder richtigem Code). `$passkey` nur setzen, wenn der
+     * Passkey selbst geprüft wurde.
+     */
+    public static function confirmed(Request $request, bool $passkey = false): void
+    {
+        $now = now()->getTimestamp();
+        $request->session()->put(self::SESSION, $now);
+        if ($passkey) {
+            $request->session()->put(self::SESSION_PASSKEY, $now);
+        } else {
+            $request->session()->forget(self::SESSION_PASSKEY);
+        }
     }
 
     /** Bestätigung verwerfen (z. B. nach Abmelden oder Wechsel des zweiten Faktors). */
     public static function forget(Request $request): void
     {
-        $request->session()->forget(self::SESSION);
+        $request->session()->forget([self::SESSION, self::SESSION_PASSKEY]);
+    }
+
+    private static function recent(Request $request, string $key): bool
+    {
+        if (! $request->hasSession()) {
+            return false;
+        }
+        $at = (int) $request->session()->get($key, 0);
+
+        return $at > 0 && now()->getTimestamp() - $at <= self::minutes() * 60;
     }
 
     /** Code prüfen: eigene Prüfung des Moduls oder TOTP gegen `two_factor_secret` (Wiederverwendung gesperrt). */

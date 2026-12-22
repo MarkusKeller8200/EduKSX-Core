@@ -28,4 +28,17 @@ return [
     'passkey_label_hint' => 'Nome breve del dispositivo, p. es. «Portatile» (al massimo 40 caratteri). Niente nomi né altri dati personali.',
     'passkey_biometrics_hint' => 'L’impronta o il volto vengono verificati solo sul suo dispositivo; l’applicazione non riceve dati biometrici. Le passkey sincronizzate sono conservate dal fornitore del dispositivo (p. es. Apple, Google o Microsoft).',
     'passkey_last_factor' => 'L’ultimo fattore non può essere rimosso. Configurarne prima un altro.',
+    'federation_passkey_required' => 'Per questo account è necessaria una passkey. Configurarla presso il servizio di accesso e poi accedere con la passkey.',
+    'federation_disrupted' => 'L’accesso è al momento disturbato. Riprovare più tardi. Se il problema persiste, rivolgersi all’amministrazione.',
+    'passkey_enforcement_refused' => [
+        'not_available' => 'Possibile solo se il modulo accede tramite EduKSX-Ident.',
+        'resolver_missing' => 'Questo modulo non supporta ancora l’obbligo di passkey.',
+        'not_privileged' => 'Non dispone del diritto necessario.',
+        'wrong_stage' => 'Lo stato è cambiato nel frattempo. Ricaricare la pagina.',
+        'recognition_off' => 'Il gestore deve prima attivare il riconoscimento del fattore di EduKSX-Ident.',
+        'passkey_missing' => 'Confermare prima con la passkey.',
+        'claim_missing' => 'EduKSX-Ident non ha ancora ripreso lo stato di questo modulo. Farlo rileggere nell’amministrazione di EduKSX-Ident e poi confermare di nuovo.',
+        'emergency_missing' => 'Entrambi gli account di emergenza devono essere pronti.',
+        'account_missing' => 'Questo account non esiste.',
+    ],
 ];

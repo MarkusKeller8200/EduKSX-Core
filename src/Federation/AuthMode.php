@@ -135,6 +135,9 @@ final class AuthMode
             if (! StepUp::isFresh($request)) {
                 throw AuthModeRefused::because('step_up_missing');
             }
+            if ($mode === 'local' && PasskeyEnforcement::stage() === 'on' && ! StepUp::isFreshWithPasskey($request)) {
+                throw AuthModeRefused::because('passkey_missing');   // beendet auch die Passkey-Durchsetzung (PM6, #396)
+            }
             $provider = null;
             if ($mode !== 'local') {
                 $provider = self::probe($request, $accountId);
@@ -153,6 +156,9 @@ final class AuthMode
         }
         self::store($mode, $provider, $mode === 'local' ? 'step_up' : 'probe');
         self::log('auth.mode_changed', $accountId, ['from' => $from, 'to' => $mode, 'provider' => $provider]);
+        if ($mode === 'local') {
+            PasskeyEnforcement::endForLocalMode($admin);
+        }
         if ($mode !== 'local' && $accounts instanceof ModeAccounts) {
             $accounts->revokeLocalSessions($admin);
         }
@@ -174,6 +180,7 @@ final class AuthMode
         }
         self::store('local', null, 'command');
         self::log('auth.mode_changed', null, ['from' => $from, 'to' => 'local', 'provider' => null, 'account' => Str::isUuid($accountId) ? strtolower($accountId) : null], 'command', new Actor('console'));
+        PasskeyEnforcement::endForLocalMode(null, new Actor('console'));
         event(new AuthModeChanged($from, 'local', null));
     }
 

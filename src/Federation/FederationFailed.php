@@ -24,6 +24,8 @@ final class FederationFailed extends RuntimeException
         'domain', 'step_up_failed', 'subject_mismatch',
         // Claims von Ident (#221, P221-12)
         'refresh_failed', 'organization_mismatch', 'claims_invalid', 'state_stale',
+        // Passkey-Pflicht mit Ident (#396, PM3, PM7, PM8)
+        'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)

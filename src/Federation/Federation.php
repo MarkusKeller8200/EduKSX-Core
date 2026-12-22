@@ -39,6 +39,19 @@ final class Federation
     /** Schlüssel des allgemeinen Hinweises in der Sitzung (Flash) und des Fehlercodes in den Anfrage-Attributen. */
     public const FAILURE = 'eduksx_federation_error';
 
+    /**
+     * Schlüssel der Adresse in der Sitzung (Flash), unter der die Person beim Anmeldedienst einen Passkey einrichtet (PM8,
+     * #396). Gesetzt neben dem Hinweis, wenn eine Anmeldung ohne Passkey abgewiesen wurde; das Modul zeigt sie als Link.
+     */
+    public const PASSKEY_SETUP = 'eduksx_passkey_setup_url';
+
+    /**
+     * Anbieter, bei dem die nächste Anmeldung dieser Sitzung neu beginnen muss (nur der Schlüssel, #396): Nach einer
+     * Abweisung ohne Passkey bestünde beim Anmeldedienst sonst die Sitzung mit Passwort weiter, und jeder neue Versuch
+     * scheiterte wieder.
+     */
+    public const SESSION_REAUTHENTICATE = 'eduksx.federation.reauthenticate';
+
     /** @var (Closure(Request, Identity): Response)|null */
     private static ?Closure $completer = null;
 

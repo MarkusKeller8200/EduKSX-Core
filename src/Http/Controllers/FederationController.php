@@ -13,7 +13,9 @@ use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\IdTokenVerifier;
+use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\Provider;
+use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
 use EduKSX\Core\Federation\TokenSet;
 use EduKSX\Core\Platform\IdentModules;
@@ -59,7 +61,12 @@ final class FederationController
             return $this->failed($request, $e);
         }
 
-        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]))));
+        $url = AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]));
+        if ($request->session()->pull(Federation::SESSION_REAUTHENTICATE) === $config->key) {
+            $url .= '&prompt=login';   // nach einer Abweisung ohne Passkey nicht die alte Sitzung beim Anbieter weiterverwenden (#396)
+        }
+
+        return self::noReferrer(redirect()->away($url));
     }
 
     /** Frische Bestätigung des zweiten Faktors beim Anbieter (#353; Art ident: R7, #221, P221-11). */
@@ -143,6 +150,7 @@ final class FederationController
         $kept = false;
 
         try {
+            PasskeyEnforcement::assert($config, $claims);   // vor jeder Sitzung und jeder offenen Verknüpfung (PM8, #396)
             $request->session()->regenerate();
             IdentModules::forget($request->session());
             $guard = Auth::guard(config('eduksx.federation.guard'));
@@ -160,7 +168,7 @@ final class FederationController
 
             return self::noReferrer($response);
         } catch (FederationFailed $e) {
-            return $this->failed($request, $e);
+            return $this->failed($request, $e, $e->reason === 'passkey_required' ? IdentityLinks::accountFor($identity) : null);
         } finally {
             if (! $kept) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // niemand angemeldet: Token wird nicht gebraucht (#405)
@@ -217,7 +225,7 @@ final class FederationController
             throw $e;
         }
         $request->session()->regenerate();
-        StepUp::confirmed($request);
+        StepUp::confirmed($request, passkey: ProviderFactor::passkey($config, $claims));
 
         return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed')));
     }
@@ -229,7 +237,7 @@ final class FederationController
         FederationAudit::record('step_up.failed', $config->key, $user !== null ? (string) $user->getAuthIdentifier() : null, $e->reason);
         $target = Route::has('eduksx.step-up') ? route('eduksx.step-up') : url('/');
 
-        return self::noReferrer(redirect($target)->with('status', __('eduksx::auth.federation_step_up_failed')));
+        return self::noReferrer(redirect($target)->with(['status' => self::message($e, 'federation_step_up_failed')] + self::setupLink($e)));
     }
 
     private static function user(): ?Authenticatable
@@ -285,12 +293,34 @@ final class FederationController
         return self::noReferrer(redirect($after));
     }
 
-    private function failed(Request $request, FederationFailed $e): Response
+    /** Hinweis zur Passkey-Pflicht (PM3, PM8); sonst der allgemeine Text ohne Grund. */
+    private static function message(FederationFailed $e, string $default): string
+    {
+        return (string) __('eduksx::auth.'.match ($e->reason) {
+            'passkey_required' => 'federation_passkey_required',
+            'passkey_claim_missing', 'passkey_recognition_off' => 'federation_disrupted',
+            default => $default,
+        });
+    }
+
+    /** @return array<string, string> Adresse der Einrichtung beim Anmeldedienst, nur bei `passkey_required` */
+    private static function setupLink(FederationFailed $e): array
+    {
+        $url = config('eduksx.federation.passkey_setup_url');
+
+        return $e->reason === 'passkey_required' && is_string($url) && str_starts_with($url, 'https://') ? [Federation::PASSKEY_SETUP => $url] : [];
+    }
+
+    /** @param  ?string  $accountId  nur bei `passkey_required` (PM8); sonst bleibt das Konto aus dem Eintrag */
+    private function failed(Request $request, FederationFailed $e, ?string $accountId = null): Response
     {
         $request->attributes->set(Federation::FAILURE, $e->reason);
-        FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, null, $e->reason);
+        if ($e->reason === 'passkey_required') {
+            $request->session()->put(Federation::SESSION_REAUTHENTICATE, (string) $request->route('provider'));
+        }
+        FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason);
 
         return self::noReferrer(redirect((string) config('eduksx.auth.login_path', '/anmelden'))
-            ->with(Federation::FAILURE, __('eduksx::auth.federation_failed')));
+            ->with([Federation::FAILURE => self::message($e, 'federation_failed')] + self::setupLink($e)));
     }
 }
