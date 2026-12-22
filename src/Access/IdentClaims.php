@@ -8,6 +8,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdTokenVerifier;
+use EduKSX\Core\Federation\ModuleAssignment;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
@@ -115,6 +116,44 @@ final class IdentClaims
         if ($organization !== null && AccessState::enabled() && ! AccessState::local()) {
             AccessState::track($organization);   // Abgleich für diese Organisation aufnehmen (R38)
         }
+    }
+
+    /**
+     * Zuweisung der Person zu diesem Modul aus den eben geprüften Claims, für das Anlegen eines Kontos (#414); null ohne
+     * geltende Rolle, bei ungültigen Claims und bei Anbietern ausser Ident. Speichert nichts.
+     *
+     * @param  array<string, mixed>  $claims  geprüfte Claims ({@see IdTokenVerifier::verifyWithClaims()})
+     */
+    public static function assignment(Provider $provider, array $claims): ?ModuleAssignment
+    {
+        $module = config('eduksx.module');
+        if (! $provider->isIdent() || ! is_string($module) || $module === '') {
+            return null;
+        }
+        $claims = self::withObjects($claims);
+        $now = CarbonImmutable::now('UTC');
+        $roles = [];
+        $platformRoles = [];
+        try {
+            if (isset($claims['eduksx_roles'])) {
+                $claim = RoleClaim::read($claims, $module, (string) self::organizationOf($claims), $provider->clientId, $now);
+                if ($claim->actor !== RoleClaim::PERSON) {
+                    return null;   // Gäste und Dienste erhalten kein Konto
+                }
+                $roles = array_values(array_unique(array_map(fn (ClaimEntry $e): string => $e->role, $claim->entriesAt($now))));
+            }
+            if (isset($claims['eduksx_platform'])) {
+                $platform = PlatformClaim::read($claims, $module, $provider->clientId, $now);
+                if ($platform->actor !== RoleClaim::PERSON) {
+                    return null;
+                }
+                $platformRoles = array_values(array_unique(array_map(fn (PlatformEntry $e): string => $e->role, $platform->entriesAt($now))));
+            }
+        } catch (InvalidRoleClaim) {
+            return null;
+        }
+
+        return $roles === [] && $platformRoles === [] ? null : new ModuleAssignment($roles !== [] ? self::organizationOf($claims) : null, $roles, $platformRoles);
     }
 
     /**
@@ -363,6 +402,7 @@ final class IdentClaims
         if (! $provider->secondFactor) {
             unset($claims['amr']);   // zählt nur bei freigegebenem zweiten Faktor, auch wenn die Freigabe später endet (Plan §3 Regel 4)
         }
+        $claims = self::withObjects($claims);
         $now = CarbonImmutable::now('UTC');
         if (isset($claims['eduksx_roles'])) {
             try {
@@ -448,6 +488,24 @@ final class IdentClaims
         }
 
         return null;
+    }
+
+    /**
+     * `modules` ohne Eintrag ist nach dem Dekodieren eine leere Liste, das Schema verlangt ein Objekt. Sonst gälte ein Token
+     * ohne Modulrollen als ungültig, auch wenn die Person Plattformrollen hat.
+     *
+     * @param  array<string, mixed>  $claims
+     * @return array<string, mixed>
+     */
+    private static function withObjects(array $claims): array
+    {
+        foreach (['eduksx_roles', 'eduksx_platform'] as $name) {
+            if (is_array($claims[$name] ?? null) && ($claims[$name]['modules'] ?? null) === []) {
+                $claims[$name]['modules'] = (object) [];
+            }
+        }
+
+        return $claims;
     }
 
     /** @param  array<string, mixed>  $claims */

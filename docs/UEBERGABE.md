@@ -13,7 +13,21 @@ danach wird er geschlossen.
 | #352, #95, #86, #365, #386, #98 in den Meilenstein «0.13.0 – Notfallkonten und Benutzerverwaltung» verschoben (Kachel 22.12.2026); Glossary #202 wartet auf #352 | Erledigt |
 | Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
 | Ein Modul auf test auf 0.11.0-beta.1 umstellen und #401, #402 und #405 dort prüfen | Offen |
-| #401, #402, #404, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| #401, #402, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+
+## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)
+
+Auftrag Markus vom 22.12.2026 (Core vollständig umsetzen). Datenschutzprüfung in zwei Durchgängen, Auflagen eingearbeitet;
+Plan und Entscheide in [PLAN-OIDC-CLIENT-2026-12.md](PLAN-OIDC-CLIENT-2026-12.md) §11.
+
+| Punkt | Status |
+| --- | --- |
+| #419: `Federation::startLink()` und `start(…, freshLogin: true)` | Im Test |
+| #414: `ProvisionsWithProfile` mit Zuweisung, unbestätigte E-Mail-Adresse kommt nicht an | Im Test |
+| #415: Back-Channel-Logout, Schalter ab Werk aus | Im Test |
+| #417: Zugriffstoken von Ident für Dienste, Schalter ab Werk aus | Im Test |
+| Ident: Brücke stellt für Dienste `scope` und `actor` = `service` aus, Back-Channel-Adresse je Modul eintragen | Offen |
+| Auf test mit Zitadel erproben, bevor ein Modul `backchannel_logout` oder `service_accounts.ident` einschaltet | Offen |
 
 ## #409 und #410 (22.12.2026, Freigabe Markus)
 
@@ -32,7 +46,7 @@ Branch `claude/project-thread-1kvfoy`. Datenschutzprüfung des Codes: «mit Aufl
 
 | Punkt | Status |
 | --- | --- |
-| #404: Migration `2026_12_22_000100` ergänzt `clear_erasable`, `target_salt` und den Index auf das Ziel; `000500` und `000800` legen sie bei anderer Reihenfolge selbst an; Leeren ohne `erased_at` bricht nicht ab | Im Test |
+| #404: Migration `2026_12_22_000100` ergänzt `clear_erasable`, `target_salt` und den Index auf das Ziel; `000500` und `000800` legen sie bei anderer Reihenfolge selbst an; Leeren ohne `erased_at` bricht nicht ab | Erledigt |
 | #405: Refresh-Token, das der Core nicht behält, wird widerrufen (Bestätigung, Anmeldung, Erneuerung) | Im Test |
 | Widerruf auch in Randfällen (gleichzeitiges Abmelden, Antwort ohne ID-Token), Verhalten von Ident bei Sperre: #409 | Erledigt |
 | Vormerkung zum Leeren geht bei einem zweiten Halt verloren: #410 | Erledigt |

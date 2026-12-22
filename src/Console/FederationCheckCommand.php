@@ -6,12 +6,16 @@ use EduKSX\Core\Access\ClaimAuthority;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
+use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Jwks;
 use EduKSX\Core\Federation\ModeAccounts;
+use EduKSX\Core\Http\Middleware\EndFederatedSession;
+use EduKSX\Core\Service\IdentServiceTokens;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Throwable;
 
@@ -82,6 +86,28 @@ final class FederationCheckCommand extends Command
         $this->info('Client-Geheimnis: gesetzt.');
         if ($metadata->endSessionEndpoint === null) {
             $this->warn('Der Anbieter nennt keine Abmeldeadresse: Abmelden beendet nur die Sitzung im Modul.');
+        }
+        if (FederatedSessions::enabled()) {
+            if (! Schema::hasTable(FederatedSessions::TABLE)) {
+                $this->error('Abmeldung vom Anbieter: Tabelle '.FederatedSessions::TABLE.' fehlt (vendor:publish --tag='.Federation::MIGRATIONS_TAG.', dann migrate).');
+
+                return self::FAILURE;
+            }
+            if (! in_array(EndFederatedSession::class, app('router')->getMiddlewareGroups()['web'] ?? [], true)) {
+                $this->error('Abmeldung vom Anbieter: Die Gruppe «web» enthält die Prüfung nicht (Middleware eduksx.federation.session).');
+
+                return self::FAILURE;
+            }
+            $this->info('Abmeldung vom Anbieter: beim Anbieter eintragen: '.route('eduksx.federation.backchannel-logout', ['provider' => $provider->key]));
+        }
+        if (IdentServiceTokens::enabled() && $provider->key === config('eduksx.federation.ident_provider')) {
+            $problem = IdentServiceTokens::misconfiguration();
+            if ($problem !== null) {
+                $this->error('Zugriffstoken von Diensten: '.$problem);
+
+                return self::FAILURE;
+            }
+            $this->info('Zugriffstoken von Diensten: eingeschaltet.');
         }
         if ($provider->key === IdentAccountEvents::providerKey()) {
             $problem = IdentAccountEvents::misconfiguration();

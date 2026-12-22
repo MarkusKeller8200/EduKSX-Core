@@ -255,6 +255,9 @@ return [
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
         'profile_claims' => [],                 // #184 F2: an syncProfile() (nur email, given_name, family_name, name, locale; Zweck je Feld in DATENSCHUTZ.md)
+        // Abmeldung vom Anbieter annehmen (Back-Channel-Logout, #415): POST {prefix}/{anbieter}/abmeldung beim Anbieter
+        // eintragen; braucht die Tabelle federation_logout_marks. Sitzungen über den Anbieter enden dann nach höchstens 24 Stunden
+        'backchannel_logout' => false,
         'ident_provider' => null,               // Schlüssel des Anbieters für Ident (#184): Sperre, Löschung, Organisation aus S4 ans Modul (AccountLifecycle)
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
@@ -522,6 +525,13 @@ return [
     | Tabellen: php artisan vendor:publish --tag=eduksx-service-account-migrations
     */
     'service_accounts' => [
+        // Zugriffstoken von Ident für Dienste (Client Credentials, #417), zusätzlich zu den Servicekonten und mit denselben
+        // Scopes: Anbieter aus federation.ident_provider; audience = Zielgruppe der API dieses Moduls (`aud`)
+        'ident' => [
+            'enabled' => (bool) env('EDUKSX_IDENT_SERVICE_TOKENS', false),
+            'audience' => env('EDUKSX_IDENT_SERVICE_AUDIENCE'),
+            'per_minute' => 120,                // Abruflimit je Dienst
+        ],
         'scopes' => [],
         'scope_abilities' => [],
         'ability' => null,

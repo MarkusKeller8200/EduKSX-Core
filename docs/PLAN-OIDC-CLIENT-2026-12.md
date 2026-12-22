@@ -207,3 +207,18 @@ Code im Modul. Step-up (R7): `GET {präfix}/{anbieter}/bestaetigen` mit `prompt=
 Bekannt: Ein Entzug der Zugehörigkeit (`membership.removed_by_ident`) löscht den Zustand nicht; er wirkt mit der nächsten
 Erneuerung, höchstens nach 5 Minuten (R18), und über `AccountLifecycle::removeMembership()` sofort auf die Sitzungen.
 
+## 11. Anbindung der Module (#414, #415, #417, #419)
+
+Grundlage KONZEPT-ANMELDUNG §4 und KONZEPT-PLATTFORM S2. Datenschutzprüfung am 22.12.2026 in zwei Durchgängen: «mit
+Auflagen»; die Auflagen vor dem Merge sind umgesetzt.
+
+| Nr. | Punkt | Umsetzung | Status |
+| --- | --- | --- | --- |
+| AM1 | Verknüpfen aus einer angemeldeten Sitzung | `Federation::startLink()`: neue Anmeldung beim Anbieter, nie ein neues Konto, nie ein Wechsel der Person, bestätigt wird nur das angemeldete Konto | Im Test |
+| AM2 | Neues Konto | `ProvisionsWithProfile` nur mit geltender Zuweisung aus dem geprüften Token; Gäste und Dienste nie; Anlegen und Verknüpfen in einer Transaktion | Im Test |
+| AM3 | E-Mail-Adresse | nur wenn Ident sie als bestätigt nennt, beim Anlegen und beim Abgleich | Im Test |
+| AM4 | Abmeldung vom Anbieter | Marken nur als HMAC, 24 Stunden, stündlich gelöscht; Vergleich über `iat`; jede Meldung wirkt einmal (`jti`); trifft auch eine offene Bestätigung | Im Test |
+| AM5 | Sitzungsdauer über den Anbieter | mit eingeschalteter Abmeldung höchstens 24 Stunden | Im Test |
+| AM6 | Dienste | Beleg `actor` = `service` Pflicht, Rechte nur aus `scope`, höchstens 5 Minuten, Abruflimit je Dienst | Im Test |
+| AM7 | Grenze | Trifft die Abmeldung zwischen der Anmeldung beim Anbieter und dem Ausstellen des ID-Tokens ein, bleibt die Sitzung | Erledigt |
+| AM8 | Neue Anmeldung auch beim gewöhnlichen ersten Verknüpfen | eigenes Issue | Offen |

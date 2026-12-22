@@ -292,6 +292,11 @@
         },
         {
             "von": "Console",
+            "nach": "Http",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
             "nach": "Kern",
             "rueckbezug": false
         },
@@ -313,6 +318,11 @@
         {
             "von": "Console",
             "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Service",
             "rueckbezug": false
         },
         {
@@ -643,6 +653,11 @@
         {
             "von": "Service",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Service",
+            "nach": "Federation",
             "rueckbezug": false
         },
         {

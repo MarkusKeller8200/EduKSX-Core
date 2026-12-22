@@ -71,18 +71,74 @@ final class Federation
      * Geprüfte Identität übergeben; wirft FederationFailed, wenn nichts eingerichtet ist.
      *
      * @param  array<string, ?string>  $profile  freigegebene Profilangaben (#184 F2); nur FederatedLogin gibt sie an
-     *                                           `ProfileSync` weiter, ein eigener Abschluss (completeUsing) erhält sie nicht
+     *                                           `ProfileSync` und `ProvisionsWithProfile` weiter, ein eigener Abschluss
+     *                                           (completeUsing) erhält sie nicht
+     * @param  ModuleAssignment|null  $assignment  Zuweisung zum Modul aus dem ID-Token von Ident (#414)
      */
-    public static function complete(Request $request, Identity $identity, #[\SensitiveParameter] array $profile = []): Response
+    public static function complete(Request $request, Identity $identity, #[\SensitiveParameter] array $profile = [], ?ModuleAssignment $assignment = null): Response
     {
         if (self::$completer !== null) {
             return (self::$completer)($request, $identity);
         }
         if (self::$accounts !== null) {
-            return FederatedLogin::complete($request, $identity, self::$accounts, $profile);
+            return FederatedLogin::complete($request, $identity, self::$accounts, $profile, $assignment);
         }
 
         throw FederationFailed::because('not_configured');
+    }
+
+    /**
+     * Konto-ID der angemeldeten Person im Guard der Anmeldung; null ohne Anmeldung.
+     *
+     * @internal
+     */
+    public static function currentAccount(): ?string
+    {
+        $guard = config('eduksx.federation.guard');
+        $user = Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->user();
+
+        return $user !== null ? (string) $user->getAuthIdentifier() : null;
+    }
+
+    /**
+     * Anmeldung beim Anbieter aus eigenem Code des Moduls beginnen (Weiterleitung zum Anbieter), z. B. zum Verknüpfen aus
+     * «Mein Konto». Mit `$freshLogin` verlangt Core dort immer eine neue Anmeldung (`prompt=login`, `max_age=0`) und
+     * prüft beim Rücksprung `auth_time`; sonst scheitert die Anmeldung mit `login_not_fresh`. So wird auf einem
+     * geteilten Gerät nie die noch offene Sitzung einer anderen Person verknüpft (#419). Die Angabe liegt in der Sitzung
+     * und kommt nur vom Aufruf hier, nie aus der Adresse.
+     *
+     * Zum Verknüpfen des angemeldeten Kontos ist {@see startLink()} da.
+     *
+     * Wirft FederationFailed, wenn es den Anbieter nicht gibt oder er nicht erreichbar ist.
+     */
+    public static function start(Request $request, string $provider, bool $freshLogin = false): Response
+    {
+        return self::authorize($request, $provider, $freshLogin, null);
+    }
+
+    /**
+     * Das angemeldete Konto mit einer Identität beim Anbieter verknüpfen, z. B. aus «Mein Konto» (#419). Verlangt immer
+     * eine neue Anmeldung beim Anbieter. Core legt beim Rücksprung kein neues Konto an, meldet niemand anderen an und
+     * lässt nur dieses Konto mit dem Passwort bestätigen. Gehört die Identität schon zu einem anderen Konto, scheitert der
+     * Vorgang mit `already_linked`, nach einer Abmeldung oder einem Wechsel mit `subject_mismatch`. Einen eigenen Abschluss
+     * (completeUsing) ruft Core dabei nicht auf; es braucht den `AccountResolver`.
+     *
+     * Wirft FederationFailed wie {@see start()} und mit `subject_mismatch`, wenn im Guard der Anmeldung niemand angemeldet ist.
+     */
+    public static function startLink(Request $request, string $provider): Response
+    {
+        return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'));
+    }
+
+    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor): Response
+    {
+        $config = self::enabled() ? self::provider($provider) : null;
+        if ($config === null) {
+            throw FederationFailed::because('unknown_provider');
+        }
+        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor);
+
+        return redirect()->away($url)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
     }
 
     /**

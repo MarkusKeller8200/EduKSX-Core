@@ -24,6 +24,8 @@ final class FederationFailed extends RuntimeException
         'domain', 'step_up_failed', 'subject_mismatch',
         // Claims von Ident (#221, P221-12)
         'refresh_failed', 'organization_mismatch', 'claims_invalid', 'state_stale',
+        // neue Anmeldung verlangt (#419), Abmeldung vom Anbieter (#415), Zugriffstoken von Diensten (#417)
+        'login_not_fresh', 'token_type', 'replayed', 'logout_failed',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)
