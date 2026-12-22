@@ -387,6 +387,51 @@ final class SecurityRetentionTest extends TestCase
         $this->assertSame(1, SecurityLog::forget('4711'), 'Zahl unter einem Schlüssel, der eine Kennung nennt');
     }
 
+    /** #410: Ein zweiter Halt übernimmt die Vormerkung nach einer Kontolöschung; nachgeholt wird mit dem letzten Halt. */
+    public function test_zweiter_halt_uebernimmt_die_vormerkung_der_kontoloeschung(): void
+    {
+        SecurityLog::record('login.failed', self::ORG, [], null, new Actor('user', self::PERSON));
+        SecurityLog::record('roles.changed', self::ORG, ['user_id' => self::PERSON], null, new Actor('user', self::ADMIN));
+        $select = ['event_ids' => array_map(strval(...), DB::table('security_events')->pluck('event_id')->all())];
+        $first = SecurityHolds::place(self::ORG, 'DSB-9', SecurityHolds::PROCEEDING, $select, now()->addMonth());
+        $this->assertSame(0, SecurityLog::forget(self::PERSON));
+
+        $second = SecurityHolds::place(self::ORG, 'DSB-10', SecurityHolds::PROCEEDING, $select, now()->addMonth());
+        $this->assertEqualsCanonicalizing(['actor', 'erase'], DB::table('security_hold_entries')->where('security_hold_id', $second)->pluck('forget_mode')->all());
+
+        SecurityHolds::release(self::ORG, $first);
+        $this->assertSame(self::PERSON, DB::table('security_events')->where('action', 'login.failed')->value('actor_id'), 'der zweite Halt wirkt');
+        SecurityHolds::release(self::ORG, $second);
+        $this->assertNull(DB::table('security_events')->where('action', 'login.failed')->value('actor_id'));
+        $this->assertSame(0, DB::table('security_events')->whereRaw('lower(cast(details as text)) like ?', ['%'.self::PERSON.'%'])->count());
+        $this->assertSame(1, DB::table('security_events')->whereNotNull('erased_at')->count());
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
+    /** #410: Halte von vor der Korrektur tragen die Vormerkung nicht; sie geht beim Aufheben auf den verbleibenden Halt über. */
+    public function test_vormerkung_geht_beim_aufheben_auf_den_verbleibenden_halt_ueber(): void
+    {
+        SecurityLog::record('roles.changed', self::ORG, ['user_id' => self::PERSON], null, new Actor('user', self::ADMIN));
+        $select = ['event_ids' => [(string) DB::table('security_events')->value('event_id')]];
+        $first = SecurityHolds::place(self::ORG, 'DSB-11', SecurityHolds::PROCEEDING, $select, now()->addMonth());
+        $second = SecurityHolds::place(self::ORG, 'DSB-12', SecurityHolds::PROCEEDING, $select, now()->addMonth());
+        SecurityLog::forget(self::PERSON);
+        DB::table('security_hold_entries')->where('security_hold_id', $second)->update(['forget_mode' => null]);
+
+        SecurityHolds::release(self::ORG, $first);
+        $this->assertSame('erase', DB::table('security_hold_entries')->where('security_hold_id', $second)->value('forget_mode'));
+        SecurityHolds::release(self::ORG, $second);
+        $this->assertSame(1, DB::table('security_events')->whereNotNull('erased_at')->count());
+    }
+
+    public function test_vormerkungen_zusammenfuehren(): void
+    {
+        foreach ([[null, null, null], [null, 'actor', 'actor'], ['target', null, 'target'], ['actor', 'actor', 'actor'], ['actor', 'target', 'both'],
+            ['both', 'actor', 'both'], ['erase', 'both', 'erase'], ['actor', 'erase', 'erase']] as [$a, $b, $expected]) {
+            $this->assertSame($expected, SecurityHolds::mergeForget($a, $b));
+        }
+    }
+
     /** Auflage der Datenschutzprüfung: Das Ende eines Ziels gilt auch, wenn der Ende-Eintrag vor den übrigen geleert wird. */
     public function test_ende_gilt_auch_nach_dem_leeren_des_ende_eintrags(): void
     {

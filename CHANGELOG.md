@@ -45,6 +45,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `2026_12_18_000500` und `2026_12_18_000800` legen abhängige Spalten jetzt auch bei anderer Reihenfolge selbst an.
 - **Refresh-Token von Ident, das der Core nicht behält, wird widerrufen (#405):** nach gescheiterter Bestätigung,
   abgewiesener Anmeldung und abgewiesener Erneuerung. Die laufende Sitzung behält ihr eigenes Token.
+- **Refresh-Token von Ident auch in Randfällen widerrufen (#409):** Endet die Sitzung, während eine zweite Anfrage das
+  Token erneuert, entsteht der gelöschte Claim-Zustand nicht neu, und das neue Token wird widerrufen. Dasselbe gilt für
+  ein Refresh-Token aus einer Antwort ohne ID-Token und bei unerwarteten Fehlern. `Testing\FakeIdent` kennt neu
+  `$mode = 'no_id_token'`.
+- **Vormerkung zum Leeren bleibt bei einem zweiten Halt erhalten (#410):** `SecurityHolds::place()` übernimmt, was ein
+  laufender Halt auf demselben Eintrag nach einer Löschung vorgemerkt hat. Beim Aufheben geht die Vormerkung auf die
+  verbleibenden Halte über; das hilft auch Halten, die vor dem Update gesetzt wurden, solange der erste noch läuft.
 - **Zweiter Faktor über Ident (#402; KONZEPT-ANMELDUNG §4 «Belege je Anbieterart»):** Der Core erkennt ihn an `mfa` in
   `amr`; bisher verlangte er `acr` = `mfa`, das Zitadel nicht liefert. Im Claim-Zustand steht nur das Ergebnis, nie das
   verwendete Mittel. Die Bestätigung schickt kein `acr_values` mehr. Neu nennt `ProviderFactor::passkey()` den Beleg für

@@ -1,7 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 22.12.2026 (61): Nicht verwendete Refresh-Tokens von Ident werden auch in Randfällen widerrufen (#409), und ein
+> zweiter Halt behält die Vormerkung zum Leeren (#410), beides im Test.
+>
 > Stand 22.12.2026 (60): Lücken im Sicherheitsprotokoll bei anderer Reihenfolge der Migrationen geschlossen (#404), nicht
-> verwendete Refresh-Tokens von Ident werden widerrufen (#405), beides im Test. Offen: #409, #410 (`triage`).
+> verwendete Refresh-Tokens von Ident werden widerrufen (#405), beides im Test. Folgepunkte: #409, #410 (Stand 61).
 >
 > Stand 22.12.2026 (59): Zweiter Faktor von Ident über `amr` statt `acr` im Test (#402, KONZEPT-ANMELDUNG §4); Beleg für
 > eine Anmeldung mit Passkey vorbereitet, die Pflicht folgt mit #396. Offen: Erprobung auf test.

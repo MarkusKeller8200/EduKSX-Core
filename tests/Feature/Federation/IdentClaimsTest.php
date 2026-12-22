@@ -18,11 +18,16 @@ use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Testing\FakeIdent;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
+use Illuminate\Cache\Events\WritingKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -531,6 +536,152 @@ final class IdentClaimsTest extends TestCase
 
         $this->assertCount(2, array_unique($this->ident->revoked));
         $this->assertContains($held, $this->ident->revoked);
+    }
+
+    /** Führt den Schritt aus, sobald der Anbieter auf die Erneuerung geantwortet hat (gleichzeitige zweite Anfrage). */
+    private function duringRenewal(\Closure $step): void
+    {
+        $done = false;
+        Event::listen(ResponseReceived::class, function (ResponseReceived $event) use ($step, &$done): void {
+            if (! $done && str_contains($event->request->body(), 'grant_type=refresh_token')) {
+                $done = true;
+                $step();
+            }
+        });
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+    }
+
+    /** Zweite Anfrage derselben Sitzung (gleicher Griff). */
+    private static function parallelRequest(): Request
+    {
+        $session = new Store('parallel', new ArraySessionHandler(10));
+        $session->put(IdentClaims::SESSION, session(IdentClaims::SESSION));
+        $request = Request::create('/parallel');
+        $request->setLaravelSession($session);
+
+        return $request;
+    }
+
+    /** #409: Der gelöschte Zustand entsteht nicht neu, das eben ausgestellte Token wird widerrufen. */
+    public function test_abmelden_waehrend_der_erneuerung_legt_den_zustand_nicht_neu_an(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $parallel = self::parallelRequest();
+        $this->duringRenewal(fn () => IdentClaims::forget($parallel));
+
+        $this->assertFalse($this->probe()['allowed']);
+        $this->assertSame(1, $this->ident->refreshes);
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertNull(session(IdentClaims::SESSION));
+        $this->assertCount(2, array_unique($this->ident->revoked));
+        $this->assertContains($held, $this->ident->revoked);
+    }
+
+    /** #409: Das Abmelden fällt genau zwischen Prüfung und Speichern; die Löschmarke räumt auf. */
+    public function test_abmelden_unmittelbar_vor_dem_speichern_der_erneuerung(): void
+    {
+        $this->login();
+        $parallel = self::parallelRequest();
+        $key = (fn (string $handle): string => self::key($handle))->bindTo(null, IdentClaims::class)((string) session(IdentClaims::SESSION));
+        $renewed = false;
+        $this->duringRenewal(function () use (&$renewed): void {
+            $renewed = true;
+        });
+        Event::listen(WritingKey::class, function (WritingKey $event) use ($key, $parallel, &$renewed): void {
+            if ($renewed && $event->key === $key) {
+                $renewed = false;
+                IdentClaims::forget($parallel);
+            }
+        });
+
+        $this->assertFalse($this->probe()['allowed']);
+        $this->assertFalse($renewed, 'das Abmelden lief vor dem Speichern');
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertCount(2, array_unique($this->ident->revoked));
+    }
+
+    public function test_loeschung_des_kontos_waehrend_der_erneuerung_widerruft_das_neue_token(): void
+    {
+        $this->login();
+        $this->duringRenewal(fn () => IdentClaims::forgetSubject(FakeIdent::ISSUER, $this->ident->subject));
+
+        $this->assertFalse($this->probe()['allowed']);
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertCount(1, $this->ident->revoked, 'das bisherige Token ist ohne Griff nicht lesbar; Ident macht es ungültig');
+    }
+
+    public function test_anmeldung_ohne_id_token_widerruft_das_refresh_token(): void
+    {
+        $this->ident->mode = 'no_id_token';
+        $location = (string) $this->get('/anmelden/extern/ident')->headers->get('Location');
+        $this->get($this->ident->authorize($location));
+
+        $this->assertNull(session(IdentClaims::SESSION));
+        $this->assertCount(1, $this->ident->revoked);
+    }
+
+    public function test_bestaetigung_ohne_id_token_behaelt_das_token_der_sitzung(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->mode = 'no_id_token';
+        $this->get($this->ident->authorize($location))->assertRedirect(url('/'));
+
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertNotSame($held, $this->ident->revoked[0]);
+        $this->assertSame($held, self::heldRefresh());
+    }
+
+    public function test_erneuerung_ohne_id_token_widerruft_beide_refresh_tokens(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $this->ident->mode = 'no_id_token';
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+
+        $this->assertFalse($this->probe()['allowed']);
+        $this->assertCount(2, array_unique($this->ident->revoked));
+        $this->assertContains($held, $this->ident->revoked);
+    }
+
+    public function test_unerwarteter_fehler_in_der_bestaetigung_widerruft_das_neue_token(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->mfa = true;
+        $callback = $this->ident->authorize($location);
+        Event::listen(WritingKey::class, function (WritingKey $event): void {
+            if (preg_match('/ident_claims\.[0-9a-f]{64}$/', $event->key) === 1) {
+                throw new \RuntimeException('Cache nicht erreichbar');
+            }
+        });
+        $this->get($callback)->assertStatus(500);
+
+        $this->assertCount(2, array_unique($this->ident->revoked), 'das neue Token und das der bisherigen Sitzung');
+        $this->assertContains($held, $this->ident->revoked);
+        $this->assertSame(0, self::cacheEntries());
+    }
+
+    public function test_fehler_beim_speichern_der_erneuerung_widerruft_das_neue_token(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $this->duringRenewal(function (): void {
+            Event::listen(WritingKey::class, function (WritingKey $event): void {
+                if (preg_match('/ident_claims\.[0-9a-f]{64}$/', $event->key) === 1) {
+                    throw new \RuntimeException('Cache nicht erreichbar');
+                }
+            });
+        });
+        $this->getJson('/probe/pupils.read')->assertStatus(500);
+
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertNotSame($held, $this->ident->revoked[0]);
     }
 
     public function test_erfolgreiche_anmeldung_widerruft_nichts(): void
