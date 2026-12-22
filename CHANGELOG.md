@@ -29,6 +29,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Fehlversuche beider Codes sperren den Zugang. **Bruch für Module, die den Zugangscode schon nutzen**
   (Registry #322): auf die zwei Schritte umstellen.
 
+### Behoben
+- **Spam-Schutz weist korrekt gesendete Formulare nicht mehr ab (#380):** Laravel macht aus dem leeren versteckten Feld
+  `null` (`ConvertEmptyStringsToNull`); `SpamGuard` behandelt `null` jetzt wie ein leeres Feld. Ein gefülltes Feld wird
+  weiter abgewiesen. Module, die das Feld selbst normalisieren (Glossary #739), können das entfernen.
+
 ## [0.10.0] – 2026-12-19
 
 ### Hinzugefügt

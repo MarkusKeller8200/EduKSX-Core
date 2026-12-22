@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 22.12.2026 (57): `SpamGuard` nimmt das leere Honeypot-Feld auch als `null` an (#380), im Test. Nachtlauf wieder
+> grün (#395, #394; behoben mit PR #399), Konformität mit dem Blueprint ohne Abweichung (#393).
+>
 > Stand 21.12.2026 (56): Zugangscode aus dem Brief nur mit Einmalcode je Sitzung im Test (#391, Rollenkonzept 1.41,
 > E103; Architektur RO21 b): `GuestAccess::verifyAccessCode()` und `redeem(..., $challenge)`, Sperre für beide Codes.
 > Nicht rückführbare Referenz nach der Kontolöschung im Test (#397, E104, F104; F39, F57; Architektur RO22):

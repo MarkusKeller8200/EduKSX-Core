@@ -5,12 +5,14 @@ namespace EduKSX\Core\Tests\Feature\Spam;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Spam\SpamGuard;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
@@ -56,6 +58,20 @@ final class SpamGuardTest extends TestCase
         $this->assertFalse(SpamGuard::passes($this->request([])), 'Zeitpunkt fehlt');
         $this->assertFalse(SpamGuard::passes($this->request([SpamGuard::HONEYPOT_FIELD => ['x']] + $this->honeypotData(10))), 'Feld als Liste');
         $this->assertFalse(SpamGuard::passes($this->request([SpamGuard::TIME_FIELD => ['x']])), 'Zeitpunkt als Liste');
+    }
+
+    /** Wie im Browser: das versteckte Feld kommt leer an und wird von der Standard-Middleware zu null (#380). */
+    public function test_leeres_feld_gilt_auch_nach_convert_empty_strings_to_null(): void
+    {
+        Route::post('/kontakt', function (Request $request): string {
+            SpamGuard::check($request);
+
+            return $request->input(SpamGuard::HONEYPOT_FIELD) === null ? 'angenommen, Feld null' : 'angenommen';
+        })->middleware(ConvertEmptyStringsToNull::class);
+
+        $this->postJson('/kontakt', $this->honeypotData(10))->assertOk()->assertSeeText('angenommen, Feld null');
+        $this->postJson('/kontakt', $this->honeypotData(10, 'https://spam.example'))->assertUnprocessable()->assertJsonValidationErrors('form');
+        $this->postJson('/kontakt', $this->honeypotData(1))->assertUnprocessable()->assertJsonValidationErrors('form');
     }
 
     public function test_zeitpunkt_aus_fields_gilt_nach_wartezeit(): void

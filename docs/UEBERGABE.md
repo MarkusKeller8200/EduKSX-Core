@@ -5,6 +5,16 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## #380, #393, #394, #395 (22.12.2026, Freigabe Markus)
+
+| Punkt | Status |
+| --- | --- |
+| #380: `SpamGuard` behandelt das leere Honeypot-Feld als leer, auch wenn Laravel es in `null` umwandelt | Im Test |
+| #394: Abschnitt «Kommt als Nächstes» in `site/versionen.html`, ergänzt mit PR #399 | Im Test |
+| #395: Nachtlauf vom 21.12. rot nur wegen #394; Nachtlauf vom 22.12. auf `30bd1ba` grün | Im Test |
+| #393: Release-Meilenstein 0.11.0 trägt einen Kurztext, Nachprüfung ohne Abweichung | Im Test |
+| Glossary mit Core aus `main`: Kontolöschung verlangt die Migration `2026_12_21_000200` des Sicherheitsprotokolls; beim Umstieg auf Core 0.11.0 veröffentlichen (Job `module` im Nachtlauf rot, hält den Lauf nicht auf) | Offen |
+
 ## #391 und #397 (21.12.2026, Freigabe Markus)
 
 Rollenkonzept 1.41 (E103, E104, F104). Branch `claude/project-thread-qmho7t`.
