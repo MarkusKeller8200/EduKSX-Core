@@ -204,7 +204,7 @@ final class PlatformAudit
      * Zweiter Schritt (PP6): Eine zweite Person des Plattformbetriebs bestätigt, erst dann liefert der Core die Auskunft.
      * Der Vorgang wird danach gelöscht; das Konto bleibt nur im Eintrag der Auskunft (wie bei {@see AuditLog::platformSubject()}).
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform'}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform', unlinked: bool}
      *
      * @throws AssignmentRefused
      */
@@ -221,7 +221,7 @@ final class PlatformAudit
         $target = self::accountTarget($account);
         [$actor, $by] = self::authorizeOperator($claim, 'access.audit.disclosed', $target, $case, (string) $row->requested_by);
 
-        /** @var array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform'} $result */
+        /** @var array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform', unlinked: bool} $result */
         $result = DB::transaction(function () use ($row, $account): array {
             if (DB::table(self::REQUESTS)->where('id', $row->id)->delete() !== 1) {
                 throw new AssignmentRefused(['Der Vorgang ist bereits erledigt.']);
@@ -229,11 +229,11 @@ final class PlatformAudit
 
             $who = IdentAccounts::of($account);
 
-            return SecurityLogReader::platformSubject($who['account'], $who['subjects']);
+            return [...SecurityLogReader::platformSubject($who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false];
         });
         SecurityLog::step('access.audit.disclosed', $target, 'ok', null,
             [...PlatformAssignments::by($by), 'platform' => true, 'operators' => true, 'request_id' => (string) $row->id,
-                'purpose' => self::SUBJECT_ACCESS, 'case' => $case, 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
+                'purpose' => self::SUBJECT_ACCESS, 'case' => $case, 'entries' => count($result['entries']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : [])], null, $actor);
         self::report('disclosure', self::SUBJECT_ACCESS, count($result['entries']));
 
         return $result;

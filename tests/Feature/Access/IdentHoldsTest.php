@@ -326,7 +326,14 @@ final class IdentHoldsTest extends TestCase
             $this->assertSame(['access.x', 'login.succeeded'], array_column($platform['entries'], 'action'));
             $this->assertSame('platform', $platform['scope']);
         }
-        $this->assertSame(['account' => 'fremd', 'subjects' => []], IdentAccounts::of('fremd'));
+
+        // ohne Verknüpfung nur die Angabe selbst, zeichengenau: die zweite Schreibweise ist eine andere Person
+        IdentityLinks::forgetAccount($account);
+        $who = IdentAccounts::of(self::TARGET);
+        $this->assertFalse($who['linked']);
+        $this->assertCount(1, SecurityLogReader::subject(self::ORG, $who['account'], $who['subjects'])['entries']);
+        config(['eduksx.federation.providers' => []]);
+        $this->assertNull(IdentAccounts::of(self::TARGET)['linked']);
     }
 
     /** HI1, F18, F35: Das Recht gilt nur aus einem Eintrag der Vorlage für die ganze Organisation, nicht geerbt, nicht delegiert, nicht nur für das Modul. */

@@ -56,7 +56,7 @@ final class AuditLog
     private const PLATFORM_DETAILS = [
         'ability', 'action', 'assignment_id', 'attempts', 'category', 'complete', 'configuration_version', 'context', 'count',
         'entries', 'method', 'operators', 'organization_invalid', 'page', 'platform', 'provider', 'purpose', 'reason', 'request_id',
-        'result', 'status', 'origin', 'repeated', 'window_from', 'last_at',
+        'result', 'status', 'origin', 'repeated', 'window_from', 'last_at', 'unlinked',
     ];
 
     /** Spalten des Exports, passend zu {@see export()}. */
@@ -84,7 +84,7 @@ final class AuditLog
     /**
      * Auskunft: Einträge zu einem Konto, ohne Angaben zu Dritten.
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'organization'} `scope`: nur diese Organisation, der Rest kommt vom Plattformbetrieb bzw. von anderen Organisationen; `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'organization', unlinked: bool} `unlinked`: Mit Ident fehlt die Verknüpfung zwischen Konto und Kennung, Einträge unter der anderen Angabe können fehlen; `scope`: nur diese Organisation, der Rest kommt vom Plattformbetrieb bzw. von anderen Organisationen; `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
      *
      * @throws AssignmentRefused ohne das Recht
      */
@@ -96,9 +96,9 @@ final class AuditLog
         $target = ['type' => 'account', 'id' => $account];
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.disclosed', $target);
         $who = IdentAccounts::of($account);   // Konto und Kennung aus Ident zusammen (#434)
-        $result = SecurityLogReader::subject($organizationId, $who['account'], $who['subjects']);
+        $result = [...SecurityLogReader::subject($organizationId, $who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false];
         SecurityLog::step('access.audit.disclosed', $target, 'ok', $organizationId,
-            [...self::by($by), 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
+            [...self::by($by), 'entries' => count($result['entries']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : [])], null, $actor);
 
         return $result;
     }
@@ -156,7 +156,7 @@ final class AuditLog
      * Auskunft zu einem Konto aus den Einträgen ohne Organisation, ohne Angaben zu Dritten (#329; RO16, #343). Recht
      * {@see PlatformAudit::DISCLOSE}; enthält die Schritte zu den Plattformrollen des Kontos (PP9). Gemeldet (PP7).
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform'}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform', unlinked: bool}
      *
      * @throws AssignmentRefused ohne das Recht, ohne Zweck oder Geschäftsnummer
      */
@@ -168,9 +168,9 @@ final class AuditLog
         $target = ['type' => 'account', 'id' => strtolower($account)];
         [$actor, $by] = self::authorizePlatform($claim, PlatformAudit::DISCLOSE, 'access.audit.disclosed', $target, $purpose, $case);
         $who = IdentAccounts::of($account);   // vor dem Kleinschreiben: Kennungen aus Ident zeichengenau
-        $result = SecurityLogReader::platformSubject($who['account'], $who['subjects']);
+        $result = [...SecurityLogReader::platformSubject($who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false];
         SecurityLog::step('access.audit.disclosed', $target, 'ok', null,
-            [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'entries' => count($result['entries']), 'complete' => $result['complete']], null, $actor);
+            [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'entries' => count($result['entries']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : [])], null, $actor);
         PlatformAudit::report('disclosure', $purpose, count($result['entries']));
 
         return $result;

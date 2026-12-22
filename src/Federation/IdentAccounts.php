@@ -18,24 +18,27 @@ use Illuminate\Support\Facades\Schema;
 final class IdentAccounts
 {
     /**
-     * Konto und Kennungen aus Ident zu einer Angabe, die das eine oder das andere sein kann. Ohne Verknüpfung oder ohne
-     * Anmeldung über Ident nur die Angabe selbst.
+     * Konto und Kennungen aus Ident zu einer Angabe, die das eine oder das andere sein kann. `linked`: null ohne
+     * Anmeldung über Ident; false, wenn keine Verknüpfung besteht: Dann gilt nur die Angabe selbst, zeichengenau, und
+     * Einträge unter der anderen Angabe können fehlen. Die Auskunft sagt das.
      *
-     * @return array{account: string, subjects: list<string>}
+     * @return array{account: string, subjects: list<string>, linked: bool|null}
      */
     public static function of(string $reference): array
     {
         $issuer = $reference === '' ? null : self::issuer();
         if ($issuer === null) {
-            return ['account' => $reference, 'subjects' => []];
+            return ['account' => $reference, 'subjects' => [], 'linked' => null];
         }
         $subjects = self::subjects($issuer, $reference);
         if ($subjects !== []) {
-            return ['account' => $reference, 'subjects' => $subjects];
+            return ['account' => $reference, 'subjects' => $subjects, 'linked' => true];
         }
         $account = IdentityLinks::accountForSubject($issuer, $reference);
 
-        return $account === null ? ['account' => $reference, 'subjects' => []] : ['account' => $account, 'subjects' => self::subjects($issuer, $account)];
+        return $account === null
+            ? ['account' => $reference, 'subjects' => [$reference], 'linked' => false]
+            : ['account' => $account, 'subjects' => self::subjects($issuer, $account), 'linked' => true];
     }
 
     /** Aussteller von Ident: der Anbieter der Art `ident`, auch ohne `ident_provider`; sonst der dort genannte. */

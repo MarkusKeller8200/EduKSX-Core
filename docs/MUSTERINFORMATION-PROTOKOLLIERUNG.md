@@ -119,7 +119,9 @@ Kantons Zürich unter anderem verlangen:
   Ihrem Konto: Zeitpunkt, Art des Vorgangs, Ihre Rolle dabei (handelnd oder betroffen) und Ergebnis, bei
   zusammengefassten Zugriffen auch Anzahl, Beginn und letzten Zeitpunkt. Sie nennt nichts
   über Dritte und sagt, ob sie vollständig ist und welchen Umfang sie hat: Einträge dieser Schule. Den Teil ohne Schule
-  holt die Schule beim Plattformbetrieb; Einträge anderer Schulen verlangen Sie dort. [Ob Sie zusätzliche Angaben erhalten und ob die Auskunft bei einem
+  holt die Schule beim Plattformbetrieb; Einträge anderer Schulen verlangen Sie dort. Gescheiterte
+  Anmeldungen über einen Anbieter nennen kein Konto und lassen sich niemandem zuordnen. «Vollständig» heisst: nichts
+  abgeschnitten; abgelaufene Einträge sind gelöscht. [Ob Sie zusätzliche Angaben erhalten und ob die Auskunft bei einem
   laufenden Verfahren eingeschränkt wird, entscheidet das Organ im Einzelfall.]
 - die **Berichtigung** unrichtiger Angaben; geschützte Einträge lassen sich nicht ändern, Sie können aber eine
   Stellungnahme beilegen lassen,

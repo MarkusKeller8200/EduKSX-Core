@@ -386,7 +386,8 @@ final class AuditHolds
 
     /**
      * Laufende Halte und offene Anträge der Organisation. `unlinked`: Im Betrieb mit Ident fehlt zur ausgewählten Person
-     * die Verknüpfung zwischen Kennung und Konto; die Oberfläche warnt, dass der Halt Anmeldungen nicht erfasst (#434).
+     * die Verknüpfung zwischen Kennung und Konto; das Modul weist darauf hin, dass der Halt Anmeldungen
+     * nicht erfasst (#434). Lokal, also auf der Seite des Core, immer false.
      *
      * @return array{holds: list<array{id: string, kind: string, case_ref: string, review_on: string, entries: int, overdue: bool, pending: bool}>, requests: list<array{id: string, step: string, hold_id: string|null, case_ref: string|null, kind: string|null, review_on: string|null, selection: string|null, unlinked: bool, requested_at: string, own: bool}>}
      *

@@ -551,9 +551,16 @@ AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mi
 
 **Auskunft an eine Person (#434):** Die Schule gibt sie. `AuditLog::subject()` liefert ihre Einträge und nennt in `scope` den
 Umfang; den Teil ohne Organisation liefert der Plattformbetrieb zu (`platformSubject()`), Einträge anderer Schulen sieht sie
-nie. Ohne `AuditLog` (Betrieb mit Ident) gehören Konto und Kennung aus Ident zusammen, sonst fehlt ein Teil:
-`$p = IdentAccounts::of($konto); SecurityLogReader::subject($organizationId, $p['account'], $p['subjects'])`. Ist die
-Verknüpfung gelöst, findet die Abfrage nur die übergebene Seite.
+nie. Mit `unlinked` meldet die Auskunft, dass zu Konto oder Kennung aus Ident die Verknüpfung fehlt und Einträge fehlen können.
+
+Im Betrieb mit Ident liest das Modul selbst. `SecurityLogReader` prüft kein Recht und protokolliert nichts: vorher
+`access.audit.read` für die Organisation mit `AccessCheck` prüfen und jede Abfrage festhalten, auch die abgewiesene (`denied`):
+
+```php
+$p = IdentAccounts::of($konto);   // Konto und Kennung zusammen; `linked` false: Hinweis anzeigen
+$auskunft = SecurityLogReader::subject($organizationId, $p['account'], $p['subjects']);
+SecurityLog::step('access.audit.disclosed', ['type' => 'account', 'id' => $konto], 'ok', $organizationId, ['entries' => count($auskunft['entries'])], null, $actor);
+```
 
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur
 Kette (Hash-Version 2, Migration `2026_12_18_000500`); ältere Einträge bleiben mit ihrem bisherigen Hash gültig. Beim

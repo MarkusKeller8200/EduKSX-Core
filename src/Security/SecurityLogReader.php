@@ -129,7 +129,7 @@ final class SecurityLogReader
         $complete = true;
         if ($accountId !== '' && Schema::hasTable(self::PLATFORM_ASSIGNMENTS)) {
             $ids = array_values(array_map(strval(...), DB::table(self::PLATFORM_ASSIGNMENTS)
-                ->where(fn ($q) => $q->whereRaw('lower(subject) = ?', [strtolower($accountId)])->orWhereIn('subject', $subjects))->pluck('id')->all()));
+                ->where(fn ($q) => $q->whereIn('subject', $subjects)->when(! self::exact(strtolower($accountId), $subjects), fn ($o) => $o->orWhereRaw('lower(subject) = ?', [strtolower($accountId)])))->pluck('id')->all()));
             // Zuweisungen, die vor ihren Einträgen gelöscht werden, machen die Auskunft unvollständig (Auflage G8)
             $complete = (int) config('eduksx.access_assignments.retention_years', 5) * 365 >= SecurityRetention::days('roles');
         }
@@ -152,7 +152,7 @@ final class SecurityLogReader
         $details = json_decode((string) ($row->details ?? ''), true);
         $by = is_array($details) ? ($details['by'] ?? null) : null;
 
-        return is_string($by) && (in_array($by, $subjects, true) || strtolower($by) === $id);
+        return is_string($by) && (in_array($by, $subjects, true) || (strtolower($by) === $id && ! self::exact($id, $subjects)));
     }
 
     /** Zuweisungen der Plattformrollen (Access, #321); nur über den Tabellennamen, ohne Abhängigkeit vom Bereich. */
@@ -170,7 +170,7 @@ final class SecurityLogReader
             return ['entries' => [], 'complete' => true];
         }
         $subjects = array_values(array_filter($subjects, fn (string $subject): bool => $subject !== ''));
-        $ids = array_values(array_unique([$id, ...array_map(strtolower(...), $subjects)]));   // Ziele stehen klein geschrieben
+        $ids = array_values(array_unique([$id, ...array_map(strtolower(...), $subjects)]));   // Ziele stehen nur klein geschrieben im Protokoll, dort trennt die Schreibweise nicht
         $uuids = array_values(array_filter($ids, Str::isUuid(...)));   // `actor_id` ist eine UUID-Spalte
         $withTarget = Schema::hasColumn(SecurityLog::table(), 'hash_version');
         $assignmentIds = array_values(array_filter(array_map(strtolower(...), $assignmentIds), Str::isUuid(...)));
@@ -207,6 +207,16 @@ final class SecurityLogReader
         }
 
         return ['entries' => $entries, 'complete' => count($rows) <= self::MAX_ROWS];
+    }
+
+    /**
+     * Ist die Angabe selbst eine Kennung aus Ident? Dann gilt sie zeichengenau, sonst ohne Unterschied der Schreibweise.
+     *
+     * @param  list<string>  $subjects
+     */
+    private static function exact(string $id, array $subjects): bool
+    {
+        return in_array($id, array_map(strtolower(...), $subjects), true);
     }
 
     /** Suchmuster für `"by":"…"` in den Angaben, klein geschrieben. */
