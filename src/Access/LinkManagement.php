@@ -5,6 +5,7 @@ namespace EduKSX\Core\Access;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\FederatedSessions;
@@ -17,6 +18,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use stdClass;
 
@@ -27,12 +29,13 @@ use stdClass;
  * - {@see unlinkOwn()}: die Person selbst, nur solange ihr ein anderer Anmeldeweg bleibt.
  * - {@see links()}, {@see unlinkFor()}, {@see release()}: die Kontoverwaltung, mit frischem zweitem Faktor und nie am eigenen
  *   Konto. Nach ihrem Lösen verknüpft die Person erst wieder nach der Freigabe ({@see RELEASE_DAYS} Tage gültig).
- * - {@see ambiguous()}, {@see clear()}: Konten mit mehreren Verknüpfungen zum selben Anbieter aus der Zeit vor #453. Sie
- *   ruhen, bis geklärt ist, welche gilt (VK8).
+ * - {@see ambiguous()}, {@see clarify()}: Konten mit mehreren Verknüpfungen zum selben Anbieter aus der Zeit vor #453. Sie
+ *   ruhen, bis die Kontoverwaltung mit der Person geklärt hat, welche gilt, und die übrigen gelöst hat (VK8). Hat der Anbieter
+ *   inzwischen eine gelöscht, ruht das Konto weiter, bis sie die verbliebene ausdrücklich bestätigt oder löst (VK10).
  *
  * Lösen beendet Claims, Sitzungen und «Angemeldet bleiben» aus dem Anbieter. Mit `eduksx.federation.backchannel_logout`
- * erkennt der Core die Sitzungen selbst; sonst beendet sie nur das Modul (`endingLink()`). Alles steht im
- * Sicherheitsprotokoll, nie mit der Kennung der Identität (VK7). Fehler: {@see FederationFailed} mit festem Code.
+ * erkennt der Core die Sitzungen selbst; sonst beendet sie nur das Modul (`endingLink()`). Kann es niemand, wird nicht
+ * gelöst (`not_configured`). Alles steht im Sicherheitsprotokoll, nie mit der Kennung der Identität (VK7). Fehler: {@see FederationFailed} mit festem Code.
  *
  * @experimental
  */
@@ -67,10 +70,10 @@ final class LinkManagement
             self::refuse($provider, $accountId, $accountId, 'unlink_refused', 'self');
         }
         $current = $request->hasSession() && $request->session()->get(Federation::SESSION_PROVIDER) === $provider;
-        self::remove($row, $provider, 'self', new Actor('user', $accountId), $accounts);
         if ($current) {
-            IdentClaims::forget($request);   // nur hier ist das Refresh-Token lesbar und lässt sich widerrufen
+            IdentClaims::forget($request);   // zuerst: Nur mit dem Griff dieser Sitzung lässt sich das Refresh-Token widerrufen
         }
+        self::remove($row, $provider, 'self', new Actor('user', $accountId), $accounts);
     }
 
     /**
@@ -115,15 +118,50 @@ final class LinkManagement
     }
 
     /**
-     * Konten mit mehreren Verknüpfungen zum selben Anbieter, nur interne IDs. Das Modul zeigt der Kontoverwaltung nur
-     * Konten ihrer Organisation und nur nach frischem Faktor (VK9).
+     * Ein ruhendes Konto ist geklärt: Die eine verbliebene Verknüpfung gehört der Person, der das Konto gehört (VK8, VK10).
+     * Nötig nur, wenn der Anbieter die übrigen gelöscht hat. Ohne Verknüpfung bleibt das Neuverknüpfen bis zur Freigabe gesperrt.
+     */
+    public static function clarify(Request $request, string $accountId, string $provider): void
+    {
+        [$accounts, $manager] = self::manager($request);
+        self::managed($accounts, $manager, $accountId, $provider);
+        if (! self::settle(self::issuer($provider), $accountId, 'management', new Actor('user', (string) $manager->getAuthIdentifier()))) {
+            throw FederationFailed::because('unlink_refused');
+        }
+    }
+
+    /**
+     * Ruhende Konten, für die Kontoverwaltung: nur jene, die sie verwalten darf, und nur nach frischem Faktor. Nicht
+     * speichern und nicht exportieren (VK9).
      *
      * @return list<array{account_id: string, provider: ?string, links: list<array{id: string, linked_at: string}>}>
      */
-    public static function ambiguous(): array
+    public static function ambiguous(Request $request): array
     {
+        [$accounts, $manager] = self::manager($request);
+
+        return array_values(array_filter(self::allAmbiguous(), function (array $entry) use ($accounts, $manager): bool {
+            $account = $accounts->find($entry['account_id']);
+
+            return $account !== null && $accounts->mayManageLinks($manager, $account);
+        }));
+    }
+
+    /**
+     * Alle ruhenden Konten, nur interne IDs.
+     *
+     * @internal Prüfbefehl
+     *
+     * @return list<array{account_id: string, provider: ?string, links: list<array{id: string, linked_at: string}>}>
+     */
+    public static function allAmbiguous(): array
+    {
+        $pairs = DB::table(Federation::TABLE)->select('account_id', 'issuer')->groupBy('account_id', 'issuer')->havingRaw('count(*) > 1')->get();
+        if (Schema::hasTable(IdentityLinks::BLOCKS)) {
+            $pairs = $pairs->concat(DB::table(IdentityLinks::BLOCKS)->whereNotNull('unclear_since')->get(['account_id', 'issuer']));
+        }
         $out = [];
-        foreach (DB::table(Federation::TABLE)->select('account_id', 'issuer')->groupBy('account_id', 'issuer')->havingRaw('count(*) > 1')->orderBy('account_id')->get() as $pair) {
+        foreach ($pairs->unique(fn (stdClass $pair): string => $pair->account_id."\n".$pair->issuer)->sortBy('account_id') as $pair) {
             $links = DB::table(Federation::TABLE)->where('account_id', $pair->account_id)->where('issuer', $pair->issuer)->orderBy('linked_at')->orderBy('id')->get(['id', 'linked_at']);
             $out[] = [
                 'account_id' => (string) $pair->account_id, 'provider' => self::providerOf((string) $pair->issuer),
@@ -134,31 +172,81 @@ final class LinkManagement
         return $out;
     }
 
-    /** Eine von mehreren Verknüpfungen auf dem Server lösen (Prüfbefehl, VK8); false, wenn das Konto nicht ruht. */
-    public static function clear(string $linkId): bool
+    /**
+     * Ruhendes Konto auf dem Server als geklärt vermerken; false, wenn nichts zu klären ist oder noch mehrere bestehen.
+     *
+     * @internal Prüfbefehl
+     */
+    public static function clarifyOnServer(string $accountId): bool
+    {
+        $settled = false;
+        foreach (self::allAmbiguous() as $entry) {
+            if ($entry['account_id'] === $accountId) {
+                foreach (DB::table(IdentityLinks::BLOCKS)->where('account_id', $accountId)->whereNotNull('unclear_since')->pluck('issuer') as $issuer) {
+                    $settled = self::settle((string) $issuer, $accountId, 'operator', Actor::console()) || $settled;
+                }
+            }
+        }
+
+        return $settled;
+    }
+
+    /** @param  'management'|'operator'  $by */
+    private static function settle(string $issuer, string $accountId, string $by, Actor $actor): bool
+    {
+        return DB::transaction(function () use ($issuer, $accountId, $by, $actor): bool {
+            $links = DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->lockForUpdate()->pluck('id')->all();
+            if (count($links) > 1 || ! IdentityLinks::unclear($issuer, $accountId)) {
+                return false;
+            }
+            IdentityLinks::clarify($issuer, $accountId);
+            FederationAudit::link('identity.clarified', self::providerOf($issuer), $accountId, $actor, $by);
+
+            return true;
+        });
+    }
+
+    /**
+     * Verknüpfung eines ruhenden Kontos auf dem Server lösen (VK8); false, wenn das Konto nicht ruht.
+     *
+     * @internal Prüfbefehl
+     *
+     * @param  bool  $sessionsEnded  der Betrieb hat die Sitzungen selbst beendet
+     *
+     * @throws FederationFailed `not_configured`, wenn weder Core noch Modul die Sitzungen beenden kann
+     */
+    public static function clear(string $linkId, bool $sessionsEnded = false): bool
     {
         $row = Str::isUuid($linkId) ? DB::table(Federation::TABLE)->where('id', strtolower($linkId))->first() : null;
         if ($row === null || ! IdentityLinks::ambiguous((string) $row->issuer, (string) $row->account_id)) {
             return false;
         }
         $accounts = Federation::accounts();
-        self::remove($row, self::providerOf((string) $row->issuer), 'operator', Actor::console(), $accounts instanceof ManagesIdentityLinks ? $accounts : null);
+        self::remove($row, self::providerOf((string) $row->issuer), 'operator', Actor::console(), $accounts instanceof ManagesIdentityLinks ? $accounts : null, $sessionsEnded);
 
         return true;
     }
 
     /**
-     * Ident löscht eine von mehreren Identitäten eines ruhenden Kontos: Nur diese Verknüpfung entfällt, nie das Konto (VK10).
-     * False, wenn das Konto nicht ruht; dann gilt die Löschung dem Konto.
+     * Ident löscht eine Identität eines ruhenden Kontos: Nur diese Verknüpfung entfällt, nie das Konto, und es ruht weiter,
+     * bis es geklärt ist (VK10). False, wenn das Konto nicht ruht; dann gilt die Löschung dem Konto. Kann niemand die
+     * Sitzungen aus dem Anbieter beenden, wird das Konto gesperrt; das beendet alle.
+     *
+     * @internal `Events\IdentAccountEvents`
      */
-    public static function dropDeleted(string $issuer, string $subject, string $provider): bool
+    public static function dropDeleted(string $issuer, string $subject, string $provider, AccountLifecycle $lifecycle): bool
     {
         $row = DB::table(Federation::TABLE)->where('issuer', $issuer)->where('subject', $subject)->first();
         if ($row === null || ! IdentityLinks::ambiguous($issuer, (string) $row->account_id)) {
             return false;
         }
         $accounts = Federation::accounts();
-        self::remove($row, $provider, 'provider', Actor::system(), $accounts instanceof ManagesIdentityLinks ? $accounts : null);
+        $accounts = $accounts instanceof ManagesIdentityLinks ? $accounts : null;
+        $lock = ! self::endsSessions($provider, $accounts);
+        if ($lock) {
+            $lifecycle->lock((string) $row->account_id);
+        }
+        self::remove($row, $provider, 'provider', Actor::system(), $accounts, $lock);
 
         return true;
     }
@@ -168,8 +256,11 @@ final class LinkManagement
      *
      * @param  'self'|'management'|'operator'|'provider'  $by
      */
-    private static function remove(stdClass $row, ?string $provider, string $by, Actor $actor, ?ManagesIdentityLinks $accounts): void
+    private static function remove(stdClass $row, ?string $provider, string $by, Actor $actor, ?ManagesIdentityLinks $accounts, bool $sessionsEnded = false): void
     {
+        if (! $sessionsEnded && ! self::endsSessions($provider, $accounts)) {
+            throw FederationFailed::because('not_configured');
+        }
         $issuer = (string) $row->issuer;
         $accountId = (string) $row->account_id;
         DB::transaction(function () use ($row, $issuer, $accountId, $provider, $by, $actor, $accounts): void {
@@ -177,8 +268,12 @@ final class LinkManagement
             if (DB::table(Federation::TABLE)->where('id', $row->id)->delete() !== 1) {
                 throw FederationFailed::because('unlink_refused');   // inzwischen gelöst
             }
-            if ($by === 'management' && $links->count() === 1) {
+            if ($by === 'provider') {
+                IdentityLinks::markUnclear($issuer, $accountId);
+            } elseif ($by !== 'self' && $links->count() === 1) {
                 IdentityLinks::block($issuer, $accountId);
+            } elseif ($links->count() === 2) {
+                IdentityLinks::clarify($issuer, $accountId);   // wer löst, hat geklärt, dass die andere gilt
             }
             IdentClaims::forgetSubject($issuer, (string) $row->subject);
             FederatedSessions::endSubject($issuer, (string) $row->subject);
@@ -195,6 +290,12 @@ final class LinkManagement
                 ]);
             }
         });
+    }
+
+    /** Kann der Core oder das Modul die Sitzungen aus diesem Anbieter beenden? */
+    private static function endsSessions(?string $provider, ?ManagesIdentityLinks $accounts): bool
+    {
+        return FederatedSessions::enabled() || ($provider !== null && $accounts !== null);
     }
 
     private static function confirmed(AccountResolver $accounts, Authenticatable $account, #[\SensitiveParameter] ?string $password, #[\SensitiveParameter] ?string $code): bool

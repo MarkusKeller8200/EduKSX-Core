@@ -205,7 +205,7 @@ return [
     'audit_disclosure_caption' => 'Entrées concernant ce compte',
     'audit_scope' => 'Étendue : uniquement les entrées de cette organisation. La partie sans organisation (par exemple connexions sans organisation connue, rôles de la plateforme) est fournie sur demande par l’exploitant de la plateforme ; veuillez la demander et la joindre aux renseignements. Les entrées d’autres organisations ne sont pas visibles ici ; la personne les demande directement à celles-ci. Les connexions échouées par un fournisseur ne mentionnent aucun compte et ne peuvent être attribuées à personne.',
     'audit_unlinked' => 'Aucun lien entre le compte et l’identifiant Ident n’est connu pour cette référence. Des entrées sous l’autre référence peuvent manquer ; veuillez l’interroger aussi si vous la connaissez.',
-    'audit_ambiguous' => 'Ce compte est ou a été lié à plusieurs personnes chez le même fournisseur. Les actions de cette période ne peuvent pas être attribuées clairement à une personne.',
+    'audit_ambiguous' => 'Ce compte est ou a été lié à plusieurs personnes chez le même fournisseur. Les actions de cette période ne peuvent pas être attribuées clairement à une personne. Des entrées enregistrées sous l’identifiant du fournisseur peuvent manquer ici.',
     'audit_role' => 'Rôle du compte',
     'audit_role_actor' => 'A agi',
     'audit_role_target' => 'Était la cible',

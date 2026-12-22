@@ -4,6 +4,7 @@ namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -17,7 +18,9 @@ final class IdentityLinksCommand extends Command
 {
     protected $signature = 'eduksx:verknuepfungen-pruefen
         {--loesen= : ID der Verknüpfung, die nicht gilt}
-        {--bestaetigt : mit --loesen wirklich lösen}';
+        {--geklaert= : ID eines Kontos, dessen verbliebene Verknüpfung nach der Klärung gilt}
+        {--sitzungen-beendet : alle Sitzungen des Kontos sind bereits von Hand beendet}
+        {--bestaetigt : mit --loesen oder --geklaert wirklich ausführen}';
 
     protected $description = 'Konten mit mehreren Verknüpfungen zum selben Anbieter anzeigen und nach der Klärung lösen';
 
@@ -28,27 +31,46 @@ final class IdentityLinksCommand extends Command
 
             return self::SUCCESS;
         }
-        $link = $this->option('loesen');
-        if (is_string($link) && $link !== '') {
-            if (! $this->option('bestaetigt')) {
-                $this->warn('Probelauf. Zuerst mit der Person klären, welche Verknüpfung gilt, dann mit --bestaetigt lösen.');
+        $link = is_string($this->option('loesen')) ? $this->option('loesen') : '';
+        $account = is_string($this->option('geklaert')) ? $this->option('geklaert') : '';
+        $action = $link !== '' ? 'loesen' : ($account !== '' ? 'geklaert' : null);
+        if ($action !== null && ! $this->option('bestaetigt')) {
+            $this->warn('Probelauf. Zuerst mit der Person klären, welche Verknüpfung gilt, dann mit --bestaetigt ausführen.');
 
-                return self::SUCCESS;
+            return self::SUCCESS;
+        }
+        if ($action === 'loesen') {
+            try {
+                $done = LinkManagement::clear($link, (bool) $this->option('sitzungen-beendet'));
+            } catch (FederationFailed $e) {
+                $this->error($e->reason === 'not_configured'
+                    ? 'Nichts gelöst: Weder Core noch Modul kann die Sitzungen dieses Kontos beenden. Zuerst alle Sitzungen und «Angemeldet bleiben» des Kontos im Modul beenden, dann mit --sitzungen-beendet wiederholen.'
+                    : 'Nichts gelöst ('.$e->reason.').');
+
+                return self::FAILURE;
             }
-            if (! LinkManagement::clear($link)) {
-                $this->error('Keine von mehreren Verknüpfungen eines Kontos: nichts gelöst.');
+            if (! $done) {
+                $this->error('Keine Verknüpfung eines ruhenden Kontos: nichts gelöst.');
 
                 return self::FAILURE;
             }
             $this->info('Verknüpfung gelöst.');
         }
-        $accounts = LinkManagement::ambiguous();
+        if ($action === 'geklaert') {
+            if (! LinkManagement::clarifyOnServer($account)) {
+                $this->error('Nichts vermerkt: Das Konto ruht nicht oder hat noch mehrere Verknüpfungen.');
+
+                return self::FAILURE;
+            }
+            $this->info('Konto geklärt.');
+        }
+        $accounts = LinkManagement::allAmbiguous();
         if ($accounts === []) {
-            $this->info('Kein Konto hat mehrere Verknüpfungen mit demselben Anbieter.');
+            $this->info('Kein Konto hat mehrere oder ungeklärte Verknüpfungen mit demselben Anbieter.');
 
             return self::SUCCESS;
         }
-        $this->warn(count($accounts).' Konto/Konten mit mehreren Verknüpfungen; ihre Anmeldung über den Anbieter ruht:');
+        $this->warn(count($accounts).' Konto/Konten mit mehreren oder ungeklärten Verknüpfungen; ihre Anmeldung über den Anbieter ruht:');
         foreach ($accounts as $account) {
             $this->line('Konto '.$account['account_id'].' ('.($account['provider'] ?? 'Anbieter nicht mehr eingerichtet').')');
             foreach ($account['links'] as $entry) {

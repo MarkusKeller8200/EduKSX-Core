@@ -122,8 +122,8 @@ final class IdentAccountEvents
             return;
         }
         $dropped = false;
-        self::run($event, function () use ($event, $subject, $provider, &$dropped): void {
-            $dropped = is_string($subject) && LinkManagement::dropDeleted(self::provider($event)->issuer, $subject, $provider);
+        self::run($event, function (AccountLifecycle $accounts) use ($event, $subject, $provider, &$dropped): void {
+            $dropped = is_string($subject) && LinkManagement::dropDeleted(self::provider($event)->issuer, $subject, $provider, $accounts);
         });
         if ($dropped) {
             return;   // mehrere Verknüpfungen: Wem das Konto gehört, ist offen (KONZEPT-ANMELDUNG §4a, VK10)

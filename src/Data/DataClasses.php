@@ -320,6 +320,7 @@ final class DataClasses
             'issuer' => DataClass::Internal,
             'blocked_at' => DataClass::Internal,
             'released_until' => DataClass::Internal,
+            'unclear_since' => DataClass::Internal,
         ],
         'identity_links' => [
             'id' => DataClass::Internal,

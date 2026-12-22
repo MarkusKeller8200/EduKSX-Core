@@ -175,7 +175,7 @@ final class LinkManagementTest extends TestCase
     public function test_migration_bricht_mit_anzahl_ab_und_laeuft_nach_der_klaerung(): void
     {
         /** @var Migration&object{up: callable, down: callable} $migration */
-        $migration = require __DIR__.'/../../../database/migrations/federation/2026_12_23_000100_limit_identity_links_per_account.php';
+        $migration = require __DIR__.'/../../../database/migrations/federation/2026_12_23_000200_limit_identity_links_per_account.php';
         $migration->down();
         IdentityLinks::link(self::identity(), self::PERSON);
         CarbonImmutable::setTestNow('2026-12-23T09:00:00Z');
@@ -187,7 +187,6 @@ final class LinkManagementTest extends TestCase
             $this->assertStringStartsWith('1 Konto/Konten', $e->getMessage());
             $this->assertStringContainsString('eduksx:verknuepfungen-pruefen', $e->getMessage());
         }
-        $this->assertFalse(Schema::hasTable('identity_link_blocks'));
 
         $this->artisan('eduksx:verknuepfungen-pruefen')->expectsOutputToContain('Konto '.self::PERSON)->doesntExpectOutputToContain('sub-000')->assertFailed();
         $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second])->assertSuccessful();
@@ -216,9 +215,95 @@ final class LinkManagementTest extends TestCase
         IdentAccountEvents::userDeleted($event('sub-0002'));
         $this->assertSame([], $this->accounts->deleted);
         $this->assertSame(['sub-0001'], DB::table('identity_links')->pluck('subject')->all());
+        $this->assertFails('link_ambiguous', fn () => IdentityLinks::accountFor(self::identity()));
+        $this->assertFails('link_ambiguous', fn () => IdentityLinks::unlink(self::identity()));
+        $this->assertNull(IdentityLinks::subjectForAccount(self::ISSUER, self::PERSON));
+        $this->assertTrue(IdentityLinks::ambiguous(self::ISSUER, self::PERSON));
 
         IdentAccountEvents::userDeleted($event('sub-0001'));
-        $this->assertSame([self::PERSON], $this->accounts->deleted, 'danach ist wieder klar, wem das Konto gehört');
+        $this->assertSame([], $this->accounts->deleted, 'ungeklärt: das Konto bleibt');
+        $this->assertFails('link_ambiguous', fn () => IdentityLinks::link(self::identity('sub-0003'), self::PERSON));
+
+        LinkManagement::clarify($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+        $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity('sub-0003'), self::PERSON));
+    }
+
+    public function test_verbliebene_verknuepfung_gilt_erst_nach_ausdruecklicher_klaerung(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->second();
+        $this->assertFalse(LinkManagement::clarifyOnServer(self::PERSON), 'zwei Verknüpfungen: nichts zu bestätigen');
+        LinkManagement::dropDeleted(self::ISSUER, 'sub-0002', 'ident', $this->accounts);
+
+        $this->assertCount(1, LinkManagement::ambiguous($this->request(self::ADMIN, fresh: true)));
+        $this->accounts->managed = [];
+        $this->assertSame([], LinkManagement::ambiguous($this->request(self::ADMIN, fresh: true)));
+        $this->assertFails('unlink_refused', fn () => LinkManagement::clarify($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident'));
+        $this->assertFails('step_up_failed', fn () => LinkManagement::ambiguous($this->request(self::ADMIN)));
+
+        $this->artisan('eduksx:verknuepfungen-pruefen')->expectsOutputToContain('Konto '.self::PERSON)->assertFailed();
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON])->assertSuccessful();
+        $this->assertTrue(IdentityLinks::ambiguous(self::ISSUER, self::PERSON), 'Probelauf klärt nichts');
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON, '--bestaetigt' => true])->assertSuccessful();
+        $this->assertSame(self::PERSON, IdentityLinks::accountFor(self::identity()));
+        $this->assertSame([[self::PERSON, 'operator']], array_map(fn (array $e): array => [$e['target'], $e['by']], $this->events('identity.clarified')));
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON, '--bestaetigt' => true])->assertFailed();
+    }
+
+    public function test_loesen_durch_die_kontoverwaltung_klaert_das_konto(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $second = $this->second();
+        $third = $this->second('sub-0003');
+        LinkManagement::dropDeleted(self::ISSUER, 'sub-0003', 'ident', $this->accounts);
+        LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $second);
+        $this->assertSame(self::PERSON, IdentityLinks::accountFor(self::identity()));
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $third));
+    }
+
+    public function test_ohne_weg_die_sitzungen_zu_beenden_wird_nicht_geloest(): void
+    {
+        config()->set('eduksx.federation.backchannel_logout', false);
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $second = $this->second();
+        $plain = new PlainLinkAccounts([['id' => self::PERSON, 'login' => 'x', 'password' => 'y']]);
+        Federation::accountsUsing($plain);
+
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second, '--bestaetigt' => true])->expectsOutputToContain('--sitzungen-beendet')->assertFailed();
+        $this->assertSame(2, DB::table('identity_links')->count());
+        LinkManagement::dropDeleted(self::ISSUER, 'sub-0002', 'ident', $plain);
+        $this->assertSame([self::PERSON], $plain->locked, 'die Sperre beendet die Sitzungen');
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $this->linkId(), '--bestaetigt' => true, '--sitzungen-beendet' => true])->assertSuccessful();
+        $this->assertSame(0, DB::table('identity_links')->count());
+        $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity(), self::PERSON));
+    }
+
+    public function test_ohne_tabelle_endet_das_ruhen_nicht_still(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->second();
+        Schema::drop('identity_link_blocks');
+        try {
+            LinkManagement::dropDeleted(self::ISSUER, 'sub-0002', 'ident', $this->accounts);
+            $this->fail('Ohne Vermerk darf nichts gelöst werden');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('identity_link_blocks', $e->getMessage());
+        }
+        $this->assertSame(2, DB::table('identity_links')->count());
+    }
+
+    public function test_auskunft_nennt_mehrere_verknuepfungen_bei_jedem_anbieter(): void
+    {
+        foreach (['sub-0001', 'sub-0002'] as $i => $subject) {
+            if ($i === 1) {
+                Schema::table('identity_links', fn (Blueprint $t) => $t->dropUnique('identity_links_account_issuer_unique'));
+            }
+            DB::table('identity_links')->insert(['id' => (string) Str::uuid7(), 'issuer' => 'https://login.example.test', 'subject' => $subject, 'account_id' => self::PERSON, 'linked_at' => now()]);
+        }
+        $this->assertTrue(IdentAccounts::of(self::PERSON)['ambiguous']);
+        config()->set('eduksx.federation.ident_provider', null);
+        $this->assertSame(['account' => self::PERSON, 'subjects' => [], 'linked' => null, 'ambiguous' => true], IdentAccounts::of(self::PERSON));
+        $this->assertFalse(IdentAccounts::of(self::ADMIN)['ambiguous']);
     }
 
     public function test_person_loest_selbst_und_verknuepft_neu(): void
@@ -371,6 +456,24 @@ final class LinkAccounts extends TestAccounts implements AccountLifecycle, Manag
     {
         $this->deleted[] = $accountId;
     }
+
+    public function removeMembership(string $accountId, string $organizationId): void {}
+
+    public function removeOrganization(string $organizationId): void {}
+}
+
+/** Modul ohne `ManagesIdentityLinks`. */
+final class PlainLinkAccounts extends TestAccounts implements AccountLifecycle
+{
+    /** @var list<string> */
+    public array $locked = [];
+
+    public function lock(string $accountId): void
+    {
+        $this->locked[] = $accountId;
+    }
+
+    public function delete(string $accountId): void {}
 
     public function removeMembership(string $accountId, string $organizationId): void {}
 
