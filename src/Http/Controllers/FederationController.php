@@ -274,9 +274,10 @@ final class FederationController
 
     /**
      * Abmelden (`POST {präfix}/abmelden`, Plan §3 und Auflage P8): Zuerst endet die Sitzung im Modul, danach folgt die
-     * Abmeldung beim Anbieter (RP-initiated Logout mit `client_id` und `post_logout_redirect_uri`, ohne
-     * `id_token_hint`, weil kein Token gespeichert wird). Antwortet der Anbieter nicht, bleibt es bei der beendeten
-     * Sitzung im Modul.
+     * Abmeldung beim Anbieter. Ident beendet seine Sitzung ohne Rückfrage, anhand des ID-Tokens und von Server zu Server
+     * (KONZEPT-ANMELDUNG §4c, #456); gelingt das nicht, führt eine Seite mit Hinweis zur Abmeldung dort (AB7). Bei den
+     * übrigen Anbietern folgt die Weiterleitung mit `client_id` und `post_logout_redirect_uri`. Antwortet der Anbieter
+     * nicht, bleibt es bei der beendeten Sitzung im Modul.
      */
     public function logout(Request $request): Response
     {
@@ -287,7 +288,7 @@ final class FederationController
         if (is_string($key) && $user !== null) {
             FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier(), organizationId: IdentClaims::organization($request, $key));
         }
-        IdentClaims::forget($request);   // Claims und Refresh-Token weg, Widerruf beim Anbieter (P221-5, P221-6)
+        $taken = IdentClaims::take($request);   // Claims und Token weg (P221-5)
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();
         $request->session()->invalidate();
@@ -298,16 +299,26 @@ final class FederationController
         $after = url(str_starts_with($path, '/') && ! str_starts_with($path, '//') && ! str_contains($path, '\\') ? $path : '/');
         $provider = is_string($key) ? Federation::provider($key) : null;
         if ($provider !== null) {
+            IdentClaims::revokeTaken($taken);   // erst jetzt, die Sitzung im Modul ist beendet (P221-6, AB6)
+            $hint = $taken !== null && $taken['provider'] === $key ? $taken['id_token'] ?? null : null;
+            if ($hint !== null && TokenClient::endSession($provider, $hint, $after)) {
+                return self::noReferrer(redirect($after)->with('status', __('eduksx::auth.federation_logout_done')));
+            }
             try {
-                $endpoint = Discovery::metadata($provider)->endSessionEndpoint;
+                $endpoint = $provider->isIdent() ? TokenClient::identEndSession($provider) : Discovery::metadata($provider)->endSessionEndpoint;
             } catch (Throwable) {   // jeder Fehler beim Anbieter: die Sitzung im Modul ist schon beendet
                 $endpoint = null;
             }
             if ($endpoint !== null) {
                 $query = http_build_query(['client_id' => $provider->clientId, 'post_logout_redirect_uri' => $after], '', '&', PHP_QUERY_RFC3986);
+                $location = $endpoint.(str_contains($endpoint, '?') ? '&' : '?').$query;
 
-                return self::noReferrer(redirect()->away($endpoint.(str_contains($endpoint, '?') ? '&' : '?').$query));
+                return self::noReferrer($provider->isIdent()
+                    ? response()->view((string) config('eduksx.federation.logout_view', 'eduksx::federation-logout'), ['continue' => $location, 'home' => $after])
+                    : redirect()->away($location));
             }
+
+            return self::noReferrer(redirect($after)->with('status', __('eduksx::auth.federation_logout_open')));
         }
 
         return self::noReferrer(redirect($after));

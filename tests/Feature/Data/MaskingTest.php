@@ -2,8 +2,14 @@
 
 namespace EduKSX\Core\Tests\Feature\Data;
 
+use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Masking;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Auth\GenericUser;
+use Illuminate\Http\Request;
+use JsonSerializable;
+use LogicException;
+use RuntimeException;
 
 /** Maskierung von Personendaten als Grundbaustein für Logging, Sicherheitsprotokoll und Protokollpaket (#126). */
 final class MaskingTest extends TestCase
@@ -39,6 +45,44 @@ final class MaskingTest extends TestCase
         $this->assertSame(3, $masked['nested']['count']);
         $this->assertSame(Masking::MASK, $masked['schulklasse']);
         $this->assertSame('192.0.2.10', $masked['ip'], 'Quell-Adresse bleibt im Zugriffsprotokoll (API C7).');
+    }
+
+    /** #458 */
+    public function test_ausnahmen_im_kontext_werden_maskiert(): void
+    {
+        $e = new RuntimeException('Konto x@example.org', 7, new LogicException('Tel. 044 123 45 67'));
+        $masked = (new Masking)->array(['exception' => $e])['exception'];
+
+        $this->assertSame([RuntimeException::class, 'Konto '.Masking::MASK, 7], [$masked['class'], $masked['message'], $masked['code']]);
+        $this->assertStringEndsWith('MaskingTest.php:'.$e->getLine(), $masked['file']);
+        $this->assertSame([LogicException::class, 'Tel. '.Masking::MASK], [$masked['previous']['class'], $masked['previous']['message']]);
+    }
+
+    public function test_andere_objekte_gelangen_nicht_unveraendert_ins_protokoll(): void
+    {
+        $now = CarbonImmutable::parse('2026-12-23T08:00:00Z');
+        $loop = new class implements JsonSerializable
+        {
+            public function jsonSerialize(): array
+            {
+                return ['ich' => $this];
+            }
+        };
+        $masked = (new Masking)->array([
+            'zeit' => $now,
+            'person' => new GenericUser(['name' => 'Anna']),
+            'liste' => collect(['email' => 'x@example.org', 'id' => 4]),
+            'text' => str('Mail an x@example.org'),
+            'kreis' => $loop,
+            'anfrage' => Request::create('/', 'POST', ['x' => 'geheim'], ['laravel_session' => 'geheim']),
+        ]);
+
+        $this->assertSame($now, $masked['zeit']);
+        $this->assertSame('['.GenericUser::class.']', $masked['person']);
+        $this->assertSame(['email' => Masking::MASK, 'id' => 4], $masked['liste']);
+        $this->assertSame('Mail an '.Masking::MASK, $masked['text']);
+        $this->assertSame(['ich' => '['.$loop::class.']'], $masked['kreis']);
+        $this->assertSame('['.Request::class.']', $masked['anfrage']);
     }
 
     public function test_zusaetzliche_feldnamen_aus_der_konfiguration(): void

@@ -11,6 +11,7 @@ use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
@@ -221,6 +222,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->command('eduksx:bestandsabgleich --falls-faellig')->everyFifteenMinutes()->name('eduksx-ident-reconciliation')->withoutOverlapping(120);
                 }
                 if (Federation::enabled()) {
+                    $schedule->call(fn () => IdentClaims::prune())->hourlyAt(5)->name('eduksx-ident-claims-prune');
                     $schedule->command('eduksx:anmeldemodus --erinnern')->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
                     $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                 }

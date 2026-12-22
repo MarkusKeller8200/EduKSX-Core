@@ -90,6 +90,12 @@ final class FakeIdent
     /** @var list<string> Widerrufene Refresh-Tokens. */
     public array $revoked = [];
 
+    /** @var list<array<string, string>> Abmeldungen mit ID-Token (`id_token_hint`), von Server zu Server (#456). */
+    public array $endedSessions = [];
+
+    /** false: Ident nimmt den Hinweis beim Abmelden nicht an. */
+    public bool $acceptLogoutHint = true;
+
     /** @var list<array<string, string>> Parameter der Weiterleitungen zum Anbieter. */
     public array $authorizations = [];
 
@@ -140,6 +146,13 @@ final class FakeIdent
                 unset($fake->validRefresh[$token]);
 
                 return Http::response('', 200);
+            },
+            self::ISSUER.'/oidc/v1/end_session' => function (ClientRequest $request) use ($fake) {
+                parse_str($request->body(), $form);
+                /** @var array<string, string> $form */
+                $fake->endedSessions[] = $form;
+
+                return $fake->acceptLogoutHint ? Http::response('', 302, ['Location' => $form['post_logout_redirect_uri'] ?? '']) : Http::response(['error' => 'invalid_request'], 400);
             },
         ]);
 

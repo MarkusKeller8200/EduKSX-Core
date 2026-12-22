@@ -2,6 +2,11 @@
 
 namespace EduKSX\Core\Data;
 
+use DateTimeInterface;
+use JsonSerializable;
+use Throwable;
+use UnitEnum;
+
 /**
  * Maskiert Personendaten und Geheimnisse (KONZEPT-PROTOKOLLIERUNG §6, API-Standard C7; #126): Werte unter bekannten
  * Feldnamen ganz, in Texten bekannte Muster (E-Mail, Telefonnummer, AHV-Nummer, IBAN, Bearer-Token, JWT). Grundbaustein
@@ -14,6 +19,12 @@ namespace EduKSX\Core\Data;
 final class Masking
 {
     public const MASK = '[maskiert]';
+
+    /** So tief werden verschachtelte Felder und Objekte maskiert; darunter steht kein Inhalt mehr. */
+    private const MAX_DEPTH = 10;
+
+    /** So viele Objekte werden je Aufruf höchstens umgewandelt; danach steht nur noch die Klasse. */
+    private const MAX_OBJECTS = 1000;
 
     /** Feldnamen (Kleinschreibung, ohne _ und -), deren Wert immer maskiert wird. Die Quell-Adresse bleibt (API C7). */
     private const KEYS = [
@@ -42,6 +53,11 @@ final class Masking
     /** @var list<string> */
     private array $keys;
 
+    /** @var array<int, true> Objekte auf dem Weg zum aktuellen Wert (Kreise) */
+    private array $path = [];
+
+    private int $objects = 0;
+
     /** @param  list<string>  $extraKeys */
     public function __construct(array $extraKeys = [])
     {
@@ -63,19 +79,72 @@ final class Masking
      * @param  array<array-key, mixed>  $data
      * @return array<array-key, mixed>
      */
-    public function array(array $data): array
+    public function array(array $data, int $depth = 0): array
     {
+        if ($depth > self::MAX_DEPTH) {
+            return [self::MASK];
+        }
+        if ($depth === 0) {
+            $this->path = [];
+            $this->objects = 0;
+        }
         foreach ($data as $key => $value) {
             if (is_string($key) && in_array(self::normalize($key), $this->keys, true) && $value !== null && $value !== '') {
                 $data[$key] = self::MASK;
             } elseif (is_array($value)) {
-                $data[$key] = $this->array($value);
+                $data[$key] = $this->array($value, $depth + 1);
             } elseif (is_string($value)) {
                 $data[$key] = self::text($value);
+            } elseif (is_object($value)) {
+                $data[$key] = $this->object($value, $depth);
             }
         }
 
         return $data;
+    }
+
+    /**
+     * Objekte im Kontext (#458): Ausnahmen behalten Klasse, Datei und Zeile, ihre Meldungen sind maskiert, auch jene der
+     * vorangehenden. Zeitpunkte und Enums bleiben, was sich in Felder umwandeln lässt, wird so maskiert; sonst steht nur die
+     * Klasse, denn der Text eines Objekts kann alles enthalten (z. B. eine ganze HTTP-Anfrage).
+     */
+    private function object(object $value, int $depth): mixed
+    {
+        if ($value instanceof DateTimeInterface || $value instanceof UnitEnum) {
+            return $value;
+        }
+        $id = spl_object_id($value);
+        if ($depth >= self::MAX_DEPTH || isset($this->path[$id]) || ++$this->objects > self::MAX_OBJECTS) {
+            return '['.$value::class.']';
+        }
+        $this->path[$id] = true;
+        try {
+            return $this->convert($value, $depth);
+        } finally {
+            unset($this->path[$id]);
+        }
+    }
+
+    private function convert(object $value, int $depth): mixed
+    {
+        if ($value instanceof Throwable) {
+            $previous = $value->getPrevious();
+
+            return ['class' => $value::class, 'message' => self::text($value->getMessage()), 'code' => $value->getCode(), 'file' => $value->getFile().':'.$value->getLine()]
+                + ($previous !== null ? ['previous' => $this->object($previous, $depth + 1)] : []);
+        }
+        try {
+            $plain = $value instanceof JsonSerializable ? $value->jsonSerialize() : null;
+        } catch (Throwable) {
+            $plain = null;
+        }
+
+        return match (true) {
+            is_array($plain) => $this->array($plain, $depth + 1),
+            is_string($plain) => self::text($plain),
+            is_int($plain), is_float($plain), is_bool($plain) => $plain,
+            default => '['.$value::class.']',
+        };
     }
 
     private static function normalize(string $key): string
