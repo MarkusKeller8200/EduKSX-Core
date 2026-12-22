@@ -4,6 +4,8 @@ namespace EduKSX\Core\Federation;
 
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -32,6 +34,9 @@ use Illuminate\Support\Str;
 final class FederationAudit
 {
     public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed', 'claims.discarded', 'logout.by_provider', 'logout.rejected'];
+
+    /** Lösen und Klären von Verknüpfungen (#453). */
+    public const LINK_EVENTS = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.ambiguous', 'identity.clarified'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
     public const LIFECYCLE_EVENTS = [
@@ -64,6 +69,33 @@ final class FederationAudit
             $details['reason'] = in_array($reason, FederationFailed::REASONS, true) ? $reason : 'malformed';
         }
         SecurityLog::record($event, $organizationId !== null && Str::isUuid($organizationId) ? $organizationId : null, $details, null, $accountId !== null && Str::isUuid($accountId) ? new Actor('user', $accountId) : Actor::system());
+    }
+
+    /**
+     * Verknüpfung gelöst, Lösen abgewiesen, neue freigegeben oder Zeit mit mehreren Verknüpfungen (#453, VK7 und VK11). Feste
+     * Feldliste: Ereignis, Konto als Ziel, handelnde Person, Anbieter, Weg, fester Code, Zeitraum. Nie die Identität.
+     *
+     * @param  'self'|'management'|'operator'|'provider'|null  $by
+     * @param  array{reason?: string, from?: string, until?: string}  $extra
+     * @param  'ok'|'denied'  $result
+     */
+    public static function link(string $event, ?string $provider, string $accountId, Actor $actor, ?string $by, array $extra = [], string $result = 'ok'): void
+    {
+        if (! in_array($event, self::LINK_EVENTS, true) || ! SecurityLog::installed()) {
+            return;
+        }
+        $details = ['method' => 'oidc'] + array_filter(['provider' => $provider, 'by' => $by, 'reason' => $extra['reason'] ?? null, 'from' => $extra['from'] ?? null, 'until' => $extra['until'] ?? null], fn (?string $value): bool => $value !== null);
+        if ($actor->id !== null && ! Str::isUuid($actor->id)) {
+            $actor = Actor::system();
+        }
+        SecurityLog::step($event, ['type' => 'account', 'id' => $accountId], $result, null, $details, null, $actor);
+    }
+
+    /** Hatte das Konto laut Protokoll einmal mehrere Verknüpfungen zum selben Anbieter (VK11)? */
+    public static function wasAmbiguous(string $accountId): bool
+    {
+        return SecurityLog::installed() && Schema::hasColumn(SecurityLog::table(), 'target_id')
+            && DB::table(SecurityLog::table())->where('action', 'identity.ambiguous')->where('target_type', 'account')->where('target_id', strtolower($accountId))->exists();
     }
 
     /**

@@ -205,6 +205,7 @@ return [
     'audit_disclosure_caption' => 'Entries about this account',
     'audit_scope' => 'Scope: only entries of this organisation. The part without an organisation (for example sign-ins without a known organisation, platform roles) is supplied by the platform operator on request; please ask for it there and add it to the disclosure. Entries of other organisations are not visible here; the person asks for them there directly. Failed sign-ins through a provider name no account and cannot be attributed to a person.',
     'audit_unlinked' => 'No link between the account and the identifier from Ident is known for this reference. Entries under the other reference may be missing; please query that one as well if you know it.',
+    'audit_ambiguous' => 'This account is or was linked to several people at the same provider. Actions from that period cannot be clearly attributed to one person. Entries recorded under the provider\'s identifier may be missing here.',
     'audit_role' => 'Role of the account',
     'audit_role_actor' => 'Acted',
     'audit_role_target' => 'Was the target',

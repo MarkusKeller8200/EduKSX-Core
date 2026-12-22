@@ -314,6 +314,14 @@ final class DataClasses
             'logged_out_at' => DataClass::Personal,
             'expires_at' => DataClass::Internal,
         ],
+        'identity_link_blocks' => [
+            'id' => DataClass::Internal,
+            'account_id' => DataClass::Internal,
+            'issuer' => DataClass::Internal,
+            'blocked_at' => DataClass::Internal,
+            'released_until' => DataClass::Internal,
+            'unclear_since' => DataClass::Internal,
+        ],
         'identity_links' => [
             'id' => DataClass::Internal,
             'issuer' => DataClass::Internal,

@@ -8,10 +8,13 @@ use EduKSX\Core\Access\AccessDecision;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
@@ -27,6 +30,7 @@ use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -309,6 +313,22 @@ final class IdentClaimsTest extends TestCase
         $this->login();
         $this->post('/anmelden/extern/abmelden');
 
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertStringStartsWith('fake-refresh-', $this->ident->revoked[0]);
+    }
+
+    /** #453: Lösen beendet auch das Token beim Anbieter. */
+    public function test_loesen_der_verknuepfung_widerruft_beim_anbieter(): void
+    {
+        $this->login();
+        Federation::accountsUsing(new UnlinkingIdentAccounts);
+        $request = Request::create('/');
+        $request->setLaravelSession(app('session.store'));
+        StepUp::confirmed($request);
+        LinkManagement::unlinkOwn($request, 'ident');
+
+        $this->assertSame(0, DB::table('identity_links')->count());
         $this->assertSame(0, self::cacheEntries());
         $this->assertCount(1, $this->ident->revoked);
         $this->assertStringStartsWith('fake-refresh-', $this->ident->revoked[0]);
@@ -755,7 +775,7 @@ final class IdentClaimsTest extends TestCase
 }
 
 /** Kontomodell für die Tests: meldet über den Guard an. */
-final class IdentTestAccounts implements AccountResolver
+class IdentTestAccounts implements AccountResolver
 {
     public function __construct(private readonly bool $locked = false) {}
 
@@ -800,4 +820,21 @@ final class IdentTestAccounts implements AccountResolver
 
         return redirect('/start/'.$account->getAuthIdentifier());
     }
+}
+
+final class UnlinkingIdentAccounts extends IdentTestAccounts implements ManagesIdentityLinks
+{
+    public function hasOtherLogin(Authenticatable $account, string $provider): bool
+    {
+        return true;
+    }
+
+    public function mayManageLinks(Authenticatable $manager, Authenticatable $account): bool
+    {
+        return false;
+    }
+
+    public function endingLink(string $accountId, string $provider): void {}
+
+    public function linkChanged(Authenticatable $account, string $provider, string $change): void {}
 }

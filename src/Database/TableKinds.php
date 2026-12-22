@@ -60,6 +60,7 @@ final class TableKinds
         'account_requests' => TableKind::Helper,        // Einladung/Registrierung bis zum Konto (#354): kurzlebig, ohne Organisation bei der Plattform
         'auth_passkeys' => TableKind::Helper,           // Passkeys (#351): ohne Fremdschlüssel (Kontomodell im Modul)
         'federation_logout_marks' => TableKind::Helper, // Abmeldungen vom Anbieter (#415); nur HMAC-Werte, 24 Stunden
+        'identity_link_blocks' => TableKind::Helper,    // Neuverknüpfen gesperrt bis zur Freigabe (#453); ohne Kennung der Identität
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
         'ident_reconciliation_marks' => TableKind::Helper,     // Bestandsabgleich (#310): Vermerke aus Schritt 1, ohne Subjekt
         'ident_reconciliation_runs' => TableKind::Helper,      // Läufe mit Zahlen, keine Personendaten
