@@ -456,7 +456,7 @@ workflow = true
 kanal = "beta"
 # Eigene Dateien (#139): Blueprint-Dateien, die das Projekt bewusst selbst pflegt (z. B. nach einem Konflikt von Hand
 # zusammengeführt). Updates ersetzen sie nicht und melden sie nicht als offen, nur als Hinweis im Update-PR.
-eigene_dateien = [".github/workflows/codeql-erweitert.yml"] # Blueprint-Stand 0.15.0-beta.1 übernommen, CodeQL-Action neuer (Dependabot, #348)
+eigene_dateien = ["docs/GITHUB-ABLAUF.md"] # Vorlage 0.16.0-beta.4 mit Core-eigenen Hinweisen (eigene Test-Workflows, release.yml) zusammengeführt
 # Workflows als Referenz statt Kopie (#165): «kopie» (Standard) legt die Workflows des Blueprints ins Projekt;
 # «referenz» legt je Workflow nur einen kurzen Aufruf an (uses: …/my-github-blueprint/.github/workflows/x.yml@Commit),
 # der die Skripte aus demselben Blueprint-Commit holt. Der Update-PR setzt nur noch den Commit. Ausgenommen sind

@@ -21,7 +21,7 @@ e4831456c0da3b90497685c086306db8feb211d60e8e69d62ba30baebf8097f0  ok  .github/bl
 12f816c53cfe45beb424afef5254d3d0c32cc149704be79610582d2352ecfdbb  ok  .github/blueprint/werkzeuge.toml
 494bfa8070efb182a52602eec2b24a1f286a5ff26ddc77868b56b35b445a910a  ok  .github/workflows/blueprint-aktualisieren.yml
 aa713b6386f1287810942589b4aa1151cc0d596c811705826ed5ec6e17f73409  ok  .github/workflows/branch-aufraeumen.yml
-99b740774b611f198f2f95cd77f70ce3defc06c297f62e1c11f69c897114e171  eigen  .github/workflows/codeql-erweitert.yml
+c1cde9b063f67302e513380b8435931f2d42e708d5bdb78681e8c2d1327ec402  ok  .github/workflows/codeql-erweitert.yml
 28a649cbb0ab208722170886ab3aa370da248ac0f56fe3919c8d1b28c6aa9cc3  ok  .github/workflows/einstellungen.yml
 cf0afc6e3f786663d37ceea1b3456eb0160691879744ce9908b608c5bebb5225  ok  .github/workflows/fremdkomponenten.yml
 4c1d04be2802d78e83a65b66f26473304c71cabb01473056407dd647475e4bce  ok  .github/workflows/issue-milestone.yml
@@ -29,4 +29,4 @@ cf0afc6e3f786663d37ceea1b3456eb0160691879744ce9908b608c5bebb5225  ok  .github/wo
 ec98dc0f5d1f98358b1275d7f3e93bd0690904fb062a5f9af29fafb6d1be8e72  ok  .github/workflows/konformitaet.yml
 36a59f309b1766fa79bbd72a59c3cf4a57716b6bd1989c390efdf0a9c3b33ef1  ok  .github/workflows/milestone-admin.yml
 5906f4190b1f0c0831a8a3cb3c7fbf0d6f7606728a6d973b81b502ce0478a1d7  ok  .github/workflows/release.yml
--  offen  docs/GITHUB-ABLAUF.md
+-  eigen  docs/GITHUB-ABLAUF.md
