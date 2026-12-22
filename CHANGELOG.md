@@ -70,6 +70,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   einen Zeitpunkt übergeben; Glossary, Registry und Ident nutzen die Funktion nicht.
 
 ### Behoben
+- **Auskunft nennt ihren Umfang und findet beide Seiten (#434):** `AuditLog::subject()` und `platformSubject()` fragen Konto im
+  Modul und Kennung aus Ident zusammen ab und geben `scope` zurück (`organization` bzw. `platform`); die Seite sagt, dass der
+  Plattformbetrieb den Teil ohne Organisation zuliefert. Kennungen aus Ident gelten zeichengenau; fehlt
+  die Verknüpfung, sagt es die Auskunft (`unlinked`). Wer
+  `SecurityLogReader::subject()` selbst aufruft, übergibt die Kennungen aus `Federation\IdentAccounts::of()`.
+  `AuditHolds::overview()` meldet je Antrag mit `unlinked`, wenn zur ausgewählten Person die Verknüpfung fehlt.
 - **Bestätigung endet mit einem Personenwechsel (#427):** Meldet sich im selben Browser über einen Anbieter jemand anderes an,
   gilt die Bestätigung mit zweitem Faktor der vorigen Person nicht weiter.
 - **Halt der Schule erfasst Anmeldungen über Ident (#428):** Anmelden, Abmelden, Verknüpfen und Bestätigen über Ident tragen

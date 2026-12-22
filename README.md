@@ -542,11 +542,24 @@ SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch od
 $seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
 $export = AuditLog::export($organizationId, $wer, ['from' => $von], 'Auftrag ISV-2026-014');   // eigenes Recht `access.audit.export`
 $seite = AuditLog::platformEntries($plattformClaim, PlatformAudit::INCIDENT, 'ISV-2026-0042', ['action' => 'auth.']);   // nur ohne Organisation, feste Rechte des Core (#343), ab Werk aus
-$auskunft = AuditLog::platformSubject($plattformClaim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);   // Auskunft mit Plattformrollen; dazu subject() je Organisation
+$auskunft = AuditLog::platformSubject($plattformClaim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);   // Teil ohne Organisation, geht an die Schule, die Auskunft gibt
 $vorgang = PlatformAudit::requestDisclosure($betrieb1, $konto, 'ISV-2026-0044');   // ohne dritte Person: Auskunft zu zweit (PP6)
 $auskunft = PlatformAudit::confirmDisclosure($betrieb2, $vorgang);
 $antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold_id' => $hold]);   // Recht `access.audit.hold`
 AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
+```
+
+**Auskunft an eine Person (#434):** Die Schule gibt sie. `AuditLog::subject()` liefert ihre Einträge und nennt in `scope` den
+Umfang; den Teil ohne Organisation liefert der Plattformbetrieb zu (`platformSubject()`), Einträge anderer Schulen sieht sie
+nie. Mit `unlinked` meldet die Auskunft, dass zu Konto oder Kennung aus Ident die Verknüpfung fehlt und Einträge fehlen können.
+
+Im Betrieb mit Ident liest das Modul selbst. `SecurityLogReader` prüft kein Recht und protokolliert nichts: vorher
+`access.audit.read` für die Organisation mit `AccessCheck` prüfen und jede Abfrage festhalten, auch die abgewiesene (`denied`):
+
+```php
+$p = IdentAccounts::of($konto);   // Konto und Kennung zusammen; `linked` false: Hinweis anzeigen
+$auskunft = SecurityLogReader::subject($organizationId, $p['account'], $p['subjects']);
+SecurityLog::step('access.audit.disclosed', ['type' => 'account', 'id' => $konto], 'ok', $organizationId, ['entries' => count($auskunft['entries'])], null, $actor);
 ```
 
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur

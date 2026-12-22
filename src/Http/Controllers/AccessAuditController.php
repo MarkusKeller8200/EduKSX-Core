@@ -173,7 +173,7 @@ final class AccessAuditController
      * @param  array{organization: string, account: string}  $who
      * @param  array<string, string>  $query
      * @param  array{entries: list<array<string, mixed>>, page: int, more: bool}|null  $result
-     * @param  array{account: string, entries: list<array<string, mixed>>, complete: bool}|null  $disclosure
+     * @param  array{account: string, entries: list<array<string, mixed>>, complete: bool, scope: string, unlinked: bool}|null  $disclosure
      */
     private function page(array $who, array $query, ?array $result, ?array $disclosure): Response
     {
