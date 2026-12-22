@@ -92,11 +92,15 @@ final class IdentTransitions
     public static function release(string $organizationId): void
     {
         DB::transaction(function () use ($organizationId): void {
+            if (AccessState::provenByIdent($organizationId)) {
+                self::hold($organizationId);   // Ident kennt sie: zuerst den Beginn festhalten, Geschütztes ruht
+            }
             DormantAssignments::restOrganization(strtolower($organizationId));   // was schon hätte ruhen müssen, zuerst festhalten
             $ended = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('organization_id', '<>', AccessState::PLATFORM)
                 ->whereNull('ended_at')->update(['ended_at' => self::now(), 'updated_at' => self::now()]);
             if ($ended === 0 && self::row($organizationId) === null) {
                 AccessState::disown($organizationId);   // Stand ohne Beginn: Ident kennt die Organisation nicht
+                self::log('access.organization.released', strtolower($organizationId), ['confirmed_local' => 1], null);
             }
             if ($ended === 1) {
                 self::log('access.organization.released', strtolower($organizationId), [], null);
@@ -114,6 +118,19 @@ final class IdentTransitions
         if (AccessState::connected() && self::installed() && self::ledSince($organizationId) === null) {
             $organizationId = strtolower($organizationId);
             DB::transaction(fn () => self::begin($organizationId, null, count(self::withoutIdent($organizationId)), Actor::system()));   // Ident führt sie schon, da gibt es nichts zu bestätigen
+        }
+    }
+
+    /**
+     * Beginn nachtragen, wenn ein Stand aus Ident besteht, aber keiner festgehalten ist.
+     *
+     * @internal
+     */
+    public static function hold(string $organizationId): void
+    {
+        if (self::installed() && self::row($organizationId) === null && AccessState::known($organizationId, AccessState::IDENT)) {
+            $organizationId = strtolower($organizationId);
+            DB::transaction(fn () => self::begin($organizationId, null, count(self::withoutIdent($organizationId)), Actor::system()));
         }
     }
 

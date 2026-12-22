@@ -5,6 +5,7 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\RoleRequest;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
@@ -47,9 +48,14 @@ final class LiftLockCommand extends Command
 
             return self::FAILURE;
         }
-        SecurityLog::step("access.{$kind}.resumed", ['type' => $kind, 'id' => $id], 'ok', $organizationId === AccessState::PLATFORM ? null : $organizationId,
+        // eine Kennung aus Ident gehört nicht ins Protokoll (MX16): nur nennen, was das Modul als Konto kennt
+        $own = $kind === AccessState::MODULE || Federation::accounts() === null || Federation::accounts()->find($id) !== null;
+        SecurityLog::step("access.{$kind}.resumed", $own ? ['type' => $kind, 'id' => $id] : null, 'ok', $organizationId === AccessState::PLATFORM ? null : $organizationId,
             ['reference' => $reference, 'source' => AccessState::LOCAL], 'command', new Actor('console'));
-        $this->line('Sperre aufgehoben und protokolliert.');
+        $this->line('Im Modul gespeicherte Sperre aufgehoben und protokolliert.');
+        if (AccessState::isBlocked($organizationId, $kind, $id)) {
+            $this->warn('Gesperrt bleibt trotzdem: Ident führt weiterhin eine Sperre. Sie lässt sich nur dort aufheben.');
+        }
 
         return self::SUCCESS;
     }

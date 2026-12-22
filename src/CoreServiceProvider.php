@@ -283,11 +283,14 @@ final class CoreServiceProvider extends ServiceProvider
 
         // Lokale Zuweisungen neben Ident (E108, #442): Verknüpfen lässt sie ruhen, Lösen weckt sie nicht und behält Sperren
         Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
-            if (! AccessState::enabled() || ! AccessState::connected() || $event->issuer !== IdentAccounts::issuer()
+            $issuer = IdentAccounts::issuer();   // null: Anbieter schon entfernt; Sperren behalten wir auch dann
+            if (! AccessState::enabled() || ($issuer !== null && $event->issuer !== $issuer)
                 || (! $event->linked && Federation::accounts()?->find($event->accountId) === null)) {   // Konto gelöscht: nichts aufbewahren
                 return;
             }
-            DormantAssignments::restAccount($event->accountId);
+            if ($issuer !== null && AccessState::connected()) {
+                DormantAssignments::restAccount($event->accountId);
+            }
             if (! $event->linked && Schema::hasTable('access_state_entries')) {
                 AccessState::keepLocks($event->subject, $event->accountId);
             }

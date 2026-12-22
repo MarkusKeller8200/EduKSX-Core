@@ -57,6 +57,7 @@ Zustandsbefehl.
 | Sperren, Rückweg und Frist hängen nicht am Anschluss an Ident | Im Test |
 | Zweiter Faktor auch, wenn das Modul die Rolle nicht als privilegiert meldet | Im Test |
 | Delegation folgt ihrer Quelle; Ruhen zählt als Entzug (F100); Austritt beendet Ruhendes; Quelle und Datum überall | Im Test |
+| Nachprüfung: Kopie neben der eigenen Sperre und je Kennung, Lösen nach dem Ausschalten, Delegation nur aus lokaler Sitzung, `release()` protokolliert, gelöschte Konten und Organisationen in Ident wecken nichts | Im Test |
 | Abweichende Organisations-ID gilt auch für Sperren von Konto und Modul | Im Test |
 
 ## Teile

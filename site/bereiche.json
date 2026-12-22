@@ -132,6 +132,11 @@
         },
         {
             "von": "Access",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
             "nach": "Eloquent",
             "rueckbezug": false
         },
@@ -463,6 +468,11 @@
         {
             "von": "Federation",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Federation",
+            "nach": "Database",
             "rueckbezug": false
         },
         {

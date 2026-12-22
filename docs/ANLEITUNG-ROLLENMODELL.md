@@ -128,7 +128,7 @@ Zuweisungen. Die Gates entscheiden das selbst.
 | Kurze Leerlaufzeit für Externe mit Rolle | Middleware `SessionTimeout` |
 | Ruhende Zuweisungen in der Auskunft nennen | `DormantAssignments::of($konto)` |
 | Beim Löschen eines Kontos: Verknüpfungen lösen, bevor das Konto im Protokoll vergessen wird | `IdentityLinks::forgetAccount()`, dann `SecurityLog::forget()` |
-| Organisation klarstellen, die Ident nicht kennt, wenn der Core einen Stand von Ident dazu hat | `IdentTransitions::release()` |
+| Organisation klarstellen, die Ident nicht kennt, wenn der Core einen Stand von Ident dazu hat; mit eigener Rechteprüfung und zweitem Faktor | `IdentTransitions::release()` |
 | Eigene Prüfungen ausserhalb einer Sitzung: verknüpfte Konten als privilegiert behandeln | `LocalStanding::countsAsPrivileged()` |
 
 Beim Verknüpfen ruhen alle lokalen Zuweisungen des Kontos. Sie kommen nur über die Seite «Rechte» als neue Vergabe

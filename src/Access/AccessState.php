@@ -321,6 +321,9 @@ final class AccessState
             $version = self::lock($organizationId, self::LOCAL)['security_version'] + 1;
             $now = self::now();
             self::put(self::LOCAL, $organizationId, $change[0]['kind'], $change[0]['id'], $change[0]['effect'], $version, $now);
+            if ($change[0]['effect'] === 'unlocked') {   // auch die Sperre unklarer Herkunft, eine belegte aus Ident bleibt
+                self::entries($organizationId, self::LOCAL)->where('kind', $change[0]['kind'])->where('entry_id', $change[0]['id'])->where('kept_from', $change[0]['id'])->delete();
+            }
             $update = ['security_version' => $version, 'synced_at' => $now, 'updated_at' => $now];
             if ($change[0]['kind'] === self::CONFIGURATION) {
                 $update['configuration_version'] = $change[0]['id'];
@@ -367,14 +370,25 @@ final class AccessState
     }
 
     /**
-     * Stand aus Ident verwerfen, der nie zu einer Organisation von Ident gehört hat; nur ohne Sperren, sonst bleibt er.
+     * Belegt der Stand, dass Ident diese Organisation kennt: aktuell abgeglichen oder mit Sperren von dort?
+     *
+     * @internal
+     */
+    public static function provenByIdent(string $organizationId): bool
+    {
+        return self::known($organizationId, self::IDENT)
+            && (! self::isStale($organizationId, self::IDENT) || self::entries(strtolower($organizationId), self::IDENT)->whereIn('effect', self::BLOCKING)->exists());
+    }
+
+    /**
+     * Stand aus Ident verwerfen, der nie zu einer Organisation von Ident gehört hat ({@see provenByIdent()}).
      *
      * @internal
      */
     public static function disown(string $organizationId): void
     {
         $organizationId = strtolower($organizationId);
-        if ($organizationId !== self::PLATFORM && ! self::entries($organizationId, self::IDENT)->whereIn('effect', self::BLOCKING)->exists()) {
+        if ($organizationId !== self::PLATFORM && ! self::provenByIdent($organizationId)) {
             self::entries($organizationId, self::IDENT)->delete();
             self::states($organizationId, self::IDENT)->delete();
         }
@@ -493,10 +507,7 @@ final class AccessState
         foreach ($organizations as $organizationId) {
             DB::transaction(function () use ($organizationId, $subject, $account): void {
                 $version = self::lock($organizationId, self::LOCAL)['security_version'] + 1;
-                if (self::isLockedHere($organizationId, self::ACCOUNT, $account)) {
-                    return;   // hier schon eigens gesperrt
-                }
-                self::put(self::LOCAL, $organizationId, self::ACCOUNT, $account, 'locked', $version, self::now(), $subject);
+                self::put(self::LOCAL, $organizationId, self::ACCOUNT, $account, 'locked', $version, self::now(), $subject);   // neben einer eigenen Sperre
                 self::states($organizationId, self::LOCAL)->update(['security_version' => $version, 'updated_at' => self::now()]);
                 self::logLock('access.account.lock_kept', $organizationId, $account);
             });
@@ -509,16 +520,20 @@ final class AccessState
      * Hier im Modul eigens gesperrt, also nicht nur als Kopie einer Sperre aus Ident ({@see keepLocks()})?
      *
      * @internal
+     *
+     * @param  bool  $orUnclear  auch Sperren, deren Herkunft nicht (mehr) belegt ist ({@see releaseKept()}): Sie lassen sich
+     *                           hier aufheben, eine belegte Sperre aus Ident nicht
      */
-    public static function isLockedHere(string $organizationId, string $kind, string $id): bool
+    public static function isLockedHere(string $organizationId, string $kind, string $id, bool $orUnclear = false): bool
     {
         return self::entries(strtolower($organizationId), self::LOCAL)->where('kind', $kind)->where('entry_id', $id)
-            ->whereIn('effect', self::BLOCKING)->whereNull('kept_from')->exists();
+            ->whereIn('effect', self::BLOCKING)->whereIn('kept_from', $orUnclear ? ['', $id] : [''])->exists();
     }
 
     /**
-     * Letzter Weg auf dem Server (`eduksx:sperre-aufheben`): eine im Modul gespeicherte Sperre von Konto oder Modul
-     * aufheben, auch wenn der lokale Teil aus ist. Sperren, die Ident führt, hebt nur Ident auf. false: Es gibt keine.
+     * Letzter Weg auf dem Server (`eduksx:sperre-aufheben`): eine im Modul gespeicherte Sperre von Konto oder Modul samt
+     * Kopien aufheben, auch wenn der lokale Teil aus ist. Die ID gilt zeichengenau. Sperren, die Ident führt, hebt nur
+     * Ident auf. false: Es gibt keine.
      *
      * @internal
      */
@@ -527,38 +542,51 @@ final class AccessState
         $organizationId = strtolower($organizationId);
 
         return DB::transaction(function () use ($organizationId, $kind, $id): bool {
-            if (! in_array($kind, [self::ACCOUNT, self::MODULE], true) || ! self::isBlocked($organizationId, $kind, $id, self::LOCAL)) {
-                return false;
+            $copies = in_array($kind, [self::ACCOUNT, self::MODULE], true)
+                ? self::entries($organizationId, self::LOCAL)->where('kind', $kind)->where('entry_id', $id)->whereIn('effect', self::BLOCKING)->pluck('kept_from')->all() : [];
+            foreach ($copies as $keptFrom) {
+                self::unlockHere($organizationId, $kind, $id, (string) $keptFrom);
             }
-            self::unlockHere($organizationId, $kind, $id);
 
-            return true;
+            return $copies !== [];
         });
     }
 
     /**
-     * Kopien von Sperren aus Ident aufheben, sobald Ident die Sperre aufhebt. Fehlt sie im vollständigen Stand, gilt sie
-     * ebenfalls als aufgehoben; ausser bei Sperren unklarer Herkunft aus der Migration (dort nennt `kept_from` dieselbe
-     * Kennung): Sie könnten hier gesetzt worden sein und fallen nur mit einer ausdrücklichen Aufhebung weg.
+     * Kopien von Sperren aus Ident aufheben, sobald Ident die Sperre aufhebt. Fehlt sie im vollständigen Stand, ist das
+     * nur ein Beleg, solange das Konto wieder mit dieser Kennung verknüpft ist; sonst kann Ident das Konto auch gelöscht
+     * haben. Dann bleibt die Sperre, ihre Herkunft gilt als unklar (`kept_from` nennt die eigene Kennung, wie nach der
+     * Migration), und sie lässt sich im Modul aufheben.
      */
     private static function releaseKept(string $organizationId, bool $complete): void
     {
-        foreach (self::entries($organizationId, self::LOCAL)->whereNotNull('kept_from')->whereIn('effect', self::BLOCKING)->get(['kind', 'entry_id', 'kept_from']) as $row) {
-            $effect = self::entries($organizationId, self::IDENT)->where('kind', $row->kind)->where('entry_id', $row->kept_from)->value('effect');
-            if ($effect === 'unlocked' || ($effect === null && $complete && $row->kept_from !== $row->entry_id)) {
-                self::unlockHere($organizationId, (string) $row->kind, (string) $row->entry_id);
-                if ($row->kind === self::ACCOUNT) {
-                    self::logLock('access.account.lock_released', $organizationId, (string) $row->entry_id);
+        foreach (self::entries($organizationId, self::LOCAL)->where('kept_from', '<>', '')->whereIn('effect', self::BLOCKING)->get(['kind', 'entry_id', 'kept_from']) as $row) {
+            [$kind, $id, $from] = [(string) $row->kind, (string) $row->entry_id, (string) $row->kept_from];
+            $effect = self::entries($organizationId, self::IDENT)->where('kind', $kind)->where('entry_id', $from)->value('effect');
+            if ($effect === 'unlocked' || ($effect === null && $complete && $from !== $id && in_array($from, LocalStanding::references($id), true))) {
+                self::unlockHere($organizationId, $kind, $id, $from);
+                if ($kind === self::ACCOUNT) {
+                    self::logLock('access.account.lock_released', $organizationId, $id);
                 }
+            } elseif ($effect === null && $complete && $from !== $id) {
+                self::makeUnclear(self::entries($organizationId, self::LOCAL)->where('kind', $kind)->where('entry_id', $id)->where('kept_from', $from), $organizationId, $kind, $id);
             }
         }
     }
 
+    /** Kopie behalten, aber ohne die Kennung aus Ident. */
+    private static function makeUnclear(Builder $copy, string $organizationId, string $kind, string $id): void
+    {
+        self::entries($organizationId, self::LOCAL)->where('kind', $kind)->where('entry_id', $id)->where('kept_from', $id)->where('effect', 'unlocked')->delete();
+        $exists = self::entries($organizationId, self::LOCAL)->where('kind', $kind)->where('entry_id', $id)->where('kept_from', $id)->exists();
+        $exists ? $copy->delete() : $copy->update(['kept_from' => $id, 'updated_at' => self::now()]);
+    }
+
     /** Lokalen Eintrag aufheben; der Aufrufer protokolliert. */
-    private static function unlockHere(string $organizationId, string $kind, string $id): void
+    private static function unlockHere(string $organizationId, string $kind, string $id, string $keptFrom): void
     {
         $version = self::lock($organizationId, self::LOCAL)['security_version'] + 1;
-        self::put(self::LOCAL, $organizationId, $kind, $id, 'unlocked', $version, self::now());
+        self::put(self::LOCAL, $organizationId, $kind, $id, 'unlocked', $version, self::now(), $keptFrom);
         self::states($organizationId, self::LOCAL)->update(['security_version' => $version, 'updated_at' => self::now()]);
         self::prune($organizationId, self::LOCAL);
     }
@@ -756,7 +784,12 @@ final class AccessState
      */
     public static function forgetAccount(string $subject): int
     {
-        return DB::table(self::ENTRIES)->where('kind', self::ACCOUNT)->where(fn (Builder $query) => $query->where('entry_id', $subject)->orWhere('kept_from', $subject))->whereNull('purge_at')
+        // Kopien am Konto im Modul bleiben gesperrt, aber ohne die Kennung aus Ident
+        foreach (DB::table(self::ENTRIES)->where('kind', self::ACCOUNT)->where('kept_from', $subject)->where('entry_id', '<>', $subject)->get(['id', 'organization_id', 'entry_id']) as $row) {
+            self::makeUnclear(DB::table(self::ENTRIES)->where('id', $row->id), (string) $row->organization_id, self::ACCOUNT, (string) $row->entry_id);
+        }
+
+        return DB::table(self::ENTRIES)->where('kind', self::ACCOUNT)->where('entry_id', $subject)->whereNull('purge_at')
             ->update(['purge_at' => self::now()->addSeconds(self::PURGE_AFTER)]);
     }
 
@@ -769,6 +802,7 @@ final class AccessState
         if (strtolower($organizationId) === self::PLATFORM) {
             return;
         }
+        IdentTransitions::hold($organizationId);   // ohne festgehaltenen Beginn wirkten lokale Rollen danach von selbst wieder
         $at = self::now()->addSeconds(self::PURGE_AFTER);
         DB::table(self::STATES)->where('organization_id', strtolower($organizationId))->whereNull('purge_at')->update(['purge_at' => $at]);
         DB::table(self::ENTRIES)->where('organization_id', strtolower($organizationId))->whereNull('purge_at')->update(['purge_at' => $at]);
@@ -859,17 +893,17 @@ final class AccessState
     }
 
     /** Eintrag schreiben, wenn er neuer ist als der bekannte: Je ID gilt die Änderung mit der höchsten Version. */
-    private static function put(string $source, string $organizationId, string $kind, string $id, string $effect, int $version, ?CarbonImmutable $effectiveAt, ?string $keptFrom = null): void
+    private static function put(string $source, string $organizationId, string $kind, string $id, string $effect, int $version, ?CarbonImmutable $effectiveAt, string $keptFrom = ''): void
     {
         $now = self::now();
-        $key = ['source' => $source, 'organization_id' => $organizationId, 'kind' => $kind, 'entry_id' => $id];
+        $key = ['source' => $source, 'organization_id' => $organizationId, 'kind' => $kind, 'entry_id' => $id, 'kept_from' => $keptFrom];
         $known = DB::table(self::ENTRIES)->where($key)->value('security_version');
         if ($known === null) {
             DB::table(self::ENTRIES)->insert($key + [
-                'id' => (string) Str::uuid7(), 'effect' => $effect, 'security_version' => $version, 'effective_at' => $effectiveAt, 'kept_from' => $keptFrom, 'created_at' => $now, 'updated_at' => $now,
+                'id' => (string) Str::uuid7(), 'effect' => $effect, 'security_version' => $version, 'effective_at' => $effectiveAt, 'created_at' => $now, 'updated_at' => $now,
             ]);
         } elseif (is_numeric($known) && $version > (int) $known) {
-            DB::table(self::ENTRIES)->where($key)->update(['effect' => $effect, 'security_version' => $version, 'effective_at' => $effectiveAt, 'kept_from' => $keptFrom, 'updated_at' => $now]);
+            DB::table(self::ENTRIES)->where($key)->update(['effect' => $effect, 'security_version' => $version, 'effective_at' => $effectiveAt, 'updated_at' => $now]);
         }
         if ($kind === self::CONFIGURATION && ($known === null || (is_numeric($known) && $version > (int) $known))) {
             self::states($organizationId, $source)->update(['configuration_version' => $id, 'updated_at' => $now]);

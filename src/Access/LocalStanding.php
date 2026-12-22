@@ -118,7 +118,7 @@ final class LocalStanding
         if (! AccessState::beside() || self::isLinked($account) || ! KnownTables::has(PlatformAssignments::TABLE)) {
             return false;
         }
-        $roles = DB::table(PlatformAssignments::TABLE)->where('subject', $account)->whereNull('dormant_at')
+        $roles = DB::table(PlatformAssignments::TABLE)->where('subject', $account)->whereNull(PlatformAssignments::TABLE.'.dormant_at')
             ->whereIn('state', [PlatformAssignments::REQUESTED, PlatformAssignments::ACTIVE, PlatformAssignments::SUSPENDED])
             ->where('valid_until', '>', CarbonImmutable::now('UTC')->format('Y-m-d H:i:s'))->pluck('role')->all();
 
@@ -135,7 +135,7 @@ final class LocalStanding
             return false;
         }
         foreach (['access_assignments', PlatformAssignments::TABLE] as $table) {
-            if (KnownTables::has($table) && DB::table($table)->where('subject', $account)->where('state', Assignments::ACTIVE)->whereNull('dormant_at')->exists()) {
+            if (KnownTables::has($table) && DB::table($table)->where('subject', $account)->where('state', Assignments::ACTIVE)->whereNull($table.'.dormant_at')->exists()) {
                 return true;
             }
         }

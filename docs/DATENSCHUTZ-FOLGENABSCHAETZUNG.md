@@ -271,6 +271,7 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O31 | Auskunft aus dem Sicherheitsprotokoll (#434): Die Schule gibt Auskunft, der Plattformbetrieb liefert ihr den Teil ohne Organisation zu. Zu bestätigen: Zuständigkeit; ob die Schule diesen Teil einsehen darf oder er verschlossen bzw. direkt an die Person geht; Identitätsprüfung, Übergabekanal und Löschfrist; Hinweis auf andere Schulen; Umgang mit gelösten Verknüpfungen; wer Einträge einer gelöschten Organisation bis zum Fristablauf lesen darf | Fachperson Datenschutz, öffentliches Organ | Schule gibt Auskunft, Umfang steht in der Auskunft | #434 | **OFFEN** |
 | O32 | Lokale Zuweisungen neben Ident (E108, #442): Einsatz ausserhalb von test erst mit dem Register für die Wiederherstellung (F108 k). Zu bestätigen: Fristen von 30 Tagen (Übergang) und 12 Monaten (Ruhen) | Fachperson | Fristen wie im Konzept, ZU PRÜFEN; in Produktion bleibt der lokale Teil bis dahin gesperrt | #22 | Offen |
 | O33 | Lokale Zuweisungen neben Ident: Eine Person mit zwei Konten kann Rollen aus beiden Quellen haben, nie in derselben Sitzung; technisch nicht erkennbar. Genügt es, dass jedes Modul das Restrisiko in seine Folgenabschätzung aufnimmt? | Fachperson | Ja, mit Hinweis in der Anleitung | #22 | Offen |
+| O34 | Kopie einer Sperre aus Ident nach dem Lösen der Verknüpfung (E108, #442): Konto im Modul und Kennung aus Ident; Zweck ist allein, die Aufhebung durch Ident nachzuvollziehen. Genügt die Aufbewahrung bis zur Aufhebung oder Löschung ohne Höchstfrist? | Fachperson | Bis zur Aufhebung oder Löschung, Höchstfrist ZU PRÜFEN | #22 | Offen |
 
 ## 7a. Nachtrag: Anmeldung Stufe 2 (#86, #95)
 
@@ -328,7 +329,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
-- 2026-12-23: Lokale Zuweisungen neben Ident (E108, F108; #442): zwei Datenbestände, offene Punkte O32 und O33.
+- 2026-12-23: Lokale Zuweisungen neben Ident (E108, F108; #442): zwei Datenbestände, offene Punkte O32 bis O34.
 - 2026-12-18: Halt und eingeschränkte Bearbeitung im Betrieb mit Ident (E102, F102; #320, #339): Risiken 41 bis 43, offene Punkte O29 und O30.
 - 2026-12-18: Eingeschränkte Bearbeitung, Punkte aus #346 (E101, F101): Risiko 29 und O20 um das Konto nur mit Schreibrecht ergänzt; Leeren der Datensatz-Referenz (#372) und Protokoll des abgewiesenen Schreibversuchs (#373) offen, Frage 19.
 - 2026-12-18: Umsetzung Protokoll der Plattform (#343, F96): Risiken 37, 38, 40 im Test; neu O27 (Empfänger der Meldung, Frist der Exportdatei) und O28 (Auskunft zu zweit); doppelte O20 des Bestandsabgleichs neu O26.

@@ -82,6 +82,10 @@ final class AccountReferences
 
         [$ended, $changed] = DB::transaction(function () use ($tables, $id, $exact, $now): array {
             $ended = self::endRunning($tables, $id, $exact, $now);
+            if (in_array('access_state_entries', $tables, true) && Schema::hasColumn('access_state_entries', 'kept_from')) {
+                // Kopien von Sperren aus Ident braucht ein vergessenes Konto nicht mehr; mit ihnen fällt die Kennung aus Ident weg
+                self::match(DB::table('access_state_entries'), 'entry_id', $id, $exact)->where('kept_from', '<>', '')->whereColumn('kept_from', '<>', 'entry_id')->delete();
+            }
             $columns = [];
             $spellings = [];
             foreach ($tables as $table) {

@@ -158,7 +158,7 @@ final class Assignments
             $source = $row !== null ? self::assignment($row) : null;
             // nur die eigene, jetzt wirksame Zuweisung; nach aussen dieselbe Meldung, ob es sie gibt oder nicht
             if ($row === null || $source->subject !== $by || $source->actor !== Assignment::PERSON
-                || ! isset(self::effective($source->organizationId, $by)[(string) $row->id])) {
+                || ! isset(self::own($source->organizationId, $by)[(string) $row->id])) {
                 throw new AssignmentRefused(['Delegieren lässt sich nur eine eigene, jetzt wirksame Zuweisung (R7).']);
             }
             if ($source->delegatedFrom !== null) {
@@ -353,7 +353,7 @@ final class Assignments
         }
         DB::transaction(function () use ($id, $reference): void {
             $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
-            $account = $row !== null && AccessState::isBlocked((string) $row->organization_id, AccessState::ACCOUNT, (string) $row->subject, AccessState::LOCAL);
+            $account = $row !== null && AccessState::isLockedHere((string) $row->organization_id, AccessState::ACCOUNT, (string) $row->subject, true);
             if ($row === null || $row->dormant_at !== null || $row->function_role !== self::ORG_ADMIN || ! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)
                 || ($row->state === self::ACTIVE && ! $account)) {
                 throw new AssignmentRefused(['Nur die gesperrte Zuweisung oder das gesperrte Konto eines Organisations-Admins lässt sich so entsperren.']);

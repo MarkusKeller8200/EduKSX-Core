@@ -194,8 +194,9 @@ final class AccessLocks
             if (! self::presidentFor($organizationId, $subject, $by)) {
                 self::authorize($organizationId, $by, AccessAdministration::ASSIGNMENTS_SUSPEND);
             }
-            if (! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject, AccessState::LOCAL)) {
-                throw new AccessLockRefused(['Das Konto ist nicht gesperrt.']);
+            if (! AccessState::isLockedHere($organizationId, AccessState::ACCOUNT, $subject, true)) {
+                throw new AccessLockRefused([AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)
+                    ? 'EduKSX-Ident sperrt das Konto; nur dort lässt sich die Sperre aufheben (MX13).' : 'Das Konto ist nicht gesperrt.']);
             }
             AccessState::record($organizationId, AccessState::ACCOUNT, 'unlocked', $subject);
             self::log('access.account.resumed', $organizationId, ['account' => $subject], $by);

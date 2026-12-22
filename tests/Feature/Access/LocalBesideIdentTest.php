@@ -411,8 +411,14 @@ final class LocalBesideIdentTest extends TestCase
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
         $this->assertSame([], Assignments::effective(self::ORG, self::PERSON));
 
+        // eine eigene Sperre daneben: Wird sie aufgehoben, gilt die Kopie weiter
+        AccessState::record(self::ORG, AccessState::ACCOUNT, 'locked', self::PERSON);
+        AccessState::record(self::ORG, AccessState::ACCOUNT, 'unlocked', self::PERSON);
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+
         // hebt Ident die Sperre auf, fällt auch die Kopie weg; eine hier gesetzte bleibt
-        self::fullState(9);
+        $this->assertSame(AccessState::GAP, AccessState::applyEvent(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => 8,
+            'changes' => [['kind' => 'account', 'effect' => 'unlocked', 'id' => 'sub-1']]]));
         $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
         $this->assertSame([1, 1], [self::logged('access.account.lock_kept'), self::logged('access.account.lock_released')]);
         AccessState::record(self::ORG, AccessState::ACCOUNT, 'locked', self::PERSON);
@@ -425,6 +431,45 @@ final class LocalBesideIdentTest extends TestCase
         $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertSuccessful();
         $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
         $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertFailed();
+    }
+
+    /** MX13: Verschwindet die Sperre aus dem Stand von Ident, ohne aufgehoben zu sein, bleibt das gelöste Konto gesperrt; das Modul hebt sie auf. */
+    public function test_vanished_ident_lock_stays_until_lifted_here(): void
+    {
+        foreach (['sub-1', 'sub-2'] as $subject) {
+            IdentityLinks::link(self::identity($subject), self::PERSON);
+        }
+        AccessState::applyEvent(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => 1,
+            'changes' => [['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-1'], ['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-2']]]);
+        IdentTransitions::release(self::ORG);   // die Organisation gehört ab jetzt nicht mehr zu Ident
+        self::insert(self::ORG, self::ADMIN, 'org_admin');
+        config(['eduksx.access_state.ident_url' => null]);   // Lösen behält Sperren auch nach dem Ausschalten
+        foreach (['sub-1', 'sub-2'] as $subject) {
+            IdentityLinks::unlink(self::identity($subject));
+        }
+        config(['eduksx.access_state.ident_url' => self::ISSUER]);
+        AccessState::applyEvent(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => 2, 'changes' => [['kind' => 'account', 'effect' => 'unlocked', 'id' => 'sub-1']]]);
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON), 'die Sperre der zweiten Kennung gilt weiter');
+        try {
+            AccessLocks::resumeAccount(self::ORG, self::PERSON, self::ADMIN);
+            $this->fail('Erwartet: abgewiesen, Ident führt die Sperre.');
+        } catch (AccessLockRefused $e) {
+            $this->assertStringContainsString('MX13', $e->problems[0]);
+        }
+        AccessState::forgetAccount('sub-2');
+        $this->assertSame(0, DB::table('access_state_entries')->where('kept_from', 'sub-2')->count());
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+        AccessLocks::resumeAccount(self::ORG, self::PERSON, self::ADMIN);
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+    }
+
+    /** MX9: Löscht Ident eine Organisation, deren Beginn nicht festgehalten war, wirken lokale Rollen nicht wieder. */
+    public function test_deleted_ident_organisation_wakes_nothing(): void
+    {
+        self::insert(self::LED, self::ADMIN, 'org_admin');
+        AccessState::forgetOrganization(self::LED);
+        $this->assertSame([], Assignments::effective(self::LED, self::ADMIN));
+        $this->assertSame('dormant', self::shownStatus(self::LED, self::ADMIN));
     }
 
     private static function fullState(int $version): void
@@ -485,6 +530,7 @@ final class LocalBesideIdentTest extends TestCase
             }
         }
         $this->assertSame(['AccessLocks', 'LocalClaim'], $direct);
+        $this->assertSame(1, substr_count((string) file_get_contents(__DIR__.'/../../../src/Access/Assignments.php'), 'self::effective('), 'nur in own()');
     }
 
     /** MX6, MX9: Eine Delegation wirkt nicht mehr als ihre Quelle, auch vor dem täglichen Lauf. */
@@ -510,9 +556,11 @@ final class LocalBesideIdentTest extends TestCase
         // Ident kennt die Organisation nicht: klarstellen, sie bleibt lokal
         self::synced(self::ORG);
         self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        DB::table('access_states')->where('organization_id', self::ORG)->update(['synced_at' => '2026-12-20 07:00:00']);
         $this->assertSame([], Assignments::effective(self::ORG, self::PERSON));
         IdentTransitions::release(self::ORG);
         $this->assertCount(1, Assignments::effective(self::ORG, self::PERSON));
+        $this->assertSame(1, self::logged('access.organization.released'));
     }
 
     /** R34, R38: Fehlt die Migration des Sperrstands, scheitert die Prüfung laut, statt Sperren zu übersehen. */

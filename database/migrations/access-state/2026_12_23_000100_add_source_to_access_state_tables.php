@@ -32,9 +32,9 @@ return new class extends Migration
                 DB::table($table)->update(['source' => 'local']);
             }
         }
-        // Kopie einer Sperre aus Ident: Kennung, unter der Ident sie führt; hebt Ident sie auf, fällt auch die Kopie weg
+        // Kopie einer Sperre aus Ident: Kennung, unter der Ident sie führt (leer: eigene Sperre)
         StrictSchema::addColumns('access_state_entries', function (Blueprint $t) {
-            $t->string('kept_from')->nullable();
+            $t->string('kept_from')->default('');
         }, []);
         Schema::table('access_states', function (Blueprint $t) {
             $t->dropUnique('access_states_organization_id_unique');
@@ -42,7 +42,7 @@ return new class extends Migration
         });
         Schema::table('access_state_entries', function (Blueprint $t) {
             $t->dropUnique('access_state_entries_unique');
-            $t->unique(['organization_id', 'source', 'kind', 'entry_id'], 'access_state_entries_source_unique');
+            $t->unique(['organization_id', 'source', 'kind', 'entry_id', 'kept_from'], 'access_state_entries_source_unique');
         });
         if ($ident && $this->hasLocalAssignments()) {
             $this->keepForBoth();

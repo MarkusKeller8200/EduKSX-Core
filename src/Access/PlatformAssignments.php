@@ -739,7 +739,7 @@ final class PlatformAssignments
     /** Zuweisungen, die nicht ruhen. */
     private static function live(): Builder
     {
-        return DB::table(self::TABLE)->whereNull('dormant_at');
+        return DB::table(self::TABLE)->whereNull(self::TABLE.'.dormant_at');
     }
 
     /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja. */
