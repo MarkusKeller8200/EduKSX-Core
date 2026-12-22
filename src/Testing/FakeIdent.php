@@ -61,7 +61,7 @@ final class FakeIdent
     /** Laufzeit der ID-Tokens in Sekunden (R18: höchstens 300). */
     public int $lifetime = 300;
 
-    /** Token-Endpunkt: `ok`, `invalid_grant` (Refresh-Token abgelehnt) oder `down` (Fehler 503). */
+    /** Token-Endpunkt: `ok`, `invalid_grant` (Refresh-Token abgelehnt), `no_id_token` (Antwort ohne ID-Token) oder `down` (Fehler 503). */
     public string $mode = 'ok';
 
     /** false: Erneuerung liefert kein neues Refresh-Token (ohne Rotation). */
@@ -200,8 +200,9 @@ final class FakeIdent
         $refresh = 'fake-refresh-'.bin2hex(random_bytes(8));
         $this->validRefresh[$refresh] = true;
 
-        return Http::response([
+        return Http::response(($this->mode === 'no_id_token' ? [] : [
             'id_token' => JWT::encode($this->claims($nonce), self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID),
+        ]) + [
             'access_token' => 'fake-access-'.bin2hex(random_bytes(8)),
             'refresh_token' => $refresh,
             'token_type' => 'Bearer',

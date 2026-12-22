@@ -798,6 +798,26 @@ final class ProcessingRestrictionsTest extends TestCase
         $this->assertTrue(SecurityLog::verify()['valid']);   // geleert: gültig
     }
 
+    /** #410: Ein zweiter Halt trägt das vorgemerkte Leeren weiter; geleert wird mit dem letzten Halt. */
+    public function test_second_hold_keeps_the_pending_clearing(): void
+    {
+        $id = self::restrict();
+        $select = ['target' => ['type' => ProcessingRestrictions::TARGET, 'id' => $id]];
+        $value = fn (): mixed => DB::table('security_events')->where('action', 'access.processing.restricted')->value('erasable_value');
+        $first = SecurityHolds::place(self::ORG, 'ISV-2026-021', SecurityHolds::INCIDENT, $select, now()->addMonth());
+        ProcessingRestrictions::forgetRecord(self::ORG, 'pupils', self::RECORD);
+        $second = SecurityHolds::place(self::ORG, 'ISV-2026-022', SecurityHolds::INCIDENT, $select, now()->addMonth());
+        $this->assertTrue((bool) DB::table('security_hold_entries')->where('security_hold_id', $second)->value('clear_erasable'));
+
+        // Halt von vor #410 ohne Vormerkung: sie geht beim Aufheben des ersten über
+        DB::table('security_hold_entries')->where('security_hold_id', $second)->update(['clear_erasable' => false]);
+        SecurityHolds::release(self::ORG, $first);
+        $this->assertSame('pupils/'.self::RECORD, $value());
+        SecurityHolds::release(self::ORG, $second);
+        $this->assertNull($value());
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
     /** A7a Regel 1, 10 (#372, Q9): Die Hülle leert Wert und Salz mit. */
     public function test_hull_clears_the_erasable_columns(): void
     {

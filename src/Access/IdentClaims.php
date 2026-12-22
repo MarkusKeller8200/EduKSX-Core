@@ -37,7 +37,8 @@ use Illuminate\Support\Facades\Cache;
  * bei jeder Anmeldung und jedem Step-up; der alte Eintrag wird sofort gelöscht. Gelöscht wird ausserdem beim Abmelden
  * (mit Widerruf beim Anbieter), beim Ablauf der Sitzung, bei gescheiterter Erneuerung, bei gesperrtem Konto, bei
  * Löschung von Konto oder Organisation in Ident und wenn eine andere Person angemeldet ist. Die Lebensdauer im Cache
- * ist höchstens die Dauer der Sitzung (Sicherheitsnetz, ersetzt das Löschen nicht).
+ * ist höchstens die Dauer der Sitzung (Sicherheitsnetz, ersetzt das Löschen nicht). Wird er gelöscht, während eine
+ * parallele Anfrage erneuert, entsteht er nicht neu ({@see replace()}, #409).
  *
  * **Je Anfrage ({@see resolve()}):** Vor Ablauf des Tokens (weniger als {@see RENEW_BEFORE} Sekunden) oder wenn die
  * Version im Claim von der Konfigurationsversion im lokalen Sperrstand abweicht (E56), wird mit dem Refresh-Token
@@ -80,6 +81,9 @@ final class IdentClaims
 
     private const PREFIX = 'eduksx.ident_claims.';
 
+    /** So lange bleibt die Löschmarke stehen, deutlich länger als eine Erneuerung dauern kann ({@see LOCK_SECONDS}). */
+    private const GONE_SECONDS = 600;
+
     /**
      * Nach erfolgreicher Anmeldung bzw. Step-up: Zustand neu anlegen (neuer Griff, alter Eintrag gelöscht).
      *
@@ -90,8 +94,11 @@ final class IdentClaims
         if (! $provider->isIdent() || ! $request->hasSession()) {
             return;
         }
-        $old = ($oldHandle = self::handle($request)) !== null ? self::load($oldHandle) : null;
-        self::discard($request, revoke: false);
+        $old = ($oldHandle = self::handle($request)) !== null ? self::drop($oldHandle) : null;
+        $request->session()->forget(self::SESSION);
+        if ($old !== null && $old['refresh'] !== null && $old['refresh'] !== $tokens->refreshToken && ($oldProvider = self::provider($old)) !== null) {
+            TokenClient::revoke($oldProvider, $old['refresh']);   // altes Refresh-Token braucht niemand mehr (D1)
+        }
         $handle = JWT::urlsafeB64Encode(random_bytes(32));
         $state = [
             'provider' => $provider->key,
@@ -104,9 +111,6 @@ final class IdentClaims
         self::save($handle, $state);
         self::index($handle, $provider, $state['claims']);
         $request->session()->put(self::SESSION, $handle);
-        if ($old !== null && $old['refresh'] !== null && $old['refresh'] !== $tokens->refreshToken && ($oldProvider = self::provider($old)) !== null) {
-            TokenClient::revoke($oldProvider, $old['refresh']);   // altes Refresh-Token braucht niemand mehr (D1)
-        }
         $organization = self::organizationOf($state['claims']);
         if ($organization !== null && AccessState::enabled() && ! AccessState::local()) {
             AccessState::track($organization);   // Abgleich für diese Organisation aufnehmen (R38)
@@ -226,14 +230,22 @@ final class IdentClaims
         if ($tokens->refreshToken === null) {
             return;
         }
-        $handle = self::handle($request);
-        $state = $handle !== null ? self::load($handle) : null;
+        try {
+            $handle = self::handle($request);
+            $state = $handle !== null ? self::load($handle) : null;
+        } catch (\Throwable) {
+            $state = null;   // Cache nicht erreichbar: im Zweifel widerrufen (#409)
+        }
         if (($state['refresh'] ?? null) !== $tokens->refreshToken) {
             TokenClient::revoke($provider, $tokens->refreshToken);
         }
     }
 
-    /** Ident löscht oder sperrt ein Konto (P221-5): alle Zustände dieses Subjekts löschen. */
+    /**
+     * Ident löscht oder sperrt ein Konto (P221-5): alle Zustände dieses Subjekts löschen. Das Refresh-Token widerruft
+     * der Core hier nicht: Es ist mit dem Griff aus der Sitzung verschlüsselt und ohne ihn nicht lesbar (P221-3). Die
+     * Ungültigkeit bei Sperre und Löschung ist Sache von Ident (P221-9, offen; Aufteilung zu #409).
+     */
     public static function forgetSubject(string $issuer, string $subject): void
     {
         self::forgetIndex(self::indexKey('subject', $issuer."\n".$subject));
@@ -276,31 +288,48 @@ final class IdentClaims
                 }
                 $tokens = null;
                 try {
-                    $tokens = TokenClient::refresh($provider, $metadata, $state['refresh']);
-                    $claims = IdTokenVerifier::verifyWithClaims($provider, $tokens->idToken, null, $state['nonce_hash'])[2];
-                } catch (FederationFailed $e) {
-                    self::fail($request, in_array($e->reason, ['refresh_failed', 'not_configured', 'discovery_failed', 'jwks_failed'], true) ? 'refresh_failed' : 'claims_invalid', $provider, $state['account']);
+                    try {
+                        $tokens = TokenClient::refresh($provider, $metadata, $state['refresh']);
+                        $claims = IdTokenVerifier::verifyWithClaims($provider, $tokens->idToken, null, $state['nonce_hash'])[2];
+                    } catch (FederationFailed $e) {
+                        self::fail($request, in_array($e->reason, ['refresh_failed', 'not_configured', 'discovery_failed', 'jwks_failed'], true) ? 'refresh_failed' : 'claims_invalid', $provider, $state['account']);
+                        if ($tokens !== null && $tokens->refreshToken !== $state['refresh']) {
+                            self::revokeUnused($request, $provider, $tokens);   // das rotierte Token kommt nicht mehr in den Zustand (#405)
+                        }
+
+                        return null;
+                    }
+                    $mismatch = self::mismatch($state['claims'], $claims);
+                    if ($mismatch !== null) {
+                        self::endSession($request, $mismatch, $provider, $state['account']);
+                        if ($tokens->refreshToken !== $state['refresh']) {
+                            self::revokeUnused($request, $provider, $tokens);
+                        }
+
+                        return null;
+                    }
+                    $renewed = $state;
+                    $renewed['claims'] = self::minimize($provider, $claims);
+                    $renewed['refresh'] = $tokens->refreshToken;
+                    $renewed['renewed_at'] = CarbonImmutable::now()->getTimestamp();
+                    if (! self::replace($handle, $renewed)) {
+                        // inzwischen abgemeldet, neu bestätigt oder gelöscht: nichts neu anlegen (#409)
+                        $request->session()->forget(self::SESSION);
+                        if ($tokens->refreshToken !== null) {
+                            TokenClient::revoke($provider, $tokens->refreshToken);
+                        }
+
+                        return null;
+                    }
+
+                    return $renewed;
+                } catch (\Throwable $e) {
                     if ($tokens !== null && $tokens->refreshToken !== $state['refresh']) {
-                        self::revokeUnused($request, $provider, $tokens);   // das rotierte Token kommt nicht mehr in den Zustand (#405)
+                        self::revokeUnused($request, $provider, $tokens);   // unerwarteter Fehler: das neue Token bleibt nicht zurück (#409)
                     }
 
-                    return null;
+                    throw $e;
                 }
-                $mismatch = self::mismatch($state['claims'], $claims);
-                if ($mismatch !== null) {
-                    self::endSession($request, $mismatch, $provider, $state['account']);
-                    if ($tokens->refreshToken !== $state['refresh']) {
-                        self::revokeUnused($request, $provider, $tokens);
-                    }
-
-                    return null;
-                }
-                $state['claims'] = self::minimize($provider, $claims);
-                $state['refresh'] = $tokens->refreshToken;
-                $state['renewed_at'] = CarbonImmutable::now()->getTimestamp();
-                self::save($handle, $state);
-
-                return $state;
             });
         } catch (LockTimeoutException) {
             // nicht gelöscht: die andere Anfrage erneuert; bis zum Ablauf gilt das Token wie ausgestellt
@@ -462,7 +491,7 @@ final class IdentClaims
         $request->session()->regenerateToken();
     }
 
-    private static function discard(Request $request, bool $revoke = true): void
+    private static function discard(Request $request): void
     {
         if (! $request->hasSession()) {
             return;
@@ -472,9 +501,8 @@ final class IdentClaims
         if ($handle === null) {
             return;
         }
-        $state = self::load($handle);
-        Cache::forget(self::key($handle));
-        if ($revoke && $state !== null && $state['refresh'] !== null) {
+        $state = self::drop($handle);
+        if ($state !== null && $state['refresh'] !== null) {
             $provider = self::provider($state);
             if ($provider !== null) {
                 TokenClient::revoke($provider, $state['refresh']);
@@ -527,6 +555,48 @@ final class IdentClaims
     {
         $ttl = min(self::MAX_TTL, max(60, (int) config('session.lifetime', 120) * 60));
         Cache::put(self::key($handle), self::encrypter($handle)->encryptString((string) json_encode($state, JSON_THROW_ON_ERROR)), $ttl);
+    }
+
+    /**
+     * Zustand nach der Erneuerung ersetzen, ausser er wurde inzwischen gelöscht. Die Marke steht vor dem Löschen: Wer
+     * danach speichert, sieht sie und räumt selbst auf; wer davor speichert, dessen Zustand liest und löscht {@see drop()}.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private static function replace(string $handle, array $state): bool
+    {
+        $key = self::key($handle);
+        if (! Cache::has($key)) {
+            return false;
+        }
+        self::save($handle, $state);
+        if (Cache::has($key.'.gone')) {
+            Cache::forget($key);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Zustand löschen und zurückgeben, was zuletzt darin stand.
+     *
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null
+     */
+    private static function drop(string $handle): ?array
+    {
+        self::markGone(self::key($handle));
+        $state = self::load($handle);
+        Cache::forget(self::key($handle));
+
+        return $state;
+    }
+
+    /** Löschmarke ohne Inhalt; der Schlüssel ist nur der Hash des Griffs. */
+    private static function markGone(string $key): void
+    {
+        Cache::put($key.'.gone', 1, self::GONE_SECONDS);
     }
 
     /** @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null */
@@ -592,6 +662,7 @@ final class IdentClaims
     {
         foreach ((array) Cache::pull($index, []) as $key) {
             if (is_string($key) && str_starts_with($key, self::PREFIX)) {
+                self::markGone($key);
                 Cache::forget($key);
             }
         }

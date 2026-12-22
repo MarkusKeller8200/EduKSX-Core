@@ -370,7 +370,9 @@ final class SecurityLog
         return DB::transaction(function () use ($id, $table, $withTarget, $holds, $uuid, $exact): int {
             /** @var array<int, string> $held Eintrag → was beim Aufheben des Halts nachzuholen ist */
             $held = [];
-            $heldIds = $holds ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->distinct()->pluck('security_event_id')->all()) : [];
+            $heldNow = fn (): array => $holds ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->distinct()->pluck('security_event_id')->all()) : [];
+            SecurityHolds::lockEvents($heldNow());
+            $heldIds = $heldNow();   // nach der Sperre: ein eben beendeter Halt zählt nicht mehr (#410)
             $erase = [];
             $like = '%'.addcslashes(strtolower($id), '%_\\').'%';
             $candidates = DB::table($table)->whereNull('erased_at')->where(function ($q) use ($like, $uuid): void {
@@ -423,12 +425,8 @@ final class SecurityLog
 
             foreach ($held as $rowId => $mode) {
                 foreach (DB::table(SecurityHolds::ENTRIES)->where('security_event_id', $rowId)->get(['id', 'forget_mode']) as $entry) {
-                    $merged = match (true) {
-                        $entry->forget_mode === null, $entry->forget_mode === $mode => $mode,
-                        $entry->forget_mode === 'erase' || $mode === 'erase' => 'erase',
-                        default => 'both',
-                    };
-                    DB::table(SecurityHolds::ENTRIES)->where('id', $entry->id)->update(['forget_mode' => $merged]);
+                    DB::table(SecurityHolds::ENTRIES)->where('id', $entry->id)
+                        ->update(['forget_mode' => SecurityHolds::mergeForget($entry->forget_mode !== null ? (string) $entry->forget_mode : null, $mode)]);
                 }
             }
             if ($holds) {
@@ -566,17 +564,20 @@ final class SecurityLog
         if ($ids === [] || ! SecurityRetention::installed()) {
             return ['erased' => 0, 'deferred' => 0];
         }
-        $held = SecurityHolds::installed() ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
-        if ($held !== []) {
-            DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $held)->update(['forget_mode' => 'erase']);
-        }
-        $erased = SecurityRetention::erase(array_values(array_diff($ids, $held)));
-        if ($erased > 0 || $held !== []) {
-            // Nachweis ohne Wert (A7a Regel 6): damit lässt sich die Anzahl der Hüllen abgleichen
-            self::step('security_log.erasable_cleared', null, 'ok', null, ['erased' => $erased, 'deferred' => count($held)], null, Actor::system());
-        }
+        return DB::transaction(function () use ($ids): array {
+            SecurityHolds::lockEvents($ids);
+            $held = SecurityHolds::installed() ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
+            if ($held !== []) {
+                DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $held)->update(['forget_mode' => 'erase']);
+            }
+            $erased = SecurityRetention::erase(array_values(array_diff($ids, $held)));
+            if ($erased > 0 || $held !== []) {
+                // Nachweis ohne Wert (A7a Regel 6): damit lässt sich die Anzahl der Hüllen abgleichen
+                self::step('security_log.erasable_cleared', null, 'ok', null, ['erased' => $erased, 'deferred' => count($held)], null, Actor::system());
+            }
 
-        return ['erased' => $erased, 'deferred' => count($held)];
+            return ['erased' => $erased, 'deferred' => count($held)];
+        });
     }
 
     /**
@@ -590,6 +591,7 @@ final class SecurityLog
             return ['cleared' => 0, 'deferred' => 0];
         }
         $table = self::table();
+        SecurityHolds::lockEvents($ids);
         $held = SecurityHolds::installed() ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
         if ($held !== []) {
             DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $held)

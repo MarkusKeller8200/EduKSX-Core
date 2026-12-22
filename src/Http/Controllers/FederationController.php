@@ -128,17 +128,23 @@ final class FederationController
             }
 
             return $pending !== null && $pending['step_up'] ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
+        } catch (Throwable $e) {
+            if ($tokens !== null) {
+                IdentClaims::revokeUnused($request, $config, $tokens);   // unerwarteter Fehler: Token nicht zurücklassen (#409)
+            }
+
+            throw $e;
         }
         if ($pending['step_up']) {
             return $config->isIdent()
                 ? $this->completeIdentStepUp($request, $config, $claims, $tokens, $pending['nonce'], $pending['at'])
                 : $this->completeStepUp($request, $config, $identity);
         }
-        $request->session()->regenerate();
-        IdentModules::forget($request->session());
         $kept = false;
 
         try {
+            $request->session()->regenerate();
+            IdentModules::forget($request->session());
             $guard = Auth::guard(config('eduksx.federation.guard'));
             $before = $guard->user();
             $response = Federation::complete($request, $identity, $profile);
@@ -205,6 +211,10 @@ final class FederationController
             IdentClaims::revokeUnused($request, $config, $tokens);   // die laufende Sitzung behält ihr eigenes Token (#405)
 
             return self::user() === null ? $this->failed($request, $e) : $this->stepUpFailed($request, $config, $e);
+        } catch (Throwable $e) {
+            IdentClaims::revokeUnused($request, $config, $tokens);   // unerwarteter Fehler; ein schon übernommenes Token bleibt (#409)
+
+            throw $e;
         }
         $request->session()->regenerate();
         StepUp::confirmed($request);

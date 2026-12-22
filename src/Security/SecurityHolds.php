@@ -21,7 +21,8 @@ use Throwable;
  *   Jahr voraus; {@see extend()} verlängert nach erneuter Prüfung).
  * - Setzen, Verlängern und Aufheben stehen im Sicherheitsprotokoll, ohne Geschäftsnummer.
  * - Wird ein Konto gelöscht, während seine Einträge gehalten sind, bleiben sie bis zum Ende des Halts; beim
- *   Aufheben wird nachgeholt, was ohne Halt geschehen wäre (Bezug entfernen oder Eintrag leeren).
+ *   Aufheben wird nachgeholt, was ohne Halt geschehen wäre (Bezug entfernen oder Eintrag leeren). Halten mehrere Halte
+ *   denselben Eintrag, trägt jeder die Vormerkung; nachgeholt wird mit dem letzten (#410).
  * - Ein Halt dauert höchstens {@see MAX_YEARS} Jahre ab dem Setzen ({@see expire()} hebt ihn danach auf; wer länger
  *   braucht, setzt einen neuen Halt mit neuer Begründung). Ist die Überprüfung fällig, wirkt der Halt weiter; nach
  *   {@see ESCALATE_DAYS} Tagen meldet {@see escalate()} ihn als Ereignis {@see SecurityHoldOverdue} (F78 b).
@@ -139,11 +140,20 @@ final class SecurityHolds
                 'responsible_id' => $responsibleId !== null && $responsibleId !== '' ? strtolower($responsibleId) : null,
                 'review_on' => $review, 'released_at' => null, 'created_at' => $now, 'updated_at' => $now,
             ]);
+            $withClear = Schema::hasColumn(self::ENTRIES, 'clear_erasable');
+            self::lockEvents($ids);
             foreach (array_chunk($ids, 200) as $chunk) {
+                // Vormerkungen eines laufenden Halts auf denselben Eintrag übernehmen, sonst gehen sie mit ihm verloren (#410)
+                $modes = $clear = [];
+                foreach (DB::table(self::ENTRIES)->whereIn('security_event_id', $chunk)->get() as $entry) {
+                    $event = (int) $entry->security_event_id;
+                    $modes[$event] = self::mergeForget($modes[$event] ?? null, $entry->forget_mode !== null ? (string) $entry->forget_mode : null);
+                    $clear[$event] = ($clear[$event] ?? false) || ($withClear && (bool) $entry->clear_erasable);
+                }
                 DB::table(self::ENTRIES)->insert(array_map(fn (mixed $id): array => [
                     'id' => (string) Str::uuid7(), 'organization_id' => $organizationId, 'security_hold_id' => $holdId,
-                    'security_event_id' => (int) $id, 'forget_mode' => null, 'created_at' => $now, 'updated_at' => $now,
-                ], $chunk));
+                    'security_event_id' => (int) $id, 'forget_mode' => $modes[(int) $id] ?? null, 'created_at' => $now, 'updated_at' => $now,
+                ] + ($withClear ? ['clear_erasable' => $clear[(int) $id] ?? false] : []), $chunk));
             }
         });
         SecurityLog::step('security_log.hold_placed', ['type' => 'security_hold', 'id' => $holdId], 'ok', $organizationId,
@@ -264,16 +274,25 @@ final class SecurityHolds
             if ($changed !== 1) {
                 throw new InvalidArgumentException('Halt: unbekannt oder bereits aufgehoben.');
             }
+            self::lockEvents(DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->pluck('security_event_id')->all());
             /** @var array<int, string> $pending Eintrag → was nach einer Kontolöschung nachzuholen ist */
             $pending = array_map(strval(...), DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->whereNotNull('forget_mode')->pluck('forget_mode', 'security_event_id')->all());
             /** @var array<int, true> $clear Eintrag → leerbare Angabe nachholen (A7a Regel 10) */
             $clear = Schema::hasColumn(self::ENTRIES, 'clear_erasable')
                 ? array_fill_keys(array_map(intval(...), DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->where('clear_erasable', true)->pluck('security_event_id')->all()), true) : [];
             $released = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->delete();
-            // nur nachholen, was kein anderer Halt mehr hält; dort bleibt der Vermerk stehen
-            foreach (DB::table(self::ENTRIES)->whereIn('security_event_id', [...array_keys($pending), ...array_keys($clear)])->pluck('security_event_id')->all() as $still) {
-                unset($pending[(int) $still], $clear[(int) $still]);
+            $kept = [];
+            // nur nachholen, was kein anderer Halt mehr hält; dorthin geht der Vermerk über. place() übernimmt ihn schon beim
+            // Setzen; hier zählt es für Halte von vor #410
+            foreach (DB::table(self::ENTRIES)->whereIn('security_event_id', array_values(array_unique([...array_keys($pending), ...array_keys($clear)])))->get(['id', 'security_event_id', 'forget_mode']) as $still) {
+                $event = (int) $still->security_event_id;
+                $mode = $still->forget_mode !== null ? (string) $still->forget_mode : null;
+                DB::table(self::ENTRIES)->where('id', $still->id)->update(['forget_mode' => self::mergeForget($mode, $pending[$event] ?? null)]
+                    + (isset($clear[$event]) ? ['clear_erasable' => true] : []));
+                $kept[$event] = true;
             }
+            $pending = array_diff_key($pending, $kept);
+            $clear = array_diff_key($clear, $kept);
             $clearedRows = $clear === [] ? 0
                 : DB::table(SecurityLog::table())->whereIn('id', array_keys($clear))->whereNotNull('erasable_value')->update(['erasable_value' => null, 'erasable_salt' => null]);
             $erased = SecurityRetention::erase(array_keys(array_filter($pending, fn (string $mode): bool => $mode === 'erase')), $now);
@@ -334,6 +353,39 @@ final class SecurityHolds
         return self::installed()
             ? DB::table(self::TABLE)->whereNull('released_at')->where('review_on', '<', CarbonImmutable::now('UTC')->toDateString())->count()
             : 0;
+    }
+
+    /**
+     * Einträge für Schritte an ihren Halten sperren, immer in der gleichen Reihenfolge: Gleichzeitiges Setzen, Aufheben
+     * und Vormerken laufen nacheinander, und keine Vormerkung geht dazwischen verloren (#410). Nur in einer Transaktion.
+     *
+     * @internal
+     *
+     * @param  array<mixed>  $ids
+     */
+    public static function lockEvents(array $ids): void
+    {
+        $ids = array_values(array_unique(array_map(intval(...), $ids)));
+        sort($ids);
+        foreach (array_chunk($ids, 500) as $chunk) {
+            DB::table(SecurityLog::table())->whereIn('id', $chunk)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+    }
+
+    /**
+     * Zwei Vormerkungen nach einer Kontolöschung zusammenführen: Das Leeren geht vor, handelnde Person und Ziel ergeben
+     * beides.
+     *
+     * @internal
+     */
+    public static function mergeForget(?string $a, ?string $b): ?string
+    {
+        return match (true) {
+            $a === null, $a === $b => $b,
+            $b === null => $a,
+            $a === 'erase', $b === 'erase' => 'erase',
+            default => 'both',
+        };
     }
 
     private static function reviewDate(DateTimeInterface $reviewOn): string

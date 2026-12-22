@@ -44,6 +44,8 @@ final class TokenClient
         $data = $response->successful() && strlen($response->body()) <= Discovery::MAX_BYTES ? $response->json() : null;
         $idToken = is_array($data) ? ($data['id_token'] ?? null) : null;
         if (! is_string($idToken) || $idToken === '') {
+            self::revokeOrphan($provider, $data);
+
             throw FederationFailed::because('token_failed');
         }
 
@@ -77,6 +79,8 @@ final class TokenClient
         $data = $response->successful() && strlen($response->body()) <= Discovery::MAX_BYTES ? $response->json() : null;
         $idToken = is_array($data) ? ($data['id_token'] ?? null) : null;
         if (! is_string($idToken) || $idToken === '') {
+            self::revokeOrphan($provider, $data, $refreshToken);
+
             throw FederationFailed::because('refresh_failed');
         }
 
@@ -100,6 +104,18 @@ final class TokenClient
                 ->post($endpoint, ['token' => $refreshToken, 'token_type_hint' => 'refresh_token']);
         } catch (\Throwable) {
             // bewusst still: nichts über den Anbieter in Protokoll oder Ausnahme (P3)
+        }
+    }
+
+    /**
+     * Antwort ohne ID-Token: Ein mitgeliefertes Refresh-Token wird nicht verwendet und deshalb widerrufen (#409), ausser
+     * es ist das bisherige; darüber entscheidet, wer den Zustand hält.
+     */
+    private static function revokeOrphan(Provider $provider, mixed $data, #[\SensitiveParameter] ?string $current = null): void
+    {
+        $token = is_array($data) ? self::refreshToken($provider, $data) : null;
+        if ($token !== null && $token !== $current) {
+            self::revoke($provider, $token);
         }
     }
 
