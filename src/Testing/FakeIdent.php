@@ -38,6 +38,14 @@ final class FakeIdent
 
     public string $organization = '00000000-0000-4000-8000-000000000001';
 
+    /**
+     * Zugehörigkeiten der Person (#439): Mit einer Liste wählt der Test-Anbieter wie Ident die mit `urn:eduksx:org:<ID>`
+     * angeforderte Organisation; fremd angefordert oder mehrere ohne Angabe: keine Rollen. null = immer `$organization`.
+     *
+     * @var list<string>|null
+     */
+    public ?array $memberships = null;
+
     /** Version der Berechtigungskonfiguration in `eduksx_roles`. */
     public string $version = 'v1';
 
@@ -86,6 +94,9 @@ final class FakeIdent
     public array $authorizations = [];
 
     private ?string $nonce = null;
+
+    /** Angeforderte Organisation; gilt auch für die Erneuerung. */
+    private ?string $requested = null;
 
     /** @var array<string, true> */
     private array $validRefresh = [];
@@ -151,6 +162,7 @@ final class FakeIdent
         /** @var array<string, string> $query */
         $this->authorizations[] = $query;
         $this->nonce = $query['nonce'] ?? null;
+        $this->requested = preg_match('/(?:^| )urn:eduksx:org:(\S+)/', $query['scope'] ?? '', $match) === 1 ? $match[1] : null;
         if (($query['prompt'] ?? null) === 'login' && $this->freshLogin) {
             $this->authTime = CarbonImmutable::now()->getTimestamp();
         }
@@ -175,8 +187,11 @@ final class FakeIdent
         }
         $claims['amr'] = $this->amr ?? ($this->mfa ? ['pwd', 'otp', 'mfa'] : ['pwd']);
         if ($this->roles !== null) {
-            $claims['eduksx_orgs'] = [['id' => $this->organization, 'name' => 'Schule Beispiel']];
-            $claims['eduksx_roles'] = ['organization_id' => $this->organization, 'version' => $this->version, 'actor' => $this->actor, 'modules' => (object) $this->roles];
+            $organization = $this->organization();
+            $claims['eduksx_orgs'] = array_map(fn (string $id): array => ['id' => $id, 'name' => 'Schule Beispiel'], $this->memberships ?? [$this->organization]);
+            if ($organization !== null) {
+                $claims['eduksx_roles'] = ['organization_id' => $organization, 'version' => $this->version, 'actor' => $this->actor, 'modules' => (object) $this->roles];
+            }
         }
         if ($this->platform !== null) {
             $claims['eduksx_platform'] = $this->platform;
@@ -226,6 +241,19 @@ final class FakeIdent
     public static function sign(array $claims, string $type = 'JWT'): string
     {
         return JWT::encode($claims, self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID, ['typ' => $type]);
+    }
+
+    /** Organisation des Tokens, gewählt wie in Ident. */
+    private function organization(): ?string
+    {
+        if ($this->memberships === null) {
+            return $this->organization;
+        }
+        if ($this->requested !== null) {
+            return in_array($this->requested, $this->memberships, true) ? $this->requested : null;
+        }
+
+        return count($this->memberships) === 1 ? $this->memberships[0] : null;
     }
 
     private function token(ClientRequest $request): mixed
