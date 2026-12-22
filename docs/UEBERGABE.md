@@ -14,8 +14,10 @@ danach wird er geschlossen.
 | Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
 | Vorabversion 0.11.0-beta.2 mit #414, #415, #417, #419 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
 | #428 (Halt erfasst Anmeldungen über Ident): Einträge tragen die Organisation; ohne Organisation kein Halt einer Schule (Kachel 22.12.2026). Nachtrag im Konzept: EduKSX-Architektur #322 | Im Test |
-| Ein Modul auf test auf 0.11.0-beta.2 umstellen und #401, #402 und #405 dort prüfen | Offen |
-| #401, #402, #405, #414, #415, #417, #419 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| #427 (eigener zweiter Faktor, `eduksx.step_up.own_factor`), PR 433; #434 (Auskunft nennt den Umfang), PR 440, O31 bestätigt die Fachperson Datenschutz | Im Test |
+| Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431, #434 (Freigabe per Kachel 22.12.2026) | Erledigt |
+| Glossary und Registry auf test auf 0.11.0-beta.3 umstellen und dort #401, #402 und #405 prüfen | Offen |
+| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
 
