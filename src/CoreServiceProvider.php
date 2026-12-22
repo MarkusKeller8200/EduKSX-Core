@@ -157,7 +157,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'eduksx');
         // Navigation der gemeinsamen Rechteverwaltung: nur Seiten, die die Person öffnen kann (#154)
         // wird ein Konto vergessen, verfallen seine offenen Zähler zusammengefasster Ablehnungen in jedem Prozess (F81 d, #334)
-        SecurityLog::forgetting(AccessAudit::dropDenied(...), 'denied');
+        SecurityLog::forgetting(AccessAudit::dropCounters(...), 'denied');
         // wird ein Konto vergessen, verfallen offene Anträge auf einen Halt, die es als Auswahl nennen
         SecurityLog::forgetting(AuditHolds::forget(...), 'holds');
         // ebenso entfällt der Bezug auf das Konto bei eingeschränkter Bearbeitung (E84)

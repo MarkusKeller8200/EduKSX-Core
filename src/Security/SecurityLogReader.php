@@ -98,7 +98,7 @@ final class SecurityLogReader
      * Begründung und Gegenseite, damit nichts über Dritte hinausgeht. Ein Konto ohne UUID steht als handelnde Person
      * in den Angaben (`by`) und wird dort als ganzer Wert gesucht.
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
      */
     public static function subject(string $organizationId, string $accountId): array
     {
@@ -113,7 +113,7 @@ final class SecurityLogReader
      * Auskunft über die Einträge ohne Organisation (#329), in derselben Form wie {@see subject()}. Für eine
      * vollständige Auskunft ruft das Modul beides auf: je Organisation der Person und einmal ohne Organisation.
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
      */
     public static function platformSubject(string $accountId): array
     {
@@ -147,7 +147,7 @@ final class SecurityLogReader
 
     /**
      * @param  list<string>  $assignmentIds  Zuweisungen von Plattformrollen dieses Kontos (nur ohne Organisation, PP9)
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
      */
     private static function disclosure(?string $organizationId, string $accountId, array $assignmentIds = []): array
     {
@@ -181,6 +181,7 @@ final class SecurityLogReader
                     default => 'actor',
                 },
                 'result' => isset($row->result) ? (string) $row->result : null,
+                ...self::repetition($row),
             ], array_slice($rows, 0, self::MAX_ROWS)),
             'complete' => count($rows) <= self::MAX_ROWS,
         ];
@@ -264,6 +265,28 @@ final class SecurityLogReader
             'reason' => isset($row->reason) ? (string) $row->reason : null,
             'details' => is_array($details) ? $details : [],
         ];
+    }
+
+    /**
+     * Zusammengefasste Wiederholungen (F81 d, E105): Der Eintrag entsteht erst beim Abschluss des Zeitfensters; ohne
+     * diese Angaben sähe er wie ein einzelner Zugriff zu dieser Zeit aus. Leer bei allen übrigen Einträgen.
+     *
+     * @return array{repeated?: int, window_from?: string, last_at?: string}
+     */
+    private static function repetition(stdClass $row): array
+    {
+        $details = json_decode((string) ($row->details ?? ''), true);
+        if (! is_array($details) || ! is_int($details['repeated'] ?? null)) {
+            return [];
+        }
+        $out = ['repeated' => $details['repeated']];
+        foreach (['window_from', 'last_at'] as $key) {
+            if (is_string($details[$key] ?? null)) {
+                $out[$key] = $details[$key];
+            }
+        }
+
+        return $out;
     }
 
     private static function time(string $stored): string

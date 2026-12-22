@@ -206,6 +206,8 @@ return [
     'audit_role' => 'Ruolo del conto',
     'audit_role_actor' => 'Ha agito',
     'audit_role_target' => 'Era la destinazione',
+    'audit_repeated' => 'Raggruppato: :count ripetizioni da :from.',
+    'audit_repeated_last' => 'Ultima: :last.',
     'audit_incomplete' => 'Incompleto: esistono più voci di quante se ne possano fornire in una volta. Restringere il periodo.',
     'audit_export' => 'Esportare il registro',
     'audit_export_intro' => 'Esporta in un file le voci del filtro scelto. L’esportazione richiede una conferma con il secondo fattore e viene registrata con la motivazione.',

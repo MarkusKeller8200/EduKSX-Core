@@ -206,6 +206,8 @@ return [
     'audit_role' => 'Rolle des Kontos',
     'audit_role_actor' => 'Hat gehandelt',
     'audit_role_target' => 'War Ziel',
+    'audit_repeated' => 'Zusammengefasst: :count Wiederholungen seit :from.',
+    'audit_repeated_last' => 'Letzte: :last.',
     'audit_incomplete' => 'Unvollständig: Es gibt mehr Einträge, als auf einmal ausgegeben werden. Bitte den Zeitraum enger wählen.',
     'audit_export' => 'Protokoll exportieren',
     'audit_export_intro' => 'Exportiert die Einträge des gewählten Filters als Datei. Der Export verlangt eine Bestätigung mit dem zweiten Faktor und wird mit der Begründung protokolliert.',

@@ -64,7 +64,9 @@ Zugangsdaten und Schlüssel trägt die oder der Projektverantwortliche selbst ei
 
 ## 4. Sicherheitsprotokoll anschliessen
 
-Im `AppServiceProvider` des Moduls: `AccessAudit::toSecurityLog();`. Ohne angeschlossenes Protokoll verweigert die
+Im `AppServiceProvider` des Moduls: `AccessAudit::toSecurityLog();`. Gleiche erlaubte Zugriffe einer Person
+mit einem fachlichen Plattformrecht (`category: functional`) stehen je Stunde einmal im Protokoll, mit Anzahl
+(`eduksx.security_log.allowed_window_minutes`, E105); in einer offenen Transaktion bleibt jeder Zugriff einzeln. Ohne angeschlossenes Protokoll verweigert die
 Zugriffsprüfung protokollpflichtige Zugriffe (E68); dazu gehört jedes Recht der Plattform.
 
 ## 5. Gates registrieren
