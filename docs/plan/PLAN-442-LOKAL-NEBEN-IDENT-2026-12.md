@@ -65,7 +65,50 @@ Zustandsbefehl.
 | Teil | Inhalt | Status |
 | --- | --- | --- |
 | 1 | L1 bis L10, Tests, Core-Konzept (1.45, E108, F108) | Im Test |
-| 2 | Register für die Wiederherstellung und Sperre bis zum Pflichtlauf (MX6), feste Zuweisung der Notfallkonten per Befehl (MX10), Rechteverwaltung in der Organisation aus einer Sitzung über Ident (MX11, MX12), verantwortliche Person eines Servicekontos (MX15) | Offen |
+| 2 | Register für die Wiederherstellung und Sperre bis zum Pflichtlauf (MX6), feste Zuweisung der Notfallkonten per Befehl (MX10), Rechteverwaltung in der Organisation aus einer Sitzung über Ident (MX11, MX12), verantwortliche Person eines Servicekontos (MX15) | In Arbeit |
+
+## Teil 2: Festlegungen (Entwurf 23.12.2026)
+
+Vier Blöcke, jeder für sich vollständig und einzeln prüfbar. Der Schalter bleibt derselbe, ab Werk aus.
+
+| Nr. | Punkt | Festlegung | Konzept | Status |
+| --- | --- | --- | --- | --- |
+| M1 | Register des Ruhens | Zweites Register ausserhalb der Datenbank, eigener Ordner, gleicher Bau wie das Löschregister (verschlüsselt, Hash-Kette, nur anhängend). Der Code der Kette wird aus `ErasureRegister` in eine gemeinsame interne Klasse gelöst; Format und Verhalten des Löschregisters bleiben gleich | MX6 | Offen |
+| M2 | Inhalt | Nur Art, ID, Zeitpunkt: `assignment` und `platform_assignment` (ID der Zuweisung, ruht), `linked` und `unlinked` (Konto-ID im Modul), `led` und `released` (Organisation). Nie die Kennung aus Ident, nie Rolle, Grund oder Name | MX6 | Offen |
+| M3 | Schreiben | In derselben Transaktion wie das Ruhen bzw. Verknüpfen, vor dem Abschluss. Lässt sich ein eingerichtetes Register nicht schreiben, scheitert der Schritt. Bricht die Transaktion danach ab, steht im Register höchstens ein Eintrag zu viel; er lässt ruhen und gibt nie Rechte | MX6 | Offen |
+| M4 | Anwenden | Nach dem Zurückspielen, nach dem Löschregister, vor der ersten Anfrage: genannte Zuweisungen ruhen; Konten, deren letzter Eintrag `linked` ist, ruhen ganz, auch wenn die Verknüpfung in der Sicherung fehlt; geführte Organisationen gelten wieder als geführt, mit dem alten Beginn. Ist die Sicherung älter als der Stichtag des Registers oder das Register nicht lesbar, ruhen alle lokalen Zuweisungen von Personen ausser den festen der Notfallkonten | MX6 | Offen |
+| M5 | Bis zum Pflichtlauf | Solange `IdentReconciliation::restorePending()` gilt, wirken lokale Zuweisungen von Personen nur für Notfallkonten. Das ist ein vorübergehendes Nein, kein Ruhen: Nach dem Lauf wirkt wieder, was nicht ruht. Es entstehen auch keine neuen | MX6 | Offen |
+| M6 | Aufbewahrung des Registers | Eine ruhende Zuweisung endet nach 12 Monaten. Monatsdateien, die älter sind als 12 Monate plus die längste Aufbewahrung einer Sicherung, fallen weg; davor hält eine Zusammenfassung fest, welche Konten verknüpft und welche Organisationen geführt sind. Mit dem Löschen eines Kontos verliert sein Eintrag die Wirkung und fällt mit derselben Regel weg | MX6 | Offen |
+| M7 | Produktion | F108 j fällt weg, sobald alle drei Bedingungen gelten: Register eingerichtet und lesbar, Bestandsabgleich eingeschaltet und eingerichtet, Schalter ausdrücklich gesetzt. Fehlt eine, bleibt der lokale Teil ausserhalb von Entwicklung und Test aus; der Zustandsbefehl nennt, welche | MX6 | Offen |
+| M8 | Feste Rolle der Notfallkonten | Eigene Stufe `emergency` an der Plattformzuweisung, gesetzt und entfernt nur mit `eduksx:notfallkonto-rolle {konto} --auftrag=… [--entfernen]`. Die Rolle steht in `eduksx.access_platform.emergency_role`; ihre Rechte müssen in `emergency_abilities` stehen, und sie enthält weder Kontroll- noch Vergaberechte. Kein Ablauf und keine Überprüfung durch Personen («fest»); der Zustandsbefehl zeigt Anzahl und Alter | MX10 | Offen |
+| M9 | Nur diese Rolle | Neben Ident wirkt für ein Notfallkonto nur die Stufe `emergency`; frühere Zuweisungen anderer Stufen wirken nicht. Die Seite der Plattformrollen zeigt sie gekennzeichnet ohne Knöpfe, und `request()`, `grant()`, `approve()`, `revoke()`, `review()`, `reinstate()` weisen sie ab. Ein Notfallkonto lässt sich nicht verknüpfen | MX10 | Offen |
+| M10 | Rechteverwaltung über Ident | Für Schritte an Zuweisungen (`Assignments`, Überprüfung, zugehörige Seiten) zählen in einer Sitzung über Ident die Rechte aus dem geprüften Claim der Anfrage: gleiche Organisation, Person, nicht geerbt, nicht delegiert, Stand aktuell, Version passend. Lokale Rechte zählen dort weiter nicht. Eigene Rollen, Zuordnung, Freigaben des Manifests und Halte behalten ihre bisherigen Regeln | MX11 | Offen |
+| M11 | Grenzen | Alle Regeln der Vergabe gelten gleich: zweite Person, nie an sich selbst, Befristung. In einer Organisation, die Ident führt, entsteht auch so nichts Neues (MX9); möglich sind Überprüfen, Sperren und Entziehen im Übergang | MX9, MX11 | Offen |
+| M12 | Anzeige | Die Seiten «Rechte» zeigen in einer Sitzung über Ident nur die eigenen Rollen dieser Sitzung und verweisen sonst auf Ident. Das Modul speichert keinen Auszug | MX12 | Offen |
+| M13 | Verantwortliche Person | Täglicher Lauf über aktive Servicekonten: Fehlt das Konto der verantwortlichen Person oder ist es ein Notfallkonto, beginnt eine Frist (`responsible_lost_at`): 30 Tage, mit privilegierten Scopes 7 Tage; ist das Konto gesperrt, wird sofort gesperrt. Privilegiert sind die Scopes, die das Modul nennt; nennt es keine Liste, gelten alle als privilegiert | MX15 | Offen |
+| M14 | Wechsel und Meldung | `ServiceAccounts::assignResponsible()` setzt eine neue verantwortliche Person und beendet die Frist; ein gesperrtes Servicekonto entsperrt danach eine berechtigte Person von Hand. Ereignis zu Beginn der Frist und bei der Sperre, nur mit IDs; die Mail an die Rechteverwaltung ist Sache des Moduls | MX15 | Offen |
+| M15 | Geltung von M13 | Eigener Schalter `eduksx.service_accounts.check_responsible`, ab Werk aus, neben Ident Pflicht (Bedingung in M7). Der erste Lauf sperrt nie sofort wegen einer schon länger fehlenden Person, die Frist beginnt mit ihm; nur bei gesperrtem Konto sofort | MX15 | Offen |
+
+Reihenfolge: M8 bis M9, M1 bis M7, M10 bis M12, M13 bis M15; danach Core-Konzept (F108 k aufgeteilt), Anleitung, DSFA
+und Prüfung durch `reviewer` und `privacy-reviewer`.
+
+### Auflagen aus der Datenschutzprüfung von Teil 2 (23.12.2026, «mit Auflagen»)
+
+Sie gehen den Festlegungen M1 bis M15 vor.
+
+| Nr. | Zu | Auflage | Status |
+| --- | --- | --- | --- |
+| A1 | M3 | Was schützt (`assignment`, `linked`, `led`), vor dem Abschluss der Transaktion ins Register schreiben; was lockert (`unlinked`, `released`), erst danach | Offen |
+| A2 | M2, M4 | Beim Anwenden den Zeitpunkt aus dem Register übernehmen, damit Fristen weiterlaufen; fester Grund «aus dem Register»; bei `led` die abweichende ID der Organisation in Ident mitführen | Offen |
+| A3 | M4 | Verknüpfungen mit Ident entfernen, deren Konto nach der Sicherung einen Eintrag `unlinked` hat; neu verknüpfen lassen, Zuweisungen ruhen trotzdem | Offen |
+| A4 | M4, M5 | Feste Reihenfolge Löschregister, Ruheregister, Pflichtlauf; Sperre unabhängig vom Schalter des Abgleichs; Registerstand in der Datenbank merken und bei Rückstand sperren (Umzug, Zurückspielen ohne den Befehl); unlesbares Register schon in der Vorprüfung abweisen, alles ruhen lassen nur auf ausdrücklichen Auftrag; «keine neuen» gilt auch für `reinstate()` und `resume()` | Offen |
+| A5 | M7 | Bedingungen für Produktion: Register, getrennte Ablage, Bestandsabgleich, Prüfung der verantwortlichen Personen (M15) und eigene Bestätigung `local_production`; Notfallkonten wirken auch bei ausgefallenem Register | Offen |
+| A6 | M8, M9 | Fachdaten, Notfallzugriff, Datensicherung, Halt, Vergabe und Kontrolle im Core fest ausschliessen; Stufe wirkt nur, solange das Konto Notfallkonto ist; Befehl weist andere und verknüpfte Konten ab, protokolliert Setzen und Entfernen; Entfernen steht im Sperrstand und im Register | Offen |
+| A7 | M13, M14 | Austritt und Verlust des wirksamen Zugangs lösen die Frist aus; Sperre sofort mit dem Ereignis; neue verantwortliche Person nur mit wirksamem Zugang und Rechten für die Scopes, nie sich selbst und nie ein Notfallkonto; beim Wechsel alte Tokens widerrufen; nach dem Zurückspielen vor der ersten Anfrage prüfen | Offen |
+| A8 | M6 | Kürzen erst, wenn das Verfahren steht (Zusammenfassung verschlüsselt und in der Kette, Aufbewahrung aller Sicherungen angegeben); ohne Angabe nie kürzen; gelöschte Konten nicht übernehmen | Offen |
+| A9 | M10, M11 | Deckung nach `GrantAuthority::covers()`, zweiter Faktor und Kombinationsregeln gelten; Selbstvergabe und zweite Person über alle Kennungen der Person prüfen; Weg des Schulpräsidiums in Sitzungen über Ident ausgeschlossen; kein Entsperren in geführten Organisationen; Überprüfen verlängert die 30 Tage nie | Offen |
+| A10 | M12 | Wer verwalten darf, sieht lokale und ruhende Zuweisungen auch in einer Sitzung über Ident; ausgeblendet bleiben nur Zuweisungen aus Ident | Offen |
+| A11 | M1, M2 | Eigener Schlüssel, getrennt vom Löschregister; Eintrag in der DSFA: Konto-, Zuweisungs- und Organisations-ID mit Zeitpunkt, Zweck allein die Wiederherstellung | Offen |
 
 ## Umstellung
 
