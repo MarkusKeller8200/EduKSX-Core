@@ -194,6 +194,9 @@ final class AccessCheck
             unset($extra['sensitive']);   // Ablehnungen bleiben bei 12 Monaten (E81)
         } elseif ($context === 'platform') {
             $extra += self::sensitiveDetails(self::manifest(), $decision->ability);   // Organisation: schon in decide() und scopes()
+            if ($claim !== null && AllowedRepeats::combinable(self::manifest(), $decision->ability, $claim->actor)) {
+                $extra['combine'] = true;   // gleiche Zugriffe je Zeitfenster ein Eintrag (E105)
+            }
         }
         if (AccessAudit::record($decision, $claim, $context, $extra) || ! $decision->allowed) {
             return $decision;

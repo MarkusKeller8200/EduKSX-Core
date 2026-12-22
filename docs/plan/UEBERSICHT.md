@@ -20,6 +20,7 @@ den Stand der Repos. Status je Punkt: Offen, In Arbeit, Im Test, 🟢 Erledigt.
 | [PLAN-318 Eingeschränkte Bearbeitung](PLAN-318-eingeschraenkte-bearbeitung-2026-12.md) | 9 | 0 | 0 | 0 | E84 h, Folge-Issue #330 |
 | [PLAN-340 Sperrfrist Schulpräsidium](PLAN-340-sperrfrist-entzugswege-2026-12.md) | 0 | 9 | 0 | 0 | Beta-Test #340 |
 | [PLAN-402 Faktor von Ident über `amr`](PLAN-402-faktor-ueber-amr-2026-12.md) | 3 | 8 | 0 | 8 | Erprobung auf test, PP-O6 in EduKSX-Architektur |
+| [PLAN-379 Protokollmenge](PLAN-379-protokollmenge-2026-12.md) | 2 | 9 | 0 | 2 | #431, Schutz des Cache |
 
 ## Laufende Pläne (noch nicht abgelegt)
 

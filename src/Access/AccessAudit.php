@@ -25,6 +25,9 @@ use Throwable;
  * schützenswerten Rechten, mit Rechten der Rechteverwaltung (`access.*`), mit Rechten, die im Manifest `audit`
  * verlangen, im Plattformkontext, und alle erlaubten Zugriffe von Gästen und Servicekonten.
  *
+ * Gleiche erlaubte Zugriffe einer Person mit einem fachlichen Plattformrecht stehen je Zeitfenster als ein Eintrag mit
+ * Anzahl im Sicherheitsprotokoll ({@see AllowedRepeats}, E105); alle übrigen einzeln.
+ *
  * Solange kein Protokoll angeschlossen ist oder das Schreiben misslingt, wird ein protokollpflichtiger Zugriff
  * verweigert (E68, R34): kein solcher Zugriff ohne Nachweis. Das Protokoll selbst ist das Sicherheitsprotokoll
  * ({@see toSecurityLog()}; Aufbewahrung 12 Monate nach E40, erlaubte Zugriffe mit `sensitive`-Rechten und Exporte mit
@@ -91,6 +94,11 @@ final class AccessAudit
             if ($key !== null && self::repeated($key, $organization, $actor, $details)) {
                 return;   // gleiche Ablehnung im laufenden Zeitfenster: nur gezählt (F81 d)
             }
+            // gleicher erlaubter Zugriff mit einem fachlichen Plattformrecht (E105): im Fenster nur gezählt
+            $combine = $allowed && ($entry['combine'] ?? false) === true ? AllowedRepeats::key($organization, $actor, $details) : null;
+            if ($combine !== null && AllowedRepeats::counted($combine)) {
+                return;
+            }
             try {
                 // ein erlaubter Export von Feldern mit erhöhtem Schutz gehört zu den Bekanntgaben (5 Jahre, E77 l),
                 // ein erlaubter Zugriff mit einem besonders schützenswerten Recht ebenso (5 Jahre, E81)
@@ -107,9 +115,12 @@ final class AccessAudit
                 }
                 throw $e;
             }
+            if ($combine !== null) {
+                AllowedRepeats::open($combine, $organization, $actor, $details);   // erst nach dem gesicherten Eintrag (E68)
+            }
         });
         // wird ein Konto vergessen, verfallen seine offenen Zähler, bevor sie einen neuen Eintrag erzeugen
-        SecurityLog::forgetting(self::dropDenied(...), 'denied');
+        SecurityLog::forgetting(self::dropCounters(...), 'denied');
     }
 
     /** Zeitfenster in Minuten, in dem gleiche Ablehnungen desselben Kontos ein Eintrag sind (F81 d); 0 = jede einzeln. */
@@ -176,20 +187,32 @@ final class AccessAudit
     }
 
     /**
-     * Offene Zähler eines Kontos verwerfen, ohne Eintrag (Kontolöschung; `SecurityLog::forget()` ruft das auf).
+     * Alle offenen Zähler eines Kontos verwerfen, Ablehnungen und erlaubte Zugriffe, ohne Eintrag (Kontolöschung;
+     * `SecurityLog::forget()` ruft das auf, für Kennungen aus Ident `IdentAccountEvents::forgetSubject()`).
+     *
+     * @param  bool  $exact  Kennung aus Ident: nur in genau dieser Schreibweise
+     * @return int Anzahl der verworfenen Zähler
+     */
+    public static function dropCounters(string $accountId, bool $exact = false): int
+    {
+        return self::dropDenied($accountId, $exact) + AllowedRepeats::drop($accountId, $exact);
+    }
+
+    /**
+     * Offene Zähler der Ablehnungen eines Kontos verwerfen, ohne Eintrag.
      *
      * @return int Anzahl der verworfenen Zähler
      */
-    public static function dropDenied(string $accountId): int
+    public static function dropDenied(string $accountId, bool $exact = false): int
     {
-        $id = strtolower($accountId);
+        $id = $exact ? $accountId : strtolower($accountId);
         $dropped = 0;
         foreach ($id === '' ? [] : self::openDenied() as $key) {
             $state = Cache::get($key);
             $actor = is_array($state) && is_array($state['actor'] ?? null) ? $state['actor'] : [];
             $details = is_array($state) && is_array($state['details'] ?? null) ? $state['details'] : [];
             foreach ([$actor[1] ?? null, $details['by'] ?? null, $details['session'] ?? null] as $value) {
-                if (is_string($value) && strtolower($value) === $id) {
+                if (is_string($value) && ($exact ? $value : strtolower($value)) === $id) {
                     Cache::forget($key);
                     self::index($key, false);
                     $dropped++;

@@ -17,6 +17,18 @@ danach wird er geschlossen.
 | Ein Modul auf test auf 0.11.0-beta.2 umstellen und #401, #402 und #405 dort prüfen | Offen |
 | #401, #402, #405, #414, #415, #417, #419 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
+## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
+
+Entscheid Markus per Kachel vom 22.12.2026: «Alle fachlichen Plattformrechte». Rollenkonzept 1.42 (E105, F105),
+EduKSX-Architektur #321 (RO23). Plan: [PLAN-379](plan/PLAN-379-protokollmenge-2026-12.md).
+
+| Punkt | Status |
+| --- | --- |
+| Gleiche erlaubte Zugriffe je Person und Recht 60 Minuten zusammenfassen (`Access\AllowedRepeats`) | Im Test |
+| Zähler verfallen auch beim Löschen von Kennungen aus Ident | Im Test |
+| Prüfungen nur für die Anzeige getrennt behandeln (#431, `triage`) | Offen |
+| Glossary: Auflage 79 abschliessen, dann Rollenmodell auf test einschalten (Glossary #682) | Offen |
+
 ## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)
 
 Auftrag Markus vom 22.12.2026 (Core vollständig umsetzen). Datenschutzprüfung in zwei Durchgängen, Auflagen eingearbeitet;

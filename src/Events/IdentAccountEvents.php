@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Events;
 
+use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\IdentClaims;
@@ -205,6 +206,7 @@ final class IdentAccountEvents
         AuditHolds::forget($subject, true);
         ProcessingRestrictions::forget($subject, true);
         AccountReferences::forget($subject, true);   // E104: nur eine nicht rückführbare Ersatzreferenz bleibt
+        AccessAudit::dropCounters($subject, true);   // offene Zähler würden die Kennung später neu ins Protokoll schreiben
         if (SecurityLog::installed()) {
             SecurityLog::forgetIdentSubject($subject);
         }

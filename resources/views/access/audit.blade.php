@@ -103,7 +103,15 @@
                     <tbody>
                     @foreach ($disclosure['entries'] as $entry)
                         <tr>
-                            <td>{{ $entry['occurred_at'] }}</td>
+                            <td>
+                                {{ $entry['occurred_at'] }}
+                                @isset($entry['repeated'])
+                                    <br>{{ __('eduksx::access.audit_repeated', ['count' => $entry['repeated'], 'from' => $entry['window_from'] ?? '–']) }}
+                                    @isset($entry['last_at'])
+                                        {{ __('eduksx::access.audit_repeated_last', ['last' => $entry['last_at']]) }}
+                                    @endisset
+                                @endisset
+                            </td>
                             <td>{{ $entry['action'] }}</td>
                             <td>{{ __('eduksx::access.audit_role_'.$entry['role']) }}</td>
                             <td>{{ $entry['result'] !== null ? __('eduksx::access.audit_result_'.$entry['result']) : '–' }}</td>

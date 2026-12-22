@@ -55,7 +55,7 @@ final class AuditLog
     private const PLATFORM_DETAILS = [
         'ability', 'action', 'assignment_id', 'attempts', 'category', 'complete', 'configuration_version', 'context', 'count',
         'entries', 'method', 'operators', 'organization_invalid', 'page', 'platform', 'provider', 'purpose', 'reason', 'request_id',
-        'result', 'status', 'origin',
+        'result', 'status', 'origin', 'repeated', 'window_from', 'last_at',
     ];
 
     /** Spalten des Exports, passend zu {@see export()}. */
@@ -83,7 +83,7 @@ final class AuditLog
     /**
      * Auskunft: Einträge zu einem Konto, ohne Angaben zu Dritten.
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool} `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
      *
      * @throws AssignmentRefused ohne das Recht
      */
@@ -154,7 +154,7 @@ final class AuditLog
      * Auskunft zu einem Konto aus den Einträgen ohne Organisation, ohne Angaben zu Dritten (#329; RO16, #343). Recht
      * {@see PlatformAudit::DISCLOSE}; enthält die Schritte zu den Plattformrollen des Kontos (PP9). Gemeldet (PP7).
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
      *
      * @throws AssignmentRefused ohne das Recht, ohne Zweck oder Geschäftsnummer
      */
@@ -269,7 +269,8 @@ final class AuditLog
             if (! is_string($key) || ! in_array($key, self::PLATFORM_DETAILS, true)) {
                 continue;
             }
-            if (is_bool($value) || is_int($value) || (is_string($value) && (Str::isUuid($value) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $value) === 1))) {
+            if (is_bool($value) || is_int($value) || (is_string($value) && (Str::isUuid($value) || preg_match('/^[a-z][a-z0-9_.]{0,59}$/', $value) === 1
+                || (in_array($key, ['window_from', 'last_at'], true) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/D', $value) === 1)))) {
                 $details[$key] = $value;
             }
         }

@@ -206,6 +206,8 @@ return [
     'audit_role' => 'Role of the account',
     'audit_role_actor' => 'Acted',
     'audit_role_target' => 'Was the target',
+    'audit_repeated' => 'Combined: :count repetitions since :from.',
+    'audit_repeated_last' => 'Last: :last.',
     'audit_incomplete' => 'Incomplete: there are more entries than can be returned at once. Please choose a narrower period.',
     'audit_export' => 'Export the log',
     'audit_export_intro' => 'Exports the entries of the chosen filter as a file. The export requires confirmation with the second factor and is logged with the reason.',
