@@ -7,6 +7,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Data\DataChanges;
 use EduKSX\Core\Data\Masking;
 use EduKSX\Core\RequestId;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -494,13 +495,12 @@ final class SecurityLog
         if ($values === [] || $actionPrefix === '' || ! self::installed() || ! self::erasableInstalled()) {
             return ['cleared' => 0, 'deferred' => 0];
         }
-        $table = self::table();
         $like = addcslashes($actionPrefix, '%_\\').'%';
 
-        return DB::transaction(function () use ($table, $like, $organizationId, $values): array {
+        return DB::transaction(function () use ($like, $organizationId, $values): array {
             $ids = [];
             foreach (array_chunk($values, 500) as $chunk) {
-                $query = DB::table($table)->whereNull('erased_at')->whereIn('erasable_value', $chunk)->whereRaw("action like ? escape '\\'", [$like]);
+                $query = self::withContent()->whereIn('erasable_value', $chunk)->whereRaw("action like ? escape '\\'", [$like]);
                 if ($organizationId !== null) {
                     $query->where('organization_id', strtolower($organizationId));
                 }
@@ -527,14 +527,13 @@ final class SecurityLog
         if ($ids === [] || ! self::installed() || ! self::erasableInstalled()) {
             return ['cleared' => 0, 'deferred' => 0];
         }
-        $table = self::table();
         $wanted = array_fill_keys($ids, true);
 
-        return DB::transaction(function () use ($table, $wanted, $actionPrefix): array {
+        return DB::transaction(function () use ($wanted, $actionPrefix): array {
             // wenige Zeilen tragen einen Wert: lesen und genau vergleichen statt «like» mit führendem Platzhalter
             $rows = [];
             $like = addcslashes($actionPrefix, '%_\\').'%';
-            foreach (DB::table($table)->whereNull('erased_at')->whereNotNull('erasable_value')->whereRaw("action like ? escape '\\'", [$like])
+            foreach (self::withContent()->whereNotNull('erasable_value')->whereRaw("action like ? escape '\\'", [$like])
                 ->orderBy('id')->lazy(500) as $row) {
                 $value = (string) $row->erasable_value;
                 $slash = strrpos($value, '/');
@@ -545,6 +544,12 @@ final class SecurityLog
 
             return self::clearErasableIds($rows);
         });
+    }
+
+    /** Einträge mit Inhalt. Ohne die Spalte `erased_at` (Migration 2026_12_18_000800 fehlt) gibt es keine Hüllen (#404). */
+    private static function withContent(): Builder
+    {
+        return DB::table(self::table())->when(SecurityRetention::installed(), fn (Builder $q) => $q->whereNull('erased_at'));
     }
 
     /**
@@ -585,10 +590,11 @@ final class SecurityLog
             return ['cleared' => 0, 'deferred' => 0];
         }
         $table = self::table();
-        $held = SecurityHolds::installed() && Schema::hasColumn(SecurityHolds::ENTRIES, 'clear_erasable')
-            ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
+        $held = SecurityHolds::installed() ? array_map(intval(...), DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $ids)->distinct()->pluck('security_event_id')->all()) : [];
         if ($held !== []) {
-            DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $held)->update(['clear_erasable' => true]);
+            DB::table(SecurityHolds::ENTRIES)->whereIn('security_event_id', $held)
+                // ohne die Spalte (Migration 2026_12_22_000100 fehlt) als Hülle vormerken, damit der Halt trotzdem vorgeht (#404)
+                ->update(Schema::hasColumn(SecurityHolds::ENTRIES, 'clear_erasable') ? ['clear_erasable' => true] : ['forget_mode' => 'erase']);
         }
         $cleared = 0;
         foreach (array_chunk(array_values(array_diff($ids, $held)), 500) as $chunk) {

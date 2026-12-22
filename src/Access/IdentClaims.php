@@ -215,6 +215,24 @@ final class IdentClaims
         self::discard($request);
     }
 
+    /**
+     * Antwort des Anbieters, die nicht in den Zustand kommt (gescheiterte Bestätigung oder Anmeldung, #405): das neue
+     * Refresh-Token beim Anbieter widerrufen. Hält die laufende Sitzung dasselbe Token, bleibt es gültig.
+     *
+     * @internal
+     */
+    public static function revokeUnused(Request $request, Provider $provider, TokenSet $tokens): void
+    {
+        if ($tokens->refreshToken === null) {
+            return;
+        }
+        $handle = self::handle($request);
+        $state = $handle !== null ? self::load($handle) : null;
+        if (($state['refresh'] ?? null) !== $tokens->refreshToken) {
+            TokenClient::revoke($provider, $tokens->refreshToken);
+        }
+    }
+
     /** Ident löscht oder sperrt ein Konto (P221-5): alle Zustände dieses Subjekts löschen. */
     public static function forgetSubject(string $issuer, string $subject): void
     {
@@ -256,17 +274,24 @@ final class IdentClaims
 
                     return null;
                 }
+                $tokens = null;
                 try {
                     $tokens = TokenClient::refresh($provider, $metadata, $state['refresh']);
                     $claims = IdTokenVerifier::verifyWithClaims($provider, $tokens->idToken, null, $state['nonce_hash'])[2];
                 } catch (FederationFailed $e) {
                     self::fail($request, in_array($e->reason, ['refresh_failed', 'not_configured', 'discovery_failed', 'jwks_failed'], true) ? 'refresh_failed' : 'claims_invalid', $provider, $state['account']);
+                    if ($tokens !== null && $tokens->refreshToken !== $state['refresh']) {
+                        self::revokeUnused($request, $provider, $tokens);   // das rotierte Token kommt nicht mehr in den Zustand (#405)
+                    }
 
                     return null;
                 }
                 $mismatch = self::mismatch($state['claims'], $claims);
                 if ($mismatch !== null) {
                     self::endSession($request, $mismatch, $provider, $state['account']);
+                    if ($tokens->refreshToken !== $state['refresh']) {
+                        self::revokeUnused($request, $provider, $tokens);
+                    }
 
                     return null;
                 }

@@ -19,14 +19,24 @@ return new class extends Migration
         if (! Schema::hasTable('security_events') || Schema::hasColumn('security_events', 'hash_version')) {
             return;
         }
-        StrictSchema::addColumns('security_events', function (Blueprint $t) {
+        // andere Reihenfolge (#404): was spätere Migrationen nur bei vorhandenem Ziel anlegen, hier nachholen
+        $salted = Schema::hasColumn('security_events', 'actor_salt');
+        $retention = Schema::hasColumn('security_events', 'erased_at');
+        StrictSchema::addColumns('security_events', function (Blueprint $t) use ($salted, $retention) {
             $t->string('target_type', 40)->nullable();
             $t->string('target_id', 255)->nullable();
             $t->string('target_ref', 64)->nullable();
             $t->string('result', 10)->nullable();
             $t->integer('hash_version')->nullable();
+            if ($salted) {
+                $t->string('target_salt', 64)->nullable();
+            }
+            if ($retention) {
+                $t->index(['target_type', 'target_id'], 'security_events_target_index');
+            }
         }, [
             'result' => ['security_events_result_check', "\"result\" is null or \"result\" in ('ok', 'denied', 'failed')"],
+            ...($salted ? ['target_salt' => ['security_events_target_salt_check', '"target_salt" is null or "target_id" is not null']] : []),
         ]);
     }
 

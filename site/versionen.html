@@ -71,6 +71,8 @@
       <li><span class="tag">Hinzugefügt</span>Beim Vergessen eines Kontos ersetzt der Core die Kennung in der Rechteverwaltung durch eine nicht rückführbare Ersatzreferenz und beendet laufende Zuweisungen (E104); Referenzen im Sicherheitsprotokoll sind danach nicht mehr nachrechenbar.</li>
       <li><span class="tag">Behoben</span>Spam-Schutz: Formulare mit leerem verstecktem Feld werden nicht mehr abgewiesen, wenn Laravel leere Felder in <code>null</code> umwandelt.</li>
       <li><span class="tag">Behoben</span>Geplante Befehle brechen nicht mehr ab, auch die Löschläufe für Sicherheitsprotokoll, Mail-Protokoll, Protokollpakete und Sicherungen.</li>
+      <li><span class="tag">Behoben</span>Sicherheitsprotokoll: eine ergänzende Migration schliesst Lücken, wenn Migrationen einzeln und in anderer Reihenfolge übernommen wurden. <strong>Migration nötig:</strong> <code>eduksx-security-migrations</code> ganz veröffentlichen und alle Dateien zusammen ausführen, nie einzelne.</li>
+      <li><span class="tag">Behoben</span>Scheitert eine Bestätigung oder Anmeldung über Ident, widerruft der Core das neue Refresh-Token beim Anbieter.</li>
     </ul>
   </section>
 

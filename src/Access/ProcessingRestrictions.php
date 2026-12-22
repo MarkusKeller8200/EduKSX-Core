@@ -653,6 +653,9 @@ final class ProcessingRestrictions
     /** Ältere Einträge mit `record_id` in den verketteten Angaben (vor A7a Regel 10): zur Hülle (Regel 10 h). */
     private static function eraseLegacy(string $organizationId, string $resource, string $recordId): void
     {
+        if (! SecurityRetention::installed()) {
+            return;   // ohne Löschmarke gibt es keine Hüllen (#404)
+        }
         $table = SecurityLog::table();
         $like = '%'.addcslashes('"record_id":"'.strtolower($recordId).'"', '%_\\').'%';
         $ids = [];

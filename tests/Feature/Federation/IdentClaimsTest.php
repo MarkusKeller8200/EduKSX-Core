@@ -457,6 +457,89 @@ final class IdentClaimsTest extends TestCase
         $this->assertSame(1, self::cacheEntries());
     }
 
+    /** Refresh-Token im Zustand der laufenden Sitzung. */
+    private static function heldRefresh(): ?string
+    {
+        $handle = (string) session(IdentClaims::SESSION);
+
+        return (fn () => self::load($handle))->bindTo(null, IdentClaims::class)()['refresh'] ?? null;
+    }
+
+    /** #405: ohne zweiten Faktor wird nur das neue Token widerrufen, die Sitzung bleibt mit ihrem eigenen bestehen. */
+    public function test_gescheiterte_bestaetigung_widerruft_nur_das_neue_refresh_token(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $this->assertNotNull($held);
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->get($this->ident->authorize($location))->assertRedirect(url('/'));
+
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertStringStartsWith('fake-refresh-', $this->ident->revoked[0]);
+        $this->assertNotSame($held, $this->ident->revoked[0]);
+        $this->assertSame($held, self::heldRefresh());
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->assertTrue($this->probe()['allowed'], 'die laufende Sitzung lässt sich weiter erneuern');
+        $this->assertSame(1, $this->ident->refreshes);
+    }
+
+    public function test_bestaetigung_mit_fremdem_subjekt_widerruft_beide_refresh_tokens(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->mfa = true;
+        $this->ident->subject = '999999999999999999';
+        $this->get($this->ident->authorize($location));
+
+        $this->assertCount(2, array_unique($this->ident->revoked));
+        $this->assertContains($held, $this->ident->revoked);
+    }
+
+    public function test_abgewiesenes_id_token_widerruft_das_neue_refresh_token(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $location = (string) $this->get('/anmelden/extern/ident/bestaetigen')->headers->get('Location');
+        $this->ident->lifetime = -3600;
+        $this->get($this->ident->authorize($location))->assertRedirect(url('/'));
+
+        $this->assertCount(1, $this->ident->revoked);
+        $this->assertSame($held, self::heldRefresh());
+    }
+
+    public function test_abgewiesene_anmeldung_widerruft_das_refresh_token(): void
+    {
+        Federation::accountsUsing(new IdentTestAccounts(locked: true));
+        $location = (string) $this->get('/anmelden/extern/ident')->headers->get('Location');
+        $this->get($this->ident->authorize($location));
+
+        $this->assertNull(session(IdentClaims::SESSION));
+        $this->assertCount(1, $this->ident->revoked);
+    }
+
+    public function test_erneuerung_mit_fremder_organisation_widerruft_auch_das_rotierte_token(): void
+    {
+        $this->login();
+        $held = self::heldRefresh();
+        $this->ident->organization = '0193a1b2-0000-7000-8000-00000000a002';
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->probe();
+
+        $this->assertCount(2, array_unique($this->ident->revoked));
+        $this->assertContains($held, $this->ident->revoked);
+    }
+
+    public function test_erfolgreiche_anmeldung_widerruft_nichts(): void
+    {
+        $this->login();
+
+        $this->assertSame([], $this->ident->revoked);
+    }
+
     public function test_loeschung_der_organisation_in_ident_loescht_den_zustand(): void
     {
         $this->login();
@@ -523,6 +606,8 @@ final class IdentClaimsTest extends TestCase
 /** Kontomodell für die Tests: meldet über den Guard an. */
 final class IdentTestAccounts implements AccountResolver
 {
+    public function __construct(private readonly bool $locked = false) {}
+
     public function find(string $accountId): ?Authenticatable
     {
         return new GenericUser(['id' => $accountId, 'remember_token' => null]);
@@ -535,7 +620,7 @@ final class IdentTestAccounts implements AccountResolver
 
     public function isLocked(Authenticatable $account): bool
     {
-        return false;
+        return $this->locked;
     }
 
     public function isPrivileged(Authenticatable $account): bool

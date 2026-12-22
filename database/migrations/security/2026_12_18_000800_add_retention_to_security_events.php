@@ -56,12 +56,16 @@ return new class extends Migration
             StrictSchema::comment('security_holds');
         }
         if (! Schema::hasTable('security_hold_entries')) {
-            Schema::create('security_hold_entries', function (Blueprint $t) {
+            $erasable = Schema::hasColumn('security_events', 'erasable_value');   // 2026_12_19_000100 lief schon (#404)
+            Schema::create('security_hold_entries', function (Blueprint $t) use ($erasable) {
                 $t->uuid('id')->primary();
                 $t->uuid('organization_id');
                 $t->uuid('security_hold_id')->index('security_hold_entries_hold_index');
                 $t->unsignedBigInteger('security_event_id')->index('security_hold_entries_event_index');
                 $t->string('forget_mode', 10)->nullable();
+                if ($erasable) {
+                    $t->boolean('clear_erasable')->default(false);
+                }
                 $t->timestamps();
                 $t->unique(['security_hold_id', 'security_event_id'], 'security_hold_entries_unique');
             });
