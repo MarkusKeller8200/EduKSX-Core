@@ -84,6 +84,10 @@
     @if ($disclosure !== null)
         <section aria-labelledby="auskunft-titel">
             <h3 id="auskunft-titel">{{ __('eduksx::access.audit_disclosure_for', ['account' => $disclosure['account']]) }}</h3>
+            <p>{{ __('eduksx::access.audit_scope') }}</p>
+            @if ($disclosure['unlinked'])
+                <p role="alert">{{ __('eduksx::access.audit_unlinked') }}</p>
+            @endif
             @if (! $disclosure['complete'])
                 <p role="alert">{{ __('eduksx::access.audit_incomplete') }}</p>
             @endif
@@ -103,7 +107,15 @@
                     <tbody>
                     @foreach ($disclosure['entries'] as $entry)
                         <tr>
-                            <td>{{ $entry['occurred_at'] }}</td>
+                            <td>
+                                {{ $entry['occurred_at'] }}
+                                @isset($entry['repeated'])
+                                    <br>{{ __('eduksx::access.audit_repeated', ['count' => $entry['repeated'], 'from' => $entry['window_from'] ?? '–']) }}
+                                    @isset($entry['last_at'])
+                                        {{ __('eduksx::access.audit_repeated_last', ['last' => $entry['last_at']]) }}
+                                    @endisset
+                                @endisset
+                            </td>
                             <td>{{ $entry['action'] }}</td>
                             <td>{{ __('eduksx::access.audit_role_'.$entry['role']) }}</td>
                             <td>{{ $entry['result'] !== null ? __('eduksx::access.audit_result_'.$entry['result']) : '–' }}</td>

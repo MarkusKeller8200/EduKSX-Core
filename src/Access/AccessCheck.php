@@ -40,30 +40,56 @@ final class AccessCheck
 
     public static function decide(RoleClaim $claim, AccessRequest $request): AccessDecision
     {
+        [$decision, $extra] = self::evaluate($claim, $request, $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
+
+        return self::audited($decision, $claim, 'organization', $extra);
+    }
+
+    /**
+     * Gilt das Recht voraussichtlich? Nur für die Anzeige (Knopf, Menüpunkt; E107, #431): dieselbe Rechnung wie
+     * {@see decide()}, ohne Eintrag im Protokoll. Der zweite Faktor gilt dabei als bestätigt, weil ihn erst die Aktion
+     * verlangt. Gibt nie einen Zugriff frei; vor der Aktion prüft decide() bzw. das Gate. Module nutzen
+     * {@see AccessGates::shows()}.
+     *
+     * @internal
+     */
+    public static function shows(RoleClaim $claim, AccessRequest $request): bool
+    {
+        return self::evaluate($claim, $request, true)[0]->allowed;
+    }
+
+    /**
+     * Rechnung ohne Protokoll: Entscheid und Angaben für das Protokoll.
+     *
+     * @return array{AccessDecision, array<string, mixed>}
+     */
+    private static function evaluate(RoleClaim $claim, AccessRequest $request, bool $stepUp): array
+    {
         // frühe Ablehnungen ohne Datenbank: das Merkmal steht schon im Manifest der Konfiguration
         $extra = self::elevatedDetails(self::manifest(), $request, false);
         if (! AccessState::enabled()) {
-            return self::audited(new AccessDecision(false, AccessDecision::STATE_DISABLED, $request->ability), $claim, 'organization', $extra);
+            return [new AccessDecision(false, AccessDecision::STATE_DISABLED, $request->ability), $extra];
         }
         if (AccessState::localUnconfirmed()) {
-            return self::audited(new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $request->ability), $claim, 'organization', $extra);
+            return [new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $request->ability), $extra];
         }
         if (strtolower($request->organizationId) !== $claim->organizationId) {
-            return self::audited(new AccessDecision(false, AccessDecision::NO_PATH, $request->ability), $claim, 'organization', $extra);
+            return [new AccessDecision(false, AccessDecision::NO_PATH, $request->ability), $extra];
         }
         if ($extra !== [] && $extra['records'] === []) {
             // erhöhter Schutz: ohne Referenz der Datensätze kein vollständiger Nachweis, also kein Zugriff (E77 k, E68)
-            return self::audited(new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $claim, 'organization', $extra);
+            return [new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $extra];
         }
         $manifest = self::manifest($claim->organizationId);
         $extra = self::elevatedDetails($manifest, $request, false);
         if ($extra !== [] && $extra['records'] === []) {
-            return self::audited(new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $claim, 'organization', $extra);
+            return [new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $extra];
         }
 
-        $extra += self::sensitiveDetails($manifest, $request->ability);
-
-        return self::audited(AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor), $claim, 'organization', $extra);
+        return [
+            AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $stepUp, $claim->secondFactor),
+            $extra + self::sensitiveDetails($manifest, $request->ability),
+        ];
     }
 
     /**
@@ -73,14 +99,29 @@ final class AccessCheck
      */
     public static function decidePlatform(PlatformClaim $claim, string $ability): AccessDecision
     {
+        return self::audited(self::evaluatePlatform($claim, $ability, $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))), $claim, 'platform');
+    }
+
+    /**
+     * Wie {@see shows()}, für ein Recht im Plattformkontext.
+     *
+     * @internal
+     */
+    public static function showsPlatform(PlatformClaim $claim, string $ability): bool
+    {
+        return self::evaluatePlatform($claim, $ability, true)->allowed;
+    }
+
+    private static function evaluatePlatform(PlatformClaim $claim, string $ability, bool $stepUp): AccessDecision
+    {
         if (! AccessState::enabled()) {
-            return self::audited(new AccessDecision(false, AccessDecision::STATE_DISABLED, $ability), $claim, 'platform');
+            return new AccessDecision(false, AccessDecision::STATE_DISABLED, $ability);
         }
         if (AccessState::localUnconfirmed()) {
-            return self::audited(new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $ability), $claim, 'platform');
+            return new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $ability);
         }
 
-        return self::audited(AccessResolver::decidePlatform(self::manifest(), AccessState::allowedPlatform($claim), $ability, $claim->actor, AccessState::isStale(AccessState::PLATFORM), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC'))), $claim, 'platform');
+        return AccessResolver::decidePlatform(self::manifest(), AccessState::allowedPlatform($claim), $ability, $claim->actor, AccessState::isStale(AccessState::PLATFORM), $stepUp);
     }
 
     /**
@@ -194,6 +235,9 @@ final class AccessCheck
             unset($extra['sensitive']);   // Ablehnungen bleiben bei 12 Monaten (E81)
         } elseif ($context === 'platform') {
             $extra += self::sensitiveDetails(self::manifest(), $decision->ability);   // Organisation: schon in decide() und scopes()
+            if ($claim !== null && AllowedRepeats::combinable(self::manifest(), $decision->ability, $claim->actor)) {
+                $extra['combine'] = true;   // gleiche Zugriffe je Zeitfenster ein Eintrag (E105)
+            }
         }
         if (AccessAudit::record($decision, $claim, $context, $extra) || ! $decision->allowed) {
             return $decision;

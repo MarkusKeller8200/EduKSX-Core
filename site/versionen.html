@@ -66,8 +66,8 @@
   </nav>
 
   <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.11.0 <small>Vorabversion 0.11.0-beta.1 zum Testen</small></h2>
-    <p class="thema">Zugang ohne Konto mit zweitem Schritt, Kontoreferenzen beim Vergessen ersetzt (Rollenkonzept 1.41).</p>
+    <h2>Kommt als Nächstes: 0.11.0 <small>Vorabversion 0.11.0-beta.2 zum Testen</small></h2>
+    <p class="thema">Zugang ohne Konto mit zweitem Schritt, Kontoreferenzen beim Vergessen ersetzt (Rollenkonzept 1.41), Anbindung der Module an Ident.</p>
     <ul>
       <li><span class="tag bruch">Bruch</span><code>confirmLiftAsApprovingAuthority()</code> nimmt keine Unix-Zeit für den zweiten Faktor mehr an; die Anfrage mit Sitzung übergeben.</li>
       <li><span class="tag">Geändert</span>Der Zugangscode aus dem Brief öffnet den Zugang nur noch zusammen mit einem Einmalcode per E-Mail oder SMS; die Schule kann vor Ort einen Übergabe-Code ausgeben (E103). Bruch für Abnehmer, die den Zugangscode direkt einlösen.</li>
@@ -83,6 +83,9 @@
       <li><span class="tag">Hinzugefügt</span>Abmeldung vom Anbieter (Back-Channel-Logout), ab Werk aus. <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>.</li>
       <li><span class="tag">Hinzugefügt</span>Dienste greifen mit einem Zugriffstoken von Ident auf die API zu, ab Werk aus.</li>
       <li><span class="tag">Geändert</span>Eine von Ident nicht bestätigte E-Mail-Adresse kommt beim Profilabgleich nicht mehr an.</li>
+      <li><span class="tag">Hinzugefügt</span>Einstellung <code>eduksx.step_up.own_factor</code>: eigener zweiter Faktor auch nach einer Bestätigung bei Ident, ab Werk aus.</li>
+      <li><span class="tag">Behoben</span>Ein Halt der Schule erfasst Anmeldungen über Ident; diese Einträge gehören neu zum Protokoll der Schule.</li>
+      <li><span class="tag">Behoben</span>Die Auskunft zu einem Konto nennt ihren Umfang und findet mit Ident auch die Anmeldungen; der Plattformbetrieb liefert den Teil ohne Organisation zu.</li>
     </ul>
   </section>
 

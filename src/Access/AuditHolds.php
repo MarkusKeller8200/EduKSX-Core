@@ -6,6 +6,8 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\IdentAccounts;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
@@ -257,6 +259,10 @@ final class AuditHolds
             || (is_string($target['id'] ?? null) && self::same($target['id'], $by, false))) {
             return true;
         }
+        $account = $ident ? self::accountOf($by) : null;
+        if ($account !== null && in_array($account, array_map(strtolower(...), array_filter([$payload['actor_id'] ?? null, $target['id'] ?? null], is_string(...))), true)) {
+            return true;   // über ihr Konto im Modul ausgewählt (#428)
+        }
         $holdId = $request['hold_id'] ?? (is_string($payload['hold_id'] ?? null) ? $payload['hold_id'] : null);
         if ($request['step'] === self::PLACE || ! is_string($holdId) || $holdId === '') {
             return false;
@@ -264,8 +270,8 @@ final class AuditHolds
         $events = DB::table(SecurityHolds::ENTRIES)->where('security_hold_id', $holdId)->select('security_event_id');
         $rows = DB::table(SecurityLog::table())->where('organization_id', $organizationId)->whereIn('id', $events);
         $uuid = Str::isUuid($by) ? strtolower($by) : null;
-        if ($uuid !== null && DB::table(SecurityLog::table())->where('organization_id', $organizationId)->whereIn('id', $events)
-            ->where(fn ($q) => $q->where('actor_id', $uuid)->orWhere('target_id', $uuid))->exists()) {
+        $ids = array_values(array_filter([$uuid, $account]));
+        if ($ids !== [] && (clone $rows)->where(fn ($q) => $q->whereIn('actor_id', $ids)->orWhereIn('target_id', $ids))->exists()) {
             return true;
         }
         if ($uuid === null && (clone $rows)->whereRaw('lower(target_id) = ?', [strtolower($by)])->exists()) {
@@ -283,6 +289,35 @@ final class AuditHolds
     }
 
     /**
+     * Konto im Modul zur Kennung aus Ident (#428): Anmeldungen über Ident nennen im Protokoll das Konto, nicht die Kennung.
+     * Null ohne Verknüpfung oder ohne Anmeldung über Ident.
+     */
+    private static function accountOf(string $subject): ?string
+    {
+        $issuer = IdentAccounts::issuer();
+        $account = $issuer !== null ? IdentityLinks::accountForSubject($issuer, $subject) : null;
+
+        return $account !== null && Str::isUuid($account) ? strtolower($account) : null;
+    }
+
+    /**
+     * Fehlt zur ausgewählten Person die Verknüpfung zwischen Kennung aus Ident und Konto im Modul? Dann erfasst der Halt
+     * nur Einträge mit genau dieser Angabe. Falsch, wenn das Modul keine Anmeldung über Ident hat.
+     */
+    private static function unlinked(string $actorId): bool
+    {
+        return IdentAccounts::issuer() !== null && self::accountOf($actorId) === null && self::subjectOf($actorId) === null;
+    }
+
+    /** Kennung aus Ident zu einem Konto im Modul, wenn die Auswahl das Konto nennt. */
+    private static function subjectOf(string $account): ?string
+    {
+        $issuer = IdentAccounts::issuer();
+
+        return $issuer !== null && Str::isUuid($account) ? IdentityLinks::subjectForAccount($issuer, $account) : null;
+    }
+
+    /**
      * Bestätigten Antrag ausführen.
      *
      * @param  array{id: string, step: string, hold_id: string|null, requested_by: string, payload: array<array-key, mixed>}  $request
@@ -294,7 +329,7 @@ final class AuditHolds
         try {
             $holdId = DB::transaction(function () use ($organizationId, $request, $payload, $by, $actor): string {
                 $holdId = match ($request['step']) {
-                    self::PLACE => SecurityHolds::place($organizationId, self::text($payload, 'case_ref'), self::text($payload, 'kind'), self::select($payload),
+                    self::PLACE => SecurityHolds::place($organizationId, self::text($payload, 'case_ref'), self::text($payload, 'kind'), self::select($payload, isset($payload[self::MARK])),
                         new DateTimeImmutable(self::text($payload, 'review_on').'T00:00:00Z'), Str::isUuid($request['requested_by']) ? $request['requested_by'] : null, $actor),
                     self::EXTEND => self::extended($organizationId, self::text($payload, 'hold_id'), self::text($payload, 'review_on'), $actor),
                     default => self::released($organizationId, self::text($payload, 'hold_id'), $actor),
@@ -350,9 +385,11 @@ final class AuditHolds
     }
 
     /**
-     * Laufende Halte und offene Anträge der Organisation.
+     * Laufende Halte und offene Anträge der Organisation. `unlinked`: Im Betrieb mit Ident fehlt zur ausgewählten Person
+     * die Verknüpfung zwischen Kennung und Konto; das Modul weist darauf hin, dass der Halt Anmeldungen
+     * nicht erfasst (#434). Lokal, also auf der Seite des Core, immer false.
      *
-     * @return array{holds: list<array{id: string, kind: string, case_ref: string, review_on: string, entries: int, overdue: bool, pending: bool}>, requests: list<array{id: string, step: string, hold_id: string|null, case_ref: string|null, kind: string|null, review_on: string|null, selection: string|null, requested_at: string, own: bool}>}
+     * @return array{holds: list<array{id: string, kind: string, case_ref: string, review_on: string, entries: int, overdue: bool, pending: bool}>, requests: list<array{id: string, step: string, hold_id: string|null, case_ref: string|null, kind: string|null, review_on: string|null, selection: string|null, unlinked: bool, requested_at: string, own: bool}>}
      *
      * @throws AssignmentRefused ohne das Recht
      */
@@ -381,6 +418,8 @@ final class AuditHolds
                     $target !== null && is_string($target['type'] ?? null) && is_string($target['id'] ?? null) => $target['type'].': '.$target['id'],
                     default => null,
                 },
+                // ohne Verknüpfung zwischen Kennung und Konto fehlen dem Halt die Einträge der anderen Seite (#434)
+                'unlinked' => $mark !== null && $row->step === self::PLACE && is_string($payload['actor_id'] ?? null) && self::unlinked($payload['actor_id']),
                 'requested_at' => str_replace(' ', 'T', substr((string) $row->created_at, 0, 19)).'Z', 'own' => is_string($row->requested_by_id) && self::same($row->requested_by_id, $by, $mark !== null),
             ];
         }
@@ -593,13 +632,21 @@ final class AuditHolds
 
     /**
      * @param  array<array-key, mixed>  $payload
-     * @return array{actor_id?: string, target?: array{type: string, id: string}, from?: DateTimeImmutable, to?: DateTimeImmutable}
+     * @param  bool  $ident  Antrag im Betrieb mit Ident: Die Auswahl nennt die Kennung aus Ident
+     * @return array{actor_id?: string, account_id?: string, target?: array{type: string, id: string}, from?: DateTimeImmutable, to?: DateTimeImmutable}
      */
-    private static function select(array $payload): array
+    private static function select(array $payload, bool $ident): array
     {
         $select = [];
         if (is_string($payload['actor_id'] ?? null)) {
             $select['actor_id'] = $payload['actor_id'];
+            $account = $ident ? self::accountOf($payload['actor_id']) : null;
+            $subject = $ident && $account === null ? self::subjectOf($payload['actor_id']) : null;
+            if ($account !== null) {
+                $select['account_id'] = $account;
+            } elseif ($subject !== null) {
+                $select = ['actor_id' => $subject, 'account_id' => $payload['actor_id']];   // gewählt war das Konto im Modul
+            }
         }
         $target = $payload['target'] ?? null;
         if (is_array($target) && is_string($target['type'] ?? null) && is_string($target['id'] ?? null)) {

@@ -228,4 +228,124 @@ final class AccessGatesTest extends TestCase
         $plain = self::claim();
         $this->assertSame(AccessDecision::SECOND_FACTOR, AccessGates::decide(fn (): RoleClaim => $plain, self::user(), 'pupils.read_protected', $record)->reason);
     }
+
+    /** E107 (#431): Eine Prüfung für die Anzeige rechnet wie das Gate und schreibt nie ins Protokoll; die Aktion schon. */
+    public function test_display_check_leaves_no_entry_and_the_action_is_logged(): void
+    {
+        self::state(5);
+        $log = [];
+        AccessAudit::using(function (array $entry) use (&$log): void {
+            $log[] = $entry['ability'];
+        });
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $this->actingAs(self::user());
+        $inside = self::object(['class' => ['class-3a']]);
+
+        $this->assertTrue(AccessGates::shows('pupils.read', $inside));
+        $this->assertTrue(AccessGates::shows('pupils.read', ['site' => ['site-nord'], 'level' => ['cycle-3']]));
+        $this->assertTrue(AccessGates::shows('pupils.read', [['site' => ['site-nord'], 'level' => ['cycle-3']]]), 'Schreibweise des Gates');
+        $this->assertTrue(AccessGates::shows('pupils.read', [$inside]));
+        $this->assertFalse(AccessGates::shows('pupils.read', []));
+        $this->assertFalse(AccessGates::shows('pupils.read', [['class' => ['class-1b']]]));
+        $this->assertFalse(AccessGates::shows('pupils.read', self::object(['class' => ['class-1b']])), 'R21: ausserhalb');
+        $this->assertFalse(AccessGates::shows('pupils.read'), 'R34: ohne Objekt nur Wege für die ganze Organisation');
+        $this->assertFalse(AccessGates::shows('pupils.delete', $inside), 'R34: unbekanntes Recht');
+        $this->assertFalse(AccessGates::shows('pupils.read', 'class-3a'), 'R34: unverständliches Objekt');
+        $this->assertSame([], $log);
+
+        $this->assertTrue(Gate::allows('pupils.read', $inside));
+        $this->assertFalse(Gate::allows('pupils.read'));
+        $this->assertSame(['pupils.read', 'pupils.read'], $log, 'Zugriff und Ablehnung stehen im Protokoll');
+    }
+
+    /** E107, E68: Ein fehlendes Protokoll ändert die Anzeige nicht, die Aktion wird verweigert. */
+    public function test_display_check_never_replaces_the_gate_without_a_log(): void
+    {
+        self::state(5);
+        AccessAudit::using(null);
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $this->actingAs(self::user());
+        $object = self::object(['class' => ['class-3a']]);
+
+        $this->assertTrue(AccessGates::shows('pupils.read', $object));
+        $this->assertFalse(Gate::allows('pupils.read', $object));
+    }
+
+    /** E107: Der Knopf bleibt sichtbar, auch wenn die Bestätigung mit dem zweiten Faktor fehlt; die Aktion verlangt sie. */
+    public function test_display_check_assumes_the_second_factor(): void
+    {
+        self::state(5);
+        $manifest = self::manifest();
+        $manifest['roles']['reader'][] = 'pupils.merge';
+        $manifest['abilities']['pupils.merge']['inheritable'] = true;
+        config(['eduksx.access' => $manifest]);
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $this->actingAs(self::user());
+        $object = self::object(['class' => ['class-3a']]);
+
+        $this->assertTrue(AccessGates::shows('pupils.merge', $object));
+        $this->assertSame(AccessDecision::STEP_UP, AccessGates::decide(fn (): RoleClaim => $claim, self::user(), 'pupils.merge', $object)->reason);
+    }
+
+    /** E107, R38: Sperren und ein ausgeschalteter Sperrstand gelten auch für die Anzeige. */
+    public function test_display_check_follows_the_block_state(): void
+    {
+        self::state(5);
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $this->actingAs(self::user());
+        $object = self::object(['class' => ['class-3a']]);
+        $this->assertTrue(AccessGates::shows('pupils.read', $object));
+
+        config(['eduksx.access_state.enabled' => false]);
+        $this->assertFalse(AccessGates::shows('pupils.read', $object));
+        config(['eduksx.access_state.enabled' => true]);
+        self::state(6, [['account', 'locked', self::SUB, 6]]);
+        $this->assertFalse(AccessGates::shows('pupils.read', $object));
+    }
+
+    /** E107, E77 k: Erhöhter Schutz verlangt auch für die Anzeige die Referenz des Datensatzes. */
+    public function test_display_check_for_elevated_rights_needs_the_record(): void
+    {
+        self::state(5);
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $this->actingAs(self::user());
+        $record = new class implements AccessRecord, AccessScoped
+        {
+            public function accessScopes(): array
+            {
+                return ['class' => ['class-3a']];
+            }
+
+            public function accessRecord(): string
+            {
+                return '0193a1b2-0000-7000-8000-0000000c0193';
+            }
+        };
+
+        $this->assertTrue(AccessGates::shows('pupils.read_protected', $record));
+        $this->assertFalse(AccessGates::shows('pupils.read_protected', self::object(['class' => ['class-3a']])));
+    }
+
+    /** E107, R34: Ohne registrierte Gates, ohne Person oder ohne Claim zeigt die Seite nichts. */
+    public function test_display_check_without_gates_person_or_claim(): void
+    {
+        self::state(5);
+        $object = self::object(['class' => ['class-3a']]);
+        $this->actingAs(self::user());
+        $this->assertFalse(AccessGates::shows('pupils.read', $object), 'keine Gates registriert');
+
+        AccessGates::register(fn (): ?RoleClaim => null);
+        $this->assertFalse(AccessGates::shows('pupils.read', $object), 'ohne Claim');
+
+        $claim = self::claim();
+        AccessGates::register(fn (): RoleClaim => $claim);
+        $this->assertTrue(AccessGates::shows('pupils.read', $object));
+        $this->app['auth']->forgetGuards();
+        $this->assertFalse(AccessGates::shows('pupils.read', $object), 'ohne Person');
+    }
 }

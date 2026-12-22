@@ -57,7 +57,7 @@ final class StepUpController
             throw ValidationException::withMessages(['code' => __('eduksx::auth.step_up_wrong_code')]);
         }
         RateLimiter::clear($key);
-        StepUp::confirmed($request);
+        StepUp::confirmedByCode($request);
         StepUp::log('mfa.step_up', $user);
 
         return redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed'));

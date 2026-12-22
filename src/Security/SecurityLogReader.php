@@ -96,94 +96,135 @@ final class SecurityLogReader
     /**
      * Auskunft: Einträge, in denen dieses Konto handelnde Person oder Ziel ist, neueste zuerst. Ohne Angaben,
      * Begründung und Gegenseite, damit nichts über Dritte hinausgeht. Ein Konto ohne UUID steht als handelnde Person
-     * in den Angaben (`by`) und wird dort als ganzer Wert gesucht.
+     * in den Angaben (`by`) und wird dort als ganzer Wert gesucht. Der Umfang steht in `scope`: nur diese Organisation.
+     * Einträge ohne Organisation liefert der Plattformbetrieb zu ({@see platformSubject()}), Einträge anderer
+     * Organisationen geben diese selbst heraus (#434).
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
+     * Mit Ident Konto und Kennungen zusammen übergeben, sonst fehlt ein Teil (`Federation\IdentAccounts::of()`).
+     *
+     * @param  list<string>  $subjects  Kennungen aus Ident zum selben Konto, zeichengenau
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'organization'} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
      */
-    public static function subject(string $organizationId, string $accountId): array
+    public static function subject(string $organizationId, string $accountId, array $subjects = []): array
     {
         if (! Str::isUuid($organizationId)) {
             throw new InvalidArgumentException('Protokoll: Die Organisation ist Pflicht.');
         }
 
-        return self::disclosure($organizationId, $accountId);
+        return [...self::disclosure($organizationId, $accountId, $subjects), 'scope' => 'organization'];
     }
 
     /**
-     * Auskunft über die Einträge ohne Organisation (#329), in derselben Form wie {@see subject()}. Für eine
-     * vollständige Auskunft ruft das Modul beides auf: je Organisation der Person und einmal ohne Organisation.
+     * Auskunft über die Einträge ohne Organisation (#329), in derselben Form wie {@see subject()}. Der Plattformbetrieb
+     * liefert diesen Teil der Schule, die Auskunft gibt (#434); Einträge von Organisationen enthält er nie.
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
+     * @param  list<string>  $subjects  Kennungen aus Ident zum selben Konto, zeichengenau
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform'}
      */
-    public static function platformSubject(string $accountId): array
+    public static function platformSubject(string $accountId, array $subjects = []): array
     {
         // Schritte zu den Plattformrollen des Kontos über die Zuweisungen (Architektur RO16 PP9, #343): das Protokoll
         // nennt dort nur die Zuweisung; kein neues Feld, keine Kennungen der beantragenden oder bestätigenden Person
         $ids = [];
         $complete = true;
         if ($accountId !== '' && Schema::hasTable(self::PLATFORM_ASSIGNMENTS)) {
-            $ids = array_values(array_map(strval(...), DB::table(self::PLATFORM_ASSIGNMENTS)->whereRaw('lower(subject) = ?', [strtolower($accountId)])->pluck('id')->all()));
+            $ids = array_values(array_map(strval(...), DB::table(self::PLATFORM_ASSIGNMENTS)
+                ->where(fn ($q) => $q->whereIn('subject', $subjects)->when(! self::exact(strtolower($accountId), $subjects), fn ($o) => $o->orWhereRaw('lower(subject) = ?', [strtolower($accountId)])))->pluck('id')->all()));
             // Zuweisungen, die vor ihren Einträgen gelöscht werden, machen die Auskunft unvollständig (Auflage G8)
             $complete = (int) config('eduksx.access_assignments.retention_years', 5) * 365 >= SecurityRetention::days('roles');
         }
-        $result = self::disclosure(null, $accountId, $ids);
+        $result = self::disclosure(null, $accountId, $subjects, $ids);
 
-        return ['entries' => $result['entries'], 'complete' => $result['complete'] && $complete];
+        return ['entries' => $result['entries'], 'complete' => $result['complete'] && $complete, 'scope' => 'platform'];
     }
 
-    /** Hat dieses Konto den Schritt selbst getan (als UUID oder als Angabe `by`)? */
-    private static function actedBy(stdClass $row, string $id, bool $uuid): bool
+    /**
+     * Hat dieses Konto den Schritt selbst getan (als UUID oder als Angabe `by`)? Kennungen aus Ident zeichengenau.
+     *
+     * @param  list<string>  $uuids
+     * @param  list<string>  $subjects
+     */
+    private static function actedBy(stdClass $row, string $id, array $uuids, array $subjects): bool
     {
-        if ($uuid) {
-            return ($row->actor_id ?? null) === $id;
+        if (isset($row->actor_id)) {
+            return in_array((string) $row->actor_id, $uuids, true);
         }
         $details = json_decode((string) ($row->details ?? ''), true);
+        $by = is_array($details) ? ($details['by'] ?? null) : null;
 
-        return is_array($details) && is_string($details['by'] ?? null) && strtolower($details['by']) === $id;
+        return is_string($by) && (in_array($by, $subjects, true) || (strtolower($by) === $id && ! self::exact($id, $subjects)));
     }
 
     /** Zuweisungen der Plattformrollen (Access, #321); nur über den Tabellennamen, ohne Abhängigkeit vom Bereich. */
     private const PLATFORM_ASSIGNMENTS = 'access_platform_assignments';
 
     /**
+     * @param  list<string>  $subjects  Kennungen aus Ident zum selben Konto
      * @param  list<string>  $assignmentIds  Zuweisungen von Plattformrollen dieses Kontos (nur ohne Organisation, PP9)
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null}>, complete: bool}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
      */
-    private static function disclosure(?string $organizationId, string $accountId, array $assignmentIds = []): array
+    private static function disclosure(?string $organizationId, string $accountId, array $subjects = [], array $assignmentIds = []): array
     {
         $id = strtolower($accountId);
         if ($id === '') {
             return ['entries' => [], 'complete' => true];
         }
-        $uuid = Str::isUuid($id);   // `actor_id` ist eine UUID-Spalte
+        $subjects = array_values(array_filter($subjects, fn (string $subject): bool => $subject !== ''));
+        $ids = array_values(array_unique([$id, ...array_map(strtolower(...), $subjects)]));   // Ziele stehen nur klein geschrieben im Protokoll, dort trennt die Schreibweise nicht
+        $uuids = array_values(array_filter($ids, Str::isUuid(...)));   // `actor_id` ist eine UUID-Spalte
         $withTarget = Schema::hasColumn(SecurityLog::table(), 'hash_version');
-        $by = '%'.addcslashes((string) json_encode(['by' => $id], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '%_\\');
-        $by = substr($by, 0, 1).substr($by, 2, -1).'%';   // ohne die Klammern des Objekts: `"by":"…"`
         $assignmentIds = array_values(array_filter(array_map(strtolower(...), $assignmentIds), Str::isUuid(...)));
-        $rows = self::query($organizationId, [])->where(function ($q) use ($id, $uuid, $withTarget, $by, $assignmentIds): void {
-            $uuid ? $q->where('actor_id', $id) : $q->whereRaw("lower(cast(details as text)) like ? escape '\\'", [$by]);
+        $rows = self::query($organizationId, [])->where(function ($q) use ($ids, $uuids, $withTarget, $assignmentIds): void {
+            $q->whereIn('actor_id', $uuids);
+            foreach (array_diff($ids, $uuids) as $reference) {
+                $q->orWhere(fn ($by) => $by->whereNull('actor_id')->whereRaw("lower(cast(details as text)) like ? escape '\\'", [self::byPattern($reference)]));
+            }
             if ($withTarget) {
-                $q->orWhere(fn ($t) => $t->whereIn('target_type', self::ACCOUNT_TARGETS)->where('target_id', $id));
+                $q->orWhere(fn ($t) => $t->whereIn('target_type', self::ACCOUNT_TARGETS)->whereIn('target_id', $ids));
                 if ($assignmentIds !== []) {
                     $q->orWhere(fn ($t) => $t->where('target_type', 'platform_assignment')->whereIn('target_id', $assignmentIds));
                 }
             }
         })->orderByDesc('id')->limit(self::MAX_ROWS + 1)->get()->all();
 
-        return [
-            'entries' => array_map(fn (stdClass $row): array => [
-                'occurred_at' => self::time((string) $row->occurred_at),
-                'action' => (string) $row->action,
-                'role' => match (true) {
-                    ($row->target_id ?? null) === $id && in_array($row->target_type ?? null, self::ACCOUNT_TARGETS, true) => 'target',
-                    ($row->target_type ?? null) === 'platform_assignment' && in_array($row->target_id ?? null, $assignmentIds, true)
-                        && ! self::actedBy($row, $id, $uuid) => 'subject',
-                    default => 'actor',
-                },
-                'result' => isset($row->result) ? (string) $row->result : null,
-            ], array_slice($rows, 0, self::MAX_ROWS)),
-            'complete' => count($rows) <= self::MAX_ROWS,
-        ];
+        $entries = [];
+        foreach (array_slice($rows, 0, self::MAX_ROWS) as $row) {
+            $role = match (true) {
+                in_array($row->target_id ?? null, $ids, true) && in_array($row->target_type ?? null, self::ACCOUNT_TARGETS, true) => 'target',
+                self::actedBy($row, $id, $uuids, $subjects) => 'actor',
+                ($row->target_type ?? null) === 'platform_assignment' && in_array($row->target_id ?? null, $assignmentIds, true) => 'subject',
+                default => null,   // nur die Schreibweise der Kennung stimmt überein: eine andere Person
+            };
+            if ($role !== null) {
+                $entries[] = [
+                    'occurred_at' => self::time((string) $row->occurred_at),
+                    'action' => (string) $row->action,
+                    'role' => $role,
+                    'result' => isset($row->result) ? (string) $row->result : null,
+                    ...self::repetition($row),
+                ];
+            }
+        }
+
+        return ['entries' => $entries, 'complete' => count($rows) <= self::MAX_ROWS];
+    }
+
+    /**
+     * Ist die Angabe selbst eine Kennung aus Ident? Dann gilt sie zeichengenau, sonst ohne Unterschied der Schreibweise.
+     *
+     * @param  list<string>  $subjects
+     */
+    private static function exact(string $id, array $subjects): bool
+    {
+        return in_array($id, array_map(strtolower(...), $subjects), true);
+    }
+
+    /** Suchmuster für `"by":"…"` in den Angaben, klein geschrieben. */
+    private static function byPattern(string $reference): string
+    {
+        $json = (string) json_encode(['by' => $reference], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return '%'.addcslashes(substr($json, 1, -1), '%_\\').'%';   // ohne die Klammern des Objekts
     }
 
     /**
@@ -264,6 +305,28 @@ final class SecurityLogReader
             'reason' => isset($row->reason) ? (string) $row->reason : null,
             'details' => is_array($details) ? $details : [],
         ];
+    }
+
+    /**
+     * Zusammengefasste Wiederholungen (F81 d, E105): Der Eintrag entsteht erst beim Abschluss des Zeitfensters; ohne
+     * diese Angaben sähe er wie ein einzelner Zugriff zu dieser Zeit aus. Leer bei allen übrigen Einträgen.
+     *
+     * @return array{repeated?: int, window_from?: string, last_at?: string}
+     */
+    private static function repetition(stdClass $row): array
+    {
+        $details = json_decode((string) ($row->details ?? ''), true);
+        if (! is_array($details) || ! is_int($details['repeated'] ?? null)) {
+            return [];
+        }
+        $out = ['repeated' => $details['repeated']];
+        foreach (['window_from', 'last_at'] as $key) {
+            if (is_string($details[$key] ?? null)) {
+                $out[$key] = $details[$key];
+            }
+        }
+
+        return $out;
     }
 
     private static function time(string $stored): string

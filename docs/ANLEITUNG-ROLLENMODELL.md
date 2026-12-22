@@ -64,7 +64,9 @@ Zugangsdaten und Schlüssel trägt die oder der Projektverantwortliche selbst ei
 
 ## 4. Sicherheitsprotokoll anschliessen
 
-Im `AppServiceProvider` des Moduls: `AccessAudit::toSecurityLog();`. Ohne angeschlossenes Protokoll verweigert die
+Im `AppServiceProvider` des Moduls: `AccessAudit::toSecurityLog();`. Gleiche erlaubte Zugriffe einer Person
+mit einem fachlichen Plattformrecht (`category: functional`) stehen je Stunde einmal im Protokoll, mit Anzahl
+(`eduksx.security_log.allowed_window_minutes`, E105); in einer offenen Transaktion bleibt jeder Zugriff einzeln. Ohne angeschlossenes Protokoll verweigert die
 Zugriffsprüfung protokollpflichtige Zugriffe (E68); dazu gehört jedes Recht der Plattform.
 
 ## 5. Gates registrieren
@@ -84,6 +86,9 @@ AccessGates::register(
 - Der Claim gilt höchstens fünf Minuten und wird je Anfrage neu ausgestellt; er wird nie gespeichert.
 - Ein Recht der Plattform prüft das Gate ohne Objekt: `Gate::allows('terms.publish_global')`. Ein Recht der
   Organisation nimmt das Objekt oder seine Geltungsbereiche: `Gate::allows('terms.update', $term)`.
+- Nur für die Anzeige eines Knopfs oder Menüpunkts: `AccessGates::shows('terms.update', $term)` statt `Gate::allows()` oder
+  `@can` (E107). Das ergibt keinen Eintrag im Sicherheitsprotokoll und gibt nichts frei. In der Aktion und vor dem Laden
+  von Daten steht immer `Gate::authorize('terms.update', $term)`; dazu gehört ein Test, der die Aktion ohne Recht verweigert.
 
 ### Mit Anmeldung über Ident (#221)
 

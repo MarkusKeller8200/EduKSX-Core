@@ -128,6 +128,9 @@ final class PasskeyEnforcement
      */
     public static function stepUpProvider(Request $request): ?string
     {
+        if (StepUp::awaitsOwnFactor($request)) {
+            return null;   // beim Anbieter eben bestätigt, es fehlt nur der eigene Faktor (#427): sonst ginge es im Kreis
+        }
         $key = $request->hasSession() ? $request->session()->get(Federation::SESSION_PROVIDER) : null;
 
         return is_string($key) && self::stage() === 'on' && self::provider()?->key === $key ? $key : null;

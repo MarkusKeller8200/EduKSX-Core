@@ -11,6 +11,8 @@ use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\AuditLog;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
 use EduKSX\Core\Security\SecurityRetention;
@@ -41,6 +43,7 @@ final class AuditLogTest extends TestCase
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-assignments');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
     }
 
     protected function defineEnvironment($app): void
@@ -189,6 +192,7 @@ final class AuditLogTest extends TestCase
         $result = AuditLog::subject(self::ORG, self::PERSON, 'konto-9');
         $entries = $result['entries'];
         $this->assertTrue($result['complete']);
+        $this->assertSame('organization', $result['scope'], '#434: der Umfang steht in der Auskunft');
 
         $this->assertSame([
             ['occurred_at' => '2026-12-18T08:00:00Z', 'action' => 'login.succeeded', 'role' => 'actor', 'result' => null],
@@ -205,6 +209,19 @@ final class AuditLogTest extends TestCase
         $this->assertSame(['actor'], array_values(array_unique(array_column($own, 'role'))));
         $this->assertSame([], AuditLog::subject(self::ORG, 'konto-', 'konto-9')['entries'], 'nur ganze Werte');
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.audit.disclosed')->where('result', 'denied')->where('target_id', self::PERSON)->count());
+    }
+
+    /** #434: Fehlt die Verknüpfung zwischen Konto und Kennung aus Ident, sagt es die Auskunft und der Eintrag dazu. */
+    public function test_disclosure_says_when_the_link_is_missing(): void
+    {
+        $this->assertFalse(AuditLog::subject(self::ORG, self::PERSON, 'konto-9')['unlinked'], 'ohne Anmeldung über Ident');
+        config(['eduksx.federation.providers' => ['ident' => ['kind' => 'ident', 'issuer' => 'https://ident.example.test', 'client_id' => 'registry']]]);
+        $this->assertTrue(AuditLog::subject(self::ORG, self::PERSON, 'konto-9')['unlinked']);
+        $details = json_decode((string) DB::table('security_events')->where('action', 'access.audit.disclosed')->orderByDesc('id')->value('details'), true);
+        $this->assertTrue($details['unlinked']);
+
+        IdentityLinks::link(new Identity('ident', 'https://ident.example.test', '290000000000000017'), self::PERSON);
+        $this->assertFalse(AuditLog::subject(self::ORG, self::PERSON, 'konto-9')['unlinked']);
     }
 
     /** R43, Entscheid 5 (18.12.2026): Der Export verlangt das eigene Recht `access.audit.export` und eine Begründung; ab Werk haben es nur Informationssicherheit und Datenschutz. */

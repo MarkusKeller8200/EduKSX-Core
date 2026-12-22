@@ -56,6 +56,11 @@ Protokolliert werden:
 - **Sicherheitsereignisse:** Sperren, fehlgeschlagene Prüfungen, auffällige Zugriffe.
 - **Zugriffe auf das Protokoll selbst:** Wer es ansieht, Auskunft gibt oder exportiert, steht ebenfalls darin.
 
+Arbeiten Sie mit einem fachlichen Recht der Plattform (z. B. Redaktion), steht der erste Zugriff einzeln im
+Protokoll; gleiche Wiederholungen innerhalb einer Stunde folgen als ein weiterer Eintrag mit Anzahl, Beginn und letztem
+Zeitpunkt. Gezählt werden auch Prüfungen, die das System für die Anzeige einer Seite macht. Das dient der Sicherheit und Nachvollziehbarkeit, nicht
+der Kontrolle von Leistung oder Verhalten.
+
 **Nicht protokolliert** werden gewöhnliche, erlaubte Zugriffe auf Ihre tägliche Arbeit, etwa das Öffnen einer
 Klassenliste mit einem normalen Recht. Auch Inhalte der Fachdaten, Passwörter, Codes, Zugangslinks und Geheimnisse
 gehören nie ins Protokoll.
@@ -111,8 +116,12 @@ Sie können bei [Name des Organs, Kontakt] nach den Vorgaben des Gesetzes über 
 Kantons Zürich unter anderem verlangen:
 
 - **Auskunft:** [Das Organ gibt auf Anfrage eine Auskunft aus dem Protokoll.] Das System liefert dafür eine Übersicht zu
-  Ihrem Konto: Zeitpunkt, Art des Vorgangs, Ihre Rolle dabei (handelnd oder betroffen) und Ergebnis. Sie nennt nichts
-  über Dritte und sagt, ob sie vollständig ist. [Ob Sie zusätzliche Angaben erhalten und ob die Auskunft bei einem
+  Ihrem Konto: Zeitpunkt, Art des Vorgangs, Ihre Rolle dabei (handelnd oder betroffen) und Ergebnis, bei
+  zusammengefassten Zugriffen auch Anzahl, Beginn und letzten Zeitpunkt. Sie nennt nichts
+  über Dritte und sagt, ob sie vollständig ist und welchen Umfang sie hat: Einträge dieser Schule. Den Teil ohne Schule
+  holt die Schule beim Plattformbetrieb; Einträge anderer Schulen verlangen Sie dort. Gescheiterte
+  Anmeldungen über einen Anbieter nennen kein Konto und lassen sich niemandem zuordnen. «Vollständig» heisst: nichts
+  abgeschnitten; abgelaufene Einträge sind gelöscht. [Ob Sie zusätzliche Angaben erhalten und ob die Auskunft bei einem
   laufenden Verfahren eingeschränkt wird, entscheidet das Organ im Einzelfall.]
 - die **Berichtigung** unrichtiger Angaben; geschützte Einträge lassen sich nicht ändern, Sie können aber eine
   Stellungnahme beilegen lassen,
@@ -135,22 +144,24 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 
 | Aussage im Text | Grundlage | Status |
 | --- | --- | --- |
-| Protokollumfang: Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, Exporte, `access.*`, Notfallzugriff, Gäste, Servicekonten, Rechte mit `audit`; übrige erlaubte Zugriffe nicht einzeln | E33; `AccessAudit::toSecurityLog()` (`access.decision.allowed`, `.denied`, `.sensitive`, `.exported`) | Im Test |
+| Protokollumfang: Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, Exporte, `access.*`, Notfallzugriff, Gäste, Servicekonten, Rechte mit `audit`; übrige erlaubte Zugriffe nicht einzeln; fachliche Plattformrechte zusammengefasst | E33, E105; `AccessAudit::toSecurityLog()` (`access.decision.allowed`, `.denied`, `.sensitive`, `.exported`) | Im Test |
 | Keine Inhalte, Codes, Links, Geheimnisse im Protokoll | Konzept «Sicherheitsprotokoll», `SecurityLog` | Im Test |
 | Fristen 12 Monate bzw. 5 Jahre je Kategorie | E40; `SecurityRetention::DAYS` | Im Test |
 | Zugriffe mit besonders schützenswerten Rechten 5 Jahre, Zugriffe mit erhöhtem Schutz 12 Monate | E81, E77 l; `access.decision.sensitive` in Kategorie `sensitive` (#315) | Im Test |
 | Frist ab Ende der Zuweisung bei Rollen und Freigaben; höchstens 10 Jahre ohne Ende | F76; `FROM_END`, `MAX_DAYS` | Im Test |
 | Nach Ablauf bleibt eine leere Hülle ohne Angaben zur Person | F76; `SecurityRetention::CONTENT` | Im Test |
+| Auskunft: Schule gibt sie, Plattformbetrieb liefert den Teil ohne Schule zu (**ZU PRÜFEN** durch die Fachperson Datenschutz) | #434; `scope` in der Auskunft | Im Test |
 | Halt bei Vorfall, Auskunftsgesuch oder Verfahren | F78; `SecurityHolds` | Im Test |
 | Bekanntgaben an Stellen ohne Anmeldung (z. B. Volksschulamt, KESB): erfasst werden Grundlage (Typ und Verweis), Art der empfangenden Stelle und die Referenzen der Datensätze, nie Angaben zur empfangenden Person; Aufbewahrung 5 Jahre; Auskunft nach Datensatz noch offen (O15) | F89; `Security\Disclosures` (#317) | Im Test |
 | Lesen nur eigene Organisation, mit `access.audit.read`; Export mit `access.audit.export`, Begründung, zweitem Faktor | R43, E75, F81; `AuditLog` | Im Test |
 | Leserechte ab Werk: Datenschutz, ISV, Revision; Export nur Datenschutz und ISV; nicht Organisations-Admin | E75; `AccessAdministration::TEMPLATE` | Im Test |
 | Jede Abfrage steht im Protokoll, auch abgewiesene | F81 (`access.audit.viewed`, `.disclosed`, `.exported`) | Im Test |
-| Auskunft zu einem Konto: Zeitpunkt, Aktion, Rolle, Ergebnis; sagt, ob vollständig | F81; `AuditLog::subject()` | Im Test |
+| Auskunft zu einem Konto: Zeitpunkt, Aktion, Rolle, Ergebnis, bei Zusammenfassungen Anzahl und Zeitraum; sagt, ob vollständig | F81, F105 c; `AuditLog::subject()` | Im Test |
 | Export höchstens 5000 Einträge | F81 | Im Test |
 | Notfallzugriff: Meldung und Sichtung innert 5 Arbeitstagen | E42 | Im Test |
 | Kontrolle und Vergabe nie bei derselben Person | E47 | Im Test |
 | Anmeldung über einen Anbieter (OIDC): `login.*`, `identity.*`, `logout.succeeded`, `step_up.*` mit Zeitpunkt, Anbieter, interner Konto-ID, Fehlercode und «Faktor vom Anbieter ja/nein»; nie Subjekt, Domäne, `acr`/`amr`, E-Mail-Adresse, Token oder IP; Aufbewahrung 1 Jahr | Core #220, #353; `FederationAudit` | Im Test |
+| Anmeldung über Ident mit bekannter Schule: Zeitpunkte von Anmelden, Abmelden, Verknüpfen und Bestätigen stehen im Protokoll der Schule; lesen dürfen sie Personen mit `access.audit.read`, nie zur Leistungs- oder Verhaltenskontrolle. Gescheiterte Anmeldungen ohne bekannte Schule liest nur die Plattform | Core #428; O5 | Im Test |
 
 ## Offene Punkte
 

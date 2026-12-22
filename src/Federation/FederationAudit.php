@@ -22,6 +22,11 @@ use Illuminate\Support\Str;
  * #415: `logout.by_provider`, wenn der Anbieter die Abmeldung einer Person mit Konto meldet; `logout.rejected` mit festem
  * Code bei einer abgewiesenen Meldung. Nie `sid`, `sub` oder `jti`.
  *
+ * #428: Beim Anbieter für Ident trägt ein Eintrag die Organisation aus dem geprüften Token, wo sie bekannt ist. Damit
+ * gehört er zum Protokoll der Schule, und ihr Halt erfasst ihn. Ohne bekannte Organisation (gescheiterte oder abgewiesene
+ * Anmeldung, Abmeldung durch den Anbieter, verworfene Claims, gelöste Verknüpfung, Sperre des ganzen Kontos) bleibt er im Protokoll der Plattform und fällt unter
+ * keinen Halt einer Schule. Ältere Einträge ändern sich nicht.
+ *
  * @experimental
  */
 final class FederationAudit
@@ -39,8 +44,11 @@ final class FederationAudit
     /** Zulässige Zusatzangaben eines Ereignisses (feste Feldliste, Auflage Q4; nie ein Subjekt). */
     public const LIFECYCLE_DETAILS = ['origin' => ['reconciliation'], 'status' => ['unknown', 'removed', 'unassigned']];
 
-    /** @param  bool  $providerFactor  Zweiter Faktor vom Anbieter belegt (nur das Ergebnis, #353) */
-    public static function record(string $event, ?string $provider, ?string $accountId = null, ?string $reason = null, bool $providerFactor = false): void
+    /**
+     * @param  bool  $providerFactor  Zweiter Faktor vom Anbieter belegt (nur das Ergebnis, #353)
+     * @param  string|null  $organizationId  Organisation aus dem geprüften Token von Ident; null, wenn unbekannt (#428)
+     */
+    public static function record(string $event, ?string $provider, ?string $accountId = null, ?string $reason = null, bool $providerFactor = false, ?string $organizationId = null): void
     {
         if (! in_array($event, self::EVENTS, true) || ! SecurityLog::installed()) {
             return;
@@ -55,7 +63,7 @@ final class FederationAudit
         if ($reason !== null) {
             $details['reason'] = in_array($reason, FederationFailed::REASONS, true) ? $reason : 'malformed';
         }
-        SecurityLog::record($event, null, $details, null, $accountId !== null && Str::isUuid($accountId) ? new Actor('user', $accountId) : Actor::system());
+        SecurityLog::record($event, $organizationId !== null && Str::isUuid($organizationId) ? $organizationId : null, $details, null, $accountId !== null && Str::isUuid($accountId) ? new Actor('user', $accountId) : Actor::system());
     }
 
     /**

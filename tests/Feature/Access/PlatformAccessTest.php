@@ -10,6 +10,7 @@ use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\PlatformClaim;
+use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Spec\InvalidSchemaData;
 use EduKSX\Core\Spec\Schemas;
@@ -317,6 +318,21 @@ final class PlatformAccessTest extends TestCase
         $this->assertFalse(AccessGates::decide(fn (mixed $user): null => null, $user, 'tenants.manage')->allowed, 'ohne Claim der Plattform');
     }
 
+    /** E105: Nur erlaubte Zugriffe mit fachlichen Rechten der Plattform tragen das Merkmal zum Zusammenfassen. */
+    public function test_only_allowed_functional_access_is_marked_for_combining(): void
+    {
+        AccessState::applyState(self::state(3));
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = [$entry['reason'], $entry['combine'] ?? null];
+        });
+        AccessCheck::decidePlatform(self::claim(), 'tenants.manage');   // technisches Recht
+        config(['eduksx.access.abilities' => [...self::manifest()['abilities'], 'tenants.manage' => [...self::manifest()['abilities']['tenants.manage'], 'category' => 'functional']]]);
+        AccessCheck::decidePlatform(self::claim(), 'tenants.manage');
+        AccessCheck::decidePlatform(self::claim(secondFactor: false), 'tenants.manage');
+        $this->assertSame([['allowed', null], ['allowed', true], ['step_up_required', null]], $entries);
+    }
+
     /** F9: Die Null-UUID wird als Organisation nicht in den Abgleich aufgenommen. */
     public function test_nil_uuid_cannot_be_tracked(): void
     {
@@ -341,5 +357,34 @@ final class PlatformAccessTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         AccessState::applyState(self::state(5));
+    }
+
+    /** E107 (#431), R45: Anzeigeprüfung im Plattformkontext ohne Eintrag; der zweite Faktor gilt als bestätigt, ein veralteter Stand nicht. */
+    public function test_display_check_for_platform_rights_leaves_no_entry(): void
+    {
+        $log = 0;
+        AccessAudit::using(function (array $entry) use (&$log): void {
+            $log++;
+        });
+        $claim = self::claim(false);
+        $this->actingAs(new GenericUser(['id' => 1]));
+        AccessGates::register(fn (): ?RoleClaim => null, fn (): PlatformClaim => $claim);
+        $this->assertFalse(AccessGates::shows('tenants.manage'), 'E62: ohne Sperrstand der Plattform');
+
+        AccessState::applyState(self::state(5));
+        $this->assertTrue(AccessGates::shows('tenants.manage'));
+        $this->assertTrue(AccessGates::shows('tenants.manage', []), 'leere Liste heisst wie im Gate: kein Objekt');
+        $this->assertFalse(AccessGates::shows('tenants.manage', ['class' => ['class-3a']]), 'R45: nie mit Geltungsbereichen');
+        $this->assertFalse(AccessGates::shows('pupils.read', ['class' => ['class-3a']]), 'R45: der Claim der Plattform gilt nie in einer Organisation');
+        config(['eduksx.access_state.enabled' => false]);
+        $this->assertFalse(AccessGates::shows('tenants.manage'));
+        config(['eduksx.access_state.enabled' => true]);
+        $this->assertSame(0, $log);
+
+        $this->assertFalse(Gate::allows('tenants.manage'), 'E65: Die Aktion verlangt den zweiten Faktor');
+        $this->assertSame(1, $log);
+
+        AccessGates::register(fn (): ?RoleClaim => null);
+        $this->assertFalse(AccessGates::shows('tenants.manage'), 'ohne Quelle für den Claim der Plattform');
     }
 }

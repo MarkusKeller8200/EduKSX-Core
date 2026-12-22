@@ -320,7 +320,7 @@ Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Mode
 | `Access\RoleMatrix`, `Access\MatrixExport`, `AccessLocks::suspendModule()` | Etappe 2c, fünfter Teil. `MatrixExport::create($organisation, $wer)` liefert die Rollen-Rechte-Matrix der Organisation (Rollen und Rechte, keine Personen; verlangt `access.matrix.export`, steht im Sicherheitsprotokoll); `RoleMatrix::HEADER` und `RoleMatrix::table($matrix['rows'])` passen zu `Spreadsheet\Download::table()`. `AccessLocks::suspendModule()` und `resumeModule()` deaktivieren das Modul für eine Organisation (alle Zugriffe sofort verweigert, nichts gelöscht). Festlegungen F52, F53. |
 | `Access\AccessInspector` | Etappe 8 (#152), lokal: `AccessInspector::explain($organisation, $konto, new AccessRequest(…), $wer)` erklärt, warum ein Konto ein Recht hat oder nicht (Wege mit Herkunft und Geltungsbereich, verworfene Wege mit Grund, Bedingungen, Stand jeder Zuweisung). `AccessInspector::affected($organisation, $wirkung['roles'], $wer)` nennt zur Wirkungsanalyse einer Zuordnung (`RoleMappings::validate()`) oder einer Freigabe (`ManifestReleases::impact()`) die betroffenen Konten. Verlangt `access.inspector.use`; jeder Aufruf steht im Sicherheitsprotokoll. Festlegung F61. |
 | `Access\AccessAdmin` | Etappe 10 (#154), lokal: gemeinsame Seiten für Matrix und Zuordnung, eigene Rollen der Schule, Zuweisungen mit Kontosperre, jährliche Überprüfung, Rechte-Inspektor und Export der Matrix. `'access_admin' => ['enabled' => true]` und `AccessAdmin::using(fn (Request $r) => ['organization' => …, 'account' => …])`; Pfad `/rechte`, Middleware über `eduksx.access_admin.middleware`, Ansichten `eduksx::access.*` |
-| `Access\AccessGates`, `Access\AccessScoped` | Gates von Laravel für Schema 2: `AccessGates::register($claimOf)` legt je Recht ein Gate an, das über `AccessCheck` entscheidet. `Gate::allows('pupils.read', $pupil)` nimmt die Geltungsbereiche aus `AccessScoped::accessScopes()` oder aus einer Liste; ohne Objekt gelten nur Wege für die ganze Organisation. Kein `Gate::before`, kein Super-Admin an der Prüfung vorbei (F8) | Im Test |
+| `Access\AccessGates`, `Access\AccessScoped` | Gates von Laravel für Schema 2: `AccessGates::register($claimOf)` legt je Recht ein Gate an, das über `AccessCheck` entscheidet. `Gate::allows('pupils.read', $pupil)` nimmt die Geltungsbereiche aus `AccessScoped::accessScopes()` oder aus einer Liste; ohne Objekt gelten nur Wege für die ganze Organisation. Kein `Gate::before`, kein Super-Admin an der Prüfung vorbei (F8). `AccessGates::shows('pupils.update', $pupil)` sagt nur für die Anzeige, ob ein Knopf sichtbar sein soll: ohne Eintrag im Protokoll, gibt nie einen Zugriff frei (E107) | Im Test |
 | `Access\PlatformClaim`, `Access\PlatformEntry`, `AccessCheck::decidePlatform()` | Plattformkontext (R45, E61, E62): liest den eigenen Claim `eduksx_platform` (Modulrolle, Zuweisung, Ablauf; keine Organisation, keine Geltungsbereiche) und prüft Rechte mit Kontext `platform` nur gegen ihn; `eduksx_roles` gilt dafür nie und umgekehrt. Der Sperrstand der Plattform je Modul liegt unter `AccessState::PLATFORM` (Meldung und Abgleich mit `context: platform`); ist er veraltet, werden alle Plattformrechte verweigert. Ein Plattformrecht ist mindestens `privileged` und verlangt Step-up (E65); Gäste erhalten keines (E64), Servicekonten sind vom Step-up ausgenommen. `eduksx:zugriffsstand` gleicht ihn ab, sobald das Manifest Rechte der Plattform kennt; `AccessGates::register($claimOf, $platformClaimOf)` schliesst die Gates an | Im Test |
 | `Access\AccessOrigin` | Vollständige Herkunft einer Zuweisung aus dem Claim (E53): `AccessOrigin::of($claim, $assignment)` holt sie für den Inspektor immer frisch bei Ident; `scopes()` liefert die Geltungsbereiche, auch `pupil` und `relation` (E45), und hält nur diese kurz vor (höchstens bis zum Ablauf des Tokens und der Zuweisung, getrennt nach Modul, Organisation, Akteur, Zuweisung und Konfigurationsversion; jeder Treffer wird erneut gegen den Claim geprüft). Nur für geltende, nicht gesperrte Zuweisungen des Claims und nur bei aktuellem Sperrstand; passt die Antwort nicht zum Claim (bei Gästen zur Gastsitzung) oder ist Ident nicht erreichbar, gibt es `null` und der Aufrufer verweigert. Eigener Cache-Store mit `EDUKSX_ACCESS_ORIGIN_STORE` (`eduksx.access_state.origin_store`). Im lokalen Betrieb folgt die Herkunft mit Etappe 2b | Im Test |
 | `Access\GuestAccess`, `Access\GuestSession` | Zugang ohne Konto per Link und Einmalcode (R13, E38, E44, #149): `issue()` stellt einen befristeten Zugang (höchstens 90 Tage) mit Funktionsrolle, Geltungsbereichen und Grundlage aus und gibt den Link einmal zurück; `code()` liefert einen Einmalcode für einen anderen Kanal als den des Links; `requestCode($token, $channel)` erzeugt ihn auf Anforderung in der laufenden Anmeldung, dann auch über denselben Kanal und für höchstens 10 Minuten (E70, nur für Zugänge, die mit `$codeOnDemand` ausgestellt sind); `accessCode()` stellt stattdessen einen Zugangscode aus, der bis zur Frist mehrfach gilt und nur per Brief oder persönlich hinausgeht (E71); `redeem($token, $code)` beginnt eine Sitzung oder liefert null, ohne den Grund zu verraten; `session($sid, $org)` prüft bei jeder Anfrage Sperre, Widerruf, Ablauf und Untätigkeit; `revoke()`, `revokePurpose()`, `lock()`, `unlock()`, `forget()`, `forgetOrganization()`, `purge()`, alle an die Organisation gebunden. Gespeichert sind nur Hashes, keine Adresse; mit Widerruf und Ablauf fallen Funktionsrolle, Geltungsbereiche und Grundlage weg. Braucht das Sicherheitsprotokoll. Der Baustein verschickt nichts: Das Modul stellt über zwei verschiedene Empfangswege zu, begrenzt die Anfragen je Adresse, hält den Link aus Protokollen und Referrern heraus, bietet Abmelden an und ruft beim Abschluss `revokePurpose()` auf. Der Claim eines Gastes im lokalen Betrieb folgt mit Etappe 2b | Im Test |
@@ -436,6 +436,16 @@ PasskeyEnforcement::stepUpProvider($request);                    // nicht null: 
 StepUp::verifyUsing(fn ($user, $code) => …);                     // andere Ablage des Geheimnisses, Testmodus
 ```
 
+Eine Bestätigung bei Ident oder einem anderen Anbieter genügt ab Werk auch hier. Mit `'step_up' => ['own_factor' => true]`
+verlangt das Modul danach zusätzlich den eigenen Faktor, wenn das Konto einen hat (`two_factor_secret` oder Passkey;
+mit `StepUp::verifyUsing()` ist `StepUp::ownFactorUsing(fn ($user) => …)` Pflicht, sonst bricht die Bestätigung ab, #427).
+
+- Die Einstellung wirkt auf Prüfungen über `Auth\StepUp`, also Routen mit `eduksx.step-up`. Was der Core im Betrieb mit Ident am
+  Token prüft, bleibt beim Faktor von Ident: Rechte mit `step_up`, Halt, Notfallzugriff, Protokoll der Plattform und
+  eingeschränkte Bearbeitung.
+- Die mitgelieferte Bestätigungsseite nimmt nur Codes an. Haben Konten nur einen Passkey, braucht das Modul vor dem Einschalten
+  eine eigene Ansicht mit `Passkeys::stepUpOptions()` und `Passkeys::confirmStepUp()`; sonst kommen sie nicht weiter.
+
 ### AHV-Nummer prüfen
 
 Format (`756.XXXX.XXXX.XX`, Trenner Punkt, Leerzeichen oder Bindestrich) und Kontrollziffer nach EAN-13 (#119). Die
@@ -534,11 +544,24 @@ SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch od
 $seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
 $export = AuditLog::export($organizationId, $wer, ['from' => $von], 'Auftrag ISV-2026-014');   // eigenes Recht `access.audit.export`
 $seite = AuditLog::platformEntries($plattformClaim, PlatformAudit::INCIDENT, 'ISV-2026-0042', ['action' => 'auth.']);   // nur ohne Organisation, feste Rechte des Core (#343), ab Werk aus
-$auskunft = AuditLog::platformSubject($plattformClaim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);   // Auskunft mit Plattformrollen; dazu subject() je Organisation
+$auskunft = AuditLog::platformSubject($plattformClaim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);   // Teil ohne Organisation, geht an die Schule, die Auskunft gibt
 $vorgang = PlatformAudit::requestDisclosure($betrieb1, $konto, 'ISV-2026-0044');   // ohne dritte Person: Auskunft zu zweit (PP6)
 $auskunft = PlatformAudit::confirmDisclosure($betrieb2, $vorgang);
 $antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold_id' => $hold]);   // Recht `access.audit.hold`
 AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
+```
+
+**Auskunft an eine Person (#434):** Die Schule gibt sie. `AuditLog::subject()` liefert ihre Einträge und nennt in `scope` den
+Umfang; den Teil ohne Organisation liefert der Plattformbetrieb zu (`platformSubject()`), Einträge anderer Schulen sieht sie
+nie. Mit `unlinked` meldet die Auskunft, dass zu Konto oder Kennung aus Ident die Verknüpfung fehlt und Einträge fehlen können.
+
+Im Betrieb mit Ident liest das Modul selbst. `SecurityLogReader` prüft kein Recht und protokolliert nichts: vorher
+`access.audit.read` für die Organisation mit `AccessCheck` prüfen und jede Abfrage festhalten, auch die abgewiesene (`denied`):
+
+```php
+$p = IdentAccounts::of($konto);   // Konto und Kennung zusammen; `linked` false: Hinweis anzeigen
+$auskunft = SecurityLogReader::subject($organizationId, $p['account'], $p['subjects']);
+SecurityLog::step('access.audit.disclosed', ['type' => 'account', 'id' => $konto], 'ok', $organizationId, ['entries' => count($auskunft['entries'])], null, $actor);
 ```
 
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur

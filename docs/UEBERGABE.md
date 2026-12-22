@@ -26,9 +26,25 @@ Nicht vor der finalen 0.11.0 mergen.
 | #418: abgekündigte Unix-Zeit beim zweiten Faktor entfernt (F100 e), PR 420 gemergt | Erledigt |
 | #352, #95, #86, #365, #386, #98 in den Meilenstein «0.13.0 – Notfallkonten und Benutzerverwaltung» verschoben (Kachel 22.12.2026); Glossary #202 wartet auf #352 | Erledigt |
 | Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
-| Ein Modul auf test auf 0.11.0-beta.1 umstellen und #401, #402 und #405 dort prüfen | Offen |
 | #404 abgehakt und geschlossen (Kachel 22.12.2026) | Erledigt |
-| #401, #402, #405 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| Vorabversion 0.11.0-beta.2 mit #414, #415, #417, #419 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
+| #428 (Halt erfasst Anmeldungen über Ident): Einträge tragen die Organisation; ohne Organisation kein Halt einer Schule (Kachel 22.12.2026). Nachtrag im Konzept: EduKSX-Architektur #322 | Im Test |
+| Ein Modul auf test auf 0.11.0-beta.2 umstellen und #401, #402 und #405 dort prüfen | Offen |
+| #401, #402, #405, #414, #415, #417, #419 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+
+## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
+
+Entscheid Markus per Kachel vom 22.12.2026: «Alle fachlichen Plattformrechte». Rollenkonzept 1.42 (E105, F105),
+EduKSX-Architektur #321 (RO23). Plan: [PLAN-379](plan/PLAN-379-protokollmenge-2026-12.md).
+
+| Punkt | Status |
+| --- | --- |
+| Gleiche erlaubte Zugriffe je Person und Recht 60 Minuten zusammenfassen (`Access\AllowedRepeats`) | Im Test |
+| Zähler verfallen auch beim Löschen von Kennungen aus Ident | Im Test |
+| Prüfungen nur für die Anzeige getrennt (#431): `AccessGates::shows()`, Rollenkonzept 1.44 (E107, F107) | Im Test |
+| Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary, Registry) | Offen |
+| Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24); Folge-Issues #436, #437 (`triage`) | Im Test |
+| Glossary: Auflage 79 abschliessen, dann Rollenmodell auf test einschalten (Glossary #682) | Offen |
 
 ## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)
 

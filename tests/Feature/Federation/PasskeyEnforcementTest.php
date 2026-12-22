@@ -284,6 +284,32 @@ final class PasskeyEnforcementTest extends TestCase
         }
     }
 
+    public function test_own_factor_follows_the_confirmation_at_ident_without_a_loop(): void
+    {
+        config(['eduksx.step_up.own_factor' => true]);
+        StepUp::verifyUsing(fn (Authenticatable $user, string $code): bool => $code === '123456');
+        StepUp::ownFactorUsing(fn (): bool => true);
+        try {
+            $this->login(true, self::PASSKEY);
+            $this->stage('on');
+            $provider = route('eduksx.federation.step-up', ['provider' => 'ident']);
+            $this->get('/bestaetigen')->assertRedirect($provider);
+            $this->stepUp(true, self::PASSKEY)->assertSessionHas('status', __('eduksx::auth.step_up_required'));
+            $this->assertFalse(StepUp::isFresh($this->request()));
+            $this->get('/bestaetigen')->assertOk();
+            $this->post('/bestaetigen', ['code' => '123456'])->assertRedirect('/konto');
+            $this->assertTrue(StepUp::isFreshWithPasskey($this->request()));
+            $this->get('/bestaetigen')->assertRedirect($provider);   // jede weitere Bestätigung beginnt wieder bei Ident
+
+            $this->stepUp(true, self::PASSKEY);
+            CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(StepUp::minutes())->addSecond());
+            $this->post('/bestaetigen', ['code' => '123456'])->assertRedirect($provider);   // abgelaufen: der Code allein genügt nicht
+        } finally {
+            StepUp::verifyUsing(null);
+            StepUp::ownFactorUsing(null);
+        }
+    }
+
     public function test_emergency_off_wins_against_a_simultaneous_enable(): void
     {
         $this->login(false, self::PASSKEY);
