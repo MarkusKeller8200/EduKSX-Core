@@ -45,6 +45,7 @@ final class CoreDescriptions
         'access_mappings' => ['Version der Zuordnung Funktionsrolle → Modulrollen', 'Organisation', 'entworfen, freigegeben und veröffentlicht in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
         'auth_passkeys' => ['Passkey eines Kontos zur Anmeldung und als zweiter Faktor', 'Plattform', 'eingerichtet durch die Person selbst, entfernt durch sie oder mit dem Konto (KONZEPT-ANMELDUNG §3a, PK7)'],
+        'federation_logout_marks' => ['Vom OIDC-Anbieter gemeldete Abmeldungen, nur als HMAC-Werte', 'Plattform', '24 Stunden; Löschung stündlich (KONZEPT-ANMELDUNG §4)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
         'ident_reconciliation_marks' => ['Vermerk des Bestandsabgleichs: Konto gesperrt bzw. Zugehörigkeit ruhend', 'Plattform', 'gesetzt, wenn Ident ein Konto oder eine Zugehörigkeit nicht mehr kennt; gelöscht beim Aufheben, mit der Ausführung nach 24 Stunden, mit dem Konto oder ohne Verknüpfung (#310)'],
         'ident_reconciliation_runs' => ['Lauf des Bestandsabgleichs mit Ident', 'Plattform', 'je Lauf Zahlen ohne Personendaten; gelöscht nach 1 Jahr (#310)'],
@@ -261,6 +262,12 @@ final class CoreDescriptions
             'label' => ['Bezeichnung', 'von der Person vergeben, höchstens 40 Zeichen, keine Personendaten (PK4)'],
             'created_on' => ['Eingerichtet am', 'nur das Datum der Einrichtung (PK2)'],
             'last_used_on' => ['Zuletzt genutzt', 'nur das Datum; sieht nur die Inhaberin oder der Inhaber (PK4)'],
+        ],
+        'federation_logout_marks' => [
+            'kind' => ['Art', 'was abgemeldet wurde', ['sid' => 'eine Sitzung', 'subject' => 'alle Sitzungen der Person', 'subject_sid' => 'eine Sitzung, für Sitzungen ohne bekannte Kennung', 'jti' => 'schon verwendetes Token']],
+            'key_hash' => ['Schlüssel', 'HMAC mit dem App-Schlüssel, nie der Wert des Anbieters'],
+            'logged_out_at' => ['Abgemeldet am', 'Ausstellung der Meldung beim Anbieter, bei jti ihr Eingang'],
+            'expires_at' => ['Gilt bis', 'danach gelöscht'],
         ],
         'identity_links' => [
             'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],

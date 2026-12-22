@@ -47,6 +47,7 @@ use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
+use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
@@ -57,6 +58,7 @@ use EduKSX\Core\Http\Controllers\AccessPlatformController;
 use EduKSX\Core\Http\Controllers\AccessProposalsController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
+use EduKSX\Core\Http\Controllers\BackChannelLogoutController;
 use EduKSX\Core\Http\Controllers\BackupController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
@@ -66,6 +68,7 @@ use EduKSX\Core\Http\Controllers\StepUpController;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\CountRequests;
+use EduKSX\Core\Http\Middleware\EndFederatedSession;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
@@ -200,6 +203,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->call(fn () => EmergencyGrants::escalate())->dailyAt('07:45')->name('eduksx-emergency-grants-escalate');
                     $schedule->call(fn () => EmergencyGrants::prune())->dailyAt('02:45')->name('eduksx-emergency-grants-prune');
                 }
+                $schedule->call(fn () => Schema::hasTable(FederatedSessions::TABLE) ? FederatedSessions::prune() : 0)->hourlyAt(35)->name('eduksx-federation-logout-prune');
                 $schedule->command('eduksx:sicherheitsprotokoll --prune')->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket --prune')->dailyAt('02:20')->name('eduksx-log-package-prune');
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
@@ -333,6 +337,13 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
         $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
         $this->app->make('router')->aliasMiddleware('eduksx.ident-claims', ResolveIdentClaims::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.federation.session', EndFederatedSession::class);
+        if (FederatedSessions::enabled()) {
+            // Abmeldung vom Anbieter (#415): erst nach dem Start aller Anbieter, weil der Kernel seine Gruppen sonst überschreibt
+            $this->app->booted(function (): void {
+                $this->app->make('router')->pushMiddlewareToGroup('web', EndFederatedSession::class);
+            });
+        }
 
         $kernel = $this->app->make(Kernel::class);
         if (method_exists($kernel, 'prependMiddleware')) {   // @phpstan-ignore function.alreadyNarrowedType (Kernel-Vertrag kennt die Methode nicht)
@@ -410,6 +421,11 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:eduksx-federation')->name('callback');
                     Route::get('{provider}/bestaetigen', [FederationController::class, 'stepUp'])->middleware('throttle:eduksx-federation-link')->name('step-up');
                 });
+        }
+        if (FederatedSessions::enabled()) {
+            // ohne Sitzung, Cookie und CSRF: Der Aufruf kommt vom Anbieter und weist sich mit der Signatur aus (#415)
+            Route::post(Federation::prefix().'/{provider}/abmeldung', BackChannelLogoutController::class)
+                ->where('provider', '[a-z][a-z0-9]{1,30}')->name('eduksx.federation.backchannel-logout');
         }
         if (config('eduksx.access_admin.enabled', false) === true) {
             // die Rechte prüft jede Seite selbst (AccessAdmin); die Middleware des Moduls sorgt für die Anmeldung

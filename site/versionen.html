@@ -78,6 +78,11 @@
       <li><span class="tag">Behoben</span>Scheitert eine Bestätigung oder Anmeldung über Ident, widerruft der Core das neue Refresh-Token beim Anbieter, auch wenn die Sitzung gleichzeitig endet.</li>
       <li><span class="tag">Behoben</span>Sicherheitsprotokoll: Eine Vormerkung zum Leeren bleibt erhalten, wenn ein zweiter Halt auf denselben Eintrag gesetzt wird.</li>
       <li><span class="tag">Geändert</span>Der zweite Faktor von Ident wird an <code>amr</code> erkannt statt an <code>acr</code>. Ausserhalb von Testumgebungen erst nach der Erprobung einschalten.</li>
+      <li><span class="tag">Hinzugefügt</span>Bestehendes Konto aus «Mein Konto» mit Ident verknüpfen, immer mit neuer Anmeldung bei Ident.</li>
+      <li><span class="tag">Hinzugefügt</span>Neue Konten mit den freigegebenen Profilangaben anlegen, nur mit einer Zuweisung zum Modul.</li>
+      <li><span class="tag">Hinzugefügt</span>Abmeldung vom Anbieter (Back-Channel-Logout), ab Werk aus. <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>.</li>
+      <li><span class="tag">Hinzugefügt</span>Dienste greifen mit einem Zugriffstoken von Ident auf die API zu, ab Werk aus.</li>
+      <li><span class="tag">Geändert</span>Eine von Ident nicht bestätigte E-Mail-Adresse kommt beim Profilabgleich nicht mehr an.</li>
     </ul>
   </section>
 

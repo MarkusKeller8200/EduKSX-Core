@@ -15,6 +15,7 @@ namespace EduKSX\Core\Federation;
  * - `tenantId`, `objectId`: nur bei Entra (`tid`, `oid`)
  * - `organizationId`: Zielorganisation des Tokens (`eduksx_roles.organization_id`), nur beim Anbieter für Ident (#232);
  *   nur im Speicher, nie als UUID in der Sitzung (Auflage Q7 aus #184; die Modulliste hält nur ihren Hash)
+ * - `issuedAt`: `iat` des ID-Tokens, für den Vergleich mit einer Abmeldung beim Anbieter (#415)
  *
  * @experimental
  */
@@ -30,5 +31,6 @@ final readonly class Identity
         public ?string $tenantId = null,
         public ?string $objectId = null,
         public ?string $organizationId = null,
+        public ?int $issuedAt = null,
     ) {}
 }

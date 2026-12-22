@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 22.12.2026 (64): Ident-Anbindung der Module: Verknüpfen aus «Mein Konto» (#419), Konto mit Profilangaben (#414),
+> Abmeldung vom Anbieter (#415), Zugriffstoken für Dienste (#417); nicht veröffentlicht, Erprobung mit Zitadel offen.
+>
 > Stand 22.12.2026 (63): Vorabversion 0.11.0-beta.1 zum Prüfen von #401, #402 und #405 auf test. Die Änderungen stehen im
 > CHANGELOG bis zur finalen Version unter «Unveröffentlicht».
 >

@@ -15,6 +15,7 @@ return [
     'step_up_locked' => 'Too many attempts. Please try again in :seconds seconds.',
     'step_up_confirmed' => 'Confirmed. You can now carry out the action.',
     'federation_failed' => 'Signing in with the provider did not work. Please try again or sign in another way.',
+    'session_ended_by_provider' => 'You have been signed out by the sign-in service. Please sign in again.',
     'federation_step_up_failed' => 'Confirming with the provider did not work. Please confirm with your own second factor.',
     'federation_link_title' => 'Link your account',
     'federation_link_hint' => 'You are signing in with this provider for the first time. Confirm once with your previous sign-in which account is yours.',

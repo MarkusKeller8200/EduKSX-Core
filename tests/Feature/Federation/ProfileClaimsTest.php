@@ -51,10 +51,18 @@ final class ProfileClaimsTest extends TestCase
 
     public function test_nur_freigegebene_claims_fehlende_als_null(): void
     {
-        $profile = ProfileClaims::from(Federation::provider('ident'), ['email' => 'person@example.test', 'given_name' => 'Vorname', 'sub' => 'sub-0001']);
+        $profile = ProfileClaims::from(Federation::provider('ident'), ['email' => 'person@example.test', 'email_verified' => true, 'given_name' => 'Vorname', 'sub' => 'sub-0001']);
 
         $this->assertSame(['email' => 'person@example.test', 'family_name' => null], $profile);
         $this->assertSame([], ProfileClaims::from(Federation::provider('gen'), ['email' => 'person@example.test']));
+    }
+
+    public function test_unbestaetigte_adresse_wird_weder_uebernommen_noch_entfernt(): void
+    {
+        $provider = Federation::provider('ident');
+        $this->assertSame(['family_name' => null], ProfileClaims::from($provider, ['email' => 'person@example.test', 'email_verified' => false]));
+        $this->assertSame(['family_name' => null], ProfileClaims::from($provider, ['email' => 'person@example.test']));
+        $this->assertSame(['email' => null, 'family_name' => null], ProfileClaims::from($provider, []), 'entfernte Adresse kommt als null an');
     }
 
     public function test_einrichtung_wird_geprueft(): void
@@ -83,7 +91,7 @@ final class ProfileClaimsTest extends TestCase
 
     public function test_zu_lange_oder_falsche_werte_kommen_als_null(): void
     {
-        $profile = ProfileClaims::from(Federation::provider('ident'), ['email' => str_repeat('a', 256), 'family_name' => ['x']]);
+        $profile = ProfileClaims::from(Federation::provider('ident'), ['email' => str_repeat('a', 256), 'email_verified' => true, 'family_name' => ['x']]);
 
         $this->assertSame(['email' => null, 'family_name' => null], $profile);
     }

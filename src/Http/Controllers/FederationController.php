@@ -7,6 +7,7 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\FederatedLogin;
+use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
@@ -54,12 +55,10 @@ final class FederationController
     {
         $config = $this->provider($provider);
         try {
-            $metadata = Discovery::metadata($config);
+            return Federation::start($request, $config->key);
         } catch (FederationFailed $e) {
             return $this->failed($request, $e);
         }
-
-        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]))));
     }
 
     /** Frische Bestätigung des zweiten Faktors beim Anbieter (#353; Art ident: R7, #221, P221-11). */
@@ -121,7 +120,10 @@ final class FederationController
             }
             $metadata = Discovery::metadata($config);
             $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
-            [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['step_up'] ? $pending['at'] : null);
+            [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['step_up'] || $pending['fresh_login'] ? $pending['at'] : null);
+            if ($pending['fresh_login'] && ! $identity->freshFactor) {
+                throw FederationFailed::because('login_not_fresh');   // offene Sitzung beim Anbieter statt neuer Anmeldung (#419)
+            }
         } catch (FederationFailed $e) {
             if ($tokens !== null) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // ID-Token abgewiesen (#405)
@@ -137,7 +139,7 @@ final class FederationController
         }
         if ($pending['step_up']) {
             return $config->isIdent()
-                ? $this->completeIdentStepUp($request, $config, $claims, $tokens, $pending['nonce'], $pending['at'])
+                ? $this->completeIdentStepUp($request, $config, $identity, $claims, $tokens, $pending['nonce'], $pending['at'])
                 : $this->completeStepUp($request, $config, $identity);
         }
         $kept = false;
@@ -147,7 +149,12 @@ final class FederationController
             IdentModules::forget($request->session());
             $guard = Auth::guard(config('eduksx.federation.guard'));
             $before = $guard->user();
-            $response = Federation::complete($request, $identity, $profile);
+            if ($pending['link_for'] !== null) {
+                // Verknüpfen aus einer angemeldeten Sitzung: nie anlegen, nie das Konto wechseln (#419)
+                $response = FederatedLogin::link($request, $identity, Federation::accounts() ?? throw FederationFailed::because('not_configured'), $pending['link_for']);
+            } else {
+                $response = Federation::complete($request, $identity, $profile, IdentClaims::assignment($config, $claims));
+            }
             // Modulliste aus Ident nur nach einer neuen, erfolgreichen Anmeldung, nie bei offener Verknüpfung und nie in die
             // Sitzung einer schon angemeldeten Person, wenn der Abschluss niemanden angemeldet hat (#232, N4)
             $after = $guard->user();
@@ -191,6 +198,7 @@ final class FederationController
             return $this->stepUpFailed($request, $config, $e);
         }
         $request->session()->regenerate();
+        FederatedSessions::extend($request, $identity);
         StepUp::confirmed($request);
         FederationAudit::record('step_up.succeeded', $config->key, $accountId, providerFactor: true);
 
@@ -203,7 +211,7 @@ final class FederationController
      *
      * @param  array<string, mixed>  $claims
      */
-    private function completeIdentStepUp(Request $request, Provider $config, array $claims, TokenSet $tokens, string $nonce, int $startedAt): Response
+    private function completeIdentStepUp(Request $request, Provider $config, Identity $identity, array $claims, TokenSet $tokens, string $nonce, int $startedAt): Response
     {
         try {
             IdentClaims::completeStepUp($request, $config, $claims, $tokens, $nonce, $startedAt);
@@ -217,6 +225,7 @@ final class FederationController
             throw $e;
         }
         $request->session()->regenerate();
+        FederatedSessions::extend($request, $identity);
         StepUp::confirmed($request);
 
         return self::noReferrer(redirect()->intended((string) config('eduksx.step_up.home', '/'))->with('status', __('eduksx::auth.step_up_confirmed')));

@@ -58,6 +58,15 @@ final class FakeIdent
     /** Zeitpunkt der Anmeldung (`auth_time`); null = jetzt bei jeder Anmeldung über den Code. */
     public ?int $authTime = null;
 
+    /** Sitzung beim Anbieter (`sid`); null = kein Claim. */
+    public ?string $sid = 'fake-sid-0001';
+
+    /** false: Der Anbieter übergeht `prompt=login` und nimmt seine offene Sitzung (`auth_time` bleibt), #419. */
+    public bool $freshLogin = true;
+
+    /** @var array<string, mixed> Weitere Claims des ID-Tokens, z. B. erfundene Profilangaben (`email`, `email_verified`). */
+    public array $extraClaims = [];
+
     /** Laufzeit der ID-Tokens in Sekunden (R18: höchstens 300). */
     public int $lifetime = 300;
 
@@ -142,7 +151,7 @@ final class FakeIdent
         /** @var array<string, string> $query */
         $this->authorizations[] = $query;
         $this->nonce = $query['nonce'] ?? null;
-        if (($query['prompt'] ?? null) === 'login') {
+        if (($query['prompt'] ?? null) === 'login' && $this->freshLogin) {
             $this->authTime = CarbonImmutable::now()->getTimestamp();
         }
 
@@ -157,7 +166,10 @@ final class FakeIdent
     public function claims(?string $nonce = null): array
     {
         $now = CarbonImmutable::now()->getTimestamp();
-        $claims = ['iss' => self::ISSUER, 'sub' => $this->subject, 'aud' => $this->clientId, 'iat' => $now, 'exp' => $now + $this->lifetime, 'auth_time' => $this->authTime ?? $now, 'sid' => 'fake-sid-0001'];
+        $claims = ['iss' => self::ISSUER, 'sub' => $this->subject, 'aud' => $this->clientId, 'iat' => $now, 'exp' => $now + $this->lifetime, 'auth_time' => $this->authTime ?? $now];
+        if ($this->sid !== null) {
+            $claims['sid'] = $this->sid;
+        }
         if ($nonce !== null) {
             $claims['nonce'] = $nonce;
         }
@@ -170,7 +182,50 @@ final class FakeIdent
             $claims['eduksx_platform'] = $this->platform;
         }
 
-        return $claims;
+        return $this->extraClaims + $claims;
+    }
+
+    /**
+     * Logout-Token für die Abmeldung vom Anbieter (Back-Channel-Logout, #415), für dieses Subjekt und diese Sitzung.
+     *
+     * @param  array<string, mixed>  $claims  abweichende Claims; null entfernt einen (z. B. `['sid' => null]`)
+     */
+    public function logoutToken(array $claims = [], string $type = 'logout+jwt'): string
+    {
+        $now = CarbonImmutable::now()->getTimestamp();
+
+        return self::sign(array_filter($claims + [
+            'iss' => self::ISSUER, 'aud' => $this->clientId, 'iat' => $now, 'exp' => $now + 120, 'jti' => 'fake-jti-'.bin2hex(random_bytes(8)),
+            'events' => ['http://schemas.openid.net/event/backchannel-logout' => (object) []], 'sub' => $this->subject, 'sid' => $this->sid,
+        ], fn (mixed $value): bool => $value !== null), $type);
+    }
+
+    /**
+     * Zugriffstoken eines Dienstes aus Client Credentials (#417), wie Ident es ausstellt.
+     *
+     * @param  list<string>  $scopes  Rechte im Claim `scope`
+     * @param  array<string, mixed>  $claims  abweichende Claims; null entfernt einen
+     */
+    public function serviceToken(string $audience, array $scopes, array $claims = [], string $type = 'JWT'): string
+    {
+        $now = CarbonImmutable::now()->getTimestamp();
+
+        return self::sign(array_filter($claims + [
+            'iss' => self::ISSUER, 'sub' => 'fake-service-0001', 'client_id' => 'fake-service-0001', 'aud' => [$audience], 'iat' => $now, 'nbf' => $now,
+            'exp' => $now + $this->lifetime, 'jti' => 'fake-jti-'.bin2hex(random_bytes(8)), 'scope' => implode(' ', $scopes),
+            'eduksx_orgs' => [['id' => $this->organization, 'name' => 'Schule Beispiel']],
+            'eduksx_roles' => ['organization_id' => $this->organization, 'version' => $this->version, 'actor' => 'service', 'modules' => (object) []],
+        ], fn (mixed $value): bool => $value !== null), $type);
+    }
+
+    /**
+     * Beliebige Claims mit dem Schlüssel des nachgestellten Anbieters unterschreiben.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    public static function sign(array $claims, string $type = 'JWT'): string
+    {
+        return JWT::encode($claims, self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID, ['typ' => $type]);
     }
 
     private function token(ClientRequest $request): mixed
