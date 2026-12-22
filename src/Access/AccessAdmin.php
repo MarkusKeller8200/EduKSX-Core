@@ -101,7 +101,7 @@ final class AccessAdmin
     {
         $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
 
-        return GrantAuthority::problems($right, Assignments::effective($organizationId, $account), $whole, Module::key()) === [];
+        return GrantAuthority::problems($right, Assignments::own($organizationId, $account), $whole, Module::key()) === [];
     }
 
     /**

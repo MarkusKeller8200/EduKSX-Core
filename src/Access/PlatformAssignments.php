@@ -704,6 +704,7 @@ final class PlatformAssignments
                     ? CarbonImmutable::instance(self::read((string) $row->reviewed_at))->addMonths($light ? self::REVIEW_MONTHS_LIGHT : self::REVIEW_MONTHS) : null,
                 'tier' => (string) $row->tier, 'sighted' => ! $light || $row->sighted_at !== null,
                 'dormant' => $row->dormant_reason !== null ? (string) $row->dormant_reason : null,
+                'dormant_since' => $row->dormant_at !== null ? self::read((string) $row->dormant_at) : null,
             ];
         }
         SecurityLog::step('access.platform.viewed', null, 'ok', null, ['count' => count($out), ...($lightOnly ? ['light_only' => true] : []), ...self::by($by)], null,
@@ -775,9 +776,13 @@ final class PlatformAssignments
         self::authorize($by, $freshFactor, 'access.platform.reinstated', $id, $light ? self::BY_GRANTER : self::BY_OPERATOR);
 
         return DB::transaction(function () use ($id, $by, $freshFactor, $light): string {
+            AccessState::hold(AccessState::PLATFORM);
             $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
             if ($row === null || $row->dormant_at === null || $row->state !== self::ACTIVE || $by === $row->subject) {
                 throw new AssignmentRefused(['Neu vergeben lässt sich nur eine ruhende, nicht gesperrte Plattformrolle, und nie die eigene (MX6).']);
+            }
+            if (LocalStanding::isLinked((string) $row->subject)) {   // auch, wenn Ident gerade nicht angeschlossen ist (MX6)
+                throw new AssignmentRefused([self::NOT_LOCAL]);
             }
             $until = self::read((string) $row->valid_until);
             $new = $light ? self::grant((string) $row->subject, (string) $row->role, $until, $by, $freshFactor)

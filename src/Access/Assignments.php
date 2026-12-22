@@ -554,7 +554,7 @@ final class Assignments
         }
         $organizationId = strtolower($assignment->organizationId);
         $row = DB::table(self::TABLE)->where('id', strtolower($assignment->delegatedFrom))->where('organization_id', $organizationId)->first();
-        if ($row === null || $row->state !== self::ACTIVE || $row->delegated_from !== null) {
+        if ($row === null || $row->state !== self::ACTIVE || $row->delegated_from !== null || $row->dormant_at !== null || ! self::usable($row)) {
             return false;
         }
         $source = self::assignment($row);
@@ -796,11 +796,11 @@ final class Assignments
             self::authorize($by, AccessAdministration::ASSIGNMENTS_READ, self::whole($organizationId, $by));
         } catch (AssignmentRefused $e) {
             SecurityLog::step('access.assignments.viewed', ['type' => 'account', 'id' => $subject], 'denied', $organizationId,
-                Str::isUuid($by) ? [] : ['by' => $by], null, $actor);
+                [...(Str::isUuid($by) ? [] : ['by' => $by]), ...AccessSession::logSource()], null, $actor);
             throw $e;
         }
         SecurityLog::step('access.assignments.viewed', ['type' => 'account', 'id' => $subject], 'ok', $organizationId,
-            Str::isUuid($by) ? [] : ['by' => $by], null, $actor);
+            [...(Str::isUuid($by) ? [] : ['by' => $by]), ...AccessSession::logSource()], null, $actor);
 
         return self::overview($organizationId, $subject);
     }
@@ -828,7 +828,7 @@ final class Assignments
             try {
                 self::authorize($by, AccessAdministration::APPROVALS_REVIEW, self::whole($organizationId, $by));
             } catch (AssignmentRefused $e) {
-                SecurityLog::step('access.approvals.viewed', null, 'denied', $organizationId, Str::isUuid($by) ? [] : ['by' => $by], null,
+                SecurityLog::step('access.approvals.viewed', null, 'denied', $organizationId, [...(Str::isUuid($by) ? [] : ['by' => $by]), ...AccessSession::logSource()], null,
                     new Actor('user', Str::isUuid($by) ? $by : null));
                 throw $e;
             }
@@ -875,7 +875,7 @@ final class Assignments
         try {
             self::authorize($by, AccessAdministration::REVIEWS_MANAGE, self::whole($organizationId, $by));
         } catch (AssignmentRefused $e) {
-            SecurityLog::step('access.reviews.viewed', null, 'denied', $organizationId, Str::isUuid($by) ? [] : ['by' => $by], null, $actor);
+            SecurityLog::step('access.reviews.viewed', null, 'denied', $organizationId, [...(Str::isUuid($by) ? [] : ['by' => $by]), ...AccessSession::logSource()], null, $actor);
             throw $e;
         }
         $out = [];
@@ -1144,12 +1144,20 @@ final class Assignments
         }
 
         return DB::transaction(function () use ($id, $by): string {
-            $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
+            $organizationId = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('organization_id') : null;
+            if (is_string($organizationId)) {
+                AccessState::hold($organizationId);   // zuerst der Stand, wie bei jeder Vergabe
+            }
+            $row = is_string($organizationId) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
             if ($row === null || ! self::involved($row, $by)) {
                 throw new AssignmentRefused([self::NOT_ALLOWED]);
             }
             $old = self::assignment($row);
             self::authorize($by, AccessAdministration::ASSIGNMENTS_CREATE, $old);
+            // gilt auch, wenn Ident gerade nicht angeschlossen ist: Das Ruhen überdauert das Ausschalten (MX6)
+            if (LocalStanding::isLinked($old->subject) || IdentTransitions::ledSince($old->organizationId) !== null) {
+                throw new AssignmentRefused(['Neu vergeben lässt sich die Zuweisung erst, wenn das Konto nicht mehr verknüpft ist und Ident die Organisation nicht mehr führt (MX6, MX9).']);
+            }
             if ($by === $old->subject) {
                 throw new AssignmentRefused(['Die eigene ruhende Zuweisung vergibt niemand selbst neu (MX6).']);
             }
@@ -1189,7 +1197,7 @@ final class Assignments
     /** Zuweisungen, die nicht ruhen. */
     private static function live(): Builder
     {
-        return DB::table(self::TABLE)->whereNull('dormant_at');
+        return DB::table(self::TABLE)->whereNull(self::TABLE.'.dormant_at');   // mit Tabellenname: Fehlt die Spalte, scheitert die Abfrage auch auf SQLite
     }
 
     /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja. */
@@ -1201,7 +1209,7 @@ final class Assignments
         $subject = (string) $row->subject;
 
         return ($row->actor !== Assignment::PERSON || (LocalStanding::allows($subject) && ! LocalStanding::isEmergency($subject)))
-            && (IdentTransitions::ledSince((string) $row->organization_id) === null || LocalStanding::allowsOrganization((string) $row->organization_id, self::sharp($row)));
+            && (! IdentTransitions::concerns((string) $row->organization_id) || LocalStanding::allowsOrganization((string) $row->organization_id, self::sharp($row)));
     }
 
     /**
@@ -1346,11 +1354,14 @@ final class Assignments
 
     /**
      * Wirksame Zuweisungen der handelnden Person. In einer Sitzung ohne lokale Rollen (über Ident, Entra ID oder Google)
-     * keine: Sie handelt dort auch in der Rechteverwaltung nicht mit lokalen Rechten (MX3, MX11).
+     * keine: Sie handelt dort auch in der Rechteverwaltung nicht mit lokalen Rechten (MX3, MX11). Jede Prüfung, ob die
+     * handelnde Person etwas darf, geht über diese Stelle, nie über {@see effective()}.
+     *
+     * @internal
      *
      * @return array<string, Assignment>
      */
-    private static function own(string $organizationId, string $by): array
+    public static function own(string $organizationId, string $by): array
     {
         return AccessSession::actsLocally($by) ? self::effective($organizationId, $by) : [];
     }

@@ -4,9 +4,9 @@ namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use stdClass;
@@ -31,7 +31,7 @@ final class IdentTransitions
 
     public static function installed(): bool
     {
-        return Schema::hasTable(self::TABLE);
+        return KnownTables::has(self::TABLE);
     }
 
     /**
@@ -71,7 +71,7 @@ final class IdentTransitions
      */
     public static function withoutIdent(string $organizationId): array
     {
-        if (! Schema::hasTable('access_assignments')) {
+        if (! KnownTables::has('access_assignments')) {
             return [];
         }
         $rows = DB::table('access_assignments')->where('organization_id', strtolower($organizationId))->where('actor', Assignment::PERSON)
@@ -88,13 +88,16 @@ final class IdentTransitions
         return $accounts;
     }
 
-    /** Ident führt die Organisation nicht mehr. Ruhende Zuweisungen ruhen weiter (MX6). */
+    /** Ident führt die Organisation nicht (mehr). Ruhende Zuweisungen ruhen weiter (MX6). */
     public static function release(string $organizationId): void
     {
         DB::transaction(function () use ($organizationId): void {
             DormantAssignments::restOrganization(strtolower($organizationId));   // was schon hätte ruhen müssen, zuerst festhalten
             $ended = DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->where('organization_id', '<>', AccessState::PLATFORM)
                 ->whereNull('ended_at')->update(['ended_at' => self::now(), 'updated_at' => self::now()]);
+            if ($ended === 0 && self::row($organizationId) === null) {
+                AccessState::disown($organizationId);   // Stand ohne Beginn: Ident kennt die Organisation nicht
+            }
             if ($ended === 1) {
                 self::log('access.organization.released', strtolower($organizationId), [], null);
             }
@@ -115,7 +118,8 @@ final class IdentTransitions
     }
 
     /**
-     * Beginn des Anschlusses an Ident festhalten (MX7), beim ersten Lauf der Befehle.
+     * Beginn des Anschlusses an Ident festhalten (MX7), beim ersten Lauf der Befehle; dazu Organisationen, deren Stand
+     * Ident schon liefert, die aber vor dieser Tabelle bekannt waren.
      *
      * @internal
      */
@@ -123,7 +127,45 @@ final class IdentTransitions
     {
         if (AccessState::connected() && self::installed()) {
             self::start(AccessState::PLATFORM);
+            foreach (AccessState::organizations(AccessState::IDENT) as $organizationId) {
+                if (self::row($organizationId) === null && ! AccessState::isStale($organizationId, AccessState::IDENT)) {
+                    self::seen($organizationId);
+                }
+            }
         }
+    }
+
+    /**
+     * Führt Ident die Organisation, oder ist es unklar? Unklar ist es, solange ein Stand aus Ident ohne festgehaltenen
+     * Beginn besteht: Dann wirken lokale Rollen nicht, ruhen aber auch nicht (R34). {@see connect()} klärt es mit dem
+     * nächsten gelungenen Abgleich; kennt Ident die Organisation nicht, stellt {@see release()} es klar.
+     *
+     * @internal
+     */
+    public static function concerns(string $organizationId): bool
+    {
+        $row = self::row($organizationId);
+
+        return $row !== null ? $row->ended_at === null : AccessState::known($organizationId, AccessState::IDENT);
+    }
+
+    /**
+     * IDs derselben Organisation: im Modul und in Ident, falls sie verschieden sind (MX13).
+     *
+     * @internal
+     *
+     * @return non-empty-list<string>
+     */
+    public static function sameOrganization(string $organizationId): array
+    {
+        $id = strtolower($organizationId);
+        if ($id === AccessState::PLATFORM || ! self::installed()) {
+            return [$id];
+        }
+        $rows = DB::table(self::TABLE)->whereNotNull('ident_organization_id')->where(fn ($query) => $query->where('organization_id', $id)->orWhere('ident_organization_id', $id))
+            ->get(['organization_id', 'ident_organization_id']);
+
+        return array_values(array_unique([$id, ...$rows->pluck('organization_id')->map(strval(...))->all(), ...$rows->pluck('ident_organization_id')->map(strval(...))->all()]));
     }
 
     /** Beginn, solange Ident die Organisation führt; null, wenn sie lokal ist. */

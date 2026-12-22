@@ -34,6 +34,7 @@ use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\IdentReconciliationCommand;
+use EduKSX\Core\Console\LiftLockCommand;
 use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\ManifestBaselineCommand;
@@ -196,7 +197,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -229,7 +230,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->command('eduksx:anmeldemodus --erinnern')->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
                     $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                 }
-                if (AccessState::enabled() && (AccessState::local() || AccessState::connected())) {   // mit Ident: ruhende Zuweisungen (E108)
+                if (AccessState::enabled()) {   // auch ohne lokalen Betrieb: Verfall, Löschen und ruhende Zuweisungen (E108)
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();
                 }
                 if (GuestAccess::enabled()) {
@@ -296,7 +297,8 @@ final class CoreServiceProvider extends ServiceProvider
                 DormantAssignments::run();
             }
         });
-        AuthMode::functionalRolesUsing(fn (string $accountId): bool => LocalStanding::onlyFunctionalRoles($accountId));
+        AuthMode::functionalRolesUsing(fn (string $accountId): bool => LocalStanding::onlyFunctionalRoles($accountId),
+            fn (string $accountId): bool => LocalStanding::externalWithRole($accountId));
 
         // Löschregister (B3, #276): Konten, die Ident endgültig gelöscht hat, dürfen mit keiner Sicherung zurückkommen
         // immer angemeldet: ohne Schlüssel warnt record() im Protokoll, statt die Löschung still zu übergehen

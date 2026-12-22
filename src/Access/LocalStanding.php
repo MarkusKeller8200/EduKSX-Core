@@ -3,13 +3,13 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\ModeAccounts;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Welche Konten nutzen lokale Zuweisungen, wenn das Modul an Ident angeschlossen ist (Architektur KONZEPT-ROLLEN §8h
@@ -68,12 +68,12 @@ final class LocalStanding
      */
     public static function allowsOrganization(string $organizationId, bool $sharp): bool
     {
-        $started = AccessState::connected() ? IdentTransitions::ledSince($organizationId) : null;
-        if ($started === null) {
+        if (! AccessState::connected() || ! IdentTransitions::concerns($organizationId)) {
             return true;
         }
+        $started = IdentTransitions::ledSince($organizationId);
 
-        return ! $sharp && self::inTransition($started) && ! AccessState::isStale(IdentTransitions::identOrganization($organizationId), AccessState::IDENT);
+        return $started !== null && ! $sharp && self::inTransition($started) && ! AccessState::isStale(IdentTransitions::identOrganization($organizationId), AccessState::IDENT);
     }
 
     /**
@@ -115,7 +115,7 @@ final class LocalStanding
      */
     public static function onlyFunctionalRoles(string $account): bool
     {
-        if (! AccessState::beside() || self::isLinked($account) || ! Schema::hasTable(PlatformAssignments::TABLE)) {
+        if (! AccessState::beside() || self::isLinked($account) || ! KnownTables::has(PlatformAssignments::TABLE)) {
             return false;
         }
         $roles = DB::table(PlatformAssignments::TABLE)->where('subject', $account)->whereNull('dormant_at')
@@ -126,16 +126,16 @@ final class LocalStanding
     }
 
     /**
-     * Gilt für die lokale Sitzung dieses Kontos die kurze Leerlaufzeit von 30 Minuten (MX8)? Ja für Externe mit einer
-     * lokalen Rolle im Modus `mixed`.
+     * Ist das ein externes Konto mit einer lokalen Rolle im Modus `mixed` (MX8)? Dafür gelten der zweite Faktor bei jeder
+     * lokalen Anmeldung ({@see AuthMode::requiresSecondFactor()}) und höchstens 30 Minuten ohne Aktivität.
      */
-    public static function needsShortIdle(string $account): bool
+    public static function externalWithRole(string $account): bool
     {
         if (! AccessState::enabled() || ! AccessState::beside() || AuthMode::current() !== 'mixed' || ! self::allows($account)) {
             return false;
         }
         foreach (['access_assignments', PlatformAssignments::TABLE] as $table) {
-            if (Schema::hasTable($table) && DB::table($table)->where('subject', $account)->where('state', Assignments::ACTIVE)->whereNull('dormant_at')->exists()) {
+            if (KnownTables::has($table) && DB::table($table)->where('subject', $account)->where('state', Assignments::ACTIVE)->whereNull('dormant_at')->exists()) {
                 return true;
             }
         }
@@ -151,9 +151,7 @@ final class LocalStanding
      */
     public static function references(string $id): array
     {
-        if (! AccessState::connected()) {
-            return [$id];
-        }
+        // hängt an der Verknüpfung, nicht am Anschluss: Sperren unter der Kennung aus Ident gelten auch danach
         $known = IdentAccounts::of($id);
 
         return array_values(array_unique([$id, $known['account'], ...$known['subjects']]));

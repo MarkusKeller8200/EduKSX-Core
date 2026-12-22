@@ -54,8 +54,8 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Datenbestand | Inhalt | Betroffene | Ort | Datenklasse (DB B2) | Aufbewahrung |
 | --- | --- | --- | --- | --- | --- |
 | Zuweisung | Konto, Funktionsrolle, Organisation, Geltungsbereiche, Beginn und Ende, Grundlage, Freigabe | Mitarbeitende, Behörden, Externe, später Eltern und Lernende | Ident, lokal im Modul | personenbezogen; mit Geltungsbereich `pupil` oder `relation` erhöhter Schutz (Abschnitt 3, Risiko 7) | bis Ende der Zuweisung, Historie 5 Jahre (E40) |
-| Ruhende lokale Zuweisung neben Ident (E108, #442) | wie Zuweisung, dazu Zeitpunkt und Grund des Ruhens; Zweck ist allein der Rückweg | Mitarbeitende, Externe | lokal im Modul | personenbezogen | bis zum Ablauf, höchstens 12 Monate (ZU PRÜFEN, #22) |
-| Von Ident geführte Organisation (E108, #442) | Organisations-ID im Modul und in Ident, Beginn und Ende; keine Personendaten | – | lokal im Modul | intern | solange die Organisation besteht |
+| Ruhende lokale Zuweisung neben Ident (E108, #442) | wie Zuweisung, dazu Zeitpunkt und Grund des Ruhens; Zweck ist allein der Rückweg | Mitarbeitende, Externe | lokal im Modul | personenbezogen | ruht höchstens 12 Monate, danach beendet; Historie 5 Jahre (E40); Frist ZU PRÜFEN (#22) |
+| Von Ident geführte Organisation (E108, #442) | Organisations-ID im Modul und in Ident, Beginn und Ende; keine Personendaten | – | lokal im Modul | intern | bleibt, damit eine Frist nie neu startet |
 | Antrag und Genehmigung (Vier-Augen) | antragstellende, begünstigte und genehmigende Person, Umfang, Entscheid | wie oben | Ident, lokal im Modul | personenbezogen | 5 Jahre (E40) |
 | Claim im Token | technische IDs, Modulrollen, Geltungsbereiche ohne `pupil` und `relation`, Ablauf | angemeldete Personen, Gäste, Servicekonten | Token, höchstens 5 Minuten | personenbezogen | keine Ablage; Ausnahme nächste Zeile |
 | Claim-Zustand bei Anmeldung über Ident (#221, PLAN-OIDC P3a) | geprüfte Claims des letzten ID-Tokens ohne `eduksx_orgs`, vom Faktor des Anbieters nur das Ergebnis (`amr` = `mfa`), nie die verwendeten Mittel (#402), Refresh-Token von Ident | angemeldete Personen | Cache des Moduls, verschlüsselt mit Schlüssel aus `APP_KEY` und Sitzungsgriff; in der Sitzung nur der Griff | personenbezogen (technische IDs) | höchstens Sitzungsdauer; gelöscht und beim Anbieter widerrufen bei Abmelden, Ablauf, Sperre, Löschung, gescheiterter Erneuerung (Auflagen P221); ein neues Refresh-Token auch nach gescheiterter Bestätigung oder Anmeldung widerrufen (#405) |
@@ -270,6 +270,7 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O30 | Halt im Betrieb mit Ident: Das Recht `access.audit.hold` kommt nur an, wenn die Zuordnung des Moduls den Funktionsrollen der Vorlage eine Modulrolle gibt (E102 h); das Modul braucht den Scope `ident:access.staffing`. Zwei Konten derselben Person verhindert der Code weiterhin nicht. Geht `ident.user.deleted` für eine Kennung ohne lokale Verknüpfung verloren, bleibt sie in offenen Anträgen bis zu deren Verfall (30 Tage) und im Protokoll bis zur Frist | Projekt, Module | Warnung bei der Prüfung der Anmeldung (P5, E102 h entschieden: über die Zuordnung) | #320 | Offen |
 | O31 | Auskunft aus dem Sicherheitsprotokoll (#434): Die Schule gibt Auskunft, der Plattformbetrieb liefert ihr den Teil ohne Organisation zu. Zu bestätigen: Zuständigkeit; ob die Schule diesen Teil einsehen darf oder er verschlossen bzw. direkt an die Person geht; Identitätsprüfung, Übergabekanal und Löschfrist; Hinweis auf andere Schulen; Umgang mit gelösten Verknüpfungen; wer Einträge einer gelöschten Organisation bis zum Fristablauf lesen darf | Fachperson Datenschutz, öffentliches Organ | Schule gibt Auskunft, Umfang steht in der Auskunft | #434 | **OFFEN** |
 | O32 | Lokale Zuweisungen neben Ident (E108, #442): Einsatz ausserhalb von test erst mit dem Register für die Wiederherstellung (F108 k). Zu bestätigen: Fristen von 30 Tagen (Übergang) und 12 Monaten (Ruhen) | Fachperson | Fristen wie im Konzept, ZU PRÜFEN; in Produktion bleibt der lokale Teil bis dahin gesperrt | #22 | Offen |
+| O33 | Lokale Zuweisungen neben Ident: Eine Person mit zwei Konten kann Rollen aus beiden Quellen haben, nie in derselben Sitzung; technisch nicht erkennbar. Genügt es, dass jedes Modul das Restrisiko in seine Folgenabschätzung aufnimmt? | Fachperson | Ja, mit Hinweis in der Anleitung | #22 | Offen |
 
 ## 7a. Nachtrag: Anmeldung Stufe 2 (#86, #95)
 
@@ -327,7 +328,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
-- 2026-12-23: Lokale Zuweisungen neben Ident (E108, F108; #442): zwei Datenbestände, offener Punkt O32.
+- 2026-12-23: Lokale Zuweisungen neben Ident (E108, F108; #442): zwei Datenbestände, offene Punkte O32 und O33.
 - 2026-12-18: Halt und eingeschränkte Bearbeitung im Betrieb mit Ident (E102, F102; #320, #339): Risiken 41 bis 43, offene Punkte O29 und O30.
 - 2026-12-18: Eingeschränkte Bearbeitung, Punkte aus #346 (E101, F101): Risiko 29 und O20 um das Konto nur mit Schreibrecht ergänzt; Leeren der Datensatz-Referenz (#372) und Protokoll des abgewiesenen Schreibversuchs (#373) offen, Frage 19.
 - 2026-12-18: Umsetzung Protokoll der Plattform (#343, F96): Risiken 37, 38, 40 im Test; neu O27 (Empfänger der Meldung, Frist der Exportdatei) und O28 (Auskunft zu zweit); doppelte O20 des Bestandsabgleichs neu O26.

@@ -8,14 +8,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ### Hinzugefügt
 - **Lokale Zuweisungen neben Ident (#442, erster Teil; Rollenkonzept 1.45, E108, F108; Architektur RO25, AN15):** Mit
-  `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` (ab Werk aus, vorerst nicht in Produktion) behalten lokale Konten ihre Rollen,
+  `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` (ab Werk aus, vorerst nur in Entwicklungs- und Testumgebungen) behalten lokale Konten ihre Rollen,
   wenn Ident angeschlossen ist. Je Sitzung gilt genau eine Quelle; ein veralteter Stand von Ident sperrt nur Rechte aus
   Ident. Beim Verknüpfen und in Organisationen, die Ident führt, ruhen lokale Zuweisungen; zurück kommen sie nur als neue
   Vergabe durch eine andere Person. Neu: `Access\AccessSession`, `LocalStanding`, `DormantAssignments`, `IdentTransitions`,
   `Federation\ExternalPrivileges`, `AuthMode::requiresSecondFactor()`.
-  **Übernahme nötig:** Migrationen `2026_12_23_000100` (Sperrstand je Quelle) und `2026_12_23_000200` (Ruhen) mit
-  `vendor:publish --tag=eduksx-access-state-migrations` und `--tag=eduksx-access-assignment-migrations`, dann `migrate`.
-  Pflichten der Module: `docs/ANLEITUNG-ROLLENMODELL.md`.
+  Neuer Befehl `eduksx:sperre-aufheben` für im Modul gespeicherte Sperren.
+  **Übernahme nötig, auch ohne den Schalter:** Migrationen `2026_12_23_000100` (Sperrstand je Quelle) und `2026_12_23_000200` (Ruhen) mit
+  `vendor:publish --tag=eduksx-access-state-migrations` und `--tag=eduksx-access-assignment-migrations`, dann `migrate`,
+  zusammen mit dem Update: Ohne sie scheitert jede Zugriffsprüfung. Pflichten der Module: `docs/ANLEITUNG-ROLLENMODELL.md`.
 - **Rollenkonzept (#447; E108 b, Architektur MX20):** Rollen mit AHV-Nummer oder besonderen Angaben von Lernenden hängen an
   `administration.pupils`, nie an `administration.clerk`. Reine Dokumentation.
 - **Prüfung nur für die Anzeige (#431; Rollenkonzept 1.44, E107, F107):** `AccessGates::shows()` sagt, ob ein Knopf oder

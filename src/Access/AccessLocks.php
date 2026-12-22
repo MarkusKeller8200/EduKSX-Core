@@ -155,7 +155,7 @@ final class AccessLocks
         $organizationId = self::prepare($organizationId, $by, $subject);
         $last = DB::transaction(function () use ($organizationId, $subject, $by): ?string {
             self::authorize($organizationId, $by, AccessAdministration::ASSIGNMENTS_SUSPEND);
-            if (AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject, AccessState::LOCAL)) {
+            if (AccessState::isLockedHere($organizationId, AccessState::ACCOUNT, $subject)) {
                 throw new AccessLockRefused(['Das Konto ist bereits gesperrt.']);
             }
             $last = null;
@@ -294,7 +294,7 @@ final class AccessLocks
      */
     private static function authorize(string $organizationId, string $by, string $right): void
     {
-        if (GrantAuthority::problems($right, Assignments::effective($organizationId, $by), self::whole($organizationId, $by), Module::key()) !== []) {
+        if (GrantAuthority::problems($right, Assignments::own($organizationId, $by), self::whole($organizationId, $by), Module::key()) !== []) {
             throw new AccessLockRefused(['Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).']);
         }
     }
@@ -306,7 +306,7 @@ final class AccessLocks
             || Assignments::others($organizationId, '', [Assignments::ORG_ADMIN]) > 0) {
             return false;
         }
-        foreach (Assignments::effective($organizationId, $by) as $own) {
+        foreach (Assignments::own($organizationId, $by) as $own) {
             if ($own->functionRole === Assignments::PRESIDENT && $own->delegatedFrom === null && GrantAuthority::covers($own, self::whole($organizationId, $by), Module::key())) {
                 return true;
             }
@@ -332,7 +332,7 @@ final class AccessLocks
 
             return;
         }
-        SecurityLog::record($action, $organizationId, [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+        SecurityLog::record($action, $organizationId, [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by]), ...AccessSession::logSource()], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
     }
 }

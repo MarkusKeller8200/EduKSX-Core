@@ -27,13 +27,18 @@ final class AccessStateCommand extends Command
 
             return self::SUCCESS;
         }
+        if (! Schema::hasColumn('access_state_entries', 'kept_from')) {
+            $this->error('Migration des Sperrstands fehlt (php artisan vendor:publish --tag=eduksx-access-state-migrations, dann migrate): Bis dahin scheitert jede Zugriffsprüfung.');
+
+            return self::FAILURE;
+        }
         if (AccessState::localUnconfirmed()) {
             $this->error('Lokaler Betrieb ist in Produktion nicht bestätigt (EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION): Die Zugriffsprüfung verweigert alles.');
 
             return self::FAILURE;
         }
         if (AccessState::besideRefused()) {
-            $this->warn('Lokale Zuweisungen neben Ident sind in Produktion noch nicht möglich (EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT, E108): Es gelten nur Rollen aus Ident.');
+            $this->warn('Lokale Zuweisungen neben Ident sind ausserhalb von Entwicklung und Test noch nicht möglich (EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT, E108): Es gelten nur Rollen aus Ident.');
         }
         if (! $this->option('status')) {
             AccessState::purge();

@@ -8,7 +8,7 @@ Version: 0.12.0, Merge erst nach der fertigen 0.11.0. Status je Punkt: Offen, In
 
 Alles hängt an einem eigenen Schalter `eduksx.access_state.local_with_ident` (ab Werk aus). Ohne ihn bleibt es beim
 bisherigen Verhalten: Mit einer Adresse von Ident führt Ident allein. Ein Update schaltet also nie von selbst lokale
-Rechte ein. In Produktion verweigert der Core den lokalen Teil neben Ident, bis Teil 2 umgesetzt ist, und meldet es im
+Rechte ein. Ausserhalb von Entwicklung und Test verweigert der Core den lokalen Teil neben Ident, bis Teil 2 umgesetzt ist, und meldet es im
 Zustandsbefehl.
 
 ## Festlegungen
@@ -40,8 +40,24 @@ Zustandsbefehl.
 | 6 | In Produktion gesperrt bis Teil 2, mit Meldung | Im Test |
 | 7 | Hinweis vor dem Verknüpfen und in der lokalen Sitzung; Ruhendes in der Auskunft; Ende bei Ablauf, Austritt und Löschung | Im Test |
 | 8 | Nennt ein Token eine nicht zugeordnete Organisation, führt Ident sie; fehlt der Beginn, wird verweigert; die 30 Tage starten nie neu | Im Test |
-| 9 | Zweiter Faktor und Leerlaufzeit im Core | Im Test |
+| 9 | Der Core sagt, wann der zweite Faktor nötig ist, das Modul verlangt ihn bei der Anmeldung; Leerlaufzeit im Core | Im Test |
 | 10 | Tests zu Verknüpfen, Lösen und Ausschalten | Im Test |
+
+## Befunde aus der Prüfung des Codes (22.12.2026)
+
+`privacy-reviewer`: «mit Auflagen», `reviewer`: drei blockierende Befunde. Alle eingearbeitet, mit Tests.
+
+| Befund | Status |
+| --- | --- |
+| Rechteverwaltung nutzt lokale Rollen nur in lokalen Sitzungen, an allen Stellen (`Assignments::own()`) | Im Test |
+| Fehlende Migration scheitert laut statt still, auch auf SQLite; der Zustandsbefehl meldet sie | Im Test |
+| Kopien von Sperren aus Ident fallen mit der Aufhebung durch Ident weg (`kept_from`); Befehl `eduksx:sperre-aufheben` | Im Test |
+| Nur bekannte Entwicklungs- und Testumgebungen; jede andere zählt als Produktion | Im Test |
+| Organisationen mit Stand aus Ident ohne Beginn: verweigern, dann mit dem Abgleich nachtragen | Im Test |
+| Sperren, Rückweg und Frist hängen nicht am Anschluss an Ident | Im Test |
+| Zweiter Faktor auch, wenn das Modul die Rolle nicht als privilegiert meldet | Im Test |
+| Delegation folgt ihrer Quelle; Ruhen zählt als Entzug (F100); Austritt beendet Ruhendes; Quelle und Datum überall | Im Test |
+| Abweichende Organisations-ID gilt auch für Sperren von Konto und Modul | Im Test |
 
 ## Teile
 

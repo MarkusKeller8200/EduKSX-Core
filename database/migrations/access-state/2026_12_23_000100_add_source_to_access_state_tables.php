@@ -32,6 +32,10 @@ return new class extends Migration
                 DB::table($table)->update(['source' => 'local']);
             }
         }
+        // Kopie einer Sperre aus Ident: Kennung, unter der Ident sie führt; hebt Ident sie auf, fällt auch die Kopie weg
+        StrictSchema::addColumns('access_state_entries', function (Blueprint $t) {
+            $t->string('kept_from')->nullable();
+        }, []);
         Schema::table('access_states', function (Blueprint $t) {
             $t->dropUnique('access_states_organization_id_unique');
             $t->unique(['organization_id', 'source'], 'access_states_source_unique');
@@ -66,7 +70,7 @@ return new class extends Migration
     private function keepForBoth(): void
     {
         DB::table('access_state_entries')->whereIn('effect', ['locked', 'revoked'])->orderBy('id')->get()->each(function (object $row): void {
-            DB::table('access_state_entries')->insert(['id' => (string) Str::uuid7(), 'source' => 'local'] + (array) $row);
+            DB::table('access_state_entries')->insert(['id' => (string) Str::uuid7(), 'source' => 'local', 'kept_from' => $row->entry_id] + (array) $row);
         });
         $versions = DB::table('access_state_entries')->where('source', 'local')->selectRaw('organization_id, max(security_version) as version')->groupBy('organization_id')->get();
         foreach ($versions as $row) {

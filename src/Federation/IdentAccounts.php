@@ -2,8 +2,8 @@
 
 namespace EduKSX\Core\Federation;
 
+use EduKSX\Core\Database\KnownTables;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Konto im Modul und Kennung aus Ident zusammenbringen (#428, #434): Im Sicherheitsprotokoll nennen Anmeldungen über
@@ -52,7 +52,7 @@ final class IdentAccounts
         }
         $provider = is_string($key) && $key !== '' ? Federation::provider($key) : null;
 
-        return $provider !== null && Schema::hasTable(Federation::TABLE) ? $provider->issuer : null;
+        return $provider !== null && KnownTables::has(Federation::TABLE) ? $provider->issuer : null;
     }
 
     /** Trägt das Konto eine Kennung von Ident? Verknüpfungen mit anderen Anbietern zählen nicht. */

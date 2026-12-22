@@ -62,6 +62,9 @@ final class AuthMode
     /** @var (Closure(string): bool)|null */
     private static ?Closure $functionalRoles = null;
 
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $externalWithRole = null;
+
     public static function installed(): bool
     {
         return Schema::hasTable(self::TABLE);
@@ -210,10 +213,12 @@ final class AuthMode
      * @internal
      *
      * @param  (Closure(string): bool)|null  $check  Konto-ID → stammen alle Plattformrollen aus der fachlichen Stufe?
+     * @param  (Closure(string): bool)|null  $externalWithRole  Konto-ID → externes Konto mit einer lokalen Rolle (MX8)?
      */
-    public static function functionalRolesUsing(?Closure $check): void
+    public static function functionalRolesUsing(?Closure $check, ?Closure $externalWithRole = null): void
     {
         self::$functionalRoles = $check;
+        self::$externalWithRole = $externalWithRole;
     }
 
     private static function mayStayLocal(AccountResolver $accounts, Authenticatable $account): bool
@@ -224,13 +229,15 @@ final class AuthMode
 
     /**
      * Braucht dieses Konto bei jeder lokalen Anmeldung den zweiten Faktor, ohne «diesem Gerät vertrauen»? Ja mit
-     * Verwaltungsrechten (KONZEPT-ANMELDUNG §3) und damit auch für Externe mit einer fachlichen Plattformrolle (MX8).
+     * Verwaltungsrechten (KONZEPT-ANMELDUNG §3) und für Externe mit einer lokalen Rolle neben Ident, auch wenn das Modul sie
+     * nicht als privilegiert meldet (MX8). Das Modul fragt das bei seiner Anmeldung und verlangt den Faktor.
      */
     public static function requiresSecondFactor(Authenticatable $account): bool
     {
         $accounts = Federation::accounts();
 
-        return $accounts !== null && ($accounts->isPrivileged($account) || ($accounts instanceof ModeAccounts && $accounts->isEmergency($account)));
+        return $accounts !== null && ($accounts->isPrivileged($account) || ($accounts instanceof ModeAccounts && $accounts->isEmergency($account))
+            || (self::$externalWithRole !== null && (self::$externalWithRole)((string) $account->getAuthIdentifier())));
     }
 
     /**

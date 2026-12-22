@@ -149,7 +149,7 @@ final class AccessInspector
     {
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
 
-        return GrantAuthority::problems(AccessAdministration::INSPECTOR_USE, Assignments::effective($organizationId, $by), $whole, Module::key()) === [];
+        return GrantAuthority::problems(AccessAdministration::INSPECTOR_USE, Assignments::own($organizationId, $by), $whole, Module::key()) === [];
     }
 
     /**

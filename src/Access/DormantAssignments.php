@@ -132,6 +132,25 @@ final class DormantAssignments
     }
 
     /**
+     * Austritt aus einer Organisation (MX6): ruhende Zuweisungen des Kontos dort beenden. Die übrigen beendet das Modul mit
+     * `AccountLifecycle::removeMembership()`.
+     *
+     * @internal
+     */
+    public static function leave(string $account, string $organizationId): void
+    {
+        $table = 'access_assignments';
+        if (! self::ready($table)) {
+            return;
+        }
+        foreach (DB::table($table)->where('subject', $account)->whereIn('organization_id', IdentTransitions::sameOrganization($organizationId))
+            ->whereIn('state', self::OPEN)->whereNotNull('dormant_at')->orderBy('id')->get() as $row) {
+            DB::transaction(fn () => self::end($table, $row, 'system'));
+            self::log('access.assignment.dormancy_ended', 'assignment', $row, ['reason' => 'left']);
+        }
+    }
+
+    /**
      * Ruhende Zuweisungen eines Kontos für die Auskunft (MX6), ohne Geltungsbereiche. Prüft kein Recht und
      * protokolliert nichts: Das ist Sache der Auskunft im Modul.
      *

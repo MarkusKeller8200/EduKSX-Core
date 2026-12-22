@@ -4,10 +4,14 @@ namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
+use EduKSX\Core\Access\AccessAdmin;
+use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessCheck;
 use EduKSX\Core\Access\AccessDecision;
 use EduKSX\Core\Access\AccessGates;
+use EduKSX\Core\Access\AccessLockRefused;
+use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\AccessSession;
 use EduKSX\Core\Access\AccessState;
@@ -35,15 +39,17 @@ use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Lokale Zuweisungen neben Zuweisungen aus Ident (EduKSX-Architektur KONZEPT-ROLLEN §8h MX1–MX18; docs/KONZEPT-ROLLEN.md
+ * Lokale Zuweisungen neben Zuweisungen aus Ident (EduKSX-Architektur KONZEPT-ROLLEN §8h MX1–MX20; docs/KONZEPT-ROLLEN.md
  * E108; #442). Jeder Test nennt die Regel, die er belegt (R35). Nur erfundene Referenzen.
  */
 final class LocalBesideIdentTest extends TestCase
@@ -248,11 +254,13 @@ final class LocalBesideIdentTest extends TestCase
     public function test_production_refuses_local_part(): void
     {
         config(['eduksx.access_state.local_production' => true]);
-        $this->app->detectEnvironment(fn (): string => 'production');
-        $this->assertFalse(AccessState::local());
+        foreach (['prod', 'demo', 'production'] as $environment) {   // jede unbekannte Umgebung zählt als Produktion
+            $this->app->detectEnvironment(fn (): string => $environment);
+            $this->assertFalse(AccessState::local(), $environment);
+        }
         $this->assertTrue(AccessState::ident());
         $this->assertTrue(AccessState::besideRefused());
-        $this->artisan('eduksx:zugriffsstand', ['--status' => true])->expectsOutputToContain('in Produktion noch nicht möglich')->assertSuccessful();
+        $this->artisan('eduksx:zugriffsstand', ['--status' => true])->expectsOutputToContain('noch nicht möglich')->assertSuccessful();
     }
 
     /** #442 (b), MX2 bis MX4: In einer Sitzung über Ident gelten nur Rollen aus dem Token, auch wenn es fehlt. */
@@ -389,7 +397,7 @@ final class LocalBesideIdentTest extends TestCase
         $this->assertSame(1, self::logged('access.assignment.reinstated'));
     }
 
-    /** MX13: Sperren vereinigen sich über die Verknüpfung; das Lösen hebt keine auf, ein voller Abgleich keine lokale. */
+    /** MX13: Sperren vereinigen sich über die Verknüpfung; das Lösen hebt keine auf, erst Ident selbst. */
     public function test_locks_apply_from_both_sources(): void
     {
         IdentityLinks::link(self::identity(), self::PERSON);
@@ -403,9 +411,117 @@ final class LocalBesideIdentTest extends TestCase
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
         $this->assertSame([], Assignments::effective(self::ORG, self::PERSON));
 
-        AccessState::applyState(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => 9, 'configuration_version' => '1',
-            'generated_at' => now('UTC')->format('Y-m-d\TH:i:s\Z'), 'complete' => true, 'entries' => []]);
+        // hebt Ident die Sperre auf, fällt auch die Kopie weg; eine hier gesetzte bleibt
+        self::fullState(9);
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+        $this->assertSame([1, 1], [self::logged('access.account.lock_kept'), self::logged('access.account.lock_released')]);
+        AccessState::record(self::ORG, AccessState::ACCOUNT, 'locked', self::PERSON);
+        self::fullState(10);
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+
+        // letzter Weg auf dem Server, auch mit ausgeschaltetem lokalem Teil
+        config(['eduksx.access_state.local_with_ident' => false]);
+        $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON])->assertFailed();
+        $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertSuccessful();
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+        $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertFailed();
+    }
+
+    private static function fullState(int $version): void
+    {
+        self::assertTrue(AccessState::applyState(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => $version, 'configuration_version' => '1',
+            'generated_at' => now('UTC')->format('Y-m-d\TH:i:s\Z'), 'complete' => true, 'entries' => []]));
+    }
+
+    /** MX13: Eine Sperre aus Ident gilt nach dem Ausschalten von Ident weiter, ebenso unter abweichender Organisations-ID. */
+    public function test_ident_locks_outlive_connection_and_follow_mapping(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $now = now('UTC')->startOfSecond();
+        $entry = ['source' => 'ident', 'organization_id' => self::LED, 'kind' => 'account', 'entry_id' => 'sub-1', 'effect' => 'locked', 'security_version' => 1, 'created_at' => $now, 'updated_at' => $now];
+        DB::table('access_state_entries')->insert(['id' => (string) Str::uuid7(), ...$entry]);
+        $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+        IdentTransitions::lead(self::ORG, self::LED);
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+        config(['eduksx.access_state.ident_url' => null]);
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+    }
+
+    /** MX6: Auch ohne Ident kommt nichts zurück, solange das Konto verknüpft ist, und die Frist läuft weiter. */
+    public function test_dormancy_survives_disconnecting(): void
+    {
+        self::insert(self::ORG, self::ADMIN, 'org_admin');
+        $id = self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $platform = self::platformRole(self::PERSON, 'moderation');
+        IdentityLinks::link(self::identity(), self::PERSON);
+        config(['eduksx.access_state.ident_url' => null]);
+        self::refused(fn () => Assignments::reinstate($id, self::ADMIN));
+        CarbonImmutable::setTestNow('2027-12-24T08:00:00Z');
+        $this->artisan('eduksx:zuweisungen-pruefen')->assertSuccessful();
+        $this->assertSame('revoked', Assignments::state($id));
+        $this->assertSame('revoked', DB::table('access_platform_assignments')->where('id', $platform)->value('state'));
+    }
+
+    /** MX3, MX7: Kein Baustein der Rechteverwaltung nutzt lokale Rollen in einer Sitzung über Google. */
+    public function test_administration_ignores_local_roles_in_other_sessions(): void
+    {
+        self::mode('mixed');
+        self::insert(self::ORG, self::ADMIN, 'org_admin');
+        $this->signedIn(self::ADMIN);
+        $this->assertTrue(AccessAdmin::allows(self::ORG, self::ADMIN, AccessAdministration::ASSIGNMENTS_CREATE));
+        $this->signedIn(self::ADMIN, 'google');
+        $this->assertFalse(AccessAdmin::allows(self::ORG, self::ADMIN, AccessAdministration::ASSIGNMENTS_CREATE));
+        try {
+            AccessLocks::suspendAccount(self::ORG, self::PERSON, self::ADMIN);
+            $this->fail('Erwartet: abgewiesen.');
+        } catch (AccessLockRefused) {
+            $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+        }
+        // Wer die handelnde Person prüft, geht über Assignments::own(); effective() ohne diese Prüfung nur an bekannten Stellen
+        $direct = [];
+        foreach (glob(__DIR__.'/../../../src/Access/*.php') ?: [] as $file) {
+            if (preg_match('/(?<![a-zA-Z])Assignments::effective\(\$organizationId/', preg_replace('#^\s*(\*|//).*$#m', '', (string) file_get_contents($file)) ?? '') === 1) {
+                $direct[] = basename($file, '.php');
+            }
+        }
+        $this->assertSame(['AccessLocks', 'LocalClaim'], $direct);
+    }
+
+    /** MX6, MX9: Eine Delegation wirkt nicht mehr als ihre Quelle, auch vor dem täglichen Lauf. */
+    public function test_delegation_ends_with_its_source(): void
+    {
+        $source = self::insert(self::ORG, self::ADMIN, 'pedagogy.teacher');
+        $delegation = self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        DB::table('access_assignments')->where('id', $delegation)->update(['delegated_from' => $source, 'valid_until' => '2027-01-31 00:00:00']);
+        $this->assertCount(1, Assignments::effective(self::ORG, self::PERSON));
+        DB::table('identity_links')->insert(['id' => (string) Str::uuid7(), 'issuer' => self::ISSUER, 'subject' => 'sub-1', 'account_id' => self::ADMIN, 'linked_at' => now()]);
+        $this->assertSame([], Assignments::effective(self::ORG, self::PERSON));
+    }
+
+    /** MX9: Kennt der Core die Organisation schon aus Ident, aber ohne Beginn, wirkt lokal nichts, bis es geklärt ist. */
+    public function test_known_organisation_without_start_is_denied(): void
+    {
+        self::insert(self::LED, self::PERSON, 'pedagogy.teacher');
+        $this->assertSame([], Assignments::effective(self::LED, self::PERSON));
+        IdentTransitions::connect();
+        $this->assertSame('2026-12-23', IdentTransitions::ledSince(self::LED)?->format('Y-m-d'));
+        $this->assertCount(1, Assignments::effective(self::LED, self::PERSON));   // Übergang läuft ab jetzt
+
+        // Ident kennt die Organisation nicht: klarstellen, sie bleibt lokal
+        self::synced(self::ORG);
+        self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $this->assertSame([], Assignments::effective(self::ORG, self::PERSON));
+        IdentTransitions::release(self::ORG);
+        $this->assertCount(1, Assignments::effective(self::ORG, self::PERSON));
+    }
+
+    /** R34, R38: Fehlt die Migration des Sperrstands, scheitert die Prüfung laut, statt Sperren zu übersehen. */
+    public function test_missing_migration_fails_loudly(): void
+    {
+        Schema::table('access_state_entries', fn ($t) => $t->dropUnique('access_state_entries_source_unique'));
+        Schema::table('access_state_entries', fn ($t) => $t->renameColumn('source', 'fehlt'));
+        $this->expectException(QueryException::class);
+        AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON, AccessState::LOCAL);
     }
 
     /** MX9: Führt Ident die Organisation, ruhen geschützte Rollen sofort, übrige nach 30 Tagen; neue entstehen nicht. */
@@ -526,7 +642,10 @@ final class LocalBesideIdentTest extends TestCase
         self::platformRole(self::PERSON, 'moderation');
         $this->assertTrue(AuthMode::allowsLocal($user));
         $this->assertTrue(AuthMode::requiresSecondFactor($user));
-        $this->assertTrue(LocalStanding::needsShortIdle(self::PERSON));
+        $this->assertFalse(AuthMode::requiresSecondFactor(new GenericUser(['id' => self::ADMIN, 'external' => true, 'privileged' => false])));
+        self::insert(self::ORG, self::ADMIN, 'org_admin');   // das Modul meldet nichts, der Core kennt die Rolle
+        $this->assertTrue(AuthMode::requiresSecondFactor(new GenericUser(['id' => self::ADMIN, 'external' => true, 'privileged' => false])));
+        $this->assertTrue(LocalStanding::externalWithRole(self::PERSON));
 
         $request = $this->signedIn(self::PERSON);
         $request->session()->put([SessionTimeout::STARTED => now()->getTimestamp(), SessionTimeout::SEEN => now()->subMinutes(31)->getTimestamp()]);

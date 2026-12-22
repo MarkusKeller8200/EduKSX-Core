@@ -39,7 +39,7 @@ final class SessionTimeout
         $admin = $request->is(...(array) config('eduksx.auth.admin_paths', ['admin', 'admin/*']));
 
         // Externe mit lokaler Rolle neben Ident (E108, MX8): überall die kurze Leerlaufzeit
-        $short = $admin || LocalStanding::needsShortIdle((string) Auth::id());
+        $short = $admin || LocalStanding::externalWithRole((string) Auth::id());
         $idle = $this->minutes($short ? 'auth.session_idle_admin_minutes' : 'auth.session_idle_minutes', $short ? 30 : 480);
         $absolute = $this->minutes('auth.session_absolute_minutes', 720);
         if ($now - $seen > $idle * 60 || $now - $started > $absolute * 60) {

@@ -37,10 +37,10 @@ final class AssignmentReviewCommand extends Command
         if ($platformPruned + $proposals['expired'] + $proposals['pruned'] > 0) {
             $this->line("Plattformrollen gelöscht: {$platformPruned}. Vorschläge aus der Übernahme: verfallen {$proposals['expired']}, gelöscht {$proposals['pruned']}.");
         }
-        if (AccessState::enabled() && AccessState::connected()) {
+        if (AccessState::enabled()) {   // auch ohne Ident: Die Frist ruhender Zuweisungen läuft weiter
             $dormant = DormantAssignments::run();
             if ($dormant['rested'] + $dormant['ended'] > 0) {
-                $this->line("Neben Ident: neu ruhend {$dormant['rested']}, nach der Frist beendet {$dormant['ended']}.");
+                $this->line("Ruhende Zuweisungen: neu {$dormant['rested']}, nach der Frist beendet {$dormant['ended']}.");
             }
         }
         if (! AccessState::enabled() || ! AccessState::local() || ! Schema::hasTable('access_assignments')) {

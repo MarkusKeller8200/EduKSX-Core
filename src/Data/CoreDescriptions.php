@@ -35,8 +35,8 @@ final class CoreDescriptions
         'guest_accesses' => ['Zugang ohne Konto', 'Organisation', 'ausgestellt vom Modul, eingelöst mit Link und Einmalcode (R13)'],
         'guest_access_codes' => ['Einmalcode eines Zugangs ohne Konto', 'Organisation', 'ausgestellt auf Anfrage, einmal verwendbar'],
         'guest_access_sessions' => ['Sitzung eines Zugangs ohne Konto', 'Organisation', 'beginnt mit dem Einlösen, geprüft bei jeder Anfrage'],
-        'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
-        'access_platform_assignments' => ['Zuweisung einer Plattformrolle', 'Plattform', 'gesetzt auf schriftlichen Auftrag, beantragt und von einer zweiten Person des Plattformbetriebs bestätigt oder als fachliche Plattformrolle in der leichten Stufe vergeben (E88), nur im Betrieb ohne Ident; höchstens 12 Monate gültig, gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
+        'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, ohne Ident oder in lokalen Sitzungen neben Ident (E108); gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
+        'access_platform_assignments' => ['Zuweisung einer Plattformrolle', 'Plattform', 'gesetzt auf schriftlichen Auftrag, beantragt und von einer zweiten Person des Plattformbetriebs bestätigt oder als fachliche Plattformrolle in der leichten Stufe vergeben (E88), ohne Ident oder in lokalen Sitzungen neben Ident (E108); höchstens 12 Monate gültig, gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
         'access_ident_transitions' => ['Organisation, die EduKSX-Ident führt', 'Organisation', 'angelegt beim Zuordnen von Hand oder mit dem ersten Token von Ident; ohne Personendaten (E108)'],
         'access_platform_audit_requests' => ['Auskunft zu zweit aus dem Protokoll der Plattform', 'Plattform', 'von einer Person des Plattformbetriebs angestellt, von einer zweiten bestätigt, wenn niemand die Rolle «Informationssicherheit der Plattform» hat (RO16 PP6); gelöscht mit der Bestätigung, der Ablehnung oder nach 24 Stunden'],
         'access_role_proposals' => ['Vorschlag aus einer bisherigen Rolle', 'Organisation', 'angelegt bei der Umstellung des Moduls auf das Rollenmodell, bestätigt oder abgelehnt in der Rechteverwaltung; offene Vorschläge verfallen nach 30 Tagen, entschiedene und verfallene werden nach 1 Jahr gelöscht'],
@@ -325,6 +325,7 @@ final class CoreDescriptions
             'security_version' => ['Sicherheitsversion', 'Version, mit der die Änderung wirksam wurde'],
             'effective_at' => ['Wirksam ab', 'Zeitpunkt laut Ident, leer bei einer Meldung ohne Zeitpunkt'],
             'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident das Konto oder die Organisation als gelöscht meldet (E57)'],
+            'kept_from' => ['Kopie von', 'Kennung, unter der Ident die Sperre führt; gesetzt, wenn sie nach dem Lösen einer Verknüpfung weitergilt. Hebt Ident sie auf, fällt die Kopie weg (E108)'],
             'source' => ['Quelle', 'wer die Sperre führt; Rechte prüft der Core je Quelle, Sperren aus beiden (E108)', ['local' => 'dieses Modul', 'ident' => 'EduKSX-Ident']],
         ],
         'guest_accesses' => [

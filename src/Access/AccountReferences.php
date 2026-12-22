@@ -53,7 +53,7 @@ final class AccountReferences
         'access_emergency_grants' => ['subject', 'reviewed_by_id', 'created_by_id', 'updated_by_id'],
         'access_platform_audit_requests' => ['requested_by'],
         'role_requests' => ['target_user_id', 'requested_by_id', 'decided_by_id'],
-        'access_state_entries' => ['entry_id'],
+        'access_state_entries' => ['entry_id', 'kept_from'],
     ];
 
     /** Ist der Wert eine Ersatzreferenz nach {@see forget()}? */

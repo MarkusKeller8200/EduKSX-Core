@@ -503,7 +503,7 @@ final class RoleMappings
     private static function authorize(string $organizationId, string $by, string $right): void
     {
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-        if (GrantAuthority::problems($right, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+        if (GrantAuthority::problems($right, Assignments::own($organizationId, $by), $whole, Module::key()) !== []) {
             throw new MappingRefused([self::NOT_ALLOWED]);
         }
     }

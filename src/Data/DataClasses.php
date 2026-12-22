@@ -381,6 +381,7 @@ final class DataClasses
             'purge_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
+            'kept_from' => DataClass::Personal,    // Kennung aus Ident, nur an der Kopie einer Sperre
             'source' => DataClass::Internal,
         ],
         'guest_accesses' => [

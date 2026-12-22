@@ -40,7 +40,7 @@ final class BackupRestore
     /** Tabellen, die im laufenden System nie aus der Sicherung kommen (SI15). */
     public const KEEP = [
         'security_events', 'security_holds', 'security_hold_entries', 'security_hold_requests', 'security_target_ends',
-        'access_states', 'access_state_entries',
+        'access_states', 'access_state_entries', 'access_ident_transitions',
         'ident_reconciliation_marks', 'ident_reconciliation_runs', 'ident_reconciliation_settings',   // Bestandsabgleich (#310)
     ];
 

@@ -418,7 +418,7 @@ final class CustomRoles
     private static function authorize(string $organizationId, string $by, string $right): void
     {
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-        if (GrantAuthority::problems($right, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+        if (GrantAuthority::problems($right, Assignments::own($organizationId, $by), $whole, Module::key()) !== []) {
             throw new CustomRoleRefused([self::NOT_ALLOWED]);
         }
     }
@@ -429,7 +429,7 @@ final class CustomRoles
         // die Rolle ist zugleich das Ziel: Daran hängt die Frist ab ihrem Ende (archiviert; F77 b, #287)
         $id = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('key', $details['role'] ?? '')->orderByDesc('created_at')->value('id');
         SecurityLog::step($action, is_string($id) ? ['type' => self::TARGET, 'id' => $id] : null, null, $organizationId,
-            [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by])], null, new Actor('user', Str::isUuid($by) ? $by : null));
+            [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by]), ...AccessSession::logSource()], null, new Actor('user', Str::isUuid($by) ? $by : null));
     }
 
     private static function now(): CarbonImmutable
