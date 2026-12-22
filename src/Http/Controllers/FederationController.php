@@ -77,7 +77,7 @@ final class FederationController
             return $this->stepUpFailed($request, $config, $e);
         }
 
-        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]), stepUp: true)));
+        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]), stepUp: true, organizationId: $config->isIdent() ? IdentClaims::organization($request, $config->key) : null)));
     }
 
     /** `code` und `state` stehen in der Adresse: nie als Referrer weitergeben. */
@@ -123,6 +123,9 @@ final class FederationController
             [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['step_up'] || $pending['fresh_login'] ? $pending['at'] : null);
             if ($pending['fresh_login'] && ! $identity->freshFactor) {
                 throw FederationFailed::because('login_not_fresh');   // offene Sitzung beim Anbieter statt neuer Anmeldung (#419)
+            }
+            if (! $pending['step_up']) {
+                self::assertOrganization($config, $identity, $pending['organization'], (string) ($query['state'] ?? ''));
             }
         } catch (FederationFailed $e) {
             if ($tokens !== null) {
@@ -172,6 +175,20 @@ final class FederationController
             if (! $kept) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // niemand angemeldet: Token wird nicht gebraucht (#405)
             }
+        }
+    }
+
+    /**
+     * Erwartete Organisation (#439), vor dem Anlegen, Verknüpfen und Anmelden: die beim Start angeforderte und die feste
+     * Vorgabe, wie sie jetzt gilt. Eine Bestätigung vergleicht stattdessen mit den Claims der Sitzung.
+     */
+    private static function assertOrganization(Provider $config, Identity $identity, ?string $mark, #[\SensitiveParameter] string $state): void
+    {
+        $actual = $identity->organizationId;
+        $fixed = Federation::expectedOrganization($config);
+        if (($mark !== null && ($actual === null || ! hash_equals($mark, AuthorizationRequest::organizationMark($state, $actual))))
+            || ($fixed !== null && ($actual === null || $fixed !== strtolower($actual)))) {
+            throw FederationFailed::because('organization_mismatch');
         }
     }
 

@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Security\PseudonymousKey;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Request;
 
@@ -28,22 +29,26 @@ final class AuthorizationRequest
     /** Bestätigung mit dem zweiten Faktor beim Anbieter (R7, #221): frische Anmeldung verlangen; `acr_values` wertet kein Anbieter aus (#402). */
     public const STEP_UP_PARAMETERS = ['prompt' => 'login', 'max_age' => '0'];
 
-    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7), mit `$freshLogin` als neue Anmeldung ({@see Federation::start()}, #419); `$linkFor`: Konto, das verknüpft werden soll ({@see Federation::startLink()}). */
-    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false, bool $freshLogin = false, ?string $linkFor = null): string
+    /** Scope, mit dem ein Modul bei Ident die Organisation des Tokens anfordert (E23, EduKSX-Ident `ClaimsController`). */
+    public const ORGANIZATION_SCOPE = 'urn:eduksx:org:';
+
+    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7), mit `$freshLogin` als neue Anmeldung ({@see Federation::start()}, #419); `$linkFor`: Konto, das verknüpft werden soll ({@see Federation::startLink()}); `$organizationId`: Organisation, für die das Token gelten soll, nur Art `ident` (#439). */
+    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false, bool $freshLogin = false, ?string $linkFor = null, ?string $organizationId = null): string
     {
         $state = self::random();
         $nonce = self::random();
         $verifier = self::random();
 
         $pending = self::pending($request);
-        $pending[$state] = ['provider' => $provider->key, 'nonce' => $nonce, 'verifier' => $verifier, 'redirect_uri' => $redirectUri, 'at' => CarbonImmutable::now()->getTimestamp(), 'step_up' => $stepUp, 'fresh_login' => $freshLogin, 'link_for' => $linkFor];
+        $pending[$state] = ['provider' => $provider->key, 'nonce' => $nonce, 'verifier' => $verifier, 'redirect_uri' => $redirectUri, 'at' => CarbonImmutable::now()->getTimestamp(), 'step_up' => $stepUp, 'fresh_login' => $freshLogin, 'link_for' => $linkFor]
+            + ($organizationId !== null ? ['organization' => self::organizationMark($state, $organizationId)] : []);
         $request->session()->put(self::SESSION, array_slice($pending, -self::MAX_PENDING, null, true));
 
         $query = http_build_query([
             'response_type' => 'code',
             'client_id' => $provider->clientId,
             'redirect_uri' => $redirectUri,
-            'scope' => implode(' ', $provider->scopes),
+            'scope' => implode(' ', [...$provider->scopes, ...($organizationId !== null ? [self::ORGANIZATION_SCOPE.strtolower($organizationId)] : [])]),
             'state' => $state,
             'nonce' => $nonce,
             'code_challenge' => self::challenge($verifier),
@@ -56,7 +61,7 @@ final class AuthorizationRequest
     /**
      * Zustand zu `state` holen und sofort entfernen (einmalig). Null, wenn unbekannt oder abgelaufen.
      *
-     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string}|null
+     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string}|null
      */
     public static function pull(Request $request, #[\SensitiveParameter] string $state): ?array
     {
@@ -77,7 +82,17 @@ final class AuthorizationRequest
             'step_up' => ($entry['step_up'] ?? false) === true,
             'fresh_login' => ($entry['fresh_login'] ?? false) === true,
             'link_for' => is_string($entry['link_for'] ?? null) ? $entry['link_for'] : null,
+            'organization' => is_string($entry['organization'] ?? null) ? $entry['organization'] : null,
         ];
+    }
+
+    /**
+     * Merkmal der verlangten Organisation für den Vergleich beim Rücksprung: in der Sitzung steht nie ihre UUID (Auflage Q7),
+     * und derselbe Wert wiederholt sich nicht, weil `state` eingeht.
+     */
+    public static function organizationMark(#[\SensitiveParameter] string $state, string $organizationId): string
+    {
+        return PseudonymousKey::of('eduksx-federation-organization', $state.'|'.strtolower($organizationId));
     }
 
     /** PKCE: S256-Ableitung des Prüfwerts (RFC 7636 §4.2). */
