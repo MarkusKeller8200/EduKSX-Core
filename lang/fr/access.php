@@ -206,6 +206,8 @@ return [
     'audit_role' => 'Rôle du compte',
     'audit_role_actor' => 'A agi',
     'audit_role_target' => 'Était la cible',
+    'audit_repeated' => 'Regroupé : :count répétitions depuis :from.',
+    'audit_repeated_last' => 'Dernière : :last.',
     'audit_incomplete' => 'Incomplet : il existe plus d’entrées que ce qui peut être fourni en une fois. Veuillez restreindre la période.',
     'audit_export' => 'Exporter le journal',
     'audit_export_intro' => 'Exporte les entrées du filtre choisi dans un fichier. L’export exige une confirmation avec le second facteur et est journalisé avec le motif.',

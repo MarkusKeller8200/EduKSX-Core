@@ -44,6 +44,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - `Testing\FakeIdent`: `logoutToken()`, `serviceToken()`, `$sid`, `$freshLogin`, `$extraClaims`.
 
 ### Geändert
+- **Weniger Einträge im Sicherheitsprotokoll bei fachlichen Plattformrechten (#379; Rollenkonzept 1.42, E105, F105;
+  Architektur RO23):** Gleiche erlaubte Zugriffe einer Person mit einem Plattformrecht der Kategorie `functional` stehen je
+  60 Minuten einmal im Protokoll, die Wiederholungen als ein Eintrag mit Anzahl
+  (`eduksx.security_log.allowed_window_minutes`, 0 = einzeln). Alle übrigen Zugriffe bleiben unverändert. Auskunft und
+  Protokoll der Plattform nennen Anzahl und Zeitraum. Der Eintrag für `AccessAudit::using()` trägt dafür neu `combine`.
 - **Zugangscode aus dem Brief nur mit Einmalcode je Sitzung (#391; Rollenkonzept 1.41, E103, ändert E71; Architektur
   RO21 b):** `GuestAccess::redeem()` löst keinen Zugangscode mehr allein ein. Neu prüft `verifyAccessCode($token,
   $zugangscode, $kanal)` den Zugangscode und stellt einen Einmalcode für einen zweiten Kanal (nie Brief, nie der Kanal
@@ -73,6 +78,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   über das verknüpfte Konto. Ohne bekannte Organisation (z. B. gescheiterte Anmeldung) bleibt ein Eintrag bei der Plattform
   und fällt unter keinen Halt einer Schule. Ältere Einträge ändern sich nicht. Schreibt ein Modul selbst mit
   `FederationAudit::record()`, übergibt es `organizationId`.
+- **Kontolöschung mit Kennungen aus Ident (#379):** Offene Zähler zusammengefasster Ablehnungen verfallen jetzt auch hier;
+  bisher konnte ihr Abschluss die gelöschte Kennung nochmals ins Sicherheitsprotokoll schreiben.
 - **Token ohne Modulrollen, aber mit Plattformrollen (#414):** Der Core wies ein Token von Ident mit leerem `modules` als
   ungültig ab (`claims_invalid`); die Plattformrollen galten dann nicht.
 - **Offene Verknüpfung endet mit der nächsten Anmeldung (#419):** Bisher liess sie sich in derselben Browsersitzung noch bis

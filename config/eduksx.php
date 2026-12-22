@@ -461,6 +461,9 @@ return [
         // Zeitfenster in Minuten, in dem gleiche abgelehnte Zugriffe desselben Kontos ein Eintrag mit Anzahl sind
         // (Rollenkonzept F81 d); 0 = jede Ablehnung einzeln
         'denied_window_minutes' => 60,
+        // Dasselbe für gleiche erlaubte Zugriffe einer Person mit einem fachlichen Plattformrecht (Rollenkonzept E105);
+        // alle übrigen protokollpflichtigen Zugriffe stehen immer einzeln. 0 = jeder Zugriff einzeln
+        'allowed_window_minutes' => 60,
     ],
 
     /*

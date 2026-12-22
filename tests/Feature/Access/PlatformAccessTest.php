@@ -317,6 +317,21 @@ final class PlatformAccessTest extends TestCase
         $this->assertFalse(AccessGates::decide(fn (mixed $user): null => null, $user, 'tenants.manage')->allowed, 'ohne Claim der Plattform');
     }
 
+    /** E105: Nur erlaubte Zugriffe mit fachlichen Rechten der Plattform tragen das Merkmal zum Zusammenfassen. */
+    public function test_only_allowed_functional_access_is_marked_for_combining(): void
+    {
+        AccessState::applyState(self::state(3));
+        $entries = [];
+        AccessAudit::using(function (array $entry) use (&$entries): void {
+            $entries[] = [$entry['reason'], $entry['combine'] ?? null];
+        });
+        AccessCheck::decidePlatform(self::claim(), 'tenants.manage');   // technisches Recht
+        config(['eduksx.access.abilities' => [...self::manifest()['abilities'], 'tenants.manage' => [...self::manifest()['abilities']['tenants.manage'], 'category' => 'functional']]]);
+        AccessCheck::decidePlatform(self::claim(), 'tenants.manage');
+        AccessCheck::decidePlatform(self::claim(secondFactor: false), 'tenants.manage');
+        $this->assertSame([['allowed', null], ['allowed', true], ['step_up_required', null]], $entries);
+    }
+
     /** F9: Die Null-UUID wird als Organisation nicht in den Abgleich aufgenommen. */
     public function test_nil_uuid_cannot_be_tracked(): void
     {
