@@ -7,14 +7,17 @@ danach wird er geschlossen.
 
 ## Lokale Zuweisungen neben Ident: #442 (23.12.2026)
 
-Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 (E108, F108), EduKSX-Architektur §8h (RO25). Plan:
+Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F108), EduKSX-Architektur §8h (RO25). Plan:
 [PLAN-442](plan/PLAN-442-LOKAL-NEBEN-IDENT-2026-12.md). Version 0.12.0.
 
 | Punkt | Status |
 | --- | --- |
 | Erster Teil: Quelle je Sitzung, Stand je Quelle, Ruhen, Übergang, Vergabe, Seiten «Rechte» | Im Test |
 | Merge erst nach der fertigen 0.11.0 und nach PR 423 (Passkey-Pflicht), per Kachel; danach Glossary informieren (Paket A) | Offen |
-| Zweiter Teil (F108 k); vorher bleibt der Schalter in Produktion wirkungslos | Offen |
+| Zweiter Teil (F108 m bis s, PR 450): Ruheregister, feste Rolle der Notfallkonten, Rechteverwaltung über Ident, verantwortliche Person der Servicekonten | Im Test |
+| Entwicklungsdatenbanken mit einem früheren Stand von PR 450 neu aufbauen: Die unveröffentlichte Migration `2026_12_23_000200` hat sich geändert | Offen |
+| Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35) | Offen |
+| Sperre verfügt oder automatisch (F110, EduKSX-Architektur #337, `triage`) | Offen |
 | #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (Architektur MX20), freigegeben am 22.12.2026 | Im Test |
 
 ## Vorbereitung 0.11.0 (22.12.2026)

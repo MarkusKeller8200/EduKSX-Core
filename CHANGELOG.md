@@ -7,8 +7,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
-- **Lokale Zuweisungen neben Ident (#442, erster Teil; Rollenkonzept 1.45, E108, F108; Architektur RO25, AN15):** Mit
-  `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` (ab Werk aus, vorerst nur in Entwicklungs- und Testumgebungen) behalten lokale Konten ihre Rollen,
+- **Lokale Zuweisungen neben Ident (#442; Rollenkonzept 1.45 und 1.46, E108, F108; Architektur RO25, AN15):** Mit
+  `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` (ab Werk aus, im Betrieb nur mit den Bedingungen aus F108 q) behalten lokale Konten ihre Rollen,
   wenn Ident angeschlossen ist. Je Sitzung gilt genau eine Quelle; ein veralteter Stand von Ident sperrt nur Rechte aus
   Ident. Beim Verknüpfen und in Organisationen, die Ident führt, ruhen lokale Zuweisungen; zurück kommen sie nur als neue
   Vergabe durch eine andere Person. Neu: `Access\AccessSession`, `LocalStanding`, `DormantAssignments`, `IdentTransitions`,
@@ -17,6 +17,17 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   **Übernahme nötig, auch ohne den Schalter:** Migrationen `2026_12_23_000100` (Sperrstand je Quelle) und `2026_12_23_000200` (Ruhen) mit
   `vendor:publish --tag=eduksx-access-state-migrations` und `--tag=eduksx-access-assignment-migrations`, dann `migrate`,
   zusammen mit dem Update: Ohne sie scheitert jede Zugriffsprüfung. Pflichten der Module: `docs/ANLEITUNG-ROLLENMODELL.md`.
+- **Ruheregister (#442, F108 m bis F108 o):** Register ausserhalb der Datenbank, damit eine zurückgespielte Sicherung keine
+  ruhende Zuweisung weckt und keine gelöste Verknüpfung zurückbringt. Bis zum Pflichtlauf wirken lokal nur Notfallkonten. Neu:
+  `Access\RestRegister`, Befehl `eduksx:ruheregister`, `EDUKSX_REST_REGISTER_KEY`, `EDUKSX_REST_REGISTER_PATH`.
+- **Feste Rolle der Notfallkonten (#442, F108 p):** Befehl `eduksx:notfallkonto-rolle`, `eduksx.access_platform.emergency_role`.
+  Neben Ident wirkt für Notfallkonten nur diese Rolle.
+- **Rechteverwaltung aus einer Sitzung über Ident (#442, F108 r):** Die Seiten «Rechte» zählen für Schritte an Zuweisungen
+  die Rechte aus dem Token, nur mit zweitem Faktor.
+- **Verantwortliche Person der Servicekonten (#442, F108 s):** `Service\ServiceResponsibles` sperrt ein Servicekonto 30 bzw. 7 Tage
+  nach dem Verlust der verantwortlichen Person; `ServiceAccounts::proposeResponsible()` und `acceptResponsibility()` für den
+  Wechsel, Ereignis `ServiceAccountResponsibleLost`. Ab Werk aus (`EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE`). Migration
+  `2026_12_23_000300` mit `vendor:publish --tag=eduksx-service-account-migrations`.
 - **Rollenkonzept (#447; E108 b, Architektur MX20):** Rollen mit AHV-Nummer oder besonderen Angaben von Lernenden hängen an
   `administration.pupils`, nie an `administration.clerk`. Reine Dokumentation.
 - **Erwartete Organisation bei der Anmeldung über Ident (#439):** `Federation::start()` und `startLink()` nehmen eine
