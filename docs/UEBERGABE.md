@@ -58,7 +58,7 @@ danach wird er geschlossen.
 | #518 bis #521: Freigabe durch den Koordinator im Rahmen des Auftrags vom 23.12.2026, von Projektverantwortliche:r zu bestätigen | Offen |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
-| Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |
+| Issues der 0.12.0 abhaken, danach Kachel für die fertige 0.12.0. Belege und Empfehlung je Issue: [Prüfliste](pruefung/PRUEFUNG-0-12-0-testlisten-2026-12.md) | Offen |
 
 ## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
 
