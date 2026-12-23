@@ -7,6 +7,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Dienste mit Token von Ident: Organisation, Sperre, Form (#445, #449, #454; Rollenkonzept 1.54, E118; Architektur RO26):** Weiterhin ab Werk
+  aus. Ein Token gilt nur für die Organisationen der Instanz (`EDUKSX_IDENT_SERVICE_ORGANIZATIONS` oder
+  `IdentServiceTokens::organizationsUsing()`), ohne Angabe gilt keines. Wird ein Dienst in Ident gesperrt, endet der Zugang sofort; ohne
+  aktuellen Sperrstand antwortet die API mit 503. Tokens mit Rollen, zwei Kontexten oder Angaben zu einer Person werden abgewiesen.
+  `eduksx:anmeldung-pruefen` meldet, was fehlt. Keine Migration.
+- **Zugriffe von Diensten mit Fachrechten einzeln im Protokoll (#446; Rollenkonzept E33, F118 d):** Gilt auch für die Servicekonten eines Moduls:
+  Jeder Zugriff mit einem Fachrecht steht neu als `service.access` in `service_account_audit`, technische Zugriffe einmal je Stunde. Nach 12
+  Monaten entfernt sie der Core, mit besonders schützenswerten Rechten nach 5 Jahren (`service.access_sensitive`). Empfohlen, keine Pflicht: Migration
+  `2026_12_23_000600_add_action_index_to_service_account_audit` (`--tag=eduksx-service-account-migrations`). **Im Modul:** Wer kein Manifest nach Schema 2 hat, nennt seine technischen Scopes in
+  `eduksx.service_accounts.technical_scopes`; sonst gilt jeder Scope als Fachrecht. Tests, die Einträge zählen, anpassen.
 - **Organisation der Sitzung für die Anzeige (#464; Architektur OA9):** `IdentClaims::sessionOrganization($request)` nennt die Kennung aus
   dem geprüften Token, ohne dass das Modul den Anbieter kennen muss. In einer lokalen Sitzung und ohne gültigen Zustand gibt es null
   zurück. Den Namen zeigt das Modul aus seinen eigenen Daten. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.

@@ -782,7 +782,24 @@ dazu kommt ein Abruflimit je Dienst (`per_minute`, 429); ist Ident nicht erreich
 - Wer aufruft, steht bei beiden Arten unter `$request->attributes->get(ServiceCaller::ATTRIBUTE)`: Art, Kennung, Scopes
   und Organisation. `service_token` gibt es nur bei Servicekonten. Ohne Organisation (null) gibt ein Endpunkt keine Daten
   einer Organisation heraus.
-- Protokoll `service_account_audit`: erste Nutzung je Dienst und Stunde, fehlende Scopes und Abweisungen, nie das Token.
+- **Organisationen der Instanz (#445):** `EDUKSX_IDENT_SERVICE_ORGANIZATIONS` nennt die IDs, mit Komma getrennt. Führt eine Instanz viele
+  Organisationen, bestimmt sie das Modul im Service-Provider:
+  `IdentServiceTokens::organizationsUsing(fn (string $id): bool => Organisation::aktiv($id))`. Ohne Angabe gilt kein Token. Tokens des
+  Plattformkontexts gelten nur mit `eduksx.service_accounts.ident.platform` = `true`. Ob ein Datensatz zur Organisation gehört, prüft
+  weiterhin der Endpunkt.
+- **Sperrstand (#454):** Eine Sperre in Ident gilt sofort. Voraussetzung ist der Abgleich (`eduksx.access_state.enabled`, `ident_url`,
+  `eduksx:zugriffsstand` im Zeitplan). Ohne aktuellen Stand antwortet die API mit 503; der erste Aufruf für eine neue Organisation nimmt
+  sie in den Abgleich auf und erhält darum 503. Gelten lokale Zuweisungen neben Ident, beginnt damit deren Übergang wie bei der ersten
+  Anmeldung einer Person (F108).
+- `eduksx:anmeldung-pruefen` meldet, was davon fehlt.
+
+**Zugriffe im Protokoll (#446, Rollenkonzept F118 d), gleich bei Servicekonten und Diensten mit Token von Ident:** Jeder Zugriff mit einem
+Fachrecht ist ein Eintrag `service.access` in `service_account_audit` (Dienst, Organisation, Scope), mit einem besonders
+schützenswerten Recht `service.access_sensitive`. Technische Zugriffe stehen als `service.used` einmal je Dienst und Stunde. Technisch ist ein Scope, wenn das Manifest (Schema 2) alle Rechte dahinter als `category: technical` führt. Ohne ein
+solches Manifest nennt das Modul seine technischen Scopes selbst: `'technical_scopes' => ['ident:access.state']`. Fehlende Scopes und
+Abweisungen stehen ebenfalls im Protokoll, nie das Token. Zugriffe entfernt der Core nach 12
+Monaten, besonders schützenswerte nach 5 Jahren. Empfohlen bei vielen Aufrufen: Migration
+`2026_12_23_000600_add_action_index_to_service_account_audit`.
 
 ### Plattform-Schemas
 

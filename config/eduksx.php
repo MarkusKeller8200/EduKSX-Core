@@ -566,7 +566,14 @@ return [
             'enabled' => (bool) env('EDUKSX_IDENT_SERVICE_TOKENS', false),
             'audience' => env('EDUKSX_IDENT_SERVICE_AUDIENCE'),
             'per_minute' => 120,                // Abruflimit je Dienst
+            // Organisationen dieser Instanz (IDs, mit Komma getrennt oder als Liste); bestimmt sie das Modul:
+            // IdentServiceTokens::organizationsUsing(). Ohne Angabe gilt kein Token einer Organisation (#445)
+            'organizations' => env('EDUKSX_IDENT_SERVICE_ORGANIZATIONS'),
+            'platform' => false,                // Tokens des Plattformkontexts (ohne Organisation) annehmen
         ],
+        // Scopes ohne Fachrechte, wo kein Manifest nach Schema 2 die Kategorie nennt: Zugriffe stehen einmal je Stunde statt
+        // einzeln im Protokoll (E118, #446)
+        'technical_scopes' => [],
         // Verantwortliche Person jedes Servicekontos täglich prüfen (F108 s, MX15); neben Ident im Betrieb Pflicht
         // (Service\ServiceResponsibles). Privilegierte Scopes: Frist 7 statt 30 Tage; null = alle
         'check_responsible' => (bool) env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false),
