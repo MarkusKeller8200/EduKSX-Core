@@ -187,12 +187,14 @@ final class PasskeyEnforcementTest extends TestCase
     public function test_on_rejects_an_account_under_the_obligation_without_passkey(): void
     {
         $this->stage('on');
+        $this->ident->roles = ['registry' => []];   // Token nennt eine Organisation
         $response = $this->login(true, ['pwd', 'otp', 'mfa']);
         $this->assertRejected($response, 'passkey_required', 'federation_passkey_required');
         $response->assertSessionHas(Federation::PASSKEY_SETUP, self::SETUP);
         $event = $this->lastEvent('login.failed');
         $this->assertSame(self::ADMIN, $event['actor']);
         $this->assertSame(['method' => 'oidc', 'provider' => 'ident', 'reason' => 'passkey_required'], $event['details']);
+        $this->assertNull(DB::table('security_events')->where('action', 'login.failed')->value('organization_id'));   // nie mit Organisation (AI2)
     }
 
     public function test_on_accepts_passkey_and_accounts_without_obligation(): void
