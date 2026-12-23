@@ -69,7 +69,7 @@ final class AccountManagementTest extends TestCase
         CarbonImmutable::setTestNow($now = CarbonImmutable::parse('2026-12-23T08:00:00Z'));
         $this->travelTo($now);
         Schema::create('am_users', function (Blueprint $t) {
-            $t->uuid('id')->primary();
+            $t->string('id', 64)->primary();   // ein Modul darf andere Kennungen führen
             $t->string('email');
             $t->string('role', 20);
             $t->uuid('organization_id')->nullable();
