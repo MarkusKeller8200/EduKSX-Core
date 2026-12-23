@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Federation;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Federation\AccountLifecycle;
@@ -12,11 +13,13 @@ use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
+use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Migrations\Migration;
@@ -409,6 +412,40 @@ final class LinkManagementTest extends TestCase
         $this->assertSame(0, DB::table('identity_link_blocks')->count());
         $this->assertSame([self::ADMIN, self::PERSON, 'management'], [($e = $this->events('identity.unlinked')[0])['actor'], $e['target'], $e['by']]);
         $this->assertCount(2, $this->events('identity.relink_released'));
+    }
+
+    /** VK4 h, #519: Hat der Bestandsabgleich gelöst, bleibt der Eintrag bis zum Ende der Sperre, höchstens zehn Jahre. */
+    public function test_eintrag_des_abgleichs_bleibt_solange_das_konto_gesperrt_ist(): void
+    {
+        $start = CarbonImmutable::parse('2026-12-23T08:00:00Z');
+        $prune = function (int $days) use ($start): array {
+            CarbonImmutable::setTestNow($start->addDays($days));
+            $this->travelTo($start->addDays($days));
+            SecurityLog::prune();
+
+            return array_column([...$this->events('identity.unlinked'), ...$this->events('identity.unlink_confirmed')], 'cause');
+        };
+        $write = function () use ($start): void {
+            CarbonImmutable::setTestNow($start);
+            $this->travelTo($start);
+            DB::table('security_events')->delete();
+            FederationAudit::link('identity.unlinked', 'ident', self::PERSON, Actor::system(), 'provider', ['cause' => 'reconciliation', 'confirmation' => 'person']);
+            FederationAudit::link('identity.unlink_confirmed', 'ident', self::PERSON, new Actor('console', self::ADMIN), 'operator', ['cause' => 'reconciliation']);
+        };
+        IdentityLinks::link(self::identity('sub-0001'), self::PERSON);
+        LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
+        $this->assertCount(1, $this->events('identity.unlinked'));
+        $this->assertSame([], $prune(400), 'von Hand gelöst: gewöhnliche Frist, der Ausschluss steht an der Sperre');
+
+        $write();
+        $this->assertSame(['reconciliation', 'reconciliation'], $prune(3649));
+        $this->assertSame([], $prune(3652), 'Obergrenze');
+
+        $write();
+        config(['eduksx.federation.providers.ident.issuer' => 'kein-aussteller']);
+        $this->assertCount(2, $prune(400), 'falsche Einrichtung: im Zweifel behalten, ohne Abbruch');
+        DB::table('identity_link_blocks')->delete();
+        $this->assertSame([], $prune(401));
     }
 
     public function test_kontoverwaltung_nie_am_eigenen_oder_fremden_konto(): void

@@ -645,7 +645,8 @@ final class AccountRequests
         $url = null;
         if ($token !== null) {
             $path = $kind === 'confirm' ? 'confirm' : 'activate';
-            $url = url(trim((string) config('eduksx.account_requests.links.'.$path), '/').'/'.$token);
+            // nie url(): Der Host der Anfrage gehört nicht in eine Mail (#520)
+            $url = rtrim((string) config('app.url'), '/').'/'.trim((string) config('eduksx.account_requests.links.'.$path), '/').'/'.$token;
         }
         // Fehler beim Einreihen bleiben im Mail-Protokoll sichtbar; die Antwort an die Person ändert sich nicht (RG7)
         rescue(fn () => Mail::to($email)->queue(new AccountRequestMail($kind, $url, $hours)), report: true);

@@ -51,7 +51,11 @@ danach wird er geschlossen.
 | #95: Benutzerverwaltung (Rollenkonzept 1.58, E122), Vorbau für 0.13.0; eine Migration nur für Module, die den Zusatz nutzen; auf test mit einem Modul prüfen | Im Test |
 | #95, Übernahme: Glossary und Registry setzen `ManagedAccounts` um, fragen `mustUseLink()` bei jeder Anmeldung und `mayChangeCredentials()` vor jeder Änderung von Adresse oder Passwort, bauen Seite und Oberfläche | Offen |
 | #95, zu bestätigen: F122 b bis h; je Schule Verwaltung der Postfächer und Zurücksetzen trennen (DSFA O43) | Offen |
-| #519: Protokoll zum Lösen bis zum Ende der Sperre behalten (VK4 h), aus der Datenschutzprüfung zu #517, `triage` | Offen |
+| #518: neue Anmeldung nach unvollständiger Abmeldung (AM34), Vorbau für 0.13.0; mit echtem Ident auf test prüfen | Im Test |
+| #519: Einträge zum Lösen durch den Bestandsabgleich bleiben bis zum Ende der Sperre, höchstens zehn Jahre wie bei der Rechteverwaltung (VK4 h), Vorbau für 0.13.0 | Im Test |
+| #520, #521: Links der Registrierung aus `APP_URL`; Suchmaschinen bei nicht lesbaren Einstellungen gesperrt, Vorbau für 0.13.0 | Im Test |
+| #519, zu bestätigen: Obergrenze von zehn Jahren, weil die Sperre selbst nicht abläuft (DSFA O37, O40) | Offen |
+| #518 bis #521: Freigabe durch den Koordinator im Rahmen des Auftrags vom 23.12.2026, von Projektverantwortliche:r zu bestätigen | Offen |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |

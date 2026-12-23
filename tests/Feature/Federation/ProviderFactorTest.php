@@ -295,4 +295,12 @@ final class ProviderFactorTest extends TestCase
         $this->assertSame(['method' => 'oidc', 'provider' => 'gen'], $events[0]['details']);
         $this->assertNull(session(Federation::SESSION_FACTOR));
     }
+
+    /** Ausser bei Ident gilt der Vermerk zur neuen Anmeldung nur einmal: Ohne Beleg käme die Person sonst nie mehr hinein (#518). */
+    public function test_neue_anmeldung_bei_anderen_anbietern_nur_einmal(): void
+    {
+        $this->withSession([Federation::SESSION_REAUTHENTICATE => 'gen']);
+        $this->assertStringContainsString('prompt=login', (string) $this->get('/anmelden/extern/gen')->headers->get('Location'));
+        $this->assertStringNotContainsString('prompt=login', (string) $this->get('/anmelden/extern/gen')->headers->get('Location'));
+    }
 }

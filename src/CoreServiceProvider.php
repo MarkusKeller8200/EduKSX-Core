@@ -107,6 +107,7 @@ use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServiceResponsibles;
@@ -191,6 +192,10 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
         // und der Verweis auf einladende bzw. freigebende Konten in offenen Anfragen (#354, R7)
         SecurityLog::forgetting(AccountRequests::forgetAccount(...), 'account-requests');
+        // wer an einer Sperre beteiligt war, muss bis zu deren Ende prüfbar bleiben (VK4 h, #519)
+        foreach (['identity.unlinked', 'identity.unlink_confirmed'] as $action) {
+            SecurityRetention::keepWhile($action, IdentityLinks::keepsEntry(...));
+        }
         // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst

@@ -62,6 +62,20 @@ final class Settings
         return $this->definitions[$key] ?? throw new InvalidArgumentException("Unbekannte Einstellung «{$key}».");
     }
 
+    /**
+     * Ist bekannt, was hier eingestellt ist? Ohne Tabelle oder Datenbank liefert {@see get()} die Vorgabe; wo das nicht genügt,
+     * zuerst hier fragen (#521). Ein Wert aus der Umgebung ist immer bekannt.
+     */
+    public function isReadable(string $key): bool
+    {
+        if ($this->environmentValue($this->definition($key)) !== null) {
+            return true;
+        }
+        $this->stored();
+
+        return $this->stored !== null;
+    }
+
     public function get(string $key): mixed
     {
         $definition = $this->definition($key);

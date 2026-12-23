@@ -807,8 +807,7 @@ final class IdentClaims
         AccountOffer::close($request);
         self::releaseHeld($request);
         Auth::guard(self::guard())->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        Federation::invalidate($request->session());
         $request->attributes->set(self::ENDED, $reason);
     }
 

@@ -71,8 +71,11 @@ final class SearchIndex
         try {
             $setting = config('eduksx.search_index.setting');
             // enabled() verlangt eine Einstellung vom Typ Wahr/Falsch; jede andere wirft und sperrt
-            if (is_string($setting) && $setting !== '' && ! app(Settings::class)->enabled($setting)) {
-                return false;
+            if (is_string($setting) && $setting !== '') {
+                $settings = app(Settings::class);
+                if (! $settings->isReadable($setting) || ! $settings->enabled($setting)) {   // sonst gälte bei einer Störung die Vorgabe (#521)
+                    return false;
+                }
             }
             $condition = app()->bound(self::CONDITION) ? app(self::CONDITION) : null;
 

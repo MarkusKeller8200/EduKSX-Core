@@ -195,6 +195,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
+- **Neue Anmeldung nach unvollständiger Abmeldung (#518; Plan OIDC AM34; KONZEPT-ANMELDUNG AB7):** Nimmt Ident die Abmeldung nicht an, verlangt die
+  nächste Anmeldung im selben Browser `prompt=login`, bis sie gelingt. Das gilt auch, wenn das Modul `Federation::start()` selbst aufruft.
+  **Im Modul:** Eine eigene Abmeldung verwirft die Sitzung mit `Federation::invalidate()` statt `invalidate()`, sonst geht der Vermerk verloren.
+- **Protokoll zum Lösen bis zum Ende der Sperre (#519; VK4 h):** Hat der Bestandsabgleich gelöst, bleiben die Einträge dazu, solange das
+  Konto beim Anbieter gesperrt ist, höchstens zehn Jahre. Keine Migration.
+- **Links in Registrierungs-Mails aus `APP_URL` (#520):** nicht mehr aus der Adresse der Anfrage. Module mit mehreren Adressen verschicken damit
+  immer die aus `APP_URL`.
+- **Suchmaschinen bei Störung gesperrt (#521):** Sind die Einstellungen nicht lesbar, gilt nicht mehr die Vorgabe. Neu sagt `Settings::isReadable()`, ob
+  ein Wert bekannt ist. Wer den Schalter `eduksx.search_index.setting` ohne Tabelle `settings` nutzt, setzt ihn über die Umgebung.
 - **Schalter lesen `off` und `no` als aus (#512):** Alle Schalter in `config/eduksx.php` verstehen `off`, `no`, `0`, `false` und leer als aus. Andere
   Texte, die sich nicht lesen lassen, gelten wie bisher als ein, damit kein Schutz still wegfällt. **Im Betrieb:** Steht irgendwo `off` oder `no`,
   war der Schalter bisher ein und ist es nun nicht mehr.

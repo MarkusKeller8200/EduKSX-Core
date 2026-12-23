@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (94): Vorbau für 0.13.0: neue Anmeldung nach unvollständiger Abmeldung (#518, AM34), Protokoll zum Lösen bis zum Ende der
+> Sperre (#519), Links aus `APP_URL` (#520), Suchmaschinen bei Störung gesperrt (#521). Keine Migration.
+>
 > Stand 23.12.2026 (93): Vorbau für 0.13.0: Benutzerverwaltung (#95; Rollenkonzept 1.58, E122): Konten ansehen, sperren, zweiten Faktor zurücksetzen.
 > Eine Migration, nur für Module mit diesem Zusatz. Offen: Übernahme in den Modulen und Prüfung auf test.
 >

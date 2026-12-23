@@ -4,6 +4,7 @@ namespace EduKSX\Core\Federation;
 
 use Closure;
 use EduKSX\Core\Settings\Settings;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -49,7 +50,7 @@ final class Federation
     /**
      * Anbieter, bei dem die nächste Anmeldung dieser Sitzung neu beginnen muss (nur der Schlüssel, #396): Nach einer
      * Abweisung ohne Passkey bestünde beim Anmeldedienst sonst die Sitzung mit Passwort weiter, und jeder neue Versuch
-     * scheiterte wieder.
+     * scheiterte wieder. Bei Ident gilt der Vermerk, bis eine neue Anmeldung belegt ist (#518), auch über {@see invalidate()} hinweg.
      */
     public const SESSION_REAUTHENTICATE = 'eduksx.federation.reauthenticate';
 
@@ -235,7 +236,13 @@ final class Federation
      */
     public static function start(Request $request, string $provider, bool $freshLogin = false, ?string $organizationId = null, bool $linkLabel = false, bool $chooseAccount = false): Response
     {
-        return self::authorize($request, $provider, $freshLogin || $linkLabel, null, $organizationId, $linkLabel, $chooseAccount);
+        // nach einer Abweisung ohne Passkey (#396) oder einer nicht bestätigten Abmeldung (#518) nicht die alte Sitzung weiterverwenden
+        $again = $request->hasSession() && $request->session()->get(self::SESSION_REAUTHENTICATE) === $provider;
+        if ($again && self::provider($provider)?->isIdent() !== true) {
+            $request->session()->forget(self::SESSION_REAUTHENTICATE);   // nur Ident belegt eine neue Anmeldung sicher; sonst gilt der Vermerk einmal
+        }
+
+        return self::authorize($request, $provider, $freshLogin || $linkLabel || $again, null, $organizationId, $linkLabel, $chooseAccount);
     }
 
     /**
@@ -264,6 +271,20 @@ final class Federation
         $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel, chooseAccount: $chooseAccount);
 
         return redirect()->away($url)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Sitzung im Modul verwerfen. Es bleibt nur der Vermerk, dass beim Anbieter noch eine fremde Sitzung offen sein kann
+     * ({@see SESSION_REAUTHENTICATE}). Module mit eigener Abmeldung rufen das anstelle von `invalidate()` auf.
+     */
+    public static function invalidate(Session $session): void
+    {
+        $again = $session->get(self::SESSION_REAUTHENTICATE);
+        $session->invalidate();
+        $session->regenerateToken();
+        if (is_string($again)) {
+            $session->put(self::SESSION_REAUTHENTICATE, $again);
+        }
     }
 
     /**

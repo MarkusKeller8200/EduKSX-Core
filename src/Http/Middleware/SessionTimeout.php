@@ -7,6 +7,7 @@ use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,8 +47,7 @@ final class SessionTimeout
             $id = Auth::id();
             IdentClaims::forget($request);   // Claims von Ident mit der Sitzung löschen (#221, P221-5)
             Auth::logout();
-            $session->invalidate();
-            $session->regenerateToken();
+            Federation::invalidate($session);
             if (config('eduksx.auth.local', false)) {
                 LocalLogin::log('session.expired', null, new Actor('user', is_string($id) && Str::isUuid($id) ? $id : null), ['area' => $admin ? 'admin' : 'app']);
             }

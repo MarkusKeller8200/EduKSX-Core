@@ -610,6 +610,41 @@ final class IdentClaimsTest extends TestCase
         $this->post('/anmelden/extern/abmelden')->assertOk()->assertSee(FakeIdent::ISSUER.'/oidc/v1/end_session?client_id=', false);
     }
 
+    /** #518: Nimmt Ident die Abmeldung nicht an, gelangt im selben Browser niemand ohne neue Anmeldung hinein. */
+    public function test_nach_unvollstaendiger_abmeldung_neue_anmeldung(): void
+    {
+        $location = fn (): string => (string) $this->get('/anmelden/extern/ident')->headers->get('Location');
+        $this->login();
+        $this->post('/anmelden/extern/abmelden')->assertRedirect('/');
+        $this->assertStringNotContainsString('prompt=login', $location(), 'bestätigt abgemeldet');
+
+        $this->login();
+        $this->ident->acceptLogoutHint = false;
+        $this->post('/anmelden/extern/abmelden')->assertOk();
+        $this->assertStringContainsString('prompt=login', $location());
+        $this->assertStringContainsString('prompt=login', $location(), 'eine abgebrochene Anmeldung zählt nicht');
+        // Ident nimmt trotzdem die offene Sitzung: abgewiesen, und die Vorgabe bleibt
+        $this->ident->freshLogin = false;
+        $this->ident->authTime = CarbonImmutable::now()->subHour()->getTimestamp();
+        $this->get($this->ident->authorize($location()))->assertRedirect('/anmelden');
+        $this->assertGuest();
+        $this->assertStringContainsString('prompt=login', $location());
+        $this->ident->freshLogin = true;
+        $this->get($this->ident->authorize($location()));
+        $this->assertAuthenticated();
+        $this->assertStringNotContainsString('prompt=login', $location(), 'danach wie gewohnt');
+    }
+
+    /** Auch wenn dazwischen jemand anderes angemeldet war und dessen Sitzung endet (#518). */
+    public function test_vermerk_ueberdauert_eine_andere_sitzung(): void
+    {
+        $session = app('session.store');
+        $session->put([Federation::SESSION_REAUTHENTICATE => 'ident', 'anderes' => 'weg']);
+        Federation::invalidate($session);
+        $this->assertSame('ident', $session->get(Federation::SESSION_REAUTHENTICATE));
+        $this->assertNull($session->get('anderes'));
+    }
+
     /** AB4: abgelaufene Zustände bleiben im Cache-Treiber `database` nicht liegen. */
     public function test_abgelaufene_zustaende_werden_geloescht(): void
     {

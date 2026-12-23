@@ -355,10 +355,13 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-23: Einträge zum Lösen durch den Bestandsabgleich bleiben, solange das Konto gesperrt ist (#519, VK4 h), höchstens zehn Jahre; mit dem Konto
+  entfällt der Bezug wie bei jedem Eintrag. Danach gilt die Frist von einem Jahr ab dem Ereignis. Die Sperre läuft nicht
+  von selbst ab; die Obergrenze ist mit O40 zu bestätigen.
 - 2026-12-23: Benutzerverwaltung (#95): neuer Bestand `account_factor_resets`, AS1 und AS8 umgesetzt, neuer Punkt O43.
 - 2026-12-23: Bestätigung von Schritt 2 des Bestandsabgleichs (#517, VK4 h): ein Eintrag je bestätigende Person im Sicherheitsprotokoll,
   gleiche Frist, Auskunft und Löschung wie die übrigen Einträge; kein neuer Datenbestand. Die Schule sieht damit die interne Konto-ID der
-  Person im Betrieb. Offen: Einträge bis zum Ende der Sperre behalten, auch wenn sie länger als ein Jahr dauert.
+  Person im Betrieb.
 - 2026-12-23: Rollen im Modul vergeben (E121, F121; #509): kein neuer Datenbestand im Core, gespeichert wird in Ident; zwei Einträge im
   Sicherheitsprotokoll ohne betroffene Person; neuer Punkt O42.
 - 2026-12-23: Notfallkonten (#352): AS7 umgesetzt; Ereignisse `breakglass.*` mit Nummer und Modus, 1 Jahr, ohne Adresse und Anmeldename.
