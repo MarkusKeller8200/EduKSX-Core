@@ -75,6 +75,9 @@ final class FederatedLogin
             if ($assignment !== null && $accounts instanceof RestsAccounts) {
                 self::wake($accounts, $identity, $accountId);   // vor isLocked(): Das Ruhen endet mit einer geltenden Rolle (GR8)
                 $account = $accounts->find($accountId) ?? throw FederationFailed::because('account_missing');
+                if (IdentityLinks::accountFor($identity) !== $accountId) {
+                    throw FederationFailed::because('account_missing');   // der Abgleich hat die Verknüpfung eben gelöst
+                }
             }
             if ($accounts->isLocked($account)) {
                 throw FederationFailed::because('account_locked');

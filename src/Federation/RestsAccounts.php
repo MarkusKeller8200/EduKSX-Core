@@ -12,7 +12,9 @@ namespace EduKSX\Core\Federation;
  *   bestand, ruht nicht und verliert nach derselben Frist nur die Verknüpfung.
  * - `unknown`: wie bisher `suspend()` ohne Organisation und `delete()`.
  *
- * Übernahme durch die Person und Mitteilung nach GR8 führt das Modul. Übernimmt sie das Konto, löst das Modul die Verknüpfung.
+ * Übernahme durch die Person und Mitteilung nach GR8 führt das Modul. Übernimmt sie das Konto, ruft das Modul in einer Transaktion zuerst
+ * `IdentReconciliation::forgetAccount()` auf und ändert danach Herkunft und Verknüpfung: So wartet eine Übernahme auf einen Lauf, der
+ * das Ruhen gerade beendet, und umgekehrt. Danach prüft es, ob das Konto noch besteht.
  *
  * Verbindlich: idempotent, keine Personendaten in Ausnahmetexten, kurz halten.
  *

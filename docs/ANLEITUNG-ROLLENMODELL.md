@@ -158,6 +158,7 @@ Für Module, die die Schule nicht beim Konto speichern (Konto bei der ersten Anm
 | --- | --- |
 | Konten aus Ident und vorbestehende unterscheiden | `createdFromIdent()` |
 | Ruhen: Sitzungen beenden, keine Anmeldung, keine Anzeige, keine Benachrichtigung ausser der Mitteilung mit Frist | `rest()` |
+| Übernahme des Kontos durch die Person: in einer Transaktion zuerst den Vermerk entfernen, prüfen, ob das Konto noch besteht, dann Herkunft und Verknüpfung ändern | `IdentReconciliation::forgetAccount()`, danach das Modul |
 | Aufwachen, wenn sich die Person mit einer Rolle wieder anmeldet | `wake()` |
 | Sitzung, lokale Anmeldung und «Angemeldet bleiben» prüfen das Ruhen zusätzlich zu `isSuspended()` und `loginBlocked()` | eigener Status; `IdentReconciliation::isResting()` kennt nur das Ruhen aus dem Abgleich |
 | Löschung auf Verlangen, auch ohne Anmeldung der Person | im Modul, danach `IdentityLinks::forgetAccount()`, `IdentReconciliation::forgetAccount()`, `SecurityLog::forget()` |
