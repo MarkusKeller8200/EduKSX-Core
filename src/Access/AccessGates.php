@@ -136,6 +136,31 @@ final class AccessGates
         return AccessCheck::shows($claim, new AccessRequest($ability, $claim->organizationId, $scopes, $subject instanceof AccessRecord ? [$subject->accessRecord()] : []));
     }
 
+    /** @internal für {@see RightsOverview} */
+    public static function registered(): bool
+    {
+        return app()->bound(self::SOURCES);
+    }
+
+    /**
+     * Claims der angemeldeten Person aus den registrierten Quellen, wie sie auch das Gate liest.
+     *
+     * @internal für {@see RightsOverview}
+     *
+     * @return array{RoleClaim|null, PlatformClaim|null}
+     */
+    public static function claims(mixed $user): array
+    {
+        if ($user === null || ! app()->bound(self::SOURCES)) {
+            return [null, null];
+        }
+        /** @var array{Closure(mixed): (RoleClaim|null), (Closure(mixed): (PlatformClaim|null))|null} $sources */
+        $sources = app(self::SOURCES);
+        [$claimOf, $platformClaimOf] = $sources;
+
+        return [$claimOf($user), $platformClaimOf === null ? null : $platformClaimOf($user)];
+    }
+
     /**
      * Entscheid mit Erklärung für dasselbe Recht und Objekt wie das Gate (für Inspektor und Protokoll).
      *

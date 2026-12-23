@@ -183,6 +183,24 @@
           "pattern": "^[a-z][a-z0-9_]*$",
           "description": "Zugangsrolle des Moduls (KONZEPT-ROLLEN GR1): genau eine Modulrolle aus `roles` ohne Rechte, nur für Funktionsrollen der Mitarbeitenden. Fehlt die Angabe, führt das Modul keine. Das Schema prüft nur die Form; die Regeln prüft der Core."
         },
+        "overview_roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "description": "Modulrollen, die eine Schule an Personen vergibt und die die Rechteübersicht Mitarbeitenden ausgegraut zeigt, wenn sie sie nicht haben (KONZEPT-ROLLEN RU5). Fehlt die Angabe, erscheint keine. Das Schema prüft nur die Form; die Regeln prüft der Core."
+        },
+        "assignable_roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "description": "Modulrollen, die die Verwaltung des Moduls an einer Schule im Modul vergeben und wieder entziehen darf; gespeichert wird in Ident (KONZEPT-ROLLEN §8m VM3, VM18). Fehlt die Angabe, ist keine Rolle im Modul vergebbar. Das Aussetzen (VM10) hängt nicht an dieser Liste: Es ist für jede Modulrolle möglich, sobald das Manifest den Schlüssel führt, auch als leere Liste (VM20, VM21). Wirksam wird eine Rolle erst, wenn die Schule sie dafür freigegeben hat (`released.assignable_roles` in spec/v2/access-state). Anders als `overview_roles` zählt die Angabe zum freigegebenen Stand der Rechte (§8k). Das Schema prüft nur die Form; die Regeln prüfen Core und Ident."
+        },
         "function_roles": {
           "type": "object",
           "description": "Vorlage der Zuordnung Funktionsrolle → Modulrollen (fehlt bei mode = platform).",

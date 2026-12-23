@@ -353,6 +353,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 ## 10. Verlauf
 
 - 2026-12-23: Sperre auch für die gelöste Identität (E115, F115; #497): neu `identity_link_block_identities` (nur HMAC, höchstens 12 Monate) und `ident_reconciliation_marks.confirmed_by_ids`; offener Punkt O40.
+- 2026-12-23: Rechteübersicht der Person (E119, F119; #506): kein neuer Datenbestand, Auskunft nur an die Person selbst aus Sitzung und Zuweisungen; Sperren nennt sie nie; dass eine gesperrte Rolle fehlt, bleibt sichtbar. Restrisiko bei einem übernommenen Konto gehört in die Folgenabschätzung des Moduls (RU7).
 - 2026-12-23: Zugang über die Kontoverwaltung nach dem Lösen (E117, F117; #500): neu `identity_link_requests` (nur HMAC, höchstens 7 Tage), `involved_ids` und `released_to_id` in `identity_link_blocks`; offener Punkt O41.
 - 2026-12-23: Bestandsabgleich fragt auch nach Schritt 2 gesperrte Konten an und weckt sie bei `active` (#502, GR11): kein neuer Datenbestand im Core. Angefragt werden dieselben Angaben wie bisher (Aussteller, Subjekt, Organisation), nur bis zum Abschluss der Prüfung im Modul.
 - 2026-12-23: Zugangsrolle im Manifest gekennzeichnet (E114; #493) und ruhende Konten bei `active` wecken (#495): kein neuer Datenbestand im Core; das Modul hält den Zeitpunkt des letzten Anlasses zum Ruhen fest (O39).

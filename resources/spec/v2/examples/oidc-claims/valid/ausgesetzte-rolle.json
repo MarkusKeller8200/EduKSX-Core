@@ -1,0 +1,39 @@
+{
+  "iss": "https://ident.eduksx.ch",
+  "sub": "312845729384756201",
+  "aud": "registry",
+  "exp": 1797500300,
+  "iat": 1797500000,
+  "eduksx_orgs": [
+    {
+      "id": "0193a1b2-0000-7000-8000-00000000a001",
+      "name": "Schule Beispiel"
+    }
+  ],
+  "eduksx_roles": {
+    "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+    "version": "42",
+    "actor": "person",
+    "modules": {
+      "registry": [
+        {
+          "role": "reader",
+          "scopes": {
+            "class": "class-3a"
+          },
+          "inherited": true,
+          "assignment": "a-17",
+          "source_role": "pedagogy.teacher",
+          "valid_until": "2027-07-31T22:00:00Z"
+        }
+      ]
+    },
+    "suspended": [
+      {
+        "role": "editor",
+        "since": "2026-12-23",
+        "until": "2027-01-22"
+      }
+    ]
+  }
+}

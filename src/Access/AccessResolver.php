@@ -167,6 +167,61 @@ final class AccessResolver
     }
 
     /**
+     * Rechte je Eintrag, unabhängig von einem Objekt: was dieser Weg in seinem eigenen Geltungsbereich gibt. Der zweite Faktor
+     * gilt als bestätigt, weil ihn erst die Aktion verlangt.
+     *
+     * @internal für {@see AccessCheck::effectiveRights()}
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  list<ClaimEntry>|list<PlatformEntry>  $entries
+     * @return list<array{ClaimEntry|PlatformEntry, list<string>}>
+     */
+    public static function rights(array $manifest, array $entries, string $actor, bool $stale): array
+    {
+        if (AccessManifest::structureProblems($manifest) !== []) {
+            return [];
+        }
+        $known = [];   // Recht und Kontext → Eigenschaften oder Grund der Verweigerung
+        $definition = function (string $ability, string $context) use (&$known, $manifest, $actor, $stale): array|string {
+            return $known[$context.' '.$ability] ??= self::usable($manifest, $ability, $context, $actor, $stale, true, true);
+        };
+        $covers = function (string $ability, ClaimEntry $target) use (&$covers, $manifest, $entries, $definition): bool {
+            $properties = $definition($ability, 'organization');
+            if (is_string($properties)) {
+                return false;
+            }
+            $scopes = array_map(fn (string $id): array => [$id], $target->scopes);
+            $request = new AccessRequest($ability, $scopes['organization'][0] ?? '', $scopes);
+            foreach (self::candidates($manifest, array_values(array_filter($entries, fn (object $entry): bool => $entry instanceof ClaimEntry)), $ability) as $entry) {
+                if (self::pathProblem($properties, $entry) === null && self::scopeProblem($entry, $request) === null) {
+                    $base = AccessManifest::baseOf($ability, (array) $manifest['abilities']);
+
+                    return $base === null || $covers($base, $target);
+                }
+            }
+
+            return false;
+        };
+        $out = [];
+        foreach ($entries as $entry) {
+            $rights = [];
+            foreach ((array) ($manifest['roles'][$entry->role] ?? []) as $ability) {
+                $properties = $definition($ability, $entry instanceof PlatformEntry ? 'platform' : 'organization');
+                if (is_string($properties)) {
+                    continue;
+                }
+                $base = $entry instanceof PlatformEntry ? null : AccessManifest::baseOf($ability, (array) $manifest['abilities']);
+                if ($entry instanceof PlatformEntry || (self::pathProblem($properties, $entry) === null && ($base === null || $covers($base, $entry)))) {
+                    $rights[] = $ability;
+                }
+            }
+            $out[] = [$entry, $rights];
+        }
+
+        return $out;
+    }
+
+    /**
      * Geltungsbereiche zweier Wege zugleich; null, wenn ein Typ in beiden mit verschiedenen IDs steht.
      *
      * @param  array<string, string>  $one
@@ -193,9 +248,18 @@ final class AccessResolver
      */
     private static function ability(array $manifest, string $name, string $context, string $actor, bool $stale, bool $stepUp, bool $secondFactor = false): array|string
     {
-        if (AccessManifest::structureProblems($manifest) !== []) {
-            return AccessDecision::MANIFEST_INVALID;
-        }
+        return AccessManifest::structureProblems($manifest) !== [] ? AccessDecision::MANIFEST_INVALID
+            : self::usable($manifest, $name, $context, $actor, $stale, $stepUp, $secondFactor);
+    }
+
+    /**
+     * Wie {@see ability()}, für ein schon geprüftes Manifest.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return array<string, mixed>|string
+     */
+    private static function usable(array $manifest, string $name, string $context, string $actor, bool $stale, bool $stepUp, bool $secondFactor): array|string
+    {
         /** @var array{mode: string, abilities: array<string, array<string, mixed>>} $manifest */
         $ability = $manifest['abilities'][$name] ?? null;
         if ($ability === null) {

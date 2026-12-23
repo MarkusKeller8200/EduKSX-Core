@@ -1,0 +1,25 @@
+{
+  "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+  "module": "registry",
+  "security_version": 118,
+  "configuration_version": "42",
+  "generated_at": "2026-12-17T22:31:00Z",
+  "complete": false,
+  "since": 118,
+  "entries": [],
+  "released": {
+    "roles": {
+      "admin": {
+        "administration.pupils.read": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+        "administration.pupils.update": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      },
+      "member": {},
+      "clerk": {
+        "administration.pupils.read": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f"
+      }
+    },
+    "assignable_roles": [
+      "clerk"
+    ]
+  }
+}

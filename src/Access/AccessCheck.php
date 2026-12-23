@@ -60,6 +60,26 @@ final class AccessCheck
     }
 
     /**
+     * Geltende Einträge des Claims mit den Rechten, die jeder gibt; für die Rechteübersicht der Person (#506). Dieselben
+     * Bedingungen wie {@see decide()} und {@see decidePlatform()}, wie bei {@see shows()} ohne Protokoll und mit bestätigtem
+     * zweitem Faktor. Gibt nie einen Zugriff frei.
+     *
+     * @internal für {@see RightsOverview}
+     *
+     * @return list<array{ClaimEntry|PlatformEntry, list<string>}>
+     */
+    public static function effectiveRights(RoleClaim|PlatformClaim $claim): array
+    {
+        if (! AccessState::enabled() || AccessState::localUnconfirmed() || ! AccessSession::accepts($claim)) {
+            return [];
+        }
+        $entries = $claim instanceof PlatformClaim ? AccessState::allowedPlatform($claim) : AccessState::allowed($claim);
+        $stale = AccessState::isStale($claim instanceof PlatformClaim ? AccessState::PLATFORM : $claim->organizationId, AccessState::sourceOf($claim));
+
+        return AccessResolver::rights(self::manifest($claim), $entries, $claim->actor, $stale);
+    }
+
+    /**
      * Rechnung ohne Protokoll: Entscheid und Angaben für das Protokoll.
      *
      * @return array{AccessDecision, array<string, mixed>}

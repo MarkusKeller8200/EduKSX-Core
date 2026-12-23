@@ -179,6 +179,17 @@
               "pattern": "^[a-f0-9]{64}$"
             }
           }
+        },
+        "assignable_roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "maxLength": 64
+          },
+          "description": "Modulrollen, die die Schule für die Vergabe im Modul freigegeben hat (KONZEPT-ROLLEN §8m VM3, VM19). Nur bei context = organization. Fehlt die Angabe oder ist sie leer, ist keine Rolle im Modul vergebbar. Nur Schlüssel von Rollen, keine Personendaten."
         }
       }
     }
@@ -242,6 +253,29 @@
         "required": [
           "organization_id"
         ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "context": {
+            "const": "platform"
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "then": {
+        "properties": {
+          "released": {
+            "not": {
+              "required": [
+                "assignable_roles"
+              ]
+            }
+          }
+        }
       }
     }
   ]

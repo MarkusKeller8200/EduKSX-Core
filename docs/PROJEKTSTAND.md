@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (90): Vorbau für 0.13.0, nicht vor der fertigen 0.12.0 auf `main`: Rechteübersicht der Person (#506; Rollenkonzept 1.55,
+> E119), Schlüssel `overview_roles`, Schemas auf dem Stand EduKSX-Architektur 3326a3f; Einstieg in die Rechteverwaltung und leichte Stufe in der
+> Oberfläche (#507; 1.56, E120); Kontoauswahl nach einer Abweisung (#508, AM31). Keine Migration.
+>
 > Stand 23.12.2026 (89): Vorabversion 0.12.0-beta.12 mit den kleinen Punkten aus (88) und Diensten mit Token von Ident: zulässige Organisationen
 > (#445), Zugriffe mit Fachrechten einzeln im Protokoll (#446), Form des Tokens (#449), Sperrstand (#454); Rollenkonzept 1.54, E118. Eine
 > empfohlene Migration (Index). Offen für 0.12.0: Prüfung auf test.

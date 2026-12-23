@@ -111,7 +111,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_from?: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, origin?: string, source_role: string, valid_from?: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         if (! isset($data['eduksx_roles'])) {
@@ -139,6 +139,9 @@ final readonly class RoleClaim
 
         $entries = [];
         foreach ($roles['modules'][$module] ?? [] as $entry) {
+            if (($entry['origin'] ?? 'function') !== 'function') {
+                continue;   // im Modul vergebene Rolle (KONZEPT-ROLLEN §8m): gibt nichts frei, bis der Core sie kennt (#509)
+            }
             foreach (array_keys($entry['scopes']) as $type) {
                 $type = (string) $type;
                 if (! ScopeTypes::has($type)) {

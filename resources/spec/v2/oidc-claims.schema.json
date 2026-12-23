@@ -365,25 +365,118 @@
               "$ref": "#/$defs/entry"
             }
           }
+        },
+        "suspended": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "Im Modul ausgesetzte Rollen der eigenen Person, nur für die Anzeige in der Rechteübersicht (KONZEPT-ROLLEN §8m VM12, VM21). Kein Eintrag hier ist eine Rolle: Der Core liest daraus nie ein Recht (MX2). Ohne Grund und ohne handelnde Person. Nur bei actor = person.",
+          "items": {
+            "type": "object",
+            "required": [
+              "role",
+              "since",
+              "until"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "description": "Ausgesetzte Modulrolle des empfangenden Moduls.",
+                "maxLength": 64
+              },
+              "since": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "Beginn der Aussetzung, als Tag."
+              },
+              "until": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "Ende der Aussetzung, als Tag; danach wirkt die Rolle von selbst wieder."
+              }
+            }
+          },
+          "uniqueItems": true
         }
       },
-      "if": {
-        "properties": {
-          "actor": {
-            "const": "service"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "actor": {
+                "const": "service"
+              }
+            },
+            "required": [
+              "actor"
+            ]
+          },
+          "then": {
+            "properties": {
+              "modules": {
+                "maxProperties": 0
+              }
+            }
           }
         },
-        "required": [
-          "actor"
-        ]
-      },
-      "then": {
-        "properties": {
-          "modules": {
-            "maxProperties": 0
+        {
+          "if": {
+            "properties": {
+              "actor": {
+                "enum": [
+                  "service",
+                  "guest"
+                ]
+              }
+            },
+            "required": [
+              "actor"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "suspended"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "actor": {
+                "const": "guest"
+              }
+            },
+            "required": [
+              "actor"
+            ]
+          },
+          "then": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "items": {
+                    "not": {
+                      "properties": {
+                        "origin": {
+                          "const": "module"
+                        }
+                      },
+                      "required": [
+                        "origin"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         }
-      }
+      ]
     },
     "eduksx_platform": {
       "type": "object",
@@ -450,8 +543,7 @@
         "role",
         "scopes",
         "inherited",
-        "assignment",
-        "source_role"
+        "assignment"
       ],
       "additionalProperties": false,
       "properties": {
@@ -559,7 +651,7 @@
         "source_role": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
-          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt, z. B. pedagogy.teacher oder org.pedagogy.cycle3_head. Ein Dienst (actor = service) trägt keine Einträge: Seine Rechte stehen im Claim scope (KONZEPT-ROLLEN §8i)."
+          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt, z. B. pedagogy.teacher oder org.pedagogy.cycle3_head. Ein Dienst (actor = service) trägt keine Einträge: Seine Rechte stehen im Claim scope (KONZEPT-ROLLEN §8i). Fehlt nur bei origin = module."
         },
         "valid_from": {
           "type": "string",
@@ -582,30 +674,76 @@
           "minLength": 1,
           "maxLength": 100,
           "description": "ID der Quellzuweisung der Delegation."
+        },
+        "origin": {
+          "enum": [
+            "function",
+            "module"
+          ],
+          "description": "Herkunft der Zuweisung: function = aus einer Funktionsrolle über die Zuordnung (Vorgabe, wenn das Feld fehlt); module = Modulzuweisung, im Modul vergeben und in Ident gespeichert (KONZEPT-ROLLEN §8m VM2, VM20). Eine Modulzuweisung trägt keine Funktionsrolle, ist nie geerbt und nie delegiert und immer befristet."
         }
       },
-      "if": {
-        "properties": {
-          "delegated": {
-            "const": true
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "delegated": {
+                "const": true
+              }
+            },
+            "required": [
+              "delegated"
+            ]
+          },
+          "then": {
+            "required": [
+              "delegated_from"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "delegated_from"
+              ]
+            }
           }
         },
-        "required": [
-          "delegated"
-        ]
-      },
-      "then": {
-        "required": [
-          "delegated_from"
-        ]
-      },
-      "else": {
-        "not": {
-          "required": [
-            "delegated_from"
-          ]
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "module"
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
+          "then": {
+            "required": [
+              "valid_until"
+            ],
+            "not": {
+              "required": [
+                "source_role"
+              ]
+            },
+            "properties": {
+              "inherited": {
+                "const": false
+              },
+              "delegated": {
+                "const": false
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "source_role"
+            ]
+          }
         }
-      }
+      ]
     },
     "platform_entry": {
       "type": "object",

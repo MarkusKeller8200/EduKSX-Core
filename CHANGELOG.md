@@ -7,6 +7,18 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Mit einem anderen Konto anmelden (#508; Plan OIDC AM31):** Gilt das Konto beim Anmeldedienst nicht für diese Anwendung, liegt neben dem
+  Hinweis eine Adresse in der Sitzung (`Federation::OTHER_ACCOUNT`), die beim Anmeldedienst die Kontoauswahl verlangt. **Im Modul:** Link auf
+  der Anmeldeseite anzeigen, Text `eduksx::auth.federation_other_account`. Vor dem Einsatz mit Ident auf test erproben.
+- **Einstieg in die Rechteverwaltung (#507; Rollenkonzept 1.56, E120):** `/rechte` führt auf die erste Seite, die das Konto öffnen darf, statt auf
+  403. «Plattformbetrieb» öffnet auch, wer nur fachliche Plattformrollen vergeben darf (`grant_ability`): vergeben ohne zweite Person,
+  überprüfen und entziehen, ohne die übrigen Plattformrollen zu sehen. Der Plattformbetrieb bestätigt dort, dass er eine Vergabe gesichtet hat.
+  Module mit eigener Fassung der Ansicht `access/platform.blade.php` ergänzen Formular und Schritte.
+- **Rechteübersicht der Person (#506; Rollenkonzept 1.55, E119; Architektur RO29):** `RightsOverview::current()` liefert die eigenen Rollen
+  der Sitzung mit Herkunft, Gültigkeit und wirksamen Rechten, getrennt davon ruhende, abgelaufene und noch nicht gültige lokale Rollen, dazu
+  für Mitarbeitende ausgegraut die Rollen aus dem neuen freiwilligen Schlüssel `overview_roles` im Manifest. Keine Migration. **Im Modul:** Texte mit
+  `Access\DescribesRights` liefern und den Baustein `RightsOverview` aus EduKSX-UI einbauen; `overview_roles` erst ergänzen, wenn Ident den Schlüssel
+  kennt. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
 - **Dienste mit Token von Ident: Organisation, Sperre, Form (#445, #449, #454; Rollenkonzept 1.54, E118; Architektur RO26):** Weiterhin ab Werk
   aus. Ein Token gilt nur für die Organisationen der Instanz (`EDUKSX_IDENT_SERVICE_ORGANIZATIONS` oder
   `IdentServiceTokens::organizationsUsing()`), ohne Angabe gilt keines. Wird ein Dienst in Ident gesperrt, endet der Zugang sofort; ohne
