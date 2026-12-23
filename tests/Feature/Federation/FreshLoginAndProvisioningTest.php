@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
@@ -195,6 +196,23 @@ final class FreshLoginAndProvisioningTest extends TestCase
         $this->assertSame($this->ident->organization, $assignment->organizationId);
         $this->assertSame('neu-1', IdentityLinks::accountForSubject(FakeIdent::ISSUER, $this->ident->subject));
         $this->assertStringNotContainsString('neu@example.test', (string) json_encode(session()->all()));
+    }
+
+    /** Ein eigener Abschluss reicht Angaben und Zuweisung weiter; die Regeln von FederatedLogin gelten unverändert (#414). */
+    public function test_eigener_abschluss_reicht_angaben_und_zuweisung_weiter(): void
+    {
+        $this->ident->extraClaims = ['email' => 'neu@example.test', 'email_verified' => true, 'given_name' => 'Beispiel', 'family_name' => 'nicht freigegeben'];
+        Federation::completeUsing(fn (Request $request, Identity $identity, array $profile, ?ModuleAssignment $assignment) => FederatedLogin::complete($request, $identity, $this->accounts, $profile, $assignment));
+        $this->beforeApplicationDestroyed(fn () => Federation::completeUsing(null));
+
+        $this->get($this->callbackFrom('/anmelden/extern/ident'));
+        $this->assertSame([], $this->accounts->calls);   // ohne Zuweisung weiterhin kein Datensatz
+
+        $this->assigned();
+        $this->get($this->callbackFrom('/anmelden/extern/ident'));
+        $this->assertCount(1, $this->accounts->calls);
+        $this->assertEquals(['email' => 'neu@example.test', 'given_name' => 'Beispiel'], $this->accounts->calls[0][0]);
+        $this->assertSame(1, DB::table(Federation::TABLE)->where('account_id', 'neu-1')->count());
     }
 
     public function test_ohne_zuweisung_entsteht_kein_datensatz(): void

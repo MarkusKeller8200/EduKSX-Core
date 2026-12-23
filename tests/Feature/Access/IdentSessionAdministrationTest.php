@@ -5,9 +5,12 @@ namespace EduKSX\Core\Tests\Feature\Access;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
+use EduKSX\Core\Access\AccessCheck;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessLockRefused;
 use EduKSX\Core\Access\AccessLocks;
+use EduKSX\Core\Access\AccessRequest;
+use EduKSX\Core\Access\AccessSession;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
@@ -70,6 +73,32 @@ final class IdentSessionAdministrationTest extends BesideIdentTestCase
         $request->attributes->set(AccessGates::ROLE_CLAIM, self::claim($entries, $subject));
 
         return $request;
+    }
+
+    /**
+     * E108, F45, R29: Der freigegebene Stand des Manifests gehört zur lokalen Quelle. Ein Claim aus Ident braucht ihn nicht
+     * und wird von ihm nicht eingeschränkt; ein lokaler Claim bekommt ohne ihn weiter kein Recht.
+     */
+    public function test_local_release_does_not_limit_claims_from_ident(): void
+    {
+        config(['eduksx.access_mappings.enabled' => true]);
+        $request = new AccessRequest('terms.read', self::LED, ['organization' => [self::LED]]);
+
+        $this->identSession([[]]);
+        $claim = self::claim([[]]);
+        $this->assertTrue(self::reads(self::LED, $claim)->allowed);
+        $this->assertCount(1, AccessCheck::scopes($claim, $request, ['organization']));
+
+        // Rechte, die das Manifest nicht kennt, gibt auch Ident nicht
+        config(['eduksx.access.roles.reader' => []]);
+        $this->assertFalse(self::reads(self::LED, $claim)->allowed);
+        config(['eduksx.access.roles.reader' => ['terms.read']]);
+
+        self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $local = AccessSession::roleClaim($this->signedIn(self::PERSON), self::ORG, self::PERSON);
+        $this->assertNotNull($local);
+        $this->assertFalse(self::reads(self::ORG, $local)->allowed);
+        $this->assertSame([], AccessCheck::scopes($local, new AccessRequest('terms.read', self::ORG, ['organization' => [self::ORG]]), ['organization']));
     }
 
     /** Im Übergang: überprüfen, sperren und entziehen, aber nichts Neues (MX9, MX11). */

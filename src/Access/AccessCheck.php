@@ -83,7 +83,7 @@ final class AccessCheck
             // erhöhter Schutz: ohne Referenz der Datensätze kein vollständiger Nachweis, also kein Zugriff (E77 k, E68)
             return [new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $extra];
         }
-        $manifest = self::manifest($claim->organizationId);
+        $manifest = self::manifest($claim);
         $extra = self::elevatedDetails($manifest, $request, false);
         if ($extra !== [] && $extra['records'] === []) {
             return [new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $extra];
@@ -202,7 +202,7 @@ final class AccessCheck
     public static function scopes(RoleClaim $claim, AccessRequest $request, array $types): array
     {
         $paths = ['scopes' => [], 'assignments' => []];
-        $manifest = self::manifest($claim->organizationId);
+        $manifest = self::manifest($claim);
         if (AccessManifest::elevated(self::manifest(), $request->ability) || AccessManifest::elevated($manifest, $request->ability)) {
             // erhöhter Schutz (E77 k): keine Abfrage über Geltungsbereiche, weil sie keine Referenzen der Datensätze nennt.
             // Das Modul grenzt mit dem Grundrecht ein und prüft je Datensatz mit decide().
@@ -323,14 +323,15 @@ final class AccessCheck
     }
 
     /**
-     * Manifest des Moduls; mit Organisation der für sie freigegebene Stand ({@see ManifestReleases}, R29).
+     * Manifest des Moduls; mit Claim der für seine Organisation freigegebene Stand ({@see ManifestReleases}, R29). Der
+     * lokale Stand gilt nur für Claims aus diesem Modul: Bei Claims aus Ident gibt Ident die Zuordnung frei (E108).
      *
      * @return array<array-key, mixed>
      */
-    private static function manifest(?string $organizationId = null): array
+    private static function manifest(?RoleClaim $claim = null): array
     {
-        if ($organizationId !== null && RoleMappings::enabled()) {
-            return ManifestReleases::effective($organizationId);
+        if ($claim !== null && RoleMappings::enabled() && AccessState::sourceOf($claim) === AccessState::LOCAL) {
+            return ManifestReleases::effective($claim->organizationId);
         }
         $manifest = config('eduksx.access');
 
