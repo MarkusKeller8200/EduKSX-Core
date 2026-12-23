@@ -3,12 +3,13 @@
 namespace EduKSX\Core\Tests\Feature\Events;
 
 use Closure;
+use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\RestsAccounts;
 use Illuminate\Contracts\Auth\Authenticatable;
 use LogicException;
 
 /** Kontomodell ohne Organisation beim Konto; die Wege mit Organisation dürfen nie laufen. */
-final class RestingAccounts extends LifecycleOnlyAccounts implements RestsAccounts
+final class RestingAccounts extends LifecycleOnlyAccounts implements ManagesIdentityLinks, RestsAccounts
 {
     /** @var list<string> */
     public array $fromIdent = [];
@@ -40,6 +41,23 @@ final class RestingAccounts extends LifecycleOnlyAccounts implements RestsAccoun
         unset($this->resting[$accountId]);
         $this->calls[] = ['wake', $accountId];
     }
+
+    public function endingLink(string $accountId, string $provider): void
+    {
+        $this->calls[] = ['endingLink', $accountId];
+    }
+
+    public function hasOtherLogin(Authenticatable $account, string $provider): bool
+    {
+        return true;
+    }
+
+    public function mayManageLinks(Authenticatable $manager, Authenticatable $account): bool
+    {
+        return false;
+    }
+
+    public function linkChanged(Authenticatable $account, string $provider, string $change): void {}
 
     public function suspend(string $accountId, ?string $organizationId): void
     {

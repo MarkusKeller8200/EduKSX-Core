@@ -3,12 +3,15 @@
 namespace EduKSX\Core\Events;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AccountReconciliation;
+use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\RestsAccounts;
 use EduKSX\Core\Module;
@@ -135,6 +138,9 @@ final class IdentReconciliation
         }
         if (self::perAccount() && ! Federation::accounts() instanceof RestsAccounts) {
             return 'Bestandsabgleich je Konto: Das Kontomodell des Moduls setzt Federation\\RestsAccounts nicht um.';
+        }
+        if (self::perAccount() && ! FederatedSessions::enabled() && ! Federation::accounts() instanceof ManagesIdentityLinks) {
+            return 'Bestandsabgleich je Konto: Sitzungen aus Ident lassen sich nicht beenden (Federation\\ManagesIdentityLinks umsetzen oder eduksx.federation.backchannel_logout einschalten).';
         }
         if (! IdentAccountStatusClient::configured()) {
             return 'Adresse (https) oder Dienst-Token für den Bestandsabgleich fehlt (eduksx.ident_reconciliation).';
@@ -456,7 +462,7 @@ final class IdentReconciliation
             [$accountId, $organizationId] = explode('|', $key);
             $mark = $existing[$key] ?? null;
             try {
-                self::suspend($accounts, $accountId, $organizationId);
+                self::suspend($accounts, $provider, $accountId, $organizationId);
             } catch (Throwable $e) {
                 $counts['failed']++;
                 $suspendFailed++;
@@ -472,7 +478,7 @@ final class IdentReconciliation
             }
             $existing[$key] = ['id' => $mark['id'] ?? '', 'account_id' => $accountId, 'organization_id' => $organizationId, 'status' => $status, 'state_id' => (string) $stateId, 'first_seen_at' => $now->toDateTimeString(), 'recount' => false];
             if ($organizationId === self::LINK_SCOPE) {
-                continue;   // noch keine Wirkung auf das Konto
+                continue;   // das Konto selbst bleibt, nur die Sitzungen aus Ident enden
             }
             $counts['suspended']++;
             self::audit(self::isAccountScope($organizationId) ? 'account.suspended_by_reconciliation' : 'membership.suspended_by_reconciliation', $provider, $accountId, $organizationId, $status);
@@ -765,9 +771,11 @@ final class IdentReconciliation
     }
 
     /** Schritt 1 im Modul. */
-    private static function suspend(AccountReconciliation $accounts, string $accountId, string $organizationId): void
+    private static function suspend(AccountReconciliation $accounts, Provider $provider, string $accountId, string $organizationId): void
     {
         if ($organizationId === self::LINK_SCOPE) {
+            self::endSessions($accounts, $provider, $accountId);
+
             return;
         }
         if ($organizationId === self::REST_SCOPE && $accounts instanceof RestsAccounts) {
@@ -776,6 +784,18 @@ final class IdentReconciliation
             return;
         }
         $accounts->suspend($accountId, $organizationId === self::ACCOUNT_SCOPE ? null : $organizationId);
+    }
+
+    /** Konto von vor der Verknüpfung (VK5, BA17): Es bleibt, aber Sitzungen und Token aus Ident enden sofort. */
+    private static function endSessions(AccountReconciliation $accounts, Provider $provider, string $accountId): void
+    {
+        foreach (DB::table(Federation::TABLE)->where('issuer', $provider->issuer)->where('account_id', $accountId)->pluck('subject')->all() as $subject) {
+            IdentClaims::forgetSubject($provider->issuer, (string) $subject);
+            FederatedSessions::endSubject($provider->issuer, (string) $subject);
+        }
+        if ($accounts instanceof ManagesIdentityLinks) {
+            $accounts->endingLink($accountId, $provider->key);
+        }
     }
 
     /** Schritt 1 im Modul aufheben. */

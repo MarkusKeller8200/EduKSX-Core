@@ -9,7 +9,8 @@ namespace EduKSX\Core\Federation;
  *
  * - `removed` und `unassigned`: Ein aus Ident entstandenes Konto ruht sofort ({@see rest()}). Bestätigen es die folgenden
  *   Läufe, löscht der Core es frühestens nach 30 Tagen mit `delete()`. Ein Konto, das schon vor der Verknüpfung
- *   bestand, ruht nicht und verliert nach derselben Frist nur die Verknüpfung.
+ *   bestand, ruht nicht: Sitzungen und Token aus Ident enden sofort ({@see ManagesIdentityLinks::endingLink()}, VK5), nach
+ *   derselben Frist verliert es nur die Verknüpfung. Gelöscht wird es nie.
  * - `unknown`: wie bisher `suspend()` ohne Organisation und `delete()`.
  *
  * Übernahme durch die Person und Mitteilung nach GR8 führt das Modul. Übernimmt sie das Konto, ruft das Modul in einer Transaktion zuerst

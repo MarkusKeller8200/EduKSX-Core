@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Events;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Federation\FederatedLogin;
+use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
@@ -144,11 +145,12 @@ final class IdentReconciliationPerAccountTest extends TestCase
         $this->ident['sub-0008'] = 'removed';
         $this->assertSame(0, IdentReconciliation::run()['suspended']);
         $this->assertFalse(IdentReconciliation::isResting($this->acc(8)));
+        $this->assertSame([['endingLink', $this->acc(8)]], $this->accounts->calls, 'Sitzungen aus Ident enden sofort (VK5)');
         $this->assertSame(0, $this->runAfter(29 * 24)['executed']);
         $this->assertNotNull(IdentityLinks::accountForSubject(self::ISSUER, 'sub-0008'));
 
         $this->assertSame(1, $this->runAfter(24)['executed']);
-        $this->assertSame([], $this->accounts->calls, 'das Konto selbst bleibt unberührt');
+        $this->assertSame([['endingLink', $this->acc(8)]], $this->accounts->calls, 'das Konto selbst bleibt unberührt');
         $this->assertNull(IdentityLinks::accountForSubject(self::ISSUER, 'sub-0008'));
         $this->assertSame(0, $this->marks());
         $this->assertSame(1, DB::table('security_events')->where('action', 'identity.unlinked')->count());
@@ -161,7 +163,7 @@ final class IdentReconciliationPerAccountTest extends TestCase
         $this->ident = [];
 
         $this->assertSame(1, $this->runAfter(1)['released']);
-        $this->assertSame([['rest', $this->acc(1)], ['wake', $this->acc(1)]], $this->accounts->calls);
+        $this->assertSame([['rest', $this->acc(1)], ['endingLink', $this->acc(8)], ['wake', $this->acc(1)]], $this->accounts->calls);
         $this->assertSame(0, $this->marks());
     }
 
@@ -304,7 +306,20 @@ final class IdentReconciliationPerAccountTest extends TestCase
         IdentReconciliation::run();
 
         $this->assertSame(2, IdentReconciliation::releaseAll('0193a1b2-0000-7000-8000-00000000c0de', 'Abgleich wird ausgeschaltet'));
-        $this->assertSame([['rest', $this->acc(1)], ['wake', $this->acc(1)]], $this->accounts->calls);
+        $this->assertSame([['rest', $this->acc(1)], ['endingLink', $this->acc(8)], ['wake', $this->acc(1)]], $this->accounts->calls);
+    }
+
+    /** VK5: Eine laufende Sitzung aus Ident endet auch ohne eigene Umsetzung im Modul. */
+    public function test_sitzung_eines_vorbestehenden_kontos_aus_ident_endet_sofort(): void
+    {
+        config(['eduksx.federation.routes' => true, 'eduksx.federation.backchannel_logout' => true]);
+        $session = fn (int $n): array => FederatedSessions::describe(new Identity('ident', self::ISSUER, 'sub-000'.$n));
+        [$gone, $other] = [$session(8), $session(7)];
+        $this->ident['sub-0008'] = 'unassigned';
+        $this->runAfter(1);
+
+        $this->assertTrue(FederatedSessions::loggedOut($gone));
+        $this->assertFalse(FederatedSessions::loggedOut($other));
     }
 
     public function test_ohne_umsetzung_im_modul_nicht_eingerichtet(): void

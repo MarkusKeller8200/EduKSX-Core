@@ -18,7 +18,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Bestandsabgleich je Konto (#488; Architektur BA17):** Module, die die Schule nicht beim Konto speichern, fragen Ident ohne
   Organisation: `eduksx.ident_reconciliation.per_account` = `true` im Modul und Kontomodell mit `Federation\RestsAccounts`. Ohne
   Zuweisung oder Zugehörigkeit ruht das Konto sofort; nach 30 Tagen mit bestätigtem Stand löscht das Modul ein aus Ident
-  entstandenes Konto, ein vorbestehendes verliert nur die Verknüpfung. Meldet sich die Person vorher mit einer Rolle an, wacht
+  entstandenes Konto. Bei einem vorbestehenden enden die Sitzungen aus Ident sofort (`ManagesIdentityLinks::endingLink()` oder
+  `backchannel_logout`), nach der Frist verliert es nur die Verknüpfung. Meldet sich die Person vorher mit einer Rolle an, wacht
   es auf. Ident erlaubt die Form je Modul; sonst meldet die Systemprüfung `form_not_allowed`. Keine Migration.
 - **Konto erst nach einem Hinweis, Name und Adresse in einer zweiten Anfrage (#489; Plan OIDC AM24, Architektur FA8, GR5, GR6):** Die
   gewöhnliche Anmeldung über Ident verlangt weder Name noch E-Mail-Adresse. Gibt es kein Konto und darf eines entstehen, zeigt
