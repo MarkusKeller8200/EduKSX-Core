@@ -30,6 +30,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `2026_12_23_000300` mit `vendor:publish --tag=eduksx-service-account-migrations`.
 - **Rollenkonzept (#447; E108 b, Architektur MX20):** Rollen mit AHV-Nummer oder besonderen Angaben von Lernenden hängen an
   `administration.pupils`, nie an `administration.clerk`. Reine Dokumentation.
+- **Abmelden bei EduKSX-Ident ohne Rückfrage (#456, KONZEPT-ANMELDUNG §4c):** Das Abmelden im Modul beendet auch die Sitzung bei
+  EduKSX-Ident. Der Core bewahrt dafür das zuletzt erhaltene ID-Token verschlüsselt mit der Sitzung auf und sendet es beim
+  Abmelden direkt an EduKSX-Ident, nie über den Browser. Gelingt das nicht, führt eine Seite mit Hinweis dorthin
+  (`eduksx::federation-logout`, eigene Ansicht mit `eduksx.federation.logout_view`). Bestehende Sitzungen melden sich bis zur
+  nächsten Anmeldung oder Erneuerung wie bisher ab. Keine Migration. **Im Modul:** Die Seite nach dem Abmelden zeigt die
+  Meldung `status` aus der Sitzung an.
+- **Maskierung im Protokoll auch für Ausnahmen und andere Objekte im Kontext (#458):** Klasse, Datei und Zeile bleiben erhalten.
+- **Eine gescheiterte Bestätigung über EduKSX-Ident steht nur noch einmal im Sicherheitsprotokoll (#459).**
 - **Höchstens eine Verknüpfung je Konto und Anbieter (#453, KONZEPT-ANMELDUNG §4a):** Ein zweites Verknüpfen wird abgewiesen,
   nach der Bestätigung mit Grund; die bestehende Verknüpfung bleibt.
   Notfallkonten lassen sich nicht verknüpfen. **Migrationen nötig** (`--tag=eduksx-federation-migrations`). Reihenfolge:

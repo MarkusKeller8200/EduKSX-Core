@@ -33,9 +33,13 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F1
 | Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431, #434 (Freigabe per Kachel 22.12.2026) | Erledigt |
 | #439 (Organisation bei der Anmeldung anfordern oder fest vorgeben), Plan OIDC §11 AM11/AM12; Registry #432 wartet darauf. Grenze bei Personen mit mehreren Organisationen: AM12, Weg klärt EduKSX-Architektur | Im Test |
 | #453 (höchstens eine Verknüpfung je Konto und Anbieter; Lösen und Freigeben), Plan OIDC §11 AM13 bis AM16; vor der fertigen 0.11.0. Seite zum Lösen liefert das Modul | Im Test |
+| #456 (Abmelden bei Ident ohne Rückfrage), Plan OIDC §11 AM17 | Im Test |
+| #458 (Maskierung auch für Ausnahmen im Kontext) | Im Test |
+| #459 (gescheiterte Bestätigung nur einmal im Protokoll) | Im Test |
 | Vorabversion 0.11.0-beta.4 mit #439 (Freigabe per Kachel 22.12.2026) | Erledigt |
-| Glossary und Registry auf test auf 0.11.0-beta.4 umstellen und dort #401, #402 und #405 prüfen | Offen |
-| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434, #439 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| Vorabversion 0.11.0-beta.5 mit #453, #456, #458, #459 (Freigabe per Kachel 23.12.2026) | Erledigt |
+| Glossary auf test auf 0.11.0-beta.5 umstellen und dort prüfen; #402 und #405 sind mit beta.1 gut, #401 zum Teil | Offen |
+| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434, #439, #453, #456, #458, #459 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
 

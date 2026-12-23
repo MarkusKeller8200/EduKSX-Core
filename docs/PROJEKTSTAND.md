@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (70): Vorabversion 0.11.0-beta.5 mit #453 (höchstens eine Verknüpfung je Konto und Anbieter), #456 (Abmelden
+> bei Ident ohne Rückfrage), #458 (Maskierung) und #459 (Protokoll der Bestätigung), zum Prüfen auf test.
+>
 > Stand 22.12.2026 (69): Vorabversion 0.11.0-beta.4 mit #439 (Organisation bei der Anmeldung über Ident), zum Prüfen auf test.
 >
 > Stand 22.12.2026 (68): Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431 und #434, zum Prüfen auf test.

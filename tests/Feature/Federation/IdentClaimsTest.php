@@ -23,6 +23,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\Events\WritingKey;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
@@ -35,6 +36,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -316,6 +318,95 @@ final class IdentClaimsTest extends TestCase
         $this->assertSame(0, self::cacheEntries());
         $this->assertCount(1, $this->ident->revoked);
         $this->assertStringStartsWith('fake-refresh-', $this->ident->revoked[0]);
+    }
+
+    /** #456, KONZEPT-ANMELDUNG §4c: Das Token geht nie über den Browser. */
+    public function test_abmelden_beendet_die_sitzung_bei_ident_ohne_rueckfrage(): void
+    {
+        $this->login();
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(20));   // Token längst abgelaufen
+        $response = $this->post('/anmelden/extern/abmelden');
+
+        $response->assertRedirect('/')->assertSessionHas('status', __('eduksx::auth.federation_logout_done'));
+        $this->assertCount(1, $this->ident->endedSessions);
+        $form = $this->ident->endedSessions[0];
+        $this->assertStringStartsWith('eyJ', $form['id_token_hint']);
+        $this->assertSame(['id_token_hint', 'client_id', 'post_logout_redirect_uri'], array_keys($form));
+        $this->assertSame(0, self::cacheEntries());
+        $this->assertStringNotContainsString($form['id_token_hint'], urldecode($response->headers.$response->getContent()));
+    }
+
+    public function test_abmelden_zeigt_den_weg_zu_ident_wenn_der_hinweis_nicht_gilt(): void
+    {
+        $this->login();
+        $this->ident->acceptLogoutHint = false;
+        $response = $this->post('/anmelden/extern/abmelden');
+
+        $response->assertOk()->assertSee(__('eduksx::auth.federation_logout_hint'))->assertSee(FakeIdent::ISSUER.'/oidc/v1/end_session?client_id=', false)
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->assertStringNotContainsString('id_token_hint', (string) $response->getContent());
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertSame(0, self::cacheEntries());
+    }
+
+    public function test_abmelden_zeigt_den_weg_zu_ident_auch_wenn_ident_nicht_antwortet(): void
+    {
+        $this->login();
+        Cache::flush();   // Zustand und Discovery weg
+        $this->ident->mode = 'down';
+        $this->post('/anmelden/extern/abmelden')->assertOk()->assertSee(FakeIdent::ISSUER.'/oidc/v1/end_session?client_id=', false);
+    }
+
+    /** AB4: abgelaufene Zustände bleiben im Cache-Treiber `database` nicht liegen. */
+    public function test_abgelaufene_zustaende_werden_geloescht(): void
+    {
+        Schema::create('cache', function (Blueprint $t): void {
+            $t->string('key')->primary();
+            $t->mediumText('value');
+            $t->bigInteger('expiration');
+        });
+        Schema::create('cache_locks', function (Blueprint $t): void {
+            $t->string('key')->primary();
+            $t->string('owner');
+            $t->bigInteger('expiration');
+        });
+        config()->set('cache.default', 'database');
+        config()->set('cache.stores.database', ['driver' => 'database', 'table' => 'cache', 'connection' => null]);
+        config()->set('session.lifetime', 720);
+        Cache::put('modul', 'bleibt', 60);
+        $this->login();
+        $states = fn (): int => DB::table('cache')->where('key', 'like', '%eduksx.ident_claims.%')->count();
+        $before = $states();
+        $this->assertGreaterThan(0, $before);
+        $this->assertSame(0, IdentClaims::prune());
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(IdentClaims::MAX_TTL + 1));
+        $this->assertSame($before, IdentClaims::prune());
+        $this->assertSame(0, $states());
+        $this->assertSame(1, DB::table('cache')->where('key', 'like', '%modul')->count());
+        Schema::drop('cache');
+        Schema::drop('cache_locks');
+    }
+
+    public function test_ohne_kennung_der_sitzung_wird_kein_id_token_aufbewahrt(): void
+    {
+        $this->ident->sid = null;
+        $this->login();
+        $this->post('/anmelden/extern/abmelden')->assertOk()->assertSee(__('eduksx::auth.federation_logout_hint'));
+        $this->assertSame([], $this->ident->endedSessions);
+    }
+
+    public function test_erneuerung_ersetzt_das_aufbewahrte_id_token(): void
+    {
+        $this->login();
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+        $this->probe();
+        $this->assertSame(1, $this->ident->refreshes);
+        $this->post('/anmelden/extern/abmelden');
+
+        $claims = json_decode((string) base64_decode(strtr(explode('.', $this->ident->endedSessions[0]['id_token_hint'])[1], '-_', '+/')), true);
+        $this->assertSame(CarbonImmutable::now()->getTimestamp(), $claims['iat']);
     }
 
     /** #453: Lösen beendet auch das Token beim Anbieter. */
