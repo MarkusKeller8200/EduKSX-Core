@@ -306,7 +306,7 @@ final class AuditHolds
      */
     private static function unlinked(string $actorId): bool
     {
-        return IdentAccounts::issuer() !== null && self::accountOf($actorId) === null && self::subjectOf($actorId) === null;
+        return (IdentAccounts::issuer() !== null || IdentAccounts::misconfigured()) && self::accountOf($actorId) === null && self::subjectOf($actorId) === null;
     }
 
     /** Kennung aus Ident zu einem Konto im Modul, wenn die Auswahl das Konto nennt. */
@@ -329,7 +329,7 @@ final class AuditHolds
         try {
             $holdId = DB::transaction(function () use ($organizationId, $request, $payload, $by, $actor): string {
                 $holdId = match ($request['step']) {
-                    self::PLACE => SecurityHolds::place($organizationId, self::text($payload, 'case_ref'), self::text($payload, 'kind'), self::select($payload, isset($payload[self::MARK])),
+                    self::PLACE => SecurityHolds::place($organizationId, self::text($payload, 'case_ref'), self::text($payload, 'kind'), self::select($payload),
                         new DateTimeImmutable(self::text($payload, 'review_on').'T00:00:00Z'), Str::isUuid($request['requested_by']) ? $request['requested_by'] : null, $actor),
                     self::EXTEND => self::extended($organizationId, self::text($payload, 'hold_id'), self::text($payload, 'review_on'), $actor),
                     default => self::released($organizationId, self::text($payload, 'hold_id'), $actor),
@@ -387,7 +387,7 @@ final class AuditHolds
     /**
      * Laufende Halte und offene Anträge der Organisation. `unlinked`: Im Betrieb mit Ident fehlt zur ausgewählten Person
      * die Verknüpfung zwischen Kennung und Konto; das Modul weist darauf hin, dass der Halt Anmeldungen
-     * nicht erfasst (#434). Lokal, also auf der Seite des Core, immer false.
+     * nicht erfasst (#434). Lokal nur, solange Ident ungültig eingetragen ist.
      *
      * @return array{holds: list<array{id: string, kind: string, case_ref: string, review_on: string, entries: int, overdue: bool, pending: bool}>, requests: list<array{id: string, step: string, hold_id: string|null, case_ref: string|null, kind: string|null, review_on: string|null, selection: string|null, unlinked: bool, requested_at: string, own: bool}>}
      *
@@ -419,7 +419,7 @@ final class AuditHolds
                     default => null,
                 },
                 // ohne Verknüpfung zwischen Kennung und Konto fehlen dem Halt die Einträge der anderen Seite (#434)
-                'unlinked' => $mark !== null && $row->step === self::PLACE && is_string($payload['actor_id'] ?? null) && self::unlinked($payload['actor_id']),
+                'unlinked' => ($mark !== null || IdentAccounts::misconfigured()) && $row->step === self::PLACE && is_string($payload['actor_id'] ?? null) && self::unlinked($payload['actor_id']),
                 'requested_at' => str_replace(' ', 'T', substr((string) $row->created_at, 0, 19)).'Z', 'own' => is_string($row->requested_by_id) && self::same($row->requested_by_id, $by, $mark !== null),
             ];
         }
@@ -632,16 +632,16 @@ final class AuditHolds
 
     /**
      * @param  array<array-key, mixed>  $payload
-     * @param  bool  $ident  Antrag im Betrieb mit Ident: Die Auswahl nennt die Kennung aus Ident
      * @return array{actor_id?: string, account_id?: string, target?: array{type: string, id: string}, from?: DateTimeImmutable, to?: DateTimeImmutable}
      */
-    private static function select(array $payload, bool $ident): array
+    private static function select(array $payload): array
     {
         $select = [];
         if (is_string($payload['actor_id'] ?? null)) {
             $select['actor_id'] = $payload['actor_id'];
-            $account = $ident ? self::accountOf($payload['actor_id']) : null;
-            $subject = $ident && $account === null ? self::subjectOf($payload['actor_id']) : null;
+            // Konto und Kennung einer verknüpften Person gehören zusammen, auch bei einem Antrag aus einer lokalen Sitzung (#478)
+            $account = self::accountOf($payload['actor_id']);
+            $subject = $account === null ? self::subjectOf($payload['actor_id']) : null;
             if ($account !== null) {
                 $select['account_id'] = $account;
             } elseif ($subject !== null) {

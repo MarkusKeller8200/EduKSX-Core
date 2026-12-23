@@ -454,6 +454,7 @@ final class DataClasses
             'id' => DataClass::Internal,
             'position' => DataClass::Internal,
             'pending_at' => DataClass::Internal,
+            'pending_reason' => DataClass::Internal,   // fester Code
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],

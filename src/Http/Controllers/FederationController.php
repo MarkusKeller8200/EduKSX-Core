@@ -359,7 +359,9 @@ final class FederationController
     private function failed(Request $request, FederationFailed $e, ?string $accountId = null): Response
     {
         $request->attributes->set(Federation::FAILURE, $e->reason);
-        if (in_array($e->reason, ['passkey_required', 'passkey_claim_missing', 'passkey_recognition_off'], true)) {
+        // der Anbieter behielte sonst seine Sitzung ohne den verlangten Faktor; nur Ident belegt eine neue Anmeldung sicher
+        if (in_array($e->reason, ['passkey_required', 'passkey_claim_missing', 'passkey_recognition_off'], true)
+            || ($e->reason === 'factor_missing' && Federation::provider((string) $request->route('provider'))?->isIdent() === true)) {
             $request->session()->put(Federation::SESSION_REAUTHENTICATE, (string) $request->route('provider'));
         }
         FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason);   // nie mit Organisation (AI2)

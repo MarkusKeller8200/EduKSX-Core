@@ -170,7 +170,7 @@ final class LocalStanding
         // hängt an der Verknüpfung, nicht am Anschluss: Sperren unter der Kennung aus Ident gelten auch danach
         $known = IdentAccounts::of($id);
 
-        return array_values(array_unique([$id, $known['account'], ...$known['subjects']]));
+        return array_values(array_unique([$id, $known['account'], ...$known['subjects'], ...IdentAccounts::possible($id)]));
     }
 
     private static function inTransition(?CarbonImmutable $started): bool

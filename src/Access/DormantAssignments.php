@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -110,7 +111,7 @@ final class DormantAssignments
                     $account = (string) $row->subject;
                     $reason = match (true) {
                         $row->actor !== Assignment::PERSON => null,
-                        LocalStanding::isLinked($account) => self::LINKED,
+                        LocalStanding::isLinked($account) => IdentAccounts::misconfigured() ? null : self::LINKED,   // sonst schriebe ein Fehler der Einstellungen das Ruhen fest (#474); wirksam ist sie ohnehin nicht
                         ! AccessState::beside() => null,   // Notfallkonten und Externe kennt nur der eingeschaltete lokale Teil
                         LocalStanding::isEmergency($account) => ($row->tier ?? null) === EmergencyRole::TIER ? null : self::PLATFORM,   // nur die feste Rolle (MX10)
                         ($row->tier ?? null) === EmergencyRole::TIER => null,   // kein Notfallkonto mehr: wirkt nicht, der Befehl entfernt sie

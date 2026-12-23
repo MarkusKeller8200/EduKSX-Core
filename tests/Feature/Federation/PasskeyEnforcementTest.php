@@ -251,6 +251,25 @@ final class PasskeyEnforcementTest extends TestCase
         $this->assertRejected($this->login(true, ['pwd']), 'passkey_required', 'federation_passkey_required');
     }
 
+    /** #479: Ein Modul weist im eigenen Abschluss ohne belegten zweiten Faktor ab, mit eigenem Grund und neuer Anmeldung. */
+    public function test_module_rejects_a_sign_in_without_second_factor(): void
+    {
+        Federation::completeUsing(function (Request $request, Identity $identity): Response {
+            return $identity->providerFactor ? redirect('/start') : throw FederationFailed::because('factor_missing');
+        });
+        try {
+            $this->assertRejected($this->login(false, ['pwd']), 'factor_missing', 'federation_factor_missing');
+            $this->assertNull($this->lastEvent('login.failed')['actor']);
+            $this->login(false, self::PASSKEY)->assertRedirect('/start');
+            $this->assertSame([false, true], array_map(fn (array $query): bool => ($query['prompt'] ?? null) === 'login', $this->ident->authorizations));
+            foreach (['de', 'en', 'fr', 'it'] as $locale) {
+                $this->assertTrue(app('translator')->hasForLocale('eduksx::auth.federation_factor_missing', $locale), $locale);
+            }
+        } finally {
+            Federation::completeUsing(null);
+        }
+    }
+
     public function test_disruption_also_starts_anew_at_the_provider(): void
     {
         $this->stage('on');

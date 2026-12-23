@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (77): Vorabversion 0.12.0-beta.3 mit #473, #474, #475, #478 und #479 (Befunde aus der Registry) und dem Eintrag
+> einer Anmeldung ohne Passkey-Beleg ohne Organisation (#396), zum Prüfen auf test.
+>
 > Stand 23.12.2026 (76): Vorabversion 0.12.0-beta.2: Manifeststand nur für lokale Rechte (F108 t), Profilangaben für den eigenen Abschluss (#414).
 >
 > Stand 23.12.2026 (75): Vorabversion 0.12.0-beta.1 mit #396 (Teil Ident), #413, #442, #447 und #455, zum Prüfen auf test.

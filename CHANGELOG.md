@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Grund `factor_missing` (#479, KONZEPT-ANMELDUNG FA2):** Ein Modul, das in `Federation::completeUsing()` eine Anmeldung ohne belegten
+  zweiten Faktor abweist, wirft `FederationFailed::because('factor_missing')`. Die Person liest, dass sie den Faktor beim
+  Anmeldedienst einrichten muss; das Sicherheitsprotokoll nennt den Grund. Bei Ident beginnt der nächste Versuch mit einer
+  neuen Anmeldung.
 - **Ident-Konto vor dem Verknüpfen anzeigen (#455):** Mit `eduksx.federation.link_label` = `email` (ab Werk aus) sieht die Person,
   mit welchem Konto bei EduKSX-Ident sie verknüpft, und kann abbrechen. Core fordert die bestätigte Adresse nur beim Verknüpfen
   an (`Federation::startLink()` oder `start(…, linkLabel: true)`), hält sie höchstens 10 Minuten verschlüsselt in der Sitzung und
@@ -66,6 +70,18 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Servicekonten im Claim (SP17):** `RoleClaim::read()` nimmt bei `actor: service` die Modulrolle selbst als Quellrolle an
   und weist jede andere ab; geerbte und delegierte Einträge weist das Schema ab. Schemas auf dem Stand von
   EduKSX-Architektur 241addd.
+
+### Behoben
+- **Halt neben Ident (#478, Architektur MX2 bis MX4):** Wer lokal angemeldet ist und lokal das Recht `access.audit.hold` hat, kann
+  den Halt auf den Seiten «Rechte» bedienen. In einer Sitzung über Ident zählt weiter nur das Token.
+- **Eingeschränkte Bearbeitung neben Ident (#478):** Dieselbe Person bestätigt ihren Antrag auf Aufhebung auch dann nicht, wenn sie
+  inzwischen über Ident angemeldet ist. Einen lokal gestellten Antrag bestätigt über Ident niemand, auch das Schulpräsidium
+  nicht: ablehnen und neu stellen. Ein lokal gesetzter Halt erfasst bei verknüpften Personen auch die Einträge unter der Kennung aus Ident.
+- **Ruhende Zuweisungen neu vergeben (#473):** Der Schritt auf den Seiten «Zuweisungen» und «Plattformbetrieb» führt nicht mehr zu 404.
+- **Ungültig eingetragener Anbieter (#474):** Sperren, Lösen und Löschen gehen weiter, bestehende Sperren gelten auch für verknüpfte
+  Konten, und deren lokale Rollen bleiben ruhend. Das Betriebsprotokoll meldet `eduksx.federation.provider_invalid`; Anmeldung und
+  Ruheregister verlangen weiter gültige Einstellungen.
+- **Datenklasse für `access_rest_register.pending_reason` (#475):** Die Prüfung der Einstufung im Modul ist wieder vollständig.
 
 ## [0.11.0] – 2026-12-23
 
