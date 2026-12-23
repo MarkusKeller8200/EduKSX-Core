@@ -103,6 +103,7 @@ use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServiceResponsibles;
 use EduKSX\Core\Settings\Settings;
@@ -233,6 +234,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->call(fn () => ServiceResponsibles::run())->dailyAt('04:20')->name('eduksx-service-responsibles')->withoutOverlapping();
                 }
                 $schedule->call(fn () => ServiceResponsibles::prune())->dailyAt('02:50')->name('eduksx-service-proposals-prune');
+                $schedule->call(fn () => ServiceAccessLog::prune())->dailyAt('02:52')->name('eduksx-service-access-prune');
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {

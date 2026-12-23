@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (89): Vorabversion 0.12.0-beta.12 mit den kleinen Punkten aus (88) und Diensten mit Token von Ident: zulässige Organisationen
+> (#445), Zugriffe mit Fachrechten einzeln im Protokoll (#446), Form des Tokens (#449), Sperrstand (#454); Rollenkonzept 1.54, E118. Eine
+> empfohlene Migration (Index). Offen für 0.12.0: Prüfung auf test.
+>
 > Stand 23.12.2026 (88): Kleine Punkte der 0.12.0: Bestätigung gilt nur für das eigene Konto (#435), Texte der Auskunft (#441), Sitzungen nach dem
 > Zurückspielen (#460), Zeitzone der Fristen (#462), Betriebsumgebung (#463), Organisation der Sitzung (#464). Keine Migration. #484 nach 0.13.0.
 >

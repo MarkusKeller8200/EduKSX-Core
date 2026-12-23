@@ -67,9 +67,11 @@
   </nav>
 
   <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.12.0 <small>Vorabversion 0.12.0-beta.11 zum Testen</small></h2>
+    <h2>Kommt als Nächstes: 0.12.0 <small>Vorabversion 0.12.0-beta.12 zum Testen</small></h2>
     <p class="thema">Passkey-Pflicht für Konten aus Ident und lokale Zuweisungen neben Ident, beide ab Werk aus.</p>
     <ul>
+      <li><span class="tag">Geändert</span>Zugriffe von Diensten mit Fachrechten stehen einzeln im Protokoll, auch bei Servicekonten. <strong>Einstellung nötig</strong> für Module ohne Manifest nach Schema 2: <code>eduksx.service_accounts.technical_scopes</code>.</li>
+      <li><span class="tag">Hinzugefügt</span>Dienste mit Token von Ident gelten nur für die Organisationen der Instanz, und eine Sperre in Ident wirkt sofort (Rollenkonzept 1.54, ab Werk aus).</li>
       <li><span class="tag">Behoben</span>Eine Bestätigung mit zweitem Faktor gilt nur für das Konto, das sie abgegeben hat; Fristen beim Verknüpfen stimmen auch in der Zeitzone Europe/Zurich.</li>
       <li><span class="tag">Hinzugefügt</span>Nach dem Zurückspielen einer Sicherung melden sich alle Personen neu an. Module können die Organisation der Sitzung anzeigen.</li>
       <li><span class="tag">Hinzugefügt</span>Wer für eine Anwendung keine Rolle hat, erfährt nach der Anmeldung über Ident, woran es liegt und an wen man sich wendet.</li>

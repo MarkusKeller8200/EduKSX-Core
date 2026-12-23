@@ -27,7 +27,7 @@ final class CoreDescriptions
         'mail_connections' => ['Verbindung für den E-Mail-Versand', 'Plattform', 'eingerichtet in der Administration, geprüft mit einer Testmail'],
         'service_accounts' => ['Servicekonto für Zugriffe von Programmen', 'Organisation bzw. Plattform', 'angelegt in der Administration'],
         'service_account_tokens' => ['Token eines Servicekontos', 'wie das Servicekonto', 'erzeugt in der Administration, geprüft bei jedem Aufruf'],
-        'service_account_audit' => ['Protokoll der Servicekonten', 'wie das Servicekonto', 'geschrieben bei Verwaltung und abgelehnten Aufrufen'],
+        'service_account_audit' => ['Protokoll der Servicekonten', 'wie das Servicekonto', 'geschrieben bei Verwaltung, Zugriffen und abgelehnten Aufrufen; Zugriffe 12 Monate, besonders schützenswerte 5 Jahre'],
         'role_requests' => ['Antrag auf eine sensible Rolle (Vier-Augen-Prinzip)', 'Organisation', 'gestellt und bestätigt in der Kontoverwaltung'],
         'account_requests' => ['Einladung oder Selbstregistrierung bis zum Konto', 'Organisation', 'angelegt beim Einladen bzw. Registrieren; Adresse und Name gelöscht mit Annahme, Ablehnung, Widerruf oder Verfall, unbestätigte Anfragen ganz mit dem Verfall, die übrige Zeile nach 30 Tagen (#354, RG6)'],
         'access_states' => ['Stand der Sperren und Entzüge je Organisation', 'Organisation', 'je Quelle eine Zeile: Kopie des Stands von Ident, nachgeführt durch Meldung und Abgleich (R38), oder lokaler Stand'],
@@ -218,7 +218,7 @@ final class CoreDescriptions
             'actor_id' => ['Handelnde Person', 'Verweis auf das Konto'],
             'actor_label' => ['Anzeigename', 'zur Zeit der Handlung'],
             'action' => ['Aktion', 'z. B. Token erzeugt'],
-            'details' => ['Einzelheiten', 'IDs und Kennzahlen'],
+            'details' => ['Einzelheiten', 'IDs, Scopes und Kennzahlen'],
             'result' => ['Ergebnis', 'erlaubt oder abgelehnt', ['ok' => 'erlaubt', 'denied' => 'abgelehnt']],
         ],
         'role_requests' => [

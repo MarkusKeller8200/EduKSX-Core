@@ -35,6 +35,9 @@ danach wird er geschlossen.
 | #435, #441, #460, #462, #463, #464: kleine Punkte der 0.12.0, umgesetzt nach dem Auftrag von Markus vom 23.12.2026 («alles selber entscheiden»); auf test prüfen | Im Test |
 | #441, Schreibweise der Ziele: bleibt klein geschrieben. Kontokennungen sind UUIDs oder Zahlen (Ident), Unterschiede nur in der Schreibweise kommen nicht vor | Erledigt |
 | #484: Das Modul auch bei «removed» fragen weicht von BA10 ab; nach 0.13.0 verschoben, zuerst Nachtrag in EduKSX-Architektur (`triage`) | Offen |
+| #445, #446, #449, #454: Dienste mit Token von Ident (Rollenkonzept 1.54, E118); umgesetzt nach demselben Auftrag. Ab Werk aus; vor dem Einschalten in einem Modul auf test mit Ident erproben | Im Test |
+| #446 wirkt auch auf bestehende Servicekonten: Module ohne Manifest nach Schema 2 nennen ihre technischen Scopes in `technical_scopes`, sonst steht jeder Aufruf einzeln im Protokoll (betrifft Ident: Abruf des Sperrstands) | Offen |
+| Vorabversion 0.12.0-beta.12 (23.12.2026) mit #435, #441, #445, #446, #449, #454, #460, #462, #463, #464; eine empfohlene Migration (Index im Protokoll der Servicekonten). Betas der 0.12.0 sind per Kachel vom 23.12.2026 freigegeben | Im Test |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |

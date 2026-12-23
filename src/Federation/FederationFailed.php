@@ -26,6 +26,8 @@ final class FederationFailed extends RuntimeException
         'refresh_failed', 'organization_mismatch', 'claims_invalid', 'state_stale',
         // neue Anmeldung verlangt (#419), Abmeldung vom Anbieter (#415), Zugriffstoken von Diensten (#417)
         'login_not_fresh', 'token_type', 'replayed', 'logout_failed',
+        // Token eines Dienstes: andere Organisation, gesperrt, Sperrstand ausgeschaltet (#445, #454)
+        'service_organization', 'service_blocked', 'state_disabled',
         // höchstens eine Verknüpfung je Konto und Aussteller, Lösen (#453)
         'account_linked', 'link_ambiguous', 'relink_not_released', 'unlink_refused', 'unlink_by_management',
         // wer die Verknüpfung durch eine Änderung am Konto gelöst hat, gibt nicht selbst frei (VK14, #477)

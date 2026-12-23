@@ -8,6 +8,7 @@ use EduKSX\Core\Module;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Service\IdentServiceTokens;
+use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServiceCaller;
 use Illuminate\Http\Request;
@@ -21,7 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Mit `eduksx.service_accounts.ident.enabled` nimmt sie zusätzlich Zugriffstoken von Ident an (Client Credentials, #417):
  * gleiche Scopes, gleiche Fehler, dazu ein Abruflimit je Dienst (429). Wer aufruft, steht bei beiden Arten als
- * {@see ServiceCaller} unter «service_caller»; «service_token» gibt es nur bei Servicekonten.
+ * {@see ServiceCaller} unter «service_caller»; «service_token» gibt es nur bei Servicekonten. Zugelassene Zugriffe hält
+ * {@see ServiceAccessLog} bei beiden Arten gleich fest (#446).
  *
  * @experimental
  */
@@ -36,7 +38,9 @@ final class AuthenticateServiceToken
         $realm = Module::key();
         $bearer = $request->bearerToken();
         if ($bearer !== null && IdentServiceTokens::supports($bearer)) {
-            $request->attributes->set(ServiceCaller::ATTRIBUTE, $this->identCaller($bearer, $needed, $realm));
+            $caller = $this->identCaller($bearer, $needed, $realm);
+            ServiceAccessLog::record($request, $caller, $needed);
+            $request->attributes->set(ServiceCaller::ATTRIBUTE, $caller);
 
             return $next($request);
         }
@@ -50,8 +54,10 @@ final class AuthenticateServiceToken
                 'Cache-Control' => 'no-store',
             ]);
         }
+        $caller = new ServiceCaller(ServiceCaller::ACCOUNT, (string) $token->account->getKey(), ServiceAccounts::current($token->account->scopes), $token->account->organization_id);
+        ServiceAccessLog::record($request, $caller, $needed, $token);
         $request->attributes->set('service_token', $token);
-        $request->attributes->set(ServiceCaller::ATTRIBUTE, new ServiceCaller(ServiceCaller::ACCOUNT, (string) $token->account->getKey(), ServiceAccounts::current($token->account->scopes), $token->account->organization_id));
+        $request->attributes->set(ServiceCaller::ATTRIBUTE, $caller);
 
         return $next($request);
     }
@@ -62,7 +68,7 @@ final class AuthenticateServiceToken
         try {
             $caller = $this->ident->authenticate($bearer);
         } catch (FederationFailed $e) {
-            if (in_array($e->reason, ['discovery_failed', 'jwks_failed'], true)) {
+            if (in_array($e->reason, IdentServiceTokens::UNAVAILABLE, true)) {
                 throw ProblemException::common(503, 'service_unavailable', 'Das Token lässt sich im Moment nicht prüfen.', ['Retry-After' => '60', 'Cache-Control' => 'no-store']);
             }
 

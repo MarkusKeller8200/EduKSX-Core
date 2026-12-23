@@ -186,7 +186,7 @@ final class ServiceAccountsTest extends TestCase
         $this->assertNull($this->accounts()->authenticate($plain));
         $this->assertNull($this->accounts()->authenticate('fremd_token'));
 
-        $reasons = ServiceAccountAudit::query()->where('action', 'token.used')->pluck('details')->map(fn (array $d) => $d['reason'])->all();
+        $reasons = ServiceAccountAudit::query()->where('action', 'token.used')->orderBy('id')->pluck('details')->map(fn (array $d) => $d['reason'])->all();
         $this->assertSame(['Scope «demo:terms.write» fehlt', 'Konto gesperrt', 'abgelaufen', 'widerrufen'], $reasons);
         $this->expectException(LogicException::class);
         ServiceAccountAudit::query()->where('result', 'ok')->firstOrFail()->update(['result' => 'denied']);
@@ -587,8 +587,8 @@ final class ServiceAccountsTest extends TestCase
         $this->assertInstanceOf(ModuleServiceAccount::class, $this->accounts()->visibleFor($editor)->firstOrFail());
         $this->assertSame([$next->id], $this->accounts()->expiringTokens(30)->pluck('id')->all());
 
-        $this->assertSame(3, ModuleServiceAccountAudit::$created);
-        $this->assertSame(['service.created', 'token.created', 'token.rotated'], ServiceAccountAudit::query()->orderBy('id')->pluck('action')->all());
+        $this->assertSame(4, ModuleServiceAccountAudit::$created);
+        $this->assertSame(['service.created', 'token.created', 'service.access', 'token.rotated'], ServiceAccountAudit::query()->orderBy('id')->pluck('action')->all());
 
         // Regeln des Protokolls gelten auch für die Klasse des Moduls
         $entry = ModuleServiceAccountAudit::query()->latest('id')->firstOrFail();

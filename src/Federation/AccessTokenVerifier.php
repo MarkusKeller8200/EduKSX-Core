@@ -14,8 +14,10 @@ use Carbon\CarbonImmutable;
  *   verliert den Zugang damit spätestens nach 5 Minuten, dazu höchstens die Toleranz der Uhren (`leeway`).
  * - Kein Token einer Person: Bei Zitadel tragen ID-Tokens denselben `typ`, eine `client_id` und dieselbe Zielgruppe.
  *   Verlangt wird deshalb der Beleg der Brücke, dass es ein Dienst ist: `actor` = `service` in `eduksx_roles` oder
- *   `eduksx_platform` (nie eine andere Art daneben). Zusätzlich abgewiesen wird jedes Token mit einem Claim, den nur
- *   Anmeldungen, Abmeldungen oder Stellvertretung haben ({@see PERSON_CLAIMS}).
+ *   `eduksx_platform`. Zusätzlich abgewiesen wird jedes Token mit einem Claim, den nur Anmeldungen, Abmeldungen oder
+ *   Stellvertretung haben ({@see PERSON_CLAIMS}).
+ * - Form nach KONZEPT-ROLLEN DT1 (#449): genau ein Kontext, `modules` leer (Scopes statt Rollen), mit `eduksx_roles` genau
+ *   diese Organisation in `eduksx_orgs`, mit `eduksx_platform` keine; keine Angaben zu einer Person ({@see PROFILE_CLAIMS}).
  * - `scope` nennt die Rechte (RFC 9068 §2.2.3); ohne `scope` hat das Token keine. Die Brücke stellt nur Rechte aus, die dem
  *   Dienst zugewiesen sind, nie bloss angeforderte.
  *
@@ -30,11 +32,14 @@ final readonly class AccessTokenVerifier
 
     public const PERSON_CLAIMS = ['nonce', 'auth_time', 'at_hash', 'c_hash', 'sid', 'amr', 'azp', 'events', 'act'];
 
+    /** Angaben zu einer Person, die ein Dienst nie trägt (`spec/v2/oidc-claims`). */
+    public const PROFILE_CLAIMS = ['email', 'email_verified', 'given_name', 'family_name', 'name', 'locale', 'eduksx_passkey_required'];
+
     private const TYPES = ['jwt', 'at+jwt', 'application/at+jwt'];
 
     /**
      * @param  list<string>  $scopes  wie im Token, noch nicht mit den Scopes des Moduls abgeglichen
-     * @param  string|null  $organizationId  Organisation des Dienstes (`eduksx_roles.organization_id`); null = keine
+     * @param  string|null  $organizationId  Organisation des Dienstes (`eduksx_roles.organization_id`); null = Plattformkontext
      */
     private function __construct(
         public string $subject,
@@ -76,28 +81,48 @@ final readonly class AccessTokenVerifier
         $scope = $claims['scope'] ?? '';
         $scopes = is_string($scope) ? (preg_split('/ +/', trim($scope), -1, PREG_SPLIT_NO_EMPTY) ?: []) : [];
 
-        $organization = $claims['eduksx_roles']['organization_id'] ?? null;
-        if ($organization !== null && (! is_string($organization) || preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $organization) !== 1)) {
+        if (array_intersect_key($claims, array_flip(self::PROFILE_CLAIMS)) !== []) {
             throw FederationFailed::because('claims');
         }
 
-        return new self($subject, array_values(array_unique($scopes)), $expiresAt, $organization !== null ? strtolower($organization) : null);
+        return new self($subject, array_values(array_unique($scopes)), $expiresAt, self::organization($claims));
     }
 
     /**
-     * Nennt mindestens ein Claim der Brücke die Art «Dienst» und keiner eine andere?
+     * Organisation des Dienstes; null im Plattformkontext. Prüft die Form nach DT1.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private static function organization(array $claims): ?string
+    {
+        $context = $claims['eduksx_roles'] ?? $claims['eduksx_platform'] ?? null;
+        $listed = $claims['eduksx_orgs'] ?? [];
+        if (! is_array($context) || ($context['modules'] ?? null) !== [] || ! is_array($listed)) {
+            throw FederationFailed::because('claims');
+        }
+        $organization = $context['organization_id'] ?? null;
+        if (isset($claims['eduksx_platform'])) {
+            return $organization === null && $listed === [] ? null : throw FederationFailed::because('claims');
+        }
+        $entry = count($listed) === 1 ? reset($listed) : null;
+        $id = is_array($entry) ? ($entry['id'] ?? null) : null;
+        if (! is_string($organization) || preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $organization) !== 1
+            || ! is_string($id) || strtolower($id) !== strtolower($organization)) {
+            throw FederationFailed::because('claims');
+        }
+
+        return strtolower($organization);
+    }
+
+    /**
+     * Nennt genau ein Claim der Brücke die Art «Dienst» (DT1: ein Kontext je Token)?
      *
      * @param  array<string, mixed>  $claims
      */
     private static function service(array $claims): bool
     {
-        $present = array_filter([$claims['eduksx_roles'] ?? null, $claims['eduksx_platform'] ?? null], fn (mixed $claim): bool => $claim !== null);
-        foreach ($present as $claim) {
-            if (! is_array($claim) || ($claim['actor'] ?? null) !== 'service') {
-                return false;
-            }
-        }
+        $present = array_values(array_filter([$claims['eduksx_roles'] ?? null, $claims['eduksx_platform'] ?? null], fn (mixed $claim): bool => $claim !== null));
 
-        return $present !== [];
+        return count($present) === 1 && is_array($present[0]) && ($present[0]['actor'] ?? null) === 'service';
     }
 }
