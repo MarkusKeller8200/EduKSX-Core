@@ -32,6 +32,7 @@ final class ZeitplanTest extends TestCase
         'eduksx:debug --expire',
         'eduksx:kontoanfragen --prune',
         'eduksx:mailprotokoll --prune',
+        'eduksx:passkey-durchsetzung --nachfuehren',
         'eduksx:protokollpaket --prune',
         'eduksx:rollenantraege --prune',
         'eduksx:sicherheitsprotokoll --prune',

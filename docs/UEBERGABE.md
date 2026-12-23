@@ -5,6 +5,20 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## #396 (Teil Ident) und #413 (22.12.2026, für 0.12.0)
+
+Plan, Entscheide und Prüfung: [PLAN-396](plan/PLAN-396-passkey-pflicht-2026-12.md). Branch `claude/project-thread-nbx0br`.
+Kommt nach 0.11.0 auf main (PR 423).
+
+| Punkt | Status |
+| --- | --- |
+| #396 Teil Ident: Durchsetzung mit Stand `off`, `ready`, `on` (PM1 bis PM8), ab Werk aus | Im Test |
+| #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Im Test |
+| SP17: Quellrolle bei Servicekonten, Schemas nachgeführt | Im Test |
+| Erprobung mit dem Anmeldedienst (EduKSX-Ident #118: T1, T2, T8; #402: G1), vorher ausserhalb von test nicht einschalten | Offen |
+| #424: lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13); brauchen #352 und #95 (0.13.0) | Offen |
+| Module: Glossary #800, Registry #435 (Resolver, Listener, Anzeige, Migration); Konzept: EduKSX-Architektur #317 (PM7) | Offen |
+
 ## Vorbereitung 0.11.0 (22.12.2026)
 
 | Punkt | Status |
@@ -12,6 +26,7 @@ danach wird er geschlossen.
 | #418: abgekündigte Unix-Zeit beim zweiten Faktor entfernt (F100 e), PR 420 gemergt | Erledigt |
 | #352, #95, #86, #365, #386, #98 in den Meilenstein «0.13.0 – Notfallkonten und Benutzerverwaltung» verschoben (Kachel 22.12.2026); Glossary #202 wartet auf #352 | Erledigt |
 | Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
+| #404 abgehakt und geschlossen (Kachel 22.12.2026) | Erledigt |
 | Vorabversion 0.11.0-beta.2 mit #414, #415, #417, #419 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
 | #428 (Halt erfasst Anmeldungen über Ident): Einträge tragen die Organisation; ohne Organisation kein Halt einer Schule (Kachel 22.12.2026). Nachtrag im Konzept: EduKSX-Architektur #322 | Erledigt |
 | #427 (eigener zweiter Faktor, `eduksx.step_up.own_factor`), PR 433; #434 (Auskunft nennt den Umfang), PR 440, O31 bestätigt die Fachperson Datenschutz | Erledigt |

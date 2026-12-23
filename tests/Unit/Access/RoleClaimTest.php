@@ -239,7 +239,15 @@ final class RoleClaimTest extends TestCase
 
         $service = self::example();
         $service['eduksx_roles']['actor'] = 'service';
+        $this->assertNotSame([], $this->reasons($service), 'geerbte Einträge einer Person (SP17)');
+        foreach ($service['eduksx_roles']['modules']['registry'] as &$entry) {
+            $entry = ['inherited' => false, 'source_role' => $entry['role']] + $entry;
+        }
+        unset($entry);
         $this->assertSame(RoleClaim::SERVICE, RoleClaim::read($service, 'registry', self::ORGANIZATION, 'registry', self::at())->actor);
+
+        $service['eduksx_roles']['modules']['registry'][0]['source_role'] = 'pedagogy.teacher';
+        $this->assertStringContainsString('SP17', implode(' ', $this->reasons($service)));
 
         foreach (['ohne-akteur', 'unbekannter-akteur'] as $name) {
             $claims = json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/oidc-claims/invalid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR);

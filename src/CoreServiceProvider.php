@@ -38,6 +38,7 @@ use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\ManifestBaselineCommand;
 use EduKSX\Core\Console\ModuleInitCommand;
+use EduKSX\Core\Console\PasskeyEnforcementCommand;
 use EduKSX\Core\Console\PlatformOperatorCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
@@ -192,7 +193,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -225,6 +226,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->call(fn () => IdentClaims::prune())->hourlyAt(5)->name('eduksx-ident-claims-prune');
                     $schedule->command('eduksx:anmeldemodus --erinnern')->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
                     $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
+                    $schedule->command('eduksx:passkey-durchsetzung --nachfuehren')->hourlyAt(35)->name('eduksx-passkey-enforcement');
                 }
                 if (AccessState::enabled() && AccessState::local()) {
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();
@@ -374,6 +376,7 @@ final class CoreServiceProvider extends ServiceProvider
             : 'ip:'.PseudonymousKey::of($purpose, (string) $request->ip());
         RateLimiter::for('eduksx-federation', fn (Request $request) => Limit::perMinute(20)->by($person($request, 'eduksx-federation')));
         RateLimiter::for('eduksx-federation-link', fn (Request $request) => Limit::perMinute(10)->by($person($request, 'eduksx-federation-link')));
+        RateLimiter::for('eduksx-manifest', fn (Request $request) => Limit::perMinute(60)->by('ip:'.PseudonymousKey::of('eduksx-manifest', (string) $request->ip())));   // PD10
         RateLimiter::for('eduksx-metrics', fn (Request $request) => Limit::perMinute(60)->by('ip:'.PseudonymousKey::of('eduksx-metrics', (string) $request->ip())));
 
         // Anmeldungen zählen (nur mit EDUKSX_METRICS_TOKEN); gezählt wird das Ergebnis, nie die Person
@@ -392,7 +395,7 @@ final class CoreServiceProvider extends ServiceProvider
         $module = config('eduksx.module');
         if (is_string($module) && $module !== '') {
             if (config('eduksx.routes.manifest', true)) {
-                Route::get('/.well-known/eduksx-module.json', fn (Request $request) => Manifest::response($request))->name('eduksx.manifest');
+                Route::get('/.well-known/eduksx-module.json', fn (Request $request) => Manifest::response($request))->middleware('throttle:eduksx-manifest')->name('eduksx.manifest');
             }
             if (config('eduksx.routes.health', true)) {
                 Route::get('/health', fn () => Health::response())->name('eduksx.health');

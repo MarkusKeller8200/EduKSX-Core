@@ -201,6 +201,21 @@
         }
       }
     },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Angaben zur Anmeldung im Modus mit Ident (KONZEPT-ANMELDUNG §3d, PD1 bis PD12). Freiwillig; fehlt es, kennt das Modul das Merkmal `eduksx_passkey_required` nicht. Angabe über das Modul, nie über ein Konto; keine Fristen, keine Zahlen, keine Personendaten.",
+      "properties": {
+        "passkey_enforcement": {
+          "enum": [
+            "off",
+            "ready",
+            "on"
+          ],
+          "description": "Stand der Durchsetzung der Passkey-Pflicht für Konten aus Ident (PD1): off = das Modul kennt das Merkmal, wertet es aber nicht aus; ready = das Modul verlangt das Merkmal von Ident, setzt aber noch nicht durch; on = das Modul setzt durch (PM6). Ident liefert das Merkmal nur bei ready und on (PD6)."
+        }
+      }
+    },
     "locales": {
       "type": "array",
       "uniqueItems": true,
@@ -241,7 +256,7 @@
         "confidential",
         "highly_sensitive"
       ],
-      "description": "Höchste Stufe nach Kanton Zürich (KONZEPT-DATENSCHUTZ-ZH §2): public, internal, confidential. highly_sensitive ist veraltet und gilt als confidential."
+      "description": "Höchste Stufe nach Kanton Zürich (KONZEPT-DATENSCHUTZ-ZH §2): public, internal, confidential. highly_sensitive ist veraltet und gilt als confidential. Pflichtangabe nach KONZEPT-MODULVORLAGE MV5; das Schema verlangt das Feld ab der nächsten Schemaversion."
     },
     "urls": {
       "type": "object",

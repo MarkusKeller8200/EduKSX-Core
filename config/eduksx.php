@@ -259,6 +259,10 @@ return [
         // eintragen; braucht die Tabelle federation_logout_marks. Sitzungen über den Anbieter enden dann nach höchstens 24 Stunden
         'backchannel_logout' => false,
         'ident_provider' => null,               // Schlüssel des Anbieters für Ident (#184): Sperre, Löschung, Organisation aus S4 ans Modul (AccountLifecycle)
+        // Passkey-Pflicht mit Ident (#396, #413; KONZEPT-ANMELDUNG §3d PM1–PM8): Stand off, ready, on nur über
+        // Federation\PasskeyEnforcement, nie hier. Ausserhalb von test erst nach der Erprobung einschalten (PM7).
+        'passkey_setup_url' => env('EDUKSX_PASSKEY_SETUP_URL'),   // https-Adresse beim Anmeldedienst zum Einrichten eines Passkeys (PM8)
+        'passkey_alert_after' => 5,             // Störungen je Stunde bis zur Meldung an den Betrieb (PM3)
         'providers' => [
             // 'entra' => ['kind' => 'entra', 'tenant_id' => env('EDUKSX_ENTRA_TENANT'), 'client_id' => env('EDUKSX_ENTRA_CLIENT'), 'label' => 'Microsoft'],
             // 'google' => ['kind' => 'google', 'client_id' => env('EDUKSX_GOOGLE_CLIENT'), 'domains' => env('EDUKSX_GOOGLE_DOMAINS'), 'label' => 'Google'],

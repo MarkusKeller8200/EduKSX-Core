@@ -38,8 +38,8 @@ final class ProviderFactor
     }
 
     /**
-     * Belegt der Anbieter eine Anmeldung mit Passkey (phishingresistent; KONZEPT-ANMELDUNG §3d PP8)? Nur der Beleg: Wer
-     * unter der Passkey-Pflicht steht und was ohne Beleg geschieht, regelt #396; bis dahin ruft der Core das nicht auf.
+     * Belegt der Anbieter eine Anmeldung mit Passkey (phishingresistent; KONZEPT-ANMELDUNG §3d PP8)? Nur der Beleg: Was
+     * ohne ihn geschieht, regelt {@see PasskeyEnforcement} (#396).
      *
      * - Ident (Zitadel): `amr` enthält `user` und `mfa`, weder `pwd` noch `otp`. Eindeutig nur, wenn U2F als zweiter Faktor
      *   im Anmeldedienst abgeschaltet ist; sonst sieht «externer Anbieter und U2F» gleich aus.

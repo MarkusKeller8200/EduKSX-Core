@@ -9,6 +9,7 @@ use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\ModuleAssignment;
+use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
@@ -258,11 +259,14 @@ final class IdentClaims
 
             throw FederationFailed::because($mismatch);
         }
+        // nach dem Abgleich der Person und vor dem zweiten Faktor: nur mit Passwort soll der Hinweis auf den Passkey kommen (PM8, #396)
+        PasskeyEnforcement::assert($provider, $claims);
         $authTime = $claims['auth_time'] ?? null;
         if (! ProviderFactor::proven($provider, $claims) || ! is_int($authTime) || $authTime < $startedAt - RoleClaim::CLOCK_SKEW) {
             throw FederationFailed::because('step_up_failed');
         }
         self::store($request, $provider, $claims, $tokens, $nonce, $account, $state['since'] ?? null);
+        PasskeyEnforcement::rememberProof($request, $provider, $claims, $account);
         FederationAudit::record('step_up.succeeded', $provider->key, $account, organizationId: self::organizationOf($state['claims']));
     }
 

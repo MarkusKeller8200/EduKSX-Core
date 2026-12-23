@@ -160,7 +160,7 @@ final class Passkeys
         }
         self::log('login.succeeded', (string) $row->account_id, ['method' => 'passkey', 'factors' => 2]);
         if ($request->hasSession()) {
-            StepUp::confirmed($request);
+            StepUp::confirmed($request, passkey: true);
         }
 
         return (string) $row->account_id;
@@ -185,7 +185,7 @@ final class Passkeys
         self::assertion($request, 'second_factor', $accountId, $response);
         self::log('login.succeeded', $accountId, ['method' => 'passkey', 'step' => 'second_factor', 'factors' => 2]);
         if ($request->hasSession()) {
-            StepUp::confirmed($request);
+            StepUp::confirmed($request, passkey: true);
         }
     }
 
@@ -204,7 +204,7 @@ final class Passkeys
     {
         $accountId = (string) $user->getAuthIdentifier();
         self::assertion($request, 'step_up', $accountId, $response);
-        StepUp::confirmed($request);
+        StepUp::confirmed($request, passkey: true);
         self::log('mfa.step_up', $accountId, ['method' => 'passkey', 'step' => 'step_up']);
     }
 

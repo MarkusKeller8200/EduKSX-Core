@@ -135,7 +135,12 @@ final readonly class RoleClaim
                     $reasons[] = "Zuweisung «{$entry['assignment']}»: Geltungsbereich «{$type}» steht nie im Token (E45).";
                 }
             }
-            if (RoleCatalog::keyProblems($entry['source_role']) !== []) {
+            if ($roles['actor'] === self::SERVICE) {
+                // direkt zugewiesene Modulrolle ohne Funktionsrolle: Die Quellrolle ist sie selbst, nicht der Katalog (SP17)
+                if ($entry['source_role'] !== $entry['role']) {
+                    $reasons[] = "Zuweisung «{$entry['assignment']}»: Bei einem Servicekonto ist die Quellrolle die Modulrolle selbst (SP17).";
+                }
+            } elseif (RoleCatalog::keyProblems($entry['source_role']) !== []) {
                 $reasons[] = "Zuweisung «{$entry['assignment']}»: Quellrolle «{$entry['source_role']}» ist kein gültiger Schlüssel (R20).";
             }
             try {

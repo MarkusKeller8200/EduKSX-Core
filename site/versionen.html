@@ -50,6 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
+    <a href="#unveroeffentlicht">Nächste</a>
     <a href="#v0.11.0">0.11.0</a>
     <a href="#v0.10.0">0.10.0</a>
     <a href="#v0.9.0">0.9.0</a>
@@ -64,6 +65,17 @@
     <a href="#v0.1.1">0.1.1</a>
     <a href="#v0.1.0">0.1.0</a>
   </nav>
+
+  <section class="version offen" id="unveroeffentlicht">
+    <h2>Kommt als Nächstes <small>noch nicht veröffentlicht</small></h2>
+    <p class="thema">Passkey-Pflicht für Konten aus Ident, ab Werk aus.</p>
+    <ul>
+      <li><span class="tag">Hinzugefügt</span>Ein Modul kann verlangen, dass sich Konten unter der Passkey-Pflicht bei Ident mit einem Passkey anmelden. <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>; ohne sie bleibt die Durchsetzung aus.</li>
+      <li><span class="tag">Geändert</span>Bei eingeschalteter Durchsetzung bestätigen über Ident angemeldete Personen heikle Aktionen bei Ident.</li>
+      <li><span class="tag">Geändert</span>Der Steckbrief nennt den Stand der Durchsetzung und lässt höchstens 60 Abrufe je Minute und Adresse zu.</li>
+      <li><span class="tag">Geändert</span>Servicekonten im Claim nennen die Modulrolle selbst als Quellrolle; jede andere wird abgewiesen.</li>
+    </ul>
+  </section>
 
   <section class="version" id="v0.11.0">
     <h2>0.11.0 <small>23. Dezember 2026</small></h2>

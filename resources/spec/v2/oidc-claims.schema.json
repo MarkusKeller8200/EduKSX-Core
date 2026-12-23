@@ -168,13 +168,18 @@
     },
     "acr": {
       "type": "string",
-      "description": "Stärke der Anmeldung; `mfa` für einen zweiten Faktor."
+      "description": "Vom Anmeldedienst (Zitadel) nicht geliefert; Module werten `acr` nicht aus. Der Beleg für den Faktor steht in `amr` (KONZEPT-ANMELDUNG §4, Tabelle «Belege je Anbieterart»)."
     },
     "amr": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Mittel der Anmeldung nach RFC 8176. Beleg für den zweiten Faktor (`mfa`) und für die Passkey-Pflicht; die Werte je Anbieterart stehen in KONZEPT-ANMELDUNG §4. Steht nur im ID-Token. Module behalten davon nur das Ergebnis (FA3)."
+    },
+    "eduksx_passkey_required": {
+      "type": "boolean",
+      "description": "Merkmal «unter der Passkey-Pflicht» (KONZEPT-ANMELDUNG §3d, PM1 bis PM8): true, wenn das Modul für dieses Konto den Passkey-Beleg aus `amr` verlangt; sonst false. Ident setzt den Wert in jedem ID-Token für das Konto einer Person ausdrücklich; Servicekonten und Gäste erhalten das Merkmal nicht. Nur im ID-Token. Nennt keinen Grund. Module werten es nur bei der Anmeldung und bei der erneuten Bestätigung aus und speichern, protokollieren oder zeigen es nie. Fehlt es oder ist es kein Wahrheitswert und setzt das Modul die Pflicht durch, gilt das Konto als unter der Pflicht (PM3)."
     },
     "eduksx_orgs": {
       "type": "array",
@@ -208,7 +213,7 @@
     },
     "eduksx_roles": {
       "type": "object",
-      "description": "Wirksame Modulrollen der Person in der Zielorganisation, je Zuweisung mit kurzer Herkunft. Ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstands und enthält keine Fachdaten.",
+      "description": "Wirksame Modulrollen der Person in der Zielorganisation, je Zuweisung mit kurzer Herkunft. Ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstands und enthält keine Fachdaten. Bei actor = service stammt jeder Eintrag aus einer direkt zugewiesenen Modulrolle: source_role nennt diese Modulrolle (gleicher Wert wie role), inherited ist false und Delegation gibt es nicht (SP17).",
       "required": [
         "organization_id",
         "version",
@@ -247,6 +252,39 @@
             "type": "array",
             "items": {
               "$ref": "#/$defs/entry"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "actor": {
+            "const": "service"
+          }
+        },
+        "required": [
+          "actor"
+        ]
+      },
+      "then": {
+        "properties": {
+          "modules": {
+            "additionalProperties": {
+              "items": {
+                "properties": {
+                  "inherited": {
+                    "const": false
+                  },
+                  "delegated": {
+                    "const": false
+                  }
+                },
+                "not": {
+                  "required": [
+                    "delegated_from"
+                  ]
+                }
+              }
             }
           }
         }
@@ -398,7 +436,7 @@
         },
         "inherited": {
           "type": "boolean",
-          "description": "true, wenn die Modulrolle über eine Elternrolle kommt; der Core filtert dann nicht vererbbare Rechte am einzelnen Recht (R27)."
+          "description": "true, wenn die Modulrolle über eine Elternrolle kommt; der Core filtert dann nicht vererbbare Rechte am einzelnen Recht (R27). Bei einem Servicekonto immer false."
         },
         "assignment": {
           "type": "string",
@@ -409,7 +447,7 @@
         "source_role": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
-          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt, z. B. pedagogy.teacher oder org.pedagogy.cycle3_head."
+          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt, z. B. pedagogy.teacher oder org.pedagogy.cycle3_head; bei einem Servicekonto (actor = service) die direkt zugewiesene Modulrolle selbst, gleich wie in spec/v2/access-assignment. Die Gleichheit mit role prüft der Core, nicht das Schema."
         },
         "valid_until": {
           "type": "string",
