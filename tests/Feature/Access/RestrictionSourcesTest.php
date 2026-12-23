@@ -142,4 +142,17 @@ final class RestrictionSourcesTest extends BesideIdentTestCase
         DB::table('processing_restrictions')->update(['lift_requested_by_id' => $upper]);   // Bestand vor der Kleinschrift
         $this->assertStringContainsString('eigenen Antrag', self::denied(fn () => ProcessingRestrictions::confirmLift($this->localClaim($upper), $id, self::SCOPES)));
     }
+
+    /** Auch umgekehrt: über Ident beantragt, danach ohne Anschluss lokal bestätigt. */
+    public function test_own_request_stays_own_after_disconnecting(): void
+    {
+        self::synced(self::ORG);
+        $claim = fn (): RoleClaim => $this->identClaim('sub-1', 'restrictor', 'governance.subject_access');
+        $id = ProcessingRestrictions::restrict($claim(), 'pupils', self::RECORD, self::SCOPES, 'DS-2026-031', '2027-03-01');
+        ProcessingRestrictions::requestLift($claim(), $id, self::SCOPES);
+        IdentityLinks::link(self::identity(), self::ADMIN);
+        config(['eduksx.access_state.ident_url' => null]);
+        self::insert(self::ORG, self::ADMIN, 'governance.subject_access');
+        $this->assertStringContainsString('eigenen Antrag', self::denied(fn () => ProcessingRestrictions::confirmLift($this->localClaim(self::ADMIN), $id, self::SCOPES)));
+    }
 }

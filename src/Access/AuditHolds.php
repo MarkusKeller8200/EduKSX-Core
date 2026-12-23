@@ -329,7 +329,7 @@ final class AuditHolds
         try {
             $holdId = DB::transaction(function () use ($organizationId, $request, $payload, $by, $actor): string {
                 $holdId = match ($request['step']) {
-                    self::PLACE => SecurityHolds::place($organizationId, self::text($payload, 'case_ref'), self::text($payload, 'kind'), self::select($payload, isset($payload[self::MARK]) || AccessState::connected()),
+                    self::PLACE => SecurityHolds::place($organizationId, self::text($payload, 'case_ref'), self::text($payload, 'kind'), self::select($payload),
                         new DateTimeImmutable(self::text($payload, 'review_on').'T00:00:00Z'), Str::isUuid($request['requested_by']) ? $request['requested_by'] : null, $actor),
                     self::EXTEND => self::extended($organizationId, self::text($payload, 'hold_id'), self::text($payload, 'review_on'), $actor),
                     default => self::released($organizationId, self::text($payload, 'hold_id'), $actor),
@@ -632,17 +632,16 @@ final class AuditHolds
 
     /**
      * @param  array<array-key, mixed>  $payload
-     * @param  bool  $ident  Ident ist angeschlossen: Konto und Kennung einer verknüpften Person gehören zusammen, auch wenn der
-     *                       Antrag aus einer lokalen Sitzung stammt (#478)
      * @return array{actor_id?: string, account_id?: string, target?: array{type: string, id: string}, from?: DateTimeImmutable, to?: DateTimeImmutable}
      */
-    private static function select(array $payload, bool $ident): array
+    private static function select(array $payload): array
     {
         $select = [];
         if (is_string($payload['actor_id'] ?? null)) {
             $select['actor_id'] = $payload['actor_id'];
-            $account = $ident ? self::accountOf($payload['actor_id']) : null;
-            $subject = $ident && $account === null ? self::subjectOf($payload['actor_id']) : null;
+            // Konto und Kennung einer verknüpften Person gehören zusammen, auch bei einem Antrag aus einer lokalen Sitzung (#478)
+            $account = self::accountOf($payload['actor_id']);
+            $subject = $account === null ? self::subjectOf($payload['actor_id']) : null;
             if ($account !== null) {
                 $select['account_id'] = $account;
             } elseif ($subject !== null) {

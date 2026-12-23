@@ -1057,7 +1057,8 @@ final class ProcessingRestrictions
             return false;
         }
 
-        return self::same($requester, $by) || (Str::isUuid($by) && strtolower($requester) === strtolower($by)) || (AccessState::connected() && array_filter(LocalStanding::references($by), fn (string $id): bool => self::same($requester, $id)) !== []);
+        return self::same($requester, $by) || (Str::isUuid($by) && strtolower($requester) === strtolower($by))
+            || array_filter(LocalStanding::references($by), fn (string $id): bool => self::same($requester, $id)) !== [];   // auch, wenn Ident nicht mehr angeschlossen ist
     }
 
     /** Stammt der Antrag aus einer lokalen Sitzung? Dafür brauchte die Person hier eine Zuweisung; mit Ident nennt er ihre Kennung. */
