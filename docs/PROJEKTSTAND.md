@@ -1,5 +1,7 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (79): Vorabversion 0.12.0-beta.4 mit der Zugangsrolle (#470) und der wirksamen festen Rolle der Notfallkonten (#481).
+>
 > Stand 23.12.2026 (78): Zugangsrolle ohne Rechte (#470, Rollenkonzept 1.47) im Test, für 0.12.0.
 >
 > Stand 23.12.2026 (77): Vorabversion 0.12.0-beta.3 mit #473, #474, #475, #478 und #479 (Befunde aus der Registry) und dem Eintrag

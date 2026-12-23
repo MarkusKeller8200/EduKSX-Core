@@ -105,11 +105,15 @@ final class LocalClaim
         self::assertLocal();
         $module = Module::key();
         $now = CarbonImmutable::now('UTC');
+        $expiresAt = $now->startOfSecond()->addSeconds(RoleClaim::MAX_LIFETIME);
         $entries = [];
         foreach (PlatformAssignments::effective($subject) as $entry) {
             if ($entry['actor'] === $actor) {
+                // Die feste Rolle der Notfallkonten hat kein Ende (F108 p): Sie gilt je Claim so lange wie er. Für alle anderen
+                // bleibt die Grenze von 12 Monaten (E41), PlatformClaim prüft sie
+                $validUntil = $entry['fixed'] ? $expiresAt : $entry['valid_until'];
                 $entries[] = ['role' => $entry['role'], 'assignment' => $entry['id'],
-                    'valid_until' => $entry['valid_until']->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z')];
+                    'valid_until' => $validUntil->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z')];
             }
         }
         $claims = [
@@ -117,7 +121,7 @@ final class LocalClaim
             'sub' => $subject,
             'aud' => $module,
             'iat' => $now->getTimestamp(),
-            'exp' => $now->getTimestamp() + RoleClaim::MAX_LIFETIME,
+            'exp' => $expiresAt->getTimestamp(),
             'eduksx_platform' => [
                 'version' => AccessState::configurationVersion(AccessState::PLATFORM, AccessState::LOCAL) ?? self::VERSION,
                 'actor' => $actor,
