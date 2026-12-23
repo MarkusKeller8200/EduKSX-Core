@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Federation;
 
+use EduKSX\Core\Module;
 use InvalidArgumentException;
 
 /**
@@ -109,7 +110,7 @@ final readonly class Provider
             }
         } elseif (! self::isHttpsUrl($issuer)) {
             throw new InvalidArgumentException("Anbieter «{$key}»: Aussteller muss eine https-Adresse ohne Anfrage und Fragment sein.");
-        } elseif (str_ends_with((string) parse_url($issuer, PHP_URL_HOST), '.invalid') && app()->bound('env') && app()->isProduction()) {
+        } elseif (str_ends_with((string) parse_url($issuer, PHP_URL_HOST), '.invalid') && Module::isProduction()) {
             // Test-Anbieter (Testing\FakeIdent, P221-13) nie in Produktion
             throw new InvalidArgumentException("Anbieter «{$key}»: Aussteller unter .invalid ist nur für Tests.");
         }

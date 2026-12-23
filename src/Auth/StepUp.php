@@ -23,6 +23,8 @@ use LogicException;
  *   (Glossary/Registry); andere Ablage oder zusätzliche Wege (z. B. Testmodus) über `StepUp::verifyUsing()`.
  * - Eine Bestätigung beim Anbieter (z. B. Ident) gilt ab Werk auch hier. Mit `eduksx.step_up.own_factor` verlangt das
  *   Modul zusätzlich den eigenen Faktor, wenn das Konto einen hat (#427).
+ * - Eine Bestätigung gilt nur für das Konto, das sie abgegeben hat (#435): Der Core merkt sich das Konto dazu und
+ *   verwirft sie beim Abmelden und beim Anmelden einer anderen Person. Module brauchen dafür nichts zu tun.
  * - Bestätigung, Fehlversuche und Sperre stehen im Sicherheitsprotokoll (`mfa.step_up`, `login.failed`,
  *   `login.locked` mit `step: step_up`), sofern die Tabelle angelegt ist.
  *
@@ -39,6 +41,12 @@ final class StepUp
     public const SESSION_PROVIDER = 'eduksx.step_up_provider_at';
 
     public const MAX_MINUTES = 10;
+
+    /** Konto je Bestätigung: Sitzungsschlüssel → `[Konto-ID, Zeitpunkt]` (#435). */
+    private const BOUND = 'eduksx.step_up_accounts';
+
+    /** Merkmal der Anfrage: Hier wurde eben bestätigt, die Anmeldung folgt noch. */
+    private const PENDING = 'eduksx.step_up_pending';
 
     /** @var (Closure(Authenticatable, string): bool)|null */
     private static ?Closure $verifier = null;
@@ -83,9 +91,9 @@ final class StepUp
 
     /**
      * Bestätigung jetzt merken (nach Anmeldung mit zweitem Faktor oder richtigem Code). `$passkey` nur setzen, wenn der
-     * Passkey selbst geprüft wurde.
+     * Passkey selbst geprüft wurde, `$accountId`, wenn das Konto feststeht, aber noch nicht angemeldet ist.
      */
-    public static function confirmed(Request $request, bool $passkey = false): void
+    public static function confirmed(Request $request, bool $passkey = false, ?string $accountId = null): void
     {
         $now = now()->getTimestamp();
         $request->session()->put(self::SESSION, $now);
@@ -95,6 +103,7 @@ final class StepUp
         } else {
             $request->session()->forget(self::SESSION_PASSKEY);
         }
+        self::bind($request, $accountId ?? self::accountOf($request), $now);
     }
 
     /**
@@ -111,10 +120,11 @@ final class StepUp
             if ($passkey) {
                 $request->session()->put(self::SESSION_PASSKEY, $now);
             }
+            self::bind($request, (string) $user->getAuthIdentifier(), $now);
 
             return false;
         }
-        self::confirmed($request, $passkey);
+        self::confirmed($request, $passkey, (string) $user->getAuthIdentifier());
 
         return true;
     }
@@ -150,7 +160,67 @@ final class StepUp
     /** Bestätigung verwerfen (z. B. nach Abmelden oder Wechsel des zweiten Faktors). */
     public static function forget(Request $request): void
     {
-        $request->session()->forget([self::SESSION, self::SESSION_PASSKEY, self::SESSION_PROVIDER]);
+        $request->session()->forget([self::SESSION, self::SESSION_PASSKEY, self::SESSION_PROVIDER, self::BOUND]);
+        $request->attributes->remove(self::PENDING);
+    }
+
+    /**
+     * Anmeldung eines Kontos in dieser Sitzung: Was ein anderes Konto bestätigt hat, gilt nicht weiter. Eine Bestätigung
+     * aus derselben Anfrage ohne Konto gehört zu dieser Anmeldung.
+     *
+     * @internal `CoreServiceProvider`
+     */
+    public static function loggedIn(Request $request, string $accountId): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+        $pending = $request->attributes->get(self::PENDING);
+        foreach ([self::SESSION, self::SESSION_PASSKEY, self::SESSION_PROVIDER] as $key) {
+            $at = (int) $request->session()->get($key, 0);
+            if ($at < 1 || self::boundTo($request, $key, $at) === $accountId) {
+                continue;
+            }
+            if (self::boundTo($request, $key, $at) === null && $pending === $at) {
+                self::bind($request, $accountId, $at);
+            } else {
+                $request->session()->forget($key);
+            }
+        }
+        $request->attributes->remove(self::PENDING);
+    }
+
+    /** Konto zu den Bestätigungen mit diesem Zeitpunkt merken; ohne Konto folgt es mit der Anmeldung in dieser Anfrage. */
+    private static function bind(Request $request, ?string $accountId, int $at): void
+    {
+        if ($accountId === null) {
+            $request->attributes->set(self::PENDING, $at);
+            request()->attributes->set(self::PENDING, $at);   // $request kann eine Kopie sein (FormRequest)
+        }
+        $bound = [];
+        foreach ([self::SESSION, self::SESSION_PASSKEY, self::SESSION_PROVIDER] as $key) {
+            $value = (int) $request->session()->get($key, 0);
+            $account = $value === $at ? $accountId : self::boundTo($request, $key, $value);
+            if ($value > 0 && $account !== null) {
+                $bound[$key] = [$account, $value];
+            }
+        }
+        $request->session()->put(self::BOUND, $bound);
+    }
+
+    /** Konto dieser Bestätigung; null, wenn das Modul den Zeitpunkt selbst gesetzt hat oder das Konto noch fehlt. */
+    private static function boundTo(Request $request, string $key, int $at): ?string
+    {
+        $entry = ((array) $request->session()->get(self::BOUND, []))[$key] ?? null;
+
+        return is_array($entry) && is_string($entry[0] ?? null) && ($entry[1] ?? null) === $at ? $entry[0] : null;
+    }
+
+    private static function accountOf(Request $request): ?string
+    {
+        $user = $request->user();
+
+        return $user instanceof Authenticatable ? (string) $user->getAuthIdentifier() : null;
     }
 
     private static function recent(Request $request, string $key): bool
@@ -160,7 +230,17 @@ final class StepUp
         }
         $at = (int) $request->session()->get($key, 0);
 
-        return $at > 0 && now()->getTimestamp() - $at <= self::minutes() * 60;
+        if ($at < 1 || now()->getTimestamp() - $at > self::minutes() * 60) {
+            return false;
+        }
+        $account = self::accountOf($request);
+        $bound = self::boundTo($request, $key, $at);
+        if ($account === null || $bound !== null) {
+            return $account === null || $bound === $account;
+        }
+        self::bind($request, $account, $at);   // vom Modul selbst gesetzt: Ab jetzt gilt sie nur noch für dieses Konto
+
+        return true;
     }
 
     /** Code prüfen: eigene Prüfung des Moduls oder TOTP gegen `two_factor_secret` (Wiederverwendung gesperrt). */

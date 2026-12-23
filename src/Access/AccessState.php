@@ -200,7 +200,7 @@ final class AccessState
 
     private static function unconfirmed(): bool
     {
-        return app()->environment('production') && ! (bool) config('eduksx.access_state.local_production', false);
+        return Module::isProduction() && ! (bool) config('eduksx.access_state.local_production', false);
     }
 
     private static function localRequested(): bool

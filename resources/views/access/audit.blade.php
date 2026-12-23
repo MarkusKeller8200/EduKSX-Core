@@ -84,7 +84,7 @@
     @if ($disclosure !== null)
         <section aria-labelledby="auskunft-titel">
             <h3 id="auskunft-titel">{{ __('eduksx::access.audit_disclosure_for', ['account' => $disclosure['account']]) }}</h3>
-            <p>{{ __('eduksx::access.audit_scope') }}</p>
+            <p>{{ __('eduksx::access.'.($platformAudit ? 'audit_scope' : 'audit_scope_platform_off')) }}</p>
             @if ($disclosure['ambiguous'])
                 <p role="alert">{{ __('eduksx::access.audit_ambiguous') }}</p>
             @endif
@@ -92,7 +92,7 @@
                 <p role="alert">{{ __('eduksx::access.audit_unlinked') }}</p>
             @endif
             @if (! $disclosure['complete'])
-                <p role="alert">{{ __('eduksx::access.audit_incomplete') }}</p>
+                <p role="alert">{{ __('eduksx::access.audit_disclosure_incomplete') }}</p>
             @endif
             @if ($disclosure['entries'] === [])
                 <p>{{ __('eduksx::access.audit_none') }}</p>

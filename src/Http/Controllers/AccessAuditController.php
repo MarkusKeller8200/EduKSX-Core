@@ -7,6 +7,7 @@ use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\AuditLog;
+use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
@@ -179,6 +180,7 @@ final class AccessAuditController
     {
         return response()->view('eduksx::access.audit', [
             'query' => $query, 'result' => $result, 'disclosure' => $disclosure, 'results' => SecurityLog::RESULTS,
+            'platformAudit' => PlatformAudit::enabled(),   // sonst verspricht die Auskunft keine Zulieferung (#441)
             'exportable' => AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::AUDIT_EXPORT),
         ])->withHeaders(self::HEADERS);
     }

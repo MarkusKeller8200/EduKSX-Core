@@ -97,7 +97,7 @@ final class LinkRequests
     public static function decide(string $id, string $accountId, string $decision, CarbonImmutable $releasedUntil, ?string $targetId = null): void
     {
         $row = DB::table(self::TABLE)->where('id', $id)->first(['expires_at']);
-        $expires = CarbonImmutable::parse((string) $row?->expires_at, 'UTC');
+        $expires = CarbonImmutable::parse((string) $row?->expires_at);
         DB::table(self::TABLE)->where('id', $id)->update(['account_id' => $accountId, 'target_id' => $targetId, 'decision' => $decision, 'expires_at' => $expires->min($releasedUntil)]);
     }
 

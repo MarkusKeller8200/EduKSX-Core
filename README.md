@@ -435,7 +435,8 @@ $request->validate(['email' => ['required', 'email', AllowedDomains::rule()]]);
 if (! AllowedDomains::allows($email)) { $this->error(AllowedDomains::message()); return self::FAILURE; }
 **Step-up (#50):** frische Bestätigung mit TOTP (höchstens 10 Minuten alt) vor heiklen Aktionen; optional, das
 Modul wählt die Aktionen. `step_up.routes => true` legt die Bestätigungsseite an (`/bestaetigen`, schlichte Ansicht
-`eduksx::step-up`, eigene mit `--tag=eduksx-views` bzw. `step_up.view`); API-Anfragen erhalten 423 als problem+json.
+`eduksx::step-up`, eigene mit `--tag=eduksx-views` bzw. `step_up.view`); API-Anfragen erhalten 423 als problem+json. Eine Bestätigung
+gilt nur für das Konto, das sie abgegeben hat; beim Abmelden und beim Wechsel der Person verfällt sie (#435).
 
 ```php
 Route::middleware('eduksx.step-up')->post('/admin/konten', …);   // geschützte Aktion
@@ -532,7 +533,7 @@ SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 
   nur «gesetzt / nicht gesetzt»; als geheim gilt auch jeder Name mit KEY, SECRET, PASS, PWD, TOKEN, DSN, CREDENTIAL,
   PRIVATE, AUTH, SALT oder COOKIE. Zugangsdaten in Adressen (`user:pass@`) werden ausgeblendet. Bei `NAME_FILE` nur
   «aus Datei».
-- **Umgebung der Instanz:** `SystemOverview::stage()` → `dev`, `test` oder `prod` aus `APP_ENV`.
+- **Umgebung der Instanz:** `SystemOverview::stage()` → `dev`, `test` oder `prod` aus `APP_ENV`. Als Betrieb gelten `production` und `prod`, überall gleich (`Module::isProduction()`, #463).
 - **Neuere Version** (`UpdateCheck::status()`): fragt höchstens täglich die Releases auf GitHub ab (nur die
   Versionsnummer; GitHub sieht die Adresse des Servers), nach einem Fehlschlag wieder nach 15 Minuten. Opt-in je
   Instanz: nur mit `EDUKSX_UPDATE_CHECK=true` und `EDUKSX_UPDATE_REPO` (`owner/name`).

@@ -24,6 +24,7 @@ use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Auth\Passkeys;
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Console\AccessStateCommand;
 use EduKSX\Core\Console\AccountRequestsCommand;
@@ -105,8 +106,10 @@ use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServiceResponsibles;
 use EduKSX\Core\Settings\Settings;
+use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -431,7 +434,7 @@ final class CoreServiceProvider extends ServiceProvider
             $kernel->pushMiddleware(SecurityHeaders::class);
             $kernel->pushMiddleware(CountRequests::class);
             // S6: ausserhalb der Produktion immer noindex; in der Produktion nur mit eingeschaltetem Helfer (#209)
-            if (SearchIndex::active() || ! $this->app->isProduction()) {
+            if (SearchIndex::active() || ! Module::isProduction()) {
                 $kernel->pushMiddleware(SearchIndexHeaders::class);
             }
         }
@@ -457,6 +460,16 @@ final class CoreServiceProvider extends ServiceProvider
         // Anmeldungen zählen (nur mit EDUKSX_METRICS_TOKEN); gezählt wird das Ergebnis, nie die Person
         Event::listen(Login::class, fn () => Metrics::login('ok'));
         Event::listen(Failed::class, fn () => Metrics::login('failed'));
+
+        // eine Bestätigung mit zweitem Faktor gilt nur für das Konto, das sie abgegeben hat (#435)
+        Event::listen(Login::class, function (Login $event): void {
+            StepUp::loggedIn(request(), (string) $event->user->getAuthIdentifier());
+        });
+        Event::listen([Logout::class, CurrentDeviceLogout::class], function (): void {
+            if (request()->hasSession()) {
+                StepUp::forget(request());
+            }
+        });
 
         $this->registerRoutes();
     }

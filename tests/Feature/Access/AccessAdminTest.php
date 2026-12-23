@@ -357,7 +357,10 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/protokoll?von=2026-12-19&bis=2026-12-18', self::as('konto-9'))->assertSessionHasErrors('filter');
 
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
-            ->assertSee('Auskunft zum Konto konto-17')->assertSee('Umfang: nur Einträge dieser Organisation.')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('konto');
+            ->assertSee('Auskunft zum Konto konto-17')->assertSee('Umfang: nur Einträge dieser Organisation.')->assertSee('lassen sich zurzeit nicht abrufen')->assertDontSee('liefert der Plattformbetrieb')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('konto');
+        config(['eduksx.access_platform.audit_enabled' => true]);   // #441: Zulieferung nur, wenn es sie gibt
+        $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()->assertSee('liefert der Plattformbetrieb')->assertDontSee('zurzeit nicht abrufen');
+        config(['eduksx.access_platform.audit_enabled' => false]);
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'vorname.name@schule.example'], self::as('konto-9'))->assertSessionHasErrors('konto');
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-17'))->assertForbidden();
 
@@ -374,7 +377,7 @@ final class AccessAdminTest extends TestCase
         $this->assertSame(1, $count('access.audit.viewed', 'ok'));
         // die Auskunft einer Person ohne Recht nennt im Protokoll kein Ziel aus ihrer Eingabe (F82)
         $this->assertSame(2, $count('access.audit.viewed', 'denied'));
-        $this->assertSame(1, $count('access.audit.disclosed', 'ok'));
+        $this->assertSame(2, $count('access.audit.disclosed', 'ok'));
         $this->assertSame(0, $count('access.audit.disclosed', 'denied'));
         $this->assertSame(1, $count('access.audit.exported', 'failed'));
         $this->assertSame(1, $count('access.audit.exported', 'ok'));

@@ -306,6 +306,7 @@ final class IdentClaimsTest extends TestCase
             $this->ident->roles = $given;
             $this->login();
             $this->assertNull(IdentClaims::organization(app('request'), 'ident'));
+            $this->assertNull(IdentClaims::sessionOrganization(app('request')));
             $result = $this->probe();
             $this->assertFalse($result['allowed']);
             $this->assertNull($result['failure']);
@@ -341,6 +342,25 @@ final class IdentClaimsTest extends TestCase
         IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
         $this->login();
         $this->assertSame(self::ORG, IdentClaims::organization(app('request'), 'ident'));
+    }
+
+    /** KONZEPT-ANMELDUNG §4b OA9, #464. */
+    public function test_organisation_der_sitzung_fuer_die_anzeige(): void
+    {
+        $this->assertNull(IdentClaims::sessionOrganization(Request::create('/')), 'ohne Sitzung');
+        $this->login();
+        $request = app('request');
+        $this->assertSame(self::ORG, IdentClaims::sessionOrganization($request));
+        $this->assertStringNotContainsString('Schule Beispiel', (string) json_encode(session()->all()), 'nie ein Name in der Sitzung');
+
+        $person = Auth::user();
+        Auth::setUser(new GenericUser(['id' => '99']));
+        $this->assertNull(IdentClaims::sessionOrganization($request), 'andere Person');
+        $this->assertNotNull($person);
+        Auth::setUser($person);
+        $this->assertSame(self::ORG, IdentClaims::sessionOrganization($request));
+        IdentClaims::forget($request);
+        $this->assertNull(IdentClaims::sessionOrganization($request), 'lokale Sitzung oder abgelaufener Zustand');
     }
 
     public function test_erneuerung_mit_anderer_organisation_beendet_die_sitzung(): void

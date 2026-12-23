@@ -379,6 +379,19 @@ final class IdentClaims
         return $state !== null && $state['provider'] === $provider && (string) Auth::guard(self::guard())->id() === $state['account'] ? self::organizationOf($state['claims']) : null;
     }
 
+    /**
+     * Organisation dieser Sitzung für die Anzeige im Modul (KONZEPT-ANMELDUNG §4b OA9, #464): nur die Kennung aus dem
+     * geprüften Token, nie ein Name. Null in einer lokalen Sitzung (auch neben Ident), ohne gültigen Zustand, bei einer
+     * anderen Person, nur mit Plattformrollen und bei «nur Anmeldung» ({@see Federation::loginOnly()}). Das Modul zeigt
+     * seinen eigenen Namen dazu; für Rechte zählt weiterhin nur die Prüfung des Core.
+     */
+    public static function sessionOrganization(Request $request): ?string
+    {
+        $provider = self::providerKey($request);
+
+        return $provider !== null ? self::organization($request, $provider) : null;
+    }
+
     /** Läuft für diese Sitzung ein Zustand beim Anbieter? (Voraussetzung für die Bestätigung, P221-11) */
     public static function active(Request $request, Provider $provider): bool
     {

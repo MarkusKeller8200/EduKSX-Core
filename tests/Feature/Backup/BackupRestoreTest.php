@@ -142,6 +142,56 @@ final class BackupRestoreTest extends TestCase
         $this->assertTrue(SecurityLog::verify()['valid'], 'Kette intakt');
     }
 
+    /** KONZEPT-ANMELDUNG §4c AB10, #460: Sitzungen und Cache stehen in keiner Sicherung, danach melden sich alle neu an. */
+    public function test_sessions_are_never_restored_and_end(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'anmeldungen', 'cache.stores.eigen' => ['driver' => 'database', 'table' => 'zwischenspeicher', 'lock_table' => null]]);
+        foreach (['anmeldungen', 'zwischenspeicher', 'cache_locks'] as $table) {
+            Schema::create($table, fn (Blueprint $t) => $t->string('id'));
+            DB::table($table)->insert(['id' => 'vorher']);
+        }
+        try {
+            $manifest = $this->backup();
+            $this->assertArrayHasKey('z_parents', (array) $manifest['tables']);
+            $this->assertSame([], array_intersect(['anmeldungen', 'zwischenspeicher', 'cache_locks'], array_keys((array) $manifest['tables'])));
+            $result = BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console());
+            $this->assertSame('ended', $result['sessions']);
+            $this->assertSame(0, DB::table('anmeldungen')->count());
+            $this->assertSame(1, DB::table('zwischenspeicher')->count(), 'der Cache des laufenden Systems bleibt');
+
+            // ältere Sicherung, in der die Tabelle noch steht
+            config(['session.table' => 'sessions', 'eduksx.backups.skip_tables' => []]);
+            DB::table('anmeldungen')->insert(['id' => 'alte-sitzung']);
+            $manifest = $this->backup();
+            $this->assertArrayHasKey('anmeldungen', (array) $manifest['tables']);
+            DB::table('anmeldungen')->delete();
+            config(['session.table' => 'anmeldungen']);
+            $result = BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console());
+            $this->assertContains('anmeldungen', $result['kept']);
+            $this->assertSame(0, DB::table('anmeldungen')->count());
+        } finally {
+            foreach (['anmeldungen', 'zwischenspeicher', 'cache_locks'] as $table) {
+                Schema::dropIfExists($table);
+            }
+        }
+    }
+
+    public function test_sessions_in_files_end_and_others_are_reported(): void
+    {
+        $manifest = $this->backup();
+        $path = $this->root.'/sitzungen';
+        mkdir($path, 0700, true);
+        file_put_contents($path.'/'.str_repeat('a', 40), 'x');
+        file_put_contents($path.'/.gitignore', '*');
+        config(['session.driver' => 'file', 'session.files' => $path]);
+        $this->assertSame('ended', BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console())['sessions']);
+        $this->assertSame(['.gitignore'], array_values(array_diff((array) scandir($path), ['.', '..'])));
+
+        config(['session.driver' => 'redis']);
+        $this->assertSame('manual', BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console())['sessions']);
+        $this->assertStringContainsString('"sessions":"manual"', (string) DB::table('security_events')->where('action', 'backup.restored')->orderByDesc('id')->value('details'));
+    }
+
     public function test_deleted_people_stay_deleted(): void
     {
         $manifest = $this->backup();
