@@ -51,6 +51,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
+- **Abgewiesene Anmeldung (#396):** Auch bei fehlendem Passkey-Beleg nennt der Eintrag im Sicherheitsprotokoll keine Organisation
+  (Architektur AI2).
 - **Eigener Abschluss der Anmeldung (#414):** `Federation::completeUsing()` übergibt zusätzlich die freigegebenen Profilangaben
   und die Zuweisung zum Modul, damit auch Module mit eigenem Abschluss Konten mit `ProvisionsWithProfile` anlegen. Der Abschluss
   reicht beides nur an `FederatedLogin::complete()` weiter. Bestehende Abschlüsse mit zwei Werten bleiben gültig.

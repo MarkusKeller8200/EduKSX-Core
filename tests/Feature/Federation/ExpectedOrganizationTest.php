@@ -111,6 +111,8 @@ final class ExpectedOrganizationTest extends TestCase
         $this->assertGuest();
         $row = DB::table('security_events')->where('action', 'login.failed')->orderByDesc('id')->first();
         $this->assertSame($reason, json_decode((string) $row?->details, true)['reason'] ?? null);
+        // abgewiesene Anmeldung: nie eine Organisation, auch nicht die abweichende (AI2, OA8)
+        $this->assertNull($row?->organization_id);
     }
 
     private static function organization(): ?string

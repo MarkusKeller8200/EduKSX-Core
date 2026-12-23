@@ -181,7 +181,7 @@ final class FederationController
 
             return self::noReferrer($response);
         } catch (FederationFailed $e) {
-            return $this->failed($request, $e, $e->reason === 'passkey_required' ? IdentityLinks::accountForSubject($identity->issuer, $identity->subject) : null, $identity->organizationId);
+            return $this->failed($request, $e, $e->reason === 'passkey_required' ? IdentityLinks::accountForSubject($identity->issuer, $identity->subject) : null);
         } finally {
             if (! $kept) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // niemand angemeldet: Token wird nicht gebraucht (#405)
@@ -355,14 +355,14 @@ final class FederationController
         return $e->reason === 'passkey_required' && is_string($url) && str_starts_with($url, 'https://') ? [Federation::PASSKEY_SETUP => $url] : [];
     }
 
-    /** @param  ?string  $accountId  nur bei `passkey_required` (PM8); sonst bleiben Konto und Organisation aus dem Eintrag */
-    private function failed(Request $request, FederationFailed $e, ?string $accountId = null, ?string $organizationId = null): Response
+    /** @param  ?string  $accountId  nur bei `passkey_required` (PM8); sonst bleibt das Konto aus dem Eintrag */
+    private function failed(Request $request, FederationFailed $e, ?string $accountId = null): Response
     {
         $request->attributes->set(Federation::FAILURE, $e->reason);
         if (in_array($e->reason, ['passkey_required', 'passkey_claim_missing', 'passkey_recognition_off'], true)) {
             $request->session()->put(Federation::SESSION_REAUTHENTICATE, (string) $request->route('provider'));
         }
-        FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason, organizationId: $accountId !== null ? $organizationId : null);
+        FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason);   // nie mit Organisation (AI2)
 
         return self::noReferrer(redirect((string) config('eduksx.auth.login_path', '/anmelden'))
             ->with([Federation::FAILURE => self::message($e, $e->message())] + self::setupLink($e)));

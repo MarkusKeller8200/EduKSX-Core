@@ -36,7 +36,7 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F1
 | Entwicklungsdatenbanken mit einem früheren Stand von PR 450 neu aufbauen: Die unveröffentlichte Migration `2026_12_23_000200` hat sich geändert | Offen |
 | Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35) | Offen |
 | Sperre verfügt oder automatisch (F110, EduKSX-Architektur #337, `triage`) | Offen |
-| #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (Architektur MX20), freigegeben am 22.12.2026 | Im Test |
+| #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (Architektur MX20), freigegeben am 22.12.2026 | Erledigt |
 
 ## #396 (Teil Ident) und #413 (22.12.2026, für 0.12.0)
 
