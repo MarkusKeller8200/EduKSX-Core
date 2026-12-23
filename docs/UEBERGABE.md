@@ -5,6 +5,14 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Vorbereitung 0.12.0 (23.12.2026)
+
+| Punkt | Status |
+| --- | --- |
+| Vorabversion 0.12.0-beta.1 mit #396 (Teil Ident), #413, #442, #447, #455; Freigabe per Kachel vom 23.12.2026, gilt auch für weitere Betas von 0.12.0, nicht für die fertige Version | Erledigt |
+| Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
+| Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |
+
 ## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
 
 | Punkt | Status |
@@ -64,7 +72,7 @@ Gemergt mit PR 423.
 | Glossary auf test mit 0.11.0-beta.5 geprüft: #401, #402, #405, #415, #456 belegt | Erledigt |
 | 17 Issues geschlossen, Release 0.11.0 (Freigabe per Kachel 23.12.2026) | Erledigt |
 | Auf test noch nicht nachgewiesene Punkte, gesammelt in #465 (0.12.0, `triage`) | Offen |
-| Übernahme in den Modulen: Glossary #778, Registry #420, danach PR 423 (#396) und PR 450 (#442) für 0.12.0 | Offen |
+| Übernahme in den Modulen: Glossary #778, Registry #420; PR 423 (#396) und PR 450 (#442) sind auf main | Im Test |
 | Weitere Folgepunkte: #455 (Name des Ident-Kontos, freigegeben), #460 (Zustände nach Wiederherstellung), #464 (Organisation für die Anzeige), #445, #446, #449, #454 | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
