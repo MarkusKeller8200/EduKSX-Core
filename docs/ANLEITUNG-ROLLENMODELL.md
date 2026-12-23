@@ -168,7 +168,8 @@ Frühere Schlüssel bleiben in `eduksx.rest_register.previous_keys`, solange alt
 2. Der Pflichtlauf des Bestandsabgleichs gibt die lokalen Zuweisungen wieder frei. Ohne Ident oder Abgleich prüft eine Person
    Sperren, Austritte und gelöschte Konten seit der Sicherung und gibt frei: `eduksx:ruheregister --freigeben --auftrag=<nummer>`.
 3. Konten, deren Verknüpfung seit der Sicherung gelöst wurde, gibt die Kontoverwaltung zum neuen Verknüpfen frei
-   (`LinkManagement::release()`).
+   (`LinkManagement::release()`). War ein solches Konto in Ident erst nach der Sicherung gesperrt worden, die Sperre im Modul
+   von Hand setzen: Ohne Verknüpfung ordnet der Core sie keinem Konto mehr zu.
 4. Tokens der Servicekonten durchsehen: Seither widerrufene können wieder gelten. Mit der Freigabe sperrt der Core
    Servicekonten ohne verantwortliche Person sofort, wenn der Beginn der Frist nicht bekannt ist.
 
@@ -176,11 +177,12 @@ Meldet der Befehl, dass das Register nicht zur Datenbank passt, fehlt oder besch
 `eduksx:ruheregister --alles-ruhen --auftrag=<nummer>`. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
 eine andere Person neu. Erscheint dabei eine Warnung, zusätzlich die Rollen der Notfallkonten neu setzen und die Verknüpfungen mit
 Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`.
-Ist das Register ganz verloren, erkennt der Core nicht, ob eine Sicherung zurückkam: Servicekonten ohne verantwortliche Person
+Ist das Register verloren oder beschädigt oder fehlt der Schlüssel, erkennt der Core nicht, ob eine Sicherung zurückkam: Servicekonten ohne verantwortliche Person
 erhalten dann die normale Frist; bitte von Hand durchsehen.
 
 **Ident ausschalten:** Schlüssel und Ablage des Ruheregisters behalten. Fehlt der Schlüssel, wirken nur noch Notfallkonten, und
-niemand kann sich neu mit Ident verknüpfen.
+niemand kann sich neu mit Ident verknüpfen. Ein Lösen in dieser Zeit steht nicht im Register: Nach dem nächsten Zurückspielen
+diese Verknüpfungen von Hand prüfen.
 
 ## 6. Erste Rollen
 

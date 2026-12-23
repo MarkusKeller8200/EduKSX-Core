@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** Ruheregister und Sperre bis zum Pflichtlauf (Architektur MX6; F108 n, #442). Nur erfundene Konten. */
 final class RestRegisterTest extends BesideIdentTestCase
@@ -398,8 +399,22 @@ final class RestRegisterTest extends BesideIdentTestCase
     }
 
     /** Falsch verknüpft, gelöst, richtig verknüpft: Die Sicherung bringt die falsche Identität auf keinem Weg zurück. */
-    public function test_relinked_account_does_not_get_the_old_identity_back(): void
+    #[TestWith(['UTC'])]
+    #[TestWith(['Europe/Zurich'])]
+    public function test_relinked_account_does_not_get_the_old_identity_back(string $timezone): void
     {
+        $before = date_default_timezone_get();
+        date_default_timezone_set($timezone);   // `linked_at` steht in der Zeitzone des Moduls
+        try {
+            $this->relink();
+        } finally {
+            date_default_timezone_set($before);
+        }
+    }
+
+    private function relink(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->setTimezone(date_default_timezone_get()));
         foreach (['anwenden', 'ruhen', 'zweimal ruhen'] as $way) {
             DB::table('identity_links')->delete();
             DB::table('identity_link_blocks')->delete();
@@ -443,6 +458,22 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
         $this->expectExceptionMessage('relink_not_released');
         IdentityLinks::link(self::identity('sub-2'), self::ADMIN);
+    }
+
+    /** Gesperrt wird nur, wer nach der Sicherung gelöst wurde und noch besteht, auch nach einem abgebrochenen Schritt. */
+    public function test_blocks_only_later_and_existing_accounts(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::unlink(self::identity());
+        self::aborted(fn () => IdentityLinks::link(self::identity('sub-9'), self::ADMIN));   // die Datenbank kennt nun eine ungültige Zeile
+        $backup = self::snapshot();
+        foreach ([self::ADMIN, '0f1e2d3c-0000-4000-8000-0000000000ff'] as $account) {
+            RestRegister::record(RestRegister::LINKED, $account);
+            RestRegister::record(RestRegister::UNLINKED, $account);
+        }
+        $this->putBack($backup);
+        RestRegister::restored();
+        $this->assertSame([self::ADMIN], DB::table('identity_link_blocks')->pluck('account_id')->all());
     }
 
     /** Ohne Ident ist das Lösen eines eingetragenen anderen Anbieters kein Lösen von Ident. */

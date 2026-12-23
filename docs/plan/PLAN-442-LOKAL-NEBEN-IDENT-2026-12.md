@@ -135,6 +135,7 @@ Erste Prüfung: `privacy-reviewer` «nicht freigeben», `reviewer` «nicht berei
 | Servicekonten arbeiten während der Sperre weiter; ohne zurückgespielte Sicherung gilt nach der Freigabe die normale Frist | Im Test |
 | Rechteverwaltung über Ident nur mit zweitem Faktor | Im Test |
 | Abstimmung mit #453: eine gelöste Identität kommt auch nach einer neuen Verknüpfung nicht zurück; Sperren aus Ident bleiben | Im Test |
+| Schlussprüfung: Zeitpunkte der Verknüpfung in der Zeitzone des Moduls vergleichen, Sperren nur für bestehende Konten und nur für spätere Lösungen | Im Test |
 | Ohne Schlüssel scheitert der schützende Schritt, statt ohne Eintrag zu gelten | Im Test |
 
 ## Umstellung

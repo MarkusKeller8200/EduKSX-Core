@@ -500,7 +500,7 @@ final class RestRegister
         } catch (ErasureRegisterUnavailable) {
             $complete = false;
         }
-        $content = self::collect(self::valid($entries), false, $complete ? $known : null);
+        $content = self::collect($entries, false, $complete ? $known : null);
         self::applyOrganizations($content['organizations']);
         foreach ($content['revoked'] as $id) {
             EmergencyRole::fromRegister($id);
@@ -543,14 +543,11 @@ final class RestRegister
         if (! KnownTables::has(Federation::TABLE) || $entry['unlinked_at'] === null) {
             return;
         }
-        $links = DB::table(Federation::TABLE)->where('account_id', $account);
-        if ($entry['linked']) {
-            $links->where('linked_at', '<=', $entry['unlinked_at']->format('Y-m-d H:i:s'));   // gleiche Sekunde: strenger
-        }
         $issuer = IdentAccounts::issuer();
         $issuers = $issuer !== null && $entry['later'] ? [$issuer] : [];   // auch wenn die Sicherung die Verknüpfung noch nicht kannte
-        foreach ($links->get(['id', 'issuer', 'subject']) as $link) {
-            if (! IdentAccounts::isIdentIssuer((string) $link->issuer)) {
+        foreach (DB::table(Federation::TABLE)->where('account_id', $account)->get(['id', 'issuer', 'subject', 'linked_at']) as $link) {
+            if (! IdentAccounts::isIdentIssuer((string) $link->issuer)
+                || ($entry['linked'] && self::linkedAt((string) $link->linked_at)->greaterThan($entry['unlinked_at']))) {   // gleiche Sekunde: strenger
                 continue;
             }
             if (KnownTables::has('access_state_entries')) {
@@ -559,13 +556,26 @@ final class RestRegister
             DB::table(Federation::TABLE)->where('id', $link->id)->delete();
             $issuers[] = (string) $link->issuer;
         }
-        if (Federation::accounts() instanceof ManagesIdentityLinks && KnownTables::has(IdentityLinks::BLOCKS)) {
+        $accounts = Federation::accounts();
+        if ($accounts instanceof ManagesIdentityLinks && KnownTables::has(IdentityLinks::BLOCKS) && $accounts->find($account) !== null) {   // nie für gelöschte Konten
             foreach (array_unique($issuers) as $gone) {
                 if (! IdentityLinks::linkedTo($gone, $account)) {
                     IdentityLinks::block($gone, $account);
                 }
             }
         }
+    }
+
+    /**
+     * `linked_at` steht in der Zeitzone des Moduls, das Register in UTC. In der doppelten Stunde der Zeitumstellung zählt der
+     * frühere Zeitpunkt.
+     */
+    private static function linkedAt(string $stored): CarbonImmutable
+    {
+        $at = CarbonImmutable::parse($stored, date_default_timezone_get());
+        $earlier = $at->utc()->subHour()->setTimezone($at->getTimezone());
+
+        return ($earlier->format('Y-m-d H:i:s') === $at->format('Y-m-d H:i:s') ? $earlier : $at)->utc();
     }
 
     /**
@@ -640,7 +650,7 @@ final class RestRegister
             $found = $found || hash_equals($known, $hash);
             $entries[$hash] = $entry;
         }
-        ['assignments' => $assignments, 'revoked' => $revoked, 'accounts' => $accounts, 'organizations' => $organizations] = self::collect(self::valid($entries), true, $known);
+        ['assignments' => $assignments, 'revoked' => $revoked, 'accounts' => $accounts, 'organizations' => $organizations] = self::collect($entries, true, $known);
         if (! $found) {
             throw new ErasureRegisterUnavailable('Ruheregister: Der Stand der Datenbank kommt darin nicht vor. Mit «eduksx:ruheregister --alles-ruhen» neu beginnen.');
         }
@@ -681,7 +691,7 @@ final class RestRegister
         $assignments = $revoked = $accounts = $organizations = [];
         $hashes = array_flip(array_keys($entries));
         $from = $known === null ? -1 : ($hashes[$known] ?? -1);
-        foreach ($entries as $hash => $entry) {
+        foreach (self::valid($entries) as $hash => $entry) {   // die Stelle gilt vor dem Weglassen ungültiger Zeilen: Die Datenbank kann eine solche kennen
             $kind = $entry['kind'] ?? null;
             $id = $entry['id'] ?? null;
             if (! is_string($id) || ! is_string($entry['at'] ?? null) || ! in_array($kind, self::KINDS, true)) {
@@ -722,7 +732,7 @@ final class RestRegister
         $issuer = IdentAccounts::issuer();
         if ($issuer !== null && KnownTables::has(Federation::TABLE)) {
             foreach (DB::table(Federation::TABLE)->where('issuer', $issuer)->orderBy('id')->get(['account_id', 'linked_at']) as $link) {
-                self::record(self::LINKED, (string) $link->account_id, CarbonImmutable::parse((string) $link->linked_at, 'UTC'));
+                self::record(self::LINKED, (string) $link->account_id, self::linkedAt((string) $link->linked_at));
             }
         }
         foreach (IdentTransitions::led() as $organizationId) {
