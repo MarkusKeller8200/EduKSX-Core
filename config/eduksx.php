@@ -270,6 +270,8 @@ return [
         // ohne die Scopes profile und email beim Anbieter `ident` gibt es die profile_claims nur für ein neues Konto, nach der
         // Hinweisseite (FA8, #489; Kontomodell mit OffersAccount); mit den Scopes bei jeder Anmeldung, nur auf test
         'link_label' => null,                   // #455: 'email' zeigt beim Verknüpfen die bestätigte Adresse des Ident-Kontos (Zweck in DATENSCHUTZ.md); null = aus
+        // Anfrage an die Kontoverwaltung nach dem Lösen (#500, VK4 b): erst einschalten, wenn das Modul die Seite dafür hat
+        'link_requests' => false,
         // Abmeldung vom Anbieter annehmen (Back-Channel-Logout, #415): POST {prefix}/{anbieter}/abmeldung beim Anbieter
         // eintragen; braucht die Tabelle federation_logout_marks. Sitzungen über den Anbieter enden dann nach höchstens 24 Stunden
         'backchannel_logout' => false,

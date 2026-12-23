@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (87): Vorabversion 0.12.0-beta.11 mit #502 (Bestandsabgleich weckt gesperrte Konten bei `active`, GR11) und #504 (klare
+> Meldung, wenn Ident kein Token ausstellt). Keine Migration.
+> Offen für 0.12.0: Prüfung auf test.
+>
 > Stand 23.12.2026 (86): Vorabversion 0.12.0-beta.10 mit #500 (Zugang nach dem Lösen über die Kontoverwaltung, falsch verknüpftes Konto;
 > Rollenkonzept 1.53, E117) und E116 zu #497. Eine Migration ist Pflicht. Offen für 0.12.0: Prüfung auf test.
 >

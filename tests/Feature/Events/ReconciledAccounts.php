@@ -5,7 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Events;
 use EduKSX\Core\Federation\AccountReconciliation;
 
 /** Kontomodell im Speicher mit Bestandsabgleich: Zugehörigkeiten, lokale Zuweisungen, Aufrufe. */
-final class ReconciledAccounts extends LifecycleOnlyAccounts implements AccountReconciliation
+class ReconciledAccounts extends LifecycleOnlyAccounts implements AccountReconciliation
 {
     /** @var array<string, list<string>> */
     public array $memberships = [];

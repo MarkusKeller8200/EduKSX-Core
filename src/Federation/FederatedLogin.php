@@ -390,12 +390,12 @@ final class FederatedLogin
         return $account;
     }
 
-    /** Kann die Person die Kontoverwaltung um die Bestätigung bitten (VK4 b)? */
+    /** Kann die Person die Kontoverwaltung um die Bestätigung bitten (VK4 b)? Nur mit `eduksx.federation.link_requests`. */
     public static function mayRequestConfirmation(Request $request): bool
     {
         $data = self::pendingData($request);
 
-        return $data !== null && ! isset($data['account']) && LinkRequests::installed() && Federation::accounts() instanceof ManagesIdentityLinks;
+        return $data !== null && config('eduksx.federation.link_requests') === true && ! isset($data['account']) && LinkRequests::installed() && Federation::accounts() instanceof ManagesIdentityLinks;
     }
 
     /**

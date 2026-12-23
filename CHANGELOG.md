@@ -7,11 +7,18 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Klare Meldung, wenn Ident kein Token ausstellt (#504; Architektur OA8):** Wer für die Anwendung keine Rolle hat, liest nach der Anmeldung über
+  Ident, dass die Anmeldung für diese Anwendung nicht gilt und an wen man sich wendet, statt «Bitte nochmals versuchen». Im
+  Sicherheitsprotokoll steht neu `token_refused`. Bei Ausfall oder falschem Client-Geheimnis bleibt es bei `token_failed`. Im Modul ist nichts zu tun.
+- **Gesperrte Konten bei `active` wecken (#502; Architektur GR11):** Module, die ein Konto nach dem Ende der Zugehörigkeit sperren und bis zur Prüfung
+  aufbewahren, nennen es dem Bestandsabgleich mit der neuen optionalen Schnittstelle `Federation\WakesMemberships`. Der Lauf fragt es mit
+  an und weckt es, sobald Ident die Person wieder als zugewiesen meldet. `unassigned` und `removed` ändern dort nichts und zählen nicht zur
+  Notbremse; `unknown` wirkt wie bei jedem Konto. Ohne die Schnittstelle bleibt alles wie bisher. Keine Migration im Core.
 - **Zugang nach dem Lösen über die Kontoverwaltung (#500; Rollenkonzept 1.53, E117, F117; Architektur VK4 b und d):** Kann eine Person ihr
   bisheriges Konto nach der Freigabe nicht selbst bestätigen, fordert sie auf der Bestätigungsseite einen Code an. Eine weitere Person der
   Kontoverwaltung bestätigt damit das Konto (`LinkManagement::confirmLink()`) oder gibt ein neues frei (`allowNewAccount()`). War die
   Identität irrtümlich mit dem falschen Konto verknüpft, nennt die Freigabe das richtige (`releaseTo()`, `agreeToTarget()`). Wer gelöst oder
-  freigegeben hat, entscheidet nicht. **Übernahme nötig, zusammen mit dem Update:** Migration
+  freigegeben hat, entscheidet nicht. Ab Werk aus: `eduksx.federation.link_requests` erst mit der Seite der Kontoverwaltung einschalten. **Übernahme nötig, zusammen mit dem Update:** Migration
   `2026_12_23_000500_create_identity_link_requests_table` (`--tag=eduksx-federation-migrations`). **Im Modul:** Seite der Kontoverwaltung mit
   Eingabe des Codes, für ein neues Konto `Federation\RetiresAccounts`, für ein anderes `Federation\RedirectsLinks`; `linkChanged()` kennt neu
   `confirmed`, `new_account`, `corrected` und `target`. Ein eigener Abschluss, der Konten anlegt, verknüpft mit
