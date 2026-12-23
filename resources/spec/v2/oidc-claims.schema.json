@@ -21,6 +21,36 @@
       "required": [
         "eduksx_platform"
       ]
+    },
+    {
+      "description": "Token «nur Anmeldung» (KONZEPT-ANMELDUNG OA4 c): keine Rollen, keine Organisation, nur für Personen.",
+      "required": [
+        "eduksx_orgs"
+      ],
+      "properties": {
+        "eduksx_orgs": {
+          "maxItems": 0
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "eduksx_roles"
+            ]
+          },
+          {
+            "required": [
+              "eduksx_platform"
+            ]
+          },
+          {
+            "required": [
+              "scope"
+            ]
+          }
+        ]
+      }
     }
   ],
   "dependentRequired": {
@@ -535,7 +565,7 @@
           "type": "string",
           "format": "date",
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-          "description": "Tag, seit dem die Zuweisung ununterbrochen gilt (nur Datum, UTC), höchstens 30 Tage zurück. Dient allein der Wartefrist der zweiten Person (KONZEPT-ROLLEN §8h MX22); das Modul speichert und protokolliert ihn nicht. Fehlt er oder liegt er in der Zukunft, gilt die Frist als nicht erfüllt (Übergang auf test: MX22)."
+          "description": "Tag, seit dem die Zuweisung ununterbrochen gilt (nur Datum, UTC), höchstens 30 Tage zurück. Eine Sperre des Kontos und die spätere Zuordnung einer weiteren Modulrolle ändern ihn nicht. Dient allein der Wartefrist der zweiten Person (KONZEPT-ROLLEN §8h MX22); das Modul speichert und protokolliert ihn nicht. Fehlt er oder liegt er in der Zukunft, gilt die Frist als nicht erfüllt (Übergang auf test: MX22)."
         },
         "valid_until": {
           "type": "string",
@@ -602,7 +632,7 @@
           "type": "string",
           "format": "date",
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-          "description": "Tag, seit dem die Zuweisung ununterbrochen gilt (nur Datum, UTC), höchstens 30 Tage zurück. Dient allein der Wartefrist der zweiten Person (KONZEPT-ROLLEN §8h MX22); das Modul speichert und protokolliert ihn nicht. Fehlt er oder liegt er in der Zukunft, gilt die Frist als nicht erfüllt (Übergang auf test: MX22)."
+          "description": "Tag, seit dem die Zuweisung ununterbrochen gilt (nur Datum, UTC), höchstens 30 Tage zurück. Eine Sperre des Kontos und die spätere Zuordnung einer weiteren Modulrolle ändern ihn nicht. Dient allein der Wartefrist der zweiten Person (KONZEPT-ROLLEN §8h MX22); das Modul speichert und protokolliert ihn nicht. Fehlt er oder liegt er in der Zukunft, gilt die Frist als nicht erfüllt (Übergang auf test: MX22)."
         },
         "valid_until": {
           "type": "string",

@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Tests\Feature\Events;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\RestsAccounts;
@@ -14,10 +15,12 @@ final class RestingAccounts extends LifecycleOnlyAccounts implements ManagesIden
     /** @var list<string> */
     public array $fromIdent = [];
 
-    /** @var array<string, true> */
+    /** @var array<string, CarbonImmutable> Konto → letzter Anlass zum Ruhen */
     public array $resting = [];
 
     public ?Closure $onRest = null;
+
+    public ?Closure $onWakeResting = null;
 
     public function isLocked(Authenticatable $account): bool
     {
@@ -31,9 +34,18 @@ final class RestingAccounts extends LifecycleOnlyAccounts implements ManagesIden
 
     public function rest(string $accountId): void
     {
-        $this->resting[$accountId] = true;
+        $this->resting[$accountId] = CarbonImmutable::now();
         $this->calls[] = ['rest', $accountId];
         ($this->onRest ?? fn () => null)();
+    }
+
+    public function wakeResting(array $accountIds, CarbonImmutable $before): array
+    {
+        ($this->onWakeResting ?? fn () => null)();
+        $woken = array_keys(array_filter(array_intersect_key($this->resting, array_flip($accountIds)), fn (CarbonImmutable $last): bool => $last->lessThan($before)));
+        array_map($this->wake(...), $woken);
+
+        return $woken;
     }
 
     public function wake(string $accountId): void

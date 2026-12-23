@@ -60,6 +60,9 @@ namespace EduKSX\Core\Access;
  *   Suche oder Liste über Beitragende, kein endgültiges Löschen, keine Aussenwirkung), hält die Datenschutzprüfung
  *   des Moduls je Rolle fest.
  *
+ * Zugangsrolle (E109, E114, #493): `'access_role' => 'member'` ist freiwillig und kennzeichnet die eine Modulrolle ohne Rechte, mit der
+ * Mitarbeitende ein Konto erhalten ({@see AccessRole}). Jede andere Modulrolle ohne Rechte ist nur für die Governance zulässig.
+ *
  * Eingeschränkte Bearbeitung (E84, #318): Ein Recht mit der Aktion `restrict_processing` hat die feste Kombination
  * `protection: privileged`, `step_up`, `audit`, nicht `sensitive`, nicht `elevated`, nicht vererbbar, nicht
  * delegierbar, nur Personen als Akteur und den Kontext `organization` (E84 b). Das Leserecht `<ressource>.read` steht
@@ -101,7 +104,10 @@ final class AccessManifest
     /** Freiwillige Liste der fachlichen Plattformrollen (E87, Architektur RO13 FP1); ohne Angabe leer. */
     public const FUNCTIONAL_PLATFORM_ROLES = 'functional_platform_roles';
 
-    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES];
+    /** Freiwillige Kennzeichnung der Zugangsrolle (GR1, #493): eine Modulrolle ohne Rechte; ohne Angabe keine. */
+    public const ACCESS_ROLE = 'access_role';
+
+    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES, self::ACCESS_ROLE];
 
     /**
      * Schemaversion eines Manifests: 1 = bisheriges Modell (kein `schema`, E32), sonst die genannte Zahl; 0, wenn die
@@ -131,8 +137,8 @@ final class AccessManifest
 
     /**
      * Wie {@see problems()}, ohne die Regeln der Zugangsrolle (GR1, GR2). Für die Prüfung eines Zugriffs: Im freigegebenen
-     * Stand ({@see ManifestRelease::filter()}) ist eine Modulrolle leer, solange ihre Rechte auf die Freigabe warten. Sie wäre
-     * sonst eine zweite Zugangsrolle, und unveränderte Rechte fielen weg.
+     * Stand ({@see ManifestRelease::filter()}) ist eine Modulrolle leer, solange ihre Rechte auf die Freigabe warten. Das
+     * Manifest wäre sonst ungültig, und unveränderte Rechte fielen weg.
      *
      * @internal für {@see AccessResolver}
      *

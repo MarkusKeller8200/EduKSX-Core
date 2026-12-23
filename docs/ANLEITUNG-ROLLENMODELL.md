@@ -34,8 +34,8 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
   keine Geltungsbereiche, sind mindestens `privileged` und verlangen `step_up` (E65).
 - Eine Modulrolle mischt Rechte der Plattform und der Organisation nie (R45).
 - `function_roles` ordnet Funktionsrollen des Katalogs den Modulrollen zu; Plattformrollen stehen dort nie.
-- **Zugangsrolle (#470, E109):** höchstens eine Modulrolle ohne Rechte, z. B. `'member' => []`, nur an Funktionsrollen der
-  Mitarbeitenden. Ihre Personen erhalten bei der ersten Anmeldung über Ident ein Konto mit den Grundrechten, sobald die
+- **Zugangsrolle (#470, #493, E109, E114):** höchstens eine Modulrolle ohne Rechte, z. B. `'member' => []`, gekennzeichnet mit
+  `'access_role' => 'member'`, nur an Funktionsrollen der Mitarbeitenden. Andere Rollen ohne Rechte sind nur für `governance.*` zulässig. Ihre Personen erhalten bei der ersten Anmeldung über Ident ein Konto mit den Grundrechten, sobald die
   Schule das in Ident freigegeben hat. Nur für Module mit Grundrechten, nie für besonders schützenswerte Daten (GR10).
   Ruhen, Mitteilung, Übernahme und Löschung, wenn die Rolle entfällt, führt das Modul (GR8), ebenso die Angaben beim Konto.
   Den blossen Entzug der Funktionsrolle meldet `AccountLifecycle` nicht; das Modul braucht darum die Frist ohne Anmeldung.
@@ -160,6 +160,7 @@ Für Module, die die Schule nicht beim Konto speichern (Konto bei der ersten Anm
 | Ruhen: Sitzungen beenden, keine Anmeldung, keine Anzeige, keine Benachrichtigung ausser der Mitteilung mit Frist | `rest()` |
 | Vorbestehendes Konto: Sitzungen aus Ident sofort beenden (das Konto ruht nicht) | `ManagesIdentityLinks::endingLink()` oder `backchannel_logout` eingeschaltet |
 | Übernahme des Kontos durch die Person: in einer Transaktion zuerst den Vermerk entfernen, prüfen, ob das Konto noch besteht, dann Herkunft und Verknüpfung ändern | `IdentReconciliation::forgetAccount()`, danach das Modul |
+| Ruhende Konten wecken, die Ident als `active` bestätigt, auch nach einem Ereignis (#495). Dafür je Anlass zum Ruhen den Zeitpunkt festhalten, auch wenn das Konto schon ruht, und in einem Schritt prüfen und wecken | `wakeResting()` |
 | Aufwachen, wenn sich die Person mit einer Rolle wieder anmeldet | `wake()` |
 | Sitzung, lokale Anmeldung und «Angemeldet bleiben» prüfen das Ruhen zusätzlich zu `isSuspended()` und `loginBlocked()` | eigener Status; `IdentReconciliation::isResting()` kennt nur das Ruhen aus dem Abgleich |
 | Löschung auf Verlangen, auch ohne Anmeldung der Person | im Modul, danach `IdentityLinks::forgetAccount()`, `IdentReconciliation::forgetAccount()`, `SecurityLog::forget()` |

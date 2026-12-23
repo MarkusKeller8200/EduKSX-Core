@@ -178,6 +178,11 @@
             "uniqueItems": true
           }
         },
+        "access_role": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Zugangsrolle des Moduls (KONZEPT-ROLLEN GR1): genau eine Modulrolle aus `roles` ohne Rechte, nur für Funktionsrollen der Mitarbeitenden. Fehlt die Angabe, führt das Modul keine. Das Schema prüft nur die Form; die Regeln prüft der Core."
+        },
         "function_roles": {
           "type": "object",
           "description": "Vorlage der Zuordnung Funktionsrolle → Modulrollen (fehlt bei mode = platform).",

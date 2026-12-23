@@ -506,8 +506,17 @@ final class IdentReconciliation
             if (! $asked) {
                 continue;   // nicht angefragt (z. B. Konto ohne Zugehörigkeit): Sperre bleibt
             }
+            $lifted = true;
             try {
-                self::lift($accounts, $accountId, $organizationId);
+                if ($organizationId === self::REST_SCOPE && $accounts instanceof RestsAccounts) {
+                    if (IdentityLinks::ambiguous($provider->issuer, $accountId)) {
+                        continue;   // ungeklärt, wem das Konto gehört (VK10): Ruhen und Vermerk bleiben
+                    }
+                    // kam seit Beginn des Laufs ein neuer Anlass, ruht es ohne Vermerk weiter, der nächste Lauf entscheidet
+                    $lifted = $accounts->wakeResting([$accountId], $now) !== [];
+                } else {
+                    self::lift($accounts, $accountId, $organizationId);
+                }
             } catch (Throwable $e) {
                 $counts['failed']++;
                 Log::error('eduksx.ident_reconciliation.release_failed', ['error' => class_basename($e)]);
@@ -516,11 +525,15 @@ final class IdentReconciliation
             }
             DB::table(self::MARKS)->where('account_id', $accountId)->where('organization_id', $organizationId)->delete();
             unset($existing[$key]);
-            if ($organizationId === self::LINK_SCOPE) {
+            if ($organizationId === self::LINK_SCOPE || ! $lifted) {
                 continue;
             }
             $counts['released']++;
             self::audit(self::isAccountScope($organizationId) ? 'account.released_by_reconciliation' : 'membership.released_by_reconciliation', $provider, $accountId, $organizationId, null);
+        }
+
+        if ($accounts instanceof RestsAccounts) {
+            self::wakeConfirmed($accounts, $provider, array_keys(array_filter($perAccount, fn (array $standing): bool => $standing['status'] === 'active')), $existing, $now, $counts);
         }
 
         // Schritt 2 nach Bestätigung, ausser die Notbremse hält (dieser oder ein früherer, nicht entschiedener Lauf)
@@ -546,6 +559,39 @@ final class IdentReconciliation
         }
 
         return self::finish($runId, $tripped ? 'held' : 'ok', null, $stateId, $counts, $heldCounts);
+    }
+
+    /**
+     * Konten wecken, die das Modul nach einem Ereignis ohne Vermerk ruhen lässt und die Ident als `active` bestätigt (#495), z. B.
+     * nach dem Ende an einer von zwei Schulen. Traf nach Beginn des Laufs noch ein Ereignis ein, bleibt das Ruhen: Die Antwort könnte
+     * älter sein.
+     *
+     * @param  list<int|string>  $active
+     * @param  array<string, array{id: string, account_id: string, organization_id: string, status: string, state_id: string, first_seen_at: string, recount: bool}>  $existing  übrige Vermerke
+     * @param  array<string, int>  $counts
+     */
+    private static function wakeConfirmed(RestsAccounts $accounts, Provider $provider, array $active, array $existing, CarbonImmutable $now, array &$counts): void
+    {
+        $skip = array_fill_keys(array_column($existing, 'account_id'), true);
+        foreach (array_chunk(array_map(strval(...), $active), IdentAccountStatusClient::MAX_PAIRS) as $chunk) {
+            $ids = array_values(array_filter($chunk, fn (string $id): bool => ! isset($skip[$id])));
+            $ids = array_values(array_diff($ids, IdentityLinks::ambiguousAmong($provider->issuer, $ids)));   // ungeklärt, wem es gehört (VK10)
+            if ($ids === []) {
+                continue;
+            }
+            try {
+                $woken = array_values(array_intersect($ids, $accounts->wakeResting($ids, $now)));
+            } catch (Throwable $e) {
+                $counts['failed']++;
+                Log::error('eduksx.ident_reconciliation.release_failed', ['error' => class_basename($e)]);
+
+                continue;
+            }
+            foreach ($woken as $accountId) {
+                $counts['released']++;
+                self::audit('account.released_by_reconciliation', $provider, $accountId, self::REST_SCOPE, null);
+            }
+        }
     }
 
     /**

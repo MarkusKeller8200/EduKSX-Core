@@ -308,7 +308,7 @@ final class IdentClaims
             return null;
         }
 
-        return $roles === [] && $platformRoles === [] ? null : new ModuleAssignment($roles !== [] ? self::organizationOf($claims) : null, $roles, $platformRoles);
+        return $roles === [] && $platformRoles === [] ? null : new ModuleAssignment($roles !== [] ? self::organizationOf($claims) : null, $roles, $platformRoles, $platformRoles !== [] || AccessRole::opensAccount((array) config('eduksx.access', []), $roles));
     }
 
     /**

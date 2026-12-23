@@ -309,6 +309,67 @@ final class IdentReconciliationPerAccountTest extends TestCase
         $this->assertSame([['rest', $this->acc(1)], ['endingLink', $this->acc(8)], ['wake', $this->acc(1)]], $this->accounts->calls);
     }
 
+    /** #495: Ein Ereignis (Ende an einer von zwei Schulen) lässt das Konto ohne Vermerk ruhen; `active` weckt es. */
+    public function test_active_weckt_ein_nach_einem_ereignis_ruhendes_konto(): void
+    {
+        foreach ([1, 2, 3, 8] as $n) {
+            $this->accounts->rest($this->acc($n));
+        }
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addHour());
+        $this->accounts->rest($this->acc(4));   // Ereignis gleichzeitig mit dem Lauf: Die Auskunft könnte älter sein
+        $this->accounts->calls = [];
+        $this->ident = ['sub-0002' => 'removed', 'sub-0003' => 'unknown'];
+
+        $this->assertSame(2, IdentReconciliation::run()['released']);
+        $this->assertSame([['wake', $this->acc(1)], ['wake', $this->acc(8)]], array_values(array_filter($this->accounts->calls, fn (array $c): bool => $c[0] === 'wake')));
+        $this->assertSame(2, DB::table('security_events')->where('action', 'account.released_by_reconciliation')->count());
+
+        $this->accounts->calls = [];
+        $this->assertSame(1, $this->runAfter(1)['released'], 'nur noch das vierte Konto');
+        $this->assertSame([['wake', $this->acc(4)]], $this->accounts->calls);
+    }
+
+    /** Endet auch die zweite Schule, während der Lauf fragt, ist `active` überholt. */
+    public function test_neuer_anlass_waehrend_des_laufs_haelt_das_ruhen(): void
+    {
+        $this->ident = ['sub-0003' => 'removed', 'sub-0004' => 'removed'];   // mit Vermerk
+        IdentReconciliation::run();
+        $this->ident = [];
+        $this->accounts->rest($this->acc(1));
+        $this->accounts->rest($this->acc(2));
+        $this->accounts->onWakeResting = function (): void {
+            $this->accounts->rest($this->acc(1));
+            $this->accounts->rest($this->acc(3));
+        };
+
+        $this->assertSame(2, $this->runAfter(1)['released']);
+        $this->assertEqualsCanonicalizing([$this->acc(1), $this->acc(3)], array_keys($this->accounts->resting));
+        $this->assertSame(0, $this->marks());
+
+        $this->accounts->onWakeResting = null;
+        $this->assertSame(2, $this->runAfter(1)['released'], 'ohne neuen Anlass weckt der nächste Lauf');
+    }
+
+    /** VK10: Bei ungeklärter Verknüpfung weckt der Lauf nichts. */
+    public function test_konto_mit_ungeklaerter_verknuepfung_bleibt_im_ruhen(): void
+    {
+        IdentityLinks::markUnclear(self::ISSUER, $this->acc(1));
+        $this->accounts->rest($this->acc(1));
+
+        $this->assertSame(0, $this->runAfter(1)['released']);
+        $this->assertArrayHasKey($this->acc(1), $this->accounts->resting);
+    }
+
+    public function test_gewechselte_stand_kennung_weckt_nichts(): void
+    {
+        IdentReconciliation::run();
+        $this->accounts->rest($this->acc(1));
+        $this->stateId = '0193a1b2-0000-7000-8000-00000000d002';
+
+        $this->assertSame(['state_changed', 0], array_values(array_intersect_key($this->runAfter(1), ['result' => 1, 'released' => 1])));
+        $this->assertNotContains('wake', array_column($this->accounts->calls, 0));
+    }
+
     /** VK5: Eine laufende Sitzung aus Ident endet auch ohne eigene Umsetzung im Modul. */
     public function test_sitzung_eines_vorbestehenden_kontos_aus_ident_endet_sofort(): void
     {
