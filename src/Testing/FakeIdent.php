@@ -63,6 +63,9 @@ final class FakeIdent
     /** @var list<string>|null `amr` genau so ausstellen (z. B. Passkey: `['user', 'mfa']`); null = nach {@see} */
     public ?array $amr = null;
 
+    /** Merkmal `eduksx_passkey_required` (#396, PM1); null = Ident liefert es nicht. Andere Werte nur für Tests eines Fehlers. */
+    public mixed $passkeyRequired = null;
+
     /** Zeitpunkt der Anmeldung (`auth_time`); null = jetzt bei jeder Anmeldung über den Code. */
     public ?int $authTime = null;
 
@@ -199,6 +202,9 @@ final class FakeIdent
             $claims['nonce'] = $nonce;
         }
         $claims['amr'] = $this->amr ?? ($this->mfa ? ['pwd', 'otp', 'mfa'] : ['pwd']);
+        if ($this->passkeyRequired !== null) {
+            $claims['eduksx_passkey_required'] = $this->passkeyRequired;
+        }
         if ($this->roles !== null) {
             $organization = $this->organization();
             $claims['eduksx_orgs'] = array_map(fn (string $id): array => ['id' => $id, 'name' => 'Schule Beispiel'], $this->memberships ?? [$this->organization]);

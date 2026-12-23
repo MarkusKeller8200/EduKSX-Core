@@ -25,6 +25,9 @@ Massgebend: KONZEPT-ANMELDUNG §3d PP8 und PP-O6, §4 «Belege je Anbieterart» 
 
 ## Abgrenzung: Passkey-Pflicht (PP-O6)
 
+> Nachtrag 22.12.2026: PP-O6 ist entschieden (PM1 bis PM8) und mit [PLAN-396](PLAN-396-passkey-pflicht-2026-12.md)
+> umgesetzt. Offen bleiben die Erprobungen (d, e, G1, G2).
+
 Das Abweisen einer Anmeldung ohne Passkey-Beleg gehört zu #396 (Punkt 6, `triage`): Es braucht die Einstellung
 `auth.passkey_required`, die Fristen nach PP10 und das Merkmal von Ident, das es im Schema noch nicht gibt.
 Ohne diese Teile würde eine Durchsetzung alle Konten aussperren. Vorschläge für den Nachtrag im Konzept:

@@ -1,5 +1,14 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (73): Lokale Zuweisungen neben Ident (#442, Rollenkonzept 1.45 und 1.46, für 0.12.0) im Test, mit
+> Ruheregister, fester Rolle der Notfallkonten und Prüfung der verantwortlichen Person von Servicekonten; ab Werk aus.
+>
+> Stand 23.12.2026 (72): Passkey-Pflicht für Konten aus Ident im Test, ab Werk aus (#396 Teil Ident), Stand im Steckbrief
+> (#413); für 0.12.0. Offen: Erprobung mit dem Anmeldedienst, lokale Konten und Lernende (mit 0.13.0).
+>
+> Stand 23.12.2026 (71): Version 0.11.0 freigegeben: Anbindung der Module an Ident, höchstens eine Verknüpfung je Konto und
+> Anbieter, Rollenkonzept bis 1.44. Auf test belegt sind #401, #402, #405, #415 und #456; die übrigen Prüfpunkte stehen in #465.
+>
 > Stand 23.12.2026 (70): Vorabversion 0.11.0-beta.5 mit #453 (höchstens eine Verknüpfung je Konto und Anbieter), #456 (Abmelden
 > bei Ident ohne Rückfrage), #458 (Maskierung) und #459 (Protokoll der Bestätigung), zum Prüfen auf test.
 >
@@ -12,9 +21,6 @@
 >
 > Stand 22.12.2026 (66): Gleiche erlaubte Zugriffe mit fachlichen Plattformrechten stehen je Stunde einmal im
 > Sicherheitsprotokoll, mit Anzahl (#379, Rollenkonzept 1.42, E105); im Test, nicht veröffentlicht.
->
-> Stand 23.12.2026 (66): Lokale Zuweisungen neben Ident (#442, Rollenkonzept 1.45 und 1.46, für 0.12.0) im Test, mit
-> Ruheregister, fester Rolle der Notfallkonten und Prüfung der verantwortlichen Person von Servicekonten; ab Werk aus.
 >
 > Stand 22.12.2026 (65): Vorabversion 0.11.0-beta.2 mit der Ident-Anbindung der Module (PR 425), zum Prüfen auf test.
 >

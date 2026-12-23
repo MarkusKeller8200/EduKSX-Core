@@ -28,6 +28,8 @@ final class FederationFailed extends RuntimeException
         'login_not_fresh', 'token_type', 'replayed', 'logout_failed',
         // höchstens eine Verknüpfung je Konto und Aussteller, Lösen (#453)
         'account_linked', 'link_ambiguous', 'relink_not_released', 'unlink_refused', 'unlink_by_management',
+        // Passkey-Pflicht mit Ident (#396, PM3, PM7, PM8)
+        'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)

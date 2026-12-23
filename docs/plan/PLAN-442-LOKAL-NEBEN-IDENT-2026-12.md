@@ -2,7 +2,7 @@
 
 Grundlage: EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8h (RO25, MX1–MX20) und `docs/KONZEPT-ANMELDUNG.md` AN15,
 freigegeben am 22.12.2026. Freigabe der Umsetzung: Projektverantwortliche:r, 22.12.2026 (Kachel «325, danach 442»).
-Version: 0.12.0, Merge erst nach der fertigen 0.11.0. Status je Punkt: Offen, In Arbeit, Im Test, Erledigt 🟢.
+Version: 0.12.0, Merge nach der fertigen 0.11.0 und PR 423, freigegeben am 23.12.2026. Status je Punkt: Offen, In Arbeit, Im Test, Erledigt 🟢.
 
 ## Grundsatz
 

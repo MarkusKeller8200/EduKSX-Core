@@ -12,10 +12,10 @@
   "family_name": "Muster",
   "name": "Anna Muster",
   "locale": "de-CH",
-  "acr": "mfa",
-  "amr": ["pwd", "otp"],
+  "amr": ["pwd", "otp", "mfa"],
+  "eduksx_passkey_required": false,
   "eduksx_orgs": [
-    {"id": "0193a1b2-0000-7000-8000-00000000a001", "name": "Schule Beispiel", "role": "admin"}
+    {"id": "0193a1b2-0000-7000-8000-00000000a001", "name": "Schule Beispiel", "role": "member"}
   ],
   "eduksx_roles": {"glossary": ["moderator"], "intranet": ["teacher"]}
 }

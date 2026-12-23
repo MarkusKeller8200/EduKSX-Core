@@ -321,7 +321,11 @@ final class AccessCheckTest extends TestCase
         $this->assertSame(AccessDecision::ACTOR, AccessCheck::decide($guest, self::request())->reason);
         $this->assertSame([], AccessCheck::scopes($guest, self::request(), self::TYPES));
         $this->assertTrue(AccessCheck::decide($guest, self::request('pupils.contact'))->allowed, 'für Gäste zugelassenes Recht');
-        $this->assertSame(AccessDecision::ACTOR, AccessCheck::decide(self::claim($roles('service')), self::request('pupils.contact'))->reason);
+
+        $service = $roles('service');   // Modulrollen direkt zugewiesen, nie geerbt (SP17)
+        $service['eduksx_roles']['modules'] = array_map(fn (array $entries): array => array_map(
+            fn (array $entry): array => ['inherited' => false, 'source_role' => $entry['role']] + $entry, $entries), $service['eduksx_roles']['modules']);
+        $this->assertSame(AccessDecision::ACTOR, AccessCheck::decide(self::claim($service), self::request('pupils.contact'))->reason);
     }
 
     /** E33, E68: Ein protokollpflichtiger Entscheid ist gekennzeichnet und geht ohne Rollen und Geltungsbereiche ans Protokoll. */
