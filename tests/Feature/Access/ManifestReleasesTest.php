@@ -161,6 +161,26 @@ final class ManifestReleasesTest extends TestCase
             DB::table('security_events')->where('action', 'like', 'access.manifest.%')->orderBy('id')->pluck('action')->all());
     }
 
+    /** R28, GR1, GR2 (#470): Eine Rolle, deren Rechte auf die Freigabe warten, ist keine Zugangsrolle und sperrt nichts Unverändertes. */
+    public function test_waiting_role_is_no_access_role(): void
+    {
+        self::update(['member' => []]);
+        $this->assertTrue(self::allowed('pupils.contact'));
+
+        self::update(['new' => ['reports.read'], 'newer' => ['pupils.list']]);
+        $this->assertTrue(self::allowed('pupils.contact'));   // drei leere Rollen im freigegebenen Stand
+        $this->assertFalse(self::allowed('reports.read'));
+
+        // Eigenschaft eines Rechts geändert: die Rolle an org_admin wartet
+        config(['eduksx.access.function_roles.org_admin' => ['lister']]);
+        ManifestReleases::approve(ManifestReleases::release(self::ORG, 'konto-8'), 'konto-1');
+        $manifest = (array) config('eduksx.access');
+        $manifest['abilities']['pupils.list']['approval'] = true;
+        config(['eduksx.access' => $manifest]);
+        $this->assertArrayHasKey('lister', ManifestReleases::pending(self::ORG));
+        $this->assertTrue(self::allowed('pupils.contact'));
+    }
+
     /** R29: Ein entferntes Recht ist sofort weg, ohne Freigabe; ein normales neues Recht gibt eine Person allein frei. */
     public function test_removed_right_is_gone_at_once(): void
     {

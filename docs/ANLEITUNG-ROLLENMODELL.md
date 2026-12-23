@@ -34,6 +34,11 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
   keine Geltungsbereiche, sind mindestens `privileged` und verlangen `step_up` (E65).
 - Eine Modulrolle mischt Rechte der Plattform und der Organisation nie (R45).
 - `function_roles` ordnet Funktionsrollen des Katalogs den Modulrollen zu; Plattformrollen stehen dort nie.
+- **Zugangsrolle (#470, E109):** höchstens eine Modulrolle ohne Rechte, z. B. `'member' => []`, nur an Funktionsrollen der
+  Mitarbeitenden. Ihre Personen erhalten bei der ersten Anmeldung über Ident ein Konto mit den Grundrechten, sobald die
+  Schule das in Ident freigegeben hat. Nur für Module mit Grundrechten, nie für besonders schützenswerte Daten (GR10).
+  Ruhen, Mitteilung, Übernahme und Löschung, wenn die Rolle entfällt, führt das Modul (GR8), ebenso die Angaben beim Konto.
+  Den blossen Entzug der Funktionsrolle meldet `AccountLifecycle` nicht; das Modul braucht darum die Frist ohne Anmeldung.
 
 Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern; ein Test im Modul hält das fest.
 

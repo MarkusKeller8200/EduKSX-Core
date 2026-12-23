@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-23 (Version 1.46, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-23 (Version 1.47, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1356,6 +1356,19 @@ Verknüpfen nach dem Zurückspielen (F108 n) und der Wechsel in zwei Schritten (
 | F108 s | **Verantwortliche Person eines Servicekontos (MX15):** Verliert sie den Zugang, beginnt eine Frist von 30 Tagen, mit privilegierten Scopes von 7 Tagen; danach ist das Servicekonto gesperrt. Ist die Person gesperrt, gilt das sofort. Die Verantwortung wechselt in zwei Schritten: Eine berechtigte Person schlägt vor, die neue nimmt innert 14 Tagen in ihrer eigenen Sitzung an, weil der Core nur dort ihre Rechte für die Scopes prüfen kann; alte Tokens werden dabei widerrufen. Nach dem Zurückspielen sperrt der Lauf ohne Frist, wenn deren Beginn nicht bekannt ist | Im Test (Core #442) |
 | F109 | **Offen:** Kürzen und Aufbewahrung des Ruheregisters samt abgelöster Register (`alt-…`), auch für gelöschte Konten (DSFA O35). Bis das Verfahren steht, wird nichts gekürzt | Offen |
 | F110 | **Offen:** Unterscheidung zwischen verfügter und automatischer Sperre in F108 s (EduKSX-Architektur #337, `triage`). Heute wirkt jede gemeldete Sperre sofort; ein Modul meldet darum mit `isLocked()` nie eine blosse Drosselung nach Fehlversuchen | Offen |
+
+## Entscheide 1.47
+
+Zugangsrolle eines Moduls (Core #470). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8j (RO27, GR1–GR10),
+entschieden am 23.12.2026; Freigabe der Umsetzung durch Markus per Kachel am 23.12.2026.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| E109 | Ein Modul darf höchstens eine **Zugangsrolle** führen: eine Modulrolle ohne ein einziges Recht. Hat die Schule eine Funktionsrolle in Ident dafür freigegeben (GR3), erhalten ihre Mitarbeitenden damit bei der ersten Anmeldung ein Konto mit den Grundrechten, sonst nichts. Nicht zu verwechseln mit den Grundrollen des Katalogs, von denen eigene Rollen abstammen (R4) | Im Test (Core #470) |
+| F111 a | **Erkennung:** am Manifest, weil die Rolle kein Recht hat (`Access\AccessRole::name()`), ohne neue Angabe. Eine Rolle ohne Rechte allein für Funktionen der Governance zählt nicht dazu; sie bringt die Funktion ins Token, etwa für den Halt. Das Schulpräsidium (HI6) gehört nicht dazu, weil GR2 Behörden ausschliesst; es braucht vorerst eine Modulrolle mit einem Recht. Ident prüft gleich. Ob das Manifest sie ausdrücklich kennzeichnet, ist offen (EduKSX-Architektur #361, `triage`) | Im Test (Core #470) |
+| F111 b | **Prüfung:** Das Manifest ist ungültig bei mehreren Zugangsrollen (GR1) oder wenn eine an einer Funktionsrolle ausserhalb der Gruppe `staff` hängt (GR2). Dieselbe Regel gilt für die Zuordnung, die eine Schule anpasst, auch mit eigenen Rollen; eine bereits veröffentlichte Zuordnung bleibt bis zur nächsten Änderung bestehen. Geprüft wird das volle Manifest, nie der freigegebene Stand: Dort ist eine Rolle auch leer, solange ihre Rechte auf die Freigabe warten | Im Test (Core #470) |
+| F111 c | **Freigabe (GR3) und Ausschluss (GR7):** führt Ident; ein Konto entsteht nur aus dem geprüften Token. Ident vererbt die Zugangsrolle nie. Lokal vererbt der Core sie wie jede Modulrolle, ohne Folge, weil sie kein Recht hat; ein lokaler Eintrag ist nie Grund für ein neues Konto | Im Test (Ident #161) |
+| F111 d | **Ruhen und Löschen (GR8):** führt das Modul, wie GR8 es vorsieht; ob später der Core, klärt die Architektur. Der Core meldet Sperre, Austritt und Löschung (`AccountLifecycle`). Den blossen Entzug der Funktionsrolle meldet er nicht: Das Modul merkt ihn daran, dass kein Eintrag mehr kommt, spätestens nach der Frist ohne Anmeldung. Fristen bleiben ZU PRÜFEN (DSFA O36) | Im Test (Core #470) |
 
 ### Nachweis je Regel (R35)
 

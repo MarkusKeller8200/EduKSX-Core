@@ -76,6 +76,7 @@
       <li><span class="tag">Hinzugefügt</span>Notfallkonten erhalten ihre feste Rolle nur per Befehl. Servicekonten ohne verantwortliche Person werden nach einer Frist gesperrt (ab Werk aus, <code>eduksx-service-account-migrations</code>).</li>
       <li><span class="tag">Hinzugefügt</span>Ein Modul kann verlangen, dass sich Konten unter der Passkey-Pflicht bei Ident mit einem Passkey anmelden. <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>; ohne sie bleibt die Durchsetzung aus.</li>
       <li><span class="tag">Geändert</span>Ein eigener Abschluss der Anmeldung erhält auch Profilangaben und Zuweisung; der freigegebene Stand des Manifests gilt neben Ident nur für lokale Rechte.</li>
+      <li><span class="tag">Hinzugefügt</span>Ein Modul kann eine Zugangsrolle ohne Rechte führen, damit Mitarbeitende bei der ersten Anmeldung ein Konto erhalten (Rollenkonzept 1.47).</li>
       <li><span class="tag">Hinzugefügt</span>Weist ein Modul eine Anmeldung ohne zweiten Faktor ab, erfährt die Person, was fehlt (<code>factor_missing</code>).</li>
       <li><span class="tag">Behoben</span>Neben Ident lässt sich der Halt auch lokal angemeldet bedienen, und ruhende Zuweisungen lassen sich über die Seiten neu vergeben.</li>
       <li><span class="tag">Behoben</span>Ist ein Anbieter ungültig eingetragen, gehen Sperren, Lösen und Löschen weiter.</li>
