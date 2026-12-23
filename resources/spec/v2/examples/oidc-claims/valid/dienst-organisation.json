@@ -1,0 +1,20 @@
+{
+  "iss": "https://ident.eduksx.ch",
+  "sub": "svc-312845729384756299",
+  "aud": "registry",
+  "exp": 1797500300,
+  "iat": 1797500000,
+  "scope": "registry:pupils.read registry:classes.read",
+  "eduksx_orgs": [
+    {
+      "id": "0193a1b2-0000-7000-8000-00000000a001",
+      "name": "Schule Beispiel"
+    }
+  ],
+  "eduksx_roles": {
+    "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+    "version": "42",
+    "actor": "service",
+    "modules": {}
+  }
+}

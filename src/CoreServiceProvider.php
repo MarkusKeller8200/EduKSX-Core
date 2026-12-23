@@ -323,6 +323,7 @@ final class CoreServiceProvider extends ServiceProvider
                 DormantAssignments::run();
             }
         });
+        AuthMode::linkedPausedUsing(fn (): bool => AccessState::enabled() && Schema::hasTable('access_states') && AccessState::awaitingCount() > 0);
         AuthMode::functionalRolesUsing(fn (string $accountId): bool => LocalStanding::onlyFunctionalRoles($accountId),
             fn (string $accountId): bool => LocalStanding::externalWithRole($accountId));
 

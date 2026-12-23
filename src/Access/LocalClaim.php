@@ -112,7 +112,7 @@ final class LocalClaim
                 // Die feste Rolle der Notfallkonten hat kein Ende (F108 p): Sie gilt je Claim so lange wie er. Für alle anderen
                 // bleibt die Grenze von 12 Monaten (E41), PlatformClaim prüft sie
                 $validUntil = $entry['fixed'] ? $expiresAt : $entry['valid_until'];
-                $entries[] = ['role' => $entry['role'], 'assignment' => $entry['id'],
+                $entries[] = ['role' => $entry['role'], 'assignment' => $entry['id'], 'valid_from' => HeldFor::day($entry['held_since'], $now),
                     'valid_until' => $validUntil->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z')];
             }
         }
@@ -173,6 +173,9 @@ final class LocalClaim
                     // Delegation: Die Prüfung lässt nur delegierbare Rechte durch und kennt die Quellzuweisung (R36)
                     $entry['delegated'] = true;
                     $entry['delegated_from'] = strtolower($assignment->delegatedFrom);
+                }
+                if ($assignment->heldSince !== null) {
+                    $entry['valid_from'] = HeldFor::day($assignment->heldSince, CarbonImmutable::now('UTC'));
                 }
                 if ($assignment->validUntil !== null) {
                     $entry['valid_until'] = $assignment->validUntil->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');

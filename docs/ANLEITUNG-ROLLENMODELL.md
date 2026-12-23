@@ -118,7 +118,28 @@ AccessGates::registerFromRequest();
   Bestätigung bei Ident, bei API-Aufrufen 423.
 - Pflicht im Modul (Auflage P221-7): den Cache-Store im eigenen Datenschutzdokument nennen; ist es ein Datenbank-Cache,
   gehört er ins Löschkonzept. Kein Cache mit Klartext-Sicherung.
-- Tests: `Testing\FakeIdent` stellt Ident nach (nur erfundene Werte, nur in Tests).
+- Tests: `Testing\FakeIdent` stellt Ident nach (nur erfundene Werte, nur in Tests). `eduksx.access_state.ident_url` dabei setzen:
+  Ohne Adresse gilt kein Token von Ident (E110).
+- Verlangt eine Freigabe durch eine zweite Person, dass sie ihr Recht schon eine Weile hat, prüft das Modul nach der
+  erlaubten Entscheidung `$claim->heldFor($decision, 7)`, bei Plattformrechten am `PlatformClaim`. Den Tag aus dem Token weder
+  speichern noch protokollieren. Solange Ident ihn nicht liefert, ist die Antwort immer `false`; ab der Verknüpfung zu
+  zählen ist nur auf test erlaubt (E111).
+- Ändert eine andere Person die E-Mail-Adresse eines Kontos oder setzt sie den zweiten Faktor zurück, ruft das Modul immer in derselben
+  Transaktion `LinkManagement::unlinkAfterChange()` auf und benachrichtigt die bisherige Adresse (E112).
+
+### Adresse von Ident austragen oder ändern (#476, E110)
+
+Nur der Betrieb, mit schriftlichem Auftrag und einer zweiten Person. Ohne `EDUKSX_IDENT_URL` übernimmt das Modul keine Meldungen
+und keine Rollen aus Ident; bestehende Sperren gelten weiter.
+
+1. Offene Sperren vorher in Ident klären. Danach die Adresse austragen; der nächste Lauf von `eduksx:zugriffsstand` vermerkt den
+   Unterbruch im Sicherheitsprotokoll. Läuft der Planer nicht, den Befehl von Hand starten.
+2. Eine stehen gebliebene Sperre aufheben: `php artisan eduksx:sperre-aufheben <organisation> <konto> --auftrag=<nummer>
+   --durch=<konto-id> --bestaetigt-durch=<konto-id>`. Zwei verschiedene Personen, keine davon das gesperrte Konto; nur Konto-IDs, keine Namen.
+3. Beim Wiedereintragen meldet `eduksx:zugriffsstand`, solange ein Abgleich fehlt. Bis dahin gelten keine Rollen aus Ident, und
+   verknüpfte Konten melden sich auch lokal nicht an. Notfallkonten bleiben bedienbar. Hängt der Abgleich an einer Organisation,
+   die Ident nicht mehr kennt, stellt das Modul sie mit `IdentTransitions::release()` klar oder löscht sie.
+4. Bei einer anderen Adresse zuerst austragen, den Lauf abwarten, dann die neue eintragen: So gilt der alte Stand nicht weiter.
 
 ### Lokale Zuweisungen neben Ident (#442, E108)
 

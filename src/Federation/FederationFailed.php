@@ -28,6 +28,8 @@ final class FederationFailed extends RuntimeException
         'login_not_fresh', 'token_type', 'replayed', 'logout_failed',
         // höchstens eine Verknüpfung je Konto und Aussteller, Lösen (#453)
         'account_linked', 'link_ambiguous', 'relink_not_released', 'unlink_refused', 'unlink_by_management',
+        // wer die Verknüpfung durch eine Änderung am Konto gelöst hat, gibt nicht selbst frei (VK14, #477)
+        'release_by_other',
         // Passkey-Pflicht mit Ident (#396, PM3, PM7, PM8)
         'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
         // Modul verlangt einen belegten zweiten Faktor (KONZEPT-ANMELDUNG FA2, #479)

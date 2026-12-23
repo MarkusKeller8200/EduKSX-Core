@@ -8,7 +8,6 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdTokenVerifier;
-use EduKSX\Core\Federation\LinkLabel;
 use EduKSX\Core\Federation\ModuleAssignment;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\Provider;
@@ -71,6 +70,9 @@ final class IdentClaims
     /** Claims, die im Zustand bleiben (Auflage P221-8); alles andere wird verworfen. `amr` nur als Ergebnis ({@see minimize()}). */
     public const KEEP = ['iss', 'sub', 'aud', 'azp', 'exp', 'iat', 'sid', 'auth_time', 'eduksx_roles', 'eduksx_platform'];
 
+    /** Nur mit diesen Angaben (technisch, Rollen, Organisation) wird ein ID-Token für das Abmelden aufbewahrt (FA8). */
+    private const LOGOUT_CLAIMS = [...self::KEEP, 'nbf', 'jti', 'nonce', 'at_hash', 'c_hash', 's_hash', 'acr', 'amr', 'client_id', 'eduksx_orgs', 'eduksx_passkey_required'];
+
     /** Anfrage-Attribut mit dem festen Code, warum keine Claims vorliegen (für Hinweis oder Weiterleitung). */
     public const FAILURE = 'eduksx.ident_claims.failure';
 
@@ -112,7 +114,7 @@ final class IdentClaims
             'refresh' => $tokens->refreshToken,
             'nonce_hash' => $nonce !== null ? hash('sha256', $nonce) : null,
             'renewed_at' => null,
-            'id_token' => self::logoutHint($provider, $claims, $tokens),
+            'id_token' => self::logoutHint($claims, $tokens),
             'since' => $since ?? CarbonImmutable::now()->getTimestamp(),
         ];
         self::save($handle, $state);
@@ -133,8 +135,8 @@ final class IdentClaims
     public static function assignment(Provider $provider, array $claims): ?ModuleAssignment
     {
         $module = config('eduksx.module');
-        if (! $provider->isIdent() || ! is_string($module) || $module === '') {
-            return null;
+        if (! $provider->isIdent() || ! is_string($module) || $module === '' || (AccessState::enabled() && ! AccessState::connected())) {
+            return null;   // ohne Adresse von Ident gilt kein Token über Ident (MX21)
         }
         $claims = self::withObjects($claims);
         $now = CarbonImmutable::now('UTC');
@@ -369,7 +371,7 @@ final class IdentClaims
                     $renewed = $state;
                     $renewed['claims'] = self::minimize($provider, $claims);
                     $renewed['refresh'] = $tokens->refreshToken;
-                    $renewed['id_token'] = self::logoutHint($provider, $claims, $tokens);
+                    $renewed['id_token'] = self::logoutHint($claims, $tokens);
                     $renewed['renewed_at'] = CarbonImmutable::now()->getTimestamp();
                     if (! self::replace($handle, $renewed)) {
                         // inzwischen abgemeldet, neu bestätigt oder gelöscht: nichts neu anlegen (#409)
@@ -606,15 +608,17 @@ final class IdentClaims
 
     /**
      * ID-Token zum Aufbewahren, nur wenn es beim Abmelden etwas bewirkt: Ident beendet damit die Sitzung, die es nennt (AB9).
-     * Nennt es eine E-Mail-Adresse, die nur für das Verknüpfen angefordert war (#455), wird es nicht aufbewahrt: Die Adresse gehört
-     * nicht in den Cache. Das Abmelden führt dann über die Seite mit Hinweis.
+     * Trägt es Name, Adresse oder sonst eine Angabe ausser {@see LOGOUT_CLAIMS}, wird es nie aufbewahrt, gleich wofür das Modul
+     * sie angefordert hat (Architektur FA8). Das Abmelden führt dann über die Seite mit Hinweis (AB7).
      *
      * @param  array<string, mixed>  $claims
      */
-    private static function logoutHint(Provider $provider, array $claims, TokenSet $tokens): ?string
+    private static function logoutHint(array $claims, TokenSet $tokens): ?string
     {
-        if (isset($claims['email']) && ! in_array('email', $provider->scopes, true) && LinkLabel::scope($provider) !== null) {
-            return null;
+        foreach (array_keys($claims) as $name) {
+            if (! in_array($name, self::LOGOUT_CLAIMS, true) && ! str_starts_with((string) $name, 'urn:zitadel:iam:org:')) {
+                return null;
+            }
         }
 
         return is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $tokens->idToken : null;

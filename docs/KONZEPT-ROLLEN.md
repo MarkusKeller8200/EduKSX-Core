@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-23 (Version 1.47, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-23 (Version 1.48, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1369,6 +1369,22 @@ entschieden am 23.12.2026; Freigabe der Umsetzung durch Markus per Kachel am 23.
 | F111 b | **Prüfung:** Das Manifest ist ungültig bei mehreren Zugangsrollen (GR1) oder wenn eine an einer Funktionsrolle ausserhalb der Gruppe `staff` hängt (GR2). Dieselbe Regel gilt für die Zuordnung, die eine Schule anpasst, auch mit eigenen Rollen; eine bereits veröffentlichte Zuordnung bleibt bis zur nächsten Änderung bestehen. Geprüft wird das volle Manifest, nie der freigegebene Stand: Dort ist eine Rolle auch leer, solange ihre Rechte auf die Freigabe warten | Im Test (Core #470) |
 | F111 c | **Freigabe (GR3) und Ausschluss (GR7):** führt Ident; ein Konto entsteht nur aus dem geprüften Token. Ident vererbt die Zugangsrolle nie. Lokal vererbt der Core sie wie jede Modulrolle, ohne Folge, weil sie kein Recht hat; ein lokaler Eintrag ist nie Grund für ein neues Konto | Im Test (Ident #161) |
 | F111 d | **Ruhen und Löschen (GR8):** führt das Modul, wie GR8 es vorsieht; ob später der Core, klärt die Architektur. Der Core meldet Sperre, Austritt und Löschung (`AccountLifecycle`). Den blossen Entzug der Funktionsrolle meldet er nicht: Das Modul merkt ihn daran, dass kein Eintrag mehr kommt, spätestens nach der Frist ohne Anmeldung. Fristen bleiben ZU PRÜFEN (DSFA O36) | Im Test (Core #470) |
+
+## Entscheide 1.48
+
+Nachträge zur Anbindung an Ident (Core #472, #476, #477, #485). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` AI10,
+MX21, MX22 und `docs/KONZEPT-ANMELDUNG.md` VK14, FA8; Freigabe der Umsetzung durch Markus per Kachel am 23.12.2026.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| E110 | **Ohne Adresse von Ident gilt nichts aus Ident (MX21):** Ist der Sperrstand eingeschaltet, aber keine Adresse eingetragen, übernimmt das Modul keine Meldungen und wendet keine Rollen aus Token von Ident an. Bestehende Sperren gelten weiter. Eine nicht übernommene Meldung steht ohne Angaben zum Konto im Betriebsprotokoll | Im Test (Core #476) |
+| F112 a | **Unterbruch und Wiedereintragen:** Der Lauf jede Minute und jede nicht übernommene Meldung vermerken den Stand aus Ident einmal als unterbrochen (`access.ident.disconnected`). Danach gelten Rollen aus Ident erst nach einem vollständigen Abgleich (`access.ident.resumed`), und verknüpfte Konten melden sich bis dahin auch lokal nicht an; Notfallkonten ausgenommen. Das gilt für die ganze Installation, auch für eine Organisation, deren erster Abgleich nach einer Lücke noch fehlt. Eine Organisation, die Ident nicht mehr kennt, stellt das Modul mit `IdentTransitions::release()` klar oder löscht sie; bis dahin wartet die lokale Anmeldung verknüpfter Konten | Im Test (Core #476) |
+| F112 b | **Stehen gebliebene Sperren aus Ident:** Ohne Adresse hebt sie `eduksx:sperre-aufheben` auf, mit Geschäftsnummer und zwei Personen mit eigenem Konto im Modul. Keine davon ist die gesperrte Person, auch nicht unter ihrer Kennung aus Ident. Beide stehen je in einem Eintrag des Sicherheitsprotokolls; der Betrieb belegt sie im schriftlichen Auftrag. Mit Adresse hebt nur Ident auf | Im Test (Core #476) |
+| F112 c | **Adresse austragen oder ändern** ist Sache des Betriebs, mit zweiter Person und schriftlichem Auftrag. Ablauf: austragen, den Lauf abwarten, neu eintragen. Eine leere Angabe gilt als nicht eingetragen | Im Test (Core #476) |
+| E111 | **Wartefrist ab `valid_from` (MX22):** Das Token nennt je Eintrag den Tag, seit dem die Zuweisung ununterbrochen gilt, höchstens 30 Tage zurück. Gezählt werden volle Tage nach diesem Tag. Reichen mehrere Zuweisungen, genügt eine, die die Frist erfüllt. Ohne Tag oder mit einem künftigen gilt die Frist als nicht erfüllt. Der Tag dient nur dieser Prüfung. Er steht in keiner Tabelle und in keinem Protokoll, nur mit den übrigen Rollen des Tokens im verschlüsselten Zustand der laufenden Sitzung, höchstens 12 Stunden | Im Test (Core #485) |
+| F112 d | **Lokal** zählt der späteste Zeitpunkt aus Beginn, Bestätigung und letztem Entsperren der Zuweisung (`resumed_at`). Ein rückdatierter Beginn verkürzt die Frist nicht; eine Sperre des Kontos allein setzt sie nicht neu | Im Test (Core #485) |
+| E112 | **Lösen nach einer Änderung am Konto (VK14):** Ändert eine andere Person die E-Mail-Adresse oder setzt sie den zweiten Faktor zurück, löst der Core alle Verknüpfungen des Kontos ohne Anfrage und sperrt das neue Verknüpfen bis zur Freigabe. Wer das Konto geändert hat, gibt nicht frei; das gilt auch, wenn die Verknüpfung schon vorher gelöst war, und für alle Personen, die es seither geändert haben. Der Core merkt sich dazu ihre Konto-IDs, bis neu verknüpft ist oder eines der Konten gelöscht wird | Im Test (Core #477) |
+| F112 e | **Organisation im Protokoll (AI10):** Einträge zu Verknüpfungen nennen eine Organisation nur bei einer Installation mit fester Organisation. Sonst wird keine vermutet und keine nachgetragen | Im Test (Core #472) |
 
 ### Nachweis je Regel (R35)
 

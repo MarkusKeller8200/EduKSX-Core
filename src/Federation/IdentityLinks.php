@@ -186,11 +186,57 @@ final class IdentityLinks
      * Neue Verknüpfung sperren, bis die Kontoverwaltung sie freigibt; ein Vermerk «ungeklärt» entfällt damit.
      *
      * @internal `Access\LinkManagement`
+     *
+     * @param  string|null  $triggeredBy  Person, die das Konto geändert hat; sie gibt nicht selbst frei (VK14). Frühere Personen
+     *                                    bleiben vermerkt, bis neu verknüpft ist.
      */
-    public static function block(string $issuer, string $accountId): void
+    public static function block(string $issuer, string $accountId, ?string $triggeredBy = null): void
     {
         self::assertBlocks();
-        DB::table(self::BLOCKS)->upsert([['id' => (string) Str::uuid7(), 'issuer' => $issuer, 'account_id' => $accountId, 'blocked_at' => CarbonImmutable::now(), 'released_until' => null, 'unclear_since' => null]], ['account_id', 'issuer'], ['blocked_at', 'released_until', 'unclear_since']);
+        if ($triggeredBy !== null && ! self::knowsTrigger()) {
+            throw new RuntimeException('Spalte triggered_by_ids fehlt in '.self::BLOCKS.': php artisan vendor:publish --tag=eduksx-federation-migrations, dann php artisan migrate.');
+        }
+        DB::transaction(function () use ($issuer, $accountId, $triggeredBy): void {
+            $trigger = [];
+            if (self::knowsTrigger()) {
+                $known = DB::table(self::BLOCKS)->where('issuer', $issuer)->where('account_id', $accountId)->lockForUpdate()->value('triggered_by_ids');
+                $people = array_values(array_unique([...self::people($known), ...($triggeredBy !== null ? [strtolower($triggeredBy)] : [])]));
+                $trigger = ['triggered_by_ids' => $people === [] ? null : json_encode($people, JSON_THROW_ON_ERROR)];
+            }
+            DB::table(self::BLOCKS)->upsert([['id' => (string) Str::uuid7(), 'issuer' => $issuer, 'account_id' => $accountId, 'blocked_at' => CarbonImmutable::now(), 'released_until' => null, 'unclear_since' => null, ...$trigger]],
+                ['account_id', 'issuer'], ['blocked_at', 'released_until', 'unclear_since', ...array_keys($trigger)]);
+        });
+    }
+
+    /**
+     * Bestehende Sperren des Kontos, für die Dauer der Transaktion gesperrt: Aussteller → besteht eine noch nicht genutzte
+     * Freigabe? Vor den Verknüpfungen lesen, dann überholt kein gleichzeitiges Verknüpfen.
+     *
+     * @internal `Access\LinkManagement`
+     *
+     * @return array<string, bool>
+     */
+    public static function blocks(string $accountId): array
+    {
+        $blocks = [];
+        foreach (self::blocksInstalled() ? DB::table(self::BLOCKS)->where('account_id', $accountId)->orderBy('id')->lockForUpdate()->get(['issuer', 'released_until']) : [] as $row) {
+            $blocks[(string) $row->issuer] = $row->released_until !== null;
+        }
+
+        return $blocks;
+    }
+
+    /** @return list<string> */
+    private static function people(mixed $json): array
+    {
+        $people = is_string($json) ? json_decode($json, true) : null;
+
+        return is_array($people) ? array_values(array_filter($people, is_string(...))) : [];
+    }
+
+    private static function knowsTrigger(): bool
+    {
+        return self::blocksInstalled() && Schema::hasColumn(self::BLOCKS, 'triggered_by_ids');
     }
 
     private static function assertBlocks(): void
@@ -204,10 +250,19 @@ final class IdentityLinks
      * Befristet freigeben; false ohne Sperre oder solange das Konto ungeklärt ist.
      *
      * @internal `Access\LinkManagement`
+     *
+     * @throws FederationFailed `release_by_other`, wenn diese Person das Konto geändert hat (VK14)
      */
-    public static function release(string $issuer, string $accountId, CarbonImmutable $until): bool
+    public static function release(string $issuer, string $accountId, CarbonImmutable $until, string $by): bool
     {
-        return self::blocksInstalled() && DB::table(self::BLOCKS)->where('issuer', $issuer)->where('account_id', $accountId)->whereNull('unclear_since')->update(['released_until' => $until]) === 1;
+        return self::blocksInstalled() && DB::transaction(function () use ($issuer, $accountId, $until, $by): bool {
+            $block = DB::table(self::BLOCKS)->where('issuer', $issuer)->where('account_id', $accountId)->whereNull('unclear_since')->lockForUpdate()->first();
+            if ($block !== null && in_array(strtolower($by), self::people($block->triggered_by_ids ?? null), true)) {
+                throw FederationFailed::because('release_by_other');
+            }
+
+            return $block !== null && DB::table(self::BLOCKS)->where('id', $block->id)->update(['released_until' => $until]) === 1;
+        });
     }
 
     private static function blocksInstalled(): bool
@@ -235,6 +290,15 @@ final class IdentityLinks
         return DB::transaction(function () use ($accountId): int {
             if (self::blocksInstalled()) {
                 DB::table(self::BLOCKS)->where('account_id', $accountId)->delete();
+                if (self::knowsTrigger()) {
+                    foreach (DB::table(self::BLOCKS)->whereNotNull('triggered_by_ids')->lockForUpdate()->get(['id', 'triggered_by_ids']) as $block) {
+                        $people = self::people($block->triggered_by_ids);
+                        $left = array_values(array_diff($people, [strtolower($accountId)]));
+                        if ($left !== $people) {
+                            DB::table(self::BLOCKS)->where('id', $block->id)->update(['triggered_by_ids' => $left === [] ? null : json_encode($left, JSON_THROW_ON_ERROR)]);
+                        }
+                    }
+                }
             }
 
             return self::remove(['account_id' => $accountId]);

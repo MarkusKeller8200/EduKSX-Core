@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v2/access-state.schema.json",
   "title": "EduKSX – Sperr- und Sicherheitsversionsstand (Abgleich, Version 2)",
-  "description": "Antwort von Ident auf `GET /api/v1/access/state?organization_id=…&since=…` (Rollenkonzept im Core, docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52, R18, R38). Der Core ruft mit seinem Dienst-Token (S2) mindestens jede Minute ab und hält den Stand lokal. Ein Modul erhält nur den Stand der Organisationen, für die es eingetragen ist, und nur Einträge, die es betreffen. Nur technische IDs, keine Personendaten (SP7). Der lokale Baustein ohne Ident führt dieselbe Struktur. Mit `context` = platform ist es der Stand der Plattform für das Modul (E62), Abruf mit `GET /api/v1/access/state?context=platform`.",
+  "description": "Antwort von Ident auf `GET /api/v1/access/state?organization_id=…&since=…` (Rollenkonzept im Core, docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E52, R18, R38). Der Core ruft mit seinem Dienst-Token (S2) mindestens jede Minute ab und hält den Stand lokal. Ein Modul erhält nur den Stand der Organisationen, für die es eingetragen ist, und nur Einträge, die es betreffen. Nur technische IDs, keine Personendaten (SP7). Der lokale Baustein ohne Ident führt dieselbe Struktur. Mit `context` = platform ist es der Stand der Plattform für das Modul (E62), Abruf mit `GET /api/v1/access/state?context=platform`. Mit `released=1` enthält die Antwort zusätzlich den freigegebenen Stand der Rechte (`released`, KONZEPT-ROLLEN §8k, KONZEPT-IDENT IA10).",
   "type": "object",
   "required": [
     "module",
@@ -38,7 +38,10 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 100,
-      "description": "Freigegebene Version der Berechtigungskonfiguration (R30); entspricht `eduksx_roles.version` im Claim."
+      "description": "Freigegebene Version der Berechtigungskonfiguration (R30); entspricht `eduksx_roles.version` im Claim. Ändert sich mit jeder Freigabe und jedem Widerruf einer Freigabe, auch wenn nur Rechte innerhalb einer Modulrolle betroffen sind (KONZEPT-ROLLEN §8k FS3)."
+    },
+    "released": {
+      "$ref": "#/$defs/released"
     },
     "generated_at": {
       "type": "string",
@@ -146,6 +149,38 @@
           }
         }
       ]
+    },
+    "released": {
+      "type": "object",
+      "required": [
+        "roles"
+      ],
+      "additionalProperties": false,
+      "description": "Freigegebener Stand der Rechte für dieses Modul, nur auf Wunsch (`released=1`): bei context = organization der Stand, den die Schule freigegeben hat, bei context = platform die vom Plattformbetrieb genehmigte Fassung. Gehört zur `configuration_version` derselben Antwort. Nur Schlüssel und Fingerabdrücke, keine Personendaten (KONZEPT-ROLLEN §8k FS1). Ein leeres `roles` heisst: nichts ist freigegeben.",
+      "properties": {
+        "roles": {
+          "type": "object",
+          "maxProperties": 200,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "maxLength": 64
+          },
+          "description": "Modulrolle → freigegebene Rechte.",
+          "additionalProperties": {
+            "type": "object",
+            "maxProperties": 2000,
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$",
+              "maxLength": 120
+            },
+            "description": "Recht → Fingerabdruck seiner Eigenschaften (Rollenkonzept im Core, F7; SHA-256, hexadezimal). Ein Recht gilt nur, wenn der Fingerabdruck mit dem Manifest des laufenden Moduls übereinstimmt.",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        }
+      }
     }
   },
   "if": {

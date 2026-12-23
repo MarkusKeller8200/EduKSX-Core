@@ -8,6 +8,7 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Federation\AccountLifecycle;
+use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
@@ -27,7 +28,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use RuntimeException;
+use stdClass;
 
 /** Höchstens eine Verknüpfung je Konto und Aussteller; ruhen, lösen, freigeben (KONZEPT-ANMELDUNG §4a, #453). Alle Werte erfunden. */
 final class LinkManagementTest extends TestCase
@@ -39,6 +42,8 @@ final class LinkManagementTest extends TestCase
     private const PERSON = '0f1e2d3c-0000-4000-8000-000000000017';
 
     private const ADMIN = '0f1e2d3c-0000-4000-8000-000000000018';
+
+    private const SECOND_ADMIN = '0f1e2d3c-0000-4000-8000-000000000019';
 
     private LinkAccounts $accounts;
 
@@ -67,6 +72,7 @@ final class LinkManagementTest extends TestCase
         $this->accounts = new LinkAccounts([
             ['id' => self::PERSON, 'login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'],
             ['id' => self::ADMIN, 'login' => 'admin@example.test', 'password' => 'Passwort-0002', 'privileged' => true, 'code' => '123456'],
+            ['id' => self::SECOND_ADMIN, 'login' => 'admin2@example.test', 'password' => 'Passwort-0003', 'privileged' => true, 'code' => '123456'],
         ]);
         Federation::accountsUsing($this->accounts);
     }
@@ -401,6 +407,136 @@ final class LinkManagementTest extends TestCase
     {
         Federation::accountsUsing(new TestAccounts([['id' => self::PERSON, 'login' => 'x', 'password' => 'y']]));
         $this->assertFails('not_configured', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'y'));
+    }
+
+    /** VK14, #477: alle Verknüpfungen auf einmal, danach immer gesperrt; wer es ausgelöst hat, gibt nicht selbst frei. */
+    public function test_aenderung_am_konto_loest_alle_verknuepfungen(): void
+    {
+        config(['eduksx.federation.providers.andere' => ['kind' => 'generic', 'issuer' => 'https://andere.example.test', 'client_id' => 'client-2']]);
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::link(new Identity('andere', 'https://andere.example.test', 'sub-0009'), self::PERSON);
+
+        $this->assertSame(2, LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::EMAIL_CHANGED, self::ADMIN));
+
+        $this->assertSame(0, DB::table('identity_links')->count());
+        $this->assertSame([[self::PERSON, 'ident'], [self::PERSON, 'andere']], $this->accounts->ended);
+        $this->assertSame(['unlinked', 'unlinked'], $this->accounts->changes);
+        $events = $this->events('identity.unlinked');
+        $this->assertCount(2, $events);
+        $this->assertSame([self::ADMIN, self::PERSON, 'management', 'email_changed'], [$events[0]['actor'], $events[0]['target'], $events[0]['by'], $events[0]['cause']]);
+        $this->assertStringNotContainsString('sub-000', (string) json_encode(DB::table('security_events')->get()));
+        $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity('sub-0002'), self::PERSON));
+
+        $this->assertFails('release_by_other', fn () => LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident'));
+        $this->assertSame('release_by_other', $this->events('identity.unlink_refused')[0]['reason']);
+        LinkManagement::release($this->request(self::SECOND_ADMIN, fresh: true), self::PERSON, 'ident');
+
+        // eine bestehende Freigabe endet mit der nächsten Änderung
+        $this->assertSame(0, LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::SECOND_FACTOR_RESET, self::SECOND_ADMIN));
+        $this->assertSame('second_factor_reset', $this->events('identity.release_withdrawn')[0]['cause']);
+        $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity('sub-0002'), self::PERSON));
+        $this->assertFails('release_by_other', fn () => LinkManagement::release($this->request(self::SECOND_ADMIN, fresh: true), self::PERSON, 'ident'));
+
+        // mit dem Konto der auslösenden Person entfällt ihre Angabe
+        $people = fn (): array => DB::table('identity_link_blocks')->where('issuer', self::ISSUER)->pluck('triggered_by_ids')->map(fn (?string $ids): ?array => $ids === null ? null : json_decode($ids, true))->all();
+        $this->assertSame([[self::ADMIN, self::SECOND_ADMIN]], $people());   // frühere bleiben vermerkt
+        IdentityLinks::forgetAccount(self::SECOND_ADMIN);
+        $this->assertSame([[self::ADMIN]], $people());
+        IdentityLinks::forgetAccount(self::ADMIN);
+        $this->assertSame([null], $people());
+    }
+
+    /** VK14: Auch wer zuerst löst und das Konto danach ändert, gibt nicht selbst frei. */
+    public function test_aenderung_nach_dem_loesen_sperrt_die_eigene_freigabe(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
+        $this->assertSame(0, LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::EMAIL_CHANGED, self::ADMIN));
+        $this->assertSame([], $this->events('identity.release_withdrawn'));
+        $this->assertFails('release_by_other', fn () => LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident'));
+        LinkManagement::release($this->request(self::SECOND_ADMIN, fresh: true), self::PERSON, 'ident');
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->assertSame(0, DB::table('identity_link_blocks')->count());
+    }
+
+    /** VK7: Die Abweisung steht auch im Protokoll, wenn das Modul seine Transaktion zurücknimmt, und nie doppelt. */
+    public function test_abweisung_bleibt_nach_dem_zuruecknehmen_im_protokoll(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->assertFails('unlink_refused', fn () => DB::transaction(fn () => LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::EMAIL_CHANGED, self::PERSON)));
+        $this->assertCount(1, $this->events('identity.unlink_refused'));
+        $this->assertFails('unlink_refused', fn () => DB::transaction(fn () => DB::transaction(fn () => LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::EMAIL_CHANGED, self::PERSON))));
+        $this->assertCount(2, $this->events('identity.unlink_refused'));
+        $this->assertSame(1, DB::table('identity_links')->count());
+    }
+
+    public function test_aenderung_am_konto_auf_dem_server(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->accounts->managed = [];   // auf dem Server zählt der Auftrag, nicht das Recht im Modul
+        $this->assertSame(1, LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::SECOND_FACTOR_RESET, self::ADMIN, 'BE-2026-31'));
+        $event = $this->events('identity.unlinked')[0];
+        $this->assertSame([self::ADMIN, 'operator', 'second_factor_reset', 'BE-2026-31'], [$event['actor'], $event['by'], $event['cause'], $event['reference']]);
+        $this->assertSame('console', DB::table('security_events')->where('action', 'identity.unlinked')->value('actor_type'));
+    }
+
+    public function test_aenderung_am_konto_alles_oder_nichts_und_nur_mit_festem_anlass(): void
+    {
+        $this->assertSame(0, LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::EMAIL_CHANGED, self::ADMIN));
+        $this->assertSame(0, DB::table('identity_link_blocks')->count() + DB::table('security_events')->count(), 'ohne Verknüpfung geschieht nichts');
+
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::link(self::identity('sub-0003'), self::ADMIN);
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkAfterChange(self::ADMIN, LinkManagement::EMAIL_CHANGED, self::ADMIN));
+        $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkAfterChange(self::ADMIN, LinkManagement::EMAIL_CHANGED, self::PERSON));
+        foreach ([['passwort_geaendert', null], [LinkManagement::EMAIL_CHANGED, 'auftrag@example.test']] as [$cause, $reference]) {
+            try {
+                LinkManagement::unlinkAfterChange(self::PERSON, $cause, self::ADMIN, $reference);
+                $this->fail('Anlass oder Geschäftsnummer hätte abgewiesen werden müssen');
+            } catch (InvalidArgumentException) {
+            }
+        }
+        $this->accounts->failEnding = true;
+        try {
+            LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::EMAIL_CHANGED, self::ADMIN);
+            $this->fail('Fehler des Moduls muss durchkommen');
+        } catch (RuntimeException) {
+        }
+        $this->assertSame(2, DB::table('identity_links')->count());
+        $this->assertSame([], $this->accounts->changes);
+        $this->assertSame(0, DB::table('identity_link_blocks')->count());
+    }
+
+    /** AI10, #472: Die Organisation steht nur im Eintrag, wenn sie in der Installation fest hinterlegt ist. */
+    public function test_eintraege_tragen_nur_die_fest_hinterlegte_organisation(): void
+    {
+        $school = '0193a1b2-0000-7000-8000-00000000a001';
+        $run = function (): array {
+            DB::table('security_events')->delete();
+            DB::table('identity_link_blocks')->delete();
+            IdentityLinks::link(self::identity(), self::PERSON);
+            $this->assertFails('unlink_refused', fn () => LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'falsch'));
+            AuthMode::localLoginSucceeded($this->accounts->find(self::PERSON) ?? $this->fail('Konto fehlt'));
+            LinkManagement::unlinkOwn($this->request(self::PERSON), 'ident', 'Passwort-0001');
+            IdentityLinks::link(self::identity(), self::PERSON);
+            LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
+            LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+            IdentityLinks::link(self::identity(), self::PERSON);
+            LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::EMAIL_CHANGED, self::ADMIN, 'BE-31');
+
+            return DB::table('security_events')->orderBy('id')->get()->map(fn (stdClass $row): array => [$row->action, $row->organization_id])->all();
+        };
+        $actions = ['identity.unlink_refused', 'auth.local_login_linked', 'identity.unlinked', 'identity.unlinked', 'identity.relink_released', 'identity.unlinked'];
+
+        try {
+            $this->assertSame(array_map(fn (string $action): array => [$action, null], $actions), $run());
+            Federation::organizationUsing(fn (): string => 'keine Kennung');
+            $this->assertSame(array_map(fn (string $action): array => [$action, null], $actions), $run());
+            Federation::organizationUsing(fn (): string => strtoupper($school));
+            $this->assertSame(array_map(fn (string $action): array => [$action, $school], $actions), $run());
+        } finally {
+            Federation::organizationUsing(null);
+        }
     }
 
     public function test_loeschen_des_kontos_entfernt_die_sperre(): void

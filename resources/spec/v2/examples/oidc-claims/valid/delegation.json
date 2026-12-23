@@ -25,6 +25,7 @@
           "inherited": false,
           "assignment": "a-31",
           "source_role": "pedagogy.class_teacher",
+          "valid_from": "2026-11-23",
           "valid_until": "2027-02-28T23:00:00Z",
           "delegated": true,
           "delegated_from": "a-17"

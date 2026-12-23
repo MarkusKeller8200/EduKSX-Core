@@ -7,6 +7,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Wartefrist der zweiten Person mit Ident (#485; Rollenkonzept 1.48, E111, Architektur MX22):** `RoleClaim::heldFor()` und
+  `PlatformClaim::heldFor()` prüfen für eine erteilte Entscheidung, ob das Recht seit mindestens der genannten Zahl Tage (1 bis 29)
+  ununterbrochen gilt. Ident nennt dazu im Token den Tag `valid_from`; lokal gilt der späteste Zeitpunkt aus Beginn, Bestätigung und
+  letztem Entsperren. **Übernahme nötig:** Migration `2026_12_23_000400` (`resumed_at`) mit
+  `vendor:publish --tag=eduksx-access-assignment-migrations`, dann `migrate`, zusammen mit dem Update.
+  Fehlt der Tag oder liegt er in der Zukunft, gilt die Frist als nicht erfüllt. **Im Modul:** Der Übergang «ab der
+  Verknüpfung zählen» gilt nur auf test und endet, sobald Ident den Tag liefert. Den Tag weder speichern noch protokollieren.
+- **Verknüpfung nach einer Änderung am Konto lösen (#477; E112, Architektur VK14):** `LinkManagement::unlinkAfterChange()` löst alle
+  Verknüpfungen eines Kontos, wenn eine andere Person die E-Mail-Adresse ändert oder den zweiten Faktor zurücksetzt, und sperrt
+  das neue Verknüpfen bis zur Freigabe. Offene Freigaben verfallen. Wer das Konto geändert hat, gibt nicht frei
+  (`release_by_other`). **Übernahme nötig:** Migration `2026_12_23_000300_add_triggered_by_to_identity_link_blocks` mit
+  `vendor:publish --tag=eduksx-federation-migrations`, dann `migrate`, zusammen mit dem Update. **Im Modul:** nach jeder solchen Änderung aufrufen,
+  auch ohne bestehende Verknüpfung, in derselben Transaktion; die Nachricht an die bisherige Adresse verschickt das Modul.
 - **Zugangsrolle ohne Rechte (#470; Rollenkonzept 1.47, E109, F111; Architektur RO27):** `AccessManifest::problems()` lässt höchstens
   eine Modulrolle ohne Rechte zu und nur an Funktionsrollen der Mitarbeitenden; dasselbe gilt für die Zuordnung einer Schule.
   Rollen ohne Rechte allein für die Governance bleiben erlaubt. Neu: `Access\AccessRole::name()`. **Im Modul:** Vor
@@ -61,6 +74,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
+- **Ohne Adresse von Ident gilt nichts aus Ident (#476; E110, Architektur MX21) – Bruch:** Ist der Sperrstand eingeschaltet, aber
+  `EDUKSX_IDENT_URL` leer, übernimmt der Core keine Meldungen zu Sperren und Zuweisungen und wendet keine Rollen aus Token von
+  Ident an. Bestehende Sperren gelten weiter. Nach dem Wiedereintragen gelten Rollen aus Ident und die lokale Anmeldung
+  verknüpfter Konten (ohne Notfallkonten) erst nach dem vollständigen Abgleich. `eduksx:sperre-aufheben` hebt stehen gebliebene
+  Sperren aus Ident auf, mit `--durch` und `--bestaetigt-durch`. **Im Modul:** Tests mit Token von Ident setzen
+  `eduksx.access_state.ident_url`; wer Rollen aus Ident nutzt, trägt die Adresse ein.
+- **Token für Dienste (Architektur DT1) – Bruch:** Ein Token von Ident für einen Dienst trägt nur noch `scope` und keine
+  Modulrollen. `RoleClaim::read()` und `PlatformClaim::read()` weisen eines mit Rollen ab; lokale Servicekonten bleiben, wie sie sind. Ein Token
+  nennt höchstens eine Organisation. Schemas auf dem Stand von EduKSX-Architektur 94ac229.
+- **Organisation in Einträgen zu Verknüpfungen (#472, Architektur AI10):** Bei einer Installation mit fester Organisation
+  (`Federation::organizationUsing()`) nennen «gelöst», «Lösen abgewiesen», «Freigabe» und «lokale Anmeldung eines verknüpften
+  Kontos» diese Organisation und fallen unter ihren Halt. Sonst bleiben sie ohne. Bestehende Einträge ändern sich nicht.
+- **Abmelden (Architektur FA8):** Ein ID-Token mit Name, Adresse oder einer anderen Angabe zur Person hebt der Core nie auf, auch
+  nicht verschlüsselt. Das Abmelden führt dann über die Seite mit Hinweis.
 - **Abgewiesene Anmeldung (#396):** Auch bei fehlendem Passkey-Beleg nennt der Eintrag im Sicherheitsprotokoll keine Organisation
   (Architektur AI2).
 - **Eigener Abschluss der Anmeldung (#414):** `Federation::completeUsing()` übergibt zusätzlich die freigegebenen Profilangaben
@@ -73,9 +100,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `PasskeyEnforcement::stepUpProvider($request)` ab. Ohne Durchsetzung ändert sich nichts.
 - **Steckbrief (#413):** Abruf auf 60 je Minute und Adresse begrenzt, `X-Robots-Tag: noindex`; ist der Stand der
   Durchsetzung nicht lesbar, antwortet er mit 503 statt mit einem falschen Stand.
-- **Servicekonten im Claim (SP17):** `RoleClaim::read()` nimmt bei `actor: service` die Modulrolle selbst als Quellrolle an
-  und weist jede andere ab; geerbte und delegierte Einträge weist das Schema ab. Schemas auf dem Stand von
-  EduKSX-Architektur 241addd.
 
 ### Behoben
 - **Feste Rolle der Notfallkonten wirkt (#481, F108 p):** Ihr Ende im Jahr 2999 überschritt die Grenze von 12 Monaten für Plattformrollen

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v2/account-status.schema.json",
   "title": "EduKSX – Bestandsabgleich, Antwort (Version 2)",
-  "description": "Antwort von Ident auf `POST /api/v1/accounts/status` (docs/KONZEPT-BESTANDSABGLEICH.md §4.1). Je angefragtes Paar genau ein Eintrag mit dem Status. Nur Kennungen, die das Modul selbst gesendet hat; keine Rollen, Namen, Gründe oder Zeitpunkte zu Personen (SP7, BA3). Ident antwortet vollständig oder mit einem Fehler, nie mit einer Teilantwort. Das Modul prüft `issuer` und `state_id`, bevor es etwas anwendet (BA12, BA15).",
+  "description": "Antwort von Ident auf `POST /api/v1/accounts/status` (docs/KONZEPT-BESTANDSABGLEICH.md §4.1). Je angefragter Eintrag genau ein Eintrag mit dem Status; `organization_id` steht nur dort, wo sie angefragt war (BA17). Nur Kennungen, die das Modul selbst gesendet hat; keine Rollen, Namen, Gründe oder Zeitpunkte zu Personen (SP7, BA3). Ident antwortet vollständig oder mit einem Fehler, nie mit einer Teilantwort. Das Modul prüft `issuer` und `state_id`, bevor es etwas anwendet (BA12, BA15).",
   "type": "object",
   "required": [
     "issuer",
@@ -44,7 +44,6 @@
       "type": "object",
       "required": [
         "subject",
-        "organization_id",
         "status"
       ],
       "additionalProperties": false,
@@ -59,7 +58,7 @@
         "organization_id": {
           "type": "string",
           "format": "uuid",
-          "description": "Organisation, in der das Modul die Zugehörigkeit führt."
+          "description": "Organisation, in der das Modul die Zugehörigkeit führt; nur, wenn die Anfrage sie nannte. Ident nennt nie von sich aus eine Organisation."
         },
         "status": {
           "enum": [
@@ -68,7 +67,7 @@
             "removed",
             "unknown"
           ],
-          "description": "active = Konto besteht, Zugehörigkeit bestätigt, dem Modul zugewiesen. unassigned = Konto und Zugehörigkeit bestehen, in Ident keine Zuweisung zum Modul (BA10). removed = Konto besteht, aber keine bestätigte Zugehörigkeit zu dieser Organisation; ebenso, wenn die Organisation nicht besteht oder nicht zur anfragenden Instanz gehört (BA9). unknown = kein Konto zu Aussteller und Subjekt (gelöscht oder nie bekannt)."
+          "description": "active = Konto besteht, Zugehörigkeit bestätigt, dem Modul zugewiesen. unassigned = Konto und Zugehörigkeit bestehen, in Ident keine Zuweisung zum Modul (BA10). removed = Konto besteht, aber keine bestätigte Zugehörigkeit zu dieser Organisation; ebenso, wenn die Organisation nicht besteht oder nicht zur anfragenden Instanz gehört (BA9). unknown = kein Konto zu Aussteller und Subjekt (gelöscht oder nie bekannt). Ohne `organization_id` (BA17), für alle Organisationen der anfragenden Instanz zusammen: active = mindestens eine bestätigte Zugehörigkeit mit Zuweisung zum Modul oder eine gültige Plattformrolle für das Modul; unassigned = Zugehörigkeit, aber keine Zuweisung zum Modul; removed = keine bestätigte Zugehörigkeit in dieser Instanz; unknown = kein Konto."
         }
       }
     }

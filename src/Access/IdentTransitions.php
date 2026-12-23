@@ -186,6 +186,24 @@ final class IdentTransitions
         return array_values(array_unique([$id, ...$rows->pluck('organization_id')->map(strval(...))->all(), ...$rows->pluck('ident_organization_id')->map(strval(...))->all()]));
     }
 
+    /**
+     * Organisationen von Ident, für die das Modul festgehalten hat, dass Ident sie nicht mehr führt ({@see release()}).
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    public static function released(): array
+    {
+        $ended = $led = [];
+        foreach (self::installed() ? DB::table(self::TABLE)->get(['organization_id', 'ident_organization_id', 'ended_at']) : [] as $row) {
+            $ident = (string) ($row->ident_organization_id ?? $row->organization_id);
+            $row->ended_at !== null ? $ended[] = $ident : $led[] = $ident;
+        }
+
+        return array_values(array_diff($ended, $led, [AccessState::PLATFORM]));
+    }
+
     /** Beginn, solange Ident die Organisation führt; null, wenn sie lokal ist. */
     public static function ledSince(string $organizationId): ?CarbonImmutable
     {

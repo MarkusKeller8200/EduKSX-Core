@@ -331,6 +331,7 @@ final class DataClasses
             'blocked_at' => DataClass::Internal,
             'released_until' => DataClass::Internal,
             'unclear_since' => DataClass::Internal,
+            'triggered_by_ids' => DataClass::Personal,
         ],
         'identity_links' => [
             'id' => DataClass::Internal,
@@ -490,6 +491,7 @@ final class DataClasses
             'created_by_id' => DataClass::Personal,
             'updated_at' => DataClass::Internal,
             'updated_by_id' => DataClass::Personal,
+            'resumed_at' => DataClass::Internal,
             'dormant_at' => DataClass::Internal,
             'dormant_reason' => DataClass::Internal,
         ],
@@ -566,6 +568,7 @@ final class DataClasses
             'updated_at' => DataClass::Internal,
             'updated_by_id' => DataClass::Personal,
             'lock_version' => DataClass::Internal,
+            'resumed_at' => DataClass::Internal,
             'dormant_at' => DataClass::Internal,
             'dormant_reason' => DataClass::Internal,
         ],

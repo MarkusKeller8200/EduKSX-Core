@@ -4,6 +4,7 @@ namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
+use DateTimeZone;
 use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
@@ -115,7 +116,7 @@ final class AssignmentsTest extends TestCase
         $this->assertSame(['site' => 'site-nord'], $effective[$id]->scopes);
         $this->assertSame([], Assignments::effective(self::OTHER, 'konto-17'));   // R22: nur in der Zielorganisation
         $this->assertSame([], Assignments::effective(self::ORG, 'konto-18'));
-        $this->assertEquals(self::assignment(), Assignments::find($id));
+        $this->assertEquals(self::assignment(['heldSince' => new DateTimeImmutable(CarbonImmutable::now('UTC')->format('Y-m-d H:i:s'), new DateTimeZone('UTC'))]), Assignments::find($id));
     }
 
     /** R34: Eine unzulässige Zuweisung wird abgewiesen und nicht gespeichert. */

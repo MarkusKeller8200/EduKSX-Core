@@ -26,8 +26,12 @@ use Illuminate\Support\Str;
  *
  * #428: Beim Anbieter für Ident trägt ein Eintrag die Organisation aus dem geprüften Token, wo sie bekannt ist. Damit
  * gehört er zum Protokoll der Schule, und ihr Halt erfasst ihn. Ohne bekannte Organisation (gescheiterte oder abgewiesene
- * Anmeldung, Abmeldung durch den Anbieter, verworfene Claims, gelöste Verknüpfung, Sperre des ganzen Kontos) bleibt er im Protokoll der Plattform und fällt unter
+ * Anmeldung, Abmeldung durch den Anbieter, verworfene Claims, Sperre des ganzen Kontos) bleibt er im Protokoll der Plattform und fällt unter
  * keinen Halt einer Schule. Ältere Einträge ändern sich nicht.
+ *
+ * #472 (Architektur AI10): Lösen, abgewiesenes Lösen, Freigabe und die lokale Anmeldung eines verknüpften Kontos tragen die
+ * Organisation nur, wenn sie in der Installation fest hinterlegt ist (`Federation::organizationUsing()`); sonst gehören sie zur
+ * Plattform.
  *
  * @experimental
  */
@@ -36,7 +40,10 @@ final class FederationAudit
     public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed', 'claims.discarded', 'logout.by_provider', 'logout.rejected'];
 
     /** Lösen und Klären von Verknüpfungen (#453). */
-    public const LINK_EVENTS = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.ambiguous', 'identity.clarified'];
+    public const LINK_EVENTS = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.ambiguous', 'identity.clarified'];
+
+    /** Davon mit der fest hinterlegten Organisation der Installation (AI10). */
+    private const FIXED_ORGANIZATION = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
     public const LIFECYCLE_EVENTS = [
@@ -58,6 +65,7 @@ final class FederationAudit
         if (! in_array($event, self::EVENTS, true) || ! SecurityLog::installed()) {
             return;
         }
+        $organizationId ??= in_array($event, self::FIXED_ORGANIZATION, true) ? Federation::fixedOrganization() : null;
         $details = ['method' => 'oidc'];
         if ($provider !== null) {
             $details['provider'] = $provider;
@@ -73,10 +81,11 @@ final class FederationAudit
 
     /**
      * Verknüpfung gelöst, Lösen abgewiesen, neue freigegeben oder Zeit mit mehreren Verknüpfungen (#453, VK7 und VK11). Feste
-     * Feldliste: Ereignis, Konto als Ziel, handelnde Person, Anbieter, Weg, fester Code, Zeitraum. Nie die Identität.
+     * Feldliste: Ereignis, Konto als Ziel, handelnde Person, Anbieter, Weg, fester Code, Zeitraum, bei einer Änderung am Konto ihr
+     * Anlass und auf dem Server die Geschäftsnummer (VK14). Nie die Identität.
      *
      * @param  'self'|'management'|'operator'|'provider'|null  $by
-     * @param  array{reason?: string, from?: string, until?: string}  $extra
+     * @param  array{reason?: string, from?: string, until?: string, cause?: string, reference?: string}  $extra
      * @param  'ok'|'denied'  $result
      */
     public static function link(string $event, ?string $provider, string $accountId, Actor $actor, ?string $by, array $extra = [], string $result = 'ok'): void
@@ -84,11 +93,12 @@ final class FederationAudit
         if (! in_array($event, self::LINK_EVENTS, true) || ! SecurityLog::installed()) {
             return;
         }
-        $details = ['method' => 'oidc'] + array_filter(['provider' => $provider, 'by' => $by, 'reason' => $extra['reason'] ?? null, 'from' => $extra['from'] ?? null, 'until' => $extra['until'] ?? null], fn (?string $value): bool => $value !== null);
+        $details = ['method' => 'oidc'] + array_filter(['provider' => $provider, 'by' => $by, 'reason' => $extra['reason'] ?? null, 'from' => $extra['from'] ?? null, 'until' => $extra['until'] ?? null,
+            'cause' => $extra['cause'] ?? null, 'reference' => $extra['reference'] ?? null], fn (?string $value): bool => $value !== null);
         if ($actor->id !== null && ! Str::isUuid($actor->id)) {
-            $actor = Actor::system();
+            $actor = $actor->type === 'console' ? Actor::console() : Actor::system();
         }
-        SecurityLog::step($event, ['type' => 'account', 'id' => $accountId], $result, null, $details, null, $actor);
+        SecurityLog::step($event, ['type' => 'account', 'id' => $accountId], $result, in_array($event, self::FIXED_ORGANIZATION, true) ? Federation::fixedOrganization() : null, $details, null, $actor);
     }
 
     /** Hatte das Konto laut Protokoll einmal mehrere Verknüpfungen zum selben Anbieter (VK11)? */

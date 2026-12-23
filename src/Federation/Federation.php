@@ -115,6 +115,19 @@ final class Federation
     }
 
     /**
+     * Fest hinterlegte Organisation dieser Installation ({@see organizationUsing()}) für Einträge ohne Token (Architektur AI10;
+     * #472); null bei mehreren Organisationen je Installation oder ungültiger Angabe. Nie aus einem Token oder Konto abgeleitet.
+     *
+     * @internal
+     */
+    public static function fixedOrganization(): ?string
+    {
+        $fixed = self::$organization !== null ? rescue(self::$organization, null, false) : null;
+
+        return is_string($fixed) && Str::isUuid($fixed) ? strtolower($fixed) : null;
+    }
+
+    /**
      * Organisation, für die eine Anmeldung bei diesem Anbieter gelten muss; null ohne Vorgabe.
      *
      * @param  string|null  $requested  vom Modul für diese Anmeldung gewählt
