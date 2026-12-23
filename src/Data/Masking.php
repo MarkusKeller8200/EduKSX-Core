@@ -79,20 +79,28 @@ final class Masking
      * @param  array<array-key, mixed>  $data
      * @return array<array-key, mixed>
      */
-    public function array(array $data, int $depth = 0): array
+    public function array(array $data): array
+    {
+        $this->path = [];
+        $this->objects = 0;
+
+        return $this->walk($data, 0);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private function walk(array $data, int $depth): array
     {
         if ($depth > self::MAX_DEPTH) {
             return [self::MASK];
-        }
-        if ($depth === 0) {
-            $this->path = [];
-            $this->objects = 0;
         }
         foreach ($data as $key => $value) {
             if (is_string($key) && in_array(self::normalize($key), $this->keys, true) && $value !== null && $value !== '') {
                 $data[$key] = self::MASK;
             } elseif (is_array($value)) {
-                $data[$key] = $this->array($value, $depth + 1);
+                $data[$key] = $this->walk($value, $depth + 1);
             } elseif (is_string($value)) {
                 $data[$key] = self::text($value);
             } elseif (is_object($value)) {
@@ -140,7 +148,7 @@ final class Masking
         }
 
         return match (true) {
-            is_array($plain) => $this->array($plain, $depth + 1),
+            is_array($plain) => $this->walk($plain, $depth + 1),
             is_string($plain) => self::text($plain),
             is_int($plain), is_float($plain), is_bool($plain) => $plain,
             default => '['.$value::class.']',
