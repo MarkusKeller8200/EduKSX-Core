@@ -125,6 +125,45 @@ final class AccountOfferTest extends TestCase
         $this->assertSame([], $this->accounts->synced, 'bestehende Angaben bleiben, statt mit null überschrieben zu werden');
     }
 
+    /** VK4, GR5, #497: Nach dem Lösen durch die Kontoverwaltung entsteht bis zur Freigabe kein neues Konto; Meldung wie in OA8. */
+    public function test_geloeste_identitaet_erhaelt_bis_zur_freigabe_kein_neues_konto(): void
+    {
+        IdentityLinks::block(FakeIdent::ISSUER, '17', subject: $this->ident->subject);
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))
+            ->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, __('eduksx::auth.federation_organization_refused'));
+        $this->assertNothingCreated();
+        $this->assertSame('identity_blocked', json_decode((string) DB::table('security_events')->where('action', 'login.failed')->value('details'), true)['reason']);
+
+        IdentityLinks::release(FakeIdent::ISSUER, '17', CarbonImmutable::now()->addDays(7), '18');
+        $this->first();
+        $this->get($this->second());
+        $this->assertCount(1, $this->accounts->calls);
+        $this->assertSame(0, DB::table(IdentityLinks::BLOCKED_IDENTITIES)->count(), 'die Freigabe ist für diese Identität genutzt');
+    }
+
+    /** Löst die Kontoverwaltung, während die Hinweisseite offen ist, zählt das vor dem Anlegen. */
+    public function test_sperre_waehrend_der_hinweisseite(): void
+    {
+        $this->first();
+        $url = $this->second();
+        IdentityLinks::block(FakeIdent::ISSUER, '17', subject: $this->ident->subject);
+        $this->get($url);
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertSame(0, DB::table(Federation::TABLE)->count());
+    }
+
+    /** Ohne Hinweisseite entsteht auch nach der Freigabe kein zweites Konto: Die Bestätigung führt zum bisherigen. */
+    public function test_ohne_hinweisseite_fuehrt_die_freigabe_zur_bestaetigung(): void
+    {
+        config(['eduksx.federation.profile_claims' => []]);
+        IdentityLinks::block(FakeIdent::ISSUER, '17', subject: $this->ident->subject);
+        $login = fn () => $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')));
+        $login()->assertRedirect('/anmelden');
+        IdentityLinks::release(FakeIdent::ISSUER, '17', CarbonImmutable::now()->addDays(7), '18');
+        $login()->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->assertSame([], $this->accounts->calls);
+    }
+
     public function test_hinweis_nennt_die_arten_der_angaben_und_noch_kein_konto(): void
     {
         $this->first();

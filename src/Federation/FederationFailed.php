@@ -30,6 +30,8 @@ final class FederationFailed extends RuntimeException
         'account_linked', 'link_ambiguous', 'relink_not_released', 'unlink_refused', 'unlink_by_management',
         // wer die Verknüpfung durch eine Änderung am Konto gelöst hat, gibt nicht selbst frei (VK14, #477)
         'release_by_other',
+        // gelöste Verknüpfung: bis zur Freigabe kein neues Konto (VK4, GR5); Konto ohne anderen Anmeldeweg (VK5; #497)
+        'identity_blocked', 'unlink_no_other_login',
         // Passkey-Pflicht mit Ident (#396, PM3, PM7, PM8)
         'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
         // Modul verlangt einen belegten zweiten Faktor (KONZEPT-ANMELDUNG FA2, #479)
@@ -53,7 +55,7 @@ final class FederationFailed extends RuntimeException
             'account_linked' => 'eduksx::auth.federation_account_linked',
             'relink_not_released' => 'eduksx::auth.federation_relink_not_released',
             'factor_missing' => 'eduksx::auth.federation_factor_missing',
-            'organization_mismatch', 'no_assignment' => 'eduksx::auth.federation_organization_refused',   // gleich in allen Fällen (OA8)
+            'organization_mismatch', 'no_assignment', 'identity_blocked' => 'eduksx::auth.federation_organization_refused',   // gleich in allen Fällen (OA8)
             'account_offer_expired', 'account_not_allowed', 'account_not_saved' => 'eduksx::auth.federation_account_failed',
             default => 'eduksx::auth.federation_failed',
         });

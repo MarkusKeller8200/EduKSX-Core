@@ -69,7 +69,10 @@ final class RestingAccounts extends LifecycleOnlyAccounts implements ManagesIden
         return false;
     }
 
-    public function linkChanged(Authenticatable $account, string $provider, string $change): void {}
+    public function linkChanged(Authenticatable $account, string $provider, string $change): void
+    {
+        $this->calls[] = ['linkChanged', (string) $account->getAuthIdentifier(), $change];
+    }
 
     public function suspend(string $accountId, ?string $organizationId): void
     {

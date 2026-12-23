@@ -14,7 +14,8 @@ interface ManagesIdentityLinks
 {
     /**
      * Bleibt dem Konto ohne diesen Anbieter ein anderer zulässiger Anmeldeweg? Verbindlich false für Konten zugeordneter
-     * Organisationen im Modus `mixed`: Dort löst nur die Kontoverwaltung (VK5). Den Modus `federated` prüft der Core.
+     * Organisationen im Modus `mixed` (VK5). Bei false löst auch die Kontoverwaltung nicht direkt, sondern stellt zuerst einen
+     * Anmeldeweg her, z. B. mit dem Umstellen auf Passwort (#497). Beim eigenen Lösen prüft der Core den Modus `federated`.
      */
     public function hasOtherLogin(Authenticatable $account, string $provider): bool;
 
@@ -29,8 +30,9 @@ interface ManagesIdentityLinks
     public function endingLink(string $accountId, string $provider): void;
 
     /**
-     * Person benachrichtigen (VK4): Die Kontoverwaltung hat die Verknüpfung gelöst (`unlinked`) oder eine neue freigegeben
-     * (`released`). Aufruf nach dem Abschluss; ein Fehler hier macht nichts rückgängig.
+     * Person benachrichtigen (VK4): Die Kontoverwaltung oder der Bestandsabgleich hat die Verknüpfung gelöst (`unlinked`) oder eine neue freigegeben
+     * (`released`). Die Nachricht `unlinked` sagt auch, dass bis zur Freigabe weder neu verknüpft wird noch ein neues Konto entsteht
+     * (dies längstens 12 Monate), und nennt die zuständige Stelle und den Weg zur Auskunft; nie die handelnde Person. Aufruf nach dem Abschluss; ein Fehler hier macht nichts rückgängig.
      *
      * @param  'unlinked'|'released'  $change
      */

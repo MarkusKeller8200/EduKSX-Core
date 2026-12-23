@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-23 (Version 1.50, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-23 (Version 1.51, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1585,6 +1585,22 @@ Zugangsrolle ausdrücklich gekennzeichnet (Core #493). Grundlage ist die Präzis
 | F114 a | **Prüfung:** Die Angabe nennt genau eine Modulrolle ohne Rechte, nicht in einem Modul der Plattform und nur an Funktionsrollen der Gruppe `staff`. Jede andere Modulrolle ohne Rechte ist nur an Funktionsrollen unter `governance.*` zulässig, im Manifest wie in der Zuordnung einer Schule; eine an keine Funktionsrolle gehängte ist ein Fehler | Im Test (Core #493) |
 | F114 c | **Konto (GR1, GR5):** Rollen ohne Rechte ausser der Zugangsrolle begründen für sich kein Konto: Nennt das Token nur solche (`ModuleAssignment::$opensAccount` falsch), entsteht keines; ein bestehendes meldet sich damit an | Im Test (Core #493) |
 | F114 b | **Bestehende Stände:** Geprüft wird das Manifest des Moduls und jede neue Zuordnung. Eine früher freigegebene Fassung oder veröffentlichte Zuordnung bleibt gültig; ihre Rechte wirken weiter (F111 b) | Im Test (Core #493) |
+
+## Entscheide 1.51
+
+Sperre auch für die gelöste Identität (Core #497). Grundlage sind EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` VK4, VK5, VK14 a bis d,
+`docs/KONZEPT-ROLLEN.md` GR5 und GR11 und `docs/KONZEPT-BESTANDSABGLEICH.md` BA17 vom 23.12.2026 (#375 bis #377); Freigabe der
+Umsetzung per Kachel am 23.12.2026.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| E115 | Löst die Kontoverwaltung, eine Änderung am Konto oder der Bestandsabgleich die Verknüpfung eines Kontos, entsteht für diese Identität bis zur Freigabe kein neues Konto. Die Person sieht dieselbe Meldung wie bei OA8 | Im Test (Core #497) |
+| F115 a | **Verweis:** HMAC über Aussteller und Subjekt mit eigenem Schlüssel, in keinem Protokoll. Gelöscht mit der genutzten Freigabe oder dem Konto, spätestens 12 Monate nach dem Lösen (Frist ZU PRÜFEN); die Sperre des Kontos selbst bleibt. Wer die Freigabe mit einem anderen oder neuen Konto nutzt, hat sie für seine Identität verbraucht | Im Test (Core #497) |
+| F115 b | **Nach der Freigabe:** Mit Hinweisseite (GR6) wählt die Person zwischen dem neuen und dem bisherigen Konto. Ohne sie führt die Anmeldung zur Bestätigung des bisherigen Kontos; ein zweites entsteht nie unbemerkt | Im Test (Core #497) |
+| F115 c | **Anlässe (VK14):** zusätzlich `password_login` (Geschäftsnummer Pflicht), `kept` und die Anlässe der Registry. Wer auslöst, gibt nicht selbst frei; beim Bestandsabgleich, wer einen gehaltenen Lauf freigegeben hat, während das Lösen schon angekündigt war; beginnt die Frist neu, zählt die Bestätigung nicht mehr. `kept` steht auch ohne Verknüpfung im Protokoll | Im Test (Core #497) |
+| F115 d | **Kontoverwaltung (VK5):** Ohne anderen zulässigen Anmeldeweg löst sie nicht direkt; ausgenommen sind ruhende Konten, bei denen das Lösen klärt, wem das Konto gehört (VK8, VK10). Löst sie dort eine von mehreren Verknüpfungen, kann die Identität einer anderen Person gehören; sie ist nicht gesperrt (**ZU PRÜFEN** in EduKSX-Architektur) | Im Test (Core #497) |
+| F115 e | **Zurückspielen einer Sicherung:** Die Frist zählt ab dem Lösen. Das Ruheregister führt nie die Kennung einer Identität; unter Umständen gilt danach nur die Sperre des Kontos | Im Test (Core #497) |
+| F115 f | **Angekündigtes Lösen (BA17):** Bis dahin meldet sich über Ident nur an, wer wieder eine Rolle hat. Der Abgleich je Konto verlangt `ManagesIdentityLinks`, weil sonst niemand freigeben könnte | Im Test (Core #497) |
 
 ## Ausblick
 

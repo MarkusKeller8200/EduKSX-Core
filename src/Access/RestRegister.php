@@ -547,6 +547,7 @@ final class RestRegister
         if ($issuer === null) {
             Federation::providers();   // bricht bei einem ungültigen Eintrag ab: Seine Verknüpfungen gälten sonst als solche von Ident
         }
+        $subjects = [];
         $issuers = $issuer !== null && $entry['later'] ? [$issuer] : [];   // auch wenn die Sicherung die Verknüpfung noch nicht kannte
         foreach (DB::table(Federation::TABLE)->where('account_id', $account)->get(['id', 'issuer', 'subject', 'linked_at']) as $link) {
             if (! IdentAccounts::isIdentIssuer((string) $link->issuer)
@@ -558,12 +559,15 @@ final class RestRegister
             }
             DB::table(Federation::TABLE)->where('id', $link->id)->delete();
             $issuers[] = (string) $link->issuer;
+            $subjects[(string) $link->issuer][] = (string) $link->subject;
         }
         $accounts = Federation::accounts();
         if ($accounts instanceof ManagesIdentityLinks && KnownTables::has(IdentityLinks::BLOCKS) && $accounts->find($account) !== null) {   // nie für gelöschte Konten
             foreach (array_unique($issuers) as $gone) {
                 if (! IdentityLinks::linkedTo($gone, $account)) {
-                    IdentityLinks::block($gone, $account);
+                    foreach ($subjects[$gone] ?? [null] as $subject) {
+                        IdentityLinks::block($gone, $account, subject: $subject, unlinkedAt: $entry['unlinked_at']);   // auch kein neues Konto für diese Identität (#497)
+                    }
                 }
             }
         }

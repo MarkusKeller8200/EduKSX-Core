@@ -79,7 +79,7 @@ final class FederatedLogin
                     throw FederationFailed::because('account_missing');   // der Abgleich hat die Verknüpfung eben gelöst
                 }
             }
-            if ($accounts->isLocked($account)) {
+            if ($accounts->isLocked($account) || ($assignment === null && self::linkEnding($identity, $accountId))) {
                 throw FederationFailed::because('account_locked');
             }
 
@@ -95,6 +95,7 @@ final class FederatedLogin
             if ($notice === null) {
                 return self::await($request, $identity, null);
             }
+            IdentityLinks::assertMayOpenAccount($identity);
             AccountOffer::open($request, $identity, $notice);
 
             return redirect()->route('eduksx.federation.account');
@@ -130,6 +131,7 @@ final class FederatedLogin
         if (self::notice($first, $accounts, $assignment) === null) {
             throw FederationFailed::because('account_not_allowed');
         }
+        IdentityLinks::assertMayOpenAccount($first);
 
         return self::provision($request, $first, $accounts, $profile, $assignment, $offer->logout, $offer->notice);
     }
@@ -156,9 +158,19 @@ final class FederatedLogin
      */
     private static function provision(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile, ?ModuleAssignment $assignment, ?array $logout = null, ?AccountNotice $created = null): Response
     {
+        if ($created === null && ($assignment === null || $assignment->opensAccount) && IdentityLinks::identityBlock($identity) !== null) {
+            // Legt das Modul Konten an, wird abgewiesen; sonst führt die Bestätigung zum bisherigen Konto. Auch nach der Freigabe
+            // entsteht ohne Hinweisseite kein zweites Konto, von dem die Person nichts weiss (#497)
+            if ($assignment !== null && $accounts instanceof ProvisionsWithProfile) {
+                IdentityLinks::assertMayOpenAccount($identity);
+            }
+
+            return self::await($request, $identity, null, $logout);
+        }
         // Profilangaben nur mit Zuweisung zum Modul: ohne sie entsteht kein Datensatz (KONZEPT-ANMELDUNG §4, #414)
         // Anlegen und Verknüpfen zusammen: nie ein Konto ohne Verknüpfung zurücklassen, das keine Löschung aus Ident erreicht
         $account = $assignment !== null && ! $assignment->opensAccount ? null : self::withoutValues($profile, fn (): ?Authenticatable => DB::transaction(function () use ($accounts, $identity, $profile, $assignment): ?Authenticatable {
+            IdentityLinks::assertMayOpenAccount($identity);   // erneut und mit Sperre: Die Freigabe kann eben geendet haben (#497)
             $account = $accounts instanceof ProvisionsWithProfile
                 ? ($assignment !== null ? $accounts->provisionWithProfile($identity, $profile, $assignment) : null)
                 : $accounts->provision($identity);
@@ -311,6 +323,13 @@ final class FederatedLogin
         }
 
         return $accountId !== null && DB::table(self::RECONCILIATION_MARKS)->where('account_id', $accountId)->where('organization_id', '00000000-0000-0000-0000-000000000000')->exists();
+    }
+
+    /** Löst der Bestandsabgleich die Verknüpfung bald, meldet sich nur noch an, wer wieder eine Rolle hat (BA17, #497). */
+    private static function linkEnding(Identity $identity, string $accountId): bool
+    {
+        return config('eduksx.federation.ident_provider') === $identity->provider && ! Federation::loginOnly(Federation::provider($identity->provider)) && Schema::hasTable(self::RECONCILIATION_MARKS)
+            && DB::table(self::RECONCILIATION_MARKS)->whereRaw('lower(account_id) = ?', [strtolower($accountId)])->where('organization_id', self::LINK_SCOPE)->exists();
     }
 
     /** Ruhen und angekündigtes Lösen der Verknüpfung aufheben (GR8, BA17). */

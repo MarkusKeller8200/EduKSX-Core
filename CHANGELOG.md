@@ -7,6 +7,18 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Kein neues Konto für eine gelöste Identität (#497; Rollenkonzept 1.51, E115, F115; Architektur VK4, VK5, VK14, GR5):** Hat die
+  Kontoverwaltung eine Verknüpfung gelöst, entsteht für diese Identität bis zur Freigabe auch kein neues Konto. Der Core speichert dafür
+  nur einen HMAC, höchstens 12 Monate. Neue Anlässe für `LinkManagement::unlinkAfterChange()`: `password_login` (Umstellen auf
+  Passwort, mit Geschäftsnummer in `reference`), `kept` (Konto behalten, das Ident als gelöscht meldet) und in der Registry
+  `municipality_changed` und `primary_administration_changed`. Löst der Bestandsabgleich, gelten dieselbe Sperre und eine Nachricht über
+  `linkChanged()`; wer gehaltene Läufe freigegeben hat, gibt das neue Verknüpfen nicht frei. **Übernahme nötig, zusammen mit dem Update:**
+  Migrationen `2026_12_23_000400_create_identity_link_block_identities_table` (`--tag=eduksx-federation-migrations`) und
+  `2026_12_23_000400_add_confirmed_by_to_ident_reconciliation_marks` (`--tag=eduksx-ident-reconciliation-migrations`); ohne sie löst die
+  Kontoverwaltung nicht. **Im Modul:** `unlinkFor()` weist ein Konto ohne anderen zulässigen Anmeldeweg ab (`unlink_no_other_login`):
+  zuerst auf Passwort umstellen. Der Abgleich je Konto verlangt jetzt immer `ManagesIdentityLinks`. Ein eigener Abschluss, der Konten
+  anlegt, ruft vorher `IdentityLinks::assertMayOpenAccount()` auf. `hasLocalAssignment()` zählt ruhende Zuweisungen nicht. `IdentityLinks::blocksOf()` gehört in die
+  Auskunft. Beim Wechsel des App-Schlüssels den bisherigen in `APP_PREVIOUS_KEYS` eintragen.
 - **Zugangsrolle im Manifest gekennzeichnet (#493; Rollenkonzept 1.50, E114, F114; Architektur GR1):** Zugangsrolle ist nur noch die
   Modulrolle, die das Manifest mit `'access_role' => '…'` nennt. Jede andere Modulrolle ohne Rechte ist nur für Funktionen der Governance
   zulässig und begründet für sich kein neues Konto. **Im Modul:** Wer eine Zugangsrolle führt (heute das Glossary mit `member`), ergänzt die Angabe zusammen mit dem Update, sonst

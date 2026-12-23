@@ -138,7 +138,7 @@ final class IdentReconciliationTest extends TestCase
     {
         $columns = Schema::getColumnListing(IdentReconciliation::MARKS);
         sort($columns);
-        $this->assertSame(['account_id', 'created_at', 'first_seen_at', 'id', 'organization_id', 'recount', 'run_id', 'state_id', 'status', 'updated_at'], $columns);
+        $this->assertSame(['account_id', 'confirmed_by_ids', 'created_at', 'first_seen_at', 'id', 'organization_id', 'recount', 'run_id', 'state_id', 'status', 'updated_at'], $columns);
         foreach ([IdentReconciliation::MARKS, IdentReconciliation::RUNS, IdentReconciliation::SETTINGS] as $table) {
             $this->assertSame([], array_values(array_diff(Schema::getColumnListing($table), array_keys(DataClasses::CORE[$table]))), $table);
             $this->assertArrayHasKey($table, CoreDescriptions::TABLES);
