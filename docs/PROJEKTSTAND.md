@@ -1,7 +1,8 @@
 # EduKSX-Core – Projektstand
 
 > Stand 23.12.2026 (91): Vorbau für 0.13.0: Rollen im Modul vergeben, gespeichert in Ident (#509; Rollenkonzept 1.57, E121), Schlüssel
-> `assignable_roles`. Keine Migration. Mit Ident auf test zu erproben, sobald Ident #183 dort läuft.
+> `assignable_roles`. Schalter lesen `off` und `no` als aus (#512), Bestätigung von Schritt 2
+> im Protokoll (#517, AM32). Schemas auf dem Stand EduKSX-Architektur 14dfdb9. Keine Migration. Mit Ident auf test zu erproben, sobald Ident #183 dort läuft.
 >
 > Stand 23.12.2026 (90): Vorbau für 0.13.0, nicht vor der fertigen 0.12.0 auf `main`: Rechteübersicht der Person (#506; Rollenkonzept 1.55,
 > E119), Schlüssel `overview_roles`, Schemas auf dem Stand EduKSX-Architektur 3326a3f; Einstieg in die Rechteverwaltung und leichte Stufe in der

@@ -1598,7 +1598,7 @@ Umsetzung per Kachel am 23.12.2026.
 | E115 | Löst die Kontoverwaltung, eine Änderung am Konto oder der Bestandsabgleich die Verknüpfung eines Kontos, entsteht für diese Identität bis zur Freigabe kein neues Konto. Die Person sieht dieselbe Meldung wie bei OA8 | Im Test (Core #497) |
 | F115 a | **Verweis:** HMAC über Aussteller und Subjekt mit eigenem Schlüssel, in keinem Protokoll. Gelöscht mit der genutzten Freigabe oder dem Konto, spätestens 12 Monate nach dem Lösen (Frist ZU PRÜFEN); die Sperre des Kontos selbst bleibt. Seit 1.52 verbraucht nur die Verknüpfung mit dem bisherigen Konto die Freigabe (E116) | Im Test (Core #497) |
 | F115 b | **Nach der Freigabe:** ersetzt durch E116 (bisher wählte die Person auf der Hinweisseite zwischen dem neuen und dem bisherigen Konto) | Im Test (Core #497) |
-| F115 c | **Anlässe (VK14):** zusätzlich `password_login` (Geschäftsnummer Pflicht), `kept` und die Anlässe der Registry. Wer auslöst, gibt nicht selbst frei; beim Bestandsabgleich, wer einen gehaltenen Lauf freigegeben hat, während das Lösen schon angekündigt war; beginnt die Frist neu, zählt die Bestätigung nicht mehr. `kept` steht auch ohne Verknüpfung im Protokoll | Im Test (Core #497) |
+| F115 c | **Anlässe (VK14):** zusätzlich `password_login` (Geschäftsnummer Pflicht), `kept` und die Anlässe der Registry. Wer auslöst, gibt nicht selbst frei; beim Bestandsabgleich, wer einen gehaltenen Lauf freigegeben hat, während das Lösen schon angekündigt war; zählt der Vermerk für die Notbremse neu, gilt die Bestätigung nicht mehr; beginnt nur die Frist neu (Wiederherstellung, Stand-Kennung), bleibt sie vermerkt (#517). `kept` steht auch ohne Verknüpfung im Protokoll | Im Test (Core #497) |
 | F115 d | **Kontoverwaltung (VK5):** Ohne anderen zulässigen Anmeldeweg löst sie nicht direkt; ausgenommen sind ruhende Konten, bei denen das Lösen klärt, wem das Konto gehört (VK8, VK10). Löst sie dort eine von mehreren Verknüpfungen, kann die Identität einer anderen Person gehören; sie ist nicht gesperrt (VK4 c) | Im Test (Core #497) |
 | F115 e | **Zurückspielen einer Sicherung:** Die Frist zählt ab dem Lösen. Das Ruheregister führt nie die Kennung einer Identität; unter Umständen gilt danach nur die Sperre des Kontos | Im Test (Core #497) |
 | F115 f | **Angekündigtes Lösen (BA17):** Bis dahin meldet sich über Ident nur an, wer wieder eine Rolle hat. Der Abgleich je Konto verlangt `ManagesIdentityLinks`, weil sonst niemand freigeben könnte | Im Test (Core #497) |
@@ -1677,8 +1677,8 @@ unverändert (E87, E88; EduKSX-Architektur RO13); neu ist nur, dass die Oberflä
 
 ## Entscheide 1.57
 
-Rollen im Modul vergeben, gespeichert in Ident (Core #509). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8m (VM1 bis VM22), beschlossen per
-Kachel vom 23.12.2026; VM22 ist dort noch ZU PRÜFEN. Die Punkte F121 b bis i hat der Core bei der Umsetzung festgelegt.
+Rollen im Modul vergeben, gespeichert in Ident (Core #509). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8m (VM1 bis VM23), beschlossen per
+Kachel vom 23.12.2026; VM22 und VM23 sind dort noch zu bestätigen. Die Punkte F121 b bis i hat der Core bei der Umsetzung festgelegt.
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
@@ -1691,7 +1691,8 @@ Kachel vom 23.12.2026; VM22 ist dort noch ZU PRÜFEN. Die Punkte F121 b bis i ha
 | F121 f | **Weiterleitung:** nur zu Ident selbst (gleicher Host, `https`). Den Ausgang zeigt nur die Sitzung, die den Schritt angestossen hat, und nur einmal | Im Test (Core #509) |
 | F121 g | **Protokoll (VM14):** `access.module_role.started` und `access.module_role.finished` mit handelndem Konto, Art des Schritts, Ergebnis und Referenz in Ident; nie die betroffene Person, die Rolle oder der Grund. Die Suche steht nie in der Adresse | Im Test (Core #509) |
 | F121 h | **Entzug (VM22 h):** Meldet Ident eine Kennung als entzogen, endet nur diese Zuweisung. Das Konto ruht deswegen nicht und wird nicht gesperrt; das nächste Token führt die übrigen Rollen unter neuer Kennung | Im Test (Core #509) |
-| F121 i | **Offen:** Stelle «Verwaltung des Moduls» neben der Rechteverwaltung in der Rechteübersicht (RU6, braucht ein Feld in EduKSX-UI); Aussetzen, solange die Schule keine Rolle freigegeben hat (VM10, heute ohne Seite); eigener frischer zweiter Faktor für die Ansicht (heute verlangt ihn erst der Schritt in Ident) | Offen |
+| F121 i | **Herkunftsabfrage (VM23 a):** Für eine Modulzuweisung nennt Ident keine Funktionsrolle. Der Core nimmt die Antwort nur an, wenn sie zur Art des Eintrags im Token passt, und hält sie nie vor | Im Test (Core #509) |
+| F121 j | **Offen:** Stelle «Verwaltung des Moduls» neben der Rechteverwaltung in der Rechteübersicht (RU6, braucht ein Feld in EduKSX-UI); eigener frischer zweiter Faktor für die Ansicht (heute verlangt ihn erst der Schritt in Ident) | Offen |
 
 ## Ausblick
 

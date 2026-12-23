@@ -185,6 +185,7 @@ final class LinkRequestTest extends TestCase
     public function test_wer_geloest_oder_freigegeben_hat_bestaetigt_nicht(string $as): void
     {
         $code = $this->released();
+        $this->assertFalse(LinkManagement::mayDecide($this->request($as), self::PERSON, 'ident'));
         $this->assertFails('confirm_by_other', fn () => LinkManagement::linkRequest($this->request($as), self::PERSON, 'ident', $code));
         $this->assertFails('confirm_by_other', fn () => LinkManagement::confirmLink($this->request($as), self::PERSON, 'ident', $code));
         $this->assertFails('confirm_by_other', fn () => LinkManagement::allowNewAccount($this->request($as), self::PERSON, 'ident', $code));
@@ -206,7 +207,10 @@ final class LinkRequestTest extends TestCase
         $code = $this->code();
         $this->assertFails('confirm_by_other', fn () => LinkManagement::confirmLink($this->request(self::FIRST), self::PERSON, 'ident', $code));
 
+        $this->assertTrue(LinkManagement::mayDecide($this->request(self::THIRD), self::PERSON, 'ident'));
+
         DB::table(IdentityLinks::BLOCKS)->update(['involved_ids' => null]);   // Bestand von vor #500
+        $this->assertFalse(LinkManagement::mayDecide($this->request(self::THIRD), self::PERSON, 'ident'), 'für alle (VK4 h)');
         $this->assertFails('confirm_by_other', fn () => LinkManagement::confirmLink($this->request(self::THIRD), self::PERSON, 'ident', $code));
     }
 

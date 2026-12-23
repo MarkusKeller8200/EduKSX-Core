@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Bestandsabgleich: Bestätigung im Sicherheitsprotokoll (#517; Plan OIDC AM32):** Löst der Abgleich eine Verknüpfung, steht am Eintrag, ob der
+  Folgelauf von selbst oder eine Person bestätigt hat (`confirmation`), und je Person ein Eintrag `identity.unlink_confirmed`.
+  `LinkManagement::mayDecide()` sagt, ob die angemeldete Person anstelle der anderen entscheiden darf; ist die Bestätigung nicht feststellbar,
+  darf es niemand. Keine Migration. **Im Modul:** Knöpfe damit ein- oder ausblenden, allenfalls Texte für das neue Ereignis ergänzen.
 - **Rollen im Modul vergeben (#509; Rollenkonzept 1.57, E121; Architektur §8m):** An einer Schule, die Ident führt, kann die Verwaltung eines Moduls
   freigegebene Rollen geben, entziehen und befristet aussetzen, auf der Seite `rechte/rollen-vergeben` oder mit `Access\ModuleRoles` in einer
   eigenen Oberfläche. Bestätigt und gespeichert wird in Ident. Neu sind der freiwillige Schlüssel `assignable_roles` im Manifest, die Herkunft
@@ -175,6 +179,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
+- **Schalter lesen `off` und `no` als aus (#512):** Alle Schalter in `config/eduksx.php` verstehen `off`, `no`, `0`, `false` und leer als aus. Andere
+  Texte, die sich nicht lesen lassen, gelten wie bisher als ein, damit kein Schutz still wegfällt. **Im Betrieb:** Steht irgendwo `off` oder `no`,
+  war der Schalter bisher ein und ist es nun nicht mehr.
 - **Betriebsumgebung überall gleich erkannt (#463):** `APP_ENV=production` und `APP_ENV=prod` gelten in allen Prüfungen als Betrieb
   (`Module::isProduction()`). Wer `prod` verwendet, bestätigt lokale Zuweisungen jetzt auch dort mit
   `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION` (E59), und die Seiten für Suchmaschinen verhalten sich wie im Betrieb.

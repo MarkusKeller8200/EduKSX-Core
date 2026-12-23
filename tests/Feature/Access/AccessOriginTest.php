@@ -287,4 +287,26 @@ final class AccessOriginTest extends TestCase
         $this->assertNull(AccessOrigin::scopes(self::claim(), 'a-17'));
         Http::assertNothingSent();
     }
+
+    /** VM23 a: Herkunft einer Modulzuweisung ohne Funktionsrolle; sie passt nur zu einem Eintrag derselben Art und wird nie vorgehalten. */
+    public function test_module_assignment(): void
+    {
+        $module = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/modulzuweisung.json'), true, flags: JSON_THROW_ON_ERROR)['eduksx_roles'];
+        $claim = self::claim(['eduksx_roles' => $module]);
+        $example = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/access-assignment/valid/modulzuweisung.json'), true, flags: JSON_THROW_ON_ERROR);
+        $origin = [...$example, 'assignment' => 'm-4', 'valid_from' => '2026-12-01T00:00:00Z'];
+        Http::fake(['ident.example/*' => function () use (&$origin) {
+            return Http::response($origin);
+        }]);
+
+        $this->assertSame(['organization' => self::ORG], AccessOrigin::scopes($claim, 'm-4'));
+        $this->assertSame(['organization' => self::ORG], AccessOrigin::scopes($claim, 'm-4'));
+        Http::assertSentCount(2);
+        $this->assertSame('module', AccessOrigin::of($claim, 'm-4')['origin'] ?? null);
+
+        $origin = self::origin('m-4');   // Ident nennt eine Funktion, das Token eine Modulzuweisung
+        $this->assertNull(AccessOrigin::of($claim, 'm-4'));
+        $origin = [...$example, 'assignment' => 'a-17', 'valid_from' => '2026-12-01T00:00:00Z'];
+        $this->assertNull(AccessOrigin::scopes($claim, 'a-17'));
+    }
 }

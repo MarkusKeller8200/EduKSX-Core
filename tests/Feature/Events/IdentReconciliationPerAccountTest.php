@@ -13,11 +13,13 @@ use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ModuleAssignment;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -156,7 +158,10 @@ final class IdentReconciliationPerAccountTest extends TestCase
         $this->assertNull(DB::table(IdentityLinks::BLOCKS)->value('triggered_by_ids'));
         $this->assertNull(IdentityLinks::accountForSubject(self::ISSUER, 'sub-0008'));
         $this->assertSame(0, $this->marks());
-        $this->assertSame(1, DB::table('security_events')->where('action', 'identity.unlinked')->count());
+        $row = DB::table('security_events')->where('action', 'identity.unlinked')->sole();
+        $this->assertSame('automatic', json_decode($row->details, true)['confirmation'], 'der Folgelauf bestätigt (VK4 h)');
+        $this->assertSame('[]', DB::table(IdentityLinks::BLOCKS)->value('involved_ids'), 'der Ausschluss trifft niemanden');
+        $this->assertSame(0, DB::table('security_events')->where('action', 'identity.unlink_confirmed')->count());
     }
 
     public function test_active_hebt_das_ruhen_auf(): void
@@ -256,6 +261,28 @@ final class IdentReconciliationPerAccountTest extends TestCase
             $this->assertSame('release_by_other', $e->reason);
         }
         $this->assertTrue(IdentityLinks::release(self::ISSUER, $this->acc(1), $until, $other));
+
+        // VK4 h: Der Eintrag nennt die Art, ein zweiter mit derselben Vorgangsnummer die Person
+        $unlinked = DB::table('security_events')->where('action', 'identity.unlinked')->where('target_id', $this->acc(1))->sole();
+        $confirmed = DB::table('security_events')->where('action', 'identity.unlink_confirmed')->where('target_id', $this->acc(1))->sole();
+        $details = json_decode($unlinked->details, true);
+        $this->assertSame('person', $details['confirmation']);
+        $this->assertSame($details['case'], json_decode($confirmed->details, true)['case']);
+        $this->assertSame($operator, $confirmed->actor_id);
+        $this->assertSame([$operator, $other], IdentityLinks::releaseFor(self::ISSUER, $this->acc(1))['involved']);
+    }
+
+    /** VK4 h: Ist nicht feststellbar, wie Schritt 2 bestätigt wurde, entscheidet niemand anstelle der Person. */
+    public function test_unbekannte_bestaetigung_schliesst_alle_aus(): void
+    {
+        $this->ident['sub-0008'] = 'removed';
+        IdentReconciliation::run();
+        Schema::table(IdentReconciliation::MARKS, fn (Blueprint $t) => $t->dropColumn('confirmed_by_ids'));
+        $this->assertSame(1, $this->runAfter(31 * 24)['executed']);
+
+        $this->assertSame('unknown', json_decode(DB::table('security_events')->where('action', 'identity.unlinked')->sole()->details, true)['confirmation']);
+        $this->assertTrue(IdentityLinks::release(self::ISSUER, $this->acc(8), CarbonImmutable::now()->addDays(7), '0193a1b2-0000-7000-8000-0000000c0002'));
+        $this->assertNull(IdentityLinks::releaseFor(self::ISSUER, $this->acc(8))['involved']);
     }
 
     public function test_geloeschtes_konto_steht_nicht_mehr_als_bestaetigend(): void
@@ -268,8 +295,39 @@ final class IdentReconciliationPerAccountTest extends TestCase
         IdentReconciliation::release(IdentReconciliation::run()['id'], $operator, 'Austritte geprüft');
         $this->assertSame(6, DB::table(IdentReconciliation::MARKS)->whereNotNull('confirmed_by_ids')->count());
         SecurityLog::forget($operator);
-        $this->assertSame(0, DB::table(IdentReconciliation::MARKS)->whereNotNull('confirmed_by_ids')->count());
+        $this->assertSame(['[]'], DB::table(IdentReconciliation::MARKS)->distinct()->pluck('confirmed_by_ids')->all(), 'bestätigt hat eine Person, nicht der Folgelauf');
         $this->assertSame(6, $this->marks());
+        $this->runAfter(31 * 24);
+        $this->assertSame(6, DB::table('security_events')->where('action', 'identity.unlinked')->where('details', 'like', '%"person"%')->count());
+        $this->assertSame(0, DB::table('security_events')->where('action', 'identity.unlink_confirmed')->count());
+    }
+
+    /** VK4 h: Nach einer Wiederherstellung oder einem Wechsel der Stand-Kennung steht nicht «automatisch», wo eine Person freigegeben hat. */
+    #[DataProvider('restarts')]
+    public function test_bestaetigung_bleibt_wenn_die_frist_neu_beginnt(bool $restore): void
+    {
+        $this->accounts->fromIdent = [];
+        $operator = '0193a1b2-0000-7000-8000-0000000c0001';
+        foreach (range(1, 6) as $n) {
+            $this->ident['sub-000'.$n] = 'removed';
+        }
+        IdentReconciliation::release(IdentReconciliation::run()['id'], $operator, 'Austritte geprüft');
+        if ($restore) {
+            IdentReconciliation::markRestored();
+        } else {
+            $this->stateId = '0193a1b2-0000-7000-8000-00000000d002';
+            $this->assertSame('state_changed', $this->runAfter(1)['result']);
+        }
+        $this->assertSame(6, $this->runAfter(31 * 24)['executed']);
+
+        $this->assertSame(6, DB::table('security_events')->where('action', 'identity.unlinked')->where('details', 'like', '%"person"%')->count());
+        $this->assertSame(6, DB::table('security_events')->where('action', 'identity.unlink_confirmed')->where('actor_id', $operator)->count());
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function restarts(): array
+    {
+        return ['Wiederherstellung' => [true], 'Stand-Kennung' => [false]];
     }
 
     public function test_wechsel_der_stand_kennung_beginnt_die_frist_neu(): void
@@ -443,18 +501,5 @@ final class IdentReconciliationPerAccountTest extends TestCase
         $this->expectException(FederationFailed::class);
         $this->expectExceptionMessage('account_locked');
         FederatedLogin::complete($request, new Identity('ident', self::ISSUER, 'sub-0008'), $this->accounts);
-    }
-
-    /** Beginnt die Frist neu, zählt die frühere Bestätigung nicht mehr. */
-    public function test_neue_frist_verwirft_die_bestaetigung(): void
-    {
-        $this->accounts->fromIdent = [];
-        foreach (range(1, 6) as $n) {
-            $this->ident['sub-000'.$n] = 'removed';
-        }
-        IdentReconciliation::release(IdentReconciliation::run()['id'], '0193a1b2-0000-7000-8000-0000000c0001', 'Austritte geprüft');
-        $this->stateId = '0193a1b2-0000-7000-8000-00000000d002';
-        $this->runAfter(1);
-        $this->assertSame(0, DB::table(IdentReconciliation::MARKS)->whereNotNull('confirmed_by_ids')->count());
     }
 }

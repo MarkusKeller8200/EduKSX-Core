@@ -1,0 +1,24 @@
+{
+  "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+  "module": "registry",
+  "assignment": "a-31",
+  "actor": {
+    "type": "person",
+    "subject": "312845729384756201"
+  },
+  "scopes": {
+    "organization": "0193a1b2-0000-7000-8000-00000000a001"
+  },
+  "valid_from": "2026-08-16T22:00:00Z",
+  "valid_until": "2027-07-31T22:00:00Z",
+  "state": "active",
+  "configuration_version": "42",
+  "security_version": 118,
+  "entries": [
+    {
+      "role": "class_teacher",
+      "inherited": true
+    }
+  ],
+  "origin": "module"
+}

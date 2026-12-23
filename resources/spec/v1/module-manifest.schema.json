@@ -199,7 +199,7 @@
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]*$"
           },
-          "description": "Modulrollen, die die Verwaltung des Moduls an einer Schule im Modul vergeben und wieder entziehen darf; gespeichert wird in Ident (KONZEPT-ROLLEN §8m VM3, VM18). Fehlt die Angabe, ist keine Rolle im Modul vergebbar. Das Aussetzen (VM10) hängt nicht an dieser Liste: Es ist für jede Modulrolle möglich, sobald das Manifest den Schlüssel führt, auch als leere Liste (VM20, VM21). Wirksam wird eine Rolle erst, wenn die Schule sie dafür freigegeben hat (`released.assignable_roles` in spec/v2/access-state). Anders als `overview_roles` zählt die Angabe zum freigegebenen Stand der Rechte (§8k). Das Schema prüft nur die Form; die Regeln prüfen Core und Ident."
+          "description": "Modulrollen, die die Verwaltung des Moduls an einer Schule im Modul vergeben und wieder entziehen darf; gespeichert wird in Ident (KONZEPT-ROLLEN §8m VM3, VM18). Fehlt die Angabe, ist keine Rolle im Modul vergebbar. Das Aussetzen (VM10) hängt nicht an dieser Liste: Es ist für jede Modulrolle möglich, sobald das Manifest den Schlüssel führt und die Schule mindestens eine Rolle freigegeben hat (VM23 b); mit leerer Liste zeigt das Modul nur an, dass sein Core die neuen Felder kennt (VM20). Wirksam wird eine Rolle erst, wenn die Schule sie dafür freigegeben hat (`released.assignable_roles` in spec/v2/access-state). Anders als `overview_roles` zählt die Angabe zum freigegebenen Stand der Rechte (§8k). Das Schema prüft nur die Form; die Regeln prüfen Core und Ident."
         },
         "function_roles": {
           "type": "object",

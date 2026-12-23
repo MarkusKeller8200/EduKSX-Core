@@ -353,6 +353,9 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-23: Bestätigung von Schritt 2 des Bestandsabgleichs (#517, VK4 h): ein Eintrag je bestätigende Person im Sicherheitsprotokoll,
+  gleiche Frist, Auskunft und Löschung wie die übrigen Einträge; kein neuer Datenbestand. Die Schule sieht damit die interne Konto-ID der
+  Person im Betrieb. Offen: Einträge bis zum Ende der Sperre behalten, auch wenn sie länger als ein Jahr dauert.
 - 2026-12-23: Rollen im Modul vergeben (E121, F121; #509): kein neuer Datenbestand im Core, gespeichert wird in Ident; zwei Einträge im
   Sicherheitsprotokoll ohne betroffene Person; neuer Punkt O42.
 - 2026-12-23: Sperre auch für die gelöste Identität (E115, F115; #497): neu `identity_link_block_identities` (nur HMAC, höchstens 12 Monate) und `ident_reconciliation_marks.confirmed_by_ids`; offener Punkt O40.

@@ -56,7 +56,7 @@ final class AuditLog
     private const PLATFORM_DETAILS = [
         'ability', 'action', 'assignment_id', 'attempts', 'category', 'complete', 'configuration_version', 'context', 'count',
         'entries', 'method', 'operators', 'organization_invalid', 'page', 'platform', 'provider', 'purpose', 'reason', 'request_id',
-        'result', 'status', 'origin', 'repeated', 'window_from', 'last_at', 'unlinked', 'ambiguous',
+        'result', 'status', 'origin', 'confirmation', 'repeated', 'window_from', 'last_at', 'unlinked', 'ambiguous',
     ];
 
     /** Spalten des Exports, passend zu {@see export()}. */

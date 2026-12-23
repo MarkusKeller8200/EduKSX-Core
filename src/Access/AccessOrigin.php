@@ -33,6 +33,7 @@ use Throwable;
  * - Der Speicher ist wählbar (`eduksx.access_state.origin_store`); ohne Angabe der Standard-Cache der Anwendung. Er
  *   darf nicht ohne getrennte Präfixe mit anderen Anwendungen geteilt werden.
  * - Ist Ident nicht erreichbar oder die Antwort unpassend, gibt es keine Herkunft; nichts davon wird vorgehalten.
+ * - Eine im Modul vergebene Rolle (`origin` = `module`, #509) hat keine Funktionsrolle; ihre Antwort wird nie vorgehalten.
  * - Im lokalen Betrieb ohne Ident kommt die Herkunft in derselben Struktur aus den lokalen Zuweisungen
  *   ({@see LocalClaim::origin()}, R44) und wird nicht vorgehalten.
  *
@@ -89,7 +90,8 @@ final class AccessOrigin
         if (is_string($origin['valid_until'] ?? null)) {
             $seconds = min($seconds, CarbonImmutable::parse($origin['valid_until'])->getTimestamp() - $now);
         }
-        if ($seconds > 0) {
+        // eine Modulzuweisung gilt nur für die ganze Organisation: Es gibt nichts aufzulösen, darum nichts vorhalten (Architektur VM23 a)
+        if ($seconds > 0 && ($origin['origin'] ?? ClaimEntry::FUNCTION) !== ClaimEntry::MODULE) {
             // nur was der Core braucht: Geltungsbereiche und die Angaben für die erneute Prüfung gegen den Claim
             self::store()->put($key, array_intersect_key($origin, array_flip(['actor', 'state', 'configuration_version', 'valid_from', 'valid_until', 'scopes'])), $seconds);
         }
@@ -120,7 +122,7 @@ final class AccessOrigin
         if ($origin === null) {
             return null;
         }
-        if (! self::fits($origin, $claim)) {
+        if (! self::fits($origin, $claim) || ! self::sameOrigin($origin, $claim, $assignmentId)) {
             Log::warning('eduksx.access_origin.failed', ['reason' => 'Herkunft passt nicht zum Claim.']);
 
             return null;
@@ -170,6 +172,22 @@ final class AccessOrigin
         }
 
         return $from !== null && $from->lessThanOrEqualTo($now) && ($until === null || $now->lessThan($until));
+    }
+
+    /**
+     * Nennt die Antwort dieselbe Art der Zuweisung wie der Claim: aus einer Funktion oder im Modul vergeben (VM20, VM23 a)?
+     *
+     * @param  array<array-key, mixed>  $origin
+     */
+    private static function sameOrigin(array $origin, RoleClaim $claim, string $assignmentId): bool
+    {
+        foreach ($claim->entries as $entry) {
+            if ($entry->assignment === $assignmentId && $entry->origin !== ($origin['origin'] ?? ClaimEntry::FUNCTION)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

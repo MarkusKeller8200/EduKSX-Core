@@ -42,7 +42,10 @@ danach wird er geschlossen.
 | #508: «Mit einem anderen Konto anmelden» (Plan OIDC AM31), Vorbau für 0.13.0; auf test erproben, ob Zitadel und die Brücke `prompt=select_account` umsetzen, danach Link in den Modulen | Im Test |
 | #507: Einstieg in die Rechteverwaltung, leichte Stufe auf der Seite «Plattformbetrieb» (Rollenkonzept 1.56, E120), Vorbau für 0.13.0; auf test prüfen | Im Test |
 | #509: Rollen im Modul vergeben (Rollenkonzept 1.57, E121), Vorbau für 0.13.0; mit Ident #183 auf test erproben (Zugriffstoken als JWT, Rückkehr, Ausgänge) | Im Test |
-| #509, offene Punkte nach F121 i: Stelle «Verwaltung des Moduls» in der Rechteübersicht (EduKSX-UI), Aussetzen ohne freigegebene Rolle, zweiter Faktor für die Ansicht | Offen |
+| #509, offene Punkte nach F121 j: Stelle «Verwaltung des Moduls» in der Rechteübersicht (EduKSX-UI #267), zweiter Faktor für die Ansicht | Offen |
+| #512: Schalter aus der Umgebung lesen `off` und `no` als aus, Vorbau für 0.13.0; Freigabe im Rahmen des Auftrags vom 23.12.2026, zu bestätigen | Im Test |
+| #517: Bestätigung von Schritt 2 des Bestandsabgleichs im Sicherheitsprotokoll (Plan OIDC AM32, VK4 h), Vorbau für 0.13.0; Freigabe wie #512 | Im Test |
+| #519: Protokoll zum Lösen bis zum Ende der Sperre behalten (VK4 h), aus der Datenschutzprüfung zu #517, `triage` | Offen |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |
