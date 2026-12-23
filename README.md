@@ -71,6 +71,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Archivangebot | `eduksx.archive_offers.enabled` | `eduksx-archive-migrations` | Zeitplan `eduksx-archive-offers` |
 | Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
 | Registrierung mit Einladung (#354) | `eduksx.auth.local`, Einstellung `auth.registration` mit Version des Datenschutzhinweises; `AccountProvisioning` binden | `eduksx-account-request-migrations` | Zeitplan `eduksx-account-requests` (stündlich, erst mit Tabelle) |
+| Benutzerverwaltung (#95) | `ManagedAccounts` binden, `EDUKSX_ACCOUNT_CONTACT` setzen | `eduksx-account-management-migrations` | Zeitplan `eduksx-account-factor-resets` (alle 10 Minuten, erst mit Tabelle) |
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich) |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
@@ -474,6 +475,26 @@ Notfallkonten lässt sich der Anmeldemodus nicht auf `federated` oder `mixed` um
   Warteschlange einrichten: Mit `sync` wartet die Anmeldung, bis der Mailserver antwortet. Fehler zeigen die Systemprüfung
   `emergency_accounts` und das Sicherheitsprotokoll (`breakglass.notice_failed`).
 - **Gestörtes Protokoll:** Anmelden und Sperren gehen trotzdem, die Meldung auch; der Fehler steht als `critical` im Log.
+
+### Benutzerverwaltung
+
+Konten der eigenen Organisation ansehen, sperren, entsperren und den zweiten Faktor zurücksetzen (`Accounts\AccountManagement`, #95,
+KONZEPT-ANMELDUNG ZF1 bis ZF7 und PP6). Einladen und Freigeben laufen über `AccountRequests`, Rollen über die Rechteverwaltung.
+
+- **Rechte:** `accounts.view`, `accounts.lock` und `accounts.reset_factor`, alle privilegiert, im Manifest des Moduls. Sperren, Entsperren und
+  Zurücksetzen verlangen einen frischen zweiten Faktor. Das eigene Konto, Notfallkonten und Konten mit mehr Rechten sind ausgenommen,
+  beim Zurücksetzen auch solche mit gleich vielen.
+- **Im Modul anschliessen:** `ManagedAccounts` umsetzen und im ServiceProvider binden; die Pflichten stehen an der Schnittstelle. `EDUKSX_ACCOUNT_CONTACT`
+  nennt die Funktionsadresse für die Kontrolle, ohne sie ist das Zurücksetzen gesperrt. `APP_URL` muss stimmen, daraus entsteht der Link.
+- **Zurücksetzen:** `resetFactor()` löscht alle Faktoren samt Passkeys und beendet die Sitzungen. Der Link (60 Minuten, einmal) geht an die Adresse
+  der Person; einrichten kann sie nur mit Link **und** Passwort oder Code. Mit `withCode: true` erscheint der Code einmal auf dem
+  Bildschirm und wird persönlich übergeben, nie per Mail. Wurde das Passwort in den letzten 7 Tagen per Mail zurückgesetzt, geht es nur
+  mit Code; nach einer fremden Änderung der Adresse 7 Tage lang gar nicht.
+- **Zweite Person:** Bei einem privilegierten Konto wartet der Antrag 7 Tage (`pendingResets()`, `confirmReset()`, `rejectReset()`).
+- **Seite hinter dem Link** (`eduksx.account_management.link`): `inspect()` sagt, was die Person eingeben muss, `completeReset()` prüft und ruft den
+  Abschluss des Moduls auf, der den neuen Faktor speichert.
+- **Bei jeder Anmeldung** und vor jedem Einrichten eines Faktors `AccountManagement::mustUseLink($id)` fragen: Bei `true` öffnet das Passwort keine
+  Sitzung. **Vor jeder Änderung** von Adresse oder Passwort durch eine andere Person `AccountManagement::mayChangeCredentials($person, $id)`.
 
 ### AHV-Nummer prüfen
 

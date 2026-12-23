@@ -48,6 +48,9 @@ danach wird er geschlossen.
 | #352: zwei Notfallkonten mit `eduksx:notfallkonto`, Meldung und Systemprüfung (Plan OIDC AM33, NK1 bis NK6), Vorbau für 0.13.0; auf test mit einem Modul prüfen | Im Test |
 | #352, Übernahme: Registry löst ihren eigenen Ablauf (`registry:notfallkonto`) durch den des Core ab, Glossary #202 setzt `EmergencyAccounts` um; Module mit eigener Liste `eduksx.system.checks` ergänzen `emergency_accounts` | Offen |
 | #352, zu bestätigen: Bei gestörtem Protokoll geht die Notfallanmeldung ohne Eintrag, aber mit Meldung (AM33); je Schule Personenkreis hinter den Funktionsadressen und für das Siegel | Offen |
+| #95: Benutzerverwaltung (Rollenkonzept 1.58, E122), Vorbau für 0.13.0; eine Migration nur für Module, die den Zusatz nutzen; auf test mit einem Modul prüfen | Im Test |
+| #95, Übernahme: Glossary und Registry setzen `ManagedAccounts` um, fragen `mustUseLink()` bei jeder Anmeldung und `mayChangeCredentials()` vor jeder Änderung von Adresse oder Passwort, bauen Seite und Oberfläche | Offen |
+| #95, zu bestätigen: F122 b bis g; je Schule Verwaltung der Postfächer und Zurücksetzen trennen (DSFA O43) | Offen |
 | #519: Protokoll zum Lösen bis zum Ende der Sperre behalten (VK4 h), aus der Datenschutzprüfung zu #517, `triage` | Offen |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |

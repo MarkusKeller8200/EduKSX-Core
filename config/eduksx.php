@@ -112,6 +112,17 @@ return [
     ],
 
     /*
+    | Benutzerverwaltung (#95, KONZEPT-ANMELDUNG §3c): `Accounts\AccountManagement`, Konten über die gebundene Schnittstelle ManagedAccounts.
+    | - contact: Funktionsadresse, die jedes Zurücksetzen eines zweiten Faktors gemeldet erhält (ZF7); ohne sie geht es nicht
+    | - link: Pfad der Seite «Zweiten Faktor einrichten» im Modul; der Token wird als letzter Teil angehängt
+    | Tabelle: php artisan vendor:publish --tag=eduksx-account-management-migrations
+    */
+    'account_management' => [
+        'contact' => env('EDUKSX_ACCOUNT_CONTACT'),
+        'link' => 'konto/zweiter-faktor',
+    ],
+
+    /*
     | Sperr- und Sicherheitsversionsstand (Rollenkonzept R38, E52; im Aufbau): lokale Kopie der Sperren und Entzüge.
     | `enabled` hängt Core an das Ereignis `ident.access.changed`; `local` = Betrieb ohne Ident, der lokale Stand gilt
     | unmittelbar. Ohne `ident_url` gelten weder Meldungen noch Rollen aus Ident (E110). In Produktion gilt `local` nur zusammen mit `local_production` (E59), sonst verweigert die Zugriffsprüfung. Mit `ident_url` und `token` gleicht Core jede Minute mit Ident ab. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations

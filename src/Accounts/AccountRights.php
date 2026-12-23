@@ -3,8 +3,8 @@
 namespace EduKSX\Core\Accounts;
 
 /**
- * Rechte der Kontoverwaltung, Teil Registrierung (#354, KONZEPT-ANMELDUNG §5). Beide gelten als privilegiert;
- * Freigeben ist eine heikle Aktion (frischer zweiter Faktor, Middleware `eduksx.step-up` an der Route des Moduls).
+ * Rechte der Kontoverwaltung: Registrierung (#354) und Benutzerverwaltung (#95), KONZEPT-ANMELDUNG §5. Alle gelten als
+ * privilegiert; Freigeben, Sperren und Zurücksetzen sind heikle Aktionen (frischer zweiter Faktor, Middleware `eduksx.step-up` an der Route des Moduls).
  * Das Modul nennt sie in seinem Berechtigungsmanifest; Core prüft sie über die Gates.
  *
  * @api
@@ -18,4 +18,16 @@ final class AccountRights
     public const APPROVE = 'accounts.approve';
 
     public const RIGHTS = [self::INVITE, self::APPROVE];
+
+    /** Konten der eigenen Organisation ansehen, feste Feldliste (#95). */
+    public const VIEW = 'accounts.view';
+
+    /** Konten sperren und entsperren (#95). */
+    public const LOCK = 'accounts.lock';
+
+    /** Zweiten Faktor zurücksetzen und als zweite Person bestätigen (#95, AN10). */
+    public const RESET_FACTOR = 'accounts.reset_factor';
+
+    /** Rechte der Benutzerverwaltung ({@see AccountManagement}). */
+    public const MANAGEMENT = [self::VIEW, self::LOCK, self::RESET_FACTOR];
 }

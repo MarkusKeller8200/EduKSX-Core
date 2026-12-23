@@ -20,6 +20,7 @@ use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Access\RestRegisterReleased;
 use EduKSX\Core\Access\RoleRequests;
+use EduKSX\Core\Accounts\AccountManagement;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
@@ -189,6 +190,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
         // und der Verweis auf einladende bzw. freigebende Konten in offenen Anfragen (#354, R7)
         SecurityLog::forgetting(AccountRequests::forgetAccount(...), 'account-requests');
+        // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
+        SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
         // in der Rechteverwaltung bleibt nur eine nicht rückführbare Ersatzreferenz (E104, F104; RO22 a)
@@ -206,6 +209,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-requests' => database_path('migrations')], 'eduksx-account-request-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/account-management' => database_path('migrations')], 'eduksx-account-management-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
@@ -274,6 +278,13 @@ final class CoreServiceProvider extends ServiceProvider
                 // Einladung und Registrierung (#354): Verfall und Aufräumen, nur mit Tabelle (RG6)
                 if (AccountRequests::installed()) {
                     $schedule->command('eduksx:kontoanfragen --prune')->hourlyAt(15)->name('eduksx-account-requests')->withoutOverlapping();
+                }
+                // Zweiten Faktor zurücksetzen (#95): Verfall und Aufräumen, nur mit Tabelle
+                if (rescue(fn (): bool => AccountManagement::installed(), false, false)) {
+                    $schedule->call(function (): void {
+                        AccountManagement::expireOverdue();
+                        AccountManagement::prune();
+                    })->everyTenMinutes()->name('eduksx-account-factor-resets');
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege --prune')->hourly()->name('eduksx-role-requests');

@@ -259,6 +259,21 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'account_factor_resets' => [
+            'id' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'account_id' => DataClass::Internal,
+            'status' => DataClass::Internal,
+            'requested_by_id' => DataClass::Internal,
+            'confirmed_by_id' => DataClass::Internal,
+            'token_hash' => DataClass::Internal,       // Hash des Links, nie der Link
+            'code_hash' => DataClass::Internal,        // Hash des Codes, nie der Code
+            'attempts' => DataClass::Internal,
+            'reset_at' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
         'account_requests' => [
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,
