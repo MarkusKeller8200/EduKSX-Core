@@ -295,7 +295,7 @@ final class IdentReconciliationPerAccountTest extends TestCase
         IdentReconciliation::release(IdentReconciliation::run()['id'], $operator, 'Austritte geprüft');
         $this->assertSame(6, DB::table(IdentReconciliation::MARKS)->whereNotNull('confirmed_by_ids')->count());
         SecurityLog::forget($operator);
-        $this->assertSame(['[]'], DB::table(IdentReconciliation::MARKS)->distinct()->pluck('confirmed_by_ids')->all(), 'bestätigt hat eine Person, nicht der Folgelauf');
+        $this->assertSame(['[]'], DB::table(IdentReconciliation::MARKS)->pluck('confirmed_by_ids')->unique()->values()->all(), 'bestätigt hat eine Person, nicht der Folgelauf');
         $this->assertSame(6, $this->marks());
         $this->runAfter(31 * 24);
         $this->assertSame(6, DB::table('security_events')->where('action', 'identity.unlinked')->where('details', 'like', '%"person"%')->count());
