@@ -76,6 +76,7 @@ use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
 use EduKSX\Core\Http\Controllers\BackChannelLogoutController;
 use EduKSX\Core\Http\Controllers\BackupController;
+use EduKSX\Core\Http\Controllers\FederationAccountController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
@@ -486,11 +487,16 @@ final class CoreServiceProvider extends ServiceProvider
         if (Federation::enabled()) {
             Route::middleware((array) config('eduksx.federation.middleware', ['web']))->prefix(Federation::prefix())->name('eduksx.federation.')
                 ->where(['provider' => '[a-z][a-z0-9]{1,30}'])->group(function (): void {
-                    // vor {provider}, damit «verknuepfen» und «abmelden» nicht als Anbieter gelten
+                    // vor {provider}, damit «verknuepfen», «konto» und «abmelden» nicht als Anbieter gelten
                     Route::post('abmelden', [FederationController::class, 'logout'])->middleware('throttle:eduksx-federation')->name('logout');
                     Route::get('verknuepfen', [FederationLinkController::class, 'show'])->name('link');
                     Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('link.confirm');
                     Route::post('verknuepfen/abbrechen', [FederationLinkController::class, 'cancel'])->middleware('throttle:eduksx-federation-link')->name('link.cancel');
+                    Route::get('konto', [FederationAccountController::class, 'show'])->name('account');
+                    Route::post('konto', [FederationAccountController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('account.confirm');
+                    Route::post('konto/abbrechen', [FederationAccountController::class, 'cancel'])->middleware('throttle:eduksx-federation-link')->name('account.cancel');
+                    Route::post('konto/verknuepfen', [FederationAccountController::class, 'link'])->middleware('throttle:eduksx-federation-link')->name('account.link');
+                    Route::get('konto/angelegt', [FederationAccountController::class, 'created'])->name('account.created');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:eduksx-federation')->name('redirect');
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:eduksx-federation')->name('callback');
                     Route::get('{provider}/bestaetigen', [FederationController::class, 'stepUp'])->middleware('throttle:eduksx-federation-link')->name('step-up');

@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Federation\AccountOffer;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
@@ -18,6 +19,7 @@ use Firebase\JWT\JWT;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -64,6 +66,9 @@ final class IdentClaims
     /** Schlüssel des Griffs in der Sitzung (nur der Griff). */
     public const SESSION = 'eduksx.federation.ident';
 
+    /** Griff des Zustands, der auf das Anlegen eines Kontos wartet ({@see hold()}, #489). */
+    public const SESSION_HELD = 'eduksx.federation.ident_held';
+
     /** Erneuern, wenn das Token in weniger als so vielen Sekunden abläuft. */
     public const RENEW_BEFORE = 30;
 
@@ -75,6 +80,9 @@ final class IdentClaims
 
     /** Anfrage-Attribut mit dem festen Code, warum keine Claims vorliegen (für Hinweis oder Weiterleitung). */
     public const FAILURE = 'eduksx.ident_claims.failure';
+
+    /** Anfrage-Attribut: Diese Anfrage hat die Sitzung beendet, mit festem Code; die Middleware antwortet dann selbst (#487). */
+    public const ENDED = 'eduksx.ident_claims.ended';
 
     /** Längste Lebensdauer im Cache in Sekunden (absolute Sitzungsdauer, AN5). */
     public const MAX_TTL = 720 * 60;
@@ -106,8 +114,91 @@ final class IdentClaims
         if ($old !== null && $old['refresh'] !== null && $old['refresh'] !== $tokens->refreshToken && ($oldProvider = self::provider($old)) !== null) {
             TokenClient::revoke($oldProvider, $old['refresh']);   // altes Refresh-Token braucht niemand mehr (D1)
         }
+        self::begin($request, $provider, self::state($provider, $claims, $tokens, $nonce, $accountId, $since));
+    }
+
+    /**
+     * Minimale Tokens der ersten Anfrage aufbewahren, bis das Konto angelegt ist (FA8, AB2, #489): eigener Griff, höchstens
+     * {@see AccountOffer::TTL} Sekunden, ohne Konto und ohne Wirkung auf die Zugriffsprüfung. Danach {@see adopt()} oder
+     * {@see releaseHeld()}.
+     *
+     * @internal
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    public static function hold(Request $request, Provider $provider, array $claims, TokenSet $tokens, ?string $nonce): void
+    {
+        self::releaseHeld($request);
         $handle = JWT::urlsafeB64Encode(random_bytes(32));
-        $state = [
+        $state = self::state($provider, $claims, $tokens, $nonce, '');
+        self::save($handle, $state, AccountOffer::TTL);
+        self::index($handle, $provider, $state['claims']);   // Sperre und Löschung in Ident erreichen auch ihn
+        $request->session()->put(self::SESSION_HELD, $handle);
+    }
+
+    /**
+     * Wartet noch ein Zustand auf das Konto? Nein nach Ablauf und nach einer Sperre oder Löschung in Ident.
+     *
+     * @internal
+     */
+    public static function held(Request $request): bool
+    {
+        $handle = $request->session()->get(self::SESSION_HELD);
+
+        return is_string($handle) && self::load($handle) !== null;
+    }
+
+    /**
+     * Aufbewahrten Zustand für das eben angemeldete Konto übernehmen; false, wenn er fehlt.
+     *
+     * @internal
+     */
+    public static function adopt(Request $request, Provider $provider, string $accountId): bool
+    {
+        $handle = $request->session()->pull(self::SESSION_HELD);
+        $state = is_string($handle) ? self::drop($handle) : null;
+        if ($state === null || $state['provider'] !== $provider->key) {
+            self::revokeTaken($state);
+
+            return false;
+        }
+        self::discard($request);   // Zustand einer früheren Anmeldung in dieser Sitzung
+        self::begin($request, $provider, ['account' => $accountId, 'since' => CarbonImmutable::now()->getTimestamp()] + $state);
+
+        return true;
+    }
+
+    /**
+     * Aufbewahrten Zustand löschen und sein Refresh-Token widerrufen (Abbruch, Verknüpfen, Fehler).
+     *
+     * @internal
+     */
+    public static function releaseHeld(Request $request): void
+    {
+        self::revokeTaken(self::takeHeld($request));
+    }
+
+    /**
+     * Aufbewahrten Zustand löschen, ohne Aufruf beim Anbieter; danach {@see revokeTaken()}.
+     *
+     * @internal
+     *
+     * @return array{provider: string, refresh: ?string, ...}|null
+     */
+    public static function takeHeld(Request $request): ?array
+    {
+        $handle = $request->session()->pull(self::SESSION_HELD);
+
+        return is_string($handle) ? self::drop($handle) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $claims
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at: null, id_token: ?string, since: int}
+     */
+    private static function state(Provider $provider, array $claims, TokenSet $tokens, ?string $nonce, string $accountId, ?int $since = null): array
+    {
+        return [
             'provider' => $provider->key,
             'account' => $accountId,
             'claims' => self::minimize($provider, $claims),
@@ -117,6 +208,12 @@ final class IdentClaims
             'id_token' => self::logoutHint($claims, $tokens),
             'since' => $since ?? CarbonImmutable::now()->getTimestamp(),
         ];
+    }
+
+    /** @param  array{claims: array<string, mixed>, ...}  $state */
+    private static function begin(Request $request, Provider $provider, array $state): void
+    {
+        $handle = JWT::urlsafeB64Encode(random_bytes(32));
         self::save($handle, $state);
         self::index($handle, $provider, $state['claims']);
         $request->session()->put(self::SESSION, $handle);
@@ -127,32 +224,82 @@ final class IdentClaims
     }
 
     /**
+     * Darf dieses Token hier anmelden (KONZEPT-ANMELDUNG OA5, #487)? Ohne Rolle für dieses Modul nur, wenn die Installation selbst als
+     * «nur Anmeldung» hinterlegt ist ({@see Federation::loginOnly()}); nie aus dem Token abgeleitet. Vor dem Anlegen, Verknüpfen und Anmelden.
+     *
+     * @internal
+     *
+     * @param  array<string, mixed>  $claims
+     *
+     * @throws FederationFailed `organization_mismatch` bei widersprüchlicher Organisation, `no_assignment` ohne Rolle
+     */
+    public static function assertAccepted(Provider $provider, #[\SensitiveParameter] array $claims): void
+    {
+        if (! $provider->isIdent()) {
+            return;
+        }
+        if (! self::consistent($claims)) {
+            throw FederationFailed::because('organization_mismatch');
+        }
+        if (! Federation::loginOnly($provider) && self::assigned($provider, $claims, [RoleClaim::PERSON, RoleClaim::GUEST]) === null) {
+            throw FederationFailed::because('no_assignment');
+        }
+    }
+
+    /**
+     * Nennen `eduksx_orgs` und `eduksx_roles` dieselbe, einzige Organisation oder beide keine (OA5)?
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private static function consistent(#[\SensitiveParameter] array $claims): bool
+    {
+        $organizations = $claims['eduksx_orgs'] ?? [];
+        $organization = self::organizationOf($claims);
+        if (! is_array($organizations)) {
+            return false;
+        }
+        $ids = array_map(fn (mixed $entry): ?string => is_array($entry) && is_string($entry['id'] ?? null) ? strtolower($entry['id']) : null, array_values($organizations));
+
+        return $ids === ($organization === null ? [] : [$organization]);
+    }
+
+    /**
      * Zuweisung der Person zu diesem Modul aus den eben geprüften Claims, für das Anlegen eines Kontos (#414); null ohne
      * geltende Rolle, bei ungültigen Claims und bei Anbietern ausser Ident. Speichert nichts.
      *
      * @param  array<string, mixed>  $claims  geprüfte Claims ({@see IdTokenVerifier::verifyWithClaims()})
      */
-    public static function assignment(Provider $provider, array $claims): ?ModuleAssignment
+    public static function assignment(Provider $provider, #[\SensitiveParameter] array $claims): ?ModuleAssignment
+    {
+        return self::assigned($provider, $claims, [RoleClaim::PERSON]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $claims
+     * @param  list<string>  $actors  für diese Arten von Handelnden
+     */
+    private static function assigned(Provider $provider, #[\SensitiveParameter] array $claims, array $actors): ?ModuleAssignment
     {
         $module = config('eduksx.module');
-        if (! $provider->isIdent() || ! is_string($module) || $module === '' || (AccessState::enabled() && ! AccessState::connected())) {
+        if (! $provider->isIdent() || Federation::loginOnly($provider) || ! is_string($module) || $module === '' || (AccessState::enabled() && ! AccessState::connected())) {
             return null;   // ohne Adresse von Ident gilt kein Token über Ident (MX21)
         }
-        $claims = self::withObjects($claims);
+        // nur was die Zuweisung ausmacht: eine unbrauchbare Angabe zur Person macht das Token nicht ungültig
+        $claims = self::withObjects(array_intersect_key($claims, array_flip([...self::KEEP, 'eduksx_orgs'])));
         $now = CarbonImmutable::now('UTC');
         $roles = [];
         $platformRoles = [];
         try {
             if (isset($claims['eduksx_roles'])) {
                 $claim = RoleClaim::read($claims, $module, (string) self::organizationOf($claims), $provider->clientId, $now);
-                if ($claim->actor !== RoleClaim::PERSON) {
-                    return null;   // Gäste und Dienste erhalten kein Konto
+                if (! in_array($claim->actor, $actors, true)) {
+                    return null;   // Gäste und Dienste erhalten kein Konto, Dienste melden sich nie an
                 }
                 $roles = array_values(array_unique(array_map(fn (ClaimEntry $e): string => $e->role, $claim->entriesAt($now))));
             }
             if (isset($claims['eduksx_platform'])) {
                 $platform = PlatformClaim::read($claims, $module, $provider->clientId, $now);
-                if ($platform->actor !== RoleClaim::PERSON) {
+                if (! in_array($platform->actor, $actors, true)) {
                     return null;
                 }
                 $platformRoles = array_values(array_unique(array_map(fn (PlatformEntry $e): string => $e->role, $platform->entriesAt($now))));
@@ -277,6 +424,10 @@ final class IdentClaims
     public static function forget(Request $request): void
     {
         self::discard($request);
+        if ($request->hasSession()) {
+            AccountOffer::close($request);   // offene Hinweisseite in derselben Sitzung (#489)
+            self::releaseHeld($request);
+        }
     }
 
     /**
@@ -505,7 +656,8 @@ final class IdentClaims
         if (! is_string($after['sub'] ?? null) || ! hash_equals((string) $before['sub'], $after['sub'])) {
             return 'subject_mismatch';
         }
-        if (self::organizationOf($before) !== self::organizationOf($after)) {
+        // eine geänderte Wahl in Ident wirkt nie auf eine laufende Sitzung (OA6); «nur Anmeldung» bindet an keine Organisation
+        if (! self::consistent($after) || self::organizationOf($before) !== (Federation::loginOnly() ? null : self::organizationOf($after))) {
             return 'organization_mismatch';
         }
 
@@ -548,27 +700,34 @@ final class IdentClaims
     private static function minimize(Provider $provider, array $claims): array
     {
         $kept = array_intersect_key($claims, array_flip(self::KEEP));
+        if (Federation::loginOnly()) {
+            unset($kept['eduksx_roles'], $kept['eduksx_platform']);
+        }
 
         return ProviderFactor::proven($provider, $claims) ? $kept + ['amr' => [ProviderFactor::MFA]] : $kept;
     }
 
-    private static function fail(Request $request, string $reason, Provider $provider, string $account): void
+    /** @param  bool  $always  auch bei gleichem Fehler in kurzer Folge protokollieren, z. B. jedes Ende einer Sitzung */
+    private static function fail(Request $request, string $reason, Provider $provider, string $account, bool $always = false): void
     {
         self::discard($request);
         $request->attributes->set(self::FAILURE, $reason);
         // gleiche Fehler in kurzer Folge nur einmal (P221-12)
-        if (Cache::add(self::PREFIX.'audit.'.hash('sha256', $account."\n".$reason), 1, 300)) {
+        if ($always || Cache::add(self::PREFIX.'audit.'.hash('sha256', $account."\n".$reason), 1, 300)) {
             FederationAudit::record('claims.discarded', $provider->key, $account, $reason);
         }
     }
 
-    /** Fremdes Subjekt oder fremde Organisation: Zustand weg, Sitzung beendet (P221-10, P221-11). */
+    /** Fremdes Subjekt oder fremde Organisation: Zustand weg, Sitzung beendet (P221-10, P221-11); im Protokoll nie die abweichende Organisation (OA8). */
     private static function endSession(Request $request, string $reason, Provider $provider, string $account): void
     {
-        self::fail($request, $reason, $provider, $account);
+        self::fail($request, $reason, $provider, $account, always: true);
+        AccountOffer::close($request);
+        self::releaseHeld($request);
         Auth::guard(self::guard())->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        $request->attributes->set(self::ENDED, $reason);
     }
 
     /**
@@ -596,7 +755,7 @@ final class IdentClaims
      *
      * @internal
      *
-     * @param  array{provider: string, refresh: ?string}|null  $state
+     * @param  array{provider: string, refresh: ?string, ...}|null  $state
      */
     public static function revokeTaken(#[\SensitiveParameter] ?array $state): void
     {
@@ -674,11 +833,11 @@ final class IdentClaims
     }
 
     /** @param  array<string, mixed>  $state */
-    private static function save(string $handle, array $state): void
+    private static function save(string $handle, array $state, int $limit = self::MAX_TTL): void
     {
         // nie länger als die Sitzung höchstens dauert, auch nicht nach Erneuerungen (AB4)
         $left = is_int($state['since'] ?? null) ? $state['since'] + self::MAX_TTL - CarbonImmutable::now()->getTimestamp() : self::MAX_TTL;
-        $ttl = max(1, min($left, max(60, (int) config('session.lifetime', 120) * 60)));
+        $ttl = max(1, min($limit, $left, max(60, (int) config('session.lifetime', 120) * 60)));
         Cache::put(self::key($handle), self::encrypter($handle)->encryptString((string) json_encode($state, JSON_THROW_ON_ERROR)), $ttl);
     }
 
@@ -696,7 +855,11 @@ final class IdentClaims
         $table = config('cache.stores.'.(is_string($name) ? $name : '').'.table', 'cache');
 
         return $store->getConnection()->table(is_string($table) ? $table : 'cache')
-            ->where('key', 'like', $store->getPrefix().self::PREFIX.'%')
+            ->where(function (Builder $query) use ($store): void {
+                foreach ([self::PREFIX, AccountOffer::PREFIX] as $prefix) {
+                    $query->orWhere('key', 'like', $store->getPrefix().$prefix.'%');
+                }
+            })
             ->where('expiration', '<=', CarbonImmutable::now()->getTimestamp())->delete();
     }
 

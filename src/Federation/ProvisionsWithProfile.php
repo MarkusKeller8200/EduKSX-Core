@@ -10,6 +10,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
  * `AccountResolver::provision()` auf, und nur mit einer Zuweisung zum Modul: ohne sie entsteht kein Datensatz
  * (KONZEPT-ANMELDUNG §4). Resolver ohne diese Ergänzung laufen unverändert weiter.
  *
+ * Mit {@see OffersAccount} zeigt Core vorher einen Hinweis und fordert die Angaben erst danach an (#489).
+ *
  * Eine Zuweisung gibt es nur beim Anbieter der Art `ident`; bei allen anderen legt Core über diesen Weg kein Konto an.
  *
  * @experimental

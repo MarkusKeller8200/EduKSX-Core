@@ -14,10 +14,12 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
+use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Testing\FakeIdent;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
@@ -58,6 +60,7 @@ final class IdentClaimsTest extends TestCase
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/access-state');
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/security');
     }
 
     protected function defineEnvironment($app): void
@@ -245,11 +248,84 @@ final class IdentClaimsTest extends TestCase
     public function test_token_fuer_ein_anderes_modul_gibt_keine_rechte(): void
     {
         $this->ident->roles['glossary'] = [['role' => 'reader', 'scopes' => ['site' => 'site-nord'], 'inherited' => true, 'assignment' => 'a-99', 'source_role' => 'pedagogy.teacher']];
-        $this->login();
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden');
 
-        $result = $this->probe();
-        $this->assertFalse($result['allowed']);
-        $this->assertSame('claims_invalid', $result['failure']);
+        $this->assertNull(session(IdentClaims::SESSION));
+    }
+
+    public function test_token_ohne_rolle_meldet_nicht_an(): void
+    {
+        $roles = $this->ident->roles;
+        $platform = ['version' => 'v1', 'actor' => 'person', 'modules' => ['registry' => []]];
+        foreach ([[['registry' => []], null], [null, null], [[], $platform], [null, $platform]] as [$this->ident->roles, $this->ident->platform]) {
+            $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))
+                ->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, __('eduksx::auth.federation_organization_refused'));
+        }
+        $this->assertGuest();
+        $this->assertCount(4, $this->ident->revoked);
+
+        [$this->ident->roles, $this->ident->platform] = [$roles, null];
+        config(['eduksx.access_state.ident_url' => null]);   // ohne Adresse von Ident gilt keine Rolle aus Ident (MX21)
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden');
+    }
+
+    public function test_widerspruechliche_organisation_wird_abgewiesen(): void
+    {
+        $other = ['id' => '0193a1b2-0000-7000-8000-00000000a002', 'name' => 'Zweite Schule'];
+        foreach ([[$other], [], [['id' => self::ORG, 'name' => 'Schule Beispiel'], $other], 'x'] as $organizations) {
+            $this->ident->extraClaims = ['eduksx_orgs' => $organizations];
+            $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden');
+        }
+        $this->assertGuest();
+    }
+
+    public function test_nur_anmeldung_nimmt_das_token_ohne_rollen_und_uebernimmt_nie_rollen(): void
+    {
+        config(['eduksx.federation.login_only' => true, 'eduksx.access_state.ident_url' => null]);
+        $roles = $this->ident->roles;
+        // nie ein neues Konto, auch nicht mit einer Rolle im Token (OA4 c)
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->assertSame(0, DB::table('identity_links')->count());
+        IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
+        foreach ([null, $roles] as $given) {
+            $this->ident->roles = $given;
+            $this->login();
+            $this->assertNull(IdentClaims::organization(app('request'), 'ident'));
+            $result = $this->probe();
+            $this->assertFalse($result['allowed']);
+            $this->assertNull($result['failure']);
+        }
+
+        // Rollen im erneuerten Token ändern nichts, die Sitzung läuft weiter
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(301));
+        self::state('42');
+        $this->ident->organization = '0193a1b2-0000-7000-8000-00000000a002';
+        $this->assertNull($this->probe()['failure']);
+        $this->assertSame(1, $this->ident->refreshes);
+        $this->assertStringNotContainsString(self::ORG, DB::table(SecurityLog::table())->get()->toJson(), 'die Sitzung ist an keine Organisation gebunden');
+    }
+
+    /** Form von Ident für eine Anwendung ohne Eintrag: leere Organisationen und ein leeres Objekt statt keiner Rollen. */
+    public function test_leere_rollen_ohne_organisation_nur_bei_nur_anmeldung(): void
+    {
+        IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
+        $this->ident->extraClaims = ['eduksx_orgs' => [], 'eduksx_roles' => (object) []];
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden');
+        config(['eduksx.federation.login_only' => true, 'eduksx.access_state.ident_url' => null]);
+        $this->login();
+        $this->assertFalse($this->probe()['allowed']);
+    }
+
+    public function test_gast_mit_verknuepftem_konto_meldet_sich_an(): void
+    {
+        $this->ident->actor = 'guest';
+        $this->ident->extraClaims = ['sid' => 'sitzung-gast'];
+        // ohne Verknüpfung nie ein neues Konto, auch nicht über provision() (GR5)
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->assertSame(0, DB::table('identity_links')->count());
+        IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
+        $this->login();
+        $this->assertSame(self::ORG, IdentClaims::organization(app('request'), 'ident'));
     }
 
     public function test_erneuerung_mit_anderer_organisation_beendet_die_sitzung(): void
@@ -259,10 +335,24 @@ final class IdentClaimsTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
         self::state('42');
 
-        $result = $this->probe();
-        $this->assertFalse($result['allowed']);
-        $this->assertSame('organization_mismatch', $result['failure']);
+        $response = $this->get('/probe/pupils.read')->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, __('eduksx::auth.federation_organization_changed'));
+        $this->assertStringNotContainsString('0193a1b2', (string) json_encode(session()->all()).$response->getContent());
+        $this->assertGuest();
         $this->assertSame(0, self::cacheEntries());
+        $entry = DB::table(SecurityLog::table())->where('action', 'claims.discarded')->sole();
+        $this->assertStringContainsString('organization_mismatch', (string) $entry->details);
+        $this->assertNull($entry->organization_id);
+        $this->assertStringNotContainsString('00000000a002', (string) json_encode($entry));
+    }
+
+    public function test_ende_der_sitzung_als_problem_json(): void
+    {
+        $this->login();
+        $this->ident->organization = '0193a1b2-0000-7000-8000-00000000a002';
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+
+        $this->getJson('/probe/pupils.read')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated')->assertJsonPath('detail', __('eduksx::auth.federation_organization_changed'));
     }
 
     public function test_recht_mit_step_up_verlangt_die_frische_bestaetigung(): void
@@ -644,7 +734,7 @@ final class IdentClaimsTest extends TestCase
         $this->ident->organization = '0193a1b2-0000-7000-8000-00000000a002';
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
         self::state('42');
-        $this->probe();
+        $this->getJson('/probe/pupils.read')->assertUnauthorized();
 
         $this->assertCount(2, array_unique($this->ident->revoked));
         $this->assertContains($held, $this->ident->revoked);

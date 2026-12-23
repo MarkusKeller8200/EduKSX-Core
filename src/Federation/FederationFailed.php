@@ -34,6 +34,10 @@ final class FederationFailed extends RuntimeException
         'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
         // Modul verlangt einen belegten zweiten Faktor (KONZEPT-ANMELDUNG FA2, #479)
         'factor_missing',
+        // Token ohne Rolle für dieses Modul, und die Installation ist nicht «nur Anmeldung» (OA5, #487)
+        'no_assignment',
+        // Konto nach der Hinweisseite nicht angelegt: abgelaufen oder nicht (mehr) erlaubt (FA8, #489)
+        'account_offer_expired', 'account_not_allowed', 'account_not_saved',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)
@@ -49,6 +53,8 @@ final class FederationFailed extends RuntimeException
             'account_linked' => 'eduksx::auth.federation_account_linked',
             'relink_not_released' => 'eduksx::auth.federation_relink_not_released',
             'factor_missing' => 'eduksx::auth.federation_factor_missing',
+            'organization_mismatch', 'no_assignment' => 'eduksx::auth.federation_organization_refused',   // gleich in allen Fällen (OA8)
+            'account_offer_expired', 'account_not_allowed', 'account_not_saved' => 'eduksx::auth.federation_account_failed',
             default => 'eduksx::auth.federation_failed',
         });
     }

@@ -49,7 +49,7 @@ final class FakeIdent
     /** Version der Berechtigungskonfiguration in `eduksx_roles`. */
     public string $version = 'v1';
 
-    /** @var array<string, list<array<string, mixed>>>|null Einträge je Modul für `eduksx_roles`; null = kein Claim */
+    /** @var array<string, list<array<string, mixed>>>|null Einträge je Modul für `eduksx_roles`; ab Werk eine Rolle, die kein Manifest kennt (Ident stellt kein Token ohne Rolle aus, OA4); null = kein Claim, mit leerem `eduksx_orgs` wie bei «nur Anmeldung» */
     public ?array $roles = [];
 
     /** @var array{version: string, actor: string, modules: array<string, list<array<string, mixed>>>}|null */
@@ -75,7 +75,7 @@ final class FakeIdent
     /** false: Der Anbieter übergeht `prompt=login` und nimmt seine offene Sitzung (`auth_time` bleibt), #419. */
     public bool $freshLogin = true;
 
-    /** @var array<string, mixed> Weitere Claims des ID-Tokens, z. B. erfundene Profilangaben (`email`, `email_verified`). */
+    /** @var array<string, mixed> Weitere Claims des ID-Tokens, z. B. erfundene Profilangaben (`email`, `email_verified`); diese nur mit dem Scope `email` bzw. `profile` (#489). */
     public array $extraClaims = [];
 
     /** Laufzeit der ID-Tokens in Sekunden (R18: höchstens 300). */
@@ -102,12 +102,16 @@ final class FakeIdent
     /** @var list<array<string, string>> Parameter der Weiterleitungen zum Anbieter. */
     public array $authorizations = [];
 
-    private ?string $nonce = null;
+    /** @var array<string, array{nonce: ?string, scope: string, requested: ?string}> Angaben der Weiterleitung je Code */
+    private array $codes = [];
 
     /** Angeforderte Organisation; gilt auch für die Erneuerung. */
     private ?string $requested = null;
 
-    /** @var array<string, true> */
+    /** Verlangte Scopes; gelten auch für die Erneuerung. */
+    private string $scope = '';
+
+    /** @var array<string, string> gültige Refresh-Tokens mit den Scopes, für die sie gelten */
     private array $validRefresh = [];
 
     private function __construct(public readonly string $key, public readonly string $clientId) {}
@@ -123,6 +127,7 @@ final class FakeIdent
             throw new LogicException('FakeIdent gibt es nur in Tests.');
         }
         $fake = new self($key, $clientId);
+        $fake->roles = [$module => [['role' => 'fake_role', 'scopes' => ['organization' => $fake->organization], 'inherited' => false, 'assignment' => 'fake-assignment-0001', 'source_role' => 'pedagogy.teacher']]];
         config([
             'eduksx.module' => $module,
             'eduksx.federation.providers.'.$key => ['kind' => 'ident', 'issuer' => self::ISSUER, 'client_id' => $clientId, 'second_factor' => $secondFactor],
@@ -177,13 +182,14 @@ final class FakeIdent
         parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
         /** @var array<string, string> $query */
         $this->authorizations[] = $query;
-        $this->nonce = $query['nonce'] ?? null;
-        $this->requested = preg_match('/(?:^| )urn:eduksx:org:(\S+)/', $query['scope'] ?? '', $match) === 1 ? $match[1] : null;
+        $code = 'fake-code-'.count($this->authorizations);
+        $requested = preg_match('/(?:^| )urn:eduksx:org:(\S+)/', $query['scope'] ?? '', $match) === 1 ? $match[1] : null;
+        $this->codes[$code] = ['nonce' => $query['nonce'] ?? null, 'scope' => $query['scope'] ?? '', 'requested' => $requested];
         if (($query['prompt'] ?? null) === 'login' && $this->freshLogin) {
             $this->authTime = CarbonImmutable::now()->getTimestamp();
         }
 
-        return $query['redirect_uri'].'?'.http_build_query(['code' => 'fake-code-'.count($this->authorizations), 'state' => $query['state'], 'iss' => self::ISSUER]);
+        return $query['redirect_uri'].'?'.http_build_query(['code' => $code, 'state' => $query['state'], 'iss' => self::ISSUER]);
     }
 
     /**
@@ -207,10 +213,13 @@ final class FakeIdent
         }
         if ($this->roles !== null) {
             $organization = $this->organization();
-            $claims['eduksx_orgs'] = array_map(fn (string $id): array => ['id' => $id, 'name' => 'Schule Beispiel'], $this->memberships ?? [$this->organization]);
+            // nur die Organisation des Tokens, nie die übrigen Zugehörigkeiten (OA4)
+            $claims['eduksx_orgs'] = $organization !== null ? [['id' => $organization, 'name' => 'Schule Beispiel']] : [];
             if ($organization !== null) {
                 $claims['eduksx_roles'] = ['organization_id' => $organization, 'version' => $this->version, 'actor' => $this->actor, 'modules' => (object) $this->roles];
             }
+        } elseif ($this->platform === null) {
+            $claims['eduksx_orgs'] = [];
         }
         if ($this->platform !== null) {
             $claims['eduksx_platform'] = $this->platform;
@@ -275,6 +284,20 @@ final class FakeIdent
         return count($this->memberships) === 1 ? $this->memberships[0] : null;
     }
 
+    /**
+     * Name und Adresse nur mit dem passenden Scope, wie Zitadel (#489).
+     *
+     * @param  array<string, mixed>  $claims
+     * @return array<string, mixed>
+     */
+    private function scoped(array $claims): array
+    {
+        $scopes = explode(' ', $this->scope);
+        $hidden = [...(in_array('email', $scopes, true) ? [] : ['email', 'email_verified']), ...(in_array('profile', $scopes, true) ? [] : ['name', 'given_name', 'family_name', 'locale'])];
+
+        return array_diff_key($claims, array_flip($hidden));
+    }
+
     private function token(ClientRequest $request): mixed
     {
         parse_str($request->body(), $form);
@@ -289,26 +312,29 @@ final class FakeIdent
                 return Http::response(['error' => 'invalid_grant'], 400);
             }
             $this->refreshes++;
+            $this->scope = $this->validRefresh[$presented];   // die Erneuerung liefert, was die Anmeldung verlangt hat
             if (! $this->rotate) {
-                return Http::response(['id_token' => JWT::encode($this->claims(), self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID), 'token_type' => 'Bearer', 'expires_in' => $this->lifetime]);
+                return Http::response(['id_token' => JWT::encode($this->scoped($this->claims()), self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID), 'token_type' => 'Bearer', 'expires_in' => $this->lifetime]);
             }
             unset($this->validRefresh[$presented]);   // Rotation
         } elseif ($grant === 'authorization_code') {
-            $nonce = $this->nonce;
+            ['nonce' => $nonce, 'scope' => $this->scope, 'requested' => $this->requested] = $this->codes[is_string($form['code'] ?? null) ? $form['code'] : ''] ?? ['nonce' => null, 'scope' => $this->scope, 'requested' => $this->requested];
             $this->authTime ??= CarbonImmutable::now()->getTimestamp();
         } else {
             return Http::response(['error' => 'unsupported_grant_type'], 400);
         }
         $refresh = 'fake-refresh-'.bin2hex(random_bytes(8));
-        $this->validRefresh[$refresh] = true;
+        $offline = in_array('offline_access', explode(' ', $this->scope), true);
+        if ($offline) {
+            $this->validRefresh[$refresh] = $this->scope;
+        }
 
         return Http::response(($this->mode === 'no_id_token' ? [] : [
-            'id_token' => JWT::encode($this->claims($nonce), self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID),
+            'id_token' => JWT::encode($this->scoped($this->claims($nonce)), self::$signingKey ?? throw new LogicException('Kein Schlüssel.'), 'RS256', self::KID),
         ]) + [
             'access_token' => 'fake-access-'.bin2hex(random_bytes(8)),
-            'refresh_token' => $refresh,
             'token_type' => 'Bearer',
             'expires_in' => $this->lifetime,
-        ]);
+        ] + ($offline ? ['refresh_token' => $refresh] : []));
     }
 }

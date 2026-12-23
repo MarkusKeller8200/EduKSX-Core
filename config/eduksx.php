@@ -261,7 +261,12 @@ return [
         'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
+        // OA5 (#487): Installation nutzt Ident nur zum Anmelden und Verknüpfen bestehender Konten, Rollen bleiben lokal; nur mit
+        // leerem access_state.ident_url. Ohne diesen Eintrag weist Core ein Token von Ident ohne Rolle für dieses Modul ab
+        'login_only' => (bool) env('EDUKSX_FEDERATION_LOGIN_ONLY', false),
         'profile_claims' => [],                 // #184 F2: an syncProfile() (nur email, given_name, family_name, name, locale; Zweck je Feld in DATENSCHUTZ.md)
+        // ohne die Scopes profile und email beim Anbieter `ident` gibt es die profile_claims nur für ein neues Konto, nach der
+        // Hinweisseite (FA8, #489; Kontomodell mit OffersAccount); mit den Scopes bei jeder Anmeldung, nur auf test
         'link_label' => null,                   // #455: 'email' zeigt beim Verknüpfen die bestätigte Adresse des Ident-Kontos (Zweck in DATENSCHUTZ.md); null = aus
         // Abmeldung vom Anbieter annehmen (Back-Channel-Logout, #415): POST {prefix}/{anbieter}/abmeldung beim Anbieter
         // eintragen; braucht die Tabelle federation_logout_marks. Sitzungen über den Anbieter enden dann nach höchstens 24 Stunden

@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Http\Problem;
 use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Http\Request;
@@ -22,8 +23,26 @@ final class ResolveIdentClaims
     public function handle(Request $request, Closure $next): Response
     {
         IdentClaims::resolve($request);
+        $ended = $request->attributes->get(IdentClaims::ENDED);
+        if (is_string($ended)) {
+            return self::ended($request, $ended);
+        }
 
         return $next($request);
+    }
+
+    /**
+     * Sitzung beendet, weil das erneuerte Token für eine andere Organisation oder Person gilt (OA6, #487): zur neuen Anmeldung,
+     * ohne die Anfrage noch auszuführen. Der Hinweis nennt nur den Wechsel, nie die Organisationen.
+     */
+    private static function ended(Request $request, string $reason): Response
+    {
+        $message = (string) __($reason === 'organization_mismatch' ? 'eduksx::auth.federation_organization_changed' : 'eduksx::auth.federation_failed');
+        if ($request->expectsJson()) {
+            return Problem::fromThrowable(ProblemException::common(401, 'unauthenticated', $message, ['Cache-Control' => 'no-store']), $request);
+        }
+
+        return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, $message);
     }
 
     /**

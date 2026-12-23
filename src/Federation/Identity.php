@@ -33,4 +33,10 @@ final readonly class Identity
         public ?string $organizationId = null,
         public ?int $issuedAt = null,
     ) {}
+
+    /** Dieselbe Person ohne Organisation, für Installationen «nur Anmeldung» (#487). */
+    public function withoutOrganization(): self
+    {
+        return new self($this->provider, $this->issuer, $this->subject, $this->providerFactor, $this->freshFactor, $this->sid, $this->tenantId, $this->objectId, null, $this->issuedAt);
+    }
 }

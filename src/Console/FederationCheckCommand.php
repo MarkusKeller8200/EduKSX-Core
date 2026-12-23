@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\ClaimAuthority;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\AuthMode;
@@ -132,6 +133,17 @@ final class FederationCheckCommand extends Command
             }
             $this->info('Konten aus Ident: Ereignisse gehen an das Kontomodell des Moduls.');
             if ($provider->isIdent()) {
+                if (Federation::loginOnly() && (AccessState::connected() || Federation::fixedOrganization() !== null)) {
+                    $this->error('«Nur Anmeldung» (eduksx.federation.login_only, OA5) verträgt sich weder mit eduksx.access_state.ident_url noch mit einer festen Organisation (Federation::organizationUsing()).');
+
+                    return self::FAILURE;
+                }
+                if (! Federation::loginOnly() && AccessState::enabled() && ! AccessState::connected()) {
+                    $this->error('Ohne eduksx.access_state.ident_url gilt keine Rolle aus Ident, und jede Anmeldung über Ident wird abgewiesen (OA5): Adresse eintragen oder eduksx.federation.login_only setzen.');
+
+                    return self::FAILURE;
+                }
+                $this->line(Federation::loginOnly() ? 'Nur Anmeldung: Rollen aus Ident gelten nie, die Sitzung ist an keine Organisation gebunden.' : 'Anmeldung über Ident nur mit einer Rolle für dieses Modul.');
                 $this->line('Passkey-Durchsetzung: '.PasskeyEnforcement::stage().'.');
                 $setup = config('eduksx.federation.passkey_setup_url');
                 if (PasskeyEnforcement::stage() !== 'off' && ! (is_string($setup) && str_starts_with($setup, 'https://'))) {
