@@ -18,6 +18,7 @@ use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyRole;
 use EduKSX\Core\Access\IdentTransitions;
+use EduKSX\Core\Access\InvalidRoleClaim;
 use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAssignments;
@@ -530,6 +531,37 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
         $this->assertSame(1, self::logged('access.platform.emergency_removed'));
+    }
+
+    /** MX10, F108 p (#481): Die feste Rolle gibt ihr Recht wirklich frei, neben Ident und ohne; andere Rollen enden weiter nach 12 Monaten. */
+    public function test_emergency_role_grants_its_right(): void
+    {
+        self::mode('federated');
+        $command = 'eduksx:notfallkonto-rolle';
+        foreach ([self::ISSUER, null] as $ident) {
+            config(['eduksx.access_state.ident_url' => $ident]);
+            $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17'])->assertSuccessful();
+            $request = $this->signedIn(self::EMERGENCY);
+            $claim = AccessSession::platformClaim($request, self::EMERGENCY, CarbonImmutable::now()->getTimestamp());
+            $this->assertNotNull($claim);
+            $this->assertTrue(AccessCheck::decidePlatform($claim, 'signin.repair')->allowed);
+            $this->assertSame([true, 'signin.repair'], [$this->entries[array_key_last($this->entries)]['allowed'] ?? null, $this->entries[array_key_last($this->entries)]['ability'] ?? null]);   // steht im Protokoll
+            $this->assertFalse(AccessCheck::decidePlatform($claim, 'platform.manage')->allowed);
+            $this->assertEquals($claim->expiresAt, $claim->entries[0]->validUntil);   // nie länger als der Claim
+            $this->assertFalse(AccessCheck::decidePlatform(LocalClaim::forPlatform(self::EMERGENCY), 'signin.repair')->allowed);   // ohne zweiten Faktor
+
+            $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])->assertSuccessful();
+            $this->assertFalse(AccessCheck::decidePlatform($claim, 'signin.repair')->allowed);   // auch mit dem schon ausgestellten Claim
+            $claim = AccessSession::platformClaim($request, self::EMERGENCY, CarbonImmutable::now()->getTimestamp());
+            $this->assertNotNull($claim);
+            $this->assertSame([], $claim->entries);
+            $this->assertFalse(AccessCheck::decidePlatform($claim, 'signin.repair')->allowed);
+        }
+
+        $id = self::platformRole(self::PERSON, 'moderation');
+        DB::table('access_platform_assignments')->where('id', $id)->update(['valid_until' => '2999-12-31 00:00:00']);
+        $this->expectException(InvalidRoleClaim::class);
+        LocalClaim::forPlatform(self::PERSON);
     }
 
     /** MX10: Die Seite ändert die feste Rolle nicht, und sie wirkt nur, solange das Konto ein Notfallkonto ist. */

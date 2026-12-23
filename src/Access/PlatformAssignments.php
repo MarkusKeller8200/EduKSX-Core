@@ -647,7 +647,9 @@ final class PlatformAssignments
      * Was für dieses Konto jetzt gilt: bestätigt, nicht gesperrt, nicht entzogen, innerhalb der Gültigkeit, und die
      * Rolle ist noch eine Plattformrolle des Manifests. Ist das Konto im Sperrstand der Plattform gesperrt, gilt nichts.
      *
-     * @return list<array{id: string, actor: string, role: string, valid_until: DateTimeImmutable}>
+     * `fixed` ist nur bei der festen Rolle der Notfallkonten true ({@see EmergencyRole}): Sie läuft nicht ab.
+     *
+     * @return list<array{id: string, actor: string, role: string, valid_until: DateTimeImmutable, fixed: bool}>
      */
     public static function effective(string $subject, ?DateTimeImmutable $at = null): array
     {
@@ -662,7 +664,8 @@ final class PlatformAssignments
             ->where('valid_until', '>', $at)->orderBy('id')->get() as $row) {
             if (in_array((string) $row->role, $roles, true) && self::usable($row)
                 && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL)) {
-                $out[] = ['id' => (string) $row->id, 'actor' => (string) $row->actor, 'role' => (string) $row->role, 'valid_until' => self::read((string) $row->valid_until)];
+                $out[] = ['id' => (string) $row->id, 'actor' => (string) $row->actor, 'role' => (string) $row->role, 'valid_until' => self::read((string) $row->valid_until),
+                    'fixed' => ($row->tier ?? null) === EmergencyRole::TIER];
             }
         }
 

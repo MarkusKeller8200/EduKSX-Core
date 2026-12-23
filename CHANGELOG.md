@@ -78,6 +78,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   EduKSX-Architektur 241addd.
 
 ### Behoben
+- **Feste Rolle der Notfallkonten wirkt (#481, F108 p):** Ihr Ende im Jahr 2999 überschritt die Grenze von 12 Monaten für Plattformrollen
+  (E41), darum wies der Core die Plattformrechte des Kontos ganz ab; ohne Ident fielen auch seine übrigen Plattformrollen aus. Der lokale Claim nennt für sie jetzt sein eigenes Ende; für alle anderen Rollen gilt die Grenze
+  unverändert. `PlatformAssignments::effective()` nennt zusätzlich `fixed`. **Im Modul:** Eine eigene Kürzung der Laufzeit entfällt.
 - **Halt neben Ident (#478, Architektur MX2 bis MX4):** Wer lokal angemeldet ist und lokal das Recht `access.audit.hold` hat, kann
   den Halt auf den Seiten «Rechte» bedienen. In einer Sitzung über Ident zählt weiter nur das Token.
 - **Eingeschränkte Bearbeitung neben Ident (#478):** Dieselbe Person bestätigt ihren Antrag auf Aufhebung auch dann nicht, wenn sie
