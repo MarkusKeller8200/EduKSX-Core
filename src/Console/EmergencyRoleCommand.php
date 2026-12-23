@@ -4,6 +4,7 @@ namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\EmergencyRole;
+use EduKSX\Core\Access\RestRegister;
 use Illuminate\Console\Command;
 use LogicException;
 
@@ -28,6 +29,9 @@ final class EmergencyRoleCommand extends Command
         try {
             $this->line($this->option('entfernen') ? 'Rolle des Notfallkontos entfernt, Zuweisung '.EmergencyRole::remove($account, $reference).'.'
                 : 'Rolle des Notfallkontos gesetzt, Zuweisung '.EmergencyRole::set($account, $reference).'. Sie gilt, bis dieser Befehl sie entfernt.');
+            if ($this->option('entfernen') && RestRegister::paused()) {
+                $this->warn('Das Ruheregister ist nicht auf dem Stand (eduksx:ruheregister); der Entzug steht dort vielleicht nicht. Nach dem nächsten Zurückspielen einer Sicherung die Rolle von Hand prüfen.');
+            }
         } catch (AssignmentRefused $e) {
             foreach ($e->problems as $problem) {
                 $this->error($problem);

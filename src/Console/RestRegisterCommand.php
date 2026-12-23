@@ -49,7 +49,7 @@ final class RestRegisterCommand extends Command
                 $result = RestRegister::restEverything($reference);
                 $this->info($result['rested'].' Zuweisung(en) ruhen neu. Bis zum Pflichtlauf wirken nur Notfallkonten.');
                 if (! $result['complete']) {
-                    $this->warn('Das bisherige Register liess sich nicht ganz lesen: Die festen Rollen der Notfallkonten sind beendet (neu setzen mit eduksx:notfallkonto-rolle), und gelöste Verknüpfungen mit EduKSX-Ident können zurück sein; bitte von Hand prüfen.');
+                    $this->warn('Das bisherige Register deckt den Stand der Datenbank nicht ganz ab: Die festen Rollen der Notfallkonten sind beendet (neu setzen mit eduksx:notfallkonto-rolle), und gelöste Verknüpfungen mit EduKSX-Ident können zurück sein; bitte von Hand prüfen.');
                 }
                 IdentReconciliation::markRestored();
 
@@ -68,6 +68,7 @@ final class RestRegisterCommand extends Command
 
                     return self::FAILURE;
                 }
+                $this->warn('Sperren, Austritte und gelöschte Konten, die Ident seit der Sicherung gemeldet hat, holt dieser Weg nicht nach; bitte von Hand prüfen.');
                 $this->info(RestRegister::release($reference) ? 'Freigegeben und protokolliert.' : 'Es war nichts gesperrt.');
 
                 return self::SUCCESS;
@@ -94,6 +95,11 @@ final class RestRegisterCommand extends Command
             $this->warn('Noch nicht begonnen: Bis «--einrichten» gelaufen ist, hält nichts fest, was ruht.');
 
             return self::SUCCESS;
+        }
+        if (! $status['enabled'] && $status['behind']) {
+            $this->error('Das Register ist begonnen, aber EDUKSX_REST_REGISTER_KEY fehlt oder ist ungültig: Es wirken nur Notfallkonten. Schlüssel wieder eintragen oder das Register mit «--alles-ruhen --auftrag=…» aufgeben.');
+
+            return self::FAILURE;
         }
         if (! $status['enabled']) {
             $this->warn('Nicht eingerichtet (EDUKSX_REST_REGISTER_KEY oder Tabelle fehlt): Nach dem Zurückspielen einer Sicherung könnten ruhende Zuweisungen wieder wirken.');

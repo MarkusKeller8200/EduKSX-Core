@@ -48,9 +48,11 @@ return new class extends Migration
                 $t->unsignedTinyInteger('id')->primary();
                 $t->string('position', 64)->nullable();
                 $t->timestamp('pending_at')->nullable();
+                $t->string('pending_reason', 10)->nullable();
                 $t->timestamps();
             });
-            StrictSchema::harden('access_rest_register', ['access_rest_register_single_check' => '"id" = 1']);
+            StrictSchema::harden('access_rest_register', ['access_rest_register_single_check' => '"id" = 1',
+                'access_rest_register_pending_check' => "(\"pending_at\" is null) = (\"pending_reason\" is null) and (\"pending_reason\" is null or \"pending_reason\" in ('restored', 'rested'))"]);
             StrictSchema::comment('access_rest_register');
         }
         if (Schema::hasTable('access_ident_transitions')) {

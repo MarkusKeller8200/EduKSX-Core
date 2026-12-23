@@ -176,6 +176,10 @@ final class SealedRegister
         }
         foreach ([...$this->files(), $this->directory.'/'.self::HEADER] as $file) {
             if (is_file($file) && ! @rename($file, $target.'/'.basename($file))) {
+                foreach (glob($target.'/*') ?: [] as $moved) {
+                    @rename($moved, $this->directory.'/'.basename($moved));   // ganz oder gar nicht
+                }
+                @rmdir($target);
                 throw $this->unavailable('ist nicht beschreibbar.');
             }
         }

@@ -40,7 +40,7 @@
         },
         "Erasure": {
             "schicht": "dienste",
-            "kurz": "Löschregister ausserhalb der Datenbank (B3)"
+            "kurz": "Register ausserhalb der Datenbank: Löschregister (B3), Bau des Ruheregisters"
         },
         "Service": {
             "schicht": "fach",

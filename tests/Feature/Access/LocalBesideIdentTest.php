@@ -89,6 +89,7 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         $this->assertTrue(RestRegister::paused());
         foreach (array_keys($all) as $key) {
             config([...$all, $key => $key === 'eduksx.rest_register.path' ? storage_path('app/ruheregister') : null]);
+            RestRegister::forget();
             $this->assertFalse(AccessState::beside(), $key);
             $this->assertCount(1, AccessState::besideProblems(), $key);
         }

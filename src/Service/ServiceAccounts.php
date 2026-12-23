@@ -304,6 +304,8 @@ final class ServiceAccounts
         try {
             // Prüfen, Ausstellen, Kürzen und Protokoll gehören zusammen; die Sperre verhindert zwei Nachfolger
             return DB::transaction(function () use ($actor, $token, $days, $overlapHours, $details): array {
+                // zuerst das Konto sperren, wie beim Ausstellen und beim Wechsel der verantwortlichen Person
+                self::accountModel()::query()->whereKey($token->account->getKey())->lockForUpdate()->first();
                 // frisch laden: Zustand von Token und Konto, wie er jetzt in der Datenbank steht
                 $locked = self::tokenModel()::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
                 $account = $locked->account;

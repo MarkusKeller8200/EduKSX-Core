@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\File;
 /** Ruheregister und Sperre bis zum Pflichtlauf (Architektur MX6; F108 k, #442). Nur erfundene Konten. */
 final class RestRegisterTest extends BesideIdentTestCase
 {
-    private const TABLES = ['access_assignments', 'access_platform_assignments', 'access_rest_register', 'access_ident_transitions', 'identity_links'];
+    private const TABLES = ['access_assignments', 'access_platform_assignments', 'access_rest_register', 'access_ident_transitions', 'identity_links', 'access_states', 'access_state_entries'];
 
     private string $root;
 
@@ -152,7 +152,6 @@ final class RestRegisterTest extends BesideIdentTestCase
         $backup = self::snapshot();
         EmergencyRole::remove(self::EMERGENCY, 'GS-2026-18');
         $this->putBack($backup);
-        DB::table('access_state_entries')->delete();   // Umzug: der Sperrstand kommt auch aus der Sicherung
         RestRegister::restored();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
     }
@@ -244,7 +243,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         File::append((glob($this->root.'/ruhe/register-*.jsonl') ?: [''])[0], "kaputt\n");
         RestRegister::forget();
         $this->assertTrue(RestRegister::paused());
-        $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->expectsOutputToContain('nicht ganz lesen')->assertSuccessful();
+        $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->expectsOutputToContain('nicht ganz ab')->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
         $this->assertNotSame([], glob($this->root.'/ruhe/alt-*/register-*.jsonl'));
         $this->aged();
@@ -252,12 +251,102 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertNull(RestRegister::status()['problem']);
     }
 
+    /** Verlorenes Register oder dieselbe alte Datenbank zum zweiten Mal: Entzogenes und Gelöstes kommt nicht still zurück. */
+    public function test_everything_rests_covers_lost_and_repeated_restores(): void
+    {
+        $role = EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
+        IdentityLinks::link(self::identity(), self::PERSON);
+        DB::table('access_rest_register')->update(['position' => null]);   // Sicherung aus der Zeit vor dem Register
+        RestRegister::forget();
+        $backup = self::snapshot();
+        RestRegister::restEverything('GS-2026-20');   // Register gehört nicht zu dieser Datenbank
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
+        IdentityLinks::unlink(self::identity());
+
+        $this->putBack($backup);
+        $this->assertTrue(RestRegister::paused());
+        $this->assertFalse(RestRegister::restEverything('GS-2026-21')['complete']);
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
+        $this->assertFalse(IdentityLinks::isLinked(self::PERSON));
+
+        $this->putBack($backup);
+        File::deleteDirectory($this->root.'/ruhe');
+        $this->assertFalse(RestRegister::restEverything('GS-2026-22')['complete']);
+        $this->assertSame(PlatformAssignments::REVOKED, DB::table('access_platform_assignments')->where('id', $role)->value('state'));
+    }
+
+    /** Ident und Schlüssel entfernt: Die Datenbank kennt ein Register, also gilt es als nicht lesbar. */
+    public function test_missing_key_locks(): void
+    {
+        self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $key = config('eduksx.rest_register.key');
+        config(['eduksx.access_state.ident_url' => null, 'eduksx.rest_register.key' => null]);
+        RestRegister::forget();
+        $this->assertTrue(RestRegister::paused());
+        $this->assertNotNull(RestRegister::refusal(CarbonImmutable::now()));
+        $this->artisan('eduksx:ruheregister')->assertFailed();
+        $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertFailed();
+        config(['eduksx.rest_register.key' => $key]);
+        RestRegister::forget();
+        $this->assertFalse(RestRegister::paused());
+
+        // bewusst aufgeben: alles ruht, danach gilt das Register nicht mehr
+        config(['eduksx.rest_register.key' => null]);
+        RestRegister::restEverything('GS-2026-20');
+        $this->assertTrue(RestRegister::release('GS-2026-21'));
+        $this->assertFalse(RestRegister::paused());
+        $this->assertSame([], Assignments::effective(self::ORG, self::PERSON));
+    }
+
+    /** Fehlt nur der Kopf, sperrt der Core, und `--einrichten` legt keinen neuen an. */
+    public function test_missing_header_is_not_replaced(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        File::delete($this->root.'/ruhe/register.json');
+        RestRegister::forget();
+        $this->assertTrue(RestRegister::paused());
+        $this->artisan('eduksx:ruheregister', ['--einrichten' => true])->assertFailed();
+        $this->assertFileDoesNotExist($this->root.'/ruhe/register.json');
+    }
+
+    /** Auch ohne eingetragenen Anbieter kommt eine gelöste Verknüpfung nicht zurück (A3). */
+    public function test_unlinked_without_provider(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $backup = self::snapshot();
+        IdentityLinks::unlink(self::identity());
+        config(['eduksx.access_state.ident_url' => null, 'eduksx.federation.providers' => [], 'eduksx.federation.ident_provider' => null]);
+        $this->putBack($backup);
+        RestRegister::restored();
+        $this->assertSame(0, DB::table('identity_links')->count());
+    }
+
+    /** Der Befehl zeigt jeden Zustand und nennt nie IDs. */
+    public function test_command(): void
+    {
+        $this->artisan('eduksx:ruheregister', ['--schluessel' => true])->expectsOutputToContain('EDUKSX_REST_REGISTER_KEY=')->assertSuccessful();
+        $this->artisan('eduksx:ruheregister', ['--einrichten' => true])->expectsOutputToContain('Bereits eingerichtet')->assertSuccessful();
+        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('nichts gesperrt')->assertSuccessful();
+        $this->artisan('eduksx:ruheregister', ['--freigeben' => true])->assertFailed();   // ohne Auftrag
+        RestRegister::restored();
+        $this->artisan('eduksx:ruheregister')->expectsOutputToContain('Pflichtlauf nach dem Zurückspielen offen')->assertFailed();
+        config(['eduksx.ident_reconciliation.enabled' => true]);
+        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('Bestandsabgleich ist eingeschaltet')->assertFailed();
+        config(['eduksx.rest_register.path' => null]);
+        DB::table('access_rest_register')->delete();
+        RestRegister::forget();
+        $this->artisan('eduksx:ruheregister')->expectsOutputToContain('Noch nicht begonnen')->assertSuccessful();
+        config(['eduksx.rest_register.key' => null]);
+        $this->artisan('eduksx:ruheregister')->expectsOutputToContain('Nicht eingerichtet')->assertSuccessful();
+    }
+
     /** Entziehen geht immer, auch wenn sich das Register nicht schreiben lässt. */
     public function test_emergency_role_ends_without_register(): void
     {
         EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
         File::delete($this->root.'/ruhe/register.json');
-        EmergencyRole::remove(self::EMERGENCY, 'GS-2026-18');
+        $this->artisan('eduksx:notfallkonto-rolle', ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])
+            ->expectsOutputToContain('nicht auf dem Stand')->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
     }
 
@@ -297,7 +386,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true])->assertFailed();   // ohne Auftrag
         $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->assertSuccessful();
         $this->assertSame('register', DB::table('access_assignments')->where('id', $id)->value('dormant_reason'));
-        $this->assertCount(1, PlatformAssignments::effective(self::EMERGENCY));
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));   // vielleicht entzogen: neu setzen
         $this->aged();
         $this->assertFalse(RestRegister::behind());
         $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();

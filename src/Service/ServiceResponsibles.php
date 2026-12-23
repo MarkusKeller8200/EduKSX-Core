@@ -80,8 +80,8 @@ final class ServiceResponsibles
     /**
      * Täglicher Lauf über alle aktiven Servicekonten: Frist beginnen, aufheben oder sperren.
      *
-     * @param  bool  $restored  nach dem Zurückspielen einer Sicherung: Der Beginn der Frist ist nicht mehr bekannt, darum
-     *                          sperrt der Lauf auch ohne Frist
+     * @param  bool  $restored  nach dem Zurückspielen einer Sicherung: Ein seither eingetretener Verlust hat keinen
+     *                          bekannten Beginn, darum sperrt der Lauf ohne Frist; eine schon laufende gilt weiter
      * @return array{started: int, suspended: int}
      */
     public static function run(bool $restored = false): array
@@ -171,7 +171,7 @@ final class ServiceResponsibles
                 return null;
             }
             $lost = $account->responsible_lost_at ?? self::now();
-            if ($standing === self::LOCKED || $restored || self::overdue($account)) {
+            if ($standing === self::LOCKED || ($restored && $account->responsible_lost_at === null) || self::overdue($account)) {
                 $account->forceFill(['status' => 'disabled', 'responsible_lost_at' => $lost])->save();
                 self::log($account, 'service.responsible_suspended', ['reason' => $standing]);
                 $event = new ServiceAccountResponsibleLost($account->id, $account->organization_id, true);
@@ -232,11 +232,14 @@ final class ServiceResponsibles
      */
     private static function hasAccess(string $person, ?string $organizationId): ?bool
     {
-        if (! AccessState::enabled() || ! AccessState::beside() || LocalStanding::isLinked($person)) {
+        if (! AccessState::enabled() || ! AccessState::beside()) {
             return true;
         }
         if (RestRegister::paused()) {
-            return null;
+            return null;   // auch die Verknüpfungen können aus der Sicherung stammen
+        }
+        if (LocalStanding::isLinked($person)) {
+            return true;
         }
         if (KnownTables::has(PlatformAssignments::TABLE) && PlatformAssignments::effective($person) !== []) {
             return true;

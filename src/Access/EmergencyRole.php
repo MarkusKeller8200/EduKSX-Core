@@ -195,13 +195,18 @@ final class EmergencyRole
      * Alle festen Rollen beenden, wenn das Ruheregister nicht ganz lesbar ist: Es ist nicht mehr bekannt, welche davon
      * entzogen waren.
      *
+     * @return list<string> IDs der beendeten Zuweisungen
+     *
      * @internal für {@see RestRegister}
      */
-    public static function endAll(): void
+    public static function endAll(): array
     {
-        foreach (self::rows()->pluck('id') as $id) {
-            self::fromRegister((string) $id);
+        $ids = array_values(array_map(strval(...), self::rows()->pluck('id')->all()));
+        foreach ($ids as $id) {
+            self::fromRegister($id);
         }
+
+        return $ids;
     }
 
     /**

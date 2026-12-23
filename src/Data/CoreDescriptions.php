@@ -429,6 +429,7 @@ final class CoreDescriptions
         'access_rest_register' => [
             'position' => ['Letzte bekannte Zeile', 'Hash der letzten Zeile des Ruheregisters, die diese Datenbank kennt'],
             'pending_at' => ['Pflichtlauf offen seit', 'gesetzt nach dem Zurückspielen; bis zum gelungenen Abgleich wirken nur Notfallkonten'],
+            'pending_reason' => ['Anlass', 'fester Wert', ['restored' => 'Sicherung zurückgespielt', 'rested' => 'alle lokalen Zuweisungen auf Auftrag ruhen gelassen']],
         ],
         'access_ident_transitions' => [
             'organization_id' => ['Organisation', 'Organisation im Modul; die Null-UUID steht für den Anschluss des Moduls an Ident'],

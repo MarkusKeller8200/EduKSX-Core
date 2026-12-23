@@ -346,8 +346,8 @@ final class CoreServiceProvider extends ServiceProvider
             BackupRestore::after('eduksx-service-responsibles', function (): void {
                 ServiceResponsibles::run(true);
             });
-            Event::listen(RestRegisterReleased::class, function (): void {
-                ServiceResponsibles::run(true);   // solange lokale Zuweisungen gesperrt sind, ist der Zugang unbekannt
+            Event::listen(RestRegisterReleased::class, function (RestRegisterReleased $event): void {
+                ServiceResponsibles::run($event->restored);   // solange lokale Zuweisungen gesperrt sind, ist der Zugang unbekannt
             });
         }
 

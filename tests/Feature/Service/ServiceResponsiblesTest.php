@@ -73,11 +73,11 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
      * @param  list<string>  $scopes
      * @return array{0: ServiceAccount, 1: string}
      */
-    private static function account(array $scopes = ['glossary:terms.read']): array
+    private static function account(array $scopes = ['glossary:terms.read'], string $person = self::PERSON): array
     {
-        $account = self::service()->create(self::user(self::PERSON), 'Intranet', 'Begriffe anzeigen', $scopes, self::ORG);
+        $account = self::service()->create(self::user($person), 'Intranet', 'Begriffe anzeigen', $scopes, self::ORG);
 
-        return [$account, self::service()->createToken(self::user(self::PERSON), $account, 'prod', 300)['plain']];
+        return [$account, self::service()->createToken(self::user($person), $account, 'prod', 300)['plain']];
     }
 
     private static function loseAccess(string $account = self::PERSON): void
@@ -222,7 +222,14 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
         self::loseAccess();
         RestRegister::release();
         $this->assertFalse($account->refresh()->isActive());   // jetzt feststellbar, Beginn unbekannt: sofort
-        $this->assertFalse($lost->refresh()->isActive());
+        $this->assertTrue($lost->refresh()->isActive());   // Beginn bekannt: die laufende Frist gilt weiter
+
+        // nur alles ruhen gelassen, keine Sicherung: normale Frist
+        [$other] = self::account(person: self::ADMIN);
+        RestRegister::restEverything('GS-2026-20');
+        RestRegister::release('GS-2026-21');
+        $this->assertTrue($other->refresh()->isActive());
+        $this->assertNotNull($other->responsible_lost_at);
     }
 
     public function test_switch_and_setup(): void
