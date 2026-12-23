@@ -195,6 +195,7 @@ final class StepUp
     {
         if ($accountId === null) {
             $request->attributes->set(self::PENDING, $at);
+            request()->attributes->set(self::PENDING, $at);   // $request kann eine Kopie sein (FormRequest)
         }
         $bound = [];
         foreach ([self::SESSION, self::SESSION_PASSKEY, self::SESSION_PROVIDER] as $key) {

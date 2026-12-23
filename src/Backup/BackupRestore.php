@@ -32,6 +32,7 @@ use Throwable;
  * Sitzungen und Cache kommen nie zurück, auch nicht aus einer älteren Sicherung. Nach dem Ersetzen enden alle Sitzungen, alle
  * Personen melden sich neu an (KONZEPT-ANMELDUNG §4c AB10, #460). Das kann der Core nur bei Sitzungen in der Datenbank
  * oder in Dateien; sonst sagt es das Ergebnis (`sessions` = `manual`), oder das Modul trägt mit {@see after()} einen Schritt ein.
+ * Bietet ein Modul «Angemeldet bleiben» an, leert es dort auch `remember_token`.
  *
  * Scheitert ein Schritt nach dem Ersetzen der Tabellen (Löschregister, Schritte der Module), bleibt der Wartungsmodus
  * an, damit keine wieder aufgelebten Daten ausgeliefert werden.
@@ -325,7 +326,7 @@ final class BackupRestore
      * Alle Sitzungen beenden. Der Cache bleibt: Er stammt aus dem laufenden System, und ohne Sitzung führt kein Weg mehr zu
      * den Anmeldezuständen darin; sie verfallen von selbst.
      *
-     * @return 'ended'|'manual' `manual`: Diese Ablage kann der Core nicht leeren, ohne anderes mitzulöschen
+     * @return 'ended'|'manual' `manual`: Diese Ablage kann der Core nicht leeren (fehlende Rechte oder ohne anderes mitzulöschen)
      */
     private static function endSessions(): string
     {
@@ -340,8 +341,8 @@ final class BackupRestore
             $path = (string) config('session.files');
             foreach (is_dir($path) ? new FilesystemIterator($path, FilesystemIterator::SKIP_DOTS) : [] as $file) {
                 // Sitzungen heissen nach ihrer Kennung; .gitignore und Ordner bleiben
-                if ($file instanceof SplFileInfo && $file->isFile() && ! $file->isLink() && preg_match('/^[A-Za-z0-9]{40}$/', $file->getFilename()) === 1 && ! unlink($file->getPathname())) {
-                    throw new RuntimeException('Sitzungen liessen sich nicht beenden.');
+                if ($file instanceof SplFileInfo && $file->isFile() && ! $file->isLink() && preg_match('/^[A-Za-z0-9]{40}$/', $file->getFilename()) === 1 && ! @unlink($file->getPathname())) {
+                    return 'manual';   // z. B. anderer Benutzer als der Webserver
                 }
             }
 

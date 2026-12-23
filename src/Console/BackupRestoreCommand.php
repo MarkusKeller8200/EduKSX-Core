@@ -76,9 +76,9 @@ final class BackupRestoreCommand extends Command
         $this->line('Löschregister angewendet: '.$result['erased'].' Datensätze entfernt. Dateien ausserhalb der Datenbank kommen aus der Sicherung des Betriebs.');
 
         if ($result['sessions'] === 'manual') {
-            $this->warn('Sitzungen liegen weder in der Datenbank noch in Dateien: Bitte jetzt beenden, damit sich alle Personen neu anmelden.');
+            $this->warn('Die Sitzungen liessen sich nicht beenden: Bitte ihre Ablage jetzt leeren (bei Sitzungen im Cookie APP_KEY wechseln), damit sich alle Personen neu anmelden.');
         } else {
-            $this->line('Alle Sitzungen sind beendet, alle Personen melden sich neu an.');
+            $this->line('Alle Sitzungen sind beendet.');
         }
 
         return self::SUCCESS;

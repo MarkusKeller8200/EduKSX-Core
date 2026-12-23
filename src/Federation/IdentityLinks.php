@@ -494,7 +494,7 @@ final class IdentityLinks
         if ($triggeredBy !== [] && ! self::knowsTrigger()) {
             throw new RuntimeException('Spalte triggered_by_ids fehlt in '.self::BLOCKS.': php artisan vendor:publish --tag=eduksx-federation-migrations, dann php artisan migrate.');
         }
-        $expires = ($unlinkedAt?->utc() ?? CarbonImmutable::now())->addMonthsNoOverflow(self::IDENTITY_BLOCK_MONTHS);
+        $expires = ($unlinkedAt?->setTimezone(date_default_timezone_get()) ?? CarbonImmutable::now())->addMonthsNoOverflow(self::IDENTITY_BLOCK_MONTHS);
         DB::transaction(function () use ($issuer, $accountId, $triggeredBy, $subject, $expires, $involved): void {
             $trigger = [];
             if (self::knowsTrigger()) {

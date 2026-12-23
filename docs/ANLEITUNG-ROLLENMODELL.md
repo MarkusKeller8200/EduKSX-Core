@@ -289,7 +289,8 @@ Frühere Schlüssel bleiben in `eduksx.rest_register.previous_keys`, solange alt
 
 `eduksx:wiederherstellen` wendet Löschregister und Ruheregister selbst an und beendet alle Sitzungen in der Datenbank oder in Dateien (AB10).
 Liegen Sitzungen anderswo, zum Beispiel in Redis, meldet es der Befehl; dann beendet sie der Betrieb oder ein eigener Schritt mit
-`BackupRestore::after()`. Der App-Schlüssel (`APP_KEY`) liegt nie in derselben Sicherung wie die Datenbank: Mit ihm wären verschlüsselte
+`BackupRestore::after()`. Bietet das Modul «Angemeldet bleiben» an, leert dieser Schritt auch `remember_token`, sonst meldet ein altes Cookie wieder
+an. Der App-Schlüssel (`APP_KEY`) liegt nie in derselben Sicherung wie die Datenbank: Mit ihm wären verschlüsselte
 Anmeldezustände lesbar. Bei einem Weg ohne diesen Befehl:
 
 1. `eduksx:loeschregister --anwenden`, dann `eduksx:ruheregister --anwenden`. Mit Ident holt der Lauf jede Minute das zweite
