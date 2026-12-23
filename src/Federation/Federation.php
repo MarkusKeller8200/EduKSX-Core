@@ -60,7 +60,7 @@ final class Federation
      */
     public const LINK_LABEL = 'eduksx_federation_link_label';
 
-    /** @var (Closure(Request, Identity): Response)|null */
+    /** @var (Closure(Request, Identity, array<string, ?string>, ?ModuleAssignment): Response)|null */
     private static ?Closure $completer = null;
 
     private static ?AccountResolver $accounts = null;
@@ -84,7 +84,11 @@ final class Federation
      * FederatedLogin mit accountsUsing(); ohne beides wird die Anmeldung mit `not_configured` abgewiesen. Die Identity gehört nicht in die Sitzung: dort
      * steht nur die Konto-ID, nie `subject`, `sid` oder `amr` (Datenschutzprüfung Etappe 2 und 3).
      *
-     * @param  (Closure(Request, Identity): Response)|null  $completer
+     * Der Abschluss erhält zusätzlich die freigegebenen Profilangaben und die Zuweisung zum Modul wie {@see complete()} und
+     * reicht beides nur an {@see FederatedLogin::complete()} weiter: Profilangaben speichert, protokolliert und wertet er nicht
+     * aus, sonst fehlt die Prüfung der Zuweisung (#414). Wer sie nicht braucht, nimmt nur die ersten zwei Werte an.
+     *
+     * @param  (Closure(Request, Identity, array<string, ?string>, ?ModuleAssignment): Response)|null  $completer
      */
     public static function completeUsing(?Closure $completer): void
     {
@@ -146,13 +150,13 @@ final class Federation
      *
      * @param  array<string, ?string>  $profile  freigegebene Profilangaben (#184 F2); nur FederatedLogin gibt sie an
      *                                           `ProfileSync` und `ProvisionsWithProfile` weiter, ein eigener Abschluss
-     *                                           (completeUsing) erhält sie nicht
+     *                                           ({@see completeUsing()}) reicht sie dorthin durch
      * @param  ModuleAssignment|null  $assignment  Zuweisung zum Modul aus dem ID-Token von Ident (#414)
      */
     public static function complete(Request $request, Identity $identity, #[\SensitiveParameter] array $profile = [], ?ModuleAssignment $assignment = null): Response
     {
         if (self::$completer !== null) {
-            return (self::$completer)($request, $identity);
+            return (self::$completer)($request, $identity, $profile, $assignment);
         }
         if (self::$accounts !== null) {
             return FederatedLogin::complete($request, $identity, self::$accounts, $profile, $assignment);

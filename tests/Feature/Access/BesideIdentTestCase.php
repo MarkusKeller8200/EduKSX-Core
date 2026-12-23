@@ -115,6 +115,7 @@ abstract class BesideIdentTestCase extends TestCase
         AccessAudit::using(null);
         Federation::accountsUsing(null);
         CarbonImmutable::setTestNow();
+        $this->app?->detectEnvironment(fn (): string => 'testing');   // sonst fragt das Zurückrollen der Migrationen nach
         parent::tearDown();
     }
 

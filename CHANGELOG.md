@@ -51,6 +51,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
+- **Eigener Abschluss der Anmeldung (#414):** `Federation::completeUsing()` übergibt zusätzlich die freigegebenen Profilangaben
+  und die Zuweisung zum Modul, damit auch Module mit eigenem Abschluss Konten mit `ProvisionsWithProfile` anlegen. Der Abschluss
+  reicht beides nur an `FederatedLogin::complete()` weiter. Bestehende Abschlüsse mit zwei Werten bleiben gültig.
+- **Freigegebener Stand des Manifests neben Ident (#442, F108 t):** Der je Organisation freigegebene Stand gilt nur für lokale
+  Claims. Rechte aus Ident hängen nicht mehr daran, wie im Betrieb nur mit Ident.
 - **Bestätigungsseite bei eingeschalteter Passkey-Durchsetzung (#396):** Wer über Ident angemeldet ist, bestätigt heikle
   Aktionen bei Ident; der lokale Code genügt dort nicht. Module mit eigener Bestätigungsseite fragen
   `PasskeyEnforcement::stepUpProvider($request)` ab. Ohne Durchsetzung ändert sich nichts.
