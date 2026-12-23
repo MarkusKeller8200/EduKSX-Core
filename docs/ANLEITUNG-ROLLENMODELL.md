@@ -147,6 +147,33 @@ AccessGates::registerFromRequest();
 - Die Auskunft an die Person nennt auch `IdentityLinks::blocksOf($konto)`: seit wann das Konto gesperrt ist und bis wann für die
   gelöste Identität kein neues Konto entsteht (VK4).
 
+### Zugang nach dem Lösen über die Kontoverwaltung (#500, E117)
+
+Nach der Freigabe bestätigt die Person ihr bisheriges Konto selbst. Kann sie das nicht, etwa ohne Passwort, geht es so:
+
+1. Auf der Bestätigungsseite fordert sie einen Code an. Eine eigene Seite des Moduls zeigt den Knopf, wenn
+   `FederatedLogin::mayRequestConfirmation($request)` wahr ist, ruft `requestConfirmation($request)` auf und zeigt den Code einmal.
+2. Die Person nennt den Code der Kontoverwaltung. Diese prüft, wer sie ist, ausserhalb des Systems.
+3. Eine weitere Person der Kontoverwaltung gibt ihn beim Konto ein. `LinkManagement::linkRequest()` zeigt vorher, ob die Anfrage von der
+   gelösten Identität kommt (`previous`); sonst deutlich darauf hinweisen und `otherIdentity: true` nur nach ausdrücklicher Wahl setzen.
+4. Sie bestätigt das Konto (`confirmLink()`) oder gibt ein neues frei (`allowNewAccount()`). Danach meldet sich die Person neu an.
+
+War die Identität irrtümlich mit dem falschen Konto verknüpft, nennt schon die Freigabe das richtige (`releaseTo()`); die zweite Person stimmt mit
+`agreeToTarget()` zu, und die Person bestätigt dieses Konto selbst. Das falsch verknüpfte Konto danach mit `release()` für seine Person freigeben.
+
+| Pflicht des Moduls | Baustein |
+| --- | --- |
+| Neues Konto: das bisherige sperren, Sitzungen beenden, in Prüfung und Löschung geben; nie Rechte übertragen | `RetiresAccounts::retireAccount()` |
+| Eindeutige Adresse je Konto: beim Anlegen am bisherigen Konto freigeben, sonst gilt die Adresse als vergeben | `IdentityLinks::replacedAccount()` |
+| Anderes Konto: gleiche Organisation, aktiv, nicht gesperrt, nicht in Löschung | `RedirectsLinks::mayRedirectLink()` |
+| Nachrichten `confirmed`, `new_account`, `corrected` und `target`; die letzten zwei ohne Angaben zum anderen Konto | `ManagesIdentityLinks::linkChanged()` |
+| `hasOtherLogin()` ist wahr, solange sich die Person mit einem eigenen Mittel anmelden oder es selbst zurücksetzen kann; dann weist `confirmLink()` ab (`confirm_by_person`) | `ManagesIdentityLinks::hasOtherLogin()` |
+| Meldungen zu `confirm_by_other`, `confirm_by_person`, `link_request_unknown`, `link_request_other_identity` und `link_target_refused` | Seite der Kontoverwaltung |
+| Eigener Abschluss, der Konten anlegt: nach dem Anlegen in derselben Transaktion verknüpfen | `IdentityLinks::linkNewAccount()` statt `link()` |
+
+Eine Schule braucht dafür zwei Personen mit dem Recht zur Kontoverwaltung. Bei Sperren von vor diesem Update ist nicht bekannt, wer gelöst
+hat; dort geht nur die Bestätigung durch die Person selbst.
+
 ### Neue Rechte erst nach der Freigabe in Ident (#468, E113)
 
 Rollen aus Ident geben nur Rechte, die die Schule in Ident freigegeben hat; Plattformrollen nur, was der Plattformbetrieb genehmigt hat.

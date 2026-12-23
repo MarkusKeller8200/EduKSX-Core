@@ -34,6 +34,19 @@
         <p id="code-hint">{{ __('eduksx::auth.federation_link_code_hint') }}</p>
         <button type="submit">{{ __('eduksx::auth.federation_link_submit') }}</button>
     </form>
+    @if (($requestCode ?? null) !== null)
+        <section role="status" aria-labelledby="request-title">
+            <h2 id="request-title">{{ __('eduksx::auth.federation_link_request_title') }}</h2>
+            <p><strong>{{ $requestCode }}</strong></p>
+            <p>{{ __('eduksx::auth.federation_link_request_done') }}</p>
+        </section>
+    @elseif (($request ?? null) !== null)
+        <form method="post" action="{{ $request }}">
+            @csrf
+            <p id="request-hint">{{ __('eduksx::auth.federation_link_request_hint') }}</p>
+            <button type="submit" aria-describedby="request-hint">{{ __('eduksx::auth.federation_link_request_submit') }}</button>
+        </form>
+    @endif
     <form method="post" action="{{ $cancel }}">
         @csrf
         <button type="submit">{{ __('eduksx::auth.federation_link_cancel') }}</button>

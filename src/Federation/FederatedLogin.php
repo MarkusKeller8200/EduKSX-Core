@@ -86,6 +86,10 @@ final class FederatedLogin
             return self::login($request, $accounts, $account, $identity, $profile);
         }
 
+        $confirmed = self::confirmedByManagement($identity, $accounts);
+        if ($confirmed !== null) {
+            return self::login($request, $accounts, $confirmed, $identity, $profile);
+        }
         if ($request->attributes->get(self::NO_ACCOUNT) === true || Federation::loginOnly(Federation::provider($identity->provider))) {
             return self::await($request, $identity, null);   // nur bestehende Konten (OA4 c, GR5, #487)
         }
@@ -183,7 +187,7 @@ final class FederatedLogin
                 if ($accounts->isLocked($account)) {
                     throw FederationFailed::because('account_locked');
                 }
-                IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+                IdentityLinks::linkNewAccount($identity, (string) $account->getAuthIdentifier());
             }
 
             return $account;
@@ -359,6 +363,53 @@ final class FederatedLogin
         if ($rested) {
             FederationAudit::lifecycle('account.released_by_reconciliation', $identity->provider, 'account', $accountId, null, ['origin' => 'reconciliation']);
         }
+    }
+
+    /**
+     * Die Kontoverwaltung hat die Verknüpfung mit dem bisherigen Konto bestätigt (VK4 b, #500): jetzt anlegen. Null ohne Entscheid.
+     */
+    private static function confirmedByManagement(Identity $identity, AccountResolver $accounts): ?Authenticatable
+    {
+        $accountId = LinkRequests::decidedAccount($identity, LinkRequests::ACCOUNT);
+        $account = $accountId === null ? null : $accounts->find($accountId);
+        if ($accountId === null || $account === null) {
+            return null;
+        }
+        if (self::reconciliationBlocks($identity, $accountId) || $accounts->isLocked($account)) {
+            throw FederationFailed::because('account_locked');
+        }
+        try {
+            IdentityLinks::linkConfirmed($identity, $accountId);
+        } catch (FederationFailed $e) {
+            FederationAudit::record('identity.link_refused', $identity->provider, $accountId, $e->reason);
+
+            throw $e;
+        }
+        FederationAudit::record('identity.linked', $identity->provider, $accountId, organizationId: $identity->organizationId);
+
+        return $account;
+    }
+
+    /** Kann die Person die Kontoverwaltung um die Bestätigung bitten (VK4 b)? */
+    public static function mayRequestConfirmation(Request $request): bool
+    {
+        $data = self::pendingData($request);
+
+        return $data !== null && ! isset($data['account']) && LinkRequests::installed() && Federation::accounts() instanceof ManagesIdentityLinks;
+    }
+
+    /**
+     * Die Person kann ihr bisheriges Konto nicht selbst bestätigen, z. B. ohne Passwort (VK4 b, #500): Code, den sie der Kontoverwaltung
+     * nennt; diese entscheidet mit `Access\LinkManagement::confirmLink()` oder `allowNewAccount()`. Der Code gilt höchstens 7 Tage, nur für
+     * diese Identität und nur einmal anzeigen. Danach meldet sich die Person neu über den Anbieter an.
+     *
+     * @throws FederationFailed `link_expired` ohne offene Bestätigung, `link_refused` ohne Kontoverwaltung oder wenn schon entschieden ist
+     */
+    public static function requestConfirmation(Request $request): string
+    {
+        $identity = self::pending($request) ?? throw FederationFailed::because('link_expired');
+
+        return (self::mayRequestConfirmation($request) ? LinkRequests::open($identity) : null) ?? throw FederationFailed::because('link_refused');
     }
 
     /** Wartet eine Identität auf die Bestätigung? */

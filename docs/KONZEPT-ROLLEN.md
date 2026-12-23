@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-23 (Version 1.52, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-23 (Version 1.53, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1610,8 +1610,23 @@ vom 23.12.2026 (#380), entschieden per Kachel am selben Tag.
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
 | E116 | Hat die Kontoverwaltung die neue Verknüpfung freigegeben, verknüpft die Person nur mit dem bisherigen Konto. Eine Wahl zwischen bisherigem und neuem Konto gibt es nicht, auch nicht auf der Hinweisseite. Ein neues entsteht erst, wenn das bisherige gelöscht oder der Verweis abgelaufen ist | Im Test (Core #497) |
-| F116 a | **Anderes bestehendes Konto:** Solange die Sperre besteht, wird auch die Verknüpfung mit einem anderen Konto abgewiesen, vor und nach der Freigabe (`identity_blocked`). Ob die Kontoverwaltung ein anderes bestehendes Konto nennen darf, etwa nach einer Verknüpfung mit dem falschen, ist **ZU PRÜFEN** in EduKSX-Architektur | Im Test (Core #497) |
-| F116 b | **Konto ohne eigenes Anmeldemittel (VK4 b):** Bestätigung oder neues Konto durch eine zweite Person der Kontoverwaltung kommt mit Core #500. Bis dahin bleibt die Person ohne Zugang | Offen (Core #500, freigegeben 23.12.2026) |
+| F116 a | **Anderes bestehendes Konto:** Solange die Sperre besteht, wird auch die Verknüpfung mit einem anderen Konto abgewiesen, vor und nach der Freigabe (`identity_blocked`). Ausnahme seit 1.53: das andere Konto nach VK4 d (F117 d) | Im Test (Core #497) |
+| F116 b | **Konto ohne eigenes Anmeldemittel (VK4 b):** Bestätigung oder neues Konto durch eine zweite Person der Kontoverwaltung siehe E117 | Im Test (Core #500) |
+
+## Entscheide 1.53
+
+Zugang nach der Freigabe über die Kontoverwaltung (Core #500). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` VK4 b und d vom
+23.12.2026 (#380, #382); Freigabe der Umsetzung per Kachel am selben Tag.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| E117 | Kann eine Person ihr bisheriges Konto nicht selbst bestätigen, fordert sie nach der Anmeldung über Ident einen Code an und nennt ihn der Kontoverwaltung. Eine weitere Person dort bestätigt damit das bisherige Konto oder gibt ausdrücklich ein neues frei. Wirksam wird das mit der nächsten Anmeldung derselben Identität | Im Test (Core #500) |
+| F117 a | **Wer entscheidet:** frischer Faktor, Recht zur Kontoverwaltung, nie am eigenen Konto und nie, wer gelöst, den Anlass ausgelöst, das Lösen durch den Abgleich bestätigt oder die Freigabe erteilt hat. Ist nicht bekannt, wer gelöst hat (Sperren von vor #500 und aus dem Ruheregister), entscheidet niemand | Im Test (Core #500) |
+| F117 b | **Anfrage:** nur HMAC-Werte von Identität und Code, höchstens 7 Tage und nie länger als die Freigabe. Ein neues Lösen oder eine neue Freigabe hebt einen früheren Entscheid auf. Kommt die Anfrage nicht von der gelösten Identität, etwa nach einem neuen Konto in Ident, sieht die Kontoverwaltung das und bestätigt es ausdrücklich | Im Test (Core #500) |
+| F117 c | **Neues Konto:** Das bisherige bleibt gesperrt, und das Modul gibt es beim Anlegen in Prüfung und Löschung (`RetiresAccounts`); sonst entsteht kein neues. Rechte gehen nicht über | Im Test (Core #500) |
+| F117 d | **Falsch verknüpftes Konto (VK4 d):** Die erste Person nennt bei der Freigabe das richtige Konto, die zweite stimmt genau diesem zu, die Person bestätigt es selbst. Das Modul prüft Organisation und Zustand (`RedirectsLinks`), der Core alles Übrige, bei jedem Schritt erneut. Verfällt die Freigabe, entfallen Angabe des Zielkontos und Zustimmung; die Sperre der Identität bleibt nach VK4 (Auslegung mit EduKSX-Architektur vom 23.12.2026) | Im Test (Core #500) |
+| F117 e | **Protokoll zu zwei Konten:** je Konto ein eigener Eintrag mit gemeinsamer Vorgangsnummer. So nennt die Auskunft nur das eigene Konto, und das Löschen eines Kontos wirkt auf seine Einträge | Im Test (Core #500) |
+| F117 f | **Nur ohne eigenes Anmeldemittel:** Hat das bisherige Konto eines, weist der Core die Bestätigung durch die Kontoverwaltung ab; die Person bestätigt selbst. Ein neues Konto lässt sich auch dann freigeben. Auslegung von VK4 b mit EduKSX-Architektur vom 23.12.2026 | Im Test (Core #500) |
 
 ## Ausblick
 

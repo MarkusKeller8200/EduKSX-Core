@@ -32,6 +32,9 @@ final class FederationFailed extends RuntimeException
         'release_by_other',
         // gelöste Verknüpfung: bis zur Freigabe kein neues Konto (VK4, GR5); Konto ohne anderen Anmeldeweg (VK5; #497)
         'identity_blocked', 'unlink_no_other_login',
+        // Bestätigung durch die Kontoverwaltung: Code unbekannt, selbst beteiligt, andere Identität als die gelöste,
+        // anderes Konto nicht zulässig (VK4 b und d, #500)
+        'link_request_unknown', 'confirm_by_other', 'confirm_by_person', 'link_request_other_identity', 'link_target_refused',
         // Passkey-Pflicht mit Ident (#396, PM3, PM7, PM8)
         'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
         // Modul verlangt einen belegten zweiten Faktor (KONZEPT-ANMELDUNG FA2, #479)

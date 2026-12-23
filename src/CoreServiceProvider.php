@@ -65,6 +65,7 @@ use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\LinkRequests;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
@@ -222,7 +223,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->call(fn () => EmergencyGrants::prune())->dailyAt('02:45')->name('eduksx-emergency-grants-prune');
                 }
                 $schedule->call(fn () => Schema::hasTable(FederatedSessions::TABLE) ? FederatedSessions::prune() : 0)->hourlyAt(35)->name('eduksx-federation-logout-prune');
-                $schedule->call(fn () => IdentityLinks::pruneIdentities())->dailyAt('02:55')->name('eduksx-federation-identity-blocks-prune');
+                $schedule->call(fn () => IdentityLinks::pruneIdentities() + LinkRequests::prune())->dailyAt('02:55')->name('eduksx-federation-identity-blocks-prune');
                 $schedule->command('eduksx:sicherheitsprotokoll --prune')->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket --prune')->dailyAt('02:20')->name('eduksx-log-package-prune');
                 if (ServiceResponsibles::enabled()) {
@@ -498,6 +499,7 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::get('verknuepfen', [FederationLinkController::class, 'show'])->name('link');
                     Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('link.confirm');
                     Route::post('verknuepfen/abbrechen', [FederationLinkController::class, 'cancel'])->middleware('throttle:eduksx-federation-link')->name('link.cancel');
+                    Route::post('verknuepfen/anfrage', [FederationLinkController::class, 'request'])->middleware('throttle:eduksx-federation-link')->name('link.request');
                     Route::get('konto', [FederationAccountController::class, 'show'])->name('account');
                     Route::post('konto', [FederationAccountController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('account.confirm');
                     Route::post('konto/abbrechen', [FederationAccountController::class, 'cancel'])->middleware('throttle:eduksx-federation-link')->name('account.cancel');

@@ -40,10 +40,10 @@ final class FederationAudit
     public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed', 'claims.discarded', 'logout.by_provider', 'logout.rejected'];
 
     /** Lösen und Klären von Verknüpfungen (#453). */
-    public const LINK_EVENTS = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.ambiguous', 'identity.clarified', 'identity.account_kept'];
+    public const LINK_EVENTS = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.ambiguous', 'identity.clarified', 'identity.account_kept', 'identity.link_confirmed', 'identity.new_account_allowed', 'identity.account_replaced', 'identity.redirect_released', 'identity.redirect_agreed', 'identity.redirect_confirmed'];
 
     /** Davon mit der fest hinterlegten Organisation der Installation (AI10). */
-    private const FIXED_ORGANIZATION = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.account_kept'];
+    private const FIXED_ORGANIZATION = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.account_kept', 'identity.link_confirmed', 'identity.new_account_allowed', 'identity.account_replaced', 'identity.redirect_released', 'identity.redirect_agreed', 'identity.redirect_confirmed'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
     public const LIFECYCLE_EVENTS = [
@@ -82,10 +82,11 @@ final class FederationAudit
     /**
      * Verknüpfung gelöst, Lösen abgewiesen, neue freigegeben oder Zeit mit mehreren Verknüpfungen (#453, VK7 und VK11). Feste
      * Feldliste: Ereignis, Konto als Ziel, handelnde Person, Anbieter, Weg, fester Code, Zeitraum, bei einer Änderung am Konto ihr
-     * Anlass und auf dem Server die Geschäftsnummer (VK14). Nie die Identität.
+     * Anlass und auf dem Server die Geschäftsnummer (VK14). Nie die Identität. Betrifft ein Vorgang zwei Konten (VK4 d), steht je Konto ein
+     * eigener Eintrag mit derselben Vorgangsnummer `case`: So nennt die Auskunft nur das eigene Konto, und das Löschen eines Kontos wirkt.
      *
      * @param  'self'|'management'|'operator'|'provider'|null  $by
-     * @param  array{reason?: string, from?: string, until?: string, cause?: string, reference?: string}  $extra
+     * @param  array{reason?: string, from?: string, until?: string, cause?: string, reference?: string, case?: string}  $extra
      * @param  'ok'|'denied'  $result
      */
     public static function link(string $event, ?string $provider, string $accountId, Actor $actor, ?string $by, array $extra = [], string $result = 'ok'): void
@@ -94,7 +95,7 @@ final class FederationAudit
             return;
         }
         $details = ['method' => 'oidc'] + array_filter(['provider' => $provider, 'by' => $by, 'reason' => $extra['reason'] ?? null, 'from' => $extra['from'] ?? null, 'until' => $extra['until'] ?? null,
-            'cause' => $extra['cause'] ?? null, 'reference' => $extra['reference'] ?? null], fn (?string $value): bool => $value !== null);
+            'cause' => $extra['cause'] ?? null, 'reference' => $extra['reference'] ?? null, 'case' => $extra['case'] ?? null], fn (?string $value): bool => $value !== null);
         if ($actor->id !== null && ! Str::isUuid($actor->id)) {
             $actor = $actor->type === 'console' ? Actor::console() : Actor::system();
         }
