@@ -193,7 +193,7 @@ final class AccessResolver
      */
     private static function ability(array $manifest, string $name, string $context, string $actor, bool $stale, bool $stepUp, bool $secondFactor = false): array|string
     {
-        if (AccessManifest::problems($manifest) !== []) {
+        if (AccessManifest::structureProblems($manifest) !== []) {
             return AccessDecision::MANIFEST_INVALID;
         }
         /** @var array{mode: string, abilities: array<string, array<string, mixed>>} $manifest */

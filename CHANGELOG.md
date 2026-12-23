@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Zugangsrolle ohne Rechte (#470; Rollenkonzept 1.47, E109, F111; Architektur RO27):** `AccessManifest::problems()` lässt höchstens
+  eine Modulrolle ohne Rechte zu und nur an Funktionsrollen der Mitarbeitenden; dasselbe gilt für die Zuordnung einer Schule.
+  Rollen ohne Rechte allein für die Governance bleiben erlaubt. Neu: `Access\AccessRole::name()`. **Im Modul:** Vor
+  dem Update `AccessManifest::problems()` prüfen. Neu ungültig ist ein Manifest mit mehreren leeren Rollen oder mit einer leeren
+  Rolle an einer Funktionsrolle ausserhalb der Mitarbeitenden, z. B. `org_admin` oder `board.president`; die Gates lassen sich
+  dann nicht registrieren.
 - **Grund `factor_missing` (#479, KONZEPT-ANMELDUNG FA2):** Ein Modul, das in `Federation::completeUsing()` eine Anmeldung ohne belegten
   zweiten Faktor abweist, wirft `FederationFailed::because('factor_missing')`. Die Person liest, dass sie den Faktor beim
   Anmeldedienst einrichten muss; das Sicherheitsprotokoll nennt den Grund. Bei Ident beginnt der nächste Versuch mit einer

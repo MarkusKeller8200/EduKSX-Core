@@ -277,6 +277,7 @@ verfolgt wird. «Erledigt» heisst hier: Die Haltung des Projekts steht und der 
 | O33 | Lokale Zuweisungen neben Ident: Eine Person mit zwei Konten kann Rollen aus beiden Quellen haben, nie in derselben Sitzung; technisch nicht erkennbar. Genügt es, dass jedes Modul das Restrisiko in seine Folgenabschätzung aufnimmt? | Fachperson | Ja, mit Hinweis in der Anleitung | #22 | Offen |
 | O34 | Kopie einer Sperre aus Ident nach dem Lösen der Verknüpfung (E108, #442): Konto im Modul und Kennung aus Ident; Zweck ist allein, die Aufhebung durch Ident nachzuvollziehen. Genügt die Aufbewahrung bis zur Aufhebung oder Löschung ohne Höchstfrist? | Fachperson | Bis zur Aufhebung oder Löschung, Höchstfrist ZU PRÜFEN | #22 | Offen |
 | O35 | Ruheregister (F108 m, #442): Konto-, Zuweisungs- und Organisations-ID mit Zeitpunkt, verschlüsselt ausserhalb der Datenbank; Zweck allein die Wiederherstellung. Aufbewahrung und Kürzung ungeklärt, auch für abgelöste Register und gelöschte Konten | Fachperson, Projekt | Nichts kürzen, bis das Verfahren steht; Vorschlag: 12 Monate plus längste Aufbewahrung einer Sicherung | #22 | Offen |
+| O36 | Zugangsrolle (E109, #470): Mitarbeitende erhalten bei der ersten Anmeldung über Ident ein Konto im Modul. Zu bestätigen: Fristen (30 Tage Ruhen, 12 Monate ohne Anmeldung) und ihr Verhältnis zu BA6, der Ausschluss von Lernenden über die Funktionsrolle (GR7) und ob minderjährige Berufslernende der Verwaltung die Zugangsrolle erhalten (GR2). Die Angaben beim Konto und die Löschung beschreibt die Folgenabschätzung des Moduls | Fachperson, Module | Wie EduKSX-Architektur GR6 bis GR8 | #22 | Offen |
 
 ## 7a. Nachtrag: Anmeldung Stufe 2 (#86, #95)
 
@@ -341,6 +342,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-23: Zugangsrolle eines Moduls (E109, F111; #470): kein neuer Datenbestand im Core, offener Punkt O36.
 - 2026-12-23: Bezeichnung des Ident-Kontos beim Verknüpfen (#455): Datenbestand, ab Werk aus.
 - 2026-12-23: Lokale Zuweisungen neben Ident (E108, F108; #442): zwei Datenbestände, offene Punkte O32 bis O34. Zweiter Teil: Ruheregister und verantwortliche Person der Servicekonten, O32 angepasst, O35 neu.
 - 2026-12-18: Halt und eingeschränkte Bearbeitung im Betrieb mit Ident (E102, F102; #320, #339): Risiken 41 bis 43, offene Punkte O29 und O30.

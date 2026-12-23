@@ -126,6 +126,21 @@ final class AccessManifest
      */
     public static function problems(array $access): array
     {
+        return [...self::structureProblems($access), ...AccessRole::problems($access)];
+    }
+
+    /**
+     * Wie {@see problems()}, ohne die Regeln der Zugangsrolle (GR1, GR2). Für die Prüfung eines Zugriffs: Im freigegebenen
+     * Stand ({@see ManifestRelease::filter()}) ist eine Modulrolle leer, solange ihre Rechte auf die Freigabe warten. Sie wäre
+     * sonst eine zweite Zugangsrolle, und unveränderte Rechte fielen weg.
+     *
+     * @internal für {@see AccessResolver}
+     *
+     * @param  array<array-key, mixed>  $access  Inhalt von `eduksx.access`
+     * @return list<string>
+     */
+    public static function structureProblems(array $access): array
+    {
         if (self::schema($access) !== self::SCHEMA) {
             return ['access.schema: Unterstützt wird Version '.self::SCHEMA.'; ohne Angabe gilt das bisherige Modell (E32).'];
         }
