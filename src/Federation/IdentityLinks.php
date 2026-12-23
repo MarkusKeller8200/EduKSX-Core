@@ -423,7 +423,7 @@ final class IdentityLinks
             return null;
         }
 
-        return ['case' => (string) $block->id, 'target' => ($block->released_to_id ?? null) === null ? null : (string) $block->released_to_id, 'released_until' => CarbonImmutable::parse((string) $block->released_until, 'UTC'),
+        return ['case' => (string) $block->id, 'target' => ($block->released_to_id ?? null) === null ? null : (string) $block->released_to_id, 'released_until' => CarbonImmutable::parse((string) $block->released_until),
             'involved' => ($block->involved_ids ?? null) === null ? null : array_values(array_unique([...self::people($block->involved_ids), ...self::people($block->triggered_by_ids ?? null)]))];
     }
 
@@ -465,9 +465,10 @@ final class IdentityLinks
         }
     }
 
+    /** Gespeichert in der Zeitzone des Moduls (#462). In der doppelten Stunde im Herbst gilt die frühere: Die Freigabe endet eher als später. */
     private static function releaseValid(mixed $until): bool
     {
-        return $until !== null && ! CarbonImmutable::parse((string) $until, 'UTC')->isPast();
+        return $until !== null && ! CarbonImmutable::parse((string) $until)->isPast();
     }
 
     /**

@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (88): Kleine Punkte der 0.12.0: Bestätigung gilt nur für das eigene Konto (#435), Texte der Auskunft (#441), Sitzungen nach dem
+> Zurückspielen (#460), Zeitzone der Fristen (#462), Betriebsumgebung (#463), Organisation der Sitzung (#464). Keine Migration. #484 nach 0.13.0.
+>
 > Stand 23.12.2026 (87): Vorabversion 0.12.0-beta.11 mit #502 (Bestandsabgleich weckt gesperrte Konten bei `active`, GR11) und #504 (klare
 > Meldung, wenn Ident kein Token ausstellt). Keine Migration.
 > Offen für 0.12.0: Prüfung auf test.

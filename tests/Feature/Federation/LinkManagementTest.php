@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
@@ -210,6 +211,39 @@ final class LinkManagementTest extends TestCase
 
         $migration->up();
         $this->assertTrue(Schema::hasIndex('identity_links', 'identity_links_account_issuer_unique'));
+    }
+
+    /** #462: Gespeichert wird in der Zeitzone des Moduls, gelesen auch. */
+    #[DataProvider('zones')]
+    public function test_zeitpunkte_in_der_zeitzone_des_moduls(string $zone): void
+    {
+        $before = date_default_timezone_get();
+        date_default_timezone_set($zone);
+        try {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23T08:00:00Z')->setTimezone($zone));
+            IdentityLinks::block(self::ISSUER, self::PERSON);
+            IdentityLinks::release(self::ISSUER, self::PERSON, CarbonImmutable::now()->addDays(7), self::ADMIN);
+            $this->assertSame('2026-12-30T08:00:00Z', IdentityLinks::releaseFor(self::ISSUER, self::PERSON)['released_until']->toIso8601ZuluString());
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-30T07:59:00Z')->setTimezone($zone));
+            $this->assertNotNull(IdentityLinks::releaseFor(self::ISSUER, self::PERSON));
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-30T08:01:00Z')->setTimezone($zone));
+            $this->assertNull(IdentityLinks::releaseFor(self::ISSUER, self::PERSON), 'endet zur angezeigten Zeit');
+
+            // Zeitumstellung im Herbst: In der doppelten Stunde gilt die frühere, die Freigabe endet nie später als angezeigt
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-18T01:30:00Z')->setTimezone($zone));
+            IdentityLinks::release(self::ISSUER, self::PERSON, CarbonImmutable::parse('2026-10-25T01:30:00Z')->setTimezone($zone), self::ADMIN);
+            $until = IdentityLinks::releaseFor(self::ISSUER, self::PERSON)['released_until'];
+            $this->assertTrue($until->lessThanOrEqualTo(CarbonImmutable::parse('2026-10-25T01:30:00Z')));
+            $this->assertTrue($until->greaterThanOrEqualTo(CarbonImmutable::parse('2026-10-25T00:30:00Z')));
+        } finally {
+            date_default_timezone_set($before);
+        }
+    }
+
+    /** @return array<string, array{string}> */
+    public static function zones(): array
+    {
+        return ['UTC' => ['UTC'], 'Zürich' => ['Europe/Zurich']];
     }
 
     public function test_loeschung_aus_ident_loest_bei_mehreren_nur_diese_verknuepfung(): void

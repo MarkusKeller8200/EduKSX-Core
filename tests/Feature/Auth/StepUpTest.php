@@ -9,6 +9,8 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -128,6 +130,61 @@ final class StepUpTest extends TestCase
         $user->forceFill(['two_factor_confirmed_at' => null])->save();
 
         $this->assertFalse(StepUp::verify($user->fresh(), Totp::code($this->secret)));
+    }
+
+    /** #435: Eine Bestätigung gilt nur für das Konto, das sie abgegeben hat, auch wenn das Modul die Sitzung nicht leert. */
+    public function test_bestaetigung_gilt_nur_fuer_das_eigene_konto(): void
+    {
+        $user = $this->user();
+        $other = new StepUpUser;
+        $other->forceFill(['id' => '0193a1b2-0000-7000-8000-00000000c002', 'two_factor_secret' => $this->secret, 'two_factor_confirmed_at' => now()])->save();
+        $this->actingAs($user);
+        $this->post(route('eduksx.step-up.verify'), ['code' => Totp::code($this->secret)]);
+        $this->post('/admin/konten')->assertOk();
+        $this->actingAs($other)->post('/admin/konten')->assertRedirect(route('eduksx.step-up'));
+        $this->actingAs($user)->post('/admin/konten')->assertOk();
+
+        // vom Modul selbst gesetzter Zeitpunkt: ab der ersten Prüfung an das Konto gebunden
+        session()->forget('eduksx.step_up_accounts');
+        $this->actingAs($user)->withSession([StepUp::SESSION => now()->getTimestamp()])->post('/admin/konten')->assertOk();
+        $this->actingAs($other)->post('/admin/konten')->assertRedirect(route('eduksx.step-up'));
+    }
+
+    public function test_anmelden_und_abmelden_verwerfen_die_bestaetigung(): void
+    {
+        $first = $this->user();
+        $second = new StepUpUser(['id' => '0193a1b2-0000-7000-8000-00000000c002']);
+        $request = Request::create('/');
+        $request->setLaravelSession(app('session.store'));
+        $request->setUserResolver(fn () => Auth::user());
+        $this->app->instance('request', $request);
+
+        // bestätigt und in derselben Anfrage angemeldet: gehört zu dieser Anmeldung
+        StepUp::confirmed($request, passkey: true);
+        Auth::login($first);
+        $this->assertTrue(StepUp::isFreshWithPasskey($request));
+        Auth::login($first);
+        $this->assertTrue(StepUp::isFreshWithPasskey($request), 'erneute Anmeldung derselben Person');
+
+        Auth::login($second);
+        $this->assertFalse(StepUp::isFresh($request));
+        $this->assertFalse($request->session()->has(StepUp::SESSION_PASSKEY));
+
+        // Passkey: Das Konto steht schon vor der Anmeldung fest
+        StepUp::confirmed($request, accountId: (string) $first->getAuthIdentifier());
+        $this->assertFalse(StepUp::isFresh($request));
+        Auth::login($first);
+        $this->assertTrue(StepUp::isFresh($request));
+
+        StepUp::confirmedByProvider($request, $first);
+        $this->assertTrue(StepUp::isFresh($request));
+        Auth::logout();
+        $this->assertFalse($request->session()->has(StepUp::SESSION));
+
+        // frühere Bestätigung ohne Konto: Die nächste Anmeldung übernimmt sie nicht
+        $request->session()->put(StepUp::SESSION, now()->getTimestamp());
+        Auth::login($first);
+        $this->assertFalse(StepUp::isFresh($request));
     }
 
     public function test_hoechstens_zehn_minuten(): void

@@ -79,6 +79,17 @@ final class Module
         return is_string($version) && $version !== '' ? ltrim($version, 'v') : null;
     }
 
+    /**
+     * Läuft das Modul im Betrieb? `production` und `prod` gelten überall gleich (#463); jede Prüfung im Core fragt hier.
+     * Im Zweifel gilt Betrieb: Es genügt, wenn `APP_ENV` oder `app.env` es sagt.
+     */
+    public static function isProduction(): bool
+    {
+        $names = [app()->bound('env') ? app()->environment() : null, app()->bound('config') ? config('app.env') : null];
+
+        return array_intersect($names, ['production', 'prod']) !== [];
+    }
+
     /** Präfix für Tokens: `<modul>_<art>_` (API-Standard C1). */
     public static function tokenPrefix(string $kind): string
     {

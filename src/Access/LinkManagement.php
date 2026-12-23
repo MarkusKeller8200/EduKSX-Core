@@ -309,7 +309,7 @@ final class LinkManagement
             [$accounts, $account, , $row, $release, $previous] = self::requested($request, $accountId, $provider, $code);
 
             return ['previous' => $previous, 'own_login' => $accounts->hasOtherLogin($account, $provider), 'target' => $release['target'], 'requested_at' => (string) $row->requested_at,
-                'expires_at' => CarbonImmutable::parse((string) $row->expires_at, 'UTC')->min($release['released_until'])->toDateTimeString()];
+                'expires_at' => CarbonImmutable::parse((string) $row->expires_at)->min($release['released_until'])->toDateTimeString()];
         });
     }
 
@@ -608,7 +608,7 @@ final class LinkManagement
             if ($second !== null) {
                 // Handlungen aus dieser Zeit lassen sich nicht eindeutig einer Person zuordnen (VK11)
                 FederationAudit::link('identity.ambiguous', $provider, $accountId, Actor::system(), null, [
-                    'from' => CarbonImmutable::parse((string) $second->linked_at, 'UTC')->toIso8601ZuluString(),
+                    'from' => CarbonImmutable::parse((string) $second->linked_at)->toIso8601ZuluString(),
                     'until' => CarbonImmutable::now('UTC')->toIso8601ZuluString(),
                 ]);
             }

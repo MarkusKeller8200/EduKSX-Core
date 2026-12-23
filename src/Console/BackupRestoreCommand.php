@@ -75,6 +75,12 @@ final class BackupRestoreCommand extends Command
         $this->info("Zurückgespielt: {$rows} Zeilen in ".count($result['restored']).' Tabellen. Vorher-Sicherung: '.($result['pre_backup'] ?? 'keine (Umzug)').'.');
         $this->line('Löschregister angewendet: '.$result['erased'].' Datensätze entfernt. Dateien ausserhalb der Datenbank kommen aus der Sicherung des Betriebs.');
 
+        if ($result['sessions'] === 'manual') {
+            $this->warn('Sitzungen liegen weder in der Datenbank noch in Dateien: Bitte jetzt beenden, damit sich alle Personen neu anmelden.');
+        } else {
+            $this->line('Alle Sitzungen sind beendet, alle Personen melden sich neu an.');
+        }
+
         return self::SUCCESS;
     }
 }

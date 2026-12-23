@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Organisation der Sitzung für die Anzeige (#464; Architektur OA9):** `IdentClaims::sessionOrganization($request)` nennt die Kennung aus
+  dem geprüften Token, ohne dass das Modul den Anbieter kennen muss. In einer lokalen Sitzung und ohne gültigen Zustand gibt es null
+  zurück. Den Namen zeigt das Modul aus seinen eigenen Daten. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
+- **Alle melden sich nach dem Zurückspielen neu an (#460; Architektur AB10):** Sitzungen und Cache stehen in keiner Sicherung mehr, auch wenn
+  ihre Tabellen anders heissen als üblich, und kommen auch aus einer älteren nicht zurück. `eduksx:wiederherstellen` beendet danach alle Sitzungen
+  in der Datenbank oder in Dateien. Bei einer anderen Ablage (zum Beispiel Redis) sagt es der Befehl: Sitzungen dann selbst beenden.
 - **Klare Meldung, wenn Ident kein Token ausstellt (#504; Architektur OA8):** Wer für die Anwendung keine Rolle hat, liest nach der Anmeldung über
   Ident, dass die Anmeldung für diese Anwendung nicht gilt und an wen man sich wendet, statt «Bitte nochmals versuchen». Im
   Sicherheitsprotokoll steht neu `token_refused`. Bei Ausfall oder falschem Client-Geheimnis bleibt es bei `token_failed`. Im Modul ist nichts zu tun.
@@ -141,6 +147,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
+- **Betriebsumgebung überall gleich erkannt (#463):** `APP_ENV=production` und `APP_ENV=prod` gelten in allen Prüfungen als Betrieb
+  (`Module::isProduction()`). Wer `prod` verwendet, bestätigt lokale Zuweisungen jetzt auch dort mit
+  `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION` (E59), und die Seiten für Suchmaschinen verhalten sich wie im Betrieb.
+- **Auskunft verspricht nur, was es gibt (#441):** Ist das Protokoll der Plattform ausgeschaltet, sagt die Auskunft, dass Einträge ohne Organisation
+  fehlen, statt eine Zulieferung zu nennen. Bei zu vielen Einträgen steht ein Text, der zur Auskunft passt. Eigene Übersetzungen
+  ergänzen `audit_scope_platform_off` und `audit_disclosure_incomplete`.
 - **Bruch, Anmeldung nur mit einer Rolle (#487; AM25, Architektur OA5):** Core weist ein Token von Ident ohne Rolle für dieses Modul mit
   `no_assignment` ab, ebenso eines, dessen `eduksx_orgs` und `eduksx_roles` nicht dieselbe Organisation nennen. **Im Modul:** Wer noch keine
   Rollen aus Ident übernimmt, setzt `EDUKSX_FEDERATION_LOGIN_ONLY=true`; wer sie übernimmt, trägt `access_state.ident_url` ein.
@@ -178,6 +190,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Durchsetzung nicht lesbar, antwortet er mit 503 statt mit einem falschen Stand.
 
 ### Behoben
+- **Bestätigung mit zweitem Faktor gilt nur für das eigene Konto (#435):** `Auth\StepUp` merkt sich, wer bestätigt hat, und verwirft die
+  Bestätigung beim Abmelden und beim Anmelden einer anderen Person, auch wenn das Modul die Sitzung nicht leert. Module brauchen
+  nichts zu ändern. Neu nimmt `StepUp::confirmed()` freiwillig die Konto-ID an.
+- **Fristen der Verknüpfungen in der Zeitzone des Moduls (#462):** Freigaben zum neuen Verknüpfen, Anfragen und der Zeitraum mit mehreren
+  Verknüpfungen im Protokoll wichen in Modulen mit `Europe/Zurich` um eine bis zwei Stunden ab.
 - **Feste Rolle der Notfallkonten wirkt (#481, F108 p):** Ihr Ende im Jahr 2999 überschritt die Grenze von 12 Monaten für Plattformrollen
   (E41), darum wies der Core die Plattformrechte des Kontos ganz ab; ohne Ident fielen auch seine übrigen Plattformrollen aus. Der lokale Claim nennt für sie jetzt sein eigenes Ende; für alle anderen Rollen gilt die Grenze
   unverändert. `PlatformAssignments::effective()` nennt zusätzlich `fixed`. **Im Modul:** Eine eigene Kürzung der Laufzeit entfällt.

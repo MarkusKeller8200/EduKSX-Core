@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
 use EduKSX\Core\Http\SearchIndex;
+use EduKSX\Core\Module;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,7 +23,7 @@ final class SearchIndexHeaders
         if ($response->headers->has(SearchIndex::HEADER)) {
             return $response;
         }
-        if (! app()->isProduction() || ! $response->isSuccessful() || ! SearchIndex::allows($request)) {
+        if (! Module::isProduction() || ! $response->isSuccessful() || ! SearchIndex::allows($request)) {
             $response->headers->set(SearchIndex::HEADER, SearchIndex::NOINDEX);
         }
 

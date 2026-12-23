@@ -9,10 +9,12 @@ use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
+use FilesystemIterator;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use SplFileInfo;
 use Throwable;
 
 /**
@@ -26,6 +28,10 @@ use Throwable;
  * Umzug in ein leeres System nur ausdrücklich ($move): Dann kommen auch die Tabellen aus {@see KEEP} aus der Sicherung;
  * das Zielsystem darf ausser Einträgen `backup.*` im Sicherheitsprotokoll nichts davon enthalten. Den Abgleich des
  * Sperrstands mit Ident und den Löschlauf nach A7a Regel 9 trägt jedes Modul mit {@see after()} ein.
+ *
+ * Sitzungen und Cache kommen nie zurück, auch nicht aus einer älteren Sicherung. Nach dem Ersetzen enden alle Sitzungen, alle
+ * Personen melden sich neu an (KONZEPT-ANMELDUNG §4c AB10, #460). Das kann der Core nur bei Sitzungen in der Datenbank
+ * oder in Dateien; sonst sagt es das Ergebnis (`sessions` = `manual`), oder das Modul trägt mit {@see after()} einen Schritt ein.
  *
  * Scheitert ein Schritt nach dem Ersetzen der Tabellen (Löschregister, Schritte der Module), bleibt der Wartungsmodus
  * an, damit keine wieder aufgelebten Daten ausgeliefert werden.
@@ -94,7 +100,7 @@ final class BackupRestore
     /**
      * Sicherung zurückspielen oder mit $dryRun nur prüfen. Ein Probelauf ändert nichts in der Datenbank.
      *
-     * @return array{id: string, dry_run: bool, tables: array<string, int>, restored: list<string>, kept: list<string>, pre_backup: string|null, erased: int}
+     * @return array{id: string, dry_run: bool, tables: array<string, int>, restored: list<string>, kept: list<string>, pre_backup: string|null, erased: int, sessions: 'ended'|'manual'|null}
      */
     public static function run(string $id, string $keypair, bool $dryRun, Actor $actor, ?string $connection = null, bool $move = false): array
     {
@@ -122,7 +128,7 @@ final class BackupRestore
             throw $e;
         }
 
-        $result = ['id' => $id, 'dry_run' => $dryRun, 'tables' => $verified['tables'], 'restored' => $restore, 'kept' => $kept, 'pre_backup' => null, 'erased' => 0];
+        $result = ['id' => $id, 'dry_run' => $dryRun, 'tables' => $verified['tables'], 'restored' => $restore, 'kept' => $kept, 'pre_backup' => null, 'erased' => 0, 'sessions' => null];
         if ($dryRun) {
             SecurityLog::step('backup.restored', $target, 'ok', null, ['dry_run' => true, 'tables' => count($restore), 'kept' => count($kept)], null, $actor);
 
@@ -158,6 +164,7 @@ final class BackupRestore
             if (ErasureRegister::enabled()) {
                 $result['erased'] = array_sum(ErasureRegister::apply($createdAt, $connection));
             }
+            $result['sessions'] = self::endSessions();
             foreach (self::$after as $step) {
                 $step($createdAt);
             }
@@ -181,6 +188,7 @@ final class BackupRestore
             'rows' => array_sum(array_intersect_key($verified['tables'], array_flip($restore))),
             'kept' => count($kept),
             'erased' => $result['erased'],
+            'sessions' => $result['sessions'],
             'pre_backup' => $result['pre_backup'],
         ], null, $actor);
 
@@ -284,6 +292,7 @@ final class BackupRestore
             }
             $keep = [];
         }
+        $keep = [...$keep, ...BackupWriter::skippedTables()];   // Sitzungen und Cache auch nicht aus einer älteren Sicherung (#460)
         $restore = [];
         $kept = [];
         foreach ($tables as $table) {
@@ -310,6 +319,36 @@ final class BackupRestore
         }
 
         return [$restore, $kept];
+    }
+
+    /**
+     * Alle Sitzungen beenden. Der Cache bleibt: Er stammt aus dem laufenden System, und ohne Sitzung führt kein Weg mehr zu
+     * den Anmeldezuständen darin; sie verfallen von selbst.
+     *
+     * @return 'ended'|'manual' `manual`: Diese Ablage kann der Core nicht leeren, ohne anderes mitzulöschen
+     */
+    private static function endSessions(): string
+    {
+        $driver = config('session.driver');
+        if ($driver === 'database') {
+            $connection = config('session.connection');
+            DB::connection(is_string($connection) && $connection !== '' ? $connection : null)->table((string) config('session.table', 'sessions'))->delete();
+
+            return 'ended';
+        }
+        if ($driver === 'file') {
+            $path = (string) config('session.files');
+            foreach (is_dir($path) ? new FilesystemIterator($path, FilesystemIterator::SKIP_DOTS) : [] as $file) {
+                // Sitzungen heissen nach ihrer Kennung; .gitignore und Ordner bleiben
+                if ($file instanceof SplFileInfo && $file->isFile() && ! $file->isLink() && preg_match('/^[A-Za-z0-9]{40}$/', $file->getFilename()) === 1 && ! unlink($file->getPathname())) {
+                    throw new RuntimeException('Sitzungen liessen sich nicht beenden.');
+                }
+            }
+
+            return 'ended';
+        }
+
+        return $driver === 'array' || $driver === 'null' ? 'ended' : 'manual';
     }
 
     /**

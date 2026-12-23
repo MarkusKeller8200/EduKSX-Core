@@ -235,7 +235,7 @@ final class BackupWriter
      */
     private static function tables(array $tables, Closure $emit, Closure $each): array
     {
-        $skip = array_map('strval', (array) config('eduksx.backups.skip_tables', []));
+        $skip = self::skippedTables();
         $migrationTable = self::migrationTable();
         $counts = [];
         $migrations = [];
@@ -320,13 +320,36 @@ final class BackupWriter
     }
 
     /**
+     * Tabellen, die nie in eine Sicherung gehören: `eduksx.backups.skip_tables` und, wie auch immer sie heissen, die
+     * Tabellen für Sitzungen und Cache. Dort liegen Anmeldezustände, die ihre Sitzung nicht überdauern dürfen
+     * (KONZEPT-ANMELDUNG §4c AB10, #460).
+     *
+     * @return list<string>
+     */
+    public static function skippedTables(): array
+    {
+        $tables = [...(array) config('eduksx.backups.skip_tables', []), config('session.table')];
+        foreach ((array) config('cache.stores', []) as $store) {
+            if (is_array($store) && ($store['driver'] ?? null) === 'database') {
+                $tables[] = $store['table'] ?? null;
+                $tables[] = $store['lock_table'] ?? 'cache_locks';
+            }
+        }
+
+        return array_values(array_unique(array_filter($tables, fn (mixed $table): bool => is_string($table) && $table !== '')));
+    }
+
+    /**
      * Herkunftsumgebung für Manifest und Erlaubnisliste (SI18): dev, test, staging, prod. Anders als auf der Systemseite
      * ist «staging» eine eigene Stufe, weil sie nicht zur Entwicklung zählt.
      */
     public static function stage(): string
     {
+        if (Module::isProduction()) {
+            return 'prod';
+        }
+
         return match ((string) config('app.env')) {
-            'production', 'prod' => 'prod',
             'staging' => 'staging',
             'test', 'testing' => 'test',
             default => 'dev',

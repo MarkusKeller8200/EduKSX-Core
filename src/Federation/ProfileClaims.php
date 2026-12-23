@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Federation;
 
+use EduKSX\Core\Module;
 use InvalidArgumentException;
 
 /**
@@ -97,7 +98,7 @@ final class ProfileClaims
                 : "Anbieter «{$provider->key}» liefert die profile_claims nur für ein neues Konto; das Kontomodell des Moduls setzt Federation\\OffersAccount nicht um.";
         }
         $needed = self::scopes();
-        if ($claims !== [] && $provider->isIdent() && app()->environment('production', 'prod')) {
+        if ($claims !== [] && $provider->isIdent() && Module::isProduction()) {
             return "Anbieter «{$provider->key}» fordert Name oder E-Mail-Adresse bei jeder Anmeldung an; das ist nur auf test erlaubt. Scopes profile und email entfernen, Core fragt dann erst beim Anlegen eines Kontos.";
         }
         $missing = array_diff($needed, $provider->scopes);

@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http;
 
 use Closure;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Module;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -64,7 +65,7 @@ final class SearchIndex
     /** Indexieren erlaubt: eingeschaltet, Produktion, Einstellung an, Bedingung des Moduls erfüllt (S6). */
     public static function enabled(): bool
     {
-        if (! self::active() || ! app()->isProduction() || ! self::publicUrl()) {
+        if (! self::active() || ! Module::isProduction() || ! self::publicUrl()) {
             return false;
         }
         try {

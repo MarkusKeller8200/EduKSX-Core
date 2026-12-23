@@ -116,6 +116,11 @@ AccessGates::registerFromRequest();
   Code (zum Beispiel für den Hinweis «bitte neu anmelden»).
 - Nennt das erneuerte Token eine andere Organisation, endet die Sitzung, und die Middleware leitet mit Hinweis zur Anmeldeseite (OA6).
   Die Anmeldeseite zeigt dafür `session(Federation::FAILURE)` an.
+- Führt die Installation mehrere Organisationen, zeigt das Modul die Organisation der Sitzung auf jeder Seite, vor allem dort, wo jemand
+  schreibt oder exportiert (OA9). `IdentClaims::sessionOrganization($request)` nennt die Kennung; den Namen dazu nimmt das Modul aus
+  seinen eigenen Daten. Null heisst: lokale Sitzung (auch neben Ident), nur Plattformrollen oder kein gültiger Zustand; dann zeigt das Modul,
+  was es für lokale Konten vorsieht. Wechseln geht nur mit einer neuen Anmeldung (OA6), ein Umschalter gehört nicht in das Modul. Die Kennung
+  dient der Anzeige; über Rechte entscheiden weiterhin die Gates.
 - Ohne Rolle für dieses Modul gibt es keine Anmeldung über Ident (OA5). Nutzt das Modul Ident vorerst nur zum Anmelden und
   Verknüpfen, setzt es `EDUKSX_FEDERATION_LOGIN_ONLY=true` und lässt `eduksx.access_state.ident_url`
   leer. Ein eigener Block `federation` braucht dafür den Schlüssel `login_only`; Ident führt die Anwendung ebenfalls als «nur Anmeldung».
@@ -282,7 +287,10 @@ Frühere Schlüssel bleiben in `eduksx.rest_register.previous_keys`, solange alt
 
 #### Nach dem Zurückspielen einer Sicherung
 
-`eduksx:wiederherstellen` wendet Löschregister und Ruheregister selbst an. Bei einem Weg ohne diesen Befehl:
+`eduksx:wiederherstellen` wendet Löschregister und Ruheregister selbst an und beendet alle Sitzungen in der Datenbank oder in Dateien (AB10).
+Liegen Sitzungen anderswo, zum Beispiel in Redis, meldet es der Befehl; dann beendet sie der Betrieb oder ein eigener Schritt mit
+`BackupRestore::after()`. Der App-Schlüssel (`APP_KEY`) liegt nie in derselben Sicherung wie die Datenbank: Mit ihm wären verschlüsselte
+Anmeldezustände lesbar. Bei einem Weg ohne diesen Befehl:
 
 1. `eduksx:loeschregister --anwenden`, dann `eduksx:ruheregister --anwenden`. Mit Ident holt der Lauf jede Minute das zweite
    nach. Bis dahin kann eine seither entzogene feste Rolle eines Notfallkontos wirken; darum vor der ersten Anfrage anwenden.

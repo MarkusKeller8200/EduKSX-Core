@@ -173,6 +173,8 @@ final class AuthModeTest extends TestCase
         $this->accounts->add(['id' => '0f1e2d3c-0000-4000-8000-000000000006', 'password' => 'x', 'privileged' => true]);
         $request = $this->probe('0f1e2d3c-0000-4000-8000-000000000006');
         $request->setUserResolver(fn (): Authenticatable => $this->admin());
+        $this->refusedWith('step_up_missing', fn () => AuthMode::switchTo($request, 'federated', $this->admin()));   // auch die Bestätigung gilt nur für das andere Konto (#435)
+        StepUp::confirmed($request);
         $this->refusedWith('probe_missing', fn () => AuthMode::switchTo($request, 'federated', $this->admin()));
 
         $request = $this->probe();

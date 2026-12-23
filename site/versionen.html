@@ -70,6 +70,8 @@
     <h2>Kommt als Nächstes: 0.12.0 <small>Vorabversion 0.12.0-beta.11 zum Testen</small></h2>
     <p class="thema">Passkey-Pflicht für Konten aus Ident und lokale Zuweisungen neben Ident, beide ab Werk aus.</p>
     <ul>
+      <li><span class="tag">Behoben</span>Eine Bestätigung mit zweitem Faktor gilt nur für das Konto, das sie abgegeben hat; Fristen beim Verknüpfen stimmen auch in der Zeitzone Europe/Zurich.</li>
+      <li><span class="tag">Hinzugefügt</span>Nach dem Zurückspielen einer Sicherung melden sich alle Personen neu an. Module können die Organisation der Sitzung anzeigen.</li>
       <li><span class="tag">Hinzugefügt</span>Wer für eine Anwendung keine Rolle hat, erfährt nach der Anmeldung über Ident, woran es liegt und an wen man sich wendet.</li>
       <li><span class="tag">Hinzugefügt</span>Der Abgleich mit Ident öffnet ein nach dem Ende der Rolle gesperrtes Konto wieder, sobald Ident die Person erneut als zugewiesen meldet (für Module mit fester Schule).</li>
       <li><span class="tag">Hinzugefügt</span>Wer sein Konto nach dem Lösen einer Verknüpfung nicht selbst bestätigen kann, erhält den Zugang über zwei Personen der Kontoverwaltung (Rollenkonzept 1.53). <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>.</li>

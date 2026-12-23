@@ -308,6 +308,9 @@ final class AccessCheckTest extends TestCase
         $this->assertSame([], AccessCheck::scopes($local, self::request(), self::TYPES));
         $this->artisan('eduksx:zugriffsstand')->expectsOutputToContain('nicht bestätigt')->assertFailed();
 
+        $this->app->detectEnvironment(fn (): string => 'prod');
+        $this->assertTrue(AccessState::localUnconfirmed(), 'prod gilt wie production (#463)');
+
         config(['eduksx.access_state.local_production' => true]);
         $this->assertTrue(AccessState::local());
         $this->assertTrue(AccessCheck::decide($local, self::request('pupils.write'))->allowed);

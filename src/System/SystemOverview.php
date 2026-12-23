@@ -18,8 +18,11 @@ final class SystemOverview
     /** Umgebung aus APP_ENV: production → prod, test/testing/staging → test, sonst dev. */
     public static function stage(): string
     {
+        if (Module::isProduction()) {
+            return 'prod';
+        }
+
         return match ((string) config('app.env')) {
-            'production', 'prod' => 'prod',
             'test', 'testing', 'staging' => 'test',
             default => 'dev',
         };
