@@ -136,10 +136,15 @@ final class IdentAccounts
         if ($reference === '' || self::issuer() !== null || ! KnownTables::has(Federation::TABLE)) {
             return [];
         }
-        $links = fn () => DB::table(Federation::TABLE)->whereNotIn('issuer', self::otherIssuers());
-        $accounts = [$reference, strtolower($reference), ...$links()->where('subject', $reference)->pluck('account_id')->map(strval(...))->all()];
+        $others = self::otherIssuers();
+        $links = fn () => DB::table(Federation::TABLE)->whereNotIn('issuer', $others);
+        $own = array_unique([$reference, strtolower($reference)]);
+        $rows = $links()->where(fn ($query) => $query->where('subject', $reference)->orWhereIn('account_id', $own))->get(['account_id', 'subject']);
+        $accounts = $rows->whereStrict('subject', $reference)->pluck('account_id')->map(strval(...))->all();
+        // Der zweite Schritt ist nur bei einer Kennung aus Ident nötig: Die Prüfung läuft bei jeder Anfrage
+        $more = $accounts === [] ? [] : $links()->whereIn('account_id', $accounts)->pluck('subject')->map(strval(...))->all();
 
-        return array_values(array_unique([...array_slice($accounts, 2), ...$links()->whereIn('account_id', array_unique($accounts))->pluck('subject')->map(strval(...))->all()]));
+        return array_values(array_unique([...$accounts, ...$rows->whereInStrict('account_id', $own)->pluck('subject')->map(strval(...))->all(), ...$more]));
     }
 
     /** @return list<string> Aussteller der eingetragenen Anbieter ausser Ident; bei ungültigen Einstellungen so, wie sie dort stehen */
