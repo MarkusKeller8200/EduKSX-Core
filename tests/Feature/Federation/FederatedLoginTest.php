@@ -194,7 +194,7 @@ final class FederatedLoginTest extends TestCase
     public function test_loeschen_des_kontos_loescht_die_verknuepfung(): void
     {
         IdentityLinks::link($this->identity(), '17');
-        IdentityLinks::link($this->identity('sub-0002'), '17');
+        IdentityLinks::link($this->identity('sub-0002', entra: true), '17');   // anderer Aussteller
         IdentityLinks::link($this->identity('sub-0003'), '18');
 
         $this->assertSame(2, IdentityLinks::forgetAccount('17'));

@@ -1,6 +1,6 @@
 # Plan Core #396 und #413 – Passkey-Pflicht durchsetzen
 
-Stand 22.12.2026, Basis main 7b1ed40, Ziel 0.12.0. #396 ist freigegeben (Kachel 22.12.2026). #413 trägt
+Stand 22.12.2026, Basis main dbb5a56, Ziel 0.12.0. #396 ist freigegeben (Kachel 22.12.2026). #413 trägt
 noch `triage`; umgesetzt im Rahmen des Auftrags «Core vollständig umsetzen» vom 22.12.2026, weil Ident den Stand für das
 Merkmal braucht (PD6). Massgebend: KONZEPT-ANMELDUNG §3d (EduKSX-Architektur).
 

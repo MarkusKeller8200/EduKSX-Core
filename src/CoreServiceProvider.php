@@ -11,6 +11,7 @@ use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
+use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RoleRequests;
@@ -31,6 +32,7 @@ use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
+use EduKSX\Core\Console\IdentityLinksCommand;
 use EduKSX\Core\Console\IdentReconciliationCommand;
 use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
@@ -191,7 +193,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -221,6 +223,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->command('eduksx:bestandsabgleich --falls-faellig')->everyFifteenMinutes()->name('eduksx-ident-reconciliation')->withoutOverlapping(120);
                 }
                 if (Federation::enabled()) {
+                    $schedule->call(fn () => IdentClaims::prune())->hourlyAt(5)->name('eduksx-ident-claims-prune');
                     $schedule->command('eduksx:anmeldemodus --erinnern')->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
                     $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                     $schedule->command('eduksx:passkey-durchsetzung --nachfuehren')->hourlyAt(35)->name('eduksx-passkey-enforcement');

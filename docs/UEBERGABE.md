@@ -29,8 +29,17 @@ Nicht vor der finalen 0.11.0 mergen.
 | #404 abgehakt und geschlossen (Kachel 22.12.2026) | Erledigt |
 | Vorabversion 0.11.0-beta.2 mit #414, #415, #417, #419 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
 | #428 (Halt erfasst Anmeldungen über Ident): Einträge tragen die Organisation; ohne Organisation kein Halt einer Schule (Kachel 22.12.2026). Nachtrag im Konzept: EduKSX-Architektur #322 | Im Test |
-| Ein Modul auf test auf 0.11.0-beta.2 umstellen und #401, #402 und #405 dort prüfen | Offen |
-| #401, #402, #405, #414, #415, #417, #419 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| #427 (eigener zweiter Faktor, `eduksx.step_up.own_factor`), PR 433; #434 (Auskunft nennt den Umfang), PR 440, O31 bestätigt die Fachperson Datenschutz | Im Test |
+| Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431, #434 (Freigabe per Kachel 22.12.2026) | Erledigt |
+| #439 (Organisation bei der Anmeldung anfordern oder fest vorgeben), Plan OIDC §11 AM11/AM12; Registry #432 wartet darauf. Grenze bei Personen mit mehreren Organisationen: AM12, Weg klärt EduKSX-Architektur | Im Test |
+| #453 (höchstens eine Verknüpfung je Konto und Anbieter; Lösen und Freigeben), Plan OIDC §11 AM13 bis AM16; vor der fertigen 0.11.0. Seite zum Lösen liefert das Modul | Im Test |
+| #456 (Abmelden bei Ident ohne Rückfrage), Plan OIDC §11 AM17 | Im Test |
+| #458 (Maskierung auch für Ausnahmen im Kontext) | Im Test |
+| #459 (gescheiterte Bestätigung nur einmal im Protokoll) | Im Test |
+| Vorabversion 0.11.0-beta.4 mit #439 (Freigabe per Kachel 22.12.2026) | Erledigt |
+| Vorabversion 0.11.0-beta.5 mit #453, #456, #458, #459 (Freigabe per Kachel 23.12.2026) | Erledigt |
+| Glossary auf test auf 0.11.0-beta.5 umstellen und dort prüfen; #402 und #405 sind mit beta.1 gut, #401 zum Teil | Offen |
+| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434, #439, #453, #456, #458, #459 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
 
@@ -41,9 +50,11 @@ EduKSX-Architektur #321 (RO23). Plan: [PLAN-379](plan/PLAN-379-protokollmenge-20
 | --- | --- |
 | Gleiche erlaubte Zugriffe je Person und Recht 60 Minuten zusammenfassen (`Access\AllowedRepeats`) | Im Test |
 | Zähler verfallen auch beim Löschen von Kennungen aus Ident | Im Test |
-| Prüfungen nur für die Anzeige getrennt (#431): `AccessGates::shows()`, Rollenkonzept 1.44 (E107, F107) | Im Test |
-| Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary, Registry) | Offen |
-| Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24); Folge-Issues #436, #437 (`triage`) | Im Test |
+| Prüfungen nur für die Anzeige getrennt (#431): `AccessGates::shows()`, Rollenkonzept 1.44 (E107, F107), PR 438 gemergt | Im Test |
+| Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary #804, Registry #437, `triage`) | Offen |
+| #379 und #431 abhaken und schliessen, sobald ein Modul die nächste Beta auf test nutzt (Kachel 22.12.2026) | Offen |
+| Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24, geschlossen) | Im Test |
+| Folge-Issues: Zweck beim Lesen durch die Schule (#436), Protokoll einer gelöschten Organisation (#437), beide `triage` | Offen |
 | Glossary: Auflage 79 abschliessen, dann Rollenmodell auf test einschalten (Glossary #682) | Offen |
 
 ## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)

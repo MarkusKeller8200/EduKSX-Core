@@ -242,6 +242,13 @@ final class PasskeyEnforcementTest extends TestCase
         $this->assertFalse(IdentityLinks::isLinked(self::TEACHER));
     }
 
+    public function test_rejection_with_an_unclear_link_stays_a_rejection(): void
+    {
+        DB::table(IdentityLinks::BLOCKS)->insert(['id' => fake()->uuid(), 'issuer' => FakeIdent::ISSUER, 'account_id' => self::ADMIN, 'blocked_at' => CarbonImmutable::now(), 'unclear_since' => CarbonImmutable::now()]);
+        $this->stage('on');
+        $this->assertRejected($this->login(true, ['pwd']), 'passkey_required', 'federation_passkey_required');
+    }
+
     public function test_disruption_also_starts_anew_at_the_provider(): void
     {
         $this->stage('on');

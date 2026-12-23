@@ -83,7 +83,7 @@ final class FederationController
             return $this->stepUpFailed($request, $config, $e);
         }
 
-        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]), stepUp: true)));
+        return self::noReferrer(redirect()->away(AuthorizationRequest::start($request, $config, $metadata, route('eduksx.federation.callback', ['provider' => $config->key]), stepUp: true, organizationId: $config->isIdent() ? IdentClaims::organization($request, $config->key) : null)));
     }
 
     /** `code` und `state` stehen in der Adresse: nie als Referrer weitergeben. */
@@ -130,6 +130,9 @@ final class FederationController
             if ($pending['fresh_login'] && ! $identity->freshFactor) {
                 throw FederationFailed::because('login_not_fresh');   // offene Sitzung beim Anbieter statt neuer Anmeldung (#419)
             }
+            if (! $pending['step_up']) {
+                self::assertOrganization($config, $identity, $pending['organization'], (string) ($query['state'] ?? ''));
+            }
         } catch (FederationFailed $e) {
             if ($tokens !== null) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // ID-Token abgewiesen (#405)
@@ -174,11 +177,25 @@ final class FederationController
 
             return self::noReferrer($response);
         } catch (FederationFailed $e) {
-            return $this->failed($request, $e, $e->reason === 'passkey_required' ? IdentityLinks::accountFor($identity) : null, $identity->organizationId);
+            return $this->failed($request, $e, $e->reason === 'passkey_required' ? IdentityLinks::accountForSubject($identity->issuer, $identity->subject) : null, $identity->organizationId);
         } finally {
             if (! $kept) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // niemand angemeldet: Token wird nicht gebraucht (#405)
             }
+        }
+    }
+
+    /**
+     * Erwartete Organisation (#439), vor dem Anlegen, Verknüpfen und Anmelden: die beim Start angeforderte und die feste
+     * Vorgabe, wie sie jetzt gilt. Eine Bestätigung vergleicht stattdessen mit den Claims der Sitzung.
+     */
+    private static function assertOrganization(Provider $config, Identity $identity, ?string $mark, #[\SensitiveParameter] string $state): void
+    {
+        $actual = $identity->organizationId;
+        $fixed = Federation::expectedOrganization($config);
+        if (($mark !== null && ($actual === null || ! hash_equals($mark, AuthorizationRequest::organizationMark($state, $actual))))
+            || ($fixed !== null && ($actual === null || $fixed !== strtolower($actual)))) {
+            throw FederationFailed::because('organization_mismatch');
         }
     }
 
@@ -249,7 +266,7 @@ final class FederationController
         $again = PasskeyEnforcement::stepUpProvider($request) !== null;
         $target = ! $again && Route::has('eduksx.step-up') ? route('eduksx.step-up') : url($again ? (string) config('eduksx.step_up.home', '/') : '/');
 
-        return self::noReferrer(redirect($target)->with(['status' => self::message($e, $again ? 'federation_step_up_repeat' : 'federation_step_up_failed')] + self::setupLink($e)));
+        return self::noReferrer(redirect($target)->with(['status' => self::message($e, (string) __($again ? 'eduksx::auth.federation_step_up_repeat' : 'eduksx::auth.federation_step_up_failed'))] + self::setupLink($e)));
     }
 
     private static function user(): ?Authenticatable
@@ -266,9 +283,10 @@ final class FederationController
 
     /**
      * Abmelden (`POST {präfix}/abmelden`, Plan §3 und Auflage P8): Zuerst endet die Sitzung im Modul, danach folgt die
-     * Abmeldung beim Anbieter (RP-initiated Logout mit `client_id` und `post_logout_redirect_uri`, ohne
-     * `id_token_hint`, weil kein Token gespeichert wird). Antwortet der Anbieter nicht, bleibt es bei der beendeten
-     * Sitzung im Modul.
+     * Abmeldung beim Anbieter. Ident beendet seine Sitzung ohne Rückfrage, anhand des ID-Tokens und von Server zu Server
+     * (KONZEPT-ANMELDUNG §4c, #456); gelingt das nicht, führt eine Seite mit Hinweis zur Abmeldung dort (AB7). Bei den
+     * übrigen Anbietern folgt die Weiterleitung mit `client_id` und `post_logout_redirect_uri`. Antwortet der Anbieter
+     * nicht, bleibt es bei der beendeten Sitzung im Modul.
      */
     public function logout(Request $request): Response
     {
@@ -279,7 +297,7 @@ final class FederationController
         if (is_string($key) && $user !== null) {
             FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier(), organizationId: IdentClaims::organization($request, $key));
         }
-        IdentClaims::forget($request);   // Claims und Refresh-Token weg, Widerruf beim Anbieter (P221-5, P221-6)
+        $taken = IdentClaims::take($request);   // Claims und Token weg (P221-5)
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();
         $request->session()->invalidate();
@@ -290,29 +308,39 @@ final class FederationController
         $after = url(str_starts_with($path, '/') && ! str_starts_with($path, '//') && ! str_contains($path, '\\') ? $path : '/');
         $provider = is_string($key) ? Federation::provider($key) : null;
         if ($provider !== null) {
+            IdentClaims::revokeTaken($taken);   // erst jetzt, die Sitzung im Modul ist beendet (P221-6, AB6)
+            $hint = $taken !== null && $taken['provider'] === $key ? $taken['id_token'] ?? null : null;
+            if ($hint !== null && TokenClient::endSession($provider, $hint, $after)) {
+                return self::noReferrer(redirect($after)->with('status', __('eduksx::auth.federation_logout_done')));
+            }
             try {
-                $endpoint = Discovery::metadata($provider)->endSessionEndpoint;
+                $endpoint = $provider->isIdent() ? TokenClient::identEndSession($provider) : Discovery::metadata($provider)->endSessionEndpoint;
             } catch (Throwable) {   // jeder Fehler beim Anbieter: die Sitzung im Modul ist schon beendet
                 $endpoint = null;
             }
             if ($endpoint !== null) {
                 $query = http_build_query(['client_id' => $provider->clientId, 'post_logout_redirect_uri' => $after], '', '&', PHP_QUERY_RFC3986);
+                $location = $endpoint.(str_contains($endpoint, '?') ? '&' : '?').$query;
 
-                return self::noReferrer(redirect()->away($endpoint.(str_contains($endpoint, '?') ? '&' : '?').$query));
+                return self::noReferrer($provider->isIdent()
+                    ? response()->view((string) config('eduksx.federation.logout_view', 'eduksx::federation-logout'), ['continue' => $location, 'home' => $after])
+                    : redirect()->away($location));
             }
+
+            return self::noReferrer(redirect($after)->with('status', __('eduksx::auth.federation_logout_open')));
         }
 
         return self::noReferrer(redirect($after));
     }
 
-    /** Hinweis zur Passkey-Pflicht (PM3, PM8); sonst der allgemeine Text ohne Grund. */
+    /** Hinweis zur Passkey-Pflicht (PM3, PM8); sonst der übergebene Text. */
     private static function message(FederationFailed $e, string $default): string
     {
-        return (string) __('eduksx::auth.'.match ($e->reason) {
-            'passkey_required' => 'federation_passkey_required',
-            'passkey_claim_missing', 'passkey_recognition_off' => 'federation_disrupted',
+        return match ($e->reason) {
+            'passkey_required' => (string) __('eduksx::auth.federation_passkey_required'),
+            'passkey_claim_missing', 'passkey_recognition_off' => (string) __('eduksx::auth.federation_disrupted'),
             default => $default,
-        });
+        };
     }
 
     /** @return array<string, string> Adresse der Einrichtung beim Anmeldedienst, nur bei `passkey_required` */
@@ -333,6 +361,6 @@ final class FederationController
         FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason, organizationId: $accountId !== null ? $organizationId : null);
 
         return self::noReferrer(redirect((string) config('eduksx.auth.login_path', '/anmelden'))
-            ->with([Federation::FAILURE => self::message($e, 'federation_failed')] + self::setupLink($e)));
+            ->with([Federation::FAILURE => self::message($e, $e->message())] + self::setupLink($e)));
     }
 }

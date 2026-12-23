@@ -6,6 +6,7 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\Federation;
@@ -119,6 +120,13 @@ final class IdentAccountEvents
         [$provider, $accountId] = self::account($event);
         if ($accountId === null) {
             return;
+        }
+        $dropped = false;
+        self::run($event, function (AccountLifecycle $accounts) use ($event, $subject, $provider, &$dropped): void {
+            $dropped = is_string($subject) && LinkManagement::dropDeleted(self::provider($event)->issuer, $subject, $provider, $accounts);
+        });
+        if ($dropped) {
+            return;   // mehrere Verknüpfungen: Wem das Konto gehört, ist offen (KONZEPT-ANMELDUNG §4a, VK10)
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->delete($accountId));
         self::forgetClaims($event);

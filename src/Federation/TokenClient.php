@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Http;
  */
 final class TokenClient
 {
+    /** Abmeldeadresse von Ident (Zitadel), relativ zum Aussteller. */
+    private const IDENT_END_SESSION = '/oidc/v1/end_session';
+
     public static function exchange(Provider $provider, Metadata $metadata, #[\SensitiveParameter] string $code, #[\SensitiveParameter] string $verifier, string $redirectUri): string
     {
         return self::exchangeTokens($provider, $metadata, $code, $verifier, $redirectUri)->idToken;
@@ -105,6 +108,34 @@ final class TokenClient
         } catch (\Throwable) {
             // bewusst still: nichts über den Anbieter in Protokoll oder Ausnahme (P3)
         }
+    }
+
+    /**
+     * Sitzung bei Ident ohne Rückfrage beenden (KONZEPT-ANMELDUNG §4c; #456): Das ID-Token geht als `id_token_hint` von Server
+     * zu Server an die fest hinterlegte Abmeldeadresse des Ausstellers (nicht aus dem Discovery-Dokument, AB5), nur im Rumpf und
+     * nie über den Browser oder in einer Adresse. Ident findet
+     * die Sitzung über die Kennung im Token, auch wenn es abgelaufen ist. True nur, wenn Ident danach zurück ins Modul leitet;
+     * wirft nie und protokolliert nichts.
+     */
+    public static function endSession(Provider $provider, #[\SensitiveParameter] string $idToken, string $after): bool
+    {
+        if (! $provider->isIdent()) {
+            return false;
+        }
+        try {
+            $response = Http::asForm()->timeout(Discovery::TIMEOUT)->connectTimeout(Discovery::TIMEOUT)->withoutRedirecting()
+                ->post(self::identEndSession($provider), ['id_token_hint' => $idToken, 'client_id' => $provider->clientId, 'post_logout_redirect_uri' => $after]);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return in_array($response->status(), [302, 303], true) && $response->header('Location') === $after;
+    }
+
+    /** Fest hinterlegte Abmeldeadresse von Ident (AB5). */
+    public static function identEndSession(Provider $provider): string
+    {
+        return rtrim($provider->issuer, '/').self::IDENT_END_SESSION;
     }
 
     /**

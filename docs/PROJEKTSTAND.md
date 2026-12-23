@@ -1,7 +1,14 @@
 # EduKSX-Core – Projektstand
 
-> Stand 22.12.2026 (68): Passkey-Pflicht für Konten aus Ident im Test, ab Werk aus (#396 Teil Ident), Stand im Steckbrief
+> Stand 23.12.2026 (71): Passkey-Pflicht für Konten aus Ident im Test, ab Werk aus (#396 Teil Ident), Stand im Steckbrief
 > (#413); für 0.12.0. Offen: Erprobung mit dem Anmeldedienst, lokale Konten und Lernende (mit 0.13.0).
+>
+> Stand 23.12.2026 (70): Vorabversion 0.11.0-beta.5 mit #453 (höchstens eine Verknüpfung je Konto und Anbieter), #456 (Abmelden
+> bei Ident ohne Rückfrage), #458 (Maskierung) und #459 (Protokoll der Bestätigung), zum Prüfen auf test.
+>
+> Stand 22.12.2026 (69): Vorabversion 0.11.0-beta.4 mit #439 (Organisation bei der Anmeldung über Ident), zum Prüfen auf test.
+>
+> Stand 22.12.2026 (68): Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431 und #434, zum Prüfen auf test.
 >
 > Stand 22.12.2026 (67): Prüfungen nur für die Anzeige stehen nicht mehr als Zugriff im Sicherheitsprotokoll
 > (`AccessGates::shows()`, #431, Rollenkonzept 1.44); Rollenkonzept 1.43 zu #428. Im Test, nicht veröffentlicht.

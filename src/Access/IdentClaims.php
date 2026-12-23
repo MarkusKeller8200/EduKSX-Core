@@ -15,6 +15,7 @@ use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
 use EduKSX\Core\Federation\TokenSet;
 use Firebase\JWT\JWT;
+use Illuminate\Cache\DatabaseStore;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
@@ -90,8 +91,9 @@ final class IdentClaims
      * Nach erfolgreicher Anmeldung bzw. Step-up: Zustand neu anlegen (neuer Griff, alter Eintrag gelöscht).
      *
      * @param  array<string, mixed>  $claims  geprüfte Claims ({@see IdTokenVerifier::verifyWithClaims()})
+     * @param  int|null  $since  Beginn der Sitzung nach einer Bestätigung; null = jetzt
      */
-    public static function store(Request $request, Provider $provider, array $claims, TokenSet $tokens, ?string $nonce, string $accountId): void
+    public static function store(Request $request, Provider $provider, array $claims, TokenSet $tokens, ?string $nonce, string $accountId, ?int $since = null): void
     {
         if (! $provider->isIdent() || ! $request->hasSession()) {
             return;
@@ -109,6 +111,8 @@ final class IdentClaims
             'refresh' => $tokens->refreshToken,
             'nonce_hash' => $nonce !== null ? hash('sha256', $nonce) : null,
             'renewed_at' => null,
+            'id_token' => self::logoutHint($claims, $tokens),
+            'since' => $since ?? CarbonImmutable::now()->getTimestamp(),
         ];
         self::save($handle, $state);
         self::index($handle, $provider, $state['claims']);
@@ -259,11 +263,9 @@ final class IdentClaims
         PasskeyEnforcement::assert($provider, $claims);
         $authTime = $claims['auth_time'] ?? null;
         if (! ProviderFactor::proven($provider, $claims) || ! is_int($authTime) || $authTime < $startedAt - RoleClaim::CLOCK_SKEW) {
-            FederationAudit::record('step_up.failed', $provider->key, $account, 'step_up_failed', organizationId: self::organizationOf($state['claims']));
-
             throw FederationFailed::because('step_up_failed');
         }
-        self::store($request, $provider, $claims, $tokens, $nonce, $account);
+        self::store($request, $provider, $claims, $tokens, $nonce, $account, $state['since'] ?? null);
         PasskeyEnforcement::rememberProof($request, $provider, $claims, $account);
         FederationAudit::record('step_up.succeeded', $provider->key, $account, organizationId: self::organizationOf($state['claims']));
     }
@@ -315,7 +317,7 @@ final class IdentClaims
     /**
      * Erneuern unter Sperre, damit parallele Anfragen das rotierte Refresh-Token nicht doppelt verwenden.
      *
-     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int, id_token?: ?string, since?: int}|null
      */
     private static function renew(Request $request, string $handle, Provider $provider): ?array
     {
@@ -366,6 +368,7 @@ final class IdentClaims
                     $renewed = $state;
                     $renewed['claims'] = self::minimize($provider, $claims);
                     $renewed['refresh'] = $tokens->refreshToken;
+                    $renewed['id_token'] = self::logoutHint($claims, $tokens);
                     $renewed['renewed_at'] = CarbonImmutable::now()->getTimestamp();
                     if (! self::replace($handle, $renewed)) {
                         // inzwischen abgemeldet, neu bestätigt oder gelöscht: nichts neu anlegen (#409)
@@ -395,7 +398,7 @@ final class IdentClaims
     /**
      * Erneuerung jetzt nicht möglich: den Zustand weiter verwenden, solange das Token nicht abgelaufen ist.
      *
-     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int, id_token?: ?string, since?: int}|null
      */
     private static function stillValid(Request $request, string $handle, string $reason): ?array
     {
@@ -565,22 +568,57 @@ final class IdentClaims
         $request->session()->regenerateToken();
     }
 
+    /**
+     * Zustand beim Abmelden durch die Person herausnehmen, noch ohne Aufruf beim Anbieter: Zuerst endet die Sitzung im Modul,
+     * dann folgt {@see revokeTaken()} (KONZEPT-ANMELDUNG §4c, AB6). `id_token` ist das zuletzt erhaltene ID-Token, nur als
+     * Hinweis für den Aussteller und nie ein Beleg für etwas (AB1, AB4, AB11).
+     *
+     * @internal `FederationController::logout()`
+     *
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int, id_token?: ?string, since?: int}|null
+     */
+    public static function take(Request $request): ?array
+    {
+        $handle = self::handle($request);
+        if ($handle === null) {
+            return null;
+        }
+        $request->session()->forget(self::SESSION);
+
+        return self::drop($handle);
+    }
+
+    /**
+     * Refresh-Token eines herausgenommenen Zustands beim Anbieter widerrufen.
+     *
+     * @internal
+     *
+     * @param  array{provider: string, refresh: ?string}|null  $state
+     */
+    public static function revokeTaken(#[\SensitiveParameter] ?array $state): void
+    {
+        $provider = $state !== null && $state['refresh'] !== null ? self::provider($state) : null;
+        if ($provider !== null) {
+            TokenClient::revoke($provider, (string) $state['refresh']);
+        }
+    }
+
+    /**
+     * ID-Token zum Aufbewahren, nur wenn es beim Abmelden etwas bewirkt: Ident beendet damit die Sitzung, die es nennt (AB9).
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private static function logoutHint(array $claims, TokenSet $tokens): ?string
+    {
+        return is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $tokens->idToken : null;
+    }
+
     private static function discard(Request $request): void
     {
-        if (! $request->hasSession()) {
-            return;
-        }
-        $handle = self::handle($request);
-        $request->session()->forget(self::SESSION);
-        if ($handle === null) {
-            return;
-        }
-        $state = self::drop($handle);
-        if ($state !== null && $state['refresh'] !== null) {
-            $provider = self::provider($state);
-            if ($provider !== null) {
-                TokenClient::revoke($provider, $state['refresh']);
-            }
+        if ($request->hasSession()) {
+            $state = self::take($request);
+            $request->session()->forget(self::SESSION);
+            self::revokeTaken($state);
         }
     }
 
@@ -627,8 +665,28 @@ final class IdentClaims
     /** @param  array<string, mixed>  $state */
     private static function save(string $handle, array $state): void
     {
-        $ttl = min(self::MAX_TTL, max(60, (int) config('session.lifetime', 120) * 60));
+        // nie länger als die Sitzung höchstens dauert, auch nicht nach Erneuerungen (AB4)
+        $left = is_int($state['since'] ?? null) ? $state['since'] + self::MAX_TTL - CarbonImmutable::now()->getTimestamp() : self::MAX_TTL;
+        $ttl = max(1, min($left, max(60, (int) config('session.lifetime', 120) * 60)));
         Cache::put(self::key($handle), self::encrypter($handle)->encryptString((string) json_encode($state, JSON_THROW_ON_ERROR)), $ttl);
+    }
+
+    /**
+     * Abgelaufene Zustände entfernen (AB4): Laravel löscht sie im Cache-Treiber `database` erst beim nächsten Lesen, das nach dem
+     * Schliessen des Browsers nie kommt. Redis und Memcached löschen selbst; `file` eignet sich für den Betrieb nicht.
+     */
+    public static function prune(): int
+    {
+        $store = Cache::getStore();
+        if (! $store instanceof DatabaseStore) {
+            return 0;
+        }
+        $name = config('cache.default');
+        $table = config('cache.stores.'.(is_string($name) ? $name : '').'.table', 'cache');
+
+        return $store->getConnection()->table(is_string($table) ? $table : 'cache')
+            ->where('key', 'like', $store->getPrefix().self::PREFIX.'%')
+            ->where('expiration', '<=', CarbonImmutable::now()->getTimestamp())->delete();
     }
 
     /**
@@ -656,7 +714,7 @@ final class IdentClaims
     /**
      * Zustand löschen und zurückgeben, was zuletzt darin stand.
      *
-     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null
+     * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int, id_token?: ?string, since?: int}|null
      */
     private static function drop(string $handle): ?array
     {
@@ -673,7 +731,7 @@ final class IdentClaims
         Cache::put($key.'.gone', 1, self::GONE_SECONDS);
     }
 
-    /** @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int}|null */
+    /** @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int, id_token?: ?string, since?: int}|null */
     private static function load(string $handle): ?array
     {
         $payload = Cache::get(self::key($handle));
@@ -689,7 +747,7 @@ final class IdentClaims
             return null;
         }
 
-        /** @var array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int} $state */
+        /** @var array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int, id_token?: ?string, since?: int} $state */
         return $state;
     }
 

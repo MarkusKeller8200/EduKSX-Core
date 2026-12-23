@@ -22,6 +22,7 @@ use EduKSX\Core\Tests\TestCase;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
@@ -199,6 +200,22 @@ final class IdentReconciliationTest extends TestCase
         $row = DB::table('security_events')->where('action', 'account.deleted_by_ident')->first();
         $this->assertNotNull($row);
         $this->assertSame('reconciliation', json_decode((string) $row->details, true)['origin']);
+    }
+
+    public function test_konto_mit_mehreren_verknuepfungen_wird_gesperrt_aber_nie_geloescht(): void
+    {
+        foreach ([1, 2, 3, 4] as $n) {
+            $this->account($this->acc($n), 'sub-000'.$n);
+        }
+        Schema::table('identity_links', fn (Blueprint $t) => $t->dropUnique('identity_links_account_issuer_unique'));   // Bestand von vor #453
+        DB::table('identity_links')->insert(['id' => (string) Str::uuid7(), 'issuer' => self::ISSUER, 'subject' => 'sub-0009', 'account_id' => $this->acc(1), 'linked_at' => CarbonImmutable::now()]);
+        $this->ident['sub-0009|'.self::ORG] = 'unknown';
+
+        IdentReconciliation::run();
+        $this->later(25);
+        IdentReconciliation::run();
+        $this->assertSame([['suspend', $this->acc(1), '']], $this->accounts->calls);
+        $this->assertTrue(IdentReconciliation::isSuspended($this->acc(1)));
     }
 
     public function test_unknown_bleibt_gesperrt_solange_die_loeschung_aus_ist(): void

@@ -134,6 +134,15 @@ final class FederationCheckCommand extends Command
             }
             $this->line('Halt und eingeschränkte Bearbeitung mit Ident brauchen für das Dienst-Token des Moduls den Scope ident:access.staffing (E102).');
         }
+        try {
+            if (Federation::expectedOrganization($provider) !== null) {
+                $this->info('Organisation: fest vorgegeben, andere werden abgewiesen (#439).');
+            }
+        } catch (FederationFailed) {
+            $this->error('Organisation: Federation::organizationUsing() liefert keine gültige ID, oder der Anbieter ist nicht von der Art «ident».');
+
+            return self::FAILURE;
+        }
         $this->line('Jetzt im Browser anmelden: '.route('eduksx.federation.redirect', ['provider' => $provider->key]));
 
         return self::SUCCESS;
