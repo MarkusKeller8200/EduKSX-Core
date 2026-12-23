@@ -20,9 +20,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 /** Zugriffstoken von Ident für Dienste (Client Credentials, #417). Anbieter ist {@see FakeIdent}; alle Werte erfunden. */
 final class IdentServiceTokensTest extends TestCase
@@ -377,11 +377,14 @@ final class IdentServiceTokensTest extends TestCase
     /** Lässt sich der Eintrag nicht schreiben, gibt es keinen Zugriff, auch nicht beim nächsten Aufruf. */
     public function test_ohne_protokoll_kein_zugriff(): void
     {
-        Schema::rename('service_account_audit', 'weg');
+        $gestoert = true;   // ohne Fehler der Datenbank: PostgreSQL bricht sonst die Transaktion des Tests ab
+        ServiceAccountAudit::creating(function () use (&$gestoert): void {
+            throw_if($gestoert, new RuntimeException('Protokoll nicht erreichbar'));
+        });
         $token = $this->ident->serviceToken(self::AUDIENCE, ['demo:terms.read']);
         $this->request($token)->assertStatus(500);
         $this->request($token)->assertStatus(500);
-        Schema::rename('weg', 'service_account_audit');
+        $gestoert = false;
         $this->request($token)->assertOk();
         $this->assertCount(1, self::log());
     }
