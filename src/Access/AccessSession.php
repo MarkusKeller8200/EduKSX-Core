@@ -54,7 +54,8 @@ final class AccessSession
     public static function accepts(RoleClaim|PlatformClaim $claim): bool
     {
         if (! AccessState::beside()) {
-            return ! AccessState::connected() || $claim->source === AccessState::IDENT;   // lokaler Teil aus: kein lokaler Claim
+            // lokaler Teil aus: kein lokaler Claim; keine Adresse von Ident: kein Claim aus Ident (MX21)
+            return $claim->source === (AccessState::connected() ? AccessState::IDENT : AccessState::LOCAL);
         }
         $request = self::current();
         if ($request === null) {

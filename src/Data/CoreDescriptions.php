@@ -288,6 +288,7 @@ final class CoreDescriptions
             'blocked_at' => ['Gesperrt am', 'Zeitpunkt des Lösens oder der Löschung beim Anbieter'],
             'released_until' => ['Freigegeben bis', 'bis dann darf die Person neu verknüpfen; leer ohne Freigabe'],
             'unclear_since' => ['Ungeklärt seit', 'gesetzt, solange offen ist, wem das Konto gehört; die Verknüpfung ruht'],
+            'triggered_by_ids' => ['Ausgelöst durch', 'Personen, die das Konto geändert haben, während es verknüpft oder gesperrt war; sie geben das neue Verknüpfen nicht selbst frei (VK14)'],
         ],
         'identity_links' => [
             'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],
@@ -401,6 +402,7 @@ final class CoreDescriptions
             'ended_at' => ['Entzogen am', 'Zeitpunkt des Entzugs'],
             'reviewed_at' => ['Überprüft am', 'letzte Bestätigung zum Schuljahreswechsel (E28)'],
             'review_reported_at' => ['Versäumnis gemeldet am', 'letzte Meldung einer versäumten Überprüfung (E48)'],
+            'resumed_at' => ['Entsperrt am', 'letztes Entsperren der Zuweisung; ab dann läuft die Wartefrist der zweiten Person neu (MX22)'],
             'dormant_at' => ['Ruht seit', 'gesetzt, wenn die Zuweisung neben EduKSX-Ident nicht mehr wirkt (E108); sie endet spätestens nach 12 Monaten'],
             'dormant_reason' => ['Grund des Ruhens', 'fester Wert', ['linked' => 'Konto mit Ident verknüpft', 'organization' => 'Ident führt die Organisation', 'platform' => 'Plattformrolle kommt aus Ident', 'mode' => 'Anmeldemodus lässt keine lokale Anmeldung zu', 'register' => 'nach dem Zurückspielen aus dem Ruheregister']],
         ],
@@ -437,6 +439,7 @@ final class CoreDescriptions
             'tier' => ['Stufe der Vergabe', 'wie die Rolle vergeben wurde', ['standard' => 'mit zweiter Person (E41)', 'light' => 'fachliche Plattformrolle ohne zweite Person (E88)', 'emergency' => 'feste Rolle eines Notfallkontos, nur per Befehl (F108 p)']],
             'sighted_at' => ['Gesichtet am', 'Zeitpunkt, zu dem der Plattformbetrieb die Vergabe der leichten Stufe nachträglich gesichtet hat (E88)'],
             'sighted_by_id' => ['Gesichtet von', 'Konto des Plattformbetriebs, das gesichtet hat; nie die vergebende oder die begünstigte Person'],
+            'resumed_at' => ['Entsperrt am', 'letztes Entsperren der Zuweisung; ab dann läuft die Wartefrist der zweiten Person neu (MX22)'],
             'dormant_at' => ['Ruht seit', 'gesetzt, wenn die Zuweisung neben EduKSX-Ident nicht mehr wirkt (E108); sie endet spätestens nach 12 Monaten'],
             'dormant_reason' => ['Grund des Ruhens', 'fester Wert', ['linked' => 'Konto mit Ident verknüpft', 'organization' => 'Ident führt die Organisation', 'platform' => 'Plattformrolle kommt aus Ident', 'mode' => 'Anmeldemodus lässt keine lokale Anmeldung zu', 'register' => 'nach dem Zurückspielen aus dem Ruheregister']],
         ],

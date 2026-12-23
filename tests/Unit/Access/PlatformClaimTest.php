@@ -3,7 +3,9 @@
 namespace EduKSX\Core\Tests\Unit\Access;
 
 use DateTimeImmutable;
+use EduKSX\Core\Access\AccessDecision;
 use EduKSX\Core\Access\InvalidRoleClaim;
+use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\PlatformClaim;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Spec\Schemas;
@@ -55,6 +57,37 @@ final class PlatformClaimTest extends TestCase
         $this->assertSame('editor', $claim->entries[0]->role);
         $this->assertSame('p-4', $claim->entries[0]->assignment);
         $this->assertSame('2027-06-30T22:00:00+00:00', $claim->entries[0]->validUntil->format('c'));
+    }
+
+    /** MX22, #485: Die Wartefrist zählt nur über die Zuweisung, auf der der Entscheid beruht. */
+    public function test_waiting_period_follows_the_deciding_assignment(): void
+    {
+        $claims = self::example();
+        $entry = $claims['eduksx_platform']['modules']['registry'][0];
+        $claims['eduksx_platform']['modules']['registry'] = [['valid_from' => self::at()->modify('-20 days')->format('Y-m-d')] + $entry,
+            ['assignment' => 'p-5', 'valid_from' => self::at()->format('Y-m-d')] + $entry];
+        $claim = PlatformClaim::read($claims, 'registry', 'registry', self::at());
+        $decision = fn (bool $allowed, string ...$ids): AccessDecision => new AccessDecision($allowed, AccessDecision::ALLOWED, 'x.approve', array_values(array_map(
+            fn (string $id): array => ['assignment' => $id, 'role' => 'editor', 'source_role' => '', 'inherited' => false, 'delegated' => false, 'scopes' => []], $ids)));
+
+        $this->assertTrue($claim->heldFor($decision(true, 'p-4'), 7, self::at()));
+        $this->assertTrue($claim->heldFor($decision(true, 'p-5', 'p-4'), 7, self::at()));
+        $this->assertFalse($claim->heldFor($decision(true, 'p-5'), 7, self::at()));
+        $this->assertFalse($claim->heldFor($decision(false, 'p-4'), 7, self::at()));
+        $this->assertStringNotContainsString('valid_from', (string) json_encode($decision(true, 'p-4')->explain()));
+    }
+
+    /** DT6: Das Servicekonto eines Moduls behält seine lokale Plattformrolle; ein Dienst von Ident trägt nie Rollen (DT1). */
+    public function test_only_a_local_service_keeps_platform_roles(): void
+    {
+        $claims = self::example();
+        unset($claims['eduksx_roles'], $claims['eduksx_orgs'], $claims['amr'], $claims['auth_time']);
+        $claims['eduksx_platform']['actor'] = 'service';
+        $this->assertNotSame([], $this->reasons($claims));
+
+        $local = PlatformClaim::read(['iss' => LocalClaim::ISSUER] + $claims, 'registry', 'registry', self::at());
+        $this->assertSame(RoleClaim::SERVICE, $local->actor);
+        $this->assertCount(1, $local->entries);
     }
 
     /** R45, E61: Der Claim der Organisation im selben Token bleibt getrennt und trägt keine Plattformrollen. */

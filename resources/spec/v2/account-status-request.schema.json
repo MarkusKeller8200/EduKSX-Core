@@ -25,15 +25,14 @@
       "items": {
         "$ref": "#/$defs/account"
       },
-      "description": "Paare aus Subjekt und Organisation, höchstens 500 je Aufruf; jedes Paar höchstens einmal."
+      "description": "Einträge aus Subjekt und Organisation, höchstens 500 je Aufruf; jeder Eintrag höchstens einmal. Module, die die Schule beim Konto nicht speichern, senden nur das Subjekt (BA17). Ein Subjekt steht in einer Anfrage nie mit und ohne Organisation; Ident weist das ab."
     }
   },
   "$defs": {
     "account": {
       "type": "object",
       "required": [
-        "subject",
-        "organization_id"
+        "subject"
       ],
       "additionalProperties": false,
       "properties": {
@@ -47,7 +46,7 @@
         "organization_id": {
           "type": "string",
           "format": "uuid",
-          "description": "Organisation, in der das Modul die Zugehörigkeit führt."
+          "description": "Organisation, in der das Modul die Zugehörigkeit führt. Fehlt sie, antwortet Ident für alle Organisationen der anfragenden Instanz zusammen (BA17)."
         }
       }
     }

@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Access;
 
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -67,6 +68,15 @@ final readonly class PlatformClaim
     }
 
     /**
+     * Wartefrist der zweiten Person (MX22; #485): Beruht dieser Entscheid auf einer Zuweisung, die seit mindestens `$days` vollen
+     * Tagen gilt (1 bis 29)? `$decision` ist der Entscheid zu diesem Claim über das Recht zur Freigabe. Fehlt der Tag im Token: nein.
+     */
+    public function heldFor(AccessDecision $decision, int $days, ?DateTimeInterface $now = null): bool
+    {
+        return HeldFor::decision($this->entriesAt($now ?? CarbonImmutable::now()), $decision, $days, $now ?? CarbonImmutable::now());
+    }
+
+    /**
      * @param  mixed  $claims  Claims eines bereits verifizierten Tokens (Array oder Objekt)
      * @param  string  $module  Schlüssel des eigenen Moduls
      * @param  string  $audience  Erwarteter Empfänger (`aud`), in der Regel die Client-ID des Moduls
@@ -76,11 +86,17 @@ final readonly class PlatformClaim
     public static function read(mixed $claims, string $module, string $audience, ?DateTimeInterface $now = null): self
     {
         $now = DateTimeImmutable::createFromInterface($now ?? new DateTimeImmutable)->setTimezone(new DateTimeZone('UTC'));
-        $errors = is_array($claims) || is_object($claims) ? Schemas::errors('oidc-claims', $claims, 'v2') : ['/: Objekt erwartet.'];
+        $form = $claims;
+        if (is_array($form) && ($form['iss'] ?? null) === LocalClaim::ISSUER && ($form['eduksx_platform']['actor'] ?? null) === RoleClaim::SERVICE) {
+            // Servicekonten des Moduls behalten ihre Plattformrolle (Architektur DT6); das Schema kennt nur noch Dienste mit
+            // Token von Ident, die Scopes statt Rollen tragen (DT1). Die übrige Form ist dieselbe wie bei einer Person
+            $form['eduksx_platform']['actor'] = RoleClaim::PERSON;
+        }
+        $errors = is_array($form) || is_object($form) ? Schemas::errors('oidc-claims', $form, 'v2') : ['/: Objekt erwartet.'];
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_roles?: array{actor: string}, eduksx_platform?: array{version: string, actor: string, modules: array<string, list<array{role: string, assignment: string, valid_until: string}>>}} $data */
+        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_roles?: array{actor: string}, eduksx_platform?: array{version: string, actor: string, modules: array<string, list<array{role: string, assignment: string, valid_from?: string, valid_until: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
         if (! isset($data['eduksx_platform'])) {
             throw new InvalidRoleClaim(['Das Token trägt keine Rollen der Plattform (eduksx_platform, E61).']);
@@ -106,7 +122,7 @@ final readonly class PlatformClaim
             if ($validUntil->getTimestamp() - $now->getTimestamp() > self::MAX_VALIDITY) {
                 $reasons[] = "Zuweisung «{$entry['assignment']}»: Plattformrollen gelten höchstens 12 Monate (E41).";
             }
-            $entries[] = new PlatformEntry($entry['role'], $entry['assignment'], $validUntil);
+            $entries[] = new PlatformEntry($entry['role'], $entry['assignment'], $validUntil, HeldFor::parse($entry['valid_from'] ?? null));
         }
         if (isset($data['eduksx_roles']) && $data['eduksx_roles']['actor'] !== $platform['actor']) {
             $reasons[] = 'Die Art des Akteurs ist in beiden Claims des Tokens verschieden (F10).';

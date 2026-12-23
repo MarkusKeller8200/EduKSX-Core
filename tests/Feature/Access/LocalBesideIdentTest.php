@@ -25,6 +25,7 @@ use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Federation\AuthMode;
+use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
@@ -33,6 +34,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -321,6 +323,99 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
         config(['eduksx.access_state.ident_url' => null]);
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+    }
+
+    /** MX21 (#476): Ohne Adresse von Ident übernimmt das Modul keine Meldung; der Eintrag im Betriebsprotokoll nennt kein Konto. */
+    public function test_events_without_ident_address_are_not_applied(): void
+    {
+        config(['eduksx.access_state.ident_url' => '']);   // leer eingetragen gilt wie nicht eingetragen
+        Log::spy();
+        foreach ([self::ORG, self::LED] as $organization) {
+            $this->assertSame(AccessState::IGNORED, AccessState::applyEvent(['organization_id' => $organization, 'module' => 'glossary', 'security_version' => 2,
+                'changes' => [['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-1']]]));
+        }
+        $this->assertSame(0, DB::table('access_state_entries')->count());
+        $this->assertFalse(AccessState::known(self::ORG, AccessState::IDENT));
+        Log::shouldHaveReceived('warning')->twice()->withArgs(fn (string $message, array $context): bool => $message === 'eduksx.access_state.event_not_applied'
+            && ! str_contains((string) json_encode($context), 'sub-1') && ! str_contains((string) json_encode($context), self::LED));
+        $this->assertSame(1, self::logged('access.ident.disconnected'));   // einmal je Unterbruch
+    }
+
+    /** MX21 (#476): Nach dem Wiedereintragen gelten Rollen aus Ident und die lokale Anmeldung verknüpfter Konten erst nach dem Abgleich. */
+    public function test_reconnecting_waits_for_the_full_state(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $person = new GenericUser(['id' => self::PERSON, 'external' => true, 'privileged' => false]);
+        $other = new GenericUser(['id' => self::ADMIN, 'external' => true, 'privileged' => false]);
+        $claim = self::identPlatformClaim('moderation');
+        $this->signedIn(self::PERSON, 'ident');
+        $this->assertTrue(AccessCheck::decidePlatform($claim, 'proposals.moderate')->allowed);
+        $this->assertTrue(AuthMode::allowsLocal($person));
+
+        config(['eduksx.access_state.ident_url' => null]);
+        $this->artisan('eduksx:zugriffsstand')->assertSuccessful();
+        $this->artisan('eduksx:zugriffsstand')->assertSuccessful();
+        $this->assertSame(1, self::logged('access.ident.disconnected'));
+        $this->assertSame(AccessDecision::SOURCE, AccessCheck::decidePlatform($claim, 'proposals.moderate')->reason);
+        $this->assertTrue(AuthMode::allowsLocal($person));
+
+        config(['eduksx.access_state.ident_url' => self::ISSUER]);
+        $this->assertSame(2, AccessState::awaitingCount());
+        $this->assertFalse(AccessCheck::decidePlatform($claim, 'proposals.moderate')->allowed);
+        $this->assertFalse(AuthMode::allowsLocal($person));
+        $this->assertTrue(AuthMode::allowsLocal($other), 'nur verknüpfte Konten warten');
+        $emergency = Federation::accounts()?->find(self::EMERGENCY);
+        $this->assertNotNull($emergency);
+        $this->assertTrue(AuthMode::allowsLocal($emergency), 'ein Notfallkonto bleibt immer bedienbar');
+
+        // eine Organisation, die Ident nicht mehr führt, hält niemanden auf
+        self::synced(AccessState::PLATFORM);
+        DB::table('access_states')->where('organization_id', AccessState::PLATFORM)->update(['gap_at' => null]);
+        $this->assertFalse(AuthMode::allowsLocal($person));
+        IdentTransitions::release(self::LED);
+        $this->assertTrue(AuthMode::allowsLocal($person));
+        self::synced(self::LED);
+        IdentTransitions::lead(self::LED);
+        DB::table('access_states')->where('organization_id', self::LED)->update(['synced_at' => null, 'gap_at' => now('UTC')]);
+        $this->assertFalse(AuthMode::allowsLocal($person));
+        IdentTransitions::release(self::LED);   // auch wenn Ident sie schon geführt hat
+        $this->assertTrue(AuthMode::allowsLocal($person));
+
+        self::synced(self::LED);
+        DB::table('access_states')->update(['gap_at' => null]);
+        $this->assertSame(0, AccessState::awaitingCount());
+        $this->assertTrue(AuthMode::allowsLocal($person));
+        $this->signedIn(self::PERSON, 'ident');
+        $this->assertTrue(AccessCheck::decidePlatform($claim, 'proposals.moderate')->allowed);
+    }
+
+    /** MX21 (#476): Eine stehen gebliebene Sperre aus Ident hebt nur der Betrieb auf, mit zwei Personen; mit Adresse nur Ident. */
+    public function test_leftover_ident_lock_needs_two_people(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        AccessState::applyEvent(['organization_id' => self::LED, 'module' => 'glossary', 'security_version' => 2, 'changes' => [['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-1']]]);
+        $lift = fn (array $people) => $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-21', ...$people]);
+        $both = ['--durch' => self::ADMIN, '--bestaetigt-durch' => self::ADMIN2];
+        $lift($both)->assertFailed();   // Ident ist angeschlossen und führt die Sperre
+        $this->assertTrue(AccessState::isBlocked(self::LED, AccessState::ACCOUNT, self::PERSON));
+
+        config(['eduksx.access_state.ident_url' => null]);
+        foreach ([[], ['--durch' => self::ADMIN], ['--durch' => self::ADMIN, '--bestaetigt-durch' => self::ADMIN], ['--durch' => self::ADMIN, '--bestaetigt-durch' => self::PERSON],
+            ['--durch' => self::ADMIN, '--bestaetigt-durch' => 'person@example.test']] as $people) {
+            $lift($people)->assertFailed();
+        }
+        $this->assertTrue(AccessState::isBlocked(self::LED, AccessState::ACCOUNT, self::PERSON));
+        foreach ([[self::PERSON, self::ADMIN2], [self::ADMIN, self::PERSON]] as [$first, $second]) {   // auch unter der Kennung aus Ident ist es die gesperrte Person
+            $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => 'sub-1', '--auftrag' => 'GR-2026-21', '--durch' => $first, '--bestaetigt-durch' => $second])->assertFailed();
+        }
+        $lift($both)->assertSuccessful();
+        $this->assertFalse(AccessState::isBlocked(self::LED, AccessState::ACCOUNT, self::PERSON));
+        foreach (['access.account.resumed' => self::ADMIN, 'access.account.resume_confirmed' => self::ADMIN2] as $action => $person) {
+            $entry = DB::table(SecurityLog::table())->where('action', $action)->first();
+            $this->assertNotNull($entry);
+            $this->assertSame(['console', $person, self::PERSON], [$entry->actor_type, $entry->actor_id, $entry->target_id]);
+            $this->assertStringNotContainsString($person, (string) $entry->details);   // nur dort, wo die Auskunft sucht
+        }
     }
 
     /** MX6: Auch ohne Ident kommt nichts zurück, solange das Konto verknüpft ist, und die Frist läuft weiter. */

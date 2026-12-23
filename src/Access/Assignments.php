@@ -312,7 +312,7 @@ final class Assignments
             AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
 
             // kontrolliert reaktiviert heisst auch überprüft (F28): sonst sperrt der nächste Lauf sie wieder
-            return ['state' => self::ACTIVE, 'reviewed_at' => self::now()];
+            return ['state' => self::ACTIVE, 'reviewed_at' => self::now(), 'resumed_at' => self::now()];
         }, 'access.assignment.resumed');
     }
 
@@ -376,6 +376,7 @@ final class Assignments
             }
             $now = self::now();
             DB::table(self::TABLE)->where('id', $row->id)->update([
+                ...($row->state === self::SUSPENDED ? ['resumed_at' => $now] : []),   // eine Sperre des Kontos allein setzt die Wartefrist nicht neu (MX22)
                 'state' => self::ACTIVE, 'reviewed_at' => $now, 'updated_at' => $now, 'updated_by_id' => self::SYSTEM, 'lock_version' => (int) $row->lock_version + 1,
             ]);
             self::log('access.assignment.resumed_by_order', (string) $row->organization_id, (string) $row->id, self::SYSTEM, $reference);
@@ -1134,6 +1135,7 @@ final class Assignments
             $row->basis !== null ? (string) $row->basis : null,
             $row->substitute_for !== null ? (string) $row->substitute_for : null,
             $row->delegated_from !== null ? (string) $row->delegated_from : null,
+            max(self::read((string) $row->valid_from), self::read((string) ($row->decided_at ?? $row->created_at)), self::read((string) ($row->resumed_at ?? $row->created_at))),   // rückdatiert zählt nicht (MX22)
         );
     }
 

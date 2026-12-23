@@ -3,10 +3,12 @@
 namespace EduKSX\Core\Tests\Unit\Access;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use EduKSX\Core\Access\ClaimEntry;
 use EduKSX\Core\Access\InvalidRoleClaim;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Spec\Schemas;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -237,22 +239,47 @@ final class RoleClaimTest extends TestCase
     {
         $this->assertSame(RoleClaim::PERSON, RoleClaim::read(self::example(), 'registry', self::ORGANIZATION, 'registry', self::at())->actor);
 
+        // DT1: Ein Dienst trägt Scopes und keine Rollen; die frühere Form mit direkt zugewiesener Modulrolle gilt nicht mehr
         $service = self::example();
         $service['eduksx_roles']['actor'] = 'service';
-        $this->assertNotSame([], $this->reasons($service), 'geerbte Einträge einer Person (SP17)');
-        foreach ($service['eduksx_roles']['modules']['registry'] as &$entry) {
-            $entry = ['inherited' => false, 'source_role' => $entry['role']] + $entry;
-        }
-        unset($entry);
-        $this->assertSame(RoleClaim::SERVICE, RoleClaim::read($service, 'registry', self::ORGANIZATION, 'registry', self::at())->actor);
-
-        $service['eduksx_roles']['modules']['registry'][0]['source_role'] = 'pedagogy.teacher';
-        $this->assertStringContainsString('SP17', implode(' ', $this->reasons($service)));
+        $this->assertNotSame([], $this->reasons($service));
+        $this->assertNotSame([], $this->reasons($service + ['scope' => 'registry:pupils.read']), 'Rollen neben Scopes');
+        $this->assertNotSame([], $this->reasons(self::example() + ['scope' => 'registry:pupils.read']), 'Person mit Scopes (DT3)');
 
         foreach (['ohne-akteur', 'unbekannter-akteur'] as $name) {
             $claims = json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/oidc-claims/invalid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR);
             $this->assertNotSame([], $this->reasons($claims), $name);
         }
+    }
+
+    /** MX22, #485: Der Tag im Eintrag beantwortet nur die Wartefrist; ohne Tag, mit künftigem Tag und mit Zeit nie erfüllt. */
+    public function test_valid_from_answers_the_waiting_period(): void
+    {
+        $claims = self::example();
+        $today = self::at()->setTimezone(new DateTimeZone('UTC'));
+        $held = function (?string $day, int $days = 7) use ($claims): bool {
+            foreach ($claims['eduksx_roles']['modules']['registry'] as &$entry) {
+                unset($entry['valid_from']);
+                $entry += $day !== null ? ['valid_from' => $day] : [];
+            }
+            unset($entry);
+
+            return RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at())->entries[0]->heldFor($days, self::at());
+        };
+        $day = fn (int $ago): string => $today->modify("-{$ago} days")->format('Y-m-d');
+
+        $this->assertFalse($held(null), 'Token ohne Tag bleibt gültig, die Frist gilt als nicht erfüllt');
+        $this->assertFalse($held($day(-1)));
+        $this->assertFalse($held($day(0), 1));
+        $this->assertFalse($held($day(7)), 'erst nach sieben vollen Tagen');
+        $this->assertTrue($held($day(8)));
+        $this->assertTrue($held($day(30), 29));
+
+        $claims['eduksx_roles']['modules']['registry'][0]['valid_from'] = '2026-12-01T00:00:00Z';
+        $this->assertNotSame([], $this->reasons($claims), 'nur ein Datum');
+
+        $this->expectException(InvalidArgumentException::class);
+        $held($day(8), 30);
     }
 
     /** E56, E60: Ein Gast ohne Sitzungs-ID liesse sich nicht sperren und wird abgewiesen. */

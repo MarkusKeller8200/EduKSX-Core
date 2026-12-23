@@ -9,6 +9,8 @@ use EduKSX\Core\Access\AccessDecision;
 use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\InvalidRoleClaim;
+use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Tests\TestCase;
@@ -43,6 +45,7 @@ final class AccessCheckTest extends TestCase
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.module', 'registry');
         $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access_state.ident_url', 'https://ident.example');
         $app['config']->set('eduksx.access', self::manifest());
     }
 
@@ -290,19 +293,21 @@ final class AccessCheckTest extends TestCase
     public function test_local_mode_in_production_needs_confirmation(): void
     {
         config(['eduksx.access_state.local' => true, 'eduksx.access_state.ident_url' => null]);
+        $local = self::claim(['iss' => LocalClaim::ISSUER]);
+        $this->assertSame(AccessDecision::SOURCE, AccessCheck::decide(self::claim(), self::request())->reason, 'ohne Adresse von Ident gilt kein Token von dort (MX21)');
         $this->assertTrue(AccessState::local());
-        $this->assertTrue(AccessCheck::decide(self::claim(), self::request('pupils.write'))->allowed, 'lokal veraltet der Stand nie');
+        $this->assertTrue(AccessCheck::decide($local, self::request('pupils.write'))->allowed, 'lokal veraltet der Stand nie');
 
         $this->app->detectEnvironment(fn (): string => 'production');
         $this->assertFalse(AccessState::local());
         $this->assertTrue(AccessState::localUnconfirmed());
-        $this->assertSame(AccessDecision::LOCAL_UNCONFIRMED, AccessCheck::decide(self::claim(), self::request())->reason);
-        $this->assertSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
+        $this->assertSame(AccessDecision::LOCAL_UNCONFIRMED, AccessCheck::decide($local, self::request())->reason);
+        $this->assertSame([], AccessCheck::scopes($local, self::request(), self::TYPES));
         $this->artisan('eduksx:zugriffsstand')->expectsOutputToContain('nicht bestätigt')->assertFailed();
 
         config(['eduksx.access_state.local_production' => true]);
         $this->assertTrue(AccessState::local());
-        $this->assertTrue(AccessCheck::decide(self::claim(), self::request('pupils.write'))->allowed);
+        $this->assertTrue(AccessCheck::decide($local, self::request('pupils.write'))->allowed);
 
         config(['eduksx.access_state.local_production' => false, 'eduksx.access_state.ident_url' => 'https://ident.example']);
         $this->assertFalse(AccessState::localUnconfirmed(), 'mit Ident ist der Schalter ohne Wirkung');
@@ -322,10 +327,9 @@ final class AccessCheckTest extends TestCase
         $this->assertSame([], AccessCheck::scopes($guest, self::request(), self::TYPES));
         $this->assertTrue(AccessCheck::decide($guest, self::request('pupils.contact'))->allowed, 'für Gäste zugelassenes Recht');
 
-        $service = $roles('service');   // Modulrollen direkt zugewiesen, nie geerbt (SP17)
-        $service['eduksx_roles']['modules'] = array_map(fn (array $entries): array => array_map(
-            fn (array $entry): array => ['inherited' => false, 'source_role' => $entry['role']] + $entry, $entries), $service['eduksx_roles']['modules']);
-        $this->assertSame(AccessDecision::ACTOR, AccessCheck::decide(self::claim($service), self::request('pupils.contact'))->reason);
+        // Dienste mit Token von Ident tragen Scopes, nie Rollen (DT1); AccessTokenVerifier prüft sie
+        $this->expectException(InvalidRoleClaim::class);
+        self::claim($roles('service'));
     }
 
     /** E33, E68: Ein protokollpflichtiger Entscheid ist gekennzeichnet und geht ohne Rollen und Geltungsbereiche ans Protokoll. */
@@ -341,7 +345,7 @@ final class AccessCheckTest extends TestCase
 
         $this->assertTrue($decision->allowed);
         $this->assertTrue($decision->audit);
-        $this->assertSame([['ability' => 'pupils.read', 'allowed' => true, 'reason' => AccessDecision::ALLOWED, 'assignments' => ['a-17', 'a-23'], 'actor' => 'person', 'subject' => '312845729384756201', 'organization_id' => self::ORG, 'configuration_version' => '42', 'context' => 'organization']], $entries);
+        $this->assertSame([['ability' => 'pupils.read', 'allowed' => true, 'reason' => AccessDecision::ALLOWED, 'assignments' => ['a-17', 'a-23'], 'actor' => 'person', 'subject' => '312845729384756201', 'organization_id' => self::ORG, 'configuration_version' => '42', 'context' => 'organization', 'source' => 'ident']], $entries);
 
         $this->assertNotSame([], AccessCheck::scopes(self::claim(), self::request(), self::TYPES));
         $this->assertTrue($entries[1]['query']);

@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (80): Vorabversion 0.12.0-beta.5 mit den Nachträgen zu Ident (#472, #476, #477, #485; Rollenkonzept 1.48) und dem
+> Abmelden ohne aufbewahrte Angaben zur Person (FA8), zum Prüfen auf test.
+>
 > Stand 23.12.2026 (79): Vorabversion 0.12.0-beta.4 mit der Zugangsrolle (#470) und der wirksamen festen Rolle der Notfallkonten (#481).
 >
 > Stand 23.12.2026 (78): Zugangsrolle ohne Rechte (#470, Rollenkonzept 1.47) im Test, für 0.12.0.

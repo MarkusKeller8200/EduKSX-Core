@@ -1,0 +1,13 @@
+{
+  "iss": "https://ident.eduksx.ch",
+  "sub": "svc-312845729384756299",
+  "aud": "glossary",
+  "exp": 1797500300,
+  "iat": 1797500000,
+  "scope": "glossary:terms.read",
+  "eduksx_platform": {
+    "version": "42",
+    "actor": "service",
+    "modules": {}
+  }
+}

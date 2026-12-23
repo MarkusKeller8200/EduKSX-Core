@@ -32,6 +32,8 @@ use stdClass;
  * - {@see unlinkOwn()}: die Person selbst, nur solange ihr ein anderer Anmeldeweg bleibt.
  * - {@see links()}, {@see unlinkFor()}, {@see release()}: die Kontoverwaltung, mit frischem zweitem Faktor und nie am eigenen
  *   Konto. Nach ihrem Lösen verknüpft die Person erst wieder nach der Freigabe ({@see RELEASE_DAYS} Tage gültig).
+ * - {@see unlinkAfterChange()}: das Modul, wenn die Verwaltung oder ein Befehl auf dem Server die E-Mail-Adresse ändert oder den
+ *   zweiten Faktor zurücksetzt (VK14, #477).
  * - {@see ambiguous()}, {@see clarify()}: Konten mit mehreren Verknüpfungen zum selben Anbieter aus der Zeit vor #453. Sie
  *   ruhen, bis die Kontoverwaltung mit der Person geklärt hat, welche gilt, und die übrigen gelöst hat (VK8). Hat der Anbieter
  *   inzwischen eine gelöscht, ruht das Konto weiter, bis sie die verbliebene ausdrücklich bestätigt oder löst (VK10).
@@ -46,6 +48,15 @@ final class LinkManagement
 {
     /** So lange gilt die Freigabe zum neuen Verknüpfen (VK4). */
     public const RELEASE_DAYS = 7;
+
+    /** Anlass: Die Kontoverwaltung hat die E-Mail-Adresse geändert (VK14). */
+    public const EMAIL_CHANGED = 'email_changed';
+
+    /** Anlass: Der zweite Faktor wurde zurückgesetzt (VK14). */
+    public const SECOND_FACTOR_RESET = 'second_factor_reset';
+
+    /** Abschliessend; weitere Anlässe brauchen einen Entscheid im Konzept. */
+    public const CAUSES = [self::EMAIL_CHANGED, self::SECOND_FACTOR_RESET];
 
     private const ATTEMPTS = 5;
 
@@ -108,12 +119,95 @@ final class LinkManagement
         rescue(fn () => $accounts->linkChanged($account, (string) $provider, 'unlinked'));
     }
 
-    /** Nach dem Lösen durch die Kontoverwaltung eine neue Verknüpfung befristet freigeben (VK4). */
+    /**
+     * Alle Verknüpfungen eines Kontos lösen, weil sich etwas am Konto geändert hat (VK14; #477). Ohne eigene Bestätigung: Das
+     * Modul sichert die Änderung selbst ab, nie schwächer als hier beim Lösen (frischer zweiter Faktor, Recht zur
+     * Kontoverwaltung, nie am eigenen Konto), und ruft dies in derselben Transaktion auf:
+     *
+     *     DB::transaction(function () use ($konto, $verwaltung, $adresse): void {
+     *         $konto->update(['email' => $adresse]);
+     *         LinkManagement::unlinkAfterChange($konto->id, LinkManagement::EMAIL_CHANGED, $verwaltung->id);
+     *     });
+     *
+     * Alles oder nichts. Danach verknüpft die Person erst nach der Freigabe neu, auch wenn vorher schon eine bestand; wer die
+     * Änderung ausgelöst hat, gibt nicht selbst frei (`release_by_other`). Nach dem Abschluss ruft der Core `linkChanged()` auf.
+     * Ändert sich die E-Mail-Adresse, benachrichtigt das Modul zusätzlich die bisherige Adresse; nur es kennt sie.
+     * Besteht nur noch die Sperre, wird die Änderung dort vermerkt; ohne Verknüpfung und ohne Sperre geschieht nichts.
+     *
+     * @param  string  $cause  {@see CAUSES}
+     * @param  string  $actorId  Konto der handelnden Person, auch bei einem Befehl auf dem Server
+     * @param  string|null  $serverReference  nur bei einem Befehl auf dem Server und dort Pflicht: Geschäftsnummer, ohne Namen
+     * @param  bool  $sessionsEnded  Das Modul hat in derselben Transaktion schon alle Sitzungen des Kontos beendet; nötig, wenn der
+     *                               Anbieter nicht mehr eingerichtet ist
+     * @return int Anzahl der gelösten Verknüpfungen
+     *
+     * @throws FederationFailed `unlink_refused` am eigenen, unbekannten oder nicht verwalteten Konto; `not_configured`, wenn
+     *                          niemand die Sitzungen beenden kann
+     * @throws InvalidArgumentException bei einem anderen Anlass oder einer ungültigen Geschäftsnummer
+     */
+    public static function unlinkAfterChange(string $accountId, string $cause, string $actorId, ?string $serverReference = null, bool $sessionsEnded = false): int
+    {
+        if (! in_array($cause, self::CAUSES, true)) {
+            throw new InvalidArgumentException('Verknüpfung lösen: nur die Anlässe '.implode(', ', self::CAUSES).' (VK14).');
+        }
+        if ($serverReference !== null && preg_match(RoleRequest::REFERENCE_PATTERN, $serverReference) !== 1) {
+            throw new InvalidArgumentException('Verknüpfung lösen auf dem Server: Geschäftsnummer aus Buchstaben, Ziffern, Punkt, Schrägstrich und Bindestrich, höchstens 50 Zeichen, ohne Namen.');
+        }
+        $accounts = self::accounts();
+        $account = $accounts->find($accountId);
+        $actor = $accounts->find($actorId);
+        $by = $serverReference === null ? 'management' : 'operator';
+        if ($account === null || $actor === null) {
+            throw FederationFailed::because('unlink_refused');   // ohne Eintrag: Die Angabe könnte eine Adresse statt einer ID sein (VK7)
+        }
+        if (strtolower($accountId) === strtolower($actorId) || $accounts->isLocked($actor) || ($by === 'management' && ! $accounts->mayManageLinks($actor, $account))) {
+            self::refuse(null, $accountId, $actorId, 'unlink_refused', $by);
+        }
+        $extra = ['cause' => $cause] + ($serverReference !== null ? ['reference' => $serverReference] : []);
+        $person = new Actor($by === 'operator' ? 'console' : 'user', $actorId);
+
+        return DB::transaction(function () use ($accounts, $accountId, $actorId, $by, $extra, $person, $sessionsEnded): int {
+            $blocks = IdentityLinks::blocks($accountId);
+            $rows = DB::table(Federation::TABLE)->where('account_id', $accountId)->orderBy('linked_at')->orderBy('id')->lockForUpdate()->get();
+            foreach ($rows as $row) {
+                self::remove($row, self::providerOf((string) $row->issuer), $by, $person, $accounts, $sessionsEnded, $extra);
+            }
+            $issuers = array_values(array_unique($rows->map(fn (stdClass $row): string => (string) $row->issuer)->all()));
+            // auch bestehende Sperren: Wer das Konto seither ändert, gibt es ebenfalls nicht frei
+            foreach (array_unique([...$issuers, ...array_map(strval(...), array_keys($blocks))]) as $issuer) {
+                IdentityLinks::block($issuer, $accountId, $actorId);
+            }
+            $withdrawn = array_diff(array_map(strval(...), array_keys(array_filter($blocks))), $issuers);
+            foreach ($withdrawn as $issuer) {
+                FederationAudit::link('identity.release_withdrawn', self::providerOf($issuer), $accountId, $person, $by, $extra);
+            }
+            $providers = array_unique(array_map(fn (string $issuer): string => (string) self::providerOf($issuer), $issuers));
+            DB::afterCommit(function () use ($accounts, $accountId, $providers): void {
+                foreach ($providers as $provider) {
+                    rescue(function () use ($accounts, $accountId, $provider): void {
+                        $account = $accounts->find($accountId);
+                        if ($account !== null) {
+                            $accounts->linkChanged($account, $provider, 'unlinked');
+                        }
+                    });
+                }
+            });
+
+            return $rows->count();
+        });
+    }
+
+    /** Nach dem Lösen durch die Kontoverwaltung eine neue Verknüpfung befristet freigeben (VK4), nie durch die Person, deren Änderung am Konto sie gelöst hat (VK14). */
     public static function release(Request $request, string $accountId, string $provider): void
     {
         [$accounts, $manager] = self::manager($request);
         $account = self::managed($accounts, $manager, $accountId, $provider);
-        if (! IdentityLinks::release(self::issuer($provider), $accountId, CarbonImmutable::now()->addDays(self::RELEASE_DAYS))) {
+        try {
+            $released = IdentityLinks::release(self::issuer($provider), $accountId, CarbonImmutable::now()->addDays(self::RELEASE_DAYS), (string) $manager->getAuthIdentifier());
+        } catch (FederationFailed $e) {
+            self::refuse($provider, $accountId, (string) $manager->getAuthIdentifier(), $e->reason, 'management');
+        }
+        if (! $released) {
             throw FederationFailed::because('unlink_refused');   // nichts gesperrt
         }
         FederationAudit::link('identity.relink_released', $provider, $accountId, new Actor('user', (string) $manager->getAuthIdentifier()), 'management');
@@ -257,15 +351,16 @@ final class LinkManagement
      * Lösen in einer Transaktion: Scheitert das Beenden der Sitzungen, bleibt die Verknüpfung.
      *
      * @param  'self'|'management'|'operator'|'provider'  $by
+     * @param  array{cause?: string, reference?: string}  $extra
      */
-    private static function remove(stdClass $row, ?string $provider, string $by, Actor $actor, ?ManagesIdentityLinks $accounts, bool $sessionsEnded = false): void
+    private static function remove(stdClass $row, ?string $provider, string $by, Actor $actor, ?ManagesIdentityLinks $accounts, bool $sessionsEnded = false, array $extra = []): void
     {
         if (! $sessionsEnded && ! self::endsSessions($provider, $accounts)) {
             throw FederationFailed::because('not_configured');
         }
         $issuer = (string) $row->issuer;
         $accountId = (string) $row->account_id;
-        DB::transaction(function () use ($row, $issuer, $accountId, $provider, $by, $actor, $accounts): void {
+        DB::transaction(function () use ($row, $issuer, $accountId, $provider, $by, $actor, $accounts, $extra): void {
             $links = DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->orderBy('linked_at')->orderBy('id')->lockForUpdate()->get(['id', 'linked_at']);
             if (! IdentityLinks::drop((string) $row->id)) {
                 throw FederationFailed::because('unlink_refused');   // inzwischen gelöst
@@ -282,7 +377,7 @@ final class LinkManagement
             if ($provider !== null) {
                 $accounts?->endingLink($accountId, $provider);
             }
-            FederationAudit::link('identity.unlinked', $provider, $accountId, $actor, $by);
+            FederationAudit::link('identity.unlinked', $provider, $accountId, $actor, $by, $extra);
             $second = $links->get(1);
             if ($second !== null) {
                 // Handlungen aus dieser Zeit lassen sich nicht eindeutig einer Person zuordnen (VK11)
@@ -343,10 +438,18 @@ final class LinkManagement
         return $account;
     }
 
-    /** @param  'self'|'management'  $by */
+    /** @param  'self'|'management'|'operator'  $by */
     private static function refuse(?string $provider, string $accountId, string $actorId, string $reason, string $by): never
     {
-        FederationAudit::link('identity.unlink_refused', $provider, $accountId, new Actor('user', $actorId), $by, ['reason' => $reason], 'denied');
+        $write = fn () => FederationAudit::link('identity.unlink_refused', $provider, $accountId, new Actor($by === 'operator' ? 'console' : 'user', $actorId), $by, ['reason' => $reason], 'denied');
+        // die Abweisung bleibt im Protokoll, auch wenn das Modul seine Transaktion zurücknimmt, auf jeder Ebene
+        $record = function () use (&$record, $write): void {
+            $write();
+            if (DB::transactionLevel() > 0) {
+                DB::afterRollBack($record);
+            }
+        };
+        $record();
 
         throw FederationFailed::because($reason);
     }

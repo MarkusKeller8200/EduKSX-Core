@@ -227,18 +227,21 @@ final class LinkLabelTest extends TestCase
         $this->assertSame([], $this->ident->endedSessions);
     }
 
-    public function test_id_token_bleibt_wenn_die_adresse_ohnehin_angefordert_ist_oder_die_einstellung_aus_ist(): void
+    public function test_id_token_mit_angaben_zur_person_wird_nie_aufbewahrt(): void
     {
         $this->loginOverGuard();
+        $extra = $this->ident->extraClaims;
+        $this->ident->extraClaims = [];
         IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
         config(['eduksx.federation.link_label' => null]);
         $this->get($this->ident->authorize((string) $this->get('/neu-anmelden')->headers->get('Location')))->assertRedirect('/start/17');
         $this->assertNotNull($this->heldIdToken());
 
+        $this->ident->extraClaims = $extra;
         config(['eduksx.federation.link_label' => 'email', 'eduksx.federation.profile_claims' => ['email'], 'eduksx.federation.providers.ident.scopes' => ['openid', 'email', 'offline_access']]);
         $this->app['auth']->forgetGuards();
         $this->get($this->ident->authorize((string) $this->get('/neu-anmelden')->headers->get('Location')))->assertRedirect('/start/17');
-        $this->assertNotNull($this->heldIdToken());
+        $this->assertNull($this->heldIdToken(), 'FA8: auch bei jeder Anmeldung angefordert nie');
     }
 
     /** Kontomodell, das über den Guard anmeldet; nur dann hält der Core einen Claim-Zustand. */

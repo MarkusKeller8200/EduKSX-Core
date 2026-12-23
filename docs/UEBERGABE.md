@@ -15,6 +15,10 @@ danach wird er geschlossen.
 | #470: Zugangsrolle ohne Rechte (Architektur RO27, Rollenkonzept 1.47), freigegeben per Kachel vom 23.12.2026; Ruhen und Löschen führt das Modul | Im Test |
 | #481: Feste Rolle der Notfallkonten gibt ihr Recht frei (F108 p), freigegeben per Kachel vom 23.12.2026; Seite «Notfallkonto» der Registry auf test prüfen | Im Test |
 | Vorabversion 0.12.0-beta.4 mit #470 und #481 | Im Test |
+| Vorabversion 0.12.0-beta.5 mit #472, #476, #477, #485 (Rollenkonzept 1.48) und dem Abmelden nach FA8; freigegeben per Kacheln vom 23.12.2026. Zwei Migrationen sind Pflicht (`triggered_by_ids`, `resumed_at`) | Im Test |
+| #489: Name und Adresse in einer zweiten Anfrage (FA8), freigegeben; Registry und Glossary #826 warten darauf | Offen |
+| #487: Organisation je Installation, Token ohne Rollen nur bei «nur Anmeldung» (OA5, OA6), freigegeben | Offen |
+| #488: Abgleich je Konto ohne Organisation (BA17), freigegeben; wartet auf EduKSX-Ident #169 | Offen |
 | #468: Manifestversion mit Ident abgleichen (E24), vor dem Einsatz mit Ident ausserhalb von test; freigegeben, wartet auf den Vertrag (EduKSX-Architektur #359) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |

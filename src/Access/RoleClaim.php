@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Access;
 
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -87,6 +88,15 @@ final readonly class RoleClaim
     }
 
     /**
+     * Wartefrist der zweiten Person (MX22; #485): Beruht dieser Entscheid auf einer Zuweisung, die seit mindestens `$days` vollen
+     * Tagen gilt (1 bis 29)? `$decision` ist der Entscheid zu diesem Claim über das Recht zur Freigabe. Fehlt der Tag im Token: nein.
+     */
+    public function heldFor(AccessDecision $decision, int $days, ?DateTimeInterface $now = null): bool
+    {
+        return HeldFor::decision($this->entriesAt($now ?? CarbonImmutable::now()), $decision, $days, $now ?? CarbonImmutable::now());
+    }
+
+    /**
      * @param  mixed  $claims  Claims eines bereits verifizierten Tokens (Array oder Objekt)
      * @param  string  $module  Schlüssel des eigenen Moduls
      * @param  string  $organizationId  Zielorganisation der laufenden Anfrage
@@ -101,7 +111,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_from?: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         if (! isset($data['eduksx_roles'])) {
@@ -137,12 +147,7 @@ final readonly class RoleClaim
                     $reasons[] = "Zuweisung «{$entry['assignment']}»: Geltungsbereich «{$type}» steht nie im Token (E45).";
                 }
             }
-            if ($roles['actor'] === self::SERVICE) {
-                // direkt zugewiesene Modulrolle ohne Funktionsrolle: Die Quellrolle ist sie selbst, nicht der Katalog (SP17)
-                if ($entry['source_role'] !== $entry['role']) {
-                    $reasons[] = "Zuweisung «{$entry['assignment']}»: Bei einem Servicekonto ist die Quellrolle die Modulrolle selbst (SP17).";
-                }
-            } elseif (RoleCatalog::keyProblems($entry['source_role']) !== []) {
+            if (RoleCatalog::keyProblems($entry['source_role']) !== []) {
                 $reasons[] = "Zuweisung «{$entry['assignment']}»: Quellrolle «{$entry['source_role']}» ist kein gültiger Schlüssel (R20).";
             }
             try {
@@ -161,6 +166,7 @@ final readonly class RoleClaim
                 validUntil: $validUntil,
                 delegated: $entry['delegated'] ?? false,
                 delegatedFrom: $entry['delegated_from'] ?? null,
+                validFrom: HeldFor::parse($entry['valid_from'] ?? null),
             );
         }
         if ($roles['actor'] === self::GUEST && ! isset($data['sid'])) {

@@ -62,6 +62,9 @@ final class AuthMode
     /** @var (Closure(string): bool)|null */
     private static ?Closure $functionalRoles = null;
 
+    /** @var (Closure(): bool)|null */
+    private static ?Closure $linkedPaused = null;
+
     /** @var (Closure(string): bool)|null */
     private static ?Closure $externalWithRole = null;
 
@@ -198,15 +201,20 @@ final class AuthMode
     /**
      * Darf sich dieses Konto lokal anmelden? `local`: ja. `federated`: nur Notfallkonten. `mixed`: zusätzlich
      * selbstregistrierte Externe ohne Verwaltungsrechte (Auflage 4) oder nur mit solchen, die ein Modul neben Ident
-     * lokal führen darf ({@see ExternalPrivileges}, MX8).
+     * lokal führen darf ({@see ExternalPrivileges}, MX8). Ein verknüpftes Konto nie, solange nach dem Wiedereintragen der
+     * Adresse von Ident der Sperrstand noch nicht abgeglichen ist (MX21).
      */
     public static function allowsLocal(Authenticatable $account): bool
     {
         $mode = self::current();
+        $accounts = Federation::accounts();
+        if (self::$linkedPaused !== null && ! ($accounts instanceof ModeAccounts && $accounts->isEmergency($account))
+            && IdentAccounts::isLinked((string) $account->getAuthIdentifier()) && (self::$linkedPaused)()) {
+            return false;
+        }
         if ($mode === 'local') {
             return true;
         }
-        $accounts = Federation::accounts();
         if (! $accounts instanceof ModeAccounts) {
             return false;
         }
@@ -230,6 +238,18 @@ final class AuthMode
     {
         self::$functionalRoles = $check;
         self::$externalWithRole = $externalWithRole;
+    }
+
+    /**
+     * Prüfung des Core, ob verknüpfte Konten auf den Abgleich mit Ident warten (MX21); setzt der CoreServiceProvider.
+     *
+     * @internal
+     *
+     * @param  (Closure(): bool)|null  $check
+     */
+    public static function linkedPausedUsing(?Closure $check): void
+    {
+        self::$linkedPaused = $check;
     }
 
     private static function mayStayLocal(AccountResolver $accounts, Authenticatable $account): bool
@@ -273,7 +293,7 @@ final class AuthMode
         $accounts = Federation::accounts();
         $id = (string) $account->getAuthIdentifier();
         if (IdentAccounts::isLinked($id)) {
-            self::log('auth.local_login_linked', $id, ['mode' => self::current()]);   // hat in dieser Sitzung nur Grundrechte (MX5, MX16)
+            self::log('auth.local_login_linked', $id, ['mode' => self::current()], organizationId: Federation::fixedOrganization());   // hat in dieser Sitzung nur Grundrechte (MX5, MX16)
         }
         if (self::current() === 'local' || ! $accounts instanceof ModeAccounts || ! $accounts->isEmergency($account)) {
             return;
@@ -419,13 +439,13 @@ final class AuthMode
     }
 
     /** @param  array<string, mixed>  $details */
-    private static function log(string $event, ?string $accountId, array $details, ?string $reason = null, ?Actor $actor = null): void
+    private static function log(string $event, ?string $accountId, array $details, ?string $reason = null, ?Actor $actor = null, ?string $organizationId = null): void
     {
         if (! in_array($event, self::EVENTS, true) || ! SecurityLog::installed()) {
             return;
         }
         $actor ??= $accountId !== null && Str::isUuid($accountId) ? new Actor('user', $accountId) : Actor::system();
         $reasons = [...AuthModeRefused::REASONS, 'command', 'federation_grace'];
-        LocalLogin::log($event, null, $actor, $details, $reason !== null && in_array($reason, $reasons, true) ? $reason : null);
+        LocalLogin::log($event, $organizationId, $actor, $details, $reason !== null && in_array($reason, $reasons, true) ? $reason : null);
     }
 }

@@ -40,6 +40,7 @@ final class AccessStateTest extends TestCase
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.module', 'registry');
         $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access_state.ident_url', 'https://ident.example');
     }
 
     protected function setUp(): void
@@ -327,7 +328,7 @@ final class AccessStateTest extends TestCase
     /** R44, E52: Im lokalen Betrieb schreibt der lokale Baustein unmittelbar; der Stand veraltet nie. */
     public function test_local_operation_records_directly(): void
     {
-        config(['eduksx.access_state.local' => true]);
+        config(['eduksx.access_state.local' => true, 'eduksx.access_state.ident_url' => null]);
 
         $this->assertFalse(AccessState::isStale(self::ORG));
         $this->assertSame(1, AccessState::record(self::ORG, AccessState::ACCOUNT, 'locked', self::SUB));

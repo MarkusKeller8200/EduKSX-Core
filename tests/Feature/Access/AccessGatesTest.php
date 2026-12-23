@@ -39,6 +39,7 @@ final class AccessGatesTest extends TestCase
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.module', 'registry');
         $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access_state.ident_url', 'https://ident.example');
         $app['config']->set('eduksx.access', self::manifest());
     }
 

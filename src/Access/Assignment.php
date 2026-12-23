@@ -33,6 +33,7 @@ final readonly class Assignment
      * @param  string|null  $basis  Grundlage: Verweis auf Vertrag, Auftrag oder Verfahren (E49); keine Namen und keine Gründe
      * @param  string|null  $substituteFor  Konto der vertretenen Person bei einer Stellvertretung (E30)
      * @param  string|null  $delegatedFrom  Quellzuweisung bei einer Delegation durch die Inhaberin bzw. den Inhaber
+     * @param  DateTimeImmutable|null  $heldSince  Seit wann das Konto die Zuweisung wirklich hat: der Beginn, frühestens die Genehmigung oder das letzte Entsperren; nur bei gespeicherten Zuweisungen (MX22)
      */
     public function __construct(
         public string $actor,
@@ -46,6 +47,7 @@ final readonly class Assignment
         public ?string $basis = null,
         public ?string $substituteFor = null,
         public ?string $delegatedFrom = null,
+        public ?DateTimeImmutable $heldSince = null,
     ) {}
 
     /** Gilt die Zuweisung zu diesem Zeitpunkt (Beginn inklusiv, Ende exklusiv)? */

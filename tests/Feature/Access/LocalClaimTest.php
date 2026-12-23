@@ -104,6 +104,27 @@ final class LocalClaimTest extends TestCase
         return new Assignment(...$values);
     }
 
+    /** MX22, #485: Lokal zählt der Beginn, bei rückdatierten Zuweisungen erst die Vergabe; der Claim nennt höchstens 30 Tage zurück. */
+    public function test_waiting_period_of_local_assignments(): void
+    {
+        $start = CarbonImmutable::now('UTC');
+        $id = Assignments::request(self::assignment(['validFrom' => $start->subDays(60)->toDateTimeImmutable()]), 'konto-1');
+        $held = fn (): bool => LocalClaim::forAccount(self::ORG, 'konto-17')->entries[0]->heldFor(7, CarbonImmutable::now());
+
+        $this->assertFalse($held());
+        CarbonImmutable::setTestNow($start->addDays(9));
+        $this->assertTrue($held());
+        CarbonImmutable::setTestNow($start->addDays(90));
+        $this->assertSame($start->addDays(60)->format('Y-m-d'), LocalClaim::forAccount(self::ORG, 'konto-17')->entries[0]->validFrom?->format('Y-m-d'));
+
+        // nach dem Entsperren beginnt die Frist neu (MX22)
+        Assignments::suspend($id, 'konto-1');
+        Assignments::resume($id, 'konto-1');
+        $this->assertFalse($held());
+        CarbonImmutable::setTestNow($start->addDays(99));
+        $this->assertTrue($held());
+    }
+
     /** @param  array<string, string>  $scopes  Bereiche des Objekts, je Typ eine ID */
     private static function allowed(RoleClaim $claim, string $ability, array $scopes): bool
     {

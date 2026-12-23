@@ -12,6 +12,7 @@
         {
           "role": "editor",
           "assignment": "p-4",
+          "valid_from": "2026-11-23",
           "valid_until": "2027-06-30T22:00:00Z"
         }
       ]

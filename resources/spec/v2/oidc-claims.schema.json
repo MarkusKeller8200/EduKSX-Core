@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v2/oidc-claims.schema.json",
-  "title": "EduKSX S1 – Claims im ID-Token (Version 2)",
-  "description": "Claims, die EduKSX-Ident im ID-Token (und Userinfo) an Module liefert (Plattform S1). Version 2 ersetzt die Rollenliste je Modul durch Einträge je Zuweisung nach dem Rollenkonzept im Core (docs/KONZEPT-ROLLEN.md, Abschnitt «Claim und Entzug», E22, E23, E38). Ein Token gilt für genau eine Organisation und ein Modul. Der lokale Baustein ohne Ident liefert dieselbe Struktur. Unbekannte zusätzliche Claims sind erlaubt und werden von Modulen ignoriert. Ein Token trägt eduksx_roles oder eduksx_platform oder beide; eduksx_orgs ist nur mit eduksx_roles Pflicht (Rollenkonzept im Core, E63).",
+  "title": "EduKSX S1 – Claims im ID-Token und im Zugriffstoken eines Dienstes (Version 2)",
+  "description": "Claims, die EduKSX-Ident im ID-Token (und Userinfo) an Module liefert (Plattform S1). Version 2 ersetzt die Rollenliste je Modul durch Einträge je Zuweisung nach dem Rollenkonzept im Core (docs/KONZEPT-ROLLEN.md, Abschnitt «Claim und Entzug», E22, E23, E38). Ein Token gilt für genau eine Organisation und ein Modul. Der lokale Baustein ohne Ident liefert dieselbe Struktur. Unbekannte zusätzliche Claims sind erlaubt und werden von Modulen ignoriert. Ein Token trägt eduksx_roles oder eduksx_platform oder beide; eduksx_orgs ist nur mit eduksx_roles Pflicht (Rollenkonzept im Core, E63). Das Zugriffstoken eines Dienstes (actor = service) trägt keine Rollen: modules ist leer, die Rechte stehen im Claim scope (KONZEPT-ROLLEN §8i, DT1 bis DT3). Tokens von Personen und Gästen tragen nie scope.",
   "type": "object",
   "required": [
     "iss",
@@ -88,6 +88,79 @@
               }
             }
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "eduksx_roles"
+            ],
+            "properties": {
+              "eduksx_roles": {
+                "properties": {
+                  "actor": {
+                    "const": "service"
+                  }
+                },
+                "required": [
+                  "actor"
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "eduksx_platform"
+            ],
+            "properties": {
+              "eduksx_platform": {
+                "properties": {
+                  "actor": {
+                    "const": "service"
+                  }
+                },
+                "required": [
+                  "actor"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "scope"
+        ],
+        "not": {
+          "required": [
+            "eduksx_roles",
+            "eduksx_platform"
+          ]
+        },
+        "properties": {
+          "email": false,
+          "email_verified": false,
+          "given_name": false,
+          "family_name": false,
+          "name": false,
+          "locale": false,
+          "amr": false,
+          "eduksx_passkey_required": false,
+          "nonce": false,
+          "auth_time": false,
+          "eduksx_orgs": {
+            "maxItems": 1
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "scope"
+          ]
         }
       }
     }
@@ -181,9 +254,16 @@
       "type": "boolean",
       "description": "Merkmal «unter der Passkey-Pflicht» (KONZEPT-ANMELDUNG §3d, PM1 bis PM8): true, wenn das Modul für dieses Konto den Passkey-Beleg aus `amr` verlangt; sonst false. Ident setzt den Wert in jedem ID-Token für das Konto einer Person ausdrücklich; Servicekonten und Gäste erhalten das Merkmal nicht. Nur im ID-Token. Nennt keinen Grund. Module werten es nur bei der Anmeldung und bei der erneuten Bestätigung aus und speichern, protokollieren oder zeigen es nie. Fehlt es oder ist es kein Wahrheitswert und setzt das Modul die Pflicht durch, gilt das Konto als unter der Pflicht (PM3)."
     },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "^[a-z][a-z0-9]{1,15}:[a-z0-9_.]+( [a-z][a-z0-9]{1,15}:[a-z0-9_.]+)*$",
+      "description": "Nur im Zugriffstoken eines Dienstes (actor = service): die zugewiesenen Scopes in der Form <modul>:<ressource>.<aktion> (API C2), durch je ein Leerzeichen getrennt. Zulässig sind nur Scopes, die das Zielmodul im Steckbrief anbietet und deren Rechte im Manifest Dienste zulassen. Ein Token einer Person oder eines Gastes trägt den Claim nie (KONZEPT-ROLLEN §8i, DT1 bis DT3). Ein Dienst-Token trägt genau einen Kontext, höchstens eine Organisation und keine Angaben zu einer Person (Name, E-Mail-Adresse, Sprache, amr)."
+    },
     "eduksx_orgs": {
       "type": "array",
-      "description": "Auswahlliste der bestätigten Organisationen der Person. Gewährt keine Rechte.",
+      "description": "Organisation des Tokens, reine Anzeige; gewährt keine Rechte. Höchstens ein Eintrag (KONZEPT-ANMELDUNG OA7, entschieden 23.12.2026): nie die Liste aller Organisationen der Person; leer, wo das Token keine Organisation trägt.",
       "items": {
         "type": "object",
         "required": [
@@ -209,11 +289,12 @@
             "description": "Reine Anzeige; gewährt keine Rechte. Rechte folgen allein aus eduksx_roles."
           }
         }
-      }
+      },
+      "maxItems": 1
     },
     "eduksx_roles": {
       "type": "object",
-      "description": "Wirksame Modulrollen der Person in der Zielorganisation, je Zuweisung mit kurzer Herkunft. Ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstands und enthält keine Fachdaten. Bei actor = service stammt jeder Eintrag aus einer direkt zugewiesenen Modulrolle: source_role nennt diese Modulrolle (gleicher Wert wie role), inherited ist false und Delegation gibt es nicht (SP17).",
+      "description": "Wirksame Modulrollen der Person in der Zielorganisation, je Zuweisung mit kurzer Herkunft. Ersetzt nicht die Prüfung des aktuellen Berechtigungs- und Sperrstands und enthält keine Fachdaten. Bei actor = service ist modules leer: Ein Dienst trägt keine Rollen, seine Rechte stehen im Claim scope (KONZEPT-ROLLEN §8i).",
       "required": [
         "organization_id",
         "version",
@@ -269,23 +350,7 @@
       "then": {
         "properties": {
           "modules": {
-            "additionalProperties": {
-              "items": {
-                "properties": {
-                  "inherited": {
-                    "const": false
-                  },
-                  "delegated": {
-                    "const": false
-                  }
-                },
-                "not": {
-                  "required": [
-                    "delegated_from"
-                  ]
-                }
-              }
-            }
+            "maxProperties": 0
           }
         }
       }
@@ -325,6 +390,23 @@
             "items": {
               "$ref": "#/$defs/platform_entry"
             }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "actor": {
+            "const": "service"
+          }
+        },
+        "required": [
+          "actor"
+        ]
+      },
+      "then": {
+        "properties": {
+          "modules": {
+            "maxProperties": 0
           }
         }
       }
@@ -436,7 +518,7 @@
         },
         "inherited": {
           "type": "boolean",
-          "description": "true, wenn die Modulrolle über eine Elternrolle kommt; der Core filtert dann nicht vererbbare Rechte am einzelnen Recht (R27). Bei einem Servicekonto immer false."
+          "description": "true, wenn die Modulrolle über eine Elternrolle kommt; der Core filtert dann nicht vererbbare Rechte am einzelnen Recht (R27)."
         },
         "assignment": {
           "type": "string",
@@ -447,7 +529,13 @@
         "source_role": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
-          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt, z. B. pedagogy.teacher oder org.pedagogy.cycle3_head; bei einem Servicekonto (actor = service) die direkt zugewiesene Modulrolle selbst, gleich wie in spec/v2/access-assignment. Die Gleichheit mit role prüft der Core, nicht das Schema."
+          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt, z. B. pedagogy.teacher oder org.pedagogy.cycle3_head. Ein Dienst (actor = service) trägt keine Einträge: Seine Rechte stehen im Claim scope (KONZEPT-ROLLEN §8i)."
+        },
+        "valid_from": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Tag, seit dem die Zuweisung ununterbrochen gilt (nur Datum, UTC), höchstens 30 Tage zurück. Dient allein der Wartefrist der zweiten Person (KONZEPT-ROLLEN §8h MX22); das Modul speichert und protokolliert ihn nicht. Fehlt er oder liegt er in der Zukunft, gilt die Frist als nicht erfüllt (Übergang auf test: MX22)."
         },
         "valid_until": {
           "type": "string",
@@ -509,6 +597,12 @@
           "minLength": 1,
           "maxLength": 100,
           "description": "ID der Zuweisung."
+        },
+        "valid_from": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Tag, seit dem die Zuweisung ununterbrochen gilt (nur Datum, UTC), höchstens 30 Tage zurück. Dient allein der Wartefrist der zweiten Person (KONZEPT-ROLLEN §8h MX22); das Modul speichert und protokolliert ihn nicht. Fehlt er oder liegt er in der Zukunft, gilt die Frist als nicht erfüllt (Übergang auf test: MX22)."
         },
         "valid_until": {
           "type": "string",

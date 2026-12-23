@@ -1,0 +1,11 @@
+{
+  "issuer": "https://ident.eduksx.example",
+  "accounts": [
+    {
+      "subject": "312845729384756201"
+    },
+    {
+      "subject": "312845729384756202"
+    }
+  ]
+}

@@ -144,7 +144,9 @@ final class AccessState
     /** Ist eine Adresse von Ident eingetragen? Dann führt Ident den Stand für Sitzungen über Ident. */
     public static function connected(): bool
     {
-        return is_string(config('eduksx.access_state.ident_url'));
+        $url = config('eduksx.access_state.ident_url');
+
+        return is_string($url) && trim($url) !== '';
     }
 
     /** Gelten Zuweisungen aus Ident, allein oder neben den lokalen? */
@@ -216,6 +218,13 @@ final class AccessState
      */
     public static function applyEvent(array $data): string
     {
+        if (! self::connected()) {
+            // ohne Adresse von Ident gäbe es keinen Abgleich und keinen Weg, eine so entstandene Sperre aufzuheben (MX21)
+            Log::warning('eduksx.access_state.event_not_applied', ['reason' => 'Keine Adresse von Ident eingetragen (EDUKSX_IDENT_URL).']);
+            self::suspend();
+
+            return self::IGNORED;
+        }
         $organizationId = self::keyOf($data);
         if ($organizationId === self::PLATFORM && ! self::platformNeeded()) {
             return self::IGNORED;   // ein Modul ohne Rechte der Plattform führt ihren Stand nicht (Datenminimierung)
@@ -454,6 +463,51 @@ final class AccessState
         }
     }
 
+    /**
+     * Die Adresse von Ident ist ausgetragen: den bisherigen Stand aus Ident als unterbrochen vermerken (MX21). Bestehende
+     * Sperren gelten weiter. Nach dem Wiedereintragen gelten Rollen aus Ident erst, wenn der vollständige Abgleich
+     * gelungen ist ({@see awaiting()}). Einmal je Unterbruch im Sicherheitsprotokoll.
+     *
+     * @internal
+     */
+    public static function suspend(): void
+    {
+        if (self::connected()) {
+            return;
+        }
+        $now = self::now();
+        $count = DB::table(self::STATES)->where(self::STATES.'.source', self::IDENT)->whereNull('purge_at')
+            ->where(fn (Builder $query) => $query->whereNotNull('synced_at')->orWhereNull('gap_at'))
+            ->update(['synced_at' => null, 'gap_at' => $now, 'updated_at' => $now]);
+        if ($count > 0 && SecurityLog::installed()) {
+            SecurityLog::step('access.ident.disconnected', null, 'ok', null, ['states' => $count], null, Actor::system());
+        }
+    }
+
+    /**
+     * Wartet dieser Stand aus Ident nach einem Unterbruch auf den ersten vollständigen Abgleich?
+     *
+     * @internal
+     */
+    public static function awaiting(string $organizationId): bool
+    {
+        return self::states($organizationId, self::IDENT)->whereNull('synced_at')->whereNotNull('gap_at')->exists();
+    }
+
+    /**
+     * Anzahl der Stände aus Ident, die nach einem Unterbruch noch auf den Abgleich warten. Solange melden sich verknüpfte
+     * Konten auch lokal nicht an (MX21). Eine Organisation, die Ident nicht mehr führt ({@see IdentTransitions::release()}),
+     * zählt nicht: Ihr Abgleich gelänge nie.
+     *
+     * @internal
+     */
+    public static function awaitingCount(): int
+    {
+        return self::enabled() && self::connected() ? DB::table(self::STATES)->where(self::STATES.'.source', self::IDENT)->whereNull('purge_at')->whereNull('synced_at')->whereNotNull('gap_at')
+            ->when(! self::platformNeeded(), fn (Builder $query) => $query->where('organization_id', '<>', self::PLATFORM))
+            ->whereNotIn('organization_id', IdentTransitions::released())->count() : 0;
+    }
+
     /** Letzte lückenlos bekannte Sicherheitsversion der Quelle; null, solange es keinen Stand gibt. */
     public static function securityVersion(string $organizationId, ?string $source = null): ?int
     {
@@ -548,9 +602,27 @@ final class AccessState
     }
 
     /**
+     * Stammt eine Sperre, die {@see lift()} aufheben würde, aus Ident? Dann braucht es eine zweite Person (MX21).
+     *
+     * @internal
+     */
+    public static function liftsIdentLock(string $organizationId, string $kind, string $id): bool
+    {
+        return self::entries(strtolower($organizationId), self::LOCAL)->where('kind', $kind)->where('entry_id', $id)->where('kept_from', '<>', '')->whereIn('effect', self::BLOCKING)->exists()
+            || self::left(strtolower($organizationId), $kind, $id)->exists();
+    }
+
+    /** Sperren aus Ident, die nach dem Austragen der Adresse stehen geblieben sind; mit Adresse keine, die hebt nur Ident auf. */
+    private static function left(string $organizationId, string $kind, string $id): Builder
+    {
+        return self::entries($organizationId, self::IDENT)->where('kind', $kind)->whereIn('effect', self::BLOCKING)
+            ->whereIn('entry_id', self::connected() || ! in_array($kind, [self::ACCOUNT, self::MODULE], true) ? [] : ($kind === self::ACCOUNT ? LocalStanding::references($id) : [$id]));
+    }
+
+    /**
      * Letzter Weg auf dem Server (`eduksx:sperre-aufheben`): eine im Modul gespeicherte Sperre von Konto oder Modul samt
-     * Kopien aufheben, auch wenn der lokale Teil aus ist. Die ID gilt zeichengenau. Sperren, die Ident führt, hebt nur
-     * Ident auf. false: Es gibt keine.
+     * Kopien aufheben, auch wenn der lokale Teil aus ist. Die ID gilt zeichengenau. Ist eine Adresse von Ident eingetragen,
+     * hebt nur Ident seine Sperren auf; ohne sie auch dieser Weg ({@see liftsIdentLock()}, MX21). false: Es gibt keine.
      *
      * @internal
      */
@@ -564,8 +636,9 @@ final class AccessState
             foreach ($copies as $keptFrom) {
                 self::unlockHere($organizationId, $kind, $id, (string) $keptFrom);
             }
+            $left = self::left($organizationId, $kind, $id)->delete();   // nur die Kopie: Sperrt Ident noch, bringt der nächste Abgleich sie zurück
 
-            return $copies !== [];
+            return $copies !== [] || $left > 0;
         });
     }
 
@@ -628,10 +701,10 @@ final class AccessState
     public static function allowed(RoleClaim $claim): array
     {
         $entries = $claim->entriesAt(self::now());
-        if ($entries === [] || ! self::versionMatches($claim)) {
+        $source = self::sourceOf($claim);
+        if ($entries === [] || ! self::versionMatches($claim) || ($source === self::IDENT && self::awaiting($claim->organizationId))) {
             return [];
         }
-        $source = self::sourceOf($claim);
         $blocked = self::blocked($claim->organizationId, $source);
         if ($blocked === []) {
             return $entries;
@@ -693,7 +766,7 @@ final class AccessState
         $entries = $claim->entriesAt(self::now());
         $source = self::sourceOf($claim);
         $known = self::configurationVersion(self::PLATFORM, $source);
-        if ($entries === [] || ($known !== null && $known !== $claim->version)) {
+        if ($entries === [] || ($known !== null && $known !== $claim->version) || ($source === self::IDENT && self::awaiting(self::PLATFORM))) {
             return [];
         }
         $blocked = self::blocked(self::PLATFORM, $source, $source === self::LOCAL && LocalStanding::isEmergency($claim->subject));
