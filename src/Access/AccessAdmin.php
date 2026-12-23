@@ -176,7 +176,8 @@ final class AccessAdmin
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
             'audit' => $any(AccessAdministration::AUDIT_READ),
             'holds' => $any(AccessAdministration::AUDIT_HOLD),
-            'platform' => self::available() && ($account = self::account($request)) !== null && PlatformAssignments::enabled() && PlatformAssignments::isOperator($account),
+            'platform' => self::available() && ($account = self::account($request)) !== null && PlatformAssignments::enabled()
+                && (PlatformAssignments::isOperator($account) || PlatformAssignments::isGranter($account)),
             'proposals' => RoleProposals::installed() && $any(AccessAdministration::ASSIGNMENTS_CREATE),
         ];
     }

@@ -192,7 +192,11 @@ final class PlatformAssignments
             || AccessManifest::context($manifest, $ability) !== 'platform') {
             return null;
         }
-        foreach (self::lightRoles() as $role) {
+        $light = self::lightRoles();
+        if ($light === []) {
+            return null;
+        }
+        foreach ($light as $role) {
             if (in_array($ability, (array) ($manifest['roles'][$role] ?? []), true)) {
                 return null;
             }
@@ -918,6 +922,32 @@ final class PlatformAssignments
     {
         self::assertWritable();
         self::authorize($by, $freshFactor, $action);
+    }
+
+    /**
+     * Wie {@see assertOperator()}, auch für Konten, die nur fachliche Plattformrollen vergeben (E88, #507).
+     *
+     * @internal für die Seite «Plattformbetrieb»
+     *
+     * @throws AssignmentRefused
+     */
+    public static function assertManager(string $by, bool $freshFactor, string $action): void
+    {
+        self::assertWritable();
+        self::authorize($by, $freshFactor, $action, null, self::BY_EITHER);
+    }
+
+    /**
+     * Wie {@see assertOperator()}, für das Vergeben in der leichten Stufe (E88, #507).
+     *
+     * @internal für die Seite «Plattformbetrieb»
+     *
+     * @throws AssignmentRefused
+     */
+    public static function assertGranter(string $by, bool $freshFactor, string $action): void
+    {
+        self::assertWritable();
+        self::authorize($by, $freshFactor, $action, null, self::BY_GRANTER);
     }
 
     /**

@@ -559,6 +559,7 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('protokoll/halt/{id}/{step}', [AccessHoldsController::class, 'decide'])->middleware('throttle:30,1')->name('hold.decide');
                     Route::get('plattform', [AccessPlatformController::class, 'index'])->middleware('throttle:60,1')->name('platform');
                     Route::post('plattform', [AccessPlatformController::class, 'store'])->middleware('throttle:30,1')->name('platform.store');
+                    Route::post('plattform/fachlich', [AccessPlatformController::class, 'grant'])->middleware('throttle:30,1')->name('platform.grant');
                     Route::post('plattform/vorschlag/{id}/{step}', [AccessPlatformController::class, 'proposal'])->middleware('throttle:30,1')->name('platform.proposal');
                     Route::post('plattform/{id}/{step}', [AccessPlatformController::class, 'step'])->middleware('throttle:30,1')->name('platform.step');
                     Route::get('vorschlaege', [AccessProposalsController::class, 'index'])->middleware('throttle:60,1')->name('proposals');
