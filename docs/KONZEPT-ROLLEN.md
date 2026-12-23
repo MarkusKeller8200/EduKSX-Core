@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-23 (Version 1.51, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-23 (Version 1.52, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1595,12 +1595,23 @@ Umsetzung per Kachel am 23.12.2026.
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
 | E115 | Löst die Kontoverwaltung, eine Änderung am Konto oder der Bestandsabgleich die Verknüpfung eines Kontos, entsteht für diese Identität bis zur Freigabe kein neues Konto. Die Person sieht dieselbe Meldung wie bei OA8 | Im Test (Core #497) |
-| F115 a | **Verweis:** HMAC über Aussteller und Subjekt mit eigenem Schlüssel, in keinem Protokoll. Gelöscht mit der genutzten Freigabe oder dem Konto, spätestens 12 Monate nach dem Lösen (Frist ZU PRÜFEN); die Sperre des Kontos selbst bleibt. Wer die Freigabe mit einem anderen oder neuen Konto nutzt, hat sie für seine Identität verbraucht | Im Test (Core #497) |
-| F115 b | **Nach der Freigabe:** Mit Hinweisseite (GR6) wählt die Person zwischen dem neuen und dem bisherigen Konto. Ohne sie führt die Anmeldung zur Bestätigung des bisherigen Kontos; ein zweites entsteht nie unbemerkt | Im Test (Core #497) |
+| F115 a | **Verweis:** HMAC über Aussteller und Subjekt mit eigenem Schlüssel, in keinem Protokoll. Gelöscht mit der genutzten Freigabe oder dem Konto, spätestens 12 Monate nach dem Lösen (Frist ZU PRÜFEN); die Sperre des Kontos selbst bleibt. Seit 1.52 verbraucht nur die Verknüpfung mit dem bisherigen Konto die Freigabe (E116) | Im Test (Core #497) |
+| F115 b | **Nach der Freigabe:** ersetzt durch E116 (bisher wählte die Person auf der Hinweisseite zwischen dem neuen und dem bisherigen Konto) | Im Test (Core #497) |
 | F115 c | **Anlässe (VK14):** zusätzlich `password_login` (Geschäftsnummer Pflicht), `kept` und die Anlässe der Registry. Wer auslöst, gibt nicht selbst frei; beim Bestandsabgleich, wer einen gehaltenen Lauf freigegeben hat, während das Lösen schon angekündigt war; beginnt die Frist neu, zählt die Bestätigung nicht mehr. `kept` steht auch ohne Verknüpfung im Protokoll | Im Test (Core #497) |
-| F115 d | **Kontoverwaltung (VK5):** Ohne anderen zulässigen Anmeldeweg löst sie nicht direkt; ausgenommen sind ruhende Konten, bei denen das Lösen klärt, wem das Konto gehört (VK8, VK10). Löst sie dort eine von mehreren Verknüpfungen, kann die Identität einer anderen Person gehören; sie ist nicht gesperrt (**ZU PRÜFEN** in EduKSX-Architektur) | Im Test (Core #497) |
+| F115 d | **Kontoverwaltung (VK5):** Ohne anderen zulässigen Anmeldeweg löst sie nicht direkt; ausgenommen sind ruhende Konten, bei denen das Lösen klärt, wem das Konto gehört (VK8, VK10). Löst sie dort eine von mehreren Verknüpfungen, kann die Identität einer anderen Person gehören; sie ist nicht gesperrt (VK4 c) | Im Test (Core #497) |
 | F115 e | **Zurückspielen einer Sicherung:** Die Frist zählt ab dem Lösen. Das Ruheregister führt nie die Kennung einer Identität; unter Umständen gilt danach nur die Sperre des Kontos | Im Test (Core #497) |
 | F115 f | **Angekündigtes Lösen (BA17):** Bis dahin meldet sich über Ident nur an, wer wieder eine Rolle hat. Der Abgleich je Konto verlangt `ManagesIdentityLinks`, weil sonst niemand freigeben könnte | Im Test (Core #497) |
+
+## Entscheide 1.52
+
+Nach der Freigabe nur das bisherige Konto (Core #497). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` VK4 a bis c, Nachtrag
+vom 23.12.2026 (#380), entschieden per Kachel am selben Tag.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| E116 | Hat die Kontoverwaltung die neue Verknüpfung freigegeben, verknüpft die Person nur mit dem bisherigen Konto. Eine Wahl zwischen bisherigem und neuem Konto gibt es nicht, auch nicht auf der Hinweisseite. Ein neues entsteht erst, wenn das bisherige gelöscht oder der Verweis abgelaufen ist | Im Test (Core #497) |
+| F116 a | **Anderes bestehendes Konto:** Solange die Sperre besteht, wird auch die Verknüpfung mit einem anderen Konto abgewiesen, vor und nach der Freigabe (`identity_blocked`). Ob die Kontoverwaltung ein anderes bestehendes Konto nennen darf, etwa nach einer Verknüpfung mit dem falschen, ist **ZU PRÜFEN** in EduKSX-Architektur | Im Test (Core #497) |
+| F116 b | **Konto ohne eigenes Anmeldemittel (VK4 b):** Bestätigung oder neues Konto durch eine zweite Person der Kontoverwaltung kommt mit Core #500. Bis dahin bleibt die Person ohne Zugang | Offen (Core #500, freigegeben 23.12.2026) |
 
 ## Ausblick
 

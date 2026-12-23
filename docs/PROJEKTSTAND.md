@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (85): Nach der Freigabe einer neuen Verknüpfung gilt nur das bisherige Konto (#497; Rollenkonzept 1.52, E116). Keine
+> Migration. Der Weg über die Kontoverwaltung für Konten ohne Passwort ist #500, freigegeben für 0.12.0.
+>
 > Stand 23.12.2026 (84): Vorabversion 0.12.0-beta.9 mit #497 (kein neues Konto für eine gelöste Identität, weitere Anlässe nach VK14;
 > Rollenkonzept 1.51, E115). Zwei Migrationen sind Pflicht. Offen für 0.12.0: Prüfung auf test.
 >

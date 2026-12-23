@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Nach der Freigabe nur das bisherige Konto (#497; Rollenkonzept 1.52, E116; Architektur VK4 a):** Hat die Kontoverwaltung eine neue
+  Verknüpfung freigegeben, führt die Anmeldung zur Bestätigung des bisherigen Kontos, ohne Hinweisseite und ohne Wahl. Eine gesperrte
+  Identität lässt sich mit keinem anderen Konto verknüpfen (`identity_blocked`). `IdentityLinks::assertMayOpenAccount()` weist darum auch
+  nach der Freigabe ab. Keine Migration. Wer am bisherigen Konto kein Passwort hat, braucht den Weg über die Kontoverwaltung (#500).
 - **Kein neues Konto für eine gelöste Identität (#497; Rollenkonzept 1.51, E115, F115; Architektur VK4, VK5, VK14, GR5):** Hat die
   Kontoverwaltung eine Verknüpfung gelöst, entsteht für diese Identität bis zur Freigabe auch kein neues Konto. Der Core speichert dafür
   nur einen HMAC, höchstens 12 Monate. Neue Anlässe für `LinkManagement::unlinkAfterChange()`: `password_login` (Umstellen auf

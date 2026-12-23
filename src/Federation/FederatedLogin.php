@@ -90,9 +90,10 @@ final class FederatedLogin
             return self::await($request, $identity, null);   // nur bestehende Konten (OA4 c, GR5, #487)
         }
         if ($accounts instanceof ProvisionsWithProfile && ProfileClaims::onDemand(Federation::provider($identity->provider))) {
-            // Name und Adresse gibt es erst nach dem Hinweis (FA8, #489); ohne Hinweis bleibt nur das Verknüpfen
+            // Name und Adresse gibt es erst nach dem Hinweis (FA8, #489); ohne Hinweis bleibt nur das Verknüpfen. Nach dem Lösen und
+            // der Freigabe auch: Die Person bestätigt ihr bisheriges Konto und wählt nicht (VK4 a)
             $notice = self::notice($identity, $accounts, $assignment);
-            if ($notice === null) {
+            if ($notice === null || IdentityLinks::identityBlock($identity) === 'released') {
                 return self::await($request, $identity, null);
             }
             IdentityLinks::assertMayOpenAccount($identity);
@@ -131,6 +132,9 @@ final class FederatedLogin
         if (self::notice($first, $accounts, $assignment) === null) {
             throw FederationFailed::because('account_not_allowed');
         }
+        if (IdentityLinks::identityBlock($first) === 'released') {
+            return self::linkInstead($request, $offer);   // inzwischen gelöst und freigegeben (VK4 a)
+        }
         IdentityLinks::assertMayOpenAccount($first);
 
         return self::provision($request, $first, $accounts, $profile, $assignment, $offer->logout, $offer->notice);
@@ -158,10 +162,11 @@ final class FederatedLogin
      */
     private static function provision(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile, ?ModuleAssignment $assignment, ?array $logout = null, ?AccountNotice $created = null): Response
     {
-        if ($created === null && ($assignment === null || $assignment->opensAccount) && IdentityLinks::identityBlock($identity) !== null) {
-            // Legt das Modul Konten an, wird abgewiesen; sonst führt die Bestätigung zum bisherigen Konto. Auch nach der Freigabe
-            // entsteht ohne Hinweisseite kein zweites Konto, von dem die Person nichts weiss (#497)
-            if ($assignment !== null && $accounts instanceof ProvisionsWithProfile) {
+        $block = $created === null && ($assignment === null || $assignment->opensAccount) ? IdentityLinks::identityBlock($identity) : null;
+        if ($block !== null) {
+            // Legt das Modul Konten an, wird bis zur Freigabe abgewiesen; sonst und danach führt die Bestätigung zum bisherigen Konto,
+            // ein zweites entsteht nie (VK4 a, #497)
+            if ($block === 'blocked' && $assignment !== null && $accounts instanceof ProvisionsWithProfile) {
                 IdentityLinks::assertMayOpenAccount($identity);
             }
 
@@ -170,7 +175,7 @@ final class FederatedLogin
         // Profilangaben nur mit Zuweisung zum Modul: ohne sie entsteht kein Datensatz (KONZEPT-ANMELDUNG §4, #414)
         // Anlegen und Verknüpfen zusammen: nie ein Konto ohne Verknüpfung zurücklassen, das keine Löschung aus Ident erreicht
         $account = $assignment !== null && ! $assignment->opensAccount ? null : self::withoutValues($profile, fn (): ?Authenticatable => DB::transaction(function () use ($accounts, $identity, $profile, $assignment): ?Authenticatable {
-            IdentityLinks::assertMayOpenAccount($identity);   // erneut und mit Sperre: Die Freigabe kann eben geendet haben (#497)
+            IdentityLinks::assertMayOpenAccount($identity);   // erneut und mit Sperre: Die Verknüpfung kann eben gelöst worden sein (#497)
             $account = $accounts instanceof ProvisionsWithProfile
                 ? ($assignment !== null ? $accounts->provisionWithProfile($identity, $profile, $assignment) : null)
                 : $accounts->provision($identity);

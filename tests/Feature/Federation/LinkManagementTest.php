@@ -571,17 +571,30 @@ final class LinkManagementTest extends TestCase
         $this->assertSame(0, DB::table('identity_link_block_identities')->count(), 'auch wenn eine andere Identität die Freigabe nutzt');
     }
 
-    public function test_freigabe_genutzt_mit_einem_anderen_konto(): void
+    /** VK4 a: Die Identität gehört bis zum Ende der Sperre zum bisherigen Konto, vor und nach der Freigabe. */
+    public function test_gesperrte_identitaet_verknuepft_nur_das_bisherige_konto(): void
     {
         IdentityLinks::link(self::identity(), self::PERSON);
         LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
-        IdentityLinks::link(self::identity(), self::SECOND_ADMIN);
-        $this->assertSame(1, DB::table('identity_link_block_identities')->count(), 'ohne Freigabe bleibt die Sperre');
-        IdentityLinks::unlink(self::identity());
+        $this->assertFails('identity_blocked', fn () => IdentityLinks::link(self::identity(), self::SECOND_ADMIN));
         LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+        $this->assertFails('identity_blocked', fn () => IdentityLinks::link(self::identity(), self::SECOND_ADMIN));
+        $this->assertFails('identity_blocked', fn () => IdentityLinks::assertMayOpenAccount(self::identity()));
+        $this->assertSame([0, 1], [DB::table('identity_links')->count(), DB::table('identity_link_block_identities')->count()], 'die Freigabe ist nicht verbraucht');
+
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->assertSame([0, 0], [DB::table('identity_link_blocks')->count(), DB::table('identity_link_block_identities')->count()]);
+    }
+
+    /** Ist das bisherige Konto gelöscht, ist ein neues möglich. */
+    public function test_nach_dem_loeschen_des_bisherigen_kontos_ist_ein_neues_moeglich(): void
+    {
+        IdentityLinks::block(self::ISSUER, self::PERSON, subject: 'sub-0001');
+        $this->assertFails('identity_blocked', fn () => IdentityLinks::link(self::identity(), self::SECOND_ADMIN));
+        IdentityLinks::forgetAccount(self::PERSON);
+        IdentityLinks::assertMayOpenAccount(self::identity());
         IdentityLinks::link(self::identity(), self::SECOND_ADMIN);
-        $this->assertSame(0, DB::table('identity_link_block_identities')->count());
-        $this->assertSame(1, DB::table('identity_link_blocks')->count(), 'das bisherige Konto bleibt gesperrt, bis es selbst verknüpft wird');
+        $this->assertSame(self::SECOND_ADMIN, IdentityLinks::accountFor(self::identity()));
     }
 
     public function test_verweis_auf_die_identitaet_endet_nach_12_monaten(): void
