@@ -1697,7 +1697,7 @@ Kachel vom 23.12.2026; VM22 und VM23 sind dort noch zu bestätigen. Die Punkte F
 ## Entscheide 1.58
 
 Benutzerverwaltung (Core #95). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` §3c (ZF1 bis ZF7), §3d (PP6, PP-O5) und §5. Die Punkte
-F122 b bis g hat der Core bei der Umsetzung und nach der Datenschutzprüfung festgelegt; sie sind zu bestätigen.
+F122 b bis h hat der Core bei der Umsetzung und nach der Datenschutzprüfung festgelegt; sie sind zu bestätigen.
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
@@ -1709,6 +1709,7 @@ F122 b bis g hat der Core bei der Umsetzung und nach der Datenschutzprüfung fes
 | F122 e | **Protokoll:** `accounts.*` mit handelndem und betroffenem Konto, Vorgang und Grundschlüssel; 1 Jahr. Ohne Protokoll kein Zurücksetzen und kein Entsperren; Sperren geht immer | Im Test (Core #95) |
 | F122 f | **Sperrgrund:** vier feste Schlüssel, kein Freitext; sichtbar nur mit `accounts.lock` | Im Test (Core #95) |
 | F122 g | **Begrenzung (ZF7):** höchstens fünf Vorgänge je handelnder Person in 24 Stunden, auch als zweite Person | Im Test (Core #95) |
+| F122 h | **Auf dem Server (ZF2):** `eduksx:zweiter-faktor` für Konten, die niemand mit mehr Rechten zurücksetzen kann; schriftlicher Auftrag, immer mit Code, keine zweite Person im System | Im Test (Core #95) |
 
 ## Ausblick
 

@@ -9,7 +9,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ### Hinzugefügt
 - **Benutzerverwaltung (#95; Rollenkonzept 1.58, E122; KONZEPT-ANMELDUNG ZF1 bis ZF7, PP6):** `Accounts\AccountManagement` zeigt die Konten der eigenen
   Organisation, sperrt und entsperrt sie und setzt den zweiten Faktor zurück; bei privilegierten Konten bestätigt eine zweite Person. Die
-  Person richtet den neuen Faktor über einen Link ein, zusammen mit ihrem Passwort oder einem persönlich übergebenen Code. Neue Rechte
+  Person richtet den neuen Faktor über einen Link ein, zusammen mit ihrem Passwort oder einem persönlich übergebenen Code. Für Konten mit den
+  höchsten Rechten gibt es auf dem Server `eduksx:zweiter-faktor`. Neue Rechte
   `accounts.view`, `accounts.lock` und `accounts.reset_factor`. **Migration, nur wer den Zusatz nutzt:** Tag
   `eduksx-account-management-migrations` (Tabelle `account_factor_resets`). **Im Modul:** `Accounts\ManagedAccounts` umsetzen und binden,
   `EDUKSX_ACCOUNT_CONTACT` setzen, bei jeder Anmeldung `mustUseLink()` und vor jeder Änderung von Adresse oder Passwort

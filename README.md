@@ -490,6 +490,8 @@ KONZEPT-ANMELDUNG ZF1 bis ZF7 und PP6). Einladen und Freigeben laufen über `Acc
   der Person; einrichten kann sie nur mit Link **und** Passwort oder Code. Mit `withCode: true` erscheint der Code einmal auf dem
   Bildschirm und wird persönlich übergeben, nie per Mail. Wurde das Passwort in den letzten 7 Tagen per Mail zurückgesetzt, geht es nur
   mit Code; nach einer fremden Änderung der Adresse 7 Tage lang gar nicht.
+- **Auf dem Server:** Hat niemand mehr Rechte als das Konto, setzt `php artisan eduksx:zweiter-faktor <konto> --organisation=<id> --auftrag=<nummer>`
+  zurück, immer mit Code.
 - **Zweite Person:** Bei einem privilegierten Konto wartet der Antrag 7 Tage (`pendingResets()`, `confirmReset()`, `rejectReset()`).
 - **Seite hinter dem Link** (`eduksx.account_management.link`): `inspect()` sagt, was die Person eingeben muss, `completeReset()` prüft und ruft den
   Abschluss des Moduls auf, der den neuen Faktor speichert.

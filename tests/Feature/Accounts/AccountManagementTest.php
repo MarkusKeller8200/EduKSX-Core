@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Testing\PendingCommand;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -446,6 +447,8 @@ final class AccountManagementTest extends TestCase
         Mail::shouldReceive('to')->twice()->andThrow(new RuntimeException('person2@schule.example abgelehnt'));
         $this->assertSame('issued', $this->service()->resetFactor($this->as($admin), $person->id)['status']);
         $this->assertSame(2, self::logged('accounts.factor_reset_mail_failed'));
+        (new AccountManagementMail('notice', case: FactorReset::query()->sole()->id))->failed(new RuntimeException('später abgewiesen'));   // aus der Warteschlange
+        $this->assertSame(3, self::logged('accounts.factor_reset_mail_failed'));
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => ! str_contains((string) json_encode($context), 'schule.example'))->twice();
     }
 
@@ -463,6 +466,67 @@ final class AccountManagementTest extends TestCase
         $this->assertSame(0, FactorReset::query()->where('account_id', $person->id)->count());
         $this->assertSame(0, AccountManagement::forgetAccount(''));
         $this->assertSame(SecurityRetention::days('security'), SecurityRetention::days(SecurityRetention::category('accounts.factor_reset')));
+    }
+
+    /** Der verfallene Vorgang überlebt den späteren erledigten nie, auch wenn die handelnde Person dazwischen gelöscht wird. */
+    public function test_aufraeumen_sperrt_niemanden_aus(): void
+    {
+        $first = $this->user(1, 'admin');
+        $person = $this->user(2, 'reader');
+        $this->service()->resetFactor($this->as($first), $person->id);
+        $this->travel(2)->hours();
+        AccountManagement::expireOverdue();
+        $this->service()->resetFactor($this->as($this->user(3, 'admin')), $person->id);
+        $this->service()->completeReset($this->token(), 'geheim', fn () => null);
+        $this->travel(20)->days();
+        AccountManagement::forgetAccount($first->id);
+        FactorReset::query()->where('status', 'expired')->touch();   // selbst wenn die Frist des älteren neu begänne
+        $this->travel(11)->days();
+        AccountManagement::prune();
+        $this->assertFalse(AccountManagement::mustUseLink($person->id));
+        $this->travel(31)->days();
+        AccountManagement::prune();
+        $this->assertSame(0, FactorReset::query()->count());
+    }
+
+    public function test_geloeschte_zweite_person_beendet_den_vorgang(): void
+    {
+        $second = $this->user(2, 'admin');
+        $person = $this->user(3, 'helpdesk', values: ['privileged' => true]);
+        $this->service()->resetFactor($this->as($this->user(1, 'admin')), $person->id);
+        $this->service()->confirmReset($this->as($second), FactorReset::query()->sole()->id);
+        AccountManagement::forgetAccount($second->id);
+        $this->assertSame(['expired', null], [FactorReset::query()->sole()->status, FactorReset::query()->sole()->confirmed_by_id]);
+        $this->assertSame(1, self::logged('accounts.factor_reset_expired'));
+    }
+
+    /** ZF2: Wen niemand übertrifft, setzt nur der Server zurück, auch privilegiert und ohne zweite Person. */
+    public function test_auf_dem_server_zuruecksetzen(): void
+    {
+        $admin = $this->user(1, 'admin', values: ['privileged' => true]);
+        $run = fn (array $options): PendingCommand => $this->pendingCommand(['konto' => $admin->id, '--organisation' => self::ORG_A, '--no-interaction' => true, ...$options]);
+        $run([])->expectsOutputToContain('--auftrag')->assertFailed()->run();
+        $run(['--auftrag' => 'SR-2026-14', '--organisation' => self::ORG_B])->expectsOutputToContain('nicht')->assertFailed()->run();
+        $run(['--auftrag' => 'SR-2026-14'])->expectsOutputToContain('Code, nur jetzt sichtbar')->assertSuccessful()->run();
+        $this->assertNull($admin->refresh()->totp);
+        $row = DB::table(SecurityLog::table())->where('action', 'accounts.factor_reset')->first();
+        $this->assertSame(['console', 'SR-2026-14', null], [$row?->actor_type, $row->reason, $row->actor_id]);
+
+        $code = $this->service()->resetOnServer($admin->id, self::ORG_A, 'SR-2026-15');
+        $this->assertSame(['needs' => 'code'], $this->service()->inspect($this->token()));
+        $this->service()->completeReset($this->token(), $code, fn () => null);
+        $this->assertFalse(AccountManagement::mustUseLink($admin->id));
+        $this->assertDenied(fn () => $this->service()->resetOnServer($this->user(4, 'reader', values: ['emergency' => true])->id, self::ORG_A, 'SR-2026-16'), 'notfallkonto');
+        $this->assertDenied(fn () => $this->service()->resetOnServer($this->user(5, 'reader', values: ['lock_reason' => 'left'])->id, self::ORG_A, 'SR-2026-17'), 'gesperrt');
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function pendingCommand(array $arguments): PendingCommand
+    {
+        $command = $this->artisan('eduksx:zweiter-faktor', $arguments);
+        $this->assertInstanceOf(PendingCommand::class, $command);
+
+        return $command;
     }
 
     /** Auch an der Anwendung vorbei: nie dieselbe Person zweimal, nie die betroffene. */

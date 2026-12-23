@@ -9,6 +9,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Mails zum Zurücksetzen des zweiten Faktors (#95, ZF4, ZF7): `reset` mit Link an die betroffene Person, `notice` ohne
@@ -27,6 +28,12 @@ final class AccountManagementMail extends Mailable implements ShouldBeEncrypted,
         if (! isset(self::KINDS[$kind])) {
             throw new InvalidArgumentException("Unbekannte Art «{$kind}».");
         }
+    }
+
+    /** Zustellung nach allen Versuchen gescheitert. */
+    public function failed(Throwable $e): void
+    {
+        AccountManagement::mailFailed($this->case, $this->kind);
     }
 
     public function envelope(): Envelope

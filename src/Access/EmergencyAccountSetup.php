@@ -10,6 +10,7 @@ use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Federation\EmergencyAccounts;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +72,9 @@ final class EmergencyAccountSetup
     public static function store(int $number, #[\SensitiveParameter] array $credentials, int $totpStep, string $reference): void
     {
         $problems = [...self::problems(), ...self::referenceProblems($number, $reference)];
+        if ($problems === []) {
+            $problems = self::linkProblems($number);
+        }
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
@@ -135,6 +139,14 @@ final class EmergencyAccountSetup
             EmergencyAccess::record($number, $id, 'removed', reference: $reference);
             self::accounts()->removeEmergencyAccount($account);
         });
+    }
+
+    /** @return list<string> Vor dem Zurücksetzen, bevor Zugangsdaten erscheinen */
+    public static function linkProblems(int $number): array
+    {
+        $account = self::find($number);
+
+        return $account !== null && IdentityLinks::isLinked((string) $account->getAuthIdentifier()) ? ['Dieses Notfallkonto ist mit dem Anmeldedienst verknüpft. Bitte zuerst die Verknüpfung lösen.'] : [];
     }
 
     /** @return list<string> */

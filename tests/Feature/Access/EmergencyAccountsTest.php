@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Access;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\EmergencyAccountSetup;
 use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Auth\Passkeys;
@@ -464,6 +465,22 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $account = $this->accounts->emergencyAccount(1) ?? throw new LogicException;
         $this->assertTrue($this->accounts->verifyPassword($account, $password[1] ?? ''));
         $this->assertGreaterThan(0, $this->accounts->step($this->id(1)), 'Der Code gilt nicht nochmals.');
+    }
+
+    /** Ein verknüpftes Notfallkonto: Die Ursache steht da, bevor Zugangsdaten erscheinen. */
+    public function test_verknuepftes_konto_laesst_sich_nicht_zuruecksetzen(): void
+    {
+        $this->store(1);
+        $id = $this->id(1);
+        $this->accounts->change($id, ['emergency' => false]);   // vorher ein gewöhnliches, verknüpftes Konto
+        IdentityLinks::link(new Identity('ident', self::ISSUER, 'sub-notfall'), $id);
+        $this->accounts->change($id, ['emergency' => true]);
+        [$status, $output] = $this->dialogue('zuruecksetzen', fn (string $shown): string => throw new LogicException('fragt nicht nach dem Code'));
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('zuerst die Verknüpfung lösen', $output);
+        $this->assertStringNotContainsString('Passwort', $output);
+        $this->expectException(AssignmentRefused::class);
+        $this->store(1);
     }
 
     /** Systemseite: im Modus local ein Hinweis, danach ein Fehler. */

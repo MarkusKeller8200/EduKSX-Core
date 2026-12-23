@@ -108,7 +108,7 @@ final class EmergencyAccountCommand extends Command
 
     private function issue(int $number, string $reference): int
     {
-        $problems = EmergencyAccountSetup::problems();
+        $problems = [...EmergencyAccountSetup::problems(), ...EmergencyAccountSetup::linkProblems($number)];
         if (! $this->input->isInteractive()) {
             $problems[] = 'Der Befehl fragt nach dem Code aus der App und braucht darum eine Eingabe am Bildschirm.';
         }

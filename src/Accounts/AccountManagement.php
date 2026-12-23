@@ -69,9 +69,14 @@ final class AccountManagement
 
     private const ATTEMPTS = 5;
 
+    /** Sperren zwei Schritte einander gegenseitig, wiederholt sie die Datenbank. */
+    private const TRIES = 3;
+
     private const RETENTION_DAYS = 30;
 
     private const LINK_INVALID = 'Der Link ist ungültig oder abgelaufen, oder die Angabe stimmt nicht.';
+
+    private static int $mailsFailed = 0;
 
     public function __construct(private readonly ManagedAccounts $accounts) {}
 
@@ -116,9 +121,9 @@ final class AccountManagement
                 $this->deny('account', 'Das letzte Konto der Verwaltung lässt sich nicht sperren.');
             }
             $this->accounts->lock($account->id, $reason);
-            $this->withdrawOf($account->id);
+            self::withdrawOf($account->id);
             self::log('accounts.locked', $actor, $account->id, $account->organizationId, ['cause' => $reason]);
-        });
+        }, self::TRIES);
     }
 
     public function unlock(Request $request, string $accountId): void
@@ -135,7 +140,7 @@ final class AccountManagement
             }
             $this->accounts->unlock($account->id);
             self::log('accounts.unlocked', $actor, $account->id, $account->organizationId);
-        });
+        }, self::TRIES);
     }
 
     /**
@@ -262,7 +267,7 @@ final class AccountManagement
             if ($account === null || $account->locked) {
                 return false;
             }
-            if ($account->privileged && $reset->confirmed_by_id === null) {
+            if ($account->privileged && $reset->requested_by_id !== null && $reset->confirmed_by_id === null) {   // ohne erste Person: auf dem Server ausgelöst
                 self::close($reset, 'expired');
                 self::log('accounts.factor_restore_failed', null, $account->id, $account->organizationId, ['case' => $reset->id, 'cause' => 'second_person'], 'denied');
 
@@ -284,6 +289,37 @@ final class AccountManagement
         if (! $done) {
             $this->deny('token', self::LINK_INVALID);
         }
+    }
+
+    /**
+     * Auf dem Server zurücksetzen (ZF2): für Konten, die niemand mit mehr Rechten zurücksetzen kann, nur mit schriftlichem Auftrag und immer
+     * mit Code. Die Person erhält den Link per Mail und den Code persönlich.
+     *
+     * @internal nur für `eduksx:zweiter-faktor`
+     */
+    public function resetOnServer(string $accountId, ?string $organizationId, string $reference): string
+    {
+        $this->assertReady();
+        self::expireOverdue();
+        [$reset, $account, $token, $code] = DB::transaction(function () use ($accountId, $organizationId, $reference): array {
+            $account = $this->accounts->account($accountId, $organizationId);
+            if ($account === null || $account->organizationId !== $organizationId || ! self::same($account->id, $accountId)) {
+                $this->deny('account', 'Dieses Konto gibt es in dieser Organisation nicht.');
+            }
+            if ($account->emergency) {
+                $this->deny('account', 'Notfallkonten verwaltet der Befehl eduksx:notfallkonto.');
+            }
+            $this->assertOpenable($account);
+            $this->open('pending', $account)->get()->each(fn (FactorReset $old) => self::close($old, 'expired'));
+            $this->open('issued', $account)->get()->each(fn (FactorReset $old) => self::close($old, 'expired'));
+            $reset = new FactorReset;
+            $reset->forceFill(['organization_id' => $account->organizationId, 'account_id' => $account->id]);
+
+            return [$reset, $account, ...$this->perform($reset, $account, null, true, $reference)];
+        }, self::TRIES);
+        $this->notify($reset, $account, $token, true);
+
+        return (string) $code;
     }
 
     /**
@@ -347,6 +383,10 @@ final class AccountManagement
         }
         $count = 0;
         foreach (FactorReset::query()->whereNotIn('status', FactorReset::OPEN)->where('updated_at', '<', now()->subDays(self::RETENTION_DAYS))->orderBy('reset_at')->orderBy('id')->get() as $reset) {
+            // zuerst die älteren: Bliebe ein verfallener ohne den späteren erledigten, wäre die Person wieder ausgesperrt
+            if ($reset->status === 'used' && FactorReset::query()->where('account_id', $reset->account_id)->where('id', '<>', $reset->id)->where('reset_at', '<=', $reset->reset_at)->exists()) {
+                continue;
+            }
             $waiting = $reset->reset_at !== null && $reset->status !== 'used' && ! FactorReset::query()->where('account_id', $reset->account_id)
                 ->where('id', '<>', $reset->id)->where('reset_at', '>=', $reset->reset_at)->exists();
             $count += $waiting ? 0 : (int) $reset->delete();
@@ -362,16 +402,16 @@ final class AccountManagement
             return 0;
         }
         $id = strtolower($accountId);
-        // ein Antrag ohne erste Person liesse sich nicht mehr zu zweit bestätigen
-        FactorReset::query()->where('status', 'pending')->whereRaw('lower(requested_by_id) = ?', [$id])->update(['status' => 'expired']);
+        $count = FactorReset::query()->whereRaw('lower(account_id) = ?', [$id])->delete();
+        self::withdrawOf($id);   // ohne diese Person liesse sich nicht mehr prüfen, ob zwei gehandelt haben
 
-        return FactorReset::query()->whereRaw('lower(account_id) = ?', [$id])->delete()
-            + FactorReset::query()->whereRaw('lower(requested_by_id) = ?', [$id])->update(['requested_by_id' => null])
-            + FactorReset::query()->whereRaw('lower(confirmed_by_id) = ?', [$id])->update(['confirmed_by_id' => null]);
+        // ohne `updated_at`: Es bestimmt die Frist zum Löschen
+        return $count + FactorReset::query()->toBase()->whereRaw('lower(requested_by_id) = ?', [$id])->update(['requested_by_id' => null])
+            + FactorReset::query()->toBase()->whereRaw('lower(confirmed_by_id) = ?', [$id])->update(['confirmed_by_id' => null]);
     }
 
     /** @return array{0: string, 1: string|null} Link-Token und Code */
-    private function perform(FactorReset $reset, ManagedAccount $account, Authenticatable $actor, bool $withCode): array
+    private function perform(FactorReset $reset, ManagedAccount $account, ?Authenticatable $actor, bool $withCode, ?string $reference = null): array
     {
         if (! $withCode && $this->passwordFromMail($account->id)) {
             $this->deny('code', 'Das Passwort dieses Kontos wurde vor Kurzem zurückgesetzt. Zurücksetzen geht nur mit einem persönlich übergebenen Code.');
@@ -382,7 +422,7 @@ final class AccountManagement
         Passkeys::forgetAccount($account->id);
         $reset->forceFill(['status' => 'issued', 'token_hash' => hash('sha256', $token), 'code_hash' => $code['hashes'][0] ?? null, 'attempts' => 0,
             'reset_at' => now(), 'expires_at' => now()->addMinutes(self::LINK_MINUTES)])->save();
-        self::log('accounts.factor_reset', $actor, $account->id, $account->organizationId, ['case' => $reset->id, 'second_person' => $reset->confirmed_by_id !== null, 'code' => $withCode]);
+        self::log('accounts.factor_reset', $actor, $account->id, $account->organizationId, ['case' => $reset->id, 'second_person' => $reset->confirmed_by_id !== null, 'code' => $withCode], reason: $reference);
 
         return [$token, $code['plain'][0] ?? null];
     }
@@ -408,6 +448,14 @@ final class AccountManagement
     private function resettable(Authenticatable $actor, string $accountId): ManagedAccount
     {
         $account = $this->target($actor, $accountId, 1);
+        $this->assertOpenable($account);
+
+        return $account;
+    }
+
+    /** PP6 und Anmeldedienst: gilt auch auf dem Server. */
+    private function assertOpenable(ManagedAccount $account): void
+    {
         if ($account->locked) {
             $this->deny('account', 'Dieses Konto ist gesperrt.');
         }
@@ -420,8 +468,6 @@ final class AccountManagement
         if ($federated !== null && ($user === null || ! AuthMode::allowsLocal($user))) {
             $this->deny('account', 'Dieses Konto meldet sich über den Anmeldedienst an. Sein zweiter Faktor wird dort zurückgesetzt.');
         }
-
-        return $account;
     }
 
     /** Konto der eigenen Organisation, das diese Person verwalten darf; `$rank` = so viel mehr Rechte braucht sie mindestens. */
@@ -439,7 +485,7 @@ final class AccountManagement
             $this->deny('account', 'Notfallkonten werden nur auf dem Server verwaltet.');
         }
         if ($this->accounts->compareRights($actor, $account->id) < $rank) {
-            $this->deny('account', $rank > 0 ? 'Dieses Konto hat gleich viele oder mehr Rechte. Zurücksetzen geht nur auf dem Server.' : 'Dieses Konto hat mehr Rechte.');
+            $this->deny('account', $rank > 0 ? 'Dieses Konto hat gleich viele oder mehr Rechte. Zurücksetzen geht nur auf dem Server (eduksx:zweiter-faktor).' : 'Dieses Konto hat mehr Rechte.');
         }
 
         return $account;
@@ -477,8 +523,8 @@ final class AccountManagement
         }
     }
 
-    /** Wer gesperrt wird, soll nichts mehr in Gang haben: weder einen Antrag noch einen Code, den diese Person kennt. */
-    private function withdrawOf(string $accountId): void
+    /** Wer gesperrt oder gelöscht wird, soll nichts mehr in Gang haben: weder einen Antrag noch einen Code, den diese Person kennt. */
+    private static function withdrawOf(string $accountId): void
     {
         if (self::installed()) {
             $id = strtolower($accountId);
@@ -498,13 +544,21 @@ final class AccountManagement
 
     private function assertResettable(Authenticatable $actor): void
     {
+        $this->assertReady();
+        $this->assertLoggable($actor);
+    }
+
+    private function assertReady(): void
+    {
         if (! self::installed()) {
             $this->deny('account', 'Zurücksetzen ist noch nicht eingerichtet (Tabelle '.FactorReset::TABLE.').');
         }
         if (self::contact() === null) {
             $this->deny('account', 'Für die Kontrolle fehlt eine Funktionsadresse (EDUKSX_ACCOUNT_CONTACT).');
         }
-        $this->assertLoggable($actor);
+        if (! SecurityLog::installed()) {
+            $this->deny('account', 'Dieser Schritt lässt sich nicht protokollieren und ist darum gesperrt.');
+        }
     }
 
     /**
@@ -525,7 +579,7 @@ final class AccountManagement
         try {
             $this->assertBelowLimit($actor);
 
-            return DB::transaction($step);
+            return DB::transaction($step, self::TRIES);
         } finally {
             $lock->release();
         }
@@ -554,13 +608,26 @@ final class AccountManagement
     {
         // nie url(): der Host der Anfrage gehört nicht in eine Mail, die ein Konto öffnet
         $url = rtrim((string) config('app.url'), '/').'/'.trim((string) config('eduksx.account_management.link', 'konto/zweiter-faktor'), '/').'/'.$token;
-        foreach (['reset' => [$account->email, new AccountManagementMail('reset', $url, $code)], 'notice' => [(string) self::contact(), new AccountManagementMail('notice', case: $reset->id)]] as $kind => [$address, $mail]) {
+        foreach (['reset' => [$account->email, new AccountManagementMail('reset', $url, $code, $reset->id)], 'notice' => [(string) self::contact(), new AccountManagementMail('notice', case: $reset->id)]] as $kind => [$address, $mail]) {
+            $before = self::$mailsFailed;
             try {
                 Mail::to($address)->queue($mail->afterCommit());
             } catch (Throwable $e) {
                 Log::warning('eduksx.accounts.mail_failed', ['kind' => $kind, 'exception' => $e::class]);   // nie der Text: er kann die Adresse nennen
-                self::log('accounts.factor_reset_mail_failed', null, $account->id, $account->organizationId, ['case' => $reset->id, 'kind' => $kind], 'failed');
+                if (self::$mailsFailed === $before) {   // mit `sync` hat die Mail den Fehler schon festgehalten
+                    self::mailFailed($reset->id, $kind);
+                }
             }
+        }
+    }
+
+    /** @internal Zustellung gescheitert, sofort oder nach allen Versuchen der Warteschlange */
+    public static function mailFailed(?string $case, string $kind): void
+    {
+        self::$mailsFailed++;
+        $reset = $case !== null && self::installed() ? FactorReset::query()->find($case) : null;
+        if ($reset instanceof FactorReset) {
+            self::log('accounts.factor_reset_mail_failed', null, $reset->account_id, $reset->organization_id, ['case' => $reset->id, 'kind' => $kind], 'failed');
         }
     }
 
@@ -588,14 +655,14 @@ final class AccountManagement
     }
 
     /** @param  array<string, mixed>  $details  nur Schlüssel und Vorgang: nie Name, Adresse, Link, Code oder Art des Faktors */
-    private static function log(string $action, ?Authenticatable $actor, string $accountId, ?string $organizationId, array $details = [], string $result = 'ok'): void
+    private static function log(string $action, ?Authenticatable $actor, string $accountId, ?string $organizationId, array $details = [], string $result = 'ok', ?string $reason = null): void
     {
         if (! SecurityLog::installed()) {
             return;
         }
         $id = $actor !== null ? self::id($actor) : null;
-        SecurityLog::step($action, ['type' => 'account', 'id' => $accountId], $result, $organizationId, $details, null,
-            $actor !== null ? new Actor('user', Str::isUuid((string) $id) ? $id : null) : Actor::system());
+        SecurityLog::step($action, ['type' => 'account', 'id' => $accountId], $result, $organizationId, $details, $reason,
+            $actor !== null ? new Actor('user', Str::isUuid((string) $id) ? $id : null) : ($reason !== null ? new Actor('console') : Actor::system()));
     }
 
     private function deny(string $field, string $message): never
