@@ -64,6 +64,7 @@ final class LinkRequestTest extends TestCase
         $app['config']->set('eduksx.federation.routes', true);
         $app['config']->set('eduksx.federation.providers', ['ident' => ['kind' => 'generic', 'issuer' => self::ISSUER, 'client_id' => 'client-1']]);
         $app['config']->set('eduksx.federation.ident_provider', 'ident');
+        $app['config']->set('eduksx.federation.link_requests', true);
     }
 
     protected function setUp(): void
@@ -486,6 +487,20 @@ final class LinkRequestTest extends TestCase
         $this->assertInstanceOf(ManagesIdentityLinks::class, $plain);
         $this->assertFails('not_configured', fn () => LinkManagement::allowNewAccount($this->request(self::THIRD), self::PERSON, 'ident', $code));
         $this->assertFails('not_configured', fn () => LinkManagement::releaseTo($this->request(self::SECOND), self::PERSON, 'ident', self::RIGHT));
+    }
+
+    /** Ohne Seite der Kontoverwaltung soll keine Anfrage entstehen, die niemand bearbeiten kann. */
+    public function test_ab_werk_aus(): void
+    {
+        config(['eduksx.federation.link_requests' => (require __DIR__.'/../../../config/eduksx.php')['federation']['link_requests']]);
+        $this->unlinked();
+        $this->login();
+        $session = [FederatedLogin::SESSION => session(FederatedLogin::SESSION)];
+        Auth::forgetUser();
+        $page = '/anmelden/extern/verknuepfen';
+        $this->withSession($session)->get($page)->assertOk()->assertDontSee(__('eduksx::auth.federation_link_request_submit'));
+        $this->post($page.'/anfrage')->assertRedirect();
+        $this->assertSame(0, DB::table(LinkRequests::TABLE)->count());
     }
 
     public function test_seite_zeigt_den_code_einmal(): void

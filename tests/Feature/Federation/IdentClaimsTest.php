@@ -270,6 +270,20 @@ final class IdentClaimsTest extends TestCase
         $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden');
     }
 
+    /** Ident stellt ohne Rolle kein Token aus: Nochmals versuchen hilft nicht, die Meldung ist dieselbe wie ohne Rolle im Token (OA8, #504). */
+    public function test_von_ident_abgelehnt_hat_eine_eigene_meldung(): void
+    {
+        foreach (['refused' => ['token_refused', 'federation_organization_refused'], 'down' => ['token_failed', 'federation_failed'], 'invalid_client' => ['token_failed', 'federation_failed']] as $mode => [$reason, $text]) {
+            $this->ident->mode = $mode;
+            $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))
+                ->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, __('eduksx::auth.'.$text));
+            $entry = DB::table(SecurityLog::table())->where('action', 'login.failed')->orderByDesc('id')->first();
+            $this->assertNotNull($entry);
+            $this->assertStringContainsString('"'.$reason.'"', (string) $entry->details);
+        }
+        $this->assertGuest();
+    }
+
     public function test_widerspruechliche_organisation_wird_abgewiesen(): void
     {
         $other = ['id' => '0193a1b2-0000-7000-8000-00000000a002', 'name' => 'Zweite Schule'];

@@ -28,7 +28,9 @@ danach wird er geschlossen.
 | Vorabversion 0.12.0-beta.9 (veröffentlicht 23.12.2026) mit #497; freigegeben per Kachel vom 23.12.2026. Zwei Migrationen sind Pflicht (`identity_link_block_identities`, `confirmed_by_ids`) | Im Test |
 | #497: Sperre je Identität und weitere Anlässe nach VK14 (Rollenkonzept 1.51, E115); Glossary #834, Registry | Im Test |
 | #497: nach der Freigabe nur das bisherige Konto (Architektur VK4 a, Rollenkonzept 1.52, E116) | Im Test |
-| Vorabversion 0.12.0-beta.10 mit #497 (E116) und #500; freigegeben per Kacheln vom 23.12.2026. Migration `identity_link_requests` ist Pflicht | Im Test |
+| Vorabversion 0.12.0-beta.11 mit #502: Bestandsabgleich weckt nach Schritt 2 gesperrte Konten bei `active` (`WakesMemberships`, GR11); freigegeben per Kachel vom 23.12.2026; die Registry setzt die Schnittstelle um | Im Test |
+| #504: eigene Meldung, wenn Ident kein Token ausstellt (`token_refused`, gleicher Text wie OA8) | Im Test |
+| Vorabversion 0.12.0-beta.10 (veröffentlicht 23.12.2026) mit #497 (E116) und #500; freigegeben per Kacheln vom 23.12.2026. Migration `identity_link_requests` ist Pflicht | Im Test |
 | #500: Zugang nach dem Lösen über die Kontoverwaltung, falsch verknüpftes Konto (VK4 b und d, Rollenkonzept 1.53, E117); Glossary und Registry bauen die Seite | Im Test |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |

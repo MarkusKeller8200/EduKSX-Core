@@ -81,7 +81,7 @@ final class FakeIdent
     /** Laufzeit der ID-Tokens in Sekunden (R18: höchstens 300). */
     public int $lifetime = 300;
 
-    /** Token-Endpunkt: `ok`, `invalid_grant` (Refresh-Token abgelehnt), `no_id_token` (Antwort ohne ID-Token) oder `down` (Fehler 503). */
+    /** Token-Endpunkt: `ok`, `invalid_grant` (Refresh-Token abgelehnt), `no_id_token` (Antwort ohne ID-Token), `refused` (Ident stellt kein Token aus), `invalid_client` oder `down` (Fehler 503). */
     public string $mode = 'ok';
 
     /** false: Erneuerung liefert kein neues Refresh-Token (ohne Rotation). */
@@ -303,6 +303,12 @@ final class FakeIdent
         parse_str($request->body(), $form);
         if ($this->mode === 'down') {
             return Http::response(['error' => 'temporarily_unavailable'], 503);
+        }
+        if ($this->mode === 'refused') {
+            return Http::response(['error' => 'invalid_request'], 403);   // wie Zitadel nach der Ablehnung durch die Brücke (#504)
+        }
+        if ($this->mode === 'invalid_client') {
+            return Http::response(['error' => 'invalid_client'], 401);
         }
         $grant = $form['grant_type'] ?? null;
         $nonce = null;

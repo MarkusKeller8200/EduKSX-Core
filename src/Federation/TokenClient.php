@@ -49,7 +49,9 @@ final class TokenClient
         if (! is_string($idToken) || $idToken === '') {
             self::revokeOrphan($provider, $data);
 
-            throw FederationFailed::because('token_failed');
+            // Lehnt Ident die Ausstellung ab, z. B. ohne Rolle für diese Anwendung (OA4), antwortet der Anbieter mit 403; ein
+            // falsches Geheimnis oder ein verbrauchter Code ergibt 400 oder 401 (Zitadel 4.22.1, #504)
+            throw FederationFailed::because($provider->isIdent() && $response->status() === 403 ? 'token_refused' : 'token_failed');
         }
 
         $accessToken = $data['access_token'] ?? null;

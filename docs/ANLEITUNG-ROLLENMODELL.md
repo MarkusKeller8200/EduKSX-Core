@@ -149,7 +149,8 @@ AccessGates::registerFromRequest();
 
 ### Zugang nach dem Lösen über die Kontoverwaltung (#500, E117)
 
-Nach der Freigabe bestätigt die Person ihr bisheriges Konto selbst. Kann sie das nicht, etwa ohne Passwort, geht es so:
+Nach der Freigabe bestätigt die Person ihr bisheriges Konto selbst. Kann sie das nicht, etwa ohne Passwort, geht es so. Einschalten mit
+`eduksx.federation.link_requests` = `true`, sobald das Modul die Seite der Kontoverwaltung hat; ab Werk aus:
 
 1. Auf der Bestätigungsseite fordert sie einen Code an. Eine eigene Seite des Moduls zeigt den Knopf, wenn
    `FederatedLogin::mayRequestConfirmation($request)` wahr ist, ruft `requestConfirmation($request)` auf und zeigt den Code einmal.
@@ -186,6 +187,19 @@ Alle übrigen Rechte der Rolle wirken weiter.
    `not_released`; das Modul zeigt die betroffene Funktion nicht an.
 4. Eigene Tests: `AccessState::applyState([..., 'released' => ReleasedState::of()])`, mit einem früheren Manifest als Angabe der
    Stand vor dem Update.
+
+### Gesperrte Konten wecken, Module mit fester Schule (#502, GR11)
+
+Sperrt das Modul ein Konto nach `removeMembership()` selbst und bewahrt es bis zur Prüfung auf, setzt das Kontomodell zusätzlich
+`Federation\WakesMemberships` um. Der Abgleich je Zugehörigkeit fragt diese Konten mit an.
+
+| Pflicht des Moduls | Baustein |
+| --- | --- |
+| Nur Konten nennen, die wegen einer Meldung von Ident gesperrt sind; keine mit abgeschlossener Prüfung oder verlangter Löschung | `lockedMemberships()` |
+| Je Anlass den Zeitpunkt festhalten, auch wenn das Konto schon gesperrt ist, und in einem Schritt prüfen und wecken; andere Sperren bleiben | `wakeMemberships()` |
+| Frist und Prüfung mit dem Wecken beenden, die Person benachrichtigen; Rechte erst mit dem nächsten Token (MX2) | im Modul |
+
+`unknown` wirkt auch hier: Konto gesperrt, nach der Bestätigung `delete()` (BA6).
 
 ### Bestandsabgleich ohne gespeicherte Schule (#488, BA17)
 

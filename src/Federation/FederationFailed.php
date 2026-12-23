@@ -41,6 +41,8 @@ final class FederationFailed extends RuntimeException
         'factor_missing',
         // Token ohne Rolle für dieses Modul, und die Installation ist nicht «nur Anmeldung» (OA5, #487)
         'no_assignment',
+        // Ident stellt für diese Anwendung kein Token aus (OA4, OA8; #504)
+        'token_refused',
         // Konto nach der Hinweisseite nicht angelegt: abgelaufen oder nicht (mehr) erlaubt (FA8, #489)
         'account_offer_expired', 'account_not_allowed', 'account_not_saved',
     ];
@@ -58,7 +60,7 @@ final class FederationFailed extends RuntimeException
             'account_linked' => 'eduksx::auth.federation_account_linked',
             'relink_not_released' => 'eduksx::auth.federation_relink_not_released',
             'factor_missing' => 'eduksx::auth.federation_factor_missing',
-            'organization_mismatch', 'no_assignment', 'identity_blocked' => 'eduksx::auth.federation_organization_refused',   // gleich in allen Fällen (OA8)
+            'organization_mismatch', 'no_assignment', 'identity_blocked', 'token_refused' => 'eduksx::auth.federation_organization_refused',   // gleich in allen Fällen (OA8)
             'account_offer_expired', 'account_not_allowed', 'account_not_saved' => 'eduksx::auth.federation_account_failed',
             default => 'eduksx::auth.federation_failed',
         });
