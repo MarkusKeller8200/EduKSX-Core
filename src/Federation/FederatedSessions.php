@@ -166,6 +166,15 @@ final class FederatedSessions
         });
     }
 
+    /** Alle Sitzungen einer Identität beenden, deren Verknüpfung gelöst wurde (#453); wirkt nur eingeschaltet. */
+    public static function endSubject(string $issuer, #[\SensitiveParameter] string $subject): void
+    {
+        if (self::enabled()) {
+            $now = CarbonImmutable::now();
+            self::mark('subject', self::hash('sub', $issuer, $subject), $now, $now->addSeconds(self::MAX_SESSION_SECONDS));
+        }
+    }
+
     /** Abgelaufene Zeilen entfernen; auch stündlich im Zeitplan, unabhängig vom Schalter. */
     public static function prune(): int
     {

@@ -268,15 +268,13 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
     /** MX13: Verschwindet die Sperre aus dem Stand von Ident, ohne aufgehoben zu sein, bleibt das gelöste Konto gesperrt; das Modul hebt sie auf. */
     public function test_vanished_ident_lock_stays_until_lifted_here(): void
     {
-        foreach (['sub-1', 'sub-2'] as $subject) {
-            IdentityLinks::link(self::identity($subject), self::PERSON);
-        }
         AccessState::applyEvent(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => 1,
             'changes' => [['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-1'], ['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-2']]]);
         IdentTransitions::release(self::ORG);   // die Organisation gehört ab jetzt nicht mehr zu Ident
         self::insert(self::ORG, self::ADMIN, 'org_admin');
         config(['eduksx.access_state.ident_url' => null]);   // Lösen behält Sperren auch nach dem Ausschalten
-        foreach (['sub-1', 'sub-2'] as $subject) {
+        foreach (['sub-1', 'sub-2'] as $subject) {   // nacheinander: höchstens eine Verknüpfung je Aussteller (#453)
+            IdentityLinks::link(self::identity($subject), self::PERSON);
             IdentityLinks::unlink(self::identity($subject));
         }
         config(['eduksx.access_state.ident_url' => self::ISSUER]);

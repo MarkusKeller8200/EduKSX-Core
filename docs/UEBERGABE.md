@@ -31,9 +31,11 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F1
 | #428 (Halt erfasst Anmeldungen über Ident): Einträge tragen die Organisation; ohne Organisation kein Halt einer Schule (Kachel 22.12.2026). Nachtrag im Konzept: EduKSX-Architektur #322 | Im Test |
 | #427 (eigener zweiter Faktor, `eduksx.step_up.own_factor`), PR 433; #434 (Auskunft nennt den Umfang), PR 440, O31 bestätigt die Fachperson Datenschutz | Im Test |
 | Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431, #434 (Freigabe per Kachel 22.12.2026) | Erledigt |
-| #439 (Organisation bei der Anmeldung anfordern oder fest vorgeben), Plan OIDC §11 AM11/AM12; Registry #432 wartet darauf. Auf test prüfen, ob Zitadel den Scope an die Brücke weitergibt | Im Test |
-| Glossary und Registry auf test auf 0.11.0-beta.3 umstellen und dort #401, #402 und #405 prüfen | Offen |
-| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| #439 (Organisation bei der Anmeldung anfordern oder fest vorgeben), Plan OIDC §11 AM11/AM12; Registry #432 wartet darauf. Grenze bei Personen mit mehreren Organisationen: AM12, Weg klärt EduKSX-Architektur | Im Test |
+| #453 (höchstens eine Verknüpfung je Konto und Anbieter; Lösen und Freigeben), Plan OIDC §11 AM13 bis AM16; vor der fertigen 0.11.0. Seite zum Lösen liefert das Modul | Im Test |
+| Vorabversion 0.11.0-beta.4 mit #439 (Freigabe per Kachel 22.12.2026) | Erledigt |
+| Glossary und Registry auf test auf 0.11.0-beta.4 umstellen und dort #401, #402 und #405 prüfen | Offen |
+| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434, #439 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
 

@@ -37,6 +37,7 @@ use EduKSX\Core\Console\EmergencyRoleCommand;
 use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
+use EduKSX\Core\Console\IdentityLinksCommand;
 use EduKSX\Core\Console\IdentReconciliationCommand;
 use EduKSX\Core\Console\LiftLockCommand;
 use EduKSX\Core\Console\LogPackageCommand;
@@ -61,6 +62,7 @@ use EduKSX\Core\Federation\Events\IdentityLinkChanged;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
@@ -203,7 +205,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -305,7 +307,8 @@ final class CoreServiceProvider extends ServiceProvider
                 }
             }
             if (! $event->linked) {
-                RestRegister::recordAfterCommit(RestRegister::UNLINKED, $event->accountId);
+                // bleibt eine andere Verknüpfung zum selben Aussteller (#453, Bestand), ist das Konto weiter verknüpft
+                RestRegister::recordAfterCommit(RestRegister::UNLINKED, $event->accountId, fn (): bool => ! IdentityLinks::linkedTo($event->issuer, $event->accountId));
             }
             if (! $event->linked && Schema::hasTable('access_state_entries')) {
                 AccessState::keepLocks($event->subject, $event->accountId);

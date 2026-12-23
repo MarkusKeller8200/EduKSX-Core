@@ -319,6 +319,6 @@ final class FederationController
         FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, null, $e->reason);
 
         return self::noReferrer(redirect((string) config('eduksx.auth.login_path', '/anmelden'))
-            ->with(Federation::FAILURE, __('eduksx::auth.federation_failed')));
+            ->with(Federation::FAILURE, $e->message()));
     }
 }

@@ -167,7 +167,9 @@ Frühere Schlüssel bleiben in `eduksx.rest_register.previous_keys`, solange alt
    nach. Bis dahin kann eine seither entzogene feste Rolle eines Notfallkontos wirken; darum vor der ersten Anfrage anwenden.
 2. Der Pflichtlauf des Bestandsabgleichs gibt die lokalen Zuweisungen wieder frei. Ohne Ident oder Abgleich prüft eine Person
    Sperren, Austritte und gelöschte Konten seit der Sicherung und gibt frei: `eduksx:ruheregister --freigeben --auftrag=<nummer>`.
-3. Tokens der Servicekonten durchsehen: Seither widerrufene können wieder gelten. Mit der Freigabe sperrt der Core
+3. Konten, deren Verknüpfung seit der Sicherung gelöst wurde, gibt die Kontoverwaltung zum neuen Verknüpfen frei
+   (`LinkManagement::release()`).
+4. Tokens der Servicekonten durchsehen: Seither widerrufene können wieder gelten. Mit der Freigabe sperrt der Core
    Servicekonten ohne verantwortliche Person sofort, wenn der Beginn der Frist nicht bekannt ist.
 
 Meldet der Befehl, dass das Register nicht zur Datenbank passt, fehlt oder beschädigt ist, bleibt nur

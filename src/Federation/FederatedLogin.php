@@ -204,7 +204,7 @@ final class FederatedLogin
         return $data;
     }
 
-    /** Bestätigung prüfen, verknüpfen und anmelden; wirft `link_expired` oder `link_refused`. */
+    /** Bestätigung prüfen, verknüpfen und anmelden; wirft `link_expired` oder `link_refused`, erst danach die Gründe aus {@see IdentityLinks::link()}. */
     public static function confirm(Request $request, AccountResolver $accounts, string $login, #[\SensitiveParameter] string $password, #[\SensitiveParameter] ?string $code): Response
     {
         $data = self::pendingData($request);
@@ -223,7 +223,13 @@ final class FederatedLogin
 
             throw $e;
         }
-        IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+        try {
+            IdentityLinks::link($identity, (string) $account->getAuthIdentifier());
+        } catch (FederationFailed $e) {
+            FederationAudit::record('identity.link_refused', $identity->provider, (string) $account->getAuthIdentifier(), $e->reason);   // zweite Verknüpfung (VK3)
+
+            throw $e;
+        }
         $organizationId = self::keptOrganization($data['organization'] ?? null);
         FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier(), organizationId: $organizationId);
         $request->session()->forget(self::SESSION);

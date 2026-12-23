@@ -13,6 +13,7 @@ use EduKSX\Core\Federation\Events\FederationGraceEnding;
 use EduKSX\Core\Federation\Events\UnlinkedAccountsDeactivated;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ModeAccounts;
@@ -134,6 +135,17 @@ final class AuthModeTest extends TestCase
     private function switchToFederated(): void
     {
         AuthMode::switchTo($this->probe(), 'federated', $this->admin());
+    }
+
+    public function test_notfallkonto_laesst_sich_nie_verknuepfen(): void
+    {
+        try {
+            IdentityLinks::link(new Identity('gen', self::ISSUER, 'sub-notfall'), self::EMERGENCY);
+            $this->fail('Notfallkonto verknüpft (AN8, #453)');
+        } catch (FederationFailed $e) {
+            $this->assertSame('link_refused', $e->reason);
+        }
+        $this->assertSame(0, DB::table('identity_links')->count());
     }
 
     public function test_ohne_eintrag_gilt_local(): void

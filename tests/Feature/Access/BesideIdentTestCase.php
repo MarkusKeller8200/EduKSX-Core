@@ -17,6 +17,7 @@ use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\ExternalPrivileges;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Spec\Schemas;
@@ -209,7 +210,7 @@ abstract class BesideIdentTestCase extends TestCase
 }
 
 /** Konten mit der Zusage des Moduls nach MX8. */
-final class BesideAccounts implements AccountResolver, ExternalPrivileges, ModeAccounts
+final class BesideAccounts implements AccountResolver, ExternalPrivileges, ManagesIdentityLinks, ModeAccounts
 {
     public static bool $other = false;
 
@@ -226,6 +227,20 @@ final class BesideAccounts implements AccountResolver, ExternalPrivileges, ModeA
 
         return null;
     }
+
+    public function hasOtherLogin(Authenticatable $account, string $provider): bool
+    {
+        return true;
+    }
+
+    public function mayManageLinks(Authenticatable $manager, Authenticatable $account): bool
+    {
+        return true;
+    }
+
+    public function endingLink(string $accountId, string $provider): void {}
+
+    public function linkChanged(Authenticatable $account, string $provider, string $change): void {}
 
     public function hasOtherPrivileges(Authenticatable $account): bool
     {

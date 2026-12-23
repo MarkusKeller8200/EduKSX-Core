@@ -3,16 +3,20 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Erasure\SealedRegister;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
+use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use stdClass;
 use Throwable;
@@ -223,11 +227,16 @@ final class RestRegister
      * Lockernden Schritt festhalten, erst nach dem Abschluss der Transaktion. Scheitert das, bleibt es beim strengeren
      * Eintrag; der Schritt selbst gilt.
      *
+     * @param  (Closure(): bool)|null  $when  nach dem Abschluss geprüft; ohne Angabe immer
+     *
      * @internal
      */
-    public static function recordAfterCommit(string $kind, string $id): void
+    public static function recordAfterCommit(string $kind, string $id, ?Closure $when = null): void
     {
-        DB::afterCommit(function () use ($kind, $id): void {
+        DB::afterCommit(function () use ($kind, $id, $when): void {
+            if ($when !== null && ! $when()) {
+                return;
+            }
             try {
                 self::record($kind, $id);
             } catch (ErasureRegisterUnavailable|InvalidArgumentException $e) {
@@ -513,7 +522,8 @@ final class RestRegister
     /**
      * Seither gelöst: Die Sicherung brächte die Verknüpfung zurück, und die Anmeldung über Ident führte wieder in dieses
      * Konto. Ist Ident nicht mehr eingetragen, fallen die Verknüpfungen mit allen Ausstellern weg, die das Modul nicht mehr
-     * kennt; sonst wäre sie mit dem nächsten Anschluss wieder da.
+     * kennt; sonst wäre sie mit dem nächsten Anschluss wieder da. Wer gelöst hat, weiss das Register nicht: Kann das Modul
+     * freigeben, verknüpft die Person darum erst nach der Freigabe durch die Kontoverwaltung neu (KONZEPT-ANMELDUNG VK4).
      */
     private static function detach(string $account): void
     {
@@ -522,12 +532,15 @@ final class RestRegister
         }
         $issuer = IdentAccounts::issuer();
         $links = DB::table(Federation::TABLE)->where('account_id', $account);
-        if ($issuer !== null) {
-            $links->where('issuer', $issuer)->delete();
-
-            return;
+        $issuer !== null ? $links->where('issuer', $issuer)
+            : $links->whereNotIn('issuer', array_values(array_map(fn (Provider $provider): string => $provider->issuer, Federation::providers())));
+        $issuers = (clone $links)->distinct()->pluck('issuer')->all();
+        $links->delete();
+        if (Federation::accounts() instanceof ManagesIdentityLinks && Schema::hasTable(IdentityLinks::BLOCKS)) {
+            foreach ($issuers as $gone) {
+                IdentityLinks::block((string) $gone, $account);
+            }
         }
-        $links->whereNotIn('issuer', array_values(array_map(fn (Provider $provider): string => $provider->issuer, Federation::providers())))->delete();
     }
 
     /**

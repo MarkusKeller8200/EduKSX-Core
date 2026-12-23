@@ -8,8 +8,10 @@ use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyRole;
 use EduKSX\Core\Access\IdentTransitions;
+use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\RestRegister;
+use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Backup\BackupCipher;
 use EduKSX\Core\Backup\BackupRefused;
 use EduKSX\Core\Backup\BackupRestore;
@@ -17,9 +19,15 @@ use EduKSX\Core\Backup\BackupWriter;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
+use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdentityLinks;
+use Illuminate\Auth\GenericUser;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /** Ruheregister und Sperre bis zum Pflichtlauf (Architektur MX6; F108 k, #442). Nur erfundene Konten. */
 final class RestRegisterTest extends BesideIdentTestCase
@@ -144,6 +152,37 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertFalse(IdentityLinks::isLinked(self::PERSON));
         $this->assertTrue(IdentityLinks::isLinked(self::ADMIN));
         $this->assertNull(Assignments::state($new));
+
+        // wer gelöst hat, ist nicht bekannt: neu verknüpfen erst nach der Freigabe durch die Kontoverwaltung (VK4)
+        try {
+            IdentityLinks::link(self::identity(), self::PERSON);
+            $this->fail('Erwartet: noch nicht freigegeben.');
+        } catch (FederationFailed $e) {
+            $this->assertSame('relink_not_released', $e->reason);
+        }
+    }
+
+    /** Lösen über die Kontoverwaltung bzw. den Betrieb zählt gleich; bleibt eine zweite Verknüpfung, ist das Konto weiter verknüpft (#453). */
+    public function test_unlink_by_management(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        Schema::table('identity_links', fn (Blueprint $t) => $t->dropUnique('identity_links_account_issuer_unique'));   // Bestand von vor #453
+        DB::table('identity_links')->insert(['id' => $second = (string) Str::uuid7(), 'issuer' => self::ISSUER, 'subject' => 'sub-2', 'account_id' => self::PERSON, 'linked_at' => CarbonImmutable::now()]);
+        $entries = RestRegister::status()['entries'];
+        $this->assertTrue(LinkManagement::clear($second, true));
+        $this->assertSame($entries, RestRegister::status()['entries']);
+        RestRegister::restored();
+        $this->assertTrue(IdentityLinks::isLinked(self::PERSON));
+
+        $backup = self::snapshot();
+        Auth::setUser(new GenericUser(['id' => self::PERSON]));
+        $request = $this->signedIn(self::PERSON);
+        StepUp::confirmed($request);
+        LinkManagement::unlinkOwn($request, 'ident');
+        $this->assertSame($entries + 1, RestRegister::status()['entries']);
+        $this->putBack($backup);
+        RestRegister::restored();
+        $this->assertFalse(IdentityLinks::isLinked(self::PERSON));
     }
 
     public function test_removed_emergency_role_stays_removed(): void

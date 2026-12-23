@@ -30,12 +30,26 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `2026_12_23_000300` mit `vendor:publish --tag=eduksx-service-account-migrations`.
 - **Rollenkonzept (#447; E108 b, Architektur MX20):** Rollen mit AHV-Nummer oder besonderen Angaben von Lernenden hängen an
   `administration.pupils`, nie an `administration.clerk`. Reine Dokumentation.
+- **Höchstens eine Verknüpfung je Konto und Anbieter (#453, KONZEPT-ANMELDUNG §4a):** Ein zweites Verknüpfen wird abgewiesen,
+  nach der Bestätigung mit Grund; die bestehende Verknüpfung bleibt.
+  Notfallkonten lassen sich nicht verknüpfen. **Migrationen nötig** (`--tag=eduksx-federation-migrations`). Reihenfolge:
+  1. Version einspielen und danach **alle Sitzungen und «Angemeldet bleiben» beenden**; der Core beendet laufende Sitzungen betroffener Konten nicht.
+  2. Migrationen starten. Die zweite bricht ab, wenn ein Konto schon mehrere Verknüpfungen zum selben Anbieter hat. Deren
+     Anmeldung über den Anbieter ruht bis zur Klärung, auch ohne die Migrationen.
+  3. `eduksx:verknuepfungen-pruefen` nennt die Konten. Nach der Klärung mit der Person die falsche Verknüpfung mit `--loesen=…`
+     lösen, dann die Migration nochmals starten. Hat der Anbieter eine der Identitäten gelöscht, ruht das Konto weiter, bis
+     die verbliebene mit `--geklaert=…` bestätigt ist.
+- **Verknüpfungen lösen (#453):** `Access\LinkManagement` für die Person selbst und für die Kontoverwaltung, mit Freigabe zum neuen
+  Verknüpfen. Das Modul setzt dafür `Federation\ManagesIdentityLinks` um und liefert die Seite.
 - **Erwartete Organisation bei der Anmeldung über Ident (#439):** `Federation::start()` und `startLink()` nehmen eine
-  Organisations-ID an und fordern sie bei Ident an; Personen mit mehreren Organisationen erhalten so ihre Rollen. Ein Modul
+  Organisations-ID an und fordern sie bei Ident an. Ein Modul
   mit fest zugeordneter Organisation gibt sie mit `Federation::organizationUsing()` für jede Anmeldung vor. Nennt das Token
   eine andere oder keine, scheitert die Anmeldung mit `organization_mismatch`, bevor ein Konto angelegt, verknüpft oder
   angemeldet wird. Bestätigung und Erneuerung behalten die Organisation. Ohne Angabe ändert sich nichts.
   Nach dem Setzen oder Ändern der festen Vorgabe alle Sitzungen beenden, laufende bleiben sonst bestehen.
+  **Grenze:** Nach dem Quelltext von Zitadel 4.22.1 erreicht die Anforderung die Brücke von Ident noch nicht (auf test noch zu
+  prüfen). Personen mit Rollen in mehreren Organisationen erhalten darum weiterhin keine Rollen; mit angeforderter oder fester
+  Organisation wird ihre Anmeldung abgewiesen. Personen mit einer Organisation sind nicht betroffen.
 - **Prüfung nur für die Anzeige (#431; Rollenkonzept 1.44, E107, F107):** `AccessGates::shows()` sagt, ob ein Knopf oder
   Menüpunkt sichtbar sein soll, ohne Eintrag im Sicherheitsprotokoll. Sie gibt nie einen Zugriff frei; vor der Aktion
   prüft weiter das Gate. Module stellen `Gate::allows()` und `@can` für die Anzeige darauf um.
