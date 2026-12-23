@@ -468,6 +468,28 @@ final class LinkRequestTest extends TestCase
         $this->assertSame('blocked', IdentityLinks::identityBlock(self::identity()));
     }
 
+    /** VK4 e: Weist das Modul das Zielkonto bei der Bestätigung ab, trägt der Eintrag keine Organisation aus dem Token. */
+    public function test_abgewiesenes_zielkonto_ohne_organisation_im_protokoll(): void
+    {
+        $this->unlinked();
+        LinkManagement::releaseTo($this->request(self::SECOND), self::PERSON, 'ident', self::RIGHT);
+        $code = $this->code();
+        LinkManagement::agreeToTarget($this->request(self::THIRD), self::PERSON, 'ident', $code, self::RIGHT);
+        $this->accounts->personLogin = true;
+        $organization = '0193a1b2-0000-7000-8000-00000000a001';
+        FederatedLogin::complete($this->request(), new Identity('ident', self::ISSUER, 'sub-0001', organizationId: $organization), $this->accounts);
+
+        $this->accounts->sameOrganization = false;
+        $this->assertFails('identity_blocked', fn () => FederatedLogin::confirm($this->request(), $this->accounts, 'richtig@example.test', 'Passwort-0016', null));
+        $refused = DB::table('security_events')->where('action', 'identity.link_refused')->sole();
+        $this->assertNull($refused->organization_id);
+        $this->assertSame(0, DB::table('security_events')->where('details', 'like', '%'.$organization.'%')->count());
+
+        $this->accounts->sameOrganization = true;
+        FederatedLogin::confirm($this->request(), $this->accounts, 'richtig@example.test', 'Passwort-0016', null);
+        $this->assertSame($organization, DB::table('security_events')->where('action', 'identity.linked')->sole()->organization_id, 'angenommen: nach AI1');
+    }
+
     public function test_loeschen_eines_kontos_raeumt_auf(): void
     {
         $this->unlinked();
