@@ -318,9 +318,12 @@ final class IdentClaimsTest extends TestCase
 
     public function test_gast_mit_verknuepftem_konto_meldet_sich_an(): void
     {
-        IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
         $this->ident->actor = 'guest';
         $this->ident->extraClaims = ['sid' => 'sitzung-gast'];
+        // ohne Verknüpfung nie ein neues Konto, auch nicht über provision() (GR5)
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->assertSame(0, DB::table('identity_links')->count());
+        IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
         $this->login();
         $this->assertSame(self::ORG, IdentClaims::organization(app('request'), 'ident'));
     }

@@ -413,6 +413,27 @@ final class AccountOfferTest extends TestCase
         $this->get(self::PAGE)->assertRedirect('/');
     }
 
+    public function test_offene_hinweisseite_endet_auch_mit_einer_gescheiterten_anmeldung(): void
+    {
+        $this->first();
+        $this->ident->subject = '99999999-0000-4000-8000-000000000099';
+        $this->ident->roles = ['registry' => []];
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden');
+
+        $this->assertNothingCreated();
+    }
+
+    public function test_ablauf_der_sitzung_verwirft_die_offene_hinweisseite(): void
+    {
+        $this->first();
+        $request = Request::create('/');
+        $request->setLaravelSession($this->app['session.store']);
+        IdentClaims::forget($request);
+
+        $this->assertNothingCreated();
+        $this->assertCount(1, $this->ident->revoked);
+    }
+
     public function test_offene_hinweisseite_endet_mit_einer_lokalen_anmeldung(): void
     {
         $this->first();

@@ -41,6 +41,9 @@ final class FederatedLogin
 
     public const TTL = 600;
 
+    /** Anfrage-Attribut: Für diese Anmeldung entsteht nie ein Konto, z. B. für Gäste aus Ident (GR5). */
+    public const NO_ACCOUNT = 'eduksx.federation.no_account';
+
     /** Tabellen des Bestandsabgleichs (Bereich Events, #310); hier nur gelesen, damit Federation nicht auf Events verweist. */
     private const RECONCILIATION_MARKS = 'ident_reconciliation_marks';
 
@@ -68,8 +71,8 @@ final class FederatedLogin
             return self::login($request, $accounts, $account, $identity, $profile);
         }
 
-        if (Federation::loginOnly(Federation::provider($identity->provider))) {
-            return self::await($request, $identity, null);   // nur bestehende Konten (OA4 c, #487)
+        if ($request->attributes->get(self::NO_ACCOUNT) === true || Federation::loginOnly(Federation::provider($identity->provider))) {
+            return self::await($request, $identity, null);   // nur bestehende Konten (OA4 c, GR5, #487)
         }
         if ($accounts instanceof ProvisionsWithProfile && ProfileClaims::onDemand(Federation::provider($identity->provider))) {
             // Name und Adresse gibt es erst nach dem Hinweis (FA8, #489); ohne Hinweis bleibt nur das Verknüpfen

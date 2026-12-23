@@ -144,8 +144,8 @@ final class FederationController
             if ($tokens !== null) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // ID-Token abgewiesen (#405)
             }
-            if ($pending !== null && $pending['account_offer'] !== null) {
-                self::dropOffer($request);   // kein Konto, auch kein zweiter Versuch mit derselben Hinweisseite (FA8, #489)
+            if ($pending !== null && ! $pending['step_up']) {
+                self::dropOffer($request);   // kein zweiter Versuch mit derselben Hinweisseite, auch nicht nach der Anmeldung einer anderen Person (FA8, #489)
             }
 
             return $pending !== null && $pending['step_up'] ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
@@ -153,7 +153,7 @@ final class FederationController
             if ($tokens !== null) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // unerwarteter Fehler: Token nicht zurücklassen (#409)
             }
-            if ($pending !== null && $pending['account_offer'] !== null) {
+            if ($pending !== null && ! $pending['step_up']) {
                 self::dropOffer($request);
             }
 
@@ -182,7 +182,11 @@ final class FederationController
                 // Verknüpfen aus einer angemeldeten Sitzung: nie anlegen, nie das Konto wechseln (#419)
                 $response = FederatedLogin::link($request, $identity, Federation::accounts() ?? throw FederationFailed::because('not_configured'), $pending['link_for']);
             } else {
-                $response = Federation::complete($request, $identity, $profile, IdentClaims::assignment($config, $claims));
+                $assignment = IdentClaims::assignment($config, $claims);
+                if ($config->isIdent() && $assignment === null) {
+                    $request->attributes->set(FederatedLogin::NO_ACCOUNT, true);   // Gäste und «nur Anmeldung»: nur bestehende Konten
+                }
+                $response = Federation::complete($request, $identity, $profile, $assignment);
             }
             // Modulliste aus Ident nur nach einer neuen, erfolgreichen Anmeldung, nie bei offener Verknüpfung und nie in die
             // Sitzung einer schon angemeldeten Person, wenn der Abschluss niemanden angemeldet hat (#232, N4)
@@ -202,6 +206,8 @@ final class FederationController
 
             return self::noReferrer($response);
         } catch (FederationFailed $e) {
+            self::dropOffer($request);
+
             return $this->failed($request, $e, $e->reason === 'passkey_required' ? IdentityLinks::accountForSubject($identity->issuer, $identity->subject) : null);
         } finally {
             if (! $kept) {

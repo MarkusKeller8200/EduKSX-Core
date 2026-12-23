@@ -424,6 +424,10 @@ final class IdentClaims
     public static function forget(Request $request): void
     {
         self::discard($request);
+        if ($request->hasSession()) {
+            AccountOffer::close($request);   // offene Hinweisseite in derselben Sitzung (#489)
+            self::releaseHeld($request);
+        }
     }
 
     /**
