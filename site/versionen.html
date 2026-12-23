@@ -50,7 +50,8 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
-    <a href="#unveroeffentlicht">0.11.0 (Beta)</a>
+    <a href="#unveroeffentlicht">Nächste</a>
+    <a href="#v0.11.0">0.11.0</a>
     <a href="#v0.10.0">0.10.0</a>
     <a href="#v0.9.0">0.9.0</a>
     <a href="#v0.8.0">0.8.0</a>
@@ -66,7 +67,18 @@
   </nav>
 
   <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.11.0 <small>Vorabversion 0.11.0-beta.5 zum Testen</small></h2>
+    <h2>Kommt als Nächstes <small>noch nicht veröffentlicht</small></h2>
+    <p class="thema">Passkey-Pflicht für Konten aus Ident, ab Werk aus.</p>
+    <ul>
+      <li><span class="tag">Hinzugefügt</span>Ein Modul kann verlangen, dass sich Konten unter der Passkey-Pflicht bei Ident mit einem Passkey anmelden. <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>; ohne sie bleibt die Durchsetzung aus.</li>
+      <li><span class="tag">Geändert</span>Bei eingeschalteter Durchsetzung bestätigen über Ident angemeldete Personen heikle Aktionen bei Ident.</li>
+      <li><span class="tag">Geändert</span>Der Steckbrief nennt den Stand der Durchsetzung und lässt höchstens 60 Abrufe je Minute und Adresse zu.</li>
+      <li><span class="tag">Geändert</span>Servicekonten im Claim nennen die Modulrolle selbst als Quellrolle; jede andere wird abgewiesen.</li>
+    </ul>
+  </section>
+
+  <section class="version" id="v0.11.0">
+    <h2>0.11.0 <small>23. Dezember 2026</small></h2>
     <p class="thema">Zugang ohne Konto mit zweitem Schritt, Kontoreferenzen beim Vergessen ersetzt (Rollenkonzept 1.41), Anbindung der Module an Ident.</p>
     <ul>
       <li><span class="tag bruch">Bruch</span><code>confirmLiftAsApprovingAuthority()</code> nimmt keine Unix-Zeit für den zweiten Faktor mehr an; die Anfrage mit Sitzung übergeben.</li>
@@ -87,7 +99,7 @@
       <li><span class="tag">Behoben</span>Ein Halt der Schule erfasst Anmeldungen über Ident; diese Einträge gehören neu zum Protokoll der Schule.</li>
       <li><span class="tag">Behoben</span>Die Auskunft zu einem Konto nennt ihren Umfang und findet mit Ident auch die Anmeldungen; der Plattformbetrieb liefert den Teil ohne Organisation zu.</li>
       <li><span class="tag">Hinzugefügt</span>Anmeldung über Ident für eine bestimmte Organisation; Module mit fester Organisation weisen andere ab, bevor ein Konto entsteht.</li>
-      <li><span class="tag">Hinzugefügt</span>Höchstens eine Verknüpfung je Konto und Anbieter; Verknüpfungen lassen sich lösen und nach Freigabe neu anlegen.</li>
+      <li><span class="tag">Hinzugefügt</span>Höchstens eine Verknüpfung je Konto und Anbieter; Verknüpfungen lassen sich lösen und nach Freigabe neu anlegen. <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>, vorher alle Sitzungen beenden.</li>
       <li><span class="tag">Hinzugefügt</span>Abmelden im Modul beendet auch die Sitzung bei EduKSX-Ident, ohne weiteren Klick.</li>
       <li><span class="tag">Geändert</span>Die Maskierung im Protokoll gilt auch für Ausnahmen und andere Objekte im Kontext.</li>
     </ul>

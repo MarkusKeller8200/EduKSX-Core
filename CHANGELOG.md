@@ -20,6 +20,25 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   einschalten (PM7). Notfall: `php artisan eduksx:passkey-durchsetzung off --konto=<id>`.
 - `StepUp::isFreshWithPasskey()` und `StepUp::confirmed($request, passkey: true)` halten fest, ob die Bestätigung mit einem
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
+
+### Geändert
+- **Bestätigungsseite bei eingeschalteter Passkey-Durchsetzung (#396):** Wer über Ident angemeldet ist, bestätigt heikle
+  Aktionen bei Ident; der lokale Code genügt dort nicht. Module mit eigener Bestätigungsseite fragen
+  `PasskeyEnforcement::stepUpProvider($request)` ab. Ohne Durchsetzung ändert sich nichts.
+- **Steckbrief (#413):** Abruf auf 60 je Minute und Adresse begrenzt, `X-Robots-Tag: noindex`; ist der Stand der
+  Durchsetzung nicht lesbar, antwortet er mit 503 statt mit einem falschen Stand.
+- **Servicekonten im Claim (SP17):** `RoleClaim::read()` nimmt bei `actor: service` die Modulrolle selbst als Quellrolle an
+  und weist jede andere ab; geerbte und delegierte Einträge weist das Schema ab. Schemas auf dem Stand von
+  EduKSX-Architektur 241addd.
+
+## [0.11.0] – 2026-12-23
+
+**Umstieg für Module in Kürze:** Version einspielen, alle Sitzungen und «Angemeldet bleiben» beenden, dann die Migrationen
+mit `vendor:publish --tag=eduksx-security-migrations` und, je nach Nutzung, `--tag=eduksx-federation-migrations` sowie jene für
+den Zugang ohne Konto übernehmen und ausführen. Brüche: Zugangscode aus dem Brief (#391), Unix-Zeit für den zweiten
+Faktor (#418). Was auf test noch zu prüfen ist, steht in #465.
+
+### Hinzugefügt
 - **Abmelden bei EduKSX-Ident ohne Rückfrage (#456, KONZEPT-ANMELDUNG §4c):** Das Abmelden im Modul beendet auch die Sitzung bei
   EduKSX-Ident. Der Core bewahrt dafür das zuletzt erhaltene ID-Token verschlüsselt mit der Sitzung auf und sendet es beim
   Abmelden direkt an EduKSX-Ident, nie über den Browser. Gelingt das nicht, führt eine Seite mit Hinweis dorthin
@@ -88,14 +107,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - `Testing\FakeIdent`: `logoutToken()`, `serviceToken()`, `$sid`, `$freshLogin`, `$extraClaims`.
 
 ### Geändert
-- **Bestätigungsseite bei eingeschalteter Passkey-Durchsetzung (#396):** Wer über Ident angemeldet ist, bestätigt heikle
-  Aktionen bei Ident; der lokale Code genügt dort nicht. Module mit eigener Bestätigungsseite fragen
-  `PasskeyEnforcement::stepUpProvider($request)` ab. Ohne Durchsetzung ändert sich nichts.
-- **Steckbrief (#413):** Abruf auf 60 je Minute und Adresse begrenzt, `X-Robots-Tag: noindex`; ist der Stand der
-  Durchsetzung nicht lesbar, antwortet er mit 503 statt mit einem falschen Stand.
-- **Servicekonten im Claim (SP17):** `RoleClaim::read()` nimmt bei `actor: service` die Modulrolle selbst als Quellrolle an
-  und weist jede andere ab; geerbte und delegierte Einträge weist das Schema ab. Schemas auf dem Stand von
-  EduKSX-Architektur 241addd.
 - **Weniger Einträge im Sicherheitsprotokoll bei fachlichen Plattformrechten (#379; Rollenkonzept 1.42, E105, F105;
   Architektur RO23):** Gleiche erlaubte Zugriffe einer Person mit einem Plattformrecht der Kategorie `functional` stehen je
   60 Minuten einmal im Protokoll, die Wiederholungen als ein Eintrag mit Anzahl

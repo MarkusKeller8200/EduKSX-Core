@@ -8,7 +8,7 @@ danach wird er geschlossen.
 ## #396 (Teil Ident) und #413 (22.12.2026, für 0.12.0)
 
 Plan, Entscheide und Prüfung: [PLAN-396](plan/PLAN-396-passkey-pflicht-2026-12.md). Branch `claude/project-thread-nbx0br`.
-Nicht vor der finalen 0.11.0 mergen.
+Kommt nach 0.11.0 auf main (PR 423).
 
 | Punkt | Status |
 | --- | --- |
@@ -28,18 +28,21 @@ Nicht vor der finalen 0.11.0 mergen.
 | Vorabversion 0.11.0-beta.1 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
 | #404 abgehakt und geschlossen (Kachel 22.12.2026) | Erledigt |
 | Vorabversion 0.11.0-beta.2 mit #414, #415, #417, #419 (Freigabe Markus, Kachel 22.12.2026) | Erledigt |
-| #428 (Halt erfasst Anmeldungen über Ident): Einträge tragen die Organisation; ohne Organisation kein Halt einer Schule (Kachel 22.12.2026). Nachtrag im Konzept: EduKSX-Architektur #322 | Im Test |
-| #427 (eigener zweiter Faktor, `eduksx.step_up.own_factor`), PR 433; #434 (Auskunft nennt den Umfang), PR 440, O31 bestätigt die Fachperson Datenschutz | Im Test |
+| #428 (Halt erfasst Anmeldungen über Ident): Einträge tragen die Organisation; ohne Organisation kein Halt einer Schule (Kachel 22.12.2026). Nachtrag im Konzept: EduKSX-Architektur #322 | Erledigt |
+| #427 (eigener zweiter Faktor, `eduksx.step_up.own_factor`), PR 433; #434 (Auskunft nennt den Umfang), PR 440, O31 bestätigt die Fachperson Datenschutz | Erledigt |
 | Vorabversion 0.11.0-beta.3 mit #379, #427, #428, #431, #434 (Freigabe per Kachel 22.12.2026) | Erledigt |
-| #439 (Organisation bei der Anmeldung anfordern oder fest vorgeben), Plan OIDC §11 AM11/AM12; Registry #432 wartet darauf. Grenze bei Personen mit mehreren Organisationen: AM12, Weg klärt EduKSX-Architektur | Im Test |
-| #453 (höchstens eine Verknüpfung je Konto und Anbieter; Lösen und Freigeben), Plan OIDC §11 AM13 bis AM16; vor der fertigen 0.11.0. Seite zum Lösen liefert das Modul | Im Test |
-| #456 (Abmelden bei Ident ohne Rückfrage), Plan OIDC §11 AM17 | Im Test |
-| #458 (Maskierung auch für Ausnahmen im Kontext) | Im Test |
-| #459 (gescheiterte Bestätigung nur einmal im Protokoll) | Im Test |
+| #439 (Organisation bei der Anmeldung anfordern oder fest vorgeben), Plan OIDC §11 AM11/AM12; Registry #432 wartet darauf. Grenze bei Personen mit mehreren Organisationen: AM12, Weg klärt EduKSX-Architektur | Erledigt |
+| #453 (höchstens eine Verknüpfung je Konto und Anbieter; Lösen und Freigeben), Plan OIDC §11 AM13 bis AM16; vor der fertigen 0.11.0. Seite zum Lösen liefert das Modul | Erledigt |
+| #456 (Abmelden bei Ident ohne Rückfrage), Plan OIDC §11 AM17 | Erledigt |
+| #458 (Maskierung auch für Ausnahmen im Kontext) | Erledigt |
+| #459 (gescheiterte Bestätigung nur einmal im Protokoll) | Erledigt |
 | Vorabversion 0.11.0-beta.4 mit #439 (Freigabe per Kachel 22.12.2026) | Erledigt |
 | Vorabversion 0.11.0-beta.5 mit #453, #456, #458, #459 (Freigabe per Kachel 23.12.2026) | Erledigt |
-| Glossary auf test auf 0.11.0-beta.5 umstellen und dort prüfen; #402 und #405 sind mit beta.1 gut, #401 zum Teil | Offen |
-| #379, #401, #402, #405, #414, #415, #417, #419, #427, #428, #431, #434, #439, #453, #456, #458, #459 abhaken und schliessen, danach Release 0.11.0 (Glossary #778, Registry #420 warten darauf) | Offen |
+| Glossary auf test mit 0.11.0-beta.5 geprüft: #401, #402, #405, #415, #456 belegt | Erledigt |
+| 17 Issues geschlossen, Release 0.11.0 (Freigabe per Kachel 23.12.2026) | Erledigt |
+| Auf test noch nicht nachgewiesene Punkte, gesammelt in #465 (0.12.0, `triage`) | Offen |
+| Übernahme in den Modulen: Glossary #778, Registry #420, danach PR 423 (#396) und PR 450 (#442) für 0.12.0 | Offen |
+| Weitere Folgepunkte: #455 (Name des Ident-Kontos, freigegeben), #460 (Zustände nach Wiederherstellung), #464 (Organisation für die Anzeige), #445, #446, #449, #454 | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)
 
@@ -48,12 +51,12 @@ EduKSX-Architektur #321 (RO23). Plan: [PLAN-379](plan/PLAN-379-protokollmenge-20
 
 | Punkt | Status |
 | --- | --- |
-| Gleiche erlaubte Zugriffe je Person und Recht 60 Minuten zusammenfassen (`Access\AllowedRepeats`) | Im Test |
-| Zähler verfallen auch beim Löschen von Kennungen aus Ident | Im Test |
-| Prüfungen nur für die Anzeige getrennt (#431): `AccessGates::shows()`, Rollenkonzept 1.44 (E107, F107), PR 438 gemergt | Im Test |
+| Gleiche erlaubte Zugriffe je Person und Recht 60 Minuten zusammenfassen (`Access\AllowedRepeats`) | Erledigt |
+| Zähler verfallen auch beim Löschen von Kennungen aus Ident | Erledigt |
+| Prüfungen nur für die Anzeige getrennt (#431): `AccessGates::shows()`, Rollenkonzept 1.44 (E107, F107), PR 438 gemergt | Erledigt |
 | Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary #804, Registry #437, `triage`) | Offen |
 | #379 und #431 abhaken und schliessen, sobald ein Modul die nächste Beta auf test nutzt (Kachel 22.12.2026) | Offen |
-| Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24, geschlossen) | Im Test |
+| Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24, geschlossen) | Erledigt |
 | Folge-Issues: Zweck beim Lesen durch die Schule (#436), Protokoll einer gelöschten Organisation (#437), beide `triage` | Offen |
 | Glossary: Auflage 79 abschliessen, dann Rollenmodell auf test einschalten (Glossary #682) | Offen |
 
@@ -64,10 +67,10 @@ Plan und Entscheide in [PLAN-OIDC-CLIENT-2026-12.md](PLAN-OIDC-CLIENT-2026-12.md
 
 | Punkt | Status |
 | --- | --- |
-| #419: `Federation::startLink()` und `start(…, freshLogin: true)` | Im Test |
-| #414: `ProvisionsWithProfile` mit Zuweisung, unbestätigte E-Mail-Adresse kommt nicht an | Im Test |
-| #415: Back-Channel-Logout, Schalter ab Werk aus | Im Test |
-| #417: Zugriffstoken von Ident für Dienste, Schalter ab Werk aus | Im Test |
+| #419: `Federation::startLink()` und `start(…, freshLogin: true)` | Erledigt |
+| #414: `ProvisionsWithProfile` mit Zuweisung, unbestätigte E-Mail-Adresse kommt nicht an | Erledigt |
+| #415: Back-Channel-Logout, Schalter ab Werk aus | Erledigt |
+| #417: Zugriffstoken von Ident für Dienste, Schalter ab Werk aus | Erledigt |
 | Ident: Brücke stellt für Dienste `scope` und `actor` = `service` aus, Back-Channel-Adresse je Modul eintragen | Offen |
 | Auf test mit Zitadel erproben, bevor ein Modul `backchannel_logout` oder `service_accounts.ident` einschaltet | Offen |
 
@@ -89,7 +92,7 @@ Branch `claude/project-thread-1kvfoy`. Datenschutzprüfung des Codes: «mit Aufl
 | Punkt | Status |
 | --- | --- |
 | #404: Migration `2026_12_22_000100` ergänzt `clear_erasable`, `target_salt` und den Index auf das Ziel; `000500` und `000800` legen sie bei anderer Reihenfolge selbst an; Leeren ohne `erased_at` bricht nicht ab | Erledigt |
-| #405: Refresh-Token, das der Core nicht behält, wird widerrufen (Bestätigung, Anmeldung, Erneuerung) | Im Test |
+| #405: Refresh-Token, das der Core nicht behält, wird widerrufen (Bestätigung, Anmeldung, Erneuerung) | Erledigt |
 | Widerruf auch in Randfällen (gleichzeitiges Abmelden, Antwort ohne ID-Token), Verhalten von Ident bei Sperre: #409 | Erledigt |
 | Vormerkung zum Leeren geht bei einem zweiten Halt verloren: #410 | Erledigt |
 | Auf test prüfen, ob der Widerruf bei Zitadel nur das neue Token trifft (Testliste #405) | Offen |
@@ -100,7 +103,7 @@ Plan und Prüfung: [PLAN-402](plan/PLAN-402-faktor-ueber-amr-2026-12.md). Branch
 
 | Punkt | Status |
 | --- | --- |
-| Zweiter Faktor von Ident über `amr` statt `acr`, im Claim-Zustand nur das Ergebnis; `ProviderFactor::passkey()` als Beleg für #396 | Im Test |
+| Zweiter Faktor von Ident über `amr` statt `acr`, im Claim-Zustand nur das Ergebnis; `ProviderFactor::passkey()` als Beleg für #396 | Erledigt |
 | Erprobung auf test: `amr` und `auth_time` im Token (T1), neue Sitzung bei `prompt=login` (G1); vorher `second_factor` für Ident ausserhalb von test nicht einschalten | Offen |
 | Merkmal «unter der Pflicht» (PP-O6): Nachtrag in EduKSX-Architektur, danach #396 | Offen |
 
@@ -108,8 +111,8 @@ Plan und Prüfung: [PLAN-402](plan/PLAN-402-faktor-ueber-amr-2026-12.md). Branch
 
 | Punkt | Status |
 | --- | --- |
-| Zeitplan übergibt Schalter im Befehl (`eduksx:mailprotokoll --prune`) statt als `['--prune' => true]`; elf Einträge, darunter alle Löschläufe | Im Test |
-| `tests/Feature/Console/ZeitplanTest.php`: alle geplanten Befehle nehmen ihre Angaben an; fällige Einträge (Mail-Protokoll, Protokollpakete, Zwischenstände von Sicherungen) werden entfernt | Im Test |
+| Zeitplan übergibt Schalter im Befehl (`eduksx:mailprotokoll --prune`) statt als `['--prune' => true]`; elf Einträge, darunter alle Löschläufe | Erledigt |
+| `tests/Feature/Console/ZeitplanTest.php`: alle geplanten Befehle nehmen ihre Angaben an; fällige Einträge (Mail-Protokoll, Protokollpakete, Zwischenstände von Sicherungen) werden entfernt | Erledigt |
 | Log des Zeitplans auf test ansehen, sobald ein Modul Core 0.11.0 nutzt | Offen |
 | Brücke in `routes/console.php` des Glossary entfernen, mit dem Umstieg auf Core 0.11.0 (Glossary #778) | Offen |
 
