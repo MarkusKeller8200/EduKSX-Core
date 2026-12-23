@@ -455,6 +455,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         RestRegister::restored();
         RestRegister::release('GS-2026-22');
         $this->assertFalse(IdentityLinks::isLinked(self::PERSON));
+        $this->assertSame('blocked', IdentityLinks::identityBlock(self::identity()), 'auch kein neues Konto (#497)');
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
         $this->expectExceptionMessage('relink_not_released');
         IdentityLinks::link(self::identity('sub-2'), self::ADMIN);

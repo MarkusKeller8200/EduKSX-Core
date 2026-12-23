@@ -5,6 +5,8 @@ namespace EduKSX\Core\Federation;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Federation\Events\IdentityLinkChanged;
+use EduKSX\Core\Security\PseudonymousKey;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,6 +24,15 @@ final class IdentityLinks
 {
     /** Gesperrt nach dem Lösen durch die Kontoverwaltung (VK4) oder ungeklärt nach einer Löschung beim Aussteller (VK10). */
     public const BLOCKS = 'identity_link_blocks';
+
+    /** Gelöste Identitäten zu den Sperren, nur als HMAC: Für sie entsteht bis zur Freigabe kein neues Konto (VK4, GR5; #497). */
+    public const BLOCKED_IDENTITIES = 'identity_link_block_identities';
+
+    /** So lange gilt die Sperre je Identität höchstens (VK4; Frist im Konzept noch zu prüfen). */
+    public const IDENTITY_BLOCK_MONTHS = 12;
+
+    /** Eigener Zweck, damit der Wert nie mit einem Verweis im Sicherheitsprotokoll oder in der Abmeldung übereinstimmt. */
+    private const IDENTITY_PURPOSE = 'eduksx-identity-link-block';
 
     /**
      * Konto-ID zur Identität; null ohne Verknüpfung. Bei Entra müssen `tid` und `oid` zur gespeicherten passen. Hat das
@@ -126,7 +137,13 @@ final class IdentityLinks
             return;
         }
         $row = DB::table(self::BLOCKS)->where('issuer', $issuer)->where('account_id', $accountId);
-        self::linkedTo($issuer, $accountId) ? $row->delete() : $row->update(['unclear_since' => null]);
+        if (! self::linkedTo($issuer, $accountId)) {
+            $row->update(['unclear_since' => null]);
+
+            return;
+        }
+        $row->delete();
+        self::forgetIdentities($issuer, $accountId);
     }
 
     /**
@@ -157,6 +174,7 @@ final class IdentityLinks
                 ]);
                 // erst nach dem Einfügen: Es wartet auf ein gleichzeitiges Lösen, dessen Sperre vorher noch nicht sichtbar ist
                 self::assertReleased($identity->issuer, $accountId);
+                self::useRelease($identity);
                 event(new IdentityLinkChanged($identity->issuer, $identity->subject, $accountId, true));
             });
         } catch (ErasureRegisterUnavailable $e) {
@@ -192,10 +210,105 @@ final class IdentityLinks
         if ($block->unclear_since !== null) {
             throw FederationFailed::because('link_ambiguous');
         }
-        if ($block->released_until === null || CarbonImmutable::parse((string) $block->released_until, 'UTC')->isPast()) {
+        if (! self::releaseValid($block->released_until)) {
             throw FederationFailed::because('relink_not_released');
         }
         DB::table(self::BLOCKS)->where('id', $block->id)->delete();
+        self::forgetIdentities($issuer, $accountId);
+    }
+
+    /**
+     * Darf für diese Identität ein neues Konto entstehen (VK4, GR5)? `blocked`: Ihre Verknüpfung wurde gelöst und ist noch nicht
+     * wieder freigegeben. `released`: freigegeben und noch nicht genutzt. Null: keine Sperre.
+     *
+     * @internal {@see FederatedLogin}
+     *
+     * @param  bool  $lock  Sperren bis zum Ende der Transaktion festhalten, damit keine Freigabe während des Anlegens endet
+     * @return 'blocked'|'released'|null
+     */
+    public static function identityBlock(Identity $identity, bool $lock = false): ?string
+    {
+        if (! self::identitiesInstalled() || ! self::blocksInstalled()) {
+            return null;
+        }
+        $accounts = self::blockedIdentity($identity)->where('expires_at', '>', CarbonImmutable::now())->pluck('account_id')->all();
+        if ($accounts === []) {
+            return null;
+        }
+        $blocks = DB::table(self::BLOCKS)->where('issuer', $identity->issuer)->whereIn('account_id', $accounts)->orderBy('id')->when($lock, fn (Builder $q): Builder => $q->lockForUpdate())->pluck('released_until');
+        if ($blocks->isEmpty()) {
+            return null;
+        }
+
+        return $blocks->contains(fn (mixed $until): bool => ! self::releaseValid($until)) ? 'blocked' : 'released';
+    }
+
+    /**
+     * Darf für diese Identität ein neues Konto entstehen (VK4, GR5)? Ein eigener Abschluss (`Federation::completeUsing()`), der selbst
+     * Konten anlegt, ruft das in derselben Transaktion vor dem Anlegen auf; `FederatedLogin` tut es von sich aus.
+     *
+     * @throws FederationFailed `identity_blocked`
+     */
+    public static function assertMayOpenAccount(Identity $identity): void
+    {
+        if (self::identityBlock($identity, DB::transactionLevel() > 0) === 'blocked') {
+            throw FederationFailed::because('identity_blocked');
+        }
+    }
+
+    /**
+     * Sperren eines Kontos für die Auskunft an die Person (VK4): Aussteller, Zeitpunkt und bis wann für eine gelöste Identität kein
+     * neues Konto entsteht (null ohne solchen Verweis); `unclear`, solange offen ist, wem das Konto gehört. Der Verweis selbst sagt der Person nichts und fehlt darum.
+     *
+     * @return list<array{issuer: string, blocked_at: string, released_until: string|null, unclear: bool, identity_until: string|null}>
+     */
+    public static function blocksOf(string $accountId): array
+    {
+        if (! self::blocksInstalled()) {
+            return [];
+        }
+        $ids = array_values(array_unique([$accountId, strtolower($accountId)]));
+        $until = [];
+        foreach (self::identitiesInstalled() ? DB::table(self::BLOCKED_IDENTITIES)->whereIn('account_id', $ids)->where('expires_at', '>', CarbonImmutable::now())->orderBy('expires_at')->get(['issuer', 'expires_at']) : [] as $row) {
+            $until[(string) $row->issuer] = (string) $row->expires_at;
+        }
+        $out = [];
+        foreach (DB::table(self::BLOCKS)->whereIn('account_id', $ids)->orderBy('blocked_at')->get(['issuer', 'blocked_at', 'released_until', 'unclear_since']) as $row) {
+            $out[] = ['issuer' => (string) $row->issuer, 'blocked_at' => (string) $row->blocked_at, 'released_until' => $row->released_until === null ? null : (string) $row->released_until, 'unclear' => $row->unclear_since !== null, 'identity_until' => $until[(string) $row->issuer] ?? null];
+        }
+
+        return $out;
+    }
+
+    /** Abgelaufene Verweise auf gelöste Identitäten löschen (täglicher Lauf, VK4); die Sperre des Kontos selbst bleibt. */
+    public static function pruneIdentities(): int
+    {
+        return self::identitiesInstalled() ? DB::table(self::BLOCKED_IDENTITIES)->where('expires_at', '<=', CarbonImmutable::now())->delete() : 0;
+    }
+
+    private static function blockedIdentity(Identity $identity): Builder
+    {
+        return DB::table(self::BLOCKED_IDENTITIES)->where('issuer', $identity->issuer)->whereIn('identity_key', PseudonymousKey::all(self::IDENTITY_PURPOSE, $identity->issuer."\n".$identity->subject));
+    }
+
+    /** Hat sich die Person nach der Freigabe anders entschieden (anderes oder neues Konto), ist diese damit für ihre Identität genutzt. */
+    private static function useRelease(Identity $identity): void
+    {
+        if (self::identitiesInstalled() && self::identityBlock($identity) === 'released') {
+            self::blockedIdentity($identity)->delete();
+        }
+    }
+
+    private static function forgetIdentities(string $issuer, string $accountId): void
+    {
+        if (self::identitiesInstalled()) {
+            DB::table(self::BLOCKED_IDENTITIES)->where('issuer', $issuer)->where('account_id', $accountId)->delete();
+        }
+    }
+
+    private static function releaseValid(mixed $until): bool
+    {
+        return $until !== null && ! CarbonImmutable::parse((string) $until, 'UTC')->isPast();
     }
 
     /**
@@ -203,24 +316,39 @@ final class IdentityLinks
      *
      * @internal `Access\LinkManagement`
      *
-     * @param  string|null  $triggeredBy  Person, die das Konto geändert hat; sie gibt nicht selbst frei (VK14). Frühere Personen
-     *                                    bleiben vermerkt, bis neu verknüpft ist.
+     * @param  string|list<string>|null  $triggeredBy  Personen, die das Konto geändert oder das Lösen bestätigt haben; sie geben
+     *                                                 nicht selbst frei (VK14). Frühere bleiben vermerkt, bis neu verknüpft ist.
+     * @param  string|null  $subject  gelöste Identität: Für sie entsteht bis zur Freigabe kein neues Konto (VK4). Gespeichert wird
+     *                                nur ein HMAC.
+     * @param  CarbonImmutable|null  $unlinkedAt  Zeitpunkt des Lösens, wenn er früher liegt (Ruheregister); ab dann läuft die Frist
      */
-    public static function block(string $issuer, string $accountId, ?string $triggeredBy = null): void
+    public static function block(string $issuer, string $accountId, string|array|null $triggeredBy = null, #[\SensitiveParameter] ?string $subject = null, ?CarbonImmutable $unlinkedAt = null): void
     {
         self::assertBlocks();
-        if ($triggeredBy !== null && ! self::knowsTrigger()) {
+        $triggeredBy = array_map(strtolower(...), (array) $triggeredBy);
+        if ($subject !== null && ! self::identitiesInstalled()) {
+            throw new RuntimeException('Tabelle '.self::BLOCKED_IDENTITIES.' fehlt: php artisan vendor:publish --tag=eduksx-federation-migrations, dann php artisan migrate.');
+        }
+        if ($triggeredBy !== [] && ! self::knowsTrigger()) {
             throw new RuntimeException('Spalte triggered_by_ids fehlt in '.self::BLOCKS.': php artisan vendor:publish --tag=eduksx-federation-migrations, dann php artisan migrate.');
         }
-        DB::transaction(function () use ($issuer, $accountId, $triggeredBy): void {
+        $expires = ($unlinkedAt?->utc() ?? CarbonImmutable::now())->addMonthsNoOverflow(self::IDENTITY_BLOCK_MONTHS);
+        DB::transaction(function () use ($issuer, $accountId, $triggeredBy, $subject, $expires): void {
             $trigger = [];
             if (self::knowsTrigger()) {
                 $known = DB::table(self::BLOCKS)->where('issuer', $issuer)->where('account_id', $accountId)->lockForUpdate()->value('triggered_by_ids');
-                $people = array_values(array_unique([...self::people($known), ...($triggeredBy !== null ? [strtolower($triggeredBy)] : [])]));
+                $people = array_values(array_unique([...self::people($known), ...$triggeredBy]));
                 $trigger = ['triggered_by_ids' => $people === [] ? null : json_encode($people, JSON_THROW_ON_ERROR)];
             }
             DB::table(self::BLOCKS)->upsert([['id' => (string) Str::uuid7(), 'issuer' => $issuer, 'account_id' => $accountId, 'blocked_at' => CarbonImmutable::now(), 'released_until' => null, 'unclear_since' => null, ...$trigger]],
                 ['account_id', 'issuer'], ['blocked_at', 'released_until', 'unclear_since', ...array_keys($trigger)]);
+            if ($subject !== null && $expires->isFuture()) {
+                DB::table(self::BLOCKED_IDENTITIES)->upsert([[
+                    'id' => (string) Str::uuid7(), 'account_id' => $accountId, 'issuer' => $issuer,
+                    'identity_key' => PseudonymousKey::of(self::IDENTITY_PURPOSE, $issuer."\n".$subject),
+                    'expires_at' => $expires,
+                ]], ['account_id', 'issuer', 'identity_key'], ['expires_at']);
+            }
         });
     }
 
@@ -267,7 +395,7 @@ final class IdentityLinks
      *
      * @internal `Access\LinkManagement`
      *
-     * @throws FederationFailed `release_by_other`, wenn diese Person das Konto geändert hat (VK14)
+     * @throws FederationFailed `release_by_other`, wenn diese Person das Konto geändert oder das Lösen bestätigt hat (VK14)
      */
     public static function release(string $issuer, string $accountId, CarbonImmutable $until, string $by): bool
     {
@@ -284,6 +412,11 @@ final class IdentityLinks
     private static function blocksInstalled(): bool
     {
         return Schema::hasTable(self::BLOCKS);
+    }
+
+    private static function identitiesInstalled(): bool
+    {
+        return Schema::hasTable(self::BLOCKED_IDENTITIES);
     }
 
     /**
@@ -305,7 +438,12 @@ final class IdentityLinks
     {
         return DB::transaction(function () use ($accountId): int {
             if (self::blocksInstalled()) {
-                DB::table(self::BLOCKS)->where('account_id', $accountId)->delete();
+                DB::table(self::BLOCKS)->where('account_id', $accountId)->delete();   // zuerst die Sperre, in derselben Reihenfolge wie beim Verknüpfen
+            }
+            if (self::identitiesInstalled()) {
+                DB::table(self::BLOCKED_IDENTITIES)->where('account_id', $accountId)->delete();
+            }
+            if (self::blocksInstalled()) {
                 if (self::knowsTrigger()) {
                     foreach (DB::table(self::BLOCKS)->whereNotNull('triggered_by_ids')->lockForUpdate()->get(['id', 'triggered_by_ids']) as $block) {
                         $people = self::people($block->triggered_by_ids);

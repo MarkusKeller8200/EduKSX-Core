@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (84): Vorabversion 0.12.0-beta.9 mit #497 (kein neues Konto für eine gelöste Identität, weitere Anlässe nach VK14;
+> Rollenkonzept 1.51, E115). Zwei Migrationen sind Pflicht. Offen für 0.12.0: Prüfung auf test.
+>
 > Stand 23.12.2026 (83): Vorabversion 0.12.0-beta.8 mit #493 (Zugangsrolle im Manifest gekennzeichnet; Rollenkonzept 1.50, E114) und #495
 > (Bestandsabgleich weckt ruhende Konten). Keine Migration.
 >

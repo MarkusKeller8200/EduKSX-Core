@@ -7,7 +7,8 @@ use Carbon\CarbonImmutable;
 /**
  * Ergänzung zu {@see AccountReconciliation} für Module, die die Organisation beim Konto nicht speichern (EduKSX-Architektur
  * KONZEPT-BESTANDSABGLEICH BA17, KONZEPT-ROLLEN GR6 und GR8; Core #488). Mit `eduksx.ident_reconciliation.per_account` fragt
- * der Abgleich je Konto ohne Organisation. `memberships()`, `hasLocalAssignment()` und `removeMembership()` ruft er dann nie auf.
+ * der Abgleich je Konto ohne Organisation. `memberships()`, `hasLocalAssignment()` und `removeMembership()` ruft er dann nie auf:
+ * Lokale Zuweisungen eines verknüpften Kontos ruhen immer (MX5, MX6) und zählen nicht.
  *
  * - `removed` und `unassigned`: Ein aus Ident entstandenes Konto ruht sofort ({@see rest()}). Bestätigen es die folgenden
  *   Läufe, löscht der Core es frühestens nach 30 Tagen mit `delete()`. Ein Konto, das schon vor der Verknüpfung

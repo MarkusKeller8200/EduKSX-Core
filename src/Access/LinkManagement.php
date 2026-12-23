@@ -32,8 +32,8 @@ use stdClass;
  * - {@see unlinkOwn()}: die Person selbst, nur solange ihr ein anderer Anmeldeweg bleibt.
  * - {@see links()}, {@see unlinkFor()}, {@see release()}: die Kontoverwaltung, mit frischem zweitem Faktor und nie am eigenen
  *   Konto. Nach ihrem Lösen verknüpft die Person erst wieder nach der Freigabe ({@see RELEASE_DAYS} Tage gültig).
- * - {@see unlinkAfterChange()}: das Modul, wenn die Verwaltung oder ein Befehl auf dem Server die E-Mail-Adresse ändert oder den
- *   zweiten Faktor zurücksetzt (VK14, #477).
+ * - {@see unlinkAfterChange()}: das Modul, wenn die Verwaltung oder ein Befehl auf dem Server etwas am Konto ändert, das neu klärt,
+ *   wem es gehört, z. B. E-Mail-Adresse, zweiter Faktor oder Anmeldeweg (VK14; #477, #497).
  * - {@see ambiguous()}, {@see clarify()}: Konten mit mehreren Verknüpfungen zum selben Anbieter aus der Zeit vor #453. Sie
  *   ruhen, bis die Kontoverwaltung mit der Person geklärt hat, welche gilt, und die übrigen gelöst hat (VK8). Hat der Anbieter
  *   inzwischen eine gelöscht, ruht das Konto weiter, bis sie die verbliebene ausdrücklich bestätigt oder löst (VK10).
@@ -55,8 +55,19 @@ final class LinkManagement
     /** Anlass: Der zweite Faktor wurde zurückgesetzt (VK14). */
     public const SECOND_FACTOR_RESET = 'second_factor_reset';
 
+    /** Anlass: Die Kontoverwaltung hat das Konto auf Passwort umgestellt; braucht eine Geschäftsnummer (VK14 a). */
+    public const PASSWORD_LOGIN = 'password_login';
+
+    /** Anlass: Die Kontoverwaltung behält ein Konto, das Ident als gelöscht meldet (VK14 c). */
+    public const KEPT = 'kept';
+
     /** Abschliessend; weitere Anlässe brauchen einen Entscheid im Konzept. */
-    public const CAUSES = [self::EMAIL_CHANGED, self::SECOND_FACTOR_RESET];
+    public const CAUSES = [self::EMAIL_CHANGED, self::SECOND_FACTOR_RESET, self::PASSWORD_LOGIN, self::KEPT];
+
+    /** Zusätzliche Anlässe einzelner Module (`eduksx.module`), im Konzept genannt und ebenso abschliessend (VK14 b). */
+    public const MODULE_CAUSES = [
+        'registry' => ['municipality_changed', 'primary_administration_changed'],
+    ];
 
     private const ATTEMPTS = 5;
 
@@ -105,7 +116,13 @@ final class LinkManagement
             ->map(fn (stdClass $row): array => ['id' => (string) $row->id, 'provider' => self::providerOf((string) $row->issuer), 'linked_at' => (string) $row->linked_at])->all());
     }
 
-    /** Verknüpfung einer anderen Person lösen (VK5, VK6); `$linkId` aus {@see links()}. */
+    /**
+     * Verknüpfung einer anderen Person lösen (VK5, VK6); `$linkId` aus {@see links()}. Bleibt dem Konto kein anderer zulässiger
+     * Anmeldeweg, stellt die Kontoverwaltung zuerst einen her, z. B. mit dem Umstellen auf Passwort ({@see PASSWORD_LOGIN}); sperren
+     * und Sitzungen beenden bleibt sofort möglich. Ausgenommen sind ruhende Konten (VK8, VK10): Dort klärt das Lösen, wem das Konto gehört.
+     *
+     * @throws FederationFailed `unlink_no_other_login`, `unlink_refused`, `not_configured`
+     */
     public static function unlinkFor(Request $request, string $linkId): void
     {
         [$accounts, $manager] = self::manager($request);
@@ -115,6 +132,9 @@ final class LinkManagement
         }
         $provider = self::providerOf((string) $row->issuer);
         $account = self::managed($accounts, $manager, (string) $row->account_id, $provider);
+        if ($provider !== null && ! IdentityLinks::ambiguous((string) $row->issuer, (string) $row->account_id) && ! $accounts->hasOtherLogin($account, $provider)) {
+            self::refuse($provider, (string) $row->account_id, (string) $manager->getAuthIdentifier(), 'unlink_no_other_login', 'management');
+        }
         self::remove($row, $provider, 'management', new Actor('user', (string) $manager->getAuthIdentifier()), $accounts);
         rescue(fn () => $accounts->linkChanged($account, (string) $provider, 'unlinked'));
     }
@@ -132,26 +152,39 @@ final class LinkManagement
      * Alles oder nichts. Danach verknüpft die Person erst nach der Freigabe neu, auch wenn vorher schon eine bestand; wer die
      * Änderung ausgelöst hat, gibt nicht selbst frei (`release_by_other`). Nach dem Abschluss ruft der Core `linkChanged()` auf.
      * Ändert sich die E-Mail-Adresse, benachrichtigt das Modul zusätzlich die bisherige Adresse; nur es kennt sie.
+     * Beim Umstellen auf Passwort ({@see PASSWORD_LOGIN}) muss `hasOtherLogin()` danach zutreffen, sonst bleibt alles, wie es war.
+     * Behält die Kontoverwaltung ein Konto, das Ident als gelöscht meldet ({@see KEPT}), hebt das Modul danach in derselben
+     * Transaktion auch den Vermerk des Bestandsabgleichs auf (`IdentReconciliation::forgetAccount()`).
      * Besteht nur noch die Sperre, wird die Änderung dort vermerkt; ohne Verknüpfung und ohne Sperre geschieht nichts.
      *
-     * @param  string  $cause  {@see CAUSES}
+     * @param  string  $cause  {@see CAUSES} oder ein Anlass dieses Moduls aus {@see MODULE_CAUSES}
      * @param  string  $actorId  Konto der handelnden Person, auch bei einem Befehl auf dem Server
      * @param  string|null  $serverReference  nur bei einem Befehl auf dem Server und dort Pflicht: Geschäftsnummer, ohne Namen
      * @param  bool  $sessionsEnded  Das Modul hat in derselben Transaktion schon alle Sitzungen des Kontos beendet; nötig, wenn der
      *                               Anbieter nicht mehr eingerichtet ist
+     * @param  string|null  $reference  Geschäftsnummer der Änderung durch die Kontoverwaltung, ohne Namen; Pflicht bei {@see PASSWORD_LOGIN}
      * @return int Anzahl der gelösten Verknüpfungen
      *
-     * @throws FederationFailed `unlink_refused` am eigenen, unbekannten oder nicht verwalteten Konto; `not_configured`, wenn
+     * @throws FederationFailed `unlink_no_other_login` beim Umstellen, `unlink_refused` am eigenen, unbekannten oder nicht verwalteten Konto; `not_configured`, wenn
      *                          niemand die Sitzungen beenden kann
      * @throws InvalidArgumentException bei einem anderen Anlass oder einer ungültigen Geschäftsnummer
      */
-    public static function unlinkAfterChange(string $accountId, string $cause, string $actorId, ?string $serverReference = null, bool $sessionsEnded = false): int
+    public static function unlinkAfterChange(string $accountId, string $cause, string $actorId, ?string $serverReference = null, bool $sessionsEnded = false, ?string $reference = null): int
     {
-        if (! in_array($cause, self::CAUSES, true)) {
-            throw new InvalidArgumentException('Verknüpfung lösen: nur die Anlässe '.implode(', ', self::CAUSES).' (VK14).');
+        $module = config('eduksx.module');
+        $causes = [...self::CAUSES, ...(is_string($module) ? self::MODULE_CAUSES[$module] ?? [] : [])];
+        if (! in_array($cause, $causes, true)) {
+            throw new InvalidArgumentException('Verknüpfung lösen: nur die Anlässe '.implode(', ', $causes).' (VK14).');
         }
-        if ($serverReference !== null && preg_match(RoleRequest::REFERENCE_PATTERN, $serverReference) !== 1) {
-            throw new InvalidArgumentException('Verknüpfung lösen auf dem Server: Geschäftsnummer aus Buchstaben, Ziffern, Punkt, Schrägstrich und Bindestrich, höchstens 50 Zeichen, ohne Namen.');
+        if ($serverReference !== null && $reference !== null) {
+            throw new InvalidArgumentException('Verknüpfung lösen: nur eine Geschäftsnummer, auf dem Server serverReference.');
+        }
+        $number = $serverReference ?? $reference;
+        if ($cause === self::PASSWORD_LOGIN && $number === null) {
+            throw new InvalidArgumentException('Verknüpfung lösen beim Umstellen auf Passwort: Geschäftsnummer fehlt (VK14 a).');
+        }
+        if ($number !== null && preg_match(RoleRequest::REFERENCE_PATTERN, $number) !== 1) {
+            throw new InvalidArgumentException('Verknüpfung lösen: Geschäftsnummer aus Buchstaben, Ziffern, Punkt, Schrägstrich und Bindestrich, höchstens 50 Zeichen, ohne Namen.');
         }
         $accounts = self::accounts();
         $account = $accounts->find($accountId);
@@ -163,23 +196,32 @@ final class LinkManagement
         if (strtolower($accountId) === strtolower($actorId) || $accounts->isLocked($actor) || ($by === 'management' && ! $accounts->mayManageLinks($actor, $account))) {
             self::refuse(null, $accountId, $actorId, 'unlink_refused', $by);
         }
-        $extra = ['cause' => $cause] + ($serverReference !== null ? ['reference' => $serverReference] : []);
+        $extra = ['cause' => $cause] + ($number !== null ? ['reference' => $number] : []);
         $person = new Actor($by === 'operator' ? 'console' : 'user', $actorId);
 
-        return DB::transaction(function () use ($accounts, $accountId, $actorId, $by, $extra, $person, $sessionsEnded): int {
+        return DB::transaction(function () use ($accounts, $accountId, $actorId, $by, $extra, $person, $sessionsEnded, $cause): int {
             $blocks = IdentityLinks::blocks($accountId);
             $rows = DB::table(Federation::TABLE)->where('account_id', $accountId)->orderBy('linked_at')->orderBy('id')->lockForUpdate()->get();
             foreach ($rows as $row) {
+                $key = self::providerOf((string) $row->issuer);
+                $current = $cause === self::PASSWORD_LOGIN && $key !== null ? $accounts->find($accountId) : null;
+                if ($current !== null && ! $accounts->hasOtherLogin($current, $key)) {
+                    self::refuse($key, $accountId, $actorId, 'unlink_no_other_login', $by);   // der Modus lässt den Weg nicht zu (VK5)
+                }
                 self::remove($row, self::providerOf((string) $row->issuer), $by, $person, $accounts, $sessionsEnded, $extra);
+                IdentityLinks::block((string) $row->issuer, $accountId, $actorId, (string) $row->subject);
             }
             $issuers = array_values(array_unique($rows->map(fn (stdClass $row): string => (string) $row->issuer)->all()));
             // auch bestehende Sperren: Wer das Konto seither ändert, gibt es ebenfalls nicht frei
-            foreach (array_unique([...$issuers, ...array_map(strval(...), array_keys($blocks))]) as $issuer) {
+            foreach (array_diff(array_map(strval(...), array_keys($blocks)), $issuers) as $issuer) {
                 IdentityLinks::block($issuer, $accountId, $actorId);
             }
             $withdrawn = array_diff(array_map(strval(...), array_keys(array_filter($blocks))), $issuers);
             foreach ($withdrawn as $issuer) {
                 FederationAudit::link('identity.release_withdrawn', self::providerOf($issuer), $accountId, $person, $by, $extra);
+            }
+            if ($cause === self::KEPT) {
+                FederationAudit::link('identity.account_kept', null, $accountId, $person, $by, $extra);   // auch ohne Verknüpfung (VK14 c)
             }
             $providers = array_unique(array_map(fn (string $issuer): string => (string) self::providerOf($issuer), $issuers));
             DB::afterCommit(function () use ($accounts, $accountId, $providers): void {
@@ -368,7 +410,7 @@ final class LinkManagement
             if ($by === 'provider') {
                 IdentityLinks::markUnclear($issuer, $accountId);
             } elseif ($by !== 'self' && $links->count() === 1) {
-                IdentityLinks::block($issuer, $accountId);
+                IdentityLinks::block($issuer, $accountId, subject: (string) $row->subject);
             } elseif ($links->count() === 2) {
                 IdentityLinks::clarify($issuer, $accountId);   // wer löst, hat geklärt, dass die andere gilt
             }

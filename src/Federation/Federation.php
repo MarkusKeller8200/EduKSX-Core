@@ -86,7 +86,8 @@ final class Federation
      *
      * Der Abschluss erhält zusätzlich die freigegebenen Profilangaben und die Zuweisung zum Modul wie {@see complete()} und
      * reicht beides nur an {@see FederatedLogin::complete()} weiter: Profilangaben speichert, protokolliert und wertet er nicht
-     * aus, sonst fehlt die Prüfung der Zuweisung (#414). Wer sie nicht braucht, nimmt nur die ersten zwei Werte an.
+     * aus, sonst fehlt die Prüfung der Zuweisung (#414). Legt er selbst Konten an, ruft er vorher in derselben Transaktion
+     * {@see IdentityLinks::assertMayOpenAccount()} auf (#497). Wer sie nicht braucht, nimmt nur die ersten zwei Werte an.
      *
      * @param  (Closure(Request, Identity, array<string, ?string>, ?ModuleAssignment): Response)|null  $completer
      */

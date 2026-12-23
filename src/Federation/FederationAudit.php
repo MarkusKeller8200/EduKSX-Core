@@ -40,10 +40,10 @@ final class FederationAudit
     public const EVENTS = ['login.succeeded', 'login.failed', 'identity.linked', 'identity.unlinked', 'identity.link_refused', 'logout.succeeded', 'step_up.succeeded', 'step_up.failed', 'claims.discarded', 'logout.by_provider', 'logout.rejected'];
 
     /** Lösen und Klären von Verknüpfungen (#453). */
-    public const LINK_EVENTS = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.ambiguous', 'identity.clarified'];
+    public const LINK_EVENTS = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.ambiguous', 'identity.clarified', 'identity.account_kept'];
 
     /** Davon mit der fest hinterlegten Organisation der Installation (AI10). */
-    private const FIXED_ORGANIZATION = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn'];
+    private const FIXED_ORGANIZATION = ['identity.unlinked', 'identity.unlink_refused', 'identity.relink_released', 'identity.release_withdrawn', 'identity.account_kept'];
 
     /** Ereignisse aus Konten-Ereignissen von Ident (#184). */
     public const LIFECYCLE_EVENTS = [

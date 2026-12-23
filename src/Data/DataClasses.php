@@ -335,6 +335,13 @@ final class DataClasses
             'unclear_since' => DataClass::Internal,
             'triggered_by_ids' => DataClass::Personal,
         ],
+        'identity_link_block_identities' => [
+            'id' => DataClass::Internal,
+            'account_id' => DataClass::Internal,
+            'issuer' => DataClass::Internal,
+            'identity_key' => DataClass::Personal,   // HMAC: ohne App-Schlüssel nicht auf die Identität zurückzuführen (#497)
+            'expires_at' => DataClass::Internal,
+        ],
         'identity_links' => [
             'id' => DataClass::Internal,
             'issuer' => DataClass::Internal,
@@ -353,6 +360,7 @@ final class DataClasses
             'run_id' => DataClass::Internal,
             'first_seen_at' => DataClass::Internal,
             'recount' => DataClass::Internal,
+            'confirmed_by_ids' => DataClass::Personal,   // Personen, die Schritt 2 freigegeben haben (VK14 d, #497)
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],

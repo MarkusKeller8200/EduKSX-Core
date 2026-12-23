@@ -222,6 +222,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->call(fn () => EmergencyGrants::prune())->dailyAt('02:45')->name('eduksx-emergency-grants-prune');
                 }
                 $schedule->call(fn () => Schema::hasTable(FederatedSessions::TABLE) ? FederatedSessions::prune() : 0)->hourlyAt(35)->name('eduksx-federation-logout-prune');
+                $schedule->call(fn () => IdentityLinks::pruneIdentities())->dailyAt('02:55')->name('eduksx-federation-identity-blocks-prune');
                 $schedule->command('eduksx:sicherheitsprotokoll --prune')->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket --prune')->dailyAt('02:20')->name('eduksx-log-package-prune');
                 if (ServiceResponsibles::enabled()) {
@@ -363,7 +364,11 @@ final class CoreServiceProvider extends ServiceProvider
 
         // Bestandsabgleich (#310): Vermerke eines gelöschten Kontos entfernen (C1), Pflichtlauf nach dem Zurückspielen
         // (§4.2, nach dem Löschregister), Kennzahlen ohne Personendaten für /metrics
-        SecurityLog::forgetting(fn (string $accountId) => IdentReconciliation::forgetAccount($accountId), 'ident-reconciliation');
+        SecurityLog::forgetting(function (string $accountId): int {
+            IdentReconciliation::forgetConfirmation($accountId);
+
+            return IdentReconciliation::forgetAccount($accountId);
+        }, 'ident-reconciliation');
         if (IdentReconciliation::enabled()) {
             BackupRestore::after('eduksx-ident-reconciliation', fn () => IdentReconciliation::markRestored());
             Metrics::gauge('ident_reconciliation_last_success', 'Bestandsabgleich: letzter erfolgreicher Lauf (Unix-Zeit, 0 = keiner)', fn () => IdentReconciliation::lastSuccess()?->getTimestamp() ?? 0);

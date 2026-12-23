@@ -50,6 +50,7 @@ final class CoreDescriptions
         'auth_passkeys' => ['Passkey eines Kontos zur Anmeldung und als zweiter Faktor', 'Plattform', 'eingerichtet durch die Person selbst, entfernt durch sie oder mit dem Konto (KONZEPT-ANMELDUNG §3a, PK7)'],
         'federation_logout_marks' => ['Vom OIDC-Anbieter gemeldete Abmeldungen, nur als HMAC-Werte', 'Plattform', '24 Stunden; Löschung stündlich (KONZEPT-ANMELDUNG §4)'],
         'identity_link_blocks' => ['Gesperrte Verknüpfungen: nach dem Lösen durch die Kontoverwaltung oder solange offen ist, wem das Konto gehört', 'Plattform', 'gelöscht mit der Klärung, der neuen Verknüpfung oder dem Konto (KONZEPT-ANMELDUNG §4a, VK4, VK8)'],
+        'identity_link_block_identities' => ['Gelöste Identitäten zu einer Sperre: bis zur Freigabe entsteht für sie kein neues Konto', 'Plattform', 'gelöscht mit der genutzten Freigabe oder dem Konto, spätestens 12 Monate nach dem Lösen; Löschung täglich (KONZEPT-ANMELDUNG §4a, VK4; KONZEPT-ROLLEN GR5)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
         'ident_reconciliation_marks' => ['Vermerk des Bestandsabgleichs: Konto gesperrt bzw. Zugehörigkeit ruhend', 'Plattform', 'gesetzt, wenn Ident ein Konto oder eine Zugehörigkeit nicht mehr kennt; gelöscht beim Aufheben, mit der Ausführung nach 24 Stunden, mit dem Konto oder ohne Verknüpfung (#310)'],
         'ident_reconciliation_runs' => ['Lauf des Bestandsabgleichs mit Ident', 'Plattform', 'je Lauf Zahlen ohne Personendaten; gelöscht nach 1 Jahr (#310)'],
@@ -290,7 +291,13 @@ final class CoreDescriptions
             'blocked_at' => ['Gesperrt am', 'Zeitpunkt des Lösens oder der Löschung beim Anbieter'],
             'released_until' => ['Freigegeben bis', 'bis dann darf die Person neu verknüpfen; leer ohne Freigabe'],
             'unclear_since' => ['Ungeklärt seit', 'gesetzt, solange offen ist, wem das Konto gehört; die Verknüpfung ruht'],
-            'triggered_by_ids' => ['Ausgelöst durch', 'Personen, die das Konto geändert haben, während es verknüpft oder gesperrt war; sie geben das neue Verknüpfen nicht selbst frei (VK14)'],
+            'triggered_by_ids' => ['Ausgelöst durch', 'Personen, die das Konto geändert haben, während es verknüpft oder gesperrt war, oder das Lösen durch den Bestandsabgleich bestätigt haben; sie geben das neue Verknüpfen nicht selbst frei (VK14)'],
+        ],
+        'identity_link_block_identities' => [
+            'account_id' => ['Konto', 'Konto, von dem die Identität gelöst wurde'],
+            'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],
+            'identity_key' => ['Verweis auf die Identität', 'HMAC mit einem eigenen Schlüssel, nie Aussteller und Subjekt; dient nur dieser Sperre'],
+            'expires_at' => ['Gilt bis', 'danach gelöscht'],
         ],
         'identity_links' => [
             'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],
@@ -308,6 +315,7 @@ final class CoreDescriptions
             'run_id' => ['Lauf', 'Lauf, der die Abweichung zuerst gesehen hat'],
             'first_seen_at' => ['Erstmals gesehen', 'Beginn der Bestätigungsfrist von 24 Stunden (BA6)'],
             'recount' => ['Neu zählen', 'gesetzt beim Verwerfen eines gehaltenen Laufs (BA16)'],
+            'confirmed_by_ids' => ['Bestätigt durch', 'Personen, die gehaltene Läufe freigegeben haben; sie geben das neue Verknüpfen nicht selbst frei (VK14 d)'],
         ],
         'ident_reconciliation_runs' => [
             'started_at' => ['Begonnen am', 'Beginn des Laufs (UTC)'],

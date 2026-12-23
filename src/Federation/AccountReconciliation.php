@@ -36,7 +36,7 @@ interface AccountReconciliation extends AccountLifecycle
 
     /**
      * Führt das Modul für die Person in dieser Organisation eine eigene, lokale Zuweisung (Rollenkonzept im Core)? Dann
-     * hat `unassigned` keine Wirkung (BA10).
+     * hat `unassigned` keine Wirkung (BA10). Eine ruhende lokale Zuweisung (KONZEPT-ROLLEN MX6) zählt nicht (#497).
      */
     public function hasLocalAssignment(string $accountId, string $organizationId): bool;
 

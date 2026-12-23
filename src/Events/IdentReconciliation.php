@@ -7,6 +7,7 @@ use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AccountReconciliation;
+use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -139,8 +141,8 @@ final class IdentReconciliation
         if (self::perAccount() && ! Federation::accounts() instanceof RestsAccounts) {
             return 'Bestandsabgleich je Konto: Das Kontomodell des Moduls setzt Federation\\RestsAccounts nicht um.';
         }
-        if (self::perAccount() && ! FederatedSessions::enabled() && ! Federation::accounts() instanceof ManagesIdentityLinks) {
-            return 'Bestandsabgleich je Konto: Sitzungen aus Ident lassen sich nicht beenden (Federation\\ManagesIdentityLinks umsetzen oder eduksx.federation.backchannel_logout einschalten).';
+        if (self::perAccount() && ! Federation::accounts() instanceof ManagesIdentityLinks) {
+            return 'Bestandsabgleich je Konto: Das Kontomodell des Moduls setzt Federation\\ManagesIdentityLinks nicht um; ohne es lassen sich Sitzungen aus Ident nicht beenden und gelöste Verknüpfungen nicht wieder freigeben.';
         }
         if (! IdentAccountStatusClient::configured()) {
             return 'Adresse (https) oder Dienst-Token für den Bestandsabgleich fehlt (eduksx.ident_reconciliation).';
@@ -201,6 +203,62 @@ final class IdentReconciliation
         return self::tablesReady() ? DB::table(self::MARKS)->whereRaw('lower(account_id) = ?', [strtolower($accountId)])->delete() : 0;
     }
 
+    /**
+     * Konto einer Person im Betrieb gelöscht: Sie steht in keinem Vermerk mehr als bestätigende Person (#497).
+     *
+     * @internal
+     */
+    public static function forgetConfirmation(string $accountId): void
+    {
+        if (! self::tablesReady() || ! Schema::hasColumn(self::MARKS, 'confirmed_by_ids')) {
+            return;
+        }
+        DB::transaction(function () use ($accountId): void {
+            foreach (DB::table(self::MARKS)->whereNotNull('confirmed_by_ids')->orderBy('id')->lockForUpdate()->get(['id', 'confirmed_by_ids']) as $mark) {
+                $people = self::people($mark->confirmed_by_ids);
+                $left = array_values(array_diff($people, [strtolower($accountId)]));
+                if ($left !== $people) {
+                    DB::table(self::MARKS)->where('id', $mark->id)->update(['confirmed_by_ids' => $left === [] ? null : json_encode($left, JSON_THROW_ON_ERROR)]);
+                }
+            }
+        });
+    }
+
+    /** @return list<string> */
+    private static function people(mixed $json): array
+    {
+        $people = is_string($json) ? json_decode($json, true) : null;
+
+        return is_array($people) ? array_values(array_filter($people, is_string(...))) : [];
+    }
+
+    /**
+     * Beginnt die Frist eines Vermerks neu, zählt eine frühere Bestätigung nicht mehr.
+     *
+     * @return array<string, null>
+     */
+    private static function withoutConfirmation(): array
+    {
+        return Schema::hasColumn(self::MARKS, 'confirmed_by_ids') ? ['confirmed_by_ids' => null] : [];
+    }
+
+    /**
+     * Wer gehaltene Läufe freigibt, bestätigt Schritt 2 für jedes schon angekündigte Lösen (VK14 d), ausser aus Läufen, über die noch
+     * nicht entschieden ist (Auflage D2).
+     */
+    private static function rememberConfirmation(string $personId): void
+    {
+        $marks = DB::table(self::MARKS)->where('organization_id', self::LINK_SCOPE)
+            ->whereNotIn('run_id', DB::table(self::RUNS)->where('result', 'held')->whereNull('decision')->pluck('id')->all())->orderBy('id')->lockForUpdate()->get();
+        if ($marks->isNotEmpty() && ! Schema::hasColumn(self::MARKS, 'confirmed_by_ids')) {
+            throw new RuntimeException('Spalte confirmed_by_ids fehlt in '.self::MARKS.': php artisan vendor:publish --tag=eduksx-ident-reconciliation-migrations, dann php artisan migrate.');
+        }
+        foreach ($marks as $mark) {
+            $people = array_values(array_unique([...self::people($mark->confirmed_by_ids ?? null), $personId]));
+            DB::table(self::MARKS)->where('id', $mark->id)->update(['confirmed_by_ids' => json_encode($people, JSON_THROW_ON_ERROR)]);
+        }
+    }
+
     /** Zugehörigkeit entfernt: Vermerk dieser Zugehörigkeit entfernen (Auflage C1). */
     public static function forgetMembership(string $accountId, string $organizationId): int
     {
@@ -220,7 +278,7 @@ final class IdentReconciliation
         $now = self::now();
         self::settings();
         DB::table(self::SETTINGS)->where('id', 1)->update(['restore_pending_at' => $now, 'updated_at' => $now]);
-        DB::table(self::MARKS)->update(['first_seen_at' => $now, 'updated_at' => $now]);
+        DB::table(self::MARKS)->update(['first_seen_at' => $now, 'updated_at' => $now] + self::withoutConfirmation());
         if (SecurityLog::installed()) {
             SecurityLog::record('ident_reconciliation.restore_pending', null, [], null, Actor::system());
         }
@@ -349,7 +407,7 @@ final class IdentReconciliation
         // Stand-Kennung (BA15): gewechselt → nichts anwenden, keine Sperre aufheben, Bestätigungen neu beginnen
         $lastState = self::lastStateId();
         if ($stateId !== null && $lastState !== null && $stateId !== $lastState) {
-            DB::table(self::MARKS)->update(['state_id' => $stateId, 'first_seen_at' => $now, 'updated_at' => $now]);
+            DB::table(self::MARKS)->update(['state_id' => $stateId, 'first_seen_at' => $now, 'updated_at' => $now] + self::withoutConfirmation());
             DB::table(self::RUNS)->where('result', 'held')->whereNull('decision')->update(['decision' => 'superseded', 'decided_at' => $now]);
             Log::warning('eduksx.ident_reconciliation.state_changed');
             if (SecurityLog::installed()) {
@@ -470,7 +528,7 @@ final class IdentReconciliation
 
                 continue;
             }
-            $values = ['status' => $status, 'state_id' => (string) $stateId, 'run_id' => $runId, 'first_seen_at' => $now, 'recount' => false, 'updated_at' => $now];
+            $values = ['status' => $status, 'state_id' => (string) $stateId, 'run_id' => $runId, 'first_seen_at' => $now, 'recount' => false, 'updated_at' => $now] + self::withoutConfirmation();
             if ($mark === null) {
                 DB::table(self::MARKS)->insert($values + ['id' => (string) Str::uuid7(), 'account_id' => $accountId, 'organization_id' => $organizationId, 'created_at' => $now]);
             } else {
@@ -662,7 +720,7 @@ final class IdentReconciliation
                 return false;
             }
             if ($mark['organization_id'] === self::LINK_SCOPE) {
-                self::unlink($provider, $accountId);
+                self::unlink($accounts, $provider, $accountId, self::people($row->confirmed_by_ids ?? null));
 
                 return true;
             }
@@ -860,15 +918,31 @@ final class IdentReconciliation
         $accounts->release($accountId, $organizationId === self::ACCOUNT_SCOPE ? null : $organizationId);
     }
 
-    /** Schritt 2 für ein vorbestehendes Konto: nur die Verknüpfung lösen, das Konto bleibt (GR8, MX6). */
-    private static function unlink(Provider $provider, string $accountId): void
+    /**
+     * Schritt 2 für ein vorbestehendes Konto: nur die Verknüpfung lösen, das Konto bleibt (GR8, MX6). Danach gelten die Folgen aus
+     * KONZEPT-ANMELDUNG VK14 d: gesperrt bis zur Freigabe, und wer Schritt 2 bestätigt hat, gibt nicht selbst frei (#497).
+     *
+     * @param  list<string>  $confirmedBy
+     */
+    private static function unlink(AccountReconciliation $accounts, Provider $provider, string $accountId, array $confirmedBy): void
     {
-        foreach (DB::table(Federation::TABLE)->where('issuer', $provider->issuer)->where('account_id', $accountId)->pluck('id')->all() as $id) {
-            if (IdentityLinks::drop((string) $id)) {
+        foreach (DB::table(Federation::TABLE)->where('issuer', $provider->issuer)->where('account_id', $accountId)->get(['id', 'subject']) as $link) {
+            IdentClaims::forgetSubject($provider->issuer, (string) $link->subject);
+            FederatedSessions::endSubject($provider->issuer, (string) $link->subject);
+            if (IdentityLinks::drop((string) $link->id)) {
+                IdentityLinks::block($provider->issuer, $accountId, $confirmedBy, (string) $link->subject);
                 FederationAudit::link('identity.unlinked', $provider->key, $accountId, Actor::system(), 'provider', ['cause' => 'reconciliation']);
             }
         }
         self::forgetAccount($accountId);
+        if ($accounts instanceof AccountResolver && $accounts instanceof ManagesIdentityLinks) {
+            DB::afterCommit(fn () => rescue(function () use ($accounts, $provider, $accountId): void {
+                $account = $accounts->find($accountId);
+                if ($account !== null) {
+                    $accounts->linkChanged($account, $provider->key, 'unlinked');
+                }
+            }));
+        }
     }
 
     /** @param  list<array{0: string, 1: string, 2: ?string}>  $pairs */
@@ -963,10 +1037,12 @@ final class IdentReconciliation
             throw new InvalidArgumentException('Lauf: Kennung eines gehaltenen, nicht entschiedenen Laufs aus --status.');
         }
         $runs = array_values(array_map(strval(...), DB::table(self::RUNS)->where('result', 'held')->whereNull('decision')->where('started_at', '<=', $until)->pluck('id')->all()));
-        DB::transaction(function () use ($decision, $runs, $now): void {
+        DB::transaction(function () use ($decision, $runs, $now, $personId): void {
             DB::table(self::RUNS)->whereIn('id', $runs)->update(['decision' => $decision, 'decided_at' => $now, 'held_counts' => null]);
             if ($decision === 'discarded') {
-                DB::table(self::MARKS)->whereIn('run_id', $runs)->update(['recount' => true, 'first_seen_at' => $now, 'updated_at' => $now]);
+                DB::table(self::MARKS)->whereIn('run_id', $runs)->update(['recount' => true, 'first_seen_at' => $now, 'updated_at' => $now] + self::withoutConfirmation());
+            } else {
+                self::rememberConfirmation($personId);
             }
         });
         SecurityLog::record('ident_reconciliation.'.$decision, null, ['runs' => $runs], $reason, new Actor('console', $personId));

@@ -23,6 +23,29 @@ final class PseudonymousKey
             throw new LogicException('Pseudonyme Schlüssel brauchen den App-Schlüssel (APP_KEY).');
         }
 
+        return self::with($key, $purpose, $value);
+    }
+
+    /**
+     * Schlüssel mit dem heutigen und den früheren App-Schlüsseln (`APP_PREVIOUS_KEYS`), zum Suchen gespeicherter Schlüssel, die
+     * einen Wechsel überdauern müssen (#497).
+     *
+     * @return non-empty-list<string>
+     */
+    public static function all(string $purpose, string $value): array
+    {
+        $keys = [self::of($purpose, $value)];
+        foreach ((array) config('app.previous_keys', []) as $previous) {
+            if (is_string($previous) && $previous !== '') {
+                $keys[] = self::with($previous, $purpose, $value);
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    private static function with(#[\SensitiveParameter] string $key, string $purpose, string $value): string
+    {
         return hash_hmac('sha256', $value, hash_hmac('sha256', $purpose, $key, true));
     }
 }

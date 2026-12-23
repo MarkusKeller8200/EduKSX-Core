@@ -541,9 +541,149 @@ final class LinkManagementTest extends TestCase
 
     public function test_loeschen_des_kontos_entfernt_die_sperre(): void
     {
-        IdentityLinks::block(self::ISSUER, self::PERSON);
+        IdentityLinks::block(self::ISSUER, self::PERSON, subject: 'sub-0001');
         IdentityLinks::forgetAccount(self::PERSON);
-        $this->assertSame(0, DB::table('identity_link_blocks')->count());
+        $this->assertSame(0, DB::table('identity_link_blocks')->count() + DB::table('identity_link_block_identities')->count());
+        $this->assertNull(IdentityLinks::identityBlock(self::identity()));
+    }
+
+    /** VK4, #497: Der Verweis lässt sich nicht zurückführen, steht in keinem Protokoll und entfällt mit der genutzten Freigabe. */
+    public function test_sperre_gilt_auch_fuer_die_identitaet(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->assertNull(IdentityLinks::identityBlock(self::identity()));
+        LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
+
+        $this->assertSame('blocked', IdentityLinks::identityBlock(self::identity()));
+        $this->assertNull(IdentityLinks::identityBlock(self::identity('sub-0002')));
+        $this->assertNull(IdentityLinks::identityBlock(new Identity('ident', 'https://andere.example.test', 'sub-0001')));
+        $row = DB::table('identity_link_block_identities')->sole();
+        $this->assertStringNotContainsString('sub-0001', (string) json_encode($row));
+        $this->assertStringNotContainsString((string) $row->identity_key, (string) json_encode(DB::table('security_events')->get()));
+        $this->assertSame([['issuer' => self::ISSUER, 'blocked_at' => '2026-12-23 08:00:00', 'released_until' => null, 'unclear' => false, 'identity_until' => '2027-12-23 08:00:00']], IdentityLinks::blocksOf(self::PERSON));
+
+        LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+        $this->assertSame('released', IdentityLinks::identityBlock(self::identity()));
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(8));
+        $this->assertSame('blocked', IdentityLinks::identityBlock(self::identity()), 'die Freigabe ist verfallen');
+        LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+        IdentityLinks::link(self::identity('sub-0002'), self::PERSON);
+        $this->assertSame(0, DB::table('identity_link_block_identities')->count(), 'auch wenn eine andere Identität die Freigabe nutzt');
+    }
+
+    public function test_freigabe_genutzt_mit_einem_anderen_konto(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
+        IdentityLinks::link(self::identity(), self::SECOND_ADMIN);
+        $this->assertSame(1, DB::table('identity_link_block_identities')->count(), 'ohne Freigabe bleibt die Sperre');
+        IdentityLinks::unlink(self::identity());
+        LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
+        IdentityLinks::link(self::identity(), self::SECOND_ADMIN);
+        $this->assertSame(0, DB::table('identity_link_block_identities')->count());
+        $this->assertSame(1, DB::table('identity_link_blocks')->count(), 'das bisherige Konto bleibt gesperrt, bis es selbst verknüpft wird');
+    }
+
+    public function test_verweis_auf_die_identitaet_endet_nach_12_monaten(): void
+    {
+        IdentityLinks::block(self::ISSUER, self::PERSON, subject: 'sub-0001');
+        CarbonImmutable::setTestNow('2027-12-23T07:59:00Z');
+        $this->assertSame(0, IdentityLinks::pruneIdentities());
+        $this->assertSame('blocked', IdentityLinks::identityBlock(self::identity()));
+        CarbonImmutable::setTestNow('2027-12-23T08:00:00Z');
+        $this->assertNull(IdentityLinks::identityBlock(self::identity()));
+        $this->assertSame(1, IdentityLinks::pruneIdentities());
+        $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity(), self::PERSON));   // das Konto bleibt gesperrt
+    }
+
+    /** Ein neuer App-Schlüssel hebt die Sperre nicht auf, solange der bisherige als früherer eingetragen ist. */
+    public function test_sperre_der_identitaet_ueberdauert_den_schluesselwechsel(): void
+    {
+        IdentityLinks::block(self::ISSUER, self::PERSON, subject: 'sub-0001');
+        config(['app.previous_keys' => [config('app.key')], 'app.key' => 'base64:'.base64_encode(str_repeat('n', 32))]);
+        $this->assertSame('blocked', IdentityLinks::identityBlock(self::identity()));
+    }
+
+    /** VK5: Ohne anderen Anmeldeweg löst auch die Kontoverwaltung nicht direkt; mit dem Umstellen auf Passwort folgt es daraus (VK14 a). */
+    public function test_ohne_anderen_anmeldeweg_erst_nach_dem_umstellen(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $this->accounts->otherLogin = false;
+        $this->assertFails('unlink_no_other_login', fn () => LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId()));
+        $this->assertSame('unlink_no_other_login', $this->events('identity.unlink_refused')[0]['reason']);
+        $this->assertSame(1, DB::table('identity_links')->count());
+
+        try {
+            LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::PASSWORD_LOGIN, self::ADMIN);
+            $this->fail('Geschäftsnummer fehlt');
+        } catch (InvalidArgumentException) {
+        }
+        $this->assertFails('unlink_no_other_login', fn () => LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::PASSWORD_LOGIN, self::ADMIN, reference: 'KV-2026-7'));
+        $this->assertSame(1, DB::table('identity_links')->count(), 'der Modus lässt das Umstellen nicht zu');
+        $this->accounts->otherLogin = true;   // das Modul hat umgestellt
+        $this->assertSame(1, LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::PASSWORD_LOGIN, self::ADMIN, reference: 'KV-2026-7'));
+        $event = $this->events('identity.unlinked')[0];
+        $this->assertSame([self::ADMIN, 'management', 'password_login', 'KV-2026-7'], [$event['actor'], $event['by'], $event['cause'], $event['reference']]);
+        $this->assertFails('release_by_other', fn () => LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident'));
+        $this->assertSame('blocked', IdentityLinks::identityBlock(self::identity()));
+    }
+
+    /** VK8: Bei mehreren Verknüpfungen klärt das Lösen, wem das Konto gehört; der andere Anmeldeweg zählt dort nicht. */
+    public function test_ruhendes_konto_laesst_sich_ohne_anderen_anmeldeweg_klaeren(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $second = $this->second();
+        $this->accounts->otherLogin = false;
+        LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $second);
+        $this->assertSame(self::PERSON, IdentityLinks::accountFor(self::identity()));
+    }
+
+    /** VK14 c: Wer behält, steht auch ohne Verknüpfung im Protokoll. */
+    public function test_behalten_steht_immer_im_protokoll(): void
+    {
+        $this->assertSame(0, LinkManagement::unlinkAfterChange(self::PERSON, LinkManagement::KEPT, self::ADMIN, reference: 'KV-2026-8'));
+        $event = $this->events('identity.account_kept')[0];
+        $this->assertSame([self::ADMIN, self::PERSON, 'KV-2026-8'], [$event['actor'], $event['target'], $event['reference']]);
+    }
+
+    /** Ein eigener Abschluss, der Konten anlegt, prüft selbst; die Frist zählt ab dem Lösen. */
+    public function test_eigener_abschluss_und_frist_ab_dem_loesen(): void
+    {
+        IdentityLinks::block(self::ISSUER, self::PERSON, subject: 'sub-0001', unlinkedAt: CarbonImmutable::now()->subMonths(11));
+        $this->assertFails('identity_blocked', fn () => DB::transaction(fn () => IdentityLinks::assertMayOpenAccount(self::identity())));
+        $this->assertSame('2027-01-23 08:00:00', IdentityLinks::blocksOf(self::PERSON)[0]['identity_until']);
+        IdentityLinks::assertMayOpenAccount(self::identity('sub-0002'));
+        IdentityLinks::block(self::ISSUER, self::ADMIN, subject: 'sub-0003', unlinkedAt: CarbonImmutable::now()->subMonths(12));
+        $this->assertNull(IdentityLinks::identityBlock(self::identity('sub-0003')));
+    }
+
+    public function test_ohne_neue_tabelle_loest_die_kontoverwaltung_nicht(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        Schema::drop('identity_link_block_identities');
+        try {
+            LinkManagement::unlinkFor($this->request(self::ADMIN, fresh: true), $this->linkId());
+            $this->fail('Migration fehlt');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('identity_link_block_identities', $e->getMessage());
+        }
+        $this->assertSame(1, DB::table('identity_links')->count());
+        $this->assertNull(IdentityLinks::identityBlock(self::identity()));
+    }
+
+    /** VK14 b und c: «Behalten» gilt in jedem Modul, die Anlässe der Registry nur dort. */
+    public function test_anlaesse_eines_moduls_und_behalten(): void
+    {
+        foreach (['kept' => 'glossary', 'municipality_changed' => 'registry', 'primary_administration_changed' => 'registry'] as $cause => $module) {
+            config(['eduksx.module' => $module]);
+            DB::table('identity_link_blocks')->delete();
+            IdentityLinks::link(self::identity(), self::PERSON);
+            $this->assertSame(1, LinkManagement::unlinkAfterChange(self::PERSON, $cause, self::ADMIN));
+            $this->assertFails('release_by_other', fn () => LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident'));
+        }
+        config(['eduksx.module' => 'glossary']);
+        $this->expectException(InvalidArgumentException::class);
+        LinkManagement::unlinkAfterChange(self::PERSON, 'municipality_changed', self::ADMIN);
     }
 }
 

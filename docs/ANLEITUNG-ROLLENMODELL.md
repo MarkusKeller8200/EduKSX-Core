@@ -135,6 +135,17 @@ AccessGates::registerFromRequest();
   zählen ist nur auf test erlaubt (E111).
 - Ändert eine andere Person die E-Mail-Adresse eines Kontos oder setzt sie den zweiten Faktor zurück, ruft das Modul immer in derselben
   Transaktion `LinkManagement::unlinkAfterChange()` auf und benachrichtigt die bisherige Adresse (E112).
+- Dasselbe gilt beim Umstellen eines Kontos auf Passwort (`PASSWORD_LOGIN`, mit Geschäftsnummer in `reference`), beim Behalten eines
+  Kontos, das Ident als gelöscht meldet (`KEPT`, danach `IdentReconciliation::forgetAccount()`), und in der Registry beim Gemeindewechsel
+  und beim Wechsel in die oder aus der Primar-Verwaltung (`LinkManagement::MODULE_CAUSES`, im Steckbrief nennen; E115).
+- Bei einer verlangten Löschung behält das Modul ein Konto nur mit benannter Aufbewahrungspflicht und einem Grund aus einer festen Liste;
+  wann das zulässig ist, regelt sein Löschkonzept (VK14 c, zu prüfen). Den Entscheid hält der Core als `identity.account_kept` fest.
+- Die Nachricht nach dem Lösen (`linkChanged()`) nennt die Folge: bis zur Freigabe keine neue Verknüpfung und kein neues Konto, die
+  zuständige Stelle und den Weg zur Auskunft; nie die handelnde Person.
+- Hat ein Konto keinen anderen zulässigen Anmeldeweg, weist `unlinkFor()` mit `unlink_no_other_login` ab. Die Seite bietet dann das
+  Umstellen auf Passwort an, wo der Modus es zulässt; das Passwort setzt die Person selbst (VK5).
+- Die Auskunft an die Person nennt auch `IdentityLinks::blocksOf($konto)`: seit wann das Konto gesperrt ist und bis wann für die
+  gelöste Identität kein neues Konto entsteht (VK4).
 
 ### Neue Rechte erst nach der Freigabe in Ident (#468, E113)
 
