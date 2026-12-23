@@ -252,6 +252,8 @@ final class CoreDescriptions
             'gap_at' => ['Lücke seit', 'Lücke in der Versionsfolge, bis ein Abgleich sie schliesst'],
             'purge_at' => ['Löschen ab', 'gesetzt, wenn Ident die Organisation als gelöscht meldet (E57)'],
             'source' => ['Quelle', 'wer die Sperre führt; Rechte prüft der Core je Quelle, Sperren aus beiden (E108)', ['local' => 'dieses Modul', 'ident' => 'EduKSX-Ident']],
+            'released' => ['Freigegebene Rechte', 'Stand aus Ident: Modulrolle, Recht und Fingerabdruck, keine Personendaten (E113)'],
+            'released_version' => ['Version der Freigabe', 'Konfigurationsversion, zu der die freigegebenen Rechte gehören'],
         ],
         'auth_mode_changes' => [
             'mode' => ['Modus', 'geltender Anmeldemodus ab diesem Zeitpunkt', ['local' => 'lokal', 'federated' => 'über Anbieter', 'mixed' => 'gemischt']],

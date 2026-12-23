@@ -136,6 +136,36 @@ AccessGates::registerFromRequest();
 - Ändert eine andere Person die E-Mail-Adresse eines Kontos oder setzt sie den zweiten Faktor zurück, ruft das Modul immer in derselben
   Transaktion `LinkManagement::unlinkAfterChange()` auf und benachrichtigt die bisherige Adresse (E112).
 
+### Neue Rechte erst nach der Freigabe in Ident (#468, E113)
+
+Rollen aus Ident geben nur Rechte, die die Schule in Ident freigegeben hat; Plattformrollen nur, was der Plattformbetrieb genehmigt hat.
+Alle übrigen Rechte der Rolle wirken weiter.
+
+1. Ident läuft mindestens mit 0.4.0-beta.5 und kennt das freigegebene Manifest des Moduls.
+2. Migration übernehmen (`--tag=eduksx-access-state-migrations`), `php artisan eduksx:zugriffsstand` starten, mit `--status` prüfen. Steht
+   dort «ohne freigegebenen Stand der Rechte», gibt in dieser Organisation keine Rolle aus Ident ein Recht.
+3. Nach jedem Update mit neuen oder geänderten Rechten: Manifest in Ident freigeben lassen. Bis dahin nennt der Entscheid
+   `not_released`; das Modul zeigt die betroffene Funktion nicht an.
+4. Eigene Tests: `AccessState::applyState([..., 'released' => ReleasedState::of()])`, mit einem früheren Manifest als Angabe der
+   Stand vor dem Update.
+
+### Bestandsabgleich ohne gespeicherte Schule (#488, BA17)
+
+Für Module, die die Schule nicht beim Konto speichern (Konto bei der ersten Anmeldung, GR6). `per_account` = `true` in
+`config/eduksx.php` unter `ident_reconciliation`, Kontomodell mit `Federation\RestsAccounts`:
+
+| Pflicht des Moduls | Baustein |
+| --- | --- |
+| Konten aus Ident und vorbestehende unterscheiden | `createdFromIdent()` |
+| Ruhen: Sitzungen beenden, keine Anmeldung, keine Anzeige, keine Benachrichtigung ausser der Mitteilung mit Frist | `rest()` |
+| Aufwachen, wenn sich die Person mit einer Rolle wieder anmeldet | `wake()` |
+| Sitzung, lokale Anmeldung und «Angemeldet bleiben» prüfen das Ruhen zusätzlich zu `isSuspended()` und `loginBlocked()` | eigener Status; `IdentReconciliation::isResting()` kennt nur das Ruhen aus dem Abgleich |
+| Löschung auf Verlangen, auch ohne Anmeldung der Person | im Modul, danach `IdentityLinks::forgetAccount()`, `IdentReconciliation::forgetAccount()`, `SecurityLog::forget()` |
+
+Ident muss die Form für das Modul erlauben, sonst meldet die Systemprüfung `form_not_allowed`. Lief der Abgleich vorher mit
+Organisation, vor dem Umstellen die Vermerke aufheben (`eduksx:bestandsabgleich --vermerke-aufheben`), sonst bleiben Zugehörigkeiten im
+Ruhen.
+
 ### Adresse von Ident austragen oder ändern (#476, E110)
 
 Nur der Betrieb, mit schriftlichem Auftrag und einer zweiten Person. Ohne `EDUKSX_IDENT_URL` übernimmt das Modul keine Meldungen

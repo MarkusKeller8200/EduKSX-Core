@@ -59,6 +59,12 @@ final readonly class AccessDecision implements JsonSerializable
     /** Das Recht hat erhöhten Schutz (E77): Die Person ist nicht mit dem zweiten Faktor angemeldet. */
     public const SECOND_FACTOR = 'second_factor_required';
 
+    /**
+     * Eine Rolle aus Ident enthält das Recht, aber die Schule bzw. der Plattformbetrieb hat es dort noch nicht oder nicht
+     * mehr in dieser Form freigegeben, oder der freigegebene Stand ist nicht bekannt (E113).
+     */
+    public const NOT_RELEASED = 'not_released';
+
     /** Das Recht hat erhöhten Schutz (E77 h): Im selben Geltungsbereich wirkt sein Grundrecht nicht. */
     public const BASE_MISSING = 'base_not_effective';
 

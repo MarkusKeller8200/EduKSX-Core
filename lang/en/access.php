@@ -174,6 +174,7 @@ return [
     'inspector_reason_scope_unresolved' => 'The scope of the object is not determined.',
     'inspector_reason_actor_not_allowed' => 'The permission is not intended for this kind of account.',
     'inspector_reason_second_factor_required' => 'The account is not signed in with a second factor.',
+    'inspector_reason_not_released' => 'This permission has not yet been released in EduKSX-Ident.',
     'inspector_reason_base_not_effective' => 'The matching read permission is missing in the same scope.',
     'inspector_reason_records_missing' => 'The request names no valid record identifier.',
     'reviews' => 'Annual review',

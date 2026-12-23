@@ -30,6 +30,7 @@ use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Testing\ReleasedState;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -308,7 +309,7 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
     private static function fullState(int $version): void
     {
         self::assertTrue(AccessState::applyState(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => $version, 'configuration_version' => '1',
-            'generated_at' => now('UTC')->format('Y-m-d\TH:i:s\Z'), 'complete' => true, 'entries' => []]));
+            'generated_at' => now('UTC')->format('Y-m-d\TH:i:s\Z'), 'complete' => true, 'released' => ReleasedState::of(), 'entries' => []]));
     }
 
     /** MX13: Eine Sperre aus Ident gilt nach dem Ausschalten von Ident weiter, ebenso unter abweichender Organisations-ID. */

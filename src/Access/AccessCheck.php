@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -89,10 +90,11 @@ final class AccessCheck
             return [new AccessDecision(false, AccessDecision::RECORDS_MISSING, $request->ability), $extra];
         }
 
-        return [
-            AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim)), $stepUp, $claim->secondFactor),
-            $extra + self::sensitiveDetails($manifest, $request->ability),
-        ];
+        $entries = AccessState::allowed($claim);
+        $stale = AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim));
+        $decide = fn (array $rights): AccessDecision => AccessResolver::decide($rights, $entries, $request, $claim->actor, $stale, $stepUp, $claim->secondFactor);
+
+        return [self::released($claim, $manifest, $decide), $extra + self::sensitiveDetails($manifest, $request->ability)];
     }
 
     /**
@@ -127,7 +129,27 @@ final class AccessCheck
             return new AccessDecision(false, AccessDecision::SOURCE, $ability);
         }
 
-        return AccessResolver::decidePlatform(self::manifest(), AccessState::allowedPlatform($claim), $ability, $claim->actor, AccessState::isStale(AccessState::PLATFORM, AccessState::sourceOf($claim)), $stepUp);
+        $entries = AccessState::allowedPlatform($claim);
+        $stale = AccessState::isStale(AccessState::PLATFORM, AccessState::sourceOf($claim));
+
+        return self::released($claim, self::manifest($claim), fn (array $rights): AccessDecision => AccessResolver::decidePlatform($rights, $entries, $ability, $claim->actor, $stale, $stepUp));
+    }
+
+    /**
+     * Entscheid nach dem freigegebenen Stand; scheitert eine Rolle aus Ident nur an der fehlenden Freigabe, mit eigenem
+     * Grund (Architektur KONZEPT-ROLLEN §8k FS10).
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  Closure(array<array-key, mixed>): AccessDecision  $decide
+     */
+    private static function released(RoleClaim|PlatformClaim $claim, array $manifest, Closure $decide): AccessDecision
+    {
+        $decision = $decide($manifest);
+        if ($decision->allowed || AccessState::sourceOf($claim) !== AccessState::IDENT || ! $decide(self::manifest())->allowed) {
+            return $decision;
+        }
+
+        return new AccessDecision(false, AccessDecision::NOT_RELEASED, $decision->ability, [], $decision->rejected);
     }
 
     /**
@@ -323,18 +345,13 @@ final class AccessCheck
     }
 
     /**
-     * Manifest des Moduls; mit Claim der für seine Organisation freigegebene Stand ({@see ManifestReleases}, R29). Der
-     * lokale Stand gilt nur für Claims aus diesem Modul: Bei Claims aus Ident gibt Ident die Zuordnung frei (E108).
+     * Manifest des Moduls; mit Claim der für ihn freigegebene Stand (R29): bei Claims aus Ident der Stand von Ident, sonst
+     * der lokale ({@see ReleasedRights}, E113).
      *
      * @return array<array-key, mixed>
      */
-    private static function manifest(?RoleClaim $claim = null): array
+    private static function manifest(RoleClaim|PlatformClaim|null $claim = null): array
     {
-        if ($claim !== null && RoleMappings::enabled() && AccessState::sourceOf($claim) === AccessState::LOCAL) {
-            return ManifestReleases::effective($claim->organizationId);
-        }
-        $manifest = config('eduksx.access');
-
-        return is_array($manifest) ? $manifest : [];
+        return $claim === null ? ReleasedRights::manifest() : ReleasedRights::forClaim($claim);
     }
 }

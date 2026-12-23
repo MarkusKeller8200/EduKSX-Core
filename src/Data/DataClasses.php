@@ -290,6 +290,8 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
             'source' => DataClass::Internal,
+            'released' => DataClass::Internal,
+            'released_version' => DataClass::Internal,
         ],
         'auth_mode_changes' => [
             'id' => DataClass::Internal,

@@ -157,7 +157,7 @@ final class EmergencyGrants
         if (preg_match(self::REFERENCE_PATTERN, $reference) !== 1) {
             self::refuse($claim, $organization, 'reference', PlatformAssignments::REFERENCE_HINT);
         }
-        $scope = self::scope($organization, $abilities);
+        $scope = self::scope($claim, $organization, $abilities);
         if ($scope === null) {
             self::refuse($claim, $organization, 'abilities', 'Der Umfang nennt einzelne Rechte des Moduls mit besonderem oder erhöhtem Schutz, keinen Export (Q6).');
         }
@@ -257,8 +257,8 @@ final class EmergencyGrants
         if ($permission !== null) {
             return $deny($permission === 'stale' ? AccessDecision::STALE : AccessDecision::STEP_UP);
         }
-        if (self::scope($organization, [$request->ability]) === null) {
-            return $deny(AccessDecision::NO_PATH);   // Manifest geändert: kein besonderer Schutz mehr oder Export
+        if (self::scope($claim, $organization, [$request->ability]) === null) {
+            return $deny(AccessDecision::NO_PATH);   // Manifest geändert: kein besonderer Schutz mehr, Export oder nicht (mehr) freigegeben
         }
         $records = AccessCheck::recordRefs($request->records);
         if ($records === []) {
@@ -515,22 +515,22 @@ final class EmergencyGrants
 
     /**
      * Geprüfter Umfang oder null: einzelne, bekannte Rechte im Kontext der Organisation mit `sensitive` oder
-     * `elevated`, kein Export.
+     * `elevated`, kein Export, für die Organisation freigegeben (E113).
      *
      * @param  array<array-key, mixed>  $abilities
      * @return list<string>|null
      */
-    private static function scope(string $organizationId, array $abilities): ?array
+    private static function scope(PlatformClaim $claim, string $organizationId, array $abilities): ?array
     {
         if ($abilities === [] || ! array_is_list($abilities) || count($abilities) > 20) {
             return null;
         }
-        $manifest = self::manifest($organizationId);
+        $manifest = ReleasedRights::forEmergency($claim, $organizationId);
         $clean = [];
         foreach ($abilities as $ability) {
             if (! is_string($ability) || AccessManifest::context($manifest, $ability) !== 'organization'
                 || ! (AccessManifest::sensitive($manifest, $ability) || AccessManifest::elevated($manifest, $ability))
-                || preg_match('/(^|\.)export/', $ability) === 1) {
+                || preg_match('/(^|\.)export/', $ability) === 1 || ! ReleasedRights::grants($manifest, $ability)) {
                 return null;
             }
             $clean[] = $ability;
@@ -629,21 +629,6 @@ final class EmergencyGrants
         $list = json_decode((string) $row->abilities, true);
 
         return is_array($list) ? array_values(array_filter($list, 'is_string')) : [];
-    }
-
-    /**
-     * Manifest des Moduls; mit Organisation der für sie freigegebene Stand (R29).
-     *
-     * @return array<array-key, mixed>
-     */
-    private static function manifest(string $organizationId): array
-    {
-        if (RoleMappings::enabled()) {
-            return ManifestReleases::effective($organizationId);
-        }
-        $manifest = config('eduksx.access');
-
-        return is_array($manifest) ? $manifest : [];
     }
 
     private static function actor(string $subject): Actor

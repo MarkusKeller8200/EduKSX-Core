@@ -16,11 +16,12 @@ danach wird er geschlossen.
 | #481: Feste Rolle der Notfallkonten gibt ihr Recht frei (F108 p), freigegeben per Kachel vom 23.12.2026; Seite «Notfallkonto» der Registry auf test prüfen | Im Test |
 | Vorabversion 0.12.0-beta.4 mit #470 und #481 | Im Test |
 | Vorabversion 0.12.0-beta.5 mit #472, #476, #477, #485 (Rollenkonzept 1.48) und dem Abmelden nach FA8; freigegeben per Kacheln vom 23.12.2026. Zwei Migrationen sind Pflicht (`triggered_by_ids`, `resumed_at`) | Im Test |
-| Vorabversion 0.12.0-beta.6 mit #487 und #489; freigegeben per Kachel vom 23.12.2026. Module ohne Rollen aus Ident setzen `EDUKSX_FEDERATION_LOGIN_ONLY` | Im Test |
+| Vorabversion 0.12.0-beta.6 (veröffentlicht 23.12.2026) mit #487 und #489; freigegeben per Kachel vom 23.12.2026. Module ohne Rollen aus Ident setzen `EDUKSX_FEDERATION_LOGIN_ONLY` | Im Test |
 | #489: Name und Adresse in einer zweiten Anfrage (FA8, Plan OIDC AM24); Registry und Glossary #826 setzen `OffersAccount` um | Im Test |
 | #487: Token ohne Rolle nur bei «nur Anmeldung», Ende der Sitzung bei gewechselter Organisation (OA5, OA6, AM25) | Im Test |
-| #488: Abgleich je Konto ohne Organisation (BA17), freigegeben; EduKSX-Ident 0.4.0-beta.6 beantwortet die Abfrage auf test | Offen |
-| #468: Manifestversion mit Ident abgleichen (E24), vor dem Einsatz mit Ident ausserhalb von test; freigegeben, wartet auf den Vertrag (EduKSX-Architektur #359) | Offen |
+| Vorabversion 0.12.0-beta.7 mit #468 und #488; freigegeben per Kacheln vom 23.12.2026. Migration `2026_12_23_000200_add_released_rights_to_access_states` ist Pflicht; Module mit Rollen aus Ident brauchen Ident ab 0.4.0-beta.5 | Im Test |
+| #488: Abgleich je Konto ohne Organisation (BA17); Glossary #820 setzt `RestsAccounts` um | Im Test |
+| #468: Rechte aus Ident nur nach der Freigabe der Schule (Rollenkonzept 1.49, E113); auf test mit einem Update des Glossary prüfen | Im Test |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |
 

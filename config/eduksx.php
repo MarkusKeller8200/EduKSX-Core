@@ -145,6 +145,8 @@ return [
         'token' => env('EDUKSX_IDENT_RECONCILIATION_TOKEN'),       // Dienst-Token der Instanz (BA5), nur in der Umgebung
         'hourly' => (bool) env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false),
         'delete_unknown' => (bool) env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false),
+        // je Konto ohne Organisation fragen (BA17), wenn das Modul sie beim Konto nicht speichert; legt das Modul fest
+        'per_account' => false,
     ],
 
     /*

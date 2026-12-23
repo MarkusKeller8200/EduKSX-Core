@@ -49,6 +49,11 @@ final class FederatedLogin
 
     private const RECONCILIATION_SETTINGS = 'ident_reconciliation_settings';
 
+    /** Vermerke ohne Organisation, {@see RestsAccounts}: Konto ruht bzw. verliert später die Verknüpfung (#488). */
+    private const REST_SCOPE = '00000000-0000-0000-0000-000000000001';
+
+    private const LINK_SCOPE = '00000000-0000-0000-0000-000000000002';
+
     /** @param  array<string, ?string>  $profile  freigegebene Profilangaben (ProfileClaims), gehen nur an syncProfile() und provisionWithProfile() */
     public static function complete(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile = [], ?ModuleAssignment $assignment = null): Response
     {
@@ -64,7 +69,14 @@ final class FederatedLogin
 
                 throw FederationFailed::because('account_missing');
             }
-            if ($accounts->isLocked($account) || self::reconciliationBlocks($identity, $accountId)) {
+            if (self::reconciliationBlocks($identity, $accountId)) {
+                throw FederationFailed::because('account_locked');
+            }
+            if ($assignment !== null && $accounts instanceof RestsAccounts) {
+                self::wake($accounts, $identity, $accountId);   // vor isLocked(): Das Ruhen endet mit einer geltenden Rolle (GR8)
+                $account = $accounts->find($accountId) ?? throw FederationFailed::because('account_missing');
+            }
+            if ($accounts->isLocked($account)) {
                 throw FederationFailed::because('account_locked');
             }
 
@@ -296,6 +308,30 @@ final class FederatedLogin
         }
 
         return $accountId !== null && DB::table(self::RECONCILIATION_MARKS)->where('account_id', $accountId)->where('organization_id', '00000000-0000-0000-0000-000000000000')->exists();
+    }
+
+    /** Ruhen und angekündigtes Lösen der Verknüpfung aufheben (GR8, BA17). */
+    private static function wake(AccountResolver&RestsAccounts $accounts, Identity $identity, string $accountId): void
+    {
+        if (! Schema::hasTable(self::RECONCILIATION_MARKS)) {
+            $accounts->wake($accountId);
+
+            return;
+        }
+        $rested = DB::transaction(function () use ($accounts, $accountId): bool {
+            // zuerst die Vermerke: Beendet der Abgleich das Ruhen gerade, wartet die Anmeldung hier auf sein Ergebnis
+            $marks = fn () => DB::table(self::RECONCILIATION_MARKS)->whereRaw('lower(account_id) = ?', [strtolower($accountId)]);
+            $rested = $marks()->where('organization_id', self::REST_SCOPE)->delete() > 0;
+            $marks()->where('organization_id', self::LINK_SCOPE)->delete();
+            if ($accounts->find($accountId) !== null) {
+                $accounts->wake($accountId);
+            }
+
+            return $rested;
+        });
+        if ($rested) {
+            FederationAudit::lifecycle('account.released_by_reconciliation', $identity->provider, 'account', $accountId, null, ['origin' => 'reconciliation']);
+        }
     }
 
     /** Wartet eine Identität auf die Bestätigung? */

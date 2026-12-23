@@ -8,6 +8,7 @@ use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\IdentAccessFailed;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Spec\Schemas;
+use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,7 +58,7 @@ final class AccessSyncTest extends TestCase
     /** @return array<string, mixed> */
     private static function example(string $schema, string $name): array
     {
-        return json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/{$schema}/valid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR);
+        return json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/{$schema}/valid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR) + ($schema === 'access-state' ? ['released' => ReleasedState::of()] : []);
     }
 
     /**
@@ -72,7 +73,7 @@ final class AccessSyncTest extends TestCase
             'security_version' => $version,
             'configuration_version' => '42',
             'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'complete' => $since === null,
+            'complete' => $since === null, 'released' => ReleasedState::of(),
             'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
         ];
 
@@ -89,7 +90,7 @@ final class AccessSyncTest extends TestCase
         $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::SUB));
         $this->assertFalse(AccessState::isStale(self::ORG));
         Http::assertSentCount(1);
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://ident.example/api/v1/access/state?organization_id='.self::ORG
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://ident.example/api/v1/access/state?organization_id='.self::ORG.'&released=1'
             && $request->hasHeader('Authorization', 'Bearer '.self::TOKEN));
     }
 

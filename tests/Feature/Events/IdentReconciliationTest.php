@@ -10,9 +10,6 @@ use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Events\IdentAccountStatusClient;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Events\IdentReconciliationFailed;
-use EduKSX\Core\Federation\AccountLifecycle;
-use EduKSX\Core\Federation\AccountReconciliation;
-use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
@@ -20,8 +17,6 @@ use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Tests\TestCase;
 use GuzzleHttp\Promise\PromiseInterface;
-use Illuminate\Auth\GenericUser;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -33,8 +28,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Bestandsabgleich mit Ident (KONZEPT-BESTANDSABGLEICH, #310): zwei Schritte, Notbremse, Stand-Kennung, ungültige
@@ -1317,108 +1310,5 @@ final class IdentReconciliationTest extends TestCase
         $this->assertSame('ok', $first['result']);
         $this->assertSame('ok', $second['result'], 'Stand-Kennung ohne Rücksicht auf Gross- und Kleinschreibung gleich');
         $this->assertSame(strtolower(self::STATE), DB::table(IdentReconciliation::RUNS)->where('id', $second['id'])->value('state_id'));
-    }
-}
-
-/** Kontomodell ohne Bestandsabgleich: nur Ereignisse. */
-class LifecycleOnlyAccounts implements AccountLifecycle, AccountResolver
-{
-    public function find(string $accountId): ?Authenticatable
-    {
-        return new GenericUser(['id' => $accountId]);
-    }
-
-    public function findByLogin(string $login): ?Authenticatable
-    {
-        return null;
-    }
-
-    public function isLocked(Authenticatable $account): bool
-    {
-        return false;
-    }
-
-    public function isPrivileged(Authenticatable $account): bool
-    {
-        return false;
-    }
-
-    public function verifyPassword(Authenticatable $account, #[\SensitiveParameter] string $password): bool
-    {
-        return false;
-    }
-
-    public function verifySecondFactor(Authenticatable $account, #[\SensitiveParameter] string $code): bool
-    {
-        return false;
-    }
-
-    public function provision(Identity $identity): ?Authenticatable
-    {
-        return null;
-    }
-
-    public function login(Request $request, Authenticatable $account, Identity $identity): Response
-    {
-        return new RedirectResponse('/start');
-    }
-
-    /** @var list<list<string>> */
-    public array $calls = [];
-
-    public function lock(string $accountId): void
-    {
-        $this->calls[] = ['lock', $accountId];
-    }
-
-    public function delete(string $accountId): void
-    {
-        $this->calls[] = ['delete', $accountId];
-    }
-
-    public function removeMembership(string $accountId, string $organizationId): void
-    {
-        $this->calls[] = ['removeMembership', $accountId, $organizationId];
-    }
-
-    public function removeOrganization(string $organizationId): void
-    {
-        $this->calls[] = ['removeOrganization', $organizationId];
-    }
-}
-
-/** Kontomodell im Speicher mit Bestandsabgleich: Zugehörigkeiten, lokale Zuweisungen, Aufrufe. */
-final class ReconciledAccounts extends LifecycleOnlyAccounts implements AccountReconciliation
-{
-    /** @var array<string, list<string>> */
-    public array $memberships = [];
-
-    /** @var array<string, true> Konto|Organisation */
-    public array $local = [];
-
-    public function memberships(array $accountIds): array
-    {
-        return array_intersect_key($this->memberships, array_flip($accountIds));
-    }
-
-    public ?string $failOn = null;
-
-    public function hasLocalAssignment(string $accountId, string $organizationId): bool
-    {
-        if ($this->failOn === 'hasLocalAssignment') {
-            throw new \RuntimeException('Fehler mit sub-geheim-0001 im Text');
-        }
-
-        return isset($this->local[$accountId.'|'.$organizationId]);
-    }
-
-    public function suspend(string $accountId, ?string $organizationId): void
-    {
-        $this->calls[] = ['suspend', $accountId, (string) $organizationId];
-    }
-
-    public function release(string $accountId, ?string $organizationId): void
-    {
-        $this->calls[] = ['release', $accountId, (string) $organizationId];
     }
 }
