@@ -135,10 +135,27 @@ final class AccountOfferTest extends TestCase
         $this->assertSame('identity_blocked', json_decode((string) DB::table('security_events')->where('action', 'login.failed')->value('details'), true)['reason']);
 
         IdentityLinks::release(FakeIdent::ISSUER, '17', CarbonImmutable::now()->addDays(7), '18');
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))
+            ->assertRedirect('/anmelden/extern/verknuepfen');   // ohne Hinweisseite: nur das bisherige Konto (VK4 a)
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertSame(1, DB::table(IdentityLinks::BLOCKED_IDENTITIES)->count(), 'erst die Verknüpfung verbraucht die Freigabe');
+
+        IdentityLinks::forgetAccount('17');   // bisheriges Konto gelöscht
         $this->first();
         $this->get($this->second());
         $this->assertCount(1, $this->accounts->calls);
-        $this->assertSame(0, DB::table(IdentityLinks::BLOCKED_IDENTITIES)->count(), 'die Freigabe ist für diese Identität genutzt');
+    }
+
+    /** Lösen und Freigabe während der offenen Hinweisseite: Danach bestätigt die Person das bisherige Konto. */
+    public function test_freigabe_waehrend_der_hinweisseite(): void
+    {
+        $this->first();
+        $url = $this->second();
+        IdentityLinks::block(FakeIdent::ISSUER, '17', subject: $this->ident->subject);
+        IdentityLinks::release(FakeIdent::ISSUER, '17', CarbonImmutable::now()->addDays(7), '18');
+        $this->get($url)->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertSame(0, DB::table(Federation::TABLE)->count());
     }
 
     /** Löst die Kontoverwaltung, während die Hinweisseite offen ist, zählt das vor dem Anlegen. */

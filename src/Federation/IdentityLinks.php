@@ -150,7 +150,8 @@ final class IdentityLinks
      * Verknüpfung anlegen, höchstens eine je Konto und Aussteller (KONZEPT-ANMELDUNG §4a, VK1). Abgewiesen wird eine schon
      * verknüpfte Identität (`already_linked`), ein schon verknüpftes Konto (`account_linked`), ein ungeklärtes Konto
      * (`link_ambiguous`), ein Konto, dessen Verknüpfung die Kontoverwaltung gelöst und noch nicht wieder freigegeben hat
-     * (`relink_not_released`), und ein Notfallkonto (`link_refused`, VK5).
+     * (`relink_not_released`), ein anderes als das bisherige Konto, solange die Identität gesperrt ist, auch nach der Freigabe
+     * (`identity_blocked`, VK4 a), und ein Notfallkonto (`link_refused`, VK5).
      */
     public static function link(Identity $identity, string $accountId): void
     {
@@ -173,8 +174,11 @@ final class IdentityLinks
                     'linked_at' => CarbonImmutable::now(),
                 ]);
                 // erst nach dem Einfügen: Es wartet auf ein gleichzeitiges Lösen, dessen Sperre vorher noch nicht sichtbar ist
+                $previous = self::blockedAccounts($identity);
+                if ($previous !== [] && ! in_array(strtolower($accountId), array_map(strtolower(...), $previous), true)) {
+                    throw FederationFailed::because('identity_blocked');   // nur das bisherige Konto (VK4 a)
+                }
                 self::assertReleased($identity->issuer, $accountId);
-                self::useRelease($identity);
                 event(new IdentityLinkChanged($identity->issuer, $identity->subject, $accountId, true));
             });
         } catch (ErasureRegisterUnavailable $e) {
@@ -218,8 +222,8 @@ final class IdentityLinks
     }
 
     /**
-     * Darf für diese Identität ein neues Konto entstehen (VK4, GR5)? `blocked`: Ihre Verknüpfung wurde gelöst und ist noch nicht
-     * wieder freigegeben. `released`: freigegeben und noch nicht genutzt. Null: keine Sperre.
+     * Wurde die Verknüpfung dieser Identität gelöst (VK4)? `blocked`: noch nicht wieder freigegeben. `released`: freigegeben und noch
+     * nicht genutzt; sie gilt nur für das bisherige Konto. Null: keine Sperre, ein neues Konto ist möglich (GR5).
      *
      * @internal {@see FederatedLogin}
      *
@@ -244,14 +248,15 @@ final class IdentityLinks
     }
 
     /**
-     * Darf für diese Identität ein neues Konto entstehen (VK4, GR5)? Ein eigener Abschluss (`Federation::completeUsing()`), der selbst
+     * Darf für diese Identität ein neues Konto entstehen (VK4 a, GR5)? Auch nach der Freigabe nicht: Dann bestätigt die Person das
+     * bisherige; ein neues erst, wenn jenes gelöscht oder der Verweis abgelaufen ist. Ein eigener Abschluss (`Federation::completeUsing()`), der selbst
      * Konten anlegt, ruft das in derselben Transaktion vor dem Anlegen auf; `FederatedLogin` tut es von sich aus.
      *
      * @throws FederationFailed `identity_blocked`
      */
     public static function assertMayOpenAccount(Identity $identity): void
     {
-        if (self::identityBlock($identity, DB::transactionLevel() > 0) === 'blocked') {
+        if (self::identityBlock($identity, DB::transactionLevel() > 0) !== null) {
             throw FederationFailed::because('identity_blocked');
         }
     }
@@ -291,12 +296,15 @@ final class IdentityLinks
         return DB::table(self::BLOCKED_IDENTITIES)->where('issuer', $identity->issuer)->whereIn('identity_key', PseudonymousKey::all(self::IDENTITY_PURPOSE, $identity->issuer."\n".$identity->subject));
     }
 
-    /** Hat sich die Person nach der Freigabe anders entschieden (anderes oder neues Konto), ist diese damit für ihre Identität genutzt. */
-    private static function useRelease(Identity $identity): void
+    /** @return list<string> Konten, deren Verknüpfung mit dieser Identität gelöst wurde und die noch gesperrt sind, mit und ohne Freigabe */
+    private static function blockedAccounts(Identity $identity): array
     {
-        if (self::identitiesInstalled() && self::identityBlock($identity) === 'released') {
-            self::blockedIdentity($identity)->delete();
+        if (! self::identitiesInstalled() || ! self::blocksInstalled()) {
+            return [];
         }
+        $accounts = self::blockedIdentity($identity)->where('expires_at', '>', CarbonImmutable::now())->pluck('account_id')->all();
+
+        return $accounts === [] ? [] : array_values(array_map(strval(...), DB::table(self::BLOCKS)->where('issuer', $identity->issuer)->whereIn('account_id', $accounts)->orderBy('id')->lockForUpdate()->pluck('account_id')->all()));
     }
 
     private static function forgetIdentities(string $issuer, string $accountId): void
