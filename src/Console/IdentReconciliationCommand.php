@@ -123,7 +123,7 @@ final class IdentReconciliationCommand extends Command
             $this->warn("Gehalten: Lauf {$hold['id']} vom {$hold['started_at']} UTC");
             $rows = [];
             foreach ($hold['counts'] as $organizationId => $byStatus) {
-                $rows[] = [$organizationId, $byStatus['unknown'] ?? 0, $byStatus['removed'] ?? 0, $byStatus['unassigned'] ?? 0];
+                $rows[] = [$organizationId === IdentReconciliation::ACCOUNT_SCOPE ? 'alle (ohne Organisation)' : $organizationId, $byStatus['unknown'] ?? 0, $byStatus['removed'] ?? 0, $byStatus['unassigned'] ?? 0];
             }
             $this->table(['Organisation', 'unknown', 'removed', 'unassigned'], $rows);
         }

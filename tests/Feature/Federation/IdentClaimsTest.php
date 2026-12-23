@@ -21,6 +21,7 @@ use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Testing\FakeIdent;
+use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\Events\WritingKey;
@@ -144,7 +145,7 @@ final class IdentClaimsTest extends TestCase
             'security_version' => $version,
             'configuration_version' => $configuration,
             'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'complete' => true,
+            'complete' => true, 'released' => ReleasedState::of(),
             'entries' => $entries,
         ]);
     }
@@ -302,7 +303,7 @@ final class IdentClaimsTest extends TestCase
         $this->ident->organization = '0193a1b2-0000-7000-8000-00000000a002';
         $this->assertNull($this->probe()['failure']);
         $this->assertSame(1, $this->ident->refreshes);
-        $this->assertStringNotContainsString(self::ORG, DB::table(SecurityLog::table())->get()->toJson(), 'die Sitzung ist an keine Organisation gebunden');
+        $this->assertStringNotContainsString(self::ORG, DB::table(SecurityLog::table())->where('action', '<>', 'access.released_rights.applied')->get()->toJson(), 'die Sitzung ist an keine Organisation gebunden');
     }
 
     /** Form von Ident für eine Anwendung ohne Eintrag: leere Organisationen und ein leeres Objekt statt keiner Rollen. */

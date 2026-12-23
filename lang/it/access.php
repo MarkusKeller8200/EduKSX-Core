@@ -174,6 +174,7 @@ return [
     'inspector_reason_scope_unresolved' => 'L’ambito dell’oggetto non è determinato.',
     'inspector_reason_actor_not_allowed' => 'Il diritto non è previsto per questo tipo di conto.',
     'inspector_reason_second_factor_required' => 'Il conto non ha effettuato l’accesso con un secondo fattore.',
+    'inspector_reason_not_released' => 'Questo diritto non è ancora stato approvato in EduKSX-Ident.',
     'inspector_reason_base_not_effective' => 'Manca il diritto di lettura corrispondente nello stesso ambito.',
     'inspector_reason_records_missing' => 'La richiesta non indica un identificativo valido del record.',
     'reviews' => 'Verifica annuale',

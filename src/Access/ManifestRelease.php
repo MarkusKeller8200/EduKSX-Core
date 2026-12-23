@@ -115,6 +115,11 @@ final class ManifestRelease
                 }
             }
         }
+        // eine fachliche Plattformrolle ohne ein freigegebenes Recht gibt hier nichts; leer wäre die Kennzeichnung ungültig (E87)
+        if (is_array($manifest[AccessManifest::FUNCTIONAL_PLATFORM_ROLES] ?? null)) {
+            $manifest[AccessManifest::FUNCTIONAL_PLATFORM_ROLES] = array_values(array_filter($manifest[AccessManifest::FUNCTIONAL_PLATFORM_ROLES],
+                fn (mixed $role): bool => ! is_string($role) || ($manifest['roles'][$role] ?? []) === [] || ($roles[$role] ?? []) !== []));
+        }
         $manifest['roles'] = $roles;
         $template = $released[self::TEMPLATE] ?? null;
         if (is_array($template)) {

@@ -14,6 +14,7 @@ use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Spec\InvalidSchemaData;
 use EduKSX\Core\Spec\Schemas;
+use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -128,7 +129,7 @@ final class PlatformAccessTest extends TestCase
             'security_version' => $version,
             'configuration_version' => $configuration,
             'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'complete' => true,
+            'complete' => true, 'released' => ReleasedState::of(),
             'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
         ];
     }
@@ -282,7 +283,7 @@ final class PlatformAccessTest extends TestCase
         $this->assertTrue(AccessState::sync(AccessState::PLATFORM));
         $this->assertSame(9, AccessState::securityVersion(AccessState::PLATFORM));
         $this->assertFalse(AccessState::isStale(AccessState::PLATFORM));
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://ident.example/api/v1/access/state?context=platform'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://ident.example/api/v1/access/state?context=platform&released=1'
             && $request->hasHeader('Authorization', 'Bearer '.self::TOKEN));
     }
 
@@ -328,6 +329,7 @@ final class PlatformAccessTest extends TestCase
         });
         AccessCheck::decidePlatform(self::claim(), 'tenants.manage');   // technisches Recht
         config(['eduksx.access.abilities' => [...self::manifest()['abilities'], 'tenants.manage' => [...self::manifest()['abilities']['tenants.manage'], 'category' => 'functional']]]);
+        AccessState::applyState(self::state(4));
         AccessCheck::decidePlatform(self::claim(), 'tenants.manage');
         AccessCheck::decidePlatform(self::claim(secondFactor: false), 'tenants.manage');
         $this->assertSame([['allowed', null], ['allowed', true], ['step_up_required', null]], $entries);

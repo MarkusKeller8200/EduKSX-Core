@@ -174,6 +174,7 @@ return [
     'inspector_reason_scope_unresolved' => 'Le périmètre de l’objet n’est pas déterminé.',
     'inspector_reason_actor_not_allowed' => 'Le droit n’est pas prévu pour ce type de compte.',
     'inspector_reason_second_factor_required' => 'Le compte n’est pas connecté avec un second facteur.',
+    'inspector_reason_not_released' => 'Ce droit n’a pas encore été validé dans EduKSX-Ident.',
     'inspector_reason_base_not_effective' => 'Le droit de lecture correspondant manque dans le même périmètre.',
     'inspector_reason_records_missing' => 'La demande ne mentionne aucun identifiant d’enregistrement valable.',
     'reviews' => 'Vérification annuelle',

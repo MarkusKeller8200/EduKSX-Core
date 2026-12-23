@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-23 (Version 1.48, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-23 (Version 1.49, Meilenstein 0.12.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1329,7 +1329,7 @@ Freigabe der Umsetzung durch Markus per Kachel am 22.12.2026. Plan:
 | F108 c | **Verknüpfte Konten:** In einer lokalen Sitzung haben sie nur die Grundrechte. Alle lokalen Zuweisungen ruhen ab dem Verknüpfen, in derselben Transaktion; die Seite zum Verknüpfen sagt das vorher (MX5, MX6) | Im Test (Core #442) |
 | F108 d | **Ruhen:** Eine ruhende Zuweisung wirkt nirgends und zählt nirgends mit, auch bei ausgeschaltetem Schalter. Nichts weckt sie von selbst, auch nicht das Lösen der Verknüpfung. Zurück kommt sie nur als neue Vergabe durch eine andere Person nach den geltenden Regeln, die dabei Grund und Datum sieht, und nie, solange das Konto verknüpft ist oder Ident die Organisation führt. Sie endet mit ihrem Ablauf, mit dem Austritt, spätestens nach 12 Monaten (Frist ZU PRÜFEN, #22). Die Auskunft liest sie mit `DormantAssignments::of()` (MX6) | Im Test (Core #442) |
 | F108 e | **Von Ident geführte Organisation:** keine neuen lokalen Zuweisungen. Privilegierte und besonders geschützte ruhen sofort, die übrigen nach 30 Tagen und wirken bis dahin nur bei aktuellem Stand von Ident. Die Frist startet nie neu; ohne bekannten Beginn wirken sie nicht, bis der Abgleich mit Ident ihn klärt (MX9) | Im Test (Core #442) |
-| F108 t | **Freigegebener Stand des Manifests (F45):** gehört zur lokalen Quelle und gilt nur für lokale Claims. Rechte aus Ident prüft der Core gegen das Manifest des Moduls, wie ohne den Schalter; ihre Zuordnung gibt Ident frei (R29). Der Abgleich der Manifestversion mit Ident (E24) folgt mit #468 | Im Test (Core #442), Abgleich OFFEN (#468) |
+| F108 t | **Freigegebener Stand des Manifests (F45):** gehört zur lokalen Quelle und gilt nur für lokale Claims. Rechte aus Ident prüft der Core gegen das Manifest des Moduls, wie ohne den Schalter; ihre Zuordnung gibt Ident frei (R29). Der Abgleich der Manifestversion mit Ident (E24) ist mit E113 geregelt (#468) | ABGELÖST für Rechte aus Ident durch E113 |
 | F108 u | **Halt und Einschränkung neben Ident (#478, MX2 bis MX4):** Die Seite «Halt» nimmt in einer lokalen Sitzung die lokalen Rechte, in einer Sitzung über Ident nur das Token. Antrag und Bestätigung eines Halts stammen aus derselben Quelle. Bei der Aufhebung einer Einschränkung gilt eine Person auch über ihre Verknüpfung als dieselbe; einen lokal gestellten Antrag bestätigt über Ident niemand, er wird abgelehnt und neu gestellt. Ein lokal gesetzter Halt erfasst bei verknüpften Personen Konto und Kennung. Restrisiko: zwei nicht verknüpfte Konten derselben Person erkennt der Core nicht | Im Test (Core #478) |
 | F108 f | **Selbst gegründete Organisation:** bleibt lokal, bis das Modul sie von Hand zuordnet (`IdentTransitions::lead()`), nie über den Namen; der Core meldet Ident nichts (Architektur SG8) | Im Test (Core #442) |
 | F108 l | **Vor der Zuordnung (MX19):** `IdentTransitions::withoutIdent()` nennt die Konten mit Rolle, die nicht mit Ident verknüpft sind. `lead()` verlangt ihre Anzahl als Bestätigung und protokolliert nur die Anzahl. Anzeige mit Namen, Berechtigung und zweiter Faktor sind Sache des Moduls | Im Test (Core #442) |
@@ -1385,6 +1385,20 @@ MX21, MX22 und `docs/KONZEPT-ANMELDUNG.md` VK14, FA8; Freigabe der Umsetzung dur
 | F112 d | **Lokal** zählt der späteste Zeitpunkt aus Beginn, Bestätigung und letztem Entsperren der Zuweisung (`resumed_at`). Ein rückdatierter Beginn verkürzt die Frist nicht; eine Sperre des Kontos allein setzt sie nicht neu | Im Test (Core #485) |
 | E112 | **Lösen nach einer Änderung am Konto (VK14):** Ändert eine andere Person die E-Mail-Adresse oder setzt sie den zweiten Faktor zurück, löst der Core alle Verknüpfungen des Kontos ohne Anfrage und sperrt das neue Verknüpfen bis zur Freigabe. Wer das Konto geändert hat, gibt nicht frei; das gilt auch, wenn die Verknüpfung schon vorher gelöst war, und für alle Personen, die es seither geändert haben. Der Core merkt sich dazu ihre Konto-IDs, bis neu verknüpft ist oder eines der Konten gelöscht wird | Im Test (Core #477) |
 | F112 e | **Organisation im Protokoll (AI10):** Einträge zu Verknüpfungen nennen eine Organisation nur bei einer Installation mit fester Organisation. Sonst wird keine vermutet und keine nachgetragen | Im Test (Core #472) |
+
+## Entscheide 1.49
+
+Freigegebener Stand der Rechte bei Rollen aus Ident (Core #468). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8k (RO28,
+FS1 bis FS11); Freigabe der Umsetzung durch Markus per Kachel am 23.12.2026. Damit gilt R29 auch für Rollen aus Ident (E24).
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| E113 | **Ein Recht aus einer Rolle von Ident gilt nur, wenn die Schule es freigegeben hat (FS4, FS5):** Es steht im freigegebenen Stand unter dieser Modulrolle, und seine Eigenschaften sind seither gleich. Ohne bekannten Stand zur Version des jüngsten Abgleichs gibt keine Modulrolle aus Ident ein Recht. Ein leerer Stand ist gültig. Bei Plattformrollen zählt die vom Plattformbetrieb genehmigte Fassung (FS9) | Im Test (Core #468) |
+| F113 a | **Abruf (FS2, FS3):** Der Abgleich verlangt den Stand nur, wenn er zur gemeldeten Version keinen kennt, und nach der Meldung einer neuen Freigabe sofort. Sperren gelten auch dann, wenn nur der Stand fehlt; der Lauf gilt als misslungen und fragt erneut | Im Test (Core #468) |
+| F113 b | **Aufbewahrung und Nachweis (FS10):** Der Core hält je Organisation nur den Stand zur geltenden Version (`access_states.released`) und löscht den früheren mit der neuen Version. Das Sicherheitsprotokoll nennt je übernommenem Stand Version, Fingerabdruck und Zeitpunkt (`access.released_rights.applied`), nie eine Person. Lässt sich das nicht schreiben, gilt der Stand nicht. Ohne eingerichtetes Sicherheitsprotokoll entfällt der Nachweis; im Betrieb ist es Pflicht | Im Test (Core #468) |
+| F113 c | **Lokale Zuweisungen (FS7):** Es gilt der lokale Stand (F45). Wo Ident die Organisation führt oder der Core es noch nicht weiss, muss das Recht in beiden Ständen freigegeben sein; das gilt auch für Zugänge ohne Konto und die Anzeige im Inspektor | Im Test (Core #468) |
+| F113 d | **Notfallzugriff (FS8):** Der Umfang nennt nur Rechte, die in mindestens einer Modulrolle freigegeben sind: mit einer Plattformrolle aus Ident nach dem Stand von Ident, sofern Ident die Organisation führt, sonst nach dem lokalen. Notfallkonten folgen dem lokalen Stand | Im Test (Core #468) |
+| F113 e | **Eigener Grund (FS10):** Scheitert der Zugriff nur an der Freigabe, nennt der Entscheid `not_released`. Es entsteht kein zusätzlicher Eintrag im Protokoll | Im Test (Core #468) |
 
 ### Nachweis je Regel (R35)
 

@@ -7,6 +7,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rechte aus Ident nur nach der Freigabe der Schule (#468; Rollenkonzept 1.49, E113, F113; Architektur RO28):** Bringt ein Update des
+  Moduls einer bestehenden Rolle ein neues oder geändertes Recht, wirkt es mit Rollen aus Ident erst, wenn die Schule es in Ident
+  freigegeben hat; bei Plattformrollen genehmigt es der Plattformbetrieb. Der Core holt den freigegebenen Stand mit dem Sperrstand,
+  nur bei einer neuen Version. Abweisungen nennen den Grund `not_released`. **Übernahme nötig:** Migration
+  `2026_12_23_000200_add_released_rights_to_access_states` mit `vendor:publish --tag=eduksx-access-state-migrations`, dann `migrate`,
+  zusammen mit dem Update. **Voraussetzung:** Ident ab 0.4.0-beta.5 mit freigegebenem Manifest des Moduls. **Ohne Stand gibt keine
+  Rolle aus Ident ein Recht.** Nach dem Update `eduksx:zugriffsstand` starten und mit `--status` prüfen. Tests des Moduls, die
+  `AccessState::applyState()` nutzen, ergänzen `'released' => ReleasedState::of()` (`EduKSX\Core\Testing\ReleasedState`).
+- **Bestandsabgleich je Konto (#488; Architektur BA17):** Module, die die Schule nicht beim Konto speichern, fragen Ident ohne
+  Organisation: `eduksx.ident_reconciliation.per_account` = `true` im Modul und Kontomodell mit `Federation\RestsAccounts`. Ohne
+  Zuweisung oder Zugehörigkeit ruht das Konto sofort; nach 30 Tagen mit bestätigtem Stand löscht das Modul ein aus Ident
+  entstandenes Konto. Bei einem vorbestehenden enden die Sitzungen aus Ident sofort (`ManagesIdentityLinks::endingLink()` oder
+  `backchannel_logout`), nach der Frist verliert es nur die Verknüpfung. Meldet sich die Person vorher mit einer Rolle an, wacht
+  es auf. Ident erlaubt die Form je Modul; sonst meldet die Systemprüfung `form_not_allowed`. Keine Migration.
 - **Konto erst nach einem Hinweis, Name und Adresse in einer zweiten Anfrage (#489; Plan OIDC AM24, Architektur FA8, GR5, GR6):** Die
   gewöhnliche Anmeldung über Ident verlangt weder Name noch E-Mail-Adresse. Gibt es kein Konto und darf eines entstehen, zeigt
   Core die Seite `eduksx.federation.account` (Arten der Angaben, Zweck, wer sie sieht, Frist, Auskunft, Datenschutzhinweis der

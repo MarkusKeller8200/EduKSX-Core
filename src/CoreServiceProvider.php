@@ -277,8 +277,9 @@ final class CoreServiceProvider extends ServiceProvider
             Event::listen('eduksx:'.AccessState::EVENT, function (PlatformEventReceived $event): void {
                 $result = AccessState::applyEvent($event->data);
                 $organizationId = ($event->data['context'] ?? null) === 'platform' ? AccessState::PLATFORM : ($event->data['organization_id'] ?? null);
-                // Lücke oder nicht lesbar: nach der Antwort sofort abgleichen, nicht erst mit dem nächsten Lauf
-                if (in_array($result, [AccessState::GAP, AccessState::INVALID], true) && is_string($organizationId) && IdentAccessClient::configured()) {
+                // Lücke, nicht lesbar oder neue Freigabe: nach der Antwort sofort abgleichen, nicht erst mit dem nächsten Lauf
+                $configured = $result === AccessState::APPLIED && in_array(AccessState::CONFIGURATION, array_column((array) ($event->data['changes'] ?? []), 'kind'), true);
+                if (($configured || in_array($result, [AccessState::GAP, AccessState::INVALID], true)) && is_string($organizationId) && IdentAccessClient::configured()) {
                     $this->app->terminating(fn () => AccessState::sync($organizationId));
                 }
             });

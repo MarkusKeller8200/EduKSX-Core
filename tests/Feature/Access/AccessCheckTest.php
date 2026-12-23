@@ -13,6 +13,7 @@ use EduKSX\Core\Access\InvalidRoleClaim;
 use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Spec\Schemas;
+use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -127,7 +128,7 @@ final class AccessCheckTest extends TestCase
             'security_version' => $version,
             'configuration_version' => $configuration,
             'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'complete' => true,
+            'complete' => true, 'released' => ReleasedState::of(),
             'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
         ]);
     }
@@ -197,9 +198,11 @@ final class AccessCheckTest extends TestCase
         $this->assertFalse(AccessCheck::decide(self::claim(), self::request())->allowed);
     }
 
-    /** R38: Ohne Abgleich ist der Stand veraltet – normale Rechte gelten weiter, privilegierte nicht. */
+    /** R38: Bleibt der Abgleich aus, ist der Stand veraltet – normale Rechte gelten weiter, privilegierte nicht. */
     public function test_stale_state_denies_privileged_abilities(): void
     {
+        self::state(4);
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(AccessState::STALE_AFTER + 1));
         $this->assertTrue(AccessCheck::decide(self::claim(), self::request())->allowed);
         $this->assertSame(AccessDecision::STALE, AccessCheck::decide(self::claim(), self::request('pupils.write'))->reason);
 
@@ -379,11 +382,11 @@ final class AccessCheckTest extends TestCase
     /** E33: Ein normales Recht ohne `audit` braucht kein Protokoll; eine Ablehnung bleibt auch ohne Protokoll eine Ablehnung mit ihrem Grund. */
     public function test_plain_access_needs_no_audit_and_denials_keep_their_reason(): void
     {
-        self::state(5);
         AccessAudit::using(null);
         $manifest = self::manifest();
         $manifest['abilities']['pupils.read']['audit'] = false;
         config(['eduksx.access' => $manifest]);
+        self::state(5);
 
         $decision = AccessCheck::decide(self::claim(), self::request());
         $this->assertTrue($decision->allowed);

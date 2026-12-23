@@ -33,7 +33,7 @@ final class AccessStateCommand extends Command
 
             return self::SUCCESS;
         }
-        if (! Schema::hasColumn('access_state_entries', 'kept_from') || (Schema::hasTable('access_assignments') && ! Schema::hasColumn('access_assignments', 'resumed_at'))) {
+        if (! Schema::hasColumn('access_state_entries', 'kept_from') || ! Schema::hasColumn('access_states', 'released') || (Schema::hasTable('access_assignments') && ! Schema::hasColumn('access_assignments', 'resumed_at'))) {
             $this->error('Migrationen fehlen (php artisan vendor:publish --tag=eduksx-access-state-migrations und --tag=eduksx-access-assignment-migrations, dann migrate): Bis dahin scheitert jede Zugriffsprüfung.');
 
             return self::FAILURE;
@@ -73,7 +73,8 @@ final class AccessStateCommand extends Command
         }
         if ($this->option('status') || ! AccessState::ident() || ! IdentAccessClient::configured()) {
             foreach ($organizations as $organizationId) {
-                $this->line(($organizationId === AccessState::PLATFORM ? 'Plattform' : $organizationId).': Version '.(AccessState::securityVersion($organizationId) ?? 0).(AccessState::isStale($organizationId) ? ', veraltet' : ', aktuell'));
+                $this->line(($organizationId === AccessState::PLATFORM ? 'Plattform' : $organizationId).': Version '.(AccessState::securityVersion($organizationId) ?? 0).(AccessState::isStale($organizationId) ? ', veraltet' : ', aktuell')
+                    .(AccessState::ident() && AccessState::released($organizationId) === null ? ', ohne freigegebenen Stand der Rechte' : ''));
             }
             if ($this->option('status') || ! AccessState::ident()) {
                 if (! $this->option('status')) {

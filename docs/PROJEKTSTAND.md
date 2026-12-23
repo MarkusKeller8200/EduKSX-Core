@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (82): Vorabversion 0.12.0-beta.7 mit #468 (Rechte aus Ident nur nach der Freigabe der Schule; Rollenkonzept 1.49, E113)
+> und #488 (Bestandsabgleich je Konto ohne Organisation, BA17). Eine Migration. Offen für 0.12.0: Prüfung auf test.
+>
 > Stand 23.12.2026 (81): Vorabversion 0.12.0-beta.6 mit #489 (Konto erst nach einem Hinweis, Name und Adresse in einer zweiten Anfrage;
 > Plan OIDC AM24) und #487 (Anmeldung nur mit einer Rolle oder als Installation «nur Anmeldung», Ende der Sitzung bei gewechselter
 > Organisation; AM25). Keine Migration. Offen für 0.12.0: #488 und #468.

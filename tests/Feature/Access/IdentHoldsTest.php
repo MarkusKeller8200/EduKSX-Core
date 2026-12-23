@@ -21,6 +21,7 @@ use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
+use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -131,7 +132,7 @@ final class IdentHoldsTest extends TestCase
         self::$version++;
         AccessState::applyState([
             'organization_id' => self::ORG, 'module' => 'registry', 'security_version' => self::$version,
-            'configuration_version' => $configuration, 'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'), 'complete' => true,
+            'configuration_version' => $configuration, 'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'), 'complete' => true, 'released' => ReleasedState::of(),
             'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => self::$version, 'effective_at' => '2026-12-18T07:00:00Z'], $entries),
         ]);
     }
@@ -448,8 +449,8 @@ final class IdentHoldsTest extends TestCase
 
         // Sicherheitsprotokoll: nur die Kennung in genau dieser Schreibweise (E102 b)
         IdentAccountEvents::forgetSubject(self::TARGET);
-        // die beiden ersten Einträge (setUp); ein geleerter Eintrag hat keine Aktion mehr
-        $logins = DB::table('security_events')->orderBy('id')->limit(2)->get(['erased_at', 'details']);
+        // die beiden ersten Einträge nach dem freigegebenen Stand (setUp); ein geleerter Eintrag hat keine Aktion mehr
+        $logins = DB::table('security_events')->orderBy('id')->offset(1)->limit(2)->get(['erased_at', 'details']);
         $this->assertNotNull($logins[0]->erased_at);
         $this->assertNull($logins[1]->erased_at, 'andere Schreibweise ist eine andere Person');
         $this->assertStringContainsString(strtolower(self::TARGET), (string) $logins[1]->details);

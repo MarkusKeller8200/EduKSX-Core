@@ -174,6 +174,7 @@ return [
     'inspector_reason_scope_unresolved' => 'Der Geltungsbereich des Objekts ist nicht bestimmt.',
     'inspector_reason_actor_not_allowed' => 'Das Recht ist für diese Art von Konto nicht vorgesehen.',
     'inspector_reason_second_factor_required' => 'Das Konto ist nicht mit dem zweiten Faktor angemeldet.',
+    'inspector_reason_not_released' => 'Das Recht ist in EduKSX-Ident noch nicht freigegeben.',
     'inspector_reason_base_not_effective' => 'Im selben Geltungsbereich fehlt das zugehörige Leserecht.',
     'inspector_reason_records_missing' => 'Die Anfrage nennt keine gültige Kennung des Datensatzes.',
     'reviews' => 'Jährliche Überprüfung',

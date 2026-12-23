@@ -44,8 +44,8 @@ final class IdentAccountStatusClient
     /**
      * Stand der Paare abfragen. Gibt die geprüfte Antwort zurück (`spec/v2/account-status`).
      *
-     * @param  list<array{subject: string, organization_id: string}>  $pairs  1 bis 500, jedes Paar einmal
-     * @return array{issuer: string, state_id: string, generated_at: string, accounts: list<array{subject: string, organization_id: string, status: string}>}
+     * @param  list<array{subject: string, organization_id?: string}>  $pairs  1 bis 500, jedes Paar einmal
+     * @return array{issuer: string, state_id: string, generated_at: string, accounts: list<array{subject: string, organization_id?: string, status: string}>}
      *
      * @throws IdentReconciliationFailed
      */
@@ -67,6 +67,9 @@ final class IdentAccountStatusClient
         } catch (Throwable $e) {
             throw new IdentReconciliationFailed('unreachable', 'Ident: nicht erreichbar ('.class_basename($e).').');
         }
+        if ($response->status() === 422 && $response->json('code') === 'account_form_not_allowed') {
+            throw new IdentReconciliationFailed('form_not_allowed', 'Ident: Diese Form der Abfrage (mit oder ohne Organisation) ist für die Instanz nicht hinterlegt.');
+        }
         if ($response->status() !== 200) {
             throw new IdentReconciliationFailed('unreachable', 'Ident: Antwort '.$response->status().'.');
         }
@@ -75,7 +78,7 @@ final class IdentAccountStatusClient
             throw new IdentReconciliationFailed('invalid', 'Ident: Die Antwort entspricht nicht spec/v2/account-status.');
         }
 
-        /** @var array{issuer: string, state_id: string, generated_at: string, accounts: list<array{subject: string, organization_id: string, status: string}>} */
+        /** @var array{issuer: string, state_id: string, generated_at: string, accounts: list<array{subject: string, organization_id?: string, status: string}>} */
         return json_decode($response->body(), true, flags: JSON_THROW_ON_ERROR);
     }
 

@@ -39,16 +39,14 @@ final class IdentAccessClient
      * Stand einer Organisation: mit `$since` die Änderungen nach dieser Sicherheitsversion, ohne den vollständigen
      * Stand. Die Antwort entspricht `spec/v2/access-state` und gilt für diese Organisation und dieses Modul.
      *
+     * @param  bool  $released  auch den freigegebenen Stand der Rechte verlangen (Architektur KONZEPT-ROLLEN §8k FS2)
      * @return array<string, mixed>
      *
      * @throws IdentAccessFailed
      */
-    public static function state(string $organizationId, ?int $since = null): array
+    public static function state(string $organizationId, ?int $since = null, bool $released = false): array
     {
-        $query = ['organization_id' => self::organization($organizationId)];
-        if ($since !== null) {
-            $query['since'] = $since;
-        }
+        $query = ['organization_id' => self::organization($organizationId)] + self::options($since, $released);
         $state = self::get('access/state', $query, 'access-state');
         if (strtolower((string) ($state['organization_id'] ?? '')) !== $query['organization_id'] || $state['module'] !== Module::key()) {
             throw new IdentAccessFailed('Ident: Der Sperrstand gilt nicht für die angefragte Organisation und dieses Modul.');
@@ -64,13 +62,9 @@ final class IdentAccessClient
      *
      * @throws IdentAccessFailed
      */
-    public static function platformState(?int $since = null): array
+    public static function platformState(?int $since = null, bool $released = false): array
     {
-        $query = ['context' => 'platform'];
-        if ($since !== null) {
-            $query['since'] = $since;
-        }
-        $state = self::get('access/state', $query, 'access-state');
+        $state = self::get('access/state', ['context' => 'platform'] + self::options($since, $released), 'access-state');
         if (($state['context'] ?? null) !== 'platform' || $state['module'] !== Module::key()) {
             throw new IdentAccessFailed('Ident: Der Sperrstand gilt nicht für die Plattform und dieses Modul.');
         }
@@ -129,6 +123,12 @@ final class IdentAccessClient
         }
 
         return ['level' => (string) $answer['level'], 'withdrawn_30d' => $answer['withdrawn_30d'] === true];
+    }
+
+    /** @return array<string, int> */
+    private static function options(?int $since, bool $released): array
+    {
+        return ($since === null ? [] : ['since' => $since]) + ($released ? ['released' => 1] : []);
     }
 
     private static function organization(string $organizationId): string

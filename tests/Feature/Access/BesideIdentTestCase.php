@@ -21,6 +21,7 @@ use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Spec\Schemas;
+use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -123,7 +124,8 @@ abstract class BesideIdentTestCase extends TestCase
     {
         $now = now('UTC')->startOfSecond();
         DB::table('access_states')->updateOrInsert(['organization_id' => $key, 'source' => 'ident'], [
-            'id' => (string) Str::uuid7(), 'security_version' => 1, 'configuration_version' => '1', 'synced_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+            'id' => (string) Str::uuid7(), 'security_version' => 1, 'configuration_version' => '1', 'synced_at' => $now,
+            'released' => json_encode(ReleasedState::of()['roles']), 'released_version' => '1', 'created_at' => $now, 'updated_at' => $now]);
     }
 
     protected static function mode(string $mode): void

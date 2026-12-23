@@ -159,11 +159,6 @@ final class AccessInspector
      */
     private static function manifest(string $organizationId): array
     {
-        if (RoleMappings::enabled()) {
-            return ManifestReleases::effective($organizationId);
-        }
-        $manifest = config('eduksx.access');
-
-        return is_array($manifest) ? $manifest : [];
+        return ReleasedRights::local($organizationId);
     }
 }

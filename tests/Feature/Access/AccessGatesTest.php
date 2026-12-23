@@ -11,6 +11,7 @@ use EduKSX\Core\Access\AccessScoped;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Spec\Schemas;
+use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -118,7 +119,7 @@ final class AccessGatesTest extends TestCase
             'security_version' => $version,
             'configuration_version' => $configuration,
             'generated_at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'complete' => true,
+            'complete' => true, 'released' => ReleasedState::of(),
             'entries' => array_map(fn (array $e): array => ['kind' => $e[0], 'effect' => $e[1], 'id' => $e[2], 'security_version' => $e[3], 'effective_at' => '2026-12-17T22:30:00Z'], $entries),
         ]);
     }
@@ -277,11 +278,11 @@ final class AccessGatesTest extends TestCase
     /** E107: Der Knopf bleibt sichtbar, auch wenn die Bestätigung mit dem zweiten Faktor fehlt; die Aktion verlangt sie. */
     public function test_display_check_assumes_the_second_factor(): void
     {
-        self::state(5);
         $manifest = self::manifest();
         $manifest['roles']['reader'][] = 'pupils.merge';
         $manifest['abilities']['pupils.merge']['inheritable'] = true;
         config(['eduksx.access' => $manifest]);
+        self::state(5);
         $claim = self::claim();
         AccessGates::register(fn (): RoleClaim => $claim);
         $this->actingAs(self::user());

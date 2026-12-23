@@ -67,7 +67,7 @@
   </nav>
 
   <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.12.0 <small>Vorabversion 0.12.0-beta.6 zum Testen</small></h2>
+    <h2>Kommt als Nächstes: 0.12.0 <small>Vorabversion 0.12.0-beta.7 zum Testen</small></h2>
     <p class="thema">Passkey-Pflicht für Konten aus Ident und lokale Zuweisungen neben Ident, beide ab Werk aus.</p>
     <ul>
       <li><span class="tag">Hinzugefügt</span>Beim Verknüpfen zeigt die Seite, mit welchem Konto bei EduKSX-Ident verknüpft wird, ab Werk aus (<code>eduksx.federation.link_label</code>).</li>
@@ -83,6 +83,8 @@
       <li><span class="tag">Hinzugefügt</span>Die Wartefrist für Freigaben durch eine zweite Person gilt auch für Rechte aus Ident (Rollenkonzept 1.48). <strong>Migration nötig:</strong> <code>eduksx-access-assignment-migrations</code>.</li>
       <li><span class="tag">Geändert</span>Ohne eingetragene Adresse von Ident gelten keine Meldungen und keine Rollen aus Ident; Token für Dienste tragen keine Rollen mehr.</li>
       <li><span class="tag">Geändert</span>Ein ID-Token mit Name oder Adresse wird nie aufbewahrt.</li>
+      <li><span class="tag">Hinzugefügt</span>Neue Rechte aus einem Update wirken mit Rollen aus Ident erst nach der Freigabe der Schule (Rollenkonzept 1.49). <strong>Migration nötig:</strong> <code>eduksx-access-state-migrations</code>; braucht Ident ab 0.4.0-beta.5.</li>
+      <li><span class="tag">Hinzugefügt</span>Der Bestandsabgleich mit Ident geht auch für Module, die die Schule nicht beim Konto speichern (<code>per_account</code>).</li>
       <li><span class="tag">Hinzugefügt</span>Ein Konto aus Ident entsteht erst, nachdem die Person einen Hinweis gelesen und bestätigt hat; Name und E-Mail-Adresse fordert der Core erst danach an.</li>
       <li><span class="tag">Geändert</span>Eine Anmeldung über Ident braucht eine Rolle für das Modul. <strong>Einstellung nötig</strong> für Module, die Ident nur zum Anmelden nutzen: <code>EDUKSX_FEDERATION_LOGIN_ONLY=true</code>.</li>
       <li><span class="tag">Geändert</span>Wechselt die Organisation während einer Sitzung, endet sie mit einem Hinweis auf den Grund.</li>

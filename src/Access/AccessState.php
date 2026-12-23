@@ -277,8 +277,12 @@ final class AccessState
      */
     public static function applyState(mixed $state): bool
     {
+        if (is_array($state) && is_array($state['released'] ?? null) && is_array($state['released']['roles'] ?? null)) {
+            // als Array gelesen, sind leere Gruppen von leeren Listen nicht zu unterscheiden; das Schema verlangt Objekte
+            $state['released']['roles'] = (object) array_map(fn (mixed $abilities): mixed => is_array($abilities) ? (object) $abilities : $abilities, $state['released']['roles']);
+        }
         Schemas::assertValid('access-state', $state, 'v2');
-        /** @var array{organization_id?: string, context?: string, module: string, security_version: int, configuration_version: string, generated_at: string, complete: bool, since?: int, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
+        /** @var array{organization_id?: string, context?: string, module: string, security_version: int, configuration_version: string, generated_at: string, complete: bool, since?: int, released?: array{roles: array<string, array<string, string>>}, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
         $state = json_decode((string) json_encode($state), true, flags: JSON_THROW_ON_ERROR);
         if ($state['module'] !== Module::key()) {
             throw new InvalidArgumentException("Sperrstand gilt für das Modul «{$state['module']}», nicht für dieses.");
@@ -310,11 +314,12 @@ final class AccessState
             }
             self::releaseKept($organizationId, $state['complete']);
             $now = self::now();
-            self::states($organizationId, self::IDENT)->update([
-                'security_version' => $state['security_version'],
-                'configuration_version' => $state['configuration_version'],
-                'updated_at' => $now,
-            ]);
+            self::states($organizationId, self::IDENT)->update(['security_version' => $state['security_version'], 'updated_at' => $now]);
+            // hat eine Meldung schon eine neuere Freigabe gebracht, bleibt deren Version; der frühere Stand wird nicht wieder gültig
+            if (! self::entries($organizationId, self::IDENT)->where('kind', self::CONFIGURATION)->where('security_version', '>', $state['security_version'])->exists()) {
+                self::states($organizationId, self::IDENT)->update(['configuration_version' => $state['configuration_version']]);
+                self::keepReleased($organizationId, $state['configuration_version'], $state['released']['roles'] ?? null);
+            }
             // kennt der lokale Stand schon Neueres als diese Antwort, bleibt die Lücke offen (R39)
             if (self::entries($organizationId, self::IDENT)->where('security_version', '>', $state['security_version'])->exists()) {
                 self::markGap($organizationId, self::IDENT);
@@ -444,13 +449,13 @@ final class AccessState
         try {
             $state = (array) self::states($organizationId, self::IDENT)->first(['security_version', 'synced_at', 'gap_at']);
             $partial = ! $complete && is_string($state['synced_at'] ?? null) && ($state['gap_at'] ?? null) === null;
-            $fetch = fn (?int $since = null): array => $organizationId === self::PLATFORM ? IdentAccessClient::platformState($since) : IdentAccessClient::state($organizationId, $since);
-            if ($partial && self::applyState($fetch((int) ($state['security_version'] ?? 0)))) {
-                return true;
-            }
+            if (($partial && self::applyState(self::fetch($organizationId, (int) ($state['security_version'] ?? 0)))) || self::applyState(self::fetch($organizationId))) {
+                if (self::released($organizationId) !== null) {
+                    return true;
+                }
+                Log::warning('eduksx.access_state.sync_failed', ['reason' => 'Freigegebener Stand der Rechte fehlt: Rollen aus Ident geben bis zum nächsten Abgleich kein Recht.']);
 
-            if (self::applyState($fetch())) {
-                return true;
+                return false;   // die Sperren gelten schon; der nächste Lauf verlangt den Stand erneut
             }
             Log::warning('eduksx.access_state.sync_failed', ['reason' => 'Antwort älter als der lokale Stand oder nicht aktuell.']);
 
@@ -460,6 +465,96 @@ final class AccessState
             Log::warning('eduksx.access_state.sync_failed', ['reason' => $e instanceof IdentAccessFailed ? $e->getMessage() : class_basename($e)]);
 
             return false;
+        }
+    }
+
+    /**
+     * Stand bei Ident abrufen. Den freigegebenen Stand der Rechte verlangt der Core nur, wenn er zur gemeldeten Version
+     * noch keinen kennt (Architektur KONZEPT-ROLLEN §8k FS3). Misslingt nur der Abruf mit dem Stand, holt er die Sperren
+     * ohne ihn.
+     *
+     * @return array<string, mixed>
+     */
+    private static function fetch(string $organizationId, ?int $since = null): array
+    {
+        $get = fn (bool $released): array => $organizationId === self::PLATFORM
+            ? IdentAccessClient::platformState($since, $released) : IdentAccessClient::state($organizationId, $since, $released);
+        if (self::released($organizationId) === null) {
+            try {
+                return $get(true);
+            } catch (IdentAccessFailed) {
+                return $get(false);
+            }
+        }
+        $state = $get(false);
+        if ($state['configuration_version'] === self::configurationVersion($organizationId, self::IDENT)) {
+            return $state;
+        }
+        try {
+            return $get(true);
+        } catch (IdentAccessFailed) {
+            return $state;
+        }
+    }
+
+    /**
+     * Freigegebener Stand der Rechte zur Version des jüngsten Abgleichs mit Ident (Architektur KONZEPT-ROLLEN §8k FS5):
+     * Modulrolle → Recht → Fingerabdruck; leer heisst «nichts ist freigegeben». null: kein Stand zu dieser Version bekannt
+     * oder `$version` (aus dem Token) ist eine andere; dann gibt keine Modulrolle aus Ident ein Recht.
+     *
+     * @internal
+     *
+     * @return array<string, array<string, string>>|null
+     */
+    public static function released(string $organizationId, ?string $version = null): ?array
+    {
+        $row = (array) self::states($organizationId, self::IDENT)->first([self::STATES.'.configuration_version', self::STATES.'.released', self::STATES.'.released_version']);
+        $known = $row['configuration_version'] ?? null;
+        if (! is_string($known) || ($row['released_version'] ?? null) !== $known || ($version !== null && $version !== $known)) {
+            return null;
+        }
+        $released = is_string($row['released'] ?? null) ? json_decode($row['released'], true) : null;
+
+        /** @var array<string, array<string, string>>|null */
+        return is_array($released) ? $released : null;
+    }
+
+    /**
+     * Freigegebenen Stand zur eben übernommenen Version halten; ohne Angabe bleibt der gehaltene, wenn er zu dieser
+     * Version gehört, sonst wird er gelöscht (FS5, FS10). Nachweis im Sicherheitsprotokoll mit Version und Fingerabdruck,
+     * ohne Personen; lässt er sich nicht schreiben, gilt der Stand nicht.
+     *
+     * @param  array<string, array<string, string>>|null  $roles
+     */
+    private static function keepReleased(string $organizationId, string $version, ?array $roles): void
+    {
+        $row = self::states($organizationId, self::IDENT);
+        if ($roles === null) {
+            $row->where(fn (Builder $query) => $query->whereNull('released_version')->orWhere('released_version', '<>', $version))
+                ->update(['released' => null, 'released_version' => null]);
+
+            return;
+        }
+        ksort($roles);
+        array_walk($roles, function (array &$abilities): void {
+            ksort($abilities);
+        });
+        $json = json_encode($roles, JSON_THROW_ON_ERROR);
+        $known = (array) (clone $row)->first([self::STATES.'.released', self::STATES.'.released_version']);
+        if (($known['released'] ?? null) === $json && ($known['released_version'] ?? null) === $version) {
+            return;
+        }
+        try {
+            DB::transaction(function () use ($row, $organizationId, $version, $json): void {
+                (clone $row)->update(['released' => $json, 'released_version' => $version]);
+                if (SecurityLog::installed()) {
+                    SecurityLog::step('access.released_rights.applied', null, 'ok', $organizationId === self::PLATFORM ? null : $organizationId,
+                        ['context' => $organizationId === self::PLATFORM ? 'platform' : 'organization', 'configuration_version' => $version, 'fingerprint' => hash('sha256', $json)], null, Actor::system());
+                }
+            });
+        } catch (Throwable $e) {
+            $row->update(['released' => null, 'released_version' => null]);
+            Log::warning('eduksx.access_state.released_not_kept', ['reason' => class_basename($e)]);
         }
     }
 

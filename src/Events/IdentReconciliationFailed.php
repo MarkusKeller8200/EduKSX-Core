@@ -12,7 +12,7 @@ use RuntimeException;
  */
 final class IdentReconciliationFailed extends RuntimeException
 {
-    public const REASONS = ['not_configured', 'request_invalid', 'unreachable', 'invalid', 'busy'];
+    public const REASONS = ['not_configured', 'request_invalid', 'unreachable', 'invalid', 'busy', 'form_not_allowed'];
 
     public function __construct(public readonly string $reason, string $message)
     {
