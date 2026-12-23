@@ -3,8 +3,11 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
+use EduKSX\Core\Federation\Events\IdentityLinkChanged;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -120,7 +123,7 @@ final class IdentityLinks
     {
         $accounts = Federation::accounts();
         if ($accounts instanceof ModeAccounts && ($account = $accounts->find($accountId)) !== null && $accounts->isEmergency($account)) {
-            throw FederationFailed::because('link_refused');
+            throw FederationFailed::because('link_refused');   // VK5, MX10
         }
         try {
             DB::transaction(function () use ($identity, $accountId): void {
@@ -138,7 +141,12 @@ final class IdentityLinks
                 ]);
                 // erst nach dem Einfügen: Es wartet auf ein gleichzeitiges Lösen, dessen Sperre vorher noch nicht sichtbar ist
                 self::assertReleased($identity->issuer, $accountId);
+                event(new IdentityLinkChanged($identity->issuer, $identity->subject, $accountId, true));
             });
+        } catch (ErasureRegisterUnavailable $e) {
+            Log::error('eduksx.federation.link_not_recorded', ['error' => $e->getMessage()]);   // Ruheregister nicht verfügbar (F108 m)
+
+            throw FederationFailed::because('not_configured');
         } catch (UniqueConstraintViolationException) {
             throw FederationFailed::because(self::known($identity) ? 'already_linked' : 'account_linked');
         }
@@ -149,7 +157,8 @@ final class IdentityLinks
         return DB::table(Federation::TABLE)->where('issuer', $identity->issuer)->where('subject', $identity->subject)->exists();
     }
 
-    private static function linkedTo(string $issuer, string $accountId): bool
+    /** @internal */
+    public static function linkedTo(string $issuer, string $accountId): bool
     {
         return DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->exists();
     }
@@ -217,17 +226,41 @@ final class IdentityLinks
             throw FederationFailed::because('link_ambiguous');
         }
 
-        return DB::table(Federation::TABLE)->where('issuer', $identity->issuer)->where('subject', $identity->subject)->delete();
+        return self::remove(['issuer' => $identity->issuer, 'subject' => $identity->subject]);
     }
 
     /** Pflicht beim Löschen eines Kontos (Auflage P5): alle Verknüpfungen des Kontos entfernen. */
     public static function forgetAccount(string $accountId): int
     {
-        if (self::blocksInstalled()) {
-            DB::table(self::BLOCKS)->where('account_id', $accountId)->delete();
-        }
+        return DB::transaction(function () use ($accountId): int {
+            if (self::blocksInstalled()) {
+                DB::table(self::BLOCKS)->where('account_id', $accountId)->delete();
+            }
 
-        return DB::table(Federation::TABLE)->where('account_id', $accountId)->delete();
+            return self::remove(['account_id' => $accountId]);
+        });
+    }
+
+    /**
+     * Genau diese Verknüpfung entfernen und melden; false, wenn sie inzwischen gelöst ist.
+     *
+     * @internal `Access\LinkManagement`
+     */
+    public static function drop(string $linkId): bool
+    {
+        return self::remove(['id' => $linkId]) === 1;
+    }
+
+    /** @param  array<string, string>  $where */
+    private static function remove(array $where): int
+    {
+        return DB::transaction(function () use ($where): int {
+            foreach (DB::table(Federation::TABLE)->where($where)->lockForUpdate()->get(['issuer', 'subject', 'account_id']) as $row) {
+                event(new IdentityLinkChanged((string) $row->issuer, (string) $row->subject, (string) $row->account_id, false));
+            }
+
+            return DB::table(Federation::TABLE)->where($where)->delete();
+        });
     }
 
     /** Ist das Konto mit einem Anbieter verknüpft? (Übergangsfrist AN5, #189) */

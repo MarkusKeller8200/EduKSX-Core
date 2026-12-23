@@ -2,18 +2,23 @@
 
 namespace EduKSX\Core;
 
+use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
+use EduKSX\Core\Access\RestRegister;
+use EduKSX\Core\Access\RestRegisterReleased;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
@@ -29,17 +34,20 @@ use EduKSX\Core\Console\BackupCommand;
 use EduKSX\Core\Console\BackupListCommand;
 use EduKSX\Core\Console\BackupRestoreCommand;
 use EduKSX\Core\Console\DebugCommand;
+use EduKSX\Core\Console\EmergencyRoleCommand;
 use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\IdentityLinksCommand;
 use EduKSX\Core\Console\IdentReconciliationCommand;
+use EduKSX\Core\Console\LiftLockCommand;
 use EduKSX\Core\Console\LogPackageCommand;
 use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\ManifestBaselineCommand;
 use EduKSX\Core\Console\ModuleInitCommand;
 use EduKSX\Core\Console\PasskeyEnforcementCommand;
 use EduKSX\Core\Console\PlatformOperatorCommand;
+use EduKSX\Core\Console\RestRegisterCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
@@ -50,8 +58,13 @@ use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
+use EduKSX\Core\Federation\AuthMode;
+use EduKSX\Core\Federation\Events\AuthModeChanged;
+use EduKSX\Core\Federation\Events\IdentityLinkChanged;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccounts;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
@@ -88,6 +101,7 @@ use EduKSX\Core\Platform\Metrics;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceAccounts;
+use EduKSX\Core\Service\ServiceResponsibles;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -193,7 +207,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -209,12 +223,16 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->call(fn () => Schema::hasTable(FederatedSessions::TABLE) ? FederatedSessions::prune() : 0)->hourlyAt(35)->name('eduksx-federation-logout-prune');
                 $schedule->command('eduksx:sicherheitsprotokoll --prune')->dailyAt('02:10')->name('eduksx-security-checkpoint');
                 $schedule->command('eduksx:protokollpaket --prune')->dailyAt('02:20')->name('eduksx-log-package-prune');
+                if (ServiceResponsibles::enabled()) {
+                    $schedule->call(fn () => ServiceResponsibles::run())->dailyAt('04:20')->name('eduksx-service-responsibles')->withoutOverlapping();
+                }
+                $schedule->call(fn () => ServiceResponsibles::prune())->dailyAt('02:50')->name('eduksx-service-proposals-prune');
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
-                if (AccessState::enabled() && ! AccessState::local() && IdentAccessClient::configured()) {
+                if (AccessState::enabled() && AccessState::ident() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
                     $schedule->command('eduksx:zugriffsstand --voll')->dailyAt('03:40')->name('eduksx-access-state-full');
                 }
@@ -228,7 +246,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                     $schedule->command('eduksx:passkey-durchsetzung --nachfuehren')->hourlyAt(35)->name('eduksx-passkey-enforcement');
                 }
-                if (AccessState::enabled() && AccessState::local()) {
+                if (AccessState::enabled()) {   // auch ohne lokalen Betrieb: Verfall, Löschen und ruhende Zuweisungen (E108)
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();
                 }
                 if (GuestAccess::enabled()) {
@@ -279,6 +297,35 @@ final class CoreServiceProvider extends ServiceProvider
             });
         }
 
+        // Lokale Zuweisungen neben Ident (E108, #442): Verknüpfen lässt sie ruhen, Lösen weckt sie nicht und behält Sperren
+        Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
+            $issuer = IdentAccounts::issuer();   // null: Anbieter schon entfernt; Sperren behalten wir auch dann
+            if (! AccessState::enabled() || ! IdentAccounts::isIdentIssuer($event->issuer)
+                || (! $event->linked && Federation::accounts()?->find($event->accountId) === null)) {   // Konto gelöscht: nichts aufbewahren
+                return;
+            }
+            if ($issuer !== null && AccessState::connected()) {
+                DormantAssignments::restAccount($event->accountId);
+                if ($event->linked) {
+                    RestRegister::record(RestRegister::LINKED, $event->accountId);
+                }
+            }
+            if (! $event->linked) {
+                // bleibt eine andere Verknüpfung zum selben Aussteller (#453, Bestand), ist das Konto weiter verknüpft
+                RestRegister::recordAfterCommit(RestRegister::UNLINKED, $event->accountId, fn (): bool => ! IdentityLinks::linkedTo($event->issuer, $event->accountId));
+            }
+            if (! $event->linked && Schema::hasTable('access_state_entries')) {
+                AccessState::keepLocks($event->subject, $event->accountId);
+            }
+        });
+        Event::listen(AuthModeChanged::class, function (): void {
+            if (AccessState::enabled() && AccessState::connected()) {
+                DormantAssignments::run();
+            }
+        });
+        AuthMode::functionalRolesUsing(fn (string $accountId): bool => LocalStanding::onlyFunctionalRoles($accountId),
+            fn (string $accountId): bool => LocalStanding::externalWithRole($accountId));
+
         // Löschregister (B3, #276): Konten, die Ident endgültig gelöscht hat, dürfen mit keiner Sicherung zurückkommen
         // immer angemeldet: ohne Schlüssel warnt record() im Protokoll, statt die Löschung still zu übergehen
         Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $event): void {
@@ -290,6 +337,25 @@ final class CoreServiceProvider extends ServiceProvider
         // Konten aus Ident (#184): Sperre, Löschung und gelöschte Organisation an das Kontomodell des Moduls
         if (IdentAccountEvents::enabled()) {
             IdentAccountEvents::listen();
+        }
+
+        // Ruheregister (Rollenkonzept F108 n, #442): prüfen vor dem Zurückspielen, danach anwenden, vor dem Pflichtlauf
+        // auch ohne Ident: Das Ruhen überdauert das Ausschalten (MX6)
+        if (AccessState::enabled()) {
+            BackupRestore::before('rest_register', fn (CarbonImmutable $createdAt): ?string => RestRegister::refusal($createdAt));
+            BackupRestore::after('eduksx-rest-register', function (): void {
+                RestRegister::restored();
+            });
+        }
+
+        // Verantwortliche Personen der Servicekonten nach dem Zurückspielen prüfen, nach dem Ruheregister (MX15)
+        if (ServiceResponsibles::enabled()) {
+            BackupRestore::after('eduksx-service-responsibles', function (): void {
+                ServiceResponsibles::run(true);
+            });
+            Event::listen(RestRegisterReleased::class, function (RestRegisterReleased $event): void {
+                ServiceResponsibles::run($event->restored);   // solange lokale Zuweisungen gesperrt sind, ist der Zugang unbekannt
+            });
         }
 
         // Bestandsabgleich (#310): Vermerke eines gelöschten Kontos entfernen (C1), Pflichtlauf nach dem Zurückspielen

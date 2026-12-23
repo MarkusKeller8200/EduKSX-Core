@@ -118,7 +118,7 @@ final class IdentClaims
         self::index($handle, $provider, $state['claims']);
         $request->session()->put(self::SESSION, $handle);
         $organization = self::organizationOf($state['claims']);
-        if ($organization !== null && AccessState::enabled() && ! AccessState::local()) {
+        if ($organization !== null && AccessState::enabled() && AccessState::ident()) {
             AccessState::track($organization);   // Abgleich für diese Organisation aufnehmen (R38)
         }
     }
@@ -480,7 +480,7 @@ final class IdentClaims
     /** @param  array<string, mixed>  $claims */
     private static function stateCurrent(array $claims): bool
     {
-        if (! AccessState::enabled() || AccessState::local()) {
+        if (! AccessState::enabled() || ! AccessState::ident()) {
             return true;
         }
         $organization = self::organizationOf($claims);

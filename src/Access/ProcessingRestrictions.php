@@ -878,12 +878,12 @@ final class ProcessingRestrictions
         $actor = new Actor('user', self::uuidOrNull($by));
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new \DateTimeImmutable('@0'));
         $president = false;
-        foreach (Assignments::effective($organizationId, $by) as $assignment) {
+        foreach (Assignments::own($organizationId, $by) as $assignment) {
             if ($assignment->functionRole === Assignments::PRESIDENT && $assignment->delegatedFrom === null && ($assignment->scopes['organization'] ?? null) === $organizationId) {
                 $president = true;
             }
         }
-        if (! $president || GrantAuthority::problems(AccessAdministration::APPROVALS_APPROVE, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+        if (! $president || GrantAuthority::problems(AccessAdministration::APPROVALS_APPROVE, Assignments::own($organizationId, $by), $whole, Module::key()) !== []) {
             self::step($action, $target, 'denied', $organizationId, ['authority' => true, ...self::by($by)], null, $actor);
 
             throw new ProcessingRestrictionRefused(['Das kann nur das Schulpräsidium für die ganze Organisation.']);

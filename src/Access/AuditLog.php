@@ -324,7 +324,7 @@ final class AuditLog
         $organizationId = strtolower($organizationId);
         $actor = new Actor('user', Str::isUuid($by) ? $by : null);
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-        if (GrantAuthority::problems($right, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+        if (GrantAuthority::problems($right, Assignments::own($organizationId, $by), $whole, Module::key()) !== []) {
             SecurityLog::step($action, $target, 'denied', $organizationId, self::by($by), null, $actor);
             throw new AssignmentRefused(['Für diesen Schritt fehlt das Recht für die ganze Organisation (R26).']);
         }

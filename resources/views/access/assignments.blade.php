@@ -4,6 +4,18 @@
     @foreach ($problems as $problem)
         <p role="alert">{{ $problem }}</p>
     @endforeach
+    @if ($sessionRoles !== null)
+        <h2>{{ __('eduksx::access.session_roles') }}</h2>
+        <ul>
+            @foreach ($sessionRoles as $role)
+                <li>{{ $role }}</li>
+            @endforeach
+        </ul>
+        <p>{{ __('eduksx::access.session_roles_hint') }}</p>
+    @endif
+    @if ($led)
+        <p>{{ __('eduksx::access.organization_led') }}</p>
+    @endif
     @if ($pending !== [])
         <h2>{{ __('eduksx::access.assignment_pending') }}</h2>
         <table>
@@ -26,7 +38,7 @@
                     <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
                     <td>
                         @if ($approving && ! $item['own'])
-                            @foreach (['genehmigen', 'ablehnen'] as $step)
+                            @foreach ($led ? ['ablehnen'] : ['genehmigen', 'ablehnen'] as $step)
                                 <form method="post" action="{{ route('eduksx.access.assignment.step', ['id' => $item['id'], 'step' => $step]) }}">
                                     @csrf
                                     @if ($step === 'ablehnen')
@@ -58,7 +70,7 @@
         @if ($accountLocked)
             <p>{{ __('eduksx::access.account_locked') }}</p>
         @endif
-        @if ($suspending)
+        @if ($accountSteps)
             @php $lock = $accountLocked ? 'entsperren' : 'sperren'; @endphp
             <form method="post" action="{{ route('eduksx.access.assignments.lock', ['step' => $lock]) }}">
                 @csrf
@@ -86,12 +98,13 @@
                         <th scope="row" id="z-{{ $item['id'] }}">{{ $item['function_role'] ?? '–' }}</th>
                         <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
                         <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
-                        <td>{{ __('eduksx::access.assignment_status_'.$item['status']) }}</td>
+                        <td>{{ __('eduksx::access.assignment_status_'.$item['status']) }}@if (isset($item['dormant'])): {{ __('eduksx::access.dormant_reason_'.$item['dormant']['reason']) }}, {{ __('eduksx::access.dormant_since', ['date' => substr($item['dormant']['since'], 0, 10)]) }}@endif</td>
                         <td>
                             @php
                                 $steps = match (true) {
-                                    $item['status'] === 'assignment_locked' => [...($suspending ? ['entsperren'] : []), ...($revoking ? ['entziehen'] : [])],
+                                    $item['status'] === 'assignment_locked' => [...($suspending && ! $led ? ['entsperren'] : []), ...($revoking ? ['entziehen'] : [])],
                                     in_array($item['status'], ['effective', 'account_locked', 'role_locked', 'source_not_effective', 'not_yet_valid'], true) => [...($suspending ? ['sperren'] : []), ...($revoking ? ['entziehen'] : [])],
+                                    isset($item['dormant']) => [...($creatable && ! $led && $item['dormant']['reason'] !== 'organization' ? ['neu-vergeben'] : []), ...($revoking ? ['entziehen'] : [])],
                                     default => [],
                                 };
                             @endphp
@@ -113,7 +126,7 @@
             </table>
         @endif
     @endif
-    @if ($creatable)
+    @if ($creatable && ! $led)
         <h2>{{ __('eduksx::access.assignment_new') }}</h2>
         <form method="post" action="{{ route('eduksx.access.assignments.store') }}">
             @csrf

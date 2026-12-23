@@ -56,6 +56,10 @@ technische Referenzen der Konten, nie Namen oder Adressen.
 | `EDUKSX_ACCESS_STATE=true` | Sperrstand einschalten |
 | `EDUKSX_ACCESS_STATE_LOCAL=true` | lokaler Betrieb ohne Ident |
 | `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` | lokalen Betrieb in Produktion eigens bestätigen (E59) |
+| `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` | lokale Zuweisungen neben Ident (E108); im Betrieb nur mit allen Bedingungen aus «Vor dem Einsatz im Betrieb» unten |
+| `EDUKSX_REST_REGISTER_KEY`, `EDUKSX_REST_REGISTER_PATH` | Ruheregister: eigener Schlüssel und eigene Ablage ausserhalb der Anwendung |
+| `EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE=true` | verantwortliche Person jedes Servicekontos prüfen (F108 s) |
+| `eduksx.access_platform.emergency_role` | eigene Plattformrolle der Notfallkonten, nur technische Rechte (F108 p) |
 | `EDUKSX_ACCESS_MAPPINGS=true` | anpassbare Zuordnung, eigene Rollen und Freigabe des Manifests (freiwillig) |
 | `eduksx.access_platform.operator_role` | Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
 | `eduksx.access_takeover.map` | Zuordnung der bisherigen Rollen für Schritt 7 |
@@ -110,6 +114,75 @@ AccessGates::registerFromRequest();
 - Pflicht im Modul (Auflage P221-7): den Cache-Store im eigenen Datenschutzdokument nennen; ist es ein Datenbank-Cache,
   gehört er ins Löschkonzept. Kein Cache mit Klartext-Sicherung.
 - Tests: `Testing\FakeIdent` stellt Ident nach (nur erfundene Werte, nur in Tests).
+
+### Lokale Zuweisungen neben Ident (#442, E108)
+
+Mit `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` (zusätzlich zu `EDUKSX_ACCESS_STATE_LOCAL=true`) behalten lokale Konten ihre
+Rollen, wenn Ident angeschlossen ist. In jeder Sitzung gilt genau eine Quelle: das Token von Ident oder die lokalen
+Zuweisungen. Die Gates entscheiden das selbst.
+
+| Pflicht des Moduls | Baustein |
+| --- | --- |
+| Migrationen **mit dem Update** übernehmen und ausführen, auch ohne den Schalter: Fehlen sie, scheitert jede Zugriffsprüfung | `vendor:publish --tag=eduksx-access-state-migrations` und `--tag=eduksx-access-assignment-migrations`, dann `migrate` |
+| Der Person sagen, warum Funktionen fehlen oder dass sie sich neu anmelden muss | `AccessSession::hint()` |
+| Organisation von Hand einer Organisation in Ident zuordnen, mit eigener Rechteprüfung und zweitem Faktor, nie über den Namen; vorher die Konten ohne Verknüpfung zeigen (weder speichern noch exportieren) und bestätigen lassen (MX19) | `IdentTransitions::withoutIdent()`, `lead()`, `release()` |
+| In `mixed`: bestätigen, dass Externe ausserhalb des Core keine Verwaltungsrechte haben | `ExternalPrivileges` am Resolver der Konten |
+| Zweiten Faktor bei der lokalen Anmeldung verlangen, wenn der Core es sagt | `AuthMode::requiresSecondFactor()` |
+| Kurze Leerlaufzeit für Externe mit Rolle | Middleware `SessionTimeout` |
+| Ruhende Zuweisungen in der Auskunft nennen | `DormantAssignments::of($konto)` |
+| Beim Löschen eines Kontos: Verknüpfungen lösen, bevor das Konto im Protokoll vergessen wird | `IdentityLinks::forgetAccount()`, dann `SecurityLog::forget()` |
+| Organisation klarstellen, die Ident nicht kennt, wenn der Core einen Stand von Ident dazu hat; mit eigener Rechteprüfung und zweitem Faktor | `IdentTransitions::release()` |
+| Eigene Prüfungen ausserhalb einer Sitzung: verknüpfte Konten als privilegiert behandeln | `LocalStanding::countsAsPrivileged()` |
+
+Beim Verknüpfen ruhen alle lokalen Zuweisungen des Kontos. Sie kommen nur über die Seite «Rechte» als neue Vergabe
+durch eine andere Person zurück.
+
+**Weitere Pflichten (zweiter Teil, F108 m bis F108 s):**
+
+| Pflicht des Moduls | Baustein |
+| --- | --- |
+| Die Seiten der Rechteverwaltung mit der Middleware für das Token von Ident laden, sonst zählen dort keine Rechte aus Ident | Middleware `eduksx.ident-claims` (`ResolveIdentClaims`) |
+| Mit `isLocked()` nur echte Sperren melden, nie eine Drosselung nach Fehlversuchen: Jede gemeldete Sperre hält die Servicekonten dieser Person sofort an | `AccountResolver::isLocked()` |
+| Meldung zu Beginn der Frist und bei der Sperre eines Servicekontos an die Rechteverwaltung weitergeben | Ereignis `ServiceAccountResponsibleLost` (nur IDs) |
+| Oberfläche für den Wechsel der verantwortlichen Person | `ServiceAccounts::proposeResponsible()`, `acceptResponsibility()` |
+| Privilegierte Scopes nennen; ohne Liste gelten alle als privilegiert (7 Tage) | `eduksx.service_accounts.privileged_scopes` |
+
+#### Vor dem Einsatz im Betrieb
+
+1. Eigene Plattformrolle für Notfallkonten im Manifest anlegen und als `emergency_role` eintragen. Danach je Notfallkonto
+   `php artisan eduksx:notfallkonto-rolle <konto> --auftrag=<nummer>`; entfernen mit `--entfernen`.
+2. Schlüssel mit `php artisan eduksx:ruheregister --schluessel` erzeugen, getrennt vom Schlüssel des Löschregisters
+   aufbewahren und mit einer eigenen Ablage eintragen. Diese Ablage darf nie zusammen mit der Datenbank zurückgespielt werden.
+   Dann `php artisan eduksx:ruheregister --einrichten`.
+3. Bestandsabgleich und Prüfung der verantwortlichen Personen einschalten, `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` setzen.
+4. `php artisan eduksx:zugriffsstand --status` nennt, was noch fehlt; `php artisan eduksx:ruheregister` prüft das Register.
+
+Frühere Schlüssel bleiben in `eduksx.rest_register.previous_keys`, solange alte Zeilen lesbar sein müssen.
+
+#### Nach dem Zurückspielen einer Sicherung
+
+`eduksx:wiederherstellen` wendet Löschregister und Ruheregister selbst an. Bei einem Weg ohne diesen Befehl:
+
+1. `eduksx:loeschregister --anwenden`, dann `eduksx:ruheregister --anwenden`. Mit Ident holt der Lauf jede Minute das zweite
+   nach. Bis dahin kann eine seither entzogene feste Rolle eines Notfallkontos wirken; darum vor der ersten Anfrage anwenden.
+2. Der Pflichtlauf des Bestandsabgleichs gibt die lokalen Zuweisungen wieder frei. Ohne Ident oder Abgleich prüft eine Person
+   Sperren, Austritte und gelöschte Konten seit der Sicherung und gibt frei: `eduksx:ruheregister --freigeben --auftrag=<nummer>`.
+3. Konten, deren Verknüpfung seit der Sicherung gelöst wurde, gibt die Kontoverwaltung zum neuen Verknüpfen frei
+   (`LinkManagement::release()`). War ein solches Konto in Ident erst nach der Sicherung gesperrt worden, die Sperre im Modul
+   von Hand setzen: Ohne Verknüpfung ordnet der Core sie keinem Konto mehr zu.
+4. Tokens der Servicekonten durchsehen: Seither widerrufene können wieder gelten. Mit der Freigabe sperrt der Core
+   Servicekonten ohne verantwortliche Person sofort, wenn der Beginn der Frist nicht bekannt ist.
+
+Meldet der Befehl, dass das Register nicht zur Datenbank passt, fehlt oder beschädigt ist, bleibt nur
+`eduksx:ruheregister --alles-ruhen --auftrag=<nummer>`. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
+eine andere Person neu. Erscheint dabei eine Warnung, zusätzlich die Rollen der Notfallkonten neu setzen und die Verknüpfungen mit
+Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`.
+Ist das Register verloren oder beschädigt oder fehlt der Schlüssel, erkennt der Core nicht, ob eine Sicherung zurückkam: Servicekonten ohne verantwortliche Person
+erhalten dann die normale Frist; bitte von Hand durchsehen.
+
+**Ident ausschalten:** Schlüssel und Ablage des Ruheregisters behalten. Fehlt der Schlüssel, wirken nur noch Notfallkonten, und
+niemand kann sich neu mit Ident verknüpfen. Ein Lösen in dieser Zeit steht nicht im Register: Nach dem nächsten Zurückspielen
+diese Verknüpfungen von Hand prüfen.
 
 ## 6. Erste Rollen
 

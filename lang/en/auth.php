@@ -20,6 +20,7 @@ return [
     'federation_step_up_repeat' => 'Confirmation with the sign-in service did not work. Please try again.',
     'federation_link_title' => 'Link your account',
     'federation_link_hint' => 'You are signing in with this provider for the first time. Confirm once with your previous sign-in which account is yours.',
+    'federation_link_dormant' => 'When you link your account, the roles you hold locally in this module become dormant. From then on, the roles from your EduKSX-Ident sign-in apply.',
     'federation_link_login' => 'Previous sign-in (email address or user name)',
     'federation_link_password' => 'Previous password',
     'federation_link_code' => 'Code from the authenticator app',

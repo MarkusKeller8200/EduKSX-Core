@@ -74,7 +74,8 @@ final class SecurityRetention
     /** Einträge, die das Ende ihres Ziels festhalten. */
     public const END_ACTIONS = [
         'access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.expired', 'access.delegation.ended',
-        'access.platform.revoked', 'access.platform.rejected', 'access.platform.expired',
+        'access.assignment.reinstated', 'access.assignment.dormancy_ended', 'access.platform.reinstated', 'access.platform.dormancy_ended',
+        'access.platform.revoked', 'access.platform.rejected', 'access.platform.expired', 'access.platform.emergency_removed',
         'access.proposal.confirmed', 'access.proposal.rejected', 'access.proposal.expired',
         'access.mapping.rejected', 'access.manifest.rejected', 'access.role.archived', 'security_log.hold_released',
         'accounts.request_approved', 'accounts.request_rejected',

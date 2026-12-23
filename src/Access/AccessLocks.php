@@ -61,7 +61,7 @@ final class AccessLocks
             if ((! RoleCatalog::has($role) && ! CustomRoles::has($organizationId, $role)) || $role === RoleCatalog::ROOT) {
                 throw new AccessLockRefused(['Diese Rolle gibt es weder im Katalog noch als eigene Rolle der Organisation.']);
             }
-            if (AccessState::isBlocked($organizationId, AccessState::ROLE, $role)) {
+            if (AccessState::isBlocked($organizationId, AccessState::ROLE, $role, AccessState::LOCAL)) {
                 throw new AccessLockRefused(['Die Rolle ist bereits gesperrt.']);
             }
             AccessState::record($organizationId, AccessState::ROLE, 'locked', $role);
@@ -80,7 +80,7 @@ final class AccessLocks
         DB::transaction(function () use ($organizationId, $role, $by): void {
             // zuerst das Recht: Ohne Befugnis erfährt niemand, ob eine Rolle gesperrt ist
             self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
-            if (! AccessState::isBlocked($organizationId, AccessState::ROLE, $role)) {
+            if (! AccessState::isBlocked($organizationId, AccessState::ROLE, $role, AccessState::LOCAL)) {
                 throw new AccessLockRefused(['Die Rolle ist nicht gesperrt.']);
             }
             foreach (Assignments::rolesOf($organizationId, $by) as $own) {
@@ -106,7 +106,7 @@ final class AccessLocks
     {
         $organizationId = self::prepare($organizationId, $by);
         self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
-        if (! AccessState::isBlocked($organizationId, AccessState::ROLE, $role)) {
+        if (! AccessState::isBlocked($organizationId, AccessState::ROLE, $role, AccessState::LOCAL)) {
             throw new AccessLockRefused(['Die Rolle ist nicht gesperrt.']);
         }
         $below = CustomRole::descendants($role, CustomRoles::parents($organizationId));
@@ -118,7 +118,7 @@ final class AccessLocks
         sort($below);
         $impact = ['roles' => [], 'still_locked' => [], 'assignments' => 0];
         foreach (array_slice(CustomRoles::sources($organizationId, $role), 1) as $above) {
-            if (AccessState::isBlocked($organizationId, AccessState::ROLE, $above)) {
+            if (AccessState::isBlocked($organizationId, AccessState::ROLE, $above, AccessState::LOCAL)) {
                 // eine Rolle darüber bleibt gesperrt: Das Aufheben ändert an der Wirkung nichts
                 return [...$impact, 'still_locked' => [$role, ...$below]];
             }
@@ -131,7 +131,7 @@ final class AccessLocks
                 if ($source === $role) {
                     break;
                 }
-                $locked = $locked || AccessState::isBlocked($organizationId, AccessState::ROLE, $source);
+                $locked = $locked || AccessState::isBlocked($organizationId, AccessState::ROLE, $source, AccessState::LOCAL);
             }
             if ($locked) {
                 $impact['still_locked'][] = $key;
@@ -155,7 +155,7 @@ final class AccessLocks
         $organizationId = self::prepare($organizationId, $by, $subject);
         $last = DB::transaction(function () use ($organizationId, $subject, $by): ?string {
             self::authorize($organizationId, $by, AccessAdministration::ASSIGNMENTS_SUSPEND);
-            if (AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)) {
+            if (AccessState::isLockedHere($organizationId, AccessState::ACCOUNT, $subject)) {
                 throw new AccessLockRefused(['Das Konto ist bereits gesperrt.']);
             }
             $last = null;
@@ -194,8 +194,9 @@ final class AccessLocks
             if (! self::presidentFor($organizationId, $subject, $by)) {
                 self::authorize($organizationId, $by, AccessAdministration::ASSIGNMENTS_SUSPEND);
             }
-            if (! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)) {
-                throw new AccessLockRefused(['Das Konto ist nicht gesperrt.']);
+            if (! AccessState::isLockedHere($organizationId, AccessState::ACCOUNT, $subject, true)) {
+                throw new AccessLockRefused([AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)
+                    ? 'EduKSX-Ident sperrt das Konto; nur dort lässt sich die Sperre aufheben (MX13).' : 'Das Konto ist nicht gesperrt.']);
             }
             AccessState::record($organizationId, AccessState::ACCOUNT, 'unlocked', $subject);
             self::log('access.account.resumed', $organizationId, ['account' => $subject], $by);
@@ -214,7 +215,7 @@ final class AccessLocks
         $organizationId = self::prepare($organizationId, $by);
         DB::transaction(function () use ($organizationId, $by): void {
             self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
-            if (AccessState::isBlocked($organizationId, AccessState::MODULE, Module::key())) {
+            if (AccessState::isBlocked($organizationId, AccessState::MODULE, Module::key(), AccessState::LOCAL)) {
                 throw new AccessLockRefused(['Das Modul ist für diese Organisation bereits deaktiviert.']);
             }
             AccessState::record($organizationId, AccessState::MODULE, 'locked', Module::key());
@@ -233,7 +234,7 @@ final class AccessLocks
         $organizationId = self::prepare($organizationId, $by);
         DB::transaction(function () use ($organizationId, $by): void {
             self::authorize($organizationId, $by, AccessAdministration::ROLES_SUSPEND);
-            if (! AccessState::isBlocked($organizationId, AccessState::MODULE, Module::key())) {
+            if (! AccessState::isBlocked($organizationId, AccessState::MODULE, Module::key(), AccessState::LOCAL)) {
                 throw new AccessLockRefused(['Das Modul ist für diese Organisation nicht deaktiviert.']);
             }
             AccessState::record($organizationId, AccessState::MODULE, 'unlocked', Module::key());
@@ -250,14 +251,14 @@ final class AccessLocks
     /** Ist genau diese Rolle in dieser Organisation gesperrt (nicht nur eine Rolle darüber)? */
     public static function lockedItself(string $organizationId, string $role): bool
     {
-        return AccessState::isBlocked(strtolower($organizationId), AccessState::ROLE, $role);
+        return AccessState::isBlocked(strtolower($organizationId), AccessState::ROLE, $role, AccessState::LOCAL);
     }
 
     /** Ist die Rolle selbst oder eine Rolle darüber in dieser Organisation gesperrt? */
     public static function roleBlocked(string $organizationId, string $role): bool
     {
         foreach (CustomRoles::sources($organizationId, $role) as $key) {
-            if (AccessState::isBlocked($organizationId, AccessState::ROLE, $key)) {
+            if (AccessState::isBlocked($organizationId, AccessState::ROLE, $key, AccessState::LOCAL)) {
                 return true;
             }
         }
@@ -294,7 +295,7 @@ final class AccessLocks
      */
     private static function authorize(string $organizationId, string $by, string $right): void
     {
-        if (GrantAuthority::problems($right, Assignments::effective($organizationId, $by), self::whole($organizationId, $by), Module::key()) !== []) {
+        if (GrantAuthority::problems($right, Assignments::own($organizationId, $by), self::whole($organizationId, $by), Module::key()) !== []) {
             throw new AccessLockRefused(['Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).']);
         }
     }
@@ -306,7 +307,7 @@ final class AccessLocks
             || Assignments::others($organizationId, '', [Assignments::ORG_ADMIN]) > 0) {
             return false;
         }
-        foreach (Assignments::effective($organizationId, $by) as $own) {
+        foreach (Assignments::own($organizationId, $by) as $own) {
             if ($own->functionRole === Assignments::PRESIDENT && $own->delegatedFrom === null && GrantAuthority::covers($own, self::whole($organizationId, $by), Module::key())) {
                 return true;
             }
@@ -332,7 +333,7 @@ final class AccessLocks
 
             return;
         }
-        SecurityLog::record($action, $organizationId, [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by])], null,
+        SecurityLog::record($action, $organizationId, [...$details, ...(Str::isUuid($by) ? [] : ['by' => $by]), ...AccessSession::logSource()], null,
             new Actor('user', Str::isUuid($by) ? $by : null));
     }
 }

@@ -40,7 +40,7 @@
         },
         "Erasure": {
             "schicht": "dienste",
-            "kurz": "Löschregister ausserhalb der Datenbank (B3)"
+            "kurz": "Register ausserhalb der Datenbank: Löschregister (B3), Bau des Ruheregisters"
         },
         "Service": {
             "schicht": "fach",
@@ -132,7 +132,17 @@
         },
         {
             "von": "Access",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
             "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Access",
+            "nach": "Erasure",
             "rueckbezug": false
         },
         {
@@ -467,6 +477,16 @@
         },
         {
             "von": "Federation",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Federation",
+            "nach": "Erasure",
+            "rueckbezug": false
+        },
+        {
+            "von": "Federation",
             "nach": "Security",
             "rueckbezug": false
         },
@@ -653,6 +673,11 @@
         {
             "von": "Service",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Service",
+            "nach": "Database",
             "rueckbezug": false
         },
         {

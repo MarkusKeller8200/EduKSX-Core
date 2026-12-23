@@ -374,7 +374,7 @@ final class RoleProposals
         }
         $whole = new Assignment(Assignment::PERSON, 'vorschlag', $organizationId, Assignments::ORG_ADMIN, [], ['organization' => $organizationId], self::now());
 
-        return GrantAuthority::problems(AccessAdministration::ASSIGNMENTS_CREATE, Assignments::effective($organizationId, $by), $whole, Module::key()) === [];
+        return GrantAuthority::problems(AccessAdministration::ASSIGNMENTS_CREATE, Assignments::own($organizationId, $by), $whole, Module::key()) === [];
     }
 
     private static function assertLocal(): void

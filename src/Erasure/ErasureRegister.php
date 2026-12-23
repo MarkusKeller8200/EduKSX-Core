@@ -50,8 +50,6 @@ final class ErasureRegister
     /** Ziel «tabelle.spalte», wahlweise mit einer Bedingung «tabelle.spalte[spalte=wert]» (z. B. Historie je Art). */
     public const TARGET_PATTERN = '/^([a-z_][a-z0-9_]{0,62})\.([a-z_][a-z0-9_]{0,62})(?:\[([a-z_][a-z0-9_]{0,62})=([A-Za-z0-9_.\\\\-]{1,120})\])?$/';
 
-    private const HEADER = 'register.json';
-
     private const CHUNK = 500;
 
     /** @var array<string, list<string>> */
@@ -63,7 +61,7 @@ final class ErasureRegister
     /** Eingerichtet, sobald ein gültiger Schlüssel gesetzt ist. */
     public static function enabled(): bool
     {
-        return self::key() !== null;
+        return self::file()->enabled();
     }
 
     public static function directory(): string
@@ -88,66 +86,14 @@ final class ErasureRegister
         if (! in_array($reason, self::REASONS, true)) {
             throw new InvalidArgumentException("Unbekannter Grund «{$reason}». Erlaubt: ".implode(', ', self::REASONS));
         }
-        $key = self::key();
-        if ($key === null) {
+        if (! self::enabled()) {
             Log::warning('eduksx.erasure.disabled', ['kind' => $kind]);
 
             return null;
         }
 
         $entry = new ErasureEntry($kind, $id, ($at ?? CarbonImmutable::now())->utc(), $reason);
-        self::ensureHeader();
-        // eine Sperre für das ganze Register: die Kette läuft über die Monatsdateien hinweg
-        $lock = @fopen(self::directory().'/register.lock', 'c');
-        if ($lock === false || ! flock($lock, LOCK_EX)) {
-            throw new ErasureRegisterUnavailable('Löschregister ist gesperrt.');
-        }
-        // die Datei richtet sich nach dem Zeitpunkt des Schreibens, nie nach $at: angehängt wird nur an die neueste Datei
-        $file = self::directory().'/register-'.CarbonImmutable::now('UTC')->format('Y-m').'.jsonl';
-        $handle = @fopen($file, 'c+b');
-        if ($handle === false) {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht beschreibbar.');
-        }
-        try {
-            @chmod($file, 0600);
-            $newer = array_filter(self::files(), fn (string $f): bool => strcmp($f, $file) > 0);
-            if ($newer !== []) {
-                throw new ErasureRegisterUnavailable('Löschregister enthält eine Datei aus der Zukunft; Uhrzeit des Servers prüfen.');
-            }
-            $stat = fstat($handle);
-            if ($stat === false) {
-                throw new ErasureRegisterUnavailable('Löschregister nicht lesbar.');
-            }
-            $size = max(0, (int) $stat['size']);
-            if ($size > 0) {
-                fseek($handle, -1, SEEK_END);
-                if (fread($handle, 1) !== "\n") {
-                    throw new ErasureRegisterUnavailable('Löschregister endet mit einer unvollständigen Zeile.');
-                }
-            }
-            $previous = self::lastLine($file);
-            $prev = $previous !== null ? hash('sha256', $previous) : self::previousFileHash($file);
-            $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-            $payload = (string) json_encode($entry->toArray(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $line = (string) json_encode([
-                'v' => 1,
-                'k' => self::keyId($key),
-                'p' => $prev,
-                'b' => base64_encode($nonce.sodium_crypto_secretbox($payload, $nonce, $key)),
-            ], JSON_UNESCAPED_SLASHES);
-            fseek($handle, 0, SEEK_END);
-            if (fwrite($handle, $line."\n") !== strlen($line) + 1 || ! fflush($handle)) {
-                // halbe Zeile zurücknehmen, sonst wäre jede weitere Zeile unlesbar
-                ftruncate($handle, $size);
-                throw new ErasureRegisterUnavailable('Löschregister ist nicht beschreibbar.');
-            }
-        } finally {
-            fclose($handle);
-            flock($lock, LOCK_UN);
-            fclose($lock);
-        }
+        self::file()->append($entry->toArray());
 
         return $entry;
     }
@@ -202,7 +148,7 @@ final class ErasureRegister
      */
     public static function apply(?CarbonImmutable $backupCreatedAt = null, ?string $connection = null): array
     {
-        $header = self::header();
+        $header = self::file()->header();
         if ($backupCreatedAt !== null && $backupCreatedAt->lessThan($header['since'])) {
             throw new ErasureRegisterUnavailable('Die Sicherung ist älter als der Stichtag des Löschregisters; Wiederherstellen nur über den Notfallweg N3.');
         }
@@ -282,7 +228,7 @@ final class ErasureRegister
      */
     public static function verify(): array
     {
-        $header = self::header();
+        $header = self::file()->header();
         $kinds = [];
         $count = 0;
         foreach (self::read() as $entry) {
@@ -291,7 +237,7 @@ final class ErasureRegister
         }
         ksort($kinds);
 
-        return ['since' => $header['since']->toIso8601ZuluString(), 'entries' => $count, 'files' => count(self::files()), 'kinds' => $kinds];
+        return ['since' => $header['since']->toIso8601ZuluString(), 'entries' => $count, 'files' => self::file()->count(), 'kinds' => $kinds];
     }
 
     /**
@@ -301,12 +247,7 @@ final class ErasureRegister
      */
     public static function initialize(): array
     {
-        if (self::key() === null) {
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht eingerichtet (EDUKSX_ERASURE_KEY fehlt oder ist ungültig).');
-        }
-        $created = self::ensureHeader();
-
-        return ['since' => self::header()['since']->toIso8601ZuluString(), 'created' => $created];
+        return self::file()->initialize();
     }
 
     /**
@@ -317,7 +258,7 @@ final class ErasureRegister
      */
     public static function health(): array
     {
-        if (self::key() === null) {
+        if (! self::enabled()) {
             return [['name' => 'Eingerichtet', 'status' => 'warning', 'hint' => 'EDUKSX_ERASURE_KEY fehlt: Löschungen werden nicht registriert, Wiederherstellen aus Sicherungen ist gesperrt.']];
         }
         try {
@@ -344,144 +285,12 @@ final class ErasureRegister
     /** @return iterable<ErasureEntry> */
     public static function read(): iterable
     {
-        $header = self::header();
-        $expected = $header['hash'];
-        $keys = self::keys();
-        foreach (self::files() as $file) {
-            $handle = @fopen($file, 'rb');
-            if ($handle === false) {
-                throw new ErasureRegisterUnavailable('Löschregister ist nicht lesbar.');
+        foreach (self::file()->read() as $data) {
+            if (! is_string($data['kind'] ?? null) || ! is_string($data['id'] ?? null) || ! is_string($data['at'] ?? null) || ! is_string($data['reason'] ?? null)) {
+                throw new ErasureRegisterUnavailable('Löschregister enthält eine Zeile, die sich nicht entschlüsseln lässt.');
             }
-            try {
-                while (($raw = fgets($handle)) !== false) {
-                    $line = rtrim($raw, "\n");
-                    if ($line === '') {
-                        continue;
-                    }
-                    yield self::decode($line, $expected, $keys);
-                    $expected = hash('sha256', $line);
-                }
-            } finally {
-                fclose($handle);
-            }
+            yield new ErasureEntry($data['kind'], $data['id'], CarbonImmutable::parse($data['at'])->utc(), $data['reason']);
         }
-    }
-
-    /** @param  array<string, string>  $keys  Kennung → Schlüssel */
-    private static function decode(string $line, string $expected, array $keys): ErasureEntry
-    {
-        $row = json_decode($line, true);
-        if (! is_array($row) || ($row['v'] ?? null) !== 1 || ! is_string($row['p'] ?? null) || ! is_string($row['k'] ?? null) || ! is_string($row['b'] ?? null)) {
-            throw new ErasureRegisterUnavailable('Löschregister enthält eine unlesbare Zeile.');
-        }
-        if (! hash_equals($expected, $row['p'])) {
-            throw new ErasureRegisterUnavailable('Löschregister ist verändert (Kette unterbrochen).');
-        }
-        $key = $keys[$row['k']] ?? null;
-        if ($key === null) {
-            throw new ErasureRegisterUnavailable('Löschregister: Schlüssel einer Zeile fehlt (EDUKSX_ERASURE_KEY bzw. frühere Schlüssel).');
-        }
-        $raw = base64_decode($row['b'], true);
-        $plain = is_string($raw) && strlen($raw) > SODIUM_CRYPTO_SECRETBOX_NONCEBYTES
-            ? sodium_crypto_secretbox_open(substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key)
-            : false;
-        $data = is_string($plain) ? json_decode($plain, true) : null;
-        if (! is_array($data) || ! is_string($data['kind'] ?? null) || ! is_string($data['id'] ?? null) || ! is_string($data['at'] ?? null) || ! is_string($data['reason'] ?? null)) {
-            throw new ErasureRegisterUnavailable('Löschregister enthält eine Zeile, die sich nicht entschlüsseln lässt.');
-        }
-
-        return new ErasureEntry($data['kind'], $data['id'], CarbonImmutable::parse($data['at'])->utc(), $data['reason']);
-    }
-
-    /** @return array{since: CarbonImmutable, hash: string} */
-    private static function header(): array
-    {
-        if (self::key() === null) {
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht eingerichtet (EDUKSX_ERASURE_KEY fehlt oder ist ungültig).');
-        }
-        $path = self::directory().'/'.self::HEADER;
-        $raw = is_file($path) ? @file_get_contents($path) : false;
-        if (! is_string($raw)) {
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht erreichbar (Kopf fehlt).');
-        }
-        $data = json_decode($raw, true);
-        if (! is_array($data) || ($data['format'] ?? null) !== self::FORMAT || ! is_string($data['since'] ?? null)) {
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht lesbar (Kopf ungültig).');
-        }
-        try {
-            $since = CarbonImmutable::parse($data['since'])->utc();
-        } catch (Throwable) {
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht lesbar (Kopf ungültig).');
-        }
-
-        return ['since' => $since, 'hash' => hash('sha256', $raw)];
-    }
-
-    /** @return bool angelegt */
-    private static function ensureHeader(): bool
-    {
-        $directory = self::directory();
-        if (! is_dir($directory) && ! @mkdir($directory, 0700, true) && ! is_dir($directory)) {
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht beschreibbar.');
-        }
-        $path = $directory.'/'.self::HEADER;
-        if (is_file($path)) {
-            return false;
-        }
-        $handle = @fopen($path, 'xb');
-        if ($handle === false) {
-            if (is_file($path)) {
-                return false; // gleichzeitig angelegt
-            }
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht beschreibbar.');
-        }
-        @chmod($path, 0600);
-        fwrite($handle, (string) json_encode(['format' => self::FORMAT, 'since' => CarbonImmutable::now('UTC')->toIso8601ZuluString()], JSON_UNESCAPED_SLASHES)."\n");
-        fclose($handle);
-
-        return true;
-    }
-
-    /** @return list<string> Monatsdateien in zeitlicher Reihenfolge */
-    private static function files(): array
-    {
-        $files = glob(self::directory().'/register-*.jsonl') ?: [];
-        sort($files);
-
-        return $files;
-    }
-
-    /** Hash der letzten Zeile der Datei vor $file oder, wenn es keine gibt, des Kopfs. */
-    private static function previousFileHash(string $file): string
-    {
-        $before = array_values(array_filter(self::files(), fn (string $f): bool => strcmp($f, $file) < 0));
-        for ($i = count($before) - 1; $i >= 0; $i--) {
-            $line = self::lastLine($before[$i]);
-            if ($line !== null) {
-                return hash('sha256', $line);
-            }
-        }
-
-        return self::header()['hash'];
-    }
-
-    private static function lastLine(string $file): ?string
-    {
-        $size = (int) @filesize($file);
-        if ($size === 0) {
-            return null;
-        }
-        $handle = @fopen($file, 'rb');
-        if ($handle === false) {
-            throw new ErasureRegisterUnavailable('Löschregister ist nicht lesbar.');
-        }
-        $length = min($size, 8192);
-        fseek($handle, -$length, SEEK_END);
-        $tail = (string) fread($handle, $length);
-        fclose($handle);
-        $lines = array_values(array_filter(explode("\n", $tail), fn (string $l): bool => $l !== ''));
-
-        return $lines === [] ? null : $lines[count($lines) - 1];
     }
 
     /** @return list<string> */
@@ -500,37 +309,8 @@ final class ErasureRegister
         }
     }
 
-    private static function key(): ?string
+    private static function file(): SealedRegister
     {
-        return self::decodeKey(config('eduksx.erasure.key'));
-    }
-
-    /** @return array<string, string> Kennung → Schlüssel, der aktuelle zuerst */
-    private static function keys(): array
-    {
-        $keys = [];
-        foreach ([config('eduksx.erasure.key'), ...(array) config('eduksx.erasure.previous_keys', [])] as $value) {
-            $key = self::decodeKey($value);
-            if ($key !== null) {
-                $keys[self::keyId($key)] ??= $key;
-            }
-        }
-
-        return $keys;
-    }
-
-    private static function decodeKey(mixed $value): ?string
-    {
-        if (! is_string($value) || $value === '' || ! function_exists('sodium_crypto_secretbox')) {
-            return null;
-        }
-        $raw = base64_decode($value, true);
-
-        return $raw !== false && strlen($raw) === SODIUM_CRYPTO_SECRETBOX_KEYBYTES ? $raw : null;
-    }
-
-    private static function keyId(string $key): string
-    {
-        return substr(hash('sha256', 'eduksx-erasure|'.$key), 0, 16);
+        return new SealedRegister('Löschregister', self::FORMAT, self::directory(), 'eduksx.erasure', 'EDUKSX_ERASURE_KEY', 'eduksx-erasure');
     }
 }
