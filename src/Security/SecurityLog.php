@@ -115,6 +115,10 @@ final class SecurityLog
             throw new InvalidArgumentException('Ziel: Art in Kleinbuchstaben (höchstens 40 Zeichen) und eine ID (höchstens 255 Zeichen).');
         }
         $actor ??= DataChanges::actor();
+        // Ausnahmen nur mit der Klasse: Ihre Meldung kann Werte enthalten, und die Einträge lassen sich nicht ändern (#458)
+        array_walk_recursive($details, function (mixed &$value): void {
+            $value = $value instanceof \Throwable ? $value::class : $value;
+        });
         $details = Masking::fromConfig()->array($details);
         $reason = $reason !== null && $reason !== '' ? mb_substr(Masking::text($reason), 0, 500) : null;
         $requestId = RequestId::fromContext();

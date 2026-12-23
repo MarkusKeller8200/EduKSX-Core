@@ -142,6 +142,23 @@ final class ExpectedOrganizationTest extends TestCase
         $this->assertSame(self::OTHER_ORG, self::organization());
     }
 
+    /** #459: genau ein Eintrag, mit Grund und Organisation; die Sitzung bleibt. */
+    public function test_gescheiterte_bestaetigung_steht_einmal_im_protokoll(): void
+    {
+        $this->link();
+        $location = (string) $this->post('/wahl', ['organization' => self::OTHER_ORG])->headers->get('Location');
+        $this->get($this->ident->authorize($location))->assertRedirect('/start/'.self::ACCOUNT);
+        $this->ident->mfa = false;
+        $this->login('/anmelden/extern/ident/bestaetigen');
+
+        $failed = DB::table('security_events')->where('action', 'step_up.failed')->get();
+        $this->assertCount(1, $failed);
+        $this->assertStringContainsString('step_up_failed', (string) json_encode($failed[0]));
+        $this->assertSame(self::OTHER_ORG, $failed[0]->organization_id);
+        $this->assertSame(self::ACCOUNT, $failed[0]->actor_id);
+        $this->assertSame(self::OTHER_ORG, self::organization());
+    }
+
     public function test_fremde_oder_ungueltige_wahl_scheitert(): void
     {
         $this->link();
