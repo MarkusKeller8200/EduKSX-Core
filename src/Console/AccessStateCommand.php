@@ -90,7 +90,7 @@ final class AccessStateCommand extends Command
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }
 
-    /** Datenbank ohne den eigenen Befehl zurückgespielt: Ruheregister anwenden, dann der Pflichtlauf (F108 k). */
+    /** Datenbank ohne den eigenen Befehl zurückgespielt: Ruheregister anwenden, dann der Pflichtlauf (F108 n). */
     private function catchUp(): void
     {
         if (! RestRegister::behind()) {

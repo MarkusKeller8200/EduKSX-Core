@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
 
-/** Verantwortliche Person eines Servicekontos (Architektur MX15; F108 k, #442). Nur erfundene Konten. */
+/** Verantwortliche Person eines Servicekontos (Architektur MX15; F108 s, #442). Nur erfundene Konten. */
 final class ServiceResponsiblesTest extends BesideIdentTestCase
 {
     /** @var list<string> Konten mit den Rechten für Servicekonten und Scopes */
@@ -223,6 +223,14 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
         RestRegister::release();
         $this->assertFalse($account->refresh()->isActive());   // jetzt feststellbar, Beginn unbekannt: sofort
         $this->assertTrue($lost->refresh()->isActive());   // Beginn bekannt: die laufende Frist gilt weiter
+
+        // nach dem Zurückspielen auch alles ruhen gelassen: bleibt eine zurückgespielte Sicherung
+        [$again] = self::account(person: self::ADMIN);
+        RestRegister::restored();
+        RestRegister::restEverything('GS-2026-18');
+        RestRegister::release('GS-2026-19');
+        $this->assertFalse($again->refresh()->isActive());
+        self::insert(self::ORG, self::ADMIN, 'org_admin');
 
         // nur alles ruhen gelassen, keine Sicherung: normale Frist
         [$other] = self::account(person: self::ADMIN);

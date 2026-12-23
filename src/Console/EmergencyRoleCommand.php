@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 use LogicException;
 
 /**
- * Feste Plattformrolle eines Notfallkontos setzen oder entfernen (Rollenkonzept F108 k, MX10; #442). Der einzige Weg:
+ * Feste Plattformrolle eines Notfallkontos setzen oder entfernen (Rollenkonzept F108 p, MX10; #442). Der einzige Weg:
  * Die Seite der Plattformrollen zeigt sie nur an. Mit Auftrag und Eintrag im Sicherheitsprotokoll.
  *
  * @internal

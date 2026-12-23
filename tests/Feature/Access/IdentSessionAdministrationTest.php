@@ -22,7 +22,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
-/** Rechteverwaltung der Organisation aus einer Sitzung über Ident (Architektur MX11, MX12; F108 k, #442). Nur erfundene Konten. */
+/** Rechteverwaltung der Organisation aus einer Sitzung über Ident (Architektur MX11, MX12; F108 r, #442). Nur erfundene Konten. */
 final class IdentSessionAdministrationTest extends BesideIdentTestCase
 {
     protected function defineEnvironment($app): void

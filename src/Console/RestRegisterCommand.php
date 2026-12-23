@@ -11,7 +11,7 @@ use EduKSX\Core\Events\IdentReconciliation;
 use Illuminate\Console\Command;
 
 /**
- * Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 k, MX6; #442): einrichten, prüfen, anwenden und
+ * Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 n, MX6; #442): einrichten, prüfen, anwenden und
  * die Wege nach einer Wiederherstellung. Gibt nie IDs aus, nur Anzahlen.
  *
  * @internal

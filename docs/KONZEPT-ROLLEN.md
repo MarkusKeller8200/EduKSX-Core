@@ -1340,7 +1340,8 @@ Freigabe der Umsetzung durch Markus per Kachel am 22.12.2026. Plan:
 ## Entscheide 1.46
 
 Zweiter Teil von Core #442, in der Freigabe vom 22.12.2026 enthalten. Grundlage: EduKSX-Architektur §8h MX6, MX10 bis MX12
-und MX15. Keine neuen Entscheide, nur Festlegungen der Umsetzung.
+und MX15. Keine neuen Entscheide, nur Festlegungen der Umsetzung. Über die Architektur hinaus gehen die Freigabe zum neuen
+Verknüpfen nach dem Zurückspielen (F108 n) und der Wechsel in zwei Schritten (F108 s); sie sind dort zum Nachtragen gemeldet.
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |

@@ -296,7 +296,7 @@ final class CoreServiceProvider extends ServiceProvider
         // Lokale Zuweisungen neben Ident (E108, #442): Verknüpfen lässt sie ruhen, Lösen weckt sie nicht und behält Sperren
         Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
             $issuer = IdentAccounts::issuer();   // null: Anbieter schon entfernt; Sperren behalten wir auch dann
-            if (! AccessState::enabled() || ($issuer !== null && $event->issuer !== $issuer)
+            if (! AccessState::enabled() || ! IdentAccounts::isIdentIssuer($event->issuer)
                 || (! $event->linked && Federation::accounts()?->find($event->accountId) === null)) {   // Konto gelöscht: nichts aufbewahren
                 return;
             }
@@ -335,7 +335,7 @@ final class CoreServiceProvider extends ServiceProvider
             IdentAccountEvents::listen();
         }
 
-        // Ruheregister (Rollenkonzept F108 k, #442): prüfen vor dem Zurückspielen, danach anwenden, vor dem Pflichtlauf
+        // Ruheregister (Rollenkonzept F108 n, #442): prüfen vor dem Zurückspielen, danach anwenden, vor dem Pflichtlauf
         // auch ohne Ident: Das Ruhen überdauert das Ausschalten (MX6)
         if (AccessState::enabled()) {
             BackupRestore::before('rest_register', fn (CarbonImmutable $createdAt): ?string => RestRegister::refusal($createdAt));

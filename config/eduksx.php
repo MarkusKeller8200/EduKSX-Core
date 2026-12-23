@@ -164,7 +164,7 @@ return [
     | Plattformrollen (`functional_platform_roles` im Manifest) ohne zweite Person vergibt (E87, E88); ohne Angabe gibt
     | es die leichte Stufe nicht. Wer ein Kontrollrecht (category governance) hat, vergibt nicht.
     | `emergency_role` nennt die eigene Plattformrolle der Notfallkonten mit nur technischen Rechten; gesetzt wird sie
-    | nur mit `eduksx:notfallkonto-rolle` (Access\EmergencyRole, F108 k).
+    | nur mit `eduksx:notfallkonto-rolle` (Access\EmergencyRole, F108 p).
     | `audit_enabled` schaltet das Lesen des Sicherheitsprotokolls der Plattform ein (Access\PlatformAudit, Architektur
     | RO16; #343): erst, wenn Aufgabe und Grundlage des Lesens geklärt sind und die Folgenabschätzung nachgeführt ist
     | (PP12). Ab Werk aus; dann gibt es keine Liste, keine Auskunft und keinen Export der Plattform.
@@ -345,7 +345,7 @@ return [
     ],
 
     /*
-    | Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 k; Access\RestRegister): Bau wie das
+    | Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 m; Access\RestRegister): Bau wie das
     | Löschregister, aber eigener Schlüssel (`php artisan eduksx:ruheregister --schluessel`) und eigene Ablage ausserhalb
     | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb.
     */
@@ -553,7 +553,7 @@ return [
             'audience' => env('EDUKSX_IDENT_SERVICE_AUDIENCE'),
             'per_minute' => 120,                // Abruflimit je Dienst
         ],
-        // Verantwortliche Person jedes Servicekontos täglich prüfen (F108 k, MX15); neben Ident im Betrieb Pflicht
+        // Verantwortliche Person jedes Servicekontos täglich prüfen (F108 s, MX15); neben Ident im Betrieb Pflicht
         // (Service\ServiceResponsibles). Privilegierte Scopes: Frist 7 statt 30 Tage; null = alle
         'check_responsible' => (bool) env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false),
         'privileged_scopes' => null,

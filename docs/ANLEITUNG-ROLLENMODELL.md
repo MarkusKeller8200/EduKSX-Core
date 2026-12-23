@@ -176,8 +176,11 @@ Meldet der Befehl, dass das Register nicht zur Datenbank passt, fehlt oder besch
 `eduksx:ruheregister --alles-ruhen --auftrag=<nummer>`. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
 eine andere Person neu. Erscheint dabei eine Warnung, zusätzlich die Rollen der Notfallkonten neu setzen und die Verknüpfungen mit
 Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`.
+Ist das Register ganz verloren, erkennt der Core nicht, ob eine Sicherung zurückkam: Servicekonten ohne verantwortliche Person
+erhalten dann die normale Frist; bitte von Hand durchsehen.
 
-**Ident ausschalten:** Schlüssel und Ablage des Ruheregisters behalten. Fehlt der Schlüssel, wirken nur noch Notfallkonten.
+**Ident ausschalten:** Schlüssel und Ablage des Ruheregisters behalten. Fehlt der Schlüssel, wirken nur noch Notfallkonten, und
+niemand kann sich neu mit Ident verknüpfen.
 
 ## 6. Erste Rollen
 

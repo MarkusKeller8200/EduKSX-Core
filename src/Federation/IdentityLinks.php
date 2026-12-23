@@ -3,9 +3,11 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Federation\Events\IdentityLinkChanged;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -141,6 +143,10 @@ final class IdentityLinks
                 self::assertReleased($identity->issuer, $accountId);
                 event(new IdentityLinkChanged($identity->issuer, $identity->subject, $accountId, true));
             });
+        } catch (ErasureRegisterUnavailable $e) {
+            Log::error('eduksx.federation.link_not_recorded', ['error' => $e->getMessage()]);   // Ruheregister nicht verfügbar (F108 m)
+
+            throw FederationFailed::because('not_configured');
         } catch (UniqueConstraintViolationException) {
             throw FederationFailed::because(self::known($identity) ? 'already_linked' : 'account_linked');
         }

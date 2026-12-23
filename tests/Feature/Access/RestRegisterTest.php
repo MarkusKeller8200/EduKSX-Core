@@ -18,8 +18,9 @@ use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Backup\BackupWriter;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Erasure\ErasureRegister;
-use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
+use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Schema\Blueprint;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
-/** Ruheregister und Sperre bis zum Pflichtlauf (Architektur MX6; F108 k, #442). Nur erfundene Konten. */
+/** Ruheregister und Sperre bis zum Pflichtlauf (Architektur MX6; F108 n, #442). Nur erfundene Konten. */
 final class RestRegisterTest extends BesideIdentTestCase
 {
     private const TABLES = ['access_assignments', 'access_platform_assignments', 'access_rest_register', 'access_ident_transitions', 'identity_links', 'access_states', 'access_state_entries'];
@@ -323,6 +324,23 @@ final class RestRegisterTest extends BesideIdentTestCase
         RestRegister::forget();
         $this->assertTrue(RestRegister::paused());
         $this->assertNotNull(RestRegister::refusal(CarbonImmutable::now()));
+        foreach ([fn () => IdentityLinks::link(self::identity(), self::PERSON), fn () => IdentityLinks::link(self::identity('sub-2'), self::PERSON)] as $step) {
+            try {
+                config(['eduksx.access_state.ident_url' => self::ISSUER]);
+                $step();
+                $this->fail('Ohne Schlüssel keine Verknüpfung: Der Schritt fehlte im Register.');
+            } catch (FederationFailed) {
+            }
+        }
+        config(['eduksx.access_state.ident_url' => null]);
+        // auch wenn die Datenbank aus der Zeit vor dem Register stammt
+        $row = (array) DB::table('access_rest_register')->first();
+        DB::table('access_rest_register')->delete();
+        RestRegister::forget();
+        $this->assertTrue(RestRegister::paused());
+        $this->assertNotNull(RestRegister::refusal(CarbonImmutable::now()));
+        DB::table('access_rest_register')->insert($row);
+        RestRegister::forget();
         $this->artisan('eduksx:ruheregister')->assertFailed();
         $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertFailed();
         config(['eduksx.rest_register.key' => $key]);
@@ -379,6 +397,66 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->artisan('eduksx:ruheregister')->expectsOutputToContain('Nicht eingerichtet')->assertSuccessful();
     }
 
+    /** Falsch verknüpft, gelöst, richtig verknüpft: Die Sicherung bringt die falsche Identität auf keinem Weg zurück. */
+    public function test_relinked_account_does_not_get_the_old_identity_back(): void
+    {
+        foreach (['anwenden', 'ruhen', 'zweimal ruhen'] as $way) {
+            DB::table('identity_links')->delete();
+            DB::table('identity_link_blocks')->delete();
+            IdentityLinks::link(self::identity('sub-falsch'), self::PERSON);
+            $backup = self::snapshot();
+            CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinute());
+            IdentityLinks::unlink(self::identity('sub-falsch'));
+            CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinute());
+            IdentityLinks::link(self::identity('sub-richtig'), self::PERSON);
+            RestRegister::restored();
+            $this->assertSame(self::PERSON, IdentityLinks::accountFor(self::identity('sub-richtig')), $way);   // ohne Zurückspielen bleibt die gültige
+
+            $this->putBack($backup);
+            if ($way === 'anwenden') {
+                RestRegister::restored();
+            } else {
+                $this->assertTrue(RestRegister::restEverything('GS-2026-20')['complete']);
+                if ($way === 'zweimal ruhen') {
+                    $this->putBack($backup);
+                    RestRegister::restEverything('GS-2026-21');
+                }
+            }
+            RestRegister::release('GS-2026-22');
+            $this->assertNull(IdentityLinks::accountFor(self::identity('sub-falsch')), $way);
+        }
+    }
+
+    /** Eine Sperre aus Ident überdauert auch dieses Lösen; und gesperrt ist, wer nach der Sicherung verknüpft und gelöst wurde. */
+    public function test_unlinking_after_a_restore_keeps_locks_and_blocks(): void
+    {
+        IdentityLinks::link(self::identity(), self::PERSON);
+        AccessState::applyEvent(['organization_id' => self::ORG, 'module' => 'glossary', 'security_version' => 1, 'changes' => [['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-1']]]);
+        $backup = self::snapshot();
+        IdentityLinks::unlink(self::identity());
+        IdentityLinks::link(self::identity('sub-2'), self::ADMIN);
+        IdentityLinks::unlink(self::identity('sub-2'));
+        $this->putBack($backup);
+        RestRegister::restored();
+        RestRegister::release('GS-2026-22');
+        $this->assertFalse(IdentityLinks::isLinked(self::PERSON));
+        $this->assertTrue(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
+        $this->expectExceptionMessage('relink_not_released');
+        IdentityLinks::link(self::identity('sub-2'), self::ADMIN);
+    }
+
+    /** Ohne Ident ist das Lösen eines eingetragenen anderen Anbieters kein Lösen von Ident. */
+    public function test_other_provider_is_not_ident(): void
+    {
+        $issuer = (string) Federation::provider('google')?->issuer;
+        IdentityLinks::link(new Identity(provider: 'google', issuer: $issuer, subject: 'g-1'), self::PERSON);
+        config(['eduksx.access_state.ident_url' => null, 'eduksx.federation.ident_provider' => null, 'eduksx.federation.providers.ident' => null]);
+        config(['eduksx.federation.providers' => array_filter(config('eduksx.federation.providers'))]);
+        $entries = RestRegister::status()['entries'];
+        IdentityLinks::unlink(new Identity(provider: 'google', issuer: $issuer, subject: 'g-1'));
+        $this->assertSame($entries, RestRegister::status()['entries']);
+    }
+
     /** Entziehen geht immer, auch wenn sich das Register nicht schreiben lässt. */
     public function test_emergency_role_ends_without_register(): void
     {
@@ -404,7 +482,8 @@ final class RestRegisterTest extends BesideIdentTestCase
         try {
             IdentityLinks::link(self::identity(), self::PERSON);
             $this->fail('Ohne Register keine Verknüpfung.');
-        } catch (ErasureRegisterUnavailable) {
+        } catch (FederationFailed $e) {
+            $this->assertSame('not_configured', $e->reason);
         }
         $this->assertFalse(IdentityLinks::isLinked(self::PERSON));
         $this->assertFileDoesNotExist($this->root.'/ruhe/register.json');

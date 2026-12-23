@@ -122,8 +122,8 @@ Sie gehen den Festlegungen M1 bis M15 vor.
 
 ### Prüfung des Codes von Teil 2 (23.12.2026)
 
-Erste Prüfung: `privacy-reviewer` «nicht freigeben», `reviewer` «nicht bereit». Nachprüfung: «mit Auflagen» bzw. «nicht bereit».
-Alle Befunde beider Runden sind eingearbeitet, mit Tests.
+Erste Prüfung: `privacy-reviewer` «nicht freigeben», `reviewer` «nicht bereit». Zweite und dritte Runde: «mit Auflagen» bzw.
+«nicht bereit». Die Befunde aller drei Runden sind eingearbeitet, mit Tests.
 
 | Befund | Status |
 | --- | --- |
@@ -134,6 +134,8 @@ Alle Befunde beider Runden sind eingearbeitet, mit Tests.
 | Gelöste Verknüpfung kommt auch ohne eingetragenen Anbieter nicht zurück | Im Test |
 | Servicekonten arbeiten während der Sperre weiter; ohne zurückgespielte Sicherung gilt nach der Freigabe die normale Frist | Im Test |
 | Rechteverwaltung über Ident nur mit zweitem Faktor | Im Test |
+| Abstimmung mit #453: eine gelöste Identität kommt auch nach einer neuen Verknüpfung nicht zurück; Sperren aus Ident bleiben | Im Test |
+| Ohne Schlüssel scheitert der schützende Schritt, statt ohne Eintrag zu gelten | Im Test |
 
 ## Umstellung
 

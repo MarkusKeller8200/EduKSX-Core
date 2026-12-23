@@ -16,7 +16,7 @@ use LogicException;
 use stdClass;
 
 /**
- * Feste Plattformrolle der Notfallkonten (Architektur KONZEPT-ROLLEN §8h MX10; docs/KONZEPT-ROLLEN.md F108 k; #442).
+ * Feste Plattformrolle der Notfallkonten (Architektur KONZEPT-ROLLEN §8h MX10; docs/KONZEPT-ROLLEN.md F108 p; #442).
  *
  * - `eduksx.access_platform.emergency_role` nennt eine Plattformrolle des Manifests, die nur technische Rechte hat
  *   ({@see problems()}): genug, um den Anbieter zu prüfen und den Anmeldemodus zurückzustellen, nie Fachdaten, Vergabe,
