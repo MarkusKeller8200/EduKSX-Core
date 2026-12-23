@@ -26,6 +26,9 @@ final class FederationLinkController
 {
     private const ATTEMPTS = 5;
 
+    /** Code der Anfrage, nur für die nächste Seite (Flash-Daten der Sitzung). */
+    public const REQUEST_CODE = 'eduksx.federation.link_request_code';
+
     public function show(Request $request): Response
     {
         if (FederatedLogin::pending($request) === null || Federation::accounts() === null) {
@@ -36,6 +39,8 @@ final class FederationLinkController
             'action' => route('eduksx.federation.link.confirm'),
             'cancel' => route('eduksx.federation.link.cancel'),
             'label' => FederatedLogin::pendingLabel($request),
+            'request' => FederatedLogin::mayRequestConfirmation($request) ? route('eduksx.federation.link.request') : null,
+            'requestCode' => $request->session()->get(self::REQUEST_CODE),
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -84,6 +89,18 @@ final class FederationLinkController
         }
 
         return $response;
+    }
+
+    /** Die Person kann ihr Konto nicht selbst bestätigen: Code für die Kontoverwaltung (VK4 b, #500). Die Antwort sagt nichts über bestehende Konten. */
+    public function request(Request $request): Response
+    {
+        try {
+            $code = FederatedLogin::requestConfirmation($request);
+        } catch (FederationFailed $e) {
+            return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, $e->message());
+        }
+
+        return redirect()->route('eduksx.federation.link')->with(self::REQUEST_CODE, $code);
     }
 
     /** Abbrechen, z. B. weil die Seite ein anderes Konto nennt (#455): nichts verknüpfen, zurück zur Anmeldung oder ins Modul. */

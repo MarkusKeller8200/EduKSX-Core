@@ -334,6 +334,19 @@ final class DataClasses
             'released_until' => DataClass::Internal,
             'unclear_since' => DataClass::Internal,
             'triggered_by_ids' => DataClass::Personal,
+            'involved_ids' => DataClass::Personal,
+            'released_to_id' => DataClass::Internal,
+        ],
+        'identity_link_requests' => [
+            'id' => DataClass::Internal,
+            'issuer' => DataClass::Internal,
+            'identity_key' => DataClass::Personal,   // HMAC wie bei identity_link_block_identities (#500)
+            'code_key' => DataClass::Personal,       // HMAC des Codes, den die Person der Kontoverwaltung nennt
+            'account_id' => DataClass::Internal,
+            'target_id' => DataClass::Internal,
+            'decision' => DataClass::Internal,
+            'requested_at' => DataClass::Personal,
+            'expires_at' => DataClass::Internal,
         ],
         'identity_link_block_identities' => [
             'id' => DataClass::Internal,

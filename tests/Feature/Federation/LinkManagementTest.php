@@ -560,7 +560,7 @@ final class LinkManagementTest extends TestCase
         $row = DB::table('identity_link_block_identities')->sole();
         $this->assertStringNotContainsString('sub-0001', (string) json_encode($row));
         $this->assertStringNotContainsString((string) $row->identity_key, (string) json_encode(DB::table('security_events')->get()));
-        $this->assertSame([['issuer' => self::ISSUER, 'blocked_at' => '2026-12-23 08:00:00', 'released_until' => null, 'unclear' => false, 'identity_until' => '2027-12-23 08:00:00']], IdentityLinks::blocksOf(self::PERSON));
+        $this->assertSame([['issuer' => self::ISSUER, 'blocked_at' => '2026-12-23 08:00:00', 'released_until' => null, 'unclear' => false, 'identity_until' => '2027-12-23 08:00:00', 'decision' => null]], IdentityLinks::blocksOf(self::PERSON));
 
         LinkManagement::release($this->request(self::ADMIN, fresh: true), self::PERSON, 'ident');
         $this->assertSame('released', IdentityLinks::identityBlock(self::identity()));

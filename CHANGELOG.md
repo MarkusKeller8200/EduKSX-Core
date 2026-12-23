@@ -7,10 +7,19 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Zugang nach dem Lösen über die Kontoverwaltung (#500; Rollenkonzept 1.53, E117, F117; Architektur VK4 b und d):** Kann eine Person ihr
+  bisheriges Konto nach der Freigabe nicht selbst bestätigen, fordert sie auf der Bestätigungsseite einen Code an. Eine weitere Person der
+  Kontoverwaltung bestätigt damit das Konto (`LinkManagement::confirmLink()`) oder gibt ein neues frei (`allowNewAccount()`). War die
+  Identität irrtümlich mit dem falschen Konto verknüpft, nennt die Freigabe das richtige (`releaseTo()`, `agreeToTarget()`). Wer gelöst oder
+  freigegeben hat, entscheidet nicht. **Übernahme nötig, zusammen mit dem Update:** Migration
+  `2026_12_23_000500_create_identity_link_requests_table` (`--tag=eduksx-federation-migrations`). **Im Modul:** Seite der Kontoverwaltung mit
+  Eingabe des Codes, für ein neues Konto `Federation\RetiresAccounts`, für ein anderes `Federation\RedirectsLinks`; `linkChanged()` kennt neu
+  `confirmed`, `new_account`, `corrected` und `target`. Ein eigener Abschluss, der Konten anlegt, verknüpft mit
+  `IdentityLinks::linkNewAccount()`. `blocksOf()` nennt neu `decision`. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
 - **Nach der Freigabe nur das bisherige Konto (#497; Rollenkonzept 1.52, E116; Architektur VK4 a):** Hat die Kontoverwaltung eine neue
   Verknüpfung freigegeben, führt die Anmeldung zur Bestätigung des bisherigen Kontos, ohne Hinweisseite und ohne Wahl. Eine gesperrte
   Identität lässt sich mit keinem anderen Konto verknüpfen (`identity_blocked`). `IdentityLinks::assertMayOpenAccount()` weist darum auch
-  nach der Freigabe ab. Keine Migration. Wer am bisherigen Konto kein Passwort hat, braucht den Weg über die Kontoverwaltung (#500).
+  nach der Freigabe ab. Keine Migration. Wer am bisherigen Konto kein Passwort hat, geht über die Kontoverwaltung (#500).
 - **Kein neues Konto für eine gelöste Identität (#497; Rollenkonzept 1.51, E115, F115; Architektur VK4, VK5, VK14, GR5):** Hat die
   Kontoverwaltung eine Verknüpfung gelöst, entsteht für diese Identität bis zur Freigabe auch kein neues Konto. Der Core speichert dafür
   nur einen HMAC, höchstens 12 Monate. Neue Anlässe für `LinkManagement::unlinkAfterChange()`: `password_login` (Umstellen auf

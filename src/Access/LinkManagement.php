@@ -14,8 +14,13 @@ use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\LinkRequests;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
+use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Federation\Provider;
+use EduKSX\Core\Federation\RedirectsLinks;
+use EduKSX\Core\Federation\RetiresAccounts;
+use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +39,9 @@ use stdClass;
  *   Konto. Nach ihrem Lösen verknüpft die Person erst wieder nach der Freigabe ({@see RELEASE_DAYS} Tage gültig).
  * - {@see unlinkAfterChange()}: das Modul, wenn die Verwaltung oder ein Befehl auf dem Server etwas am Konto ändert, das neu klärt,
  *   wem es gehört, z. B. E-Mail-Adresse, zweiter Faktor oder Anmeldeweg (VK14; #477, #497).
+ * - {@see linkRequest()}, {@see confirmLink()}, {@see allowNewAccount()}: eine weitere Person der Kontoverwaltung, wenn die Person ihr
+ *   bisheriges Konto nach der Freigabe nicht selbst bestätigen kann und ihr den Code der Anfrage nennt (VK4 b; #500).
+ * - {@see releaseTo()}, {@see agreeToTarget()}: zwei Personen, wenn die Identität irrtümlich mit dem falschen Konto verknüpft war (VK4 d).
  * - {@see ambiguous()}, {@see clarify()}: Konten mit mehreren Verknüpfungen zum selben Anbieter aus der Zeit vor #453. Sie
  *   ruhen, bis die Kontoverwaltung mit der Person geklärt hat, welche gilt, und die übrigen gelöst hat (VK8). Hat der Anbieter
  *   inzwischen eine gelöscht, ruht das Konto weiter, bis sie die verbliebene ausdrücklich bestätigt oder löst (VK10).
@@ -209,12 +217,12 @@ final class LinkManagement
                     self::refuse($key, $accountId, $actorId, 'unlink_no_other_login', $by);   // der Modus lässt den Weg nicht zu (VK5)
                 }
                 self::remove($row, self::providerOf((string) $row->issuer), $by, $person, $accounts, $sessionsEnded, $extra);
-                IdentityLinks::block((string) $row->issuer, $accountId, $actorId, (string) $row->subject);
+                IdentityLinks::block((string) $row->issuer, $accountId, $actorId, (string) $row->subject, involved: [$actorId]);
             }
             $issuers = array_values(array_unique($rows->map(fn (stdClass $row): string => (string) $row->issuer)->all()));
             // auch bestehende Sperren: Wer das Konto seither ändert, gibt es ebenfalls nicht frei
             foreach (array_diff(array_map(strval(...), array_keys($blocks)), $issuers) as $issuer) {
-                IdentityLinks::block($issuer, $accountId, $actorId);
+                IdentityLinks::block($issuer, $accountId, $actorId, involved: [$actorId]);
             }
             $withdrawn = array_diff(array_map(strval(...), array_keys(array_filter($blocks))), $issuers);
             foreach ($withdrawn as $issuer) {
@@ -242,18 +250,194 @@ final class LinkManagement
     /** Nach dem Lösen durch die Kontoverwaltung eine neue Verknüpfung befristet freigeben (VK4), nie durch die Person, deren Änderung am Konto sie gelöst hat (VK14). */
     public static function release(Request $request, string $accountId, string $provider): void
     {
+        self::releaseAccount($request, $accountId, $provider, null);
+    }
+
+    /**
+     * Die Identität war irrtümlich mit dem falschen Konto verknüpft (VK4 d, #500): befristet für ein anderes bestehendes Konto freigeben. Eine
+     * zweite Person stimmt genau diesem Konto zu ({@see agreeToTarget()}), danach bestätigt es die Person selbst wie jede erste
+     * Verknüpfung. Das bisherige Konto bleibt gesperrt, bis es mit {@see release()} für seine Person freigegeben wird.
+     *
+     * @throws FederationFailed `link_target_refused`, wenn das Zielkonto nicht zulässig ist; `not_configured` ohne {@see RedirectsLinks}
+     */
+    public static function releaseTo(Request $request, string $accountId, string $provider, string $targetAccountId): void
+    {
+        self::releaseAccount($request, $accountId, $provider, $targetAccountId);
+    }
+
+    private static function releaseAccount(Request $request, string $accountId, string $provider, ?string $targetId): void
+    {
         [$accounts, $manager] = self::manager($request);
         $account = self::managed($accounts, $manager, $accountId, $provider);
+        if ($targetId !== null) {
+            $targetId = (string) self::target($accounts, $manager, $account, $targetId, $provider, [])->getAuthIdentifier();
+        }
         try {
-            $released = IdentityLinks::release(self::issuer($provider), $accountId, CarbonImmutable::now()->addDays(self::RELEASE_DAYS), (string) $manager->getAuthIdentifier());
+            $released = IdentityLinks::release(self::issuer($provider), $accountId, CarbonImmutable::now()->addDays(self::RELEASE_DAYS), (string) $manager->getAuthIdentifier(), $targetId);
         } catch (FederationFailed $e) {
             self::refuse($provider, $accountId, (string) $manager->getAuthIdentifier(), $e->reason, 'management');
         }
         if (! $released) {
             throw FederationFailed::because('unlink_refused');   // nichts gesperrt
         }
+        if ($targetId !== null) {
+            $case = ['case' => IdentityLinks::releaseFor(self::issuer($provider), $accountId)['case'] ?? ''];
+            foreach ([$accountId, $targetId] as $id) {
+                FederationAudit::link('identity.redirect_released', $provider, $id, new Actor('user', (string) $manager->getAuthIdentifier()), 'management', $case);
+            }
+
+            return;   // benachrichtigt wird mit der Zustimmung
+        }
         FederationAudit::link('identity.relink_released', $provider, $accountId, new Actor('user', (string) $manager->getAuthIdentifier()), 'management');
         rescue(fn () => $accounts->linkChanged($account, $provider, 'released'));
+    }
+
+    /**
+     * Anfrage zu einem Code ansehen, bevor entschieden wird (VK4 b, #500). `previous`: Die Anfrage kommt von der Identität, die von diesem
+     * Konto gelöst wurde. Sonst ist es eine andere, z. B. nach einem neuen Konto in Ident; dann die Person besonders sorgfältig prüfen.
+     *
+     * `own_login`: Das Konto hat ein eigenes Anmeldemittel; dann bestätigt die Person selbst, {@see confirmLink()} weist ab.
+     * `target`: Die Freigabe gilt nur für dieses andere Konto (VK4 d), dann entscheidet {@see agreeToTarget()}.
+     *
+     * @return array{previous: bool, own_login: bool, target: string|null, requested_at: string, expires_at: string}
+     *
+     * @throws FederationFailed wie {@see confirmLink()}
+     */
+    public static function linkRequest(Request $request, string $accountId, string $provider, #[\SensitiveParameter] string $code): array
+    {
+        return DB::transaction(function () use ($request, $accountId, $provider, $code): array {
+            [$accounts, $account, , $row, $release, $previous] = self::requested($request, $accountId, $provider, $code);
+
+            return ['previous' => $previous, 'own_login' => $accounts->hasOtherLogin($account, $provider), 'target' => $release['target'], 'requested_at' => (string) $row->requested_at,
+                'expires_at' => CarbonImmutable::parse((string) $row->expires_at, 'UTC')->min($release['released_until'])->toDateTimeString()];
+        });
+    }
+
+    /**
+     * Verknüpfung mit dem bisherigen Konto anstelle der Person bestätigen (VK4 b, #500). Wer das tut, hat die Identität der Person ausserhalb des
+     * Systems geprüft. Wirksam mit ihrer nächsten Anmeldung über den Anbieter, solange die Freigabe gilt.
+     *
+     * @param  bool  $otherIdentity  ausdrücklich auch, wenn die Anfrage nicht von der gelösten Identität kommt ({@see linkRequest()})
+     *
+     * @throws FederationFailed `link_request_unknown` bei unbekanntem oder abgelaufenem Code, ohne gültige Freigabe oder nach zu vielen Versuchen;
+     *                          `confirm_by_other`, wenn diese Person gelöst, den Anlass ausgelöst oder freigegeben hat;
+     *                          `confirm_by_person`, wenn das Konto ein eigenes Anmeldemittel hat: Dann bestätigt es die Person selbst;
+     *                          `link_request_other_identity`; `unlink_refused` am eigenen oder nicht verwalteten Konto; `step_up_failed`
+     */
+    public static function confirmLink(Request $request, string $accountId, string $provider, #[\SensitiveParameter] string $code, bool $otherIdentity = false): void
+    {
+        self::decide($request, $accountId, $provider, $code, LinkRequests::ACCOUNT, $otherIdentity);
+    }
+
+    /**
+     * Ausdrücklich ein neues Konto für diese Identität freigeben (VK4 a und b, #500). Es entsteht mit der nächsten Anmeldung nach den Regeln
+     * des Moduls. Das bisherige bleibt gesperrt; das Modul prüft und löscht es ({@see RetiresAccounts}), Rechte gehen nicht über.
+     *
+     * @throws FederationFailed wie {@see confirmLink()}; `not_configured` ohne {@see RetiresAccounts}
+     */
+    public static function allowNewAccount(Request $request, string $accountId, string $provider, #[\SensitiveParameter] string $code): void
+    {
+        self::decide($request, $accountId, $provider, $code, LinkRequests::NEW_ACCOUNT, false);
+    }
+
+    /**
+     * Der Freigabe für ein anderes bestehendes Konto zustimmen (VK4 d, #500), nie durch die Person, die sie erteilt hat. `$targetAccountId` ist
+     * das Konto aus {@see linkRequest()}; ein anderes wird abgewiesen.
+     *
+     * @throws FederationFailed wie {@see confirmLink()}; `link_target_refused`, wenn das Konto nicht oder nicht mehr zulässig ist
+     */
+    public static function agreeToTarget(Request $request, string $accountId, string $provider, #[\SensitiveParameter] string $code, string $targetAccountId): void
+    {
+        [$accounts, $account, $target] = DB::transaction(function () use ($request, $accountId, $provider, $code, $targetAccountId): array {
+            [$accounts, $account, $managerId, $row, $release, $previous] = self::requested($request, $accountId, $provider, $code);
+            if (! $previous) {
+                throw FederationFailed::because('link_request_other_identity');
+            }
+            if ($release['target'] === null || strtolower($release['target']) !== strtolower($targetAccountId)) {
+                self::refuse($provider, $accountId, $managerId, 'link_target_refused', 'management');
+            }
+            $target = self::target($accounts, self::current($accounts), $account, $release['target'], $provider, $release['involved'] ?? []);
+            LinkRequests::decide((string) $row->id, $accountId, LinkRequests::OTHER_ACCOUNT, $release['released_until'], $release['target']);
+            foreach ([$accountId, $release['target']] as $id) {
+                FederationAudit::link('identity.redirect_agreed', $provider, $id, new Actor('user', $managerId), 'management', ['case' => $release['case']]);
+            }
+
+            return [$accounts, $account, $target];
+        });
+        rescue(fn () => $accounts->linkChanged($account, $provider, 'corrected'));
+        rescue(fn () => $accounts->linkChanged($target, $provider, 'target'));
+    }
+
+    /**
+     * Zulässiges anderes Konto (VK4 d), sonst `link_target_refused` ohne Angabe, woran es liegt.
+     *
+     * @param  list<string>  $involved  Personen, die gelöst oder freigegeben haben: nie ihr eigenes Konto
+     */
+    private static function target(AccountResolver&ManagesIdentityLinks $accounts, Authenticatable $manager, Authenticatable $account, string $targetId, string $provider, array $involved): Authenticatable
+    {
+        if (! $accounts instanceof RedirectsLinks) {
+            throw FederationFailed::because('not_configured');
+        }
+        $managerId = (string) $manager->getAuthIdentifier();
+        $accountId = (string) $account->getAuthIdentifier();
+        $target = $accounts->find($targetId);
+        $id = $target === null ? '' : (string) $target->getAuthIdentifier();
+        if ($target === null || in_array(strtolower($id), [strtolower($managerId), strtolower($accountId), ...$involved], true) || ! $accounts->mayManageLinks($manager, $target)
+            || $accounts->isLocked($target) || ($accounts instanceof ModeAccounts && $accounts->isEmergency($target)) || ! $accounts->hasOtherLogin($target, $provider)
+            || IdentityLinks::linkedTo(self::issuer($provider), $id) || ! $accounts->mayRedirectLink($account, $target)) {
+            self::refuse($provider, $accountId, $managerId, 'link_target_refused', 'management');
+        }
+
+        return $target;
+    }
+
+    /** @param  LinkRequests::ACCOUNT|LinkRequests::NEW_ACCOUNT  $decision */
+    private static function decide(Request $request, string $accountId, string $provider, #[\SensitiveParameter] string $code, string $decision, bool $otherIdentity): void
+    {
+        [$accounts, $account] = DB::transaction(function () use ($request, $accountId, $provider, $code, $decision, $otherIdentity): array {
+            [$accounts, $account, $managerId, $row, $release, $previous] = self::requested($request, $accountId, $provider, $code);
+            if ($decision === LinkRequests::NEW_ACCOUNT && ! $accounts instanceof RetiresAccounts) {
+                throw FederationFailed::because('not_configured');
+            }
+            if ($release['target'] !== null) {
+                self::refuse($provider, $accountId, $managerId, 'link_target_refused', 'management');   // nur für das andere Konto freigegeben (VK4 d)
+            }
+            if ($decision === LinkRequests::ACCOUNT && $accounts->hasOtherLogin($account, $provider)) {
+                self::refuse($provider, $accountId, $managerId, 'confirm_by_person', 'management');   // nur ohne eigenes Anmeldemittel (VK4 b)
+            }
+            if (! $previous && ! $otherIdentity) {
+                throw FederationFailed::because('link_request_other_identity');
+            }
+            LinkRequests::decide((string) $row->id, $accountId, $decision, $release['released_until']);
+            if ($decision === LinkRequests::NEW_ACCOUNT) {
+                IdentityLinks::endRelease(self::issuer($provider), $accountId);
+            }
+            FederationAudit::link($decision === LinkRequests::ACCOUNT ? 'identity.link_confirmed' : 'identity.new_account_allowed', $provider, $accountId, new Actor('user', $managerId), 'management', $previous ? [] : ['cause' => 'other_identity']);
+
+            return [$accounts, $account];
+        });
+        rescue(fn () => $accounts->linkChanged($account, $provider, $decision === LinkRequests::ACCOUNT ? 'confirmed' : 'new_account'));
+    }
+
+    /** @return array{0: AccountResolver&ManagesIdentityLinks, 1: Authenticatable, 2: string, 3: stdClass, 4: array{case: string, target: string|null, released_until: CarbonImmutable, involved: list<string>|null}, 5: bool} */
+    private static function requested(Request $request, string $accountId, string $provider, #[\SensitiveParameter] string $code): array
+    {
+        [$accounts, $manager] = self::manager($request);
+        $account = self::managed($accounts, $manager, $accountId, $provider);
+        $managerId = (string) $manager->getAuthIdentifier();
+        $issuer = self::issuer($provider);
+        $release = IdentityLinks::releaseFor($issuer, $accountId);
+        if ($release !== null && ($release['involved'] === null || in_array(strtolower($managerId), $release['involved'], true))) {
+            self::refuse($provider, $accountId, $managerId, 'confirm_by_other', 'management');
+        }
+        $key = 'eduksx-federation-link-request:'.PseudonymousKey::of('eduksx-federation-link-request-tries', $managerId);
+        $row = $release === null || RateLimiter::tooManyAttempts($key, self::ATTEMPTS) ? null : LinkRequests::byCode($issuer, $code);
+        if ($release === null || $row === null) {
+            DB::afterRollBack(fn () => RateLimiter::hit($key, 300));   // danach, sonst zählt ein Zähler in derselben Datenbank nicht
+            self::refuse($provider, $accountId, $managerId, 'link_request_unknown', 'management');
+        }
+
+        return [$accounts, $account, $managerId, $row, $release, IdentityLinks::wasLinked($issuer, $accountId, (string) $row->identity_key)];
     }
 
     /**
@@ -410,7 +594,7 @@ final class LinkManagement
             if ($by === 'provider') {
                 IdentityLinks::markUnclear($issuer, $accountId);
             } elseif ($by !== 'self' && $links->count() === 1) {
-                IdentityLinks::block($issuer, $accountId, subject: (string) $row->subject);
+                IdentityLinks::block($issuer, $accountId, subject: (string) $row->subject, involved: $actor->type === 'user' && $actor->id !== null ? [$actor->id] : []);
             } elseif ($links->count() === 2) {
                 IdentityLinks::clarify($issuer, $accountId);   // wer löst, hat geklärt, dass die andere gilt
             }

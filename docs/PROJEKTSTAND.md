@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (86): Vorabversion 0.12.0-beta.10 mit #500 (Zugang nach dem Lösen über die Kontoverwaltung, falsch verknüpftes Konto;
+> Rollenkonzept 1.53, E117) und E116 zu #497. Eine Migration ist Pflicht. Offen für 0.12.0: Prüfung auf test.
+>
 > Stand 23.12.2026 (85): Nach der Freigabe einer neuen Verknüpfung gilt nur das bisherige Konto (#497; Rollenkonzept 1.52, E116). Keine
 > Migration. Der Weg über die Kontoverwaltung für Konten ohne Passwort ist #500, freigegeben für 0.12.0.
 >

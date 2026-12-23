@@ -930,7 +930,7 @@ final class IdentReconciliation
             IdentClaims::forgetSubject($provider->issuer, (string) $link->subject);
             FederatedSessions::endSubject($provider->issuer, (string) $link->subject);
             if (IdentityLinks::drop((string) $link->id)) {
-                IdentityLinks::block($provider->issuer, $accountId, $confirmedBy, (string) $link->subject);
+                IdentityLinks::block($provider->issuer, $accountId, $confirmedBy, (string) $link->subject, involved: $confirmedBy);
                 FederationAudit::link('identity.unlinked', $provider->key, $accountId, Actor::system(), 'provider', ['cause' => 'reconciliation']);
             }
         }

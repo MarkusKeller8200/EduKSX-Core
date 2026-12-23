@@ -31,10 +31,12 @@ interface ManagesIdentityLinks
 
     /**
      * Person benachrichtigen (VK4): Die Kontoverwaltung oder der Bestandsabgleich hat die Verknüpfung gelöst (`unlinked`) oder eine neue freigegeben
-     * (`released`). Die Nachricht `unlinked` sagt auch, dass bis zur Freigabe weder neu verknüpft wird noch ein neues Konto entsteht
+     * (`released`), die Verknüpfung nach einer Anfrage bestätigt (`confirmed`) oder ein neues Konto freigegeben (`new_account`; VK4 b, #500).
+     * Nach einer irrtümlichen Verknüpfung (VK4 d): `corrected` an die Person des bisherigen Kontos, `target` an jene des Kontos, das sie
+     * selbst noch bestätigt; beide Nachrichten ohne Angaben zum anderen Konto. Die Nachricht `unlinked` sagt auch, dass bis zur Freigabe weder neu verknüpft wird noch ein neues Konto entsteht
      * (dies längstens 12 Monate), und nennt die zuständige Stelle und den Weg zur Auskunft; nie die handelnde Person. Aufruf nach dem Abschluss; ein Fehler hier macht nichts rückgängig.
      *
-     * @param  'unlinked'|'released'  $change
+     * @param  'unlinked'|'released'|'confirmed'|'new_account'|'corrected'|'target'  $change
      */
     public function linkChanged(Authenticatable $account, string $provider, string $change): void;
 }

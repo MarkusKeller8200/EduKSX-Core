@@ -67,9 +67,10 @@
   </nav>
 
   <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.12.0 <small>Vorabversion 0.12.0-beta.9 zum Testen</small></h2>
+    <h2>Kommt als Nächstes: 0.12.0 <small>Vorabversion 0.12.0-beta.10 zum Testen</small></h2>
     <p class="thema">Passkey-Pflicht für Konten aus Ident und lokale Zuweisungen neben Ident, beide ab Werk aus.</p>
     <ul>
+      <li><span class="tag">Hinzugefügt</span>Wer sein Konto nach dem Lösen einer Verknüpfung nicht selbst bestätigen kann, erhält den Zugang über zwei Personen der Kontoverwaltung (Rollenkonzept 1.53). <strong>Migration nötig:</strong> <code>eduksx-federation-migrations</code>.</li>
       <li><span class="tag">Hinzugefügt</span>Löst die Kontoverwaltung eine Verknüpfung, entsteht für diese Identität bis zur Freigabe kein neues Konto (Rollenkonzept 1.51). <strong>Migrationen nötig:</strong> <code>eduksx-federation-migrations</code> und <code>eduksx-ident-reconciliation-migrations</code>.</li>
       <li><span class="tag">Hinzugefügt</span>Beim Verknüpfen zeigt die Seite, mit welchem Konto bei EduKSX-Ident verknüpft wird, ab Werk aus (<code>eduksx.federation.link_label</code>).</li>
       <li><span class="tag">Hinzugefügt</span>Lokale Zuweisungen gelten auf Wunsch auch neben Ident weiter; je Sitzung zählt genau eine Quelle (Rollenkonzept 1.45 und 1.46). <strong>Migrationen nötig, auch ohne den Schalter:</strong> <code>eduksx-access-state-migrations</code> und <code>eduksx-access-assignment-migrations</code> zusammen mit dem Update; ohne sie scheitert jede Zugriffsprüfung.</li>
