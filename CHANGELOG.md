@@ -7,6 +7,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Konto erst nach einem Hinweis, Name und Adresse in einer zweiten Anfrage (#489; Plan OIDC AM24, Architektur FA8, GR5, GR6):** Die
+  gewöhnliche Anmeldung über Ident verlangt weder Name noch E-Mail-Adresse. Gibt es kein Konto und darf eines entstehen, zeigt
+  Core die Seite `eduksx.federation.account` (Arten der Angaben, Zweck, wer sie sieht, Frist, Auskunft, Datenschutzhinweis der
+  Schule). Erst nach der Bestätigung fordert er die Angaben an, legt das Konto an und zeigt, was übernommen wurde. Abbrechen,
+  Ablauf nach 10 Minuten oder eine andere Person oder Organisation: kein Konto. Das Token mit den Angaben wird nie aufbewahrt.
+  **Im Modul:** Kontomodell mit `Federation\OffersAccount` (`accountNotice()`, `accountProfile()`), `profile_claims` setzen und
+  beim Anbieter die Scopes `profile` und `email` entfernen. Stehen sie dort, kommen die Angaben wie bisher bei jeder Anmeldung;
+  das ist bei der Art `ident` nur auf test erlaubt, in Produktion scheitert die Anmeldung mit `not_configured`. Ohne die Scopes
+  läuft `syncProfile()` nicht. Eine `form-action` in der Content-Security-Policy muss die Adresse von Ident zulassen.
+- **Installation «nur Anmeldung» (#487; AM25, Architektur OA4 c, OA5):** `EDUKSX_FEDERATION_LOGIN_ONLY=true` für Module, die Ident nur zum
+  Anmelden und Verknüpfen bestehender Konten nutzen. Rollen aus dem Token gelten dann nie, die Sitzung ist an keine Organisation gebunden, und es entsteht nie ein Konto. Ein eigener Block
+  `federation` in der Konfiguration des Moduls ergänzt `login_only`, sonst wirkt die Variable nicht. Ident führt die Anwendung
+  ebenfalls als «nur Anmeldung».
+- **Reservierter Schlüssel:** Ein Anbieter kann nicht `konto` heissen (Pfad der Hinweisseite).
 - **Wartefrist der zweiten Person mit Ident (#485; Rollenkonzept 1.48, E111, Architektur MX22):** `RoleClaim::heldFor()` und
   `PlatformClaim::heldFor()` prüfen für eine erteilte Entscheidung, ob das Recht seit mindestens der genannten Zahl Tage (1 bis 29)
   ununterbrochen gilt. Ident nennt dazu im Token den Tag `valid_from`; lokal gilt der späteste Zeitpunkt aus Beginn, Bestätigung und
@@ -74,6 +88,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
+- **Bruch, Anmeldung nur mit einer Rolle (#487; AM25, Architektur OA5):** Core weist ein Token von Ident ohne Rolle für dieses Modul mit
+  `no_assignment` ab, ebenso eines, dessen `eduksx_orgs` und `eduksx_roles` nicht dieselbe Organisation nennen. **Im Modul:** Wer noch keine
+  Rollen aus Ident übernimmt, setzt `EDUKSX_FEDERATION_LOGIN_ONLY=true`; wer sie übernimmt, trägt `access_state.ident_url` ein.
+  `eduksx:anmeldung-pruefen` nennt widersprüchliche Einstellungen. `FakeIdent` stellt ab Werk ein Token mit einer unbekannten Rolle aus und liefert
+  Name und Adresse nur mit dem passenden Scope.
+- **Organisation gewechselt (#487; Architektur OA6, OA8):** Nennt das erneuerte Token eine andere Organisation, endet die Sitzung sofort,
+  und die Person liest auf der Anmeldeseite den Grund, ohne Namen von Organisationen. Schnittstellen antworten mit 401. Jedes
+  solche Ende steht im Sicherheitsprotokoll, ohne die abweichende Organisation. Auch die übrigen Abweisungen wegen der Organisation nennen jetzt
+  den Weg zur Klärung statt nur «hat nicht geklappt».
 - **Ohne Adresse von Ident gilt nichts aus Ident (#476; E110, Architektur MX21) – Bruch:** Ist der Sperrstand eingeschaltet, aber
   `EDUKSX_IDENT_URL` leer, übernimmt der Core keine Meldungen zu Sperren und Zuweisungen und wendet keine Rollen aus Token von
   Ident an. Bestehende Sperren gelten weiter. Nach dem Wiedereintragen gelten Rollen aus Ident und die lokale Anmeldung

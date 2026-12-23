@@ -154,7 +154,7 @@ final class PasskeyEnforcement
      *
      * @param  array<string, mixed>  $claims  geprüfte Claims des ID-Tokens
      */
-    public static function assert(Provider $provider, array $claims): void
+    public static function assert(Provider $provider, #[\SensitiveParameter] array $claims): void
     {
         if (! $provider->isIdent() || self::stage() !== 'on') {
             return;

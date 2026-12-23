@@ -179,6 +179,16 @@ final class Federation
     }
 
     /**
+     * Installation «nur Anmeldung» (`eduksx.federation.login_only`, KONZEPT-ANMELDUNG OA4 c, OA5, #487): Ident dient allein dem
+     * Anmelden und Verknüpfen bestehender Konten. Die Sitzung ist an keine Organisation gebunden, Rollen aus dem Token gelten nie, und
+     * es entsteht nie ein Konto. Mit `$provider` nur, wenn er von der Art `ident` ist.
+     */
+    public static function loginOnly(?Provider $provider = null): bool
+    {
+        return config('eduksx.federation.login_only', false) === true && ($provider === null || $provider->isIdent());
+    }
+
+    /**
      * Konto-ID der angemeldeten Person im Guard der Anmeldung; null ohne Anmeldung.
      *
      * @internal

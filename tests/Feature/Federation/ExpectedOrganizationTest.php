@@ -49,6 +49,7 @@ final class ExpectedOrganizationTest extends TestCase
         parent::defineEnvironment($app);
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         $app['config']->set('eduksx.access_state.enabled', true);
+        $app['config']->set('eduksx.access_state.ident_url', 'https://ident.example');
         $app['config']->set('eduksx.federation.routes', true);
     }
 

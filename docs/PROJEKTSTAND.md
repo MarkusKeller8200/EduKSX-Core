@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (81): Vorabversion 0.12.0-beta.6 mit #489 (Konto erst nach einem Hinweis, Name und Adresse in einer zweiten Anfrage;
+> Plan OIDC AM24) und #487 (Anmeldung nur mit einer Rolle oder als Installation «nur Anmeldung», Ende der Sitzung bei gewechselter
+> Organisation; AM25). Keine Migration. Offen für 0.12.0: #488 und #468.
+>
 > Stand 23.12.2026 (80): Vorabversion 0.12.0-beta.5 mit den Nachträgen zu Ident (#472, #476, #477, #485; Rollenkonzept 1.48) und dem
 > Abmelden ohne aufbewahrte Angaben zur Person (FA8), zum Prüfen auf test.
 >

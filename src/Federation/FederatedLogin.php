@@ -3,15 +3,19 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use EduKSX\Core\Auth\StepUp;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PDOException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -64,9 +68,79 @@ final class FederatedLogin
             return self::login($request, $accounts, $account, $identity, $profile);
         }
 
+        if (Federation::loginOnly(Federation::provider($identity->provider))) {
+            return self::await($request, $identity, null);   // nur bestehende Konten (OA4 c, #487)
+        }
+        if ($accounts instanceof ProvisionsWithProfile && ProfileClaims::onDemand(Federation::provider($identity->provider))) {
+            // Name und Adresse gibt es erst nach dem Hinweis (FA8, #489); ohne Hinweis bleibt nur das Verknüpfen
+            $notice = self::notice($identity, $accounts, $assignment);
+            if ($notice === null) {
+                return self::await($request, $identity, null);
+            }
+            AccountOffer::open($request, $identity, $notice);
+
+            return redirect()->route('eduksx.federation.account');
+        }
+
+        return self::provision($request, $identity, $accounts, $profile, $assignment);
+    }
+
+    /**
+     * Konto nach der bestätigten Hinweisseite anlegen (FA8, #489) und die Person der ersten Anfrage anmelden. Die Angaben der zweiten
+     * gehen nur an `provisionWithProfile()`. Gibt es das Konto dem Modul nach schon, folgt die Bestätigung wie beim Verknüpfen.
+     *
+     * @internal
+     *
+     * @param  Identity  $second  Identität der zweiten Anfrage; nennt dieselbe Person und Organisation
+     * @param  array<string, ?string>  $profile
+     */
+    public static function createAccount(Request $request, AccountOffer $offer, Identity $second, AccountResolver $accounts, #[\SensitiveParameter] array $profile, ?ModuleAssignment $assignment): Response
+    {
+        $first = $offer->identity;
+        if ($first->provider !== $second->provider || ! hash_equals($first->issuer, $second->issuer) || ! hash_equals($first->subject, $second->subject)) {
+            throw FederationFailed::because('subject_mismatch');
+        }
+        if ($first->organizationId === null || $first->organizationId !== $second->organizationId) {
+            throw FederationFailed::because('organization_mismatch');
+        }
+        if (IdentityLinks::accountFor($first) !== null) {
+            return self::complete($request, $first, $accounts);   // inzwischen verknüpft, z. B. in einem anderen Fenster
+        }
+        if (self::reconciliationBlocks($first, null)) {
+            throw FederationFailed::because('account_locked');
+        }
+        if (self::notice($first, $accounts, $assignment) === null) {
+            throw FederationFailed::because('account_not_allowed');
+        }
+
+        return self::provision($request, $first, $accounts, $profile, $assignment, $offer->logout, $offer->notice);
+    }
+
+    /** Statt eines neuen Kontos das bisherige verknüpfen (Hinweisseite, #489). */
+    public static function linkInstead(Request $request, AccountOffer $offer): Response
+    {
+        AccountOffer::close($request);
+
+        return self::await($request, $offer->identity, null, $offer->logout, $offer->openedAt);
+    }
+
+    /** Hinweis des Moduls; null, wenn kein Konto entstehen darf. Verlangt eine Rolle in einer Organisation (GR5). */
+    private static function notice(Identity $identity, AccountResolver $accounts, ?ModuleAssignment $assignment): ?AccountNotice
+    {
+        return $accounts instanceof OffersAccount && $assignment !== null && $assignment->organizationId !== null && $assignment->roles !== []
+            ? $accounts->accountNotice($identity, $assignment) : null;
+    }
+
+    /**
+     * @param  array<string, ?string>  $profile
+     * @param  array<mixed>|null  $logout
+     * @param  AccountNotice|null  $created  nach der Hinweisseite: danach die übernommenen Angaben zeigen
+     */
+    private static function provision(Request $request, Identity $identity, AccountResolver $accounts, #[\SensitiveParameter] array $profile, ?ModuleAssignment $assignment, ?array $logout = null, ?AccountNotice $created = null): Response
+    {
         // Profilangaben nur mit Zuweisung zum Modul: ohne sie entsteht kein Datensatz (KONZEPT-ANMELDUNG §4, #414)
         // Anlegen und Verknüpfen zusammen: nie ein Konto ohne Verknüpfung zurücklassen, das keine Löschung aus Ident erreicht
-        $account = DB::transaction(function () use ($accounts, $identity, $profile, $assignment): ?Authenticatable {
+        $account = self::withoutValues($profile, fn (): ?Authenticatable => DB::transaction(function () use ($accounts, $identity, $profile, $assignment): ?Authenticatable {
             $account = $accounts instanceof ProvisionsWithProfile
                 ? ($assignment !== null ? $accounts->provisionWithProfile($identity, $profile, $assignment) : null)
                 : $accounts->provision($identity);
@@ -78,14 +152,51 @@ final class FederatedLogin
             }
 
             return $account;
-        });
+        }));
         if ($account !== null) {
             FederationAudit::record('identity.linked', $identity->provider, (string) $account->getAuthIdentifier(), organizationId: $identity->organizationId);
+            $response = self::login($request, $accounts, $account, $identity, $created !== null ? [] : $profile, $logout);
 
-            return self::login($request, $accounts, $account, $identity, $profile);
+            return $created !== null ? self::showCreated($request, $account, $created, $response) : $response;
         }
 
-        return self::await($request, $identity, null);
+        return self::await($request, $identity, null, $logout);
+    }
+
+    /**
+     * Angaben zur Person beim Speichern: Eine Meldung der Datenbank kann ihre Werte nennen, z. B. eine schon vergebene Adresse. Sie wird
+     * darum durch einen festen Grund ohne die ursprüngliche Ausnahme ersetzt; im Anwendungsprotokoll steht nur ihr Code (#489).
+     *
+     * @template T
+     *
+     * @param  array<string, ?string>  $profile
+     * @param  Closure(): T  $save
+     * @return T
+     */
+    private static function withoutValues(#[\SensitiveParameter] array $profile, Closure $save): mixed
+    {
+        try {
+            return $save();
+        } catch (PDOException $e) {
+            if ($profile === []) {
+                throw $e;
+            }
+            $code = (string) $e->getCode();
+        }
+        Log::error('Angaben aus der Anmeldung konnten nicht gespeichert werden.', ['sqlstate' => preg_match('/^[0-9A-Z]{1,5}$/', $code) === 1 ? $code : null]);
+
+        throw FederationFailed::because('account_not_saved');
+    }
+
+    /** Nach dem Anlegen zuerst die Seite mit den übernommenen Angaben, danach das Ziel des Moduls (GR6). */
+    private static function showCreated(Request $request, Authenticatable $account, AccountNotice $notice, Response $response): Response
+    {
+        if (! $response instanceof RedirectResponse || Federation::currentAccount() !== (string) $account->getAuthIdentifier()) {
+            return $response;   // das Modul zeigt selbst eine Seite oder meldet erst nach seinem eigenen Faktor an
+        }
+        $request->session()->put(AccountOffer::SESSION_CREATED, ['account' => (string) $account->getAuthIdentifier(), 'to' => $response->getTargetUrl(), 'correction' => $notice->correction, 'at' => CarbonImmutable::now()->getTimestamp()]);
+
+        return $response->setTargetUrl(route('eduksx.federation.account.created'));
     }
 
     /**
@@ -112,8 +223,13 @@ final class FederatedLogin
         return self::await($request, $identity, $accountId);
     }
 
-    /** Identität bis zur Bestätigung merken; mit `$accountId` lässt sich nur dieses Konto bestätigen. */
-    private static function await(Request $request, Identity $identity, ?string $accountId): Response
+    /**
+     * Identität bis zur Bestätigung merken; mit `$accountId` lässt sich nur dieses Konto bestätigen.
+     *
+     * @param  array<mixed>|null  $logout  Angaben für die Abmeldung, wenn die Anmeldung schon vorher begann
+     * @param  int|null  $since  Beginn der Frist, wenn die Anmeldung schon vorher begann
+     */
+    private static function await(Request $request, Identity $identity, ?string $accountId, ?array $logout = null, ?int $since = null): Response
     {
         $request->session()->put(self::SESSION, Crypt::encryptString((string) json_encode([
             'provider' => $identity->provider,
@@ -121,12 +237,12 @@ final class FederatedLogin
             'subject' => $identity->subject,
             'tenant_id' => $identity->tenantId,
             'object_id' => $identity->objectId,
-            'at' => CarbonImmutable::now()->getTimestamp(),
+            'at' => $since ?? CarbonImmutable::now()->getTimestamp(),
         ] + ($accountId !== null ? ['account' => $accountId] : [])
             + (($handle = self::keepOrganization($identity)) !== null ? ['organization' => $handle] : [])
             + (is_string($label = $request->attributes->get(Federation::LINK_LABEL)) ? ['label' => $label] : [])   // nur zur Anzeige (#455)
             // Abmeldung vom Anbieter während der Bestätigung (#415), nur HMAC-Werte
-            + (FederatedSessions::enabled() ? ['logout' => FederatedSessions::describe($identity)] : []))));
+            + (FederatedSessions::enabled() ? ['logout' => $logout ?? FederatedSessions::describe($identity)] : []))));
 
         return redirect()->route('eduksx.federation.link');
     }
@@ -279,7 +395,7 @@ final class FederatedLogin
     private static function login(Request $request, AccountResolver $accounts, Authenticatable $account, Identity $identity, #[\SensitiveParameter] array $profile = [], ?array $logout = null, ?string $organizationId = null): Response
     {
         if ($profile !== [] && $accounts instanceof ProfileSync) {
-            $accounts->syncProfile($account, $profile);
+            self::withoutValues($profile, fn () => $accounts->syncProfile($account, $profile));
         }
         if (Federation::currentAccount() !== (string) $account->getAuthIdentifier()) {
             StepUp::forget($request);   // Bestätigung einer anderen Person in diesem Browser gilt nicht weiter (#427)

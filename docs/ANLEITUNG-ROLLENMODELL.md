@@ -114,6 +114,15 @@ AccessGates::registerFromRequest();
   Konfigurationsversion (E56) und legt sie in die Anfrage. Das Modul braucht keinen eigenen Code zum Lesen des Tokens.
 - Scheitert die Erneuerung, verweigern die Gates; `request()->attributes->get(IdentClaims::FAILURE)` nennt den festen
   Code (zum Beispiel für den Hinweis «bitte neu anmelden»).
+- Nennt das erneuerte Token eine andere Organisation, endet die Sitzung, und die Middleware leitet mit Hinweis zur Anmeldeseite (OA6).
+  Die Anmeldeseite zeigt dafür `session(Federation::FAILURE)` an.
+- Ohne Rolle für dieses Modul gibt es keine Anmeldung über Ident (OA5). Nutzt das Modul Ident vorerst nur zum Anmelden und
+  Verknüpfen, setzt es `EDUKSX_FEDERATION_LOGIN_ONLY=true` und lässt `eduksx.access_state.ident_url`
+  leer. Ein eigener Block `federation` braucht dafür den Schlüssel `login_only`; Ident führt die Anwendung ebenfalls als «nur Anmeldung».
+- Konten aus Ident: Das Kontomodell setzt `Federation\OffersAccount` um. Core zeigt vor dem Anlegen die Hinweisseite und fordert Name
+  und Adresse erst nach der Bestätigung an (GR6, FA8). `accountNotice()` gibt null zurück, wenn die Installation die Organisation nicht führt oder
+  sie gesperrt ist; die Texte nennen Zweck, Einsicht, Frist, Auskunft und den Datenschutzhinweis der Schule. In
+  `provisionWithProfile()` nur speichern, was GR6 nennt.
 - Meldet die Prüfung `step_up_required`, gibt `ResolveIdentClaims::stepUp($request)` die Antwort: im Browser zur
   Bestätigung bei Ident, bei API-Aufrufen 423.
 - Pflicht im Modul (Auflage P221-7): den Cache-Store im eigenen Datenschutzdokument nennen; ist es ein Datenbank-Cache,

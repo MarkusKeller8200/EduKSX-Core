@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Federation\AccountOffer;
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
 use EduKSX\Core\Federation\FederatedLogin;
@@ -16,6 +17,7 @@ use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\LinkLabel;
 use EduKSX\Core\Federation\PasskeyEnforcement;
+use EduKSX\Core\Federation\ProfileClaims;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
@@ -133,16 +135,26 @@ final class FederationController
             }
             if (! $pending['step_up']) {
                 self::assertOrganization($config, $identity, $pending['organization'], (string) ($query['state'] ?? ''));
+                IdentClaims::assertAccepted($config, $claims);
+                if (Federation::loginOnly($config)) {
+                    $identity = $identity->withoutOrganization();   // die Sitzung ist an keine gebunden, auch nicht im Protokoll (OA5)
+                }
             }
         } catch (FederationFailed $e) {
             if ($tokens !== null) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // ID-Token abgewiesen (#405)
+            }
+            if ($pending !== null && $pending['account_offer'] !== null) {
+                self::dropOffer($request);   // kein Konto, auch kein zweiter Versuch mit derselben Hinweisseite (FA8, #489)
             }
 
             return $pending !== null && $pending['step_up'] ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
         } catch (Throwable $e) {
             if ($tokens !== null) {
                 IdentClaims::revokeUnused($request, $config, $tokens);   // unerwarteter Fehler: Token nicht zurücklassen (#409)
+            }
+            if ($pending !== null && $pending['account_offer'] !== null) {
+                self::dropOffer($request);
             }
 
             throw $e;
@@ -151,6 +163,9 @@ final class FederationController
             return $config->isIdent()
                 ? $this->completeIdentStepUp($request, $config, $identity, $claims, $tokens, $pending['nonce'], $pending['at'])
                 : $this->completeStepUp($request, $config, $identity);
+        }
+        if ($pending['account_offer'] !== null) {
+            return $this->completeAccount($request, $config, $identity, $claims, $tokens, $pending['account_offer']);
         }
         $kept = false;
 
@@ -177,6 +192,12 @@ final class FederationController
                 // Claims für die Zugriffsprüfung (#221): nur Art ident, verschlüsselt ausserhalb der Sitzung (P3a)
                 IdentClaims::store($request, $config, $claims, $tokens, $pending['nonce'], (string) $after->getAuthIdentifier());
                 $kept = true;
+            } elseif ($request->attributes->get(AccountOffer::OPENED) === true) {
+                IdentClaims::hold($request, $config, $claims, $tokens, $pending['nonce']);   // bis zum Anlegen des Kontos (FA8, AB2, #489)
+                $kept = true;
+            }
+            if ($request->attributes->get(AccountOffer::OPENED) !== true) {
+                self::dropOffer($request);   // Hinweisseite einer früheren Anmeldung, allenfalls einer anderen Person
             }
 
             return self::noReferrer($response);
@@ -187,6 +208,50 @@ final class FederationController
                 IdentClaims::revokeUnused($request, $config, $tokens);   // niemand angemeldet: Token wird nicht gebraucht (#405)
             }
         }
+    }
+
+    /**
+     * Zweite Anfrage nach der Hinweisseite abschliessen (FA8, #489): Konto anlegen und die Person der ersten Anfrage anmelden. Das
+     * Token dieser Anfrage wird nie aufbewahrt; für Zugriffsprüfung und Abmelden gilt das minimale der ersten (AB2). Ein eigener
+     * Abschluss (completeUsing) läuft dabei nicht.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function completeAccount(Request $request, Provider $config, Identity $identity, #[\SensitiveParameter] array $claims, TokenSet $tokens, string $handle): Response
+    {
+        $adopted = false;
+        try {
+            $offer = AccountOffer::pull($request, $handle);
+            if ($offer === null || ! IdentClaims::held($request)) {
+                throw FederationFailed::because('account_offer_expired');
+            }
+            PasskeyEnforcement::assert($config, $claims);
+            $request->session()->regenerate();
+            IdentModules::forget($request->session());
+            $response = FederatedLogin::createAccount($request, $offer, $identity, Federation::accounts() ?? throw FederationFailed::because('not_configured'), ProfileClaims::forAccount($claims), IdentClaims::assignment($config, $claims));
+            // nur in die Sitzung der Person, der das Konto gehört: Meldet das Modul erst nach seinem eigenen Faktor an, ist hier noch
+            // niemand oder jemand anderes angemeldet
+            $account = Federation::currentAccount();
+            if ($account !== null && FederatedLogin::pending($request) === null && $account === IdentityLinks::accountFor($offer->identity)) {
+                $adopted = IdentClaims::adopt($request, $config, $account);
+            }
+
+            return self::noReferrer($response);
+        } catch (FederationFailed $e) {
+            return $this->failed($request, $e);
+        } finally {
+            IdentClaims::revokeUnused($request, $config, $tokens);   // nicht verlangt, aber allenfalls geliefert
+            if (! $adopted) {
+                IdentClaims::releaseHeld($request);
+            }
+        }
+    }
+
+    /** Offene Hinweisseite samt den minimalen Tokens der ersten Anfrage verwerfen (#489). */
+    private static function dropOffer(Request $request): void
+    {
+        AccountOffer::close($request);
+        IdentClaims::releaseHeld($request);
     }
 
     /**
@@ -247,7 +312,7 @@ final class FederationController
         } catch (FederationFailed $e) {
             IdentClaims::revokeUnused($request, $config, $tokens);   // die laufende Sitzung behält ihr eigenes Token (#405)
 
-            return self::user() === null ? $this->failed($request, $e) : $this->stepUpFailed($request, $config, $e);
+            return self::user() === null ? $this->failed($request, $e, message: $e->reason === 'organization_mismatch' ? (string) __('eduksx::auth.federation_organization_changed') : null) : $this->stepUpFailed($request, $config, $e);
         } catch (Throwable $e) {
             IdentClaims::revokeUnused($request, $config, $tokens);   // unerwarteter Fehler; ein schon übernommenes Token bleibt (#409)
 
@@ -302,6 +367,8 @@ final class FederationController
             FederationAudit::record('logout.succeeded', $key, (string) $user->getAuthIdentifier(), organizationId: IdentClaims::organization($request, $key));
         }
         $taken = IdentClaims::take($request);   // Claims und Token weg (P221-5)
+        $held = IdentClaims::takeHeld($request);   // offene Hinweisseite in derselben Sitzung (#489)
+        AccountOffer::close($request);
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();
         $request->session()->invalidate();
@@ -309,6 +376,7 @@ final class FederationController
 
         // nur ein Pfad im eigenen Modul, nie eine fremde Adresse (keine offene Weiterleitung)
         $path = (string) config('eduksx.federation.after_logout', '/');
+        IdentClaims::revokeTaken($held);
         $after = url(str_starts_with($path, '/') && ! str_starts_with($path, '//') && ! str_contains($path, '\\') ? $path : '/');
         $provider = is_string($key) ? Federation::provider($key) : null;
         if ($provider !== null) {
@@ -355,8 +423,11 @@ final class FederationController
         return $e->reason === 'passkey_required' && is_string($url) && str_starts_with($url, 'https://') ? [Federation::PASSKEY_SETUP => $url] : [];
     }
 
-    /** @param  ?string  $accountId  nur bei `passkey_required` (PM8); sonst bleibt das Konto aus dem Eintrag */
-    private function failed(Request $request, FederationFailed $e, ?string $accountId = null): Response
+    /**
+     * @param  ?string  $accountId  nur bei `passkey_required` (PM8); sonst bleibt das Konto aus dem Eintrag
+     * @param  ?string  $message  eigener Hinweis an die Person
+     */
+    private function failed(Request $request, FederationFailed $e, ?string $accountId = null, ?string $message = null): Response
     {
         $request->attributes->set(Federation::FAILURE, $e->reason);
         // der Anbieter behielte sonst seine Sitzung ohne den verlangten Faktor; nur Ident belegt eine neue Anmeldung sicher
@@ -367,6 +438,6 @@ final class FederationController
         FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason);   // nie mit Organisation (AI2)
 
         return self::noReferrer(redirect((string) config('eduksx.auth.login_path', '/anmelden'))
-            ->with([Federation::FAILURE => self::message($e, $e->message())] + self::setupLink($e)));
+            ->with([Federation::FAILURE => self::message($e, $message ?? $e->message())] + self::setupLink($e)));
     }
 }

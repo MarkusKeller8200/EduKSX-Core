@@ -57,6 +57,7 @@ final class FreshLoginAndProvisioningTest extends TestCase
             ['id' => '18', 'login' => 'andere@example.test', 'password' => 'Passwort-0002'],
         ]);
         Federation::accountsUsing($this->accounts);
+        config(['eduksx.federation.login_only' => true]);   // Token ohne Rolle, solange assigned() nichts zuweist
         Route::middleware('web')->get('/neu-anmelden', fn (Request $request) => Federation::start($request, 'ident', freshLogin: true));
         Route::middleware('web')->get('/konto/verknuepfen', fn (Request $request) => Federation::startLink($request, 'ident'));
     }
@@ -71,6 +72,7 @@ final class FreshLoginAndProvisioningTest extends TestCase
 
     private function assigned(): void
     {
+        config(['eduksx.federation.login_only' => false]);
         $this->ident->roles = ['registry' => [['role' => 'reader', 'scopes' => ['site' => 'site-nord'], 'inherited' => false, 'assignment' => 'a-1', 'source_role' => 'pedagogy.teacher']]];
     }
 
@@ -228,6 +230,7 @@ final class FreshLoginAndProvisioningTest extends TestCase
 
     public function test_plattformrolle_allein_genuegt_als_zuweisung(): void
     {
+        config(['eduksx.federation.login_only' => false]);
         $this->ident->platform = ['version' => 'v1', 'actor' => 'person', 'modules' => ['registry' => [['role' => 'support', 'assignment' => 'p-1', 'valid_until' => '2027-01-31T00:00:00Z']]]];
         foreach ([[], null] as $roles) {
             $this->ident->roles = $roles;

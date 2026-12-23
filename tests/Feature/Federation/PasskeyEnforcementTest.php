@@ -81,6 +81,7 @@ final class PasskeyEnforcementTest extends TestCase
         $this->ident = FakeIdent::install(module: 'registry');
         $this->ident->subject = 'sub-admin';
         $this->ident->roles = null;
+        config(['eduksx.federation.login_only' => true]);
         $this->accounts = new EnforcementTestAccounts([
             ['id' => self::ADMIN, 'privileged' => true],
             ['id' => self::TEACHER],

@@ -12,6 +12,12 @@ use InvalidArgumentException;
  * im Token, kommt er als null an, damit eine Berichtigung oder Entfernung im Modul ankommt. Nennt Ident die E-Mail-Adresse nicht als bestätigt
  * (`email_verified` ist nicht true), fehlt der Schlüssel `email` ganz: Das Modul lässt seine Adresse dann unverändert (#414).
  *
+ * **Erst beim Anlegen eines Kontos (KONZEPT-ANMELDUNG FA8, #489):** Verlangt der Anbieter der Art `ident` weder `profile` noch
+ * `email` in seinen Scopes, bleibt die gewöhnliche Anmeldung minimal. Core fordert die Angaben dann nur in einer zweiten Anfrage
+ * an, nach der bestätigten Hinweisseite und nur für ein neues Konto ({@see OffersAccount}); `syncProfile()` läuft nicht, also
+ * bleiben die Angaben bestehender Konten unverändert. Stehen die Scopes beim Anbieter, kommen die Angaben bei jeder Anmeldung;
+ * das ist bei der Art `ident` nur ein Übergang und in Produktion abgewiesen.
+ *
  * Core legt die Angaben nie in Sitzung, Cache oder Protokoll und nie in eine Ausnahme.
  *
  * @experimental
@@ -39,6 +45,42 @@ final class ProfileClaims
         return $claims;
     }
 
+    /**
+     * Fordert dieser Anbieter Name und Adresse nur für ein neues Konto an (#489)?
+     *
+     * @internal
+     */
+    public static function onDemand(?Provider $provider): bool
+    {
+        return $provider !== null && $provider->isIdent() && $provider->key === config('eduksx.federation.ident_provider')
+            && array_intersect($provider->scopes, ['profile', 'email']) === [] && array_diff((array) config('eduksx.federation.profile_claims', []), ['locale']) !== [];
+    }
+
+    /**
+     * Angaben für ein neues Konto nach der Hinweisseite: höchstens Name und E-Mail-Adresse (KONZEPT-ROLLEN GR6), nie die Sprache.
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    public static function accountClaims(): array
+    {
+        return array_values(array_diff(self::configured(), ['locale']));
+    }
+
+    /**
+     * Scopes für die freigegebenen Angaben, nie mehr als nötig (Q2).
+     *
+     * @internal
+     *
+     * @param  list<string>|null  $claims  ohne Angabe alle freigegebenen
+     * @return list<string>
+     */
+    public static function scopes(?array $claims = null): array
+    {
+        return array_values(array_unique(array_map(fn (string $c): string => self::SCOPE[$c], $claims ?? self::configured())));
+    }
+
     /** Einrichtung prüfen: null, wenn passend; sonst ein Hinweis (Liste ungültig oder Scope beim Anbieter fehlt). */
     public static function misconfiguration(?Provider $provider): ?string
     {
@@ -50,7 +92,14 @@ final class ProfileClaims
         if ($provider === null) {
             return null;
         }
-        $needed = array_values(array_unique(array_map(fn (string $c): string => self::SCOPE[$c], $claims)));
+        if (self::onDemand($provider)) {
+            return Federation::accounts() instanceof OffersAccount ? null
+                : "Anbieter «{$provider->key}» liefert die profile_claims nur für ein neues Konto; das Kontomodell des Moduls setzt Federation\\OffersAccount nicht um.";
+        }
+        $needed = self::scopes();
+        if ($claims !== [] && $provider->isIdent() && app()->environment('production', 'prod')) {
+            return "Anbieter «{$provider->key}» fordert Name oder E-Mail-Adresse bei jeder Anmeldung an; das ist nur auf test erlaubt. Scopes profile und email entfernen, Core fragt dann erst beim Anlegen eines Kontos.";
+        }
         $missing = array_diff($needed, $provider->scopes);
         if ($missing !== []) {
             return "Anbieter «{$provider->key}» fordert die Scopes ".implode(', ', $missing).' nicht an, die profile_claims brauchen.';
@@ -79,12 +128,39 @@ final class ProfileClaims
         } catch (InvalidArgumentException $e) {
             throw FederationFailed::because('not_configured', $e);
         }
+        if (self::onDemand($provider)) {
+            return [];   // nicht angefordert: auch dann nicht übernehmen, wenn der Anbieter sie ungefragt liefert
+        }
         if ($configured === []) {
             return [];
         }
         if (self::misconfiguration($provider) !== null) {
             throw FederationFailed::because('not_configured');
         }
+
+        return self::pick($configured, $claims);
+    }
+
+    /**
+     * Angaben aus der zweiten Anfrage für ein neues Konto (#489).
+     *
+     * @internal
+     *
+     * @param  array<string, mixed>  $claims
+     * @return array<string, ?string>
+     */
+    public static function forAccount(#[\SensitiveParameter] array $claims): array
+    {
+        return self::pick(self::accountClaims(), $claims);
+    }
+
+    /**
+     * @param  list<string>  $configured
+     * @param  array<string, mixed>  $claims
+     * @return array<string, ?string>
+     */
+    private static function pick(array $configured, #[\SensitiveParameter] array $claims): array
+    {
         $profile = [];
         foreach ($configured as $claim) {
             $value = $claims[$claim] ?? null;
