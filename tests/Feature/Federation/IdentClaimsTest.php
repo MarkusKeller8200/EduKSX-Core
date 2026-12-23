@@ -13,6 +13,7 @@ use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
@@ -282,6 +283,51 @@ final class IdentClaimsTest extends TestCase
             $this->assertStringContainsString('"'.$reason.'"', (string) $entry->details);
         }
         $this->assertGuest();
+    }
+
+    /** Nach einer Abweisung des Kontos führt ein Link zur Kontoauswahl; bei Ausfall und Einrichtungsfehler nicht (#508). */
+    public function test_anderes_konto_nach_der_abweisung(): void
+    {
+        $login = fn (string $path = '/anmelden/extern/ident') => $this->get($this->ident->authorize((string) $this->get($path)->headers->get('Location')));
+        $prompt = fn (): ?string => $this->ident->authorizations[array_key_last($this->ident->authorizations)]['prompt'] ?? null;
+        foreach (['down', 'invalid_client'] as $mode) {
+            $this->ident->mode = $mode;
+            $login()->assertRedirect('/anmelden')->assertSessionMissing(Federation::OTHER_ACCOUNT);
+        }
+        $this->ident->mode = 'refused';
+        $response = $login()->assertRedirect('/anmelden')->assertSessionHas(Federation::OTHER_ACCOUNT);
+        $link = (string) session(Federation::OTHER_ACCOUNT);
+        $this->assertStringEndsWith('/anmelden/extern/ident?konto=waehlen', $link);   // weder Konto noch Grund
+        $this->assertNull($prompt());
+        $response->assertRedirect('/anmelden');
+
+        // ohne den Link bleibt die gewöhnliche Anmeldung ohne Rückfrage
+        $login();
+        $this->assertNull($prompt());
+        $this->ident->mode = 'ok';
+        $login($link);
+        $this->assertSame('select_account', $prompt());
+        $this->assertArrayNotHasKey('max_age', $this->ident->authorizations[array_key_last($this->ident->authorizations)]);
+        $this->assertAuthenticated();
+        // nur der eine Wert zählt
+        $location = (string) $this->get('/anmelden/extern/ident?konto=anderes')->headers->get('Location');
+        $this->assertStringNotContainsString('prompt=', $location);
+
+        // eine angemeldete Person (z. B. beim Verknüpfen) erhält den Link nicht
+        $this->ident->mode = 'refused';
+        $login()->assertSessionHas(Federation::FAILURE)->assertSessionMissing(Federation::OTHER_ACCOUNT);
+        // eine verlangte neue Anmeldung geht vor (#396)
+        $this->withSession([Federation::SESSION_REAUTHENTICATE => 'ident']);
+        $this->assertStringContainsString('prompt=login', (string) $this->get($link)->headers->get('Location'));
+    }
+
+    /** Dieselbe Hilfe in allen Fällen mit derselben Meldung (OA8), sonst verriete der Link den Grund. */
+    public function test_anderes_konto_verraet_den_grund_nicht(): void
+    {
+        foreach (FederationFailed::REASONS as $reason) {
+            $failed = FederationFailed::because($reason);
+            $this->assertSame($failed->message() === __('eduksx::auth.federation_organization_refused'), $failed->refusesAccount(), $reason);
+        }
     }
 
     public function test_widerspruechliche_organisation_wird_abgewiesen(): void

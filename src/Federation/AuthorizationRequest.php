@@ -30,17 +30,20 @@ final class AuthorizationRequest
     /** Bestätigung mit dem zweiten Faktor beim Anbieter (R7, #221): frische Anmeldung verlangen; `acr_values` wertet kein Anbieter aus (#402). */
     public const STEP_UP_PARAMETERS = ['prompt' => 'login', 'max_age' => '0'];
 
+    /** Der Anbieter fragt nach dem Konto, statt die offene Sitzung zu nehmen (#508). */
+    public const CHOOSE_ACCOUNT_PARAMETERS = ['prompt' => 'select_account'];
+
     /** Scope, mit dem ein Modul bei Ident die Organisation des Tokens anfordert (E23, EduKSX-Ident `ClaimsController`). */
     public const ORGANIZATION_SCOPE = 'urn:eduksx:org:';
 
-    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7), mit `$freshLogin` als neue Anmeldung ({@see Federation::start()}, #419); `$linkFor`: Konto, das verknüpft werden soll ({@see Federation::startLink()}); `$organizationId`: Organisation, für die das Token gelten soll, nur Art `ident` (#439); `$linkLabel`: Bezeichnung des Kontos beim Anbieter anfordern ({@see LinkLabel}, #455). */
-    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false, bool $freshLogin = false, ?string $linkFor = null, ?string $organizationId = null, bool $linkLabel = false): string
+    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7), mit `$freshLogin` als neue Anmeldung ({@see Federation::start()}, #419); `$linkFor`: Konto, das verknüpft werden soll ({@see Federation::startLink()}); `$organizationId`: Organisation, für die das Token gelten soll, nur Art `ident` (#439); `$linkLabel`: Bezeichnung des Kontos beim Anbieter anfordern ({@see LinkLabel}, #455); `$chooseAccount`: nach dem Konto fragen (#508). */
+    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false, bool $freshLogin = false, ?string $linkFor = null, ?string $organizationId = null, bool $linkLabel = false, bool $chooseAccount = false): string
     {
         $labelScope = $linkLabel ? LinkLabel::scope($provider) : null;
         $scopes = [...$provider->scopes, ...array_diff([$labelScope ?? ''], $provider->scopes, [''])];
 
         return self::url($request, $provider, $metadata, $redirectUri, $scopes, $organizationId, $stepUp || $freshLogin,
-            ['step_up' => $stepUp, 'fresh_login' => $freshLogin, 'link_for' => $linkFor] + ($labelScope !== null ? ['link_label' => true] : []));
+            ['step_up' => $stepUp, 'fresh_login' => $freshLogin, 'link_for' => $linkFor] + ($labelScope !== null ? ['link_label' => true] : []), $chooseAccount);
     }
 
     /**
@@ -58,7 +61,7 @@ final class AuthorizationRequest
      * @param  array<int, string>  $scopes
      * @param  array<string, mixed>  $purpose  Angaben zum Zweck der Anfrage für den Rücksprung
      */
-    private static function url(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, array $scopes, ?string $organizationId, bool $reauthenticate, array $purpose): string
+    private static function url(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, array $scopes, ?string $organizationId, bool $reauthenticate, array $purpose, bool $chooseAccount = false): string
     {
         $state = self::random();
         $nonce = self::random();
@@ -79,7 +82,7 @@ final class AuthorizationRequest
             'nonce' => $nonce,
             'code_challenge' => self::challenge($verifier),
             'code_challenge_method' => 'S256',
-        ] + ($reauthenticate ? self::STEP_UP_PARAMETERS : []), '', '&', PHP_QUERY_RFC3986);
+        ] + ($reauthenticate ? self::STEP_UP_PARAMETERS : ($chooseAccount ? self::CHOOSE_ACCOUNT_PARAMETERS : [])), '', '&', PHP_QUERY_RFC3986);
 
         return $metadata->authorizationEndpoint.(str_contains($metadata->authorizationEndpoint, '?') ? '&' : '?').$query;
     }
