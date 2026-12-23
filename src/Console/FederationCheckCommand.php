@@ -10,6 +10,7 @@ use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Jwks;
+use EduKSX\Core\Federation\LinkLabel;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Http\Middleware\EndFederatedSession;
@@ -109,6 +110,18 @@ final class FederationCheckCommand extends Command
                 return self::FAILURE;
             }
             $this->info('Zugriffstoken von Diensten: eingeschaltet.');
+        }
+        try {
+            $label = LinkLabel::configured();
+        } catch (InvalidArgumentException $e) {
+            $this->error('Bezeichnung beim Verknüpfen (#455): '.$e->getMessage());
+
+            return self::FAILURE;
+        }
+        if ($label !== null && LinkLabel::scope($provider) === null) {
+            $this->warn('Bezeichnung beim Verknüpfen: wirkt nur beim Anbieter der Art «ident», den eduksx.federation.ident_provider nennt.');
+        } elseif ($label !== null) {
+            $this->info("Bezeichnung beim Verknüpfen: {$label}. Der Anbieter muss sie samt email_verified im ID-Token nennen (Zitadel: «User Info inside ID Token» der Anwendung).");
         }
         if ($provider->key === IdentAccountEvents::providerKey()) {
             $problem = IdentAccountEvents::misconfiguration();

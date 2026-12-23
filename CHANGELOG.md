@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Ident-Konto vor dem Verknüpfen anzeigen (#455):** Mit `eduksx.federation.link_label` = `email` (ab Werk aus) sieht die Person,
+  mit welchem Konto bei EduKSX-Ident sie verknüpft, und kann abbrechen. Core fordert die bestätigte Adresse nur beim Verknüpfen
+  an (`Federation::startLink()` oder `start(…, linkLabel: true)`), hält sie höchstens 10 Minuten verschlüsselt in der Sitzung und
+  speichert sie nie. Eigene Seiten nutzen `FederatedLogin::pendingLabel()` und `cancel()`. Veröffentlichte Ansichten
+  `federation-link` ergänzen `$label` und `$cancel`. Keine Migration. **Im Modul:** Zweck in der
+  `DATENSCHUTZ.md` nennen; ein eigener Block `federation` in der Konfiguration ergänzt `link_label`.
 - **Passkey-Pflicht für Konten aus Ident durchsetzen (#396, #413; KONZEPT-ANMELDUNG §3d PM1 bis PM8, PD1 bis PD12), ab
   Werk aus:** `Federation\PasskeyEnforcement` weist bei Stand `on` eine Anmeldung oder Bestätigung über Ident ab, wenn das
   Konto unter der Pflicht steht (`eduksx_passkey_required` im ID-Token) und der Passkey-Beleg fehlt. Fehlt das Merkmal,

@@ -26,7 +26,8 @@ use Symfony\Component\HttpFoundation\Response;
  *    (nach der Bestätigung gilt die Anmeldung deshalb als ohne Faktor des Anbieters). Das Subjekt ist für die
  *    Verknüpfung nötig (begründete Ausnahme von «nie `subject` in der Sitzung», Datenschutzprüfung Etappe 4).
  *
- * Eine gleiche E-Mail-Adresse verknüpft nie (Core kennt sie nicht).
+ * Eine gleiche E-Mail-Adresse verknüpft nie. Mit `eduksx.federation.link_label` liegt sie bis zur Bestätigung im selben
+ * verschlüsselten Eintrag, nur zur Anzeige für die Person ({@see pendingLabel()}, #455).
  *
  * @experimental
  */
@@ -123,6 +124,7 @@ final class FederatedLogin
             'at' => CarbonImmutable::now()->getTimestamp(),
         ] + ($accountId !== null ? ['account' => $accountId] : [])
             + (($handle = self::keepOrganization($identity)) !== null ? ['organization' => $handle] : [])
+            + (is_string($label = $request->attributes->get(Federation::LINK_LABEL)) ? ['label' => $label] : [])   // nur zur Anzeige (#455)
             // Abmeldung vom Anbieter während der Bestätigung (#415), nur HMAC-Werte
             + (FederatedSessions::enabled() ? ['logout' => FederatedSessions::describe($identity)] : []))));
 
@@ -185,6 +187,32 @@ final class FederatedLogin
         return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
     }
 
+    /**
+     * Bezeichnung des Kontos beim Anbieter für die Bestätigungsseite (#455), solange die Verknüpfung offen ist; null ohne
+     * `eduksx.federation.link_label` oder ohne bestätigte Angabe. Nur anzeigen, nie speichern oder zuordnen.
+     */
+    public static function pendingLabel(Request $request): ?string
+    {
+        $label = self::pendingData($request)['label'] ?? null;
+
+        return is_string($label) ? $label : null;
+    }
+
+    /**
+     * Offene Verknüpfung abbrechen, z. B. weil die Person das falsche Konto sieht (#455): Alle Angaben dazu sind weg, und die
+     * nächste Anmeldung beginnt beim Anbieter neu, damit dort nicht dieselbe Sitzung wieder gilt.
+     */
+    public static function cancel(Request $request): void
+    {
+        $data = self::pendingData($request);
+        if ($data === null) {
+            return;
+        }
+        self::keptOrganization($data['organization'] ?? null);
+        $request->session()->forget(self::SESSION);
+        $request->session()->put(Federation::SESSION_REAUTHENTICATE, (string) $data['provider']);
+    }
+
     /** @return array<string, mixed>|null */
     private static function pendingData(Request $request): ?array
     {
@@ -194,7 +222,8 @@ final class FederatedLogin
             $data = null;
         }
         if (! is_array($data) || CarbonImmutable::now()->getTimestamp() - (int) ($data['at'] ?? 0) > self::TTL
-            || (is_array($data['logout'] ?? null) && FederatedSessions::enabled() && FederatedSessions::loggedOut($data['logout']))) {
+            || (is_array($data['logout'] ?? null) && FederatedSessions::enabled() && FederatedSessions::loggedOut($data['logout']))
+            || (isset($data['account']) && Federation::currentAccount() !== $data['account'])) {   // nur für das Konto, aus dem das Verknüpfen begann (#455)
             $request->session()->forget(self::SESSION);
 
             return null;

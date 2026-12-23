@@ -5,6 +5,14 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
+
+| Punkt | Status |
+| --- | --- |
+| `eduksx.federation.link_label`, `FederatedLogin::pendingLabel()` und `cancel()`, Plan OIDC §11 AM18 | Im Test |
+| Auf test prüfen: Zitadel nennt die Adresse nur mit «User Info inside ID Token»; was der Schalter sonst ins Token legt | Offen |
+| Glossary #808: Einstellung, Anzeige auf der eigenen Seite, Zweck in der Datenschutzangabe | Offen |
+
 ## #396 (Teil Ident) und #413 (22.12.2026, für 0.12.0)
 
 Plan, Entscheide und Prüfung: [PLAN-396](plan/PLAN-396-passkey-pflicht-2026-12.md). Branch `claude/project-thread-nbx0br`.

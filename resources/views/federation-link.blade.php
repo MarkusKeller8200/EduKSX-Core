@@ -11,6 +11,10 @@
 <main>
     <h1>{{ __('eduksx::auth.federation_link_title') }}</h1>
     <p>{{ __('eduksx::auth.federation_link_hint') }}</p>
+    @if (($label ?? null) !== null)
+        <p id="link-label">{{ __('eduksx::auth.federation_link_label') }} <strong>{{ $label }}</strong></p>
+        <p>{{ __('eduksx::auth.federation_link_label_hint') }}</p>
+    @endif
     <form method="post" action="{{ $action }}">
         @csrf
         @error('login')
@@ -18,13 +22,18 @@
         @enderror
         <label for="login">{{ __('eduksx::auth.federation_link_login') }}</label>
         <input id="login" name="login" type="text" autocomplete="username" maxlength="255" required autofocus value="{{ old('login') }}"
-               @error('login') aria-invalid="true" aria-describedby="login-error" @enderror>
+               @error('login') aria-invalid="true" @enderror
+               aria-describedby="{{ trim((($label ?? null) !== null ? 'link-label ' : '').($errors->has('login') ? 'login-error' : '')) }}">
         <label for="password">{{ __('eduksx::auth.federation_link_password') }}</label>
         <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1000" required>
         <label for="code">{{ __('eduksx::auth.federation_link_code') }}</label>
         <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20" aria-describedby="code-hint">
         <p id="code-hint">{{ __('eduksx::auth.federation_link_code_hint') }}</p>
         <button type="submit">{{ __('eduksx::auth.federation_link_submit') }}</button>
+    </form>
+    <form method="post" action="{{ $cancel }}">
+        @csrf
+        <button type="submit">{{ __('eduksx::auth.federation_link_cancel') }}</button>
     </form>
 </main>
 </body>
