@@ -101,7 +101,7 @@ final class ClaimAuthority
         }
         $assignments = [];
         foreach (AccessState::allowed($claim) as $entry) {
-            if ($entry->inherited || $entry->delegated || $entry->delegatedFrom !== null) {
+            if ($entry->origin === ClaimEntry::MODULE || $entry->inherited || $entry->delegated || $entry->delegatedFrom !== null) {
                 continue;
             }
             $scopes = $entry->scopes;

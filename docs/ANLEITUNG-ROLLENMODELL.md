@@ -43,6 +43,9 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
 - **Rechteübersicht (#506, E119):** `'overview_roles' => ['subject_lead']` ist freiwillig und nennt fachliche Modulrollen, die Mitarbeitende
   auch dann ausgegraut sehen, wenn sie sie nicht haben. Nie Plattformrollen, Rollen für die Governance, Rechteverwaltung, Technik, Betrieb oder
   Datensicherung. Erst ergänzen, wenn Ident den Schlüssel kennt; Änderungen der Liste gehören in die Änderungshinweise des Moduls.
+- **Rollen im Modul vergeben (#509, E121):** `'assignable_roles' => ['editor']` ist freiwillig und nennt fachliche Modulrollen, die die Verwaltung
+  des Moduls an einer Schule selbst vergeben kann. Er zählt zum freigegebenen Stand: Die Schule gibt jede neue Rolle in Ident frei. Erst
+  ergänzen, wenn Ident den Schlüssel kennt; auch eine leere Liste sagt Ident, dass der Core des Moduls die neuen Felder im Token versteht.
 
 Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern; ein Test im Modul hält das fest.
 
@@ -124,6 +127,28 @@ return Inertia::render('konto/rechte', [
   Anfragen ohne Anmeldung erhalten 403, zu viele Aufrufe 429.
 - Ein Test im Modul hält fest, dass `RightsOverview::problems()` leer ist: Sonst fehlt einer Rolle die Bezeichnung.
 - Das Risiko bei einem übernommenen Konto gehört in die Folgenabschätzung des Moduls (RU7).
+
+### Rollen im Modul vergeben (#509, E121)
+
+Für Schulen, die Ident führt. Die Seite zeigt an und stösst an; Ident prüft, lässt bestätigen und speichert:
+
+```php
+ModuleRoles::using(new SchoolPeople);     // im Provider; setzt Access\ListsModulePeople um
+RightsOverview::using(new AccessTexts);   // Bezeichnungen der Rollen, wie oben
+```
+
+- Die Seite `rechte/rollen-vergeben` bringt der Core mit (`eduksx.access_admin.enabled`). Mit dem Baustein aus EduKSX-UI baut das Modul sie
+  selbst: `ModuleRoles::people()` liefert die Daten, `start()` die Adresse bei Ident, `outcome()` den Ausgang nach der Rückkehr.
+- Voraussetzungen: `assignable_roles` im Manifest, `eduksx.access_state.ident_url` und Dienst-Token, Sicherheitsprotokoll und
+  `ResolveIdentClaims`. In Ident sind die Schnittstelle eingeschaltet, die Rollen freigegeben und das Recht einer Funktion zugeordnet.
+- Ident antwortet nur kurz nach einer eigenen Lieferung für die angemeldete Person. Voraussichtlich zählt dafür nur ein Zugriffstoken als JWT;
+  die Anwendung des Moduls in Zitadel entsprechend einstellen und auf test erproben.
+- Content-Security-Policy: `form-action` um die Adresse von Ident ergänzen, sonst hält der Browser die Weiterleitung an.
+- `ListsModulePeople` nennt nur Personen mit Konto an dieser Schule, nie Lernende oder Erziehungsberechtigte. Den Suchtext nicht protokollieren.
+  Die Rollen aus der Antwort nie speichern, puffern oder exportieren.
+- `return_path` ist ein Pfad im Modul ohne Personendaten. Bei eigener Oberfläche die Suche nie in die Adresse schreiben.
+- Module, die die Schule beim Konto nicht führen (heute das Glossary), sind in Ident ausgeschlossen (VM8).
+- Vergabe und Aussetzung gehören in die Folgenabschätzung des Moduls (VM16).
 
 ### Mit Anmeldung über Ident (#221)
 

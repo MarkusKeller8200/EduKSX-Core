@@ -66,6 +66,9 @@ namespace EduKSX\Core\Access;
  * Rechteübersicht (E119, #506): `'overview_roles' => ['subject_lead']` ist freiwillig und nennt fachliche Modulrollen, die auch
  * Mitarbeitende ohne diese Rolle ausgegraut sehen ({@see RightsOverview}). Regeln: {@see OverviewRoles}.
  *
+ * Rollen im Modul vergeben (E121, #509): `'assignable_roles' => ['editor']` ist freiwillig und nennt fachliche Modulrollen, die die
+ * Verwaltung des Moduls an einer Schule vergeben darf; gespeichert wird in Ident. Regeln: {@see AssignableRoles}.
+ *
  * Eingeschränkte Bearbeitung (E84, #318): Ein Recht mit der Aktion `restrict_processing` hat die feste Kombination
  * `protection: privileged`, `step_up`, `audit`, nicht `sensitive`, nicht `elevated`, nicht vererbbar, nicht
  * delegierbar, nur Personen als Akteur und den Kontext `organization` (E84 b). Das Leserecht `<ressource>.read` steht
@@ -113,7 +116,13 @@ final class AccessManifest
     /** Freiwillige Liste der Modulrollen, die die Rechteübersicht ausgegraut zeigt (RU5, #506); ohne Angabe keine. */
     public const OVERVIEW_ROLES = 'overview_roles';
 
-    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES, self::ACCESS_ROLE, self::OVERVIEW_ROLES];
+    /**
+     * Freiwillige Liste der Modulrollen, die sich im Modul vergeben lassen (Architektur VM18, #509). Auch eine leere Liste ist eine
+     * Angabe: Sie sagt Ident, dass der Core des Moduls die neuen Felder des Tokens kennt (VM20).
+     */
+    public const ASSIGNABLE_ROLES = 'assignable_roles';
+
+    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES, self::ACCESS_ROLE, self::OVERVIEW_ROLES, self::ASSIGNABLE_ROLES];
 
     /**
      * Schemaversion eines Manifests: 1 = bisheriges Modell (kein `schema`, E32), sonst die genannte Zahl; 0, wenn die
@@ -138,7 +147,7 @@ final class AccessManifest
      */
     public static function problems(array $access): array
     {
-        return [...self::structureProblems($access), ...AccessRole::problems($access), ...OverviewRoles::problems($access)];
+        return [...self::structureProblems($access), ...AccessRole::problems($access), ...OverviewRoles::problems($access), ...AssignableRoles::problems($access)];
     }
 
     /**
@@ -342,7 +351,7 @@ final class AccessManifest
     /**
      * Version des Manifests (E24): Fingerabdruck über den Inhalt, unabhängig von der Reihenfolge der Einträge. Das
      * Modul nennt ihn bei jeder Prüfung; weicht er vom freigegebenen Stand ab, gelten die Regeln des Lebenszyklus.
-     * Die Liste für die Rechteübersicht zählt nicht: Sie ändert kein Recht (RU5).
+     * Die Liste für die Rechteübersicht zählt nicht: Sie ändert kein Recht (RU5). Die der vergebbaren Rollen zählt (VM18).
      *
      * @param  array<array-key, mixed>  $access
      */

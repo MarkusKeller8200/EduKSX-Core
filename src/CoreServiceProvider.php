@@ -72,6 +72,7 @@ use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
 use EduKSX\Core\Http\Controllers\AccessHoldsController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
+use EduKSX\Core\Http\Controllers\AccessModuleRolesController;
 use EduKSX\Core\Http\Controllers\AccessPlatformController;
 use EduKSX\Core\Http\Controllers\AccessProposalsController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
@@ -562,6 +563,9 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('plattform/fachlich', [AccessPlatformController::class, 'grant'])->middleware('throttle:30,1')->name('platform.grant');
                     Route::post('plattform/vorschlag/{id}/{step}', [AccessPlatformController::class, 'proposal'])->middleware('throttle:30,1')->name('platform.proposal');
                     Route::post('plattform/{id}/{step}', [AccessPlatformController::class, 'step'])->middleware('throttle:30,1')->name('platform.step');
+                    Route::get('rollen-vergeben', [AccessModuleRolesController::class, 'index'])->middleware('throttle:60,1')->name('module-roles');
+                    Route::post('rollen-vergeben', [AccessModuleRolesController::class, 'search'])->middleware('throttle:60,1')->name('module-roles.search');
+                    Route::post('rollen-vergeben/{step}', [AccessModuleRolesController::class, 'step'])->middleware('throttle:30,1')->name('module-roles.step');
                     Route::get('vorschlaege', [AccessProposalsController::class, 'index'])->middleware('throttle:60,1')->name('proposals');
                     Route::post('vorschlaege/{id}/{step}', [AccessProposalsController::class, 'decide'])->middleware('throttle:30,1')->name('proposal.decide');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');

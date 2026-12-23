@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Rollen im Modul vergeben (#509; Rollenkonzept 1.57, E121; Architektur §8m):** An einer Schule, die Ident führt, kann die Verwaltung eines Moduls
+  freigegebene Rollen geben, entziehen und befristet aussetzen, auf der Seite `rechte/rollen-vergeben` oder mit `Access\ModuleRoles` in einer
+  eigenen Oberfläche. Bestätigt und gespeichert wird in Ident. Neu sind der freiwillige Schlüssel `assignable_roles` im Manifest, die Herkunft
+  `module` und die Liste `suspended` in `RightsOverview::current()`. Keine Migration. **Im Modul:** `Access\ListsModulePeople` umsetzen und
+  `form-action` für Ident öffnen; den Schlüssel erst ergänzen, wenn Ident ihn kennt. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
 - **Mit einem anderen Konto anmelden (#508; Plan OIDC AM31):** Gilt das Konto beim Anmeldedienst nicht für diese Anwendung, liegt neben dem
   Hinweis eine Adresse in der Sitzung (`Federation::OTHER_ACCOUNT`), die beim Anmeldedienst die Kontoauswahl verlangt. **Im Modul:** Link auf
   der Anmeldeseite anzeigen, Text `eduksx::auth.federation_other_account`. Vor dem Einsatz mit Ident auf test erproben.

@@ -7,7 +7,6 @@ use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Access\AccessSession;
 use EduKSX\Core\Access\AccessState;
-use EduKSX\Core\Access\DescribesRights;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyRole;
 use EduKSX\Core\Access\ManifestRelease;
@@ -61,8 +60,11 @@ final class RightsOverviewTest extends BesideIdentTestCase
         parent::tearDown();
     }
 
-    /** @param  list<array<string, mixed>>  $entries */
-    private static function identClaim(array $entries, string $actor = 'person'): RoleClaim
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     * @param  list<array{role: string, since: string, until: string}>  $suspended
+     */
+    private static function identClaim(array $entries, string $actor = 'person', array $suspended = []): RoleClaim
     {
         $now = CarbonImmutable::now()->getTimestamp();
         $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/plattformrolle.json'), true, flags: JSON_THROW_ON_ERROR);
@@ -70,16 +72,19 @@ final class RightsOverviewTest extends BesideIdentTestCase
         $claims = [...$claims, 'iss' => self::ISSUER, 'sub' => 'sub-1', 'aud' => 'client-1', 'iat' => $now, 'exp' => $now + 300, 'amr' => ['mfa'], 'auth_time' => $now, 'sid' => 'gast-1'];
         $claims['eduksx_orgs'] = [['id' => self::LED, 'name' => 'Schule Beispiel']];
         $claims['eduksx_roles'] = [...$claims['eduksx_roles'], 'organization_id' => self::LED, 'version' => '1', 'actor' => $actor, 'modules' => ['glossary' => array_map(
-            fn (array $entry): array => [...['scopes' => ['organization' => self::LED], 'inherited' => false, 'assignment' => 'i-1'], ...isset($entry['origin']) ? [] : ['source_role' => 'pedagogy.teacher'], ...$entry], $entries)]];
+            fn (array $entry): array => [...['scopes' => ['organization' => self::LED], 'inherited' => false, 'assignment' => 'i-1'], ...isset($entry['origin']) ? [] : ['source_role' => 'pedagogy.teacher'], ...$entry], $entries)]] + ($suspended === [] ? [] : ['suspended' => $suspended]);
 
         return RoleClaim::read($claims, 'glossary', self::LED, 'client-1', CarbonImmutable::now());
     }
 
-    /** @param  list<array<string, mixed>>  $entries */
-    private function viaIdent(array $entries, string $actor = 'person'): Request
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     * @param  list<array{role: string, since: string, until: string}>  $suspended
+     */
+    private function viaIdent(array $entries, string $actor = 'person', array $suspended = []): Request
     {
         $request = $this->signedIn(self::PERSON, 'ident');
-        $request->attributes->set(AccessGates::ROLE_CLAIM, self::identClaim($entries, $actor));
+        $request->attributes->set(AccessGates::ROLE_CLAIM, self::identClaim($entries, $actor, $suspended));
 
         return $request;
     }
@@ -96,6 +101,7 @@ final class RightsOverviewTest extends BesideIdentTestCase
             'access_role' => ['name' => 'Mitglied', 'description' => null],
             'roles' => [['name' => 'Lesen', 'description' => 'Liest Begriffe', 'origin' => 'ident', 'valid_from' => null, 'valid_until' => '2027-07-31', 'rights' => ['Begriffe lesen']]],
             'inactive' => [],
+            'suspended' => [],
             'available' => [['name' => 'Redaktion', 'description' => null], ['name' => 'Fachleitung', 'description' => 'Betreut ein Fach']],
             'assigned_by' => ['office' => 'ident', 'contact' => ['type' => 'email', 'value' => 'rechte@schule.example']],
         ], RightsOverview::current());
@@ -240,14 +246,6 @@ final class RightsOverviewTest extends BesideIdentTestCase
         $this->assertSame([$before['available'], $before['assigned_by']], [$after['available'], $after['assigned_by']]);
     }
 
-    /** §8m: Eine im Modul vergebene Rolle gibt nichts frei, bis der Core sie kennt (#509); die übrigen Einträge gelten. */
-    public function test_module_assignment_gives_nothing_yet(): void
-    {
-        $this->viaIdent([['role' => 'reader'], ['role' => 'editor', 'assignment' => 'i-2', 'origin' => 'module', 'valid_until' => '2027-07-31T22:00:00Z']]);
-        $overview = RightsOverview::current();
-        $this->assertSame([['Lesen', ['Begriffe lesen']]], array_map(fn (array $role): array => [$role['name'], $role['rights']], $overview['roles']));
-    }
-
     /** F119 i: Ohne freigegebenes Recht steht die Rolle mit leerer Liste. */
     public function test_role_without_effective_right(): void
     {
@@ -272,7 +270,7 @@ final class RightsOverviewTest extends BesideIdentTestCase
         self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
         IdentityLinks::link(self::identity(), self::PERSON);
         $this->signedIn(self::PERSON);
-        $this->assertSame(['session' => 'local_linked', 'organization' => null, 'basic_rights' => ['Eigene Beiträge schreiben'], 'access_role' => null, 'roles' => [], 'inactive' => [], 'available' => [], 'assigned_by' => null],
+        $this->assertSame(['session' => 'local_linked', 'organization' => null, 'basic_rights' => ['Eigene Beiträge schreiben'], 'access_role' => null, 'roles' => [], 'inactive' => [], 'suspended' => [], 'available' => [], 'assigned_by' => null],
             RightsOverview::current());
     }
 
@@ -392,40 +390,50 @@ final class RightsOverviewTest extends BesideIdentTestCase
         $this->assertSame([], RightsOverview::current()['roles']);
         $this->assertSame(AccessState::enabled(), false);
     }
-}
 
-final class OverviewTexts implements DescribesRights
-{
-    public function describeRole(string $role): ?array
+    /** VM12: im Modul vergebene Rolle mit eigener Herkunft; kommt sie auch aus einer Funktion, geht die Funktion vor. */
+    public function test_role_assigned_in_the_module(): void
     {
-        return match ($role) {
-            'member' => ['name' => 'Mitglied', 'description' => null],
-            'reader' => ['name' => 'Lesen', 'description' => 'Liest Begriffe'],
-            'editor' => ['name' => 'Redaktion', 'description' => null],
-            'lead' => ['name' => 'Fachleitung', 'description' => 'Betreut ein Fach'],
-            'moderation' => ['name' => 'Moderation', 'description' => 'Moderiert'],
-            'user_admin', 'platform_admin' => ['name' => 'Betrieb', 'description' => null],
-            default => null,
-        };
+        $module = ['role' => 'editor', 'origin' => 'module', 'assignment' => 'm-1', 'valid_until' => '2027-06-30T22:00:00Z'];
+        $this->viaIdent([['role' => 'reader'], $module]);
+        $overview = RightsOverview::current();
+        $this->assertSame(['ident', 'module'], array_column($overview['roles'], 'origin'));
+        $this->assertSame('2027-06-30', $overview['roles'][1]['valid_until']);
+        $this->assertSame(['Begriffe lesen', 'Begriffe schreiben', 'Begriffe veröffentlichen'], $overview['roles'][1]['rights']);
+
+        foreach ([[['role' => 'editor'], $module], [$module, ['role' => 'editor']]] as $entries) {
+            $this->viaIdent($entries);
+            $this->assertSame(['ident'], array_column(RightsOverview::current()['roles'], 'origin'));
+        }
+        // zählt nicht als Funktion an der Schule: allein damit keine Liste ausgegrauter Rollen (VM4)
+        $this->viaIdent([$module]);
+        $this->assertSame([], RightsOverview::current()['available']);
     }
 
-    public function describeAbility(string $ability): ?string
+    /** RU5: Ausgegraut erscheint auch eine Rolle, die nur im Modul vergeben wird, sobald die Schule sie freigegeben hat. */
+    public function test_role_assignable_only_in_the_module(): void
     {
-        return null;
+        config(['eduksx.access.overview_roles' => ['lead'], 'eduksx.access.assignable_roles' => ['lead'], 'eduksx.access.function_roles' => ['pedagogy.teacher' => ['member', 'reader']]]);
+        $released = ReleasedState::of();
+        DB::table('access_states')->where('organization_id', self::LED)->update(['released' => json_encode($released['roles'])]);
+        $this->viaIdent([['role' => 'reader']]);
+        $this->assertSame([], RightsOverview::current()['available']);
+        DB::table('access_states')->where('organization_id', self::LED)->update(['released' => json_encode((array) $released['roles'] + ['@assignable' => ['lead']])]);
+        $this->viaIdent([['role' => 'reader']]);
+        $this->assertSame(['Fachleitung'], array_column(RightsOverview::current()['available'], 'name'));
     }
 
-    public function basicRights(Authenticatable $account): array
+    /** VM12, VM21: ausgesetzte Rollen nur mit Beginn und Ende, ohne Recht und nicht als ausgegraute; vergangene fehlen. */
+    public function test_suspended_roles(): void
     {
-        return ['Eigene Beiträge schreiben'];
-    }
+        $this->viaIdent([['role' => 'reader']], suspended: [['role' => 'editor', 'since' => '2026-12-23', 'until' => '2027-01-22'], ['role' => 'lead', 'since' => '2026-11-01', 'until' => '2026-12-22']]);
+        $overview = RightsOverview::current();
+        $this->assertSame([['name' => 'Redaktion', 'description' => null, 'since' => '2026-12-23', 'until' => '2027-01-22']], $overview['suspended']);
+        $this->assertSame(['Lesen'], array_column($overview['roles'], 'name'));
+        $this->assertNotContains('Redaktion', array_column($overview['available'], 'name'));
+        $this->assertSame('ident', $overview['assigned_by']['office'] ?? null);
 
-    public function organizationName(string $organizationId): ?string
-    {
-        return ['0193a1b2-0000-7000-8000-00000000a001' => 'Eigene Schule', '0193a1b2-0000-7000-8000-00000000a002' => 'Schule Beispiel'][$organizationId] ?? null;
-    }
-
-    public function assigningContact(string $organizationId): ?array
-    {
-        return RightsOverviewTest::$contact;
+        $this->signedIn(self::PERSON);   // lokale Sitzung: nichts davon
+        $this->assertSame([], RightsOverview::current()['suspended'] ?? []);
     }
 }

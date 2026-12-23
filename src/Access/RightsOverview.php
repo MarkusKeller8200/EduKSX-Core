@@ -37,6 +37,9 @@ use stdClass;
  * - Der Beginn einer Rolle aus Ident bleibt leer: Der Tag im Token dient nur der Wartefrist (MX22).
  * - Der Aufruf steht nicht im Sicherheitsprotokoll, das Überschreiten der Menge schon (GK9). Es wird nichts gespeichert.
  *
+ * Mit Ident (§8m VM12, #509): Eine im Modul vergebene Rolle trägt die Herkunft `module`. Im Modul ausgesetzte Rollen stehen
+ * unter `suspended`, nur mit Beginn und Ende, ohne Grund und ohne handelnde Person; sie geben kein Recht.
+ *
  * Warum in dieser Sitzung Rollen fehlen, sagt {@see AccessSession::hint()}; das Modul zeigt den Hinweis dazu.
  *
  * @experimental
@@ -62,7 +65,7 @@ final class RightsOverview
     /**
      * Übersicht für die laufende Anfrage. Tage als `JJJJ-MM-TT` in der Zeitzone der Anwendung, `valid_until` ist der letzte Tag.
      *
-     * @return array{session: 'full'|'local_linked', organization: array{name: string}|null, basic_rights: list<string>, access_role: array{name: string, description: string|null}|null, roles: list<array{name: string, description: string|null, origin: string, valid_from: string|null, valid_until: string|null, rights: list<string>}>, inactive: list<array{name: string, description: string|null, reason: string, since: string|null, valid_from: string|null, valid_until: string|null}>, available: list<array{name: string, description: string|null}>, assigned_by: array{office: string, contact: array{type: string, value: string}|null}|null}
+     * @return array{session: 'full'|'local_linked', organization: array{name: string}|null, basic_rights: list<string>, access_role: array{name: string, description: string|null}|null, roles: list<array{name: string, description: string|null, origin: string, valid_from: string|null, valid_until: string|null, rights: list<string>}>, inactive: list<array{name: string, description: string|null, reason: string, since: string|null, valid_from: string|null, valid_until: string|null}>, suspended: list<array{name: string, description: string|null, since: string, until: string}>, available: list<array{name: string, description: string|null}>, assigned_by: array{office: string, contact: array{type: string, value: string}|null}|null}
      *
      * @throws AuthorizationException ohne Sitzung einer Person
      * @throws ThrottleRequestsException bei zu vielen Aufrufen
@@ -99,7 +102,7 @@ final class RightsOverview
             'session' => $linked ? 'local_linked' : 'full',
             'organization' => $name === null || $name === '' ? null : ['name' => $name],
             'basic_rights' => $texts->basicRights($user),
-            'access_role' => null, 'roles' => [], 'inactive' => [], 'available' => [], 'assigned_by' => null,
+            'access_role' => null, 'roles' => [], 'inactive' => [], 'suspended' => [], 'available' => [], 'assigned_by' => null,
         ];
         if ($linked || ! AccessState::enabled()) {
             return $overview;   // nur Grundrechte und Hinweis (RU3)
@@ -113,7 +116,8 @@ final class RightsOverview
         $overview['inactive'] = self::inactive($texts, $rows, $accessRole);
         if ($claim !== null && ! LocalStanding::isEmergencyAccount($account)) {
             $overview['available'] = self::available($texts, $claim, $rows);
-            $overview['assigned_by'] = $overview['available'] === [] ? null : [
+            $overview['suspended'] = self::suspended($texts, $claim);
+            $overview['assigned_by'] = $overview['available'] === [] && $overview['suspended'] === [] ? null : [
                 'office' => AccessState::sourceOf($claim) === AccessState::IDENT || (AccessState::connected() && IdentTransitions::installed() && IdentTransitions::concerns($claim->organizationId)) ? 'ident' : 'module',
                 'contact' => self::contact($texts->assigningContact($claim->organizationId)),
             ];
@@ -142,6 +146,42 @@ final class RightsOverview
         return $problems;
     }
 
+    /** @internal für {@see ModuleRoles}: Liefert das Modul die Texte? */
+    public static function configured(): bool
+    {
+        return self::$texts !== null;
+    }
+
+    /**
+     * Bezeichnung einer Modulrolle, sonst ein allgemeiner Text.
+     *
+     * @internal für {@see ModuleRoles}
+     *
+     * @return array{name: string, description: string|null}
+     */
+    public static function describe(string $role): array
+    {
+        return self::role(self::$texts ?? throw new LogicException('Rollen vergeben: Das Modul liefert keine Texte (RightsOverview::using()).'), $role);
+    }
+
+    /** @internal für {@see ModuleRoles} */
+    public static function organizationName(string $organizationId): ?string
+    {
+        $name = self::$texts?->organizationName($organizationId);
+
+        return $name === '' ? null : $name;
+    }
+
+    /**
+     * @internal für {@see ModuleRoles}
+     *
+     * @return array{type: string, value: string}|null
+     */
+    public static function assigningContact(string $organizationId): ?array
+    {
+        return self::contact(self::$texts?->assigningContact($organizationId));
+    }
+
     /**
      * Wirksame Rollen der Sitzung, je Modulrolle ein Eintrag.
      *
@@ -166,7 +206,8 @@ final class RightsOverview
                 $begin = $origin === AccessState::LOCAL ? $from[strtolower($entry->assignment)] ?? null : null;   // MX22
                 $known = $found[$entry->role] ?? null;
                 $found[$entry->role] = [
-                    'origin' => $origin,
+                    // aus einer Funktion und im Modul vergeben: die Funktion geht vor, sie bleibt nach einem Entzug im Modul
+                    'origin' => $entry instanceof ClaimEntry && $entry->origin === ClaimEntry::MODULE && ($known === null || $known['origin'] === ClaimEntry::MODULE) ? ClaimEntry::MODULE : $origin,
                     'from' => $known === null ? $begin : ($known['from'] === null || $begin === null ? null : min($known['from'], $begin)),
                     'until' => $known === null ? $until : ($known['until'] === null || $until === null ? null : max($known['until'], $until)),
                     'rights' => [...$known['rights'] ?? [], ...array_fill_keys($rights, true)],
@@ -234,6 +275,31 @@ final class RightsOverview
         return $out;
     }
 
+    /**
+     * Im Modul ausgesetzte Rollen der eigenen Person (VM12): nur aus dem Token von Ident, nur Tage, ohne Grund.
+     *
+     * @return list<array{name: string, description: string|null, since: string, until: string}>
+     */
+    private static function suspended(DescribesRights $texts, RoleClaim $claim): array
+    {
+        if (AccessState::sourceOf($claim) !== AccessState::IDENT || ! AccessSession::accepts($claim)) {
+            return [];
+        }
+        $today = self::day(now('UTC')->toDateTimeImmutable());
+        $found = [];
+        foreach ($claim->suspended as $each) {
+            if ($each['until'] >= $today) {
+                $found[$each['role']] = ['since' => $each['since'], 'until' => $each['until']];
+            }
+        }
+        $out = [];
+        foreach (self::ordered($found) as $role => $days) {
+            $out[] = [...self::role($texts, $role), ...$days];
+        }
+
+        return $out;
+    }
+
     /** Grund des Ruhens aus der festen Liste (RU3). */
     private static function reason(stdClass $row): string
     {
@@ -270,7 +336,7 @@ final class RightsOverview
             return [];
         }
         // auch eine gesperrte Rolle hat die Person: Sie darf hier nicht als «nicht zugewiesen» erscheinen
-        $held = array_map(fn (ClaimEntry $entry): string => $entry->role, $claim->entries);
+        $held = [...array_map(fn (ClaimEntry $entry): string => $entry->role, $claim->entries), ...array_column($claim->suspended, 'role')];
         foreach ($rows as ['row' => $row, 'roles' => $roles]) {
             $until = self::time($row->valid_until ?? null);
             if ($row->state !== Assignments::REQUESTED && ($row->dormant_at ?? null) === null && ($until === null || $until > $now)) {
@@ -278,6 +344,9 @@ final class RightsOverview
             }
         }
         $mapped = array_merge(...array_values(array_filter((array) ($manifest['function_roles'] ?? []), is_array(...))));
+        if (AccessState::sourceOf($claim) === AccessState::IDENT) {
+            $mapped = [...$mapped, ...AssignableRoles::released($claim->organizationId)];   // im Modul vergebbar (§8m)
+        }
         $released = ReleasedRights::forClaim($claim)['roles'] ?? [];
         $out = [];
         foreach ($marked as $role) {

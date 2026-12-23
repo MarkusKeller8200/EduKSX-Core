@@ -37,7 +37,7 @@ final class AccessAdminController
     {
         $open = $request->hasSession() ? AccessAdmin::navigation($request) : [];
         if (($open['index'] ?? true) === false && ($first = array_search(true, $open, true)) !== false) {
-            return redirect()->route('eduksx.access.'.$first)->withHeaders(self::HEADERS);
+            return redirect()->route('eduksx.access.'.str_replace('_', '-', $first))->withHeaders(self::HEADERS);
         }
         $who = $this->who($request, [AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ]);
         $manifest = RoleMappings::manifest($who['organization']);

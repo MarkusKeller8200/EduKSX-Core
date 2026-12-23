@@ -228,6 +228,21 @@ final class FreshLoginAndProvisioningTest extends TestCase
         $this->assertSame(0, DB::table(Federation::TABLE)->count());
     }
 
+    /** VM11, VM21 (#509): Sind alle Rollen ausgesetzt, bleibt die Anmeldung möglich; ein neues Konto entsteht damit nicht. */
+    public function test_nur_ausgesetzte_rollen_melden_an_und_legen_nichts_an(): void
+    {
+        config(['eduksx.federation.login_only' => false]);
+        $this->ident->roles = [];
+        $this->ident->suspended = [['role' => 'reader', 'since' => '2026-12-18', 'until' => '2027-01-15']];
+        $this->get($this->callbackFrom('/anmelden/extern/ident'));
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertSame(0, DB::table(Federation::TABLE)->count());
+
+        IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
+        $this->get($this->callbackFrom('/anmelden/extern/ident'))->assertRedirect('/start/17');
+        $this->assertSame([], $this->accounts->calls);
+    }
+
     public function test_plattformrolle_allein_genuegt_als_zuweisung(): void
     {
         config(['eduksx.federation.login_only' => false]);

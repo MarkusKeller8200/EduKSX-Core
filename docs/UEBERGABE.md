@@ -41,6 +41,8 @@ danach wird er geschlossen.
 | #506: Rechteübersicht der Person (Rollenkonzept 1.55, E119), Vorbau für 0.13.0; danach je Modul Texte und Seite (Issues legt der Koordinator an), Ident muss `overview_roles` kennen, bevor ein Modul ihn nennt | Im Test |
 | #508: «Mit einem anderen Konto anmelden» (Plan OIDC AM31), Vorbau für 0.13.0; auf test erproben, ob Zitadel und die Brücke `prompt=select_account` umsetzen, danach Link in den Modulen | Im Test |
 | #507: Einstieg in die Rechteverwaltung, leichte Stufe auf der Seite «Plattformbetrieb» (Rollenkonzept 1.56, E120), Vorbau für 0.13.0; auf test prüfen | Im Test |
+| #509: Rollen im Modul vergeben (Rollenkonzept 1.57, E121), Vorbau für 0.13.0; mit Ident #183 auf test erproben (Zugriffstoken als JWT, Rückkehr, Ausgänge) | Im Test |
+| #509, offene Punkte nach F121 i: Stelle «Verwaltung des Moduls» in der Rechteübersicht (EduKSX-UI), Aussetzen ohne freigegebene Rolle, zweiter Faktor für die Ansicht | Offen |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |

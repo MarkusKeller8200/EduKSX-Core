@@ -52,6 +52,9 @@ final class FakeIdent
     /** @var array<string, list<array<string, mixed>>>|null Einträge je Modul für `eduksx_roles`; ab Werk eine Rolle, die kein Manifest kennt (Ident stellt kein Token ohne Rolle aus, OA4); null = kein Claim, mit leerem `eduksx_orgs` wie bei «nur Anmeldung» */
     public ?array $roles = [];
 
+    /** @var list<array{role: string, since: string, until: string}> Im Modul ausgesetzte Rollen (`eduksx_roles.suspended`, #509) */
+    public array $suspended = [];
+
     /** @var array{version: string, actor: string, modules: array<string, list<array<string, mixed>>>}|null */
     public ?array $platform = null;
 
@@ -216,7 +219,7 @@ final class FakeIdent
             // nur die Organisation des Tokens, nie die übrigen Zugehörigkeiten (OA4)
             $claims['eduksx_orgs'] = $organization !== null ? [['id' => $organization, 'name' => 'Schule Beispiel']] : [];
             if ($organization !== null) {
-                $claims['eduksx_roles'] = ['organization_id' => $organization, 'version' => $this->version, 'actor' => $this->actor, 'modules' => (object) $this->roles];
+                $claims['eduksx_roles'] = ['organization_id' => $organization, 'version' => $this->version, 'actor' => $this->actor, 'modules' => (object) $this->roles] + ($this->suspended === [] ? [] : ['suspended' => $this->suspended]);
             }
         } elseif ($this->platform === null) {
             $claims['eduksx_orgs'] = [];

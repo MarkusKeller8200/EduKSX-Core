@@ -24,6 +24,7 @@ use Illuminate\Encryption\Encrypter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Claims von EduKSX-Ident je Anfrage an die Zugriffsprüfung (Core #221; docs/KONZEPT-ROLLEN.md «Claim und Entzug»,
@@ -289,6 +290,7 @@ final class IdentClaims
         $now = CarbonImmutable::now('UTC');
         $roles = [];
         $platformRoles = [];
+        $suspended = false;
         try {
             if (isset($claims['eduksx_roles'])) {
                 $claim = RoleClaim::read($claims, $module, (string) self::organizationOf($claims), $provider->clientId, $now);
@@ -296,6 +298,7 @@ final class IdentClaims
                     return null;   // Gäste und Dienste erhalten kein Konto, Dienste melden sich nie an
                 }
                 $roles = array_values(array_unique(array_map(fn (ClaimEntry $e): string => $e->role, $claim->entriesAt($now))));
+                $suspended = $claim->suspended !== [];
             }
             if (isset($claims['eduksx_platform'])) {
                 $platform = PlatformClaim::read($claims, $module, $provider->clientId, $now);
@@ -306,6 +309,11 @@ final class IdentClaims
             }
         } catch (InvalidRoleClaim) {
             return null;
+        }
+
+        if ($roles === [] && $platformRoles === [] && $suspended) {
+            // alle Rollen im Modul ausgesetzt: weiterhin zugewiesen, darum anmelden (VM11); ein neues Konto entsteht damit nicht
+            return new ModuleAssignment(self::organizationOf($claims), [], [], false);
         }
 
         return $roles === [] && $platformRoles === [] ? null : new ModuleAssignment($roles !== [] ? self::organizationOf($claims) : null, $roles, $platformRoles, $platformRoles !== [] || AccessRole::opensAccount((array) config('eduksx.access', []), $roles));
@@ -356,6 +364,47 @@ final class IdentClaims
         }
 
         self::publish($request, $provider, $state['claims']);
+    }
+
+    /**
+     * Token jetzt erneuern, auch wenn es noch gilt, und die Claims der Anfrage ersetzen: für Abfragen, die Ident nur kurz nach
+     * einer eigenen Lieferung beantwortet (Architektur KONZEPT-ROLLEN VM22 k; {@see ModuleRoles}). Höchstens einmal je
+     * {@see VERSION_RETRY} Sekunden; false, wenn nicht erneuert wurde. Scheitert die Erneuerung beim Anbieter, endet der Zustand
+     * wie sonst auch.
+     *
+     * @internal
+     */
+    public static function refresh(Request $request): bool
+    {
+        $handle = self::handle($request);
+        $state = $handle !== null ? self::load($handle) : null;
+        $provider = $state !== null ? self::provider($state) : null;
+        if ($handle === null || $state === null || $provider === null || $state['refresh'] === null || (string) Auth::guard(self::guard())->id() !== $state['account']
+            || ! self::renewable($state) || ! self::stateCurrent($state['claims'])) {
+            return false;
+        }
+        $issued = $state['claims']['iat'] ?? null;
+        $request->attributes->remove(AccessGates::ROLE_CLAIM);
+        $request->attributes->remove(AccessGates::PLATFORM_CLAIM);
+        $state = self::renew($request, $handle, $provider, true);
+        if ($state === null) {
+            return false;
+        }
+        self::publish($request, $provider, $state['claims']);
+
+        return ($state['claims']['iat'] ?? null) !== $issued;
+    }
+
+    /**
+     * Liegt die letzte Lieferung lange genug zurück für eine Erneuerung auf Wunsch?
+     *
+     * @param  array{claims: array<string, mixed>, ...}  $state
+     */
+    private static function renewable(array $state): bool
+    {
+        $issued = $state['claims']['iat'] ?? null;
+
+        return ! is_int($issued) || CarbonImmutable::now()->getTimestamp() - $issued >= self::VERSION_RETRY;
     }
 
     /** Anbieter des laufenden Zustands, für die Bestätigung (R7); null ohne Zustand. */
@@ -484,9 +533,10 @@ final class IdentClaims
     /**
      * Erneuern unter Sperre, damit parallele Anfragen das rotierte Refresh-Token nicht doppelt verwenden.
      *
+     * @param  bool  $early  auch vor der Zeit ({@see refresh()})
      * @return array{provider: string, account: string, claims: array<string, mixed>, refresh: ?string, nonce_hash: ?string, renewed_at?: ?int, id_token?: ?string, since?: int}|null
      */
-    private static function renew(Request $request, string $handle, Provider $provider): ?array
+    private static function renew(Request $request, string $handle, Provider $provider, bool $early = false): ?array
     {
         $key = self::key($handle);
         try {
@@ -495,14 +545,14 @@ final class IdentClaims
             return self::stillValid($request, $handle, 'refresh_failed');
         }
         try {
-            return Cache::lock($key.'.lock', self::LOCK_SECONDS)->block(8, function () use ($request, $handle, $provider, $metadata): ?array {
+            return Cache::lock($key.'.lock', self::LOCK_SECONDS)->block(8, function () use ($request, $handle, $provider, $metadata, $early): ?array {
                 $state = self::load($handle);
                 if ($state === null) {
                     $request->session()->forget(self::SESSION);
 
                     return null;
                 }
-                if (! self::needsRenewal($state)) {
+                if (! self::needsRenewal($state) && ! ($early && self::renewable($state))) {
                     return $state;   // eine parallele Anfrage hat schon erneuert
                 }
                 if ($state['refresh'] === null) {
@@ -716,8 +766,27 @@ final class IdentClaims
         if (Federation::loginOnly()) {
             unset($kept['eduksx_roles'], $kept['eduksx_platform']);
         }
+        self::reportContradiction($kept['eduksx_roles'] ?? null);
 
         return ProviderFactor::proven($provider, $claims) ? $kept + ['amr' => [ProviderFactor::MFA]] : $kept;
+    }
+
+    /**
+     * Führt das Token eine Rolle zugleich als Eintrag und als ausgesetzt, gilt der Eintrag ({@see RoleClaim::$suspended}). Das ist
+     * ein Fehler bei Ident: melden, ohne Person, Organisation und Rolle (VM21), höchstens alle fünf Minuten.
+     */
+    private static function reportContradiction(#[\SensitiveParameter] mixed $roles): void
+    {
+        $suspended = is_array($roles) && is_array($roles['suspended'] ?? null) ? array_column($roles['suspended'], 'role') : [];
+        $module = config('eduksx.module');
+        if ($suspended === [] || ! is_string($module)) {
+            return;
+        }
+        $modules = $roles['modules'] ?? null;
+        $entries = is_array($modules) && is_array($modules[$module] ?? null) ? $modules[$module] : [];
+        if (array_intersect($suspended, array_column($entries, 'role')) !== [] && Cache::add(self::PREFIX.'suspended_contradiction', 1, 300)) {
+            Log::warning('eduksx.ident_claims.suspended_contradiction', ['module' => $module]);
+        }
     }
 
     /** @param  bool  $always  auch bei gleichem Fehler in kurzer Folge protokollieren, z. B. jedes Ende einer Sitzung */

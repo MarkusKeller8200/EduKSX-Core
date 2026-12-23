@@ -282,7 +282,7 @@ final class AccessState
             $state['released']['roles'] = (object) array_map(fn (mixed $abilities): mixed => is_array($abilities) ? (object) $abilities : $abilities, $state['released']['roles']);
         }
         Schemas::assertValid('access-state', $state, 'v2');
-        /** @var array{organization_id?: string, context?: string, module: string, security_version: int, configuration_version: string, generated_at: string, complete: bool, since?: int, released?: array{roles: array<string, array<string, string>>}, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
+        /** @var array{organization_id?: string, context?: string, module: string, security_version: int, configuration_version: string, generated_at: string, complete: bool, since?: int, released?: array{roles: array<string, array<string, string>>, assignable_roles?: list<string>}, entries: list<array{kind: string, effect: string, id: string, security_version: int, effective_at: string}>} $state */
         $state = json_decode((string) json_encode($state), true, flags: JSON_THROW_ON_ERROR);
         if ($state['module'] !== Module::key()) {
             throw new InvalidArgumentException("Sperrstand gilt für das Modul «{$state['module']}», nicht für dieses.");
@@ -318,7 +318,7 @@ final class AccessState
             // hat eine Meldung schon eine neuere Freigabe gebracht, bleibt deren Version; der frühere Stand wird nicht wieder gültig
             if (! self::entries($organizationId, self::IDENT)->where('kind', self::CONFIGURATION)->where('security_version', '>', $state['security_version'])->exists()) {
                 self::states($organizationId, self::IDENT)->update(['configuration_version' => $state['configuration_version']]);
-                self::keepReleased($organizationId, $state['configuration_version'], $state['released']['roles'] ?? null);
+                self::keepReleased($organizationId, $state['configuration_version'], isset($state['released']) ? $state['released']['roles'] + (($state['released']['assignable_roles'] ?? []) === [] ? [] : [AssignableRoles::RELEASED => $state['released']['assignable_roles']]) : null);
             }
             // kennt der lokale Stand schon Neueres als diese Antwort, bleibt die Lücke offen (R39)
             if (self::entries($organizationId, self::IDENT)->where('security_version', '>', $state['security_version'])->exists()) {
@@ -499,12 +499,12 @@ final class AccessState
 
     /**
      * Freigegebener Stand der Rechte zur Version des jüngsten Abgleichs mit Ident (Architektur KONZEPT-ROLLEN §8k FS5):
-     * Modulrolle → Recht → Fingerabdruck; leer heisst «nichts ist freigegeben». null: kein Stand zu dieser Version bekannt
+     * Modulrolle → Recht → Fingerabdruck, dazu unter {@see AssignableRoles::RELEASED} die im Modul vergebbaren Rollen; leer heisst «nichts ist freigegeben». null: kein Stand zu dieser Version bekannt
      * oder `$version` (aus dem Token) ist eine andere; dann gibt keine Modulrolle aus Ident ein Recht.
      *
      * @internal
      *
-     * @return array<string, array<string, string>>|null
+     * @return array<string, array<array-key, string>>|null
      */
     public static function released(string $organizationId, ?string $version = null): ?array
     {
@@ -515,7 +515,7 @@ final class AccessState
         }
         $released = is_string($row['released'] ?? null) ? json_decode($row['released'], true) : null;
 
-        /** @var array<string, array<string, string>>|null */
+        /** @var array<string, array<array-key, string>>|null */
         return is_array($released) ? $released : null;
     }
 
@@ -524,7 +524,7 @@ final class AccessState
      * Version gehört, sonst wird er gelöscht (FS5, FS10). Nachweis im Sicherheitsprotokoll mit Version und Fingerabdruck,
      * ohne Personen; lässt er sich nicht schreiben, gilt der Stand nicht.
      *
-     * @param  array<string, array<string, string>>|null  $roles
+     * @param  array<string, array<array-key, string>>|null  $roles  Modulrollen, dazu unter {@see AssignableRoles::RELEASED} die vergebbaren (VM19)
      */
     private static function keepReleased(string $organizationId, string $version, ?array $roles): void
     {
@@ -537,7 +537,7 @@ final class AccessState
         }
         ksort($roles);
         array_walk($roles, function (array &$abilities): void {
-            ksort($abilities);
+            array_is_list($abilities) ? sort($abilities) : ksort($abilities);
         });
         $json = json_encode($roles, JSON_THROW_ON_ERROR);
         $known = (array) (clone $row)->first([self::STATES.'.released', self::STATES.'.released_version']);

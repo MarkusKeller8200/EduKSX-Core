@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-23 (Version 1.56, Meilenstein 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-23 (Version 1.57, Meilenstein 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1674,6 +1674,24 @@ unverändert (E87, E88; EduKSX-Architektur RO13); neu ist nur, dass die Oberflä
 | F120 a | **Schritte ohne Betriebsrolle:** vergeben, überprüfen, wieder aufnehmen, entziehen und eine ruhende Rolle neu vergeben, je nur bei der leichten Stufe und mit frischem zweitem Faktor. Wer vergeben hat, überprüft und entsperrt nicht selbst (FP5) | Im Test (Core #507) |
 | F120 b | **Plattformbetrieb:** bestätigt auf der Seite, dass er eine Vergabe gesichtet hat (FP6). Vergeben in der leichten Stufe kann er nur mit dem Recht dazu | Im Test (Core #507) |
 | F120 c | **Mit Ident:** Es zählen dieselben Rollen wie bisher (MX8, MX11): in einer Sitzung über Ident die aus dem Token. In einer lokalen Sitzung neben Ident öffnet die Seite für die leichte Stufe nicht | Im Test (Core #507) |
+
+## Entscheide 1.57
+
+Rollen im Modul vergeben, gespeichert in Ident (Core #509). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8m (VM1 bis VM22), beschlossen per
+Kachel vom 23.12.2026; VM22 ist dort noch ZU PRÜFEN. Die Punkte F121 b bis i hat der Core bei der Umsetzung festgelegt.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| E121 | Das Manifest nennt mit `assignable_roles` freiwillig die Modulrollen, die eine Schule für die Vergabe im Modul freigeben kann. Der Core bringt die Seite «Rollen vergeben» mit (`ModuleRoles`, `rechte/rollen-vergeben`): geben, entziehen, aussetzen, Aussetzung aufheben. Entschieden, bestätigt und gespeichert wird jeder Schritt in Ident; lokale Zuweisungen bleiben, wie sie sind | Im Test (Core #509) |
+| F121 a | **Manifest (VM3, VM18, VM19):** nur Rollen mit dem Geltungsbereich der Organisation, keine der nach RU5 ausgeschlossenen, keine mit `sensitive` oder erhöhtem Schutz. Der Schlüssel zählt zum Fingerabdruck. Vergebbar ist eine Rolle erst, wenn sie auch in `released.assignable_roles` steht; entfernt wirkt sofort | Im Test (Core #509) |
+| F121 b | **Recht (VM4, VM22 b):** Der Core kennt es nicht und leitet aus der Antwort von Ident nie eines ab. Darum sieht den Einstieg, wer eine Sitzung über Ident hat; ob die Person vergeben darf, sagt die Seite. Nie in einer lokalen Sitzung, mit einem Notfallkonto oder an der eigenen Person | Im Test (Core #509) |
+| F121 c | **Modulzuweisung im Token (VM20):** gilt bei Rechten wie jede andere, gibt aber keine Befugnis in der Rechteverwaltung und zählt nicht als Funktion der Mitarbeitenden (F119 e). Kommt eine Rolle aus Funktion und Modul, nennt die Rechteübersicht die Funktion | Im Test (Core #509) |
+| F121 d | **Ausgesetzte Rollen (VM11, VM21):** kein Recht. Mit lauter ausgesetzten Rollen bleibt die Anmeldung möglich, ein neues Konto entsteht nicht. Steht eine Rolle zugleich als Eintrag, gilt der Eintrag; gemeldet wird das im Betriebsprotokoll nur mit dem Modul. Eine Aussetzung ist eine Sperre mit Ende, kein frei konfigurierbares Verbot (R2) | Im Test (Core #509) |
+| F121 e | **Abfrage (VM8, VM22 k):** nur Konten, die das Modul nennt, höchstens 100 je Abfrage und 30 Abfragen je Konto und Minute; nichts davon wird gespeichert. Antwortet Ident mit 403, erneuert der Core das Token einmal, höchstens einmal je Minute, und fragt einmal nochmals. Scheitert die Erneuerung bei Ident, enden die Rechte wie bei jeder anderen Erneuerung. Eine Antwort mit unerwarteter Form gilt ganz nicht | Im Test (Core #509) |
+| F121 f | **Weiterleitung:** nur zu Ident selbst (gleicher Host, `https`). Den Ausgang zeigt nur die Sitzung, die den Schritt angestossen hat, und nur einmal | Im Test (Core #509) |
+| F121 g | **Protokoll (VM14):** `access.module_role.started` und `access.module_role.finished` mit handelndem Konto, Art des Schritts, Ergebnis und Referenz in Ident; nie die betroffene Person, die Rolle oder der Grund. Die Suche steht nie in der Adresse | Im Test (Core #509) |
+| F121 h | **Entzug (VM22 h):** Meldet Ident eine Kennung als entzogen, endet nur diese Zuweisung. Das Konto ruht deswegen nicht und wird nicht gesperrt; das nächste Token führt die übrigen Rollen unter neuer Kennung | Im Test (Core #509) |
+| F121 i | **Offen:** Stelle «Verwaltung des Moduls» neben der Rechteverwaltung in der Rechteübersicht (RU6, braucht ein Feld in EduKSX-UI); Aussetzen, solange die Schule keine Rolle freigegeben hat (VM10, heute ohne Seite); eigener frischer zweiter Faktor für die Ansicht (heute verlangt ihn erst der Schritt in Ident) | Offen |
 
 ## Ausblick
 

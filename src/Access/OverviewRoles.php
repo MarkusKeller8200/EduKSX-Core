@@ -66,11 +66,14 @@ final class OverviewRoles
     }
 
     /**
-     * Warum darf diese Rolle nicht ausgegraut erscheinen? Null, wenn sie es darf.
+     * Warum darf diese Rolle nicht ausgegraut erscheinen? Null, wenn sie es darf. Dieselben Rollen sind auch von der Vergabe
+     * im Modul ausgeschlossen (VM3).
+     *
+     * @internal auch für {@see AssignableRoles}
      *
      * @param  array<array-key, mixed>  $manifest
      */
-    private static function excluded(array $manifest, string $role): ?string
+    public static function excluded(array $manifest, string $role): ?string
     {
         $granted = is_array($manifest['roles'] ?? null) ? ($manifest['roles'][$role] ?? null) : null;
         if (! is_array($granted)) {
