@@ -70,6 +70,7 @@ final class RestrictionWithdrawals
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
         $ended = DB::table('access_assignments')->where('organization_id', $organizationId)->whereIn('function_role', $all)
             ->where(fn ($q) => $q->where('ended_at', '>=', $since)
+                ->orWhere('dormant_at', '>=', $since)
                 ->orWhere(fn ($q) => $q->where('state', Assignments::SUSPENDED)->where('updated_at', '>=', $since))
                 ->orWhere(fn ($q) => $q->whereIn('state', [Assignments::ACTIVE, Assignments::SUSPENDED])->where('valid_until', '>=', $since)->where('valid_until', '<=', $now)))
             ->exists();

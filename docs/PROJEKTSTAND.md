@@ -1,6 +1,9 @@
 # EduKSX-Core – Projektstand
 
-> Stand 23.12.2026 (73): Beim Verknüpfen zeigt die Seite das Konto bei Ident, ab Werk aus (#455, Plan OIDC AM18), im Test; für 0.12.0.
+> Stand 23.12.2026 (74): Beim Verknüpfen zeigt die Seite das Konto bei Ident, ab Werk aus (#455, Plan OIDC AM18), im Test; für 0.12.0.
+>
+> Stand 23.12.2026 (73): Lokale Zuweisungen neben Ident (#442, Rollenkonzept 1.45 und 1.46, für 0.12.0) im Test, mit
+> Ruheregister, fester Rolle der Notfallkonten und Prüfung der verantwortlichen Person von Servicekonten; ab Werk aus.
 >
 > Stand 23.12.2026 (72): Passkey-Pflicht für Konten aus Ident im Test, ab Werk aus (#396 Teil Ident), Stand im Steckbrief
 > (#413); für 0.12.0. Offen: Erprobung mit dem Anmeldedienst, lokale Konten und Lernende (mit 0.13.0).

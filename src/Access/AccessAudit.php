@@ -72,7 +72,7 @@ final class AccessAudit
             $organization = is_string($entry['organization_id'] ?? null) && Str::isUuid($entry['organization_id']) ? $entry['organization_id'] : null;
             // nur bekannte Angaben: Was ein Aufrufer sonst mitgibt, gelangt nicht ins Protokoll
             // erhöhter Schutz (E77 k): Merkmal, Zweckkategorie und Referenzen der Datensätze, nie Feldinhalte
-            $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query', 'elevated', 'category', 'records']));
+            $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query', 'elevated', 'category', 'records', 'source']));
             $uuid = $subject !== null && Str::isUuid($subject);
             if ($subject !== null && ! $uuid) {
                 // Kennung ohne UUID (lokales Konto, Sitzung): als Angabe; eine UUID steht als handelnde Stelle im Eintrag
@@ -393,6 +393,7 @@ final class AccessAudit
             'organization_id' => $claim instanceof RoleClaim ? $claim->organizationId : null,
             'configuration_version' => $claim?->version,
             'context' => $context,
+            ...($claim !== null && AccessState::connected() ? ['source' => $claim->source] : []),   // Quelle der Rollen (MX16)
             ...$extra,
         ]);
     }

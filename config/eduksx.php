@@ -120,6 +120,10 @@ return [
         'enabled' => (bool) env('EDUKSX_ACCESS_STATE', false),
         'local' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL', false),
         'local_production' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION', false),   // E59: lokal in Produktion eigens bestätigen
+        // E108: lokale Zuweisungen neben Ident, je nach Sitzung. Ohne diesen Schalter führt mit `ident_url` allein Ident;
+        // ausserhalb von Entwicklung und Test braucht er rest_register mit eigener Ablage, ident_reconciliation,
+        // service_accounts.check_responsible und local_production; sonst bleibt er aus (F108 j)
+        'local_with_ident' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT', false),
         'ident_url' => env('EDUKSX_IDENT_URL'),             // https://…; Abgleich jede Minute und Herkunftsabfrage
         'token' => env('EDUKSX_IDENT_TOKEN'),               // Dienst-Token des Moduls bei Ident (S2), nur in der Umgebung
         'origin_store' => env('EDUKSX_ACCESS_ORIGIN_STORE'),   // Cache-Store für vorgehaltene Geltungsbereiche (E53); null = Standard
@@ -159,6 +163,8 @@ return [
     | `grant_ability` nennt das Plattformrecht der Rechteverwaltung (category access), mit dem eine Person fachliche
     | Plattformrollen (`functional_platform_roles` im Manifest) ohne zweite Person vergibt (E87, E88); ohne Angabe gibt
     | es die leichte Stufe nicht. Wer ein Kontrollrecht (category governance) hat, vergibt nicht.
+    | `emergency_role` nennt die eigene Plattformrolle der Notfallkonten mit nur technischen Rechten; gesetzt wird sie
+    | nur mit `eduksx:notfallkonto-rolle` (Access\EmergencyRole, F108 p).
     | `audit_enabled` schaltet das Lesen des Sicherheitsprotokolls der Plattform ein (Access\PlatformAudit, Architektur
     | RO16; #343): erst, wenn Aufgabe und Grundlage des Lesens geklärt sind und die Folgenabschätzung nachgeführt ist
     | (PP12). Ab Werk aus; dann gibt es keine Liste, keine Auskunft und keinen Export der Plattform.
@@ -166,6 +172,7 @@ return [
     'access_platform' => [
         'operator_role' => null,
         'grant_ability' => null,
+        'emergency_role' => null,
         'audit_enabled' => (bool) env('EDUKSX_PLATFORM_AUDIT_ENABLED', false),
     ],
 
@@ -340,6 +347,17 @@ return [
         'targets' => [
             'account' => ['access_assignments.subject'],
         ],
+    ],
+
+    /*
+    | Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 m; Access\RestRegister): Bau wie das
+    | Löschregister, aber eigener Schlüssel (`php artisan eduksx:ruheregister --schluessel`) und eigene Ablage ausserhalb
+    | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb.
+    */
+    'rest_register' => [
+        'key' => env('EDUKSX_REST_REGISTER_KEY'),
+        'previous_keys' => [],
+        'path' => env('EDUKSX_REST_REGISTER_PATH'),   // null = storage/app/eduksx/ruheregister (nur Entwicklung und Test)
     ],
 
     /*
@@ -540,6 +558,10 @@ return [
             'audience' => env('EDUKSX_IDENT_SERVICE_AUDIENCE'),
             'per_minute' => 120,                // Abruflimit je Dienst
         ],
+        // Verantwortliche Person jedes Servicekontos täglich prüfen (F108 s, MX15); neben Ident im Betrieb Pflicht
+        // (Service\ServiceResponsibles). Privilegierte Scopes: Frist 7 statt 30 Tage; null = alle
+        'check_responsible' => (bool) env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false),
+        'privileged_scopes' => null,
         'scopes' => [],
         'scope_abilities' => [],
         'ability' => null,

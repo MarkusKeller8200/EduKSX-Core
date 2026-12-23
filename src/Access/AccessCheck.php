@@ -73,6 +73,9 @@ final class AccessCheck
         if (AccessState::localUnconfirmed()) {
             return [new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $request->ability), $extra];
         }
+        if (! AccessSession::accepts($claim)) {
+            return [new AccessDecision(false, AccessDecision::SOURCE, $request->ability), $extra];
+        }
         if (strtolower($request->organizationId) !== $claim->organizationId) {
             return [new AccessDecision(false, AccessDecision::NO_PATH, $request->ability), $extra];
         }
@@ -87,7 +90,7 @@ final class AccessCheck
         }
 
         return [
-            AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId), $stepUp, $claim->secondFactor),
+            AccessResolver::decide($manifest, AccessState::allowed($claim), $request, $claim->actor, AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim)), $stepUp, $claim->secondFactor),
             $extra + self::sensitiveDetails($manifest, $request->ability),
         ];
     }
@@ -120,8 +123,11 @@ final class AccessCheck
         if (AccessState::localUnconfirmed()) {
             return new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $ability);
         }
+        if (! AccessSession::accepts($claim)) {
+            return new AccessDecision(false, AccessDecision::SOURCE, $ability);
+        }
 
-        return AccessResolver::decidePlatform(self::manifest(), AccessState::allowedPlatform($claim), $ability, $claim->actor, AccessState::isStale(AccessState::PLATFORM), $stepUp);
+        return AccessResolver::decidePlatform(self::manifest(), AccessState::allowedPlatform($claim), $ability, $claim->actor, AccessState::isStale(AccessState::PLATFORM, AccessState::sourceOf($claim)), $stepUp);
     }
 
     /**
@@ -141,9 +147,10 @@ final class AccessCheck
             return self::audited(new AccessDecision(false, AccessDecision::LOCAL_UNCONFIRMED, $right), $claim, 'platform');
         }
         $decision = match (true) {
+            ! AccessSession::accepts($claim) => new AccessDecision(false, AccessDecision::SOURCE, $right),
             ! PlatformAudit::available() => new AccessDecision(false, AccessDecision::ORGANIZATION, $right),
             $claim->actor !== RoleClaim::PERSON => new AccessDecision(false, AccessDecision::ACTOR, $right),
-            AccessState::isStale(AccessState::PLATFORM) => new AccessDecision(false, AccessDecision::STALE, $right),
+            AccessState::isStale(AccessState::PLATFORM, AccessState::sourceOf($claim)) => new AccessDecision(false, AccessDecision::STALE, $right),
             ! $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')) => new AccessDecision(false, AccessDecision::STEP_UP, $right),
             default => null,
         };
@@ -204,8 +211,8 @@ final class AccessCheck
 
             return [];
         }
-        if (AccessState::enabled() && ! AccessState::localUnconfirmed() && strtolower($request->organizationId) === $claim->organizationId) {
-            $paths = AccessResolver::scopePaths($manifest, AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor);
+        if (AccessState::enabled() && ! AccessState::localUnconfirmed() && AccessSession::accepts($claim) && strtolower($request->organizationId) === $claim->organizationId) {
+            $paths = AccessResolver::scopePaths($manifest, AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim)), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor);
         }
         $allowed = $paths['scopes'] !== [];
         if (! AccessAudit::required(self::manifest(), $request->ability, $claim->actor, $allowed)) {

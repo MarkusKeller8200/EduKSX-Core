@@ -13,15 +13,30 @@ danach wird er geschlossen.
 | Auf test prüfen: Zitadel nennt die Adresse nur mit «User Info inside ID Token»; was der Schalter sonst ins Token legt | Offen |
 | Glossary #808: Einstellung, Anzeige auf der eigenen Seite, Zweck in der Datenschutzangabe | Offen |
 
+## Lokale Zuweisungen neben Ident: #442 (23.12.2026)
+
+Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F108), EduKSX-Architektur §8h (RO25). Plan:
+[PLAN-442](plan/PLAN-442-LOKAL-NEBEN-IDENT-2026-12.md). Version 0.12.0.
+
+| Punkt | Status |
+| --- | --- |
+| Erster Teil: Quelle je Sitzung, Stand je Quelle, Ruhen, Übergang, Vergabe, Seiten «Rechte» | Im Test |
+| Merge nach der fertigen 0.11.0 und PR 423 (beide auf main), freigegeben per Kachel vom 23.12.2026; danach Glossary informieren (Paket A) | Erledigt |
+| Zweiter Teil (F108 m bis s, PR 450): Ruheregister, feste Rolle der Notfallkonten, Rechteverwaltung über Ident, verantwortliche Person der Servicekonten | Im Test |
+| Entwicklungsdatenbanken mit einem früheren Stand von PR 450 neu aufbauen: Die unveröffentlichte Migration `2026_12_23_000200` hat sich geändert | Offen |
+| Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35) | Offen |
+| Sperre verfügt oder automatisch (F110, EduKSX-Architektur #337, `triage`) | Offen |
+| #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (Architektur MX20), freigegeben am 22.12.2026 | Im Test |
+
 ## #396 (Teil Ident) und #413 (22.12.2026, für 0.12.0)
 
 Plan, Entscheide und Prüfung: [PLAN-396](plan/PLAN-396-passkey-pflicht-2026-12.md). Branch `claude/project-thread-nbx0br`.
-Kommt nach 0.11.0 auf main (PR 423).
+Gemergt mit PR 423.
 
 | Punkt | Status |
 | --- | --- |
 | #396 Teil Ident: Durchsetzung mit Stand `off`, `ready`, `on` (PM1 bis PM8), ab Werk aus | Im Test |
-| #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Im Test |
+| #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Erledigt |
 | SP17: Quellrolle bei Servicekonten, Schemas nachgeführt | Im Test |
 | Erprobung mit dem Anmeldedienst (EduKSX-Ident #118: T1, T2, T8; #402: G1), vorher ausserhalb von test nicht einschalten | Offen |
 | #424: lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13); brauchen #352 und #95 (0.13.0) | Offen |

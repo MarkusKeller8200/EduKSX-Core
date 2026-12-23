@@ -792,7 +792,7 @@ final class AuditHolds
     private static function isPresident(string $organizationId, string $account): bool
     {
         $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-        $held = Assignments::effective($organizationId, $account);
+        $held = Assignments::own($organizationId, $account);
         foreach ($held as $assignment) {
             if ($assignment->functionRole === Assignments::PRESIDENT && $assignment->delegatedFrom === null && $assignment->scopes === ['organization' => $organizationId]) {
                 return GrantAuthority::problems(AccessAdministration::APPROVALS_APPROVE, $held, $whole, Module::key()) === [];
@@ -835,7 +835,7 @@ final class AuditHolds
     {
         $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
 
-        return GrantAuthority::problems(AccessAdministration::AUDIT_HOLD, Assignments::effective($organizationId, $account), $whole, Module::key()) === [];
+        return GrantAuthority::problems(AccessAdministration::AUDIT_HOLD, Assignments::own($organizationId, $account), $whole, Module::key()) === [];
     }
 
     /** @return array<string, string> */

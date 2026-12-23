@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
@@ -478,7 +479,10 @@ final class EmergencyGrants
         if ($held === []) {
             return 'role';
         }
-        if (AccessState::isStale(AccessState::PLATFORM)) {
+        if (! AccessSession::accepts($claim)) {
+            return 'role';
+        }
+        if (AccessState::isStale(AccessState::PLATFORM, AccessState::sourceOf($claim))) {
             return 'stale';
         }
 
@@ -501,6 +505,9 @@ final class EmergencyGrants
         }
         if (! AccessState::local() || ! Schema::hasTable(PlatformAssignments::TABLE)) {
             return false;
+        }
+        if (AccessState::beside() && IdentAccounts::of($subject)['subjects'] !== []) {
+            return false;   // Rollen aus Ident kennt das Modul nicht (MX12); die Sperre oben gilt
         }
 
         return array_filter(PlatformAssignments::effective($subject), fn (array $entry): bool => in_array($entry['role'], $roles, true)) === [];
@@ -569,7 +576,8 @@ final class EmergencyGrants
         DateTimeImmutable $endsAt, ?DateTimeImmutable $endedAt, array $recipients = self::RECIPIENTS, ?string $result = null): void
     {
         $unstaffed = [];
-        if (AccessState::enabled() && AccessState::local() && Schema::hasTable('access_assignments')) {
+        if (AccessState::enabled() && AccessState::local() && Schema::hasTable('access_assignments')
+            && (! AccessState::connected() || IdentTransitions::ledSince($organizationId) === null)) {   // wen Ident besetzt, kennt das Modul nicht
             foreach (array_unique([...$recipients, ...self::CONTROL, self::PRESIDENT]) as $role) {
                 if (Assignments::holders($organizationId, [$role]) === []) {
                     $unstaffed[] = $role;
@@ -602,7 +610,7 @@ final class EmergencyGrants
         }
         $organization = strtolower($organizationId);
         $actor = self::actor($by);
-        if ($authorized && AccessState::local()) {
+        if ($authorized && AccessState::local() && AccessSession::actingSource() !== AccessState::IDENT) {
             throw new LogicException('Notfallzugriff: Im lokalen Betrieb prüft der Core das Recht selbst; $authorized nur mit Ident.');
         }
         $allowed = $authorized || (AccessState::enabled() && AccessState::local() && AccessAdmin::allows($organization, $by, AccessAdministration::EMERGENCY_REVIEW));

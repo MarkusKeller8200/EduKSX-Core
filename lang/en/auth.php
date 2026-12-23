@@ -24,6 +24,7 @@ return [
     'federation_link_label_hint' => 'Is this not your account? Then cancel and sign in to the provider with the right account.',
     'federation_link_cancel' => 'Cancel',
     'federation_link_cancelled' => 'Cancelled. Nothing was linked.',
+    'federation_link_dormant' => 'When you link your account, the roles you hold locally in this module become dormant. From then on, the roles from your EduKSX-Ident sign-in apply.',
     'federation_link_login' => 'Previous sign-in (email address or user name)',
     'federation_link_password' => 'Previous password',
     'federation_link_code' => 'Code from the authenticator app',

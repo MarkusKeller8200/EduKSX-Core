@@ -264,7 +264,7 @@ final class LinkManagement
         $accountId = (string) $row->account_id;
         DB::transaction(function () use ($row, $issuer, $accountId, $provider, $by, $actor, $accounts): void {
             $links = DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->orderBy('linked_at')->orderBy('id')->lockForUpdate()->get(['id', 'linked_at']);
-            if (DB::table(Federation::TABLE)->where('id', $row->id)->delete() !== 1) {
+            if (! IdentityLinks::drop((string) $row->id)) {
                 throw FederationFailed::because('unlink_refused');   // inzwischen gelöst
             }
             if ($by === 'provider') {

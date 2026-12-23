@@ -40,7 +40,7 @@ final class BackupRestore
     /** Tabellen, die im laufenden System nie aus der Sicherung kommen (SI15). */
     public const KEEP = [
         'security_events', 'security_holds', 'security_hold_entries', 'security_hold_requests', 'security_target_ends',
-        'access_states', 'access_state_entries',
+        'access_states', 'access_state_entries', 'access_ident_transitions',
         'ident_reconciliation_marks', 'ident_reconciliation_runs', 'ident_reconciliation_settings',   // Bestandsabgleich (#310)
     ];
 
@@ -48,6 +48,25 @@ final class BackupRestore
 
     /** @var array<string, Closure(CarbonImmutable): void> */
     private static array $after = [];
+
+    /** @var array<string, Closure(CarbonImmutable): ?string> */
+    private static array $checks = [];
+
+    /**
+     * Weitere Prüfung vor dem Zurückspielen: Erhält den Zeitpunkt der Sicherung und gibt den Grund zurück, warum sie sich
+     * nicht zurückspielen lässt, sonst null. Null als Prüfung entfernt sie.
+     *
+     * @param  (Closure(CarbonImmutable): ?string)|null  $check
+     */
+    public static function before(string $name, ?Closure $check): void
+    {
+        if ($check === null) {
+            unset(self::$checks[$name]);
+
+            return;
+        }
+        self::$checks[$name] = $check;
+    }
 
     /**
      * Schritt nach dem Zurückspielen und dem Löschregister, vor der ersten Anfrage (z. B. Löschlauf nach A7a Regel 9,
@@ -69,6 +88,7 @@ final class BackupRestore
     public static function forget(): void
     {
         self::$after = [];
+        self::$checks = [];
     }
 
     /**
@@ -222,6 +242,12 @@ final class BackupRestore
         }
         if ($createdAt->lessThan($since)) {
             throw new BackupRefused('Die Sicherung ist älter als der Stichtag des Löschregisters; nur über den Notfallweg N3.', 'erasure');
+        }
+        foreach (self::$checks as $name => $check) {
+            $problem = $check($createdAt);
+            if ($problem !== null) {
+                throw new BackupRefused($problem, $name);
+            }
         }
         $raw = base64_decode($keypair, true);
         if (! is_string($raw) || strlen($raw) !== SODIUM_CRYPTO_BOX_KEYPAIRBYTES

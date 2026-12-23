@@ -24,6 +24,7 @@ return [
     'federation_link_label_hint' => 'Non è il vostro account? Annullate e accedete presso il fornitore con l’account corretto.',
     'federation_link_cancel' => 'Annulla',
     'federation_link_cancelled' => 'Annullato. Nulla è stato collegato.',
+    'federation_link_dormant' => 'Collegando il conto, i ruoli che avete localmente in questo modulo vengono sospesi. In seguito valgono i ruoli dell’accesso tramite EduKSX-Ident.',
     'federation_link_login' => 'Accesso abituale (indirizzo e-mail o nome utente)',
     'federation_link_password' => 'Password abituale',
     'federation_link_code' => 'Codice dell\'app di autenticazione',

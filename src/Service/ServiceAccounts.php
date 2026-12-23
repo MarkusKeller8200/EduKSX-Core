@@ -27,6 +27,8 @@ use LogicException;
  *   `manageUsing()`.
  * - Wechsel ohne Unterbruch (#163): `rotateToken()` stellt ein Nachfolge-Token aus; das alte gilt noch für die
  *   Übergangszeit (Vorgabe 24 Stunden, höchstens 7 Tage) und läuft dann ab. `expiringTokens()` nennt, was bald abläuft.
+ * - Verantwortliche Person (MX15, #442): {@see ServiceResponsibles} prüft ihren Zugang; ein Wechsel geht über
+ *   `proposeResponsible()` und `acceptResponsibility()`.
  * - Das Modul kann Personen von Tokens ausschliessen (`denyTokensUsing()`, z. B. Testpersonen des Registry-Testmodus).
  * - Jede Änderung und jeder abgewiesene Zugriff mit bekanntem Token steht im Protokoll `service_account_audit`.
  * - Eigene Modellklassen des Moduls (#291) über `eduksx.service_accounts.models` (Unterklassen der Core-Modelle, z. B.
@@ -227,6 +229,7 @@ final class ServiceAccounts
             }
             $this->denyPerson($actor);
             $this->requireScopes($actor, $scopes);
+            ServiceResponsibles::assertPresent((string) $actor->getAuthIdentifier(), $organizationId);
         } catch (ServiceAccountDenied $e) {
             $this->log($actor, null, null, 'service.created', ['reason' => $e->getMessage()] + $details, 'denied');
 
@@ -249,18 +252,28 @@ final class ServiceAccounts
      */
     public function createToken(Authenticatable $actor, ServiceAccount $account, string $name, int $days): array
     {
-        $this->guard($actor, $account, null, 'token.created', function () use ($actor, $account, $days): void {
-            $this->requireManage($actor, $account);
-            $this->denyPerson($actor);
-            if (! $account->isActive()) {
-                throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
-            }
-            if ($days < 1 || $days > self::MAX_DAYS) {
-                throw new ServiceAccountDenied('Gültigkeit 1 bis '.self::MAX_DAYS.' Tage.');
-            }
-        }, ['name' => $name, 'days' => $days]);
+        $details = ['name' => $name, 'days' => $days];
+        try {
+            // Sperre wie beim Wechsel der verantwortlichen Person: Kein Token entsteht neben deren Widerruf
+            return DB::transaction(function () use ($actor, $account, $name, $days, $details): array {
+                $locked = self::accountModel()::query()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
+                $this->requireManage($actor, $locked);
+                $this->denyPerson($actor);
+                if (! $locked->isActive()) {
+                    throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
+                }
+                if ($days < 1 || $days > self::MAX_DAYS) {
+                    throw new ServiceAccountDenied('Gültigkeit 1 bis '.self::MAX_DAYS.' Tage.');
+                }
+                $this->log($actor, $locked, null, 'token.created', $details);
 
-        return $this->issue($account, $name, $days);
+                return $this->issue($locked, $name, $days);
+            });
+        } catch (ServiceAccountDenied $e) {
+            $this->log($actor, $account, null, 'token.created', ['reason' => $e->getMessage()] + $details, 'denied');
+
+            throw $e;
+        }
     }
 
     /** @return array{token: ServiceAccountToken, plain: string} */
@@ -291,6 +304,8 @@ final class ServiceAccounts
         try {
             // Prüfen, Ausstellen, Kürzen und Protokoll gehören zusammen; die Sperre verhindert zwei Nachfolger
             return DB::transaction(function () use ($actor, $token, $days, $overlapHours, $details): array {
+                // zuerst das Konto sperren, wie beim Ausstellen und beim Wechsel der verantwortlichen Person
+                self::accountModel()::query()->whereKey($token->account->getKey())->lockForUpdate()->first();
                 // frisch laden: Zustand von Token und Konto, wie er jetzt in der Datenbank steht
                 $locked = self::tokenModel()::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
                 $account = $locked->account;
@@ -388,8 +403,72 @@ final class ServiceAccounts
 
     public function setStatus(Authenticatable $actor, ServiceAccount $account, bool $active): void
     {
-        $this->guard($actor, $account, null, $active ? 'service.enabled' : 'service.disabled', fn () => $this->requireManage($actor, $account));
-        $account->forceFill(['status' => $active ? 'active' : 'disabled'])->save();
+        $this->guard($actor, $account, null, $active ? 'service.enabled' : 'service.disabled', function () use ($actor, $account, $active): void {
+            $this->requireManage($actor, $account);
+            if ($active) {
+                ServiceResponsibles::assertPresent($account->responsible_user_id, $account->organization_id);
+            }
+        });
+        $account->forceFill(['status' => $active ? 'active' : 'disabled', ...($active && ServiceResponsibles::enabled() ? ['responsible_lost_at' => null] : [])])->save();
+    }
+
+    /**
+     * Neue verantwortliche Person vorschlagen (MX15): nie sich selbst, nur eine Person mit wirksamem Zugang, nie ein
+     * Notfallkonto. Wirksam wird der Wechsel erst, wenn sie ihn in ihrer eigenen Sitzung annimmt
+     * ({@see acceptResponsibility()}); erst dort lassen sich ihre Rechte prüfen. Braucht die Migration
+     * `add_responsible_person_check_to_service_accounts`.
+     */
+    public function proposeResponsible(Authenticatable $actor, ServiceAccount $account, Authenticatable $person): void
+    {
+        $id = (string) $person->getAuthIdentifier();
+        $this->guard($actor, $account, null, 'service.responsible_proposed', function () use ($actor, $account, $person, $id): void {
+            $this->requireManage($actor, $account);
+            if ($id === (string) $actor->getAuthIdentifier()) {
+                throw new ServiceAccountDenied('Niemand schlägt sich selbst als verantwortliche Person vor.');
+            }
+            if (ServiceResponsibles::standing($id, $account->organization_id) !== ServiceResponsibles::PRESENT) {
+                throw new ServiceAccountDenied('Diese Person hat keinen wirksamen Zugang oder ist ein Notfallkonto.');
+            }
+            $this->denyPerson($person);
+        }, ['person' => $id]);
+        $account->forceFill(['responsible_proposed_id' => $id, 'responsible_proposed_at' => now()->startOfSecond()])->save();
+    }
+
+    /**
+     * Verantwortung annehmen: nur die vorgeschlagene Person, innert {@see ServiceResponsibles::PROPOSAL_DAYS} Tagen und nur
+     * mit dem Recht, Servicekonten zu verwalten, und eigenen Rechten für alle Scopes des Kontos. Alle bisherigen Tokens
+     * sind danach widerrufen, weil die frühere Person sie kennen kann; die Frist endet. Ein gesperrtes Servicekonto
+     * bleibt gesperrt, bis eine berechtigte Person es einschaltet ({@see setStatus()}).
+     */
+    public function acceptResponsibility(Authenticatable $person, ServiceAccount $account): void
+    {
+        $id = (string) $person->getAuthIdentifier();
+        try {
+            DB::transaction(function () use ($person, $account, $id): void {
+                $locked = self::accountModel()::query()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
+                if ($locked->responsible_proposed_id !== $id || $locked->responsible_proposed_at === null
+                    || $locked->responsible_proposed_at->addDays(ServiceResponsibles::PROPOSAL_DAYS)->isPast()) {
+                    throw new ServiceAccountDenied('Für dieses Servicekonto liegt kein gültiger Vorschlag für Sie vor.');
+                }
+                if (! $this->allows($person, config('eduksx.service_accounts.ability'))) {
+                    throw new ServiceAccountDenied('Dafür fehlt das Recht, Servicekonten zu verwalten.');
+                }
+                $this->denyPerson($person);
+                if (ServiceResponsibles::standing($id, $locked->organization_id) !== ServiceResponsibles::PRESENT) {
+                    throw new ServiceAccountDenied('Ihr Konto hat keinen wirksamen Zugang.');
+                }
+                $this->requireScopes($person, self::current($locked->scopes));
+                $previous = $locked->responsible_user_id;
+                $revoked = $locked->tokens()->whereNull('revoked_at')->update(['revoked_at' => now()]);
+                $locked->forceFill(['responsible_user_id' => $id, 'responsible_lost_at' => null, 'responsible_proposed_id' => null, 'responsible_proposed_at' => null])->save();
+                $this->log($person, $locked, null, 'service.responsible_accepted', ['previous' => $previous, 'tokens_revoked' => $revoked]);
+            });
+        } catch (ServiceAccountDenied $e) {
+            $this->log($person, $account, null, 'service.responsible_accepted', ['reason' => $e->getMessage()], 'denied');
+
+            throw $e;
+        }
+        $account->refresh();
     }
 
     /**
@@ -405,7 +484,7 @@ final class ServiceAccounts
         $reason = match (true) {
             $token->revoked_at !== null => 'widerrufen',
             ! $token->expires_at->isFuture() => 'abgelaufen',
-            ! $token->account->isActive() => 'Konto gesperrt',
+            ! ServiceResponsibles::permits($token->account) => 'Konto gesperrt',
             $scope !== null && ! $token->account->hasScope($scope) => "Scope «{$scope}» fehlt",
             default => null,
         };

@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Settings\Settings;
@@ -37,7 +38,9 @@ final class SessionTimeout
         $seen = (int) $session->get(self::SEEN, $now);
         $admin = $request->is(...(array) config('eduksx.auth.admin_paths', ['admin', 'admin/*']));
 
-        $idle = $this->minutes($admin ? 'auth.session_idle_admin_minutes' : 'auth.session_idle_minutes', $admin ? 30 : 480);
+        // Externe mit lokaler Rolle neben Ident (E108, MX8): überall die kurze Leerlaufzeit
+        $short = $admin || LocalStanding::externalWithRole((string) Auth::id());
+        $idle = $this->minutes($short ? 'auth.session_idle_admin_minutes' : 'auth.session_idle_minutes', $short ? 30 : 480);
         $absolute = $this->minutes('auth.session_absolute_minutes', 720);
         if ($now - $seen > $idle * 60 || $now - $started > $absolute * 60) {
             $id = Auth::id();

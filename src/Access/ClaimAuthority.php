@@ -3,6 +3,9 @@
 namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccounts;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -60,7 +63,7 @@ final class ClaimAuthority
     /** Betrieb mit Ident mit eingeschaltetem Sperrstand? */
     public static function identMode(): bool
     {
-        return AccessState::enabled() && ! AccessState::local();
+        return AccessState::enabled() && AccessState::ident();
     }
 
     /** Ist der Claim der geprüfte Claim der laufenden Anfrage (P7)? */
@@ -75,9 +78,44 @@ final class ClaimAuthority
      */
     public static function usable(RoleClaim $claim, string $organizationId): bool
     {
-        return self::identMode() && self::fromRequest($claim) && $claim->actor === RoleClaim::PERSON
+        return self::identMode() && self::fromRequest($claim) && AccessState::sourceOf($claim) === AccessState::IDENT && $claim->actor === RoleClaim::PERSON
             && $claim->organizationId === strtolower($organizationId) && ! AccessState::isStale($claim->organizationId)
             && AccessState::versionMatches($claim);
+    }
+
+    /**
+     * Zuweisungen der angemeldeten Person aus dem geprüften Claim dieser Anfrage, für Schritte an lokalen Zuweisungen in
+     * einer Sitzung über Ident (MX11): nur Person, gleiche Organisation, Stand aktuell, Version passend, nicht geerbt und
+     * nicht delegiert, angemeldet mit zweitem Faktor. Der Claim muss zu einer Kennung gehören, die mit dem handelnden Konto verknüpft ist. Leer heisst:
+     * keine Befugnis. Es wird nichts gespeichert (MX12).
+     *
+     * @return array<string, Assignment> ID der Zuweisung in Ident → Zuweisung, mit der ID der Organisation im Modul
+     */
+    public static function assignments(string $organizationId, string $account): array
+    {
+        $claim = app()->bound('request') ? request()->attributes->get(AccessGates::ROLE_CLAIM) : null;
+        if (! $claim instanceof RoleClaim || ! $claim->secondFactor || Federation::currentAccount() !== $account
+            || ! self::usable($claim, IdentTransitions::identOrganization($organizationId))
+            || ! in_array($claim->subject, IdentAccounts::of($account)['subjects'], true)) {
+            return [];
+        }
+        $assignments = [];
+        foreach (AccessState::allowed($claim) as $entry) {
+            if ($entry->inherited || $entry->delegated || $entry->delegatedFrom !== null) {
+                continue;
+            }
+            $scopes = $entry->scopes;
+            if (isset($scopes['organization'])) {
+                if (strtolower($scopes['organization']) !== $claim->organizationId) {
+                    continue;
+                }
+                $scopes['organization'] = strtolower($organizationId);
+            }
+            $assignments[$entry->assignment] = new Assignment(Assignment::PERSON, $account, strtolower($organizationId), $entry->sourceRole, [], $scopes,
+                new DateTimeImmutable('@0'), $entry->validUntil);
+        }
+
+        return $assignments;
     }
 
     /**
@@ -161,8 +199,8 @@ final class ClaimAuthority
         }
 
         return ! AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)
-            && ! AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, $assignment)
-            && ! AccessState::isBlocked($organizationId, AccessState::ROLE, $role);
+            && ! AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, $assignment, AccessState::IDENT)
+            && ! AccessState::isBlocked($organizationId, AccessState::ROLE, $role, AccessState::IDENT);
     }
 
     /**

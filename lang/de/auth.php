@@ -24,6 +24,7 @@ return [
     'federation_link_label_hint' => 'Ist das nicht Ihr Konto? Dann brechen Sie ab und melden sich beim Anbieter mit dem richtigen Konto an.',
     'federation_link_cancel' => 'Abbrechen',
     'federation_link_cancelled' => 'Abgebrochen. Es wurde nichts verknüpft.',
+    'federation_link_dormant' => 'Mit dem Verknüpfen ruhen die Rollen, die Sie in diesem Modul lokal haben. Danach gelten die Rollen aus Ihrer Anmeldung über EduKSX-Ident.',
     'federation_link_login' => 'Bisherige Anmeldung (E-Mail-Adresse oder Benutzername)',
     'federation_link_password' => 'Bisheriges Passwort',
     'federation_link_code' => 'Code aus der Authenticator-App',

@@ -5,6 +5,7 @@ namespace EduKSX\Core\Events;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Access\ProcessingRestrictions;
@@ -188,6 +189,7 @@ final class IdentAccountEvents
     public static function membershipGone(string $provider, string $accountId, string $organizationId, array $details = []): void
     {
         IdentReconciliation::forgetMembership($accountId, $organizationId);
+        DormantAssignments::leave($accountId, $organizationId);
         FederationAudit::lifecycle('membership.removed_by_ident', $provider, 'account', $accountId, $organizationId, $details);
     }
 

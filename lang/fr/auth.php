@@ -24,6 +24,7 @@ return [
     'federation_link_label_hint' => 'Ce n’est pas votre compte ? Annulez et connectez-vous auprès du fournisseur avec le bon compte.',
     'federation_link_cancel' => 'Annuler',
     'federation_link_cancelled' => 'Annulé. Rien n’a été lié.',
+    'federation_link_dormant' => 'Lorsque vous liez votre compte, les rôles que vous avez localement dans ce module sont mis en veille. Ensuite, les rôles de votre connexion via EduKSX-Ident s’appliquent.',
     'federation_link_login' => 'Identifiant habituel (adresse e-mail ou nom d\'utilisateur)',
     'federation_link_password' => 'Mot de passe habituel',
     'federation_link_code' => 'Code de l\'application d\'authentification',

@@ -137,7 +137,7 @@ final class AssignmentReview
     /** Wirksame Zuweisungen ohne Enddatum an Personen. */
     private static function open(): Builder
     {
-        return DB::table(self::TABLE)->where('state', Assignments::ACTIVE)->whereNull('valid_until')->whereNotNull('function_role');
+        return DB::table(self::TABLE)->whereNull('dormant_at')->where('state', Assignments::ACTIVE)->whereNull('valid_until')->whereNotNull('function_role');
     }
 
     private static function confirmed(ReviewCycle $cycle, stdClass $row): bool

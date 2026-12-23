@@ -101,7 +101,20 @@ final class AccessAdmin
     {
         $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
 
-        return GrantAuthority::problems($right, Assignments::effective($organizationId, $account), $whole, Module::key()) === [];
+        return GrantAuthority::problems($right, Assignments::own($organizationId, $account), $whole, Module::key()) === [];
+    }
+
+    /**
+     * Wie {@see allows()}, für Schritte an Zuweisungen und ihre Überprüfung: In einer Sitzung über Ident zählen die Rechte
+     * aus dem Token dieser Anfrage (MX11, {@see Assignments::authority()}).
+     *
+     * @internal
+     */
+    public static function allowsAssignments(string $organizationId, string $account, string $right): bool
+    {
+        $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
+
+        return GrantAuthority::problems($right, Assignments::authority($organizationId, $account), $whole, Module::key()) === [];
     }
 
     /**
@@ -109,16 +122,17 @@ final class AccessAdmin
      * eingeschaltet oder ohne Sitzung, also ohne CSRF-Schutz) oder 403.
      *
      * @param  list<string>  $rights
+     * @param  bool  $assignments  Seite oder Schritt an Zuweisungen: {@see allowsAssignments()}
      * @return array{organization: string, account: string}
      */
-    public static function require(Request $request, array $rights): array
+    public static function require(Request $request, array $rights, bool $assignments = false): array
     {
         if (! self::available() || ! $request->hasSession()) {
             abort(404);
         }
         $who = self::context($request) ?? abort(403);
         foreach ($rights as $right) {
-            if (self::allows($who['organization'], $who['account'], $right)) {
+            if ($assignments ? self::allowsAssignments($who['organization'], $who['account'], $right) : self::allows($who['organization'], $who['account'], $right)) {
                 return $who;
             }
         }
@@ -143,12 +157,22 @@ final class AccessAdmin
             return false;
         };
 
+        $steps = function (string ...$rights) use ($who): bool {
+            foreach ($rights as $right) {
+                if ($who !== null && self::allowsAssignments($who['organization'], $who['account'], $right)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
         return [
             'index' => $any(AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ),
-            'assignments' => $any(AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE),
+            'assignments' => $steps(AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE),
             'roles' => $any(AccessAdministration::ROLES_READ),
             'mapping' => $any(AccessAdministration::MAPPINGS_READ),
-            'reviews' => $any(AccessAdministration::REVIEWS_MANAGE),
+            'reviews' => $steps(AccessAdministration::REVIEWS_MANAGE),
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
             'audit' => $any(AccessAdministration::AUDIT_READ),
             'holds' => $any(AccessAdministration::AUDIT_HOLD),

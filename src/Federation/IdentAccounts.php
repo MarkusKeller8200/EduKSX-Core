@@ -2,8 +2,8 @@
 
 namespace EduKSX\Core\Federation;
 
+use EduKSX\Core\Database\KnownTables;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Konto im Modul und Kennung aus Ident zusammenbringen (#428, #434): Im Sicherheitsprotokoll nennen Anmeldungen über
@@ -59,7 +59,29 @@ final class IdentAccounts
         }
         $provider = is_string($key) && $key !== '' ? Federation::provider($key) : null;
 
-        return $provider !== null && Schema::hasTable(Federation::TABLE) ? $provider->issuer : null;
+        return $provider !== null && KnownTables::has(Federation::TABLE) ? $provider->issuer : null;
+    }
+
+    /**
+     * Gehört dieser Aussteller zu Ident? Ohne eingetragenes Ident: jeder, den das Modul nicht mehr kennt, denn er kann es
+     * gewesen sein; ein eingetragener anderer Anbieter nie.
+     *
+     * @internal
+     */
+    public static function isIdentIssuer(string $issuer): bool
+    {
+        $ident = self::issuer();
+
+        return $ident !== null ? $issuer === $ident
+            : ! in_array($issuer, array_map(fn (Provider $provider): string => $provider->issuer, Federation::providers()), true);
+    }
+
+    /** Trägt das Konto eine Kennung von Ident? Verknüpfungen mit anderen Anbietern zählen nicht. */
+    public static function isLinked(string $account): bool
+    {
+        $issuer = $account === '' ? null : self::issuer();
+
+        return $issuer !== null && self::subjects($issuer, $account) !== [];
     }
 
     private static function ambiguous(string $account): bool

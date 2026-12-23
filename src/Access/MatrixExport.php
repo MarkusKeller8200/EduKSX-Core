@@ -53,7 +53,7 @@ final class MatrixExport
 
         return DB::transaction(function () use ($organizationId, $by): array {
             $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-            if (GrantAuthority::problems(AccessAdministration::MATRIX_EXPORT, Assignments::effective($organizationId, $by), $whole, Module::key()) !== []) {
+            if (GrantAuthority::problems(AccessAdministration::MATRIX_EXPORT, Assignments::own($organizationId, $by), $whole, Module::key()) !== []) {
                 throw new MappingRefused(['Für diesen Schritt fehlt das Recht oder die Befugnis für die ganze Organisation (R26).']);
             }
             $manifest = RoleMappings::manifest($organizationId);

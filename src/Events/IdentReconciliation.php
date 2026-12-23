@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Events;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AccountReconciliation;
 use EduKSX\Core\Federation\Federation;
@@ -460,6 +461,7 @@ final class IdentReconciliation
         }
         if ($suspendFailed === 0) {
             DB::table(self::SETTINGS)->where('id', 1)->update(['restore_pending_at' => null, 'updated_at' => $now]);   // Schritt 1 angewendet (§4.2)
+            RestRegister::release();   // lokale Zuweisungen neben Ident wirken wieder (Rollenkonzept F108 n)
         }
 
         $heldAt = self::heldSince();
