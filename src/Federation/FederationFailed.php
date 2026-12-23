@@ -30,6 +30,8 @@ final class FederationFailed extends RuntimeException
         'account_linked', 'link_ambiguous', 'relink_not_released', 'unlink_refused', 'unlink_by_management',
         // Passkey-Pflicht mit Ident (#396, PM3, PM7, PM8)
         'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
+        // Modul verlangt einen belegten zweiten Faktor (KONZEPT-ANMELDUNG FA2, #479)
+        'factor_missing',
     ];
 
     private function __construct(public readonly string $reason, ?Throwable $previous = null)
@@ -44,6 +46,7 @@ final class FederationFailed extends RuntimeException
             'link_ambiguous' => 'eduksx::auth.federation_link_ambiguous',
             'account_linked' => 'eduksx::auth.federation_account_linked',
             'relink_not_released' => 'eduksx::auth.federation_relink_not_released',
+            'factor_missing' => 'eduksx::auth.federation_factor_missing',
             default => 'eduksx::auth.federation_failed',
         });
     }

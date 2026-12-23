@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Data\DataChanges;
+use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Module;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
@@ -408,10 +409,16 @@ final class ProcessingRestrictions
         $details = self::record($row->resource, $row->record_id);
         self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.lift_confirmed', $row->id, $details);
         self::requireOpen($row, $claim, 'access.processing.lift_confirmed', $details);
-        if (self::same($row->lift_requested_by_id, self::account($claim))) {
+        if (self::samePerson($row->lift_requested_by_id, self::account($claim))) {
             self::log('access.processing.lift_confirmed', $row->id, 'denied', $claim, $details);
 
             throw new ProcessingRestrictionRefused(['Den eigenen Antrag bestätigt eine zweite Person.']);
+        }
+        if (AccessState::sourceOf($claim) === AccessState::IDENT && self::requestedLocally($row->organization_id, $row->lift_requested_by_id)) {
+            // ohne Verknüpfung wäre nicht erkennbar, dass beide dieselbe Person sind: ablehnen und neu beantragen (#478)
+            self::log('access.processing.lift_confirmed', $row->id, 'denied', $claim, [...$details, 'requester' => false]);
+
+            throw new ProcessingRestrictionRefused(['Der Antrag stammt aus der Zeit vor der Anmeldung über Ident. Den Antrag ablehnen und neu stellen.']);
         }
         self::lift($row, $claim, 'access.processing.lift_confirmed', new Actor('user', self::uuidOrNull($claim->subject)), $details);
     }
@@ -431,7 +438,7 @@ final class ProcessingRestrictions
         self::requireOpen($row, $claim, 'access.processing.lift_rejected', $details);
         self::clearRequest($row->id);
         self::log('access.processing.lift_rejected', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref,
-            'withdrawn' => self::same($row->lift_requested_by_id, self::account($claim))]);
+            'withdrawn' => self::samePerson($row->lift_requested_by_id, self::account($claim))]);
     }
 
     /**
@@ -530,7 +537,7 @@ final class ProcessingRestrictions
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Für diese Einschränkung ist keine Aufhebung beantragt.');
         }
         $details = self::record((string) $row->resource, (string) $row->record_id);
-        if (self::same($row->lift_requested_by_id, $by)) {
+        if (self::samePerson($row->lift_requested_by_id, $by)) {
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Den eigenen Antrag bestätigt eine zweite Person.', $details);
         }
         $right = $row->resource.'.'.AccessManifest::RESTRICT_ACTION;
@@ -565,7 +572,7 @@ final class ProcessingRestrictions
         }
         $details = self::record((string) $row->resource, (string) $row->record_id);
         $requester = is_string($row->lift_requested_by_id) ? $row->lift_requested_by_id : '';
-        if ($requester === $by) {
+        if (self::samePerson($requester, $by)) {
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Den eigenen Antrag bestätigt eine zweite Person.', $details);
         }
         $right = $row->resource.'.'.AccessManifest::RESTRICT_ACTION;
@@ -574,7 +581,8 @@ final class ProcessingRestrictions
             self::refuseAuthority($organizationId, $target, $actor, $by, 'Mit dem Recht für die eingeschränkte Bearbeitung bestätigt das Schulpräsidium als zweite Person.', $details);
         }
         // die antragstellende Person hat das Recht noch (EA6): kein gesperrtes Konto; ein Entzug zeigt sich in EA7
-        $level = $requester === '' || AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $requester) ? 'requester'
+        // auch kein Antrag aus einer lokalen Sitzung: Die Besetzung in Ident zählt diese Person nicht (#478)
+        $level = $requester === '' || self::requestedLocally($organizationId, $requester) || AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $requester) ? 'requester'
             : ($roles === [] || count($roles) > 20 ? ClaimAuthority::UNAVAILABLE : ClaimAuthority::staffing($organizationId, ['roles' => $roles]));
         if ($level !== ClaimAuthority::ONE) {
             // neutral, ohne Stufe und ohne Entzug (A5); der Grund steht nur im Protokoll
@@ -1025,8 +1033,8 @@ final class ProcessingRestrictions
 
     private static function account(RoleClaim $claim): string
     {
-        // mit Ident zeichengenau (EA3); lokal eine UUID in Kleinschrift
-        return ! ClaimAuthority::identMode() && Str::isUuid($claim->subject) ? strtolower($claim->subject) : $claim->subject;
+        // mit Ident zeichengenau (EA3); lokal, auch neben Ident, eine UUID in Kleinschrift
+        return AccessState::sourceOf($claim) === AccessState::LOCAL && Str::isUuid($claim->subject) ? strtolower($claim->subject) : $claim->subject;
     }
 
     /** Dieselbe Person? Mit Ident zeichengenau (EA3, E58), lokal ohne Unterschied der Schreibweise. */
@@ -1037,6 +1045,26 @@ final class ProcessingRestrictions
         }
 
         return ClaimAuthority::identMode() ? $a === $b : strtolower($a) === strtolower($b);
+    }
+
+    /**
+     * Wie {@see same()}, auch wenn die Person inzwischen in der anderen Quelle handelt (#478): Konto im Modul und
+     * verknüpfte Kennung aus Ident sind dieselbe Person.
+     */
+    private static function samePerson(?string $requester, string $by): bool
+    {
+        if ($requester === null || $requester === '') {
+            return false;
+        }
+
+        return self::same($requester, $by) || (Str::isUuid($by) && strtolower($requester) === strtolower($by)) || (AccessState::connected() && array_filter(LocalStanding::references($by), fn (string $id): bool => self::same($requester, $id)) !== []);
+    }
+
+    /** Stammt der Antrag aus einer lokalen Sitzung? Dafür brauchte die Person hier eine Zuweisung; mit Ident nennt er ihre Kennung. */
+    private static function requestedLocally(string $organizationId, ?string $requester): bool
+    {
+        return $requester !== null && $requester !== '' && KnownTables::has('access_assignments')
+            && DB::table('access_assignments')->where('organization_id', $organizationId)->whereRaw('lower(subject) = ?', [strtolower($requester)])->exists();
     }
 
     /** @param  list<string>  $list */

@@ -543,7 +543,10 @@ final class RestRegister
         if (! KnownTables::has(Federation::TABLE) || $entry['unlinked_at'] === null) {
             return;
         }
-        $issuer = IdentAccounts::issuer();
+        $issuer = IdentAccounts::issuerOrFail();
+        if ($issuer === null) {
+            Federation::providers();   // bricht bei einem ungültigen Eintrag ab: Seine Verknüpfungen gälten sonst als solche von Ident
+        }
         $issuers = $issuer !== null && $entry['later'] ? [$issuer] : [];   // auch wenn die Sicherung die Verknüpfung noch nicht kannte
         foreach (DB::table(Federation::TABLE)->where('account_id', $account)->get(['id', 'issuer', 'subject', 'linked_at']) as $link) {
             if (! IdentAccounts::isIdentIssuer((string) $link->issuer)
@@ -729,7 +732,7 @@ final class RestRegister
         foreach (DormantAssignments::open() as [$platform, $id, $at]) {
             self::record($platform ? self::PLATFORM : self::ASSIGNMENT, $id, $at);
         }
-        $issuer = IdentAccounts::issuer();
+        $issuer = IdentAccounts::issuerOrFail();
         if ($issuer !== null && KnownTables::has(Federation::TABLE)) {
             foreach (DB::table(Federation::TABLE)->where('issuer', $issuer)->orderBy('id')->get(['account_id', 'linked_at']) as $link) {
                 self::record(self::LINKED, (string) $link->account_id, self::linkedAt((string) $link->linked_at));

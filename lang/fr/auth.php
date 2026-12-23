@@ -46,6 +46,7 @@ return [
     'passkey_last_factor' => 'Le dernier facteur ne peut pas être supprimé. Configurez-en d’abord un autre.',
     'federation_passkey_required' => 'Ce compte nécessite une clé d’accès (passkey). Configurez-la auprès de votre service de connexion, puis connectez-vous avec elle.',
     'federation_disrupted' => 'La connexion est actuellement perturbée. Veuillez réessayer plus tard. Si le problème persiste, adressez-vous à l’administration.',
+    'federation_factor_missing' => 'Cette application exige une connexion avec un second facteur. Configurez-le auprès de votre service de connexion, puis connectez-vous à nouveau.',
     'passkey_enforcement_refused' => [
         'not_available' => 'Ceci n’est possible que si le module se connecte via EduKSX-Ident.',
         'resolver_missing' => 'Ce module ne prend pas encore en charge l’obligation de clé d’accès.',

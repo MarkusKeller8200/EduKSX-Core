@@ -6,6 +6,8 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AccessGates;
+use EduKSX\Core\Access\AccessSession;
+use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\ClaimAuthority;
@@ -121,7 +123,8 @@ final class AccessHoldsController
      */
     private function who(Request $request, string $action): array
     {
-        if (ClaimAuthority::identMode() && config('eduksx.access_admin.enabled', false) === true && $request->hasSession() && SecurityLog::installed()) {
+        // neben Ident entscheidet die Quelle der Sitzung, nicht der Anschluss (MX2, MX3; #478); nie ein Rückfall auf lokale Rechte (MX4)
+        if (ClaimAuthority::identMode() && AccessSession::source($request) === AccessState::IDENT && config('eduksx.access_admin.enabled', false) === true && $request->hasSession() && SecurityLog::installed()) {
             $claim = $request->attributes->get(AccessGates::ROLE_CLAIM);
             if (! $claim instanceof RoleClaim) {
                 abort(403);

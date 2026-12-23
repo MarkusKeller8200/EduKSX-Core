@@ -12,14 +12,17 @@ use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
+use EduKSX\Core\Federation\Provider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use stdClass;
 
 /**
@@ -58,11 +61,11 @@ final class LinkManagement
         $accounts = self::accounts();
         $account = self::current($accounts);
         $accountId = (string) $account->getAuthIdentifier();
-        $issuer = self::issuer($provider);
+        $issuer = self::issuerOf($provider, $accountId);
         if (! StepUp::isFresh($request) && ! self::confirmed($accounts, $account, $password, $code)) {
             self::refuse($provider, $accountId, $accountId, 'unlink_refused', 'self');
         }
-        if (AuthMode::current() === 'federated' || IdentityLinks::ambiguous($issuer, $accountId) || ! $accounts->hasOtherLogin($account, $provider)) {
+        if ($issuer === null || AuthMode::current() === 'federated' || IdentityLinks::ambiguous($issuer, $accountId) || ! $accounts->hasOtherLogin($account, $provider)) {
             self::refuse($provider, $accountId, $accountId, 'unlink_by_management', 'self');
         }
         $row = DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->first();
@@ -369,15 +372,40 @@ final class LinkManagement
         return (Federation::provider($provider) ?? throw FederationFailed::because('unknown_provider'))->issuer;
     }
 
-    /** Schlüssel des Anbieters zum Aussteller; null, wenn er nicht mehr eingerichtet ist. */
+    /**
+     * Aussteller zum Lösen. Ist der Anbieter ungültig eingetragen (#474), zählt die eine Verknüpfung des Kontos, die zu ihm
+     * gehört; null, wenn das nicht eindeutig ist. Dann löst die Kontoverwaltung.
+     */
+    private static function issuerOf(string $provider, string $accountId): ?string
+    {
+        try {
+            return self::issuer($provider);
+        } catch (InvalidArgumentException) {
+            $issuers = DB::table(Federation::TABLE)->where('account_id', $accountId)->distinct()->pluck('issuer')->map(strval(...))
+                ->filter(fn (string $issuer): bool => self::providerOf($issuer) === $provider)->values()->all();
+
+            return count($issuers) === 1 ? $issuers[0] : null;
+        }
+    }
+
+    /**
+     * Schlüssel des Anbieters zum Aussteller; null, wenn er nicht mehr eingerichtet ist. Bei ungültigen Einstellungen (#474)
+     * zählt der dort stehende Aussteller, sonst der einzige ungültige Eintrag.
+     */
     private static function providerOf(string $issuer): ?string
     {
-        foreach (array_keys((array) config('eduksx.federation.providers', [])) as $key) {
-            if (rescue(fn (): ?string => Federation::provider((string) $key)?->issuer, null, false) === $issuer) {
+        $invalid = [];
+        foreach ((array) config('eduksx.federation.providers', []) as $key => $config) {
+            $provider = rescue(fn (): ?Provider => Federation::provider((string) $key), null, false);
+            if ($provider?->issuer === $issuer) {
                 return (string) $key;
             }
+            if ($provider === null && is_array($config)) {
+                $invalid[(string) $key] = IdentAccounts::writtenIssuer($config);
+            }
         }
+        $written = array_search($issuer, $invalid, true);
 
-        return null;
+        return $written !== false ? (string) $written : (count($invalid) === 1 ? (string) array_key_first($invalid) : null);
     }
 }

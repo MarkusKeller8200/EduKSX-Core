@@ -142,6 +142,7 @@ durch eine andere Person zurück.
 | Pflicht des Moduls | Baustein |
 | --- | --- |
 | Die Seiten der Rechteverwaltung mit der Middleware für das Token von Ident laden, sonst zählen dort keine Rechte aus Ident | Middleware `eduksx.ident-claims` (`ResolveIdentClaims`) |
+| Wer eine Anmeldung ohne zweiten Faktor selbst abweist (`Federation::completeUsing()`): den festen Grund verwenden, damit die Person erfährt, was fehlt | `FederationFailed::because('factor_missing')` |
 | Mit `isLocked()` nur echte Sperren melden, nie eine Drosselung nach Fehlversuchen: Jede gemeldete Sperre hält die Servicekonten dieser Person sofort an | `AccountResolver::isLocked()` |
 | Meldung zu Beginn der Frist und bei der Sperre eines Servicekontos an die Rechteverwaltung weitergeben | Ereignis `ServiceAccountResponsibleLost` (nur IDs) |
 | Oberfläche für den Wechsel der verantwortlichen Person | `ServiceAccounts::proposeResponsible()`, `acceptResponsibility()` |

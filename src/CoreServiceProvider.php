@@ -304,7 +304,7 @@ final class CoreServiceProvider extends ServiceProvider
                 || (! $event->linked && Federation::accounts()?->find($event->accountId) === null)) {   // Konto gelöscht: nichts aufbewahren
                 return;
             }
-            if ($issuer !== null && AccessState::connected()) {
+            if (($issuer !== null || IdentAccounts::misconfigured()) && AccessState::connected()) {
                 DormantAssignments::restAccount($event->accountId);
                 if ($event->linked) {
                     RestRegister::record(RestRegister::LINKED, $event->accountId);
@@ -504,7 +504,7 @@ final class CoreServiceProvider extends ServiceProvider
             // die Rechte prüft jede Seite selbst (AccessAdmin); die Middleware des Moduls sorgt für die Anmeldung
             Route::middleware((array) config('eduksx.access_admin.middleware', ['web', 'auth']))
                 ->prefix(trim((string) config('eduksx.access_admin.path', 'rechte'), '/'))->name('eduksx.access.')
-                ->where(['id' => '[0-9a-fA-F-]{36}', 'step' => '[a-z]{1,30}', 'key' => 'org\\.[a-z0-9_.]{1,116}'])->group(function (): void {
+                ->where(['id' => '[0-9a-fA-F-]{36}', 'step' => '[a-z]+(-[a-z]+)*', 'key' => 'org\\.[a-z0-9_.]{1,116}'])->group(function (): void {
                     Route::get('/', [AccessAdminController::class, 'index'])->name('index');
                     Route::get('zuordnung', [AccessAdminController::class, 'mapping'])->name('mapping');
                     Route::post('zuordnung', [AccessAdminController::class, 'store'])->middleware('throttle:30,1')->name('mapping.store');

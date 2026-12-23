@@ -46,6 +46,7 @@ return [
     'passkey_last_factor' => 'Der letzte Faktor lässt sich nicht entfernen. Richten Sie zuerst einen anderen ein.',
     'federation_passkey_required' => 'Für dieses Konto ist ein Passkey nötig. Richten Sie ihn bei Ihrem Anmeldedienst ein und melden Sie sich danach mit dem Passkey an.',
     'federation_disrupted' => 'Die Anmeldung ist zurzeit gestört. Bitte versuchen Sie es später nochmals. Hält die Störung an, wenden Sie sich an die Administration.',
+    'federation_factor_missing' => 'Für diese Anwendung ist eine Anmeldung mit zweitem Faktor nötig. Richten Sie ihn bei Ihrem Anmeldedienst ein und melden Sie sich danach nochmals an.',
     'passkey_enforcement_refused' => [
         'not_available' => 'Das ist nur möglich, wenn sich das Modul über EduKSX-Ident anmeldet.',
         'resolver_missing' => 'Dieses Modul unterstützt die Passkey-Durchsetzung noch nicht.',

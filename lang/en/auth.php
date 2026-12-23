@@ -46,6 +46,7 @@ return [
     'passkey_last_factor' => 'The last factor cannot be removed. Please set up another one first.',
     'federation_passkey_required' => 'This account needs a passkey. Set one up with your sign-in service, then sign in with the passkey.',
     'federation_disrupted' => 'Sign-in is currently disrupted. Please try again later. If the problem persists, contact your administrator.',
+    'federation_factor_missing' => 'This application requires signing in with a second factor. Set one up with your sign-in service, then sign in again.',
     'passkey_enforcement_refused' => [
         'not_available' => 'This is only possible if the module signs in through EduKSX-Ident.',
         'resolver_missing' => 'This module does not support passkey enforcement yet.',

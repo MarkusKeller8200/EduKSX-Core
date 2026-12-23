@@ -4,6 +4,7 @@ namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Spec\InvalidSchemaData;
@@ -579,7 +580,7 @@ final class AccessState
         foreach (self::entries($organizationId, self::LOCAL)->where('kept_from', '<>', '')->whereIn('effect', self::BLOCKING)->get(['kind', 'entry_id', 'kept_from']) as $row) {
             [$kind, $id, $from] = [(string) $row->kind, (string) $row->entry_id, (string) $row->kept_from];
             $effect = self::entries($organizationId, self::IDENT)->where('kind', $kind)->where('entry_id', $from)->value('effect');
-            if ($effect === 'unlocked' || ($effect === null && $complete && $from !== $id && in_array($from, LocalStanding::references($id), true))) {
+            if ($effect === 'unlocked' || ($effect === null && $complete && $from !== $id && in_array($from, IdentAccounts::of($id)['subjects'], true))) {
                 self::unlockHere($organizationId, $kind, $id, $from);
                 if ($kind === self::ACCOUNT) {
                     self::logLock('access.account.lock_released', $organizationId, $id);

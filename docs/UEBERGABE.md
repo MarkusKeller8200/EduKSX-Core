@@ -11,7 +11,9 @@ danach wird er geschlossen.
 | --- | --- |
 | Vorabversion 0.12.0-beta.1 mit #396 (Teil Ident), #413, #442, #447, #455; Freigabe per Kachel vom 23.12.2026, gilt auch für weitere Betas von 0.12.0, nicht für die fertige Version | Erledigt |
 | Vorabversion 0.12.0-beta.2: Manifeststand nur für lokale Claims (F108 t), Angaben für den eigenen Abschluss (#414), beides Befunde aus dem Glossary | Erledigt |
-| #468: Manifestversion mit Ident abgleichen (E24), vor dem Einsatz mit Ident ausserhalb von test (`triage`) | Offen |
+| Vorabversion 0.12.0-beta.3: #473, #474, #475, #478, #479, freigegeben per Kachel vom 23.12.2026; auf test zu prüfen | Im Test |
+| #470: Zugangsrolle ohne Rechte (Architektur RO27), freigegeben per Kachel vom 23.12.2026 | Offen |
+| #468: Manifestversion mit Ident abgleichen (E24), vor dem Einsatz mit Ident ausserhalb von test; freigegeben, wartet auf den Vertrag (EduKSX-Architektur #359) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |
 
