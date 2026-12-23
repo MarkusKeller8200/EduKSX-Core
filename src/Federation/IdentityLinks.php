@@ -72,6 +72,22 @@ final class IdentityLinks
         return DB::table(Federation::TABLE)->where('issuer', $issuer)->where('account_id', $accountId)->count() > 1 || self::unclear($issuer, $accountId);
     }
 
+    /**
+     * Wie {@see ambiguous()} für viele Konten auf einmal.
+     *
+     * @internal für den Bestandsabgleich
+     *
+     * @param  list<string>  $accountIds  höchstens 500
+     * @return list<string>
+     */
+    public static function ambiguousAmong(string $issuer, array $accountIds): array
+    {
+        $several = DB::table(Federation::TABLE)->where('issuer', $issuer)->whereIn('account_id', $accountIds)->groupBy('account_id')->havingRaw('count(*) > 1')->pluck('account_id')->all();
+        $unclear = self::blocksInstalled() ? DB::table(self::BLOCKS)->where('issuer', $issuer)->whereIn('account_id', $accountIds)->whereNotNull('unclear_since')->pluck('account_id')->all() : [];
+
+        return array_values(array_unique(array_map(strval(...), [...$several, ...$unclear])));
+    }
+
     /** Ruht das Konto bei irgendeinem Aussteller? Auch ohne eingerichteten Anbieter (Auskunft, VK11). */
     public static function ambiguousAnywhere(string $accountId): bool
     {

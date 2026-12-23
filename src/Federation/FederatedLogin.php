@@ -145,7 +145,7 @@ final class FederatedLogin
     /** Hinweis des Moduls; null, wenn kein Konto entstehen darf. Verlangt eine Rolle in einer Organisation (GR5). */
     private static function notice(Identity $identity, AccountResolver $accounts, ?ModuleAssignment $assignment): ?AccountNotice
     {
-        return $accounts instanceof OffersAccount && $assignment !== null && $assignment->organizationId !== null && $assignment->roles !== []
+        return $accounts instanceof OffersAccount && $assignment !== null && $assignment->organizationId !== null && $assignment->roles !== [] && $assignment->opensAccount
             ? $accounts->accountNotice($identity, $assignment) : null;
     }
 
@@ -158,7 +158,7 @@ final class FederatedLogin
     {
         // Profilangaben nur mit Zuweisung zum Modul: ohne sie entsteht kein Datensatz (KONZEPT-ANMELDUNG §4, #414)
         // Anlegen und Verknüpfen zusammen: nie ein Konto ohne Verknüpfung zurücklassen, das keine Löschung aus Ident erreicht
-        $account = self::withoutValues($profile, fn (): ?Authenticatable => DB::transaction(function () use ($accounts, $identity, $profile, $assignment): ?Authenticatable {
+        $account = $assignment !== null && ! $assignment->opensAccount ? null : self::withoutValues($profile, fn (): ?Authenticatable => DB::transaction(function () use ($accounts, $identity, $profile, $assignment): ?Authenticatable {
             $account = $accounts instanceof ProvisionsWithProfile
                 ? ($assignment !== null ? $accounts->provisionWithProfile($identity, $profile, $assignment) : null)
                 : $accounts->provision($identity);

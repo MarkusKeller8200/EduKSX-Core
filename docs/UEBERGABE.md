@@ -19,9 +19,13 @@ danach wird er geschlossen.
 | Vorabversion 0.12.0-beta.6 (veröffentlicht 23.12.2026) mit #487 und #489; freigegeben per Kachel vom 23.12.2026. Module ohne Rollen aus Ident setzen `EDUKSX_FEDERATION_LOGIN_ONLY` | Im Test |
 | #489: Name und Adresse in einer zweiten Anfrage (FA8, Plan OIDC AM24); Registry und Glossary #826 setzen `OffersAccount` um | Im Test |
 | #487: Token ohne Rolle nur bei «nur Anmeldung», Ende der Sitzung bei gewechselter Organisation (OA5, OA6, AM25) | Im Test |
-| Vorabversion 0.12.0-beta.7 mit #468 und #488; freigegeben per Kacheln vom 23.12.2026. Migration `2026_12_23_000200_add_released_rights_to_access_states` ist Pflicht; Module mit Rollen aus Ident brauchen Ident ab 0.4.0-beta.5 | Im Test |
+| Vorabversion 0.12.0-beta.7 (veröffentlicht 23.12.2026) mit #468 und #488; freigegeben per Kacheln vom 23.12.2026. Migration `2026_12_23_000200_add_released_rights_to_access_states` ist Pflicht; Module mit Rollen aus Ident brauchen Ident ab 0.4.0-beta.5 | Im Test |
 | #488: Abgleich je Konto ohne Organisation (BA17); Glossary #820 setzt `RestsAccounts` um | Im Test |
 | #468: Rechte aus Ident nur nach der Freigabe der Schule (Rollenkonzept 1.49, E113); auf test mit einem Update des Glossary prüfen | Im Test |
+| Vorabversion 0.12.0-beta.8 mit #493 und #495; freigegeben per Kacheln vom 23.12.2026. Reihenfolge auf test: zuerst Ident, dann das Glossary mit `access_role` | Im Test |
+| #493: Zugangsrolle mit `access_role` gekennzeichnet (GR1, Rollenkonzept 1.50, E114); Ident #180 | Im Test |
+| #495: Bestandsabgleich weckt ruhende Konten bei `active` auch ohne Vermerk (`RestsAccounts::wakeResting()`) | Im Test |
+| #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |
 

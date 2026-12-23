@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (83): Vorabversion 0.12.0-beta.8 mit #493 (Zugangsrolle im Manifest gekennzeichnet; Rollenkonzept 1.50, E114) und #495
+> (Bestandsabgleich weckt ruhende Konten). Keine Migration.
+>
 > Stand 23.12.2026 (82): Vorabversion 0.12.0-beta.7 mit #468 (Rechte aus Ident nur nach der Freigabe der Schule; Rollenkonzept 1.49, E113)
 > und #488 (Bestandsabgleich je Konto ohne Organisation, BA17). Eine Migration. Offen für 0.12.0: Prüfung auf test.
 >

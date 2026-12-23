@@ -336,6 +336,20 @@ final class AccountOfferTest extends TestCase
         $this->assertCount(3, $this->ident->revoked);
     }
 
+    /** GR1 (#493): Eine Rolle ohne Rechte, z. B. für den Halt, begründet kein Konto; ein bestehendes meldet sich an. */
+    public function test_rolle_ohne_rechte_allein_begruendet_kein_konto(): void
+    {
+        config(['eduksx.access' => ['schema' => 2, 'mode' => 'organization', 'abilities' => [], 'roles' => ['audit_hold' => []], 'function_roles' => ['governance.security_officer' => ['audit_hold']]]]);
+        $this->ident->roles['registry'][0]['role'] = 'audit_hold';
+        $this->ident->roles['registry'][0]['source_role'] = 'governance.security_officer';
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertSame(0, DB::table(Federation::TABLE)->count());
+
+        IdentityLinks::link(new Identity('ident', FakeIdent::ISSUER, $this->ident->subject), '17');
+        $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))->assertRedirect('/start/17');
+    }
+
     public function test_unbestaetigte_adresse_fehlt_beim_anlegen(): void
     {
         $this->ident->extraClaims['email_verified'] = false;

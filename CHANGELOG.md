@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Zugangsrolle im Manifest gekennzeichnet (#493; Rollenkonzept 1.50, E114, F114; Architektur GR1):** Zugangsrolle ist nur noch die
+  Modulrolle, die das Manifest mit `'access_role' => '…'` nennt. Jede andere Modulrolle ohne Rechte ist nur für Funktionen der Governance
+  zulässig und begründet für sich kein neues Konto. **Im Modul:** Wer eine Zugangsrolle führt (heute das Glossary mit `member`), ergänzt die Angabe zusammen mit dem Update, sonst
+  ist das Manifest ungültig und die Gates lassen sich nicht registrieren. Zuerst Ident auf eine Version mit diesem Core heben: Eine ältere kennt die Angabe nicht.
+- **Ruhende Konten wecken (#495):** Der Bestandsabgleich je Konto weckt auch Konten, die nach einem Ereignis von Ident ohne Vermerk ruhen,
+  sobald Ident sie als `active` bestätigt, etwa nach dem Ende an einer von zwei Schulen. **Im Modul:** `Federation\RestsAccounts` verlangt
+  neu `wakeResting()` und dafür den Zeitpunkt des letzten Anlasses zum Ruhen. Keine Migration im Core.
 - **Rechte aus Ident nur nach der Freigabe der Schule (#468; Rollenkonzept 1.49, E113, F113; Architektur RO28):** Bringt ein Update des
   Moduls einer bestehenden Rolle ein neues oder geändertes Recht, wirkt es mit Rollen aus Ident erst, wenn die Schule es in Ident
   freigegeben hat; bei Plattformrollen genehmigt es der Plattformbetrieb. Der Core holt den freigegebenen Stand mit dem Sperrstand,

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessCheck;
+use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
@@ -165,6 +166,8 @@ final class ManifestReleasesTest extends TestCase
     public function test_waiting_role_is_no_access_role(): void
     {
         self::update(['member' => []]);
+        config(['eduksx.access.access_role' => 'member']);
+        $this->assertSame([], AccessManifest::problems((array) config('eduksx.access')));
         $this->assertTrue(self::allowed('pupils.contact'));
 
         self::update(['new' => ['reports.read'], 'newer' => ['pupils.list']]);

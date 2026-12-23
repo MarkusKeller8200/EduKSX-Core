@@ -2,7 +2,7 @@
     "note": "Unverändert übernommen aus spec/ (Core C11). Nicht von Hand ändern: php bin/spec.php update",
     "repository": "MarkusKeller8200/EduKSX-Architektur",
     "release": "unveröffentlicht",
-    "commit": "94ac22936f873044a86a0dd0e190764318e84501",
+    "commit": "714d102dd3095a9526684f60c1ec2f447addf5d3",
     "date": "2026-12-23",
     "files": {
         "v1/connector-problem.schema.json": "add3c3e2e944880e5dec03893c250d88cc73db2bbf447998b16cf0618fbda1ca",
@@ -74,11 +74,13 @@
         "v1/examples/module-manifest/invalid/scope-ohne-modul-und-geheimnis.json": "eaeec6858d7dc27a4ddfb7f0dba37acd8b1dc4948073bdf79b2d362bbc250afb",
         "v1/examples/module-manifest/invalid/sprachen-ohne-de.json": "8fb621c554f033cbd28fc27a6b09c1ccdf635a265b9f05a7b213008865ad63b3",
         "v1/examples/module-manifest/invalid/widget-ohne-bindestrich.json": "122f77088a716b0b58c96e91f9530772bd1efb566a1dc8914019d308d6e36ef0",
+        "v1/examples/module-manifest/invalid/zugangsrolle-als-liste.json": "88aba08e7cb2086793d5cdcaf0f95e2dc0ceeca1ff9aa04d3e3f88d4b4370a65",
         "v1/examples/module-manifest/valid/durchsetzung-bereit.json": "d9e227914b1d13767cf94a0dc1e523b1cffc94650d2dbf0259694d92a08f9900",
         "v1/examples/module-manifest/valid/durchsetzung-ein.json": "0c42454a1cd25bbee4d2ff1a592000ba4e04136ca44f3bcdbb35187c4a45aaf0",
         "v1/examples/module-manifest/valid/glossary-entwurf.json": "e42ea89e72cd0de2860f77e11d6d2ae48d9d49d9b680751357e2833b2ab36f3e",
         "v1/examples/module-manifest/valid/intranet-isoliert.json": "481a95d2f3b055c91b5b60264a03f7fb07183829502cb134e27c25b59bcb7bf6",
         "v1/examples/module-manifest/valid/mit-berechtigungsmanifest.json": "2d4db58ef84aa189a8d622e7923a0bed594d21a1d6e2e00c0b580e660ecad5d5",
+        "v1/examples/module-manifest/valid/mit-zugangsrolle.json": "d586bb42bc5b99a1aecdd774c6d18159d17dfe570e99d27ca284f2d65df9c614",
         "v1/examples/oidc-claims/invalid/passkey-pflicht-als-text.json": "d3adbe5e5ea48bad718e5599ce5c3af8a7ee30ea5a76b66aaf2543d6005623ea",
         "v1/examples/oidc-claims/invalid/sub-ist-email.json": "c46b628c735cc1b756fee7817e7e27c3960eeb859397de6881bc92dbf5840529",
         "v1/examples/oidc-claims/invalid/unbekannte-org-rolle.json": "b966e31b50b7812ad321cd58aeaa8c04bf024f5b67544278e3343c5752c55569",
@@ -95,7 +97,7 @@
         "v1/examples/signature/valid/schluesselwechsel.json": "897721ebfa6385b6f76effec5c1121db8c3a77098d3bae4d5a1c368d477c7c4a",
         "v1/health.schema.json": "998fc47eb602d1e0f5d964c493c250d2e2186ad33101f554609b1689cdb9b2de",
         "v1/me-modules.schema.json": "1143a87a6c68d764c3be2343726593ae9f1d89cf77df2fd691a862d9f928f3a9",
-        "v1/module-manifest.schema.json": "0ed13cc8b9298b94cbdedc1e6260bcb3c5bec70c8bd52bbc30f6d4d493823df8",
+        "v1/module-manifest.schema.json": "012dcc1c4eeb35e5287ddf94d9308bcee1478ffeda1a95e9a37f7f0ede772569",
         "v1/oidc-claims.schema.json": "c535d4be94fe8364bc77012b54aa5d40c26e71f5d74a67063b2a09acc9650915",
         "v1/ops-instances.openapi.json": "87b7380f814228acdc32da65ef5c453b1128ce87b38ac16d643e9134bd040c51",
         "v1/signature.schema.json": "401e6dbd35654fa8ed9e7cf32eaf5684463a6bc99a24496e81948cd8f87d8bd8",
@@ -178,6 +180,7 @@
         "v2/examples/oidc-claims/invalid/geltungsbereich-beziehung.json": "abcb74e1c41b6896c29e5f757720b11a15a5319c89527973fcaf7a2f4fb1ccbb",
         "v2/examples/oidc-claims/invalid/geltungsbereich-einzelnes-kind.json": "37e2a30ad3ae763df7173692678e66e4dae51b8a7855a7a04ad0128b855cbddc",
         "v2/examples/oidc-claims/invalid/leerer-geltungsbereich.json": "ae0b258a1e3c163a8c9852a7e204e949a24f934964ea96e97f99f966701a998f",
+        "v2/examples/oidc-claims/invalid/nur-anmeldung-mit-organisation.json": "fa20a05fa11510c24d567f0c834512737484b8f780be6fb125085aa4bbf43f17",
         "v2/examples/oidc-claims/invalid/ohne-akteur.json": "c8191d40b2084f09d9846c18d8987b63429a15cc6569fe3955867448087e7333",
         "v2/examples/oidc-claims/invalid/passkey-pflicht-als-text.json": "43dc79058f51fa00f68658cbedfe1b0653adbce2cc1c9268c590ac8878ea370a",
         "v2/examples/oidc-claims/invalid/person-mit-scope.json": "5b79ae6807e459d30bd154771ce50a0c4a61b85a7de950c0ad192aab16051c0c",
@@ -197,11 +200,12 @@
         "v2/examples/oidc-claims/valid/delegation.json": "84d86023b675b2bc3444e6e66e6d99165e3a1cac2b22a32c88cd84ad9d501028",
         "v2/examples/oidc-claims/valid/dienst-organisation.json": "a2eb4d0135a50517a0beb3759c4954bec2b6f9a8ff4276c3a096e2e35fa92874",
         "v2/examples/oidc-claims/valid/dienst-plattform.json": "ed1b7e81e74ea12b83be430f8fb9a3b9af9b220374cbf5f32efea7199a579702",
+        "v2/examples/oidc-claims/valid/nur-anmeldung.json": "decc10fbbfaa71fc845f60eccf61f1ae7ed3a1769798cb30fdd40f31538688cd",
         "v2/examples/oidc-claims/valid/nur-plattformrolle.json": "1da29c5652d1f9efb2ac28b29ff72f823769214dbdd987528d85d54d5549e613",
         "v2/examples/oidc-claims/valid/ohne-rollen.json": "ac008099985eae6cd28148755ee3f5d77693be5a7599a7f9e68571f8ab399630",
         "v2/examples/oidc-claims/valid/person-mit-passkey.json": "508550f1940b5d2df56b894e0b0bc2aef1f79df6358b912bfb5c18cfbac4868f",
         "v2/examples/oidc-claims/valid/plattformrolle.json": "c81ceca361aed8988ed95d3e47c5b99162ccd5a684b85e69c27379b00bbaded2",
         "v2/examples/oidc-claims/valid/zwei-zuweisungen.json": "c7117e83f694e573c2fa682a828c744297e4d0f445d73cd77ff443fe028bd9e8",
-        "v2/oidc-claims.schema.json": "6a8d3e3630eb5357c097956afff050fbb8c334fb8ea5fbc62b31248cee3d22ec"
+        "v2/oidc-claims.schema.json": "990a713022fe4284016f1c7e58e8d4d732aaf5b4ffb9acfee8041935b5ea3f9d"
     }
 }
