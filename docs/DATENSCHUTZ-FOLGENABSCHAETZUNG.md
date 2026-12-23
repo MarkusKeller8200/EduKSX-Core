@@ -62,6 +62,7 @@ eine Bibliothek und kein Dienst: Er bearbeitet Daten immer innerhalb eines Modul
 | Antrag und Genehmigung (Vier-Augen) | antragstellende, begünstigte und genehmigende Person, Umfang, Entscheid | wie oben | Ident, lokal im Modul | personenbezogen | 5 Jahre (E40) |
 | Claim im Token | technische IDs, Modulrollen, Geltungsbereiche ohne `pupil` und `relation`, Ablauf | angemeldete Personen, Gäste, Servicekonten | Token, höchstens 5 Minuten | personenbezogen | keine Ablage; Ausnahme nächste Zeile |
 | Claim-Zustand bei Anmeldung über Ident (#221, PLAN-OIDC P3a) | geprüfte Claims des letzten ID-Tokens ohne `eduksx_orgs`, vom Faktor des Anbieters nur das Ergebnis (`amr` = `mfa`), nie die verwendeten Mittel (#402), Refresh-Token von Ident | angemeldete Personen | Cache des Moduls, verschlüsselt mit Schlüssel aus `APP_KEY` und Sitzungsgriff; in der Sitzung nur der Griff | personenbezogen (technische IDs) | höchstens Sitzungsdauer; gelöscht und beim Anbieter widerrufen bei Abmelden, Ablauf, Sperre, Löschung, gescheiterter Erneuerung (Auflagen P221); ein neues Refresh-Token auch nach gescheiterter Bestätigung oder Anmeldung widerrufen (#405) |
+| Bezeichnung des Ident-Kontos beim Verknüpfen (#455, Plan OIDC AM18), ab Werk aus | bestätigte E-Mail-Adresse bei Ident, nur zur Anzeige für die Person selbst | Personen, die ihr Konto verknüpfen | verschlüsselt in der Sitzung, je nach Sitzungsspeicher in Datenbank oder Cache | personenbezogen | lesbar höchstens 10 Minuten, aus «Mein Konto» nur für das Konto, aus dem das Verknüpfen begann; Chiffretext spätestens mit der Sitzung weg, in Sicherungen nach deren Frist. Status: OFFEN |
 | Sperr- und Sicherheitsversionsstand | technische IDs gesperrter Konten, Zuweisungen, Rollen und Sitzungen; Versionen | gesperrte Personen | Modul (`access_states`, `access_state_entries`) | personenbezogen (nur IDs) | bis nicht mehr nötig, täglicher Abgleich (E57) |
 | Herkunft (Zwischenspeicher) | Geltungsbereiche einer Zuweisung | angemeldete Personen | Cache des Moduls | personenbezogen; mit `pupil` oder `relation` erhöhter Schutz | höchstens bis Tokenablauf (Schnittstelle E53, Festlegung der Etappe 2a) |
 | Delegation und Stellvertretung | vertretene und vertretende Person, Quellzuweisung, Umfang, Ende | Mitarbeitende | Ident, lokal im Modul | personenbezogen | wie Zuweisung |
@@ -340,6 +341,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-23: Bezeichnung des Ident-Kontos beim Verknüpfen (#455): Datenbestand, ab Werk aus.
 - 2026-12-23: Lokale Zuweisungen neben Ident (E108, F108; #442): zwei Datenbestände, offene Punkte O32 bis O34. Zweiter Teil: Ruheregister und verantwortliche Person der Servicekonten, O32 angepasst, O35 neu.
 - 2026-12-18: Halt und eingeschränkte Bearbeitung im Betrieb mit Ident (E102, F102; #320, #339): Risiken 41 bis 43, offene Punkte O29 und O30.
 - 2026-12-18: Eingeschränkte Bearbeitung, Punkte aus #346 (E101, F101): Risiko 29 und O20 um das Konto nur mit Schreibrecht ergänzt; Leeren der Datensatz-Referenz (#372) und Protokoll des abgewiesenen Schreibversuchs (#373) offen, Frage 19.

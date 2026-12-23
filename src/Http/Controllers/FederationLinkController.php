@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Einmalige Bestätigung eines bestehenden Kontos nach der ersten Anmeldung über OIDC (KONZEPT-ANMELDUNG §2,
  * docs/PLAN-OIDC-CLIENT-2026-12.md §3 Regeln 3 und 8, Auflage P7; #219). Routen `eduksx.federation.link` (GET) und
- * `eduksx.federation.link.confirm` (POST) unter `eduksx.federation.prefix`, Pfad `verknuepfen`. Ansicht
+ * `eduksx.federation.link.confirm` (POST), `eduksx.federation.link.cancel` (POST `verknuepfen/abbrechen`) unter `eduksx.federation.prefix`, Pfad `verknuepfen`. Ansicht
  * `eduksx::federation-link` (veröffentlichbar mit --tag=eduksx-views).
  *
  * Höchstens 5 Versuche in 5 Minuten je Sitzung und Adresse; jede Ablehnung hat denselben Text, damit nichts über
@@ -34,6 +34,8 @@ final class FederationLinkController
 
         return response()->view((string) config('eduksx.federation.link_view', 'eduksx::federation-link'), [
             'action' => route('eduksx.federation.link.confirm'),
+            'cancel' => route('eduksx.federation.link.cancel'),
+            'label' => FederatedLogin::pendingLabel($request),
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -82,6 +84,15 @@ final class FederationLinkController
         }
 
         return $response;
+    }
+
+    /** Abbrechen, z. B. weil die Seite ein anderes Konto nennt (#455): nichts verknüpfen, zurück zur Anmeldung oder ins Modul. */
+    public function cancel(Request $request): Response
+    {
+        FederatedLogin::cancel($request);
+        $target = Federation::currentAccount() !== null ? config('eduksx.step_up.home', '/') : config('eduksx.auth.login_path', '/anmelden');
+
+        return redirect((string) $target)->with('status', __('eduksx::auth.federation_link_cancelled'));
     }
 
     /** Zurück zur Seite; nur die Anmeldekennung bleibt im Formular, nie Passwort oder Code. */

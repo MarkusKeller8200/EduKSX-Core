@@ -79,7 +79,7 @@ Alle ändern oder schliessen Punkte im Architektur-Plan: Nach dem Entscheid trä
 | Nr. | Auflage | Punkt | Status |
 | --- | --- | --- | --- |
 | Q1 | Membership-Ereignisse ohne `subject` nicht zuordenbar; keine Ident-`user_id` in `identity_links` ohne eigenen Entscheid (P1) | U6, K5 | Offen |
-| Q2 | Profilclaims nicht in `Identity` (landet sonst in der Sitzung), eigener Parameter mit `#[\SensitiveParameter]`; nie in Protokollen, Ausnahmen, Audit; Scopes `profile`/`email` nur bei Bedarf, unpassende Einstellung → Start scheitert; fehlender Claim als `null`; Modul begründet jedes Feld in `DATENSCHUTZ.md`; `name`/`locale` nur mit eigenem Zweck | U3 | Offen |
+| Q2 | Profilclaims nicht in `Identity` (landet sonst in der Sitzung), eigener Parameter mit `#[\SensitiveParameter]`; nie in Protokollen, Ausnahmen, Audit; Scopes `profile`/`email` nur bei Bedarf, unpassende Einstellung → Start scheitert; fehlender Claim als `null`; Modul begründet jedes Feld in `DATENSCHUTZ.md`; `name`/`locale` nur mit eigenem Zweck. Ausnahme «Sitzung» nur für die Bezeichnung beim Verknüpfen (#455, Plan OIDC AM18) | U3 | Offen |
 | Q3 | Modul-Methoden idempotent (Pflicht im Docblock, Test); bei 500 kein Subjekt, keine Konto-ID, kein Ausnahmetext im Log, nur `type` und Code | U4–U7 | Offen |
 | Q4 | `account.deleted_by_ident` mit fester Feldliste (Konto-ID, Ergebnis-Code) in fester Ereignisliste; unbekanntes Subjekt ohne Konto-Eintrag; Hinweis: Konto-ID bleibt als `actor_id` in älteren Protokollzeilen bis zur Frist des Sicherheitsprotokolls | U5 | Offen |
 | Q5 | Entzug der letzten Zugehörigkeit und `removeOrganization` beenden Sitzungen und «Angemeldet bleiben» sofort; bei F9 mindestens die Sitzung der entzogenen Organisation | U6, U7 | Offen |

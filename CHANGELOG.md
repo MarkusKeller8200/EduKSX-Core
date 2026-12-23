@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Ident-Konto vor dem Verknüpfen anzeigen (#455):** Mit `eduksx.federation.link_label` = `email` (ab Werk aus) sieht die Person,
+  mit welchem Konto bei EduKSX-Ident sie verknüpft, und kann abbrechen. Core fordert die bestätigte Adresse nur beim Verknüpfen
+  an (`Federation::startLink()` oder `start(…, linkLabel: true)`), hält sie höchstens 10 Minuten verschlüsselt in der Sitzung und
+  speichert sie nie. Eigene Seiten nutzen `FederatedLogin::pendingLabel()` und `cancel()`. Veröffentlichte Ansichten
+  `federation-link` ergänzen `$label` und `$cancel`. Keine Migration. **Im Modul:** Zweck in der
+  `DATENSCHUTZ.md` nennen; ein eigener Block `federation` in der Konfiguration ergänzt `link_label`.
 - **Lokale Zuweisungen neben Ident (#442; Rollenkonzept 1.45 und 1.46, E108, F108; Architektur RO25, AN15):** Mit
   `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` (ab Werk aus, im Betrieb nur mit den Bedingungen aus F108 q) behalten lokale Konten ihre Rollen,
   wenn Ident angeschlossen ist. Je Sitzung gilt genau eine Quelle; ein veralteter Stand von Ident sperrt nur Rechte aus

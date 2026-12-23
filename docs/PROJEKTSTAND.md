@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (75): Vorabversion 0.12.0-beta.1 mit #396 (Teil Ident), #413, #442, #447 und #455, zum Prüfen auf test.
+>
+> Stand 23.12.2026 (74): Beim Verknüpfen zeigt die Seite das Konto bei Ident, ab Werk aus (#455, Plan OIDC AM18), im Test; für 0.12.0.
+>
 > Stand 23.12.2026 (73): Lokale Zuweisungen neben Ident (#442, Rollenkonzept 1.45 und 1.46, für 0.12.0) im Test, mit
 > Ruheregister, fester Rolle der Notfallkonten und Prüfung der verantwortlichen Person von Servicekonten; ab Werk aus.
 >

@@ -262,6 +262,7 @@ return [
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
         'profile_claims' => [],                 // #184 F2: an syncProfile() (nur email, given_name, family_name, name, locale; Zweck je Feld in DATENSCHUTZ.md)
+        'link_label' => null,                   // #455: 'email' zeigt beim Verknüpfen die bestätigte Adresse des Ident-Kontos (Zweck in DATENSCHUTZ.md); null = aus
         // Abmeldung vom Anbieter annehmen (Back-Channel-Logout, #415): POST {prefix}/{anbieter}/abmeldung beim Anbieter
         // eintragen; braucht die Tabelle federation_logout_marks. Sitzungen über den Anbieter enden dann nach höchstens 24 Stunden
         'backchannel_logout' => false,

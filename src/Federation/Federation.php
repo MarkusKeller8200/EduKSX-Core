@@ -53,6 +53,13 @@ final class Federation
      */
     public const SESSION_REAUTHENTICATE = 'eduksx.federation.reauthenticate';
 
+    /**
+     * Anfrage-Attribut mit der Bezeichnung des Kontos beim Anbieter (#455), nur beim Rücksprung nach einem Verknüpfen und nur
+     * mit `eduksx.federation.link_label`. Für einen eigenen Abschluss (completeUsing); FederatedLogin übernimmt sie selbst
+     * ({@see FederatedLogin::pendingLabel()}). Gehört nie in Datenbank, Cache oder Protokoll.
+     */
+    public const LINK_LABEL = 'eduksx_federation_link_label';
+
     /** @var (Closure(Request, Identity): Response)|null */
     private static ?Closure $completer = null;
 
@@ -180,13 +187,17 @@ final class Federation
      * Modul und schickt sie per POST: Laravel merkt sich GET-Adressen in der Sitzung, die UUID gehört nicht dorthin (Q7).
      * Ein Modul mit fester Organisation nutzt {@see organizationUsing()}.
      *
+     * Mit `$linkLabel` fordert Core die Bezeichnung des Kontos beim Anbieter an, wenn `eduksx.federation.link_label` gesetzt ist
+     * (#455): nur, wenn das Modul damit ein Verknüpfen beginnt, nie für eine gewöhnliche Anmeldung.
+     * Verlangt immer eine neue Anmeldung, damit niemand die Adresse einer anderen, dort noch offenen Sitzung sieht.
+     *
      * Zum Verknüpfen des angemeldeten Kontos ist {@see startLink()} da.
      *
      * Wirft FederationFailed, wenn es den Anbieter nicht gibt oder er nicht erreichbar ist.
      */
-    public static function start(Request $request, string $provider, bool $freshLogin = false, ?string $organizationId = null): Response
+    public static function start(Request $request, string $provider, bool $freshLogin = false, ?string $organizationId = null, bool $linkLabel = false): Response
     {
-        return self::authorize($request, $provider, $freshLogin, null, $organizationId);
+        return self::authorize($request, $provider, $freshLogin || $linkLabel, null, $organizationId, $linkLabel);
     }
 
     /**
@@ -202,17 +213,17 @@ final class Federation
      */
     public static function startLink(Request $request, string $provider, ?string $organizationId = null): Response
     {
-        return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'), $organizationId);
+        return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'), $organizationId, true);
     }
 
-    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId): Response
+    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId, bool $linkLabel): Response
     {
         $config = self::enabled() ? self::provider($provider) : null;
         if ($config === null) {
             throw FederationFailed::because('unknown_provider');
         }
         $organizationId = self::expectedOrganization($config, $organizationId);
-        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId);
+        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel);
 
         return redirect()->away($url)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
     }

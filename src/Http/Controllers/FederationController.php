@@ -14,6 +14,7 @@ use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\IdTokenVerifier;
+use EduKSX\Core\Federation\LinkLabel;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
@@ -155,6 +156,9 @@ final class FederationController
 
         try {
             PasskeyEnforcement::assert($config, $claims);   // vor jeder Sitzung und jeder offenen Verknüpfung (PM8, #396)
+            if ($pending['link_label'] && ($label = LinkLabel::from($config, $claims)) !== null) {
+                $request->attributes->set(Federation::LINK_LABEL, $label);   // nur im Speicher dieser Anfrage (#455)
+            }
             $request->session()->regenerate();
             IdentModules::forget($request->session());
             $guard = Auth::guard(config('eduksx.federation.guard'));

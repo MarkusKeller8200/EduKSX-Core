@@ -5,6 +5,22 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Vorbereitung 0.12.0 (23.12.2026)
+
+| Punkt | Status |
+| --- | --- |
+| Vorabversion 0.12.0-beta.1 mit #396 (Teil Ident), #413, #442, #447, #455; Freigabe per Kachel vom 23.12.2026, gilt auch für weitere Betas von 0.12.0, nicht für die fertige Version | Erledigt |
+| Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
+| Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |
+
+## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
+
+| Punkt | Status |
+| --- | --- |
+| `eduksx.federation.link_label`, `FederatedLogin::pendingLabel()` und `cancel()`, Plan OIDC §11 AM18 | Im Test |
+| Auf test prüfen: Zitadel nennt die Adresse nur mit «User Info inside ID Token»; was der Schalter sonst ins Token legt | Offen |
+| Glossary #808: Einstellung, Anzeige auf der eigenen Seite, Zweck in der Datenschutzangabe | Offen |
+
 ## Lokale Zuweisungen neben Ident: #442 (23.12.2026)
 
 Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F108), EduKSX-Architektur §8h (RO25). Plan:
@@ -13,7 +29,7 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F1
 | Punkt | Status |
 | --- | --- |
 | Erster Teil: Quelle je Sitzung, Stand je Quelle, Ruhen, Übergang, Vergabe, Seiten «Rechte» | Im Test |
-| Merge nach der fertigen 0.11.0 und PR 423 (beide auf main), freigegeben per Kachel vom 23.12.2026; danach Glossary informieren (Paket A) | Offen |
+| Merge nach der fertigen 0.11.0 und PR 423 (beide auf main), freigegeben per Kachel vom 23.12.2026; danach Glossary informieren (Paket A) | Erledigt |
 | Zweiter Teil (F108 m bis s, PR 450): Ruheregister, feste Rolle der Notfallkonten, Rechteverwaltung über Ident, verantwortliche Person der Servicekonten | Im Test |
 | Entwicklungsdatenbanken mit einem früheren Stand von PR 450 neu aufbauen: Die unveröffentlichte Migration `2026_12_23_000200` hat sich geändert | Offen |
 | Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35) | Offen |
@@ -23,12 +39,12 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F1
 ## #396 (Teil Ident) und #413 (22.12.2026, für 0.12.0)
 
 Plan, Entscheide und Prüfung: [PLAN-396](plan/PLAN-396-passkey-pflicht-2026-12.md). Branch `claude/project-thread-nbx0br`.
-Kommt nach 0.11.0 auf main (PR 423).
+Gemergt mit PR 423.
 
 | Punkt | Status |
 | --- | --- |
 | #396 Teil Ident: Durchsetzung mit Stand `off`, `ready`, `on` (PM1 bis PM8), ab Werk aus | Im Test |
-| #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Im Test |
+| #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Erledigt |
 | SP17: Quellrolle bei Servicekonten, Schemas nachgeführt | Im Test |
 | Erprobung mit dem Anmeldedienst (EduKSX-Ident #118: T1, T2, T8; #402: G1), vorher ausserhalb von test nicht einschalten | Offen |
 | #424: lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13); brauchen #352 und #95 (0.13.0) | Offen |
@@ -56,7 +72,7 @@ Kommt nach 0.11.0 auf main (PR 423).
 | Glossary auf test mit 0.11.0-beta.5 geprüft: #401, #402, #405, #415, #456 belegt | Erledigt |
 | 17 Issues geschlossen, Release 0.11.0 (Freigabe per Kachel 23.12.2026) | Erledigt |
 | Auf test noch nicht nachgewiesene Punkte, gesammelt in #465 (0.12.0, `triage`) | Offen |
-| Übernahme in den Modulen: Glossary #778, Registry #420, danach PR 423 (#396) und PR 450 (#442) für 0.12.0 | Offen |
+| Übernahme in den Modulen: Glossary #778, Registry #420; PR 423 (#396) und PR 450 (#442) sind auf main | Im Test |
 | Weitere Folgepunkte: #455 (Name des Ident-Kontos, freigegeben), #460 (Zustände nach Wiederherstellung), #464 (Organisation für die Anzeige), #445, #446, #449, #454 | Offen |
 
 ## Protokollmenge bei fachlichen Plattformrechten: #379 (22.12.2026)

@@ -8,6 +8,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdTokenVerifier;
+use EduKSX\Core\Federation\LinkLabel;
 use EduKSX\Core\Federation\ModuleAssignment;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\Provider;
@@ -111,7 +112,7 @@ final class IdentClaims
             'refresh' => $tokens->refreshToken,
             'nonce_hash' => $nonce !== null ? hash('sha256', $nonce) : null,
             'renewed_at' => null,
-            'id_token' => self::logoutHint($claims, $tokens),
+            'id_token' => self::logoutHint($provider, $claims, $tokens),
             'since' => $since ?? CarbonImmutable::now()->getTimestamp(),
         ];
         self::save($handle, $state);
@@ -368,7 +369,7 @@ final class IdentClaims
                     $renewed = $state;
                     $renewed['claims'] = self::minimize($provider, $claims);
                     $renewed['refresh'] = $tokens->refreshToken;
-                    $renewed['id_token'] = self::logoutHint($claims, $tokens);
+                    $renewed['id_token'] = self::logoutHint($provider, $claims, $tokens);
                     $renewed['renewed_at'] = CarbonImmutable::now()->getTimestamp();
                     if (! self::replace($handle, $renewed)) {
                         // inzwischen abgemeldet, neu bestätigt oder gelöscht: nichts neu anlegen (#409)
@@ -605,11 +606,17 @@ final class IdentClaims
 
     /**
      * ID-Token zum Aufbewahren, nur wenn es beim Abmelden etwas bewirkt: Ident beendet damit die Sitzung, die es nennt (AB9).
+     * Nennt es eine E-Mail-Adresse, die nur für das Verknüpfen angefordert war (#455), wird es nicht aufbewahrt: Die Adresse gehört
+     * nicht in den Cache. Das Abmelden führt dann über die Seite mit Hinweis.
      *
      * @param  array<string, mixed>  $claims
      */
-    private static function logoutHint(array $claims, TokenSet $tokens): ?string
+    private static function logoutHint(Provider $provider, array $claims, TokenSet $tokens): ?string
     {
+        if (isset($claims['email']) && ! in_array('email', $provider->scopes, true) && LinkLabel::scope($provider) !== null) {
+            return null;
+        }
+
         return is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $tokens->idToken : null;
     }
 
