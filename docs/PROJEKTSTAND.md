@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 23.12.2026 (92): Vorbau für 0.13.0: zwei Notfallkonten mit Befehl, Meldung und Systemprüfung (#352, AM33). Umschalten auf `federated` oder
+> `mixed` verlangt zwei bereite Konten. Keine Migration. Offen: Übernahme in den Modulen und Prüfung auf test.
+>
 > Stand 23.12.2026 (91): Vorbau für 0.13.0: Rollen im Modul vergeben, gespeichert in Ident (#509; Rollenkonzept 1.57, E121), Schlüssel
 > `assignable_roles`. Schalter lesen `off` und `no` als aus (#512), Bestätigung von Schritt 2
 > im Protokoll (#517, AM32). Schemas auf dem Stand EduKSX-Architektur 14dfdb9. Keine Migration. Mit Ident auf test zu erproben, sobald Ident #183 dort läuft.

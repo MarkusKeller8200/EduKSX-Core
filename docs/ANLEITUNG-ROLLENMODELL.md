@@ -330,6 +330,7 @@ durch eine andere Person zurück.
 
 1. Eigene Plattformrolle für Notfallkonten im Manifest anlegen und als `emergency_role` eintragen. Danach je Notfallkonto
    `php artisan eduksx:notfallkonto-rolle <konto> --auftrag=<nummer>`; entfernen mit `--entfernen`.
+   Führt das Modul seine Notfallkonten über den Core (README, «Notfallkonten»), setzt und entzieht `eduksx:notfallkonto` die Rolle mit.
 2. Schlüssel mit `php artisan eduksx:ruheregister --schluessel` erzeugen, getrennt vom Schlüssel des Löschregisters
    aufbewahren und mit einer eigenen Ablage eintragen. Diese Ablage darf nie zusammen mit der Datenbank zurückgespielt werden.
    Dann `php artisan eduksx:ruheregister --einrichten`.

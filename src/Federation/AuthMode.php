@@ -129,7 +129,7 @@ final class AuthMode
     /**
      * Modus wechseln (Admin in der Oberfläche des Moduls). Verlangt immer Verwaltungsrecht und frischen zweiten Faktor;
      * Richtung `federated`/`mixed` zusätzlich die Probeanmeldung desselben Kontos (höchstens 10 Minuten alt, einmalig)
-     * und mindestens ein bereites Notfallkonto. Wirft AuthModeRefused mit festem Grund.
+     * und beide Notfallkonten bereit (NK1, {@see EmergencyAccess::ready()}). Wirft AuthModeRefused mit festem Grund.
      */
     public static function switchTo(Request $request, string $mode, Authenticatable $admin): void
     {
@@ -151,7 +151,7 @@ final class AuthMode
             $provider = null;
             if ($mode !== 'local') {
                 $provider = self::probe($request, $accountId);
-                if (! $accounts instanceof ModeAccounts || ! $accounts->emergencyAccountsReady()) {
+                if (! $accounts instanceof ModeAccounts || ! EmergencyAccess::ready($accounts)) {
                     throw AuthModeRefused::because('emergency_missing');
                 }
             }
@@ -295,11 +295,17 @@ final class AuthMode
         if (IdentAccounts::isLinked($id)) {
             self::log('auth.local_login_linked', $id, ['mode' => self::current()], organizationId: Federation::fixedOrganization());   // hat in dieser Sitzung nur Grundrechte (MX5, MX16)
         }
-        if (self::current() === 'local' || ! $accounts instanceof ModeAccounts || ! $accounts->isEmergency($account)) {
+        if (! $accounts instanceof ModeAccounts || ! $accounts->isEmergency($account)) {
             return;
         }
-        self::log('breakglass.login', $id, ['mode' => self::current()]);
-        event(new BreakGlassLogin($id));
+        if ($accounts instanceof EmergencyAccounts) {
+            EmergencyAccess::record(EmergencyAccess::numberOf($accounts, $account) ?? EmergencyAccess::OTHER, $id, 'login', new Actor('user', $id));   // jede Anmeldung, auch im Modus local (NK4)
+        } elseif (self::current() !== 'local') {
+            self::log('breakglass.login', $id, ['mode' => self::current()]);
+        }
+        if (self::current() !== 'local') {
+            event(new BreakGlassLogin($id));
+        }
     }
 
     /**

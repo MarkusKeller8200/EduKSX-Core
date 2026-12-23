@@ -262,6 +262,8 @@ return [
         'leeway' => 60,                         // Toleranz bei exp/nbf/iat, höchstens 60 Sekunden
         'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
+        // Zwei Funktionsadressen, mit Komma getrennt: Meldung bei jeder Änderung und Anmeldung eines Notfallkontos (NK5, #352)
+        'emergency_contacts' => env('EDUKSX_EMERGENCY_CONTACTS'),
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
         // OA5 (#487): Installation nutzt Ident nur zum Anmelden und Verknüpfen bestehender Konten, Rollen bleiben lokal; nur mit
         // leerem access_state.ident_url. Ohne diesen Eintrag weist Core ein Token von Ident ohne Rolle für dieses Modul ab
@@ -681,7 +683,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

@@ -165,6 +165,33 @@ final class EmergencyRole
     }
 
     /**
+     * Führt der Core hier die feste Rolle? Nur mit eingetragener, zulässiger Rolle und wo lokale Plattformrollen gelten.
+     *
+     * @internal für {@see EmergencyAccountSetup}
+     */
+    public static function applies(): bool
+    {
+        return self::role() !== null && AccessState::enabled() && AccessState::local() && AccessState::platformNeeded();
+    }
+
+    /**
+     * Rolle entziehen, wenn dieses Konto eine hat.
+     *
+     * @throws AssignmentRefused
+     *
+     * @internal für {@see EmergencyAccountSetup}
+     */
+    public static function withdraw(string $account, string $reference): void
+    {
+        if (Schema::hasTable(PlatformAssignments::TABLE) && Schema::hasColumn(PlatformAssignments::TABLE, 'tier') && self::rows()->where('subject', $account)->exists()) {
+            if (! AccessState::local()) {
+                throw new AssignmentRefused(['Lokale Plattformrollen gelten hier nicht; die Rolle des Notfallkontos lässt sich darum jetzt nicht entziehen. Sperren geht trotzdem.']);
+            }
+            self::remove($account, $reference);
+        }
+    }
+
+    /**
      * Gesetzte Rollen für die Zustandsanzeige: ohne Konto, mit Beginn und ob sie wirken.
      *
      * @return list<array{since: string, effective: bool}>

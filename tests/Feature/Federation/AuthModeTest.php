@@ -16,7 +16,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
-use EduKSX\Core\Federation\ModeAccounts;
+use EduKSX\Core\Federation\PasskeyEnforcementAccounts;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -196,6 +196,9 @@ final class AuthModeTest extends TestCase
 
         $this->accounts->emergencyReady = false;
         $this->refusedWith('emergency_missing', fn () => AuthMode::switchTo($this->probe(), 'federated', $this->admin()));
+        $this->accounts->emergencyReady = true;
+        $this->accounts->emergencyCount = 1;   // zwei, nicht eines (NK1, #352)
+        $this->refusedWith('emergency_missing', fn () => AuthMode::switchTo($this->probe(), 'federated', $this->admin()));
     }
 
     public function test_mixed_nur_wenn_das_modul_es_erlaubt(): void
@@ -360,9 +363,11 @@ final class AuthModeTest extends TestCase
 /**
  * Kontomodell für die Tests: AccountResolver mit Moduswechsel.
  */
-final class ModeTestAccounts implements AccountResolver, ModeAccounts
+final class ModeTestAccounts implements AccountResolver, PasskeyEnforcementAccounts
 {
     public bool $emergencyReady = true;
+
+    public int $emergencyCount = 2;
 
     /** @var list<string> */
     public array $revokedExcept = [];
@@ -438,6 +443,11 @@ final class ModeTestAccounts implements AccountResolver, ModeAccounts
     public function emergencyAccountsReady(): bool
     {
         return $this->emergencyReady;
+    }
+
+    public function readyEmergencyAccounts(): int
+    {
+        return $this->emergencyCount;
     }
 
     public function revokeLocalSessions(Authenticatable $except): void

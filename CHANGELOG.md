@@ -7,6 +7,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Zwei Notfallkonten mit Befehl und Meldung (#352; Plan OIDC AM33; Architektur NK1 bis NK6):** `eduksx:notfallkonto` legt die zwei Notfallkonten auf dem
+  Server an, setzt sie zurück, sperrt und entfernt sie, mit schriftlichem Auftrag. Jede Änderung und jede Anmeldung steht im Sicherheitsprotokoll
+  und geht an zwei Funktionsadressen (`EDUKSX_EMERGENCY_CONTACTS`). Die Systemprüfung `emergency_accounts` zeigt den Stand und Fehler beim
+  Versand; Module mit eigener Liste `eduksx.system.checks` ergänzen sie. Keine Migration. **Im Modul:** `Federation\EmergencyAccounts` umsetzen und
+  bei falschem zweitem Faktor `EmergencyAccess::codeFailed()` aufrufen. Anleitung: README, «Notfallkonten».
+- **Umschalten auf `federated` oder `mixed` verlangt zwei bereite Notfallkonten (#352, NK1), bisher genügte eines:** Der Core muss sie zählen
+  können. **Übernahme nötig**, bevor ein Modul umschaltet: `Federation\EmergencyAccounts` oder `PasskeyEnforcementAccounts::readyEmergencyAccounts()`
+  umsetzen, sonst scheitert das Umschalten mit `emergency_missing`. Ein schon umgeschaltetes Modul bleibt im geltenden Modus.
 - **Bestandsabgleich: Bestätigung im Sicherheitsprotokoll (#517; Plan OIDC AM32):** Löst der Abgleich eine Verknüpfung, steht am Eintrag, ob der
   Folgelauf von selbst oder eine Person bestätigt hat (`confirmation`), und je Person ein Eintrag `identity.unlink_confirmed`.
   `LinkManagement::mayDecide()` sagt, ob die angemeldete Person anstelle der anderen entscheiden darf; ist die Bestätigung nicht feststellbar,

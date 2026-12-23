@@ -23,7 +23,10 @@ interface ModeAccounts
     /** Konto aus der öffentlichen Selbstregistrierung (nur im Modus `mixed` von Bedeutung)? */
     public function isExternal(Authenticatable $account): bool;
 
-    /** Steht mindestens ein Notfallkonto mit bestätigtem zweitem Faktor bereit? Ohne das kein Umschalten (Entscheid 18.12.2026). */
+    /**
+     * Stehen beide Notfallkonten mit bestätigtem zweitem Faktor bereit (NK1)? Ohne das kein Umschalten. Der Core verlangt zusätzlich, dass er
+     * die zwei Konten zählen kann: mit {@see EmergencyAccounts} oder {@see PasskeyEnforcementAccounts::readyEmergencyAccounts()} (#352).
+     */
     public function emergencyAccountsReady(): bool;
 
     /**

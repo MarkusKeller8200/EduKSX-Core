@@ -45,6 +45,9 @@ danach wird er geschlossen.
 | #509, offene Punkte nach F121 j: Stelle «Verwaltung des Moduls» in der Rechteübersicht (EduKSX-UI #267), zweiter Faktor für die Ansicht | Offen |
 | #512: Schalter aus der Umgebung lesen `off` und `no` als aus, Vorbau für 0.13.0; Freigabe im Rahmen des Auftrags vom 23.12.2026, zu bestätigen | Im Test |
 | #517: Bestätigung von Schritt 2 des Bestandsabgleichs im Sicherheitsprotokoll (Plan OIDC AM32, VK4 h), Vorbau für 0.13.0; Freigabe wie #512 | Im Test |
+| #352: zwei Notfallkonten mit `eduksx:notfallkonto`, Meldung und Systemprüfung (Plan OIDC AM33, NK1 bis NK6), Vorbau für 0.13.0; auf test mit einem Modul prüfen | Im Test |
+| #352, Übernahme: Registry löst ihren eigenen Ablauf (`registry:notfallkonto`) durch den des Core ab, Glossary #202 setzt `EmergencyAccounts` um; Module mit eigener Liste `eduksx.system.checks` ergänzen `emergency_accounts` | Offen |
+| #352, zu bestätigen: Bei gestörtem Protokoll geht die Notfallanmeldung ohne Eintrag, aber mit Meldung (AM33); je Schule Personenkreis hinter den Funktionsadressen und für das Siegel | Offen |
 | #519: Protokoll zum Lösen bis zum Ende der Sperre behalten (VK4 h), aus der Datenschutzprüfung zu #517, `triage` | Offen |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
