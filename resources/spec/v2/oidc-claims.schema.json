@@ -635,6 +635,12 @@
               "minLength": 1,
               "maxLength": 100,
               "description": "Stabile ID im Zielmandanten, kein Anzeigename."
+            },
+            "transition_case": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "Fall C des Übertritts: zufällige Kennung je Schulwechsel eines einzelnen Kindes (KONZEPT-IDENT UT7). Pseudonym, gilt als Personendatum; steht nur in Tokens für die Registry der aufnehmenden Organisation."
             }
           }
         },

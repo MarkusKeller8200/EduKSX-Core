@@ -1,0 +1,15 @@
+{
+  "organization_id": "4f0c2f6e-1a55-4a57-9a41-0d2a7c1b9e10",
+  "nonce": "c2V0LWVpbm1hbHdlcnQtMDAwMQ",
+  "proposals": [
+    {
+      "sub": "312548796541236587",
+      "role": "editor",
+      "scopes": {
+        "organization": "4f0c2f6e-1a55-4a57-9a41-0d2a7c1b9e10",
+        "class": "3b2a1c0d-9e8f-4765-a432-10fedcba9876"
+      },
+      "valid_until": "2027-07-31"
+    }
+  ]
+}

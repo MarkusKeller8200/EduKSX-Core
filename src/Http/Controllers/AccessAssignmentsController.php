@@ -90,7 +90,7 @@ final class AccessAssignmentsController
         $data = $request->validate([
             'konto' => ['required', 'string', 'max:255', 'regex:/^[^@\s]+$/'],
             'rolle' => ['required', 'string', 'max:120'],
-            'bereich_typ' => ['required', 'string', Rule::in(array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN)))],
+            'bereich_typ' => ['required', 'string', Rule::in(array_values(array_diff(ScopeTypes::keys(), ScopeTypes::HIDDEN)))],
             'bereich_wert' => ['nullable', 'required_unless:bereich_typ,organization', 'string', 'max:255'],
             'gueltig_ab' => ['required', 'date_format:Y-m-d'],
             'gueltig_bis' => ['nullable', 'date_format:Y-m-d'],
@@ -214,7 +214,7 @@ final class AccessAssignmentsController
 
         return response()->view('eduksx::access.assignments', [
             'account' => $list !== null ? $account : null, 'list' => $list ?? [], 'problems' => $problems, 'pending' => $pending,
-            'roles' => $roles, 'scopeTypes' => array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN)),
+            'roles' => $roles, 'scopeTypes' => array_values(array_diff(ScopeTypes::keys(), ScopeTypes::HIDDEN)),
             'readable' => $can(AccessAdministration::ASSIGNMENTS_READ), 'creatable' => $can(AccessAdministration::ASSIGNMENTS_CREATE),
             'approving' => $can(AccessAdministration::APPROVALS_APPROVE), 'suspending' => $can(AccessAdministration::ASSIGNMENTS_SUSPEND),
             // Sperren von Konten und Vergabe nach den Regeln neben Ident; der Baustein prüft beides selbst (MX9, MX11)

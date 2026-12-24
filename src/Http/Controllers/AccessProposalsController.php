@@ -93,7 +93,7 @@ final class AccessProposalsController
     /** @return list<string> */
     private static function scopeTypes(): array
     {
-        return array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN));
+        return array_values(array_diff(ScopeTypes::keys(), ScopeTypes::HIDDEN));
     }
 
     /**

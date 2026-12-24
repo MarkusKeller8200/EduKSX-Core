@@ -1,7 +1,8 @@
 # EduKSX-Core – Projektstand
 
 > Stand 24.12.2026 (96): Rollenkonzept 1.59 (E123, F123): Übertritt nach EduKSX-Architektur I19, Fall A mit Vorschlag und Bestätigung (#527).
-> Nur Konzept, kein Code. #528 (Übergabe lokaler Rollen an Ident) wartet auf das Schema aus Architektur #430.
+> Neuer Geltungsbereich `transition_case`, Schemas auf dem Stand EduKSX-Architektur 3e0dea9. Keine Migration. #528 (Übergabe lokaler Rollen) folgt nach
+> der fertigen Ident 0.4.0.
 >
 > Stand 23.12.2026 (95): Vorbau für 0.13.0: neue Anmeldung nach unvollständiger Abmeldung (#518, AM34), Protokoll zum Lösen bis zum Ende der
 > Sperre (#519), Links aus `APP_URL` (#520), Suchmaschinen bei Störung gesperrt (#521). Keine Migration.

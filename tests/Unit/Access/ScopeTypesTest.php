@@ -9,12 +9,12 @@ use PHPUnit\Framework\TestCase;
 /** Typen der Geltungsbereiche (docs/KONZEPT-ROLLEN.md «Geltungsbereiche und Bedingungen», E34, E35, E45; #148). */
 final class ScopeTypesTest extends TestCase
 {
-    /** E34: 15 Typen mit festen Schlüsseln; Standort (`site`) und Einheit (`unit`) sind getrennt. */
+    /** E34, F123: 16 Typen mit festen Schlüsseln; Standort (`site`) und Einheit (`unit`) sind getrennt. */
     public function test_types_of_the_concept(): void
     {
         $this->assertSame([
             'organization', 'site', 'unit', 'level', 'class', 'group', 'subject', 'course', 'module', 'pupil', 'relation',
-            'self', 'transition', 'sending_organization', 'transition_class',
+            'self', 'transition', 'sending_organization', 'transition_class', 'transition_case',
         ], ScopeTypes::keys());
         $this->assertSame('Standort', ScopeTypes::label('site'));
         $this->assertFalse(ScopeTypes::has('campus'));
@@ -33,7 +33,7 @@ final class ScopeTypesTest extends TestCase
         $this->assertFalse(ScopeTypes::contains('site', 'site'));
         $this->assertFalse(ScopeTypes::contains('site', 'unit'));
         $this->assertFalse(ScopeTypes::contains('organization', 'transition_class'), 'Eine abgebende Gemeinde ist kein Standort der eigenen Schule.');
-        foreach (['unit', 'level', 'class', 'group', 'subject', 'course', 'module', 'pupil', 'relation', 'self', 'transition_class'] as $type) {
+        foreach (['unit', 'level', 'class', 'group', 'subject', 'course', 'module', 'pupil', 'relation', 'self', 'transition_class', 'transition_case'] as $type) {
             $this->assertSame([], ScopeTypes::contained($type), $type);
         }
         foreach (['level', 'subject', 'module', 'pupil', 'relation', 'self'] as $dimension) {
@@ -54,6 +54,16 @@ final class ScopeTypesTest extends TestCase
     {
         foreach (ScopeTypes::keys() as $type) {
             $this->assertSame(! in_array($type, ['pupil', 'relation'], true), ScopeTypes::allowedInToken($type), $type);
+        }
+    }
+
+    /** F123: Der einzelne Schulwechsel steht im Token, aber auf keiner Seite, und kein anderer Bereich schliesst ihn ein. */
+    public function test_transition_case_is_hidden_and_stands_alone(): void
+    {
+        $this->assertTrue(ScopeTypes::allowedInToken('transition_case'));
+        $this->assertSame(['pupil', 'relation', 'transition_case'], ScopeTypes::HIDDEN);
+        foreach (ScopeTypes::keys() as $type) {
+            $this->assertFalse(ScopeTypes::contains($type, 'transition_case'), $type);
         }
     }
 

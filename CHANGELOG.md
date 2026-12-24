@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Geltungsbereich für einen einzelnen Schulwechsel (#527; Rollenkonzept 1.59, E123, F123; Architektur UT7):** `transition_case` mit einer
+  zufälligen Kennung der Registry. Er steht nur im Token von Ident, nie auf den Seiten der Rechteverwaltung (`ScopeTypes::HIDDEN`), und
+  verlangt ein Enddatum. Schemas auf dem Stand EduKSX-Architektur 3e0dea9. Keine Migration.
 - **Benutzerverwaltung (#95; Rollenkonzept 1.58, E122; KONZEPT-ANMELDUNG ZF1 bis ZF7, PP6):** `Accounts\AccountManagement` zeigt die Konten der eigenen
   Organisation, sperrt und entsperrt sie und setzt den zweiten Faktor zurück; bei privilegierten Konten bestätigt eine zweite Person. Die
   Person richtet den neuen Faktor über einen Link ein, zusammen mit ihrem Passwort oder einem persönlich übergebenen Code. Für Konten mit den

@@ -90,13 +90,22 @@
           "self",
           "transition",
           "sending_organization",
-          "transition_class"
+          "transition_class",
+          "transition_case"
         ]
       },
       "additionalProperties": {
         "type": "string",
         "minLength": 1,
         "maxLength": 100
+      },
+      "properties": {
+        "transition_case": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Fall C des Übertritts (KONZEPT-IDENT UT7): Pseudonym, gilt als Personendatum. Eine Zuweisung mit diesem Bereich löst Ident nur für die Instanz der Registry der aufnehmenden Organisation auf."
+        }
       }
     },
     "valid_from": {

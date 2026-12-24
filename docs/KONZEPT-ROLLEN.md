@@ -300,6 +300,7 @@ Der Core bewertet die freigegebene Version des Manifests und der Zuordnungen gem
 | Übertritt | `transition` | Übertritt 2027 | Klassen im Übertritt | endet mit dem Abschluss |
 | Abgebende Schulgemeinde | `sending_organization` | Primarschule X | ihre Klassen im Übertritt | eine externe Gemeinde ist kein Standort der eigenen Schule |
 | Klasse im Übertritt | `transition_class` | 6a der Primarschule X | – | auch mit Stellenteilung |
+| Einzelner Schulwechsel | `transition_case` | zufällige Kennung | – | Pseudonym, Personendatum; nur in Tokens für die Registry der aufnehmenden Organisation (F123) |
 
 Die Spalte «enthält» legt die Hierarchie fest (E34): Eine Zuweisung auf einen Standort gilt auch für dessen Klassen, Gruppen und Kurse. Stufe, Fach, Modul und Beziehungen sind zusätzliche oder unabhängige Dimensionen. «Selbst» und «Beziehung» werden anhand der Identität und aktuellen Zuordnung geprüft, nicht über die Hierarchie einer Klasse. Standorte, Einheiten, Stufen und Klassen kommen aus der angemeldeten Quelle der Geltungsbereiche: im Plattformbetrieb connect, im lokalen Betrieb das Modul selbst (E35). Jede Referenz nutzt einen stabilen, typisierten und im Zielmandanten validierten Schlüssel statt eines Anzeigenamens. Der Zielmandant wird separat gespeichert; ein organisationsweiter Geltungsbereich wird ausdrücklich als `organization` mit passender ID angegeben und niemals aus einer leeren Scope-Liste abgeleitet. Das Schema legt eindeutige Typen (z. B. `site`, `class`, `group`, `level`) fest. Unbekannte, widersprüchliche oder mandantenfremde Referenzen verweigern den Zugriff; der Core entfernt bei der Auflösung keine einschränkende Dimension. Die Plattform liegt ausserhalb jeder Organisation: Der Super-Admin hat keinen Geltungsbereich in einer Schule, nur den protokollierten Notfallzugriff.
 
@@ -364,7 +365,7 @@ Je Typ steht in einer Zuweisung genau ein Wert. Zwei Klassen sind zwei Zuweisung
 | B | Externe Schulgemeinde, z. B. Primarschule auf Gemeindegebiet und Sekundarschule als Kreisschulgemeinde | Die aufnehmende Schulverwaltung lädt die abgebende ein. Deren Leitung schlägt Personen der eigenen Gemeinde vor, die aufnehmende Schulverwaltung bestätigt je Person (UT6). |
 | C | Schulwechsel eines einzelnen Kindes | Zuweisung nur für dieses Kind, mit einer zufälligen Kennung der Registry als Geltungsbereich, nie mit der Kennung des Kindes (UT7) |
 
-Alle Zuweisungen im Übertritt enden spätestens mit seinem Abschluss und tragen ein Enddatum, spätestens das Ende des Schuljahres des Übertritts (UT8).
+Alle Zuweisungen im Übertritt enden spätestens mit seinem Abschluss und tragen ein Enddatum, spätestens den 31. Juli vor Beginn des Schuljahres der Aufnahme (UT8).
 
 **Führung und Austausch (E123):** Die Registry der aufnehmenden Organisation führt den Übertritt, Ident führt nur die Zuweisungen (UT1). Die Registry meldet Eröffnen, Änderungen und Abschluss von Server zu Server (UT3). Nach dem Abschluss gibt es keinen Zugriff, auch wenn ein Token die Rolle noch trägt: Das prüft die Registry bei jedem Zugriff selbst (UT8). Massgebend ist EduKSX-Architektur `docs/KONZEPT-IDENT.md` §3d (I19, UT1 bis UT13). Bis die Fachperson Datenschutz entschieden hat, wird nur mit erfundenen Daten erprobt (UT13).
 
@@ -1716,12 +1717,12 @@ F122 b bis h hat der Core bei der Umsetzung und nach der Datenschutzprüfung fes
 ## Entscheide 1.59
 
 Übertritt (Core #527). Grundlage ist EduKSX-Architektur `docs/KONZEPT-IDENT.md` §3d (I19, UT1 bis UT13), beschlossen per Kachel vom
-24.12.2026. Nur Konzept; der Core legte im Übertritt nie Zuweisungen von selbst an, am Code ändert sich nichts.
+24.12.2026. Der Core legte im Übertritt nie Zuweisungen von selbst an; am Code kommt nur der Geltungsbereich für Fall C dazu.
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
 | E123 | Im Fall A entstehen Zuweisungen nicht mehr automatisch: Die Registry schlägt vor, die Rechteverwaltung der Schule bestätigt (UT5). Führung, Meldung und Ende richten sich nach UT1, UT3 und UT8 | Im Test (Core #527) |
-| F123 | **Geltungsbereich im Fall C (UT7):** Für die Zugriffsprüfung braucht der Core keinen neuen Typ. `transition_class` mit der zufälligen Kennung genügt, weil die Quelle der Geltungsbereiche im Modul bestimmt, was eine Kennung umfasst (E35). `pupil` eignet sich nicht, er nennt das Kind. Mit `transition_class` allein lässt sich Fall C in Ident aber nicht von einer Klasse unterscheiden; ob die engere Sichtbarkeit und die Fristen nach UT7 und UT11 dafür einen eigenen Typ verlangen, entscheidet EduKSX-Architektur mit dem Schema (#427) | Offen (Architektur) |
+| F123 | **Geltungsbereich im Fall C (UT7, Architektur #427):** eigener Typ `transition_case` mit zufälliger Kennung. Kein anderer Typ schliesst ihn ein, auch `transition` nicht: Zugriff gibt nur die Zuweisung für genau diesen Schulwechsel. Die Kennung ist ein Pseudonym; keine Seite der Rechteverwaltung zeigt sie oder stellt sie zur Wahl, ein Enddatum ist Pflicht. Der Zugang ohne Konto bleibt an `pupil` oder `transition_class` gebunden (R13) | Im Test (Core #527) |
 
 ## Ausblick
 

@@ -74,6 +74,7 @@ final class AssignmentRulesTest extends TestCase
     /** R9, E35: Enddatum Pflicht bei Vikariat, Praktikum, Zivildienst, Übertritt, Stellvertretung, Delegation und bei Klasse, Gruppe, Kurs. */
     public function test_expiry_is_required_for_temporary_assignments(): void
     {
+        $this->assertTrue(AssignmentRules::expiryRequired(self::assignment(['scopes' => ['transition_case' => '0193a1b2-0000-4000-8000-0000000000c1']])), 'einzelner Schulwechsel (UT8, F123)');
         $cases = [
             ['functionRole' => 'pedagogy.short_term_substitute'], ['functionRole' => 'pedagogy.long_term_substitute'],
             ['functionRole' => 'pedagogy.intern'], ['functionRole' => 'pedagogy.civilian_service'],

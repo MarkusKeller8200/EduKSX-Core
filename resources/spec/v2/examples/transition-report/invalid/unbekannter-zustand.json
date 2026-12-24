@@ -1,0 +1,17 @@
+{
+  "transition_id": "b7a1d2c3-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "organization_id": "4f0c2f6e-1a55-4a57-9a41-0d2a7c1b9e10",
+  "school_year": 2027,
+  "state": "paused",
+  "sequence": 3,
+  "sending_organizations": [
+    "0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a"
+  ],
+  "classes": [
+    "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d",
+    "9c8b7a6d-5e4f-4321-8fed-cba987654321"
+  ],
+  "single_cases": [
+    "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b"
+  ]
+}
