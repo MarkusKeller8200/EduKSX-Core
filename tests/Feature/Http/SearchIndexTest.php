@@ -5,8 +5,10 @@ namespace EduKSX\Core\Tests\Feature\Http;
 use EduKSX\Core\Http\SearchIndex;
 use EduKSX\Core\Settings\Settings;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -169,6 +171,12 @@ final class SearchIndexTest extends TestCase
         config(['eduksx.search_index.setting' => 'search_index.enabled']);
         $this->production();
         $this->assertTrue(SearchIndex::enabled());
+        // Die Störung tritt vor der Datenbank auf: Ein echter Fehler bräche in PostgreSQL die Transaktion des Tests ab.
+        DB::connection()->beforeExecuting(function (string $query): void {
+            if (str_contains($query, '"fehlt"')) {
+                throw new QueryException('testing', $query, [], new RuntimeException('gestört'));
+            }
+        });
         $this->app?->instance(Settings::class, $broken = new Settings('fehlt'));
         $this->assertTrue($broken->enabled('search_index.enabled'), 'die Vorgabe');
         $this->assertFalse(SearchIndex::enabled());
