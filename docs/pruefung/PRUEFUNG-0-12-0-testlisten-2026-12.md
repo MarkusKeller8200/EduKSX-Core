@@ -1,7 +1,7 @@
 # Testlisten für 0.12.0: was belegt ist und was fehlt (Dezember 2026)
 
-Stand 23.12.2026, Code 39bef98 (0.12.0-beta.12). Die Liste zeigt je Issue auf `_3 Beta-Test`, womit die Testliste belegt ist. Sie hakt
-nichts ab: Abhaken, Schliessen und Veröffentlichen entscheidet die projektverantwortliche Person.
+Stand 23.12.2026, Code 39bef98 (0.12.0-beta.12). Die Liste zeigt je Issue auf `_3 Beta-Test`, womit die Testliste belegt ist.
+Abhaken, Schliessen und Veröffentlichen entscheidet die projektverantwortliche Person; Gruppe A ist seit dem 24.12.2026 abgehakt.
 
 Die Läufe `tests` und `postgres-17` zu diesem Stand sind grün. «Test» meint einen automatischen Test in `tests/`, bei Ident gegen einen
 nachgebauten Dienst. «Auf test» meint eine Anmeldung in der Testumgebung mit echtem Ident und erfundenen Konten (Glossary, 23.12.2026;
@@ -9,7 +9,7 @@ EduKSX-Glossary, `docs/plan/PLAN-185-ETAPPE-2-2026-12.md`, Abschnitt 14).
 
 | Gruppe | Anzahl | Status |
 | --- | --- | --- |
-| A: belegt, Vorschlag abhaken | 28 | Im Test |
+| A: belegt, Testlisten abgehakt am 24.12.2026 | 28 | Erledigt 🟢 |
 | B: ein kurzer Versuch auf test fehlt | 1 | Offen |
 | C: vor 0.12.0 nicht belegbar | 5 | Offen |
 
@@ -68,18 +68,20 @@ mit erfundenen Konten: Fenster 1 ist die Verwaltung («Erprobung Admin», über 
 
 | Issue | Warum nicht | Empfehlung | Status |
 | --- | --- | --- | --- |
-| #396 Passkey-Pflicht | Gebaut ist der Teil für Konten aus Ident, ab Werk aus (`PasskeyEnforcementTest`). Die Punkte zu Einrichtung, Zurücksetzen, Ausnahme und Lernenden gehören nicht dazu; ein Versuch braucht Passkeys in Ident (EduKSX-Ident #118) | Nach 0.13.0 verschieben, 0.12.0 trotzdem veröffentlichen | Offen |
+| #396 Passkey-Pflicht | Gebaut ist der Teil für Konten aus Ident, ab Werk aus (`PasskeyEnforcementTest`). Die Punkte zu Einrichtung, Zurücksetzen, Ausnahme und Lernenden gehören nicht dazu; ein Versuch braucht Passkeys in Ident (EduKSX-Ident #118) | Nach 0.13.0 verschieben, 0.12.0 trotzdem veröffentlichen | Verschoben, Erledigt 🟢 |
 | #454 Sperrstand für Dienste | Kein Modul nimmt auf test Dienste mit Token von Ident an (EduKSX-Glossary #188 folgt mit 0.25.0). Automatisch geprüft: `IdentServiceTokensTest::test_gesperrter_dienst_hat_sofort_keinen_zugang`, `…test_ohne_aktuellen_sperrstand_kein_zugang` | Trotzdem veröffentlichen, ab Werk aus. Versuch beim Einschalten im ersten Modul | Offen |
 | #481 Rolle der Notfallkonten | Braucht eingerichtete Notfallkonten in der Registry auf test (`DEPLOY.md` dort). Automatisch geprüft: `LocalBesideIdentTest::test_emergency_role_grants_its_right` | Trotzdem veröffentlichen, Versuch bei der Einrichtung in der Registry | Offen |
 | #500 Entscheid nach der Freigabe | Die Seiten im Modul fehlen noch (EduKSX-Glossary #836 mit 0.25.0). Automatisch geprüft: `LinkRequestTest` (24 Tests) | Trotzdem veröffentlichen, ab Werk aus | Offen |
 | #502 Gesperrte Konten wecken | Betrifft die Registry; sie bezieht auf test noch keine Rollen aus Ident. Automatisch geprüft: `IdentReconciliationLockedTest` (11 Tests) | Trotzdem veröffentlichen, Versuch beim Umstieg der Registry | Offen |
-| #465 Prüfpunkte aus 0.11.0 (`triage`) | 17 Einzelpunkte zur schon veröffentlichten 0.11.0; einzelne sind inzwischen auf test belegt, etwa #402 und #414 | Nach 0.13.0 verschieben | Offen |
+| #465 Prüfpunkte aus 0.11.0 (`triage`) | 17 Einzelpunkte zur schon veröffentlichten 0.11.0; einzelne sind inzwischen auf test belegt, etwa #402 und #414 | Nach 0.13.0 verschieben | Verschoben, Erledigt 🟢 |
 
 ## Vor der Veröffentlichung
 
 | Punkt | Status |
 | --- | --- |
-| Der Lauf `module (EduKSX-Registry)` zu 39bef98 war zuerst rot: Ein Test der Registry erwartete noch das frühere Verhalten. Mit dem Stand der Registry auf beta.12 (2f1be15) ist er grün, 1711 Tests ([Lauf 51412411391](https://github.com/MarkusKeller8200/EduKSX-Core/actions/runs/51412411391), zweiter Versuch); `module (EduKSX-Glossary)` ebenso | 🟢 Erledigt |
+| Der Lauf `module (EduKSX-Registry)` zu 39bef98 war zuerst rot: Ein Test der Registry erwartete noch das frühere Verhalten. Mit dem Stand der Registry auf beta.12 (2f1be15) ist er grün, 1711 Tests ([Lauf 51412411391](https://github.com/MarkusKeller8200/EduKSX-Core/actions/runs/51412411391), zweiter Versuch); `module (EduKSX-Glossary)` ebenso | Erledigt 🟢 |
 | Der Lauf `module (EduKSX-Ident)` ist rot, auf `main` und auf dem Entwurf für 0.13.0 mit denselben 75 Tests zum Schulportal. Vermutlich schaltet die aus `.env.example` erzeugte Umgebung das Portal aus; die CI von Ident selbst läuft ohne diese Datei. Zu beheben in der Testvorbereitung von EduKSX-Ident, kein Fehler des Core | Offen |
-| Testlisten abhaken, Issues schliessen, #396 und #465 verschieben | Offen |
+| Testlisten der Gruppe A abhaken, #396 und #465 nach 0.13.0 verschieben (Entscheid vom 24.12.2026) | Erledigt 🟢 |
+| Akzeptanzkriterien von #435, #441, #445, #446, #449, #460 und #462 bis #464 abhaken; mit offenen Kästchen öffnet die Automatik ein geschlossenes Issue wieder | Offen |
+| Issues schliessen | Offen |
 | Release-Freigabe für 0.12.0 | Offen |
