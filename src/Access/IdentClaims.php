@@ -432,7 +432,8 @@ final class IdentClaims
      * Organisation dieser Sitzung für die Anzeige im Modul (KONZEPT-ANMELDUNG §4b OA9, #464): nur die Kennung aus dem
      * geprüften Token, nie ein Name. Null in einer lokalen Sitzung (auch neben Ident), ohne gültigen Zustand, bei einer
      * anderen Person, nur mit Plattformrollen und bei «nur Anmeldung» ({@see Federation::loginOnly()}). Das Modul zeigt
-     * seinen eigenen Namen dazu; für Rechte zählt weiterhin nur die Prüfung des Core.
+     * seinen eigenen Namen dazu; für Rechte zählt weiterhin nur die Prüfung des Core. Die Kennung bleibt auch zwischen Ablauf
+     * und Erneuerung des Tokens sichtbar, denn die Organisation wechselt innerhalb einer Sitzung nie (OA6).
      */
     public static function sessionOrganization(Request $request): ?string
     {
@@ -850,6 +851,8 @@ final class IdentClaims
      * ID-Token zum Aufbewahren, nur wenn es beim Abmelden etwas bewirkt: Ident beendet damit die Sitzung, die es nennt (AB9).
      * Trägt es Name, Adresse oder sonst eine Angabe ausser {@see LOGOUT_CLAIMS}, wird es nie aufbewahrt, gleich wofür das Modul
      * sie angefordert hat (Architektur FA8). Das Abmelden führt dann über die Seite mit Hinweis (AB7).
+     * `eduksx_orgs` kann den Namen der Organisation des Tokens enthalten; er liegt nur in diesem Token, verschlüsselt, und wird nie
+     * ausgewertet oder angezeigt (AB1).
      *
      * @param  array<string, mixed>  $claims
      */

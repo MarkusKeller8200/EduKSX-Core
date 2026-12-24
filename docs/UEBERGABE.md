@@ -38,6 +38,8 @@ danach wird er geschlossen.
 | #445, #446, #449, #454: Dienste mit Token von Ident (Rollenkonzept 1.54, E118); umgesetzt nach demselben Auftrag. Ab Werk aus; vor dem Einschalten in einem Modul auf test mit Ident erproben | Im Test |
 | #446 wirkt auch auf bestehende Servicekonten: Module ohne Manifest nach Schema 2 nennen ihre technischen Scopes in `technical_scopes`, sonst steht jeder Aufruf einzeln im Protokoll (betrifft Ident: Abruf des Sperrstands) | Offen |
 | Vorabversion 0.12.0-beta.12 (23.12.2026) mit #435, #441, #445, #446, #449, #454, #460, #462, #463, #464; eine empfohlene Migration (Index im Protokoll der Servicekonten). Betas der 0.12.0 sind per Kachel vom 23.12.2026 freigegeben | Im Test |
+| #524: Sitzungen enden beim Zurückspielen vor Löschregister und Schritten des Moduls; Ausnahme für das ID-Token (AB1) in AM29 festgehalten. Freigegeben per Kachel vom 24.12.2026 für 0.12.0 | Im Test |
+| Vorabversion 0.12.0-beta.13 mit #524; keine Migration, keine Anpassung im Modul nötig | Im Test |
 | #506: Rechteübersicht der Person (Rollenkonzept 1.55, E119), Vorbau für 0.13.0; danach je Modul Texte und Seite (Issues legt der Koordinator an), Ident muss `overview_roles` kennen, bevor ein Modul ihn nennt | Im Test |
 | #508: «Mit einem anderen Konto anmelden» (Plan OIDC AM31), Vorbau für 0.13.0; auf test erproben, ob Zitadel und die Brücke `prompt=select_account` umsetzen, danach Link in den Modulen | Im Test |
 | #507: Einstieg in die Rechteverwaltung, leichte Stufe auf der Seite «Plattformbetrieb» (Rollenkonzept 1.56, E120), Vorbau für 0.13.0; auf test prüfen | Im Test |

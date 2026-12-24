@@ -173,7 +173,7 @@ AccessGates::registerFromRequest();
   schreibt oder exportiert (OA9). `IdentClaims::sessionOrganization($request)` nennt die Kennung; den Namen dazu nimmt das Modul aus
   seinen eigenen Daten. Null heisst: lokale Sitzung (auch neben Ident), nur Plattformrollen oder kein gültiger Zustand; dann zeigt das Modul,
   was es für lokale Konten vorsieht. Wechseln geht nur mit einer neuen Anmeldung (OA6), ein Umschalter gehört nicht in das Modul. Die Kennung
-  dient der Anzeige; über Rechte entscheiden weiterhin die Gates.
+  dient der Anzeige und bleibt auch zwischen Ablauf und Erneuerung des Tokens stehen; über Rechte entscheiden weiterhin die Gates.
 - Ohne Rolle für dieses Modul gibt es keine Anmeldung über Ident (OA5). Nutzt das Modul Ident vorerst nur zum Anmelden und
   Verknüpfen, setzt es `EDUKSX_FEDERATION_LOGIN_ONLY=true` und lässt `eduksx.access_state.ident_url`
   leer. Ein eigener Block `federation` braucht dafür den Schlüssel `login_only`; Ident führt die Anwendung ebenfalls als «nur Anmeldung».
@@ -341,9 +341,11 @@ Frühere Schlüssel bleiben in `eduksx.rest_register.previous_keys`, solange alt
 
 #### Nach dem Zurückspielen einer Sicherung
 
-`eduksx:wiederherstellen` wendet Löschregister und Ruheregister selbst an und beendet alle Sitzungen in der Datenbank oder in Dateien (AB10).
+`eduksx:wiederherstellen` beendet zuerst alle Sitzungen in der Datenbank oder in Dateien (AB10) und wendet dann Löschregister und Ruheregister
+selbst an. Scheitert ein Schritt, bleibt der Wartungsmodus an, und die Meldung nennt den Stand der Sitzungen.
 Liegen Sitzungen anderswo, zum Beispiel in Redis, meldet es der Befehl; dann beendet sie der Betrieb oder ein eigener Schritt mit
-`BackupRestore::after()`. Bietet das Modul «Angemeldet bleiben» an, leert dieser Schritt auch `remember_token`, sonst meldet ein altes Cookie wieder
+`BackupRestore::after()`. Liegen sie im Cookie, endet jede Sitzung mit einem neuen, noch nie verwendeten Namen in `SESSION_COOKIE` (`config/session.php` muss den Wert lesen, danach den Konfigurationscache neu bauen); `APP_KEY` dafür nicht wechseln,
+sonst sind verschlüsselte Daten nicht mehr lesbar. Bietet das Modul «Angemeldet bleiben» an, leert dieser Schritt auch `remember_token`, sonst meldet ein altes Cookie wieder
 an. Der App-Schlüssel (`APP_KEY`) liegt nie in derselben Sicherung wie die Datenbank: Mit ihm wären verschlüsselte
 Anmeldezustände lesbar. Bei einem Weg ohne diesen Befehl:
 
