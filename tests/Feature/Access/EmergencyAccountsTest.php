@@ -222,6 +222,7 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         EmergencyAccess::codeFailed($account);
         EmergencyAccess::codeFailed($this->accounts->find(self::PERSON) ?? throw new LogicException);
         $this->assertSame(2, self::logged('breakglass.code_failed'));   // jeder Versuch steht im Protokoll
+        $this->assertSame(['denied', 'ok'], [self::lastEntry('breakglass.code_failed')['result'], self::lastEntry('breakglass.login')['result']]);
         Mail::assertQueuedCount(4);   // die Meldung geht höchstens einmal je Stunde
         $this->travel(61)->minutes();
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(61));
@@ -322,6 +323,9 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $account = $this->accounts->emergencyAccount(1) ?? throw new LogicException;
         self::refused(fn () => EmergencyAccountSetup::remove(1, $account, self::REFERENCE));
         $this->assertNotNull($this->accounts->emergencyAccount(1));
+        self::refused(fn () => EmergencyAccountSetup::lock(1, $account, 'Notiz zur Person'));   // nie ohne Auftrag, auch nicht am Befehl vorbei
+        self::refused(fn () => EmergencyAccountSetup::remove(3, $account, self::REFERENCE));
+        $this->assertNotSame('locked', EmergencyAccess::problem($this->accounts, 1));
         $this->assertFalse(EmergencyAccountSetup::lock(1, $account, self::REFERENCE));   // gesperrt, die Rolle bleibt stehen
         $this->assertSame('locked', EmergencyAccess::problem($this->accounts, 1));
         $this->assertSame(['number' => 1], self::lastEntry('breakglass.role_kept')['details']);
@@ -475,6 +479,8 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $this->accounts->change($id, ['emergency' => false]);   // vorher ein gewöhnliches, verknüpftes Konto
         IdentityLinks::link(new Identity('ident', self::ISSUER, 'sub-notfall'), $id);
         $this->accounts->change($id, ['emergency' => true]);
+        $this->assertSame('linked', EmergencyAccess::problem($this->accounts, 1));
+        $this->assertStringContainsString('mit einem Anbieter verknüpft', self::checks()[0]);
         [$status, $output] = $this->dialogue('zuruecksetzen', fn (string $shown): string => throw new LogicException('fragt nicht nach dem Code'));
         $this->assertSame(1, $status);
         $this->assertStringContainsString('zuerst die Verknüpfung lösen', $output);

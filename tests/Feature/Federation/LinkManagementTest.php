@@ -442,6 +442,12 @@ final class LinkManagementTest extends TestCase
         $this->assertSame([], $prune(3652), 'Obergrenze');
 
         $write();
+        $issuer = DB::table('identity_link_blocks')->value('issuer');
+        DB::table('identity_link_blocks')->update(['issuer' => 'https://anderer-anbieter.example.test']);
+        $this->assertSame([], $prune(400), 'Sperre bei einem anderen Anbieter hält den Eintrag nicht');
+        DB::table('identity_link_blocks')->update(['issuer' => $issuer]);
+
+        $write();
         config(['eduksx.federation.providers.ident.issuer' => 'kein-aussteller']);
         $this->assertCount(2, $prune(400), 'falsche Einrichtung: im Zweifel behalten, ohne Abbruch');
         DB::table('identity_link_blocks')->delete();

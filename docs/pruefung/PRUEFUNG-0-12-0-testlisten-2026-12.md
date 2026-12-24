@@ -79,6 +79,7 @@ mit erfundenen Konten: Fenster 1 ist die Verwaltung («Erprobung Admin», über 
 
 | Punkt | Status |
 | --- | --- |
-| Der Lauf `module (EduKSX-Registry)` zu 39bef98 war rot: Ein Test der Registry erwartete noch das frühere Verhalten. Die Registry hat beta.12 seither übernommen; der nächste Nachtlauf muss grün sein | Offen |
+| Der Lauf `module (EduKSX-Registry)` zu 39bef98 war zuerst rot: Ein Test der Registry erwartete noch das frühere Verhalten. Mit dem Stand der Registry auf beta.12 (2f1be15) ist er grün, 1711 Tests ([Lauf 51412411391](https://github.com/MarkusKeller8200/EduKSX-Core/actions/runs/51412411391), zweiter Versuch); `module (EduKSX-Glossary)` ebenso | 🟢 Erledigt |
+| Der Lauf `module (EduKSX-Ident)` ist rot, auf `main` und auf dem Entwurf für 0.13.0 mit denselben 75 Tests zum Schulportal. Vermutlich schaltet die aus `.env.example` erzeugte Umgebung das Portal aus; die CI von Ident selbst läuft ohne diese Datei. Zu beheben in der Testvorbereitung von EduKSX-Ident, kein Fehler des Core | Offen |
 | Testlisten abhaken, Issues schliessen, #396 und #465 verschieben | Offen |
 | Release-Freigabe für 0.12.0 | Offen |

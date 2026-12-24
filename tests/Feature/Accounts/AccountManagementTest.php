@@ -144,6 +144,17 @@ final class AccountManagementTest extends TestCase
         return Str::afterLast((string) $mail->url, '/');
     }
 
+    /** @return list<array<string, mixed>> Angaben je Eintrag, nach Schlüssel geordnet */
+    private static function details(string $action): array
+    {
+        return array_values(DB::table(SecurityLog::table())->where('action', $action)->orderBy('id')->pluck('details')->map(function (mixed $details): array {
+            $details = (array) json_decode((string) $details, true);
+            ksort($details);
+
+            return $details;
+        })->all());
+    }
+
     private static function logged(string $action): int
     {
         return DB::table(SecurityLog::table())->where('action', $action)->count();
@@ -246,6 +257,10 @@ final class AccountManagementTest extends TestCase
         $row = FactorReset::query()->sole();
         $this->assertSame(['used', null, null], [$row->status, $row->token_hash, $row->code_hash]);
         $this->assertSame([1, 1, 1], [self::logged('accounts.factor_reset'), self::logged('accounts.factor_restore_failed'), self::logged('accounts.factor_restored')]);
+        $this->assertSame([['case' => $row->id, 'code' => false, 'second_person' => false]], self::details('accounts.factor_reset'));
+        $this->assertSame([['attempts' => 1, 'case' => $row->id]], self::details('accounts.factor_restore_failed'));
+        $this->assertSame([['case' => $row->id]], self::details('accounts.factor_restored'));
+        Mail::assertQueued(AccountManagementMail::class, fn (AccountManagementMail $m): bool => $m->kind === 'reset' && ! $m->code);
         $this->travel(25)->hours();
         $this->assertTrue(AccountManagement::mayChangeCredentials($admin, $person->id));
         $all = (string) json_encode(DB::table(SecurityLog::table())->get());
@@ -328,7 +343,12 @@ final class AccountManagementTest extends TestCase
         $this->assertDenied(fn () => $this->service()->rejectReset($this->as($person), $id), 'eigene Konto');
         $this->assertDenied(fn () => $this->service()->confirmReset($this->as($second, fresh: false), $id), 'zweiten Faktor bestätigen');
         $this->assertDenied(fn () => $this->service()->confirmReset($this->as($this->user(5, 'admin', self::ORG_B)), $id), 'erledigt oder verfallen');
-        $this->assertNotNull($this->service()->confirmReset($this->as($second), $id, withCode: true)['code']);
+        $code = $this->service()->confirmReset($this->as($second), $id, withCode: true)['code'];
+        $this->assertNotNull($code);
+        Mail::assertQueued(AccountManagementMail::class, fn (AccountManagementMail $m): bool => $m->kind === 'reset' && $m->code && $m->hasTo('person3@schule.example'));
+        Mail::assertQueued(AccountManagementMail::class, fn (AccountManagementMail $m): bool => $m->kind === 'notice');
+        $this->assertSame([['case' => $id]], self::details('accounts.factor_reset_requested'));
+        $this->assertSame([['case' => $id, 'code' => true, 'second_person' => true]], self::details('accounts.factor_reset'));
         $this->assertNull($person->refresh()->totp);
         $this->assertFalse(AccountManagement::mayChangeCredentials($first, $person->id));
         $this->assertFalse(AccountManagement::mayChangeCredentials($second, $person->id));
@@ -344,6 +364,7 @@ final class AccountManagementTest extends TestCase
         $this->assertDenied(fn () => $this->service()->completeReset($this->token(), 'geheim', fn () => $this->fail('nicht einrichten')), 'ungültig');
         $this->assertSame('expired', FactorReset::query()->sole()->status);
         $this->assertTrue(AccountManagement::mustUseLink($person->id));
+        $this->assertSame([['case' => FactorReset::query()->sole()->id, 'cause' => 'second_person']], self::details('accounts.factor_restore_failed'));
     }
 
     public function test_erste_person_gesperrt_oder_ohne_recht(): void
@@ -373,6 +394,27 @@ final class AccountManagementTest extends TestCase
         $this->assertDenied(fn () => $this->service()->resetFactor($this->as($admin), $person->id), 'protokollieren');
         $this->service()->lock($this->as($admin), $person->id, 'left');   // sperren geht immer
         $this->assertDenied(fn () => $this->service()->unlock($this->as($admin), $person->id), 'protokollieren');
+    }
+
+    /** Beim Bestätigen gelten dieselben Voraussetzungen wie beim Beantragen; sonst bleibt der Faktor. */
+    public function test_bestaetigen_nur_mit_protokoll_und_kontrolle(): void
+    {
+        $first = $this->user(1, 'admin');
+        $person = $this->user(3, 'helpdesk', values: ['privileged' => true]);
+        $this->user(4, 'admin');
+        AmUser::query()->whereKey($this->user(2, 'admin')->id)->update(['id' => 'konto-2']);
+        $odd = AmUser::query()->findOrFail('konto-2');
+        $this->service()->resetFactor($this->as($first), $person->id);
+        $id = FactorReset::query()->sole()->id;
+        $this->assertDenied(fn () => $this->service()->confirmReset($this->as($odd), $id), 'protokollieren');
+        $this->assertDenied(fn () => $this->service()->confirmReset($this->as($first), 'keine-kennung'), 'erledigt oder verfallen');
+        config(['eduksx.account_management.contact' => 'keine Adresse']);
+        $this->assertDenied(fn () => $this->service()->confirmReset($this->as($this->user(5, 'admin')), $id), 'Funktionsadresse');
+        $this->assertDenied(fn () => $this->service()->resetOnServer($person->id, self::ORG_A, 'SR-2026-20'), 'Funktionsadresse');
+        $this->assertSame(['alt', 'pending'], [$person->refresh()->totp, FactorReset::query()->sole()->status]);
+
+        $person->forceFill(['lock_reason' => 'left', 'unlockable' => true])->save();
+        $this->assertDenied(fn () => $this->service()->unlock($this->as($odd), $person->id), 'protokollieren');
     }
 
     public function test_antrag_ablehnen_und_verfallen(): void
@@ -434,6 +476,10 @@ final class AccountManagementTest extends TestCase
         Federation::accountsUsing($accounts);
         try {
             $this->assertDenied(fn () => $this->service()->resetFactor($this->as($this->user(1, 'admin')), $this->user(2, 'reader')->id), 'Anmeldedienst');
+            $local = $this->createStub(AccountResolver::class);
+            $local->method('find')->willReturnCallback(fn (string $id): ?AmUser => AmUser::query()->find($id));
+            Federation::accountsUsing($local);
+            $this->assertSame('issued', $this->service()->resetFactor($this->as($this->user(3, 'admin')), $this->user(4, 'reader')->id)['status']);
         } finally {
             Federation::accountsUsing(null);
         }
@@ -459,7 +505,7 @@ final class AccountManagementTest extends TestCase
         $boss = $this->user(3, 'helpdesk', values: ['privileged' => true]);
         $this->service()->resetFactor($this->as($first), $person->id);
         $this->service()->resetFactor($this->as($first), $boss->id);
-        AccountManagement::forgetAccount(strtoupper($first->id));
+        $this->assertSame(2, AccountManagement::forgetAccount(strtoupper($first->id)));
         $this->assertSame(0, FactorReset::query()->whereNotNull('requested_by_id')->count());
         $this->assertSame('expired', FactorReset::query()->where('account_id', $boss->id)->value('status'));
         AccountManagement::forgetAccount($person->id);
@@ -513,11 +559,27 @@ final class AccountManagementTest extends TestCase
         $this->assertSame(['console', 'SR-2026-14', null], [$row?->actor_type, $row->reason, $row->actor_id]);
 
         $code = $this->service()->resetOnServer($admin->id, self::ORG_A, 'SR-2026-15');
+        $this->assertSame([self::ORG_A], FactorReset::query()->pluck('organization_id')->unique()->values()->all());
+        $this->assertSame(1, FactorReset::query()->where('status', 'issued')->count(), 'der frühere Link gilt nicht mehr');
+        $mails = Mail::queued(AccountManagementMail::class, fn (AccountManagementMail $m): bool => $m->kind === 'reset');
+        $this->assertSame([true, true], $mails->map(fn (AccountManagementMail $m): bool => $m->code)->values()->all());
         $this->assertSame(['needs' => 'code'], $this->service()->inspect($this->token()));
         $this->service()->completeReset($this->token(), $code, fn () => null);
         $this->assertFalse(AccountManagement::mustUseLink($admin->id));
         $this->assertDenied(fn () => $this->service()->resetOnServer($this->user(4, 'reader', values: ['emergency' => true])->id, self::ORG_A, 'SR-2026-16'), 'notfallkonto');
         $this->assertDenied(fn () => $this->service()->resetOnServer($this->user(5, 'reader', values: ['lock_reason' => 'left'])->id, self::ORG_A, 'SR-2026-17'), 'gesperrt');
+    }
+
+    /** Ein wartender Antrag endet, wenn der Server zurücksetzt; die zweite Person kann danach nichts mehr bestätigen. */
+    public function test_server_beendet_wartenden_antrag(): void
+    {
+        $person = $this->user(3, 'helpdesk', values: ['privileged' => true]);
+        $this->service()->resetFactor($this->as($this->user(1, 'admin')), $person->id);
+        $id = FactorReset::query()->sole()->id;
+        $this->service()->resetOnServer($person->id, self::ORG_A, 'SR-2026-18');
+        $this->assertSame('expired', FactorReset::query()->findOrFail($id)->status);
+        $this->assertSame([['case' => $id]], self::details('accounts.factor_reset_expired'));
+        $this->assertDenied(fn () => $this->service()->confirmReset($this->as($this->user(2, 'admin')), $id), 'erledigt oder verfallen');
     }
 
     /** @param  array<string, mixed>  $arguments */

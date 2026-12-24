@@ -389,6 +389,19 @@ final class AccessResolverTest extends TestCase
         $this->assertTrue(AccessResolver::decide($manifest, [self::entry(), self::entry(role: 'protected_reader'), self::entry(role: 'protected_editor')], $write, 'person', false, false, true)->allowed);
     }
 
+    /** Auch die Übersicht nennt erhöhten Schutz nur, wo im selben Geltungsbereich das Grundrecht wirkt. */
+    public function test_rights_name_elevated_only_with_its_base(): void
+    {
+        $manifest = self::elevatedManifest();
+        $rights = fn (ClaimEntry ...$entries): array => array_column(AccessResolver::rights($manifest, array_values($entries), 'person', false), 1);
+
+        $this->assertSame([[]], $rights(self::entry(role: 'protected_reader')));
+        $this->assertSame([['pupils.read'], []], $rights(self::entry(['class' => 'class-4b']), self::entry(role: 'protected_reader')));
+        $this->assertSame([['pupils.read'], ['pupils.read_protected']], $rights(self::entry(), self::entry(role: 'protected_reader')));
+        $this->assertSame([['pupils.read'], []], $rights(self::entry(), self::entry(role: 'protected_editor')));
+        $this->assertSame([['pupils.read'], ['pupils.read_protected'], ['pupils.write_protected']], $rights(self::entry(), self::entry(role: 'protected_reader'), self::entry(role: 'protected_editor')));
+    }
+
     /** E77 e, E77 f, R27, E38: nie vererbt; Delegation nur, wenn das Modul sie zulässt, und immer befristet. */
     public function test_elevated_is_never_inherited_and_delegated_only_with_an_end(): void
     {

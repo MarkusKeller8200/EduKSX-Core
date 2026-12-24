@@ -184,7 +184,7 @@ final class IdentAccessClient
         }
         $answer = self::send('get', 'access/module-roles/steps/'.strtolower($id), [], null);
         $outcome = $answer['outcome'] ?? null;
-        if (strtolower((string) ($answer['id'] ?? '')) !== strtolower($id) || ! in_array($answer['state'] ?? null, ['open', 'done'], true)
+        if (! is_string($answer['id'] ?? null) || strtolower($answer['id']) !== strtolower($id) || ! in_array($answer['state'] ?? null, ['open', 'done'], true)
             || ($answer['state'] === 'done' && ! is_string($outcome))) {
             throw new IdentAccessFailed('Ident: Der Ausgang des Schritts hat nicht die erwartete Form.');
         }

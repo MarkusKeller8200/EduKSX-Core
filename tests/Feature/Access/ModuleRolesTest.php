@@ -25,6 +25,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -290,12 +291,104 @@ final class ModuleRolesTest extends BesideIdentTestCase
 
                 return $a;
             }],
+            'Fristen fehlen' => [fn (array $a): array => ['limits' => null] + $a],
+            'zweite Person fehlt' => [fn (array $a): array => ['assignable_roles' => [['role' => 'editor']]] + $a],
+            'Rolle ohne Namen' => [fn (array $a): array => ['assignable_roles' => [['second_person' => true]]] + $a],
+            'Rollen als Zuordnung' => [fn (array $a): array => ['assignable_roles' => ['editor' => ['role' => 'editor', 'second_person' => true]]] + $a],
+            'eigene Person unbekannt' => [function (array $a): array {
+                unset($a['people'][1]['self']);
+
+                return $a;
+            }],
+            'Aussetzung ohne Ende' => [function (array $a): array {
+                $a['people'][1]['roles'][0]['suspension'] = ['since' => '2026-12-01'];
+
+                return $a;
+            }],
+            'Aussetzung ohne Beginn' => [function (array $a): array {
+                $a['people'][1]['roles'][0]['suspension'] = ['until' => '2027-01-10'];
+
+                return $a;
+            }],
+            'Aussetzung als Text' => [function (array $a): array {
+                $a['people'][1]['roles'][0]['suspension'] = '2027-01-10';
+
+                return $a;
+            }],
+            'Zeitpunkt mit Zusatz' => [function (array $a): array {
+                $a['people'][1]['roles'][0]['sources'][0]['valid_from'] = '2026-12-01T00:00:00Z ';
+
+                return $a;
+            }],
             'Sichtung fehlt' => [function (array $a): array {
                 unset($a['review_pending']);
 
                 return $a;
             }],
         ];
+    }
+
+    /** VM10: ausgesetzte Rolle mit Beginn und Ende; verlängern lässt sich nur, was die Schule freigegeben hat. */
+    public function test_suspended_and_not_offered(): void
+    {
+        $this->people['people'][1]['roles'] = [self::role('editor', ['state' => 'suspended', 'suspension' => ['since' => '2026-12-01', 'until' => '2027-01-10'], 'actions' => ['resume', 'delete']])];
+        $this->people['people'][1]['assignable'] = ['lead', 'noch_unbekannt'];
+        $person = ModuleRoles::people($this->viaIdent())['data']['people'][1];
+        $this->assertSame([['since' => '2026-12-01', 'until' => '2027-01-10'], ['resume'], []], [$person['roles'][0]['suspension'], $person['roles'][0]['actions'], $person['assignable']]);
+    }
+
+    public function test_search_and_page_are_bounded(): void
+    {
+        ModuleRoles::people($this->viaIdent(), '   ', -3);
+        ModuleRoles::people($this->viaIdent(), str_repeat('ä', 150));
+        $this->assertSame([[self::LED, null, 1], [self::LED, str_repeat('ä', 100), 1]], $this->school->asked);
+    }
+
+    /** VM14: Das Protokoll unterscheidet Ablehnung und Störung; das Betriebsprotokoll nennt nur die Art des Fehlers. */
+    public function test_refusals_and_failures_in_the_log(): void
+    {
+        Log::spy();
+        $this->started = 403;
+        ModuleRoles::start($this->viaIdent(), self::assign(), self::PATH);
+        Log::shouldNotHaveReceived('warning');
+        $this->started = 503;
+        ModuleRoles::start($this->viaIdent(), self::assign(), self::PATH);
+        $log = self::security();
+        $this->assertSame(['denied', 'failed'], array_column($log, 'result'));
+        $this->assertSame([['assign', 'not_possible'], ['assign', 'unavailable']], array_map(fn (array $row): array => [$row['details']['step'] ?? null, $row['details']['reason'] ?? null], $log));
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $message === 'eduksx.access.module_roles_failed' && array_keys($context) === ['reason']
+            && ! str_contains((string) json_encode($context), 'sub-'))->once();
+    }
+
+    public function test_results_of_the_outcomes_in_the_log(): void
+    {
+        foreach (['cancelled' => null, 'unavailable' => 'failed', 'limit_reached' => 'denied', 'revoked' => 'ok'] as $outcome => $result) {
+            $request = $this->viaIdent();
+            ModuleRoles::start($request, self::assign(), self::PATH);
+            $request->query->set(ModuleRoles::RETURN_PARAMETER, self::STEP);
+            $this->outcome = ['id' => self::STEP, 'state' => 'done', 'outcome' => $outcome];
+            ModuleRoles::outcome($request);
+            $log = self::security();
+            $this->assertSame([$outcome, $result], [end($log)['details']['outcome'] ?? null, end($log)['result']]);
+        }
+    }
+
+    /** Die Sitzung merkt sich nur die letzten fünf Schritte. */
+    public function test_session_keeps_the_last_five_steps(): void
+    {
+        $request = $this->viaIdent();
+        $ids = array_map(fn (int $i): string => substr(self::STEP, 0, -1).$i, range(1, 6));
+        foreach ($ids as $id) {
+            $this->started = ['id' => $id, 'url' => self::URL, 'expires_at' => '2026-12-23T08:10:00Z'];
+            ModuleRoles::start($request, self::assign(), self::PATH);
+        }
+        $shown = [];
+        foreach ($ids as $id) {
+            $request->query->set(ModuleRoles::RETURN_PARAMETER, $id);
+            $this->outcome = ['id' => $id, 'state' => 'done', 'outcome' => 'assigned'];
+            $shown[] = ModuleRoles::outcome($request);
+        }
+        $this->assertSame([null, ...array_fill(0, 5, 'assigned')], $shown);
     }
 
     /** Eine halbe Liste könnte eine Rolle verschweigen: Unerwartetes weist die ganze Antwort ab. */
@@ -413,6 +506,39 @@ final class ModuleRolesTest extends BesideIdentTestCase
         Http::assertSent(fn (ClientRequest $r): bool => ! isset($r['until']));
     }
 
+    /** Nur ein Schritt mit gültiger Kennung und Adresse gilt; Gross- und Kleinschreibung spielt dabei keine Rolle. */
+    public function test_form_of_the_started_step(): void
+    {
+        foreach ([['url' => self::URL], ['id' => 'kein-schritt', 'url' => self::URL], ['id' => [self::STEP], 'url' => self::URL], ['id' => self::STEP], ['id' => self::STEP, 'url' => [self::URL]],
+            ['id' => self::STEP, 'url' => 'https://name@ident.example.test/rollen/1'], ['id' => self::STEP, 'url' => 'https:///']] as $answer) {
+            $this->started = $answer;
+            $this->assertSame(['url' => null, 'problem' => 'unavailable'], ModuleRoles::start($this->viaIdent(), self::assign(), self::PATH), (string) json_encode($answer));
+        }
+
+        $url = 'HTTPS://IDENT.example.test:443/rollen/1';
+        $this->started = ['id' => strtoupper(self::STEP), 'url' => $url];
+        $request = $this->viaIdent();
+        $this->assertSame(['url' => $url, 'problem' => null], ModuleRoles::start($request, self::assign(), self::PATH));
+        $request->query->set(ModuleRoles::RETURN_PARAMETER, self::STEP);
+        $this->assertSame('assigned', ModuleRoles::outcome($request));
+    }
+
+    /** Eine unklare Antwort zum Ausgang gilt nie als Erfolg, und gefragt wird genau nach diesem Schritt. */
+    public function test_form_of_the_outcome(): void
+    {
+        $request = $this->viaIdent();
+        ModuleRoles::start($request, self::assign(), self::PATH);
+        $request->query->set(ModuleRoles::RETURN_PARAMETER, strtoupper(self::STEP));
+        $valid = ['id' => self::STEP, 'state' => 'done', 'outcome' => 'assigned'];
+        foreach ([['id' => '0193a1b2-0000-7000-8000-00000000b002'], ['id' => null], ['id' => [self::STEP]], ['state' => 'fertig'], ['state' => null], ['outcome' => null], ['outcome' => ['assigned']]] as $change) {
+            $this->outcome = [...$valid, ...$change];
+            $this->assertSame('unavailable', ModuleRoles::outcome($request), (string) json_encode($change));
+        }
+        $this->outcome = [...$valid, 'id' => strtoupper(self::STEP)];
+        $this->assertSame('assigned', ModuleRoles::outcome($request));
+        Http::assertSent(fn (ClientRequest $r): bool => $r->method() === 'GET' && str_ends_with($r->url(), '/api/v1/access/module-roles/steps/'.self::STEP));
+    }
+
     /** Weitergeleitet wird nur zu Ident selbst. */
     public function test_foreign_address_is_refused(): void
     {
@@ -485,6 +611,10 @@ final class ModuleRolesTest extends BesideIdentTestCase
         $this->assertCount(1, $problems(['editor', 'editor']));
         $this->assertCount(1, $problems(['gibt_es_nicht']));
         $this->assertCount(1, $problems(['moderation']));   // Plattformrolle
+        $this->assertCount(2, $problems(['gibt_es_nicht', 'gibt_es_nicht']));   // doppelt und unbekannt, je einmal
+        $this->assertCount(1, $problems(['editor', 7]));
+        $this->assertSame(['editor'], AssignableRoles::of([...$manifest, 'assignable_roles' => ['editor', 'gibt_es_nicht', 7, 'editor']]));
+        $this->assertSame([], AssignableRoles::of([...$manifest, 'mode' => 'platform']));
         $ability = $manifest['abilities']['terms.read'];
         foreach ([['sensitive' => true, 'expiry_required' => true, 'approval' => true, 'step_up' => true, 'protection' => 'privileged', 'inheritable' => false, 'delegable' => false], ['elevated' => true]] as $change) {
             $changed = [...$manifest['abilities'], 'terms.secret' => [...$ability, ...$change, 'label' => 'Geschützt']];

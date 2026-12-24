@@ -366,6 +366,7 @@ final class RightsOverviewTest extends BesideIdentTestCase
         $this->assertStringContainsString('nur einmal', $problems(['overview_roles' => ['reader', 'reader']]));
         $this->assertStringContainsString('Liste', $problems(['overview_roles' => 'reader']));
         $this->assertStringContainsString('Governance', $problems(['function_roles' => ['pedagogy.teacher' => ['reader'], 'governance.security_officer' => ['reader']]]));
+        $this->assertStringNotContainsString('Governance', $problems(['function_roles' => ['governance.security_officer' => ['lead']], 'overview_roles' => ['reader']]));   // nur ihre eigenen Rollen
         $this->assertStringContainsString('gehört zu', $with(['category' => 'technical']));
         $this->assertStringContainsString('gehört zu', $with(['category' => 'access']));
         $this->assertStringContainsString('gehört zu', $with([], 'audit.read'));
