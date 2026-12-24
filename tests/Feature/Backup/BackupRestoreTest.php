@@ -236,9 +236,15 @@ final class BackupRestoreTest extends TestCase
     /** #524: Eine gestörte Ablage der Sitzungen hält das Löschregister nicht auf. */
     public function test_broken_session_store_does_not_stop_the_erasure_register(): void
     {
-        config(['session.driver' => 'database', 'session.table' => 'fehlt']);
+        config(['session.driver' => 'database', 'session.table' => 'gestoert']);
         $manifest = $this->backup();
         ErasureRegister::record('person', self::A, 'request');
+        // Störung vor der Datenbank: Ein echter Fehler bräche unter PostgreSQL die Transaktion des Tests ab
+        DB::connection()->beforeExecuting(function (string $query): void {
+            if (str_contains($query, 'delete from "gestoert"')) {
+                throw new \RuntimeException('Ablage der Sitzungen gestört');
+            }
+        });
 
         $result = BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console());
 
