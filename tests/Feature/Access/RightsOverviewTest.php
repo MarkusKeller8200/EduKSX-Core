@@ -233,6 +233,44 @@ final class RightsOverviewTest extends BesideIdentTestCase
         $this->assertSame($overview['assigned_by'], $locked['assigned_by']);
     }
 
+    /** RU5: Eine gesperrte Funktion zählt für die ausgegrauten Rollen nur, solange sie sonst gälte. */
+    public function test_locked_function_counts_only_while_valid(): void
+    {
+        $this->signedIn(self::PERSON);
+        $id = self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $available = function (array $values) use ($id): array {
+            DB::table('access_assignments')->where('id', $id)->update(['state' => 'suspended', 'valid_from' => '2026-08-01 00:00:00', 'valid_until' => null, 'dormant_at' => null, 'dormant_reason' => null, ...$values]);
+
+            return array_column(RightsOverview::current()['available'], 'name');
+        };
+        $this->assertSame(['Redaktion', 'Fachleitung'], $available([]));
+        $this->assertSame(['Redaktion', 'Fachleitung'], $available(['valid_until' => '2027-07-31 22:00:00']));
+        $this->assertSame([], $available(['valid_until' => '2026-11-30 23:00:00']));
+        $this->assertSame([], $available(['valid_from' => '2027-01-31 23:00:00']));
+        $this->assertSame([], $available(['dormant_at' => '2026-12-01 00:00:00', 'dormant_reason' => DormantAssignments::MODE]));
+        $this->assertSame([], $available(['function_role' => 'org_admin']));
+    }
+
+    /** Dieselbe Rolle aus zwei lokalen Zuweisungen steht einmal: früherer Beginn, spätestes Ende, unbefristet geht vor. */
+    public function test_same_local_role_once(): void
+    {
+        $this->signedIn(self::PERSON);
+        $first = self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        $second = self::insert(self::ORG, self::PERSON, 'org_admin');
+        $days = fn (): array => array_map(fn (array $role): array => [$role['name'], $role['valid_from'], $role['valid_until'], $role['rights']], RightsOverview::current()['roles']);
+        DB::table('access_assignments')->where('id', $first)->update(['valid_from' => '2026-09-30 22:00:00', 'valid_until' => '2027-07-31 22:00:00']);
+        DB::table('access_assignments')->where('id', $second)->update(['valid_from' => '2026-10-31 23:00:00', 'valid_until' => '2027-01-31 23:00:00']);
+        $this->assertSame([['Lesen', '2026-10-01', '2027-07-31', ['Begriffe lesen']]], $days());
+        DB::table('access_assignments')->where('id', $second)->update(['valid_until' => null]);
+        $this->assertSame([['Lesen', '2026-10-01', null, ['Begriffe lesen']]], $days());
+
+        // abgelaufen: einmal, mit dem jüngsten Stand und ohne die Zugangsrolle
+        DB::table('access_assignments')->where('id', $first)->update(['valid_until' => '2026-11-15 23:00:00']);
+        DB::table('access_assignments')->where('id', $second)->update(['valid_until' => '2026-12-15 23:00:00']);
+        $inactive = RightsOverview::current()['inactive'];
+        $this->assertSame([['Lesen', 'expired', '2026-11-01', '2026-12-15']], array_map(fn (array $role): array => [$role['name'], $role['reason'], $role['valid_from'], $role['valid_until']], $inactive));
+    }
+
     /** RU3: Auch wenn die einzige Funktion über Ident gesperrt ist, bleiben die ausgegrauten Rollen. */
     public function test_locked_only_function_through_ident(): void
     {

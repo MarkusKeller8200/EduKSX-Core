@@ -553,6 +553,9 @@ final class AccountManagementTest extends TestCase
         $run = fn (array $options): PendingCommand => $this->pendingCommand(['konto' => $admin->id, '--organisation' => self::ORG_A, '--no-interaction' => true, ...$options]);
         $run([])->expectsOutputToContain('--auftrag')->assertFailed()->run();
         $run(['--auftrag' => 'SR-2026-14', '--organisation' => self::ORG_B])->expectsOutputToContain('nicht')->assertFailed()->run();
+        $this->pendingCommand(['konto' => $admin->id, '--organisation' => self::ORG_A, '--auftrag' => 'SR-2026-14'])
+            ->expectsConfirmation('Alle Faktoren dieses Kontos löschen und seine Sitzungen beenden?', 'no')->assertFailed()->run();
+        $this->assertSame('alt', $admin->refresh()->totp);
         $run(['--auftrag' => 'SR-2026-14'])->expectsOutputToContain('Code, nur jetzt sichtbar')->assertSuccessful()->run();
         $this->assertNull($admin->refresh()->totp);
         $row = DB::table(SecurityLog::table())->where('action', 'accounts.factor_reset')->first();
