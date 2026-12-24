@@ -58,6 +58,8 @@ danach wird er geschlossen.
 | #520, #521: Links der Registrierung aus `APP_URL`; Suchmaschinen bei nicht lesbaren Einstellungen gesperrt, Vorbau für 0.13.0 | Im Test |
 | #519, zu bestätigen: Obergrenze von zehn Jahren, weil die Sperre selbst nicht abläuft (DSFA O37, O40) | Offen |
 | #518 bis #521: Freigabe durch den Koordinator im Rahmen des Auftrags vom 23.12.2026, von Projektverantwortliche:r zu bestätigen | Offen |
+| #527: Rollenkonzept 1.59 (E123, F123) zum Übertritt, freigegeben per Kachel vom 24.12.2026; offen ist der Geltungsbereich für Fall C in EduKSX-Architektur #427 | Im Test |
+| #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; wartet auf das Schema (Architektur #430) und die fertige Ident 0.4.0 | Offen |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 abhaken, danach Kachel für die fertige 0.12.0. Belege und Empfehlung je Issue: [Prüfliste](pruefung/PRUEFUNG-0-12-0-testlisten-2026-12.md) | Offen |
