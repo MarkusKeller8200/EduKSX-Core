@@ -363,6 +363,38 @@ final class IdentClaimsTest extends TestCase
         $this->assertNull(IdentClaims::sessionOrganization($request), 'lokale Sitzung oder abgelaufener Zustand');
     }
 
+    /** OA6, OA9, #524: Die Anzeige bleibt bis zur Erneuerung stehen; Rechte prüft weiterhin der Core. */
+    public function test_organisation_fuer_die_anzeige_bleibt_bis_zur_erneuerung(): void
+    {
+        $this->login();
+        $request = app('request');
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addHour());
+
+        $this->assertSame(self::ORG, IdentClaims::sessionOrganization($request));
+    }
+
+    public function test_keine_organisation_nur_mit_plattformrollen(): void
+    {
+        $this->ident->roles = null;
+        $this->ident->platform = ['version' => 'v1', 'actor' => 'person', 'modules' => ['registry' => [['role' => 'support', 'assignment' => 'p-1', 'valid_until' => '2027-01-31T00:00:00Z']]]];
+        $this->login();
+
+        $this->assertTrue(session()->has(IdentClaims::SESSION));
+        $this->assertNull(IdentClaims::sessionOrganization(app('request')));
+    }
+
+    /** AB1, #524: Den Namen der Organisation kann nur das verschlüsselt aufbewahrte ID-Token enthalten, nie die Claims im Zustand. */
+    public function test_name_der_organisation_steht_nicht_in_den_claims(): void
+    {
+        $this->login();
+        $state = IdentClaims::take(app('request'));
+
+        $this->assertNotNull($state);
+        $this->assertArrayNotHasKey('eduksx_orgs', $state['claims']);
+        unset($state['id_token']);
+        $this->assertStringNotContainsString('Schule Beispiel', (string) json_encode($state));
+    }
+
     public function test_erneuerung_mit_anderer_organisation_beendet_die_sitzung(): void
     {
         $this->login();

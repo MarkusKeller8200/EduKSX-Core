@@ -20,10 +20,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Organisation der Sitzung für die Anzeige (#464; Architektur OA9):** `IdentClaims::sessionOrganization($request)` nennt die Kennung aus
   dem geprüften Token, ohne dass das Modul den Anbieter kennen muss. In einer lokalen Sitzung und ohne gültigen Zustand gibt es null
   zurück. Den Namen zeigt das Modul aus seinen eigenen Daten. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
-- **Alle melden sich nach dem Zurückspielen neu an (#460; Architektur AB10):** Sitzungen und Cache stehen in keiner Sicherung mehr, auch wenn
+- **Alle melden sich nach dem Zurückspielen neu an (#460, #524; Architektur AB10):** Sitzungen und Cache stehen in keiner Sicherung mehr, auch wenn
   ihre Tabellen anders heissen als üblich, und kommen auch aus einer älteren nicht zurück. `eduksx:wiederherstellen` beendet danach alle Sitzungen
   in der Datenbank oder in Dateien. Bei einer anderen Ablage (zum Beispiel Redis) sagt es der Befehl: Sitzungen dann selbst beenden.
-  Module mit «Angemeldet bleiben» leeren zusätzlich `remember_token` (`BackupRestore::after()`).
+  Die Sitzungen enden vor Löschregister und Schritten des Moduls; scheitert einer davon, nennt die Meldung ihren Stand. Module mit
+  «Angemeldet bleiben» leeren zusätzlich `remember_token` (`BackupRestore::after()`).
 - **Klare Meldung, wenn Ident kein Token ausstellt (#504; Architektur OA8):** Wer für die Anwendung keine Rolle hat, liest nach der Anmeldung über
   Ident, dass die Anmeldung für diese Anwendung nicht gilt und an wen man sich wendet, statt «Bitte nochmals versuchen». Im
   Sicherheitsprotokoll steht neu `token_refused`. Bei Ausfall oder falschem Client-Geheimnis bleibt es bei `token_failed`. Im Modul ist nichts zu tun.

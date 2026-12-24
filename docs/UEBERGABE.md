@@ -38,6 +38,8 @@ danach wird er geschlossen.
 | #445, #446, #449, #454: Dienste mit Token von Ident (Rollenkonzept 1.54, E118); umgesetzt nach demselben Auftrag. Ab Werk aus; vor dem Einschalten in einem Modul auf test mit Ident erproben | Im Test |
 | #446 wirkt auch auf bestehende Servicekonten: Module ohne Manifest nach Schema 2 nennen ihre technischen Scopes in `technical_scopes`, sonst steht jeder Aufruf einzeln im Protokoll (betrifft Ident: Abruf des Sperrstands) | Offen |
 | Vorabversion 0.12.0-beta.12 (23.12.2026) mit #435, #441, #445, #446, #449, #454, #460, #462, #463, #464; eine empfohlene Migration (Index im Protokoll der Servicekonten). Betas der 0.12.0 sind per Kachel vom 23.12.2026 freigegeben | Im Test |
+| #524: Sitzungen enden beim Zurückspielen vor Löschregister und Schritten des Moduls; Ausnahme für das ID-Token (AB1) in AM29 festgehalten. Freigegeben per Kachel vom 24.12.2026 für 0.12.0 | Im Test |
+| Vorabversion 0.12.0-beta.13 mit #524; keine Migration, keine Anpassung im Modul nötig | Im Test |
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | Issues der 0.12.0 nach der Prüfung auf test abhaken, danach Kachel für die fertige 0.12.0 | Offen |

@@ -192,6 +192,67 @@ final class BackupRestoreTest extends TestCase
         $this->assertStringContainsString('"sessions":"manual"', (string) DB::table('security_events')->where('action', 'backup.restored')->orderByDesc('id')->value('details'));
     }
 
+    /** #524: Sitzungen enden vor Löschregister und Schritten des Moduls, die Meldung nennt den Stand. */
+    public function test_sessions_end_even_when_a_later_step_fails(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'anmeldungen']);
+        Schema::create('anmeldungen', fn (Blueprint $t) => $t->string('id'));
+        try {
+            $manifest = $this->backup();
+            DB::table('anmeldungen')->insert(['id' => 'vorher']);
+            ErasureRegister::record('person', self::A, 'request');
+            $broken = true;
+            DB::connection()->beforeExecuting(function (string $query) use (&$broken): void {
+                if ($broken && preg_match('/^delete from "a_children" where/', $query) === 1) {
+                    throw new \RuntimeException('Löschregister gestört');
+                }
+            });
+            try {
+                BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console());
+                $this->fail('Der Fehler des Löschregisters muss durchschlagen.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('Alle Sitzungen sind beendet.', $e->getMessage());
+            } finally {
+                $broken = false;
+            }
+            $this->assertSame(0, DB::table('anmeldungen')->count());
+            $this->assertTrue(app()->maintenanceMode()->active());
+            $this->assertStringContainsString('"sessions":"ended"', (string) DB::table('security_events')->where('action', 'backup.restored')->where('result', 'failed')->value('details'));
+
+            config(['session.driver' => 'redis']);
+            BackupRestore::after('kaputt', fn () => throw new \RuntimeException('Schritt gescheitert'));
+            try {
+                BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console());
+                $this->fail('Der Fehler des Schritts muss durchschlagen.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('noch nicht beendet', $e->getMessage());
+                $this->assertStringContainsString('APP_KEY dafür nicht wechseln', $e->getMessage());
+            }
+        } finally {
+            Schema::dropIfExists('anmeldungen');
+        }
+    }
+
+    /** #524: Eine gestörte Ablage der Sitzungen hält das Löschregister nicht auf. */
+    public function test_broken_session_store_does_not_stop_the_erasure_register(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'gestoert']);
+        $manifest = $this->backup();
+        ErasureRegister::record('person', self::A, 'request');
+        // Störung vor der Datenbank: Ein echter Fehler bräche unter PostgreSQL die Transaktion des Tests ab
+        DB::connection()->beforeExecuting(function (string $query): void {
+            if (str_contains($query, 'delete from "gestoert"')) {
+                throw new \RuntimeException('Ablage der Sitzungen gestört');
+            }
+        });
+
+        $result = BackupRestore::run((string) $manifest['id'], self::$keys['keypair'], false, Actor::console());
+
+        $this->assertSame('manual', $result['sessions']);
+        $this->assertFalse(DB::table('z_parents')->where('id', self::A)->exists());
+        $this->assertFalse(app()->maintenanceMode()->active());
+    }
+
     public function test_deleted_people_stay_deleted(): void
     {
         $manifest = $this->backup();

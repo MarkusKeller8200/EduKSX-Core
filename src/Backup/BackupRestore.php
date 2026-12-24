@@ -158,6 +158,14 @@ final class BackupRestore
                 self::replace($db, $file, $keypair, $restore);
             });
             $replaced = true;
+            // zuerst: Scheitert ein Schritt danach, gilt trotzdem keine frühere Sitzung mehr (AB10, #524); eine gestörte Ablage
+            // der Sitzungen hält umgekehrt das Löschregister nicht auf
+            try {
+                $result['sessions'] = self::endSessions();
+            } catch (Throwable $e) {
+                Log::error('eduksx.backup.sessions_failed', ['exception' => $e::class]);
+                $result['sessions'] = 'manual';
+            }
             if (! $logIntoLive) {
                 // Umzug in ein leeres System: abgelaufene Einträge des übernommenen Protokolls zuerst leeren (SI15)
                 SecurityLog::prune();
@@ -165,19 +173,18 @@ final class BackupRestore
             if (ErasureRegister::enabled()) {
                 $result['erased'] = array_sum(ErasureRegister::apply($createdAt, $connection));
             }
-            $result['sessions'] = self::endSessions();
             foreach (self::$after as $step) {
                 $step($createdAt);
             }
         } catch (Throwable $e) {
             Log::error('eduksx.backup.restore_failed', ['exception' => $e::class, 'replaced' => $replaced]);
-            SecurityLog::step('backup.restored', $target, 'failed', null, ['pre_backup' => $result['pre_backup'], 'replaced' => $replaced], null, $actor);
+            SecurityLog::step('backup.restored', $target, 'failed', null, ['pre_backup' => $result['pre_backup'], 'replaced' => $replaced, 'sessions' => $result['sessions']], null, $actor);
             if (! $replaced && ! $wasDown) {
                 $maintenance->deactivate();
             }
 
             throw new RuntimeException($replaced
-                ? 'Tabellen zurückgespielt, aber ein Schritt danach ist gescheitert (Löschregister oder Modul). Der Wartungsmodus bleibt an; erst nach Behebung aufheben. Vorher-Sicherung: '.($result['pre_backup'] ?? '–')
+                ? 'Tabellen zurückgespielt, aber ein Schritt danach ist gescheitert (Löschregister oder Modul). '.self::sessionsNote($result['sessions']).' Der Wartungsmodus bleibt an; erst nach Behebung aufheben. Vorher-Sicherung: '.($result['pre_backup'] ?? '–')
                 : 'Zurückspielen fehlgeschlagen, nichts geändert; Einzelheiten im Protokoll. Vorher-Sicherung: '.($result['pre_backup'] ?? '–'), 0, $e);
         }
         if (! $wasDown) {
@@ -320,6 +327,19 @@ final class BackupRestore
         }
 
         return [$restore, $kept];
+    }
+
+    /**
+     * Stand der Sitzungen als Satz für die Person am Server ({@see endSessions()}). `APP_KEY` zu wechseln ist kein Ersatz: Damit
+     * wären auch verschlüsselte Daten nicht mehr lesbar.
+     *
+     * @internal `BackupRestoreCommand`
+     */
+    public static function sessionsNote(?string $sessions): string
+    {
+        return $sessions === 'ended'
+            ? 'Alle Sitzungen sind beendet.'
+            : 'Die Sitzungen sind noch nicht beendet: Bitte ihre Ablage jetzt leeren, damit sich alle Personen neu anmelden. Liegen sie im Cookie, SESSION_COOKIE auf einen neuen Namen setzen; APP_KEY dafür nicht wechseln, sonst sind verschlüsselte Daten nicht mehr lesbar.';
     }
 
     /**
