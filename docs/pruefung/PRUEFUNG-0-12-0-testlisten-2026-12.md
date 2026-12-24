@@ -82,6 +82,7 @@ mit erfundenen Konten: Fenster 1 ist die Verwaltung («Erprobung Admin», über 
 | Der Lauf `module (EduKSX-Registry)` zu 39bef98 war zuerst rot: Ein Test der Registry erwartete noch das frühere Verhalten. Mit dem Stand der Registry auf beta.12 (2f1be15) ist er grün, 1711 Tests ([Lauf 51412411391](https://github.com/MarkusKeller8200/EduKSX-Core/actions/runs/51412411391), zweiter Versuch); `module (EduKSX-Glossary)` ebenso | Erledigt 🟢 |
 | Der Lauf `module (EduKSX-Ident)` ist rot, auf `main` und auf dem Entwurf für 0.13.0 mit denselben 75 Tests zum Schulportal. Vermutlich schaltet die aus `.env.example` erzeugte Umgebung das Portal aus; die CI von Ident selbst läuft ohne diese Datei. Zu beheben in der Testvorbereitung von EduKSX-Ident, kein Fehler des Core | Offen |
 | Testlisten der Gruppe A abhaken, #396 und #465 nach 0.13.0 verschieben (Entscheid vom 24.12.2026) | Erledigt 🟢 |
-| Akzeptanzkriterien von #435, #441, #445, #446, #449, #460 und #462 bis #464 abhaken; mit offenen Kästchen öffnet die Automatik ein geschlossenes Issue wieder | Offen |
+| Datenschutzprüfung zu #460 und #464 (24.12.2026): beide «unbedenklich mit Auflagen», keine blockierend; Auflagen in #524 (`triage`, 0.13.0) | Erledigt 🟢 |
+| Akzeptanzkriterien von #435, #441, #445, #446, #449, #460 und #462 bis #464 abhaken; mit offenen Kästchen öffnet die Automatik ein geschlossenes Issue wieder. 34 von 35 sind nach Durchsicht von Code, Tests und Doku erfüllt. Bei #464 ist «kein Name in Sitzung oder Cache» nur für Sitzung und Claims belegt; das ID-Token für das Abmelden regelt #524 | Offen |
 | Issues schliessen | Offen |
 | Release-Freigabe für 0.12.0 | Offen |
