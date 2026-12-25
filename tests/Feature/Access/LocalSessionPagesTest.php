@@ -87,6 +87,24 @@ final class LocalSessionPagesTest extends BesideIdentTestCase
         }
     }
 
+    /** #507, MX8, MX11: In einer Sitzung über Ident zählt die Plattformrolle aus dem Token, in einer lokalen daneben keine lokale. */
+    public function test_light_tier_page_with_ident(): void
+    {
+        self::platformRole(self::ADMIN2, 'user_admin');
+        $this->as(self::ADMIN2)->get('/rechte/plattform')->assertForbidden();
+
+        IdentityLinks::link(self::identity(), self::ADMIN);
+        Event::listen(RouteMatched::class, fn (RouteMatched $event) => $event->request->attributes->set(AccessGates::PLATFORM_CLAIM, self::identPlatformClaim('user_admin')));
+        $session = [Federation::SESSION_PROVIDER => 'ident'];
+        $this->as(self::ADMIN, $session)->get('/rechte')->assertRedirect('/rechte/plattform');
+        $this->as(self::ADMIN, $session)->get('/rechte/plattform')->assertOk()->assertSee('fachlich-konto')->assertDontSee('id="konto"', false);
+        $this->as(self::ADMIN, $session)->post('/rechte/plattform/fachlich', ['konto' => self::PERSON, 'rolle' => 'moderation', 'gueltig_bis' => '2027-06-30'])->assertSessionHasNoErrors();
+        $id = (string) DB::table(PlatformAssignments::TABLE)->where('subject', self::PERSON)->value('id');
+        $this->assertSame(PlatformAssignments::ACTIVE, PlatformAssignments::state($id));
+        $this->as(self::ADMIN, $session)->post("/rechte/plattform/{$id}/entziehen", ['bestaetigt' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame(PlatformAssignments::REVOKED, PlatformAssignments::state($id));
+    }
+
     /** #473, MX6: Eine ruhende Zuweisung und eine ruhende Plattformrolle über die Seite neu vergeben. */
     public function test_reinstate_through_the_pages(): void
     {

@@ -40,6 +40,13 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
   Ruhen, Mitteilung, Übernahme und Löschung, wenn die Rolle entfällt, führt das Modul (GR8), ebenso die Angaben beim Konto.
   Den blossen Entzug der Funktionsrolle meldet `AccountLifecycle` nicht; das Modul braucht darum die Frist ohne Anmeldung.
 
+- **Rechteübersicht (#506, E119):** `'overview_roles' => ['subject_lead']` ist freiwillig und nennt fachliche Modulrollen, die Mitarbeitende
+  auch dann ausgegraut sehen, wenn sie sie nicht haben. Nie Plattformrollen, Rollen für die Governance, Rechteverwaltung, Technik, Betrieb oder
+  Datensicherung. Erst ergänzen, wenn Ident den Schlüssel kennt; Änderungen der Liste gehören in die Änderungshinweise des Moduls.
+- **Rollen im Modul vergeben (#509, E121):** `'assignable_roles' => ['editor']` ist freiwillig und nennt fachliche Modulrollen, die die Verwaltung
+  des Moduls an einer Schule selbst vergeben kann. Er zählt zum freigegebenen Stand: Die Schule gibt jede neue Rolle in Ident frei. Erst
+  ergänzen, wenn Ident den Schlüssel kennt; auch eine leere Liste sagt Ident, dass der Core des Moduls die neuen Felder im Token versteht.
+
 Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern; ein Test im Modul hält das fest.
 
 ## 2. Tabellen
@@ -99,6 +106,50 @@ AccessGates::register(
   `@can` (E107). Das ergibt keinen Eintrag im Sicherheitsprotokoll und gibt nichts frei. In der Aktion und vor dem Laden
   von Daten steht immer `Gate::authorize('terms.update', $term)`; dazu gehört ein Test, der die Aktion ohne Recht verweigert.
 
+### Rechteübersicht der Person (#506, E119)
+
+Jedes Modul mit Anmeldung zeigt der Person im eigenen Konto ihre Rollen. Der Core rechnet, das Modul liefert Texte:
+
+```php
+RightsOverview::using(new AccessTexts);   // im Provider; setzt Access\DescribesRights um
+return Inertia::render('konto/rechte', [
+    'data' => RightsOverview::current(),                    // Baustein RightsOverview aus EduKSX-UI
+    'hint' => AccessSession::hint($request),                // warum Rollen fehlen, z. B. abgelaufene Anmeldung bei Ident
+]);
+```
+
+- `DescribesRights` nennt Bezeichnung und Beschreibung je Modulrolle, die Grundrechte, den Namen der Schule und die Kontaktangabe der
+  vergebenden Stelle. Die Kontaktangabe ist eine Funktionsadresse oder ein Link mit `https`, nie eine persönliche Adresse; ändern darf sie nur, wer
+  das Recht der Rechteverwaltung hat, und jede Änderung steht im Sicherheitsprotokoll des Moduls.
+- In einer Sitzung über Ident erhalten `organizationName()` und `assigningContact()` die Kennung der Organisation in Ident. Führt das
+  Modul eigene Kennungen, ordnet es sie dort zu.
+- `RightsOverview::current()` nimmt keine Angaben entgegen. Es braucht die Gates aus diesem Abschnitt und eine Sitzung; Gäste, Dienste und
+  Anfragen ohne Anmeldung erhalten 403, zu viele Aufrufe 429.
+- Ein Test im Modul hält fest, dass `RightsOverview::problems()` leer ist: Sonst fehlt einer Rolle die Bezeichnung.
+- Das Risiko bei einem übernommenen Konto gehört in die Folgenabschätzung des Moduls (RU7).
+
+### Rollen im Modul vergeben (#509, E121)
+
+Für Schulen, die Ident führt. Die Seite zeigt an und stösst an; Ident prüft, lässt bestätigen und speichert:
+
+```php
+ModuleRoles::using(new SchoolPeople);     // im Provider; setzt Access\ListsModulePeople um
+RightsOverview::using(new AccessTexts);   // Bezeichnungen der Rollen, wie oben
+```
+
+- Die Seite `rechte/rollen-vergeben` bringt der Core mit (`eduksx.access_admin.enabled`). Mit dem Baustein aus EduKSX-UI baut das Modul sie
+  selbst: `ModuleRoles::people()` liefert die Daten, `start()` die Adresse bei Ident, `outcome()` den Ausgang nach der Rückkehr.
+- Voraussetzungen: `assignable_roles` im Manifest, `eduksx.access_state.ident_url` und Dienst-Token, Sicherheitsprotokoll und
+  `ResolveIdentClaims`. In Ident sind die Schnittstelle eingeschaltet, die Rollen freigegeben und das Recht einer Funktion zugeordnet.
+- Ident antwortet nur kurz nach einer eigenen Lieferung für die angemeldete Person. Voraussichtlich zählt dafür nur ein Zugriffstoken als JWT;
+  die Anwendung des Moduls in Zitadel entsprechend einstellen und auf test erproben.
+- Content-Security-Policy: `form-action` um die Adresse von Ident ergänzen, sonst hält der Browser die Weiterleitung an.
+- `ListsModulePeople` nennt nur Personen mit Konto an dieser Schule, nie Lernende oder Erziehungsberechtigte. Den Suchtext nicht protokollieren.
+  Die Rollen aus der Antwort nie speichern, puffern oder exportieren.
+- `return_path` ist ein Pfad im Modul ohne Personendaten. Bei eigener Oberfläche die Suche nie in die Adresse schreiben.
+- Module, die die Schule beim Konto nicht führen (heute das Glossary), sind in Ident ausgeschlossen (VM8).
+- Vergabe und Aussetzung gehören in die Folgenabschätzung des Moduls (VM16).
+
 ### Mit Anmeldung über Ident (#221)
 
 ```php
@@ -116,6 +167,8 @@ AccessGates::registerFromRequest();
   Code (zum Beispiel für den Hinweis «bitte neu anmelden»).
 - Nennt das erneuerte Token eine andere Organisation, endet die Sitzung, und die Middleware leitet mit Hinweis zur Anmeldeseite (OA6).
   Die Anmeldeseite zeigt dafür `session(Federation::FAILURE)` an.
+- Gilt das Konto bei Ident nicht für diese Anwendung, zeigt die Anmeldeseite neben dem Hinweis `session(Federation::OTHER_ACCOUNT)` als Link
+  «Mit einem anderen Konto anmelden» (`eduksx::auth.federation_other_account`, #508). Sonst nimmt der Anmeldedienst wieder dieselbe Sitzung.
 - Führt die Installation mehrere Organisationen, zeigt das Modul die Organisation der Sitzung auf jeder Seite, vor allem dort, wo jemand
   schreibt oder exportiert (OA9). `IdentClaims::sessionOrganization($request)` nennt die Kennung; den Namen dazu nimmt das Modul aus
   seinen eigenen Daten. Null heisst: lokale Sitzung (auch neben Ident), nur Plattformrollen oder kein gültiger Zustand; dann zeigt das Modul,
@@ -277,6 +330,7 @@ durch eine andere Person zurück.
 
 1. Eigene Plattformrolle für Notfallkonten im Manifest anlegen und als `emergency_role` eintragen. Danach je Notfallkonto
    `php artisan eduksx:notfallkonto-rolle <konto> --auftrag=<nummer>`; entfernen mit `--entfernen`.
+   Führt das Modul seine Notfallkonten über den Core (README, «Notfallkonten»), setzt und entzieht `eduksx:notfallkonto` die Rolle mit.
 2. Schlüssel mit `php artisan eduksx:ruheregister --schluessel` erzeugen, getrennt vom Schlüssel des Löschregisters
    aufbewahren und mit einer eigenen Ablage eintragen. Diese Ablage darf nie zusammen mit der Datenbank zurückgespielt werden.
    Dann `php artisan eduksx:ruheregister --einrichten`.
@@ -360,11 +414,11 @@ Rechteverwaltung ohne zweite Person vergeben (E87, E88; Architektur KONZEPT-ROLL
    (Kontext `platform`, `category: access`). Die Rolle mit diesem Recht vergibt der Plattformbetrieb nach E41.
    Wer zusätzlich ein Kontrollrecht hat (`category: governance`, etwa das Lesen des Sicherheitsprotokolls), vergibt
    nicht.
-3. Vergeben: `PlatformAssignments::grant($konto, 'moderation', $bis, $wer, StepUp::isFresh($request))`. Sofort
+3. Vergeben: auf der Seite `rechte/plattform` (#507) oder mit `PlatformAssignments::grant($konto, 'moderation', $bis, $wer, StepUp::isFresh($request))`. Sofort
    wirksam, höchstens 12 Monate, nur an Personen, nie an sich selbst. Servicekonten erhalten jede Plattformrolle mit
-   `request()` und `approve()`.
-4. Melden: Das Modul hört auf `PlatformRoleGranted` und meldet die Vergabe dem Plattformbetrieb; dieser sichtet sie mit
-   `sight()` (in `overview()` steht `sighted`). Wer vergeben darf, sieht in `overview()` nur die Rollen der leichten
+   `request()` und `approve()`. `/rechte` führt jede Person auf die erste Seite, die ihr offen steht.
+4. Melden: Das Modul hört auf `PlatformRoleGranted` und meldet die Vergabe dem Plattformbetrieb; dieser sichtet sie auf
+   derselben Seite oder mit `sight()` (in `overview()` steht `sighted`). Wer vergeben darf, sieht in `overview()` nur die Rollen der leichten
    Stufe und überprüft oder entzieht sie (`review()`, `revoke()`), jährlich; ohne Überprüfung ist die Rolle 30 Tage
    nach der Frist gesperrt.
 

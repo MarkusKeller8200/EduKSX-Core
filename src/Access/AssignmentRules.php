@@ -102,7 +102,7 @@ final class AssignmentRules
             return true;
         }
         foreach (array_keys($assignment->scopes) as $type) {
-            if (ScopeTypes::has($type) && ScopeTypes::perSchoolYear($type)) {
+            if ($type === 'transition_case' || (ScopeTypes::has($type) && ScopeTypes::perSchoolYear($type))) {
                 return true;
             }
         }

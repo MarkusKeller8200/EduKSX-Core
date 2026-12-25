@@ -419,6 +419,33 @@ final class LinkManagement
         rescue(fn () => $accounts->linkChanged($account, $provider, $decision === LinkRequests::ACCOUNT ? 'confirmed' : 'new_account'));
     }
 
+    /**
+     * Kann die angemeldete Person bei diesem Konto anstelle der Person entscheiden ({@see confirmLink()}, {@see allowNewAccount()},
+     * {@see agreeToTarget()})? Nein ohne gültige Freigabe; wenn sie gelöst, freigegeben oder Schritt 2 des Bestandsabgleichs bestätigt
+     * hat; und für alle, wenn sich nicht feststellen lässt, wer das war (Architektur VK4 b und h). Für die Anzeige: Entschieden wird
+     * beim Schritt selbst.
+     */
+    public static function mayDecide(Request $request, string $accountId, string $provider): bool
+    {
+        [$accounts, $manager] = self::manager($request);
+        self::managed($accounts, $manager, $accountId, $provider);
+        $release = IdentityLinks::releaseFor(self::issuer($provider), $accountId);
+
+        return $release !== null && self::uninvolved($release, (string) $manager->getAuthIdentifier());
+    }
+
+    /** @param  array{involved: list<string>|null, ...}  $release */
+    private static function uninvolved(array $release, string $managerId): bool
+    {
+        $involved = $release['involved'];
+        if ($involved === null || in_array(strtolower($managerId), $involved, true)) {
+            return false;
+        }
+
+        // Personen im Betrieb stehen mit UUID; bei Konten mit anderen Kennungen lässt sich nicht feststellen, ob es dieselbe ist
+        return Str::isUuid($managerId) || array_filter($involved, Str::isUuid(...)) === [];
+    }
+
     /** @return array{0: AccountResolver&ManagesIdentityLinks, 1: Authenticatable, 2: string, 3: stdClass, 4: array{case: string, target: string|null, released_until: CarbonImmutable, involved: list<string>|null}, 5: bool} */
     private static function requested(Request $request, string $accountId, string $provider, #[\SensitiveParameter] string $code): array
     {
@@ -427,7 +454,7 @@ final class LinkManagement
         $managerId = (string) $manager->getAuthIdentifier();
         $issuer = self::issuer($provider);
         $release = IdentityLinks::releaseFor($issuer, $accountId);
-        if ($release !== null && ($release['involved'] === null || in_array(strtolower($managerId), $release['involved'], true))) {
+        if ($release !== null && ! self::uninvolved($release, $managerId)) {
             self::refuse($provider, $accountId, $managerId, 'confirm_by_other', 'management');
         }
         $key = 'eduksx-federation-link-request:'.PseudonymousKey::of('eduksx-federation-link-request-tries', $managerId);

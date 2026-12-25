@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -133,6 +134,15 @@ final class AccountRequestsTest extends TestCase
 
         return Request::create('/registrieren', 'POST', [SpamGuard::HONEYPOT_FIELD => '', SpamGuard::TIME_FIELD => $fields['time'] ?? ''],
             server: ['REMOTE_ADDR' => '192.0.2.10']);
+    }
+
+    /** #520: Der Host der Anfrage steht nie in der Mail. */
+    public function test_link_nennt_die_eingerichtete_adresse(): void
+    {
+        config(['app.url' => 'https://modul.schule.example/']);
+        URL::forceRootUrl('https://fremd.example');
+        $this->assertSame('sent', $this->service()->invite($this->user('1', 'inviter'), 'neu@schule.example', 'reader'));
+        Mail::assertQueued(AccountRequestMail::class, fn (AccountRequestMail $m): bool => str_starts_with((string) $m->url, 'https://modul.schule.example/'));
     }
 
     public function test_aus_ohne_einstellung_und_ohne_datenschutzhinweis(): void

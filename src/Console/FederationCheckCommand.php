@@ -7,6 +7,7 @@ use EduKSX\Core\Access\ClaimAuthority;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
+use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
@@ -50,6 +51,13 @@ final class FederationCheckCommand extends Command
             $mode = 'unbekannt (Datenbank nicht lesbar)';
         }
         $this->line('Anmeldemodus: '.$mode.'; Moduswechsel '.(Federation::accounts() instanceof ModeAccounts ? 'möglich' : 'nicht möglich (Resolver ohne ModeAccounts)').'.');
+        try {
+            foreach (EmergencyAccess::health() as [$status, $text]) {
+                $status === 'ok' ? $this->line('Notfallkonten: '.$text) : $this->warn('Notfallkonten: '.$text);
+            }
+        } catch (Throwable) {
+            $this->warn('Notfallkonten: Datenbank nicht lesbar.');
+        }
         try {
             $provider = Federation::provider($key);
         } catch (InvalidArgumentException $e) {

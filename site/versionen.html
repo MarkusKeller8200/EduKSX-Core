@@ -50,6 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
+    <a href="#unveroeffentlicht">Nächste</a>
     <a href="#v0.12.0">0.12.0</a>
     <a href="#v0.11.0">0.11.0</a>
     <a href="#v0.10.0">0.10.0</a>
@@ -65,6 +66,25 @@
     <a href="#v0.1.1">0.1.1</a>
     <a href="#v0.1.0">0.1.0</a>
   </nav>
+
+  <section class="version offen" id="unveroeffentlicht">
+    <h2>Kommt als Nächstes: 0.13.0 <small>noch keine Vorabversion</small></h2>
+    <p class="thema">Rechteübersicht der Person, Rollen im Modul vergeben, Notfallkonten und Benutzerverwaltung.</p>
+    <ul>
+      <li><span class="tag">Geändert</span>Umschalten auf <code>federated</code> oder <code>mixed</code> verlangt zwei bereite Notfallkonten statt eines. <strong>Übernahme nötig</strong>, bevor ein Modul umschaltet.</li>
+      <li><span class="tag">Hinzugefügt</span>Übersicht der eigenen Rollen und Rechte mit Herkunft und Gültigkeit (Rollenkonzept 1.55).</li>
+      <li><span class="tag">Hinzugefügt</span>Die Verwaltung eines Moduls vergibt freigegebene Rollen im Modul; bestätigt und gespeichert wird in Ident (Rollenkonzept 1.57).</li>
+      <li><span class="tag">Hinzugefügt</span><code>/rechte</code> führt auf die erste Seite, die das Konto öffnen darf (Rollenkonzept 1.56).</li>
+      <li><span class="tag">Hinzugefügt</span>Zwei Notfallkonten mit Befehl <code>eduksx:notfallkonto</code>, Meldung und Systemprüfung.</li>
+      <li><span class="tag">Hinzugefügt</span>Benutzerverwaltung: Konten ansehen, sperren und den zweiten Faktor zurücksetzen (Rollenkonzept 1.58). <strong>Migration, nur wer den Zusatz nutzt:</strong> <code>eduksx-account-management-migrations</code>.</li>
+      <li><span class="tag">Hinzugefügt</span>Nach einer Abweisung lässt sich mit einem anderen Konto anmelden.</li>
+      <li><span class="tag">Hinzugefügt</span>Das Sicherheitsprotokoll nennt, wer das Lösen einer Verknüpfung im Bestandsabgleich bestätigt hat.</li>
+      <li><span class="tag">Hinzugefügt</span>Geltungsbereich für einen einzelnen Schulwechsel (Rollenkonzept 1.59).</li>
+      <li><span class="tag">Geändert</span>Nach einer unvollständigen Abmeldung verlangt Ident eine neue Anmeldung.</li>
+      <li><span class="tag">Geändert</span>Schalter in der Umgebung lesen <code>off</code> und <code>no</code> als aus.</li>
+      <li><span class="tag">Geändert</span>Links in Registrierungs-Mails kommen aus <code>APP_URL</code>; bei nicht lesbaren Einstellungen bleiben Suchmaschinen gesperrt.</li>
+    </ul>
+  </section>
 
   <section class="version" id="v0.12.0">
     <h2>0.12.0 <small>25. Dezember 2026</small></h2>

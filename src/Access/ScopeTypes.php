@@ -37,10 +37,17 @@ final class ScopeTypes
         'transition' => ['Übertritt', ['transition_class'], false],
         'sending_organization' => ['Abgebende Schulgemeinde', ['transition_class'], false],
         'transition_class' => ['Klasse im Übertritt', [], false],
+        'transition_case' => ['Einzelner Schulwechsel', [], false],
     ];
 
     /** Typen, die nie in einem Token stehen, nur als serverseitig auflösbarer Verweis (E45). */
     public const NEVER_IN_TOKEN = ['pupil', 'relation'];
+
+    /**
+     * Typen, deren Wert keine Seite der Rechteverwaltung zeigt oder zur Wahl stellt: Verweise auf ein einzelnes Kind. Der
+     * Schulwechsel (`transition_case`) steht als zufällige Kennung im Token, ist aber ein Pseudonym (KONZEPT-IDENT UT7, F123).
+     */
+    public const HIDDEN = [...self::NEVER_IN_TOKEN, 'transition_case'];
 
     /** @return list<string> */
     public static function keys(): array

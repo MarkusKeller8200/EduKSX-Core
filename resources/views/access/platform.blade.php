@@ -1,7 +1,12 @@
 @extends('eduksx::access.layout')
 @section('title', __('eduksx::access.platform'))
 @section('content')
-    <p>{{ __('eduksx::access.platform_intro', ['months' => $maxMonths, 'review' => $reviewMonths]) }}</p>
+    @if ($operator)
+        <p>{{ __('eduksx::access.platform_intro', ['months' => $maxMonths, 'review' => $reviewMonths]) }}</p>
+    @endif
+    @if ($granter)
+        <p>{{ __('eduksx::access.platform_light_intro', ['months' => $maxMonths, 'review' => $lightReviewMonths]) }}</p>
+    @endif
     @if (! $fresh)
         <p>{{ __('eduksx::access.platform_step_up') }}</p>
         @if ($stepUp !== null)
@@ -27,13 +32,23 @@
                 <tbody>
                 @foreach ($items as $item)
                     @php
-                        $own = $item['subject'] === $account || $item['requested_by'] === $account;
-                        $steps = $item['tier'] === 'emergency' ? [] : ($item['dormant'] !== null ? ($item['state'] === 'requested' ? ['ablehnen'] : [...($item['subject'] !== $account ? ['neu-vergeben'] : []), 'entziehen']) : match ($item['state']) {
-                            'requested' => $own ? ['ablehnen'] : ['bestaetigen', 'ablehnen'],
-                            'active' => $item['subject'] === $account ? ['entziehen'] : ['ueberpruefen', 'entziehen'],
-                            'suspended' => $item['subject'] === $account ? ['entziehen'] : ['fortsetzen', 'entziehen'],
+                        $light = $item['tier'] === 'light';
+                        $mine = $item['subject'] === $account;
+                        $own = $mine || $item['requested_by'] === $account;
+                        // eine Vergabe der leichten Stufe überprüft und entsperrt nie, wer sie vergeben hat (FP5)
+                        $barred = $light ? $own : $mine;
+                        $steps = match (true) {
+                            $item['tier'] === 'emergency' => [],
+                            $item['dormant'] !== null && $item['state'] === 'requested' => ['ablehnen'],
+                            $item['dormant'] !== null => [...(! $mine && ($light ? $granter : $operator) ? ['neu-vergeben'] : []), 'entziehen'],
+                            $item['state'] === 'requested' => $own ? ['ablehnen'] : ['bestaetigen', 'ablehnen'],
+                            $item['state'] === 'active' => $barred ? ['entziehen'] : ['ueberpruefen', 'entziehen'],
+                            $item['state'] === 'suspended' => $barred ? ['entziehen'] : ['fortsetzen', 'entziehen'],
                             default => [],
-                        });
+                        };
+                        if ($operator && ! $item['sighted'] && ! $own) {
+                            array_unshift($steps, 'sichten');
+                        }
                     @endphp
                     <tr>
                         <th scope="row" id="p-{{ $item['id'] }}">{{ $item['subject'] }}</th>
@@ -47,6 +62,9 @@
                             @endif
                             @if ($item['tier'] === 'emergency')
                                 {{ __('eduksx::access.platform_emergency') }}
+                            @endif
+                            @if (! $item['sighted'])
+                                {{ __('eduksx::access.platform_unsighted') }}
                             @endif
                             @foreach ($steps as $step)
                                 <form method="post" action="{{ route('eduksx.access.platform.step', ['id' => $item['id'], 'step' => $step]) }}">
@@ -102,29 +120,58 @@
             </table>
         @endif
 
-        <h2>{{ __('eduksx::access.platform_new') }}</h2>
-        <p>{{ __('eduksx::access.platform_new_intro') }}</p>
-        <form method="post" action="{{ route('eduksx.access.platform.store') }}">
-            @csrf
-            <p>
-                <label for="konto">{{ __('eduksx::access.assignment_account') }}</label>
-                <input type="text" id="konto" name="konto" required maxlength="255" autocomplete="off" aria-describedby="konto-hinweis">
-                <span id="konto-hinweis">{{ __('eduksx::access.assignment_lookup_hint') }}</span>
-            </p>
-            <p>
-                <label for="rolle">{{ __('eduksx::access.platform_role') }}</label>
-                <select id="rolle" name="rolle" required>
-                    @foreach ($roles as $role)
-                        <option value="{{ $role }}">{{ $role === \EduKSX\Core\Access\PlatformAudit::ROLE ? \EduKSX\Core\Access\PlatformAudit::ROLE_LABEL : $role }}</option>
-                    @endforeach
-                </select>
-            </p>
-            <p>
-                <label for="gueltig_bis">{{ __('eduksx::access.assignment_until') }}</label>
-                <input type="date" id="gueltig_bis" name="gueltig_bis" required aria-describedby="bis-hinweis">
-                <span id="bis-hinweis">{{ __('eduksx::access.platform_until_hint', ['months' => $maxMonths]) }}</span>
-            </p>
-            <button type="submit">{{ __('eduksx::access.platform_request') }}</button>
-        </form>
+        @if ($granter)
+            <h2>{{ __('eduksx::access.platform_light_new') }}</h2>
+            <p>{{ __('eduksx::access.platform_light_new_intro') }}</p>
+            <form method="post" action="{{ route('eduksx.access.platform.grant') }}">
+                @csrf
+                <p>
+                    <label for="fachlich-konto">{{ __('eduksx::access.assignment_account') }}</label>
+                    <input type="text" id="fachlich-konto" name="konto" required maxlength="255" autocomplete="off" aria-describedby="fachlich-konto-hinweis">
+                    <span id="fachlich-konto-hinweis">{{ __('eduksx::access.assignment_lookup_hint') }}</span>
+                </p>
+                <p>
+                    <label for="fachlich-rolle">{{ __('eduksx::access.platform_role') }}</label>
+                    <select id="fachlich-rolle" name="rolle" required>
+                        @foreach ($lightRoles as $role)
+                            <option value="{{ $role }}">{{ $role }}</option>
+                        @endforeach
+                    </select>
+                </p>
+                <p>
+                    <label for="fachlich-gueltig_bis">{{ __('eduksx::access.assignment_until') }}</label>
+                    <input type="date" id="fachlich-gueltig_bis" name="gueltig_bis" required aria-describedby="fachlich-bis-hinweis">
+                    <span id="fachlich-bis-hinweis">{{ __('eduksx::access.platform_until_hint', ['months' => $maxMonths]) }}</span>
+                </p>
+                <button type="submit">{{ __('eduksx::access.platform_light_grant') }}</button>
+            </form>
+        @endif
+
+        @if ($operator)
+            <h2>{{ __('eduksx::access.platform_new') }}</h2>
+            <p>{{ __('eduksx::access.platform_new_intro') }}</p>
+            <form method="post" action="{{ route('eduksx.access.platform.store') }}">
+                @csrf
+                <p>
+                    <label for="konto">{{ __('eduksx::access.assignment_account') }}</label>
+                    <input type="text" id="konto" name="konto" required maxlength="255" autocomplete="off" aria-describedby="konto-hinweis">
+                    <span id="konto-hinweis">{{ __('eduksx::access.assignment_lookup_hint') }}</span>
+                </p>
+                <p>
+                    <label for="rolle">{{ __('eduksx::access.platform_role') }}</label>
+                    <select id="rolle" name="rolle" required>
+                        @foreach ($roles as $role)
+                            <option value="{{ $role }}">{{ $role === \EduKSX\Core\Access\PlatformAudit::ROLE ? \EduKSX\Core\Access\PlatformAudit::ROLE_LABEL : $role }}</option>
+                        @endforeach
+                    </select>
+                </p>
+                <p>
+                    <label for="gueltig_bis">{{ __('eduksx::access.assignment_until') }}</label>
+                    <input type="date" id="gueltig_bis" name="gueltig_bis" required aria-describedby="bis-hinweis">
+                    <span id="bis-hinweis">{{ __('eduksx::access.platform_until_hint', ['months' => $maxMonths]) }}</span>
+                </p>
+                <button type="submit">{{ __('eduksx::access.platform_request') }}</button>
+            </form>
+        @endif
     @endif
 @endsection

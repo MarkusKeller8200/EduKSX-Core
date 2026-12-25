@@ -38,6 +38,7 @@ return [
     'federation_link_ambiguous' => 'Your account is linked to several sign-ins at this provider. Until it is clear which one applies, you cannot sign in with the provider. Please contact your organisation\'s user administration.',
     'federation_account_linked' => 'This account is already linked to another sign-in at this provider. Remove the existing link first, or contact your organisation\'s user administration.',
     'federation_organization_refused' => 'This sign-in is not valid for this application. Check in EduKSX-Ident which organisation is selected, or contact the office responsible for this application.',
+    'federation_other_account' => 'Sign in with a different account',
     'federation_organization_changed' => 'You have been signed out because your organisation has changed. Please sign in again.',
     'federation_account_title' => 'Create an account',
     'federation_account_hint' => 'You are signing in here for the first time. If you continue, an account is created for you and we receive these details from your sign-in:',

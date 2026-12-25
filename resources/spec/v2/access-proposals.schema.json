@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/access-proposals.schema.json",
+  "title": "EduKSX – Übergabe lokal geführter Rollen als Vorschläge, Antwort (Version 2)",
+  "description": "Antwort von Ident auf `POST /api/v1/access/proposals` (KONZEPT-ROLLEN §8n, UE1 bis UE3, UE10). Ident bestätigt nur den Empfang und hält die Übergabe vor, bis die handelnde Person sie auf einer Seite von Ident bestätigt; das Modul leitet die Person mit `transfer_id` dorthin. Ohne Bestätigung verfällt die Übergabe zum Zeitpunkt `expires_at` und wird gelöscht. Die Antwort sagt nie, welche Einträge zu Vorschlägen werden, ob ein Konto bekannt ist oder was die Schule entscheidet: Vorschläge erscheinen in keiner Antwort an ein Modul (UE1). Ident sendet `Cache-Control: no-store`.",
+  "type": "object",
+  "required": [
+    "transfer_id",
+    "organization_id",
+    "module",
+    "nonce",
+    "state",
+    "received",
+    "expires_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "transfer_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Zufällige Kennung der Übergabe; gilt einmal, nur für die Bestätigung nach UE2 und nur bis `expires_at`. Sie ist kein Berechtigungsnachweis: Ident prüft Recht und Passkey der handelnden Person selbst."
+    },
+    "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,15}$",
+      "description": "Modul aus dem Dienst-Token."
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Einmalwert aus der Anfrage, unverändert."
+    },
+    "state": {
+      "const": "awaiting_confirmation",
+      "description": "Einziger Zustand, den ein Modul erfährt."
+    },
+    "received": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "Anzahl empfangener Einträge, gleich der Anzahl in der Anfrage."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "Ende der Frist für die Bestätigung, höchstens 10 Minuten nach dem Empfang (KONZEPT-IDENT IA12)."
+    }
+  }
+}

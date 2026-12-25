@@ -9,10 +9,14 @@ use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\LinkManagement;
+use EduKSX\Core\Access\ListsModulePeople;
+use EduKSX\Core\Access\ModuleRoles;
+use EduKSX\Core\Access\RightsOverview;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
@@ -22,6 +26,7 @@ use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Testing\FakeIdent;
 use EduKSX\Core\Testing\ReleasedState;
+use EduKSX\Core\Tests\Feature\Access\OverviewTexts;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\Events\WritingKey;
@@ -37,6 +42,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -194,6 +200,82 @@ final class IdentClaimsTest extends TestCase
         $this->assertSame(1, self::cacheEntries());
     }
 
+    /** VM22 k (#509): Erneuern auf Wunsch, obwohl das Token noch gilt; frühestens eine Minute nach der letzten Lieferung. */
+    public function test_erneuern_auf_wunsch_hoechstens_einmal_je_minute(): void
+    {
+        $this->login();
+        $results = [];
+        Route::middleware(['web', ResolveIdentClaims::class])->get('/erneuern', function (Request $request) use (&$results) {
+            $results[] = IdentClaims::refresh($request);
+
+            return response()->json(['claim' => $request->attributes->get(AccessGates::ROLE_CLAIM) !== null]);
+        });
+        $this->get('/erneuern')->assertJson(['claim' => true]);
+        $this->travel(61)->seconds();
+        self::state('42');
+        $this->get('/erneuern')->assertJson(['claim' => true]);
+        $this->get('/erneuern')->assertJson(['claim' => true]);
+
+        $this->assertSame([false, true, false], $results);
+        $this->assertSame(1, $this->ident->refreshes);
+    }
+
+    /** VM22 k: Antwortet Ident mit 403, erneuert die Seite «Rollen vergeben» einmal und fragt genau einmal nochmals. */
+    public function test_rollen_vergeben_fragt_nach_der_erneuerung_nochmals(): void
+    {
+        config(['eduksx.access_state.token' => 'dienst-token', 'eduksx.access.roles.lead' => ['pupils.read'], 'eduksx.access.assignable_roles' => ['lead'], 'eduksx.federation.ident_provider' => 'ident']);
+        self::state('42', 2);
+        $asked = 0;
+        $allowedFrom = 2;
+        Http::fake(['https://ident.example/*' => function () use (&$asked, &$allowedFrom) {
+            return ++$asked < $allowedFrom ? Http::response('{}', 403) : Http::response(['organization' => self::ORG, 'people' => [], 'assignable_roles' => [], 'review_pending' => false,
+                'limits' => ['earliest_end' => '2026-12-18', 'assign_until' => '2027-12-18', 'suspend_alone_until' => '2027-01-17', 'suspend_until' => '2027-03-18']]);
+        }]);
+        ModuleRoles::using(new class implements ListsModulePeople
+        {
+            public function people(string $organizationId, ?string $search, int $page): array
+            {
+                return ['people' => [], 'more' => false];
+            }
+
+            public function includes(string $organizationId, string $account): bool
+            {
+                return false;
+            }
+        });
+        RightsOverview::using(new OverviewTexts);
+        $this->beforeApplicationDestroyed(function (): void {
+            ModuleRoles::using(null);
+            RightsOverview::using(null);
+        });
+        Route::middleware(['web', ResolveIdentClaims::class])->get('/vergeben', fn (Request $request) => response()->json(ModuleRoles::people($request)));
+        $this->login();
+
+        $this->get('/vergeben')->assertJson(['problem' => 'not_possible']);   // eben erst geliefert: nicht erneuern
+        $this->assertSame([1, 0], [$asked, $this->ident->refreshes]);
+        [$asked, $allowedFrom] = [0, 2];
+        $this->travel(61)->seconds();
+        self::state('42', 2);
+        $this->get('/vergeben')->assertJson(['problem' => null]);
+        $this->assertSame([2, 1], [$asked, $this->ident->refreshes]);
+        [$asked, $allowedFrom] = [0, 9];
+        $this->travel(61)->seconds();
+        self::state('42', 2);
+        $this->get('/vergeben')->assertJson(['problem' => 'not_possible']);
+        $this->assertSame([2, 2], [$asked, $this->ident->refreshes]);
+    }
+
+    /** VM21: Steht eine Rolle als Eintrag und als ausgesetzt im Token, gilt der Eintrag; gemeldet wird ohne Person und Rolle. */
+    public function test_widerspruch_bei_ausgesetzten_rollen_wird_gemeldet(): void
+    {
+        Log::spy();
+        $this->ident->suspended = [['role' => 'reader', 'since' => '2026-12-18', 'until' => '2027-01-15']];
+        $this->login();
+
+        $this->assertTrue($this->probe()['allowed']);
+        Log::shouldHaveReceived('warning')->once()->with('eduksx.ident_claims.suspended_contradiction', ['module' => 'registry']);
+    }
+
     public function test_abgelaufenes_token_wird_ohne_neue_anmeldung_erneuert(): void
     {
         $this->login();
@@ -282,6 +364,51 @@ final class IdentClaimsTest extends TestCase
             $this->assertStringContainsString('"'.$reason.'"', (string) $entry->details);
         }
         $this->assertGuest();
+    }
+
+    /** Nach einer Abweisung des Kontos führt ein Link zur Kontoauswahl; bei Ausfall und Einrichtungsfehler nicht (#508). */
+    public function test_anderes_konto_nach_der_abweisung(): void
+    {
+        $login = fn (string $path = '/anmelden/extern/ident') => $this->get($this->ident->authorize((string) $this->get($path)->headers->get('Location')));
+        $prompt = fn (): ?string => $this->ident->authorizations[array_key_last($this->ident->authorizations)]['prompt'] ?? null;
+        foreach (['down', 'invalid_client'] as $mode) {
+            $this->ident->mode = $mode;
+            $login()->assertRedirect('/anmelden')->assertSessionMissing(Federation::OTHER_ACCOUNT);
+        }
+        $this->ident->mode = 'refused';
+        $response = $login()->assertRedirect('/anmelden')->assertSessionHas(Federation::OTHER_ACCOUNT);
+        $link = (string) session(Federation::OTHER_ACCOUNT);
+        $this->assertStringEndsWith('/anmelden/extern/ident?konto=waehlen', $link);   // weder Konto noch Grund
+        $this->assertNull($prompt());
+        $response->assertRedirect('/anmelden');
+
+        // ohne den Link bleibt die gewöhnliche Anmeldung ohne Rückfrage
+        $login();
+        $this->assertNull($prompt());
+        $this->ident->mode = 'ok';
+        $login($link);
+        $this->assertSame('select_account', $prompt());
+        $this->assertArrayNotHasKey('max_age', $this->ident->authorizations[array_key_last($this->ident->authorizations)]);
+        $this->assertAuthenticated();
+        // nur der eine Wert zählt
+        $location = (string) $this->get('/anmelden/extern/ident?konto=anderes')->headers->get('Location');
+        $this->assertStringNotContainsString('prompt=', $location);
+
+        // eine angemeldete Person (z. B. beim Verknüpfen) erhält den Link nicht
+        $this->ident->mode = 'refused';
+        $login()->assertSessionHas(Federation::FAILURE)->assertSessionMissing(Federation::OTHER_ACCOUNT);
+        // eine verlangte neue Anmeldung geht vor (#396)
+        $this->withSession([Federation::SESSION_REAUTHENTICATE => 'ident']);
+        $this->assertStringContainsString('prompt=login', (string) $this->get($link)->headers->get('Location'));
+    }
+
+    /** Dieselbe Hilfe in allen Fällen mit derselben Meldung (OA8), sonst verriete der Link den Grund. */
+    public function test_anderes_konto_verraet_den_grund_nicht(): void
+    {
+        foreach (FederationFailed::REASONS as $reason) {
+            $failed = FederationFailed::because($reason);
+            $this->assertSame($failed->message() === __('eduksx::auth.federation_organization_refused'), $failed->refusesAccount(), $reason);
+        }
     }
 
     public function test_widerspruechliche_organisation_wird_abgewiesen(): void
@@ -513,6 +640,41 @@ final class IdentClaimsTest extends TestCase
         Cache::flush();   // Zustand und Discovery weg
         $this->ident->mode = 'down';
         $this->post('/anmelden/extern/abmelden')->assertOk()->assertSee(FakeIdent::ISSUER.'/oidc/v1/end_session?client_id=', false);
+    }
+
+    /** #518: Nimmt Ident die Abmeldung nicht an, gelangt im selben Browser niemand ohne neue Anmeldung hinein. */
+    public function test_nach_unvollstaendiger_abmeldung_neue_anmeldung(): void
+    {
+        $location = fn (): string => (string) $this->get('/anmelden/extern/ident')->headers->get('Location');
+        $this->login();
+        $this->post('/anmelden/extern/abmelden')->assertRedirect('/');
+        $this->assertStringNotContainsString('prompt=login', $location(), 'bestätigt abgemeldet');
+
+        $this->login();
+        $this->ident->acceptLogoutHint = false;
+        $this->post('/anmelden/extern/abmelden')->assertOk();
+        $this->assertStringContainsString('prompt=login', $location());
+        $this->assertStringContainsString('prompt=login', $location(), 'eine abgebrochene Anmeldung zählt nicht');
+        // Ident nimmt trotzdem die offene Sitzung: abgewiesen, und die Vorgabe bleibt
+        $this->ident->freshLogin = false;
+        $this->ident->authTime = CarbonImmutable::now()->subHour()->getTimestamp();
+        $this->get($this->ident->authorize($location()))->assertRedirect('/anmelden');
+        $this->assertGuest();
+        $this->assertStringContainsString('prompt=login', $location());
+        $this->ident->freshLogin = true;
+        $this->get($this->ident->authorize($location()));
+        $this->assertAuthenticated();
+        $this->assertStringNotContainsString('prompt=login', $location(), 'danach wie gewohnt');
+    }
+
+    /** Auch wenn dazwischen jemand anderes angemeldet war und dessen Sitzung endet (#518). */
+    public function test_vermerk_ueberdauert_eine_andere_sitzung(): void
+    {
+        $session = app('session.store');
+        $session->put([Federation::SESSION_REAUTHENTICATE => 'ident', 'anderes' => 'weg']);
+        Federation::invalidate($session);
+        $this->assertSame('ident', $session->get(Federation::SESSION_REAUTHENTICATE));
+        $this->assertNull($session->get('anderes'));
     }
 
     /** AB4: abgelaufene Zustände bleiben im Cache-Treiber `database` nicht liegen. */

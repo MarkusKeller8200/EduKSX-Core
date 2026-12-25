@@ -40,7 +40,7 @@ final class AccessInspectorController
         }
         $who = AccessAdmin::context($request) ?? abort(403);
         $allowed = AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::INSPECTOR_USE);
-        $types = array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN));
+        $types = array_values(array_diff(ScopeTypes::keys(), ScopeTypes::HIDDEN));
         $account = $request->input('konto');
         if (! is_string($account) || $account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
             // ohne die Eingabe in die Sitzung zu legen: dort könnte eine Adresse statt einer Kennung stehen
@@ -106,7 +106,7 @@ final class AccessInspectorController
     {
         return response()->view('eduksx::access.inspector', [
             'abilities' => $this->abilities($who['organization']), 'query' => $query, 'result' => $result,
-            'scopeTypes' => array_values(array_diff(ScopeTypes::keys(), ScopeTypes::NEVER_IN_TOKEN)),
+            'scopeTypes' => array_values(array_diff(ScopeTypes::keys(), ScopeTypes::HIDDEN)),
         ])->withHeaders(self::HEADERS);
     }
 }

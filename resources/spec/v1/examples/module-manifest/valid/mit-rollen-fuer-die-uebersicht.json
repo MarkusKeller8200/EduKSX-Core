@@ -1,0 +1,62 @@
+{
+  "manifest_version": "1",
+  "module": "glossary",
+  "name": "EduKSX-Glossary",
+  "version": "1.1.0",
+  "operation_mode": "central",
+  "api_versions": [
+    "v1"
+  ],
+  "standards": {
+    "db": "1.2.1",
+    "api": "1.1.1"
+  },
+  "roles": [
+    "reader",
+    "member"
+  ],
+  "access": {
+    "schema": 2,
+    "mode": "organization",
+    "abilities": {
+      "terms.read": {
+        "inheritable": true,
+        "delegable": true,
+        "protection": "normal",
+        "category": "functional",
+        "actors": [
+          "person"
+        ],
+        "sensitive": false,
+        "approval": false,
+        "step_up": false,
+        "expiry_required": false,
+        "audit": false,
+        "scope_types": [
+          "organization",
+          "site"
+        ],
+        "label": "Begriffe lesen"
+      }
+    },
+    "roles": {
+      "reader": [
+        "terms.read"
+      ],
+      "member": []
+    },
+    "function_roles": {
+      "pedagogy.teacher": [
+        "reader"
+      ]
+    },
+    "access_role": "member",
+    "overview_roles": [
+      "reader"
+    ]
+  },
+  "urls": {
+    "up": "/up",
+    "health": "/health"
+  }
+}

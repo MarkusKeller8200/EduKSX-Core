@@ -6,6 +6,62 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Geltungsbereich für einen einzelnen Schulwechsel (#527; Rollenkonzept 1.59, E123, F123; Architektur UT7):** `transition_case` mit einer
+  zufälligen Kennung der Registry. Er steht nur im Token von Ident, nie auf den Seiten der Rechteverwaltung (`ScopeTypes::HIDDEN`), und
+  verlangt ein Enddatum. Schemas auf dem Stand EduKSX-Architektur 3e0dea9. Keine Migration.
+- **Benutzerverwaltung (#95; Rollenkonzept 1.58, E122; KONZEPT-ANMELDUNG ZF1 bis ZF7, PP6):** `Accounts\AccountManagement` zeigt die Konten der eigenen
+  Organisation, sperrt und entsperrt sie und setzt den zweiten Faktor zurück; bei privilegierten Konten bestätigt eine zweite Person. Die
+  Person richtet den neuen Faktor über einen Link ein, zusammen mit ihrem Passwort oder einem persönlich übergebenen Code. Für Konten mit den
+  höchsten Rechten gibt es auf dem Server `eduksx:zweiter-faktor`. Neue Rechte
+  `accounts.view`, `accounts.lock` und `accounts.reset_factor`. **Migration, nur wer den Zusatz nutzt:** Tag
+  `eduksx-account-management-migrations` (Tabelle `account_factor_resets`). **Im Modul:** `Accounts\ManagedAccounts` umsetzen und binden,
+  `EDUKSX_ACCOUNT_CONTACT` setzen, bei jeder Anmeldung `mustUseLink()` und vor jeder Änderung von Adresse oder Passwort
+  `mayChangeCredentials()` fragen. Anleitung: README, «Benutzerverwaltung».
+- **Zwei Notfallkonten mit Befehl und Meldung (#352; Plan OIDC AM33; Architektur NK1 bis NK6):** `eduksx:notfallkonto` legt die zwei Notfallkonten auf dem
+  Server an, setzt sie zurück, sperrt und entfernt sie, mit schriftlichem Auftrag. Jede Änderung und jede Anmeldung steht im Sicherheitsprotokoll
+  und geht an zwei Funktionsadressen (`EDUKSX_EMERGENCY_CONTACTS`). Die Systemprüfung `emergency_accounts` zeigt den Stand und Fehler beim
+  Versand; Module mit eigener Liste `eduksx.system.checks` ergänzen sie. Keine Migration. **Im Modul:** `Federation\EmergencyAccounts` umsetzen und
+  bei falschem zweitem Faktor `EmergencyAccess::codeFailed()` aufrufen. Anleitung: README, «Notfallkonten».
+- **Umschalten auf `federated` oder `mixed` verlangt zwei bereite Notfallkonten (#352, NK1), bisher genügte eines:** Der Core muss sie zählen
+  können. **Übernahme nötig**, bevor ein Modul umschaltet: `Federation\EmergencyAccounts` oder `PasskeyEnforcementAccounts::readyEmergencyAccounts()`
+  umsetzen, sonst scheitert das Umschalten mit `emergency_missing`. Ein schon umgeschaltetes Modul bleibt im geltenden Modus.
+- **Bestandsabgleich: Bestätigung im Sicherheitsprotokoll (#517; Plan OIDC AM32):** Löst der Abgleich eine Verknüpfung, steht am Eintrag, ob der
+  Folgelauf von selbst oder eine Person bestätigt hat (`confirmation`), und je Person ein Eintrag `identity.unlink_confirmed`.
+  `LinkManagement::mayDecide()` sagt, ob die angemeldete Person anstelle der anderen entscheiden darf; ist die Bestätigung nicht feststellbar,
+  darf es niemand. Keine Migration. **Im Modul:** Knöpfe damit ein- oder ausblenden, allenfalls Texte für das neue Ereignis ergänzen.
+- **Rollen im Modul vergeben (#509; Rollenkonzept 1.57, E121; Architektur §8m):** An einer Schule, die Ident führt, kann die Verwaltung eines Moduls
+  freigegebene Rollen geben, entziehen und befristet aussetzen, auf der Seite `rechte/rollen-vergeben` oder mit `Access\ModuleRoles` in einer
+  eigenen Oberfläche. Bestätigt und gespeichert wird in Ident. Neu sind der freiwillige Schlüssel `assignable_roles` im Manifest, die Herkunft
+  `module` und die Liste `suspended` in `RightsOverview::current()`. Keine Migration. **Im Modul:** `Access\ListsModulePeople` umsetzen und
+  `form-action` für Ident öffnen; den Schlüssel erst ergänzen, wenn Ident ihn kennt. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
+- **Mit einem anderen Konto anmelden (#508; Plan OIDC AM31):** Gilt das Konto beim Anmeldedienst nicht für diese Anwendung, liegt neben dem
+  Hinweis eine Adresse in der Sitzung (`Federation::OTHER_ACCOUNT`), die beim Anmeldedienst die Kontoauswahl verlangt. **Im Modul:** Link auf
+  der Anmeldeseite anzeigen, Text `eduksx::auth.federation_other_account`. Vor dem Einsatz mit Ident auf test erproben.
+- **Einstieg in die Rechteverwaltung (#507; Rollenkonzept 1.56, E120):** `/rechte` führt auf die erste Seite, die das Konto öffnen darf, statt auf
+  403. «Plattformbetrieb» öffnet auch, wer nur fachliche Plattformrollen vergeben darf (`grant_ability`): vergeben ohne zweite Person,
+  überprüfen und entziehen, ohne die übrigen Plattformrollen zu sehen. Der Plattformbetrieb bestätigt dort, dass er eine Vergabe gesichtet hat.
+  Module mit eigener Fassung der Ansicht `access/platform.blade.php` ergänzen Formular und Schritte.
+- **Rechteübersicht der Person (#506; Rollenkonzept 1.55, E119; Architektur RO29):** `RightsOverview::current()` liefert die eigenen Rollen
+  der Sitzung mit Herkunft, Gültigkeit und wirksamen Rechten, getrennt davon ruhende, abgelaufene und noch nicht gültige lokale Rollen, dazu
+  für Mitarbeitende ausgegraut die Rollen aus dem neuen freiwilligen Schlüssel `overview_roles` im Manifest. Keine Migration. **Im Modul:** Texte mit
+  `Access\DescribesRights` liefern und den Baustein `RightsOverview` aus EduKSX-UI einbauen; `overview_roles` erst ergänzen, wenn Ident den Schlüssel
+  kennt. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
+
+### Geändert
+- **Neue Anmeldung nach unvollständiger Abmeldung (#518; Plan OIDC AM34; KONZEPT-ANMELDUNG AB7):** Nimmt Ident die Abmeldung nicht an, verlangt die
+  nächste Anmeldung im selben Browser `prompt=login`, bis sie gelingt. Das gilt auch, wenn das Modul `Federation::start()` selbst aufruft.
+  **Im Modul:** Eine eigene Abmeldung verwirft die Sitzung mit `Federation::invalidate()` statt `invalidate()`, sonst geht der Vermerk verloren.
+- **Protokoll zum Lösen bis zum Ende der Sperre (#519; VK4 h):** Hat der Bestandsabgleich gelöst, bleiben die Einträge dazu, solange das
+  Konto beim Anbieter gesperrt ist, höchstens zehn Jahre. Keine Migration.
+- **Links in Registrierungs-Mails aus `APP_URL` (#520):** nicht mehr aus der Adresse der Anfrage. Module mit mehreren Adressen verschicken damit
+  immer die aus `APP_URL`.
+- **Suchmaschinen bei Störung gesperrt (#521):** Sind die Einstellungen nicht lesbar, gilt nicht mehr die Vorgabe. Neu sagt `Settings::isReadable()`, ob
+  ein Wert bekannt ist. Wer den Schalter `eduksx.search_index.setting` ohne Tabelle `settings` nutzt, setzt ihn über die Umgebung.
+- **Schalter lesen `off` und `no` als aus (#512):** Alle Schalter in `config/eduksx.php` verstehen `off`, `no`, `0`, `false` und leer als aus. Andere
+  Texte, die sich nicht lesen lassen, gelten wie bisher als ein, damit kein Schutz still wegfällt. **Im Betrieb:** Steht irgendwo `off` oder `no`,
+  war der Schalter bisher ein und ist es nun nicht mehr.
+
 ## [0.12.0] – 2026-12-25
 
 **Umstieg für Module in Kürze:** Version einspielen und zusammen mit dem Update die Migrationen übernehmen und ausführen, je nach Nutzung:

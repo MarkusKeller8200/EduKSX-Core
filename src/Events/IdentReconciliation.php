@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
+use stdClass;
 use Throwable;
 
 /**
@@ -222,7 +223,7 @@ final class IdentReconciliation
                 $people = self::people($mark->confirmed_by_ids);
                 $left = array_values(array_diff($people, [strtolower($accountId)]));
                 if ($left !== $people) {
-                    DB::table(self::MARKS)->where('id', $mark->id)->update(['confirmed_by_ids' => $left === [] ? null : json_encode($left, JSON_THROW_ON_ERROR)]);
+                    DB::table(self::MARKS)->where('id', $mark->id)->update(['confirmed_by_ids' => json_encode($left, JSON_THROW_ON_ERROR)]);   // leer: bestätigt hat eine Person, nicht der Folgelauf
                 }
             }
         });
@@ -237,7 +238,21 @@ final class IdentReconciliation
     }
 
     /**
-     * Beginnt die Frist eines Vermerks neu, zählt eine frühere Bestätigung nicht mehr.
+     * Wie wurde Schritt 2 bestätigt (VK4 h, #517): vom Folgelauf, von einer Person oder nicht feststellbar?
+     *
+     * @return 'automatic'|'person'|'unknown'
+     */
+    private static function confirmation(stdClass $mark): string
+    {
+        if (! property_exists($mark, 'confirmed_by_ids')) {
+            return FederationAudit::UNKNOWN;
+        }
+
+        return $mark->confirmed_by_ids === null ? FederationAudit::AUTOMATIC : FederationAudit::PERSON;
+    }
+
+    /**
+     * Zählt ein Vermerk für die Notbremse neu, gilt eine frühere Bestätigung nicht mehr: Hält sie wieder, bestätigt erneut eine Person.
      *
      * @return array<string, null>
      */
@@ -271,7 +286,7 @@ final class IdentReconciliation
 
     /**
      * Nach dem Zurückspielen einer Datensicherung (BackupRestore::after, nach dem Löschregister): Pflichtlauf offen,
-     * Bestätigungen beginnen neu (Auflage C8), dann ein erster Versuch. Scheitert er, bleibt die Anmeldung über Ident
+     * Fristen beginnen neu (Auflage C8), dann ein erster Versuch. Scheitert er, bleibt die Anmeldung über Ident
      * gesperrt, bis ein späterer Lauf gelingt; das Zurückspielen selbst scheitert daran nicht.
      */
     public static function markRestored(): void
@@ -282,7 +297,8 @@ final class IdentReconciliation
         $now = self::now();
         self::settings();
         DB::table(self::SETTINGS)->where('id', 1)->update(['restore_pending_at' => $now, 'updated_at' => $now]);
-        DB::table(self::MARKS)->update(['first_seen_at' => $now, 'updated_at' => $now] + self::withoutConfirmation());
+        // wer schon bestätigt hat, bleibt vermerkt: Die Notbremse zählt diese Vermerke nicht noch einmal (VK4 h)
+        DB::table(self::MARKS)->update(['first_seen_at' => $now, 'updated_at' => $now]);
         if (SecurityLog::installed()) {
             SecurityLog::record('ident_reconciliation.restore_pending', null, [], null, Actor::system());
         }
@@ -417,7 +433,7 @@ final class IdentReconciliation
         // Stand-Kennung (BA15): gewechselt → nichts anwenden, keine Sperre aufheben, Bestätigungen neu beginnen
         $lastState = self::lastStateId();
         if ($stateId !== null && $lastState !== null && $stateId !== $lastState) {
-            DB::table(self::MARKS)->update(['state_id' => $stateId, 'first_seen_at' => $now, 'updated_at' => $now] + self::withoutConfirmation());
+            DB::table(self::MARKS)->update(['state_id' => $stateId, 'first_seen_at' => $now, 'updated_at' => $now]);   // Bestätigende bleiben vermerkt, siehe markRestored()
             DB::table(self::RUNS)->where('result', 'held')->whereNull('decision')->update(['decision' => 'superseded', 'decided_at' => $now]);
             Log::warning('eduksx.ident_reconciliation.state_changed');
             if (SecurityLog::installed()) {
@@ -771,7 +787,7 @@ final class IdentReconciliation
                 return false;
             }
             if ($mark['organization_id'] === self::LINK_SCOPE) {
-                self::unlink($accounts, $provider, $accountId, self::people($row->confirmed_by_ids ?? null));
+                self::unlink($accounts, $provider, $accountId, self::people($row->confirmed_by_ids ?? null), self::confirmation($row));
 
                 return true;
             }
@@ -994,15 +1010,21 @@ final class IdentReconciliation
      * KONZEPT-ANMELDUNG VK14 d: gesperrt bis zur Freigabe, und wer Schritt 2 bestätigt hat, gibt nicht selbst frei (#497).
      *
      * @param  list<string>  $confirmedBy
+     * @param  'automatic'|'person'|'unknown'  $confirmation  bei `unknown` entscheidet später niemand anstelle der Person (VK4 h)
      */
-    private static function unlink(AccountReconciliation $accounts, Provider $provider, string $accountId, array $confirmedBy): void
+    private static function unlink(AccountReconciliation $accounts, Provider $provider, string $accountId, array $confirmedBy, string $confirmation): void
     {
         foreach (DB::table(Federation::TABLE)->where('issuer', $provider->issuer)->where('account_id', $accountId)->get(['id', 'subject']) as $link) {
             IdentClaims::forgetSubject($provider->issuer, (string) $link->subject);
             FederatedSessions::endSubject($provider->issuer, (string) $link->subject);
             if (IdentityLinks::drop((string) $link->id)) {
-                IdentityLinks::block($provider->issuer, $accountId, $confirmedBy, (string) $link->subject, involved: $confirmedBy);
-                FederationAudit::link('identity.unlinked', $provider->key, $accountId, Actor::system(), 'provider', ['cause' => 'reconciliation']);
+                $case = (string) Str::uuid7();
+                IdentityLinks::block($provider->issuer, $accountId, $confirmedBy, (string) $link->subject, involved: $confirmation === FederationAudit::UNKNOWN ? null : $confirmedBy);
+                FederationAudit::link('identity.unlinked', $provider->key, $accountId, Actor::system(), 'provider', ['cause' => 'reconciliation', 'confirmation' => $confirmation, 'case' => $case]);
+                foreach ($confirmedBy as $personId) {
+                    // je Person ein Eintrag: So gelten Auskunft, Halt und Löschung auch für sie
+                    FederationAudit::link('identity.unlink_confirmed', $provider->key, $accountId, new Actor('console', $personId), 'operator', ['cause' => 'reconciliation', 'case' => $case]);
+                }
             }
         }
         self::forgetAccount($accountId);

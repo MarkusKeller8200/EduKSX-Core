@@ -49,6 +49,9 @@ final class FederationFailed extends RuntimeException
         'account_offer_expired', 'account_not_allowed', 'account_not_saved',
     ];
 
+    /** Anmeldung beim Anbieter gelungen, das Konto gilt aber nicht für diese Anwendung: alle mit derselben Meldung (OA8). */
+    private const ACCOUNT_REFUSED = ['organization_mismatch', 'no_assignment', 'identity_blocked', 'token_refused'];
+
     private function __construct(public readonly string $reason, ?Throwable $previous = null)
     {
         parent::__construct('Anmeldung beim Anbieter abgewiesen ('.$reason.').', 0, $previous);
@@ -57,15 +60,24 @@ final class FederationFailed extends RuntimeException
     /** Meldung an die Person: nennt den Grund nur, wo sie sich schon ausgewiesen hat und ihn kennen muss (VK3, VK9). */
     public function message(): string
     {
+        if ($this->refusesAccount()) {
+            return __('eduksx::auth.federation_organization_refused');   // gleich in allen Fällen (OA8)
+        }
+
         return __(match ($this->reason) {
             'link_ambiguous' => 'eduksx::auth.federation_link_ambiguous',
             'account_linked' => 'eduksx::auth.federation_account_linked',
             'relink_not_released' => 'eduksx::auth.federation_relink_not_released',
             'factor_missing' => 'eduksx::auth.federation_factor_missing',
-            'organization_mismatch', 'no_assignment', 'identity_blocked', 'token_refused' => 'eduksx::auth.federation_organization_refused',   // gleich in allen Fällen (OA8)
             'account_offer_expired', 'account_not_allowed', 'account_not_saved' => 'eduksx::auth.federation_account_failed',
             default => 'eduksx::auth.federation_failed',
         });
+    }
+
+    /** Hilft ein anderes Konto beim Anbieter (#508)? Nicht bei einem Ausfall oder einem Fehler der Einrichtung. */
+    public function refusesAccount(): bool
+    {
+        return in_array($this->reason, self::ACCOUNT_REFUSED, true);
     }
 
     public static function because(string $reason, ?Throwable $previous = null): self

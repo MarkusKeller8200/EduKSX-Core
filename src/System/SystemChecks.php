@@ -7,6 +7,7 @@ use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Backup\BackupHealth;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentReconciliation;
+use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Platform\Health;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ use Throwable;
  *
  * Eingebaute Prüfungen (Auswahl in `eduksx.system.checks`): app_key, debug, url, secure_cookies, database, storage,
  * mail, queue, health (die Prüfungen von `/health` als eigener Bereich), backup (Datensicherung, #277), erasure
- * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310). Eigene
+ * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352). Eigene
  * Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -33,7 +34,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit', 'emergency_accounts'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -123,6 +124,7 @@ final class SystemChecks
             'backup' => array_map(fn (array $row): SystemCheck => new SystemCheck('Sicherung', $row['name'], $row['status'], $row['hint']), BackupHealth::checks()),
             'platform_audit' => self::platformAudit(),
             'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1]), IdentReconciliation::health()),
+            'emergency_accounts' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Notfallkonten', $row[0], $row[1]), EmergencyAccess::health()),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }

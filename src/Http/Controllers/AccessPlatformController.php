@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Access\AccessAdmin;
@@ -29,7 +30,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * - Die Frische des zweiten Faktors prüft der Core hier selbst ({@see StepUp}), bei jedem Schritt; ohne sie zeigt die
  *   Seite keine Daten. Die Bestätigung selbst nimmt weiterhin das Modul entgegen.
- * - Wer die wirksame Betriebsrolle nicht hat, erhält 403; der Versuch steht im Sicherheitsprotokoll, gleiche Versuche
+ * - Wer nur fachliche Plattformrollen vergeben darf (E88, FP3; #507), sieht und ändert hier nur diese; die Betriebsrolle
+ *   sichtet deren Vergabe (FP6).
+ * - Wer keines von beidem hat, erhält 403; der Versuch steht im Sicherheitsprotokoll, gleiche Versuche
  *   desselben Kontos je Zeitfenster als ein Eintrag mit Anzahl (F81 d, E91).
  * - Die Seite verlangt das angemeldete Konto, keine Organisation: Plattformrollen gelten für keine (R45, E91).
  * - Eingaben stehen weder in der Adresse noch in der Sitzung: Nach einem Fehler ist das Formular leer.
@@ -43,18 +46,23 @@ final class AccessPlatformController
     private const STEPS = [
         'bestaetigen' => 'access.platform.approved', 'ablehnen' => 'access.platform.rejected', 'ueberpruefen' => 'access.platform.reviewed',
         'fortsetzen' => 'access.platform.resumed', 'entziehen' => 'access.platform.revoked', 'neu-vergeben' => 'access.platform.reinstated',
+        'sichten' => 'access.platform.sighted',
     ];
+
+    /** Schritte, die an einer fachlichen Plattformrolle auch ohne Betriebsrolle gehen; welche Rolle, prüft der Baustein. */
+    private const GRANTER_STEPS = ['ueberpruefen', 'fortsetzen', 'entziehen', 'neu-vergeben'];
 
     public function index(Request $request): Response
     {
-        $account = $this->who($request, 'access.platform.viewed');
+        $account = $this->who($request, 'access.platform.viewed', true);
+        $operator = PlatformAssignments::isOperator($account);
         $fresh = StepUp::isFresh($request);
         $items = [];
         $proposals = [];
         if ($fresh) {
             try {
                 $items = PlatformAssignments::overview($account, true);
-                $proposals = RoleProposals::installed() ? RoleProposals::open(null, $account) : [];
+                $proposals = $operator && RoleProposals::installed() ? RoleProposals::open(null, $account) : [];
             } catch (AssignmentRefused) {
                 abort(403);
             }
@@ -63,19 +71,48 @@ final class AccessPlatformController
         return response()->view('eduksx::access.platform', [
             'fresh' => $fresh, 'stepUp' => Route::has('eduksx.step-up') ? route('eduksx.step-up') : null, 'items' => $items, 'proposals' => $proposals,
             'account' => $account, 'roles' => PlatformAssignments::roles(), 'maxMonths' => PlatformAssignments::MAX_MONTHS,
-            'reviewMonths' => PlatformAssignments::REVIEW_MONTHS,
+            'reviewMonths' => PlatformAssignments::REVIEW_MONTHS, 'operator' => $operator, 'granter' => PlatformAssignments::isGranter($account),
+            'lightRoles' => PlatformAssignments::lightRoles(), 'lightReviewMonths' => PlatformAssignments::REVIEW_MONTHS_LIGHT,
         ])->withHeaders(self::HEADERS);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $account = $this->who($request, 'access.platform.requested');
-        if (($stop = $this->factor($request, $account, 'access.platform.requested')) !== null) {
+
+        return $this->create($request, $account, 'access.platform.requested', PlatformAssignments::roles(), 'eduksx::access.platform_requested',
+            fn (string $subject, string $role, DateTimeImmutable $until) => PlatformAssignments::request(Assignment::PERSON, $subject, $role, $until, $account, true));
+    }
+
+    /** Fachliche Plattformrolle in der leichten Stufe vergeben: sofort wirksam, ohne zweite Person (E88, #507). */
+    public function grant(Request $request): RedirectResponse
+    {
+        $account = $this->account($request);
+        if (! PlatformAssignments::isGranter($account)) {
+            try {
+                PlatformAssignments::assertGranter($account, false, 'access.platform.granted');
+            } catch (AssignmentRefused) {
+                // die Antwort bleibt dieselbe
+            }
+            abort(403);
+        }
+
+        return $this->create($request, $account, 'access.platform.granted', PlatformAssignments::lightRoles(), 'eduksx::access.platform_granted',
+            fn (string $subject, string $role, DateTimeImmutable $until) => PlatformAssignments::grant($subject, $role, $until, $account, true));
+    }
+
+    /**
+     * @param  list<string>  $roles
+     * @param  Closure(string, string, DateTimeImmutable): string  $create
+     */
+    private function create(Request $request, string $account, string $action, array $roles, string $done, Closure $create): RedirectResponse
+    {
+        if (($stop = $this->factor($request, $account, $action)) !== null) {
             return $stop;
         }
         $check = Validator::make($request->only(['konto', 'rolle', 'gueltig_bis']), [
             'konto' => ['required', 'string', 'max:255', 'regex:/^[^@\s]+$/'],
-            'rolle' => ['required', 'string', Rule::in(PlatformAssignments::roles())],
+            'rolle' => ['required', 'string', Rule::in($roles)],
             'gueltig_bis' => ['required', 'date_format:Y-m-d'],
         ], [], [
             'konto' => __('eduksx::access.assignment_account'), 'rolle' => __('eduksx::access.platform_role'),
@@ -86,18 +123,18 @@ final class AccessPlatformController
         }
         $data = $check->validated();
         try {
-            PlatformAssignments::request(Assignment::PERSON, (string) $data['konto'], (string) $data['rolle'], self::endOf((string) $data['gueltig_bis']), $account, true);
+            $create((string) $data['konto'], (string) $data['rolle'], self::endOf((string) $data['gueltig_bis']));
         } catch (AssignmentRefused $e) {
             return $this->back()->withErrors(['schritt' => $e->problems]);
         }
 
-        return $this->back()->with('status', __('eduksx::access.platform_requested'));
+        return $this->back()->with('status', __($done));
     }
 
     public function step(Request $request, string $id, string $step): RedirectResponse
     {
         $action = self::STEPS[$step] ?? abort(404);
-        $account = $this->who($request, $action);
+        $account = $this->who($request, $action, in_array($step, self::GRANTER_STEPS, true));
         if (($stop = $this->factor($request, $account, $action)) !== null) {
             return $stop;
         }
@@ -111,6 +148,7 @@ final class AccessPlatformController
                 'ablehnen' => PlatformAssignments::reject($id, $account),
                 'ueberpruefen' => PlatformAssignments::review($id, $account, true),
                 'fortsetzen' => PlatformAssignments::resume($id, $account, true),
+                'sichten' => PlatformAssignments::sight($id, $account, true),
                 'neu-vergeben' => PlatformAssignments::reinstate($id, $account, true),
                 default => PlatformAssignments::revoke($id, $account, true),
             };
@@ -166,7 +204,7 @@ final class AccessPlatformController
             return null;
         }
         try {
-            PlatformAssignments::assertOperator($account, false, $action);
+            PlatformAssignments::assertManager($account, false, $action);
         } catch (AssignmentRefused) {
             // die Antwort nennt nur den fehlenden Faktor
         }
@@ -186,16 +224,13 @@ final class AccessPlatformController
     }
 
     /**
-     * Handelndes Konto mit wirksamer Betriebsrolle; sonst 404 (Baustein aus, keine Sitzung) oder 403. Den abgewiesenen
+     * Handelndes Konto mit wirksamer Betriebsrolle, mit `$granter` auch eines, das nur fachliche Plattformrollen vergibt; sonst 404 (Baustein aus, keine Sitzung) oder 403. Den abgewiesenen
      * Versuch hält der Baustein mit der Aktion des Pfads im Sicherheitsprotokoll fest, ohne Eingaben.
      */
-    private function who(Request $request, string $action): string
+    private function who(Request $request, string $action, bool $granter = false): string
     {
-        if (! AccessAdmin::available() || ! PlatformAssignments::enabled() || ! $request->hasSession()) {
-            abort(404);
-        }
-        $account = AccessAdmin::account($request) ?? abort(403);   // ohne Organisation: Plattformrollen gelten für keine (R45, E91)
-        if (! PlatformAssignments::isOperator($account)) {
+        $account = $this->account($request);
+        if (! PlatformAssignments::isOperator($account) && ! ($granter && PlatformAssignments::isGranter($account))) {
             try {
                 PlatformAssignments::assertOperator($account, false, $action);
             } catch (AssignmentRefused) {
@@ -205,5 +240,15 @@ final class AccessPlatformController
         }
 
         return $account;
+    }
+
+    /** Handelndes Konto, noch ohne Prüfung der Rechte; ohne Organisation: Plattformrollen gelten für keine (R45, E91). */
+    private function account(Request $request): string
+    {
+        if (! AccessAdmin::available() || ! PlatformAssignments::enabled() || ! $request->hasSession()) {
+            abort(404);
+        }
+
+        return AccessAdmin::account($request) ?? abort(403);
     }
 }

@@ -20,6 +20,7 @@ use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Access\RestRegisterReleased;
 use EduKSX\Core\Access\RoleRequests;
+use EduKSX\Core\Accounts\AccountManagement;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
@@ -35,6 +36,7 @@ use EduKSX\Core\Console\BackupCommand;
 use EduKSX\Core\Console\BackupListCommand;
 use EduKSX\Core\Console\BackupRestoreCommand;
 use EduKSX\Core\Console\DebugCommand;
+use EduKSX\Core\Console\EmergencyAccountCommand;
 use EduKSX\Core\Console\EmergencyRoleCommand;
 use EduKSX\Core\Console\ErasureRegisterCommand;
 use EduKSX\Core\Console\FederationCheckCommand;
@@ -53,6 +55,7 @@ use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\RoleTakeoverCommand;
+use EduKSX\Core\Console\SecondFactorCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentAccountEvents;
@@ -72,6 +75,7 @@ use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
 use EduKSX\Core\Http\Controllers\AccessHoldsController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
+use EduKSX\Core\Http\Controllers\AccessModuleRolesController;
 use EduKSX\Core\Http\Controllers\AccessPlatformController;
 use EduKSX\Core\Http\Controllers\AccessProposalsController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
@@ -103,6 +107,7 @@ use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServiceResponsibles;
@@ -187,6 +192,12 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
         // und der Verweis auf einladende bzw. freigebende Konten in offenen Anfragen (#354, R7)
         SecurityLog::forgetting(AccountRequests::forgetAccount(...), 'account-requests');
+        // wer an einer Sperre beteiligt war, muss bis zu deren Ende prüfbar bleiben (VK4 h, #519)
+        foreach (['identity.unlinked', 'identity.unlink_confirmed'] as $action) {
+            SecurityRetention::keepWhile($action, IdentityLinks::keepsEntry(...));
+        }
+        // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
+        SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
         // in der Rechteverwaltung bleibt nur eine nicht rückführbare Ersatzreferenz (E104, F104; RO22 a)
@@ -204,6 +215,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-requests' => database_path('migrations')], 'eduksx-account-request-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/account-management' => database_path('migrations')], 'eduksx-account-management-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
@@ -213,7 +225,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -272,6 +284,13 @@ final class CoreServiceProvider extends ServiceProvider
                 // Einladung und Registrierung (#354): Verfall und Aufräumen, nur mit Tabelle (RG6)
                 if (AccountRequests::installed()) {
                     $schedule->command('eduksx:kontoanfragen --prune')->hourlyAt(15)->name('eduksx-account-requests')->withoutOverlapping();
+                }
+                // Zweiten Faktor zurücksetzen (#95): Verfall und Aufräumen, nur mit Tabelle
+                if (rescue(fn (): bool => AccountManagement::installed(), false, false)) {
+                    $schedule->call(function (): void {
+                        AccountManagement::expireOverdue();
+                        AccountManagement::prune();
+                    })->everyTenMinutes()->name('eduksx-account-factor-resets');
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege --prune')->hourly()->name('eduksx-role-requests');
@@ -559,8 +578,12 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('protokoll/halt/{id}/{step}', [AccessHoldsController::class, 'decide'])->middleware('throttle:30,1')->name('hold.decide');
                     Route::get('plattform', [AccessPlatformController::class, 'index'])->middleware('throttle:60,1')->name('platform');
                     Route::post('plattform', [AccessPlatformController::class, 'store'])->middleware('throttle:30,1')->name('platform.store');
+                    Route::post('plattform/fachlich', [AccessPlatformController::class, 'grant'])->middleware('throttle:30,1')->name('platform.grant');
                     Route::post('plattform/vorschlag/{id}/{step}', [AccessPlatformController::class, 'proposal'])->middleware('throttle:30,1')->name('platform.proposal');
                     Route::post('plattform/{id}/{step}', [AccessPlatformController::class, 'step'])->middleware('throttle:30,1')->name('platform.step');
+                    Route::get('rollen-vergeben', [AccessModuleRolesController::class, 'index'])->middleware('throttle:60,1')->name('module-roles');
+                    Route::post('rollen-vergeben', [AccessModuleRolesController::class, 'search'])->middleware('throttle:60,1')->name('module-roles.search');
+                    Route::post('rollen-vergeben/{step}', [AccessModuleRolesController::class, 'step'])->middleware('throttle:30,1')->name('module-roles.step');
                     Route::get('vorschlaege', [AccessProposalsController::class, 'index'])->middleware('throttle:60,1')->name('proposals');
                     Route::post('vorschlaege/{id}/{step}', [AccessProposalsController::class, 'decide'])->middleware('throttle:30,1')->name('proposal.decide');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');

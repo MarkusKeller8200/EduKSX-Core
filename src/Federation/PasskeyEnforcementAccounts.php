@@ -12,7 +12,7 @@ interface PasskeyEnforcementAccounts extends ModeAccounts
 {
     /**
      * Anzahl der Notfallkonten, die bereit sind (aktiv, mit bestätigtem zweitem Faktor; NK1, NK3). Eingeschaltet wird nur
-     * mit mindestens zwei; `emergencyAccountsReady()` genügt dafür nicht, weil es schon mit einem Konto wahr ist.
+     * mit mindestens zwei. Führt das Modul sie über den Core ({@see EmergencyAccounts}), prüft er sie zusätzlich selbst.
      */
     public function readyEmergencyAccounts(): int;
 }

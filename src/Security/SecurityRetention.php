@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Security;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,6 +20,7 @@ use Illuminate\Support\Str;
  *   (abgelöste Zuordnung, abgelöster Stand des Manifests, Antrag zu einem Halt). Fehlt es noch, bleibt der Eintrag,
  *   höchstens `max_days`.
  * - Einträge zu einem Halt (`holds`) bleiben bis zu dessen Ende und danach die Grundfrist (DB-Standard A7a Regel 8, DB-E25).
+ * - Solange ein Konto nach dem Lösen seiner Verknüpfung gesperrt ist, bleiben die Einträge dazu ({@see keepWhile()}, VK4 h, #519).
  * - Abgelaufene Einträge werden zur leeren Hülle, Hüllen am Anfang der Kette werden entfernt. Einträge unter einem
  *   Halt ({@see SecurityHolds}) bleiben.
  * - Jeder Lauf mit Wirkung schreibt einen Eintrag `security_log.pruned`: Anzahl je Kategorie, ohne IDs.
@@ -58,6 +60,7 @@ final class SecurityRetention
         'access.processing.' => 'sensitive',   // eingeschränkte Bearbeitung (E84 g)
         'accounts.request_approved' => 'roles',   // Freigabe und Ablehnung wie Rollenentscheide 5 Jahre (RG10)
         'accounts.request_rejected' => 'roles',
+        'breakglass.' => 'security',           // Notfallkonten (NK6, #352): Anmeldeereignisse, ihre feste Rolle steht unter access.platform.
         'passkey.' => 'security',              // Passkeys einrichten und entfernen (#351, R12): 1 Jahr wie die Anmeldung
     ];
 
@@ -97,6 +100,37 @@ final class SecurityRetention
 
     /** Salz der Referenzen (E104, Migration 2026_12_21_000200): wird mit der Hülle mitgeleert. */
     public const CONTENT_SALTS = ['actor_salt', 'target_salt'];
+
+    /** @var array<string, Closure(string, array<string, mixed>): bool> */
+    private static array $keeping = [];
+
+    /**
+     * Einträge einer Aktion behalten, solange ihr Grund besteht (#519), höchstens `max_days`. `$while` erhält die Kennung des Ziels
+     * und die Angaben des Eintrags; null entfernt die Regel. Gilt nicht für einen Lauf mit fester Frist.
+     *
+     * @param  (Closure(string, array<string, mixed>): bool)|null  $while
+     */
+    public static function keepWhile(string $action, ?Closure $while): void
+    {
+        if ($while === null) {
+            unset(self::$keeping[$action]);
+
+            return;
+        }
+        self::$keeping[$action] = $while;
+    }
+
+    private static function kept(object $row): bool
+    {
+        $while = self::$keeping[(string) ($row->action ?? '')] ?? null;
+        $target = $row->target_id ?? null;
+        if ($while === null || ! is_string($target)) {
+            return false;
+        }
+        $details = json_decode((string) ($row->details ?? ''), true);
+
+        return $while($target, is_array($details) ? $details : []);
+    }
 
     /** Kategorie eines Eintrags; mit `$result` gelten die gestuften Fristen ({@see SHORT_WHEN_REFUSED}). */
     public static function category(string $action, ?string $result = null): string
@@ -206,6 +240,9 @@ final class SecurityRetention
                         $deadline = $ended[$key] !== null
                             ? CarbonImmutable::parse(substr($ended[$key], 0, 19), 'UTC')->addDays(self::days($category))
                             : $occurred->addDays(max($max, self::days($category)));
+                    }
+                    if ($deadline < $now && $days === null && $occurred->addDays($max) >= $now && self::kept($row)) {
+                        continue;
                     }
                     if ($deadline < $now) {
                         $due[] = (int) $row->id;

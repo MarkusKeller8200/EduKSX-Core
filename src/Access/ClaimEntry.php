@@ -10,20 +10,30 @@ use DateTimeInterface;
  * eine Modulrolle aus genau einer Zuweisung, mit kurzer Herkunft. Dieselbe Modulrolle über mehrere Zuweisungen ergibt
  * mehrere Einträge; sie bleiben getrennte Zugriffswege (R17, R27).
  *
+ * Eine im Modul vergebene Rolle ({@see MODULE}, Architektur KONZEPT-ROLLEN §8m VM20; #509) hat keine Quellrolle. Bei den Rechten
+ * gilt sie wie jeder andere Eintrag; Rechte der Rechteverwaltung gibt sie nie (VM4).
+ *
  * @experimental
  */
 final readonly class ClaimEntry
 {
+    /** Herkunft: aus einer Funktionsrolle. */
+    public const FUNCTION = 'function';
+
+    /** Herkunft: im Modul vergeben, gespeichert in Ident. */
+    public const MODULE = 'module';
+
     /**
      * @param  string  $role  Modulrolle aus dem Manifest
      * @param  array<string, string>  $scopes  Geltungsbereiche der Zuweisung (Typ → ID); alle gelten zugleich (R21)
      * @param  bool  $inherited  true: Die Modulrolle kommt über eine Elternrolle; nicht vererbbare Rechte entfallen (R27)
      * @param  string  $assignment  ID der Zuweisung
-     * @param  string  $sourceRole  Funktionsrolle, aus deren Zuordnung die Modulrolle stammt
+     * @param  string  $sourceRole  Funktionsrolle, aus deren Zuordnung die Modulrolle stammt; leer bei {@see MODULE}
      * @param  DateTimeImmutable|null  $validUntil  Ablauf in UTC, exklusiv; null = unbefristet
      * @param  bool  $delegated  true: Eintrag aus einer Delegation; nicht delegierbare Rechte entfallen (E38)
      * @param  string|null  $delegatedFrom  ID der Quellzuweisung der Delegation
      * @param  DateTimeImmutable|null  $validFrom  Tag, seit dem die Zuweisung ununterbrochen gilt (MX22), nur für {@see heldFor()}: nie speichern, protokollieren oder anzeigen
+     * @param  string  $origin  {@see FUNCTION} oder {@see MODULE}
      */
     public function __construct(
         public string $role,
@@ -35,6 +45,7 @@ final readonly class ClaimEntry
         public bool $delegated = false,
         public ?string $delegatedFrom = null,
         #[\SensitiveParameter] public ?DateTimeImmutable $validFrom = null,
+        public string $origin = self::FUNCTION,
     ) {}
 
     /** Gilt der Eintrag zum Zeitpunkt noch? Der Ablauf ist exklusiv und zählt unabhängig vom Token (R18). */

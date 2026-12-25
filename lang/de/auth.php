@@ -38,6 +38,7 @@ return [
     'federation_link_ambiguous' => 'Ihr Konto ist mit mehreren Anmeldungen bei diesem Anbieter verknüpft. Bis geklärt ist, welche gilt, ist die Anmeldung über den Anbieter nicht möglich. Bitte wenden Sie sich an die Benutzerverwaltung Ihrer Organisation.',
     'federation_account_linked' => 'Dieses Konto ist schon mit einer anderen Anmeldung bei diesem Anbieter verknüpft. Lösen Sie zuerst die bisherige Verknüpfung, oder wenden Sie sich an die Benutzerverwaltung Ihrer Organisation.',
     'federation_organization_refused' => 'Diese Anmeldung gilt nicht für diese Anwendung. Prüfen Sie in EduKSX-Ident, welche Organisation gewählt ist, oder wenden Sie sich an die Stelle, die diese Anwendung betreut.',
+    'federation_other_account' => 'Mit einem anderen Konto anmelden',
     'federation_organization_changed' => 'Sie wurden abgemeldet, weil Ihre Organisation gewechselt hat. Bitte melden Sie sich neu an.',
     'federation_account_title' => 'Konto anlegen',
     'federation_account_hint' => 'Sie melden sich zum ersten Mal hier an. Wenn Sie fortfahren, entsteht ein Konto für Sie, und wir erhalten diese Angaben von Ihrer Anmeldung:',

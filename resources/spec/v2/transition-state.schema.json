@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/transition-state.schema.json",
+  "title": "EduKSX – Stand eines Übertritts in Ident, Antwort (Version 2)",
+  "description": "Antwort von Ident auf `PUT /api/v1/transitions/{transition_id}` und auf `GET /api/v1/transitions/{transition_id}` für den täglichen Abgleich (KONZEPT-IDENT §3d, UT3, UT8). Dieselbe Form trägt die Antwort 409 bei einer älteren Nummer. Ident bestätigt nur den übernommenen Stand: Nummer und Zustand. Die Antwort nennt keine Zuweisungen, keine Personen und keine Anzahl. Stimmt `sequence` nicht mit der gesendeten Nummer überein, wiederholt die Registry die Meldung und zeigt der Schulverwaltung, dass der Stand in Ident aussteht. Ident sendet `Cache-Control: no-store`.",
+  "type": "object",
+  "required": [
+    "transition_id",
+    "organization_id",
+    "state",
+    "sequence",
+    "generated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "transition_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "closed"
+      ],
+      "description": "Zustand, den Ident übernommen hat."
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "description": "Nummer des Standes, den Ident übernommen hat."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  }
+}

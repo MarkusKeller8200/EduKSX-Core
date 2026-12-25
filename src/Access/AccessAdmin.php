@@ -26,7 +26,8 @@ use Illuminate\Support\Str;
  *   nicht (404).
  * - Jede Seite und jeder Schritt verlangt das passende `access.*`-Recht für die ganze Organisation; geprüft wird
  *   im Baustein ({@see RoleMappings}, {@see GrantAuthority}), nicht in der Oberfläche.
- * - Die Oberfläche zeigt Rollen, Rechte und Zuordnungen, keine Konten und keine Fachdaten.
+ * - Die Oberfläche zeigt Rollen, Rechte und Zuordnungen, keine Konten und keine Fachdaten. Ausnahme ist «Rollen vergeben» mit
+ *   Ident ({@see ModuleRoles}): Sie zeigt die Namen, die das Modul liefert, und braucht den lokalen Betrieb nicht.
  * - Anmeldung und zweiter Faktor sind Sache der Middleware des Moduls (`eduksx.access_admin.middleware`); sie muss
  *   eine Sitzung bringen (`web`), sonst gibt es die Seiten nicht. Der Core verbietet das Zwischenspeichern der Seiten;
  *   das Einbetten in fremde Seiten verhindern die Sicherheits-Kopfzeilen der Gruppe `web`.
@@ -142,7 +143,7 @@ final class AccessAdmin
     /**
      * Welche Seiten die Navigation dieser Person zeigt: nur, was sie mit ihren Rechten auch öffnen kann.
      *
-     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool}
+     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool, module_roles: bool}
      */
     public static function navigation(Request $request): array
     {
@@ -176,8 +177,10 @@ final class AccessAdmin
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
             'audit' => $any(AccessAdministration::AUDIT_READ),
             'holds' => $any(AccessAdministration::AUDIT_HOLD),
-            'platform' => self::available() && ($account = self::account($request)) !== null && PlatformAssignments::enabled() && PlatformAssignments::isOperator($account),
+            'platform' => self::available() && ($account = self::account($request)) !== null && PlatformAssignments::enabled()
+                && (PlatformAssignments::isOperator($account) || PlatformAssignments::isGranter($account)),
             'proposals' => RoleProposals::installed() && $any(AccessAdministration::ASSIGNMENTS_CREATE),
+            'module_roles' => ModuleRoles::offered($request),   // ob die Person vergeben darf, sagt erst Ident (VM22 b)
         ];
     }
 }

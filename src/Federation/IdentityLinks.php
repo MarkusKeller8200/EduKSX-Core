@@ -458,6 +458,27 @@ final class IdentityLinks
         return $accounts === [] ? [] : array_values(array_map(strval(...), DB::table(self::BLOCKS)->where('issuer', $identity->issuer)->whereIn('account_id', $accounts)->orderBy('id')->lockForUpdate()->pluck('account_id')->all()));
     }
 
+    /**
+     * Muss dieser Eintrag im Sicherheitsprotokoll bleiben (VK4 h, #519)? Nur beim Lösen durch den Bestandsabgleich und solange das Konto
+     * danach gesperrt ist. Ist der Anbieter nicht mehr eingerichtet, zählt jede Sperre des Kontos.
+     *
+     * @internal
+     *
+     * @param  array<string, mixed>  $details
+     */
+    public static function keepsEntry(string $accountId, array $details): bool
+    {
+        if (($details['cause'] ?? null) !== 'reconciliation') {
+            return false;
+        }
+        $provider = $details['provider'] ?? null;
+        // eine falsche Einrichtung hält das Löschen anderer Einträge nicht auf
+        $issuer = is_string($provider) ? rescue(fn (): ?string => Federation::provider($provider)?->issuer, null, false) : null;
+
+        return self::blocksInstalled() && DB::table(self::BLOCKS)->whereRaw('lower(account_id) = ?', [strtolower($accountId)])
+            ->when($issuer !== null, fn (Builder $q): Builder => $q->where('issuer', $issuer))->exists();
+    }
+
     private static function forgetIdentities(string $issuer, string $accountId): void
     {
         if (self::identitiesInstalled()) {

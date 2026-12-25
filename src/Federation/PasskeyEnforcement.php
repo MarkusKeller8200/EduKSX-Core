@@ -237,7 +237,7 @@ final class PasskeyEnforcement
             if (($proof['delivered'] ?? null) !== true) {
                 throw PasskeyEnforcementRefused::because('claim_missing');
             }
-            if ($accounts->readyEmergencyAccounts() < self::EMERGENCY_ACCOUNTS) {
+            if ($accounts->readyEmergencyAccounts() < self::EMERGENCY_ACCOUNTS || ($accounts instanceof AccountResolver && $accounts instanceof EmergencyAccounts && ! EmergencyAccess::ready($accounts))) {
                 throw PasskeyEnforcementRefused::because('emergency_missing');
             }
             if (! self::change('ready', 'on', 'admin', $admin)) {

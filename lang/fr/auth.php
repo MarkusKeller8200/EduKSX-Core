@@ -38,6 +38,7 @@ return [
     'federation_link_ambiguous' => 'Votre compte est lié à plusieurs connexions chez ce fournisseur. Tant qu\'il n\'est pas établi laquelle est valable, la connexion par le fournisseur n\'est pas possible. Veuillez vous adresser à la gestion des utilisateurs de votre organisation.',
     'federation_account_linked' => 'Ce compte est déjà lié à une autre connexion chez ce fournisseur. Supprimez d\'abord le lien existant ou adressez-vous à la gestion des utilisateurs de votre organisation.',
     'federation_organization_refused' => 'Cette connexion n’est pas valable pour cette application. Vérifiez dans EduKSX-Ident quelle organisation est sélectionnée ou adressez-vous au service responsable de cette application.',
+    'federation_other_account' => 'Se connecter avec un autre compte',
     'federation_organization_changed' => 'Vous avez été déconnecté, car votre organisation a changé. Veuillez vous connecter à nouveau.',
     'federation_account_title' => 'Créer un compte',
     'federation_account_hint' => 'Vous vous connectez ici pour la première fois. Si vous continuez, un compte est créé pour vous et nous recevons ces données de votre connexion :',

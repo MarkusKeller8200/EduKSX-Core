@@ -9,7 +9,6 @@
     "module",
     "assignment",
     "actor",
-    "function_role",
     "scopes",
     "valid_from",
     "state",
@@ -59,10 +58,17 @@
         }
       }
     },
+    "origin": {
+      "enum": [
+        "function",
+        "module"
+      ],
+      "description": "Herkunft der Zuweisung (KONZEPT-ROLLEN §8m VM20, VM23): `function` (Vorgabe, wenn das Feld fehlt) für eine Zuweisung aus einer Funktionsrolle, `module` für eine im Modul vergebene Modulzuweisung. Ident liefert `module` nur an Module, deren freigegebenes Manifest `access.assignable_roles` führt."
+    },
     "function_role": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
-      "description": "Zugewiesene Funktionsrolle, z. B. pedagogy.class_teacher; bei einem Servicekonto die direkt zugewiesene Modulrolle."
+      "description": "Zugewiesene Funktionsrolle, z. B. pedagogy.class_teacher; bei einem Servicekonto die direkt zugewiesene Modulrolle. Fehlt bei `origin` = `module`."
     },
     "scopes": {
       "type": "object",
@@ -84,13 +90,22 @@
           "self",
           "transition",
           "sending_organization",
-          "transition_class"
+          "transition_class",
+          "transition_case"
         ]
       },
       "additionalProperties": {
         "type": "string",
         "minLength": 1,
         "maxLength": 100
+      },
+      "properties": {
+        "transition_case": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Fall C des Übertritts (KONZEPT-IDENT UT7): Pseudonym, gilt als Personendatum. Eine Zuweisung mit diesem Bereich löst Ident nur für die Instanz der Registry der aufnehmenden Organisation auf."
+        }
       }
     },
     "valid_from": {
@@ -168,8 +183,7 @@
       "type": "object",
       "required": [
         "role",
-        "inherited",
-        "source_role"
+        "inherited"
       ],
       "additionalProperties": false,
       "properties": {
@@ -185,31 +199,118 @@
         "source_role": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
-          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt; bei inherited = true eine Rolle der Elternkette."
+          "description": "Funktionsrolle, aus deren Zuordnung die Modulrolle stammt; bei inherited = true eine Rolle der Elternkette. Fehlt bei einer Modulzuweisung (`origin` = `module`)."
         }
       }
     }
   },
-  "if": {
-    "properties": {
-      "delegated": {
-        "const": true
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "delegated": {
+            "const": true
+          }
+        },
+        "required": [
+          "delegated"
+        ]
+      },
+      "then": {
+        "required": [
+          "delegated_from"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "delegated_from"
+          ]
+        }
       }
     },
-    "required": [
-      "delegated"
-    ]
-  },
-  "then": {
-    "required": [
-      "delegated_from"
-    ]
-  },
-  "else": {
-    "not": {
-      "required": [
-        "delegated_from"
-      ]
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "const": "module"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "required": [
+          "valid_until"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "function_role"
+              ]
+            },
+            {
+              "required": [
+                "delegated_from"
+              ]
+            },
+            {
+              "required": [
+                "approval"
+              ]
+            }
+          ]
+        },
+        "properties": {
+          "actor": {
+            "properties": {
+              "type": {
+                "const": "person"
+              }
+            }
+          },
+          "delegated": {
+            "const": false
+          },
+          "scopes": {
+            "propertyNames": {
+              "const": "organization"
+            }
+          },
+          "entries": {
+            "maxItems": 1,
+            "items": {
+              "properties": {
+                "inherited": {
+                  "const": false
+                }
+              },
+              "not": {
+                "required": [
+                  "source_role"
+                ]
+              }
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "function_role"
+        ],
+        "properties": {
+          "entries": {
+            "items": {
+              "required": [
+                "source_role"
+              ]
+            }
+          }
+        }
+      }
     }
-  }
+  ]
 }

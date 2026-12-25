@@ -3,6 +3,26 @@
 > Stand 25.12.2026 (97): Version 0.12.0 freigegeben: Rollen und Konten aus Ident samt Bestandsabgleich, lokale Zuweisungen neben Ident,
 > Dienste mit Token von Ident, Rollenkonzept bis 1.54. Der Code ist derselbe wie in 0.12.0-beta.13. Belege auf test, die noch fehlen, stehen
 > in #532; die Passkey-Pflicht (#396) wird mit 0.13.0 erprobt.
+> Stand 24.12.2026 (96): Rollenkonzept 1.59 (E123, F123): Übertritt nach EduKSX-Architektur I19, Fall A mit Vorschlag und Bestätigung (#527).
+> Neuer Geltungsbereich `transition_case`, Schemas auf dem Stand EduKSX-Architektur 3e0dea9. Keine Migration. #528 (Übergabe lokaler Rollen) folgt nach
+> der fertigen Ident 0.4.0.
+>
+> Stand 23.12.2026 (95): Vorbau für 0.13.0: neue Anmeldung nach unvollständiger Abmeldung (#518, AM34), Protokoll zum Lösen bis zum Ende der
+> Sperre (#519), Links aus `APP_URL` (#520), Suchmaschinen bei Störung gesperrt (#521). Keine Migration.
+>
+> Stand 23.12.2026 (94): Vorbau für 0.13.0: Benutzerverwaltung (#95; Rollenkonzept 1.58, E122): Konten ansehen, sperren, zweiten Faktor zurücksetzen.
+> Eine Migration, nur für Module mit diesem Zusatz. Offen: Übernahme in den Modulen und Prüfung auf test.
+>
+> Stand 23.12.2026 (93): Vorbau für 0.13.0: zwei Notfallkonten mit Befehl, Meldung und Systemprüfung (#352, AM33). Umschalten auf `federated` oder
+> `mixed` verlangt zwei bereite Konten. Keine Migration. Offen: Übernahme in den Modulen und Prüfung auf test.
+>
+> Stand 23.12.2026 (92): Vorbau für 0.13.0: Rollen im Modul vergeben, gespeichert in Ident (#509; Rollenkonzept 1.57, E121), Schlüssel
+> `assignable_roles`. Schalter lesen `off` und `no` als aus (#512), Bestätigung von Schritt 2
+> im Protokoll (#517, AM32). Schemas auf dem Stand EduKSX-Architektur 14dfdb9. Keine Migration. Mit Ident auf test zu erproben, sobald Ident #183 dort läuft.
+>
+> Stand 23.12.2026 (91): Vorbau für 0.13.0, nicht vor der fertigen 0.12.0 auf `main`: Rechteübersicht der Person (#506; Rollenkonzept 1.55,
+> E119), Schlüssel `overview_roles`, Schemas auf dem Stand EduKSX-Architektur 3326a3f; Einstieg in die Rechteverwaltung und leichte Stufe in der
+> Oberfläche (#507; 1.56, E120); Kontoauswahl nach einer Abweisung (#508, AM31). Keine Migration.
 >
 > Stand 24.12.2026 (90): Vorabversion 0.12.0-beta.13 mit #524 (Sitzungen enden beim Zurückspielen vor allen weiteren Schritten). Keine Migration.
 > Offen für 0.12.0: #455 auf test, danach Freigabe der fertigen Version.

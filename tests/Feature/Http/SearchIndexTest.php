@@ -5,8 +5,10 @@ namespace EduKSX\Core\Tests\Feature\Http;
 use EduKSX\Core\Http\SearchIndex;
 use EduKSX\Core\Settings\Settings;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -161,6 +163,34 @@ final class SearchIndexTest extends TestCase
 
         $this->assertFalse(SearchIndex::enabled());
         $this->get('/sitemap.xml')->assertNotFound();
+    }
+
+    /** #521: Bei einer Störung gilt nicht die Vorgabe «ein». */
+    public function test_ohne_lesbare_einstellungen_gesperrt(): void
+    {
+        config(['eduksx.search_index.setting' => 'search_index.enabled']);
+        $this->production();
+        $this->assertTrue(SearchIndex::enabled());
+        // Die Störung tritt vor der Datenbank auf: Ein echter Fehler bräche in PostgreSQL die Transaktion des Tests ab.
+        DB::connection()->beforeExecuting(function (string $query): void {
+            if (str_contains($query, '"fehlt"')) {
+                throw new QueryException('testing', $query, [], new RuntimeException('gestört'));
+            }
+        });
+        $this->app?->instance(Settings::class, $broken = new Settings('fehlt'));
+        $this->assertTrue($broken->enabled('search_index.enabled'), 'die Vorgabe');
+        $this->assertFalse(SearchIndex::enabled());
+        $this->get('/robots.txt')->assertDontSee('Allow:', false);
+        $this->get('/sitemap.xml')->assertNotFound();
+
+        // ein Wert aus der Umgebung ist auch ohne Datenbank bekannt
+        $broken->define('search_index.enabled', ['type' => 'bool', 'label' => 'Suchmaschinen', 'default' => false, 'env' => 'EDUKSX_TEST_INDEX']);
+        putenv('EDUKSX_TEST_INDEX=true');
+        try {
+            $this->assertTrue(SearchIndex::enabled());
+        } finally {
+            putenv('EDUKSX_TEST_INDEX');
+        }
     }
 
     public function test_bedingung_des_moduls(): void

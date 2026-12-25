@@ -112,18 +112,29 @@ return [
     ],
 
     /*
+    | Benutzerverwaltung (#95, KONZEPT-ANMELDUNG §3c): `Accounts\AccountManagement`, Konten über die gebundene Schnittstelle ManagedAccounts.
+    | - contact: Funktionsadresse, die jedes Zurücksetzen eines zweiten Faktors gemeldet erhält (ZF7); ohne sie geht es nicht
+    | - link: Pfad der Seite «Zweiten Faktor einrichten» im Modul; der Token wird als letzter Teil angehängt
+    | Tabelle: php artisan vendor:publish --tag=eduksx-account-management-migrations
+    */
+    'account_management' => [
+        'contact' => env('EDUKSX_ACCOUNT_CONTACT'),
+        'link' => 'konto/zweiter-faktor',
+    ],
+
+    /*
     | Sperr- und Sicherheitsversionsstand (Rollenkonzept R38, E52; im Aufbau): lokale Kopie der Sperren und Entzüge.
     | `enabled` hängt Core an das Ereignis `ident.access.changed`; `local` = Betrieb ohne Ident, der lokale Stand gilt
     | unmittelbar. Ohne `ident_url` gelten weder Meldungen noch Rollen aus Ident (E110). In Produktion gilt `local` nur zusammen mit `local_production` (E59), sonst verweigert die Zugriffsprüfung. Mit `ident_url` und `token` gleicht Core jede Minute mit Ident ab. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations
     */
     'access_state' => [
-        'enabled' => (bool) env('EDUKSX_ACCESS_STATE', false),
-        'local' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL', false),
-        'local_production' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION', false),   // E59: lokal in Produktion eigens bestätigen
+        'enabled' => filter_var(env('EDUKSX_ACCESS_STATE', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        'local' => filter_var(env('EDUKSX_ACCESS_STATE_LOCAL', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        'local_production' => filter_var(env('EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,   // E59: lokal in Produktion eigens bestätigen
         // E108: lokale Zuweisungen neben Ident, je nach Sitzung. Ohne diesen Schalter führt mit `ident_url` allein Ident;
         // ausserhalb von Entwicklung und Test braucht er rest_register mit eigener Ablage, ident_reconciliation,
         // service_accounts.check_responsible und local_production; sonst bleibt er aus (F108 j)
-        'local_with_ident' => (bool) env('EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT', false),
+        'local_with_ident' => filter_var(env('EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'ident_url' => env('EDUKSX_IDENT_URL'),             // https://…; Abgleich jede Minute und Herkunftsabfrage
         'token' => env('EDUKSX_IDENT_TOKEN'),               // Dienst-Token des Moduls bei Ident (S2), nur in der Umgebung
         'origin_store' => env('EDUKSX_ACCESS_ORIGIN_STORE'),   // Cache-Store für vorgehaltene Geltungsbereiche (E53); null = Standard
@@ -140,11 +151,11 @@ return [
     | Tabellen: php artisan vendor:publish --tag=eduksx-ident-reconciliation-migrations
     */
     'ident_reconciliation' => [
-        'enabled' => (bool) env('EDUKSX_IDENT_RECONCILIATION', false),
+        'enabled' => filter_var(env('EDUKSX_IDENT_RECONCILIATION', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'ident_url' => env('EDUKSX_IDENT_RECONCILIATION_URL'),     // null = access_state.ident_url
         'token' => env('EDUKSX_IDENT_RECONCILIATION_TOKEN'),       // Dienst-Token der Instanz (BA5), nur in der Umgebung
-        'hourly' => (bool) env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false),
-        'delete_unknown' => (bool) env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false),
+        'hourly' => filter_var(env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        'delete_unknown' => filter_var(env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         // je Konto ohne Organisation fragen (BA17), wenn das Modul sie beim Konto nicht speichert; legt das Modul fest
         'per_account' => false,
     ],
@@ -175,7 +186,7 @@ return [
         'operator_role' => null,
         'grant_ability' => null,
         'emergency_role' => null,
-        'audit_enabled' => (bool) env('EDUKSX_PLATFORM_AUDIT_ENABLED', false),
+        'audit_enabled' => filter_var(env('EDUKSX_PLATFORM_AUDIT_ENABLED', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
     ],
 
     /*
@@ -214,7 +225,7 @@ return [
     | (php artisan vendor:publish --tag=eduksx-access-assignment-migrations) und das Sicherheitsprotokoll.
     */
     'access_mappings' => [
-        'enabled' => (bool) env('EDUKSX_ACCESS_MAPPINGS', false),
+        'enabled' => filter_var(env('EDUKSX_ACCESS_MAPPINGS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
     ],
 
     /*
@@ -224,7 +235,7 @@ return [
     | Braucht das Sicherheitsprotokoll. Tabellen: php artisan vendor:publish --tag=eduksx-guest-access-migrations
     */
     'guest_access' => [
-        'enabled' => (bool) env('EDUKSX_GUEST_ACCESS', false),
+        'enabled' => filter_var(env('EDUKSX_GUEST_ACCESS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'hash_key' => env('EDUKSX_GUEST_ACCESS_KEY'),   // Schlüssel für die Hashes der Codes (mind. 32 Zeichen); null = APP_KEY
         'max_days' => 90,                       // längste Laufzeit eines Zugangs, höchstens 90 (E44)
         'code_ttl' => 600,                      // Gültigkeit eines Einmalcodes in Sekunden
@@ -262,10 +273,12 @@ return [
         'leeway' => 60,                         // Toleranz bei exp/nbf/iat, höchstens 60 Sekunden
         'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
+        // Zwei Funktionsadressen, mit Komma getrennt: Meldung bei jeder Änderung und Anmeldung eines Notfallkontos (NK5, #352)
+        'emergency_contacts' => env('EDUKSX_EMERGENCY_CONTACTS'),
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung
         // OA5 (#487): Installation nutzt Ident nur zum Anmelden und Verknüpfen bestehender Konten, Rollen bleiben lokal; nur mit
         // leerem access_state.ident_url. Ohne diesen Eintrag weist Core ein Token von Ident ohne Rolle für dieses Modul ab
-        'login_only' => (bool) env('EDUKSX_FEDERATION_LOGIN_ONLY', false),
+        'login_only' => filter_var(env('EDUKSX_FEDERATION_LOGIN_ONLY', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'profile_claims' => [],                 // #184 F2: an syncProfile() (nur email, given_name, family_name, name, locale; Zweck je Feld in DATENSCHUTZ.md)
         // ohne die Scopes profile und email beim Anbieter `ident` gibt es die profile_claims nur für ein neues Konto, nach der
         // Hinweisseite (FA8, #489; Kontomodell mit OffersAccount); mit den Scopes bei jeder Anmeldung, nur auf test
@@ -318,7 +331,7 @@ return [
         'features' => ['list' => true, 'create' => false, 'download' => false, 'restore_command' => false],
         'sensitive' => false,
         'download_sensitive' => false,
-        'self_hosted' => (bool) env('EDUKSX_SELF_HOSTED', false),
+        'self_hosted' => filter_var(env('EDUKSX_SELF_HOSTED', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'public_key' => env('EDUKSX_BACKUP_PUBLIC_KEY'),
         'path' => env('EDUKSX_BACKUP_PATH'),                    // null = storage/app/eduksx/sicherungen
         'work_path' => env('EDUKSX_BACKUP_WORK_PATH'),          // null = storage/app/eduksx/sicherungen-arbeit
@@ -529,14 +542,14 @@ return [
     */
     'mail' => [
         'table' => 'mail_connections',
-        'environment' => (bool) env('EDUKSX_MAIL_ENVIRONMENT', false),
+        'environment' => filter_var(env('EDUKSX_MAIL_ENVIRONMENT', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'routes' => false,
         'path' => 'admin/mail-connections',
         'middleware' => null,
         'middleware_write' => null,
         'default_requires_test' => true,
         'smtp_ca_file' => env('EDUKSX_MAIL_SMTP_CA_FILE'),
-        'smtp_private_hosts' => (bool) env('EDUKSX_MAIL_SMTP_PRIVATE_HOSTS', false),
+        'smtp_private_hosts' => filter_var(env('EDUKSX_MAIL_SMTP_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'smtp_ports' => [25, 465, 587, 2525],
         'endpoints' => [
             'microsoft_login' => 'https://login.microsoftonline.com',
@@ -563,7 +576,7 @@ return [
         // Zugriffstoken von Ident für Dienste (Client Credentials, #417), zusätzlich zu den Servicekonten und mit denselben
         // Scopes: Anbieter aus federation.ident_provider; audience = Zielgruppe der API dieses Moduls (`aud`)
         'ident' => [
-            'enabled' => (bool) env('EDUKSX_IDENT_SERVICE_TOKENS', false),
+            'enabled' => filter_var(env('EDUKSX_IDENT_SERVICE_TOKENS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
             'audience' => env('EDUKSX_IDENT_SERVICE_AUDIENCE'),
             'per_minute' => 120,                // Abruflimit je Dienst
             // Organisationen dieser Instanz (IDs, mit Komma getrennt oder als Liste); bestimmt sie das Modul:
@@ -576,7 +589,7 @@ return [
         'technical_scopes' => [],
         // Verantwortliche Person jedes Servicekontos täglich prüfen (F108 s, MX15); neben Ident im Betrieb Pflicht
         // (Service\ServiceResponsibles). Privilegierte Scopes: Frist 7 statt 30 Tage; null = alle
-        'check_responsible' => (bool) env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false),
+        'check_responsible' => filter_var(env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'privileged_scopes' => null,
         'scopes' => [],
         'scope_abilities' => [],
@@ -609,7 +622,7 @@ return [
     | (Einstellungen auth.*, Sicherheitsprotokoll). Liste bekannter Passwörter: Datei mit einem Passwort je Zeile.
     */
     'auth' => [
-        'local' => (bool) env('EDUKSX_AUTH_LOCAL', false),
+        'local' => filter_var(env('EDUKSX_AUTH_LOCAL', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'admin_paths' => ['admin', 'admin/*'],
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
@@ -681,9 +694,9 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts'],
         'environment' => [],
-        'update_check' => (bool) env('EDUKSX_UPDATE_CHECK', false),
+        'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
     ],
 

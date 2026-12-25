@@ -732,7 +732,7 @@ final class Assignments
      * Zuweisungen des Kontos in der Organisation mit dem Grund, warum sie jetzt gelten oder nicht, für den
      * Inspektor ({@see AccessInspector}). Abgelehnte Anträge fehlen; entzogene und abgelaufene erscheinen nur
      * {@see self::OVERVIEW_DAYS} Tage lang. Nur wirksame Zuweisungen nennen ihre Geltungsbereiche, die übrigen nur
-     * deren Typen; Verweise auf einzelne Lernende oder Beziehungen ({@see ScopeTypes::NEVER_IN_TOKEN}) erscheinen nie.
+     * deren Typen; Verweise auf einzelne Lernende oder Beziehungen ({@see ScopeTypes::HIDDEN}) erscheinen nie.
      * Prüft kein Recht und protokolliert nichts: nur über den Inspektor aufrufen. `dormant` nennt bei einer ruhenden
      * Zuweisung (Zustand `dormant`) Grund und Beginn (MX6).
      *
@@ -951,7 +951,7 @@ final class Assignments
     {
         $out = [];
         foreach ($scopes as $type => $value) {
-            $out[$type] = $values && ! in_array($type, ScopeTypes::NEVER_IN_TOKEN, true) ? $value : '*';
+            $out[$type] = $values && ! in_array($type, ScopeTypes::HIDDEN, true) ? $value : '*';
         }
 
         return $out;

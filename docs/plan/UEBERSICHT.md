@@ -30,7 +30,7 @@ Diese Pläne gehören zu Arbeit, die noch läuft. Sie werden nach Core 0.9.0 gep
 | Plan | Erledigt | Im Test | In Arbeit | Offen | Stand |
 | --- | --- | --- | --- | --- | --- |
 | Core #221 Ident-Token | 0 | 8 | 0 | 0 | PR 356 (Entwurf, Konflikt mit main) |
-| Core #86/#95 Anmeldung Stufe 2 | 23 | 8 | 1 | 8 | PR 358 offen, Notfallkonten #352 ohne Code |
+| Core #86/#95 Anmeldung Stufe 2 | 23 | 8 | 1 | 8 | PR 358 offen, Notfallkonten #352 gebaut (AM33, Vorbau 0.13.0) |
 | Core #333 Plattformrecht Protokoll | 2 | 10 | 3 | 3 | PR 350 (Konflikt mit main) |
 | Core #343 Plattformprotokoll | 0 | 18 | 2 | 0 | PR 350 |
 

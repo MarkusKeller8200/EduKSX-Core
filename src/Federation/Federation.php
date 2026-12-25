@@ -4,6 +4,7 @@ namespace EduKSX\Core\Federation;
 
 use Closure;
 use EduKSX\Core\Settings\Settings;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -49,9 +50,16 @@ final class Federation
     /**
      * Anbieter, bei dem die nächste Anmeldung dieser Sitzung neu beginnen muss (nur der Schlüssel, #396): Nach einer
      * Abweisung ohne Passkey bestünde beim Anmeldedienst sonst die Sitzung mit Passwort weiter, und jeder neue Versuch
-     * scheiterte wieder.
+     * scheiterte wieder. Bei Ident gilt der Vermerk, bis eine neue Anmeldung belegt ist (#518), auch über {@see invalidate()} hinweg.
      */
     public const SESSION_REAUTHENTICATE = 'eduksx.federation.reauthenticate';
+
+    /**
+     * Schlüssel der Adresse in der Sitzung (Flash) für «Mit einem anderen Konto anmelden» (#508). Gesetzt neben dem Hinweis, wenn die
+     * Anmeldung geklappt hat, das Konto aber nicht für diese Anwendung gilt ({@see FederationFailed::refusesAccount()}); das Modul
+     * zeigt sie auf der Anmeldeseite als Link. Nennt weder das Konto noch den Grund.
+     */
+    public const OTHER_ACCOUNT = 'eduksx_federation_other_account';
 
     /**
      * Anfrage-Attribut mit der Bezeichnung des Kontos beim Anbieter (#455), nur beim Rücksprung nach einem Verknüpfen und nur
@@ -219,13 +227,22 @@ final class Federation
      * (#455): nur, wenn das Modul damit ein Verknüpfen beginnt, nie für eine gewöhnliche Anmeldung.
      * Verlangt immer eine neue Anmeldung, damit niemand die Adresse einer anderen, dort noch offenen Sitzung sieht.
      *
+     * Mit `$chooseAccount` fragt der Anbieter, welches Konto gelten soll, statt eine offene Sitzung zu nehmen (`prompt=select_account`,
+     * #508). Mit einer neuen Anmeldung entfällt die Angabe, dort wählt die Person das Konto ohnehin.
+     *
      * Zum Verknüpfen des angemeldeten Kontos ist {@see startLink()} da.
      *
      * Wirft FederationFailed, wenn es den Anbieter nicht gibt oder er nicht erreichbar ist.
      */
-    public static function start(Request $request, string $provider, bool $freshLogin = false, ?string $organizationId = null, bool $linkLabel = false): Response
+    public static function start(Request $request, string $provider, bool $freshLogin = false, ?string $organizationId = null, bool $linkLabel = false, bool $chooseAccount = false): Response
     {
-        return self::authorize($request, $provider, $freshLogin || $linkLabel, null, $organizationId, $linkLabel);
+        // nach einer Abweisung ohne Passkey (#396) oder einer nicht bestätigten Abmeldung (#518) nicht die alte Sitzung weiterverwenden
+        $again = $request->hasSession() && $request->session()->get(self::SESSION_REAUTHENTICATE) === $provider;
+        if ($again && self::provider($provider)?->isIdent() !== true) {
+            $request->session()->forget(self::SESSION_REAUTHENTICATE);   // nur Ident belegt eine neue Anmeldung sicher; sonst gilt der Vermerk einmal
+        }
+
+        return self::authorize($request, $provider, $freshLogin || $linkLabel || $again, null, $organizationId, $linkLabel, $chooseAccount);
     }
 
     /**
@@ -244,16 +261,30 @@ final class Federation
         return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'), $organizationId, true);
     }
 
-    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId, bool $linkLabel): Response
+    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId, bool $linkLabel, bool $chooseAccount = false): Response
     {
         $config = self::enabled() ? self::provider($provider) : null;
         if ($config === null) {
             throw FederationFailed::because('unknown_provider');
         }
         $organizationId = self::expectedOrganization($config, $organizationId);
-        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel);
+        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel, chooseAccount: $chooseAccount);
 
         return redirect()->away($url)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Sitzung im Modul verwerfen. Es bleibt nur der Vermerk, dass beim Anbieter noch eine fremde Sitzung offen sein kann
+     * ({@see SESSION_REAUTHENTICATE}). Module mit eigener Abmeldung rufen das anstelle von `invalidate()` auf.
+     */
+    public static function invalidate(Session $session): void
+    {
+        $again = $session->get(self::SESSION_REAUTHENTICATE);
+        $session->invalidate();
+        $session->regenerateToken();
+        if (is_string($again)) {
+            $session->put(self::SESSION_REAUTHENTICATE, $again);
+        }
     }
 
     /**

@@ -4,7 +4,8 @@ namespace EduKSX\Core\Federation;
 
 /**
  * Zuweisung der Person zum Modul, wie sie das geprüfte ID-Token von Ident nennt (KONZEPT-ANMELDUNG §4, #414). Es gibt sie
- * nur, wenn mindestens eine Rolle gilt; ohne Zuweisung erhält das Modul null. Nur im Speicher, nie in Sitzung oder
+ * nur, wenn mindestens eine Rolle gilt oder alle im Modul ausgesetzt sind (dann ohne Rollen und mit `opensAccount` = false, VM11,
+ * #509); ohne Zuweisung erhält das Modul null. Nur im Speicher, nie in Sitzung oder
  * Protokoll. Die Angabe dient dem Anlegen des Kontos; Rechte prüft weiterhin die Zugriffsprüfung.
  *
  * @experimental

@@ -35,6 +35,7 @@ use Throwable;
  * `eduksx.federation.routes`, unter `eduksx.federation.prefix` (Vorgabe `anmelden/extern`):
  *
  * - `GET {präfix}/{anbieter}` (`eduksx.federation.redirect`): Weiterleitung zum Anbieter mit PKCE, `state`, `nonce`
+ *   (mit `?konto=waehlen` fragt der Anbieter nach dem Konto, #508)
  * - `GET {präfix}/{anbieter}/rueck` (`eduksx.federation.callback`): Rücksprung; prüft `state` (einmalig),
  *   Rücksprungadresse und `iss`, tauscht den Code, prüft das ID-Token, erneuert die Sitzungs-ID und übergibt die
  *   Identity an Federation::complete().
@@ -56,12 +57,14 @@ use Throwable;
  */
 final class FederationController
 {
+    /** `?konto=waehlen`: nach dem Konto fragen; die Adresse stellt {@see otherAccount()} aus (#508). */
+    private const CHOOSE = 'waehlen';
+
     public function redirect(Request $request, string $provider): Response
     {
         $config = $this->provider($provider);
         try {
-            // nach einer Abweisung ohne Passkey nicht die alte Sitzung beim Anbieter weiterverwenden (#396)
-            return Federation::start($request, $config->key, freshLogin: $request->session()->pull(Federation::SESSION_REAUTHENTICATE) === $config->key);
+            return Federation::start($request, $config->key, chooseAccount: $request->query('konto') === self::CHOOSE);
         } catch (FederationFailed $e) {
             return $this->failed($request, $e);
         }
@@ -132,6 +135,9 @@ final class FederationController
             [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['step_up'] || $pending['fresh_login'] ? $pending['at'] : null);
             if ($pending['fresh_login'] && ! $identity->freshFactor) {
                 throw FederationFailed::because('login_not_fresh');   // offene Sitzung beim Anbieter statt neuer Anmeldung (#419)
+            }
+            if ($pending['fresh_login'] && $request->session()->get(Federation::SESSION_REAUTHENTICATE) === $config->key) {
+                $request->session()->forget(Federation::SESSION_REAUTHENTICATE);   // erst jetzt: eine abgebrochene Anmeldung zählt nicht (#518)
             }
             if (! $pending['step_up']) {
                 self::assertOrganization($config, $identity, $pending['organization'], (string) ($query['state'] ?? ''));
@@ -377,8 +383,8 @@ final class FederationController
         AccountOffer::close($request);
         $guard = config('eduksx.federation.guard');
         Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        $again = $request->session()->get(Federation::SESSION_REAUTHENTICATE);
+        Federation::invalidate($request->session());
 
         // nur ein Pfad im eigenen Modul, nie eine fremde Adresse (keine offene Weiterleitung)
         $path = (string) config('eduksx.federation.after_logout', '/');
@@ -389,7 +395,16 @@ final class FederationController
             IdentClaims::revokeTaken($taken);   // erst jetzt, die Sitzung im Modul ist beendet (P221-6, AB6)
             $hint = $taken !== null && $taken['provider'] === $key ? $taken['id_token'] ?? null : null;
             if ($hint !== null && TokenClient::endSession($provider, $hint, $after)) {
+                if ($again === $provider->key) {
+                    $request->session()->forget(Federation::SESSION_REAUTHENTICATE);
+                }
+
                 return self::noReferrer(redirect($after)->with('status', __('eduksx::auth.federation_logout_done')));
+            }
+            if ($provider->isIdent()) {
+                // Die Sitzung dort kann noch offen sein: Im selben Browser gelangt niemand ohne neue Anmeldung hinein (#518, AB7).
+                // Nur Ident belegt eine neue Anmeldung sicher; bei anderen Anbietern bliebe die Person sonst ausgesperrt
+                $request->session()->put(Federation::SESSION_REAUTHENTICATE, $provider->key);
             }
             try {
                 $endpoint = $provider->isIdent() ? TokenClient::identEndSession($provider) : Discovery::metadata($provider)->endSessionEndpoint;
@@ -444,6 +459,19 @@ final class FederationController
         FederationAudit::record('login.failed', $request->route('provider') !== null ? (string) $request->route('provider') : null, $accountId, $e->reason);   // nie mit Organisation (AI2)
 
         return self::noReferrer(redirect((string) config('eduksx.auth.login_path', '/anmelden'))
-            ->with([Federation::FAILURE => self::message($e, $message ?? $e->message())] + self::setupLink($e)));
+            ->with([Federation::FAILURE => self::message($e, $message ?? $e->message())] + self::setupLink($e) + ($message === null ? self::otherAccount($request, $e) : [])));
+    }
+
+    /**
+     * «Mit einem anderen Konto anmelden» (#508): Der Anbieter nähme sonst wieder seine offene Sitzung, und jeder Versuch endete gleich.
+     * Nicht für eine angemeldete Person: Beim Verknüpfen führte der Link zu einer gewöhnlichen Anmeldung statt zum Verknüpfen.
+     *
+     * @return array<string, string>
+     */
+    private static function otherAccount(Request $request, FederationFailed $e): array
+    {
+        $provider = $request->route('provider');
+
+        return $e->refusesAccount() && is_string($provider) && self::user() === null ? [Federation::OTHER_ACCOUNT => route('eduksx.federation.redirect', ['provider' => $provider, 'konto' => self::CHOOSE])] : [];
     }
 }

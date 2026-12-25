@@ -295,4 +295,33 @@ final class RoleClaimTest extends TestCase
         $this->assertSame(RoleClaim::GUEST, $claim->actor);
         $this->assertSame('s-7', $claim->sessionId);
     }
+
+    /** VM20: Im Modul vergeben: ohne Quellrolle, befristet, eigener Eintrag. */
+    public function test_reads_module_assignment(): void
+    {
+        $claim = RoleClaim::read(self::example('modulzuweisung'), 'registry', self::ORGANIZATION, 'registry', self::at());
+
+        $this->assertSame([ClaimEntry::FUNCTION, ClaimEntry::MODULE], array_map(fn (ClaimEntry $e): string => $e->origin, $claim->entries));
+        $this->assertSame('', $claim->entries[1]->sourceRole);
+        $this->assertSame('m-4', $claim->entries[1]->assignment);
+        $this->assertSame([], $claim->suspended);
+        foreach (['modulzuweisung-gast', 'modulzuweisung-geerbt', 'modulzuweisung-mit-funktionsrolle', 'modulzuweisung-unbefristet'] as $name) {
+            $claims = json_decode((string) file_get_contents(Schemas::directory()."/v2/examples/oidc-claims/invalid/{$name}.json"), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertNotSame([], $this->reasons($claims), $name);
+        }
+    }
+
+    /** VM21: Ausgesetzte Rollen sind nie Einträge; steht eine Rolle in beiden Listen, gilt der Eintrag. */
+    public function test_reads_suspended_roles(): void
+    {
+        $claims = self::example('ausgesetzte-rolle');
+        $claim = RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at());
+        $this->assertSame(['reader'], array_map(fn (ClaimEntry $e): string => $e->role, $claim->entries));
+        $this->assertSame([['role' => 'editor', 'since' => '2026-12-23', 'until' => '2027-01-22']], $claim->suspended);
+
+        $claims['eduksx_roles']['suspended'][] = ['role' => 'reader', 'since' => '2026-12-23', 'until' => '2027-01-22'];
+        $claim = RoleClaim::read($claims, 'registry', self::ORGANIZATION, 'registry', self::at());
+        $this->assertSame(['editor'], array_column($claim->suspended, 'role'));
+        $this->assertCount(1, $claim->entries);
+    }
 }

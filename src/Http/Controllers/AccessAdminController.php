@@ -30,8 +30,15 @@ final class AccessAdminController
 
     private const STEPS = ['einreichen' => 'submit', 'freigeben' => 'approve', 'ablehnen' => 'reject', 'veroeffentlichen' => 'publish'];
 
+    /**
+     * Matrix und Einstieg: Wer sie nicht öffnen darf, kommt auf die erste Seite, die offen steht (#507), sonst 403.
+     */
     public function index(Request $request): BaseResponse
     {
+        $open = $request->hasSession() ? AccessAdmin::navigation($request) : [];
+        if (($open['index'] ?? true) === false && ($first = array_search(true, $open, true)) !== false) {
+            return redirect()->route('eduksx.access.'.str_replace('_', '-', $first))->withHeaders(self::HEADERS);
+        }
         $who = $this->who($request, [AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ]);
         $manifest = RoleMappings::manifest($who['organization']);
 

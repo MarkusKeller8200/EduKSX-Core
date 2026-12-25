@@ -15,6 +15,9 @@ use Throwable;
  * `spec/v2/access-assignment`) und die Besetzung als Stufe (IA8, `spec/v2/access-staffing`, #320, #339). Angemeldet wird mit dem Dienst-Token des Moduls (S2); Adresse und Token stehen in
  * `eduksx.access_state.ident_url` und `eduksx.access_state.token` (Umgebung, nie im Repository).
  *
+ * Für die Vergabe im Modul ({@see ModuleRoles}, #509) fragt er ausserdem die Rollen genannter Personen ab und stösst einen Schritt
+ * an. Deren Form beschreibt die OpenAPI von Ident; geprüft wird sie in {@see ModuleRoles}.
+ *
  * Jede Antwort wird gegen ihr Schema geprüft und muss zur Anfrage passen (Organisation, Modul, Zuweisung). Alles
  * andere ist ein Fehler (`IdentAccessFailed`), und der Aufrufer verweigert (R34). Fehlermeldungen nennen keine IDs
  * von Personen und nie das Token. Die Antworten werden hier nicht zwischengespeichert.
@@ -125,6 +128,70 @@ final class IdentAccessClient
         return ['level' => (string) $answer['level'], 'withdrawn_30d' => $answer['withdrawn_30d'] === true];
     }
 
+    /**
+     * Rollen des eigenen Moduls für genannte Personen, im Namen der angemeldeten (Architektur KONZEPT-ROLLEN §8m VM8). Nichts davon
+     * speichern oder protokollieren.
+     *
+     * @internal für {@see ModuleRoles}
+     *
+     * @param  list<string>  $subjects  Kennungen aus Ident, 1 bis 100
+     * @return array<string, mixed>
+     *
+     * @throws IdentAccessFailed
+     */
+    public static function moduleRolePeople(string $organizationId, #[\SensitiveParameter] string $actor, #[\SensitiveParameter] array $subjects): array
+    {
+        return self::send('post', 'access/module-roles/people', ['organization_id' => self::organization($organizationId), 'actor' => $actor, 'subjects' => $subjects], null);
+    }
+
+    /**
+     * Schritt an einer Rolle anstossen; ändert nichts, bis die Person ihn auf der Seite von Ident bestätigt (VM7).
+     *
+     * @internal für {@see ModuleRoles}
+     *
+     * @param  array<string, string>  $step  `actor`, `subject`, `role`, `action`, `return_path`, je nach Schritt `until` und `reason`
+     * @return array{id: string, url: string}
+     *
+     * @throws IdentAccessFailed
+     */
+    public static function startModuleRoleStep(string $organizationId, #[\SensitiveParameter] array $step): array
+    {
+        $answer = self::send('post', 'access/module-roles/steps', ['organization_id' => self::organization($organizationId)] + $step, null, 201);
+        $url = $answer['url'] ?? null;
+        $parts = is_string($url) ? parse_url($url) : false;
+        $own = parse_url((string) self::baseUrl());
+        // nur zur Seite von Ident selbst weiterleiten, nie an eine fremde Adresse
+        if (! is_string($url) || ! is_array($parts) || ! is_array($own) || strtolower($parts['scheme'] ?? '') !== 'https' || isset($parts['user']) || isset($parts['pass'])
+            || strtolower($parts['host'] ?? '') !== strtolower($own['host'] ?? '') || ($parts['port'] ?? 443) !== ($own['port'] ?? 443)
+            || ! is_string($answer['id'] ?? null) || ! Str::isUuid($answer['id'])) {
+            throw new IdentAccessFailed('Ident: Die Antwort zum Schritt hat nicht die erwartete Form.');
+        }
+
+        return ['id' => strtolower($answer['id']), 'url' => $url];
+    }
+
+    /**
+     * Ausgang eines angestossenen Schritts; null, solange er offen ist.
+     *
+     * @internal für {@see ModuleRoles}
+     *
+     * @throws IdentAccessFailed
+     */
+    public static function moduleRoleOutcome(string $id): ?string
+    {
+        if (! Str::isUuid($id)) {
+            throw new IdentAccessFailed('Ident: Ungültige Referenz des Schritts.');
+        }
+        $answer = self::send('get', 'access/module-roles/steps/'.strtolower($id), [], null);
+        $outcome = $answer['outcome'] ?? null;
+        if (! is_string($answer['id'] ?? null) || strtolower($answer['id']) !== strtolower($id) || ! in_array($answer['state'] ?? null, ['open', 'done'], true)
+            || ($answer['state'] === 'done' && ! is_string($outcome))) {
+            throw new IdentAccessFailed('Ident: Der Ausgang des Schritts hat nicht die erwartete Form.');
+        }
+
+        return $answer['state'] === 'done' ? $outcome : null;
+    }
+
     /** @return array<string, int> */
     private static function options(?int $since, bool $released): array
     {
@@ -152,9 +219,10 @@ final class IdentAccessClient
     /**
      * @param  'get'|'post'  $method
      * @param  array<string, mixed>  $data  Abfrage (GET) bzw. JSON-Inhalt (POST)
+     * @param  string|null  $schema  Schema der Antwort; null, wenn der Aufrufer die Form prüft
      * @return array<string, mixed>
      */
-    private static function send(string $method, string $path, array $data, string $schema): array
+    private static function send(string $method, string $path, #[\SensitiveParameter] array $data, ?string $schema, int $status = 200): array
     {
         $base = self::baseUrl();
         $token = self::token();
@@ -167,12 +235,12 @@ final class IdentAccessClient
         } catch (Throwable $e) {
             throw new IdentAccessFailed('Ident: nicht erreichbar ('.class_basename($e).').');
         }
-        if ($response->status() !== 200) {
-            throw new IdentAccessFailed('Ident: Antwort '.$response->status().'.');
+        if ($response->status() !== $status) {
+            throw new IdentAccessFailed('Ident: Antwort '.$response->status().'.', $response->status());
         }
         $data = json_decode($response->body());
-        if (! is_object($data) || Schemas::errors($schema, $data, 'v2') !== []) {
-            throw new IdentAccessFailed("Ident: Die Antwort entspricht nicht spec/v2/{$schema}.");
+        if (! is_object($data) || ($schema !== null && Schemas::errors($schema, $data, 'v2') !== [])) {
+            throw new IdentAccessFailed($schema === null ? 'Ident: Die Antwort ist kein Objekt.' : "Ident: Die Antwort entspricht nicht spec/v2/{$schema}.");
         }
 
         /** @var array<string, mixed> */

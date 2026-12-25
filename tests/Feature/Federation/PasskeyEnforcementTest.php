@@ -8,6 +8,7 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\AuthModeRefused;
+use EduKSX\Core\Federation\EmergencyAccounts;
 use EduKSX\Core\Federation\Events\PasskeyEnforcementChanged;
 use EduKSX\Core\Federation\Events\PasskeyEnforcementDisrupted;
 use EduKSX\Core\Federation\FederatedLogin;
@@ -557,6 +558,25 @@ final class PasskeyEnforcementTest extends TestCase
         $this->assertSame('on', PasskeyEnforcement::stage());
     }
 
+    /** NK1: Führt das Modul seine Notfallkonten über den Core, zählt nicht seine eigene Angabe, sondern die Prüfung des Core. */
+    public function test_enable_checks_the_emergency_accounts_of_the_core(): void
+    {
+        $accounts = new EnforcementEmergencyAccounts([['id' => self::ADMIN, 'privileged' => true]]);
+        Federation::accountsUsing($accounts);
+        config(['eduksx.federation.emergency_contacts' => 'technik@schule.example']);
+        $this->stage('ready');
+        $this->login(false, self::PASSKEY);
+        $this->stepUp(true, self::PASSKEY);
+        $enable = fn () => PasskeyEnforcement::enable($this->request(), $this->admin());
+        $this->refused('emergency_missing', $enable);   // nur eine Funktionsadresse
+        config(['eduksx.federation.emergency_contacts' => 'technik@schule.example, leitung@schule.example']);
+        $accounts->code = false;
+        $this->refused('emergency_missing', $enable);   // ohne zweiten Faktor
+        $accounts->code = true;
+        $enable();
+        $this->assertSame('on', PasskeyEnforcement::stage());
+    }
+
     public function test_ready_falls_back_after_seven_days(): void
     {
         Event::fake([PasskeyEnforcementChanged::class]);
@@ -666,7 +686,7 @@ final class PasskeyEnforcementTest extends TestCase
 }
 
 /** Konten im Speicher, mit zwei bereiten Notfallkonten. */
-final class EnforcementTestAccounts implements AccountResolver, PasskeyEnforcementAccounts
+class EnforcementTestAccounts implements AccountResolver, PasskeyEnforcementAccounts
 {
     public int $emergency = 2;
 
@@ -753,4 +773,34 @@ final class EnforcementTestAccounts implements AccountResolver, PasskeyEnforceme
     }
 
     public function deactivate(string $accountId): void {}
+}
+
+/** Dieselben Konten in einem Modul, das seine Notfallkonten über den Core führt. */
+final class EnforcementEmergencyAccounts extends EnforcementTestAccounts implements EmergencyAccounts
+{
+    public bool $code = true;
+
+    public function emergencyAccount(int $number): Authenticatable
+    {
+        return new GenericUser(['id' => 'notfall-'.$number, 'remember_token' => null]);
+    }
+
+    public function isEmergency(Authenticatable $account): bool
+    {
+        return str_starts_with((string) $account->getAuthIdentifier(), 'notfall-');
+    }
+
+    public function hasEmergencyCode(Authenticatable $account): bool
+    {
+        return $this->code;
+    }
+
+    public function storeEmergencyAccount(int $number, string $login, string $password, string $totpSecret, int $totpStep): Authenticatable
+    {
+        return $this->emergencyAccount($number);
+    }
+
+    public function lockEmergencyAccount(Authenticatable $account): void {}
+
+    public function removeEmergencyAccount(Authenticatable $account): void {}
 }

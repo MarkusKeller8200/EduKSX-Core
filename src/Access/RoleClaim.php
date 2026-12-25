@@ -27,6 +27,11 @@ use Exception;
  * - Trägt das Token auch `eduksx_platform`, nennen beide Claims dieselbe Art des Akteurs (F10)
  * - Quellrolle mit gültigem Schlüssel (R20); abgelaufene Einträge zählen nicht (Ablauf exklusiv)
  *
+ * - Im Modul vergebene Rollen (`origin` = `module`, #509): ohne Quellrolle, nie geerbt oder delegiert, nur für Personen
+ *
+ * Im Modul ausgesetzte Rollen ({@see $suspended}, Architektur VM21) sind nie Einträge und geben kein Recht. Sie dienen nur der
+ * Rechteübersicht der Person ({@see RightsOverview}): nicht speichern, protokollieren, exportieren oder auswerten.
+ *
  * Der Claim ersetzt nicht die Prüfung gegen den Sperr- und Sicherheitsversionsstand (R38); sie folgt beim Zugriff.
  *
  * @experimental
@@ -59,6 +64,7 @@ final readonly class RoleClaim
      * @param  bool  $secondFactor  true: Anmeldung mit zweitem Faktor (`amr` enthält `mfa`, #402)
      * @param  string  $actor  Art des Akteurs aus dem Token: `person`, `guest` oder `service` (E60)
      * @param  string  $source  Quelle der Zuweisungen: {@see AccessState::LOCAL} oder {@see AccessState::IDENT}, aus dem Aussteller des Tokens (MX2)
+     * @param  list<array{role: string, since: string, until: string}>  $suspended  im Modul ausgesetzte Rollen der Person, Tage als `JJJJ-MM-TT`
      */
     private function __construct(
         public string $subject,
@@ -71,6 +77,7 @@ final readonly class RoleClaim
         public bool $secondFactor = false,
         public string $actor = self::PERSON,
         public string $source = AccessState::IDENT,
+        #[\SensitiveParameter] public array $suspended = [],
     ) {}
 
     /**
@@ -111,7 +118,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, source_role: string, valid_from?: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>}} $data */
+        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, origin?: string, source_role?: string, valid_from?: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>, suspended?: list<array{role: string, since: string, until: string}>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         if (! isset($data['eduksx_roles'])) {
@@ -139,6 +146,10 @@ final readonly class RoleClaim
 
         $entries = [];
         foreach ($roles['modules'][$module] ?? [] as $entry) {
+            $origin = $entry['origin'] ?? ClaimEntry::FUNCTION;
+            if ($origin === ClaimEntry::MODULE && ($roles['actor'] !== self::PERSON || $entry['inherited'] || ($entry['delegated'] ?? false) || ! isset($entry['valid_until']))) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: im Modul vergeben nur an Personen, befristet, nicht geerbt und nicht delegiert (VM20).";
+            }
             foreach (array_keys($entry['scopes']) as $type) {
                 $type = (string) $type;
                 if (! ScopeTypes::has($type)) {
@@ -147,8 +158,8 @@ final readonly class RoleClaim
                     $reasons[] = "Zuweisung «{$entry['assignment']}»: Geltungsbereich «{$type}» steht nie im Token (E45).";
                 }
             }
-            if (RoleCatalog::keyProblems($entry['source_role']) !== []) {
-                $reasons[] = "Zuweisung «{$entry['assignment']}»: Quellrolle «{$entry['source_role']}» ist kein gültiger Schlüssel (R20).";
+            if ($origin !== ClaimEntry::MODULE && RoleCatalog::keyProblems($entry['source_role'] ?? '') !== []) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: Quellrolle «".($entry['source_role'] ?? '').'» ist kein gültiger Schlüssel (R20).';
             }
             try {
                 $validUntil = isset($entry['valid_until']) ? new DateTimeImmutable($entry['valid_until']) : null;
@@ -162,11 +173,12 @@ final readonly class RoleClaim
                 scopes: $entry['scopes'],
                 inherited: $entry['inherited'],
                 assignment: $entry['assignment'],
-                sourceRole: $entry['source_role'],
+                sourceRole: $origin === ClaimEntry::MODULE ? '' : (string) ($entry['source_role'] ?? ''),
                 validUntil: $validUntil,
                 delegated: $entry['delegated'] ?? false,
                 delegatedFrom: $entry['delegated_from'] ?? null,
                 validFrom: HeldFor::parse($entry['valid_from'] ?? null),
+                origin: $origin,
             );
         }
         if ($roles['actor'] === self::GUEST && ! isset($data['sid'])) {
@@ -176,7 +188,23 @@ final readonly class RoleClaim
             throw new InvalidRoleClaim($reasons);
         }
 
-        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, in_array('mfa', $data['amr'] ?? [], true), $roles['actor'], ($data['iss'] ?? null) === LocalClaim::ISSUER ? AccessState::LOCAL : AccessState::IDENT);
+        return new self($data['sub'], strtolower($roles['organization_id']), $roles['version'], (new DateTimeImmutable('@'.$data['exp']))->setTimezone(new DateTimeZone('UTC')), $entries, $data['sid'] ?? null, $data['auth_time'] ?? null, in_array('mfa', $data['amr'] ?? [], true), $roles['actor'], ($data['iss'] ?? null) === LocalClaim::ISSUER ? AccessState::LOCAL : AccessState::IDENT,
+            $roles['actor'] === self::PERSON ? self::suspended($roles['suspended'] ?? [], $entries) : []);
+    }
+
+    /**
+     * Ausgesetzte Rollen ohne jene, die das Token zugleich als Eintrag führt: Dann gilt der Eintrag (VM21). Den Widerspruch
+     * meldet {@see IdentClaims}.
+     *
+     * @param  list<array{role: string, since: string, until: string}>  $suspended
+     * @param  list<ClaimEntry>  $entries
+     * @return list<array{role: string, since: string, until: string}>
+     */
+    private static function suspended(#[\SensitiveParameter] array $suspended, array $entries): array
+    {
+        $held = array_map(fn (ClaimEntry $entry): string => $entry->role, $entries);
+
+        return array_values(array_filter($suspended, fn (array $each): bool => ! in_array($each['role'], $held, true)));
     }
 
     /**

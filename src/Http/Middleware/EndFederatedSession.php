@@ -37,8 +37,7 @@ final class EndFederatedSession
         if ($user !== null) {
             $guard->logout();
         }
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        Federation::invalidate($request->session());
 
         return $request->expectsJson()
             ? response()->json(['message' => __('eduksx::auth.session_ended_by_provider')], 401)

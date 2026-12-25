@@ -38,6 +38,7 @@ return [
     'federation_link_ambiguous' => 'Il vostro account è collegato a più accessi presso questo fornitore. Finché non è chiarito quale vale, l\'accesso tramite il fornitore non è possibile. Rivolgetevi alla gestione utenti della vostra organizzazione.',
     'federation_account_linked' => 'Questo account è già collegato a un altro accesso presso questo fornitore. Rimuovete prima il collegamento esistente o rivolgetevi alla gestione utenti della vostra organizzazione.',
     'federation_organization_refused' => 'Questo accesso non è valido per questa applicazione. Verifichi in EduKSX-Ident quale organizzazione è selezionata o si rivolga al servizio responsabile dell’applicazione.',
+    'federation_other_account' => 'Accedi con un altro account',
     'federation_organization_changed' => 'La sessione è stata chiusa perché la Sua organizzazione è cambiata. Acceda di nuovo.',
     'federation_account_title' => 'Creare un account',
     'federation_account_hint' => 'Accede qui per la prima volta. Se continua, viene creato un account e riceviamo questi dati dal Suo accesso:',
