@@ -47,6 +47,31 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   für Mitarbeitende ausgegraut die Rollen aus dem neuen freiwilligen Schlüssel `overview_roles` im Manifest. Keine Migration. **Im Modul:** Texte mit
   `Access\DescribesRights` liefern und den Baustein `RightsOverview` aus EduKSX-UI einbauen; `overview_roles` erst ergänzen, wenn Ident den Schlüssel
   kennt. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
+
+### Geändert
+- **Neue Anmeldung nach unvollständiger Abmeldung (#518; Plan OIDC AM34; KONZEPT-ANMELDUNG AB7):** Nimmt Ident die Abmeldung nicht an, verlangt die
+  nächste Anmeldung im selben Browser `prompt=login`, bis sie gelingt. Das gilt auch, wenn das Modul `Federation::start()` selbst aufruft.
+  **Im Modul:** Eine eigene Abmeldung verwirft die Sitzung mit `Federation::invalidate()` statt `invalidate()`, sonst geht der Vermerk verloren.
+- **Protokoll zum Lösen bis zum Ende der Sperre (#519; VK4 h):** Hat der Bestandsabgleich gelöst, bleiben die Einträge dazu, solange das
+  Konto beim Anbieter gesperrt ist, höchstens zehn Jahre. Keine Migration.
+- **Links in Registrierungs-Mails aus `APP_URL` (#520):** nicht mehr aus der Adresse der Anfrage. Module mit mehreren Adressen verschicken damit
+  immer die aus `APP_URL`.
+- **Suchmaschinen bei Störung gesperrt (#521):** Sind die Einstellungen nicht lesbar, gilt nicht mehr die Vorgabe. Neu sagt `Settings::isReadable()`, ob
+  ein Wert bekannt ist. Wer den Schalter `eduksx.search_index.setting` ohne Tabelle `settings` nutzt, setzt ihn über die Umgebung.
+- **Schalter lesen `off` und `no` als aus (#512):** Alle Schalter in `config/eduksx.php` verstehen `off`, `no`, `0`, `false` und leer als aus. Andere
+  Texte, die sich nicht lesen lassen, gelten wie bisher als ein, damit kein Schutz still wegfällt. **Im Betrieb:** Steht irgendwo `off` oder `no`,
+  war der Schalter bisher ein und ist es nun nicht mehr.
+
+## [0.12.0] – 2026-12-25
+
+**Umstieg für Module in Kürze:** Version einspielen und zusammen mit dem Update die Migrationen übernehmen und ausführen, je nach Nutzung:
+`vendor:publish` mit `--tag=eduksx-access-state-migrations`, `eduksx-access-assignment-migrations`, `eduksx-federation-migrations`,
+`eduksx-ident-reconciliation-migrations` und `eduksx-service-account-migrations`. Module mit Rollen aus Ident brauchen ein Ident ab
+0.4.0-beta.8. Module, die Ident nur zum Anmelden nutzen, setzen `EDUKSX_FEDERATION_LOGIN_ONLY` und lassen ihre Anwendung in Ident
+entsprechend eintragen. Die Passkey-Pflicht (#396) ist ab Werk aus und noch nicht mit echtem Ident erprobt. Was auf test noch zu prüfen
+ist, steht in #532.
+
+### Hinzugefügt
 - **Dienste mit Token von Ident: Organisation, Sperre, Form (#445, #449, #454; Rollenkonzept 1.54, E118; Architektur RO26):** Weiterhin ab Werk
   aus. Ein Token gilt nur für die Organisationen der Instanz (`EDUKSX_IDENT_SERVICE_ORGANIZATIONS` oder
   `IdentServiceTokens::organizationsUsing()`), ohne Angabe gilt keines. Wird ein Dienst in Ident gesperrt, endet der Zugang sofort; ohne
@@ -199,18 +224,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Passkey geschah. `Testing\FakeIdent` kennt neu `$passkeyRequired`.
 
 ### Geändert
-- **Neue Anmeldung nach unvollständiger Abmeldung (#518; Plan OIDC AM34; KONZEPT-ANMELDUNG AB7):** Nimmt Ident die Abmeldung nicht an, verlangt die
-  nächste Anmeldung im selben Browser `prompt=login`, bis sie gelingt. Das gilt auch, wenn das Modul `Federation::start()` selbst aufruft.
-  **Im Modul:** Eine eigene Abmeldung verwirft die Sitzung mit `Federation::invalidate()` statt `invalidate()`, sonst geht der Vermerk verloren.
-- **Protokoll zum Lösen bis zum Ende der Sperre (#519; VK4 h):** Hat der Bestandsabgleich gelöst, bleiben die Einträge dazu, solange das
-  Konto beim Anbieter gesperrt ist, höchstens zehn Jahre. Keine Migration.
-- **Links in Registrierungs-Mails aus `APP_URL` (#520):** nicht mehr aus der Adresse der Anfrage. Module mit mehreren Adressen verschicken damit
-  immer die aus `APP_URL`.
-- **Suchmaschinen bei Störung gesperrt (#521):** Sind die Einstellungen nicht lesbar, gilt nicht mehr die Vorgabe. Neu sagt `Settings::isReadable()`, ob
-  ein Wert bekannt ist. Wer den Schalter `eduksx.search_index.setting` ohne Tabelle `settings` nutzt, setzt ihn über die Umgebung.
-- **Schalter lesen `off` und `no` als aus (#512):** Alle Schalter in `config/eduksx.php` verstehen `off`, `no`, `0`, `false` und leer als aus. Andere
-  Texte, die sich nicht lesen lassen, gelten wie bisher als ein, damit kein Schutz still wegfällt. **Im Betrieb:** Steht irgendwo `off` oder `no`,
-  war der Schalter bisher ein und ist es nun nicht mehr.
 - **Betriebsumgebung überall gleich erkannt (#463):** `APP_ENV=production` und `APP_ENV=prod` gelten in allen Prüfungen als Betrieb
   (`Module::isProduction()`). Wer `prod` verwendet, bestätigt lokale Zuweisungen jetzt auch dort mit
   `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION` (E59), und die Seiten für Suchmaschinen verhalten sich wie im Betrieb.

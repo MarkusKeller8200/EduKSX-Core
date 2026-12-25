@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 25.12.2026 (97): Version 0.12.0 freigegeben: Rollen und Konten aus Ident samt Bestandsabgleich, lokale Zuweisungen neben Ident,
+> Dienste mit Token von Ident, Rollenkonzept bis 1.54. Der Code ist derselbe wie in 0.12.0-beta.13. Belege auf test, die noch fehlen, stehen
+> in #532; die Passkey-Pflicht (#396) wird mit 0.13.0 erprobt.
 > Stand 24.12.2026 (96): Rollenkonzept 1.59 (E123, F123): Übertritt nach EduKSX-Architektur I19, Fall A mit Vorschlag und Bestätigung (#527).
 > Neuer Geltungsbereich `transition_case`, Schemas auf dem Stand EduKSX-Architektur 3e0dea9. Keine Migration. #528 (Übergabe lokaler Rollen) folgt nach
 > der fertigen Ident 0.4.0.

@@ -11,35 +11,41 @@ danach wird er geschlossen.
 | --- | --- |
 | Vorabversion 0.12.0-beta.1 mit #396 (Teil Ident), #413, #442, #447, #455; Freigabe per Kachel vom 23.12.2026, gilt auch für weitere Betas von 0.12.0, nicht für die fertige Version | Erledigt |
 | Vorabversion 0.12.0-beta.2: Manifeststand nur für lokale Claims (F108 t), Angaben für den eigenen Abschluss (#414), beides Befunde aus dem Glossary | Erledigt |
-| Vorabversion 0.12.0-beta.3: #473, #474, #475, #478, #479, freigegeben per Kachel vom 23.12.2026; auf test zu prüfen | Im Test |
-| #470: Zugangsrolle ohne Rechte (Architektur RO27, Rollenkonzept 1.47), freigegeben per Kachel vom 23.12.2026; Ruhen und Löschen führt das Modul | Im Test |
-| #481: Feste Rolle der Notfallkonten gibt ihr Recht frei (F108 p), freigegeben per Kachel vom 23.12.2026; Seite «Notfallkonto» der Registry auf test prüfen | Im Test |
-| Vorabversion 0.12.0-beta.4 mit #470 und #481 | Im Test |
-| Vorabversion 0.12.0-beta.5 mit #472, #476, #477, #485 (Rollenkonzept 1.48) und dem Abmelden nach FA8; freigegeben per Kacheln vom 23.12.2026. Zwei Migrationen sind Pflicht (`triggered_by_ids`, `resumed_at`) | Im Test |
-| Vorabversion 0.12.0-beta.6 (veröffentlicht 23.12.2026) mit #487 und #489; freigegeben per Kachel vom 23.12.2026. Module ohne Rollen aus Ident setzen `EDUKSX_FEDERATION_LOGIN_ONLY` | Im Test |
-| #489: Name und Adresse in einer zweiten Anfrage (FA8, Plan OIDC AM24); Registry und Glossary #826 setzen `OffersAccount` um | Im Test |
-| #487: Token ohne Rolle nur bei «nur Anmeldung», Ende der Sitzung bei gewechselter Organisation (OA5, OA6, AM25) | Im Test |
-| Vorabversion 0.12.0-beta.7 (veröffentlicht 23.12.2026) mit #468 und #488; freigegeben per Kacheln vom 23.12.2026. Migration `2026_12_23_000200_add_released_rights_to_access_states` ist Pflicht; Module mit Rollen aus Ident brauchen Ident ab 0.4.0-beta.5 | Im Test |
-| #488: Abgleich je Konto ohne Organisation (BA17); Glossary #820 setzt `RestsAccounts` um | Im Test |
-| #468: Rechte aus Ident nur nach der Freigabe der Schule (Rollenkonzept 1.49, E113); auf test mit einem Update des Glossary prüfen | Im Test |
-| Vorabversion 0.12.0-beta.8 (veröffentlicht 23.12.2026) mit #493 und #495; freigegeben per Kacheln vom 23.12.2026. Reihenfolge auf test: zuerst Ident, dann das Glossary mit `access_role` | Im Test |
-| #493: Zugangsrolle mit `access_role` gekennzeichnet (GR1, Rollenkonzept 1.50, E114); Ident #180 | Im Test |
-| #495: Bestandsabgleich weckt ruhende Konten bei `active` auch ohne Vermerk (`RestsAccounts::wakeResting()`) | Im Test |
-| Vorabversion 0.12.0-beta.9 (veröffentlicht 23.12.2026) mit #497; freigegeben per Kachel vom 23.12.2026. Zwei Migrationen sind Pflicht (`identity_link_block_identities`, `confirmed_by_ids`) | Im Test |
-| #497: Sperre je Identität und weitere Anlässe nach VK14 (Rollenkonzept 1.51, E115); Glossary #834, Registry | Im Test |
-| #497: nach der Freigabe nur das bisherige Konto (Architektur VK4 a, Rollenkonzept 1.52, E116) | Im Test |
-| Vorabversion 0.12.0-beta.11 (veröffentlicht 23.12.2026) mit #502: Bestandsabgleich weckt nach Schritt 2 gesperrte Konten bei `active` (`WakesMemberships`, GR11); freigegeben per Kachel vom 23.12.2026; die Registry setzt die Schnittstelle um | Im Test |
-| #504: eigene Meldung, wenn Ident kein Token ausstellt (`token_refused`, gleicher Text wie OA8) | Im Test |
-| Vorabversion 0.12.0-beta.10 (veröffentlicht 23.12.2026) mit #497 (E116) und #500; freigegeben per Kacheln vom 23.12.2026. Migration `identity_link_requests` ist Pflicht | Im Test |
-| #500: Zugang nach dem Lösen über die Kontoverwaltung, falsch verknüpftes Konto (VK4 b und d, Rollenkonzept 1.53, E117); Glossary und Registry bauen die Seite | Im Test |
-| #435, #441, #460, #462, #463, #464: kleine Punkte der 0.12.0, umgesetzt nach dem Auftrag von Markus vom 23.12.2026 («alles selber entscheiden»); auf test prüfen | Im Test |
+| Vorabversion 0.12.0-beta.3: #473, #474, #475, #478, #479, freigegeben per Kachel vom 23.12.2026; auf test zu prüfen | Erledigt |
+| #470: Zugangsrolle ohne Rechte (Architektur RO27, Rollenkonzept 1.47), freigegeben per Kachel vom 23.12.2026; Ruhen und Löschen führt das Modul | Erledigt |
+| #481: Feste Rolle der Notfallkonten gibt ihr Recht frei (F108 p), freigegeben per Kachel vom 23.12.2026; Seite «Notfallkonto» der Registry auf test prüfen | Erledigt |
+| Vorabversion 0.12.0-beta.4 mit #470 und #481 | Erledigt |
+| Vorabversion 0.12.0-beta.5 mit #472, #476, #477, #485 (Rollenkonzept 1.48) und dem Abmelden nach FA8; freigegeben per Kacheln vom 23.12.2026. Zwei Migrationen sind Pflicht (`triggered_by_ids`, `resumed_at`) | Erledigt |
+| Vorabversion 0.12.0-beta.6 (veröffentlicht 23.12.2026) mit #487 und #489; freigegeben per Kachel vom 23.12.2026. Module ohne Rollen aus Ident setzen `EDUKSX_FEDERATION_LOGIN_ONLY` | Erledigt |
+| #489: Name und Adresse in einer zweiten Anfrage (FA8, Plan OIDC AM24); Registry und Glossary #826 setzen `OffersAccount` um | Erledigt |
+| #487: Token ohne Rolle nur bei «nur Anmeldung», Ende der Sitzung bei gewechselter Organisation (OA5, OA6, AM25) | Erledigt |
+| Vorabversion 0.12.0-beta.7 (veröffentlicht 23.12.2026) mit #468 und #488; freigegeben per Kacheln vom 23.12.2026. Migration `2026_12_23_000200_add_released_rights_to_access_states` ist Pflicht; Module mit Rollen aus Ident brauchen Ident ab 0.4.0-beta.5 | Erledigt |
+| #488: Abgleich je Konto ohne Organisation (BA17); Glossary #820 setzt `RestsAccounts` um | Erledigt |
+| #468: Rechte aus Ident nur nach der Freigabe der Schule (Rollenkonzept 1.49, E113); auf test mit einem Update des Glossary prüfen | Erledigt |
+| Vorabversion 0.12.0-beta.8 (veröffentlicht 23.12.2026) mit #493 und #495; freigegeben per Kacheln vom 23.12.2026. Reihenfolge auf test: zuerst Ident, dann das Glossary mit `access_role` | Erledigt |
+| #493: Zugangsrolle mit `access_role` gekennzeichnet (GR1, Rollenkonzept 1.50, E114); Ident #180 | Erledigt |
+| #495: Bestandsabgleich weckt ruhende Konten bei `active` auch ohne Vermerk (`RestsAccounts::wakeResting()`) | Erledigt |
+| Vorabversion 0.12.0-beta.9 (veröffentlicht 23.12.2026) mit #497; freigegeben per Kachel vom 23.12.2026. Zwei Migrationen sind Pflicht (`identity_link_block_identities`, `confirmed_by_ids`) | Erledigt |
+| #497: Sperre je Identität und weitere Anlässe nach VK14 (Rollenkonzept 1.51, E115); Glossary #834, Registry | Erledigt |
+| #497: nach der Freigabe nur das bisherige Konto (Architektur VK4 a, Rollenkonzept 1.52, E116) | Erledigt |
+| Vorabversion 0.12.0-beta.11 (veröffentlicht 23.12.2026) mit #502: Bestandsabgleich weckt nach Schritt 2 gesperrte Konten bei `active` (`WakesMemberships`, GR11); freigegeben per Kachel vom 23.12.2026; die Registry setzt die Schnittstelle um | Erledigt |
+| #504: eigene Meldung, wenn Ident kein Token ausstellt (`token_refused`, gleicher Text wie OA8) | Erledigt |
+| Vorabversion 0.12.0-beta.10 (veröffentlicht 23.12.2026) mit #497 (E116) und #500; freigegeben per Kacheln vom 23.12.2026. Migration `identity_link_requests` ist Pflicht | Erledigt |
+| #500: Zugang nach dem Lösen über die Kontoverwaltung, falsch verknüpftes Konto (VK4 b und d, Rollenkonzept 1.53, E117); Glossary und Registry bauen die Seite | Erledigt |
+| #435, #441, #460, #462, #463, #464: kleine Punkte der 0.12.0, umgesetzt nach dem Auftrag von Markus vom 23.12.2026 («alles selber entscheiden»); auf test prüfen | Erledigt |
 | #441, Schreibweise der Ziele: bleibt klein geschrieben. Kontokennungen sind UUIDs oder Zahlen (Ident), Unterschiede nur in der Schreibweise kommen nicht vor | Erledigt |
 | #484: Das Modul auch bei «removed» fragen weicht von BA10 ab; nach 0.13.0 verschoben, zuerst Nachtrag in EduKSX-Architektur (`triage`) | Offen |
-| #445, #446, #449, #454: Dienste mit Token von Ident (Rollenkonzept 1.54, E118); umgesetzt nach demselben Auftrag. Ab Werk aus; vor dem Einschalten in einem Modul auf test mit Ident erproben | Im Test |
+| #445, #446, #449, #454: Dienste mit Token von Ident (Rollenkonzept 1.54, E118); umgesetzt nach demselben Auftrag. Ab Werk aus; vor dem Einschalten in einem Modul auf test mit Ident erproben | Erledigt |
 | #446 wirkt auch auf bestehende Servicekonten: Module ohne Manifest nach Schema 2 nennen ihre technischen Scopes in `technical_scopes`, sonst steht jeder Aufruf einzeln im Protokoll (betrifft Ident: Abruf des Sperrstands) | Offen |
-| Vorabversion 0.12.0-beta.12 (23.12.2026) mit #435, #441, #445, #446, #449, #454, #460, #462, #463, #464; eine empfohlene Migration (Index im Protokoll der Servicekonten). Betas der 0.12.0 sind per Kachel vom 23.12.2026 freigegeben | Im Test |
-| #524: Sitzungen enden beim Zurückspielen vor Löschregister und Schritten des Moduls; Ausnahme für das ID-Token (AB1) in AM29 festgehalten. Freigegeben per Kachel vom 24.12.2026 für 0.12.0 | Im Test |
-| Vorabversion 0.12.0-beta.13 mit #524; keine Migration, keine Anpassung im Modul nötig | Im Test |
+| Vorabversion 0.12.0-beta.12 (23.12.2026) mit #435, #441, #445, #446, #449, #454, #460, #462, #463, #464; eine empfohlene Migration (Index im Protokoll der Servicekonten). Betas der 0.12.0 sind per Kachel vom 23.12.2026 freigegeben | Erledigt |
+| #524: Sitzungen enden beim Zurückspielen vor Löschregister und Schritten des Moduls; Ausnahme für das ID-Token (AB1) in AM29 festgehalten. Freigegeben per Kachel vom 24.12.2026 für 0.12.0 | Erledigt |
+| Vorabversion 0.12.0-beta.13 mit #524; keine Migration, keine Anpassung im Modul nötig | Erledigt |
+| #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
+| Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
+| 34 Issues geschlossen, Release 0.12.0 (Freigabe per Kachel vom 25.12.2026) | Erledigt |
+| Auf test noch nicht nachgewiesene Punkte zu #454, #455, #481, #500, #502, #524, gesammelt in #532 (0.13.0, `triage`) | Offen |
+| #396 (Passkey-Pflicht) und #465 nach 0.13.0 verschoben | Offen |
+| Übernahme in den Modulen: Glossary 0.24.0, Registry, Ident 0.4.0 | Offen |
 | #506: Rechteübersicht der Person (Rollenkonzept 1.55, E119), Vorbau für 0.13.0; danach je Modul Texte und Seite (Issues legt der Koordinator an), Ident muss `overview_roles` kennen, bevor ein Modul ihn nennt | Im Test |
 | #508: «Mit einem anderen Konto anmelden» (Plan OIDC AM31), Vorbau für 0.13.0; auf test erproben, ob Zitadel und die Brücke `prompt=select_account` umsetzen, danach Link in den Modulen | Im Test |
 | #507: Einstieg in die Rechteverwaltung, leichte Stufe auf der Seite «Plattformbetrieb» (Rollenkonzept 1.56, E120), Vorbau für 0.13.0; auf test prüfen | Im Test |
@@ -60,9 +66,7 @@ danach wird er geschlossen.
 | #518 bis #521: Freigabe durch den Koordinator im Rahmen des Auftrags vom 23.12.2026, von Projektverantwortliche:r zu bestätigen | Offen |
 | #527: Rollenkonzept 1.59 (E123, F123) zum Übertritt, freigegeben per Kachel vom 24.12.2026, samt Geltungsbereich `transition_case` für Fall C; Schemas auf dem Stand EduKSX-Architektur 3e0dea9 | Im Test |
 | #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; Schema liegt vor (`access-proposals`), gebaut wird nach der fertigen Ident 0.4.0 | Offen |
-| #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
-| Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
-| Issues der 0.12.0 abhaken, danach Kachel für die fertige 0.12.0. Belege und Empfehlung je Issue: [Prüfliste](pruefung/PRUEFUNG-0-12-0-testlisten-2026-12.md) | Offen |
+| Danach PR 513 (Vorbau 0.13.0) mergen, mit eigener Kachel | Offen |
 
 ## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
 
