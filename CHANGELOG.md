@@ -49,6 +49,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   kennt. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
 
 ### Geändert
+- **`eduksx-msi` teilt die Mutationstests nach gemessener Laufzeit (#386):** `gruppen` kennt `--dauer` und `--sekunden` und teilt eine schwere Datei
+  nach Mutatoren (neue Felder `mutatoren` und `ohne` je Gruppe, neuer Aufruf `konfiguration`). Ohne diese Angaben bleibt die Aufteilung wie bisher.
 - **Neue Anmeldung nach unvollständiger Abmeldung (#518; Plan OIDC AM34; KONZEPT-ANMELDUNG AB7):** Nimmt Ident die Abmeldung nicht an, verlangt die
   nächste Anmeldung im selben Browser `prompt=login`, bis sie gelingt. Das gilt auch, wenn das Modul `Federation::start()` selbst aufruft.
   **Im Modul:** Eine eigene Abmeldung verwirft die Sitzung mit `Federation::invalidate()` statt `invalidate()`, sonst geht der Vermerk verloren.

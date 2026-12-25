@@ -195,5 +195,5 @@ jobs:
           BASE: origin/${{ github.base_ref }}
         run: |
           if git diff --quiet "$BASE"...HEAD -- src; then echo "Keine Änderungen in src/."; exit 0; fi
-          infection --threads=max --git-diff-filter=AM --git-diff-base="$BASE" --log-verbosity=all --no-progress --ignore-msi-with-no-mutations
+          infection --threads=max --git-diff-filter=AM --git-diff-base="$BASE" --log-verbosity=all --no-progress --only-covering-test-cases --ignore-msi-with-no-mutations
           php bin/eduksx-msi build/infection.json --bereiche=tests/bausteine.php | tee -a "$GITHUB_STEP_SUMMARY" || true
