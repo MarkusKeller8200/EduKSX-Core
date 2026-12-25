@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 25.12.2026 (97): Version 0.12.0 freigegeben: Rollen und Konten aus Ident samt Bestandsabgleich, lokale Zuweisungen neben Ident,
+> Dienste mit Token von Ident, Rollenkonzept bis 1.54. Der Code ist derselbe wie in 0.12.0-beta.13. Belege auf test, die noch fehlen, stehen
+> in #532; die Passkey-Pflicht (#396) wird mit 0.13.0 erprobt.
+>
 > Stand 24.12.2026 (90): Vorabversion 0.12.0-beta.13 mit #524 (Sitzungen enden beim Zurückspielen vor allen weiteren Schritten). Keine Migration.
 > Offen für 0.12.0: #455 auf test, danach Freigabe der fertigen Version.
 >

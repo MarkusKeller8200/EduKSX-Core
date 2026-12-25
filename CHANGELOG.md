@@ -6,6 +6,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.12.0] – 2026-12-25
+
+**Umstieg für Module in Kürze:** Version einspielen und zusammen mit dem Update die Migrationen übernehmen und ausführen, je nach Nutzung:
+`vendor:publish` mit `--tag=eduksx-access-state-migrations`, `eduksx-access-assignment-migrations`, `eduksx-federation-migrations`,
+`eduksx-ident-reconciliation-migrations` und `eduksx-service-account-migrations`. Module mit Rollen aus Ident brauchen ein Ident ab
+0.4.0-beta.8. Module, die Ident nur zum Anmelden nutzen, setzen `EDUKSX_FEDERATION_LOGIN_ONLY` und lassen ihre Anwendung in Ident
+entsprechend eintragen. Die Passkey-Pflicht (#396) ist ab Werk aus und noch nicht mit echtem Ident erprobt. Was auf test noch zu prüfen
+ist, steht in #532.
+
 ### Hinzugefügt
 - **Dienste mit Token von Ident: Organisation, Sperre, Form (#445, #449, #454; Rollenkonzept 1.54, E118; Architektur RO26):** Weiterhin ab Werk
   aus. Ein Token gilt nur für die Organisationen der Instanz (`EDUKSX_IDENT_SERVICE_ORGANIZATIONS` oder
