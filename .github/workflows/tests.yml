@@ -72,7 +72,7 @@ jobs:
 
       - name: Abhängigkeiten
         if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' }}
-        run: composer install --no-interaction --no-progress
+        uses: ./.github/actions/abhaengigkeiten
 
       - name: Prüfungen mit SQLite (Abdeckung je Bereich)
         if: ${{ steps.plan.outputs.nur_doku != 'true' && hashFiles('composer.json') != '' }}
@@ -137,7 +137,7 @@ jobs:
 
       - name: Abhängigkeiten
         if: ${{ steps.plan.outputs.nur_doku != 'true' }}
-        run: composer install --no-interaction --no-progress
+        uses: ./.github/actions/abhaengigkeiten
 
       - name: Tests mit PostgreSQL 17
         if: ${{ steps.plan.outputs.nur_doku != 'true' }}
@@ -186,7 +186,7 @@ jobs:
 
       - name: Abhängigkeiten
         if: ${{ steps.plan.outputs.nur_doku != 'true' }}
-        run: composer install --no-interaction --no-progress
+        uses: ./.github/actions/abhaengigkeiten
 
       - name: Infection für geänderte Dateien
         if: ${{ steps.plan.outputs.nur_doku != 'true' }}

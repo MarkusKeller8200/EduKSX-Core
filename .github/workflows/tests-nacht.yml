@@ -49,7 +49,9 @@ jobs:
           coverage: none
 
       - name: Abhängigkeiten
-        run: composer install --no-interaction --no-progress
+        uses: ./.github/actions/abhaengigkeiten
+        with:
+          speicher: ''   # Umgebung mit Zugangsdaten: kein gemeinsamer Zwischenspeicher
 
       - name: Echte Anbieter (Microsoft 365, Google Workspace)
         shell: bash
@@ -101,7 +103,7 @@ jobs:
           coverage: pcov
 
       - name: Abhängigkeiten
-        run: composer install --no-interaction --no-progress
+        uses: ./.github/actions/abhaengigkeiten
 
       - name: Abdeckung für Infection
         # Dieselben Suiten wie testFrameworkOptions in infection.json5; die Teile überspringen damit den eigenen Vorlauf
@@ -178,7 +180,7 @@ jobs:
           coverage: pcov
 
       - name: Abhängigkeiten
-        run: composer install --no-interaction --no-progress
+        uses: ./.github/actions/abhaengigkeiten
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -321,8 +323,15 @@ jobs:
             $c["repositories"] = array_merge([$core], array_values($c["repositories"] ?? []));
             file_put_contents("composer.json", json_encode($c, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
           '
-          composer update eduksx/core --with-all-dependencies --no-interaction --no-progress --no-scripts
-          composer install --no-interaction --no-progress
+
+      - name: Abhängigkeiten
+        uses: ./core/.github/actions/abhaengigkeiten
+        with:
+          verzeichnis: modul
+          speicher: ${{ matrix.modul }}
+          befehle: |
+            update eduksx/core --with-all-dependencies --no-interaction --no-progress --no-scripts
+            install --no-interaction --no-progress
 
       - name: Oberfläche bauen
         working-directory: modul
@@ -357,7 +366,10 @@ jobs:
           coverage: none
 
       - name: Niedrigste erlaubte Versionen einspielen
-        run: composer update --prefer-lowest --prefer-stable --no-interaction --no-progress
+        uses: ./.github/actions/abhaengigkeiten
+        with:
+          speicher: niedrigste
+          befehle: update --prefer-lowest --prefer-stable --no-interaction --no-progress
 
       - name: Tests (unit, feature, vertrag)
         run: composer test
