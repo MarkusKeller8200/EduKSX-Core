@@ -39,16 +39,18 @@
  *   eduksx-msi <berichte> --vollstaendig --dazu=wiederverwendet.json --matrix=gruppen.json \
  *       --schluessel=schluessel.json --speichern=build/speicher/msi.json
  *
+ * zählt die übernommenen Bereiche mit (Vermerk «übernommen») und schreibt den Speicher neu: übernommene Bereiche und
+ * jeden neu mutierten Bereich, dessen Teile alle einen Bericht haben (Bericht unter …/mutation-teil-<kennung>/).
+ *
  * Gemessene Laufzeit (#386): Der Schlussbericht hält mit --dauer-speichern=dauer.json je Datei und Mutator fest, wie lange
- * die Testläufe dauerten (frühere Werte aus --dauer=… bleiben für Dateien, die nicht mutiert wurden). Mit
+ * die Testläufe dauerten (frühere Werte aus --dauer=… bleiben für Dateien, die nicht mutiert wurden).
+ * Liegt neben einem Bericht `laufzeit.txt` (Sekunden mal Prozesse des ganzen Teils), rechnet das Skript auf diese Summe um;
+ * so zählt auch der Aufwand von Infection selbst. Mit
  * `gruppen --dauer=dauer.json --sekunden=1800` gewichtet das Skript danach statt nach der Abdeckung: höchstens so viele
  * Sekunden Testlaufzeit je Gruppe. Eine Datei, die allein schwerer ist, wird nach Mutatoren geteilt: alle Teile bis auf den
  * letzten nennen ihre Mutatoren (`mutatoren`), der letzte nimmt alle übrigen (`ohne`), damit keine Mutation wegfällt. Seine
  * Konfiguration schreibt `eduksx-msi konfiguration --ohne=A,B > infection.teil.json5`. Dateien ohne Messung zählen mit dem
  * umgerechneten Gewicht der Abdeckung.
- *
- * --dazu zählt die übernommenen Bereiche mit (Vermerk «übernommen») und schreibt den Speicher neu: übernommene Bereiche und
- * jeden neu mutierten Bereich, dessen Teile alle einen Bericht haben (Bericht unter …/mutation-teil-<kennung>/).
  */
 $args = array_slice($argv, 1);
 $report = [];
@@ -108,6 +110,7 @@ foreach ($report as $file) {
         fwrite(STDERR, "Bericht {$file} ist kein gültiges JSON.\n");
         exit(1);
     }
+    $partSeconds = [];
     foreach (array_merge($detected, $missed) as $kind) {
         foreach ($data[$kind] ?? [] as $mutant) {
             $path = (string) ($mutant['mutator']['originalFilePath'] ?? '');
@@ -119,9 +122,18 @@ foreach ($report as $file) {
                 $counts[$area][1]++;
                 if ($kind !== 'uncovered') {
                     $mutator = (string) ($mutant['mutator']['mutatorName'] ?? '');
-                    $seconds[$relative][$mutator] = ($seconds[$relative][$mutator] ?? 0.0) + mutantSeconds($kind, (string) ($mutant['processOutput'] ?? ''));
+                    $partSeconds[$relative][$mutator] = ($partSeconds[$relative][$mutator] ?? 0.0) + mutantSeconds($kind, (string) ($mutant['processOutput'] ?? ''));
                 }
             }
+        }
+    }
+    // Neben dem Bericht steht, wie viel Prozessorzeit der Teil wirklich brauchte: auf diese Summe umrechnen (#386)
+    $real = (float) @file_get_contents(dirname($file).'/laufzeit.txt');
+    $sum = array_sum(array_map('array_sum', $partSeconds));
+    $factor = $real > 0 && $sum > 0 ? $real / $sum : 1.0;
+    foreach ($partSeconds as $relative => $mutators) {
+        foreach ($mutators as $mutator => $value) {
+            $seconds[$relative][$mutator] = ($seconds[$relative][$mutator] ?? 0.0) + $value * $factor;
         }
     }
 }

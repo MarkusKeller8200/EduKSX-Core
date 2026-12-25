@@ -131,7 +131,8 @@ Teilen (Architektur 273, Variante A):
    auch die geteilter Bereiche, und meldet einen Bereich ohne Bericht als «FEHLT».
 
 **Gruppen nach gemessener Laufzeit (#386):** Der Schlussjob hält je Datei und Mutator fest, wie viele Sekunden die Testläufe
-der Mutationen dauerten (`build/speicher/dauer.json`, im selben Actions-Cache wie der Speicher). Der nächste Vorlauf, auch
+der Mutationen dauerten (`build/speicher/dauer.json`, im selben Actions-Cache wie der Speicher), umgerechnet auf die Zeit, die der Teil wirklich
+brauchte (`laufzeit.txt` im Artefakt). Der nächste Vorlauf, auch
 der Volllauf, bildet daraus Gruppen von höchstens 1800 Sekunden (`SEKUNDEN`), bei drei Prozessen rund 10 Minuten. Eine
 Datei, die allein schwerer ist, wird nach Mutatoren geteilt: Alle Teile bis auf den letzten nennen ihre Mutatoren
 (`--mutators`), der letzte läuft mit einer Konfiguration ohne diese (`eduksx-msi konfiguration --ohne=…`). So fällt keine

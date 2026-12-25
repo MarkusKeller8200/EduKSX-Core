@@ -135,7 +135,7 @@ jobs:
       - name: Gruppen bilden
         id: gruppen
         env:
-          # Höchstens so viele Sekunden Testlaufzeit je Teil; Infection rechnet mit drei Prozessen, also rund 10 Minuten
+          # Höchstens so viele Sekunden Prozessorzeit je Teil; Infection rechnet mit drei Prozessen, also rund 10 Minuten
           SEKUNDEN: '1800'
           # Nur solange keine Messung vorliegt: Zielzahl der Teile, gewichtet nach der Abdeckung
           TEILE: '20'
@@ -208,6 +208,8 @@ jobs:
           fi
           infection --threads=max --log-verbosity=all --no-progress --coverage=build/coverage --skip-initial-tests \
             --only-covering-test-cases --filter="$FILTER" "${teil[@]}"
+          # Wirklich gebrauchte Zeit mal Prozesse («max» lässt einen Kern frei): damit rechnet der nächste Vorlauf
+          echo $(( SECONDS * ($(nproc) > 1 ? $(nproc) - 1 : 1) )) > build/laufzeit.txt
 
       - name: MSI der Gruppe
         if: ${{ !cancelled() }}
@@ -235,7 +237,9 @@ jobs:
         if: ${{ !cancelled() && hashFiles('build/infection.json') != '' }}
         with:
           name: mutation-teil-${{ matrix.kennung }}
-          path: build/infection.json
+          path: |
+            build/infection.json
+            build/laufzeit.txt
           retention-days: 7
           overwrite: true
 

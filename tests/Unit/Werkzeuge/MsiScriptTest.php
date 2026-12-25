@@ -14,6 +14,9 @@ final class MsiScriptTest extends TestCase
     {
         foreach ($this->files as $file) {
             @unlink($file);
+            if (str_contains(basename(dirname($file)), 'msi-')) {
+                @rmdir(dirname($file));
+            }
         }
     }
 
@@ -335,6 +338,22 @@ final class MsiScriptTest extends TestCase
             'src/Auth/Totp.php' => ['Minus' => 30.0, 'Plus' => 3663.8, 'TrueValue' => 7.0],
             'src/Module.php' => ['TrueValue' => 4.0],
         ], json_decode((string) file_get_contents($new), true)['dateien']);
+    }
+
+    public function test_measured_seconds_are_scaled_to_the_real_time_of_the_part(): void
+    {
+        $dir = sys_get_temp_dir().'/msi-'.bin2hex(random_bytes(6));
+        mkdir($dir);
+        $file = dirname(__DIR__, 3).'/src/Auth/Totp.php';
+        $m = fn (string $mutator, string $time): array => ['mutator' => ['originalFilePath' => $file, 'mutatorName' => $mutator], 'processOutput' => "Time: {$time}, Memory: 1 MB"];
+        file_put_contents($this->files[] = $dir.'/infection.json', (string) json_encode(['killed' => [$m('Plus', '00:00.700'), $m('Minus', '00:02.700')]]));
+        file_put_contents($this->files[] = $dir.'/laufzeit.txt', "12\n");
+        $new = $this->file('');
+
+        [$status, $output] = $this->msi($dir.'/infection.json', 'tests/bausteine.php', ['--dauer-speichern='.$new, '--pruefen=']);
+
+        $this->assertSame(0, $status, $output);
+        $this->assertEquals(['Minus' => 9.0, 'Plus' => 3.0], json_decode((string) file_get_contents($new), true)['dateien']['src/Auth/Totp.php']);
     }
 
     public function test_configuration_switches_off_the_named_mutators(): void
