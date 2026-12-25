@@ -1,0 +1,49 @@
+name: Abhängigkeiten
+description: Composer mit Zwischenspeicher für Downloads und Wiederholung bei HTTP 429 (#536)
+
+inputs:
+  befehle:
+    description: Composer-Befehle, einer je Zeile, ohne «composer»
+    required: false
+    default: install --no-interaction --no-progress
+  verzeichnis:
+    description: Ordner mit composer.json
+    required: false
+    default: '.'
+  speicher:
+    description: Name des Zwischenspeichers; leer = ohne (Jobs mit Zugangsdaten)
+    required: false
+    default: core
+
+runs:
+  using: composite
+  steps:
+    - name: Ordner für Downloads
+      id: ordner
+      if: ${{ inputs.speicher != '' }}
+      shell: bash
+      run: |
+        echo "pfad=$(composer config --global cache-files-dir)" >> "$GITHUB_OUTPUT"
+        echo "woche=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+    # Nur die heruntergeladenen Archive, nicht vendor/: Composer löst weiterhin selbst auf. Ein Speicherstand ändert sich nie
+    # mehr, darum je Woche ein neuer mit den Paketen von dann
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: ${{ inputs.speicher != '' }}
+      with:
+        path: ${{ steps.ordner.outputs.pfad }}
+        key: composer-${{ inputs.speicher }}-${{ steps.ordner.outputs.woche }}-${{ hashFiles(format('{0}/composer.json', inputs.verzeichnis)) }}
+        restore-keys: composer-${{ inputs.speicher }}-
+
+    - name: Composer
+      shell: bash
+      working-directory: ${{ inputs.verzeichnis }}
+      env:
+        BEFEHLE: ${{ inputs.befehle }}
+        SKRIPT: ${{ github.action_path }}/composer.sh
+      run: |
+        while IFS= read -r befehl; do
+          [ -n "$befehl" ] || continue
+          read -r -a teile <<< "$befehl"
+          bash "$SKRIPT" "${teile[@]}" < /dev/null
+        done <<< "$BEFEHLE"

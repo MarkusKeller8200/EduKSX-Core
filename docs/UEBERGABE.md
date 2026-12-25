@@ -69,7 +69,8 @@ danach wird er geschlossen.
 | #527: Rollenkonzept 1.59 (E123, F123) zum Übertritt, freigegeben per Kachel vom 24.12.2026, samt Geltungsbereich `transition_case` für Fall C; Schemas auf dem Stand EduKSX-Architektur 3e0dea9 | Im Test |
 | #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; Schema liegt vor (`access-proposals`), gebaut wird nach der fertigen Ident 0.4.0 | Offen |
 | PR 513 (Vorbau 0.13.0) gemergt am 25.12.2026 | Erledigt |
-| Vorabversion 0.13.0-beta.1 (Freigabe per Kachel vom 25.12.2026, gilt nur für diese Beta) | Im Test |
+| Vorabversion 0.13.0-beta.1 (veröffentlicht 25.12.2026; Freigabe per Kachel, gilt nur für diese Beta) | Im Test |
+| #536: Composer in der CI wiederholt gedrosselte Downloads und nutzt einen Zwischenspeicher (`.github/actions/abhaengigkeiten`), freigegeben per Kachel vom 25.12.2026. Scheitert `tests` auf `main` doch an einem Download: Lauf neu starten, danach auch `release` | Im Test |
 | 0.13.0-beta.1 in den Modulen übernehmen: Glossary passt `IdentRollenTest` an (#507), Registry nimmt `rechte/rollen-vergeben` in `SitemapTest` auf (#509) | Offen |
 
 ## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
