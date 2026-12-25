@@ -51,22 +51,25 @@ danach wird er geschlossen.
 | #507: Einstieg in die Rechteverwaltung, leichte Stufe auf der Seite «Plattformbetrieb» (Rollenkonzept 1.56, E120), Vorbau für 0.13.0; auf test prüfen | Im Test |
 | #509: Rollen im Modul vergeben (Rollenkonzept 1.57, E121), Vorbau für 0.13.0; mit Ident #183 auf test erproben (Zugriffstoken als JWT, Rückkehr, Ausgänge) | Im Test |
 | #509, offene Punkte nach F121 j: Stelle «Verwaltung des Moduls» in der Rechteübersicht (EduKSX-UI #267), zweiter Faktor für die Ansicht | Offen |
-| #512: Schalter aus der Umgebung lesen `off` und `no` als aus, Vorbau für 0.13.0; Freigabe im Rahmen des Auftrags vom 23.12.2026, zu bestätigen | Im Test |
+| #512: Schalter aus der Umgebung lesen `off` und `no` als aus, Vorbau für 0.13.0; Freigabe bestätigt per Kachel vom 25.12.2026 | Im Test |
 | #517: Bestätigung von Schritt 2 des Bestandsabgleichs im Sicherheitsprotokoll (Plan OIDC AM32, VK4 h), Vorbau für 0.13.0; Freigabe wie #512 | Im Test |
 | #352: zwei Notfallkonten mit `eduksx:notfallkonto`, Meldung und Systemprüfung (Plan OIDC AM33, NK1 bis NK6), Vorbau für 0.13.0; auf test mit einem Modul prüfen | Im Test |
 | #352, Übernahme: Registry löst ihren eigenen Ablauf (`registry:notfallkonto`) durch den des Core ab, Glossary #202 setzt `EmergencyAccounts` um; Module mit eigener Liste `eduksx.system.checks` ergänzen `emergency_accounts` | Offen |
-| #352, zu bestätigen: Bei gestörtem Protokoll geht die Notfallanmeldung ohne Eintrag, aber mit Meldung (AM33); je Schule Personenkreis hinter den Funktionsadressen und für das Siegel | Offen |
+| #352: Bei gestörtem Protokoll geht die Notfallanmeldung ohne Eintrag, aber mit Meldung (AM33), bestätigt per Kachel vom 25.12.2026; Nachtrag zu NK4 in EduKSX-Architektur #448 | Offen |
+| #352, zu klären: je Schule Personenkreis hinter den Funktionsadressen und für das Siegel | Offen |
 | #95: Benutzerverwaltung (Rollenkonzept 1.58, E122), Vorbau für 0.13.0; eine Migration nur für Module, die den Zusatz nutzen; auf test mit einem Modul prüfen | Im Test |
 | #95, Übernahme: Glossary und Registry setzen `ManagedAccounts` um, fragen `mustUseLink()` bei jeder Anmeldung und `mayChangeCredentials()` vor jeder Änderung von Adresse oder Passwort, bauen Seite und Oberfläche | Offen |
-| #95, zu bestätigen: F122 b bis h; je Schule Verwaltung der Postfächer und Zurücksetzen trennen (DSFA O43) | Offen |
+| #95: F122 b bis h bestätigt per Kachel vom 25.12.2026 | Erledigt |
+| #95, zu klären: je Schule Verwaltung der Postfächer und Zurücksetzen trennen (DSFA O43) | Offen |
 | #518: neue Anmeldung nach unvollständiger Abmeldung (AM34), Vorbau für 0.13.0; mit echtem Ident auf test prüfen | Im Test |
 | #519: Einträge zum Lösen durch den Bestandsabgleich bleiben bis zum Ende der Sperre, höchstens zehn Jahre wie bei der Rechteverwaltung (VK4 h), Vorbau für 0.13.0 | Im Test |
 | #520, #521: Links der Registrierung aus `APP_URL`; Suchmaschinen bei nicht lesbaren Einstellungen gesperrt, Vorbau für 0.13.0 | Im Test |
-| #519, zu bestätigen: Obergrenze von zehn Jahren, weil die Sperre selbst nicht abläuft (DSFA O37, O40) | Offen |
-| #518 bis #521: Freigabe durch den Koordinator im Rahmen des Auftrags vom 23.12.2026, von Projektverantwortliche:r zu bestätigen | Offen |
+| #519: Obergrenze von zehn Jahren, weil die Sperre selbst nicht abläuft, bestätigt per Kachel vom 25.12.2026; Beurteilung der Fachperson offen (DSFA O37, O40) | Offen |
+| #517 bis #521: Freigabe bestätigt per Kachel vom 25.12.2026 | Erledigt |
 | #527: Rollenkonzept 1.59 (E123, F123) zum Übertritt, freigegeben per Kachel vom 24.12.2026, samt Geltungsbereich `transition_case` für Fall C; Schemas auf dem Stand EduKSX-Architektur 3e0dea9 | Im Test |
 | #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; Schema liegt vor (`access-proposals`), gebaut wird nach der fertigen Ident 0.4.0 | Offen |
-| Danach PR 513 (Vorbau 0.13.0) mergen, mit eigener Kachel | Offen |
+| PR 513 (Vorbau 0.13.0) gemergt am 25.12.2026 | Erledigt |
+| Vorabversion 0.13.0-beta.1, mit eigener Kachel; danach Übernahme in den Modulen | Offen |
 
 ## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
 

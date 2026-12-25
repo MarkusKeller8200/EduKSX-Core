@@ -1700,7 +1700,7 @@ Kachel vom 23.12.2026; VM22 und VM23 sind dort noch zu bestätigen. Die Punkte F
 ## Entscheide 1.58
 
 Benutzerverwaltung (Core #95). Grundlage ist EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` §3c (ZF1 bis ZF7), §3d (PP6, PP-O5) und §5. Die Punkte
-F122 b bis h hat der Core bei der Umsetzung und nach der Datenschutzprüfung festgelegt; sie sind zu bestätigen.
+F122 b bis h hat der Core bei der Umsetzung und nach der Datenschutzprüfung festgelegt; bestätigt per Kachel vom 25.12.2026.
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
