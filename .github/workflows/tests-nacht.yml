@@ -140,7 +140,7 @@ jobs:
           TEILE: '20'
         run: |
           php bin/eduksx-msi gruppen --teile="$TEILE" --abdeckung=build/coverage --ausgabe=build/coverage \
-            --speicher=build/speicher/msi.json --extra="infection $INFECTION_VERSION php $(php -r 'echo PHP_VERSION;')" \
+            --speicher=build/speicher/msi.json --extra="infection $INFECTION_VERSION only-covering-test-cases php $(php -r 'echo PHP_VERSION;')" \
             > build/coverage/gruppen.json
           echo "gruppen=$(cat build/coverage/gruppen.json)" >> "$GITHUB_OUTPUT"
           echo "anzahl=$(jq '.include | length' build/coverage/gruppen.json)" >> "$GITHUB_OUTPUT"
@@ -192,7 +192,7 @@ jobs:
           FILTER: ${{ matrix.filter }}
         run: >-
           infection --threads=max --log-verbosity=all --no-progress
-          --coverage=build/coverage --skip-initial-tests --filter="$FILTER"
+          --coverage=build/coverage --skip-initial-tests --only-covering-test-cases --filter="$FILTER"
 
       - name: MSI der Gruppe
         if: ${{ !cancelled() }}
