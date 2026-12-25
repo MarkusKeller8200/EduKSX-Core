@@ -124,12 +124,24 @@ Teilen (Architektur 273, Variante A):
 1. **`mutation (Vorlauf)`** misst die Abdeckung einmal (`--coverage-xml`, `--log-junit`, Artefakt `mutation-abdeckung`)
    und bildet die Gruppen mit `php bin/eduksx-msi gruppen --teile=20 --abdeckung=build/coverage`.
 2. **`mutation (<Gruppe>)`** je Gruppe ein Job (`fail-fast` aus): Infection mit `--filter` auf die Pfade der Gruppe und
-   `--coverage=build/coverage --skip-initial-tests`. Der Job prüft die MSI-Grenze der ganzen Bereiche in seiner Gruppe
+   `--coverage=build/coverage --skip-initial-tests --only-covering-test-cases`: je Mutation laufen nur die Tests, die ihre
+   Zeile abdecken, nicht die ganzen Testklassen (#386). Der Job prüft die MSI-Grenze der ganzen Bereiche in seiner Gruppe
    selbst (`--pruefen=…`) und legt seinen Bericht als Artefakt `mutation-teil-<kennung>` ab.
 3. **`mutation (MSI je Bereich)`** fasst alle Teilberichte zur Tabelle zusammen (`--vollstaendig`): prüft alle Grenzen,
    auch die geteilter Bereiche, und meldet einen Bereich ohne Bericht als «FEHLT».
 
-Gruppen: Jede Datei wird gewichtet mit der Laufzeit der Tests, die ihre Zeilen abdecken (aus `coverage-xml` und
+**Gruppen nach gemessener Laufzeit (#386):** Der Schlussjob hält je Datei und Mutator fest, wie viele Sekunden die Testläufe
+der Mutationen dauerten (`build/speicher/dauer.json`, im selben Actions-Cache wie der Speicher), umgerechnet auf die Zeit, die der Teil wirklich
+brauchte (`laufzeit.txt` im Artefakt). Der nächste Vorlauf, auch
+der Volllauf, bildet daraus Gruppen von höchstens 1500 Sekunden (`SEKUNDEN`), bei drei Prozessen gut 8 Minuten; langsame Runner brauchen bis zur Hälfte mehr. Eine
+Datei, die allein schwerer ist, wird nach Mutatoren geteilt: Alle Teile bis auf den letzten nennen ihre Mutatoren
+(`--mutators`), der letzte läuft mit einer Konfiguration ohne diese (`eduksx-msi konfiguration --ohne=…`). So fällt keine
+Mutation weg, auch wenn Infection neue Mutatoren mitbringt. Neue Dateien zählen mit einer Schätzung aus der Abdeckung.
+Vollläufe vom 25.12.2026: vorher brachen zwei Teile nach 40 Minuten ab; nach Messung geteilt (Ziel 1800 Sekunden) brauchte
+der längste Teil 16 Minuten, der ganze Lauf 21 Minuten. Der Anteil in `Access` schwankt zwischen gleichen Läufen um gut
+einen Prozentpunkt (74,3 bis 75,5 %).
+
+Ohne Messung (erster Lauf, verfallener Cache): Jede Datei wird gewichtet mit der Laufzeit der Tests, die ihre Zeilen abdecken (aus `coverage-xml` und
 `junit.xml` des Vorlaufs); so viel muss Infection je Mutation schlimmstenfalls laufen lassen. Eine zentrale Datei wie
 `Access/Assignments.php` wiegt darum weit mehr als ihre Zeilenzahl. Ziel je Gruppe ist Gesamtgewicht / `--teile`.
 Leichte Bereiche werden je Schicht (`basis`, `dienste`, `fach`, `einstieg`) zu möglichst wenigen, ausgeglichenen
@@ -137,24 +149,23 @@ Gruppen zusammengefasst und prüfen ihre Grenze im Teil. Ein schwererer Bereich 
 seine Grenze prüft erst der Schlussjob. Die Gruppen passen sich dem Code von selbst an; eine Datei unter `src/` ohne
 Bereich in `tests/bausteine.php` stoppt den Vorlauf. Ziel höchstens 15 Minuten je Teil (`TEILE` im Vorlauf anpassen).
 Probeläufe vom 18.12.2026: nach Zeilen geteilt lagen die Teile zwischen 4 und 36 Minuten, gewichtet (18 Teile) zwischen
-1 und 24 Minuten, gesamt 26 statt geschätzt über 120 Minuten. Zwei einzelne Dateien lassen sich nicht weiter teilen:
-`CoreServiceProvider.php` (24 Minuten, jeder Test bootet ihn) und `Access/Assignments.php` (20 Minuten).
+1 und 24 Minuten, gesamt 26 statt geschätzt über 120 Minuten.
 
 **Nur Geändertes neu mutieren (#382, Variante B):** Der Vorlauf bildet je Bereich einen Schlüssel aus allem, was sein
 Ergebnis ändern kann: Quellen des Bereichs und seiner Abhängigkeiten (`bin/bereiche.php`), Tests des Bereichs und aller
 Bereiche, die ihn nutzen, gemeinsame Testhilfen unter `tests/` (z. B. `TestCase.php`, `Testhost/`, `dienste/`),
 `composer.lock`, `infection.json5`, `phpunit.xml` sowie die Versionen von Infection und PHP. Steht derselbe Schlüssel
-im Speicher des letzten Laufs (Actions-Cache `mutation-speicher-*`, nur Zähler je Bereich), übernimmt der Vorlauf das
+im Speicher des letzten Laufs (Actions-Cache `mutation-speicher-*`, Zähler je Bereich in `msi.json`), übernimmt der Vorlauf das
 Ergebnis und der Bereich kommt in keine Gruppe. Der Schlussbericht zählt übernommene Bereiche mit (Vermerk
 «übernommen»), prüft alle Grenzen und schreibt den Speicher neu; ein Bereich mit ausgefallenem Teil wird nicht
 gespeichert und läuft das nächste Mal neu. `CoreServiceProvider.php` zählt nur für `Kern`, sonst würde jede neue
 Registrierung alles neu auslösen.
 
-Absicherung gegen einen zu engen Schlüssel: **sonntags** und von Hand mit **`voll`** läuft alles ohne Speicher. Ein
+Absicherung gegen einen zu engen Schlüssel: **sonntags** und von Hand mit **`voll`** läuft alles ohne übernommene Ergebnisse. Ein
 Bereich unter seiner Grenze bleibt rot, bis sich sein Schlüssel ändert (Tests ergänzt) oder der nächste Volllauf kommt.
 
 Ein roter Teil: im Lauf «Re-run failed jobs» wählt nur diesen Teil und den Schlussjob neu. Lokal eine Gruppe nachstellen:
-`infection --filter=src/Service/ --threads=max` und `php bin/eduksx-msi build/infection.json --pruefen=Service`.
+`infection --filter=src/Service/ --threads=max --only-covering-test-cases` und `php bin/eduksx-msi build/infection.json --pruefen=Service`.
 
 ### Testkonten für `extern`
 

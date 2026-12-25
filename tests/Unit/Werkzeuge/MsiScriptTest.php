@@ -14,6 +14,9 @@ final class MsiScriptTest extends TestCase
     {
         foreach ($this->files as $file) {
             @unlink($file);
+            if (str_contains(basename(dirname($file)), 'msi-')) {
+                @rmdir(dirname($file));
+            }
         }
     }
 
@@ -267,6 +270,108 @@ final class MsiScriptTest extends TestCase
         $this->assertMatchesRegularExpression('/ok\s+Spam\s+90\.0 %.*übernommen/', $output);
         $this->assertStringContainsString('FEHLT  Mail', $output);
         $this->assertSame(['Auth' => ['schluessel' => 'k1', 'erkannt' => 4, 'gesamt' => 5], 'Spam' => ['schluessel' => 'k3', 'erkannt' => 9, 'gesamt' => 10]], $store);
+    }
+
+    public function test_measured_seconds_replace_the_estimate_and_split_a_heavy_file_by_mutators(): void
+    {
+        $file = 'src/CoreServiceProvider.php';
+        $seconds = $this->file((string) json_encode(['version' => 1, 'dateien' => [
+            $file => ['MethodCallRemoval' => 1500.0, 'ArrayItem' => 1400.0, 'TrueValue' => 300.0, 'FalseValue' => 200.0],
+            'src/Module.php' => ['TrueValue' => 40.0],
+        ]]));
+
+        [$status, $output, $overview] = $this->matrix(['--dauer='.$seconds, '--sekunden=1800']);
+
+        $this->assertSame(0, $status, $overview);
+        $this->assertStringContainsString('gemessene Sekunden', $overview);
+        $groups = json_decode($output, true)['include'];
+        $parts = array_values(array_filter($groups, fn (array $g): bool => $g['filter'] === $file));
+        $this->assertCount(2, $parts);
+        // Der eine Teil nennt seine Mutatoren, der andere nimmt alle übrigen: zusammen lückenlos und ohne Überschneidung
+        $this->assertSame('FalseValue,MethodCallRemoval', $parts[0]['mutatoren']);
+        $this->assertSame('', $parts[0]['ohne']);
+        $this->assertSame('', $parts[1]['mutatoren']);
+        $this->assertSame($parts[0]['mutatoren'], $parts[1]['ohne']);
+        $this->assertSame([1700.0, 1700.0], array_map(fn (array $g): float => (float) $g['gewicht'], $parts));
+        $this->assertSame(['Kern', 'Kern'], array_column($parts, 'bereiche'));
+        $this->assertSame(['', ''], array_column($parts, 'pruefen'));
+        // Die übrigen Dateien des Bereichs bleiben in einer eigenen Gruppe, jede Kennung ist eindeutig
+        $rest = array_values(array_filter($groups, fn (array $g): bool => $g['bereiche'] === 'Kern' && $g['filter'] !== $file));
+        $this->assertCount(1, $rest);
+        $this->assertStringContainsString('src/Module.php', $rest[0]['filter']);
+        $this->assertSame(count($groups), count(array_unique(array_column($groups, 'kennung'))));
+    }
+
+    public function test_heavy_file_with_a_single_mutator_stays_whole(): void
+    {
+        $seconds = $this->file((string) json_encode(['dateien' => ['src/CoreServiceProvider.php' => ['ArrayItem' => 9000.0]]]));
+
+        [$status, $output] = $this->matrix(['--dauer='.$seconds, '--sekunden=1800']);
+
+        $this->assertSame(0, $status);
+        foreach (json_decode($output, true)['include'] as $group) {
+            $this->assertSame('', $group['mutatoren'].$group['ohne']);
+        }
+        $this->assertStringContainsString('src/CoreServiceProvider.php', $output);
+    }
+
+    public function test_final_report_stores_measured_seconds_and_keeps_earlier_ones(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $m = fn (string $file, string $mutator, string $output = ''): array => ['mutator' => ['originalFilePath' => $root.'/'.$file, 'mutatorName' => $mutator], 'processOutput' => $output];
+        $report = $this->file((string) json_encode([
+            'killed' => [$m('src/Auth/Totp.php', 'Plus', "E\n\nTime: 00:01.200, Memory: 50.50 MB\n"), $m('src/Auth/Totp.php', 'Plus', 'Time: 01:01:02.000, Memory: 1 MB')],
+            'timeouted' => [$m('src/Auth/Totp.php', 'Minus')],
+            'uncovered' => [$m('src/Auth/StepUp.php', 'Plus')],
+        ]));
+        $old = $this->file((string) json_encode(['dateien' => [
+            'src/Auth/Totp.php' => ['Plus' => 5.0, 'TrueValue' => 7.0],
+            'src/Module.php' => ['TrueValue' => 4.0],
+            'src/Geloescht.php' => ['TrueValue' => 4.0],
+        ]]));
+        $new = $this->file('');
+
+        [$status, $output] = $this->msi($report, 'tests/bausteine.php', ['--dauer='.$old, '--dauer-speichern='.$new, '--pruefen=']);
+
+        $this->assertSame(0, $status, $output);
+        $this->assertEquals([
+            'src/Auth/Totp.php' => ['Minus' => 30.0, 'Plus' => 3663.8, 'TrueValue' => 7.0],
+            'src/Module.php' => ['TrueValue' => 4.0],
+        ], json_decode((string) file_get_contents($new), true)['dateien']);
+    }
+
+    public function test_measured_seconds_are_scaled_to_the_real_time_of_the_part(): void
+    {
+        $dir = sys_get_temp_dir().'/msi-'.bin2hex(random_bytes(6));
+        mkdir($dir);
+        $file = dirname(__DIR__, 3).'/src/Auth/Totp.php';
+        $m = fn (string $mutator, string $time): array => ['mutator' => ['originalFilePath' => $file, 'mutatorName' => $mutator], 'processOutput' => "Time: {$time}, Memory: 1 MB"];
+        file_put_contents($this->files[] = $dir.'/infection.json', (string) json_encode(['killed' => [$m('Plus', '00:00.700'), $m('Minus', '00:02.700')]]));
+        file_put_contents($this->files[] = $dir.'/laufzeit.txt', "12\n");
+        $new = $this->file('');
+
+        [$status, $output] = $this->msi($dir.'/infection.json', 'tests/bausteine.php', ['--dauer-speichern='.$new, '--pruefen=']);
+
+        $this->assertSame(0, $status, $output);
+        $this->assertEquals(['Minus' => 9.0, 'Plus' => 3.0], json_decode((string) file_get_contents($new), true)['dateien']['src/Auth/Totp.php']);
+    }
+
+    public function test_configuration_switches_off_the_named_mutators(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $run = function (string $without) use ($root): array {
+            $output = [];
+            exec('cd '.escapeshellarg($root).' && '.escapeshellarg(PHP_BINARY).' bin/eduksx-msi konfiguration '.escapeshellarg('--ohne='.$without).' 2>/dev/null', $output, $status);
+
+            return [$status, implode("\n", $output)];
+        };
+
+        [$status, $output] = $run('ArrayItem,Plus');
+
+        $this->assertSame(0, $status);
+        $this->assertStringContainsString('"@default": true, "ArrayItem": false, "Plus": false', $output);
+        $this->assertSame(2, $run('')[0]);
+        $this->assertSame(2, $run('Array"Item')[0]);
     }
 
     public function test_file_without_area_stops_the_groups(): void

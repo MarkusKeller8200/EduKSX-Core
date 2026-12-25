@@ -41,6 +41,16 @@
  *
  * zählt die übernommenen Bereiche mit (Vermerk «übernommen») und schreibt den Speicher neu: übernommene Bereiche und
  * jeden neu mutierten Bereich, dessen Teile alle einen Bericht haben (Bericht unter …/mutation-teil-<kennung>/).
+ *
+ * Gemessene Laufzeit (#386): Der Schlussbericht hält mit --dauer-speichern=dauer.json je Datei und Mutator fest, wie lange
+ * die Testläufe dauerten (frühere Werte aus --dauer=… bleiben für Dateien, die nicht mutiert wurden).
+ * Liegt neben einem Bericht `laufzeit.txt` (Sekunden mal Prozesse des ganzen Teils), rechnet das Skript auf diese Summe um;
+ * so zählt auch der Aufwand von Infection selbst. Mit
+ * `gruppen --dauer=dauer.json --sekunden=1500` gewichtet das Skript danach statt nach der Abdeckung: höchstens so viele
+ * Sekunden Testlaufzeit je Gruppe. Eine Datei, die allein schwerer ist, wird nach Mutatoren geteilt: alle Teile bis auf den
+ * letzten nennen ihre Mutatoren (`mutatoren`), der letzte nimmt alle übrigen (`ohne`), damit keine Mutation wegfällt. Seine
+ * Konfiguration schreibt `eduksx-msi konfiguration --ohne=A,B > infection.teil.json5`. Dateien ohne Messung zählen mit dem
+ * umgerechneten Gewicht der Abdeckung.
  */
 $args = array_slice($argv, 1);
 $report = [];
@@ -50,7 +60,7 @@ $complete = false;
 $parts = 16;
 $coverage = null;
 $mode = 'msi';
-$opt = ['ausgabe' => null, 'speicher' => null, 'extra' => '', 'dazu' => null, 'matrix' => null, 'schluessel' => null, 'speichern' => null];
+$opt = ['ausgabe' => null, 'speicher' => null, 'extra' => '', 'dazu' => null, 'matrix' => null, 'schluessel' => null, 'speichern' => null, 'dauer' => null, 'dauer-speichern' => null, 'sekunden' => null, 'ohne' => null];
 foreach ($args as $arg) {
     if (str_starts_with($arg, '--bereiche=')) {
         $areasFile = substr($arg, 11);
@@ -62,13 +72,18 @@ foreach ($args as $arg) {
         $parts = max(1, (int) substr($arg, 8));
     } elseif (str_starts_with($arg, '--abdeckung=')) {
         $coverage = rtrim(substr($arg, 12), '/');
-    } elseif (preg_match('/^--(ausgabe|speicher|extra|dazu|matrix|schluessel|speichern)=(.*)$/s', $arg, $m) === 1) {
+    } elseif (preg_match('/^--(ausgabe|speicher|extra|dazu|matrix|schluessel|speichern|dauer|dauer-speichern|sekunden|ohne)=(.*)$/s', $arg, $m) === 1) {
         $opt[$m[1]] = $m[2];
     } elseif ($arg === 'gruppen' && $report === []) {
         $mode = 'gruppen';
+    } elseif ($arg === 'konfiguration' && $report === []) {
+        $mode = 'konfiguration';
     } else {
         $report[] = $arg;
     }
+}
+if ($mode === 'konfiguration') {
+    exit(configuration((string) $opt['ohne']));
 }
 if (! is_file($areasFile)) {
     fwrite(STDERR, "Bereiche {$areasFile} fehlen.\n");
@@ -88,12 +103,14 @@ if (($report === [] && $opt['dazu'] === null) || array_filter($report, fn (strin
 $detected = ['killed', 'timeouted', 'errored', 'syntaxErrors'];
 $missed = ['escaped', 'uncovered'];
 $counts = [];
+$seconds = [];
 foreach ($report as $file) {
     $data = json_decode((string) file_get_contents($file), true);
     if (! is_array($data)) {
         fwrite(STDERR, "Bericht {$file} ist kein gültiges JSON.\n");
         exit(1);
     }
+    $partSeconds = [];
     foreach (array_merge($detected, $missed) as $kind) {
         foreach ($data[$kind] ?? [] as $mutant) {
             $path = (string) ($mutant['mutator']['originalFilePath'] ?? '');
@@ -103,7 +120,20 @@ foreach ($report as $file) {
                 $counts[$area] ??= [0, 0];
                 $counts[$area][0] += in_array($kind, $detected, true) ? 1 : 0;
                 $counts[$area][1]++;
+                if ($kind !== 'uncovered') {
+                    $mutator = (string) ($mutant['mutator']['mutatorName'] ?? '');
+                    $partSeconds[$relative][$mutator] = ($partSeconds[$relative][$mutator] ?? 0.0) + mutantSeconds($kind, (string) ($mutant['processOutput'] ?? ''));
+                }
             }
+        }
+    }
+    // Neben dem Bericht steht, wie viel Prozessorzeit der Teil wirklich brauchte: auf diese Summe umrechnen (#386)
+    $real = (float) @file_get_contents(dirname($file).'/laufzeit.txt');
+    $sum = array_sum(array_map('array_sum', $partSeconds));
+    $factor = $real > 0 && $sum > 0 ? $real / $sum : 1.0;
+    foreach ($partSeconds as $relative => $mutators) {
+        foreach ($mutators as $mutator => $value) {
+            $seconds[$relative][$mutator] = ($seconds[$relative][$mutator] ?? 0.0) + $value * $factor;
         }
     }
 }
@@ -141,7 +171,71 @@ foreach ($areas as $area => $entry) {
 if ($opt['speichern'] !== null) {
     store($opt, $report, $counts, $reused);
 }
+if ($opt['dauer-speichern'] !== null) {
+    storeSeconds($opt, $seconds);
+}
 exit($failed ? 1 : 0);
+
+/**
+ * Laufzeit einer Mutation: PHPUnit nennt die Testzeit («Time: 00:01.234»), dazu der Start des Prozesses. Eine
+ * Zeitüberschreitung kostet die ganze Grenze aus infection.json5 (`timeout`).
+ */
+function mutantSeconds(string $kind, string $output): float
+{
+    if ($kind === 'timeouted') {
+        return 30.0;
+    }
+    $time = preg_match('/^Time: (?:(\d+):)?(\d+):(\d+(?:\.\d+)?)/m', $output, $m) === 1 ? (int) $m[1] * 3600 + (int) $m[2] * 60 + (float) $m[3] : 0.0;
+
+    return $time + 0.3;
+}
+
+/** @return array<string, array<string, float>> Datei => Mutator => Sekunden; leer, wenn es noch keine Messung gibt */
+function readSeconds(?string $file): array
+{
+    $data = $file !== null && is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+
+    return is_array($data['dateien'] ?? null) ? $data['dateien'] : [];
+}
+
+/**
+ * Schreibt die gemessenen Laufzeiten (#386). Eine Datei, von der nur ein Teil der Mutatoren einen Bericht hat (anderer Teil
+ * ausgefallen), behält für die übrigen Mutatoren die früheren Werte; gelöschte Dateien fallen weg.
+ *
+ * @param  array<string, string|null>  $opt
+ * @param  array<string, array<string, float>>  $seconds
+ */
+function storeSeconds(array $opt, array $seconds): void
+{
+    $out = [];
+    $old = readSeconds($opt['dauer']);
+    foreach (array_keys($old + $seconds) as $file) {
+        if (is_file($file)) {
+            $out[$file] = array_map(fn (float|int $s): float => round($s, 1), ($seconds[$file] ?? []) + ($old[$file] ?? []));
+            ksort($out[$file]);
+        }
+    }
+    ksort($out);
+    @mkdir(dirname((string) $opt['dauer-speichern']), 0777, true);
+    file_put_contents((string) $opt['dauer-speichern'], json_encode(['version' => 1, 'dateien' => $out], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    fwrite(STDERR, sprintf("Laufzeiten: %d Dateien neu gemessen, %d insgesamt.\n", count($seconds), count($out)));
+}
+
+/** Gibt infection.json5 ohne die genannten Mutatoren aus (letzter Teil einer nach Mutatoren geteilten Datei). */
+function configuration(string $without): int
+{
+    $names = array_values(array_filter(explode(',', $without)));
+    $source = (string) @file_get_contents('infection.json5');
+    $default = '"@default": true';
+    if ($names === [] || array_filter($names, fn (string $n): bool => preg_match('/^\w+$/', $n) !== 1) !== [] || substr_count($source, $default) !== 1) {
+        fwrite(STDERR, "Aufruf: eduksx-msi konfiguration --ohne=Mutator[,…] – infection.json5 braucht genau einmal {$default}.\n");
+
+        return 2;
+    }
+    fwrite(STDOUT, str_replace($default, $default.implode('', array_map(fn (string $n): string => ', "'.$n.'": false', $names)), $source));
+
+    return 0;
+}
 
 /** @param array<string, array<string, mixed>> $areas */
 function areaOf(array $areas, string $relative): ?string
@@ -426,8 +520,20 @@ function groups(array $areas, int $parts, ?string $coverage, array $opt = []): i
 
     // Gewicht je Datei: Testlaufzeit über die abgedeckten Zeilen, sonst Zeilen
     $weights = $coverage !== null ? coverageWeights($coverage, $all) : array_map('floatval', $all);
+    // Mit Messung (#386) in Sekunden und mit festem Ziel; Dateien ohne Messung umgerechnet aus dem bisherigen Gewicht
+    $seconds = array_filter(array_intersect_key(readSeconds($opt['dauer'] ?? null), $all));
+    $target = (float) ($opt['sekunden'] ?? 0);
+    $measured = $seconds !== [] && $target > 0;
+    if ($measured) {
+        $known = array_map('array_sum', $seconds);
+        $base = array_sum(array_intersect_key($weights, $known));
+        $rate = $base > 0 ? array_sum($known) / $base : 0.0;
+        foreach ($weights as $file => $w) {
+            $weights[$file] = $known[$file] ?? $w * $rate;
+        }
+    }
     $total = array_sum($weights);
-    $limit = $total > 0 ? $total / $parts : 1.0;
+    $limit = $measured ? $target : ($total > 0 ? $total / $parts : 1.0);
 
     // Nur Geändertes (#382): Bereiche mit unverändertem Schlüssel übernehmen statt mutieren. Das Ziel je Gruppe bleibt
     // am ganzen Code gemessen, damit ein einzelner geänderter Bereich nicht in viele kleine Teile zerfällt.
@@ -456,25 +562,47 @@ function groups(array $areas, int $parts, ?string $coverage, array $opt = []): i
         $weight = array_sum($files);
         if ($weight > $limit) {
             // Schwerer Bereich: nach Dateien in k etwa gleich schwere Teile (die schwerste Datei zuerst in den leichtesten)
-            $k = (int) ceil($weight / $limit);
-            $bins = binPack($files, $k);
-            $bins = array_values(array_filter($bins, fn (array $b): bool => $b['teile'] !== []));
-            if (count($bins) === 1) {
+            // Eine gemessene Datei, die allein schwerer ist: nach Mutatoren teilen, der letzte Teil nimmt alle übrigen
+            $pieces = [];
+            foreach ($files as $file => $w) {
+                if (! $measured || $w <= $limit || count($seconds[$file] ?? []) < 2) {
+                    continue;
+                }
+                $shares = array_values(array_filter(binPack($seconds[$file], (int) ceil($w / $limit)), fn (array $b): bool => $b['teile'] !== []));
+                $last = array_pop($shares);
+                $named = [];
+                foreach ($shares as $share) {
+                    $names = array_keys($share['teile']);
+                    sort($names);
+                    $named = array_merge($named, $names);
+                    $pieces[] = ['filter' => $file, 'mutatoren' => implode(',', $names), 'ohne' => '', 'gewicht' => $share['gewicht']];
+                }
+                sort($named);
+                $pieces[] = ['filter' => $file, 'mutatoren' => '', 'ohne' => implode(',', $named), 'gewicht' => $last['gewicht']];
+                unset($files[$file]);
+            }
+            $bins = $files === [] ? [] : array_values(array_filter(binPack($files, max(1, (int) ceil(array_sum($files) / $limit))), fn (array $b): bool => $b['teile'] !== []));
+            if (count($bins) === 1 && $pieces === []) {
                 // Nur eine Datei: lässt sich nicht teilen, läuft als eigene Gruppe und prüft ihre Grenze selbst
-                $split[] = ['gruppe' => $area, 'kennung' => strtolower($area).'-1', 'filter' => implode(',', $item['pfade']), 'pruefen' => $area, 'bereiche' => $area, 'gewicht' => round($weight, 1)];
+                $split[] = ['gruppe' => $area, 'kennung' => strtolower($area).'-1', 'filter' => implode(',', $item['pfade']), 'mutatoren' => '', 'ohne' => '', 'pruefen' => $area, 'bereiche' => $area, 'gewicht' => round($weight, 1)];
 
                 continue;
             }
-            foreach ($bins as $j => $bin) {
+            foreach ($bins as $bin) {
                 $names = array_keys($bin['teile']);
                 sort($names);
+                $pieces[] = ['filter' => implode(',', $names), 'mutatoren' => '', 'ohne' => '', 'gewicht' => $bin['gewicht']];
+            }
+            foreach ($pieces as $j => $piece) {
                 $split[] = [
-                    'gruppe' => sprintf('%s %d von %d', $area, $j + 1, count($bins)),
+                    'gruppe' => sprintf('%s %d von %d', $area, $j + 1, count($pieces)),
                     'kennung' => strtolower($area).'-'.($j + 1),
-                    'filter' => implode(',', $names),
+                    'filter' => $piece['filter'],
+                    'mutatoren' => $piece['mutatoren'],
+                    'ohne' => $piece['ohne'],
                     'pruefen' => '',
                     'bereiche' => $area,
-                    'gewicht' => round($bin['gewicht'], 1),
+                    'gewicht' => round($piece['gewicht'], 1),
                 ];
             }
 
@@ -498,6 +626,8 @@ function groups(array $areas, int $parts, ?string $coverage, array $opt = []): i
                 'gruppe' => count($bins) > 1 ? sprintf('%s %d von %d', $layer, $j + 1, count($bins)) : $layer,
                 'kennung' => $layer.'-'.($j + 1),
                 'filter' => implode(',', array_merge(...array_map(fn (string $a): array => $byArea[$a]['pfade'], $names))),
+                'mutatoren' => '',
+                'ohne' => '',
                 'pruefen' => implode(',', $names),
                 'bereiche' => implode(',', $names),
                 'gewicht' => round($bin['gewicht'], 1),
@@ -506,12 +636,12 @@ function groups(array $areas, int $parts, ?string $coverage, array $opt = []): i
     }
 
     fwrite(STDERR, sprintf("Gruppen für die Mutationstests (%s, Ziel höchstens %.1f je Gruppe, gesamt %.1f):\n",
-        $coverage !== null ? 'Gewicht = Sekunden Testlaufzeit über abgedeckte Zeilen' : 'Gewicht = Zeilen', $limit, $total));
+        $measured ? 'Gewicht = gemessene Sekunden der Mutationen' : ($coverage !== null ? 'Gewicht = Sekunden Testlaufzeit über abgedeckte Zeilen' : 'Gewicht = Zeilen'), $limit, $total));
     if ($reused !== []) {
         fwrite(STDERR, '  übernommen (unverändert): '.implode(', ', array_keys($reused))."\n");
     }
     foreach ($result as $g) {
-        fwrite(STDERR, sprintf("  %-18s %9.1f  %s\n", $g['gruppe'], $g['gewicht'], $g['pruefen'] !== '' ? $g['pruefen'] : '(Teil, Grenze im Schlussbericht)'));
+        fwrite(STDERR, sprintf("  %-18s %9.1f  %s\n", $g['gruppe'], $g['gewicht'], $g['pruefen'] !== '' ? $g['pruefen'] : '(Teil, Grenze im Schlussbericht)'.($g['mutatoren'].$g['ohne'] !== '' ? ' nach Mutatoren: '.$g['filter'] : '')));
     }
     fwrite(STDOUT, json_encode(['include' => $result], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
 

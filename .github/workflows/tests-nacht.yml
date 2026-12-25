@@ -125,8 +125,8 @@ jobs:
             echo "voll=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Auch im Volllauf: er übernimmt keine Ergebnisse, teilt aber nach den gemessenen Laufzeiten (dauer.json, #386)
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ steps.voll.outputs.voll != 'true' }}
         with:
           path: build/speicher
           key: mutation-speicher-${{ github.run_id }}
@@ -135,12 +135,19 @@ jobs:
       - name: Gruppen bilden
         id: gruppen
         env:
-          # Zielzahl der Teile; gewichtet nach Testlaufzeit über die abgedeckten Zeilen (Probeläufe 18.12.2026: nach
-          # Zeilen geteilt lagen die Teile zwischen 4 und über 40 Minuten), Ziel höchstens 15 Minuten je Teil
+          # Höchstens so viele Sekunden Prozessorzeit je Teil; Infection rechnet mit drei Prozessen, also gut 8 Minuten;
+          # langsame Runner brauchen bis zur Hälfte mehr
+          SEKUNDEN: '1500'
+          # Nur solange keine Messung vorliegt: Zielzahl der Teile, gewichtet nach der Abdeckung
           TEILE: '20'
+          VOLL: ${{ steps.voll.outputs.voll }}
         run: |
+          speicher=()
+          [ "$VOLL" = "true" ] || speicher=(--speicher=build/speicher/msi.json)
+          [ ! -f build/speicher/dauer.json ] || cp build/speicher/dauer.json build/coverage/dauer.json
           php bin/eduksx-msi gruppen --teile="$TEILE" --abdeckung=build/coverage --ausgabe=build/coverage \
-            --speicher=build/speicher/msi.json --extra="infection $INFECTION_VERSION php $(php -r 'echo PHP_VERSION;')" \
+            --dauer=build/coverage/dauer.json --sekunden="$SEKUNDEN" "${speicher[@]}" \
+            --extra="infection $INFECTION_VERSION only-covering-test-cases php $(php -r 'echo PHP_VERSION;')" \
             > build/coverage/gruppen.json
           echo "gruppen=$(cat build/coverage/gruppen.json)" >> "$GITHUB_OUTPUT"
           echo "anzahl=$(jq '.include | length' build/coverage/gruppen.json)" >> "$GITHUB_OUTPUT"
@@ -190,9 +197,20 @@ jobs:
       - name: Infection
         env:
           FILTER: ${{ matrix.filter }}
-        run: >-
-          infection --threads=max --log-verbosity=all --no-progress
-          --coverage=build/coverage --skip-initial-tests --filter="$FILTER"
+          MUTATOREN: ${{ matrix.mutatoren }}
+          OHNE: ${{ matrix.ohne }}
+        # --only-covering-test-cases: je Mutation nur die Tests, die ihre Zeile abdecken, statt der ganzen Testklassen (#386)
+        run: |
+          teil=()
+          [ -z "$MUTATOREN" ] || teil=(--mutators="$MUTATOREN")
+          if [ -n "$OHNE" ]; then
+            php bin/eduksx-msi konfiguration --ohne="$OHNE" > infection.teil.json5
+            teil=(--configuration=infection.teil.json5)
+          fi
+          infection --threads=max --log-verbosity=all --no-progress --coverage=build/coverage --skip-initial-tests \
+            --only-covering-test-cases --filter="$FILTER" "${teil[@]}"
+          # Wirklich gebrauchte Zeit mal Prozesse («max» lässt einen Kern frei): damit rechnet der nächste Vorlauf
+          echo $(( SECONDS * ($(nproc) > 1 ? $(nproc) - 1 : 1) )) > build/laufzeit.txt
 
       - name: MSI der Gruppe
         if: ${{ !cancelled() }}
@@ -220,7 +238,9 @@ jobs:
         if: ${{ !cancelled() && hashFiles('build/infection.json') != '' }}
         with:
           name: mutation-teil-${{ matrix.kennung }}
-          path: build/infection.json
+          path: |
+            build/infection.json
+            build/laufzeit.txt
           retention-days: 7
           overwrite: true
 
@@ -260,7 +280,8 @@ jobs:
           set +e
           php bin/eduksx-msi "${berichte[@]}" --bereiche=tests/bausteine.php --vollstaendig \
             --dazu=build/coverage/wiederverwendet.json --matrix=build/coverage/gruppen.json \
-            --schluessel=build/coverage/schluessel.json --speichern=build/speicher/msi.json > build/msi.txt
+            --schluessel=build/coverage/schluessel.json --speichern=build/speicher/msi.json \
+            --dauer=build/coverage/dauer.json --dauer-speichern=build/speicher/dauer.json > build/msi.txt
           status=$?
           set -e
           sed -i "s#$PWD/build/teile/##g" build/msi.txt
