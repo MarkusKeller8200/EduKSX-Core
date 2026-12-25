@@ -1,6 +1,6 @@
 # Zweitmeinung Rollenkonzept 1.3 (Core #147)
 
-Erstellt: 17.12.2026 · Stand der Status: 20.12.2026 · Verantwortlich: Markus Keller · Status: **PRÜFBERICHT** – keine Konzeptänderung; die Entscheide stehen in `docs/KONZEPT-ROLLEN.md` (EduKSX-Core).
+Erstellt: 17.12.2026 · Stand der Status: 25.12.2026 · Verantwortlich: Markus Keller · Status: **PRÜFBERICHT** – keine Konzeptänderung; die Entscheide stehen in `docs/KONZEPT-ROLLEN.md` (EduKSX-Core).
 
 > **Gekürzte Fassung.** Dieses Repository ist öffentlich. Einzelheiten aus den Datenschutzprüfungen stehen deshalb nicht hier, sondern im vollständigen Bericht bei Projektverantwortliche:r.
 
@@ -20,7 +20,7 @@ Empfehlung: Version 1.4 mit den Entscheiden E31–E39 aus dem letzten Abschnitt,
 
 Kein Glied der Kette ist grundsätzlich in Frage gestellt; die meisten Punkte liegen bei der Zuweisung.
 
-## Stand der Punkte am 17.12.2026
+## Stand der Punkte
 
 **Alle 22 Punkte sind erledigt.** Die letzten sechs kamen am 17.12.2026 mit [Architektur PR 200](https://github.com/MarkusKeller8200/EduKSX-Architektur/pull/200) und [Core PR 174](https://github.com/MarkusKeller8200/EduKSX-Core/pull/174) auf main. Markus hat E31–E41 beschlossen; Version 1.4 steht auf `main` im Core ([PR 168](https://github.com/MarkusKeller8200/EduKSX-Core/pull/168)), die Angleichung im Architektur-Repo ebenfalls ([PR 196](https://github.com/MarkusKeller8200/EduKSX-Architektur/pull/196)). [Core #147](https://github.com/MarkusKeller8200/EduKSX-Core/issues/147) und [Architektur #195](https://github.com/MarkusKeller8200/EduKSX-Architektur/issues/195) sind geschlossen.
 
@@ -49,7 +49,7 @@ Kein Glied der Kette ist grundsätzlich in Frage gestellt; die meisten Punkte li
 | Urteil des `privacy-reviewer` zu 1.4 | Erledigt | «Unbedenklich mit Auflagen»; die elf Auflagen stehen im Abschnitt Datenschutz und als Stichworte in [Core #172](https://github.com/MarkusKeller8200/EduKSX-Core/issues/172) |
 | Status «final», #147 schliessen | Erledigt | Konzept steht auf «BESCHLOSSEN»; #147 geschlossen |
 
-«Erledigt» heisst: im Konzept oder in `spec/` festgelegt und auf `main`. Stand am Abend des 17.12.2026: Das Konzept steht bei Version 1.8. Version 1.6 arbeitet die Auflagen des `privacy-reviewer` ein (E42–E50), 1.7 nimmt das Glossary als Etappe 6b auf (E51), 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55). [Core #172](https://github.com/MarkusKeller8200/EduKSX-Core/issues/172) ist geschlossen, [Core #173](https://github.com/MarkusKeller8200/EduKSX-Core/issues/173) und [Core #191](https://github.com/MarkusKeller8200/EduKSX-Core/issues/191) sind umgesetzt und im Test. Etappe 2a ([Core #148](https://github.com/MarkusKeller8200/EduKSX-Core/issues/148)) ist in Arbeit: Katalog, Manifest-Schema 2, die Schemas `spec/v2` und der Claim `eduksx_roles` v2 sind mit [PR 192](https://github.com/MarkusKeller8200/EduKSX-Core/pull/192) und [PR 193](https://github.com/MarkusKeller8200/EduKSX-Core/pull/193) auf `main`. Die Etappen Core #156, #157, #149, Registry #322 und Ident #36 sind bereit, aber noch ohne Code. Offen bleibt die Datenschutz-Folgenabschätzung vor dem Produktivbetrieb.
+«Erledigt» heisst: im Konzept oder in `spec/` festgelegt und auf `main`. Stand am 25.12.2026: Das Konzept steht bei Version 1.59. Version 1.6 arbeitet die Auflagen des `privacy-reviewer` ein (E42–E50), 1.7 nimmt das Glossary als Etappe 6b auf (E51), 1.8 legt die Schnittstellen zwischen Ident und Core fest (E52–E55); die späteren Versionen stehen im Kopf des Konzepts. Die Etappen sind umgesetzt und ihre Issues geschlossen: Core #148 (2a), #156 (2b), #157 (2c), #149 (5), Registry #322 (6) und Ident #36 (3); ebenso Core #172, #173 und #191. Die Datenschutz-Folgenabschätzung liegt als Arbeitsstand vor (Core #176 geschlossen); ihre Folgepunkte laufen in eigenen Issues. Was noch offen ist, steht in der Tabelle am Schluss.
 
 ## Grundlage der Prüfung
 
@@ -187,11 +187,11 @@ Empfehlung: Zuständig ist, wer `access.mappings.update` für das Modul hat. Als
 
 | Nr. | Core-Konzept 1.3 | Anderes Dokument | Vorschlag | Stand |
 | --- | --- | --- | --- | --- |
-| W1 | Standardrollen `reader`, `editor`, `admin` sind keine Pflicht (E21) | Architektur RO1 «BESCHLOSSEN»; API-Guideline nennt RO1; `Abilities::STANDARD_ROLES` und der Kommentar in `config/eduksx.php` | RO1 im Architektur-Konzept als abgelöst markieren, mit Verweis auf E21 | Erledigt |
-| W2 | Claim `eduksx_roles` mit Objekten je Zuweisung, Organisation und Version | Plattform S1 und `spec/v1/oidc-claims.schema.json`: Liste von Rollennamen je Modul | neues Schema als `v2` in `spec/`; steht schon in Core #159 | Erledigt |
-| W3 | `org_admin` ist eine Funktionsrolle; `eduksx_orgs` gewährt keine Rechte | Schema: `eduksx_orgs[].role` mit `admin` und `member`; Ident füllt es aus `org_role` | Feld `role` streichen oder als reine Anzeige kennzeichnen; Ident übernimmt `admin` als Zuweisung | Erledigt |
-| W4 | Access-Token höchstens 5 Minuten | Plattform: 5–10 Minuten; API-Guideline: höchstens 10 Minuten | beide auf 5 Minuten setzen | Erledigt |
-| W5 | Typen `site`, `class`, `level`; «Organisation» nie als stiller Standard; Stellvertretung nach E30 | Architektur RO3: `unit`, `group`, `self`, `organization` als Vorgabe; § 6: Stellvertretung gibt nie `admin` | RO3 und § 6 auf das Core-Konzept verweisen lassen | Erledigt |
+| W1 | Standardrollen `reader`, `editor`, `admin` sind keine Pflicht (E21) | Architektur RO1 «BESCHLOSSEN»; API-Guideline nennt RO1; `Abilities::STANDARD_ROLES` und der Kommentar in `config/eduksx.php` | RO1 im Architektur-Konzept als abgelöst markieren, mit Verweis auf E21 | Erledigt 🟢 |
+| W2 | Claim `eduksx_roles` mit Objekten je Zuweisung, Organisation und Version | Plattform S1 und `spec/v1/oidc-claims.schema.json`: Liste von Rollennamen je Modul | neues Schema als `v2` in `spec/`; steht schon in Core #159 | Erledigt 🟢 |
+| W3 | `org_admin` ist eine Funktionsrolle; `eduksx_orgs` gewährt keine Rechte | Schema: `eduksx_orgs[].role` mit `admin` und `member`; Ident füllt es aus `org_role` | Feld `role` streichen oder als reine Anzeige kennzeichnen; Ident übernimmt `admin` als Zuweisung | Erledigt 🟢 |
+| W4 | Access-Token höchstens 5 Minuten | Plattform: 5–10 Minuten; API-Guideline: höchstens 10 Minuten | beide auf 5 Minuten setzen | Erledigt 🟢 |
+| W5 | Typen `site`, `class`, `level`; «Organisation» nie als stiller Standard; Stellvertretung nach E30 | Architektur RO3: `unit`, `group`, `self`, `organization` als Vorgabe; § 6: Stellvertretung gibt nie `admin` | RO3 und § 6 auf das Core-Konzept verweisen lassen | Erledigt 🟢 |
 
 Zu prüfen ist ausserdem die Meldung von Ident an die Module (R18, R38). Das Plattform-Konzept beschreibt selbst gehostete Instanzen als «nur ausgehend». Dort käme keine Meldung an, und es gälte nur der Abgleich jede Minute. Das Konzept sollte diesen Fall nennen.
 
@@ -227,14 +227,14 @@ Auflage 2 und der Protokollzweck aus Auflage 11 sind in Core PR 174 schon aufgen
 
 | Stelle | Heute | Vorschlag | Stand |
 | --- | --- | --- | --- |
-| Kurzfassung | «15 Bereiche mit 84 zuweisbaren Rollen» | 83 Rollen in 15 Bereichen und `org_admin` ausserhalb der Bereiche | Erledigt |
-| Eigene Rollen | Tiefe «z. B. 3 eigene Ebenen» | feste Zahl nennen | Erledigt |
-| Geltungsbereiche im Claim | Objekt mit einem Wert je Typ | ausdrücklich sagen: zwei Klassen sind zwei Zuweisungen | Erledigt |
-| Plattformrollen | Prüfung geregelt (R45) | ergänzen, wer sie vergibt, genehmigt und überprüft | Erledigt |
-| `ict.application_manager` | darf die Zuordnung ändern (`access.mappings.update`) | eine technische Rolle bestimmt so über Fachrechte; besser nur vorschlagen, ADV gibt frei | Erledigt |
-| Step-up | «wo verlangt» | Alter des zweiten Faktors nennen; die API-Guideline sagt höchstens 15 Minuten | Erledigt |
-| R35 | jede Regel hat automatisierte Tests | Tests tragen die Regelnummer, die CI prüft, dass jede Regel R1–R45 einen Test hat | Erledigt |
-| Status | «BESCHLOSSEN», Details «in der Etappe» | eine Tabelle «Offen je Etappe»: PHP-Verträge (2a), Verfahren erster Admin (3), Aufbewahrungsfristen | Erledigt |
+| Kurzfassung | «15 Bereiche mit 84 zuweisbaren Rollen» | 83 Rollen in 15 Bereichen und `org_admin` ausserhalb der Bereiche | Erledigt 🟢 |
+| Eigene Rollen | Tiefe «z. B. 3 eigene Ebenen» | feste Zahl nennen | Erledigt 🟢 |
+| Geltungsbereiche im Claim | Objekt mit einem Wert je Typ | ausdrücklich sagen: zwei Klassen sind zwei Zuweisungen | Erledigt 🟢 |
+| Plattformrollen | Prüfung geregelt (R45) | ergänzen, wer sie vergibt, genehmigt und überprüft | Erledigt 🟢 |
+| `ict.application_manager` | darf die Zuordnung ändern (`access.mappings.update`) | eine technische Rolle bestimmt so über Fachrechte; besser nur vorschlagen, ADV gibt frei | Erledigt 🟢 |
+| Step-up | «wo verlangt» | Alter des zweiten Faktors nennen; die API-Guideline sagt höchstens 15 Minuten | Erledigt 🟢 |
+| R35 | jede Regel hat automatisierte Tests | Tests tragen die Regelnummer, die CI prüft, dass jede Regel R1–R45 einen Test hat | Erledigt 🟢 |
+| Status | «BESCHLOSSEN», Details «in der Etappe» | eine Tabelle «Offen je Etappe»: PHP-Verträge (2a), Verfahren erster Admin (3), Aufbewahrungsfristen | Erledigt 🟢 |
 
 ## Vorschlag für die Entscheide E31–E39
 
@@ -242,15 +242,15 @@ Auflage 2 und der Protokollzweck aus Auflage 11 sind in Core PR 174 schon aufgen
 
 | Nr. | Entscheid (Empfehlung) | Punkt | betrifft | Stand |
 | --- | --- | --- | --- | --- |
-| E31 | Drei Gremien-Schlüssel auf `…_member`; S7 lautet «Person oder Stelle, nie Tätigkeit» | 1 | Core #148 | Erledigt |
-| E32 | Manifest mit Schemaversion; das heutige Modell gilt mindestens eine Minor-Version weiter; Registry geht mit dem heutigen Modell live | 2 | Core #148, Registry #322 | Erledigt |
-| E33 | Erklärbar ist jede Entscheidung; protokolliert werden Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, `access.*` und Rechte mit `audit` | 3 | Core #157 | Erledigt |
-| E34 | Wertelisten für `category`, `actors` und `scope_types`; Tabelle der Geltungsbereiche mit Schlüssel und «enthält» | 4 | Core #148 | Erledigt |
-| E35 | Vertrag «Quelle der Geltungsbereiche»; Klassen, Gruppen und Kurse gelten je Schuljahr | 5 | Core #148, Registry #322 | Erledigt |
-| E36 | Keine Zuweisung an die eigene Person ohne zweite Person; Servicekonto mit Fachrechten nur mit Freigabe der ADV | 6 | Core #156 | Erledigt |
-| E37 | Definition «sensible Zuweisung», Sammelanträge, Schutz des letzten Admins und der letzten genehmigenden Stelle vor E28 | 7 | Core #156, Ident #36 | Erledigt |
-| E38 | Claim-Eintrag mit `delegated`; Gastzugang läuft über Funktionsrolle und Geltungsbereich | 8 | Core #148, #149 | Erledigt |
-| E39 | Freigabe von Updates durch `access.mappings.update`; normale Rechte auf Wunsch der Schule mit Meldung von selbst wirksam | 9 | Core #157, Ident #36 | Erledigt |
+| E31 | Drei Gremien-Schlüssel auf `…_member`; S7 lautet «Person oder Stelle, nie Tätigkeit» | 1 | Core #148 | Erledigt 🟢 |
+| E32 | Manifest mit Schemaversion; das heutige Modell gilt mindestens eine Minor-Version weiter; Registry geht mit dem heutigen Modell live | 2 | Core #148, Registry #322 | Erledigt 🟢 |
+| E33 | Erklärbar ist jede Entscheidung; protokolliert werden Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, `access.*` und Rechte mit `audit` | 3 | Core #157 | Erledigt 🟢 |
+| E34 | Wertelisten für `category`, `actors` und `scope_types`; Tabelle der Geltungsbereiche mit Schlüssel und «enthält» | 4 | Core #148 | Erledigt 🟢 |
+| E35 | Vertrag «Quelle der Geltungsbereiche»; Klassen, Gruppen und Kurse gelten je Schuljahr | 5 | Core #148, Registry #322 | Erledigt 🟢 |
+| E36 | Keine Zuweisung an die eigene Person ohne zweite Person; Servicekonto mit Fachrechten nur mit Freigabe der ADV | 6 | Core #156 | Erledigt 🟢 |
+| E37 | Definition «sensible Zuweisung», Sammelanträge, Schutz des letzten Admins und der letzten genehmigenden Stelle vor E28 | 7 | Core #156, Ident #36 | Erledigt 🟢 |
+| E38 | Claim-Eintrag mit `delegated`; Gastzugang läuft über Funktionsrolle und Geltungsbereich | 8 | Core #148, #149 | Erledigt 🟢 |
+| E39 | Freigabe von Updates durch `access.mappings.update`; normale Rechte auf Wunsch der Schule mit Meldung von selbst wirksam | 9 | Core #157, Ident #36 | Erledigt 🟢 |
 
 Die drei Schritte danach sind getan: Version 1.4 im Core, die Angleichung im Architektur-Repo für W1–W5 und das Urteil des `privacy-reviewer` zu Version 1.4. Den Stand je Punkt zeigt der Abschnitt «Stand der Punkte» oben.
 
@@ -276,8 +276,8 @@ Die zwei offenen Rückmeldungen aus diesem Kapitel sind als Issues im Core gefü
 
 | Rückmeldung | Issue | Status |
 | --- | --- | --- |
-| Die zweite Fassung von 1.6 und die Versionen 1.7 und 1.8 sind nicht mehr vom `privacy-reviewer` geprüft | [Core #195](https://github.com/MarkusKeller8200/EduKSX-Core/issues/195) | Erledigt |
-| Datenschutz-Folgenabschätzung und Vorabkontrolle vor dem Produktivbetrieb | [Core #176](https://github.com/MarkusKeller8200/EduKSX-Core/issues/176) | Erledigt |
+| Die zweite Fassung von 1.6 und die Versionen 1.7 und 1.8 sind nicht mehr vom `privacy-reviewer` geprüft | [Core #195](https://github.com/MarkusKeller8200/EduKSX-Core/issues/195) | Erledigt 🟢 |
+| Datenschutz-Folgenabschätzung und Vorabkontrolle vor dem Produktivbetrieb | [Core #176](https://github.com/MarkusKeller8200/EduKSX-Core/issues/176) | Erledigt 🟢 |
 
 ## Schlussprüfung des ganzen Konzepts (Version 1.22 und 1.24)
 
@@ -285,11 +285,11 @@ Der `privacy-reviewer` hat das Rollenkonzept am 18.12.2026 im Stand 1.22 als Gan
 
 | Punkt | Stand | Status |
 | --- | --- | --- |
-| Urteil zum ganzen Konzept (12 Auflagen, 11 Widersprüche zwischen älteren und neueren Abschnitten) | liegt vor, in Core #176 vermerkt | Erledigt |
-| Notfallzugriff auch für Felder mit erhöhtem Schutz (E79), Lernende vorerst ohne Zugang ohne Konto (E80), Zugriffe mit `sensitive` 5 Jahre im Protokoll (E81) | entschieden am 18.12.2026, im Konzept | Erledigt |
-| Ältere Abschnitte an E65 bis E77 angeglichen, Statusspalte für E42–E50 | im Konzept | Erledigt |
-| Recht für die eingeschränkte Bearbeitung (E84, Core #303): Setzen sofort, Aufheben mit zweiter Person | im Konzept und im Core umgesetzt (Core #303 und #318 geschlossen); Reihenfolge der Prüfung und Fristen laufen in Core #338 | Erledigt |
-| Umsetzung im Code: Core #314, #315, #316, #317, #318 | alle fünf Issues umgesetzt und geschlossen | Erledigt |
-| Halt mit zweiter Person im Betrieb mit Ident (Ident #93) | entschieden, Ident #93 geschlossen; die Umsetzung im Core (#320) ist bereit, aber noch nicht gebaut | Offen |
-| Vor dem Produktivbetrieb zu klären: Auskunft aus dem Protokoll für Betroffene ohne Konto, Umfang von Token und `eduksx_orgs`, Löschung der Kontoreferenzen in allen Tabellen der Rechteverwaltung, auffällige Zugriffe, Fristen der Kopien ausserhalb des Sicherheitsprotokolls | als «ZU PRÜFEN» im Konzept, Fragen an die Fachperson Datenschutz | Offen |
-| Bestätigung von E73 (Delegation mit zweiter Person) und E74 (geerbte Rechte bei Updates) | steht aus | Offen |
+| Urteil zum ganzen Konzept (12 Auflagen, 11 Widersprüche zwischen älteren und neueren Abschnitten) | liegt vor, in Core #176 vermerkt | Erledigt 🟢 |
+| Notfallzugriff auch für Felder mit erhöhtem Schutz (E79), Lernende vorerst ohne Zugang ohne Konto (E80), Zugriffe mit `sensitive` 5 Jahre im Protokoll (E81) | entschieden am 18.12.2026, im Konzept | Erledigt 🟢 |
+| Ältere Abschnitte an E65 bis E77 angeglichen, Statusspalte für E42–E50 | im Konzept | Erledigt 🟢 |
+| Recht für die eingeschränkte Bearbeitung (E84, Core #303): Setzen sofort, Aufheben mit zweiter Person | im Konzept und im Core umgesetzt (Core #303, #318 und #338 geschlossen) | Erledigt 🟢 |
+| Umsetzung im Code: Core #314, #315, #316, #317, #318 | alle fünf Issues umgesetzt und geschlossen | Erledigt 🟢 |
+| Halt mit zweiter Person im Betrieb mit Ident (Ident #93) | entschieden (Ident #93) und im Core umgesetzt (E102, F102; Core #320 geschlossen) | Erledigt 🟢 |
+| Vor dem Produktivbetrieb zu klären: Auskunft aus dem Protokoll für Betroffene ohne Konto, Umfang von Token und `eduksx_orgs`, Löschung der Kontoreferenzen in allen Tabellen der Rechteverwaltung, auffällige Zugriffe, Fristen der Kopien ausserhalb des Sicherheitsprotokolls | Löschung der Kontoreferenzen ist umgesetzt (E104, F104; Core #397 geschlossen). Weiterhin «ZU PRÜFEN» im Konzept 1.59: Auskunft für Betroffene ohne Konto (Core #299), Umfang von Token und `eduksx_orgs`, auffällige Zugriffe (Core #298), Kopien ausserhalb des Sicherheitsprotokolls (F80, F81) | In Arbeit |
+| Bestätigung von E73 (Delegation mit zweiter Person) und E74 (geerbte Rechte bei Updates) | von Markus am 18.12.2026 per Kachel bestätigt | Erledigt 🟢 |
