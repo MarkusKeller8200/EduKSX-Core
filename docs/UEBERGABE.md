@@ -71,7 +71,7 @@ danach wird er geschlossen.
 | PR 513 (Vorbau 0.13.0) gemergt am 25.12.2026 | Erledigt |
 | Vorabversion 0.13.0-beta.1 (veröffentlicht 25.12.2026; Freigabe per Kachel, gilt nur für diese Beta) | Im Test |
 | #536: Composer in der CI wiederholt gedrosselte Downloads und nutzt einen Zwischenspeicher (`.github/actions/abhaengigkeiten`), freigegeben per Kachel vom 25.12.2026. Scheitert `tests` auf `main` doch an einem Download: Lauf neu starten, danach auch `release` | Im Test |
-| #386: Nachtlauf teilt die Mutationstests nach gemessener Laufzeit, je Mutation laufen nur die Tests, die ihre Zeile abdecken (`docs/TESTEN.md`), freigegeben per Kachel vom 25.12.2026 | In Arbeit |
+| #386: Nachtlauf teilt die Mutationstests nach gemessener Laufzeit, je Mutation laufen nur die Tests, die ihre Zeile abdecken (`docs/TESTEN.md`), freigegeben per Kachel vom 25.12.2026 | Im Test |
 | 0.13.0-beta.1 in den Modulen übernehmen: Glossary erledigt (25.12.2026), Registry nimmt `rechte/rollen-vergeben` in `SitemapTest` auf (#509) | Offen |
 
 ## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)

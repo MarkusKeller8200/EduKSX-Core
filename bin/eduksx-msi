@@ -46,7 +46,7 @@
  * die Testläufe dauerten (frühere Werte aus --dauer=… bleiben für Dateien, die nicht mutiert wurden).
  * Liegt neben einem Bericht `laufzeit.txt` (Sekunden mal Prozesse des ganzen Teils), rechnet das Skript auf diese Summe um;
  * so zählt auch der Aufwand von Infection selbst. Mit
- * `gruppen --dauer=dauer.json --sekunden=1800` gewichtet das Skript danach statt nach der Abdeckung: höchstens so viele
+ * `gruppen --dauer=dauer.json --sekunden=1500` gewichtet das Skript danach statt nach der Abdeckung: höchstens so viele
  * Sekunden Testlaufzeit je Gruppe. Eine Datei, die allein schwerer ist, wird nach Mutatoren geteilt: alle Teile bis auf den
  * letzten nennen ihre Mutatoren (`mutatoren`), der letzte nimmt alle übrigen (`ohne`), damit keine Mutation wegfällt. Seine
  * Konfiguration schreibt `eduksx-msi konfiguration --ohne=A,B > infection.teil.json5`. Dateien ohne Messung zählen mit dem

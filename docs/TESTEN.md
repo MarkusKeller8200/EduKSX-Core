@@ -133,10 +133,13 @@ Teilen (Architektur 273, Variante A):
 **Gruppen nach gemessener Laufzeit (#386):** Der Schlussjob hält je Datei und Mutator fest, wie viele Sekunden die Testläufe
 der Mutationen dauerten (`build/speicher/dauer.json`, im selben Actions-Cache wie der Speicher), umgerechnet auf die Zeit, die der Teil wirklich
 brauchte (`laufzeit.txt` im Artefakt). Der nächste Vorlauf, auch
-der Volllauf, bildet daraus Gruppen von höchstens 1800 Sekunden (`SEKUNDEN`), bei drei Prozessen rund 10 Minuten. Eine
+der Volllauf, bildet daraus Gruppen von höchstens 1500 Sekunden (`SEKUNDEN`), bei drei Prozessen gut 8 Minuten; langsame Runner brauchen bis zur Hälfte mehr. Eine
 Datei, die allein schwerer ist, wird nach Mutatoren geteilt: Alle Teile bis auf den letzten nennen ihre Mutatoren
 (`--mutators`), der letzte läuft mit einer Konfiguration ohne diese (`eduksx-msi konfiguration --ohne=…`). So fällt keine
 Mutation weg, auch wenn Infection neue Mutatoren mitbringt. Neue Dateien zählen mit einer Schätzung aus der Abdeckung.
+Vollläufe vom 25.12.2026: vorher brachen zwei Teile nach 40 Minuten ab; nach Messung geteilt (Ziel 1800 Sekunden) brauchte
+der längste Teil 16 Minuten, der ganze Lauf 21 Minuten. Der Anteil in `Access` schwankt zwischen gleichen Läufen um gut
+einen Prozentpunkt (74,3 bis 75,5 %).
 
 Ohne Messung (erster Lauf, verfallener Cache): Jede Datei wird gewichtet mit der Laufzeit der Tests, die ihre Zeilen abdecken (aus `coverage-xml` und
 `junit.xml` des Vorlaufs); so viel muss Infection je Mutation schlimmstenfalls laufen lassen. Eine zentrale Datei wie

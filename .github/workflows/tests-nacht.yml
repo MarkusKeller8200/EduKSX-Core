@@ -135,8 +135,9 @@ jobs:
       - name: Gruppen bilden
         id: gruppen
         env:
-          # Höchstens so viele Sekunden Prozessorzeit je Teil; Infection rechnet mit drei Prozessen, also rund 10 Minuten
-          SEKUNDEN: '1800'
+          # Höchstens so viele Sekunden Prozessorzeit je Teil; Infection rechnet mit drei Prozessen, also gut 8 Minuten;
+          # langsame Runner brauchen bis zur Hälfte mehr
+          SEKUNDEN: '1500'
           # Nur solange keine Messung vorliegt: Zielzahl der Teile, gewichtet nach der Abdeckung
           TEILE: '20'
           VOLL: ${{ steps.voll.outputs.voll }}
