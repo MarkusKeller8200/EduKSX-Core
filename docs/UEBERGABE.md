@@ -5,6 +5,19 @@ Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenste
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Stand 0.13.0, Übergabe vom 26.12.2026
+
+0.13.0-beta.1 läuft in Glossary und Registry; jede weitere Beta und jeder Merge brauchen eine eigene Kachel. Nächste freie Nummern:
+Rollenkonzept 1.60, E124, F124, PROJEKTSTAND 99.
+
+| Punkt | Status |
+| --- | --- |
+| Issues auf `_3 Beta-Test` in 0.13.0 auf test belegen, danach Kachel zum Abhaken; fehlende Belege aus 0.12.0 stehen in #532 | Offen |
+| #528 bauen, sobald die fertige Ident 0.4.0 veröffentlicht ist (frühestens Januar 2027) | Offen |
+| Offene Issues mit `triage` im Meilenstein 0.13.0 zur Freigabe vorlegen, vorher nicht bauen | Offen |
+| Passkey-Pflicht (#396) mit echtem Ident auf test erproben | Offen |
+| Fertige 0.13.0: Freigabe per Kachel, `release.yml` verlangt einen Meilenstein ohne offene Issues | Offen |
+
 ## Vorbereitung 0.12.0 (23.12.2026)
 
 | Punkt | Status |
@@ -70,9 +83,9 @@ danach wird er geschlossen.
 | #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; Schema liegt vor (`access-proposals`), gebaut wird nach der fertigen Ident 0.4.0 | Offen |
 | PR 513 (Vorbau 0.13.0) gemergt am 25.12.2026 | Erledigt |
 | Vorabversion 0.13.0-beta.1 (veröffentlicht 25.12.2026; Freigabe per Kachel, gilt nur für diese Beta) | Im Test |
-| #536: Composer in der CI wiederholt gedrosselte Downloads und nutzt einen Zwischenspeicher (`.github/actions/abhaengigkeiten`), freigegeben per Kachel vom 25.12.2026. Scheitert `tests` auf `main` doch an einem Download: Lauf neu starten, danach auch `release` | Im Test |
-| #386: Nachtlauf teilt die Mutationstests nach gemessener Laufzeit, je Mutation laufen nur die Tests, die ihre Zeile abdecken (`docs/TESTEN.md`), freigegeben per Kachel vom 25.12.2026 | Im Test |
-| 0.13.0-beta.1 in den Modulen übernehmen: Glossary erledigt (25.12.2026), Registry nimmt `rechte/rollen-vergeben` in `SitemapTest` auf (#509) | Offen |
+| #536: Composer in der CI wiederholt gedrosselte Downloads und nutzt einen Zwischenspeicher (`.github/actions/abhaengigkeiten`), freigegeben per Kachel vom 25.12.2026. Scheitert `tests` auf `main` doch an einem Download: Lauf neu starten, danach auch `release` | Erledigt |
+| #386: Nachtlauf teilt die Mutationstests nach gemessener Laufzeit, je Mutation laufen nur die Tests, die ihre Zeile abdecken (`docs/TESTEN.md`), freigegeben per Kachel vom 25.12.2026 | Erledigt |
+| 0.13.0-beta.1 in den Modulen übernehmen: Glossary und Registry umgestellt (25.12.2026), Ident folgt nach der fertigen 0.4.0 | Offen |
 
 ## #455: Ident-Konto beim Verknüpfen anzeigen (23.12.2026, für 0.12.0)
 
