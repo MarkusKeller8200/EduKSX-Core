@@ -102,6 +102,8 @@ final class PlatformAssignments
 
     private const NOT_GRANTER = 'Für diesen Schritt fehlt das Plattformrecht der Rechteverwaltung, oder es trifft mit dem Leserecht auf das Sicherheitsprotokoll zusammen (E88, FP3).';
 
+    private const EMERGENCY = 'Ein Notfallkonto erhält seine Plattformrolle nur mit eduksx:notfallkonto-rolle (MX10).';
+
     private const NOT_LOCAL = 'Neben EduKSX-Ident vergibt das Modul lokal nur fachliche Plattformrollen, und nur an Konten, die nicht mit Ident verknüpft sind (MX5, MX8).';
 
     private const FIXED = 'Die Rolle eines Notfallkontos ist fest. Setzen und entfernen lässt sie sich nur mit dem Befehl auf dem Server (MX10).';
@@ -353,7 +355,8 @@ final class PlatformAssignments
             AccessState::hold(AccessState::PLATFORM);
             $now = self::now();
             $open = self::live()->where('role', $role)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
-                ->where('valid_until', '>', self::store($now))->lockForUpdate()->get();
+                ->where('valid_until', '>', self::store($now))->lockForUpdate()->get()
+                ->reject(fn (stdClass $row): bool => $row->actor === Assignment::PERSON && LocalStanding::isEmergencyAccount((string) $row->subject));   // wirken nicht (#544)
             if ($open->count() >= self::OPERATORS_BY_ORDER) {
                 throw new AssignmentRefused(['Der Plattformbetrieb hat bereits zwei Personen; weitere Rollen vergibt er selbst mit einer zweiten Person (E41).']);
             }
@@ -537,7 +540,8 @@ final class PlatformAssignments
             if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
                 throw new AssignmentRefused(['Entziehen lässt sich nur eine wirksame oder gesperrte Plattformrolle.']);
             }
-            if ($row->dormant_at === null && $row->role === self::operatorRole() && $row->state === self::ACTIVE && self::operators((string) $row->id) === 0) {
+            if ($row->dormant_at === null && $row->role === self::operatorRole() && $row->state === self::ACTIVE
+                && ! LocalStanding::isEmergencyAccount((string) $row->subject) && self::operators((string) $row->id) === 0) {
                 throw new AssignmentRefused(['Die letzte wirksame Betriebsrolle der Plattform lässt sich nicht entziehen (E41).']);
             }
             AccessState::record(AccessState::PLATFORM, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);   // sofort im Sperrstand der Plattform (E62)
@@ -741,7 +745,7 @@ final class PlatformAssignments
      */
     private static function personRoles(string $subject): array
     {
-        if (LocalStanding::isEmergency($subject) || ! AccessSession::actsLocally($subject)) {
+        if (LocalStanding::isEmergencyAccount($subject) || ! AccessSession::actsLocally($subject)) {
             return [];
         }
 
@@ -755,7 +759,7 @@ final class PlatformAssignments
         return DB::table(self::TABLE)->whereNull(self::TABLE.'.dormant_at');
     }
 
-    /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja. */
+    /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ein Notfallkonto wirkt immer nur mit seiner festen Rolle (#544). */
     private static function usable(stdClass $row): bool
     {
         if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
@@ -766,19 +770,22 @@ final class PlatformAssignments
         }
 
         return $row->actor !== Assignment::PERSON
-            || (! LocalStanding::isEmergency((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
+            || (! LocalStanding::isEmergencyAccount((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
     }
 
     /**
      * Neben Ident entstehen lokal nur fachliche Plattformrollen für nicht verknüpfte Konten (MX5, MX8). Ein Notfallkonto
-     * erhält seine Rolle nur mit {@see EmergencyRole} (MX10).
+     * erhält seine Rolle nur mit {@see EmergencyRole}, mit und ohne Ident (MX10, #544).
      *
      * @throws AssignmentRefused
      */
     private static function assertAssignable(string $actor, string $subject, string $role): void
     {
+        if ($actor === Assignment::PERSON && LocalStanding::isEmergencyAccount($subject)) {
+            throw new AssignmentRefused([self::EMERGENCY]);
+        }
         if (AccessState::connected() && $actor === Assignment::PERSON
-            && (LocalStanding::isEmergency($subject) || ! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
+            && (! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
             throw new AssignmentRefused([self::NOT_LOCAL]);
         }
     }
@@ -822,7 +829,7 @@ final class PlatformAssignments
         $count = 0;
         foreach (self::live()->where('role', self::operatorRole())->where('state', self::ACTIVE)->where('actor', Assignment::PERSON)
             ->where('id', '<>', $exceptId)->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get() as $row) {
-            if (self::usable($row) && ! LocalStanding::isEmergency((string) $row->subject) && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject)
+            if (self::usable($row) && ! LocalStanding::isEmergencyAccount((string) $row->subject) && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject)
                 && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL)) {
                 $count++;
             }

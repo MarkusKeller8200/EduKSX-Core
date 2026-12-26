@@ -25,6 +25,8 @@ use LogicException;
  * - Ist die Person gesperrt, sperrt der Baustein das Servicekonto sofort, spätestens mit dem nächsten Aufruf.
  *   {@see AccountResolver::isLocked()} meldet darum nur Sperren, nie eine Drosselung nach falschen
  *   Passwörtern: Sonst hielten Dritte einen Dienst an.
+ * - Entsteht Zugang im Modul ohne Zuweisung im Core, etwa aus der Mitgliedschaft, meldet ihn das Kontomodell mit
+ *   {@see ReportsModuleAccess} (#545). Sperren und Notfallkonten gehen vor.
  * - Bei einem mit Ident verknüpften Konto erkennt das Modul nur Austritt, Löschung und Sperre (MX15).
  * - Ein gesperrtes Servicekonto entsperrt eine berechtigte Person von Hand, erst mit einer verantwortlichen Person mit
  *   Zugang ({@see ServiceAccounts::proposeResponsible()}).
@@ -227,7 +229,7 @@ final class ServiceResponsibles
     }
 
     /**
-     * Neben Ident braucht ein nicht verknüpftes Konto eine wirksame lokale Zuweisung; sonst genügt das Konto. Null, solange
+     * Neben Ident braucht ein nicht verknüpftes Konto eine wirksame lokale Zuweisung oder Zugang nach {@see ReportsModuleAccess}; sonst genügt das Konto. Null, solange
      * lokale Zuweisungen nach dem Zurückspielen gesperrt sind.
      */
     private static function hasAccess(string $person, ?string $organizationId): ?bool
@@ -252,7 +254,10 @@ final class ServiceResponsibles
             }
         }
 
-        return false;
+        $accounts = self::accounts();
+        $user = $accounts instanceof ReportsModuleAccess ? $accounts->find($person) : null;
+
+        return $user !== null && $accounts->hasModuleAccess($user, $organizationId);
     }
 
     private static function accounts(): AccountResolver

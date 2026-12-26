@@ -50,7 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
-    <a href="#unveroeffentlicht">Nächste</a>
+    <a href="#v0.13.0">0.13.0</a>
     <a href="#v0.12.0">0.12.0</a>
     <a href="#v0.11.0">0.11.0</a>
     <a href="#v0.10.0">0.10.0</a>
@@ -67,11 +67,13 @@
     <a href="#v0.1.0">0.1.0</a>
   </nav>
 
-  <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.13.0 <small>Vorabversion 0.13.0-beta.1 zum Testen</small></h2>
+  <section class="version" id="v0.13.0">
+    <h2>0.13.0 <small>26. Dezember 2026</small></h2>
     <p class="thema">Rechteübersicht der Person, Rollen im Modul vergeben, Notfallkonten und Benutzerverwaltung.</p>
     <ul>
       <li><span class="tag">Geändert</span>Umschalten auf <code>federated</code> oder <code>mixed</code> verlangt zwei bereite Notfallkonten statt eines. <strong>Übernahme nötig</strong>, bevor ein Modul umschaltet.</li>
+      <li><span class="tag">Geändert</span>Notfallkonten erhalten auch ohne Ident keine gewöhnliche Rolle; bestehende wirken nicht mehr (Rollenkonzept 1.60). <strong>Übernahme nötig</strong>, wenn ein Modul solche vergeben hat: feste Rolle mit <code>eduksx:notfallkonto-rolle</code> setzen.</li>
+      <li><span class="tag">Hinzugefügt</span>Module melden Zugang, der ohne Zuweisung im Core entsteht. Servicekonten werden dann nicht mehr zu Unrecht gesperrt.</li>
       <li><span class="tag">Hinzugefügt</span>Übersicht der eigenen Rollen und Rechte mit Herkunft und Gültigkeit (Rollenkonzept 1.55).</li>
       <li><span class="tag">Hinzugefügt</span>Die Verwaltung eines Moduls vergibt freigegebene Rollen im Modul; bestätigt und gespeichert wird in Ident (Rollenkonzept 1.57).</li>
       <li><span class="tag">Hinzugefügt</span><code>/rechte</code> führt auf die erste Seite, die das Konto öffnen darf (Rollenkonzept 1.56).</li>
