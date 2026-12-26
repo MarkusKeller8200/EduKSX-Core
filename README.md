@@ -470,7 +470,7 @@ Notfallkonten lässt sich der Anmeldemodus nicht auf `federated` oder `mixed` um
   `php artisan eduksx:notfallkonto anlegen 1 --auftrag=<nummer>` und dasselbe für 2. Zugangsdaten erscheinen nur einmal; gespeichert wird erst
   nach dem richtigen Code aus der App. Passwort und Schlüssel getrennt und versiegelt hinterlegen.
 - **Weitere Schritte:** `status`, `zuruecksetzen`, `sperren`, `entfernen`. Die feste Rolle (`eduksx:notfallkonto-rolle`) setzt und entzieht der Befehl
-  mit, wo der Core sie führt.
+  mit, wo der Core sie führt. Andere Rollen erhält ein Notfallkonto nie, mit und ohne Ident; bestehende Zuweisungen wirken nicht (#544).
 - **Meldung:** Anlegen, Zurücksetzen, Sperren, Entfernen, Anmeldung und falscher zweiter Faktor gehen an beide Adressen. Dafür eine echte
   Warteschlange einrichten: Mit `sync` wartet die Anmeldung, bis der Mailserver antwortet. Fehler zeigen die Systemprüfung
   `emergency_accounts` und das Sicherheitsprotokoll (`breakglass.notice_failed`).
@@ -480,6 +480,7 @@ Notfallkonten lässt sich der Anmeldemodus nicht auf `federated` oder `mixed` um
 
 Konten der eigenen Organisation ansehen, sperren, entsperren und den zweiten Faktor zurücksetzen (`Accounts\AccountManagement`, #95,
 KONZEPT-ANMELDUNG ZF1 bis ZF7 und PP6). Einladen und Freigeben laufen über `AccountRequests`, Rollen über die Rechteverwaltung.
+Links in allen Mails dazu beginnen mit `APP_URL`, nie mit der Adresse der Anfrage: Ein Modul unter mehreren Adressen verschickt immer diese (#520).
 
 - **Rechte:** `accounts.view`, `accounts.lock` und `accounts.reset_factor`, alle privilegiert, im Manifest des Moduls. Sperren, Entsperren und
   Zurücksetzen verlangen einen frischen zweiten Faktor. Das eigene Konto, Notfallkonten und Konten mit mehr Rechten sind ausgenommen,
@@ -776,6 +777,8 @@ jedem Aufruf die verantwortliche Person. Verliert sie den Zugang, ist das Servic
 `privileged_scopes` nach 7 Tagen (ohne Liste gelten alle als privilegiert); ist ihr Konto gesperrt, sofort. Wechsel:
 `proposeResponsible($wer, $account, $neu)`, dann nimmt die neue Person innert 14 Tagen mit `acceptResponsibility($neu, $account)`
 an; bisherige Tokens werden widerrufen. Das Ereignis `ServiceAccountResponsibleLost` meldet Beginn und Sperre, nur mit IDs.
+Entsteht Zugang im Modul ohne Zuweisung im Core, etwa für Admins allein aus der Mitgliedschaft, setzt der `AccountResolver` zusätzlich
+`Service\ReportsModuleAccess` um (#545); sonst gilt die Person neben Ident als ohne Zugang.
 
 **Eigene Modelle und alte Scope-Namen (#291):** Ein Modul kann eigene Modellklassen einsetzen, die von
 `ServiceAccount`, `ServiceAccountToken` bzw. `ServiceAccountAudit` erben (z. B. für eigenen Änderungsverlauf und

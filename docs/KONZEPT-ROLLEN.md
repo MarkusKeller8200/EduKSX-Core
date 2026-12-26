@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-24 (Version 1.59, Meilenstein 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-26 (Version 1.60, Version 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1723,6 +1723,17 @@ F122 b bis h hat der Core bei der Umsetzung und nach der Datenschutzprüfung fes
 | --- | --- | --- |
 | E123 | Im Fall A entstehen Zuweisungen nicht mehr automatisch: Die Registry schlägt vor, die Rechteverwaltung der Schule bestätigt (UT5). Führung, Meldung und Ende richten sich nach UT1, UT3 und UT8 | Im Test (Core #527) |
 | F123 | **Geltungsbereich im Fall C (UT7, Architektur #427):** eigener Typ `transition_case` mit zufälliger Kennung. Kein anderer Typ schliesst ihn ein, auch `transition` nicht: Zugriff gibt nur die Zuweisung für genau diesen Schulwechsel. Die Kennung ist ein Pseudonym; keine Seite der Rechteverwaltung zeigt sie oder stellt sie zur Wahl, ein Enddatum ist Pflicht. Der Zugang ohne Konto bleibt an `pupil` oder `transition_class` gebunden (R13) | Im Test (Core #527) |
+
+## Entscheide 1.60
+
+Zwei Lücken aus der Übernahme von 0.13.0-beta.1 im Glossary (Core #544, #545). Umgesetzt im Auftrag von Markus vom 26.12.2026, alles für
+0.13.0 Nötige noch zu erledigen.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F124 a | **Notfallkonten ohne Ident (ergänzt F108 p, MX10):** Auch ohne angeschlossenes Ident erhält ein Notfallkonto keine Zuweisung, weder in einer Organisation noch auf der Plattform. Eine bestehende wirkt nicht, zählt weder als letzter Organisations-Admin noch als Betriebsrolle und lässt sich entziehen. Es wirkt nur die feste Rolle | Im Test (Core #544) |
+| F124 b | **Zugang aus dem Modul (ergänzt F108 s, MX15):** Ein Modul meldet Zugang, der ohne Zuweisung im Core entsteht, mit `Service\ReportsModuleAccess`. Der Core fragt erst, wenn er selbst keinen Zugang kennt. Sperre, Notfallkonto und der ungeklärte Stand nach dem Zurückspielen gehen vor | Im Test (Core #545) |
+| F124 c | **Nachtrag im Konzept:** MX10 nennt in EduKSX-Architektur nur den Betrieb neben Ident; F124 a ist strenger | Offen |
 
 ## Ausblick
 

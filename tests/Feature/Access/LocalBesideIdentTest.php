@@ -629,6 +629,53 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         $this->assertSame(1, self::logged('access.platform.emergency_removed'));
     }
 
+    /** #544: Auch ohne Ident erhält ein Notfallkonto keine Zuweisung; nur seine feste Rolle wirkt. */
+    public function test_emergency_account_without_ident(): void
+    {
+        config(['eduksx.access_state.ident_url' => null]);
+        self::insert(self::ORG, self::ADMIN, 'org_admin');
+        self::platformRole(self::ADMIN, 'platform_admin');
+        self::platformRole(self::ADMIN2, 'user_admin');
+        $until = CarbonImmutable::now()->addMonths(3);
+        $teacher = fn (string $subject): Assignment => new Assignment('person', $subject, self::ORG, 'pedagogy.teacher', [], ['organization' => self::ORG], CarbonImmutable::now());
+
+        $this->signedIn(self::ADMIN);
+        $this->assertStringContainsString('Notfallkonto', self::refused(fn () => Assignments::request($teacher(self::EMERGENCY), self::ADMIN))[0]);
+        $this->assertStringContainsString('Notfallkonto', self::refused(fn () => PlatformAssignments::request('person', self::EMERGENCY, 'user_admin', $until, self::ADMIN, true))[0]);
+        $this->assertStringContainsString('Notfallkonto', self::refused(fn () => PlatformAssignments::installOperator(self::EMERGENCY, 'GS-2026-17'))[0]);
+        $this->assertStringContainsString('Notfallkonto', self::refused(fn () => Assignments::installFirstAdmin(self::LED, self::EMERGENCY))[0]);
+        $this->signedIn(self::ADMIN2);
+        $this->assertStringContainsString('Notfallkonto', self::refused(fn () => PlatformAssignments::grant(self::EMERGENCY, 'moderation', $until, self::ADMIN2, true))[0]);
+        $this->assertNotSame('', Assignments::request($teacher(self::PERSON), self::ADMIN));   // andere Konten wie bisher
+
+        EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
+        self::platformRole(self::EMERGENCY, 'moderation');
+        self::insert(self::ORG, self::EMERGENCY, 'pedagogy.teacher');
+        $this->assertSame([], Assignments::effective(self::ORG, self::EMERGENCY));
+        $this->assertSame(['signin_repair'], array_column(PlatformAssignments::effective(self::EMERGENCY), 'role'));
+    }
+
+    /** #544: Eine bestehende Zuweisung an ein Notfallkonto schützt nichts und versperrt keinen Weg. */
+    public function test_assignments_of_an_emergency_account_block_nothing(): void
+    {
+        config(['eduksx.access_state.ident_url' => null]);
+        $old = self::insert(self::ORG, self::EMERGENCY, 'org_admin');
+        $operator = self::platformRole(self::EMERGENCY, 'platform_admin');
+        $this->signedIn(self::EMERGENCY);
+        $this->assertFalse(PlatformAssignments::isOperator(self::EMERGENCY));
+
+        $first = Assignments::installFirstAdmin(self::ORG, self::ADMIN);
+        $this->signedIn(self::ADMIN);
+        self::refused(fn () => Assignments::revoke($first, self::ADMIN));   // die letzte, die wirkt
+        Assignments::revoke($old, self::ADMIN);
+        $this->assertSame(Assignments::REVOKED, Assignments::state($old));
+
+        PlatformAssignments::installOperator(self::ADMIN, 'GS-2026-18');
+        PlatformAssignments::installOperator(self::ADMIN2, 'GS-2026-19');   // das Notfallkonto zählt nicht zu den zwei Personen
+        PlatformAssignments::revoke($operator, self::ADMIN, true);
+        $this->assertSame(PlatformAssignments::REVOKED, PlatformAssignments::state($operator));
+    }
+
     /** MX10, F108 p (#481): Die feste Rolle gibt ihr Recht wirklich frei, neben Ident und ohne; andere Rollen enden weiter nach 12 Monaten. */
     public function test_emergency_role_grants_its_right(): void
     {
