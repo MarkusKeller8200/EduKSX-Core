@@ -138,7 +138,7 @@ Datei, die allein schwerer ist, wird nach Mutatoren geteilt: Alle Teile bis auf 
 (`--mutators`), der letzte läuft mit einer Konfiguration ohne diese (`eduksx-msi konfiguration --ohne=…`). So fällt keine
 Mutation weg, auch wenn Infection neue Mutatoren mitbringt. Neue Dateien zählen mit einer Schätzung aus der Abdeckung.
 Vollläufe vom 25.12.2026: vorher brachen zwei Teile nach 40 Minuten ab; nach Messung geteilt (Ziel 1800 Sekunden) brauchte
-der längste Teil 16 Minuten, der ganze Lauf 21 Minuten. Der Anteil in `Access` schwankt zwischen gleichen Läufen um gut
+der längste Teil 16 Minuten. Mit dem Ziel 1500 Sekunden waren es am 26.12.2026 noch 14,6 Minuten. Der Anteil in `Access` schwankt zwischen gleichen Läufen um gut
 einen Prozentpunkt (74,3 bis 75,5 %).
 
 Ohne Messung (erster Lauf, verfallener Cache): Jede Datei wird gewichtet mit der Laufzeit der Tests, die ihre Zeilen abdecken (aus `coverage-xml` und
