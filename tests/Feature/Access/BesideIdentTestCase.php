@@ -20,6 +20,7 @@ use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Service\ReportsModuleAccess;
 use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
@@ -115,6 +116,7 @@ abstract class BesideIdentTestCase extends TestCase
     {
         AccessAudit::using(null);
         Federation::accountsUsing(null);
+        BesideAccounts::$reported = [];
         CarbonImmutable::setTestNow();
         $this->app?->detectEnvironment(fn (): string => 'testing');   // sonst fragt das Zurückrollen der Migrationen nach
         parent::tearDown();
@@ -213,9 +215,17 @@ abstract class BesideIdentTestCase extends TestCase
 }
 
 /** Konten mit der Zusage des Moduls nach MX8. */
-final class BesideAccounts implements AccountResolver, ExternalPrivileges, ManagesIdentityLinks, ModeAccounts
+final class BesideAccounts implements AccountResolver, ExternalPrivileges, ManagesIdentityLinks, ModeAccounts, ReportsModuleAccess
 {
     public static bool $other = false;
+
+    /** @var list<string> Konten mit Zugang aus dem Modul, ohne Zuweisung im Core (#545) */
+    public static array $reported = [];
+
+    public function hasModuleAccess(Authenticatable $account, ?string $organizationId): bool
+    {
+        return in_array($account->getAuthIdentifier(), self::$reported, true);
+    }
 
     /** @param  list<array<string, mixed>>  $accounts */
     public function __construct(private array $accounts) {}

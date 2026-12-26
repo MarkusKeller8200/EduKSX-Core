@@ -1,5 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 26.12.2026 (99): Version 0.13.0: Rechteübersicht der Person, Rollen im Modul vergeben, zwei Notfallkonten, Benutzerverwaltung,
+> Rollenkonzept bis 1.60. Seit 0.13.0-beta.1 neu: Notfallkonten erhalten auch ohne Ident keine Zuweisung (#544), Module melden eigenen Zugang
+> für verantwortliche Personen (#545). Eine Migration, nur für Module mit der Benutzerverwaltung. Fehlende Belege auf test stehen in #546,
+> die übrigen Issues im Meilenstein 0.14.0.
+>
 > Stand 25.12.2026 (98): Vorabversion 0.13.0-beta.1 mit dem Vorbau aus (91) bis (96), zum Prüfen auf test. Eine Migration, nur für Module mit der
 > Benutzerverwaltung (#95). Die Wahlen zu AM33, F122 b bis h und #519 sind bestätigt. Offen: Übernahme in den Modulen.
 >

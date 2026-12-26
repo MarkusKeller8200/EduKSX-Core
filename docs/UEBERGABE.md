@@ -1,22 +1,26 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **17.12.2026** (Nachträge unten; Kopfzeile vom 07.12.2026) – Meilenstein 0.7.0 «E-Mail-Versand» gemergt (unveröffentlicht); Release 0.6.0 «Standards und Qualität».
+Stand: **26.12.2026** – Version 0.13.0 «Notfallkonten und Benutzerverwaltung»; nächste Version 0.14.0.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
 ## Stand 0.13.0, Übergabe vom 26.12.2026
 
-0.13.0-beta.1 läuft in Glossary und Registry; jede weitere Beta und jeder Merge brauchen eine eigene Kachel. Nächste freie Nummern:
-Rollenkonzept 1.60, E124, F124, PROJEKTSTAND 99.
+0.13.0 ist abgeschlossen, die nächste Version ist 0.14.0 «Erhöhter Schutz und Rechteverwaltung». Jede Beta und jeder Merge brauchen eine
+eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTSTAND 100.
 
 | Punkt | Status |
 | --- | --- |
-| Issues auf `_3 Beta-Test` in 0.13.0 auf test belegen, danach Kachel zum Abhaken; fehlende Belege aus 0.12.0 stehen in #532 | Offen |
+| Alle Issues im Test abhaken und schliessen, neue Version anlegen, Rest verschieben (Auftrag von Markus vom 26.12.2026) | Erledigt |
+| Vor der fertigen 0.13.0 noch umgesetzt: #544 (Notfallkonten ohne Ident), #545 (Zugang aus dem Modul), #535 (Doku) | Erledigt |
+| Fehlende Belege auf test: #546 (0.13.0), #532 (0.12.0), #465 (0.11.0), alle im Meilenstein 0.14.0 (`triage`) | Offen |
+| 36 offene Issues im Meilenstein 0.14.0; jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen | Offen |
 | #528 bauen, sobald die fertige Ident 0.4.0 veröffentlicht ist (frühestens Januar 2027) | Offen |
-| Offene Issues mit `triage` im Meilenstein 0.13.0 zur Freigabe vorlegen, vorher nicht bauen | Offen |
-| Passkey-Pflicht (#396) mit echtem Ident auf test erproben | Offen |
-| Fertige 0.13.0: Freigabe per Kachel, `release.yml` verlangt einen Meilenstein ohne offene Issues | Offen |
+| Passkey-Pflicht (#396) mit echtem Ident auf test erproben (#546); lokale Konten und Lernende in #424 | Offen |
+| Glossary: `Service\ReportsModuleAccess` umsetzen (EduKSX-Glossary #821); eigene Absicherung in `CoreAccess::mayHold` ist mit #544 nicht mehr nötig | Offen |
+| Nachtrag zu MX10 in EduKSX-Architektur: Notfallkonten auch ohne Ident ohne Zuweisung (F124 c) | Offen |
+| #544 und #545 ohne unabhängige Datenschutzprüfung umgesetzt; beide verengen bzw. melden nur Zugang, es entstehen keine neuen Daten | Offen |
 
 ## Vorbereitung 0.12.0 (23.12.2026)
 
@@ -57,32 +61,32 @@ Rollenkonzept 1.60, E124, F124, PROJEKTSTAND 99.
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | 34 Issues geschlossen, Release 0.12.0 (Freigabe per Kachel vom 25.12.2026) | Erledigt |
 | Auf test noch nicht nachgewiesene Punkte zu #454, #455, #481, #500, #502, #524, gesammelt in #532 (0.13.0, `triage`) | Offen |
-| #396 (Passkey-Pflicht) und #465 nach 0.13.0 verschoben | Offen |
+| #396 (Passkey-Pflicht) und #465 nach 0.13.0 verschoben; #465 seit dem 26.12.2026 in 0.14.0 | Erledigt |
 | Übernahme in den Modulen: Glossary 0.24.0, Registry, Ident 0.4.0 | Offen |
-| #506: Rechteübersicht der Person (Rollenkonzept 1.55, E119), Vorbau für 0.13.0; danach je Modul Texte und Seite (Issues legt der Koordinator an), Ident muss `overview_roles` kennen, bevor ein Modul ihn nennt | Im Test |
-| #508: «Mit einem anderen Konto anmelden» (Plan OIDC AM31), Vorbau für 0.13.0; auf test erproben, ob Zitadel und die Brücke `prompt=select_account` umsetzen, danach Link in den Modulen | Im Test |
-| #507: Einstieg in die Rechteverwaltung, leichte Stufe auf der Seite «Plattformbetrieb» (Rollenkonzept 1.56, E120), Vorbau für 0.13.0; auf test prüfen | Im Test |
-| #509: Rollen im Modul vergeben (Rollenkonzept 1.57, E121), Vorbau für 0.13.0; mit Ident #183 auf test erproben (Zugriffstoken als JWT, Rückkehr, Ausgänge) | Im Test |
+| #506: Rechteübersicht der Person (Rollenkonzept 1.55, E119), Vorbau für 0.13.0; danach je Modul Texte und Seite (Issues legt der Koordinator an), Ident muss `overview_roles` kennen, bevor ein Modul ihn nennt | Erledigt |
+| #508: «Mit einem anderen Konto anmelden» (Plan OIDC AM31), Vorbau für 0.13.0; auf test erproben, ob Zitadel und die Brücke `prompt=select_account` umsetzen, danach Link in den Modulen | Erledigt |
+| #507: Einstieg in die Rechteverwaltung, leichte Stufe auf der Seite «Plattformbetrieb» (Rollenkonzept 1.56, E120), Vorbau für 0.13.0; auf test prüfen | Erledigt |
+| #509: Rollen im Modul vergeben (Rollenkonzept 1.57, E121), Vorbau für 0.13.0; mit Ident #183 auf test erproben (Zugriffstoken als JWT, Rückkehr, Ausgänge) | Erledigt |
 | #509, offene Punkte nach F121 j: Stelle «Verwaltung des Moduls» in der Rechteübersicht (EduKSX-UI #267), zweiter Faktor für die Ansicht | Offen |
-| #512: Schalter aus der Umgebung lesen `off` und `no` als aus, Vorbau für 0.13.0; Freigabe bestätigt per Kachel vom 25.12.2026 | Im Test |
-| #517: Bestätigung von Schritt 2 des Bestandsabgleichs im Sicherheitsprotokoll (Plan OIDC AM32, VK4 h), Vorbau für 0.13.0; Freigabe wie #512 | Im Test |
-| #352: zwei Notfallkonten mit `eduksx:notfallkonto`, Meldung und Systemprüfung (Plan OIDC AM33, NK1 bis NK6), Vorbau für 0.13.0; auf test mit einem Modul prüfen | Im Test |
+| #512: Schalter aus der Umgebung lesen `off` und `no` als aus, Vorbau für 0.13.0; Freigabe bestätigt per Kachel vom 25.12.2026 | Erledigt |
+| #517: Bestätigung von Schritt 2 des Bestandsabgleichs im Sicherheitsprotokoll (Plan OIDC AM32, VK4 h), Vorbau für 0.13.0; Freigabe wie #512 | Erledigt |
+| #352: zwei Notfallkonten mit `eduksx:notfallkonto`, Meldung und Systemprüfung (Plan OIDC AM33, NK1 bis NK6), Vorbau für 0.13.0; auf test mit einem Modul prüfen | Erledigt |
 | #352, Übernahme: Registry löst ihren eigenen Ablauf (`registry:notfallkonto`) durch den des Core ab, Glossary #202 setzt `EmergencyAccounts` um; Module mit eigener Liste `eduksx.system.checks` ergänzen `emergency_accounts` | Offen |
 | #352: Bei gestörtem Protokoll geht die Notfallanmeldung ohne Eintrag, aber mit Meldung (AM33), bestätigt per Kachel vom 25.12.2026; Nachtrag zu NK4 in EduKSX-Architektur #448 | Offen |
 | #352, zu klären: je Schule Personenkreis hinter den Funktionsadressen und für das Siegel | Offen |
-| #95: Benutzerverwaltung (Rollenkonzept 1.58, E122), Vorbau für 0.13.0; eine Migration nur für Module, die den Zusatz nutzen; auf test mit einem Modul prüfen | Im Test |
+| #95: Benutzerverwaltung (Rollenkonzept 1.58, E122), Vorbau für 0.13.0; eine Migration nur für Module, die den Zusatz nutzen; auf test mit einem Modul prüfen | Erledigt |
 | #95, Übernahme: Glossary und Registry setzen `ManagedAccounts` um, fragen `mustUseLink()` bei jeder Anmeldung und `mayChangeCredentials()` vor jeder Änderung von Adresse oder Passwort, bauen Seite und Oberfläche | Offen |
 | #95: F122 b bis h bestätigt per Kachel vom 25.12.2026 | Erledigt |
 | #95, zu klären: je Schule Verwaltung der Postfächer und Zurücksetzen trennen (DSFA O43) | Offen |
-| #518: neue Anmeldung nach unvollständiger Abmeldung (AM34), Vorbau für 0.13.0; mit echtem Ident auf test prüfen | Im Test |
-| #519: Einträge zum Lösen durch den Bestandsabgleich bleiben bis zum Ende der Sperre, höchstens zehn Jahre wie bei der Rechteverwaltung (VK4 h), Vorbau für 0.13.0 | Im Test |
-| #520, #521: Links der Registrierung aus `APP_URL`; Suchmaschinen bei nicht lesbaren Einstellungen gesperrt, Vorbau für 0.13.0 | Im Test |
+| #518: neue Anmeldung nach unvollständiger Abmeldung (AM34), Vorbau für 0.13.0; mit echtem Ident auf test prüfen | Erledigt |
+| #519: Einträge zum Lösen durch den Bestandsabgleich bleiben bis zum Ende der Sperre, höchstens zehn Jahre wie bei der Rechteverwaltung (VK4 h), Vorbau für 0.13.0 | Erledigt |
+| #520, #521: Links der Registrierung aus `APP_URL`; Suchmaschinen bei nicht lesbaren Einstellungen gesperrt, Vorbau für 0.13.0 | Erledigt |
 | #519: Obergrenze von zehn Jahren, weil die Sperre selbst nicht abläuft, bestätigt per Kachel vom 25.12.2026; Beurteilung der Fachperson offen (DSFA O37, O40) | Offen |
 | #517 bis #521: Freigabe bestätigt per Kachel vom 25.12.2026 | Erledigt |
-| #527: Rollenkonzept 1.59 (E123, F123) zum Übertritt, freigegeben per Kachel vom 24.12.2026, samt Geltungsbereich `transition_case` für Fall C; Schemas auf dem Stand EduKSX-Architektur 3e0dea9 | Im Test |
+| #527: Rollenkonzept 1.59 (E123, F123) zum Übertritt, freigegeben per Kachel vom 24.12.2026, samt Geltungsbereich `transition_case` für Fall C; Schemas auf dem Stand EduKSX-Architektur 3e0dea9 | Erledigt |
 | #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; Schema liegt vor (`access-proposals`), gebaut wird nach der fertigen Ident 0.4.0 | Offen |
 | PR 513 (Vorbau 0.13.0) gemergt am 25.12.2026 | Erledigt |
-| Vorabversion 0.13.0-beta.1 (veröffentlicht 25.12.2026; Freigabe per Kachel, gilt nur für diese Beta) | Im Test |
+| Vorabversion 0.13.0-beta.1 (veröffentlicht 25.12.2026; Freigabe per Kachel, gilt nur für diese Beta) | Erledigt |
 | #536: Composer in der CI wiederholt gedrosselte Downloads und nutzt einen Zwischenspeicher (`.github/actions/abhaengigkeiten`), freigegeben per Kachel vom 25.12.2026. Scheitert `tests` auf `main` doch an einem Download: Lauf neu starten, danach auch `release` | Erledigt |
 | #386: Nachtlauf teilt die Mutationstests nach gemessener Laufzeit, je Mutation laufen nur die Tests, die ihre Zeile abdecken (`docs/TESTEN.md`), freigegeben per Kachel vom 25.12.2026 | Erledigt |
 | 0.13.0-beta.1 in den Modulen übernehmen: Glossary und Registry umgestellt (25.12.2026), Ident folgt nach der fertigen 0.4.0 | Offen |
@@ -102,11 +106,11 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F1
 
 | Punkt | Status |
 | --- | --- |
-| Erster Teil: Quelle je Sitzung, Stand je Quelle, Ruhen, Übergang, Vergabe, Seiten «Rechte» | Im Test |
+| Erster Teil: Quelle je Sitzung, Stand je Quelle, Ruhen, Übergang, Vergabe, Seiten «Rechte» | Erledigt |
 | Merge nach der fertigen 0.11.0 und PR 423 (beide auf main), freigegeben per Kachel vom 23.12.2026; danach Glossary informieren (Paket A) | Erledigt |
-| Zweiter Teil (F108 m bis s, PR 450): Ruheregister, feste Rolle der Notfallkonten, Rechteverwaltung über Ident, verantwortliche Person der Servicekonten | Im Test |
-| Entwicklungsdatenbanken mit einem früheren Stand von PR 450 neu aufbauen: Die unveröffentlichte Migration `2026_12_23_000200` hat sich geändert | Offen |
-| Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35) | Offen |
+| Zweiter Teil (F108 m bis s, PR 450): Ruheregister, feste Rolle der Notfallkonten, Rechteverwaltung über Ident, verantwortliche Person der Servicekonten | Erledigt |
+| Entwicklungsdatenbanken: Die Migration `2026_12_23_000200` ist seit 0.12.0 veröffentlicht und unverändert. Nur eine Datenbank mit einem Stand von PR 450 vor dem Merge ist neu aufzubauen | Erledigt |
+| Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35), Verfahren in EduKSX-Architektur #349 | Offen |
 | Sperre verfügt oder automatisch (F110, EduKSX-Architektur #337, `triage`) | Offen |
 | #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (Architektur MX20), freigegeben am 22.12.2026 | Erledigt |
 

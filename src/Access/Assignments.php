@@ -82,6 +82,8 @@ final class Assignments
 
     private const LED = 'Diese Organisation führt EduKSX-Ident; Rollen werden dort vergeben (MX9).';
 
+    private const EMERGENCY = 'Ein Notfallkonto erhält keine Zuweisung; es wirkt nur mit der festen Rolle der Notfallkonten (MX10).';
+
     private const NOT_LOCAL = 'Dieses Konto erhält hier keine lokale Rolle; seine Rollen kommen aus EduKSX-Ident (MX5, MX8).';
 
     private const DORMANT = 'Die Zuweisung ruht. Sie lässt sich nur entziehen oder neu vergeben (MX6).';
@@ -401,7 +403,7 @@ final class Assignments
                 self::authorize($by, AccessAdministration::ASSIGNMENTS_REVOKE, $assignment);
             }
             $organizationId = (string) $row->organization_id;
-            $dormant = $row->dormant_at !== null;   // ruht: wirkt nicht und schützt nichts mehr
+            $dormant = $row->dormant_at !== null || self::forEmergency($row);   // wirkt nicht und schützt nichts mehr
             if (! $dormant && $assignment->functionRole === self::ORG_ADMIN && $row->state === self::ACTIVE && $assignment->validAt(self::now())
                 && self::otherAdmins($organizationId, (string) $row->id) === 0) {
                 throw new AssignmentRefused(['Die letzte wirksame Zuweisung des Organisations-Admins lässt sich nicht entziehen (E37).']);
@@ -451,7 +453,7 @@ final class Assignments
             $rows = self::live()->where('organization_id', $organizationId)->where('function_role', self::ORG_ADMIN)
                 ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->lockForUpdate()->get();
             foreach ($rows as $row) {
-                if ($row->valid_until === null || $now < self::read((string) $row->valid_until)) {
+                if (! self::forEmergency($row) && ($row->valid_until === null || $now < self::read((string) $row->valid_until))) {
                     throw new AssignmentRefused(['Die Organisation hat bereits einen Organisations-Admin; weitere vergibt die Schule selbst (E25).']);
                 }
             }
@@ -1213,9 +1215,15 @@ final class Assignments
         return DB::table(self::TABLE)->whereNull(self::TABLE.'.dormant_at');   // mit Tabellenname: Fehlt die Spalte, scheitert die Abfrage auch auf SQLite
     }
 
-    /** Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja. */
+    /**
+     * Wirkt die Zeile nach den Regeln neben Ident, auch bevor der tägliche Lauf sie ruhen lässt? Ohne Ident: ja, ausser
+     * beim Notfallkonto (#544).
+     */
     private static function usable(stdClass $row): bool
     {
+        if (self::forEmergency($row)) {
+            return false;
+        }
         if ($row->actor === Assignment::PERSON && RestRegister::paused()) {
             return false;   // nach dem Zurückspielen bis zum Pflichtlauf, auch wenn Ident inzwischen ausgeschaltet ist (MX6)
         }
@@ -1224,25 +1232,34 @@ final class Assignments
         }
         $subject = (string) $row->subject;
 
-        return ($row->actor !== Assignment::PERSON || (LocalStanding::allows($subject) && ! LocalStanding::isEmergency($subject)))
+        return ($row->actor !== Assignment::PERSON || LocalStanding::allows($subject))
             && (! IdentTransitions::concerns((string) $row->organization_id) || LocalStanding::allowsOrganization((string) $row->organization_id, self::sharp($row)));
     }
 
+    /** Zuweisung an ein Notfallkonto? Sie wirkt nie, mit und ohne Ident, und schützt darum auch nichts (MX10, #544). */
+    private static function forEmergency(stdClass $row): bool
+    {
+        return $row->actor === Assignment::PERSON && LocalStanding::isEmergencyAccount((string) $row->subject);
+    }
+
     /**
-     * Neben Ident: keine neue lokale Zuweisung in einer Organisation, die Ident führt (MX9), und keine an ein Konto, das
-     * hier keine lokalen Rollen nutzt (MX5, MX8, MX10).
+     * Nie an ein Notfallkonto, mit und ohne Ident (MX10, #544). Neben Ident dazu keine neue lokale Zuweisung in einer
+     * Organisation, die Ident führt (MX9), und keine an ein Konto, das hier keine lokalen Rollen nutzt (MX5, MX8).
      *
      * @throws AssignmentRefused
      */
     private static function assertAssignable(Assignment $assignment): void
     {
+        if ($assignment->actor === Assignment::PERSON && LocalStanding::isEmergencyAccount($assignment->subject)) {
+            throw new AssignmentRefused([self::EMERGENCY]);
+        }
         if (! AccessState::connected()) {
             return;
         }
         if (IdentTransitions::ledSince($assignment->organizationId) !== null) {
             throw new AssignmentRefused([self::LED]);
         }
-        if ($assignment->actor === Assignment::PERSON && (! LocalStanding::allows($assignment->subject) || LocalStanding::isEmergency($assignment->subject))) {
+        if ($assignment->actor === Assignment::PERSON && ! LocalStanding::allows($assignment->subject)) {
             throw new AssignmentRefused([self::NOT_LOCAL]);
         }
     }

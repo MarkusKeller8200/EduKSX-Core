@@ -14,6 +14,7 @@ use EduKSX\Core\Service\ServiceAccountDenied;
 use EduKSX\Core\Service\ServiceAccountResponsibleLost;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServiceResponsibles;
+use EduKSX\Core\Tests\Feature\Access\BesideAccounts;
 use EduKSX\Core\Tests\Feature\Access\BesideIdentTestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -129,6 +130,33 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
         ServiceResponsibles::run();
         $this->assertNull($account->refresh()->responsible_lost_at);
         $this->assertTrue($account->isActive());
+    }
+
+    /** #545: Zugang aus dem Modul zählt; er beendet auch eine laufende Frist. Ohne Meldung bleibt es bei der Frist. */
+    public function test_access_reported_by_the_module(): void
+    {
+        [$account] = self::account();
+        self::loseAccess();
+        BesideAccounts::$reported = [self::PERSON];
+        $this->assertSame(['started' => 0, 'suspended' => 0], ServiceResponsibles::run());
+        $this->assertSame(ServiceResponsibles::PRESENT, ServiceResponsibles::standing(self::PERSON, null));
+
+        BesideAccounts::$reported = [];
+        $this->assertSame(['started' => 1, 'suspended' => 0], ServiceResponsibles::run());
+        $this->assertNotNull($account->refresh()->responsible_lost_at);
+        BesideAccounts::$reported = [self::PERSON];
+        ServiceResponsibles::run();
+        $this->assertNull($account->refresh()->responsible_lost_at);
+        $this->assertTrue($account->isActive());
+    }
+
+    /** #545: Sperre und Notfallkonto gehen der Meldung des Moduls vor. */
+    public function test_lock_and_emergency_account_outrank_the_module(): void
+    {
+        BesideAccounts::$reported = [self::PERSON, self::EMERGENCY];
+        $this->assertSame(ServiceResponsibles::LOST, ServiceResponsibles::standing(self::EMERGENCY, self::ORG));
+        AccessState::record(self::ORG, AccessState::ACCOUNT, 'locked', self::PERSON);
+        $this->assertSame(ServiceResponsibles::LOCKED, ServiceResponsibles::standing(self::PERSON, self::ORG));
     }
 
     /** Sperre der Person: sofort, mit dem nächsten Aufruf, und nicht von selbst zurück. */

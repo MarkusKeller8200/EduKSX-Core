@@ -6,7 +6,17 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.13.0] – 2026-12-26
+
+**Umstieg für Module in Kürze:** Version einspielen. Eine Migration braucht nur, wer die Benutzerverwaltung nutzt
+(`eduksx-account-management-migrations`). Vor dem Umschalten auf `federated` oder `mixed` zwei Notfallkonten nach README, «Notfallkonten»,
+einrichten. Trägt ein Notfallkonto heute gewöhnliche Rollen, wirken sie nicht mehr (#544). Schalter mit `off` oder `no` in der Umgebung
+durchsehen (#512). Die Passkey-Pflicht (#396) bleibt ab Werk aus. Was auf test noch zu prüfen ist, steht in #546.
+
 ### Hinzugefügt
+- **Zugang aus dem Modul für verantwortliche Personen (#545):** Entsteht Zugang im Modul ohne Zuweisung im Core, etwa für Admins aus der
+  Mitgliedschaft, meldet ihn der `AccountResolver` mit `Service\ReportsModuleAccess`. Das Servicekonto wird dann nicht mehr zu Unrecht gesperrt.
+  Sperren und Notfallkonten gehen vor; ohne die Schnittstelle bleibt alles gleich. Keine Migration.
 - **Geltungsbereich für einen einzelnen Schulwechsel (#527; Rollenkonzept 1.59, E123, F123; Architektur UT7):** `transition_case` mit einer
   zufälligen Kennung der Registry. Er steht nur im Token von Ident, nie auf den Seiten der Rechteverwaltung (`ScopeTypes::HIDDEN`), und
   verlangt ein Enddatum. Schemas auf dem Stand EduKSX-Architektur 3e0dea9. Keine Migration.
@@ -49,6 +59,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   kennt. Anleitung: `docs/ANLEITUNG-ROLLENMODELL.md`.
 
 ### Geändert
+- **Notfallkonten erhalten auch ohne Ident keine Zuweisung (#544; Rollenkonzept 1.60, F124):** Bisher galt das nur neben Ident. Neue Zuweisungen
+  weist der Core ab, in der Organisation und auf der Plattform; bestehende wirken nicht mehr, zählen nicht als letzter Admin und lassen sich
+  entziehen. Es wirkt nur die feste Rolle (`eduksx:notfallkonto-rolle`). **Übernahme nötig**, wenn ein Modul ohne Ident seinen Notfallkonten
+  gewöhnliche Rollen gegeben hat: vor dem Einspielen `emergency_role` eintragen und je Konto setzen. Keine Migration.
 - **Zweitmeinung zum Rollenkonzept:** Status je Punkt auf den 25.12.2026 nachgeführt; reine Dokumentation (#541)
 - **`eduksx-msi` teilt die Mutationstests nach gemessener Laufzeit (#386):** `gruppen` kennt `--dauer` und `--sekunden` und teilt eine schwere Datei
   nach Mutatoren (neue Felder `mutatoren` und `ohne` je Gruppe, neuer Aufruf `konfiguration`). Ohne diese Angaben bleibt die Aufteilung wie bisher.
