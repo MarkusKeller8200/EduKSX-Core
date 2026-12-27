@@ -1,23 +1,34 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **26.12.2026** – Version 0.13.0 «Notfallkonten und Benutzerverwaltung»; nächste Version 0.14.0.
+Stand: **28.12.2026** – Version 0.13.0 «Notfallkonten und Benutzerverwaltung»; nächste Version 0.14.0.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Planung der nächsten Versionen (28.12.2026)
+
+Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Freigabe: Issues mit `triage` vor dem Bau vorlegen.
+
+| Version | Issues | Voraussetzung | Status |
+| --- | --- | --- | --- |
+| 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #86, #296, #297, #365, #389, #398, #422, #429, #525, #529, #538 | #389: zuerst Nachtrag in EduKSX-Architektur; #296, #365, #422, #538: Entscheide offen | Offen |
+| 0.15.0 – Anbindung an Ident und Module | #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531 | #528: fertige Ident 0.4.0; #484, #496: zuerst Entscheid in EduKSX-Architektur | Offen |
+| 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #437, #523 | #298, #300: Fachperson; #301, #390: zuerst EduKSX-Architektur; #436 vor dem Produktivbetrieb | Offen |
+| 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424 | #98: Entscheid, ob gewünscht | Offen |
+
 ## Stand 0.13.0, Übergabe vom 26.12.2026
 
 0.13.0 ist abgeschlossen, die nächste Version ist 0.14.0 «Erhöhter Schutz und Rechteverwaltung». Jede Beta und jeder Merge brauchen eine
-eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTSTAND 100.
+eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTSTAND 101.
 
 | Punkt | Status |
 | --- | --- |
 | Alle Issues im Test abhaken und schliessen, neue Version anlegen, Rest verschieben (Auftrag von Markus vom 26.12.2026) | Erledigt |
 | Vor der fertigen 0.13.0 noch umgesetzt: #544 (Notfallkonten ohne Ident), #545 (Zugang aus dem Modul), #535 (Doku) | Erledigt |
-| Fehlende Belege auf test: #546 (0.13.0), #532 (0.12.0), #465 (0.11.0), alle im Meilenstein 0.14.0 (`triage`) | Offen |
-| 36 offene Issues im Meilenstein 0.14.0; jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen | Offen |
+| Fehlende Belege auf test: #546 (0.13.0), #532 (0.12.0), #465 (0.11.0), am 28.12.2026 ohne Beleg abgehakt und geschlossen (Kachel). Die Punkte sind dort als «ohne Beleg auf test» vermerkt; zeigt sich ein Fehler, eigenes Issue anlegen | Erledigt |
+| 33 offene Issues auf 0.14.0 bis 0.17.0 verteilt (28.12.2026, oben); jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen | Offen |
 | #528 bauen, sobald die fertige Ident 0.4.0 veröffentlicht ist (frühestens Januar 2027) | Offen |
-| Passkey-Pflicht (#396) mit echtem Ident auf test erproben (#546); lokale Konten und Lernende in #424 | Offen |
+| Passkey-Pflicht (#396) mit echtem Ident auf test erproben (Versuche in #546, ohne Beleg geschlossen); lokale Konten und Lernende in #424 | Offen |
 | Glossary: `Service\ReportsModuleAccess` umsetzen (EduKSX-Glossary #821); eigene Absicherung in `CoreAccess::mayHold` ist mit #544 nicht mehr nötig | Offen |
 | Nachtrag zu MX10 in EduKSX-Architektur: Notfallkonten auch ohne Ident ohne Zuweisung (F124 c) | Offen |
 | #544 und #545 ohne unabhängige Datenschutzprüfung umgesetzt; beide verengen bzw. melden nur Zugang, es entstehen keine neuen Daten | Offen |
@@ -60,7 +71,7 @@ eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTST
 | #494, #496: ungeklärt ruhende Konten melden; Pflichtlauf bei absichtlich nicht gesperrtem Konto (0.13.0, `triage`) | Offen |
 | Glossary übernimmt die Beta (Etappe 2, #808) und prüft auf test; Migrationen von #442 sind Pflicht | Offen |
 | 34 Issues geschlossen, Release 0.12.0 (Freigabe per Kachel vom 25.12.2026) | Erledigt |
-| Auf test noch nicht nachgewiesene Punkte zu #454, #455, #481, #500, #502, #524, gesammelt in #532 (0.13.0, `triage`) | Offen |
+| Auf test noch nicht nachgewiesene Punkte zu #454, #455, #481, #500, #502, #524, gesammelt in #532, am 28.12.2026 ohne Beleg abgehakt und geschlossen (Kachel) | Erledigt |
 | #396 (Passkey-Pflicht) und #465 nach 0.13.0 verschoben; #465 seit dem 26.12.2026 in 0.14.0 | Erledigt |
 | Übernahme in den Modulen: Glossary 0.24.0, Registry, Ident 0.4.0 | Offen |
 | #506: Rechteübersicht der Person (Rollenkonzept 1.55, E119), Vorbau für 0.13.0; danach je Modul Texte und Seite (Issues legt der Koordinator an), Ident muss `overview_roles` kennen, bevor ein Modul ihn nennt | Erledigt |
@@ -149,7 +160,7 @@ Gemergt mit PR 423.
 | Vorabversion 0.11.0-beta.5 mit #453, #456, #458, #459 (Freigabe per Kachel 23.12.2026) | Erledigt |
 | Glossary auf test mit 0.11.0-beta.5 geprüft: #401, #402, #405, #415, #456 belegt | Erledigt |
 | 17 Issues geschlossen, Release 0.11.0 (Freigabe per Kachel 23.12.2026) | Erledigt |
-| Auf test noch nicht nachgewiesene Punkte, gesammelt in #465 (0.12.0, `triage`) | Offen |
+| Auf test noch nicht nachgewiesene Punkte, gesammelt in #465, am 28.12.2026 ohne Beleg abgehakt und geschlossen (Kachel) | Erledigt |
 | Übernahme in den Modulen: Glossary #778, Registry #420; PR 423 (#396) und PR 450 (#442) sind auf main | Im Test |
 | Weitere Folgepunkte: #455 (Name des Ident-Kontos, freigegeben), #460 (Zustände nach Wiederherstellung), #464 (Organisation für die Anzeige), #445, #446, #449, #454 | Offen |
 
