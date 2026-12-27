@@ -11,10 +11,28 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 
 | Version | Issues | Voraussetzung | Status |
 | --- | --- | --- | --- |
-| 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #86, #296, #297, #365, #389, #398, #422, #429, #525, #529, #538 | #389: zuerst Nachtrag in EduKSX-Architektur; #296, #365, #422, #538: Entscheide offen | Offen |
+| 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #86, #296, #297, #365, #389, #398, #422, #429, #525, #529, #538 | alle freigegeben (28.12.2026, unten); #365 Punkt 3: zuerst EduKSX-Architektur | In Arbeit |
 | 0.15.0 – Anbindung an Ident und Module | #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531 | #528: fertige Ident 0.4.0; #484, #496: zuerst Entscheid in EduKSX-Architektur | Offen |
 | 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #437, #523 | #298, #300: Fachperson; #301, #390: zuerst EduKSX-Architektur; #436 vor dem Produktivbetrieb | Offen |
 | 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424 | #98: Entscheid, ob gewünscht | Offen |
+
+### Freigabe für 0.14.0 (28.12.2026)
+
+Die zehn Issues mit `triage` sind per Kachel von Markus freigegeben und stehen auf `_1 bereit`; #86 war schon in Arbeit. Die Entscheide stehen in
+den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in der Tabelle.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #429 | wie beschrieben, zuerst bauen | Offen |
+| #529 | wie beschrieben; bestehende Einträge bleiben ohne Organisation | Offen |
+| #538 | neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät | Offen |
+| #525 | Der Core plant das Aufräumen der Tabelle `cache` selbst ein | Offen |
+| #398 | Kennung ersetzen und das Servicekonto melden, keine erzwungene Neubesetzung | Offen |
+| #389 | nur der Rest: Konformitätstest für Module, Glossary und Registry prüfen; Prüfung im Core und RO18 bestehen | Offen |
+| #296 | eigene Eigenschaft im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben | Offen |
+| #365 | Rest ohne Punkt 2; Punkt 3 zuerst in EduKSX-Architektur, Punkt 8 zu #298 (0.16.0), Punkte 9 und 10 bestätigt | Offen |
+| #422 | eigenes Formular mit neutraler Antwort; Seite für Halt und eingeschränkte Bearbeitung; Beurteilung der Fachperson offen (Frage 20) | Offen |
+| #297 | zuletzt; bei Zeitmangel verschieben | Offen |
 
 ## Stand 0.13.0, Übergabe vom 26.12.2026
 
@@ -26,7 +44,7 @@ eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTST
 | Alle Issues im Test abhaken und schliessen, neue Version anlegen, Rest verschieben (Auftrag von Markus vom 26.12.2026) | Erledigt |
 | Vor der fertigen 0.13.0 noch umgesetzt: #544 (Notfallkonten ohne Ident), #545 (Zugang aus dem Modul), #535 (Doku) | Erledigt |
 | Fehlende Belege auf test: #546 (0.13.0), #532 (0.12.0), #465 (0.11.0), am 28.12.2026 ohne Beleg abgehakt und geschlossen (Kachel). Die Punkte sind dort als «ohne Beleg auf test» vermerkt; zeigt sich ein Fehler, eigenes Issue anlegen | Erledigt |
-| 33 offene Issues auf 0.14.0 bis 0.17.0 verteilt (28.12.2026, oben); jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen | Offen |
+| 33 offene Issues auf 0.14.0 bis 0.17.0 verteilt (28.12.2026, oben); jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen. 0.14.0 ist freigegeben, 0.15.0 bis 0.17.0 noch nicht | Offen |
 | #528 bauen, sobald die fertige Ident 0.4.0 veröffentlicht ist (frühestens Januar 2027) | Offen |
 | Passkey-Pflicht (#396) mit echtem Ident auf test erproben (Versuche in #546, ohne Beleg geschlossen); lokale Konten und Lernende in #424 | Offen |
 | Glossary: `Service\ReportsModuleAccess` umsetzen (EduKSX-Glossary #821); eigene Absicherung in `CoreAccess::mayHold` ist mit #544 nicht mehr nötig | Offen |
