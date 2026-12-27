@@ -1,6 +1,7 @@
 # EduKSX-Core – Projektstand
 
-> Stand 28.12.2026 (100): Die 36 offenen Issues sind auf die Versionen 0.14.0 bis 0.17.0 verteilt (Übersicht in `docs/UEBERGABE.md`). Kein Code geändert.
+> Stand 28.12.2026 (100): 33 offene Issues sind auf die Versionen 0.14.0 bis 0.17.0 verteilt (Übersicht in `docs/UEBERGABE.md`).
+> #465, #532 und #546 sind auf Entscheid ohne Beleg auf test geschlossen. Kein Code geändert.
 >
 > Stand 26.12.2026 (99): Version 0.13.0: Rechteübersicht der Person, Rollen im Modul vergeben, zwei Notfallkonten, Benutzerverwaltung,
 > Rollenkonzept bis 1.60. Seit 0.13.0-beta.1 neu: Notfallkonten erhalten auch ohne Ident keine Zuweisung (#544), Module melden eigenen Zugang
