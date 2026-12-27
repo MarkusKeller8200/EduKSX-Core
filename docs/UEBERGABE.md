@@ -1,21 +1,32 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **26.12.2026** – Version 0.13.0 «Notfallkonten und Benutzerverwaltung»; nächste Version 0.14.0.
+Stand: **28.12.2026** – Version 0.13.0 «Notfallkonten und Benutzerverwaltung»; nächste Version 0.14.0.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
 
+## Planung der nächsten Versionen (28.12.2026)
+
+Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Freigabe: Issues mit `triage` vor dem Bau vorlegen.
+
+| Version | Issues | Voraussetzung | Status |
+| --- | --- | --- | --- |
+| 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #86, #296, #297, #365, #389, #398, #422, #429, #525, #529, #538; Belege auf test: #465, #532, #546 | #389: zuerst Nachtrag in EduKSX-Architektur; #296, #365, #422, #538: Entscheide offen | Offen |
+| 0.15.0 – Anbindung an Ident und Module | #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531 | #528: fertige Ident 0.4.0; #484, #496: zuerst Entscheid in EduKSX-Architektur | Offen |
+| 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #437, #523 | #298, #300: Fachperson; #301, #390: zuerst EduKSX-Architektur; #436 vor dem Produktivbetrieb | Offen |
+| 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424 | #98: Entscheid, ob gewünscht | Offen |
+
 ## Stand 0.13.0, Übergabe vom 26.12.2026
 
 0.13.0 ist abgeschlossen, die nächste Version ist 0.14.0 «Erhöhter Schutz und Rechteverwaltung». Jede Beta und jeder Merge brauchen eine
-eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTSTAND 100.
+eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTSTAND 101.
 
 | Punkt | Status |
 | --- | --- |
 | Alle Issues im Test abhaken und schliessen, neue Version anlegen, Rest verschieben (Auftrag von Markus vom 26.12.2026) | Erledigt |
 | Vor der fertigen 0.13.0 noch umgesetzt: #544 (Notfallkonten ohne Ident), #545 (Zugang aus dem Modul), #535 (Doku) | Erledigt |
 | Fehlende Belege auf test: #546 (0.13.0), #532 (0.12.0), #465 (0.11.0), alle im Meilenstein 0.14.0 (`triage`) | Offen |
-| 36 offene Issues im Meilenstein 0.14.0; jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen | Offen |
+| 36 offene Issues auf 0.14.0 bis 0.17.0 verteilt (28.12.2026, oben); jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen | Offen |
 | #528 bauen, sobald die fertige Ident 0.4.0 veröffentlicht ist (frühestens Januar 2027) | Offen |
 | Passkey-Pflicht (#396) mit echtem Ident auf test erproben (#546); lokale Konten und Lernende in #424 | Offen |
 | Glossary: `Service\ReportsModuleAccess` umsetzen (EduKSX-Glossary #821); eigene Absicherung in `CoreAccess::mayHold` ist mit #544 nicht mehr nötig | Offen |
