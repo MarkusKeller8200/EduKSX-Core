@@ -68,6 +68,21 @@ final class ReviewCycleTest extends TestCase
         $this->assertSame(ReviewCycle::ESCALATED, self::cycle('2028-03-01T09:00:00Z')->stage(self::zurich('2028-03-01 09:00:00')));
     }
 
+    /** F125: Ein Beginn im Durchgang gibt mindestens 30 Tage; früher als für alle anderen endet die Frist nie. */
+    public function test_later_beginning_moves_the_deadline(): void
+    {
+        $cycle = self::cycle('2027-10-15T09:00:00Z');
+
+        $this->assertSame($cycle, $cycle->forBeginning(self::zurich('2026-08-17 00:00:00')));
+        $this->assertSame($cycle, $cycle->forBeginning(self::zurich('2027-08-01 09:00:00')));
+        $late = $cycle->forBeginning(self::zurich('2027-10-01 09:00:00'));
+        $this->assertEquals(self::zurich('2027-10-31 00:00:00'), $late->deadline);
+        $this->assertEquals(self::zurich('2027-11-30 00:00:00'), $late->graceEnd);
+        $this->assertEquals($cycle->opens, $late->opens);
+        $this->assertSame(ReviewCycle::DUE, $late->stage(self::zurich('2027-10-30 23:59:59')));
+        $this->assertSame(ReviewCycle::OVERDUE, $late->stage(self::zurich('2027-10-31 00:00:00')));
+    }
+
     /** E26: Genehmigende Stellen sind genau die Rollen, die in der Vorlage genehmigen dürfen. */
     public function test_approving_roles_match_the_template(): void
     {

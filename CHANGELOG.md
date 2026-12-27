@@ -18,7 +18,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   sie ebenfalls eine Rolle der Schulverwaltung voraus. Offene Anträge ohne nötiges Enddatum lassen sich nicht mehr genehmigen, sondern sind neu
   zu stellen. Wer `AssignmentRules` direkt aufruft, gibt die eigenen Rollen als `$parents` mit, sonst bleibt es dort beim bisherigen Verhalten.
 - **Jährliche Überprüfung erst ab Beginn (#429):** Eine früh erfasste Zuweisung erscheint nicht mehr vor ihrem Beginn in der Überprüfung und wird
-  vorher nicht gesperrt. Beginnt sie nach dem 1. Juni, ist sie erst im nächsten Durchgang zu bestätigen.
+  vorher nicht gesperrt. Ab ihrem Beginn ist sie noch im selben Durchgang zu bestätigen, mit mindestens 30 Tagen Frist. `AssignmentReviewsDue`
+  nennt die nächste Frist der Organisation.
 
 ## [0.13.0] – 2026-12-26
 

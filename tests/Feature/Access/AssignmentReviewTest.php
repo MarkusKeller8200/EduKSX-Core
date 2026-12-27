@@ -264,13 +264,19 @@ final class AssignmentReviewTest extends TestCase
         AssignmentReview::run();
         $this->assertSame(Assignments::ACTIVE, Assignments::state($future));
 
-        // am ersten Tag ist sie nicht schon überfällig; bestätigt wird sie im nächsten Durchgang
+        // ab Beginn ist sie im selben Durchgang zu bestätigen, mit 30 Tagen Frist
+        Event::fake([AssignmentReviewsDue::class]);
         self::at('2027-10-01T00:00:00Z');
-        $this->assertNotContains($future, AssignmentReview::due(self::ORG));
-        AssignmentReview::run();
+        $this->assertContains($future, AssignmentReview::due(self::ORG));
+        $this->assertSame(1, AssignmentReview::run()['due']);
+        Event::assertDispatched(AssignmentReviewsDue::class, fn (AssignmentReviewsDue $event): bool => $event->count === 1
+            && $event->deadline == new DateTimeImmutable('2027-10-31T00:00:00Z'));
+        self::at('2027-10-30T23:59:59Z');
+        $this->assertSame(0, AssignmentReview::run()['suspended']);
         $this->assertSame(Assignments::ACTIVE, Assignments::state($future));
 
-        self::at('2028-06-01T00:00:00Z');
-        $this->assertContains($future, AssignmentReview::due(self::ORG));
+        self::at('2027-10-31T00:00:00Z');
+        $this->assertSame(1, AssignmentReview::run()['suspended']);
+        $this->assertSame(Assignments::SUSPENDED, Assignments::state($future));
     }
 }

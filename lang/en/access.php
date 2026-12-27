@@ -178,7 +178,7 @@ return [
     'inspector_reason_base_not_effective' => 'The matching read permission is missing in the same scope.',
     'inspector_reason_records_missing' => 'The request names no valid record identifier.',
     'reviews' => 'Annual review',
-    'review_intro' => 'Assignments without an end date are confirmed at the change of school year. Anything not confirmed by :deadline is locked.',
+    'review_intro' => 'Assignments without an end date are confirmed at the change of school year. Anything not confirmed by :deadline is locked. If an assignment begins later, 30 days remain from its start.',
     'review_none' => 'Nothing left to confirm in this cycle.',
     'review_caption' => 'Assignments still to be confirmed',
     'review_confirm' => 'Confirm',

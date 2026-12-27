@@ -25,7 +25,8 @@ use Throwable;
  * Regeln:
  *
  * - Überprüft werden wirksame Zuweisungen ohne Enddatum ab ihrem Beginn. Bestätigt ist, was seit dem 1. Juni bestätigt,
- *   genehmigt, erfasst oder kontrolliert entsperrt wurde oder begonnen hat.
+ *   genehmigt, erfasst oder kontrolliert entsperrt wurde. Beginnt eine früher erfasste Zuweisung erst im Durchgang,
+ *   bleiben ab ihrem Beginn mindestens 30 Tage bis zur Sperre ({@see ReviewCycle::forBeginning()}).
  * - Ab 1. Juni meldet jeder Lauf je Organisation, wie viele Zuweisungen offen sind ({@see AssignmentReviewsDue}).
  * - 30 Tage nach Schuljahresbeginn wird eine nicht bestätigte Zuweisung gesperrt, nicht gelöscht; sie lässt sich mit
  *   Assignments::resume() kontrolliert entsperren (E28).
@@ -89,25 +90,27 @@ final class AssignmentReview
         }
         $now ??= CarbonImmutable::now('UTC');
         $cycle = self::cycle($now);
-        $stage = $cycle->stage($now);
         $result = ['due' => 0, 'suspended' => 0, 'reported' => 0];
         $open = [];
         $events = [];
         foreach (self::open($now)->orderBy('organization_id')->orderBy('id')->pluck('id') as $id) {
-            DB::transaction(function () use ($id, $now, $cycle, $stage, &$result, &$open, &$events): void {
+            DB::transaction(function () use ($id, $now, $cycle, &$result, &$open, &$events): void {
                 $row = self::open($now)->where('id', $id)->lockForUpdate()->first();
                 if ($row === null || self::confirmed($cycle, $row)) {
                     return;
                 }
                 $organizationId = (string) $row->organization_id;
+                $limits = $cycle->forBeginning(self::read((string) $row->valid_from));
+                $stage = $limits->stage($now);
                 if ($stage === ReviewCycle::DUE) {
-                    $open[$organizationId] = ($open[$organizationId] ?? 0) + 1;
+                    $known = $open[$organizationId] ?? ['count' => 0, 'deadline' => $limits->deadline];
+                    $open[$organizationId] = ['count' => $known['count'] + 1, 'deadline' => min($known['deadline'], $limits->deadline)];
                     $result['due']++;
 
                     return;
                 }
                 if (self::isProtected($row)) {
-                    $limit = $stage === ReviewCycle::ESCALATED ? $cycle->graceEnd : $cycle->deadline;
+                    $limit = $stage === ReviewCycle::ESCALATED ? $limits->graceEnd : $limits->deadline;
                     $reported = $row->review_reported_at !== null ? self::read((string) $row->review_reported_at) : null;
                     if ($reported === null || $reported < $limit) {
                         DB::table(self::TABLE)->where('id', $row->id)->update(['review_reported_at' => $now]);
@@ -126,8 +129,8 @@ final class AssignmentReview
                 $result['suspended']++;
             });
         }
-        foreach ($open as $organizationId => $count) {
-            AssignmentReviewsDue::dispatch((string) $organizationId, $count, $cycle->deadline);
+        foreach ($open as $organizationId => $due) {
+            AssignmentReviewsDue::dispatch((string) $organizationId, $due['count'], $due['deadline']);   // die nächste Frist
         }
         foreach ($events as $event) {
             event($event);
@@ -178,12 +181,11 @@ final class AssignmentReview
             ->where('valid_from', '<=', $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'));
     }
 
-    /** Der Beginn zählt wie die Erfassung: Sonst wäre eine früh erfasste Zuweisung am ersten Tag schon überfällig (F125). */
     private static function confirmed(ReviewCycle $cycle, stdClass $row): bool
     {
         return $cycle->confirmed(...array_map(
             fn (mixed $time): ?DateTimeImmutable => $time !== null ? self::read((string) $time) : null,
-            [$row->reviewed_at, $row->decided_at, $row->created_at, $row->valid_from],
+            [$row->reviewed_at, $row->decided_at, $row->created_at],
         ));
     }
 

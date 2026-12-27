@@ -1738,11 +1738,11 @@ Zwei Lücken aus der Übernahme von 0.13.0-beta.1 im Glossary (Core #544, #545).
 ## Entscheide 1.61
 
 Drei Lücken der lokalen Zuweisungen (Core #429), aufgefallen beim Bau der Zuweisungen in EduKSX-Ident #36. Freigegeben von Markus am
-28.12.2026. F125 a (Beginn zählt wie die Erfassung) und F125 c (Auskunftsrolle) hat der Core bei der Umsetzung festgelegt.
+28.12.2026. F125 c (Auskunftsrolle) hat der Core bei der Umsetzung festgelegt.
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
-| F125 a | **Überprüfung ab Beginn (präzisiert F25):** Eine Zuweisung gehört erst ab ihrem Beginn zur jährlichen Überprüfung (R9, E28). Der Beginn zählt dabei wie die Erfassung: Liegt er nach dem 1. Juni, ist sie in diesem Durchgang bestätigt. Sonst wäre eine früh erfasste Zuweisung mit Beginn nach dem 31. August am ersten Tag schon überfällig | Im Test (Core #429) |
+| F125 a | **Überprüfung ab Beginn (präzisiert F25):** Eine Zuweisung gehört erst ab ihrem Beginn zur jährlichen Überprüfung (R9, E28). Wurde sie vor dem 1. Juni erfasst und beginnt danach, ist sie noch im selben Durchgang zu bestätigen. Gesperrt wird frühestens 30 Tage nach ihrem Beginn; die weiteren 30 Tage nach E48 schliessen daran an. Entschieden von Markus per Kachel am 28.12.2026 | Im Test (Core #429) |
 | F125 b | **Enddatum (ergänzt F11):** Eine eigene Rolle verlangt ein Enddatum, wenn eine Rolle ihrer Elternkette es verlangt. Ein offener Antrag ohne dieses Enddatum lässt sich nicht genehmigen, er ist neu zu stellen | Im Test (Core #429) |
 | F125 c | **Funktionstrennung (ergänzt E47, F13):** Eine eigene Rolle zählt wie ihre Elternkette, in beiden Richtungen. Unter `governance.subject_access` setzt sie eine Rolle der Schulverwaltung voraus und bleibt zugleich eine Kontrollrolle, weil die Schule ihr weitere Rechte zuordnen kann | Im Test (Core #429) |
 | F125 d | **Bestand:** Wirksame und gesperrte Zuweisungen, die gegen diese Regeln verstossen, meldet der tägliche Lauf je Zuweisung und Grund einmal (`access.assignment.expiry_missing`, `access.assignment.combination_forbidden`, Ereignis `AssignmentRuleViolated`). Sie bleiben unverändert wirksam; die Schule entzieht sie oder vergibt sie neu. Vorbereitete Kombinationsverbote (`eduksx.access_combinations`) meldet der Lauf nicht | Im Test (Core #429) |

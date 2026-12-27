@@ -171,7 +171,7 @@ final class IdentSessionAdministrationTest extends BesideIdentTestCase
     public function test_own_assignment_and_president(): void
     {
         $own = self::insert(self::LED, 'sub-1', 'pedagogy.teacher');
-        DB::table('access_assignments')->where('id', $own)->update(['created_at' => '2024-08-01 00:00:00', 'valid_from' => '2024-08-01 00:00:00']);
+        DB::table('access_assignments')->where('id', $own)->update(['created_at' => '2024-08-01 00:00:00']);
         $this->identSession([[]]);
         $this->assertStringContainsString('R32', self::refused(fn () => Assignments::review($own, self::ADMIN))[0]);
         $this->assertTrue(Assignments::reviewsDue(self::LED, self::ADMIN)[0]['own']);
