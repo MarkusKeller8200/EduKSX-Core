@@ -70,9 +70,9 @@ final readonly class ReviewCycle
 
     /**
      * Gilt eine unbefristete Zuweisung in diesem Durchgang als bestätigt? Ja, wenn sie seit dem 1. Juni bestätigt,
-     * genehmigt oder erfasst wurde.
+     * genehmigt oder erfasst wurde oder begonnen hat.
      *
-     * @param  DateTimeImmutable|null  ...$moments  Bestätigung, Genehmigung, Erfassung
+     * @param  DateTimeImmutable|null  ...$moments  Bestätigung, Genehmigung, Erfassung, Beginn
      */
     public function confirmed(?DateTimeImmutable ...$moments): bool
     {

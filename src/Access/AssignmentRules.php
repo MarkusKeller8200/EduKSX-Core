@@ -11,6 +11,10 @@ namespace EduKSX\Core\Access;
  *     AssignmentRules::combinationProblems($assignment, $rollenDerPerson); // Funktionstrennung (E47)
  *     AssignmentRules::grantProblems($assignment, $vergibt, $genehmigt, $sensibel);   // Vier-Augen (E36, R32)
  *
+ * Eigene Rollen der Schule folgen bei Enddatum und Funktionstrennung ihrer Elternkette (F125). Dafür brauchen
+ * `problems()`, `expiryRequired()` und `combinationProblems()` die eigenen Rollen der Organisation mit ihrer Elternrolle
+ * (`$parents`, wie {@see CustomRole::sources()}); ohne diese Angabe zählt nur der genannte Schlüssel.
+ *
  * Nicht hier: ob die vergebende Person das Recht und die Befugnis hat (R26), ob die Rolle sensibel ist (aus der
  * wirksamen Zuordnung, E43) und der Schutz des letzten Organisations-Admins (E37) – das braucht den Bestand.
  *
@@ -39,9 +43,10 @@ final class AssignmentRules
     /**
      * Ist die Zuweisung für sich zulässig: Akteur, Rolle, Organisation, Geltungsbereiche, Gültigkeit, Grundlage?
      *
+     * @param  array<array-key, mixed>  $parents  eigene Rolle → Elternrolle ({@see CustomRoles::parents()})
      * @return list<string>
      */
-    public static function problems(Assignment $assignment): array
+    public static function problems(Assignment $assignment, array $parents = []): array
     {
         $problems = [];
         if (! self::isReference($assignment->subject)) {
@@ -65,7 +70,7 @@ final class AssignmentRules
                 break;
             }
         }
-        if ($assignment->validUntil === null && self::expiryRequired($assignment)) {
+        if ($assignment->validUntil === null && self::expiryRequired($assignment, $parents)) {
             $problems[] = 'Diese Zuweisung braucht ein Enddatum (R9).';
         }
         if (self::basisRequired($assignment) && trim((string) $assignment->basis) === '') {
@@ -90,15 +95,18 @@ final class AssignmentRules
 
     /**
      * Verlangt die Zuweisung ein Enddatum (R9, E35)? Servicekonten, befristete Einsätze, Übertritt, Stellvertretung,
-     * Delegation und Geltungsbereiche, die mit dem Schuljahr wechseln (Klasse, Gruppe, Kurs).
+     * Delegation und Geltungsbereiche, die mit dem Schuljahr wechseln (Klasse, Gruppe, Kurs). Eine eigene Rolle unter
+     * einer Grundrolle für befristete Einsätze verlangt es wie diese.
+     *
+     * @param  array<array-key, mixed>  $parents  eigene Rolle → Elternrolle ({@see CustomRoles::parents()})
      */
-    public static function expiryRequired(Assignment $assignment): bool
+    public static function expiryRequired(Assignment $assignment, array $parents = []): bool
     {
         if ($assignment->actor !== Assignment::PERSON || $assignment->substituteFor !== null || $assignment->delegatedFrom !== null) {
             return true;
         }
         $role = (string) $assignment->functionRole;
-        if (in_array($role, self::EXPIRY_REQUIRED_ROLES, true) || self::areaOf($role) === self::EXPIRY_REQUIRED_AREA) {
+        if (array_intersect(CustomRole::sources($role, $parents), self::EXPIRY_REQUIRED_ROLES) !== [] || self::areaOf($role) === self::EXPIRY_REQUIRED_AREA) {
             return true;
         }
         foreach (array_keys($assignment->scopes) as $type) {
@@ -146,12 +154,14 @@ final class AssignmentRules
     /**
      * Funktionstrennung bei der Vergabe (R25, E47): Wer eine Rolle im Bereich `governance` hat, erhält weder
      * `org_admin` noch `ict.system_admin` und umgekehrt; `governance.subject_access` gibt es nur zusätzlich zu einer
-     * Rolle der Schulverwaltung.
+     * Rolle der Schulverwaltung. Eine eigene Rolle zählt wie die Rollen ihrer Elternkette; unter
+     * `governance.subject_access` bleibt sie zugleich eine Kontrollrolle, weil die Schule ihr weitere Rechte zuordnen kann.
      *
      * @param  list<string>  $held  Funktionsrollen, die das Konto in dieser Organisation sonst wirksam hat
+     * @param  array<array-key, mixed>  $parents  eigene Rolle → Elternrolle ({@see CustomRoles::parents()})
      * @return list<string>
      */
-    public static function combinationProblems(Assignment $assignment, array $held): array
+    public static function combinationProblems(Assignment $assignment, array $held, array $parents = []): array
     {
         $role = $assignment->functionRole;
         if ($assignment->actor !== Assignment::PERSON || $role === null) {
@@ -159,14 +169,14 @@ final class AssignmentRules
         }
         $problems = [];
         $governance = fn (string $key): bool => $key !== self::SUBJECT_ACCESS && self::areaOf($key) === 'governance';
-        $managing = fn (string $key): bool => in_array($key, self::NOT_WITH_GOVERNANCE, true);
+        $managing = fn (string $key): bool => array_intersect(CustomRole::sources($key, $parents), self::NOT_WITH_GOVERNANCE) !== [];
         foreach ($held as $other) {
             if (($governance($role) && $managing($other)) || ($managing($role) && $governance($other))) {
                 $problems[] = 'Kontrolle und Verwaltung liegen nie bei derselben Person (E47).';
                 break;
             }
         }
-        if ($role === self::SUBJECT_ACCESS && array_filter($held, fn (string $other): bool => self::areaOf($other) === 'administration') === []) {
+        if (in_array(self::SUBJECT_ACCESS, CustomRole::sources($role, $parents), true) && array_filter($held, fn (string $other): bool => self::areaOf($other) === 'administration') === []) {
             $problems[] = 'Diese Rolle gibt es nur zusätzlich zu einer Rolle der Schulverwaltung.';
         }
 

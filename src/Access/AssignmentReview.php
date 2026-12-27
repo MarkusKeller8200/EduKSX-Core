@@ -9,6 +9,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use LogicException;
 use stdClass;
 use Throwable;
@@ -23,8 +24,8 @@ use Throwable;
  *
  * Regeln:
  *
- * - Überprüft werden wirksame Zuweisungen ohne Enddatum. Bestätigt ist, was seit dem 1. Juni bestätigt, genehmigt,
- *   erfasst oder kontrolliert entsperrt wurde.
+ * - Überprüft werden wirksame Zuweisungen ohne Enddatum ab ihrem Beginn. Bestätigt ist, was seit dem 1. Juni bestätigt,
+ *   genehmigt, erfasst oder kontrolliert entsperrt wurde oder begonnen hat.
  * - Ab 1. Juni meldet jeder Lauf je Organisation, wie viele Zuweisungen offen sind ({@see AssignmentReviewsDue}).
  * - 30 Tage nach Schuljahresbeginn wird eine nicht bestätigte Zuweisung gesperrt, nicht gelöscht; sie lässt sich mit
  *   Assignments::resume() kontrolliert entsperren (E28).
@@ -63,9 +64,10 @@ final class AssignmentReview
     public static function due(string $organizationId, ?DateTimeImmutable $now = null): array
     {
         self::assertLocal();
+        $now ??= CarbonImmutable::now('UTC');
         $cycle = self::cycle($now);
         $ids = [];
-        foreach (self::open()->where('organization_id', strtolower($organizationId))->orderBy('id')->get() as $row) {
+        foreach (self::open($now)->where('organization_id', strtolower($organizationId))->orderBy('id')->get() as $row) {
             if (! self::confirmed($cycle, $row)) {
                 $ids[] = (string) $row->id;
             }
@@ -91,9 +93,9 @@ final class AssignmentReview
         $result = ['due' => 0, 'suspended' => 0, 'reported' => 0];
         $open = [];
         $events = [];
-        foreach (self::open()->orderBy('organization_id')->orderBy('id')->pluck('id') as $id) {
+        foreach (self::open($now)->orderBy('organization_id')->orderBy('id')->pluck('id') as $id) {
             DB::transaction(function () use ($id, $now, $cycle, $stage, &$result, &$open, &$events): void {
-                $row = self::open()->where('id', $id)->lockForUpdate()->first();
+                $row = self::open($now)->where('id', $id)->lockForUpdate()->first();
                 if ($row === null || self::confirmed($cycle, $row)) {
                     return;
                 }
@@ -134,17 +136,54 @@ final class AssignmentReview
         return $result;
     }
 
-    /** Wirksame Zuweisungen ohne Enddatum an Personen. */
-    private static function open(): Builder
+    /**
+     * Bestehende Zuweisungen, die gegen die Pflicht zum Enddatum oder die Funktionstrennung verstossen
+     * ({@see Assignments::violations()}), melden: je Zuweisung und Grund einmal im Sicherheitsprotokoll und mit
+     * {@see AssignmentRuleViolated}. Gesperrt oder geändert wird nichts; die Schule entscheidet (F125).
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     *
+     * @return int Anzahl neuer Meldungen
+     */
+    public static function reportViolations(): int
     {
-        return DB::table(self::TABLE)->whereNull('dormant_at')->where('state', Assignments::ACTIVE)->whereNull('valid_until')->whereNotNull('function_role');
+        self::assertLocal();
+        // ohne die Spalten des Ziels liesse sich nicht feststellen, was schon gemeldet ist
+        if (! SecurityLog::installed() || ! Schema::hasColumn(SecurityLog::table(), 'hash_version')) {
+            return 0;
+        }
+        $count = 0;
+        foreach (DB::table(self::TABLE)->distinct()->orderBy('organization_id')->pluck('organization_id') as $organizationId) {
+            $organizationId = (string) $organizationId;
+            foreach (Assignments::violations($organizationId) as $id => $reasons) {
+                foreach ($reasons as $reason) {
+                    $action = 'access.assignment.'.$reason;
+                    if (DB::table(SecurityLog::table())->where('action', $action)->where('target_type', 'assignment')->where('target_id', $id)->exists()) {
+                        continue;
+                    }
+                    SecurityLog::step($action, ['type' => 'assignment', 'id' => $id], null, $organizationId, ['assignment_id' => $id], null, Actor::system());
+                    AssignmentRuleViolated::dispatch($organizationId, $id, $reason);
+                    $count++;
+                }
+            }
+        }
+
+        return $count;
     }
 
+    /** Wirksame Zuweisungen ohne Enddatum an Personen, deren Beginn erreicht ist. */
+    private static function open(DateTimeImmutable $now): Builder
+    {
+        return DB::table(self::TABLE)->whereNull('dormant_at')->where('state', Assignments::ACTIVE)->whereNull('valid_until')->whereNotNull('function_role')
+            ->where('valid_from', '<=', $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'));
+    }
+
+    /** Der Beginn zählt wie die Erfassung: Sonst wäre eine früh erfasste Zuweisung am ersten Tag schon überfällig (F125). */
     private static function confirmed(ReviewCycle $cycle, stdClass $row): bool
     {
         return $cycle->confirmed(...array_map(
             fn (mixed $time): ?DateTimeImmutable => $time !== null ? self::read((string) $time) : null,
-            [$row->reviewed_at, $row->decided_at, $row->created_at],
+            [$row->reviewed_at, $row->decided_at, $row->created_at, $row->valid_from],
         ));
     }
 

@@ -6,6 +6,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Meldung bestehender Zuweisungen, die gegen eine Regel verstossen (#429):** Der tägliche Lauf `eduksx:zuweisungen-pruefen` meldet je
+  Zuweisung und Grund einmal, wenn ein nötiges Enddatum fehlt oder Rollen unzulässig zusammentreffen: im Sicherheitsprotokoll und mit dem
+  Ereignis `Access\AssignmentRuleViolated`. Geändert oder gesperrt wird nichts; `Assignments::violations()` nennt den aktuellen Stand. Keine
+  Migration. **Im Modul:** auf das Ereignis hören und die Rechteverwaltung der Schule benachrichtigen.
+
+### Behoben
+- **Eigene Rollen folgen den Regeln ihrer Grundrolle (#429):** Eine eigene Rolle der Schule verlangt ein Enddatum, wenn ihre Grundrolle es
+  verlangt, und lässt sich unter der Systemadministration nicht mehr mit einer Kontrollrolle verbinden. Unter der Rolle für Auskunftsbegehren setzt
+  sie ebenfalls eine Rolle der Schulverwaltung voraus. Offene Anträge ohne nötiges Enddatum lassen sich nicht mehr genehmigen, sondern sind neu
+  zu stellen. Wer `AssignmentRules` direkt aufruft, gibt die eigenen Rollen als `$parents` mit, sonst bleibt es dort beim bisherigen Verhalten.
+- **Jährliche Überprüfung erst ab Beginn (#429):** Eine früh erfasste Zuweisung erscheint nicht mehr vor ihrem Beginn in der Überprüfung und wird
+  vorher nicht gesperrt. Beginnt sie nach dem 1. Juni, ist sie erst im nächsten Durchgang zu bestätigen.
+
 ## [0.13.0] – 2026-12-26
 
 **Umstieg für Module in Kürze:** Version einspielen. Eine Migration braucht nur, wer die Benutzerverwaltung nutzt

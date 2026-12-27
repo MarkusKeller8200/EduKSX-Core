@@ -279,4 +279,35 @@ final class AssignmentRulesTest extends TestCase
         $manifest['abilities']['pupils.read_protected']['approval'] = true;
         $this->assertTrue(AssignmentRules::sensitive($assignment, $manifest), 'ein Modul darf strenger sein (E77 c)');
     }
+
+    /** R9, F125: Eine eigene Rolle verlangt ein Enddatum, wenn eine Rolle ihrer Elternkette es verlangt. */
+    public function test_custom_role_inherits_the_required_expiry(): void
+    {
+        $parents = ['org.pedagogy.trainee' => 'pedagogy.intern', 'org.pedagogy.trainee_lead' => 'org.pedagogy.trainee', 'org.pedagogy.cycle_head' => 'pedagogy.teacher'];
+        foreach (['org.pedagogy.trainee', 'org.pedagogy.trainee_lead'] as $role) {
+            $this->assertTrue(AssignmentRules::expiryRequired(self::assignment(['functionRole' => $role]), $parents), $role);
+            $this->assertSame(['Diese Zuweisung braucht ein Enddatum (R9).'], AssignmentRules::problems(self::assignment(['functionRole' => $role]), $parents), $role);
+            $this->assertSame([], AssignmentRules::problems(self::assignment(['functionRole' => $role, 'validUntil' => new DateTimeImmutable('2027-08-01T00:00:00Z')]), $parents), $role);
+        }
+        $this->assertFalse(AssignmentRules::expiryRequired(self::assignment(['functionRole' => 'org.pedagogy.cycle_head']), $parents));
+    }
+
+    /** E47, F125: Eigene Rollen zählen bei der Funktionstrennung wie ihre Elternkette, in beiden Richtungen. */
+    public function test_custom_role_follows_its_chain_in_separation_of_duties(): void
+    {
+        $parents = ['org.ict.server_team' => 'ict.system_admin', 'org.ict.server_deputy' => 'org.ict.server_team', 'org.ict.helpdesk' => 'ict.technical_support',
+            'org.governance.inspection' => 'governance.auditor', 'org.governance.disclosure' => 'governance.subject_access'];
+        foreach (['org.ict.server_team', 'org.ict.server_deputy'] as $role) {
+            foreach (['governance.auditor', 'org.governance.inspection'] as $control) {
+                $this->assertNotSame([], AssignmentRules::combinationProblems(self::assignment(['functionRole' => $role]), [$control], $parents), $role);
+                $this->assertNotSame([], AssignmentRules::combinationProblems(self::assignment(['functionRole' => $control]), [$role], $parents), $role);
+            }
+        }
+        $this->assertSame([], AssignmentRules::combinationProblems(self::assignment(['functionRole' => 'org.ict.helpdesk']), ['governance.auditor'], $parents));
+
+        $disclosure = self::assignment(['functionRole' => 'org.governance.disclosure']);
+        $this->assertNotSame([], AssignmentRules::combinationProblems($disclosure, [], $parents));
+        $this->assertSame([], AssignmentRules::combinationProblems($disclosure, ['administration.clerk'], $parents));
+        $this->assertNotSame([], AssignmentRules::combinationProblems($disclosure, ['administration.clerk', 'org_admin'], $parents));
+    }
 }
