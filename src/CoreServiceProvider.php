@@ -57,6 +57,7 @@ use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\RoleTakeoverCommand;
 use EduKSX\Core\Console\SecondFactorCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
+use EduKSX\Core\Database\CacheTable;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\IdentReconciliation;
@@ -96,6 +97,7 @@ use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
+use EduKSX\Core\Http\Middleware\ThrottleFunction;
 use EduKSX\Core\Http\SearchIndex;
 use EduKSX\Core\Logging\OrganizationDebug;
 use EduKSX\Core\Mail\MailConnection;
@@ -247,6 +249,7 @@ final class CoreServiceProvider extends ServiceProvider
                 }
                 $schedule->call(fn () => ServiceResponsibles::prune())->dailyAt('02:50')->name('eduksx-service-proposals-prune');
                 $schedule->call(fn () => ServiceAccessLog::prune())->dailyAt('02:52')->name('eduksx-service-access-prune');
+                $schedule->call(fn () => CacheTable::prune())->dailyAt('02:35')->name('eduksx-cache-prune');   // nur mit Zwischenspeicher in der Datenbank (#525)
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
                 if (config('eduksx.archive_offers.enabled', false)) {
@@ -440,6 +443,7 @@ final class CoreServiceProvider extends ServiceProvider
 
         $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
         $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.throttle', ThrottleFunction::class);
         $this->app->make('router')->aliasMiddleware('eduksx.ident-claims', ResolveIdentClaims::class);
         $this->app->make('router')->aliasMiddleware('eduksx.federation.session', EndFederatedSession::class);
         if (FederatedSessions::enabled()) {
@@ -556,47 +560,47 @@ final class CoreServiceProvider extends ServiceProvider
                 ->where(['id' => '[0-9a-fA-F-]{36}', 'step' => '[a-z]+(-[a-z]+)*', 'key' => 'org\\.[a-z0-9_.]{1,116}'])->group(function (): void {
                     Route::get('/', [AccessAdminController::class, 'index'])->name('index');
                     Route::get('zuordnung', [AccessAdminController::class, 'mapping'])->name('mapping');
-                    Route::post('zuordnung', [AccessAdminController::class, 'store'])->middleware('throttle:30,1')->name('mapping.store');
-                    Route::post('zuordnung/zuruecksetzen', [AccessAdminController::class, 'reset'])->middleware('throttle:30,1')->name('mapping.reset');
+                    Route::post('zuordnung', [AccessAdminController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-mapping,30')->name('mapping.store');
+                    Route::post('zuordnung/zuruecksetzen', [AccessAdminController::class, 'reset'])->middleware('eduksx.throttle:eduksx-access-mapping,30')->name('mapping.reset');
                     Route::get('zuordnung/{id}', [AccessAdminController::class, 'show'])->name('version');
-                    Route::post('zuordnung/{id}/{step}', [AccessAdminController::class, 'step'])->middleware('throttle:30,1')->name('version.step');
+                    Route::post('zuordnung/{id}/{step}', [AccessAdminController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-mapping,30')->name('version.step');
                     Route::get('zuweisungen', [AccessAssignmentsController::class, 'index'])->name('assignments');
-                    Route::post('zuweisungen', [AccessAssignmentsController::class, 'store'])->middleware('throttle:30,1')->name('assignments.store');
-                    Route::post('zuweisungen/konto', [AccessAssignmentsController::class, 'account'])->middleware('throttle:30,1')->name('assignments.account');
-                    Route::post('zuweisungen/konto/{step}', [AccessAssignmentsController::class, 'lock'])->middleware('throttle:30,1')->name('assignments.lock');
-                    Route::post('zuweisungen/{id}/{step}', [AccessAssignmentsController::class, 'step'])->middleware('throttle:30,1')->name('assignment.step');
-                    Route::post('export', [AccessAdminController::class, 'export'])->middleware('throttle:30,1')->name('export');
+                    Route::post('zuweisungen', [AccessAssignmentsController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-assignments,30')->name('assignments.store');
+                    Route::post('zuweisungen/konto', [AccessAssignmentsController::class, 'account'])->middleware('eduksx.throttle:eduksx-access-assignments,30')->name('assignments.account');
+                    Route::post('zuweisungen/konto/{step}', [AccessAssignmentsController::class, 'lock'])->middleware('eduksx.throttle:eduksx-access-assignments,30')->name('assignments.lock');
+                    Route::post('zuweisungen/{id}/{step}', [AccessAssignmentsController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-assignments,30')->name('assignment.step');
+                    Route::post('export', [AccessAdminController::class, 'export'])->middleware('eduksx.throttle:eduksx-access-export,30')->name('export');
                     Route::get('ueberpruefung', [AccessReviewsController::class, 'index'])->name('reviews');
-                    Route::post('ueberpruefung/{id}', [AccessReviewsController::class, 'confirm'])->middleware('throttle:30,1')->name('review.confirm');
+                    Route::post('ueberpruefung/{id}', [AccessReviewsController::class, 'confirm'])->middleware('eduksx.throttle:eduksx-access-review,30')->name('review.confirm');
                     Route::get('inspektor', [AccessInspectorController::class, 'index'])->name('inspector');
-                    Route::post('inspektor', [AccessInspectorController::class, 'explain'])->middleware('throttle:30,1')->name('inspector.explain');
-                    Route::get('protokoll', [AccessAuditController::class, 'index'])->middleware('throttle:60,1')->name('audit');
-                    Route::post('protokoll/auskunft', [AccessAuditController::class, 'disclose'])->middleware('throttle:30,1')->name('audit.disclose');
-                    Route::post('protokoll/export', [AccessAuditController::class, 'export'])->middleware('throttle:30,1')->name('audit.export');
-                    Route::get('protokoll/halt', [AccessHoldsController::class, 'index'])->middleware('throttle:60,1')->name('holds');
-                    Route::post('protokoll/halt', [AccessHoldsController::class, 'store'])->middleware('throttle:30,1')->name('holds.store');
-                    Route::post('protokoll/halt/{id}/{step}', [AccessHoldsController::class, 'decide'])->middleware('throttle:30,1')->name('hold.decide');
-                    Route::get('plattform', [AccessPlatformController::class, 'index'])->middleware('throttle:60,1')->name('platform');
-                    Route::post('plattform', [AccessPlatformController::class, 'store'])->middleware('throttle:30,1')->name('platform.store');
-                    Route::post('plattform/fachlich', [AccessPlatformController::class, 'grant'])->middleware('throttle:30,1')->name('platform.grant');
-                    Route::post('plattform/vorschlag/{id}/{step}', [AccessPlatformController::class, 'proposal'])->middleware('throttle:30,1')->name('platform.proposal');
-                    Route::post('plattform/{id}/{step}', [AccessPlatformController::class, 'step'])->middleware('throttle:30,1')->name('platform.step');
-                    Route::get('rollen-vergeben', [AccessModuleRolesController::class, 'index'])->middleware('throttle:60,1')->name('module-roles');
-                    Route::post('rollen-vergeben', [AccessModuleRolesController::class, 'search'])->middleware('throttle:60,1')->name('module-roles.search');
-                    Route::post('rollen-vergeben/{step}', [AccessModuleRolesController::class, 'step'])->middleware('throttle:30,1')->name('module-roles.step');
-                    Route::get('vorschlaege', [AccessProposalsController::class, 'index'])->middleware('throttle:60,1')->name('proposals');
-                    Route::post('vorschlaege/{id}/{step}', [AccessProposalsController::class, 'decide'])->middleware('throttle:30,1')->name('proposal.decide');
+                    Route::post('inspektor', [AccessInspectorController::class, 'explain'])->middleware('eduksx.throttle:eduksx-access-inspector,30')->name('inspector.explain');
+                    Route::get('protokoll', [AccessAuditController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-audit,60')->name('audit');
+                    Route::post('protokoll/auskunft', [AccessAuditController::class, 'disclose'])->middleware('eduksx.throttle:eduksx-access-audit-disclosure,30')->name('audit.disclose');
+                    Route::post('protokoll/export', [AccessAuditController::class, 'export'])->middleware('eduksx.throttle:eduksx-access-audit-export,30')->name('audit.export');
+                    Route::get('protokoll/halt', [AccessHoldsController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-holds,60')->name('holds');
+                    Route::post('protokoll/halt', [AccessHoldsController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-holds-change,30')->name('holds.store');
+                    Route::post('protokoll/halt/{id}/{step}', [AccessHoldsController::class, 'decide'])->middleware('eduksx.throttle:eduksx-access-holds-change,30')->name('hold.decide');
+                    Route::get('plattform', [AccessPlatformController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-platform,60')->name('platform');
+                    Route::post('plattform', [AccessPlatformController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.store');
+                    Route::post('plattform/fachlich', [AccessPlatformController::class, 'grant'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.grant');
+                    Route::post('plattform/vorschlag/{id}/{step}', [AccessPlatformController::class, 'proposal'])->middleware('eduksx.throttle:eduksx-access-platform-proposal,30')->name('platform.proposal');
+                    Route::post('plattform/{id}/{step}', [AccessPlatformController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.step');
+                    Route::get('rollen-vergeben', [AccessModuleRolesController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-module-roles,60')->name('module-roles');
+                    Route::post('rollen-vergeben', [AccessModuleRolesController::class, 'search'])->middleware('eduksx.throttle:eduksx-access-module-roles,60')->name('module-roles.search');
+                    Route::post('rollen-vergeben/{step}', [AccessModuleRolesController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-module-roles-change,30')->name('module-roles.step');
+                    Route::get('vorschlaege', [AccessProposalsController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-proposals,60')->name('proposals');
+                    Route::post('vorschlaege/{id}/{step}', [AccessProposalsController::class, 'decide'])->middleware('eduksx.throttle:eduksx-access-proposals-change,30')->name('proposal.decide');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
-                    Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('throttle:30,1')->name('roles.store');
+                    Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-roles,30')->name('roles.store');
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');
-                    Route::post('rollen/{key}/{step}', [AccessRolesController::class, 'step'])->middleware('throttle:30,1')->name('role.step');
+                    Route::post('rollen/{key}/{step}', [AccessRolesController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-roles,30')->name('role.step');
                 });
         }
         if (config('eduksx.step_up.routes', false)) {
             $path = trim((string) config('eduksx.step_up.path', 'bestaetigen'), '/');
             Route::middleware((array) config('eduksx.step_up.middleware', ['web', 'auth']))->group(function () use ($path): void {
                 Route::get($path, [StepUpController::class, 'show'])->name('eduksx.step-up');
-                Route::post($path, [StepUpController::class, 'verify'])->middleware('throttle:10,1')->name('eduksx.step-up.verify');
+                Route::post($path, [StepUpController::class, 'verify'])->middleware('eduksx.throttle:eduksx-step-up,10')->name('eduksx.step-up.verify');
             });
         }
         if (config('eduksx.mail.routes', false)) {
@@ -616,7 +620,7 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::delete('/{connection}', [MailConnectionController::class, 'destroy'])->name('destroy');
                     Route::post('/{connection}/default', [MailConnectionController::class, 'makeDefault'])->name('default');
                     Route::post('/{connection}/active', [MailConnectionController::class, 'activate'])->name('active');
-                    Route::post('/{connection}/test', [MailConnectionController::class, 'test'])->middleware('throttle:5,1')->name('test');
+                    Route::post('/{connection}/test', [MailConnectionController::class, 'test'])->middleware('eduksx.throttle:eduksx-mail-test,5')->name('test');
                 });
             });
         }
@@ -631,7 +635,7 @@ final class CoreServiceProvider extends ServiceProvider
             }
             Route::prefix(trim((string) config('eduksx.backups.route_path', 'admin/sicherungen'), '/'))->name('eduksx.backups.')->middleware($middleware)
                 ->group(function (): void {
-                    Route::get('/', [BackupController::class, 'index'])->middleware('throttle:60,1')->name('index');
+                    Route::get('/', [BackupController::class, 'index'])->middleware('eduksx.throttle:eduksx-backups,60')->name('index');
                 });
             // Download (#280, E78): eigenes Recht und frischer zweiter Faktor; ist der Schalter aus, antworten beide 404
             $download = config('eduksx.backups.download_middleware');
@@ -646,8 +650,8 @@ final class CoreServiceProvider extends ServiceProvider
             if (is_array($download)) {
                 Route::prefix(trim((string) config('eduksx.backups.route_path', 'admin/sicherungen'), '/'))->name('eduksx.backups.')->middleware($download)
                     ->group(function (): void {
-                        Route::post('{id}/download', [BackupController::class, 'requestDownload'])->whereUuid('id')->middleware('throttle:5,1')->name('download.request');
-                        Route::get('download/{token}', [BackupController::class, 'download'])->where('token', '[A-Za-z0-9_-]{43}')->middleware('throttle:10,1')->name('download');
+                        Route::post('{id}/download', [BackupController::class, 'requestDownload'])->whereUuid('id')->middleware('eduksx.throttle:eduksx-backups-request,5')->name('download.request');
+                        Route::get('download/{token}', [BackupController::class, 'download'])->where('token', '[A-Za-z0-9_-]{43}')->middleware('eduksx.throttle:eduksx-backups-download,10')->name('download');
                     });
             }
         }

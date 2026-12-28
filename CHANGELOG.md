@@ -15,8 +15,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Meldung unzulässiger Zuordnungen (#552):** Gibt eine schon veröffentlichte Zuordnung einer Rolle der Verwaltung das Recht für die
   eingeschränkte Bearbeitung, meldet das derselbe tägliche Lauf je Version einmal, mit dem Ereignis `Access\MappingRuleViolated`. Geändert wird
   nichts. Keine Migration. **Im Modul:** auf das Ereignis hören und die Rechteverwaltung der Schule benachrichtigen.
+- **Drosselung je Funktion, auch für Module (#525):** Die Middleware `eduksx.throttle:<name>,<je Minute>` führt je Funktion einen eigenen Zähler
+  mit pseudonymem Schlüssel. Grenzen lassen sich unter `eduksx.rate_limit.functions` anpassen. **Im Modul:** `throttle:N,1` auf eigenen Routen
+  ersetzen. Anleitung: README, «Drosselung je Funktion».
+- **Tägliches Aufräumen der Tabelle `cache` (#525):** Liegt der Zwischenspeicher in der Datenbank, entfernt der Zeitplan `eduksx-cache-prune`
+  abgelaufene Zeilen. Module können einen eigenen Lauf dafür entfernen.
 
 ### Geändert
+- **Eigene Zähler für jede Funktion des Core (#525):** Rechteverwaltung, Bestätigung, Testmail und Sicherungen teilen sich keinen Zähler mehr. Die
+  Grenzen je Minute bleiben gleich.
 - **Neue Anmeldung nach dem Ablauf einer Sitzung über Ident (#538; Plan OIDC AM35):** Endet eine über Ident angemeldete Sitzung, ohne dass Ident
   die Abmeldung bestätigt hat, verlangt die nächste Anmeldung im selben Browser die Angaben dort neu, auch am eigenen Gerät und nach einer
   Pause über Nacht. Neu ist dafür das technische Cookie `eduksx_open_login` (nur der Name des Anbieters, 30 Tage). Andere Anbieter und lokale
