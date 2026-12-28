@@ -8,8 +8,10 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\CustomRoles;
 use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\MappingRefused;
+use EduKSX\Core\Access\MappingRuleViolated;
 use EduKSX\Core\Access\MatrixExport;
 use EduKSX\Core\Access\RoleMapping;
 use EduKSX\Core\Access\RoleMappings;
@@ -19,6 +21,7 @@ use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
 
@@ -303,5 +306,33 @@ final class RoleMappingsTest extends TestCase
             $this->assertTrue(DataClasses::has('access_mappings', $column), $column);
         }
         $this->assertArrayHasKey('access_mappings', CoreDescriptions::TABLES);
+    }
+
+    /** E84 f, F126: Eine eigene Rolle unter der Systemadministration erhält das Recht nie; eine schon veröffentlichte Zuordnung wird einmal gemeldet und bleibt unverändert. */
+    public function test_restriction_for_a_role_below_the_administration_is_refused_and_reported(): void
+    {
+        $access = (array) config('eduksx.access');
+        $access['abilities']['pupils.restrict_processing'] = self::ability('Bearbeitung einschränken', ['inheritable' => false, 'protection' => 'privileged']);
+        $access['roles']['restrictor'] = ['pupils.restrict_processing'];
+        config(['eduksx.access' => $access]);
+        CustomRoles::create(self::ORG, 'org.ict.server_team', 'ict.system_admin', 'Serverteam', 'konto-1');
+
+        $problems = self::refused(fn () => RoleMappings::draft(self::ORG, ['org.ict.server_team' => ['restrictor']], 'konto-8'));
+        $this->assertStringContainsString('E84 f', implode(' ', $problems));
+
+        // Bestand aus der Zeit vor der Regel
+        $id = self::published(['org.ict.server_team' => ['reader']]);
+        $this->assertSame(0, RoleMappings::reportViolations());
+        DB::table('access_mappings')->where('id', $id)->update(['content' => json_encode(['org.ict.server_team' => ['restrictor']])]);
+        $before = DB::table('access_mappings')->get()->all();
+        Event::fake([MappingRuleViolated::class]);
+
+        $this->artisan('eduksx:zuweisungen-pruefen')->expectsOutputToContain('neu gemeldet: 1')->assertSuccessful();
+        $this->assertSame(0, RoleMappings::reportViolations());
+
+        Event::assertDispatchedTimes(MappingRuleViolated::class, 1);
+        Event::assertDispatched(MappingRuleViolated::class, fn (MappingRuleViolated $event): bool => $event->organizationId === self::ORG && $event->mappingId === $id);
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.mapping.restriction_forbidden')->where('target_id', $id)->count());
+        $this->assertEquals($before, DB::table('access_mappings')->get()->all());
     }
 }
