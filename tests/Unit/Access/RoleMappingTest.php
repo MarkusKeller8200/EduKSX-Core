@@ -160,4 +160,23 @@ final class RoleMappingTest extends TestCase
             $this->assertNotSame([], array_filter($problems, fn (string $p): bool => str_contains($p, 'E84 f')), $role.': '.implode(' | ', $problems));
         }
     }
+
+    /** E84 f, E47, F126: Der Ausschluss gilt auch für eigene Rollen unter der Systemadministration, für andere eigene Rollen nicht. */
+    public function test_restriction_never_for_custom_roles_below_administrators(): void
+    {
+        $manifest = self::manifest();
+        $manifest['abilities']['pupils.restrict_processing'] = self::ability(['protection' => 'privileged']);
+        $manifest['roles']['restrictor'] = ['pupils.restrict_processing'];
+        $manifest['custom_roles'] = ['org.ict.server_team' => 'ict.system_admin', 'org.ict.server_deputy' => 'org.ict.server_team', 'org.administration.registry' => 'administration.clerk'];
+
+        foreach (['org.ict.server_team', 'org.ict.server_deputy'] as $role) {
+            $problems = RoleMapping::problems($manifest, [$role => ['restrictor']]);
+            $this->assertNotSame([], array_filter($problems, fn (string $p): bool => str_contains($p, 'E84 f')), $role);
+            $this->assertSame([], RoleMapping::problems($manifest, [$role => ['reader']]), $role);
+        }
+        $this->assertSame([], RoleMapping::problems($manifest, ['org.administration.registry' => ['restrictor']]));
+        $this->assertSame(['org.ict.server_deputy', 'org_admin'], RoleMapping::restrictors($manifest, [
+            'org.ict.server_deputy' => ['reader', 'restrictor'], 'org.ict.server_team' => ['reader'], 'org.administration.registry' => ['restrictor'], 'org_admin' => ['restrictor'],
+        ]));
+    }
 }

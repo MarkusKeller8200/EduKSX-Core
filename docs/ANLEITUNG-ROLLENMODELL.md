@@ -447,8 +447,9 @@ Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgab
 
 `php artisan eduksx:zuweisungen-pruefen` täglich einplanen: Überprüfung zum Schuljahreswechsel, Sperre nach versäumter
 Überprüfung (auch der Plattformrollen), Meldung bestehender Zuweisungen, die gegen eine Regel der Vergabe verstossen,
-Verfall offener Vorschläge, Löschung nach Ablauf der Aufbewahrung. Das Modul
-hört auf die Ereignisse `AssignmentReviewOverdue`, `AssignmentRuleViolated`, `LastOrgAdminSuspended`, `PlatformReviewOverdue` und
+Meldung unzulässiger Zuordnungen, Verfall offener Vorschläge, Löschung nach Ablauf der Aufbewahrung. Das Modul
+hört auf die Ereignisse `AssignmentReviewOverdue`, `AssignmentRuleViolated`, `LastOrgAdminSuspended`, `MappingRuleViolated`,
+`PlatformReviewOverdue` und
 `PlatformRoleGranted` und verschickt
 die Meldungen. Löschen und Verfall laufen auch nach einem späteren Wechsel zu Ident weiter, bis die Tabellen leer sind.
 

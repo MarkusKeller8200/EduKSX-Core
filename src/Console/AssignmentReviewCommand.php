@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
  * Überprüfung der lokalen Zuweisungen zum Schuljahreswechsel (Rollenkonzept R9, E28, E48; #156): erinnert ab
  * 1. Juni, sperrt nicht bestätigte Zuweisungen 30 Tage nach Schuljahresbeginn und meldet den letzten
  * Organisations-Admin und die letzte genehmigende Stelle, statt sie zu sperren. Meldet bestehende Zuweisungen, die
- * gegen eine Regel der Vergabe verstossen, ohne sie zu ändern (F125). Löscht beendete Zuweisungen nach der
+ * gegen eine Regel der Vergabe verstossen, und unzulässige Zuordnungen, ohne sie zu ändern (F125, F126). Löscht beendete Zuweisungen nach der
  * Aufbewahrungsfrist (E40). Sperrt Plattformrollen nach versäumter halbjährlicher Überprüfung (E41, E82) und lässt
  * offene Vorschläge aus der Übernahme verfallen (E83). Mit Ident hält er fest, welche lokalen Zuweisungen ruhen (E108). Läuft täglich über den Zeitplan.
  *
@@ -66,6 +66,10 @@ final class AssignmentReviewCommand extends Command
         if (RoleMappings::enabled() && Schema::hasTable('access_manifest_releases')) {
             $released = ManifestReleases::sync();
             $this->line("Organisationen mit von selbst freigegebenen Rechten: {$released}.");
+        }
+        $mappings = RoleMappings::enabled() && Schema::hasTable('access_mappings') ? RoleMappings::reportViolations() : 0;
+        if ($mappings > 0) {
+            $this->warn("Zuordnungen, die einer Verwaltungsrolle das Recht für die eingeschränkte Bearbeitung geben, neu gemeldet: {$mappings}.");
         }
         if ($violations > 0) {
             $this->warn("Zuweisungen, die gegen eine Regel der Vergabe verstossen (ohne nötiges Enddatum oder unzulässige Kombination), neu gemeldet: {$violations}.");
