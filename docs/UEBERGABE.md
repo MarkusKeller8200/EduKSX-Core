@@ -11,7 +11,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 
 | Version | Issues | Voraussetzung | Status |
 | --- | --- | --- | --- |
-| 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #86, #296, #297, #365, #389, #398, #422, #429, #525, #529, #538 | alle freigegeben (28.12.2026, unten); #365 Punkt 3: zuerst EduKSX-Architektur | In Arbeit |
+| 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #86, #296, #297, #365, #389, #398, #422, #429, #525, #529, #538, #552 | alle ausser #552 freigegeben (28.12.2026, unten); #365 Punkt 3: zuerst EduKSX-Architektur | In Arbeit |
 | 0.15.0 – Anbindung an Ident und Module | #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531 | #528: fertige Ident 0.4.0; #484, #496: zuerst Entscheid in EduKSX-Architektur | Offen |
 | 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #437, #523 | #298, #300: Fachperson; #301, #390: zuerst EduKSX-Architektur; #436 vor dem Produktivbetrieb | Offen |
 | 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424 | #98: Entscheid, ob gewünscht | Offen |
@@ -23,7 +23,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #429 | wie beschrieben, zuerst bauen | Offen |
+| #429 | mit PR #551 in `main`, Einzelheiten unten; geschlossen auf Entscheid von Markus, durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
 | #529 | wie beschrieben; bestehende Einträge bleiben ohne Organisation | Offen |
 | #538 | neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät | Offen |
 | #525 | Der Core plant das Aufräumen der Tabelle `cache` selbst ein | Offen |
@@ -34,10 +34,19 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | #422 | eigenes Formular mit neutraler Antwort; Seite für Halt und eingeschränkte Bearbeitung; Beurteilung der Fachperson offen (Frage 20) | Offen |
 | #297 | zuletzt; bei Zeitmangel verschieben | Offen |
 
+### Zuweisungen (#429, 28.12.2026)
+
+| Punkt | Status |
+| --- | --- |
+| Eigene Rollen folgen bei Enddatum und Funktionstrennung ihrer Elternkette, die Überprüfung zählt ab Beginn, Verstösse im Bestand meldet der tägliche Lauf (Rollenkonzept 1.61, F125). Keine Migration | Erledigt |
+| Entscheid von Markus per Kachel: Eine vor dem 1. Juni erfasste Zuweisung, die danach beginnt, ist noch im selben Durchgang zu bestätigen; gesperrt wird sie frühestens 30 Tage nach ihrem Beginn (F125 a) | Erledigt |
+| #552 (`triage`, 0.14.0): Eine eigene Rolle unter der Systemadministration kann über die Zuordnung das Recht für die eingeschränkte Bearbeitung erhalten; vor dem Bau freigeben lassen | Offen |
+| Module: auf das Ereignis `AssignmentRuleViolated` hören und die Rechteverwaltung der Schule benachrichtigen. Wer `AssignmentRules` direkt aufruft (EduKSX-Ident), gibt die eigenen Rollen als `$parents` mit, sonst bleibt die Lücke dort. Issues in den Modulen: Entscheid von Markus ausstehend | Offen |
+
 ## Stand 0.13.0, Übergabe vom 26.12.2026
 
 0.13.0 ist abgeschlossen, die nächste Version ist 0.14.0 «Erhöhter Schutz und Rechteverwaltung». Jede Beta und jeder Merge brauchen eine
-eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.61, E124, F125, PROJEKTSTAND 101.
+eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.62, E124, F126, PROJEKTSTAND 102.
 
 | Punkt | Status |
 | --- | --- |
