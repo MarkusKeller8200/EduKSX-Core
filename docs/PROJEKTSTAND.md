@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 28.12.2026 (103): Weitere Issues für 0.14.0: Passkey-Protokoll mit Organisation (#529), neue Anmeldung nach dem Ende einer Sitzung über
+> Ident (#538, AM35, neues Cookie), Drosselung je Funktion (#525), Kontolöschung in den übrigen Tabellen (#398, Rollenkonzept 1.63, F127).
+> Keine Migration.
+>
 > Stand 28.12.2026 (102): Rollenkonzept 1.62 (F126, #552, für 0.14.0): Eigene Rollen unter der Systemadministration erhalten das Recht der
 > eingeschränkten Bearbeitung nie über die Zuordnung; Verstösse im Bestand meldet der tägliche Lauf. Keine Migration.
 >

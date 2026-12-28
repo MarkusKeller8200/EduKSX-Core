@@ -20,6 +20,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   ersetzen. Anleitung: README, «Drosselung je Funktion».
 - **Tägliches Aufräumen der Tabelle `cache` (#525):** Liegt der Zwischenspeicher in der Datenbank, entfernt der Zeitplan `eduksx-cache-prune`
   abgelaufene Zeilen. Module können einen eigenen Lauf dafür entfernen.
+- **Kontolöschung in den übrigen Tabellen des Core (#398; Rollenkonzept 1.63, F127):** Beim Vergessen eines Kontos verschwindet seine Kennung auch
+  aus Archivangeboten, Einstellungen, Mail-Verbindungen, Servicekonten und deren Protokoll. Ein aktives Servicekonto ohne verantwortliche
+  Person meldet das Ereignis `ServiceAccountResponsibleLost` und die neue Systemprüfung `service_accounts`; es läuft weiter. Keine Migration.
+  **Im Modul:** auf das Ereignis hören; bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
 
 ### Geändert
 - **Eigene Zähler für jede Funktion des Core (#525):** Rechteverwaltung, Bestätigung, Testmail und Sicherungen teilen sich keinen Zähler mehr. Die

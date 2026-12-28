@@ -4,6 +4,7 @@ namespace EduKSX\Core\Service;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAssignments;
@@ -11,6 +12,8 @@ use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
@@ -62,8 +65,8 @@ final class ServiceResponsibles
     /** Stand einer Person für ein Servicekonto dieser Organisation (null = ohne Organisation). */
     public static function standing(?string $person, ?string $organizationId): string
     {
-        $user = $person === null || $person === '' ? null : self::accounts()->find($person);
-        if ($user === null) {
+        $user = self::person($person);
+        if ($user === null || $person === null) {
             return self::LOST;
         }
         if (self::locked($person, $organizationId)) {
@@ -102,6 +105,99 @@ final class ServiceResponsibles
         }
 
         return $result;
+    }
+
+    /**
+     * Konto vergessen (Rollenkonzept F104 c, #398): Bei Servicekonten und in ihrem Protokoll steht danach eine zufällige
+     * Ersatzreferenz, ein Vorschlag an die Person fällt weg. Eine Neubesetzung erzwingt das nicht. Jedes aktive
+     * Servicekonto ohne verantwortliche Person wird mit {@see ServiceAccountResponsibleLost} gemeldet und steht in der
+     * Systemprüfung `service_accounts`, bis jemand die Verantwortung annimmt. Ist die Prüfung eingeschaltet, beginnt sofort die
+     * Frist bis zur Sperre.
+     *
+     * @internal registriert mit `SecurityLog::forgetting()`
+     *
+     * @return int Anzahl der Servicekonten, für die das Konto verantwortlich war
+     */
+    public static function forget(string $accountId): int
+    {
+        $model = ServiceAccounts::accountModel();
+        $table = (new $model)->getTable();
+        if ($accountId === '' || AccountReferences::isForgotten($accountId) || ! Schema::hasTable($table)) {
+            return 0;
+        }
+        $id = strtolower($accountId);
+        $replacement = AccountReferences::PREFIX.bin2hex(random_bytes(16));
+        $affected = DB::transaction(function () use ($model, $table, $id, $replacement): array {
+            if (Schema::hasColumn($table, 'responsible_proposed_id')) {
+                DB::table($table)->whereRaw('lower(cast(responsible_proposed_id as text)) = ?', [$id])->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null]);
+            }
+            $affected = array_map(strval(...), DB::table($table)->whereRaw('lower(cast(responsible_user_id as text)) = ?', [$id])->lockForUpdate()->pluck('id')->all());
+            if ($affected !== []) {
+                // Tabelle eines Moduls mit UUID oder Fremdschlüssel: Die Ersatzreferenz passt nicht hinein, die Spalte wird leer
+                DB::table($table)->whereIn('id', $affected)->update(['responsible_user_id' => AccountReferences::replaceable($table, 'responsible_user_id') ? $replacement : null]);
+            }
+            self::forgetInAudit($id, $replacement);
+            foreach ($model::query()->whereKey($affected)->get() as $account) {
+                self::log($account, 'service.responsible_deleted', []);
+            }
+
+            return $affected;
+        });
+        foreach ($affected as $serviceAccountId) {
+            // ein Fehler im Modul (z. B. beim Mailversand) darf das Vergessen nicht abbrechen; die Systemprüfung zeigt das Konto weiter
+            rescue(function () use ($model, $serviceAccountId): void {
+                if (self::enabled()) {
+                    self::check($serviceAccountId, false);   // meldet mit der Frist
+
+                    return;
+                }
+                $account = $model::query()->find($serviceAccountId);
+                if ($account !== null && $account->isActive()) {
+                    event(new ServiceAccountResponsibleLost($account->id, $account->organization_id, false));
+                }
+            });
+        }
+
+        return count($affected);
+    }
+
+    /** @return int Anzahl der aktiven Servicekonten, deren verantwortliche Person gelöscht ist oder fehlt */
+    public static function withoutPerson(): int
+    {
+        $model = ServiceAccounts::accountModel();
+        if (! Schema::hasTable((new $model)->getTable())) {
+            return 0;
+        }
+
+        return $model::query()->where('status', 'active')
+            ->where(fn (Builder $query) => $query->whereNull('responsible_user_id')->orWhere('responsible_user_id', 'like', AccountReferences::PREFIX.'%'))->count();
+    }
+
+    /** Handelnde Person und die Angaben `person` und `previous` im Protokoll der Servicekonten. */
+    private static function forgetInAudit(string $id, string $replacement): void
+    {
+        $model = ServiceAccounts::auditModel();
+        $table = (new $model)->getTable();
+        if (! Schema::hasTable($table)) {
+            return;
+        }
+        DB::table($table)->whereRaw('lower(cast(actor_id as text)) = ?', [$id])->update(['actor_id' => AccountReferences::replaceable($table, 'actor_id') ? $replacement : null]);
+        $rows = DB::table($table)->whereIn('action', ['service.responsible_proposed', 'service.responsible_accepted'])->whereNotNull('details')->get(['id', 'details']);
+        foreach ($rows as $row) {
+            $details = json_decode((string) $row->details, true);
+            if (! is_array($details)) {
+                continue;
+            }
+            $changed = $details;
+            foreach (['person', 'previous'] as $key) {
+                if (is_string($details[$key] ?? null) && strtolower($details[$key]) === $id) {
+                    $changed[$key] = $replacement;
+                }
+            }
+            if ($changed !== $details) {
+                DB::table($table)->where('id', $row->id)->update(['details' => json_encode($changed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
+            }
+        }
     }
 
     /** Nicht angenommene Vorschläge nach {@see PROPOSAL_DAYS} Tagen entfernen; läuft täglich, auch bei ausgeschalteter Prüfung. */
@@ -212,7 +308,7 @@ final class ServiceResponsibles
 
     private static function locked(?string $person, ?string $organizationId): bool
     {
-        $user = $person === null || $person === '' ? null : self::accounts()->find($person);
+        $user = self::person($person);
 
         return $user !== null && (self::accounts()->isLocked($user) || self::blocked((string) $person, $organizationId));
     }
@@ -258,6 +354,12 @@ final class ServiceResponsibles
         $user = $accounts instanceof ReportsModuleAccess ? $accounts->find($person) : null;
 
         return $user !== null && $accounts->hasModuleAccess($user, $organizationId);
+    }
+
+    /** Konto der Person; eine Ersatzreferenz nach {@see forget()} geht nie an das Kontomodell. */
+    private static function person(?string $person): ?Authenticatable
+    {
+        return $person === null || $person === '' || AccountReferences::isForgotten($person) ? null : self::accounts()->find($person);
     }
 
     private static function accounts(): AccountResolver

@@ -204,6 +204,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
         // in der Rechteverwaltung bleibt nur eine nicht rückführbare Ersatzreferenz (E104, F104; RO22 a)
         SecurityLog::forgetting(fn (string $accountId) => AccountReferences::forget($accountId), 'access-references');
+        // Servicekonten verlieren ihre verantwortliche Person: Ersatzreferenz und Meldung (F104 c, #398)
+        SecurityLog::forgetting(ServiceResponsibles::forget(...), 'service-responsibles');
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');

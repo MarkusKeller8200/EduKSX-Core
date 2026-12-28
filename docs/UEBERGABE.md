@@ -27,7 +27,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | #529 | umgesetzt; bestehende Einträge bleiben ohne Organisation. Module setzen `OrganizationContext` vor der Anmeldung mit Passkey | Im Test |
 | #538 | umgesetzt: neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät und über Nacht (Plan OIDC AM35). Module nennen das Cookie `eduksx_open_login` im Datenschutzhinweis | Im Test |
 | #525 | umgesetzt: Middleware `eduksx.throttle` je Funktion, auch für Module; der Core räumt die Tabelle `cache` täglich selbst auf. Module ersetzen `throttle:N,1` | Im Test |
-| #398 | Kennung ersetzen und das Servicekonto melden, keine erzwungene Neubesetzung | Offen |
+| #398 | umgesetzt: Kennung ersetzt, Servicekonto gemeldet, keine erzwungene Neubesetzung (Rollenkonzept 1.63, F127). Module hören auf `ServiceAccountResponsibleLost`; mit eigener Liste `eduksx.system.checks` ergänzen sie `service_accounts` | Im Test |
 | #389 | nur der Rest: Konformitätstest für Module, Glossary und Registry prüfen; Prüfung im Core und RO18 bestehen | Offen |
 | #296 | eigene Eigenschaft im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben | Offen |
 | #365 | Rest ohne Punkt 2; Punkt 3 zuerst in EduKSX-Architektur, Punkt 8 zu #298 (0.16.0), Punkte 9 und 10 bestätigt | Offen |
@@ -46,7 +46,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 ## Stand 0.13.0, Übergabe vom 26.12.2026
 
 0.13.0 ist abgeschlossen, die nächste Version ist 0.14.0 «Erhöhter Schutz und Rechteverwaltung». Jede Beta und jeder Merge brauchen eine
-eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.63, E124, F127, PROJEKTSTAND 103.
+eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.64, E124, F128, PROJEKTSTAND 104.
 
 | Punkt | Status |
 | --- | --- |
@@ -285,7 +285,7 @@ Rollenkonzept 1.41 (E103, E104, F104). Branch `claude/project-thread-qmho7t`.
 | #391 Punkt 3: ohne E-Mail und SMS Einmalcode der Verwaltung persönlich oder am Telefon (`handoverCode()`, `redeemHandover()`, E103 f) | Im Test |
 | #391: Registry #322 über den Bruch informieren (zwei Schritte statt Zugangscode allein) | Offen |
 | #397: `Access\AccountReferences` (Ersatzreferenz in der Rechteverwaltung), Referenzen im Sicherheitsprotokoll mit Salz (Migration `2026_12_21_000200`); F39, F57, O4, O11, Risiko 17 nachgeführt | Im Test |
-| F104 c: physische Löschung in Sicherungen und Replikaten; Kontokennungen in Tabellen der Module; übrige Core-Tabellen in #398 (`triage`) | Offen |
+| F104 c: physische Löschung in Sicherungen und Replikaten; Kontokennungen in Tabellen der Module; übrige Core-Tabellen mit #398 umgesetzt | Offen |
 
 ## Version 0.9.0 in Arbeit (17.12.2026, Auftrag Markus)
 
