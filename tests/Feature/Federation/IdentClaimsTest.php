@@ -20,6 +20,7 @@ use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
+use EduKSX\Core\Federation\OpenLogin;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
@@ -39,6 +40,7 @@ use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -665,6 +667,70 @@ final class IdentClaimsTest extends TestCase
         $this->get($this->ident->authorize($location()));
         $this->assertAuthenticated();
         $this->assertStringNotContainsString('prompt=login', $location(), 'danach wie gewohnt');
+    }
+
+    /** #538: Endet die Sitzung ohne bestätigte Abmeldung, gelangt im selben Browser niemand ohne neue Anmeldung hinein. */
+    public function test_nach_dem_ende_der_sitzung_neue_anmeldung(): void
+    {
+        $location = fn (): string => (string) $this->get('/anmelden/extern/ident')->headers->get('Location');
+        $response = $this->get($this->ident->authorize($location()));
+        $cookie = $response->getCookie(OpenLogin::COOKIE);
+        $this->assertNotNull($cookie);
+        $this->assertSame('ident', $cookie->getValue());
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->withCookie(OpenLogin::COOKIE, 'ident');
+        $this->assertStringNotContainsString('prompt=login', $location(), 'die Sitzung läuft noch');
+
+        $this->flushSession();   // weggeräumt, z. B. nach einer Pause über Nacht
+        Auth::forgetGuards();
+        $this->assertGuest();
+        $this->assertStringContainsString('prompt=login', $location());
+        $this->assertStringContainsString('prompt=login', $location(), 'eine abgebrochene Anmeldung zählt nicht');
+        $this->get($this->ident->authorize($location()));
+        $this->assertAuthenticated();
+        $this->post('/anmelden/extern/abmelden')->assertRedirect('/')->assertCookieExpired(OpenLogin::COOKIE);
+    }
+
+    public function test_ablauf_der_sitzung_behaelt_den_vermerk_im_browser(): void
+    {
+        Route::middleware(['web', SessionTimeout::class])->get('/timeout', fn () => response('ok'));
+        $this->login();
+        $this->withCookie(OpenLogin::COOKIE, 'ident');
+        $old = now()->subHours(9)->getTimestamp();
+        Cookie::flushQueuedCookies();
+        $this->withSession([SessionTimeout::STARTED => $old, SessionTimeout::SEEN => $old])->get('/timeout')->assertRedirect('/anmelden')->assertCookieMissing(OpenLogin::COOKIE);
+        $this->assertGuest();
+        $this->assertStringContainsString('prompt=login', (string) $this->get('/anmelden/extern/ident')->headers->get('Location'));
+    }
+
+    /** Bestätigt Ident die Abmeldung nicht, bleibt das Cookie. */
+    public function test_unvollstaendige_abmeldung_behaelt_den_vermerk_im_browser(): void
+    {
+        $this->login();
+        $this->ident->acceptLogoutHint = false;
+        Cookie::flushQueuedCookies();
+        $this->post('/anmelden/extern/abmelden')->assertOk()->assertCookieMissing(OpenLogin::COOKIE);
+    }
+
+    /** #538: Meldet sich danach jemand anderes lokal an, ist die Sitzung bei Ident trotzdem die der früheren Person. */
+    public function test_vermerk_gilt_auch_in_einer_lokalen_sitzung(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 18, 'remember_token' => '']))->withCookie(OpenLogin::COOKIE, 'ident');
+        $this->assertStringContainsString('prompt=login', (string) $this->get('/anmelden/extern/ident')->headers->get('Location'));
+    }
+
+    /** #538: Nur Ident belegt eine neue Anmeldung sicher; andere und unbekannte Anbieter erhalten keinen Vermerk. */
+    public function test_vermerk_im_browser_nur_fuer_ident(): void
+    {
+        config(['eduksx.federation.providers.gen' => ['kind' => 'generic', 'issuer' => 'https://gen.example', 'client_id' => 'client-1']]);
+        $this->assertNotNull(Federation::provider('gen'));
+        foreach (['gen', 'entfernt'] as $provider) {
+            OpenLogin::remember($provider);
+            $this->assertFalse(Cookie::hasQueued(OpenLogin::COOKIE));
+            $this->assertFalse(OpenLogin::left(Request::create('/', cookies: [OpenLogin::COOKIE => $provider]), $provider));
+        }
+        $this->assertTrue(OpenLogin::left(Request::create('/', cookies: [OpenLogin::COOKIE => 'ident']), 'ident'));
+        $this->assertFalse(OpenLogin::left(Request::create('/', cookies: [OpenLogin::COOKIE => 'gen']), 'ident'));
     }
 
     /** Auch wenn dazwischen jemand anderes angemeldet war und dessen Sitzung endet (#518). */

@@ -520,6 +520,7 @@ final class FederatedLogin
         $response = $accounts->login($request, $account, $identity);
         $request->session()->forget(self::SESSION);   // keine offene Bestätigung einer früheren Anmeldung übrig lassen
         $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
+        OpenLogin::remember($identity->provider);   // bis Ident die Abmeldung bestätigt (#538)
         FederatedSessions::begin($request, $identity, $logout);   // nur HMAC-Werte von sid und sub (#415)
         // nur das Ergebnis, nie acr/amr (R6, #353); ohne Beleg verlangt das Modul seinen eigenen Faktor
         if ($identity->providerFactor) {

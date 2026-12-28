@@ -426,6 +426,10 @@ LocalLogin::log('login.succeeded', $organizationId, new Actor('user', $user->id)
 $middleware->web(append: [\EduKSX\Core\Http\Middleware\SessionTimeout::class]);
 ```
 
+Endet eine über EduKSX-Ident angemeldete Sitzung, ohne dass Ident die Abmeldung bestätigt hat, verlangt die nächste Anmeldung im selben
+Browser dort die Angaben neu, auch am eigenen Gerät (#538). Der Core merkt sich das im Cookie `eduksx_open_login` (nur der Name des Anbieters,
+verschlüsselt, 30 Tage). Das Modul nennt es in seinem Datenschutzhinweis als technisch nötiges Cookie.
+
 Liste bekannter Passwörter: `EDUKSX_PASSWORD_BLOCKLIST=/pfad/liste.txt` (ein Passwort je Zeile). Externer Abgleich
 nur mit der Einstellung `auth.password_breach_check` (Vorgabe aus).
 
