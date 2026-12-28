@@ -354,7 +354,7 @@ final class AccessManifestTest extends TestCase
         $manifest = self::withElevated([
             'pupils.read_protected' => self::elevated(),
             'pupils.write_protected' => self::elevated(['scope_types' => ['organization', 'class'], 'label' => 'Lernende: Felder mit erhöhtem Schutz ändern']),
-            'pupils.export_protected' => self::elevated(['step_up' => true, 'scope_types' => ['organization'], 'label' => 'Lernende: Felder mit erhöhtem Schutz exportieren']),
+            'pupils.export_protected' => self::elevated(['export' => true, 'step_up' => true, 'scope_types' => ['organization'], 'label' => 'Lernende: Felder mit erhöhtem Schutz exportieren']),
         ]);
         $this->assertSame([], AccessManifest::problems($manifest));
         $this->assertTrue(AccessManifest::elevated($manifest, 'pupils.read_protected'));
@@ -396,9 +396,45 @@ final class AccessManifestTest extends TestCase
         $this->assertProblem('heisst <ressource>.<aktion>_protected', self::withElevated(['pupils.notes' => self::elevated()]));
         $this->assertProblem('«step_up» muss true', self::withElevated([
             'pupils.read_protected' => self::elevated(),
-            'pupils.export_protected' => self::elevated(['scope_types' => ['organization']]),
+            'pupils.export_protected' => self::elevated(['export' => true, 'scope_types' => ['organization']]),
         ]));
         $this->assertProblem('«base_ability» gibt es nur zusammen mit «elevated»', self::withElevated(['pupils.list' => self::ability(['base_ability' => 'pupils.read'])]));
+    }
+
+    /** F128, #296: Ob ein Recht mit erhöhtem Schutz Felder bekannt gibt, steht im Manifest und hängt nicht am Namen. */
+    public function test_elevated_ability_declares_whether_it_exports(): void
+    {
+        $with = fn (string $name, array $override): array => self::withElevated(['pupils.read_protected' => self::elevated(), $name => self::elevated($override)]);
+
+        // abweichender Name: ohne Angabe abgewiesen und bis dahin wie ein Export behandelt
+        $manifest = $with('pupils.download_protected', ['step_up' => true]);
+        $this->assertProblem('«pupils.download_protected» hat erhöhten Schutz: «export» fehlt', $manifest);
+        $this->assertTrue(AccessManifest::exports($manifest, 'pupils.download_protected'));
+        $this->assertProblem('«export» fehlt oder ist nicht true/false', $with('pupils.download_protected', ['step_up' => true, 'export' => 'ja']));
+        $this->assertProblem('«pupils.download_protected» exportiert Felder mit erhöhtem Schutz: «step_up» muss true', $with('pupils.download_protected', ['export' => true]));
+
+        $manifest = $with('pupils.download_protected', ['step_up' => true, 'export' => true]);
+        $this->assertSame([], AccessManifest::problems($manifest));
+        $this->assertTrue(AccessManifest::exports($manifest, 'pupils.download_protected'));
+
+        // gibt nichts bekannt: kein Step-up nötig
+        $manifest = $with('pupils.delete_protected', ['export' => false]);
+        $this->assertSame([], AccessManifest::problems($manifest));
+        $this->assertFalse(AccessManifest::exports($manifest, 'pupils.delete_protected'));
+        $this->assertFalse(AccessManifest::exports($manifest, 'pupils.read_protected'));
+        $this->assertFalse(AccessManifest::exports($manifest, 'pupils.read'));
+        $this->assertFalse(AccessManifest::exports($manifest, 'pupils.unknown'));
+
+        // der Name «export…» lässt sich nicht abwählen
+        $manifest = $with('pupils.export_protected', ['step_up' => true, 'export' => false]);
+        $this->assertProblem('heisst Export: «export» muss true sein', $manifest);
+        $this->assertTrue(AccessManifest::exports($manifest, 'pupils.export_protected'));
+
+        // Lesen, Schreiben und Rechte ohne erhöhten Schutz tragen die Angabe nie
+        foreach (['read_protected', 'write_protected'] as $action) {
+            $this->assertProblem('«export» gibt es nur bei', $with('pupils.'.$action, ['export' => true]));
+        }
+        $this->assertProblem('«export» gibt es nur bei', self::withElevated(['pupils.export' => self::ability(['export' => true])]));
     }
 
     /** E77 h: Grundrecht vorhanden, gleicher Kontext, kein Kreis; Geltungsbereiche nie weiter als beim Leserecht. */

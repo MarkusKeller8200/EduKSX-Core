@@ -29,6 +29,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   **Im Modul:** auf das Ereignis hören; bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
 
 ### Geändert
+- **Exportrechte mit erhöhtem Schutz sind im Manifest gekennzeichnet (#296; Rollenkonzept 1.64, F128):** Ein Recht mit `elevated`, das nicht
+  `read_protected` oder `write_protected` heisst, nennt neu `export` (true oder false). Mit `true` verlangt es `step_up` und steht 5 Jahre als
+  Export im Protokoll, gleich wie es heisst. **Bruch im Modul:** Ohne die Angabe ist ein solches Manifest ungültig. Ident braucht zuerst
+  dieselbe Version des Core. Glossary und Registry sind nicht betroffen.
 - **Eigene Zähler für jede Funktion des Core (#525):** Rechteverwaltung, Bestätigung, Testmail und Sicherungen teilen sich keinen Zähler mehr. Die
   Grenzen je Minute bleiben gleich.
 - **Neue Anmeldung nach dem Ablauf einer Sitzung über Ident (#538; Plan OIDC AM35):** Endet eine über Ident angemeldete Sitzung, ohne dass Ident

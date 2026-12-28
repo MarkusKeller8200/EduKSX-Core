@@ -96,9 +96,10 @@ final class AccessCheckTest extends TestCase
                 'pupils.merge' => self::ability('Lernende zusammenführen', ['inheritable' => false, 'protection' => 'privileged', 'step_up' => true]),
                 'pupils.read_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz lesen', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true]),
                 'pupils.support' => self::ability('Lernende: Förderplanung lesen', ['inheritable' => false, 'delegable' => false, 'sensitive' => true, 'approval' => true]),
-                'pupils.export_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz exportieren', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true, 'step_up' => true]),
+                'pupils.export_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz exportieren', ['export' => true, 'inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true, 'step_up' => true]),
+                'pupils.download_protected' => self::ability('Lernende: Felder mit erhöhtem Schutz herunterladen', ['export' => true, 'inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true, 'step_up' => true]),
             ],
-            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'pupils.read_protected', 'pupils.support'], 'editor' => ['pupils.write', 'pupils.merge', 'pupils.export_protected']],
+            'roles' => ['reader' => ['pupils.read'], 'class_teacher' => ['pupils.contact', 'pupils.read_protected', 'pupils.support'], 'editor' => ['pupils.write', 'pupils.merge', 'pupils.export_protected', 'pupils.download_protected']],
             'function_roles' => ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['class_teacher']],
         ];
     }
@@ -461,13 +462,16 @@ final class AccessCheckTest extends TestCase
             $entries[] = $entry;
         });
         $now = CarbonImmutable::now()->getTimestamp();
-        $request = new AccessRequest('pupils.export_protected', self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], [self::RECORD]);
+        // auch unter einem anderen Namen: massgebend ist die Eigenschaft im Manifest (F128, #296)
+        foreach (['pupils.export_protected', 'pupils.download_protected'] as $ability) {
+            $request = new AccessRequest($ability, self::ORG, ['class' => ['class-3a'], 'site' => ['site-nord'], 'level' => ['cycle-3']], [self::RECORD]);
 
-        $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['amr' => ['mfa']]), $request)->reason);
-        $decision = AccessCheck::decide(self::claim(['amr' => ['mfa'], 'auth_time' => $now - 60]), $request);
-        $this->assertTrue($decision->allowed);
-        $this->assertTrue(end($entries)['export']);
-        $this->assertSame(['a-23'], end($entries)['assignments']);
+            $this->assertSame(AccessDecision::STEP_UP, AccessCheck::decide(self::claim(['amr' => ['mfa']]), $request)->reason);
+            $decision = AccessCheck::decide(self::claim(['amr' => ['mfa'], 'auth_time' => $now - 60]), $request);
+            $this->assertTrue($decision->allowed);
+            $this->assertTrue(end($entries)['export']);
+            $this->assertSame(['a-23'], end($entries)['assignments']);
+        }
     }
 
     /** E81, E33: Ein erlaubter Zugriff mit einem besonders schützenswerten Recht ist für das Protokoll gekennzeichnet (5 Jahre), eine Ablehnung nicht. */
