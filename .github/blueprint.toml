@@ -511,3 +511,17 @@ aktiv = false
 pflicht = true
 pfade = []                        # weitere Muster, z. B. ["deploy/*", "docker/*"]
 bestaetigen = []                  # GitHub-Konten, die bestätigen dürfen; leer = Eigentümer:in (Organisation: nötig)
+
+[lokal]
+# Auf dem eigenen Rechner in Docker bauen und starten (#246), nur mit erfundenen Daten. Jedes Projekt hat denselben
+# Einstieg docker/lokal.sh mit festem Vertrag (docs/GITHUB-ABLAUF.md §6), damit ein Werkzeug alle gleich bedienen kann.
+# "auto": «Konformität prüfen» weist auf den fehlenden Einstieg hin, sobald es ein Dockerfile oder eine Compose-Datei
+# gibt; true: apply.py legt docker/lokal.sh an, wenn es fehlt, und das Label «dev-pc»; false: kein lokaler Container
+# (z. B. Bibliothek).
+aktiv = "auto"
+projekt = ""                      # Compose-Projektname, gleich wie «name:» in der Compose-Datei; leer = Name des Repositorys
+compose = ["compose.yaml"]        # z. B. ["docker/compose.yaml", "docker/compose.lokal.yaml"]
+dienst = "app"                    # Dienst, dessen Adresse am Schluss genannt wird
+port = 80                         # Port dieses Dienstes im Container
+dateien = []                      # nicht versionierte Dateien, die der Start braucht, z. B. ["docker/.env"]
+volumes = []                      # Volumes mit Daten, die nicht über Compose entstehen (docker run); sonst leer
