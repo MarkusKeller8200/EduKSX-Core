@@ -260,35 +260,98 @@ final class AccountManagement
     {
         $done = self::installed() && DB::transaction(function () use ($token, $secret, $setup): bool {
             $reset = FactorReset::query()->where('token_hash', hash('sha256', $token))->lockForUpdate()->first();
-            if (! $reset instanceof FactorReset || ! $reset->isOpen('issued')) {
+            $account = $this->provenAccount($reset, $secret);
+            if (! $reset instanceof FactorReset || $account === null) {
                 return false;
             }
-            $account = $this->accounts->account($reset->account_id, $reset->organization_id);
-            if ($account === null || $account->locked) {
-                return false;
-            }
-            if ($account->privileged && $reset->requested_by_id !== null && $reset->confirmed_by_id === null) {   // ohne erste Person: auf dem Server ausgelöst
-                self::close($reset, 'expired');
-                self::log('accounts.factor_restore_failed', null, $account->id, $account->organizationId, ['case' => $reset->id, 'cause' => 'second_person'], 'denied');
-
-                return false;
-            }
-            if (! $this->proves($reset, $secret)) {
-                $reset->forceFill(['attempts' => $reset->attempts + 1]);
-                $reset->attempts >= self::ATTEMPTS ? self::close($reset, 'expired') : $reset->save();
-                self::log('accounts.factor_restore_failed', null, $account->id, $account->organizationId, ['case' => $reset->id, 'attempts' => $reset->attempts], 'denied');
-
-                return false;
-            }
-            self::close($reset, 'used');   // zuerst: `$setup` darf {@see mustUseLink()} selbst fragen
-            $setup($account->id);
-            self::log('accounts.factor_restored', null, $account->id, $account->organizationId, ['case' => $reset->id]);
+            $this->finish($reset, $account, $setup, passkey: false);
 
             return true;
         });
         if (! $done) {
             $this->deny('token', self::LINK_INVALID);
         }
+    }
+
+    /**
+     * Link und Angabe prüfen, ohne den Vorgang abzuschliessen: Ein Passkey entsteht erst mit der nächsten Anfrage. Bis dahin bleibt
+     * {@see mustUseLink()} true. Fehlversuche zählen wie bei {@see completeReset()}.
+     *
+     * @return array{case: string, account_id: string}|null
+     *
+     * @internal für {@see PasskeySetup}
+     */
+    public function proveReset(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $secret): ?array
+    {
+        return self::installed() ? DB::transaction(function () use ($token, $secret): ?array {
+            $reset = FactorReset::query()->where('token_hash', hash('sha256', $token))->lockForUpdate()->first();
+            $account = $this->provenAccount($reset, $secret);
+
+            return $reset instanceof FactorReset && $account !== null ? ['case' => $reset->id, 'account_id' => $account->id] : null;
+        }) : null;
+    }
+
+    /**
+     * Geprüften Vorgang mit einem Passkey abschliessen; false, wenn er nicht mehr gilt.
+     *
+     * @param  Closure(string): void  $setup
+     *
+     * @internal für {@see PasskeySetup}
+     */
+    public function finishReset(string $case, string $accountId, Closure $setup): bool
+    {
+        return self::installed() && DB::transaction(function () use ($case, $accountId, $setup): bool {
+            $reset = FactorReset::query()->lockForUpdate()->find($case);
+            $account = $this->openAccount($reset);
+            if (! $reset instanceof FactorReset || $account === null || ! self::same($account->id, $accountId)) {
+                return false;
+            }
+            $this->finish($reset, $account, $setup, passkey: true);
+
+            return true;
+        });
+    }
+
+    /** @param  Closure(string): void  $setup */
+    private function finish(FactorReset $reset, ManagedAccount $account, Closure $setup, bool $passkey): void
+    {
+        self::close($reset, 'used');   // zuerst: `$setup` darf {@see mustUseLink()} selbst fragen
+        $setup($account->id);
+        PasskeyRequirement::restored($account->id, $account->organizationId, $passkey);
+        self::log('accounts.factor_restored', null, $account->id, $account->organizationId, ['case' => $reset->id]);
+    }
+
+    /** Konto zu einem offenen Vorgang, bei dem auch die Angabe stimmt; hält Fehlversuche fest. */
+    private function provenAccount(?FactorReset $reset, #[\SensitiveParameter] string $secret): ?ManagedAccount
+    {
+        $account = $this->openAccount($reset);
+        if ($reset === null || $account === null || $this->proves($reset, $secret)) {
+            return $account;
+        }
+        $reset->forceFill(['attempts' => $reset->attempts + 1]);
+        $reset->attempts >= self::ATTEMPTS ? self::close($reset, 'expired') : $reset->save();
+        self::log('accounts.factor_restore_failed', null, $account->id, $account->organizationId, ['case' => $reset->id, 'attempts' => $reset->attempts], 'denied');
+
+        return null;
+    }
+
+    private function openAccount(?FactorReset $reset): ?ManagedAccount
+    {
+        if ($reset === null || ! $reset->isOpen('issued')) {
+            return null;
+        }
+        $account = $this->accounts->account($reset->account_id, $reset->organization_id);
+        if ($account === null || $account->locked) {
+            return null;
+        }
+        if ($account->privileged && $reset->requested_by_id !== null && $reset->confirmed_by_id === null) {   // ohne erste Person: auf dem Server ausgelöst
+            self::close($reset, 'expired');
+            self::log('accounts.factor_restore_failed', null, $account->id, $account->organizationId, ['case' => $reset->id, 'cause' => 'second_person'], 'denied');
+
+            return null;
+        }
+
+        return $account;
     }
 
     /**

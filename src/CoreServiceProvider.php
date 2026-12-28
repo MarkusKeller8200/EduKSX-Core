@@ -22,6 +22,8 @@ use EduKSX\Core\Access\RestRegisterReleased;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Accounts\AccountManagement;
 use EduKSX\Core\Accounts\AccountRequests;
+use EduKSX\Core\Accounts\PasskeyAccounts;
+use EduKSX\Core\Accounts\PasskeyRequirement;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Auth\Passkeys;
@@ -49,6 +51,7 @@ use EduKSX\Core\Console\MailLogCommand;
 use EduKSX\Core\Console\ManifestBaselineCommand;
 use EduKSX\Core\Console\ModuleInitCommand;
 use EduKSX\Core\Console\PasskeyEnforcementCommand;
+use EduKSX\Core\Console\PasskeyRequirementCommand;
 use EduKSX\Core\Console\PlatformOperatorCommand;
 use EduKSX\Core\Console\RestRegisterCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
@@ -198,6 +201,8 @@ final class CoreServiceProvider extends ServiceProvider
         }
         // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
+        // Ausnahme, Deaktivierung und offene Links der Passkey-Pflicht (#424)
+        SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
         // in der Rechteverwaltung bleibt nur eine nicht rückführbare Ersatzreferenz (E104, F104; RO22 a)
@@ -216,6 +221,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-requests' => database_path('migrations')], 'eduksx-account-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-management' => database_path('migrations')], 'eduksx-account-management-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/account-passkeys' => database_path('migrations')], 'eduksx-account-passkey-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
@@ -225,7 +231,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -291,6 +297,10 @@ final class CoreServiceProvider extends ServiceProvider
                         AccountManagement::expireOverdue();
                         AccountManagement::prune();
                     })->everyTenMinutes()->name('eduksx-account-factor-resets');
+                }
+                // Passkey-Pflicht für lokale Konten (#424): Fristen, Ausnahmen, Aufräumen; nur mit Tabellen und Anschluss des Moduls
+                if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => PasskeyRequirement::installed(), false, false)) {
+                    $schedule->command('eduksx:passkey-pflicht --nachfuehren')->dailyAt('03:30')->name('eduksx-passkey-requirement')->withoutOverlapping();
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege --prune')->hourly()->name('eduksx-role-requests');

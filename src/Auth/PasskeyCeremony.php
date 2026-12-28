@@ -63,7 +63,7 @@ final class PasskeyCeremony
 
     /**
      * Optionen für `navigator.credentials.create()` als JSON (WebAuthn Level 3, `parseCreationOptionsFromJSON`).
-     * Auffindbarer Schlüssel (resident key) bevorzugt, Benutzerverifikation bevorzugt, Attestation `none`.
+     * Auffindbarer Schlüssel (resident key) Pflicht, Benutzerverifikation Pflicht (PK1: jede Anmeldung verlangt sie), Attestation `none`.
      *
      * @param  string  $userHandle  zufällige Benutzerkennung, base64url (nie die Konto-ID, PK2)
      * @param  list<array{id: string, transports: list<string>}>  $exclude  vorhandene Passkeys des Kontos
@@ -76,7 +76,7 @@ final class PasskeyCeremony
             $challenge,
             [PublicKeyCredentialParameters::createPk(-7), PublicKeyCredentialParameters::createPk(-257)],
             AuthenticatorSelectionCriteria::create(
-                userVerification: AuthenticatorSelectionCriteria::USER_VERIFICATION_REQUIREMENT_PREFERRED,
+                userVerification: AuthenticatorSelectionCriteria::USER_VERIFICATION_REQUIREMENT_REQUIRED,
                 residentKey: AuthenticatorSelectionCriteria::RESIDENT_KEY_REQUIREMENT_REQUIRED,
             ),
             PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_NONE,

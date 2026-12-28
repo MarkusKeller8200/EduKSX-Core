@@ -7,6 +7,10 @@ Sie wurden zu {{ config('app.name') }} eingeladen. Mit dem folgenden Link legen 
 <x-mail::button :url="$url">Einladung annehmen</x-mail::button>
 
 Der Link gilt einmal und {{ intdiv((int) $validHours, 24) }} Tage.
+
+@if ($passkey)
+Dabei richten Sie einen Passkey ein. Sie brauchen dafür ein Telefon oder einen Computer mit Bildschirmsperre, sonst einen Sicherheitsschlüssel.
+@endif
 @elseif ($kind === 'confirm')
 # Adresse bestätigen
 

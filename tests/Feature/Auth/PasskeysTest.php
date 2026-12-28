@@ -233,8 +233,9 @@ final class PasskeysTest extends TestCase
         $options = Passkeys::loginOptions($this->request);
         $this->assertFails('unknown_passkey', fn () => $this->login($unknown->assert($options)));
 
-        $device = new SoftAuthenticator(userVerified: false);
+        $device = new SoftAuthenticator;
         $this->enrol($device, self::OTHER);
+        $device->userVerified = false;   // Person nicht geprüft (PK1)
         $options = Passkeys::loginOptions($this->request);
         $this->assertFails('invalid_response', fn () => $this->login($device->assert($options)));
 
