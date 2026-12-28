@@ -3,7 +3,8 @@
 > Stand 28.12.2026 (103): Weitere Issues für 0.14.0: Passkey-Protokoll mit Organisation (#529), neue Anmeldung nach dem Ende einer Sitzung über
 > Ident (#538, AM35, neues Cookie), Drosselung je Funktion (#525), Kontolöschung in den übrigen Tabellen (#398, Rollenkonzept 1.63, F127),
 > Konformitätstest für das Berechtigungsmanifest (#389; Glossary und Registry ohne Abweichung),
-> Kennzeichnung von Exportrechten im Manifest (#296, Rollenkonzept 1.64, F128).
+> Kennzeichnung von Exportrechten im Manifest (#296, Rollenkonzept 1.64, F128),
+> Auskunft mit Plattformrollen und Vorschlägen (#365, Rollenkonzept 1.65, F129).
 > Keine Migration.
 >
 > Stand 28.12.2026 (102): Rollenkonzept 1.62 (F126, #552, für 0.14.0): Eigene Rollen unter der Systemadministration erhalten das Recht der

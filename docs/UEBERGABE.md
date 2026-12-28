@@ -30,7 +30,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | #398 | umgesetzt: Kennung ersetzt, Servicekonto gemeldet, keine erzwungene Neubesetzung (Rollenkonzept 1.63, F127). Module hören auf `ServiceAccountResponsibleLost`; mit eigener Liste `eduksx.system.checks` ergänzen sie `service_accounts` | Im Test |
 | #389 | umgesetzt: `assertAccessManifestConforms()` für Module. Glossary (`9a9298b`) und Registry (`edf7560`) am 28.12.2026 geprüft, beide Manifeste nach Schema 2 ohne Abweichung. In EduKSX-Architektur RO18 nachführen | Im Test |
 | #296 | umgesetzt: Eigenschaft `export` im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben (Rollenkonzept 1.64, F128). Glossary und Registry haben kein solches Recht | Im Test |
-| #365 | Rest ohne Punkt 2; Punkt 3 zuerst in EduKSX-Architektur, Punkt 8 zu #298 (0.16.0), Punkte 9 und 10 bestätigt | Offen |
+| #365 | Rest umgesetzt (Rollenkonzept 1.65, F129): Auskunft mit Plattformrollen und Vorschlägen, Mustertext, Referenz ohne Leerzeichen, Prüfpunkte für Module. Punkt 3 in #563 (0.15.0), Punkt 8 in #298 (0.16.0) | Im Test |
 | #422 | eigenes Formular mit neutraler Antwort; Seite für Halt und eingeschränkte Bearbeitung; Beurteilung der Fachperson offen (Frage 20) | Offen |
 | #297 | zuletzt; bei Zeitmangel verschieben | Offen |
 
@@ -46,7 +46,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 ## Stand 0.13.0, Übergabe vom 26.12.2026
 
 0.13.0 ist abgeschlossen, die nächste Version ist 0.14.0 «Erhöhter Schutz und Rechteverwaltung». Jede Beta und jeder Merge brauchen eine
-eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.65, E124, F129, PROJEKTSTAND 104.
+eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.66, E124, F130, PROJEKTSTAND 104.
 
 | Punkt | Status |
 | --- | --- |

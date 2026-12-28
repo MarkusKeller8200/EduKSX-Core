@@ -433,6 +433,10 @@ final class AssignmentsTest extends TestCase
 
         $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60'])->assertFailed();   // ohne Auftrag
         $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'Auftrag von vorname.name@schule.example'])->assertFailed();
+        // F85 b, #365: ohne Leerzeichen und mit Ziffer, damit kein Name hineinpasst
+        foreach (['Anna Muster', 'SP 2026 101', 'Muster'] as $reference) {
+            $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => $reference])->expectsOutputToContain('ohne Leerzeichen')->assertFailed();
+        }
         $this->assertSame([], Assignments::effective(self::OTHER, 'konto-60'));
         $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'SP-2026/101'])->assertSuccessful();
         $this->assertSame(['organization' => self::OTHER], array_values(Assignments::effective(self::OTHER, 'konto-60'))[0]->scopes);

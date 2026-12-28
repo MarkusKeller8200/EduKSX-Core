@@ -442,8 +442,8 @@ final class Assignments
         self::assertWritable();
         $organizationId = strtolower($organizationId);
         $reference = $reference !== null ? trim($reference) : null;
-        if ($reference !== null && preg_match(RoleRequest::REFERENCE_PATTERN, $reference) !== 1) {
-            throw new AssignmentRefused(['Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich; höchstens 50 Zeichen).']);
+        if ($reference !== null && preg_match(PlatformAssignments::REFERENCE_PATTERN, $reference) !== 1) {
+            throw new AssignmentRefused([PlatformAssignments::REFERENCE_HINT]);   // ohne Leerzeichen, damit kein Name hineinpasst (F85 b, #365)
         }
         $assignment = new Assignment(Assignment::PERSON, $subject, $organizationId, self::ORG_ADMIN, [], ['organization' => $organizationId],
             new DateTimeImmutable(self::store(self::now()), new DateTimeZone('UTC')));

@@ -200,7 +200,7 @@ final class AuditLogTest extends TestCase
         ], $entries);
         $this->assertStringNotContainsString(self::THIRD, (string) json_encode($entries));
         $disclosed = DB::table('security_events')->where('action', 'access.audit.disclosed')->sole();
-        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","entries":2,"complete":true}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
+        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","entries":2,"proposals":0,"complete":true}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
         $this->assertNotSame([], self::refused(fn () => AuditLog::subject(self::ORG, self::PERSON, 'konto-1')));
 
         // Konto ohne UUID: Die eigenen Handlungen stehen unter `by` in den Angaben und gehören zur Auskunft
