@@ -1,6 +1,6 @@
 ---
 name: idg-zh-datenschutz
-description: Datenschutz und Informationssicherheit für EduKSX-Registry nach dem IDG des Kantons Zürich (Gesetzmässigkeit, Verhältnismässigkeit, Zweckbindung, besondere Personendaten, Informationssicherheit, Aufbewahrung, Bearbeiten im Auftrag, DSFA bzw. Vorabkontrolle). Verwenden, sobald eine Planung, Umsetzung oder Prüfung Personendaten, Anmeldung, Rechte, Protokolle, Exporte, Schnittstellen oder externe Dienste berührt.
+description: Datenschutz und Informationssicherheit für EduKSX-Core nach dem IDG des Kantons Zürich (Gesetzmässigkeit, Verhältnismässigkeit, Zweckbindung, besondere Personendaten, Informationssicherheit, Aufbewahrung, Bearbeiten im Auftrag, DSFA bzw. Vorabkontrolle). Verwenden, sobald eine Planung, Umsetzung oder Prüfung Personendaten, Anmeldung, Rechte, Protokolle, Exporte, Schnittstellen oder externe Dienste berührt.
 ---
 
 # Datenschutz nach IDG Kanton Zürich
@@ -12,8 +12,8 @@ das Amtsgeheimnis sowie die Leitfäden und Merkblätter der Datenschutzbeauftrag
 (datenschutz.ch), etwa «Bearbeiten im Auftrag», «Cloud Computing», «Informationssicherheit in Volksschulen» und
 «Vorgehen beim Einsatz von KI in öffentlichen Organen».
 
-Projektwerte (`[datenschutz]` in `.github/blueprint.toml`): Daten «besonders schützenswert», Schutzbedarf «vertraulich»,
-weiteres Recht «IDG (Kanton Zürich)». Offene und beschlossene Punkte stehen in `docs/DATENSCHUTZ.md` (falls vorhanden).
+Projektwerte (`[datenschutz]` in `.github/blueprint.toml`): Daten «–», Schutzbedarf «–»,
+weiteres Recht «noch festzulegen». Offene und beschlossene Punkte stehen in `docs/DATENSCHUTZ.md` (falls vorhanden).
 
 ## Prüfpunkte
 
