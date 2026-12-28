@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 28.12.2026 (103): Rollenkonzept 1.63 (E124, F127, #424 Teil 1): Passkey-Pflicht für lokale Konten mit Fristen, Einrichten, Wiederherstellen und
+> befristeten Ausnahmen. Eine Migration, nur für Module mit dem Zusatz. Offen: Verknüpfen mit Passkey (PP8), Lernende.
+>
 > Stand 28.12.2026 (102): Rollenkonzept 1.62 (F126, #552, für 0.14.0): Eigene Rollen unter der Systemadministration erhalten das Recht der
 > eingeschränkten Bearbeitung nie über die Zuordnung; Verstösse im Bestand meldet der tägliche Lauf. Keine Migration.
 >
