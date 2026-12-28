@@ -237,6 +237,11 @@
         },
         {
             "von": "Auth",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Auth",
             "nach": "Security",
             "rueckbezug": false
         },

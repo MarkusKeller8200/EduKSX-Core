@@ -20,6 +20,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Jährliche Überprüfung erst ab Beginn (#429):** Eine früh erfasste Zuweisung erscheint nicht mehr vor ihrem Beginn in der Überprüfung und wird
   vorher nicht gesperrt. Ab ihrem Beginn ist sie noch im selben Durchgang zu bestätigen, mit mindestens 30 Tagen Frist. `AssignmentReviewsDue`
   nennt die nächste Frist der Organisation.
+- **Einträge zu Passkeys mit Organisation (#529):** Anmeldung, Bestätigung, Hinzufügen und Entfernen eines Passkeys stehen neu mit der
+  Organisation des Kontos im Sicherheitsprotokoll. Bestehende Einträge bleiben unverändert. **Im Modul:** Vor der Anmeldung kennt nur das Modul
+  die Organisation; es setzt sie mit `OrganizationContext::set()` in `$active` bei `Passkeys::login()` und vor `verifySecondFactor()`. Beim
+  angemeldeten Konto genügt sein Feld `organization_id`.
 
 ## [0.13.0] – 2026-12-26
 

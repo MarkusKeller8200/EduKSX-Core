@@ -8,6 +8,7 @@ use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Data\Descriptions;
 use EduKSX\Core\Database\TableKinds;
+use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Tests\Fixtures\SoftAuthenticator;
@@ -28,6 +29,10 @@ final class PasskeysTest extends TestCase
     private const ACCOUNT = '0193a1b2-0000-7000-8000-00000000f001';
 
     private const OTHER = '0193a1b2-0000-7000-8000-00000000f002';
+
+    private const SCHOOL = '0193a1b2-0000-7000-8000-00000000f0a1';
+
+    private const OTHER_SCHOOL = '0193a1b2-0000-7000-8000-00000000f0a2';
 
     private Request $request;
 
@@ -61,6 +66,27 @@ final class PasskeysTest extends TestCase
     private function login(string $answer): string
     {
         return Passkeys::login($this->request, $answer, fn (string $account) => true);
+    }
+
+    /**
+     * Konto mit UUID als Schlüssel (ohne Umwandlung in eine Zahl)
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function user(array $attributes = []): User
+    {
+        return (new class extends User
+        {
+            public $incrementing = false;
+
+            protected $keyType = 'string';
+        })->forceFill(['id' => self::ACCOUNT] + $attributes);
+    }
+
+    /** @return list<array{string, string|null}> Aktion und Organisation je Eintrag */
+    private function organizations(): array
+    {
+        return DB::table('security_events')->orderBy('id')->get()->map(fn (object $row) => [$row->action, $row->organization_id])->all();
     }
 
     /** @return list<string> */
@@ -260,13 +286,7 @@ final class PasskeysTest extends TestCase
     {
         $device = new SoftAuthenticator;
         $this->enrol($device);
-        // Konto mit UUID als Schlüssel (ohne Umwandlung in eine Zahl)
-        $user = (new class extends User
-        {
-            public $incrementing = false;
-
-            protected $keyType = 'string';
-        })->forceFill(['id' => self::ACCOUNT]);
+        $user = $this->user();
 
         $this->assertFalse(StepUp::isFresh($this->request));
         $options = Passkeys::stepUpOptions($this->request, $user);
@@ -275,6 +295,49 @@ final class PasskeysTest extends TestCase
         $this->assertTrue(StepUp::isFresh($this->request));
         $event = DB::table('security_events')->where('action', 'mfa.step_up')->first();
         $this->assertSame(['method' => 'passkey', 'step' => 'step_up'], json_decode((string) $event->details, true));
+    }
+
+    public function test_eintraege_tragen_die_organisation_des_angemeldeten_kontos(): void
+    {
+        $device = new SoftAuthenticator;
+        $user = $this->user(['organization_id' => self::SCHOOL]);
+        $this->actingAs($user);
+        OrganizationContext::set(self::OTHER_SCHOOL);   // das Konto geht vor
+        $passkey = $this->enrol($device);
+        Passkeys::confirmStepUp($this->request, $user, $device->assert(Passkeys::stepUpOptions($this->request, $user)));
+        $this->assertFails('no_challenge', fn () => Passkeys::confirmStepUp($this->request, $user, '{}'));
+        Passkeys::remove(self::ACCOUNT, $passkey['id']);
+
+        $this->assertSame([['passkey.added', self::SCHOOL], ['mfa.step_up', self::SCHOOL], ['login.failed', self::SCHOOL], ['passkey.removed', self::SCHOOL]], $this->organizations());
+    }
+
+    public function test_konto_der_plattform_nie_im_protokoll_der_angesehenen_schule(): void
+    {
+        $this->actingAs($this->user(['organization_id' => null]));
+        OrganizationContext::set(self::SCHOOL);
+        $this->enrol(new SoftAuthenticator);
+
+        $this->assertSame([['passkey.added', null]], $this->organizations());
+    }
+
+    public function test_organisation_vor_der_anmeldung_setzt_das_modul(): void
+    {
+        $device = new SoftAuthenticator;
+        $this->enrol($device);
+        $active = fn (bool $allowed) => function (string $account) use ($allowed): bool {
+            OrganizationContext::set(self::SCHOOL);
+
+            return $allowed;
+        };
+        Passkeys::login($this->request, $device->assert(Passkeys::loginOptions($this->request)), $active(true));
+        $options = Passkeys::loginOptions($this->request);
+        $this->assertFails('inactive', fn () => Passkeys::login($this->request, $device->assert($options), $active(false)));
+        Passkeys::verifySecondFactor($this->request, self::ACCOUNT, $device->assert(Passkeys::secondFactorOptions($this->request, self::ACCOUNT)));
+        // unbekannter Passkey: kein Konto, darum auch keine Organisation
+        $options = Passkeys::loginOptions($this->request);
+        $this->assertFails('unknown_passkey', fn () => $this->login((new SoftAuthenticator)->assert($options)));
+
+        $this->assertSame([['passkey.added', null], ['login.succeeded', self::SCHOOL], ['login.failed', self::SCHOOL], ['login.succeeded', self::SCHOOL], ['login.failed', null]], $this->organizations());
     }
 
     public function test_protokoll_ohne_kennung_benutzerkennung_und_bezeichnung(): void
