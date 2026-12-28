@@ -153,8 +153,8 @@ final class AccessAssignmentsController
      */
     public function lock(Request $request, string $step): RedirectResponse
     {
-        // die Sperre eines Organisations-Admins hebt auch das Schulpräsidium auf (E72): Der Baustein prüft die Befugnis
-        $who = AccessAdmin::require($request, [...self::RIGHTS, AccessAdministration::ASSIGNMENTS_SUSPEND]);
+        // das Schulpräsidium entsperrt nur über seine Seite (E72, F130 c): mit zweitem Faktor und neutraler Antwort
+        $who = AccessAdmin::require($request, [AccessAdministration::ASSIGNMENTS_SUSPEND]);
         $account = $request->input('konto');
         if (! in_array($step, ['sperren', 'entsperren'], true) || ! is_string($account) || $account === '' || strlen($account) > 255
             || preg_match('/[@\s]/', $account) === 1) {

@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
+use stdClass;
 
 /**
  * Halt im Sicherheitsprotokoll mit eigenem Recht und zweiter Person (docs/KONZEPT-ROLLEN.md E76, F78 a, F83; #188):
@@ -77,6 +78,9 @@ final class AuditHolds
 
     /** Tage, in denen ein Entzug des Rechts den Weg über das Schulpräsidium sperrt (HI6, wie E84 h). */
     public const AUTHORITY_BLOCK_DAYS = 30;
+
+    /** Neutrale Antwort an das Schulpräsidium; der Grund steht nur im Protokoll. */
+    private const CLOSED = 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich. Eine zweite Person mit dem Recht kann den Antrag bestätigen.';
 
     /** Merker im offenen Antrag mit Ident: Zuweisung, Quellrolle, Version, Ablauf ({@see ClaimAuthority::mark()}). */
     private const MARK = '_by';
@@ -160,21 +164,16 @@ final class AuditHolds
         $open = self::open($organizationId, $requestId);
         $details = ['authority' => true];
         self::assertDecidable($organizationId, $open, $by, $ident, $actor, $details);
-        $closed = 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich. Eine zweite Person mit dem Recht kann den Antrag bestätigen.';
         if ($ident) {
             $level = ClaimAuthority::staffing($organizationId, ['rights' => [AccessAdministration::AUDIT_HOLD]]);
             if ($level !== ClaimAuthority::ONE) {
-                self::deny($action, $open['id'], $organizationId, $by, $actor, [...$details, 'staffing' => $level], $closed);
+                self::deny($action, $open['id'], $organizationId, $by, $actor, [...$details, 'staffing' => $level], self::CLOSED);
             }
             $details['staffing'] = ClaimAuthority::ONE;
         } else {
-            if (self::othersHold($organizationId, $open['requested_by'])) {
-                self::deny($action, $open['id'], $organizationId, $by, $actor, [...$details, 'staffing' => 'many'], $closed);
-            }
-            $since = CarbonImmutable::now('UTC')->subDays(self::AUTHORITY_BLOCK_DAYS)->toDateTimeString();
-            $reason = RestrictionWithdrawals::reason($organizationId, AccessAdministration::AUDIT_HOLD, self::holdRoles(), $since);
-            if ($reason !== null) {
-                self::deny($action, $open['id'], $organizationId, $by, $actor, [...$details, 'block' => $reason], $closed);
+            $block = self::authorityBlock($organizationId, $open['requested_by']);
+            if ($block !== []) {
+                self::deny($action, $open['id'], $organizationId, $by, $actor, [...$details, ...$block], self::CLOSED);
             }
         }
 
@@ -182,7 +181,26 @@ final class AuditHolds
     }
 
     /**
-     * Offene Anträge für das Schulpräsidium (HI6): Schritt, Anlass, Art der Auswahl (ohne ID) und Datum der Überprüfung,
+     * Warum das Schulpräsidium lokal nicht bestätigt (HI6): Jemand anderes hat das Recht, oder es gab in der Sperrfrist
+     * einen Entzug. Angaben für das Protokoll; leer = zuständig.
+     *
+     * @return array<string, string>
+     */
+    private static function authorityBlock(string $organizationId, string $requester): array
+    {
+        if (self::othersHold($organizationId, $requester)) {
+            return ['staffing' => 'many'];
+        }
+        $since = CarbonImmutable::now('UTC')->subDays(self::AUTHORITY_BLOCK_DAYS)->toDateTimeString();
+        $reason = RestrictionWithdrawals::reason($organizationId, AccessAdministration::AUDIT_HOLD, self::holdRoles(), $since);
+
+        return $reason === null ? [] : ['block' => $reason];
+    }
+
+    /**
+     * Offene Anträge für das Schulpräsidium (HI6), nur wenn es zuständig ist (F130 b): nie der eigene, nie einer, in dessen
+     * Auswahl es steht (es soll nichts über eine Abklärung zu sich erfahren), lokal nur ohne zweite Person mit dem Recht und
+     * ausserhalb der Sperrfrist. Mit Ident steht die Besetzung erst beim Bestätigen fest (IA8). Gezeigt werden Schritt, Anlass, Art der Auswahl (ohne ID) und Datum der Überprüfung,
      * nie Geschäftsnummer, Auswahl oder Einträge. Steht im Protokoll (`access.audit.holds_authority_viewed`, 12 Monate).
      *
      * @return list<array{id: string, step: string, kind: string|null, selection: string|null, review_on: string|null, requested_at: string}>
@@ -191,14 +209,19 @@ final class AuditHolds
      */
     public static function openForAuthority(string $organizationId, string|RoleClaim $by): array
     {
-        [$organizationId, $actor, $by] = self::authority($organizationId, $by, 'access.audit.holds_authority_viewed', null, null, false);
+        [$organizationId, $actor, $by, $ident] = self::authority($organizationId, $by, 'access.audit.holds_authority_viewed', null, null, false);
         $known = array_column(SecurityHolds::open($organizationId), null, 'id');
         $out = [];
         foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', 'open')->orderBy('created_at')->orderBy('id')->get() as $row) {
-            $payload = self::decode($row->payload);
-            $holdId = is_string($row->security_hold_id) ? $row->security_hold_id : '';
+            $request = self::fromRow($row);
+            $payload = $request['payload'];
+            $holdId = $request['hold_id'] ?? '';
+            if (self::same($request['requested_by'], $by, $ident) || self::involved($organizationId, $request, $by, $ident)
+                || (! $ident && self::authorityBlock($organizationId, $request['requested_by']) !== [])) {
+                continue;
+            }
             $out[] = [
-                'id' => (string) $row->id, 'step' => (string) $row->step,
+                'id' => $request['id'], 'step' => $request['step'],
                 'kind' => is_string($payload['kind'] ?? null) ? $payload['kind'] : ($known[$holdId]['kind'] ?? null),
                 'selection' => match (true) {
                     is_string($payload['actor_id'] ?? null) => 'actor',
@@ -228,7 +251,9 @@ final class AuditHolds
             self::deny($action, $request['id'], $organizationId, $by, $actor, $details, 'Den eigenen Antrag bestätigt eine zweite Person (E76).');
         }
         if (self::involved($organizationId, $request, $by, $ident)) {
-            self::deny($action, $request['id'], $organizationId, $by, $actor, [...$details, 'selected' => true], 'Wer in der Auswahl steht, entscheidet den Antrag nicht.');
+            self::deny($action, $request['id'], $organizationId, $by, $actor, [...$details, 'selected' => true], ($details['authority'] ?? false) === true
+                ? self::CLOSED   // das Schulpräsidium erfährt nicht, dass es in der Auswahl steht (F130 b)
+                : 'Wer in der Auswahl steht, entscheidet den Antrag nicht.');
         }
         $mark = $request['payload'][self::MARK] ?? null;
         $holds = $request['requested_by'] !== '' && ($ident
@@ -239,7 +264,7 @@ final class AuditHolds
             // anderen Betriebsart): ablehnen und neu beantragen
             // dem Schulpräsidium dieselbe neutrale Meldung wie bei der Besetzung: Es erfährt nichts über einen Entzug
             self::deny($action, $request['id'], $organizationId, $by, $actor, [...$details, 'requester' => false], ($details['authority'] ?? false) === true
-                ? 'Die Bestätigung durch das Schulpräsidium ist zurzeit nicht möglich. Eine zweite Person mit dem Recht kann den Antrag bestätigen.'
+                ? self::CLOSED
                 : 'Die antragstellende Person hat das Recht nicht mehr. Den Antrag ablehnen und neu stellen.');
         }
     }
@@ -599,6 +624,12 @@ final class AuditHolds
             throw new AssignmentRefused(['Der Antrag ist unbekannt oder bereits entschieden.']);
         }
 
+        return self::fromRow($row);
+    }
+
+    /** @return array{id: string, step: string, hold_id: string|null, requested_by: string, payload: array<array-key, mixed>} */
+    private static function fromRow(stdClass $row): array
+    {
         return [
             'id' => (string) $row->id, 'step' => (string) $row->step, 'hold_id' => is_string($row->security_hold_id) ? $row->security_hold_id : null,
             'requested_by' => is_string($row->requested_by_id) ? $row->requested_by_id : '', 'payload' => self::decode($row->payload),
@@ -771,7 +802,7 @@ final class AuditHolds
             $ownRight = $president && ClaimAuthority::templateEntry($by, AccessAdministration::AUDIT_HOLD) !== null;
             $fresh = $step ? $by->hasFreshSecondFactor(CarbonImmutable::now('UTC')) : $by->secondFactor;
         } else {
-            $president = self::isPresident($organizationId, $subject);
+            $president = ApprovingAuthority::is($organizationId, $subject);
             $ownRight = $president && self::holds($organizationId, $subject);
             $fresh = ! $step || ($request !== null && $request->user() !== null && (string) $request->user()->getAuthIdentifier() === $subject && StepUp::isFresh($request));
         }
@@ -787,19 +818,6 @@ final class AuditHolds
         }
 
         return [$organizationId, $actor, $subject, $ident];
-    }
-
-    private static function isPresident(string $organizationId, string $account): bool
-    {
-        $whole = new Assignment(Assignment::PERSON, $account, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
-        $held = Assignments::own($organizationId, $account);
-        foreach ($held as $assignment) {
-            if ($assignment->functionRole === Assignments::PRESIDENT && $assignment->delegatedFrom === null && $assignment->scopes === ['organization' => $organizationId]) {
-                return GrantAuthority::problems(AccessAdministration::APPROVALS_APPROVE, $held, $whole, Module::key()) === [];
-            }
-        }
-
-        return false;
     }
 
     /** Hat ausser der antragstellenden Person jemand das Recht für die ganze Organisation (lokal)? Im Zweifel ja. */

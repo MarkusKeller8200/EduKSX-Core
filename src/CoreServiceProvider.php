@@ -74,6 +74,7 @@ use EduKSX\Core\Federation\LinkRequests;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
+use EduKSX\Core\Http\Controllers\AccessAuthorityController;
 use EduKSX\Core\Http\Controllers\AccessHoldsController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
 use EduKSX\Core\Http\Controllers\AccessModuleRolesController;
@@ -582,6 +583,9 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::get('protokoll/halt', [AccessHoldsController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-holds,60')->name('holds');
                     Route::post('protokoll/halt', [AccessHoldsController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-holds-change,30')->name('holds.store');
                     Route::post('protokoll/halt/{id}/{step}', [AccessHoldsController::class, 'decide'])->middleware('eduksx.throttle:eduksx-access-holds-change,30')->name('hold.decide');
+                    Route::get('schulpraesidium', [AccessAuthorityController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-authority,60')->name('authority');
+                    Route::post('schulpraesidium/entsperren', [AccessAuthorityController::class, 'unlock'])->middleware('eduksx.throttle:eduksx-access-authority-unlock,10')->name('authority.unlock');
+                    Route::post('schulpraesidium/{step}/{id}', [AccessAuthorityController::class, 'confirm'])->middleware('eduksx.throttle:eduksx-access-authority-change,30')->name('authority.confirm');
                     Route::get('plattform', [AccessPlatformController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-platform,60')->name('platform');
                     Route::post('plattform', [AccessPlatformController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.store');
                     Route::post('plattform/fachlich', [AccessPlatformController::class, 'grant'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.grant');

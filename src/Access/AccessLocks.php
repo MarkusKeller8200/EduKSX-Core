@@ -178,8 +178,9 @@ final class AccessLocks
     }
 
     /**
-     * Sperre eines Kontos aufheben: nie durch die Person selbst. Das Konto eines Organisations-Admins entsperrt auch
-     * das Schulpräsidium (E72); als letzter Weg bleibt der Befehl `eduksx:admin-entsperren`.
+     * Sperre eines Kontos aufheben: nie durch die Person selbst und nur mit `access.assignments.suspend`. Den einzigen
+     * Organisations-Admin entsperrt das Schulpräsidium auf seiner Seite (E72, {@see resumeAdminAsAuthority()}); als letzter
+     * Weg bleibt der Befehl `eduksx:admin-entsperren`.
      *
      * @throws AccessLockRefused
      */
@@ -191,9 +192,7 @@ final class AccessLocks
         }
         DB::transaction(function () use ($organizationId, $subject, $by): void {
             // zuerst das Recht: Ohne Befugnis erfährt niemand, ob ein Konto gesperrt ist
-            if (! self::presidentFor($organizationId, $subject, $by)) {
-                self::authorize($organizationId, $by, AccessAdministration::ASSIGNMENTS_SUSPEND);
-            }
+            self::authorize($organizationId, $by, AccessAdministration::ASSIGNMENTS_SUSPEND);
             if (! AccessState::isLockedHere($organizationId, AccessState::ACCOUNT, $subject, true)) {
                 throw new AccessLockRefused([AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $subject)
                     ? 'EduKSX-Ident sperrt das Konto; nur dort lässt sich die Sperre aufheben (MX13).' : 'Das Konto ist nicht gesperrt.']);
@@ -201,6 +200,37 @@ final class AccessLocks
             AccessState::record($organizationId, AccessState::ACCOUNT, 'unlocked', $subject);
             self::log('access.account.resumed', $organizationId, ['account' => $subject], $by);
         });
+    }
+
+    /**
+     * Den Organisations-Admin als Schulpräsidium entsperren (E72, F71 a, F130; #422), für das Formular mit neutraler Antwort:
+     * nur wenn die Organisation keinen wirksamen Organisations-Admin mehr hat und das Konto hier gesperrt ist. Anders als
+     * {@see resumeAccount()} zählt ein eigenes Recht zum Entsperren nicht: Andere Konten öffnet dieser Weg nie.
+     *
+     * @internal für die Seite «Schulpräsidium»; den frischen zweiten Faktor prüft sie
+     *
+     * @return bool false: nicht zulässig oder nichts zu entsperren; wer fragt, erfährt den Unterschied nicht
+     */
+    public static function resumeAdminAsAuthority(string $organizationId, string $subject, string $by): bool
+    {
+        $organizationId = self::prepare($organizationId, $by, $subject);
+
+        return $by !== $subject && DB::transaction(function () use ($organizationId, $subject, $by): bool {
+            if (! self::presidentFor($organizationId, $subject, $by) || ! AccessState::isLockedHere($organizationId, AccessState::ACCOUNT, $subject, true)) {
+                return false;
+            }
+            AccessState::record($organizationId, AccessState::ACCOUNT, 'unlocked', $subject);
+            self::log('access.account.resumed', $organizationId, ['account' => $subject, 'authority' => true], $by);
+
+            return true;
+        });
+    }
+
+    /** Hat die Kennung eines Kontos die richtige Form? Sagt nichts darüber, ob es das Konto gibt. */
+    public static function validAccount(string $account): bool
+    {
+        return $account !== '' && $account !== 'system' && strlen($account) <= 255 && preg_match('/[@\s]/', $account) !== 1
+            && (! Str::isUuid($account) || $account === strtolower($account));
     }
 
     /**
@@ -276,8 +306,7 @@ final class AccessLocks
             throw new LogicException('Sperren: Das Sicherheitsprotokoll ist nicht eingerichtet (php artisan vendor:publish --tag=eduksx-security-migrations); ohne Protokoll ändert der Baustein nichts (E33).');
         }
         foreach ($subject === null ? [$by] : [$by, $subject] as $account) {
-            if ($account === '' || $account === 'system' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1
-                || (Str::isUuid($account) && $account !== strtolower($account))) {
+            if (! self::validAccount($account)) {
                 throw new AccessLockRefused(['Ein Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
             }
         }
@@ -322,7 +351,7 @@ final class AccessLocks
         return new Assignment(Assignment::PERSON, $subject, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
     }
 
-    /** @param  array<string, string>  $details */
+    /** @param  array<string, string|bool>  $details */
     private static function log(string $action, string $organizationId, array $details, ?string $by): void
     {
         if (! SecurityLog::installed()) {
