@@ -23,7 +23,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #429 | mit PR #551 in `main`, Einzelheiten unten | Im Test |
+| #429 | mit PR #551 in `main`, Einzelheiten unten; geschlossen auf Entscheid von Markus, durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
 | #529 | wie beschrieben; bestehende Einträge bleiben ohne Organisation | Offen |
 | #538 | neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät | Offen |
 | #525 | Der Core plant das Aufräumen der Tabelle `cache` selbst ein | Offen |
@@ -38,8 +38,8 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 
 | Punkt | Status |
 | --- | --- |
-| Eigene Rollen folgen bei Enddatum und Funktionstrennung ihrer Elternkette, die Überprüfung zählt ab Beginn, Verstösse im Bestand meldet der tägliche Lauf (Rollenkonzept 1.61, F125). Keine Migration | Im Test |
-| Entscheid von Markus per Kachel: Eine vor dem 1. Juni erfasste Zuweisung, die danach beginnt, ist noch im selben Durchgang zu bestätigen; gesperrt wird sie frühestens 30 Tage nach ihrem Beginn (F125 a) | Im Test |
+| Eigene Rollen folgen bei Enddatum und Funktionstrennung ihrer Elternkette, die Überprüfung zählt ab Beginn, Verstösse im Bestand meldet der tägliche Lauf (Rollenkonzept 1.61, F125). Keine Migration | Erledigt |
+| Entscheid von Markus per Kachel: Eine vor dem 1. Juni erfasste Zuweisung, die danach beginnt, ist noch im selben Durchgang zu bestätigen; gesperrt wird sie frühestens 30 Tage nach ihrem Beginn (F125 a) | Erledigt |
 | #552 (`triage`, 0.14.0): Eine eigene Rolle unter der Systemadministration kann über die Zuordnung das Recht für die eingeschränkte Bearbeitung erhalten; vor dem Bau freigeben lassen | Offen |
 | Module: auf das Ereignis `AssignmentRuleViolated` hören und die Rechteverwaltung der Schule benachrichtigen. Wer `AssignmentRules` direkt aufruft (EduKSX-Ident), gibt die eigenen Rollen als `$parents` mit, sonst bleibt die Lücke dort. Issues in den Modulen: Entscheid von Markus ausstehend | Offen |
 
