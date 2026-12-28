@@ -28,7 +28,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | #538 | umgesetzt: neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät und über Nacht (Plan OIDC AM35). Module nennen das Cookie `eduksx_open_login` im Datenschutzhinweis | Im Test |
 | #525 | umgesetzt: Middleware `eduksx.throttle` je Funktion, auch für Module; der Core räumt die Tabelle `cache` täglich selbst auf. Module ersetzen `throttle:N,1` | Im Test |
 | #398 | umgesetzt: Kennung ersetzt, Servicekonto gemeldet, keine erzwungene Neubesetzung (Rollenkonzept 1.63, F127). Module hören auf `ServiceAccountResponsibleLost`; mit eigener Liste `eduksx.system.checks` ergänzen sie `service_accounts` | Im Test |
-| #389 | nur der Rest: Konformitätstest für Module, Glossary und Registry prüfen; Prüfung im Core und RO18 bestehen | Offen |
+| #389 | umgesetzt: `assertAccessManifestConforms()` für Module. Glossary (`9a9298b`) und Registry (`edf7560`) am 28.12.2026 geprüft, beide Manifeste nach Schema 2 ohne Abweichung. In EduKSX-Architektur RO18 nachführen | Im Test |
 | #296 | eigene Eigenschaft im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben | Offen |
 | #365 | Rest ohne Punkt 2; Punkt 3 zuerst in EduKSX-Architektur, Punkt 8 zu #298 (0.16.0), Punkte 9 und 10 bestätigt | Offen |
 | #422 | eigenes Formular mit neutraler Antwort; Seite für Halt und eingeschränkte Bearbeitung; Beurteilung der Fachperson offen (Frage 20) | Offen |

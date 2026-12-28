@@ -350,7 +350,8 @@ Log::info('zugriff', $decision->forLog());                             // Recht,
 ```
 
 Module setzen `schema` produktiv erst, wenn Etappe 2a abgeschlossen ist: Mit `schema` registriert
-`Abilities::registerGates()` keine Gates und wirft (Default Deny, R34), und `assertRolesConform()` meldet es.
+`Abilities::registerGates()` keine Gates und wirft (Default Deny, R34), und `assertRolesConform()` meldet es. Für Schema 2 gilt
+`assertAccessManifestConforms()` im Konformitätstest; vor dem Umschalten mit dem vorbereiteten Manifest als Argument (#389).
 
 **Vier-Augen-Vergabe (#49, optional):** Rollen in `role_requests.roles` nur über einen Antrag mit Auftragsreferenz und
 Bestätigung durch eine zweite berechtigte Person (nie sich selbst, nicht frisch ernannt, nicht von der antragstellenden

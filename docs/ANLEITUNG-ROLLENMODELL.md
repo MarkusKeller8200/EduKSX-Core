@@ -47,7 +47,9 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
   des Moduls an einer Schule selbst vergeben kann. Er zählt zum freigegebenen Stand: Die Schule gibt jede neue Rolle in Ident frei. Erst
   ergänzen, wenn Ident den Schlüssel kennt; auch eine leere Liste sagt Ident, dass der Core des Moduls die neuen Felder im Token versteht.
 
-Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern; ein Test im Modul hält das fest.
+Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern. Im Konformitätstest des
+Moduls hält das `assertAccessManifestConforms()` fest (Trait `Testing\AssertsConformance`); vor dem Umschalten das vorbereitete Manifest als
+Argument mitgeben.
 
 ## 2. Tabellen
 
@@ -456,7 +458,7 @@ die Meldungen. Löschen und Verfall laufen auch nach einem späteren Wechsel zu 
 ## 9. Bisheriges Modell entfernen
 
 Erst wenn die Tests je Rolle zeigen, dass niemand mehr Rechte hat als vorher: `Abilities::registerGates()` und
-`assertRolesConform()` entfernen, die Rollen-Rechte-Matrix neu erzeugen (`php artisan eduksx:rollen-rechte`) und die
+`assertRolesConform()` entfernen (dafür `assertAccessManifestConforms()`), die Rollen-Rechte-Matrix neu erzeugen (`php artisan eduksx:rollen-rechte`) und die
 Datenschutzdokumentation des Moduls nachführen.
 
 ## Prüfliste vor dem Umschalten
