@@ -5,11 +5,14 @@ namespace EduKSX\Core\Auth;
 use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -34,6 +37,9 @@ use stdClass;
  * - Einträge im Sicherheitsprotokoll mit fester Feldliste, nie Kennung, Benutzerkennung oder Bezeichnung des Passkeys
  *   (Auflage R12): `passkey.added`, `passkey.removed`, Anmeldung als `login.succeeded`/`login.failed` mit
  *   `method: passkey`, Step-up als `mfa.step_up`. Das Modul schreibt für diese Schritte keinen eigenen Eintrag.
+ * - Die Einträge tragen die Organisation des Kontos (#529): `organization_id` des angemeldeten Kontos, sonst
+ *   {@see OrganizationContext}. Vor der Anmeldung kennt nur das Modul die Organisation; es setzt sie in `$active` bei
+ *   {@see login()} bzw. vor {@see verifySecondFactor()}. Ohne bekanntes Konto bleibt der Eintrag ohne Organisation.
  *
  * - Konto-IDs übergibt das Modul nur für das angemeldete Konto (bzw. nach geprüftem Passwort); {@see forOwner()},
  *   {@see rename()} und {@see remove()} sind Funktionen der Person selbst, nie der Benutzerverwaltung.
@@ -135,7 +141,8 @@ final class Passkeys
     /**
      * Anmeldung ohne Passwort prüfen. Gibt die Konto-ID zurück; die Anmeldung gilt als beide Faktoren (PK1). `$active`
      * prüft, ob das Konto anmelden darf (aktiv, nicht gesperrt); sonst `login.failed` mit `reason: inactive` und keine
-     * Bestätigung in der Sitzung. Danach meldet das Modul die Person an und erneuert die Sitzungs-ID. Eintrag
+     * Bestätigung in der Sitzung. Kennt das Konto eine Organisation, setzt `$active` sie mit `OrganizationContext::set()`,
+     * damit der Eintrag sie trägt; eine vorher gesetzte gilt dafür nicht. Danach meldet das Modul die Person an und erneuert die Sitzungs-ID. Eintrag
      * `login.succeeded` bzw. `login.failed` mit `method: passkey`.
      *
      * @param  Closure(string): bool  $active  erhält die Konto-ID
@@ -154,8 +161,12 @@ final class Passkeys
             throw $e;
         }
         self::used($row, $checked['sign_count']);
+        // nicht die Organisation der vorher angemeldeten Person oder des Hosts übernehmen: nur `$active` kennt die des Kontos
+        $before = OrganizationContext::current();
+        OrganizationContext::set(null);
         if (! $active((string) $row->account_id)) {
             self::log('login.failed', (string) $row->account_id, ['method' => 'passkey', 'reason' => 'inactive']);
+            OrganizationContext::set($before);
             throw PasskeyFailed::because('inactive');
         }
         self::log('login.succeeded', (string) $row->account_id, ['method' => 'passkey', 'factors' => 2]);
@@ -203,9 +214,9 @@ final class Passkeys
     public static function confirmStepUp(Request $request, Authenticatable $user, string $response): void
     {
         $accountId = (string) $user->getAuthIdentifier();
-        self::assertion($request, 'step_up', $accountId, $response);
+        self::assertion($request, 'step_up', $accountId, $response, $user);
         StepUp::confirmed($request, passkey: true, accountId: $accountId);
-        self::log('mfa.step_up', $accountId, ['method' => 'passkey', 'step' => 'step_up']);
+        self::log('mfa.step_up', $accountId, ['method' => 'passkey', 'step' => 'step_up'], $user);
     }
 
     /**
@@ -295,7 +306,7 @@ final class Passkeys
         return self::decodeJson($options);
     }
 
-    private static function assertion(Request $request, string $purpose, string $accountId, string $response): void
+    private static function assertion(Request $request, string $purpose, string $accountId, string $response, ?Authenticatable $user = null): void
     {
         try {
             $challenge = self::take($request, $purpose, $accountId);
@@ -308,7 +319,7 @@ final class Passkeys
                 throw PasskeyFailed::because('user_verification');
             }
         } catch (PasskeyFailed $e) {
-            self::log('login.failed', $accountId, ['method' => 'passkey', 'step' => $purpose, 'reason' => $e->reason]);
+            self::log('login.failed', $accountId, ['method' => 'passkey', 'step' => $purpose, 'reason' => $e->reason], $user);
             throw $e;
         }
         self::used($row, $checked['sign_count']);
@@ -426,11 +437,27 @@ final class Passkeys
     }
 
     /** @param  array<string, mixed>  $details  feste Feldliste (R12): nie Kennung, Benutzerkennung oder Bezeichnung */
-    private static function log(string $action, ?string $accountId, array $details): void
+    private static function log(string $action, ?string $accountId, array $details, ?Authenticatable $user = null): void
     {
         if (! SecurityLog::installed()) {
             return;
         }
-        LocalLogin::log($action, null, new Actor('user', $accountId !== null && Str::isUuid($accountId) ? $accountId : null), $details);
+        LocalLogin::log($action, $accountId === null ? null : self::organization($accountId, $user),
+            new Actor('user', $accountId !== null && Str::isUuid($accountId) ? $accountId : null), $details);
+    }
+
+    /**
+     * Organisation des Kontos für den Eintrag (#529). Führt das angemeldete Konto selbst eine Organisation, gilt nur sie:
+     * Ein Konto der Plattform (`organization_id` leer) landet nicht im Protokoll der Schule, die es gerade ansieht.
+     */
+    private static function organization(string $accountId, ?Authenticatable $user): ?string
+    {
+        $guard = config('eduksx.federation.guard');
+        $user ??= Auth::guard(is_string($guard) && $guard !== '' ? $guard : null)->user();
+        $organization = $user instanceof Model && (string) $user->getAuthIdentifier() === $accountId && array_key_exists('organization_id', $user->getAttributes())
+            ? $user->getAttribute('organization_id')
+            : OrganizationContext::current();
+
+        return is_string($organization) && Str::isUuid($organization) ? $organization : null;
     }
 }

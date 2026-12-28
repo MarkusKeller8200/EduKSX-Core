@@ -24,7 +24,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
 | #429 | mit PR #551 in `main`, Einzelheiten unten; geschlossen auf Entscheid von Markus, durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
-| #529 | wie beschrieben; bestehende Einträge bleiben ohne Organisation | Offen |
+| #529 | umgesetzt; bestehende Einträge bleiben ohne Organisation. Module setzen `OrganizationContext` vor der Anmeldung mit Passkey | Im Test |
 | #538 | neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät | Offen |
 | #525 | Der Core plant das Aufräumen der Tabelle `cache` selbst ein | Offen |
 | #398 | Kennung ersetzen und das Servicekonto melden, keine erzwungene Neubesetzung | Offen |
