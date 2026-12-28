@@ -340,6 +340,20 @@ final class PasskeysTest extends TestCase
         $this->assertSame([['passkey.added', null], ['login.succeeded', self::SCHOOL], ['login.failed', self::SCHOOL], ['login.succeeded', self::SCHOOL], ['login.failed', null]], $this->organizations());
     }
 
+    public function test_anmeldung_uebernimmt_keine_fremde_organisation(): void
+    {
+        $device = new SoftAuthenticator;
+        $this->enrol($device);
+        OrganizationContext::set(self::OTHER_SCHOOL);   // z. B. von der vorher angemeldeten Person
+        $options = Passkeys::loginOptions($this->request);
+        $this->assertFails('inactive', fn () => Passkeys::login($this->request, $device->assert($options), fn (string $account) => false));
+        $this->assertSame(self::OTHER_SCHOOL, OrganizationContext::current());
+        $this->login($device->assert(Passkeys::loginOptions($this->request)));
+
+        $this->assertNull(OrganizationContext::current());
+        $this->assertSame([['passkey.added', null], ['login.failed', null], ['login.succeeded', null]], $this->organizations());
+    }
+
     public function test_protokoll_ohne_kennung_benutzerkennung_und_bezeichnung(): void
     {
         $device = new SoftAuthenticator;
