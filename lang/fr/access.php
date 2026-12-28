@@ -178,7 +178,7 @@ return [
     'inspector_reason_base_not_effective' => 'Le droit de lecture correspondant manque dans le même périmètre.',
     'inspector_reason_records_missing' => 'La demande ne mentionne aucun identifiant d’enregistrement valable.',
     'reviews' => 'Vérification annuelle',
-    'review_intro' => 'Les attributions sans date de fin sont confirmées au changement d’année scolaire. Ce qui n’est pas confirmé d’ici au :deadline est bloqué.',
+    'review_intro' => 'Les attributions sans date de fin sont confirmées au changement d’année scolaire. Ce qui n’est pas confirmé d’ici au :deadline est bloqué. Si une attribution commence plus tard, 30 jours restent à partir de son début.',
     'review_none' => 'Il n’y a plus rien à confirmer pour ce cycle.',
     'review_caption' => 'Attributions encore à confirmer',
     'review_confirm' => 'Confirmer',

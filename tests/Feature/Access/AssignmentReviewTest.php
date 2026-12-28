@@ -249,4 +249,34 @@ final class AssignmentReviewTest extends TestCase
 
         $this->artisan('eduksx:zuweisungen-pruefen')->expectsOutputToContain('Offen: 3')->assertSuccessful();
     }
+
+    /** R9, F125: Eine früh erfasste Zuweisung gehört erst ab ihrem Beginn zur Überprüfung und wird vorher nicht gesperrt. */
+    public function test_future_assignment_is_not_reviewed_before_it_begins(): void
+    {
+        self::at('2027-03-01T08:00:00Z');
+        $future = Assignments::request(self::assignment(['subject' => 'konto-30', 'validFrom' => new DateTimeImmutable('2027-10-01T00:00:00Z')]), 'konto-1');
+
+        self::at('2027-06-15T08:00:00Z');
+        $this->assertNotContains($future, AssignmentReview::due(self::ORG));
+        $this->assertSame(3, AssignmentReview::run()['due']);
+
+        self::at('2027-09-05T08:00:00Z');
+        AssignmentReview::run();
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($future));
+
+        // ab Beginn ist sie im selben Durchgang zu bestätigen, mit 30 Tagen Frist
+        Event::fake([AssignmentReviewsDue::class]);
+        self::at('2027-10-01T00:00:00Z');
+        $this->assertContains($future, AssignmentReview::due(self::ORG));
+        $this->assertSame(1, AssignmentReview::run()['due']);
+        Event::assertDispatched(AssignmentReviewsDue::class, fn (AssignmentReviewsDue $event): bool => $event->count === 1
+            && $event->deadline == new DateTimeImmutable('2027-10-31T00:00:00Z'));
+        self::at('2027-10-30T23:59:59Z');
+        $this->assertSame(0, AssignmentReview::run()['suspended']);
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($future));
+
+        self::at('2027-10-31T00:00:00Z');
+        $this->assertSame(1, AssignmentReview::run()['suspended']);
+        $this->assertSame(Assignments::SUSPENDED, Assignments::state($future));
+    }
 }

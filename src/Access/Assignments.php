@@ -107,7 +107,7 @@ final class Assignments
         self::assertWritable();
         LocalStanding::assertNotPaused();
         $sensitive = $sensitive || $assignment->actor !== Assignment::PERSON || AssignmentRules::sensitive($assignment, self::manifest($assignment->organizationId));
-        $problems = [...AssignmentRules::problems($assignment), ...self::idProblems($grantor)];
+        $problems = [...AssignmentRules::problems($assignment, self::parentsFor($assignment->organizationId, [$assignment->functionRole])), ...self::idProblems($grantor)];
         if ($assignment->delegatedFrom !== null) {
             $problems[] = 'Eine Delegation erfasst die Inhaberin bzw. der Inhaber selbst (delegate()).';
         }
@@ -212,6 +212,10 @@ final class Assignments
             }
             if ($assignment->validUntil !== null && $assignment->validUntil <= self::now()) {
                 throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.']);
+            }
+            // ein Antrag aus der Zeit vor der Regel wird nicht ohne Enddatum wirksam (F125)
+            if ($assignment->validUntil === null && AssignmentRules::expiryRequired($assignment, self::parentsFor((string) $row->organization_id, [$assignment->functionRole]))) {
+                throw new AssignmentRefused(['Diese Zuweisung braucht ein Enddatum (R9). Bitte den Antrag neu stellen.']);
             }
             self::assertAssignable($assignment);
             self::assertRoleOpen($assignment);
@@ -410,7 +414,9 @@ final class Assignments
             }
             if (! $dormant && $assignment->functionRole !== null && AssignmentRules::areaOf($assignment->functionRole) === 'administration') {
                 $id = (string) $row->id;
-                if (in_array(AssignmentRules::SUBJECT_ACCESS, self::heldRoles($organizationId, $assignment->subject, $id, withRequested: true), true)
+                $held = self::heldRoles($organizationId, $assignment->subject, $id, withRequested: true);
+                $parents = self::parentsFor($organizationId, $held);
+                if (array_filter($held, fn (string $role): bool => in_array(AssignmentRules::SUBJECT_ACCESS, CustomRole::sources($role, $parents), true)) !== []
                     && self::combination(self::probe($assignment), self::heldRoles($organizationId, $assignment->subject, $id)) !== []) {
                     throw new AssignmentRefused(['Zuerst die Rolle für Auskunftsbegehren entziehen: Sie setzt eine Rolle der Schulverwaltung voraus.']);
                 }
@@ -1082,7 +1088,67 @@ final class Assignments
         return self::heldRoles(strtolower($organizationId), $subject, null);
     }
 
-    /** Gedachte Zuweisung von `governance.subject_access` an dasselbe Konto: gilt ihre Voraussetzung noch? */
+    /**
+     * Bestehende Zuweisungen der Organisation, die gegen die Pflicht zum Enddatum (R9) oder die feste Funktionstrennung
+     * (E47) verstossen, zum Beispiel aus der Zeit, bevor eigene Rollen ihrer Elternkette folgten (F125). Wirksame und
+     * gesperrte, nicht abgelaufene Zuweisungen an Personen; geändert wird nichts. Bei einer unzulässigen Kombination
+     * stehen beide Zuweisungen in der Liste. Wer sie sehen darf, prüft das Modul (`access.assignments.read`).
+     *
+     * @return array<string, list<string>> ID der Zuweisung → Gründe ({@see AssignmentRuleViolated})
+     */
+    public static function violations(string $organizationId): array
+    {
+        self::assertLocal();
+        if (! Str::isUuid($organizationId)) {
+            return [];
+        }
+        $organizationId = strtolower($organizationId);
+        $now = self::now();
+        $accounts = [];
+        $rows = self::live()->where('organization_id', $organizationId)->where('actor', Assignment::PERSON)->whereNotNull('function_role')
+            ->whereIn('state', [self::ACTIVE, self::SUSPENDED])->orderBy('id')->get();
+        foreach ($rows as $row) {
+            $assignment = self::assignment($row);
+            if (($assignment->validUntil === null || $now < $assignment->validUntil) && ! self::forEmergency($row)) {
+                $accounts[$assignment->subject][(string) $row->id] = $assignment;
+            }
+        }
+        $parents = CustomRoles::parents($organizationId);
+        $out = [];
+        foreach ($accounts as $assignments) {
+            foreach ($assignments as $id => $assignment) {
+                $held = array_values(array_filter(array_map(fn (Assignment $other): ?string => $other->functionRole, array_diff_key($assignments, [$id => true]))));
+                $reasons = [
+                    ...($assignment->validUntil === null && AssignmentRules::expiryRequired($assignment, $parents) ? [AssignmentRuleViolated::EXPIRY] : []),
+                    ...(AssignmentRules::combinationProblems($assignment, $held, $parents) !== [] ? [AssignmentRuleViolated::COMBINATION] : []),
+                ];
+                if ($reasons !== []) {
+                    $out[$id] = $reasons;
+                }
+            }
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    /**
+     * Elternrollen der eigenen Rollen der Organisation; ohne Abfrage, wenn keine der Rollen eine eigene ist.
+     *
+     * @param  list<string|null>  $roles
+     * @return array<string, string>
+     */
+    private static function parentsFor(string $organizationId, array $roles): array
+    {
+        foreach ($roles as $role) {
+            if ($role !== null && RoleCatalog::isCustomKey($role)) {
+                return CustomRoles::parents($organizationId);
+            }
+        }
+
+        return [];
+    }
+
     /**
      * Funktionstrennung bei der Vergabe: die feste Trennung ab Werk (E47) und die vorbereiteten Kombinationsverbote
      * (`eduksx.access_combinations`). Eigene Rollen zählen mit ihrer Elternkette.
@@ -1092,7 +1158,7 @@ final class Assignments
      */
     private static function combination(Assignment $assignment, array $held): array
     {
-        $problems = AssignmentRules::combinationProblems($assignment, $held);
+        $problems = AssignmentRules::combinationProblems($assignment, $held, self::parentsFor($assignment->organizationId, [$assignment->functionRole, ...$held]));
         $pairs = config('eduksx.access_combinations') ?? [];
         if ($assignment->functionRole === null || $pairs === []) {
             return $problems;
@@ -1109,6 +1175,7 @@ final class Assignments
         return [...$problems, ...AssignmentRules::pairProblems($assignment->actor, CustomRoles::sources($organizationId, $assignment->functionRole), $others, $pairs)];
     }
 
+    /** Gedachte Zuweisung von `governance.subject_access` an dasselbe Konto: gilt ihre Voraussetzung noch? */
     private static function probe(Assignment $like): Assignment
     {
         return new Assignment(Assignment::PERSON, $like->subject, $like->organizationId, AssignmentRules::SUBJECT_ACCESS, [], [], $like->validFrom);

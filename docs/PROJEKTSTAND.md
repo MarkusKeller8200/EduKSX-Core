@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 28.12.2026 (101): Rollenkonzept 1.61 (F125, #429, für 0.14.0): Eigene Rollen folgen bei Enddatum und Funktionstrennung ihrer
+> Elternkette, die jährliche Überprüfung zählt erst ab Beginn, Verstösse im Bestand meldet der tägliche Lauf. Keine Migration.
+>
 > Stand 28.12.2026 (100): 33 offene Issues sind auf die Versionen 0.14.0 bis 0.17.0 verteilt (Übersicht in `docs/UEBERGABE.md`).
 > #465, #532 und #546 sind auf Entscheid ohne Beleg auf test geschlossen. Kein Code geändert.
 >

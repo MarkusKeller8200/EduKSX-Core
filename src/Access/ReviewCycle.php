@@ -69,6 +69,18 @@ final readonly class ReviewCycle
     }
 
     /**
+     * Derselbe Durchgang mit den Fristen für eine Zuweisung, die an diesem Tag beginnt: Sie lässt sich mindestens
+     * {@see self::DAYS} Tage ab ihrem Beginn bestätigen, danach folgt die Ausnahmefrist (F125). Früher als für alle
+     * anderen endet die Frist nie.
+     */
+    public function forBeginning(DateTimeImmutable $begin): self
+    {
+        $deadline = $begin->setTimezone($this->start->getTimezone())->setTime(0, 0)->modify('+'.self::DAYS.' days');
+
+        return $deadline <= $this->deadline ? $this : new self($this->opens, $this->start, $deadline, $deadline->modify('+'.self::GRACE_DAYS.' days'));
+    }
+
+    /**
      * Gilt eine unbefristete Zuweisung in diesem Durchgang als bestätigt? Ja, wenn sie seit dem 1. Juni bestätigt,
      * genehmigt oder erfasst wurde.
      *

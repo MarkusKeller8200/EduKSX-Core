@@ -178,7 +178,7 @@ return [
     'inspector_reason_base_not_effective' => 'Manca il diritto di lettura corrispondente nello stesso ambito.',
     'inspector_reason_records_missing' => 'La richiesta non indica un identificativo valido del record.',
     'reviews' => 'Verifica annuale',
-    'review_intro' => 'Le assegnazioni senza data di fine vengono confermate al cambio dell’anno scolastico. Ciò che non è confermato entro il :deadline viene bloccato.',
+    'review_intro' => 'Le assegnazioni senza data di fine vengono confermate al cambio dell’anno scolastico. Ciò che non è confermato entro il :deadline viene bloccato. Se un’assegnazione inizia più tardi, restano 30 giorni dal suo inizio.',
     'review_none' => 'In questo ciclo non c’è più nulla da confermare.',
     'review_caption' => 'Assegnazioni ancora da confermare',
     'review_confirm' => 'Confermare',

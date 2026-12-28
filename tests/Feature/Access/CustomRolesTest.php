@@ -10,6 +10,8 @@ use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\AssignmentReview;
+use EduKSX\Core\Access\AssignmentRuleViolated;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\CustomRoleRefused;
 use EduKSX\Core\Access\CustomRoles;
@@ -22,6 +24,7 @@ use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -327,6 +330,81 @@ final class CustomRolesTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => self::role('konto-8', self::HEAD, ['site' => 'site-nord'])));
         self::role('konto-20', self::HEAD, ['site' => 'site-nord']);
         $this->assertNotSame([], self::refused(fn () => self::role('konto-20', 'ict.application_manager')));
+    }
+
+    /** R9, F125: Eine eigene Rolle unter einer Grundrolle mit Pflicht zum Enddatum verlangt ebenfalls eines, auch bei einem alten Antrag. */
+    public function test_expiry_follows_the_chain(): void
+    {
+        CustomRoles::create(self::ORG, 'org.pedagogy.trainee', 'pedagogy.intern', 'Praktikum Zyklus 3', 'konto-1');
+
+        $this->assertSame(['Diese Zuweisung braucht ein Enddatum (R9).'], self::refused(fn () => self::role('konto-20', 'org.pedagogy.trainee')));
+        $id = self::role('konto-20', 'org.pedagogy.trainee', ['site' => 'site-nord']);
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
+
+        // Antrag aus der Zeit vor der Regel: ohne Enddatum erfasst, noch nicht genehmigt
+        self::role('konto-2', 'org_admin');
+        $old = Assignments::request(new Assignment('person', 'konto-21', self::ORG, 'org.pedagogy.trainee', [], ['site' => 'site-nord'],
+            new DateTimeImmutable('2026-08-17T00:00:00Z'), new DateTimeImmutable('2027-08-01T00:00:00Z')), 'konto-1', true);
+        DB::table('access_assignments')->where('id', $old)->update(['valid_until' => null]);
+        $this->assertNotSame([], self::refused(fn () => Assignments::approve($old, 'konto-2')));
+        $this->assertSame(Assignments::REQUESTED, Assignments::state($old));
+    }
+
+    /** E47, F125: Kontrolle und Verwaltung bleiben getrennt, auch über eine eigene Rolle, in beiden Richtungen. */
+    public function test_separation_of_duties_follows_the_chain(): void
+    {
+        CustomRoles::create(self::ORG, 'org.ict.server_team', 'ict.system_admin', 'Serverteam', 'konto-1');
+
+        self::role('konto-20', 'governance.auditor');
+        $this->assertSame(['Kontrolle und Verwaltung liegen nie bei derselben Person (E47).'], self::refused(fn () => self::role('konto-20', 'org.ict.server_team')));
+        self::role('konto-21', 'org.ict.server_team');
+        $this->assertSame(['Kontrolle und Verwaltung liegen nie bei derselben Person (E47).'], self::refused(fn () => self::role('konto-21', 'governance.auditor')));
+    }
+
+    /** F13, F125: Eine eigene Rolle unter der Auskunftsrolle setzt ebenfalls eine Rolle der Schulverwaltung voraus. */
+    public function test_custom_subject_access_depends_on_administration(): void
+    {
+        CustomRoles::create(self::ORG, 'org.governance.disclosure', 'governance.subject_access', 'Auskunftsstelle', 'konto-1');
+
+        $this->assertNotSame([], self::refused(fn () => self::role('konto-20', 'org.governance.disclosure')));
+        $clerk = self::role('konto-20', 'administration.clerk');
+        $disclosure = self::role('konto-20', 'org.governance.disclosure');
+        $this->assertNotSame([], self::refused(fn () => Assignments::revoke($clerk, 'konto-1')));
+        Assignments::revoke($disclosure, 'konto-1');
+        Assignments::revoke($clerk, 'konto-1');
+        $this->assertSame(Assignments::REVOKED, Assignments::state($clerk));
+    }
+
+    /** F125: Bestehende Zuweisungen gegen eine Regel werden je Grund einmal gemeldet und bleiben unverändert. */
+    public function test_existing_violations_are_reported_once_and_unchanged(): void
+    {
+        CustomRoles::create(self::ORG, 'org.pedagogy.trainee', 'pedagogy.intern', 'Praktikum Zyklus 3', 'konto-1');
+        CustomRoles::create(self::ORG, 'org.ict.server_team', 'ict.system_admin', 'Serverteam', 'konto-1');
+        $trainee = self::role('konto-20', 'org.pedagogy.trainee', ['site' => 'site-nord']);
+        $server = self::role('konto-21', 'org.ict.server_team');
+        $auditor = self::role('konto-22', 'governance.auditor');
+        $this->assertSame([], Assignments::violations(self::ORG));
+        // Bestand aus der Zeit vor der Regel
+        DB::table('access_assignments')->where('id', $trainee)->update(['valid_until' => null]);
+        DB::table('access_assignments')->where('id', $auditor)->update(['subject' => 'konto-21']);
+        $before = DB::table('access_assignments')->orderBy('id')->get()->all();
+        Event::fake([AssignmentRuleViolated::class]);
+
+        $expected = [$trainee => ['expiry_missing'], $server => ['combination_forbidden'], $auditor => ['combination_forbidden']];
+        ksort($expected);
+        $this->assertSame($expected, Assignments::violations(self::ORG));
+        $this->artisan('eduksx:zuweisungen-pruefen')->expectsOutputToContain('neu gemeldet: 3')->assertSuccessful();
+        $this->assertSame(0, AssignmentReview::reportViolations());   // je Zuweisung und Grund einmal
+
+        Event::assertDispatchedTimes(AssignmentRuleViolated::class, 3);
+        Event::assertDispatched(AssignmentRuleViolated::class, fn (AssignmentRuleViolated $event): bool => $event->organizationId === self::ORG
+            && $event->assignmentId === $trainee && $event->reason === AssignmentRuleViolated::EXPIRY);
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.expiry_missing')->where('target_id', $trainee)->count());
+        $this->assertSame(2, DB::table('security_events')->where('action', 'access.assignment.combination_forbidden')->count());
+        $this->assertEquals($before, DB::table('access_assignments')->orderBy('id')->get()->all());
+
+        Assignments::revoke($auditor, 'konto-1');
+        $this->assertSame([$trainee => ['expiry_missing']], Assignments::violations(self::ORG));
     }
 
     /** Tabelle nach den Datenbank-Standards: Hauptobjekt der Organisation, jede Spalte mit Datenklasse und Beschreibung. */

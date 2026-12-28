@@ -178,7 +178,7 @@ return [
     'inspector_reason_base_not_effective' => 'Im selben Geltungsbereich fehlt das zugehörige Leserecht.',
     'inspector_reason_records_missing' => 'Die Anfrage nennt keine gültige Kennung des Datensatzes.',
     'reviews' => 'Jährliche Überprüfung',
-    'review_intro' => 'Zuweisungen ohne Enddatum werden zum Schuljahreswechsel bestätigt. Was bis :deadline nicht bestätigt ist, wird gesperrt.',
+    'review_intro' => 'Zuweisungen ohne Enddatum werden zum Schuljahreswechsel bestätigt. Was bis :deadline nicht bestätigt ist, wird gesperrt. Beginnt eine Zuweisung später, bleiben ab ihrem Beginn 30 Tage.',
     'review_none' => 'In diesem Durchgang ist nichts mehr zu bestätigen.',
     'review_caption' => 'Noch zu bestätigende Zuweisungen',
     'review_confirm' => 'Bestätigen',
