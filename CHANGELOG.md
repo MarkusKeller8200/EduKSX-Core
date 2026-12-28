@@ -12,7 +12,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Ereignis `Access\AssignmentRuleViolated`. Geändert oder gesperrt wird nichts; `Assignments::violations()` nennt den aktuellen Stand. Keine
   Migration. **Im Modul:** auf das Ereignis hören und die Rechteverwaltung der Schule benachrichtigen.
 
+- **Meldung unzulässiger Zuordnungen (#552):** Gibt eine schon veröffentlichte Zuordnung einer Rolle der Verwaltung das Recht für die
+  eingeschränkte Bearbeitung, meldet das derselbe tägliche Lauf je Version einmal, mit dem Ereignis `Access\MappingRuleViolated`. Geändert wird
+  nichts. Keine Migration. **Im Modul:** auf das Ereignis hören und die Rechteverwaltung der Schule benachrichtigen.
+
 ### Behoben
+- **Eingeschränkte Bearbeitung nie für die Systemadministration (#552):** Auch eine eigene Rolle unter der Systemadministration erhält dieses Recht nicht
+  mehr über die angepasste Zuordnung. Offene Entwürfe mit einer solchen Zuordnung lassen sich nicht mehr veröffentlichen.
 - **Eigene Rollen folgen den Regeln ihrer Grundrolle (#429):** Eine eigene Rolle der Schule verlangt ein Enddatum, wenn ihre Grundrolle es
   verlangt, und lässt sich unter der Systemadministration nicht mehr mit einer Kontrollrolle verbinden. Unter der Rolle für Auskunftsbegehren setzt
   sie ebenfalls eine Rolle der Schulverwaltung voraus. Offene Anträge ohne nötiges Enddatum lassen sich nicht mehr genehmigen, sondern sind neu

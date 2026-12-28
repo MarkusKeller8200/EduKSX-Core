@@ -499,6 +499,40 @@ final class RoleMappings
         return RoleMapping::problems($manifest, $custom);
     }
 
+    /**
+     * Veröffentlichte Zuordnungen, die einer Rolle das Recht für die eingeschränkte Bearbeitung geben, obwohl sie es nie
+     * erhält ({@see RoleMapping::restrictors()}), melden: je Version einmal im Sicherheitsprotokoll und mit
+     * {@see MappingRuleViolated}. Geändert wird nichts; die Schule veröffentlicht eine neue Zuordnung (F126).
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     *
+     * @return int Anzahl neuer Meldungen
+     */
+    public static function reportViolations(): int
+    {
+        self::assertWritable();
+        if (! Schema::hasColumn(SecurityLog::table(), 'hash_version')) {
+            return 0;   // ohne die Spalten des Ziels liesse sich nicht feststellen, was schon gemeldet ist
+        }
+        $action = 'access.mapping.restriction_forbidden';
+        $count = 0;
+        foreach (DB::table(self::TABLE)->where('state', self::PUBLISHED)->orderBy('id')->get() as $row) {
+            $id = (string) $row->id;
+            $organizationId = (string) $row->organization_id;
+            $manifest = [...self::template(), CustomRole::MANIFEST_KEY => CustomRoles::parents($organizationId)];
+            if (RoleMapping::restrictors($manifest, self::content($row)) === []
+                || DB::table(SecurityLog::table())->where('action', $action)->where('target_type', self::TARGET)->where('target_id', $id)->exists()) {
+                continue;
+            }
+            SecurityLog::step($action, ['type' => self::TARGET, 'id' => $id], null, $organizationId,
+                ['mapping_id' => $id, 'version' => (int) $row->version], null, Actor::system());
+            MappingRuleViolated::dispatch($organizationId, $id);
+            $count++;
+        }
+
+        return $count;
+    }
+
     /** @throws MappingRefused */
     private static function authorize(string $organizationId, string $by, string $right): void
     {

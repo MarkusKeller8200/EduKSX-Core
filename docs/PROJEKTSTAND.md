@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 28.12.2026 (102): Rollenkonzept 1.62 (F126, #552, für 0.14.0): Eigene Rollen unter der Systemadministration erhalten das Recht der
+> eingeschränkten Bearbeitung nie über die Zuordnung; Verstösse im Bestand meldet der tägliche Lauf. Keine Migration.
+>
 > Stand 28.12.2026 (101): Rollenkonzept 1.61 (F125, #429, für 0.14.0): Eigene Rollen folgen bei Enddatum und Funktionstrennung ihrer
 > Elternkette, die jährliche Überprüfung zählt erst ab Beginn, Verstösse im Bestand meldet der tägliche Lauf. Keine Migration.
 >

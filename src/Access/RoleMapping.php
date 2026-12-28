@@ -98,13 +98,47 @@ final class RoleMapping
                 if ($reason !== null) {
                     $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» {$reason}.";
                 }
-                if (in_array($role, AssignmentRules::NOT_WITH_GOVERNANCE, true) && AccessManifest::grantsRestriction($roles, $moduleRole)) {
+                if (self::isRestrictor($manifest, $role, $moduleRole)) {
                     $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» enthält das Recht für die eingeschränkte Bearbeitung; «{$role}» erhält es nie (E84 f, E47).";
                 }
             }
         }
 
         return $problems;
+    }
+
+    /**
+     * Funktionsrollen der Anpassung, die das Recht für die eingeschränkte Bearbeitung erhalten, obwohl sie es nie
+     * dürfen: `org_admin`, `ict.system_admin` und eigene Rollen darunter (E84 f, E47, F126).
+     *
+     * @param  array<array-key, mixed>  $manifest  mit den eigenen Rollen ({@see CustomRole::MANIFEST_KEY})
+     * @param  array<array-key, mixed>  $custom  Anpassung der Organisation
+     * @return list<string>
+     */
+    public static function restrictors(array $manifest, array $custom): array
+    {
+        $found = [];
+        foreach ($custom as $role => $moduleRoles) {
+            foreach (self::strings($moduleRoles) as $moduleRole) {
+                if (self::isRestrictor($manifest, (string) $role, $moduleRole)) {
+                    $found[] = (string) $role;
+                    break;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Gäbe diese Zuordnung das Recht für die eingeschränkte Bearbeitung einer Rolle, die es nie erhält?
+     *
+     * @param  array<array-key, mixed>  $manifest
+     */
+    private static function isRestrictor(array $manifest, string $role, string $moduleRole): bool
+    {
+        return array_intersect(CustomRole::sources($role, CustomRole::of($manifest)), AssignmentRules::NOT_WITH_GOVERNANCE) !== []
+            && AccessManifest::grantsRestriction(self::table($manifest, 'roles'), $moduleRole);
     }
 
     /**
