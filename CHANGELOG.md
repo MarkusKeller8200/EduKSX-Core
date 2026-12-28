@@ -27,6 +27,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   aus Archivangeboten, Einstellungen, Mail-Verbindungen, Servicekonten und deren Protokoll. Ein aktives Servicekonto ohne verantwortliche
   Person meldet das Ereignis `ServiceAccountResponsibleLost` und die neue Systemprüfung `service_accounts`; es läuft weiter. Keine Migration.
   **Im Modul:** auf das Ereignis hören; bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
+- **Wechsel der Einstufung wird gemeldet (#297; Rollenkonzept 1.67, F131):** Wechselt ein Recht mit einem Update von `*_protected` zu
+  `*_sensitive`, nennt das neue Ereignis `Access\RightsReclassified` die betroffenen Rollen, bevor das neue Recht wirkt; mit der Freigabe enden
+  die Delegationen dieser Rollen, Zuweisungen bleiben. Vorschau: `ManifestReleases::reclassified()`. Nur im lokalen Betrieb, keine Migration.
+  **Im Modul:** Das Ereignis den Personen mit `access.mappings.update` melden.
 - **Seite «Schulpräsidium» in der gemeinsamen Rechteverwaltung (#422; Rollenkonzept 1.66, F130):** Das Schulpräsidium bestätigt dort einen Halt
   und das Aufheben der eingeschränkten Bearbeitung, wenn es keine zweite Person mit dem Recht gibt, und entsperrt lokal den einzigen
   Organisations-Admin (Eingabe der Kennung, neutrale Antwort). Keine Migration. **Im Modul:** Mit Ident die Seite selbst verlinken

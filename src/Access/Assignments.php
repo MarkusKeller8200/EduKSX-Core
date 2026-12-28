@@ -582,8 +582,26 @@ final class Assignments
     /** Abhängige Delegationen beenden: wirksame und gesperrte werden entzogen, offene Anträge abgelehnt (R36). */
     private static function endDelegations(string $organizationId, string $sourceId, string $by): void
     {
+        self::endDelegationRows($organizationId, DB::table(self::TABLE)->where('delegated_from', $sourceId), $by);
+    }
+
+    /**
+     * Delegationen dieser Funktionsrollen beenden, die Zuweisungen bleiben (E77 p, #297): Ihr Recht `*_protected` ist
+     * weggefallen, und der Nachfolger `*_sensitive` soll nicht über eine Delegation dazukommen.
+     *
+     * @internal für {@see ManifestReleases::approve()}, das die Befugnis prüft und die Sperre der Organisation hält
+     *
+     * @param  list<string>  $roles
+     */
+    public static function endDelegationsOf(string $organizationId, array $roles, string $by): void
+    {
+        self::endDelegationRows($organizationId, DB::table(self::TABLE)->whereNotNull('delegated_from')->whereIn('function_role', $roles), $by);
+    }
+
+    private static function endDelegationRows(string $organizationId, Builder $query, string $by): void
+    {
         $now = self::now();
-        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('delegated_from', $sourceId)
+        $rows = $query->where('organization_id', $organizationId)
             ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->lockForUpdate()->get();
         foreach ($rows as $row) {
             $open = $row->state === self::REQUESTED;
