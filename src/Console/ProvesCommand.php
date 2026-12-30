@@ -30,9 +30,10 @@ trait ProvesCommand
      * @param  bool  $setup  Erste Einrichtung: in Entwicklung und Test genügt eine Person (SB3)
      * @param  bool  $always  Schutz geht vor Nachweis: läuft auch, wenn sich der Eintrag nicht schreiben lässt (NK4)
      * @param  bool  $ownNotice  Der Schritt meldet seine Ausführung selbst
+     * @param  (Closure(): list<string>)|null  $check  was dem Schritt noch fehlt; geprüft beim Antrag und beim Bestätigen
      */
     private function proven(string $area, string $step, Closure $run, ?string $organizationId = null, ?string $account = null, array $scope = [],
-        bool $two = false, bool $setup = false, bool $always = false, bool $ownNotice = false): int
+        bool $two = false, bool $setup = false, bool $always = false, bool $ownNotice = false, ?Closure $check = null): int
     {
         $two = $two && ! ($setup && CommandProof::setupAlone());
         $organizationId = $organizationId !== null && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $organizationId) === 1 ? strtolower($organizationId) : null;
@@ -45,7 +46,7 @@ trait ProvesCommand
             return self::FAILURE;
         }
         try {
-            $problems = $proof->problems($two);
+            $problems = $proof->problems($two) ?: ($check !== null ? $check() : []);
             if ($problems !== []) {
                 throw new AssignmentRefused($problems);
             }

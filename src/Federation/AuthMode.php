@@ -62,6 +62,9 @@ final class AuthMode
     /** @var (Closure(string): bool)|null */
     private static ?Closure $functionalRoles = null;
 
+    /** @var (Closure(string): ?string)|null */
+    private static ?Closure $switchCheck = null;
+
     /** @var (Closure(): bool)|null */
     private static ?Closure $linkedPaused = null;
 
@@ -155,6 +158,18 @@ final class AuthMode
                     throw AuthModeRefused::because('emergency_missing');
                 }
             }
+            if ($mode !== $from) {
+                DB::transaction(function () use ($mode, $provider, $admin): void {
+                    $refusal = $mode !== 'local' && self::$switchCheck !== null ? (self::$switchCheck)($mode) : null;
+                    if ($refusal !== null) {
+                        throw AuthModeRefused::because($refusal);
+                    }
+                    self::store($mode, $provider, $mode === 'local' ? 'step_up' : 'probe');
+                    if ($mode === 'local') {
+                        PasskeyEnforcement::endForLocalMode($admin);
+                    }
+                });
+            }
         } catch (AuthModeRefused $e) {
             self::log('auth.mode_refused', $accountId, ['to' => in_array($mode, self::MODES, true) ? $mode : 'unknown'], $e->reason);
 
@@ -164,12 +179,6 @@ final class AuthMode
         if ($mode === $from) {
             return;
         }
-        DB::transaction(function () use ($mode, $provider, $admin): void {
-            self::store($mode, $provider, $mode === 'local' ? 'step_up' : 'probe');
-            if ($mode === 'local') {
-                PasskeyEnforcement::endForLocalMode($admin);
-            }
-        });
         self::log('auth.mode_changed', $accountId, ['from' => $from, 'to' => $mode, 'provider' => $provider]);
         if ($mode !== 'local' && $accounts instanceof ModeAccounts) {
             $accounts->revokeLocalSessions($admin);
@@ -250,6 +259,18 @@ final class AuthMode
     public static function linkedPausedUsing(?Closure $check): void
     {
         self::$linkedPaused = $check;
+    }
+
+    /**
+     * Prüfung des Core vor dem Wechsel weg von `local`, in derselben Transaktion wie der Wechsel (KONZEPT-ROLLEN §8p PE2, #563); setzt der CoreServiceProvider.
+     *
+     * @internal
+     *
+     * @param  (Closure(string): ?string)|null  $check  Modus → Grund aus {@see AuthModeRefused::REASONS} oder null
+     */
+    public static function switchCheckUsing(?Closure $check): void
+    {
+        self::$switchCheck = $check;
     }
 
     private static function mayStayLocal(AccountResolver $accounts, Authenticatable $account): bool

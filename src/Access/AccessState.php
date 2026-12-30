@@ -256,6 +256,7 @@ final class AccessState
             foreach ($changes as $change) {
                 self::put(self::IDENT, $organizationId, $change['kind'], $change['id'], $change['effect'], $version, null);
             }
+            self::platformChanged($organizationId, $changes);
             self::releaseKept($organizationId, false);
             if ($version === $known + 1) {
                 self::states($organizationId, self::IDENT)->update(['security_version' => $version, 'updated_at' => self::now()]);
@@ -313,6 +314,8 @@ final class AccessState
             foreach ($state['entries'] as $entry) {
                 self::put(self::IDENT, $organizationId, $entry['kind'], $entry['id'], $entry['effect'], $entry['security_version'], CarbonImmutable::parse($entry['effective_at'])->utc());
             }
+            // nur was seit dem letzten lückenlosen Stand dazukam: der volle Stand nennt auch alte Entzüge
+            self::platformChanged($organizationId, array_values(array_filter($state['entries'], fn (array $entry): bool => $entry['security_version'] > $known)));
             self::releaseKept($organizationId, $state['complete']);
             $now = self::now();
             self::states($organizationId, self::IDENT)->update(['security_version' => $state['security_version'], 'updated_at' => $now]);
@@ -353,6 +356,7 @@ final class AccessState
             $version = self::lock($organizationId, self::LOCAL)['security_version'] + 1;
             $now = self::now();
             self::put(self::LOCAL, $organizationId, $change[0]['kind'], $change[0]['id'], $change[0]['effect'], $version, $now);
+            self::platformChanged($organizationId, array_values(array_filter($change, fn (array $one): bool => $one['kind'] === self::ACCOUNT)));
             if ($change[0]['effect'] === 'unlocked') {   // auch die Sperre unklarer Herkunft, eine belegte aus Ident bleibt
                 self::entries($organizationId, self::LOCAL)->where('kind', $change[0]['kind'])->where('entry_id', $change[0]['id'])->where('kept_from', $change[0]['id'])->delete();
             }
@@ -1054,9 +1058,22 @@ final class AccessState
      *
      * @internal
      */
-    public static function hold(string $organizationId): void
+    public static function hold(string $organizationId, string $source = self::LOCAL): void
     {
-        self::lock(strtolower($organizationId), self::LOCAL);
+        self::lock(strtolower($organizationId), $source);
+    }
+
+    /**
+     * Neue Meldungen zur Plattform: Bestätigungen vor dem Wechsel zu Ident verfallen sofort (KONZEPT-ROLLEN §8p PE3). Eine Aufhebung
+     * zählt auch, denn vorher war gesperrt.
+     *
+     * @param  list<array{kind: string, id: string, ...}>  $changes
+     */
+    private static function platformChanged(string $organizationId, array $changes): void
+    {
+        if ($organizationId === self::PLATFORM && $changes !== []) {
+            PlatformRelease::withdrawn($changes);
+        }
     }
 
     /**

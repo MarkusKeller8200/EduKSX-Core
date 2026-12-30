@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\EmergencyAccountSetup;
 use EduKSX\Core\Access\PlatformAssignments;
+use EduKSX\Core\Access\PlatformRelease;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\PasswordRules;
 use EduKSX\Core\Auth\StepUp;
@@ -102,6 +103,9 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $request->setUserResolver(fn (): ?Authenticatable => $this->accounts->find(self::ADMIN));
         FederatedLogin::complete($request, $identity, $this->accounts);
         StepUp::confirmed($request);
+        if (! DB::table(PlatformRelease::TABLE)->exists()) {
+            self::releaseSwitch('federated', self::ADMIN, self::PERSON);
+        }
         AuthMode::switchTo($request, 'federated', $this->accounts->find(self::ADMIN) ?? throw new LogicException);
     }
 
@@ -729,7 +733,7 @@ final class CoreEmergencyAccounts implements AccountResolver, EmergencyAccounts
 
     public function isExternal(Authenticatable $account): bool
     {
-        return false;
+        return ($this->accounts[(string) $account->getAuthIdentifier()]['external'] ?? false) === true;
     }
 
     public function emergencyAccountsReady(): bool

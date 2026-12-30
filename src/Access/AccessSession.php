@@ -129,6 +129,20 @@ final class AccessSession
      */
     public static function platformRolesOf(string $account): ?array
     {
+        $entries = self::platformEntriesOf($account);
+
+        return $entries === null ? null : array_values(array_unique(array_map(fn (PlatformEntry $entry): string => $entry->role, $entries)));
+    }
+
+    /**
+     * Wie {@see platformRolesOf()}, mit den Einträgen des Tokens.
+     *
+     * @internal für {@see PlatformRelease}
+     *
+     * @return list<PlatformEntry>|null
+     */
+    public static function platformEntriesOf(string $account): ?array
+    {
         $request = AccessState::beside() ? self::current() : null;
         if ($request === null || ! self::viaIdent($request) || Federation::currentAccount() !== $account) {
             return null;
@@ -139,7 +153,7 @@ final class AccessSession
             return [];
         }
 
-        return array_values(array_unique(array_map(fn (PlatformEntry $entry): string => $entry->role, AccessState::allowedPlatform($claim))));
+        return AccessState::allowedPlatform($claim);
     }
 
     /**

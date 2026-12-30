@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Plattformrollen beim Anschluss an EduKSX-Ident, Schritt 2 (#563):** Der Wechsel des Anmeldemodus zu Ident braucht eine Freigabe. Zuerst
+  bestätigen zwei Personen auf der Seite «Plattformbetrieb» ihre Betriebsrolle aus Ident, dann geben zwei Personen mit `eduksx:ident-wechsel` frei;
+  beides gilt höchstens 7 Tage. Ein Konto mit lokaler Betriebsrolle verknüpft sich erst, wenn Ident ihm die Rolle auch gibt. Bis zum Stichtag setzt
+  `eduksx:plattformbetrieb` die Betriebsrolle weiterhin, solange weniger als zwei wirken. **Migration:**
+  `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`, dann `migrate`; ohne sie ist der Wechsel gesperrt. **Im Modul:** Texte für
+  die Gründe `release_missing`, `operators_missing` und `services_unannounced` von `AuthModeRefused` ergänzen; eine überschriebene Ansicht
+  `access.platform` anpassen (Abschnitt `cutover`).
 - **Plattformrollen beim Anschluss an EduKSX-Ident, Schritt 1 (#563):** Mit dem Wechsel des Anmeldemodus, spätestens 30 Tage nach dem Eintragen von
   Ident, ruhen alle lokalen Plattformrollen ausser den fachlichen und jenen der Notfallkonten. Neu gilt das auch für Servicekonten: Ihre
   Plattformrolle ruht, und ihre bisherigen Tokens enden, frühestens 14 Tage nach der Ankündigung. Offene Anträge und Vorschläge verfallen. Der

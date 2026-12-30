@@ -49,6 +49,7 @@ final class TableKinds
         'access_platform_audit_requests' => TableKind::Helper,   // Auskunft zu zweit aus dem Protokoll der Plattform (RO16 PP6, #343): ohne Organisation, höchstens 24 h
         'access_role_proposals' => TableKind::Helper,         // Vorschläge aus der Übernahme bestehender Rollen (#292); ohne Organisation bei Plattformrollen
         'access_emergency_grants' => TableKind::Helper,       // Notfallzugriff des Plattformbetriebs (#316): Verweise, Anlass und Auftragsreferenz, keine Fachdaten
+        'access_platform_cutover_marks' => TableKind::Helper,   // Bestätigungen und Freigabe vor dem Wechsel zu Ident (#563): Konto und Zeitpunkt, höchstens 7 Tage
         'access_mappings' => TableKind::Organization,      // Versionen der anpassbaren Zuordnung (Etappe 2c)
         'access_custom_roles' => TableKind::Organization,   // eigene Rollen der Schule (Etappe 2c)
         'access_manifest_releases' => TableKind::Organization,   // freigegebener Stand des Manifests je Organisation (Etappe 2c)

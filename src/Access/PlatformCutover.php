@@ -116,7 +116,7 @@ final class PlatformCutover
         $end = AccessState::connected() ? self::endsAt() : null;
         $now = CarbonImmutable::now('UTC');
         $key = 'eduksx:platform-cutover:'.$now->format('Y-m-d');
-        if ($end === null || self::reached() || $now->lessThan($end->subDays(LocalStanding::TRANSITION_DAYS - self::WARN_FROM_DAY))
+        if ($end === null || self::reached() || (PlatformRelease::applies() && PlatformRelease::missing() === []) || $now->lessThan($end->subDays(LocalStanding::TRANSITION_DAYS - self::WARN_FROM_DAY))
             || ! Cache::add($key, 1, 86400)) {
             return false;
         }

@@ -15,6 +15,7 @@ namespace EduKSX\Core\Federation;
  * - `organizationId`: Zielorganisation des Tokens (`eduksx_roles.organization_id`), nur beim Anbieter für Ident (#232);
  *   nur im Speicher, nie als UUID in der Sitzung (Auflage Q7 aus #184; die Modulliste hält nur ihren Hash)
  * - `issuedAt`: `iat` des ID-Tokens, für den Vergleich mit einer Abmeldung beim Anbieter (#415)
+ * - `platformOperator`: Das Token von Ident nennt die Betriebsrolle dieses Moduls; nur für das Verknüpfen (#563), nur ja oder nein
  *
  * @experimental
  */
@@ -31,11 +32,18 @@ final readonly class Identity
         public ?string $objectId = null,
         public ?string $organizationId = null,
         public ?int $issuedAt = null,
+        public bool $platformOperator = false,
     ) {}
 
     /** Dieselbe Person ohne Organisation, für Installationen «nur Anmeldung» (#487). */
     public function withoutOrganization(): self
     {
-        return new self($this->provider, $this->issuer, $this->subject, $this->providerFactor, $this->freshFactor, $this->sid, $this->tenantId, $this->objectId, null, $this->issuedAt);
+        return new self($this->provider, $this->issuer, $this->subject, $this->providerFactor, $this->freshFactor, $this->sid, $this->tenantId, $this->objectId, null, $this->issuedAt, $this->platformOperator);
+    }
+
+    /** @internal */
+    public function withPlatformOperator(bool $operator): self
+    {
+        return new self($this->provider, $this->issuer, $this->subject, $this->providerFactor, $this->freshFactor, $this->sid, $this->tenantId, $this->objectId, $this->organizationId, $this->issuedAt, $operator);
     }
 }
