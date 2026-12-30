@@ -1,0 +1,108 @@
+# Anleitung: Organisationen in PostgreSQL trennen (Row-Level Security)
+
+Stand: 30.12.2026 · gehört zum DB-Standard (B1 Regel 4, B5, DB-E5) und zu PRUEFAUFTRAG-RLS §3.2 in EduKSX-Architektur · #566
+
+Heute trennt der Scope im Modell die Schulen. Row-Level Security ist die zweite Schicht dahinter: Vergisst der Code einen
+Filter, liefert PostgreSQL trotzdem nur Zeilen der eigenen Organisation, ohne Kontext gar keine. Sie ersetzt weder den Scope
+noch die Prüfung der Rechte. Mit SQLite wirkt sie nicht.
+
+Der Core stellt die Werkzeuge bereit und schaltet nichts von selbst ein. Jeder Schritt hat einen Status für das Issue des
+Moduls: Offen, In Arbeit, Im Test, Erledigt.
+
+| Nr. | Schritt | Ergebnis | Status |
+| --- | --- | --- | --- |
+| 1 | Zugänge einrichten | Anwendung ohne Sonderrechte | Offen |
+| 2 | Geprüfte Organisation und Middleware | Anfragen laufen im Kontext | Offen |
+| 3 | Aufträge und Befehle | Kontext auch im Hintergrund | Offen |
+| 4 | Migration mit Richtlinien | Tabellen «Organisation» sind geschützt | Offen |
+| 5 | Sicherung und Zurückspielen | eigene Zugänge, vollständige Sicherung | Offen |
+| 6 | Prüfen | Konformitätstest und `eduksx:trennung-pruefen` grün | Offen |
+
+## 1. Zugänge einrichten
+
+`php artisan eduksx:datenbank-zugaenge <datenbank> --schema=<schema>` gibt das SQL aus. Der Core führt es nicht aus; das macht
+einmal die Verwaltung des Datenbankservers. Bestehende Tabellen des Schemas gehen dabei an den Zugang `…_migrate` über.
+
+| Zugang | Zweck | Umgeht die Trennung |
+| --- | --- | --- |
+| `<modul>_runtime` | Anwendung und Warteschlange | nein |
+| `<modul>_migrate` | Migrationen, Eigentümer der Tabellen | nein |
+| `<modul>_readonly` | Auswertung, nur lesen | nein |
+| `<modul>_platform_backup` | Sicherung, nur lesen | ja |
+| `<modul>_platform_migrate` | Datenmigration und Zurückspielen | ja |
+| `<modul>_platform_admin` | protokollierte Abfrage über alle Organisationen | ja |
+
+- Kennwörter der Zugänge `platform_…` stehen nie in der Umgebung der Anwendung, nur in jener des einzelnen Befehls.
+- `search_path` in `config/database.php` weglassen: Er hängt an der Rolle. Hinter PgBouncer (`transaction`) träfe die
+  Einstellung je Verbindung sonst eine fremde Verbindung.
+
+## 2. Anfragen
+
+Im ServiceProvider des Moduls, in `boot()`:
+
+```php
+RowSecurity::organizationUsing(
+    fn (Request $request): ?string => $request->session()->get('organization_id'),         // gewählt
+    fn (Authenticatable $account, string $id): bool => $account->isMemberOf($id),          // Mitglied?
+);
+Route::middleware(['web', 'auth', 'eduksx.organization'])->group(…);
+```
+
+- Ohne Mitgliedschaft antwortet die Middleware mit 403. Bei einem Dienst gilt die Organisation aus dem geprüften Token.
+- Die Anfrage läuft in einer Transaktion. Aufrufe an fremde Dienste gehören nicht hinein, sondern in einen Auftrag oder in
+  `DB::afterCommit()`. Dort gilt kein Kontext mehr; wer Daten braucht, ruft `RowSecurity::run()` auf.
+- Nur auf Routen setzen, die geschützte Tabellen brauchen: Wer ins Sicherheitsprotokoll schreibt, hält dessen Ende bis zum
+  Schluss der Anfrage. Andere Einträge warten so lange.
+- Bricht PostgreSQL die Transaktion ab, sind auch Einträge im Protokoll weg. Die Antwort ist dann ein Fehler, und
+  `database.request_aborted` hält fest, dass etwas fehlt.
+
+## 3. Aufträge und Befehle
+
+```php
+public function middleware(): array { return [new OrganizationJob]; }     // liest $this->organizationId
+RowSecurity::run($organizationId, fn () => Term::query()->get());         // Befehl, je Organisation einzeln
+```
+
+Die Nutzlast trägt nur IDs: Eloquent-Modelle lädt Laravel vor der Middleware, also ohne Kontext. Auch `failed()` läuft ohne.
+
+## 4. Migration
+
+```php
+Schema::create('terms', …);
+RowSecurity::protect('terms');       // down(): RowSecurity::unprotect('terms')
+```
+
+- Eine Datenmigration über alle Organisationen läuft getrennt von der Änderung am Schema, mit dem Zugang `…_platform_migrate`
+  (`RowSecurity::unfiltered()`). In derselben Migration wartete der zweite Zugang auf die Sperre des ersten.
+- Views liest PostgreSQL mit den Rechten der Eigentümerin: mit `security_invoker = true` anlegen. Materialisierte Views kennen
+  keine Richtlinie; sie enthalten keine Daten mehrerer Organisationen, die die Anwendung lesen darf.
+- Vier Tabellen des Core sind ausgenommen (`RowSecurity::CORE_EXEMPT`), dort trennt weiterhin nur der Code:
+
+| Tabelle | Grund |
+| --- | --- |
+| `access_assignments` | aus ihr ergibt sich erst, in welcher Organisation ein Konto etwas darf |
+| `access_mappings`, `access_custom_roles` | bestimmen, welche Rechte eine Zuweisung gibt |
+| `access_manifest_releases` | freigegebener Stand, wird mit den Rechten zusammen gelesen |
+
+## 5. Sicherung
+
+- `EDUKSX_BACKUP_CONNECTION` (Zugang `…_platform_backup`) und `EDUKSX_RESTORE_CONNECTION` (`…_platform_migrate`) nennen
+  Verbindungen aus `config/database.php`. Ohne sie bricht die Sicherung ab, sobald eine Tabelle geschützt ist. So entsteht
+  keine unvollständige Sicherung.
+- Rückrufe in `ErasureRegister` und `BackupRestore::after()` erhalten zusätzlich den Namen der Verbindung und verwenden sie.
+
+## 6. Prüfen
+
+- Konformitätstest des Moduls: `$this->assertRowSecurityConforms()`. Er braucht PostgreSQL.
+- Auf dem Server: `php artisan eduksx:trennung-pruefen`, nach jeder Einrichtung und nach jedem Update.
+- `Security\AcrossOrganizations::run()` ist der einzige Weg der Anwendung über alle Organisationen: nur als Befehl, mit
+  Auftrag und Zweck im Sicherheitsprotokoll.
+
+## Grenzen und offene Punkte
+
+| Punkt | Status |
+| --- | --- |
+| Vier Tabellen des Core ohne Richtlinie: bleiben ausgenommen (Entscheid Markus per Kachel, 31.12.2026) | Erledigt |
+| Lasttest mit gleichzeitigen Anfragen, die protokollieren, vor dem ersten Einsatz | Offen |
+| PgBouncer in der CI: Die Workflows starten ihn nicht, `PgBouncerTest` läuft dort übersprungen | Offen |
+| Erstes Modul umstellen | Offen |

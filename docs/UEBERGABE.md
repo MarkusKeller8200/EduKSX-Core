@@ -79,7 +79,7 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | #516, Schritt 2 | umgesetzt (F138 i), keine Migration. Module mit überschriebener Ansicht `access.reviews` passen sie an | Im Test |
 | #563, Schritt 1 | umgesetzt (Rollenkonzept F139), keine Migration. Module hören auf `PlatformRoleRested` und `ServicePlatformRoleEnding` | Im Test |
 | #563, Schritt 2 | umgesetzt (F139 i bis o), eine Migration (`access_platform_cutover_marks`). Module zeigen drei neue Gründe beim Moduswechsel an und passen eine überschriebene Ansicht `access.platform` an. EduKSX-Ident muss im Token `valid_from` der Plattformrolle nennen, sonst kann niemand bestätigen | Im Test |
-| #566 | zuletzt, mehrere Pull Requests | Offen |
+| #566 | umgesetzt ([Anleitung](ANLEITUNG-MANDANTENTRENNUNG.md)), nichts von selbst eingeschaltet, keine Migration. Vier Tabellen des Core bleiben ohne Richtlinie (Entscheid vom 31.12.2026). Offen: Lasttest vor dem ersten Einsatz, PgBouncer in der CI (Workflows starten ihn nicht, `PgBouncerTest` dort übersprungen) | Im Test |
 | #568 | erst nach EduKSX-Ident #230 | Offen |
 | #585 | offene Belege auf test aus 0.14.0, noch `triage` | Offen |
 

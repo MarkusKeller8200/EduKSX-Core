@@ -35,7 +35,7 @@ return [
     'Backup' => ['schicht' => 'fach', 'kurz' => 'Datensicherung: Liste, Schalter, verschlüsselter Dump', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null], // #277, #278
     'Archive' => ['schicht' => 'fach', 'kurz' => 'Archivangebot', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 67], // Ziel 70 %
     'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung, AHV-Nummer', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
-    'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
+    'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten, Trennung in PostgreSQL', 'suiten' => ['feature', 'integration'], 'abdeckung' => 85, 'msi' => 70],
     'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
     'Logging' => ['schicht' => 'dienste', 'kurz' => 'Protokollierung, Debug', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 59], // Ziel 70 %
     'Spreadsheet' => ['schicht' => 'basis', 'kurz' => 'Excel und CSV lesen und schreiben', 'suiten' => ['unit', 'feature'], 'abdeckung' => 85, 'msi' => null], // #96

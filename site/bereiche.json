@@ -60,7 +60,7 @@
         },
         "Database": {
             "schicht": "basis",
-            "kurz": "StrictSchema, Tabellenarten"
+            "kurz": "StrictSchema, Tabellenarten, Trennung in PostgreSQL"
         },
         "Eloquent": {
             "schicht": "basis",
@@ -262,6 +262,11 @@
         },
         {
             "von": "Backup",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Backup",
             "nach": "Erasure",
             "rueckbezug": false
         },
@@ -303,6 +308,11 @@
         {
             "von": "Console",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Database",
             "rueckbezug": false
         },
         {
@@ -451,6 +461,16 @@
             "rueckbezug": false
         },
         {
+            "von": "Database",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Erasure",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
             "von": "Erasure",
             "nach": "Security",
             "rueckbezug": false
@@ -543,6 +563,11 @@
         {
             "von": "Http",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Database",
             "rueckbezug": false
         },
         {
@@ -693,6 +718,11 @@
         {
             "von": "Security",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Security",
+            "nach": "Database",
             "rueckbezug": false
         },
         {

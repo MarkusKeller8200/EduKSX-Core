@@ -42,6 +42,7 @@ use EduKSX\Core\Console\AuthModeCommand;
 use EduKSX\Core\Console\BackupCommand;
 use EduKSX\Core\Console\BackupListCommand;
 use EduKSX\Core\Console\BackupRestoreCommand;
+use EduKSX\Core\Console\DatabaseRolesCommand;
 use EduKSX\Core\Console\DebugCommand;
 use EduKSX\Core\Console\EmergencyAccountCommand;
 use EduKSX\Core\Console\EmergencyRoleCommand;
@@ -64,9 +65,11 @@ use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\RoleTakeoverCommand;
+use EduKSX\Core\Console\RowSecurityCommand;
 use EduKSX\Core\Console\SecondFactorCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Database\CacheTable;
+use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\IdentReconciliation;
@@ -108,8 +111,10 @@ use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EndFederatedSession;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
+use EduKSX\Core\Http\Middleware\ScopeToOrganization;
 use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
+use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Http\Middleware\ThrottleFunction;
 use EduKSX\Core\Http\SearchIndex;
 use EduKSX\Core\Logging\OrganizationDebug;
@@ -137,10 +142,12 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -245,7 +252,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -483,6 +490,23 @@ final class CoreServiceProvider extends ServiceProvider
         }
 
         $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.organization', ScopeToOrganization::class);
+        // nach Anmeldung, Claim von Ident und Token eines Dienstes, vor den Modellen aus der Adresse (#566); nur wenn das Modul den
+        // Datenbankkontext eingerichtet hat, sonst bleibt die Reihenfolge, wie sie ist
+        $this->app->booted(function (): void {
+            if (! RowSecurity::configured()) {
+                return;
+            }
+            $this->callAfterResolving(Kernel::class, function (Kernel $kernel): void {
+                if (! $kernel instanceof HttpKernel) {
+                    return;
+                }
+                $kernel->addToMiddlewarePriorityBefore(SubstituteBindings::class, ScopeToOrganization::class);
+                foreach ([EndFederatedSession::class, SessionTimeout::class, ResolveIdentClaims::class, AuthenticateServiceToken::class] as $before) {
+                    $kernel->addToMiddlewarePriorityBefore(ScopeToOrganization::class, $before);
+                }
+            });
+        });
         $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
         $this->app->make('router')->aliasMiddleware('eduksx.throttle', ThrottleFunction::class);
         $this->app->make('router')->aliasMiddleware('eduksx.ident-claims', ResolveIdentClaims::class);

@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Trennung der Organisationen in der Datenbank (#566):** Module können ihre Tabellen in PostgreSQL mit Row-Level Security schützen
+  (`Database\RowSecurity`, Middleware `eduksx.organization`, `Database\OrganizationJob`). Vergisst der Code einen Filter, liefert die Datenbank
+  trotzdem nur Zeilen der eigenen Organisation. Dazu `eduksx:datenbank-zugaenge` (SQL für getrennte Zugänge), `eduksx:trennung-pruefen`,
+  `Security\AcrossOrganizations` (protokollierte Abfrage über alle Organisationen) und `assertRowSecurityConforms()`. Nichts davon ist von
+  selbst eingeschaltet, keine Migration. **Im Modul:** `docs/ANLEITUNG-MANDANTENTRENNUNG.md`. Mit geschützten Tabellen brauchen Sicherung und
+  Zurückspielen eigene Zugänge (`EDUKSX_BACKUP_CONNECTION`, `EDUKSX_RESTORE_CONNECTION`). Rückrufe von `ErasureRegister` und
+  `BackupRestore::after()` erhalten zusätzlich den Namen der Verbindung; bestehende laufen unverändert.
 - **Plattformrollen beim Anschluss an EduKSX-Ident, Schritt 2 (#563):** Der Wechsel des Anmeldemodus zu Ident braucht eine Freigabe. Zuerst
   bestätigen zwei Personen auf der Seite «Plattformbetrieb» ihre Betriebsrolle aus Ident, dann geben zwei Personen mit `eduksx:ident-wechsel` frei;
   beides gilt höchstens 7 Tage. Ein Konto mit lokaler Betriebsrolle verknüpft sich erst, wenn Ident ihm die Rolle auch gibt. Bis zum Stichtag setzt
