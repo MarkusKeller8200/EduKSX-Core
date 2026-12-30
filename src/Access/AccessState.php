@@ -180,6 +180,7 @@ final class AccessState
     {
         return array_values(array_filter([
             RestRegister::ready() ? null : 'Ruheregister mit eigenem Schlüssel und eigener Ablage ausserhalb des Speichers (EDUKSX_REST_REGISTER_KEY, EDUKSX_REST_REGISTER_PATH), begonnen mit eduksx:ruheregister --einrichten',
+            RestRegister::backupDays() !== null ? null : 'Aufbewahrung der Sicherungen für das Kürzen des Ruheregisters (EDUKSX_REST_REGISTER_BACKUP_DAYS)',
             config('eduksx.ident_reconciliation.enabled') === true ? null : 'Bestandsabgleich mit Ident (EDUKSX_IDENT_RECONCILIATION)',
             config('eduksx.service_accounts.check_responsible') === true ? null : 'Prüfung der verantwortlichen Personen von Servicekonten (EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE)',
             config('eduksx.access_state.local_production') === true ? null : 'Bestätigung des lokalen Betriebs in Produktion (EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION)',

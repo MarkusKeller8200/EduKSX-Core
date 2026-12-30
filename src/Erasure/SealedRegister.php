@@ -6,7 +6,7 @@ use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
- * Register ausserhalb der Datenbank, nur anhängend: verschlüsselte Zeilen in Monatsdateien, jede mit dem Hash der Zeile
+ * Register ausserhalb der Datenbank, nur anhängend, ausser beim Kürzen ({@see replace()}): verschlüsselte Zeilen in Monatsdateien, jede mit dem Hash der Zeile
  * davor. Gemeinsamer Bau des Löschregisters ({@see ErasureRegister}, DB-Standard B3) und des Ruheregisters der lokalen
  * Zuweisungen (`Access\RestRegister`, #442); jedes hat eigenen Ordner, eigenen Schlüssel und eigenes Format. Was eine
  * Zeile enthält und was sie bewirkt, legt das Register selbst fest.
@@ -174,7 +174,8 @@ final class SealedRegister
         if (! @mkdir($target, 0700)) {
             throw $this->unavailable('ist nicht beschreibbar.');
         }
-        foreach ([...$this->files(), $this->directory.'/'.self::HEADER] as $file) {
+        // der Kopf zuerst: Endet der Prozess hier, gilt das Register sofort als unlesbar und nicht als unversehrt
+        foreach ([$this->directory.'/'.self::HEADER, ...$this->files()] as $file) {
             if (is_file($file) && ! @rename($file, $target.'/'.basename($file))) {
                 foreach (glob($target.'/*') ?: [] as $moved) {
                     @rename($moved, $this->directory.'/'.basename($moved));   // ganz oder gar nicht
@@ -195,12 +196,149 @@ final class SealedRegister
     public function restore(string $archive): void
     {
         $this->archive();
-        foreach (glob($archive.'/*') ?: [] as $file) {
-            if (! @rename($file, $this->directory.'/'.basename($file))) {
+        $this->takeFrom($archive);
+        @rmdir($archive);
+    }
+
+    /** Dateien aus einem Unterordner übernehmen, den Kopf zuletzt; vorhandene nie überschreiben. */
+    private function takeFrom(string $source): void
+    {
+        foreach ([...(glob($source.'/register-*.jsonl') ?: []), $source.'/'.self::HEADER] as $file) {
+            $target = $this->directory.'/'.basename($file);
+            if (is_file($target) || ! @rename($file, $target)) {
                 throw $this->unavailable('ist nicht beschreibbar.');
             }
         }
-        @rmdir($archive);
+    }
+
+    /**
+     * Fehlt der Kopf, weil ein Prozess mitten in {@see archive()} oder {@see replace()} endete: das bisherige Register
+     * zurückholen, aber nur, wenn es genau mit dieser Zeile endet.
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public function recover(string $position): bool
+    {
+        if (is_file($this->directory.'/'.self::HEADER)) {
+            return false;
+        }
+        $archives = glob($this->directory.'/alt-*', GLOB_ONLYDIR) ?: [];
+        rsort($archives);
+        foreach ($archives as $archive) {
+            if (! is_file($archive.'/'.self::HEADER)) {
+                continue;
+            }
+            $kept = new self($this->label, $this->format, $archive, $this->config, $this->keyName, $this->prefix);
+            if (hash_equals($position, $kept->position())) {
+                $this->restore($archive);
+
+                return true;
+            }
+            $names = array_map(basename(...), $kept->files());
+            $here = $this->files();
+            if ($here !== [] && array_intersect($names, array_map(basename(...), $here)) === [] && hash_equals($position, $this->position())) {
+                $this->takeFrom($archive);   // nur ein Teil war schon verschoben
+                @rmdir($archive);
+
+                return true;
+            }
+
+            return false;   // nur das jüngste kommt in Frage
+        }
+
+        return false;
+    }
+
+    /**
+     * Register durch ein neu geschriebenes ersetzen (Kürzen). Das neue entsteht vollständig daneben; das bisherige kommt in einen
+     * Unterordner, bis der Aufrufer es mit {@see discard()} vernichtet oder mit {@see restore()} zurückholt.
+     *
+     * @param  list<array<string, string>>  $payloads
+     * @param  CarbonImmutable  $since  neuer Stichtag
+     * @return string Unterordner mit dem bisherigen Register
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public function replace(array $payloads, CarbonImmutable $since): string
+    {
+        $draft = $this->directory.'/neu-'.bin2hex(random_bytes(4));
+        $next = new self($this->label, $this->format, $draft, $this->config, $this->keyName, $this->prefix);
+        $archive = null;
+        try {
+            $next->ensureHeader($since);
+            foreach ($payloads as $payload) {
+                $next->append($payload);
+            }
+            foreach ([...$next->files(), $draft.'/'.self::HEADER] as $file) {
+                self::sync($file);   // auf dem Datenträger, bevor das bisherige weicht
+            }
+            $archive = $this->archive() ?? throw $this->unavailable('ist nicht erreichbar.');
+            $this->takeFrom($draft);
+        } catch (Throwable $e) {
+            if ($archive !== null) {
+                $this->restore($archive);
+            }
+            throw $e;
+        } finally {
+            self::remove($draft);
+        }
+
+        return $archive;
+    }
+
+    /** Unterordner aus {@see archive()} oder {@see replace()} endgültig löschen. */
+    public function discard(string $archive): void
+    {
+        if (dirname($archive) === $this->directory && preg_match('/^alt-\d{8}-\d{6}-[0-9a-f]{4}$/D', basename($archive)) === 1) {
+            self::remove($archive);
+        }
+    }
+
+    /** @return int Anzahl abgelöster Register, die vor diesem Zeitpunkt abgelöst und nun gelöscht wurden */
+    public function discardBefore(CarbonImmutable $before): int
+    {
+        $count = 0;
+        foreach (glob($this->directory.'/alt-*', GLOB_ONLYDIR) ?: [] as $archive) {
+            $at = preg_match('/^alt-(\d{8}-\d{6})-/', basename($archive), $m) === 1 ? CarbonImmutable::createFromFormat('Ymd-His', $m[1], 'UTC') : null;
+            if ($at instanceof CarbonImmutable && $at->lessThan($before)) {
+                $this->discard($archive);
+                $count += is_dir($archive) ? 0 : 1;
+            }
+        }
+
+        return $count;
+    }
+
+    /** Entwürfe aus {@see replace()} löschen, die nach einem harten Abbruch liegen blieben. Nur mit einem vollständigen Register aufrufen. */
+    public function discardDrafts(): void
+    {
+        foreach (glob($this->directory.'/neu-*', GLOB_ONLYDIR) ?: [] as $draft) {
+            if (preg_match('/^neu-[0-9a-f]{8}$/D', basename($draft)) === 1) {
+                self::remove($draft);
+            }
+        }
+    }
+
+    private static function sync(string $file): void
+    {
+        $handle = @fopen($file, 'r+b');
+        if ($handle !== false) {
+            fsync($handle);
+            fclose($handle);
+        }
+    }
+
+    /** Nur die Dateien eines Registers löschen; liegt sonst etwas im Ordner, bleibt er stehen. */
+    private static function remove(string $directory): void
+    {
+        foreach ([...(glob($directory.'/register-*.jsonl') ?: []), $directory.'/'.self::HEADER, $directory.'/register.lock'] as $file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
+        }
+        if (is_dir($directory)) {
+            @rmdir($directory);
+        }
     }
 
     /**
@@ -255,7 +393,7 @@ final class SealedRegister
     }
 
     /** @return bool angelegt */
-    private function ensureHeader(): bool
+    private function ensureHeader(?CarbonImmutable $since = null): bool
     {
         if (! is_dir($this->directory) && ! @mkdir($this->directory, 0700, true) && ! is_dir($this->directory)) {
             throw $this->unavailable('ist nicht beschreibbar.');
@@ -272,7 +410,7 @@ final class SealedRegister
             throw $this->unavailable('ist nicht beschreibbar.');
         }
         @chmod($path, 0600);
-        fwrite($handle, (string) json_encode(['format' => $this->format, 'since' => CarbonImmutable::now('UTC')->toIso8601ZuluString()], JSON_UNESCAPED_SLASHES)."\n");
+        fwrite($handle, (string) json_encode(['format' => $this->format, 'since' => ($since ?? CarbonImmutable::now('UTC'))->utc()->toIso8601ZuluString()], JSON_UNESCAPED_SLASHES)."\n");
         fclose($handle);
 
         return true;

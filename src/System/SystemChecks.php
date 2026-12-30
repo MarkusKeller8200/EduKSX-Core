@@ -4,6 +4,7 @@ namespace EduKSX\Core\System;
 
 use Closure;
 use EduKSX\Core\Access\PlatformAudit;
+use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Backup\BackupHealth;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentReconciliation;
@@ -26,7 +27,7 @@ use Throwable;
  * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352),
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
  * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
- * script_policy (erlaubte Skripte, #530).
+ * script_policy (erlaubte Skripte, #530), rest_register (Ruheregister, #559).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -39,7 +40,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -126,6 +127,7 @@ final class SystemChecks
                 : SystemCheck::ok('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', (string) config('queue.default'))],
             'health' => self::health(),
             'erasure' => array_map(fn (array $row): SystemCheck => new SystemCheck('Löschregister', $row['name'], $row['status'], $row['hint']), ErasureRegister::health()),
+            'rest_register' => array_map(fn (array $row): SystemCheck => new SystemCheck('Ruheregister', 'Aufbewahrung', $row[0], $row[1]), RestRegister::health()),
             'backup' => array_map(fn (array $row): SystemCheck => new SystemCheck('Sicherung', $row['name'], $row['status'], $row['hint']), BackupHealth::checks()),
             'platform_audit' => self::platformAudit(),
             'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1]), IdentReconciliation::health()),

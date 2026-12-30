@@ -69,7 +69,8 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | #530 | umgesetzt: `EDUKSX_SCRIPT_POLICY`, ab Werk nur melden; jedes Modul stellt selbst auf `enforce` um | Im Test |
 | #549 | geprüft: Der doppelte Ausfall stand bisher nur im Anwendungsprotokoll, ohne eingerichtetes Sicherheitsprotokoll gar nirgends. Umgesetzt (AM38): Systemprüfung, Kennzahl, eigener Eintrag | Im Test |
 | #560 | umgesetzt (Rollenkonzept 1.68, F132), eine Migration für Module mit Servicekonten. Module melden den Beginn einer automatischen Sperre selbst und nennen `sensitive_scopes`; Sperren aus Ident wirken weiter sofort | Im Test |
-| #559, #561, #528 | nach Rollenkonzept | Offen |
+| #559 | Kürzen umgesetzt (Rollenkonzept F133), keine Migration. Betriebe mit lokalen Rollen neben Ident setzen `EDUKSX_REST_REGISTER_BACKUP_DAYS`. Zwei Personen für `--alles-ruhen` folgen mit #555 | In Arbeit |
+| #561, #528 | nach Rollenkonzept | Offen |
 | #484, #496 | nach EduKSX-Architektur BA19 und BA20 | Offen |
 | #554, #555, #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |
 | #566 | zuletzt, mehrere Pull Requests | Offen |
@@ -205,7 +206,7 @@ Freigabe Markus per Kachel vom 22.12.2026. Rollenkonzept 1.45 und 1.46 (E108, F1
 | Merge nach der fertigen 0.11.0 und PR 423 (beide auf main), freigegeben per Kachel vom 23.12.2026; danach Glossary informieren (Paket A) | Erledigt |
 | Zweiter Teil (F108 m bis s, PR 450): Ruheregister, feste Rolle der Notfallkonten, Rechteverwaltung über Ident, verantwortliche Person der Servicekonten | Erledigt |
 | Entwicklungsdatenbanken: Die Migration `2026_12_23_000200` ist seit 0.12.0 veröffentlicht und unverändert. Nur eine Datenbank mit einem Stand von PR 450 vor dem Merge ist neu aufzubauen | Erledigt |
-| Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35), Verfahren in EduKSX-Architektur #349 | Offen |
+| Aufbewahrung und Kürzen des Ruheregisters (F109, DSFA O35): umgesetzt mit #559, Frist ZU PRÜFEN | Im Test |
 | Sperre verfügt oder automatisch (F110, EduKSX-Architektur #337, `triage`) | Offen |
 | #447: Hinweis im Rollenkonzept zu `administration.clerk` und Daten von Lernenden (Architektur MX20), freigegeben am 22.12.2026 | Erledigt |
 

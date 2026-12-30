@@ -82,7 +82,7 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
 
         // mit allen Voraussetzungen, einzeln geprüft
         $path = sys_get_temp_dir().'/eduksx-ruhe-'.bin2hex(random_bytes(4));
-        $all = ['eduksx.rest_register.key' => ErasureRegister::generateKey(), 'eduksx.rest_register.path' => $path, 'eduksx.ident_reconciliation.enabled' => true,
+        $all = ['eduksx.rest_register.key' => ErasureRegister::generateKey(), 'eduksx.rest_register.path' => $path, 'eduksx.rest_register.backup_days' => 60, 'eduksx.ident_reconciliation.enabled' => true,
             'eduksx.service_accounts.check_responsible' => true, 'eduksx.access_state.local_production' => true];
         config($all);
         $this->assertFalse(AccessState::beside());   // Register noch nicht begonnen

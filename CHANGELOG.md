@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Ruheregister wird gekürzt (#559):** Der Betrieb trägt mit `EDUKSX_REST_REGISTER_BACKUP_DAYS` ein, wie alt seine älteste Sicherung ist, die
+  sich noch zurückspielen lässt. Danach, frühestens nach 30 Tagen, entfernt der tägliche Lauf alte Einträge und abgelöste Register; was noch
+  gilt, bleibt. Die neue Systemprüfung `rest_register` zeigt den Stand. **Im Betrieb:** Angabe **vor** dem Update setzen. Ohne sie wird nichts gekürzt,
+  und ausserhalb von Entwicklung und Test wirken neben Ident keine lokalen Rollen, auch nicht jene der Notfallkonten. Keine Migration. **Im Modul:** bei eigener Liste `eduksx.system.checks` die
+  Prüfung ergänzen.
 - **Neue Anmeldung vor jedem ersten Verknüpfen (#426):** Bevor jemand ein bestehendes Konto bestätigt, verlangt Core beim Anbieter eine neue
   Anmeldung, auch auf dem Weg über die Anmeldeseite. Wer sich dort eben erst angemeldet hat, merkt nichts; schon verknüpfte und neue Konten sind
   nicht betroffen. Bei Google wählt die Person das Konto ausdrücklich, eine erzwungene Anmeldung gibt es dort nicht. Keine Migration. **Im
