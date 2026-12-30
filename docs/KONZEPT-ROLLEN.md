@@ -682,7 +682,7 @@ Das Modul liefert die Vorlage im Code; die Schule kann sie anpassen. Ident löst
 
 **Erster Organisations-Admin (E54):** Der Plattformbetrieb erfasst in Ident die Referenz des schriftlichen Auftrags der Schule, die vorgesehene Person und die von der Schule benannte bestätigende Stelle. Die bestätigende Stelle erhält Link und Einmalcode über getrennte Kanäle (Baustein «Zugang ohne Konto», Etappe 5), gültig 14 Tage, einmal verwendbar. Erst mit ihrer Bestätigung wird die Zuweisung wirksam; verfällt die Frist, verfällt der Antrag. Die bestätigende Stelle und die vorgesehene Person sind nie dieselbe Person. Erfassung, Versand, Bestätigung, Ablehnung und Verfall stehen im Sicherheitsprotokoll; Link und Code nur als Hash. Dasselbe Verfahren gilt, wenn nach E48 kein Organisations-Admin mehr wirksam ist. Im lokalen Betrieb ohne Ident setzt ein Installationsbefehl des Core den ersten `org_admin`; er läuft nur, solange die Organisation keinen wirksamen `org_admin` hat, und wird protokolliert.
 
-**Oberfläche (E55):** Die Bildschirme der Rechteverwaltung entstehen genau einmal, als gemeinsamer Baustein: Logik, Schnittstellen und Regeln im Core, Komponenten im UI-Repo (Etappe 10). Ein Modul mit lokaler Anmeldung bindet ihn gegen den lokalen Baustein ein, Ident gegen die eigene Datenhaltung; Bedienung und Regeln sind überall gleich. Ident baut keine eigenen Bildschirme für Zuweisungen, Rollen und Zuordnung, sondern ergänzt nur, was es allein gibt: Plattformrollen (E41) und das Verfahren für den ersten Organisations-Admin (E54). Etappe 7 liefert die Stammdaten aus connect und diese Einbindung; sie hängt deshalb neu auch an Etappe 10. Bis Etappe 10 fertig ist, verwalten Ident und die Module über Befehle und Schnittstellen.
+**Oberfläche (E55):** Die Bildschirme der Rechteverwaltung entstehen genau einmal, als gemeinsamer Baustein: Logik, Schnittstellen und Regeln im Core, Komponenten im UI-Repo (Etappe 10). Ein Modul mit lokaler Anmeldung bindet ihn gegen den lokalen Baustein ein, Ident gegen die eigene Datenhaltung; Bedienung und Regeln sind überall gleich. Ident baut keine eigenen Bildschirme für Zuweisungen, Rollen und Zuordnung, sondern ergänzt nur, was es allein gibt: Plattformrollen (E41) und das Verfahren für den ersten Organisations-Admin (E54). Etappe 7 liefert die Stammdaten aus connect und diese Einbindung; sie hängt deshalb neu auch an Etappe 10. Bis Etappe 10 fertig ist, verwalten Ident und die Module über Befehle und Schnittstellen. Wie Ident den Baustein an die eigene Datenhaltung anschliesst, regelt seit 0.15.0 der Vertrag in F138.
 
 ### Claim und Entzug
 
@@ -1900,6 +1900,44 @@ Markus per Kachel am 30.12.2026; keine neuen Entscheide, nur Festlegungen der Um
 | F137 h | **Befehle:** neu `eduksx:konto-sperre` mit `--grund` (eine Person, auch bei gestörtem Protokoll) oder `--aufheben` (zwei Personen). `eduksx:zweiter-faktor` bleibt für jeden Rang bei zwei Personen: strenger als ZF10, dafür verrät der Befehl keinen Rang | Im Test (Core #554) |
 | F137 i | **Meldungen und Abweisung:** Die Person erfährt Sperren und Entsperren ohne den Grund, ab Rang 2 auch die Funktionsadresse. Jede Abweisung wegen des Kontos lautet gleich und steht ohne Grund im Protokoll (`accounts.refused`), eine ausgefallene Meldung als `accounts.notice_failed` | Im Test (Core #554) |
 | F137 j | **Sperren von Konten aus Ident:** Ob ein solches Konto Rechte in mehreren Organisationen hat, weiss der Core nicht; die Kontoverwaltung kann es darum sperren, und die Sperre gilt überall (ZF9 verlangt dann den Betrieb). Vorläufig so, damit eine Notsperre möglich bleibt | ZU PRÜFEN |
+
+### Vertrag der Rechteverwaltung
+
+Damit Ident die Rechteverwaltung mit der eigenen Datenhaltung nutzen kann (E55), sprechen Seiten und Bausteine nur noch mit einem Vertrag (Core #516). Konzept
+angenommen von Markus per Kachel am 30.12.2026: Weg B, Vertrag je Schritt mit gemeinsamen Tests. Daten verschieben sich dadurch nicht:
+Core und Ident behalten ihre Tabellen.
+
+| Regel | Inhalt |
+| --- | --- |
+| GV1 | Jeder Aufruf nennt Organisation und handelndes Konto; beides kommt aus der Anmeldung, nie aus einer Eingabe |
+| GV2 | Die Umsetzung prüft bei jedem Schritt Recht, eigenes Konto und zweite Person und sagt der Seite, welche Schritte möglich sind |
+| GV3 | Abgewiesene Schritte haben feste Gründe aus einer gemeinsamen Liste, ohne Freitext |
+| GV4 | Der Name einer Person ist freiwillig. Der Core kennt nur die Kennung; Ident darf den Namen der eigenen Schule liefern |
+| GV5 | Die Zuordnung nennt das Modul, für das sie gilt (erst mit Schritt 4) |
+| GV6 | Verlangt ein Schritt eine frische Anmeldung, meldet die Umsetzung das; den Weg bestimmt sie selbst |
+| GV7 | Hat jemand anderes den Eintrag inzwischen geändert, wird der Schritt abgewiesen und die Liste neu geladen |
+
+| Schritt | Inhalt | Wo | Status |
+| --- | --- | --- | --- |
+| 1 | Vertrag für Zuweisungen und Anträge, Umsetzung für die Tabellen des Core, gemeinsame Tests; die heutigen Seiten laufen darüber | Core 0.15.0 | Im Test (Core #516) |
+| 2 | Vertrag für die jährliche Überprüfung | Core 0.15.0 | Offen |
+| 3 | Umsetzung in Ident und Erprobung | Ident #193 | Offen |
+| 4 | Eigene Rollen und Zuordnung je Modul, nach der Erprobung | Core | Offen |
+| 5 | Portal von Ident auf die gemeinsamen Bausteine umstellen | Ident | Offen |
+
+Nicht Teil des Vertrags sind Inspektor, Protokoll, Halt, Schulpräsidium, Plattformbetrieb, Vorschläge, Zugehörigkeiten, Einladungen und die erste
+Admin-Person. Auf Dauer gelten die Bausteine aus EduKSX-UI; die Seiten des Core bleiben, bis alle Module umgestellt sind.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F138 a | **Vertrag:** `Access\AssignmentDesk`, `@experimental`, bis Schritt 3 abgeschlossen ist. Ab Werk gilt `LocalAssignmentDesk` mit den Regeln aus `Assignments`; ein Modul bindet eine eigene Umsetzung im Container | Im Test (Core #516) |
+| F138 b | **Gründe (GV3):** `Access\StepReason`, in vier Sprachen übersetzt. Die Seiten zeigen darum statt der bisherigen Einzeltexte je Grund einen festen Satz. Was fehlt (Enddatum, Grundlage), steht nur im Grund, wenn sonst alles stimmt | Im Test (Core #516) |
+| F138 c | **Stand (GV7):** Jeder Schritt schickt den gesehenen Stand mit; im Core ist es `lock_version`. Ohne Stand geschieht nichts | Im Test (Core #516) |
+| F138 d | **Angebotene Schritte (GV2):** Die eigene Sperre und die eigene ruhende Zuweisung bietet die Seite nicht mehr zum Aufheben an, eine Delegation nur, wer Delegationen verwaltet. Geprüft wird bei jedem Schritt trotzdem noch einmal | Im Test (Core #516) |
+| F138 e | **Name (GV4):** Er steht nur auf der Seite, nie in Tabellen, Protokoll oder Sitzung | Im Test (Core #516) |
+| F138 f | **Frische Anmeldung (GV6):** Der Weg ist immer eine Adresse derselben Anwendung; etwas anderes fällt weg | Im Test (Core #516) |
+| F138 g | **Kontosperre:** gehört nicht zum Vertrag. Die Seite zeigt sie nur mit den Tabellen des Core | Im Test (Core #516) |
+| F138 h | **Gemeinsame Tests:** `Testing\AssertsAssignmentDesk` prüft Rechte, Organisation, zweite Person, eigenes Konto, letzte Admin-Person, einzelne Kinder, Stand und das Protokoll der Einsichten. Ident nutzt denselben Trait | Im Test (Core #516) |
 
 ## Ausblick
 

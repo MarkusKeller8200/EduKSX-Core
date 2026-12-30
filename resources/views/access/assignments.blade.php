@@ -32,19 +32,22 @@
             <tbody>
             @foreach ($pending as $item)
                 <tr>
-                    <th scope="row" id="a-{{ $item['id'] }}">{{ $item['subject'] }}</th>
-                    <td>{{ $item['function_role'] ?? '–' }}@if ($item['sensitive']) ({{ __('eduksx::access.sensitive') }})@endif</td>
-                    <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
-                    <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
+                    <th scope="row" id="a-{{ $item->id }}">{{ $item->name !== null ? $item->name.' ('.$item->account.')' : $item->account }}</th>
+                    <td>{{ $item->role ?? '–' }}@if ($item->sensitive) ({{ __('eduksx::access.sensitive') }})@endif</td>
+                    <td>@foreach ($item->scopes as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
+                    <td>{{ $item->validUntil !== null ? substr($item->validUntil, 0, 10) : '–' }}</td>
                     <td>
-                        @if ($approving && ! $item['own'])
-                            @foreach ($led ? ['ablehnen'] : ['genehmigen', 'ablehnen'] as $step)
-                                <form method="post" action="{{ route('eduksx.access.assignment.step', ['id' => $item['id'], 'step' => $step]) }}">
+                        @if ($item->steps !== [])
+                            @foreach ($item->steps as $possible)
+                                @php $step = $slugs[$possible->value]; @endphp
+                                <form method="post" action="{{ route('eduksx.access.assignment.step', ['id' => $item->id, 'step' => $step]) }}">
                                     @csrf
-                                    @if ($step === 'ablehnen')
+                                    <input type="hidden" name="stand" value="{{ $item->version }}">
+                                    <input type="hidden" name="konto" value="{{ $item->account }}">
+                                    @if ($possible->final())
                                         <label><input type="checkbox" name="bestaetigt" value="1" required> {{ __('eduksx::access.confirm_final') }}</label>
                                     @endif
-                                    <button type="submit" id="ab-{{ $item['id'] }}-{{ $step }}" aria-labelledby="ab-{{ $item['id'] }}-{{ $step }} a-{{ $item['id'] }}">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
+                                    <button type="submit" id="ab-{{ $item->id }}-{{ $step }}" aria-labelledby="ab-{{ $item->id }}-{{ $step }} a-{{ $item->id }}">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
                                 </form>
                             @endforeach
                         @else
@@ -82,7 +85,7 @@
             <p>{{ __('eduksx::access.assignment_none') }}</p>
         @else
             <table>
-                <caption>{{ __('eduksx::access.assignment_caption', ['account' => $account]) }}</caption>
+                <caption>{{ __('eduksx::access.assignment_caption', ['account' => ($list[0]->name ?? null) !== null ? $list[0]->name.' ('.$account.')' : $account]) }}</caption>
                 <thead>
                 <tr>
                     <th scope="col">{{ __('eduksx::access.function_role') }}</th>
@@ -95,26 +98,21 @@
                 <tbody>
                 @foreach ($list as $item)
                     <tr>
-                        <th scope="row" id="z-{{ $item['id'] }}">{{ $item['function_role'] ?? '–' }}</th>
-                        <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
-                        <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
-                        <td>{{ __('eduksx::access.assignment_status_'.$item['status']) }}@if (isset($item['dormant'])): {{ __('eduksx::access.dormant_reason_'.$item['dormant']['reason']) }}, {{ __('eduksx::access.dormant_since', ['date' => substr($item['dormant']['since'], 0, 10)]) }}@endif</td>
+                        <th scope="row" id="z-{{ $item->id }}">{{ $item->role ?? '–' }}</th>
+                        <td>@foreach ($item->scopes as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
+                        <td>{{ $item->validUntil !== null ? substr($item->validUntil, 0, 10) : '–' }}</td>
+                        <td>{{ __('eduksx::access.assignment_status_'.$item->status) }}@if ($item->dormant !== null): {{ __('eduksx::access.dormant_reason_'.$item->dormant['reason']) }}, {{ __('eduksx::access.dormant_since', ['date' => substr($item->dormant['since'], 0, 10)]) }}@endif</td>
                         <td>
-                            @php
-                                $steps = match (true) {
-                                    $item['status'] === 'assignment_locked' => [...($suspending && ! $led ? ['entsperren'] : []), ...($revoking ? ['entziehen'] : [])],
-                                    in_array($item['status'], ['effective', 'account_locked', 'role_locked', 'source_not_effective', 'not_yet_valid'], true) => [...($suspending ? ['sperren'] : []), ...($revoking ? ['entziehen'] : [])],
-                                    isset($item['dormant']) => [...($creatable && ! $led && $item['dormant']['reason'] !== 'organization' ? ['neu-vergeben'] : []), ...($revoking ? ['entziehen'] : [])],
-                                    default => [],
-                                };
-                            @endphp
-                            @forelse ($steps as $step)
-                                <form method="post" action="{{ route('eduksx.access.assignment.step', ['id' => $item['id'], 'step' => $step]) }}">
+                            @forelse ($item->steps as $possible)
+                                @php $step = $slugs[$possible->value]; @endphp
+                                <form method="post" action="{{ route('eduksx.access.assignment.step', ['id' => $item->id, 'step' => $step]) }}">
                                     @csrf
-                                    @if ($step === 'entziehen')
+                                    <input type="hidden" name="stand" value="{{ $item->version }}">
+                                    <input type="hidden" name="konto" value="{{ $item->account }}">
+                                    @if ($possible->final())
                                         <label><input type="checkbox" name="bestaetigt" value="1" required> {{ __('eduksx::access.confirm_final') }}</label>
                                     @endif
-                                    <button type="submit" id="zb-{{ $item['id'] }}-{{ $step }}" aria-labelledby="zb-{{ $item['id'] }}-{{ $step }} z-{{ $item['id'] }}">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
+                                    <button type="submit" id="zb-{{ $item->id }}-{{ $step }}" aria-labelledby="zb-{{ $item->id }}-{{ $step }} z-{{ $item->id }}">{{ __('eduksx::access.assignment_step_'.$step) }}</button>
                                 </form>
                             @empty
                                 –
@@ -126,7 +124,7 @@
             </table>
         @endif
     @endif
-    @if ($creatable && ! $led)
+    @if ($creatable)
         <h2>{{ __('eduksx::access.assignment_new') }}</h2>
         <form method="post" action="{{ route('eduksx.access.assignments.store') }}">
             @csrf
@@ -137,8 +135,8 @@
             <p>
                 <label for="neu-rolle">{{ __('eduksx::access.function_role') }}</label>
                 <select id="neu-rolle" name="rolle" required>
-                    @foreach ($roles as $role)
-                        <option value="{{ $role }}" @selected(old('rolle') === $role)>{{ $role }}</option>
+                    @foreach ($roles as $role => $label)
+                        <option value="{{ $role }}" @selected(old('rolle') === (string) $role)>{{ $label }}</option>
                     @endforeach
                 </select>
             </p>
