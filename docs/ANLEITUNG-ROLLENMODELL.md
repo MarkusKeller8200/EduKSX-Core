@@ -445,7 +445,8 @@ Keine bisherige Rolle wird still übernommen (E83):
    Seite `rechte/plattform` (`confirmPlatform()`), danach eine zweite Person.
 6. Offene Vorschläge verfallen nach 30 Tagen. Bis das Modul umgeschaltet ist, gilt das bisherige Modell weiter.
 
-Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgaben; das ist nicht Teil des Core.
+Vor dem Anlegen informiert die Schule die betroffenen Personen; der Core verschickt nichts. Mustertext:
+[MUSTERINFORMATION-ROLLENUEBERNAHME.md](MUSTERINFORMATION-ROLLENUEBERNAHME.md).
 
 ## 8. Täglicher Befehl
 
@@ -471,6 +472,9 @@ Datenschutzdokumentation des Moduls nachführen.
 | Jede Rolle hat höchstens die Rechte wie vorher (Test je Rolle) | Offen |
 | Sicherheitsprotokoll angeschlossen, `php artisan eduksx:sicherheitsprotokoll` läuft | Offen |
 | Erste Rollen mit Auftragsnummer gesetzt | Offen |
+| Test: `StepUp` gilt nur nach einer echten Prüfung des zweiten Faktors, nie durch einen blossen Aufruf der Seite (F129 d) | Offen |
+| Die Referenz des Kontos ist eine zufällige Kennung, nie Name, Adresse oder Personalnummer (F129 d) | Offen |
+| Betroffene Personen vor der Übernahme informiert (Mustertext, F129 b) | Offen |
 | Vorschläge angelegt und von der Schule bestätigt | Offen |
 | Täglicher Befehl eingeplant | Offen |
 | Datenschutzdokumentation des Moduls nachgeführt | Offen |

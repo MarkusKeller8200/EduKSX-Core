@@ -12,6 +12,7 @@ use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\CustomRoles;
 use EduKSX\Core\Access\RoleMappings;
+use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
@@ -358,6 +359,11 @@ final class AccessAdminTest extends TestCase
 
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
             ->assertSee('Auskunft zum Konto konto-17')->assertSee('Umfang: nur Einträge dieser Organisation.')->assertSee('lassen sich zurzeit nicht abrufen')->assertDontSee('liefert der Plattformbetrieb')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('konto');
+        // F129, #365: Vorschläge dieser Schule stehen in der Auskunft
+        config(['eduksx.access_takeover.map' => ['lehrperson' => 'pedagogy.teacher']]);
+        RoleProposals::propose([['organization_id' => self::ORG, 'subject' => 'konto-17', 'role' => 'lehrperson']], 'GS-2026-20');
+        $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
+            ->assertSee('Vorschläge für Rollen dieses Kontos')->assertSee('GS-2026-20')->assertSee('lehrperson')->assertSee('Offen');
         config(['eduksx.access_platform.audit_enabled' => true]);   // #441: Zulieferung nur, wenn es sie gibt
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()->assertSee('liefert der Plattformbetrieb')->assertDontSee('zurzeit nicht abrufen');
         config(['eduksx.access_platform.audit_enabled' => false]);
@@ -377,7 +383,7 @@ final class AccessAdminTest extends TestCase
         $this->assertSame(1, $count('access.audit.viewed', 'ok'));
         // die Auskunft einer Person ohne Recht nennt im Protokoll kein Ziel aus ihrer Eingabe (F82)
         $this->assertSame(2, $count('access.audit.viewed', 'denied'));
-        $this->assertSame(2, $count('access.audit.disclosed', 'ok'));
+        $this->assertSame(3, $count('access.audit.disclosed', 'ok'));
         $this->assertSame(0, $count('access.audit.disclosed', 'denied'));
         $this->assertSame(1, $count('access.audit.exported', 'failed'));
         $this->assertSame(1, $count('access.audit.exported', 'ok'));

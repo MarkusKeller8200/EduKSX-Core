@@ -27,8 +27,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   aus Archivangeboten, Einstellungen, Mail-Verbindungen, Servicekonten und deren Protokoll. Ein aktives Servicekonto ohne verantwortliche
   Person meldet das Ereignis `ServiceAccountResponsibleLost` und die neue Systemprüfung `service_accounts`; es läuft weiter. Keine Migration.
   **Im Modul:** auf das Ereignis hören; bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
+- **Auskunft mit Plattformrollen und Vorschlägen (#365; Rollenkonzept 1.65, F129):** Die Auskunft zu einem Konto nennt neu seine Vorschläge
+  (`proposals`) und auf der Plattform seine Rollen (`platform_roles`), ohne Angaben zu Dritten. Dazu ein Mustertext für die Information vor der
+  Übernahme bisheriger Rollen und zwei Prüfpunkte für Module in `docs/ANLEITUNG-ROLLENMODELL.md`. Keine Migration. **Im Modul:** Wer die
+  Ansicht `access.audit` überschreibt, ergänzt die Tabelle der Vorschläge.
 
 ### Geändert
+- **Auftragsreferenz von `eduksx:erster-admin` ohne Leerzeichen (#365):** Sie braucht mindestens eine Ziffer, damit kein Name hineinpasst.
 - **Exportrechte mit erhöhtem Schutz sind im Manifest gekennzeichnet (#296; Rollenkonzept 1.64, F128):** Ein Recht mit `elevated`, das nicht
   `read_protected` oder `write_protected` heisst, nennt neu `export` (true oder false). Mit `true` verlangt es `step_up` und steht 5 Jahre als
   Export im Protokoll, gleich wie es heisst. **Bruch im Modul:** Ohne die Angabe ist ein solches Manifest ungültig. Ident braucht zuerst

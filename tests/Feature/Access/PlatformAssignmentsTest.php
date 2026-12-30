@@ -7,6 +7,7 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessCheck;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\AccountDisclosure;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
@@ -407,6 +408,37 @@ final class PlatformAssignmentsTest extends TestCase
         $this->assertTrue(self::allowed('redaktion-1', 'terms.publish_global'));
         $this->expectException(AssignmentRefused::class);
         RoleProposals::open(null, 'redaktion-1');   // sehen darf nur der Plattformbetrieb
+    }
+
+    /** F129, #365: Die Auskunft zu einem Konto nennt seine Plattformrollen und Vorschläge, je Stelle getrennt und ohne Dritte. */
+    public function test_disclosure_names_platform_roles_and_proposals(): void
+    {
+        $this->operators();
+        RoleProposals::propose([['subject' => 'konto-17', 'role' => 'redaktion'], ['organization_id' => self::ORG, 'subject' => 'konto-17', 'role' => 'lehrperson']], 'GS-2026-20');
+        $platform = AccountDisclosure::proposals(null, 'konto-17');
+        $this->assertSame(['redaktion', 'open', 'GS-2026-20', null], [$platform[0]['previous_role'], $platform[0]['state'], $platform[0]['reference'], $platform[0]['decided_at']]);
+
+        PlatformAssignments::approve(RoleProposals::confirmPlatform(RoleProposals::open(null, 'betrieb-1')[0]['id'], 'betrieb-1', self::until(), true), 'betrieb-2', true);
+        $roles = AccountDisclosure::platformRoles('konto-17');
+        $this->assertCount(1, $roles);
+        $this->assertSame(PlatformAssignments::ACTIVE, $roles[0]['state']);
+        $this->assertNotNull($roles[0]['decided_at']);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $roles[0]['valid_until']);
+
+        $platform = AccountDisclosure::proposals(null, 'konto-17');
+        $this->assertSame([RoleProposals::CONFIRMED, null], [$platform[0]['state'], $platform[0]['previous_role']]);
+        $own = AccountDisclosure::proposals(strtoupper(self::ORG), 'konto-17');
+        $this->assertSame(['lehrperson'], array_column($own, 'previous_role'));
+        $this->assertSame([], AccountDisclosure::proposals('0193a1b2-0000-7000-8000-00000000a009', 'konto-17'), 'andere Schule');
+        $this->assertStringNotContainsString('betrieb-', (string) json_encode([$roles, $platform, $own]));
+
+        // auch unter der Kennung aus Ident; entzogene Rollen bleiben bis zum Ende der Frist in der Auskunft
+        PlatformAssignments::revoke((string) DB::table(PlatformAssignments::TABLE)->where('subject', 'konto-17')->value('id'), 'betrieb-1', true);
+        $this->assertSame([PlatformAssignments::REVOKED], array_column(AccountDisclosure::platformRoles('konto-anders', ['konto-17']), 'state'));
+        $this->assertSame([], AccountDisclosure::platformRoles(''));
+        $uuid = '0193a1b2-0000-7000-8000-00000000c017';
+        RoleProposals::propose([['organization_id' => self::ORG, 'subject' => $uuid, 'role' => 'lehrperson']], 'GS-2026-21');
+        $this->assertCount(1, AccountDisclosure::proposals(self::ORG, strtoupper($uuid)), 'Schreibweise einer UUID spielt keine Rolle');
     }
 
     /** E83 (U4): Offene Vorschläge verfallen nach der Frist; entschiedene und verfallene werden nach einem Jahr gelöscht. */
