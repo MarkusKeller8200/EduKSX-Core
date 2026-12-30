@@ -333,6 +333,14 @@ return [
     ],
 
     /*
+    | Trennung der Organisationen in PostgreSQL (DB-Standard B1 Regel 4, B5; Database\RowSecurity, #566). platform_connection: Verbindung
+    | aus config/database.php mit dem Zugang «platform_admin» für Security\AcrossOrganizations, nur in der Umgebung des Befehls setzen.
+    */
+    'database' => [
+        'platform_connection' => env('EDUKSX_PLATFORM_CONNECTION'),
+    ],
+
+    /*
     | Datensicherung (KONZEPT-DATENSICHERUNG, #277, #278): Einzelsnapshot nach DB-Standard C2, ergänzt die Sicherung des
     | Betriebs. Schalter je Modul (SI9): `list` an; `create` (Schaltfläche), `download` und `restore_command` aus –
     | gesetzt nur in der Konfiguration bzw. vom Betrieb. `sensitive`: Modul mit besonders schützenswerten Personendaten;
@@ -358,6 +366,10 @@ return [
         'operation_path' => env('EDUKSX_BACKUP_OPERATION_PATH'),
         'environments' => ['dev', 'test', 'staging', 'prod'],
         'skip_tables' => ['sessions', 'cache', 'cache_locks'],
+        // Verbindungen aus config/database.php, nur mit Row-Level Security nötig (#566, DB-Standard B5): Zugang «platform_backup» zum
+        // Lesen, «platform_migrate» zum Zurückspielen; Kennwörter nur in der Umgebung dieser Befehle, nie in jener der Anwendung
+        'connection' => env('EDUKSX_BACKUP_CONNECTION'),
+        'restore_connection' => env('EDUKSX_RESTORE_CONNECTION'),
         // Tabellen, die beim Zurückspielen im laufenden System bleiben, zusätzlich zu Sicherheitsprotokoll, Halten und
         // Sperrstand (BackupRestore::KEEP, SI15); in ein leeres Zielsystem (Umzug) kommen sie aus der Sicherung
         'keep_tables' => [],

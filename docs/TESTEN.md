@@ -98,6 +98,7 @@ In der Cloud-Sitzung (nur PHP 8.3, kein pcov): Dienste mit `docker compose … u
 | `mailpit-tls` | SMTP 1465, API 8026 | SMTP mit SSL/TLS ab Verbindungsaufbau |
 | `wiremock` | 8080 | Attrappe für Microsoft Entra ID, Graph, Google OAuth und Gmail-API; Tests legen ihre Antworten selbst an |
 | `testhost` (Profil `ui`) | 127.0.0.1:8000 | Core mit Testwerten für die Test-UI in EduKSX-UI (#108) |
+| `pgbouncer` (Profil `pgbouncer`) | 127.0.0.1:6432 | Verbindungspool `transaction` für `PgBouncerTest` (#566); mit `EDUKSX_TEST_PGBOUNCER=pgbouncer:6432`, sonst übersprungen |
 
 Zertifikate erzeugt `tests/dienste/zertifikate.sh` (eigene Test-CA unter `build/test-tls/`, nicht im Repo). Core vertraut
 ihr über `eduksx.mail.smtp_ca_file` (`EDUKSX_MAIL_SMTP_CA_FILE`, auch für interne Mailserver nutzbar). Die Adressen von

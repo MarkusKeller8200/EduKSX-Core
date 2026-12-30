@@ -10,6 +10,8 @@ use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Data\Descriptions;
 use EduKSX\Core\Data\Masking;
 use EduKSX\Core\Data\ZhLevel;
+use EduKSX\Core\Database\RowSecurity;
+use EduKSX\Core\Database\TableKind;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Module;
 use EduKSX\Core\Spec\Schemas;
@@ -122,6 +124,34 @@ trait AssertsConformance
         }
 
         $this->assertSame([], $problems, "Pflichtspalten (A3a):\n- ".implode("\n- ", $problems));
+    }
+
+    /**
+     * DB-Standard B1 Regel 4 (DB-E5, #566): Jede Tabelle «Organisation» hat Richtlinie, ENABLE und FORCE ({@see RowSecurity}).
+     * Pflicht für zentrale Dienste ab «vertraulich»; isolierte Instanzen rufen die Prüfung nicht auf. Nur mit PostgreSQL, sonst
+     * übersprungen. Tabellen des Core nach {@see RowSecurity::CORE_EXEMPT} sind ausgenommen.
+     *
+     * @param  list<string>  $ignoreTables  weitere Tabellen ohne Prüfung (mit Eintrag im Ausnahmeregister)
+     */
+    public function assertRowSecurityConforms(array $ignoreTables = []): void
+    {
+        if (! RowSecurity::supported()) {
+            $this->markTestSkipped('Row-Level Security gibt es nur mit PostgreSQL.');
+        }
+        $problems = [];
+        foreach (Schema::getTables() as $table) {
+            if (TableKinds::of($table['name']) === TableKind::Organization && ! in_array($table['name'], [...RowSecurity::CORE_EXEMPT, ...$ignoreTables], true)) {
+                array_push($problems, ...RowSecurity::problems($table['name']));
+            }
+        }
+        // Kinder, Partitionen und Tabellen ohne Art: Hilfstabellen und Protokolle nennt nur `eduksx:trennung-pruefen`
+        foreach (array_diff(RowSecurity::open(), $this->conformanceFrameworkTables(), TableKinds::CORE, $ignoreTables) as $table) {
+            if (in_array(TableKinds::of($table), [null, TableKind::Link, TableKind::Translation], true)) {
+                $problems[] = "Tabelle «{$table}» hat organization_id, aber keine Richtlinie.";
+            }
+        }
+
+        $this->assertSame([], $problems, "Trennung der Organisationen (B1):\n- ".implode("\n- ", $problems));
     }
 
     /**

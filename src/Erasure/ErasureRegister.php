@@ -4,6 +4,7 @@ namespace EduKSX\Core\Erasure;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -55,7 +56,7 @@ final class ErasureRegister
     /** @var array<string, list<string>> */
     private static array $targets = [];
 
-    /** @var array<string, Closure(list<string>): int> */
+    /** @var array<string, Closure(list<string>, ?string): int> */
     private static array $callbacks = [];
 
     /** Eingerichtet, sobald ein gültiger Schlüssel gesetzt ist. */
@@ -119,7 +120,7 @@ final class ErasureRegister
      * Rückruf für Ziele ausserhalb der Datenbank (Suchindex, Archive, Exporte). Erhält die IDs der Art und gibt die
      * Anzahl entfernter Einträge zurück. null entfernt den Rückruf.
      *
-     * @param  (Closure(list<string>): int)|null  $callback
+     * @param  (Closure(list<string>, ?string): int)|null  $callback
      */
     public static function onApply(string $kind, ?Closure $callback): void
     {
@@ -188,12 +189,12 @@ final class ErasureRegister
             });
             foreach (array_keys($ids) as $kind) {
                 if (isset(self::$callbacks[$kind])) {
-                    $counts[$kind.':extern'] = (self::$callbacks[$kind])(array_map('strval', array_keys($ids[$kind])));
+                    $counts[$kind.':extern'] = (self::$callbacks[$kind])(array_map('strval', array_keys($ids[$kind])), $connection);   // die Verbindung zählt mit Row-Level Security (#566)
                 }
             }
             // leerbare Angaben im Sicherheitsprotokoll nachholen (DB-Standard A7a Regel 10 f), z. B. Datensatz-Referenzen der
             // eingeschränkten Bearbeitung; nur in der Verbindung, in die das Protokoll schreibt
-            if ($connection === null && $ids !== []) {
+            if (self::isDefault($connection) && $ids !== []) {
                 $all = [];
                 foreach ($ids as $set) {
                     $all = [...$all, ...array_map('strval', array_keys($set))];
@@ -219,6 +220,14 @@ final class ErasureRegister
         }
 
         return $counts;
+    }
+
+    /** Dieselbe Datenbank wie jene der Anwendung, auch über einen anderen Zugang (#566)? */
+    private static function isDefault(?string $connection): bool
+    {
+        $of = fn (?string $name): array => array_map(fn (string $key): mixed => DB::connection($name)->getConfig($key), ['driver', 'host', 'port', 'database']);
+
+        return $connection === null || $connection === DB::getDefaultConnection() || ($of($connection) === $of(null) && RowSecurity::supported(DB::connection($connection)));
     }
 
     /**

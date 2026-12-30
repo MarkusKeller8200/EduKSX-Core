@@ -5,6 +5,7 @@ namespace EduKSX\Core\Backup;
 use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Module;
@@ -53,7 +54,7 @@ final class BackupRestore
 
     private const CHUNK = 500;
 
-    /** @var array<string, Closure(CarbonImmutable): void> */
+    /** @var array<string, Closure(CarbonImmutable, ?string): void> */
     private static array $after = [];
 
     /** @var array<string, Closure(CarbonImmutable): ?string> */
@@ -77,9 +78,10 @@ final class BackupRestore
 
     /**
      * Schritt nach dem Zurückspielen und dem Löschregister, vor der ersten Anfrage (z. B. Löschlauf nach A7a Regel 9,
-     * Suchindex neu aufbauen). Erhält den Zeitpunkt der Sicherung; null entfernt ihn.
+     * Suchindex neu aufbauen). Erhält den Zeitpunkt der Sicherung und den Namen der Verbindung (mit Row-Level Security sähe die
+     * Verbindung der Anwendung nicht alle Zeilen, #566); null entfernt ihn.
      *
-     * @param  (Closure(CarbonImmutable): void)|null  $step
+     * @param  (Closure(CarbonImmutable, ?string): void)|null  $step
      */
     public static function after(string $name, ?Closure $step): void
     {
@@ -109,6 +111,7 @@ final class BackupRestore
             throw new BackupRefused('Ohne Sicherheitsprotokoll kein Zurückspielen.', 'security_log');
         }
         $target = ['type' => 'backup', 'id' => $id];
+        $connection ??= BackupWriter::connectionName('restore_connection');
         /** @var Connection $db */
         $db = DB::connection($connection);
 
@@ -174,7 +177,7 @@ final class BackupRestore
                 $result['erased'] = array_sum(ErasureRegister::apply($createdAt, $connection));
             }
             foreach (self::$after as $step) {
-                $step($createdAt);
+                $step($createdAt, $connection);
             }
         } catch (Throwable $e) {
             Log::error('eduksx.backup.restore_failed', ['exception' => $e::class, 'replaced' => $replaced]);
@@ -215,6 +218,9 @@ final class BackupRestore
         }
         if ($db->transactionLevel() > 0 && ! app()->runningUnitTests()) {
             throw new BackupRefused('Kein Zurückspielen innerhalb einer offenen Transaktion.', 'transaction');
+        }
+        if (RowSecurity::restricted($db->getName())) {
+            throw new BackupRefused('Dieser Datenbankzugang sieht nicht alle Zeilen (Row-Level Security). Zum Zurückspielen braucht es den Zugang für Datenmigrationen (EDUKSX_RESTORE_CONNECTION, DB-Standard B5).', 'row_security');
         }
         $manifest = BackupStore::manifest($id);
         $file = BackupStore::file($id);

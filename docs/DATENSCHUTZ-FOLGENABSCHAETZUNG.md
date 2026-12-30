@@ -382,6 +382,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 - 2026-12-30: Geltungsbereich per Verweis (F134; #561): Risiko 45 und O44 neu; Zwischenspeicher der Herkunft verschlüsselt und stündlich aufgeräumt. Befunde der unabhängigen Prüfung behoben.
 - 2026-12-30: Ruheregister gekürzt (F133; #559): O35 auf die Frist beschränkt.
 - 2026-12-30: Vorübergehende Sperre der verantwortlichen Person und Stellvertretung (F132; #560): Datenbestand ohne Grund der Sperre; Frist von 12 Monaten für die Einträge bei O32 zu bestätigen. Unabhängige Prüfung ohne blockierenden Befund.
+- 2026-12-30: Trennung der Organisationen in PostgreSQL (#566): zusätzliche Massnahme gegen fremde Zugriffe bei einem Fehler im Code, keine neue Datenart, kein neues Risiko. Sie wirkt erst, wenn ein Modul sie einschaltet. Befunde der unabhängigen Prüfung behoben (Kontext nach dem COMMIT, verlorene Protokolleinträge, Löschregister nach dem Zurückspielen, Sonderrechte über eine zweite Rolle); vier Tabellen des Core bleiben ohne Richtlinie (Entscheid vom 31.12.2026); offen bleibt ein Lasttest.
 - 2026-12-26: Risiko 44 (Prüfung von Hand bei fehlendem Ruheregister, #535) ergänzt, O35 verweist auf EduKSX-Architektur #349; Notfallkonten
   erhalten auch ohne Ident keine Zuweisung (#544).
 - 2026-12-23: Einträge zum Lösen durch den Bestandsabgleich bleiben, solange das Konto gesperrt ist (#519, VK4 h), höchstens zehn Jahre; mit dem Konto

@@ -58,6 +58,7 @@ final class SecurityRetention
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',
         'access.command.' => 'sensitive',      // heikle Befehle auf dem Server (Architektur §8o SB5, #555): 5 Jahre wie die Schritte der Rechteverwaltung
+        'access.across_' => 'sensitive',       // Abfrage über alle Organisationen (DB-Standard B1 Regel 2, #566)
         'access.cutover.' => 'sensitive',      // Bestätigung und Freigabe vor dem Wechsel zu Ident (Architektur §8p PE8, #563): 5 Jahre wie der Befehl
         'accounts.command.' => 'security',
         'breakglass.command.' => 'security',
