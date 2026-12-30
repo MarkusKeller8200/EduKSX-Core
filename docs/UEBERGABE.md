@@ -34,6 +34,26 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | #422 | Seite «Schulpräsidium» umgesetzt (Rollenkonzept 1.66, F130). Die Beurteilung der Fachperson (Frage 20) ist offen; das Issue bleibt bis dahin offen | Im Test |
 | #297 | umgesetzt für den lokalen Betrieb (Rollenkonzept 1.67, F131): Meldung vor der Freigabe, Delegationen enden. Mit Ident wäre es Aufgabe von EduKSX-Ident | Erledigt |
 
+### Freigabe für 0.15.0 (30.12.2026)
+
+Alle Issues sind je mit eigener Kachel von Markus freigegeben; die Entscheide stehen im Issue unter «Freigabe vom 30.12.2026».
+Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #515 | umgesetzt: Filter `actor_type`. EduKSX-Ident ersetzt damit die eigene Abfrage (`AuditController::operator()`) | Im Test |
+| #522 | Modulliste über die Umgebung | Offen |
+| #531, #562 | Mikrofon und Standort für einzeln genannte Seiten, Vorgabe gesperrt | Offen |
+| #567 | `eduksx:module-init` ohne Handarbeit | Offen |
+| #494 | Meldung nach 60 Tagen, einstellbar, kein Löschen | Offen |
+| #426 | neue Anmeldung bei jedem ersten Verknüpfen | Offen |
+| #514, #530, #549, #560, #559, #561, #528 | #530 zuerst nur melden; #549 zuerst das heutige Verhalten prüfen | Offen |
+| #484, #496 | nach EduKSX-Architektur BA19 und BA20 | Offen |
+| #554, #555, #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |
+| #566 | zuletzt, mehrere Pull Requests | Offen |
+| #568 | erst nach EduKSX-Ident #230 | Offen |
+| #585 | offene Belege auf test aus 0.14.0, noch `triage` | Offen |
+
 ### Zuweisungen (#429, 28.12.2026)
 
 | Punkt | Status |

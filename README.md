@@ -639,6 +639,10 @@ $auskunft = SecurityLogReader::subject($organizationId, $p['account'], $p['subje
 SecurityLog::step('access.audit.disclosed', ['type' => 'account', 'id' => $konto], 'ok', $organizationId, ['entries' => count($auskunft['entries'])], null, $actor);
 ```
 
+**Handlungen des Betriebs (#515):** `SecurityLogReader::page($organizationId, ['actor_type' => 'operator'])` liefert nur, was der
+Betrieb im Bereich dieser Schule getan hat. Erlaubte Werte: `SecurityLogReader::ACTOR_TYPES`; ein anderer Wert wirft
+`InvalidArgumentException` (im Modul mit 422 beantworten).
+
 `step()` hält zusätzlich das Ziel (Art und ID) und das Ergebnis fest (`ok`, `denied`, `failed`; #188). Beide gehören zur
 Kette (Hash-Version 2, Migration `2026_12_18_000500`); ältere Einträge bleiben mit ihrem bisherigen Hash gültig. Beim
 Vergessen eines Kontos fällt auch die Ziel-ID weg, das Pseudonym bleibt. `Actor::console()` steht für Befehle auf der

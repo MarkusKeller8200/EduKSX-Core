@@ -6,6 +6,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Sicherheitsprotokoll nach Art der handelnden Stelle filtern (#515):** `SecurityLogReader` und `AuditLog` nehmen den Filter `actor_type` mit
+  fester Liste an, zum Beispiel `operator` für die Handlungen des Betriebs. Unbekannte Werte werden abgewiesen. Keine Migration. **Im Modul:**
+  eigene Abfragen auf die Tabelle ersetzen.
+
 ## [0.14.0] – 2026-12-30
 
 ### Hinzugefügt

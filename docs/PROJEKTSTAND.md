@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 30.12.2026 (105): Umsetzung der Issues für 0.15.0 begonnen, je Issue ein Pull Request; Stand je Issue in
+> [UEBERGABE.md](UEBERGABE.md) › «Freigabe für 0.15.0». Keine Migration.
+>
 > Stand 30.12.2026 (104): Version 0.14.0: erhöhter Schutz und Rechteverwaltung, Rollenkonzept bis 1.67, Inhalt siehe (101) bis (103). Keine Migration.
 > **Bruch** nur für Module mit einem Recht mit `elevated`, das weder Lesen noch Schreiben ist (#296). Nicht auf test ausprobiert: Die fehlenden
 > Belege stehen in einem Sammel-Issue im Meilenstein 0.15.0, dazu #86, #422, #549, #554 und #555.

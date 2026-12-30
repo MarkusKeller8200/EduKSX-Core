@@ -65,7 +65,7 @@ final class AuditLog
     /**
      * Einträge der Organisation, neueste zuerst.
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  array{action?: string, actor_type?: value-of<SecurityLogReader::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
      *
      * @throws AssignmentRefused ohne das Recht
@@ -107,7 +107,7 @@ final class AuditLog
     /**
      * Export der Einträge, älteste zuerst, als Zeilen für `Spreadsheet\Download::table()`.
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  array{action?: string, actor_type?: value-of<SecurityLogReader::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @param  string  $reason  Begründung oder Auftragsreferenz, Pflicht
      * @return array{rows: list<list<string>>, complete: bool, generated_at: string} `complete` false: mehr Treffer als {@see SecurityLogReader::MAX_ROWS}, Zeitraum enger wählen
      *
@@ -371,7 +371,7 @@ final class AuditLog
         foreach ($filter as $key => $value) {
             $described[$key] = match (true) {
                 $value instanceof DateTimeInterface => $value->format('Y-m-d'),
-                in_array($key, ['action', 'result'], true) && is_string($value) => $value,
+                in_array($key, ['action', 'actor_type', 'result'], true) && is_string($value) => $value,
                 default => true,
             };
         }
