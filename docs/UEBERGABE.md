@@ -29,7 +29,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | #525 | umgesetzt: Middleware `eduksx.throttle` je Funktion, auch für Module; der Core räumt die Tabelle `cache` täglich selbst auf. Module ersetzen `throttle:N,1` | Erledigt |
 | #398 | umgesetzt: Kennung ersetzt, Servicekonto gemeldet, keine erzwungene Neubesetzung (Rollenkonzept 1.63, F127). Module hören auf `ServiceAccountResponsibleLost`; mit eigener Liste `eduksx.system.checks` ergänzen sie `service_accounts` | Erledigt |
 | #389 | umgesetzt: `assertAccessManifestConforms()` für Module. Glossary (`9a9298b`) und Registry (`edf7560`) am 28.12.2026 geprüft, beide Manifeste nach Schema 2 ohne Abweichung. In EduKSX-Architektur RO18 nachführen | Erledigt |
-| #296 | umgesetzt: Eigenschaft `export` im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben (Rollenkonzept 1.64, F128). Glossary hat kein solches Recht, Registry zwei: `student_languages.export_protected` und `student_origins.export_protected` (Nachtlauf vom 30.12.2026) | Erledigt |
+| #296 | umgesetzt: Eigenschaft `export` im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben (Rollenkonzept 1.64, F128). Glossary hat kein solches Recht, Registry zwei: `student_languages.export_protected` und `student_origins.export_protected`, beide mit `export: true` (Registry #1020) | Erledigt |
 | #365 | Rest umgesetzt (Rollenkonzept 1.65, F129): Auskunft mit Plattformrollen und Vorschlägen, Mustertext, Referenz ohne Leerzeichen, Prüfpunkte für Module. Punkt 3 in #563 (0.15.0), Punkt 8 in #298 (0.16.0) | Erledigt |
 | #422 | Seite «Schulpräsidium» umgesetzt (Rollenkonzept 1.66, F130). Die Beurteilung der Fachperson (Frage 20) ist offen; das Issue bleibt bis dahin offen | Im Test |
 | #297 | umgesetzt für den lokalen Betrieb (Rollenkonzept 1.67, F131): Meldung vor der Freigabe, Delegationen enden. Mit Ident wäre es Aufgabe von EduKSX-Ident | Erledigt |
@@ -52,7 +52,7 @@ PROJEKTSTAND 105.
 | --- | --- |
 | #296, #297, #365, #389, #398, #525, #529, #538: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
 | Fehlende Belege auf test: #585 (0.15.0) | Offen |
-| Registry vor der Übernahme von 0.14.0: `export` bei den zwei Exportrechten im Manifest angeben (#296), sonst ist das Manifest ungültig | Offen |
+| Registry vor der Übernahme von 0.14.0: `export: true` bei den zwei Exportrechten im Manifest angeben (#296), sonst ist das Manifest ungültig: [Registry #1020](https://github.com/MarkusKeller8200/EduKSX-Registry/issues/1020) | Offen |
 | #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.15.0 | Offen |
 | #86, #549, #554, #555 auf 0.15.0 verschoben | Offen |
 | Module anpassen: siehe «Im Modul» im CHANGELOG zu 0.14.0 | Offen |

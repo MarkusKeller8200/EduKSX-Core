@@ -48,7 +48,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `read_protected` oder `write_protected` heisst, nennt neu `export` (true oder false). Mit `true` verlangt es `step_up` und steht 5 Jahre als
   Export im Protokoll, gleich wie es heisst. **Bruch im Modul:** Ohne die Angabe ist ein solches Manifest ungültig. Ident braucht zuerst
   dieselbe Version des Core. Glossary ist nicht betroffen, Registry schon: `student_languages.export_protected` und
-  `student_origins.export_protected` (berichtigt am 30.12.2026).
+  `student_origins.export_protected` brauchen `export: true` (berichtigt am 30.12.2026).
 - **Eigene Zähler für jede Funktion des Core (#525):** Rechteverwaltung, Bestätigung, Testmail und Sicherungen teilen sich keinen Zähler mehr. Die
   Grenzen je Minute bleiben gleich.
 - **Neue Anmeldung nach dem Ablauf einer Sitzung über Ident (#538; Plan OIDC AM35):** Endet eine über Ident angemeldete Sitzung, ohne dass Ident
