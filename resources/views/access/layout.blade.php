@@ -41,6 +41,9 @@
             @if ($nav['proposals'] ?? false)
                 <li><a href="{{ route('eduksx.access.proposals') }}" @if (request()->routeIs('eduksx.access.proposals')) aria-current="page" @endif>{{ __('eduksx::access.proposals') }}</a></li>
             @endif
+            @if ($nav['handover'] ?? false)
+                <li><a href="{{ route('eduksx.access.handover') }}" @if (request()->routeIs('eduksx.access.handover')) aria-current="page" @endif>{{ __('eduksx::access.handover_title') }}</a></li>
+            @endif
             @if ($nav['module_roles'] ?? false)
                 <li><a href="{{ route('eduksx.access.module-roles') }}" @if (request()->routeIs('eduksx.access.module-roles*')) aria-current="page" @endif>{{ __('eduksx::access.module_roles_title') }}</a></li>
             @endif

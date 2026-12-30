@@ -661,6 +661,17 @@ return [
     ],
 
     /*
+    | Lokal geführte Rollen als Vorschläge an Ident übergeben (Architektur KONZEPT-ROLLEN §8n, #528), Seite `rechte/uebergabe`.
+    | Ab Werk aus. `organizations`: nur diese Schulen (UUID, mit Komma getrennt), erst wenn die Voraussetzungen nach UE13 erfüllt sind.
+    | `token`: eigenes Dienst-Token bei Ident nur mit dem Scope `ident:access.proposals`, nie das allgemeine Token des Moduls.
+    | Dazu meldet das Modul die Namen der Mitarbeitenden mit `Access\RoleHandover::using()`.
+    */
+    'access_handover' => [
+        'organizations' => env('EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS', ''),
+        'token' => env('EDUKSX_IDENT_HANDOVER_TOKEN'),
+    ],
+
+    /*
     | Step-up (#50, KONZEPT-ADMIN AD8): frische TOTP-Bestätigung vor heiklen Aktionen. Optional: `routes` = true legt die
     | Bestätigungsseite an (GET/POST `path`, Name `eduksx.step-up`); geschützt wird mit der Middleware `eduksx.step-up`
     | an den Routen, die das Modul wählt. `view`: eigene Ansicht (Vorgabe eduksx::step-up), `home`: Ziel ohne Rücksprung.

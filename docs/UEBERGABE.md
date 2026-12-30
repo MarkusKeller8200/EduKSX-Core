@@ -71,7 +71,7 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | #560 | umgesetzt (Rollenkonzept 1.68, F132), eine Migration für Module mit Servicekonten. Module melden den Beginn einer automatischen Sperre selbst und nennen `sensitive_scopes`; Sperren aus Ident wirken weiter sofort | Im Test |
 | #559 | Kürzen umgesetzt (Rollenkonzept F133), keine Migration. Betriebe mit lokalen Rollen neben Ident setzen `EDUKSX_REST_REGISTER_BACKUP_DAYS`. Zwei Personen für `--alles-ruhen` folgen mit #555 | In Arbeit |
 | #561 | umgesetzt (Rollenkonzept F134), Schemas auf Stand Architektur 0e52950. EduKSX-Ident #230 liefert solche Einträge nur an Module mit `standards.core` ab 0.15.0; Module nennen `pupil` bzw. `relation` des Objekts | Im Test |
-| #528 | nach Rollenkonzept | Offen |
+| #528 | umgesetzt (Rollenkonzept F135), keine Migration, ab Werk aus. Vor dem Einschalten je Schule: Voraussetzungen nach UE13 (Fachperson, #22), eigenes Dienst-Token, Freigabe in Ident; auf test mit erfundenen Daten erproben | Im Test |
 | #484, #496 | nach EduKSX-Architektur BA19 und BA20 | Offen |
 | #554, #555, #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |
 | #566 | zuletzt, mehrere Pull Requests | Offen |
@@ -113,7 +113,7 @@ eigene Kachel.
 | Vor der fertigen 0.13.0 noch umgesetzt: #544 (Notfallkonten ohne Ident), #545 (Zugang aus dem Modul), #535 (Doku) | Erledigt |
 | Fehlende Belege auf test: #546 (0.13.0), #532 (0.12.0), #465 (0.11.0), am 28.12.2026 ohne Beleg abgehakt und geschlossen (Kachel). Die Punkte sind dort als «ohne Beleg auf test» vermerkt; zeigt sich ein Fehler, eigenes Issue anlegen | Erledigt |
 | 33 offene Issues auf 0.14.0 bis 0.17.0 verteilt (28.12.2026, oben); jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen. 0.14.0 bis 0.16.0 sind freigegeben, 0.17.0 noch nicht | Offen |
-| #528 bauen, sobald die fertige Ident 0.4.0 veröffentlicht ist (frühestens Januar 2027) | Offen |
+| #528 bauen (Ident 0.4.0 seit 28.12.2026 veröffentlicht), siehe oben | Im Test |
 | Passkey-Pflicht (#396) mit echtem Ident auf test erproben (Versuche in #546, ohne Beleg geschlossen); lokale Konten und Lernende in #424 | Offen |
 | Glossary: `Service\ReportsModuleAccess` umsetzen (EduKSX-Glossary #821); eigene Absicherung in `CoreAccess::mayHold` ist mit #544 nicht mehr nötig | Offen |
 | Nachtrag zu MX10 in EduKSX-Architektur: Notfallkonten auch ohne Ident ohne Zuweisung (F124 c) | Offen |
@@ -181,7 +181,7 @@ eigene Kachel.
 | #519: Obergrenze von zehn Jahren, weil die Sperre selbst nicht abläuft, bestätigt per Kachel vom 25.12.2026; Beurteilung der Fachperson offen (DSFA O37, O40) | Offen |
 | #517 bis #521: Freigabe bestätigt per Kachel vom 25.12.2026 | Erledigt |
 | #527: Rollenkonzept 1.59 (E123, F123) zum Übertritt, freigegeben per Kachel vom 24.12.2026, samt Geltungsbereich `transition_case` für Fall C; Schemas auf dem Stand EduKSX-Architektur 3e0dea9 | Erledigt |
-| #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; Schema liegt vor (`access-proposals`), gebaut wird nach der fertigen Ident 0.4.0 | Offen |
+| #528: Übergabe lokaler Rollen an Ident (Architektur §8n), freigegeben per Kachel vom 24.12.2026; Schema liegt vor (`access-proposals`), gebaut mit 0.15.0 | Im Test |
 | PR 513 (Vorbau 0.13.0) gemergt am 25.12.2026 | Erledigt |
 | Vorabversion 0.13.0-beta.1 (veröffentlicht 25.12.2026; Freigabe per Kachel, gilt nur für diese Beta) | Erledigt |
 | #536: Composer in der CI wiederholt gedrosselte Downloads und nutzt einen Zwischenspeicher (`.github/actions/abhaengigkeiten`), freigegeben per Kachel vom 25.12.2026. Scheitert `tests` auf `main` doch an einem Download: Lauf neu starten, danach auch `release` | Erledigt |

@@ -41,6 +41,8 @@ final class EnvironmentOverview
         ['EDUKSX_EVENTS_SOURCES', 'Plattform', false, 'erlaubte Absender der Ereignisse'],
         ['EDUKSX_IDENT_URL', 'Plattform', false, 'Adresse von EduKSX-Ident'],
         ['EDUKSX_IDENT_TOKEN', 'Plattform', true, 'Dienst-Token des Moduls bei Ident'],
+        ['EDUKSX_IDENT_HANDOVER_TOKEN', 'Plattform', true, 'Dienst-Token nur für die Übergabe lokaler Rollen an Ident'],
+        ['EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS', 'Plattform', false, 'Schulen, die lokale Rollen an Ident übergeben'],
     ];
 
     private const SECRET_PATTERN = '/(KEY|SECRET|PASS|PWD|_PW$|TOKEN|DSN|CREDENTIAL|PRIVATE|AUTH|SALT|COOKIE)/i';

@@ -158,6 +158,26 @@ RightsOverview::using(new AccessTexts);   // Bezeichnungen der Rollen, wie oben
 - Module, die die Schule beim Konto nicht führen (heute das Glossary), sind in Ident ausgeschlossen (VM8).
 - Vergabe und Aussetzung gehören in die Folgenabschätzung des Moduls (VM16).
 
+### Lokale Rollen an Ident übergeben (#528, F135)
+
+Für Schulen, die neu Ident führt und deren Rollen das Modul bisher selbst geführt hat. Ab Werk aus:
+
+```php
+// im Provider: Namen der Mitarbeitenden dieser Schule; wer fehlt, wird nie übergeben
+RoleHandover::using(fn (string $organisation, array $konten): array => User::staffOf($organisation)->whereKey($konten)->pluck('name', 'id')->all());
+```
+
+- `EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS` nennt die eingeschalteten Schulen, `EDUKSX_IDENT_HANDOVER_TOKEN` ein eigenes Dienst-Token nur mit dem Scope
+  `ident:access.proposals`. In Ident muss die Übergabe für diese Schule und dieses Modul freigegeben sein.
+- Erst einschalten, wenn die Voraussetzungen erfüllt sind (Architektur §8n UE13): Aufgabe und Rechtsgrundlage der Schule, Folgenabschätzung von
+  Ident und Modul, Information der Mitarbeitenden. Vorher nur mit erfundenen Daten erproben.
+- In `using()` auch jene Personen weglassen, deren Bearbeitung eingeschränkt ist (`ProcessingRestrictions`). Das allgemeine Dienst-Token des Moduls wird
+  für die Übergabe nicht angenommen.
+- Die Seite `rechte/uebergabe` bringt der Core mit. Mit eigener Oberfläche: `RoleHandover::overview()` für die Vorschau, `start()` für die Adresse bei Ident.
+- Content-Security-Policy: `form-action` um die Adresse von Ident ergänzen, sonst hält der Browser die Weiterleitung an.
+- Nach dem Einschalten von Ident bleiben 90 Tage: Länger ruhende Rollen vergibt die Schule in Ident neu.
+- Es gibt keine Rückkehr ins Modul und keine Rückmeldung zum Entscheid. Die neue Rolle kommt mit der nächsten Anmeldung.
+
 ### Mit Anmeldung über Ident (#221)
 
 ```php

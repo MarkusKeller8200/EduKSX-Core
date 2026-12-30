@@ -293,9 +293,11 @@ final class LocalClaim
      * Was für die Organisation gilt: Zuordnung (Vorlage, überschrieben durch die veröffentlichte Anpassung), eigene
      * Rollen und Grundrollen, über die hinaus noch nichts geerbt wird (Etappe 2c).
      *
+     * @internal auch für {@see RoleHandover}
+     *
      * @return array{0: array<array-key, mixed>, 1: array<string, string>, 2: list<string>}
      */
-    private static function lineage(string $organizationId): array
+    public static function lineage(string $organizationId): array
     {
         $manifest = RoleMappings::manifest($organizationId);
         $mapping = $manifest['function_roles'] ?? null;
