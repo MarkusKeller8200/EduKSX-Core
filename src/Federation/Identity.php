@@ -9,8 +9,7 @@ namespace EduKSX\Core\Federation;
  * - `issuer`, `subject`: Schlüssel der Verknüpfung (KONZEPT-ANMELDUNG §4)
  * - `providerFactor`: Der Anbieter belegt einen zweiten Faktor und ist dafür freigegeben ({@see ProviderFactor}); nur
  *   dieses Ergebnis, nie die Rohwerte von `acr`/`amr` (Auflage R6, #353)
- * - `freshFactor`: Anmeldung beim Anbieter für eine frische Bestätigung (`max_age`), `auth_time` liegt nach dem Start
- *   dieser Anmeldung ({@see IdTokenVerifier::verifyWithProfile()}); nur zusammen mit `providerFactor` eine Bestätigung
+ * - `freshFactor`: neue Anmeldung beim Anbieter, `auth_time` liegt nach dem Start dieser Anmeldung ({@see IdTokenVerifier::verifyWithProfile()}); nur zusammen mit `providerFactor` eine Bestätigung
  * - `sid`: Sitzung beim Anbieter, für das Abmelden
  * - `tenantId`, `objectId`: nur bei Entra (`tid`, `oid`)
  * - `organizationId`: Zielorganisation des Tokens (`eduksx_roles.organization_id`), nur beim Anbieter für Ident (#232);

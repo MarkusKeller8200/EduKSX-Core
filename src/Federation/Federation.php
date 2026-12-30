@@ -261,14 +261,28 @@ final class Federation
         return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'), $organizationId, true);
     }
 
-    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId, bool $linkLabel, bool $chooseAccount = false): Response
+    /**
+     * Anmeldung beim Anbieter wiederholen, bevor ein bestehendes Konto bestätigt wird (#426): Beim ersten Mal galt nur eine schon offene
+     * Sitzung beim Anbieter, allenfalls die einer anderen Person. Google kennt keine erzwungene Anmeldung (`prompt=login`); dort wählt
+     * die Person das Konto ausdrücklich.
+     *
+     * @internal
+     */
+    public static function startConfirmation(Request $request, Identity $identity, ?string $organizationId): Response
+    {
+        $forced = self::provider($identity->provider)?->kind !== ProviderKind::Google;
+
+        return self::authorize($request, $identity->provider, $forced, null, $organizationId, false, ! $forced, FederatedLogin::confirmationMark($identity));
+    }
+
+    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId, bool $linkLabel, bool $chooseAccount = false, ?string $confirmFor = null): Response
     {
         $config = self::enabled() ? self::provider($provider) : null;
         if ($config === null) {
             throw FederationFailed::because('unknown_provider');
         }
         $organizationId = self::expectedOrganization($config, $organizationId);
-        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel, chooseAccount: $chooseAccount);
+        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel, chooseAccount: $chooseAccount, confirmFor: $confirmFor);
 
         return redirect()->away($url)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
     }
