@@ -765,12 +765,13 @@ final class PlatformAssignments
         if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
             return EmergencyRole::works($row);
         }
-        if ($row->actor === Assignment::PERSON && RestRegister::paused()) {
+        if (RestRegister::paused()) {
             return false;   // nach dem Zurückspielen bis zum Pflichtlauf (MX6)
         }
 
         return $row->actor !== Assignment::PERSON
-            || (! LocalStanding::isEmergencyAccount((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
+            ? ! PlatformCutover::reached()   // Servicekonten: mit dem Stichtag (PE6)
+            : (! LocalStanding::isEmergencyAccount((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
     }
 
     /**
@@ -784,8 +785,7 @@ final class PlatformAssignments
         if ($actor === Assignment::PERSON && LocalStanding::isEmergencyAccount($subject)) {
             throw new AssignmentRefused([self::EMERGENCY]);
         }
-        if (AccessState::connected() && $actor === Assignment::PERSON
-            && (! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
+        if (AccessState::connected() && ($actor !== Assignment::PERSON || ! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
             throw new AssignmentRefused([self::NOT_LOCAL]);
         }
     }

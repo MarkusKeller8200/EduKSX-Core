@@ -115,6 +115,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         $backup = self::snapshot();
 
         $at = CarbonImmutable::now();
+        IdentTransitions::connect();
         IdentityLinks::link(self::identity(), self::PERSON);
         IdentTransitions::lead(self::LED, null, 1);
         CarbonImmutable::setTestNow($at->addDays(20));
@@ -135,6 +136,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertSame($at->format('Y-m-d H:i:s'), substr((string) $row->dormant_at, 0, 19));   // die Frist läuft weiter
         $this->assertNotNull(DB::table('access_assignments')->where('id', $led)->value('dormant_at'));
         $this->assertSame($at->getTimestamp(), IdentTransitions::ledSince(self::LED)?->getTimestamp());
+        $this->assertSame($at->getTimestamp(), IdentTransitions::startedAt(AccessState::PLATFORM)?->getTimestamp());   // die 30 Tage beginnen nicht neu (#563)
         $this->assertTrue(RestRegister::paused());   // bis zum Pflichtlauf
 
         $this->assertTrue(RestRegister::release());

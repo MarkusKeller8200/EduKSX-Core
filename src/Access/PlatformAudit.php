@@ -160,6 +160,12 @@ final class PlatformAudit
         return $operator !== null && self::heldWithin($subject, $operator);
     }
 
+    /** Hat das Konto {@see ROLE} lokal jetzt oder bis vor {@see KARENZ_MONTHS} Monaten? Dann wirkt eine Betriebsrolle aus Ident nicht (PP5, PE8). */
+    public static function auditedRecently(string $subject): bool
+    {
+        return self::heldWithin($subject, self::ROLE);
+    }
+
     /** Wie viele Personen haben {@see ROLE} jetzt wirksam? Ohne: nur Auskunft zu zweit (PP6). */
     public static function holders(): int
     {
@@ -404,7 +410,9 @@ final class PlatformAudit
         $cutoff = self::store($now->subMonths(self::KARENZ_MONTHS));
         $start = self::store($now);
 
-        return DB::table(PlatformAssignments::TABLE)->where('subject', $subject)->where('role', $role)
+        // auch unter der Kennung aus Ident: Die frühere lokale Rolle zählt weiter. Ruht sie, beginnt die Karenz mit dem Ruhen (PE8)
+        return DB::table(PlatformAssignments::TABLE)->whereIn('subject', LocalStanding::references($subject))->where('role', $role)
+            ->where(fn ($q) => $q->whereNull(PlatformAssignments::TABLE.'.dormant_at')->orWhere('dormant_at', '>', $cutoff))
             ->where(fn ($q) => $q->where(fn ($r) => $r->where('state', PlatformAssignments::REVOKED)->where('ended_at', '>', $cutoff))
                 // wirksam oder gesperrt: bis 12 Monate nach dem Ende; beantragt: nur solange der Antrag offen ist
                 ->orWhere(fn ($r) => $r->whereIn('state', [PlatformAssignments::ACTIVE, PlatformAssignments::SUSPENDED])->where('valid_until', '>', $cutoff)->where('valid_from', '<=', $start))

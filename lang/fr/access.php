@@ -136,7 +136,7 @@ return [
     'organization_led' => 'EduKSX-Ident gère cette organisation. Il n’y a pas de nouvelles attributions locales ici; les attributions existantes peuvent être consultées, confirmées, bloquées et retirées.',
     'dormant_reason_linked' => 'compte lié à EduKSX-Ident',
     'dormant_reason_organization' => 'EduKSX-Ident gère l’organisation',
-    'dormant_reason_platform' => 'le rôle provient d’EduKSX-Ident',
+    'dormant_reason_platform' => 'raccordement à EduKSX-Ident',
     'dormant_reason_mode' => 'pas de connexion locale dans le mode actuel',
     'dormant_reason_register' => 'après la restauration d’une sauvegarde',
     'assignment_status_source_not_effective' => 'Source sans effet',

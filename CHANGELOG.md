@@ -7,6 +7,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Plattformrollen beim Anschluss an EduKSX-Ident, Schritt 1 (#563):** Mit dem Wechsel des Anmeldemodus, spätestens 30 Tage nach dem Eintragen von
+  Ident, ruhen alle lokalen Plattformrollen ausser den fachlichen und jenen der Notfallkonten. Neu gilt das auch für Servicekonten: Ihre
+  Plattformrolle ruht, und ihre bisherigen Tokens enden, frühestens 14 Tage nach der Ankündigung. Offene Anträge und Vorschläge verfallen. Der
+  Betrieb erhält ab dem 20. Tag täglich eine Meldung. Die Karenz der Funktionstrennung beginnt mit dem Ruhen und gilt auch für die Betriebsrolle aus
+  Ident. Keine Migration. **Im Modul:** auf `Access\PlatformRoleRested` (Meldung an die Person) und `Service\ServicePlatformRoleEnding` (Meldung an
+  die verantwortliche Person eines Servicekontos) hören. **Betrieb:** Instanzen, die schon länger als 30 Tage an Ident angeschlossen sind, prüfen vor
+  dem Update, ob ein Servicekonto eine lokale Plattformrolle hat: Sie ruht mit dem ersten täglichen Lauf.
 - **Rechteverwaltung mit eigener Datenhaltung, Schritt 2 (#516):** Auch die Seite der jährlichen Überprüfung spricht neu mit einem Vertrag,
   `Access\ReviewDesk`, mit gemeinsamen Tests in `Testing\AssertsReviewDesk`. Wer `AssignmentDesk` selbst umsetzt, setzt auch diesen um. Keine
   Migration. **Im Modul:** nichts zu tun, ausser bei überschriebener Ansicht `access.reviews`: Einträge sind Objekte (`ReviewEntry`), und das Formular

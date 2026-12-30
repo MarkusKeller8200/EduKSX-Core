@@ -262,6 +262,38 @@ final class RoleProposals
     }
 
     /**
+     * Offene Vorschläge für Plattformrollen, die mit dem Anschluss an Ident nicht lokal bleiben, verfallen lassen (PE5).
+     *
+     * @internal für {@see PlatformCutover}
+     */
+    public static function expireForIdent(): int
+    {
+        if (! SecurityLog::installed() || ! self::installed()) {
+            return 0;
+        }
+
+        return DB::transaction(function (): int {
+            $count = 0;
+            foreach (DB::table(self::TABLE)->where('state', self::OPEN)->whereNull('organization_id')->orderBy('id')->lockForUpdate()->get() as $row) {
+                if (PlatformCutover::stays(Assignment::PERSON, (string) $row->subject, (string) $row->role) === false) {
+                    self::lapse($row, CarbonImmutable::instance(self::now()), ['reason' => PlatformCutover::REASON]);
+                    $count++;
+                }
+            }
+
+            return $count;
+        });
+    }
+
+    /** @param  array<string, string>  $details */
+    private static function lapse(stdClass $row, CarbonImmutable $now, array $details = []): void
+    {
+        DB::table(self::TABLE)->where('id', $row->id)->update(['state' => self::EXPIRED, 'previous_role' => null, 'decided_at' => self::store($now), 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM]);
+        SecurityLog::step('access.proposal.expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
+            $row->organization_id !== null ? (string) $row->organization_id : null, ['proposal_id' => (string) $row->id, ...$details], null, Actor::system());
+    }
+
+    /**
      * Offene Vorschläge nach Ablauf der Frist verfallen lassen; entschiedene und verfallene nach einem Jahr löschen.
      *
      * @internal täglich mit `eduksx:zuweisungen-pruefen`
@@ -278,9 +310,7 @@ final class RoleProposals
         return DB::transaction(function () use ($now): array {
             $expired = 0;
             foreach (DB::table(self::TABLE)->where('state', self::OPEN)->where('expires_at', '<=', self::store($now))->orderBy('id')->lockForUpdate()->get() as $row) {
-                DB::table(self::TABLE)->where('id', $row->id)->update(['state' => self::EXPIRED, 'previous_role' => null, 'decided_at' => self::store($now), 'updated_at' => self::store($now), 'updated_by_id' => self::SYSTEM]);
-                SecurityLog::step('access.proposal.expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok',
-                    $row->organization_id !== null ? (string) $row->organization_id : null, ['proposal_id' => (string) $row->id], null, Actor::system());
+                self::lapse($row, $now);
                 $expired++;
             }
             $pruned = DB::table(self::TABLE)->where('state', '<>', self::OPEN)->where('decided_at', '<', self::store($now->subDays(self::KEEP_DAYS)))->delete();
