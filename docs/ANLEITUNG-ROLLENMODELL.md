@@ -74,6 +74,7 @@ technische Referenzen der Konten, nie Namen oder Adressen.
 | `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` | lokalen Betrieb in Produktion eigens bestätigen (E59) |
 | `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` | lokale Zuweisungen neben Ident (E108); im Betrieb nur mit allen Bedingungen aus «Vor dem Einsatz im Betrieb» unten |
 | `EDUKSX_REST_REGISTER_KEY`, `EDUKSX_REST_REGISTER_PATH` | Ruheregister: eigener Schlüssel und eigene Ablage ausserhalb der Anwendung |
+| `EDUKSX_REST_REGISTER_BACKUP_DAYS` | Alter der ältesten Sicherung in Tagen, die sich noch zurückspielen lässt, an jedem Ort; danach kürzt der Core das Ruheregister, frühestens nach 30 Tagen (#559). Im Betrieb Pflicht |
 | `EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE=true` | verantwortliche Person jedes Servicekontos prüfen (F108 s) |
 | `eduksx.access_platform.emergency_role` | eigene Plattformrolle der Notfallkonten, nur technische Rechte (F108 p) |
 | `EDUKSX_ACCESS_MAPPINGS=true` | anpassbare Zuordnung, eigene Rollen und Freigabe des Manifests (freiwillig) |
@@ -344,6 +345,8 @@ durch eine andere Person zurück.
 2. Schlüssel mit `php artisan eduksx:ruheregister --schluessel` erzeugen, getrennt vom Schlüssel des Löschregisters
    aufbewahren und mit einer eigenen Ablage eintragen. Diese Ablage darf nie zusammen mit der Datenbank zurückgespielt werden.
    Dann `php artisan eduksx:ruheregister --einrichten`.
+   `EDUKSX_REST_REGISTER_BACKUP_DAYS` eintragen und bei jeder längeren Aufbewahrung **vorher** erhöhen: Eine Sicherung, die älter ist, lässt sich danach nur
+   noch über den Notfallweg zurückspielen.
 3. Bestandsabgleich und Prüfung der verantwortlichen Personen einschalten, `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` setzen.
 4. `php artisan eduksx:zugriffsstand --status` nennt, was noch fehlt; `php artisan eduksx:ruheregister` prüft das Register.
 
@@ -369,10 +372,14 @@ Anmeldezustände lesbar. Bei einem Weg ohne diesen Befehl:
 4. Tokens der Servicekonten durchsehen: Seither widerrufene können wieder gelten. Mit der Freigabe sperrt der Core
    Servicekonten ohne verantwortliche Person sofort, wenn der Beginn der Frist nicht bekannt ist.
 
+Endete der Server mitten im Kürzen, zuerst `eduksx:ruheregister --anwenden` ausführen: Der Befehl holt das bisherige Register zurück.
+Danach ist der Pflichtlauf offen wie nach jedem Anwenden.
+
 Meldet der Befehl, dass das Register nicht zur Datenbank passt, fehlt oder beschädigt ist, bleibt nur
 `eduksx:ruheregister --alles-ruhen --auftrag=<nummer>`. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
 eine andere Person neu. Erscheint dabei eine Warnung, zusätzlich die Rollen der Notfallkonten neu setzen und die Verknüpfungen mit
-Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`.
+Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`, bis der tägliche Lauf es nach derselben Frist löscht.
+Weil auch die Rollen der Rechteverwaltung ruhen, setzt danach `eduksx:erster-admin` ihre erste Person auf schriftlichen Auftrag der Schule neu ein; sie vergibt die übrigen.
 Ist das Register verloren oder beschädigt oder fehlt der Schlüssel, erkennt der Core nicht, ob eine Sicherung zurückkam: Servicekonten ohne verantwortliche Person
 erhalten dann die normale Frist; bitte von Hand durchsehen.
 

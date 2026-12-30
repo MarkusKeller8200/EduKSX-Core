@@ -381,12 +381,14 @@ return [
     /*
     | Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 m; Access\RestRegister): Bau wie das
     | Löschregister, aber eigener Schlüssel (`php artisan eduksx:ruheregister --schluessel`) und eigene Ablage ausserhalb
-    | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb.
+    | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb. `backup_days`: Alter der ältesten Sicherung,
+    | die sich noch zurückspielen lässt, an jedem Ort; danach kürzt der tägliche Lauf, frühestens nach 30 Tagen (#559).
     */
     'rest_register' => [
         'key' => env('EDUKSX_REST_REGISTER_KEY'),
         'previous_keys' => [],
         'path' => env('EDUKSX_REST_REGISTER_PATH'),   // null = storage/app/eduksx/ruheregister (nur Entwicklung und Test)
+        'backup_days' => env('EDUKSX_REST_REGISTER_BACKUP_DAYS'),   // ohne Angabe wird nie gekürzt; Pflicht im Betrieb
     ],
 
     /*
@@ -707,7 +709,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

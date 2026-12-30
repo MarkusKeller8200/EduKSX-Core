@@ -252,6 +252,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->call(fn () => ServiceResponsibles::run())->dailyAt('04:20')->name('eduksx-service-responsibles')->withoutOverlapping();
                 }
                 $schedule->call(fn () => ServiceResponsibles::prune())->dailyAt('02:50')->name('eduksx-service-proposals-prune');
+                $schedule->call(fn () => RestRegister::shorten())->dailyAt('02:57')->name('eduksx-rest-register-shorten')->withoutOverlapping();
                 $schedule->call(fn () => ServiceAccessLog::prune())->dailyAt('02:52')->name('eduksx-service-access-prune');
                 $schedule->call(fn () => CacheTable::prune())->dailyAt('02:35')->name('eduksx-cache-prune');   // nur mit Zwischenspeicher in der Datenbank (#525)
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
