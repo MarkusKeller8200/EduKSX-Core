@@ -338,10 +338,10 @@ final class AccessAdminTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-06-15T08:00:00Z'));   // neuer Durchgang ab 1. Juni
         $this->get('/rechte/ueberpruefung', self::as('konto-1'))->assertOk()->assertSee('konto-17')->assertSee('Bestätigen');
         $id = (string) DB::table('access_assignments')->where('subject', 'konto-17')->value('id');
-        $this->post('/rechte/ueberpruefung/'.$id, [], self::as('konto-1'))->assertRedirect('/rechte/ueberpruefung')->assertSessionHasNoErrors();
+        $this->post('/rechte/ueberpruefung/'.$id, self::seen($id), self::as('konto-1'))->assertRedirect('/rechte/ueberpruefung')->assertSessionHasNoErrors();
         $this->get('/rechte/ueberpruefung', self::as('konto-1'))->assertOk()->assertDontSee('konto-17');
         $own = (string) DB::table('access_assignments')->where('subject', 'konto-1')->value('id');
-        $this->post('/rechte/ueberpruefung/'.$own, [], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->post('/rechte/ueberpruefung/'.$own, self::seen($own), self::as('konto-1'))->assertSessionHasErrors('schritt');
         $this->assertSame(3, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'ok')->count());
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'denied')->count());
     }

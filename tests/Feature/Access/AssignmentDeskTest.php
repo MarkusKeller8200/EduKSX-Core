@@ -14,10 +14,14 @@ use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\AssignmentStep;
 use EduKSX\Core\Access\AssignmentWish;
 use EduKSX\Core\Access\LocalAssignmentDesk;
+use EduKSX\Core\Access\ReviewDesk;
+use EduKSX\Core\Access\ReviewEntry;
 use EduKSX\Core\Access\StepReason;
 use EduKSX\Core\Access\StepRefused;
 use EduKSX\Core\Testing\AssertsAssignmentDesk;
+use EduKSX\Core\Testing\AssertsReviewDesk;
 use EduKSX\Core\Testing\AssignmentDeskScene;
+use EduKSX\Core\Testing\ReviewDeskScene;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -29,6 +33,7 @@ use InvalidArgumentException;
 final class AssignmentDeskTest extends TestCase
 {
     use AssertsAssignmentDesk;
+    use AssertsReviewDesk;
     use RefreshDatabase;
 
     private const ORG = '0193a1b2-0000-7000-8000-00000000a001';
@@ -103,8 +108,21 @@ final class AssignmentDeskTest extends TestCase
     {
         return new AssignmentDeskScene(app(AssignmentDesk::class), new AccessActor(self::ORG, 'konto-1'), new AccessActor(self::ORG, 'konto-2'),
             new AccessActor(self::OTHER, 'konto-6'), new AccessActor(self::ORG, 'konto-9'), 'konto-30', 'pedagogy.teacher', 'pedagogy.class_teacher',
-            fn (): array => array_map(fn (string $result): int => DB::table('security_events')->whereIn('action', ['access.assignments.viewed', 'access.approvals.viewed'])->where('result', $result)->count(), ['ok' => 'ok', 'denied' => 'denied']),
+            fn (): array => self::logged(['access.assignments.viewed', 'access.approvals.viewed'], ['access.assignment.suspended']),
             pupil: ['account' => 'konto-31', 'value' => 'kind-77']);
+    }
+
+    /**
+     * @param  list<string>  $views
+     * @param  list<string>  $steps
+     * @return array{ok: int, denied: int, steps: int}
+     */
+    private static function logged(array $views, array $steps): array
+    {
+        $count = fn (array $actions, ?string $result): int => DB::table('security_events')->whereIn('action', $actions)
+            ->when($result !== null, fn ($query) => $query->where('result', $result))->count();
+
+        return ['ok' => $count($views, 'ok'), 'denied' => $count($views, 'denied'), 'steps' => $count($steps, null)];
     }
 
     public function test_rights(): void
@@ -156,6 +174,79 @@ final class AssignmentDeskTest extends TestCase
         $this->assertDeskRefuses([StepReason::ExpiryRequired], fn () => $scene->desk->request($scene->admin, $wish('pedagogy.teacher', 'class', 'klasse-1')));
         $this->assertDeskRefuses([StepReason::InvalidInput], fn () => $scene->desk->request($scene->admin, $wish('gibt.es_nicht', 'class', 'klasse-1')));
         $this->assertDeskRefuses([StepReason::BasisRequired], fn () => $scene->desk->request($scene->admin, $wish('provider.it_support', 'organization', null, '2027-01-31T00:00:00Z')));
+    }
+
+    private static function review(): ReviewDeskScene
+    {
+        foreach (['konto-30' => [], 'konto-31' => ['relation' => 'kind-78']] as $account => $scopes) {
+            Assignments::request(new Assignment('person', $account, self::ORG, 'pedagogy.teacher', [], ['organization' => self::ORG, ...$scopes], new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1');
+        }
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-06-15T08:00:00Z'));   // Durchgang ab 1. Juni
+
+        return new ReviewDeskScene(app(ReviewDesk::class), new AccessActor(self::ORG, 'konto-1'), new AccessActor(self::ORG, 'konto-2'),
+            new AccessActor(self::OTHER, 'konto-6'), new AccessActor(self::ORG, 'konto-9'), 'konto-30',
+            fn (): array => self::logged(['access.reviews.viewed'], ['access.assignment.reviewed']),
+            fn () => Assignments::suspend((string) DB::table('access_assignments')->where('subject', 'konto-30')->value('id'), 'konto-1'),
+            ['account' => 'konto-31', 'value' => 'kind-78']);
+    }
+
+    public function test_review_rights(): void
+    {
+        $this->assertReviewChecksRights(self::review());
+    }
+
+    public function test_review_organizations(): void
+    {
+        $this->assertReviewKeepsOrganizationsApart(self::review());
+    }
+
+    public function test_review_own_account(): void
+    {
+        $this->assertReviewProtectsOwnAccount(self::review());
+    }
+
+    public function test_review_changes(): void
+    {
+        $this->assertReviewDetectsChanges(self::review());
+    }
+
+    public function test_review_pupils(): void
+    {
+        $this->assertReviewHidesSinglePupils(self::review());
+        $this->get('/rechte/ueberpruefung', ['X-Konto' => 'konto-1'])->assertOk()->assertSee('konto-31')->assertDontSee('kind-78');
+    }
+
+    /** GV4, GV7: Die Seite der Überprüfung läuft mit einer anderen Umsetzung und reicht den Stand weiter. */
+    public function test_review_page_runs_on_another_implementation(): void
+    {
+        $desk = new class implements ReviewDesk
+        {
+            public function mayConfirm(AccessActor $who): bool
+            {
+                return true;
+            }
+
+            public function deadline(AccessActor $who): DateTimeImmutable
+            {
+                return new DateTimeImmutable('2027-08-31T00:00:00Z');
+            }
+
+            public function due(AccessActor $who): array
+            {
+                return [new ReviewEntry('0193a1b2-0000-7000-8000-0000000000c1', 'v3', 'p-5', 'pedagogy.teacher', ['organization' => $who->organizationId], false, true, 'Mia Muster'),
+                    new ReviewEntry('0193a1b2-0000-7000-8000-0000000000c2', 'v1', $who->account, 'org_admin', ['organization' => $who->organizationId], false, false)];
+            }
+
+            public function confirm(AccessActor $who, string $id, string $version): void
+            {
+                throw new StepRefused($version === 'v3' ? StepReason::SignInRequired : StepReason::Changed, '/anmelden/frisch');
+            }
+        };
+        $this->app->instance(ReviewDesk::class, $desk);
+        $as = ['X-Konto' => 'konto-9'];
+        $this->get('/rechte/ueberpruefung', $as)->assertOk()->assertSee('Mia Muster (p-5)')->assertSee('2027-08-31')->assertSee('value="v3"', false)->assertDontSee('value="v1"', false);
+        $this->post('/rechte/ueberpruefung/0193a1b2-0000-7000-8000-0000000000c1', ['stand' => 'v3'], $as)->assertRedirect('/anmelden/frisch');
+        $this->post('/rechte/ueberpruefung/0193a1b2-0000-7000-8000-0000000000c1', ['stand' => 'v2'], $as)->assertSessionHasErrors('schritt');
     }
 
     /** GV1: Das handelnde Konto ist eine Referenz, kein Name und keine Adresse. */

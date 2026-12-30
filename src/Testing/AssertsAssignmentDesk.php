@@ -137,7 +137,9 @@ trait AssertsAssignmentDesk
         $desk = $scene->desk;
         $seen = $this->deskGrant($scene);
         $this->assertDeskRefuses([StepReason::Changed], fn () => $desk->step($scene->admin, $seen->id, AssignmentStep::Suspend, ''));
+        $before = ($scene->views)()['steps'];
         $desk->step($scene->second, $seen->id, AssignmentStep::Suspend, $seen->version);
+        $this->assertSame($before + 1, ($scene->views)()['steps'], 'Der Schritt steht nicht im Protokoll.');
         $now = $this->deskEntry($scene, $scene->admin, $scene->account, $scene->role);
         $this->assertNotSame($seen->version, $now->version, 'Der Stand ändert sich mit einem Schritt nicht.');
         $this->assertDeskRefuses([StepReason::Changed], fn () => $desk->step($scene->admin, $seen->id, AssignmentStep::Revoke, $seen->version));
