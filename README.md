@@ -98,6 +98,22 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
 
+### Mikrofon und Standort (#531, #562)
+
+Der Browser darf ab Werk auf keiner Seite nach Mikrofon oder Standort fragen. Ein Modul öffnet einzelne Seiten, mit dem Pfad oder
+der Adresse der Route:
+
+```php
+// config/eduksx.php → security_headers
+'microphone_paths' => ['/diktat', '/sitzungen/{sitzung}/aufnahme'],
+'geolocation_paths' => ['/stempeln'],
+```
+
+Es gilt nur für die eigene Herkunft (`self`); `*`, fremde Adressen und Einträge, die mit einem Parameter beginnen, öffnen nichts. Die
+Kamera bleibt gesperrt. Die Systemprüfung `browser_permissions` zeigt die geöffneten Seiten. **Wichtig mit Inertia:** Massgebend
+ist die zuletzt vollständig geladene Seite. Links auf und von einer solchen Seite darum als gewöhnlichen Link (`<a href>`)
+setzen, nicht als `<Link>`; sonst bleibt das Mikrofon gesperrt oder auf der nächsten Seite offen.
+
 ### Modulliste für die Kopfzeile (S7, Stufen 1 und 2)
 
 `config/eduksx.php` → `modules` nennt die Module (`module`, `name`, `url`, optional `icon`, alles https).

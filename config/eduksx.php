@@ -702,7 +702,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
@@ -732,6 +732,10 @@ return [
     'security_headers' => [
         'frame_src' => ["'self'"],
         'hsts' => 'max-age=31536000; includeSubDomains',
+        // Seiten, auf denen der Browser nach Mikrofon bzw. Standort fragen darf (#531, #562); ab Werk überall gesperrt.
+        // Pfad oder Adresse der Route, einzeln genannt, ohne «*». Bewusst ohne env(): Das legt das Modul fest.
+        'microphone_paths' => [],      // z. B. ['/diktat', '/sitzungen/{sitzung}/aufnahme']
+        'geolocation_paths' => [],     // z. B. ['/stempeln']
     ],
 
     /*
