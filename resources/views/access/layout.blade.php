@@ -35,6 +35,9 @@
             @if ($nav['holds'] ?? true)
                 <li><a href="{{ route('eduksx.access.holds') }}" @if (request()->routeIs('eduksx.access.holds')) aria-current="page" @endif>{{ __('eduksx::access.holds') }}</a></li>
             @endif
+            @if ($nav['authority'] ?? false)
+                <li><a href="{{ route('eduksx.access.authority') }}" @if (request()->routeIs('eduksx.access.authority')) aria-current="page" @endif>{{ __('eduksx::access.authority') }}</a></li>
+            @endif
             @if ($nav['proposals'] ?? false)
                 <li><a href="{{ route('eduksx.access.proposals') }}" @if (request()->routeIs('eduksx.access.proposals')) aria-current="page" @endif>{{ __('eduksx::access.proposals') }}</a></li>
             @endif

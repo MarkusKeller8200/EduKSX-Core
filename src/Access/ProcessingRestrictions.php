@@ -477,7 +477,8 @@ final class ProcessingRestrictions
 
     /**
      * Offene Anträge für das Schulpräsidium (E84 h): nur ID, Geschäftsnummer und Datum des Antrags, weder Ressource
-     * noch Datensatz. Nur im lokalen Betrieb; die Abfrage steht im Protokoll.
+     * noch Datensatz, und nur, wenn es zuständig ist (F130 b): nie der eigene, lokal nur ohne zweite Person mit dem Recht
+     * und ausserhalb der Sperrfrist. Mit Ident steht die Besetzung erst beim Bestätigen fest (IA8). Die Abfrage steht im Protokoll.
      *
      * @return list<array{id: string, case_ref: string, requested_at: string}>
      *
@@ -485,9 +486,15 @@ final class ProcessingRestrictions
      */
     public static function openForAuthority(string $organizationId, string|RoleClaim $by): array
     {
+        $ident = $by instanceof RoleClaim;
         [$organizationId, $actor, $by] = self::authority($organizationId, $by, 'access.processing.authority_viewed', null);
         $out = [];
         foreach (DB::table(self::TABLE)->where('organization_id', $organizationId)->whereNotNull('lift_requested_at')->orderBy('lift_requested_at')->get() as $row) {
+            $requester = is_string($row->lift_requested_by_id) ? $row->lift_requested_by_id : '';
+            $right = $row->resource.'.'.AccessManifest::RESTRICT_ACTION;
+            if (self::samePerson($requester, $by) || (! $ident && (self::othersHold($organizationId, $right, [$requester, $by]) || self::withdrawalReason($organizationId, $right) !== null))) {
+                continue;
+            }
             $out[] = ['id' => (string) $row->id, 'case_ref' => (string) $row->case_ref, 'requested_at' => (string) $row->lift_requested_at];
         }
         self::step('access.processing.authority_viewed', null, 'ok', $organizationId, ['count' => count($out), ...self::by($by)], null, $actor);

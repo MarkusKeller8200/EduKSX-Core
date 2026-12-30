@@ -26,6 +26,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -73,6 +74,9 @@ final class IdentHoldsTest extends TestCase
     {
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.module', 'registry');
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
+        $app['config']->set('eduksx.access_admin.enabled', true);
+        $app['config']->set('eduksx.access_admin.middleware', ['web']);
         $app['config']->set('eduksx.access_state.enabled', true);
         $app['config']->set('eduksx.access_state.local', false);
         $app['config']->set('eduksx.access_state.ident_url', self::IDENT);
@@ -375,6 +379,34 @@ final class IdentHoldsTest extends TestCase
         self::state();
         AuditHolds::reject(self::ORG, $request, self::dsb());
         $this->assertSame('rejected', DB::table('security_hold_requests')->where('id', $request)->value('state'));
+    }
+
+    /** #422, F130: Die Seite «Schulpräsidium» in einer Sitzung über Ident: Rolle aus dem Claim, kein Formular zum Entsperren. */
+    public function test_president_uses_the_page_with_ident(): void
+    {
+        $request = AuditHolds::request(self::ORG, self::isv(), AuditHolds::PLACE, self::place());
+        app()->setLocale('de');
+        $who = fn (): RoleClaim => self::president();
+        Event::listen(RouteMatched::class, function (RouteMatched $event) use (&$who): void {
+            $event->request->attributes->set(AccessGates::ROLE_CLAIM, $who());
+        });
+        $url = '/rechte/schulpraesidium';
+        $this->get($url)->assertOk()->assertSee('Es ist kein Antrag offen.')->assertSee($request)->assertDontSee('ISV-2026-014')->assertDontSee(self::TARGET)->assertDontSee('entsperren');
+        $this->post("{$url}/entsperren", ['konto' => 'konto-1'])->assertNotFound();
+
+        $this->staffing('many');
+        $this->post("{$url}/halt/{$request}")->assertRedirect($url)->assertSessionHasErrors('schritt');
+        $this->staffing('one');
+        $who = fn (): RoleClaim => self::president(false);
+        $this->postJson("{$url}/halt/{$request}")->assertStatus(423)->assertHeader('Cache-Control', 'no-store, private');   // Bestätigung bei Ident nötig
+        $who = fn (): RoleClaim => self::isv();
+        $this->get($url)->assertForbidden();
+        $this->post("{$url}/halt/{$request}")->assertForbidden();
+        $this->assertSame('open', DB::table('security_hold_requests')->where('id', $request)->value('state'));
+
+        $who = fn (): RoleClaim => self::president();
+        $this->post("{$url}/halt/{$request}")->assertRedirect($url)->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', DB::table('security_hold_requests')->where('id', $request)->value('state'));
     }
 
     /** HI6, IA8, P4, P9: Das Schulpräsidium bestätigt nur, wenn Ident «eine» ohne Entzug meldet; sonst bleibt der Antrag offen, ohne Hinweis auf den Grund. */

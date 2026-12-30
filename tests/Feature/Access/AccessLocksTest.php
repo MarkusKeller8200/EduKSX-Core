@@ -237,7 +237,9 @@ final class AccessLocksTest extends TestCase
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.assignment.last_admin_suspended')->count());
 
         $this->assertNotSame([], self::refused(fn () => AccessLocks::resumeAccount(self::ORG, 'konto-17', 'konto-53')));   // nur Organisations-Admins
-        AccessLocks::resumeAccount(self::ORG, 'konto-2', 'konto-53');
+        $this->assertNotSame([], self::refused(fn () => AccessLocks::resumeAccount(self::ORG, 'konto-2', 'konto-53')));    // nur über die Seite «Schulpräsidium» (F130 c)
+        $this->assertFalse(AccessLocks::resumeAdminAsAuthority(self::ORG, 'konto-17', 'konto-53'));
+        $this->assertTrue(AccessLocks::resumeAdminAsAuthority(self::ORG, 'konto-2', 'konto-53'));
         $this->assertCount(1, Assignments::effective(self::ORG, 'konto-2'));
 
         AccessLocks::suspendAccount(self::ORG, 'konto-2', 'konto-2');

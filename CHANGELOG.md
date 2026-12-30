@@ -27,6 +27,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   aus Archivangeboten, Einstellungen, Mail-Verbindungen, Servicekonten und deren Protokoll. Ein aktives Servicekonto ohne verantwortliche
   Person meldet das Ereignis `ServiceAccountResponsibleLost` und die neue Systemprüfung `service_accounts`; es läuft weiter. Keine Migration.
   **Im Modul:** auf das Ereignis hören; bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
+- **Seite «Schulpräsidium» in der gemeinsamen Rechteverwaltung (#422; Rollenkonzept 1.66, F130):** Das Schulpräsidium bestätigt dort einen Halt
+  und das Aufheben der eingeschränkten Bearbeitung, wenn es keine zweite Person mit dem Recht gibt, und entsperrt lokal den einzigen
+  Organisations-Admin (Eingabe der Kennung, neutrale Antwort). Keine Migration. **Im Modul:** Mit Ident die Seite selbst verlinken
+  (`route('eduksx.access.authority')`); `AccessLocks::resumeAccount()` verlangt jetzt immer `access.assignments.suspend`; wer die Ansicht `access.layout` überschreibt, ergänzt den Eintrag `authority`.
 - **Auskunft mit Plattformrollen und Vorschlägen (#365; Rollenkonzept 1.65, F129):** Die Auskunft zu einem Konto nennt neu seine Vorschläge
   (`proposals`) und auf der Plattform seine Rollen (`platform_roles`), ohne Angaben zu Dritten. Dazu ein Mustertext für die Information vor der
   Übernahme bisheriger Rollen und zwei Prüfpunkte für Module in `docs/ANLEITUNG-ROLLENMODELL.md`. Keine Migration. **Im Modul:** Wer die

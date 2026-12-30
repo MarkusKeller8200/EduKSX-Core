@@ -143,7 +143,7 @@ final class AccessAdmin
     /**
      * Welche Seiten die Navigation dieser Person zeigt: nur, was sie mit ihren Rechten auch öffnen kann.
      *
-     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool, module_roles: bool}
+     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool, module_roles: bool, authority: bool}
      */
     public static function navigation(Request $request): array
     {
@@ -180,6 +180,7 @@ final class AccessAdmin
             'platform' => self::available() && ($account = self::account($request)) !== null && PlatformAssignments::enabled()
                 && (PlatformAssignments::isOperator($account) || PlatformAssignments::isGranter($account)),
             'proposals' => RoleProposals::installed() && $any(AccessAdministration::ASSIGNMENTS_CREATE),
+            'authority' => $who !== null && ApprovingAuthority::is($who['organization'], $who['account']),
             'module_roles' => ModuleRoles::offered($request),   // ob die Person vergeben darf, sagt erst Ident (VM22 b)
         ];
     }
