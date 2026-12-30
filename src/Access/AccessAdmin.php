@@ -178,7 +178,7 @@ final class AccessAdmin
                 : $actor !== null && ($desk->mayRead($actor) || $desk->mayRequest($actor) || $desk->mayReview($actor)),
             'roles' => $any(AccessAdministration::ROLES_READ),
             'mapping' => $any(AccessAdministration::MAPPINGS_READ),
-            'reviews' => $steps(AccessAdministration::REVIEWS_MANAGE),
+            'reviews' => $actor !== null && app(ReviewDesk::class)->mayConfirm($actor),
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
             'audit' => $any(AccessAdministration::AUDIT_READ),
             'holds' => $any(AccessAdministration::AUDIT_HOLD),

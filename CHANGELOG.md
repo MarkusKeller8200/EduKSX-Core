@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Rechteverwaltung mit eigener Datenhaltung, Schritt 2 (#516):** Auch die Seite der jährlichen Überprüfung spricht neu mit einem Vertrag,
+  `Access\ReviewDesk`, mit gemeinsamen Tests in `Testing\AssertsReviewDesk`. Wer `AssignmentDesk` selbst umsetzt, setzt auch diesen um. Keine
+  Migration. **Im Modul:** nichts zu tun, ausser bei überschriebener Ansicht `access.reviews`: Einträge sind Objekte (`ReviewEntry`), und das Formular
+  schickt `stand` mit.
 - **Rechteverwaltung mit eigener Datenhaltung, Schritt 1 (#516):** Die Seiten für Zuweisungen und Anträge sprechen neu mit dem Vertrag
   `Access\AssignmentDesk`. Ab Werk gelten die Tabellen des Core; EduKSX-Ident kann eine eigene Umsetzung anschliessen und prüft sie mit
   `Testing\AssertsAssignmentDesk`. Neu fällt auf, wenn jemand anderes einen Eintrag seit der Anzeige geändert hat, und Abweisungen erscheinen in der

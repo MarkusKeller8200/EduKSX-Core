@@ -22,7 +22,7 @@ final readonly class AssignmentDeskScene
      * @param  string  $account  Konto der Schule ohne Rolle
      * @param  string  $role  Rolle, die sich ohne zweite Person vergeben lässt
      * @param  string  $sensitiveRole  Rolle, die eine zweite Person braucht
-     * @param  Closure(): array{ok: int, denied: int}  $views  Anzahl Einsichten im Sicherheitsprotokoll, gelungene und abgewiesene
+     * @param  Closure(): array{ok: int, denied: int, steps: int}  $views  Anzahl Einträge im Sicherheitsprotokoll: gelungene und abgewiesene Einsichten, vollzogene Schritte
      * @param  string  $adminRole  Rolle der Admin-Person
      * @param  array{account: string, value: string}|null  $pupil  Konto mit einer Zuweisung zu einem einzelnen Kind und dessen Kennung; null nur, wenn die Umsetzung solche Zuweisungen nicht kennt
      */

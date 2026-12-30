@@ -1920,7 +1920,7 @@ Core und Ident behalten ihre Tabellen.
 | Schritt | Inhalt | Wo | Status |
 | --- | --- | --- | --- |
 | 1 | Vertrag für Zuweisungen und Anträge, Umsetzung für die Tabellen des Core, gemeinsame Tests; die heutigen Seiten laufen darüber | Core 0.15.0 | Im Test (Core #516) |
-| 2 | Vertrag für die jährliche Überprüfung | Core 0.15.0 | Offen |
+| 2 | Vertrag für die jährliche Überprüfung | Core 0.15.0 | Im Test (Core #516) |
 | 3 | Umsetzung in Ident und Erprobung | Ident #193 | Offen |
 | 4 | Eigene Rollen und Zuordnung je Modul, nach der Erprobung | Core | Offen |
 | 5 | Portal von Ident auf die gemeinsamen Bausteine umstellen | Ident | Offen |
@@ -1938,6 +1938,7 @@ Admin-Person. Auf Dauer gelten die Bausteine aus EduKSX-UI; die Seiten des Core 
 | F138 f | **Frische Anmeldung (GV6):** Der Weg ist immer eine Adresse derselben Anwendung; etwas anderes fällt weg | Im Test (Core #516) |
 | F138 g | **Kontosperre:** gehört nicht zum Vertrag. Die Seite zeigt sie nur mit den Tabellen des Core | Im Test (Core #516) |
 | F138 h | **Gemeinsame Tests:** `Testing\AssertsAssignmentDesk` prüft Rechte, Organisation, zweite Person, eigenes Konto, letzte Admin-Person, einzelne Kinder, Stand und das Protokoll der Einsichten. Ident nutzt denselben Trait | Im Test (Core #516) |
+| F138 i | **Überprüfung:** eigener Vertrag `Access\ReviewDesk` mit denselben Regeln; die Umsetzung nennt Frist, fällige Einträge und welche davon die Person bestätigen kann. Gemeinsame Tests in `Testing\AssertsReviewDesk`. Wer eine eigene Umsetzung bindet, bindet beide Verträge | Im Test (Core #516) |
 
 ## Ausblick
 
