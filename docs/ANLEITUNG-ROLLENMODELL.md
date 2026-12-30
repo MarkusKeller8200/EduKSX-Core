@@ -287,6 +287,17 @@ Sperrt das Modul ein Konto nach `removeMembership()` selbst und bewahrt es bis z
 
 `unknown` wirkt auch hier: Konto gesperrt, nach der Bestätigung `delete()` (BA6).
 
+### Ausnahmen im Bestandsabgleich (#484, #496, BA19, BA20)
+
+Beides ist freiwillig; ohne Angabe gilt alles wie bisher. Zuerst die Migration übernehmen (`--tag=eduksx-ident-reconciliation-migrations`).
+
+| Fall | Baustein | Pflicht des Moduls |
+| --- | --- | --- |
+| Ein Austritt in Ident zählt für eine Zugehörigkeit nicht, etwa bei einer Partner-Organisation oder solange Ident die Organisation nicht führt | `Federation\IgnoresDepartures::onlyUnknownCounts()` | Diese Zugehörigkeiten selbst beenden: Der Abgleich bemerkt dort auch einen echten Austritt nicht. `unknown` wirkt weiterhin |
+| Ein Konto soll offen bleiben, obwohl Ident es nicht mehr bestätigt, etwa das letzte der Verwaltung | `throw new Federation\SuspensionDeclined` in `suspend()` bzw. `rest()`, bevor etwas geändert ist | Im Modul dokumentieren, welche Konten das sind, und jeden Fall mit der Schule klären. Bis dahin bleibt der Zugang offen |
+
+Die Systemprüfung nennt je die Anzahl. Eine Ablehnung hält den Pflichtlauf nach dem Zurückspielen nicht offen, jede andere Ausnahme schon.
+
 ### Bestandsabgleich ohne gespeicherte Schule (#488, BA17)
 
 Für Module, die die Schule nicht beim Konto speichern (Konto bei der ersten Anmeldung, GR6). `per_account` = `true` in

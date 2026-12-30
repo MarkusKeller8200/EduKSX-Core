@@ -72,7 +72,7 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | #559 | Kürzen umgesetzt (Rollenkonzept F133), keine Migration. Betriebe mit lokalen Rollen neben Ident setzen `EDUKSX_REST_REGISTER_BACKUP_DAYS`. Zwei Personen für `--alles-ruhen` folgen mit #555 | In Arbeit |
 | #561 | umgesetzt (Rollenkonzept F134), Schemas auf Stand Architektur 0e52950. EduKSX-Ident #230 liefert solche Einträge nur an Module mit `standards.core` ab 0.15.0; Module nennen `pupil` bzw. `relation` des Objekts | Im Test |
 | #528 | umgesetzt (Rollenkonzept F135), keine Migration, ab Werk aus. Vor dem Einschalten je Schule: Voraussetzungen nach UE13 (Fachperson, #22), eigenes Dienst-Token, Freigabe in Ident; auf test mit erfundenen Daten erproben | Im Test |
-| #484, #496 | nach EduKSX-Architektur BA19 und BA20 | Offen |
+| #484, #496 | umgesetzt nach EduKSX-Architektur BA19 und BA20, eine Migration (zwei Zahlen je Lauf). Registry und Glossary setzen die Bausteine bei Bedarf um; Höchstdauer für nicht gesperrte Konten offen (O46). In EduKSX-Architektur BA20 nachführen: Eine Ablehnung zählt nicht für die Notbremse, und Schritt 2 entfällt für das ganze Konto | Im Test |
 | #554, #555, #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |
 | #566 | zuletzt, mehrere Pull Requests | Offen |
 | #568 | erst nach EduKSX-Ident #230 | Offen |
