@@ -83,6 +83,9 @@ final class IdentReconciliation
     /** Tage im Ruhen bis zu Schritt 2 (GR8). */
     public const REST_DAYS = 30;
 
+    /** Vorgabe in Tagen, ab denen ein ungeklärt gesperrtes Konto gemeldet wird (#494). */
+    public const UNRESOLVED_DAYS = 60;
+
     /** Frühestens so viele Sekunden nach Schritt 1 folgt Schritt 2 (BA6). */
     public const CONFIRM_AFTER = 86400;
 
@@ -1075,6 +1078,11 @@ final class IdentReconciliation
             'held_counts' => $heldCounts !== null ? json_encode($heldCounts) : null,
         ]);
         $log = ['result' => $result, 'reason' => $reason] + array_intersect_key($counts, array_flip(['pairs', 'active', 'unassigned', 'removed', 'unknown', 'suspended', 'released', 'executed', 'failed']));
+        $unresolved = self::unresolved($now);
+        if ($unresolved > 0) {
+            $log['unresolved'] = $unresolved;
+            Log::warning('eduksx.ident_reconciliation.unresolved', ['accounts' => $unresolved, 'days' => self::unresolvedDays()]);   // #494
+        }
         if ($result === 'failed') {
             Log::warning('eduksx.ident_reconciliation.run', $log);
             $first = DB::table(self::RUNS)->min('started_at');
@@ -1269,6 +1277,25 @@ final class IdentReconciliation
     }
 
     /**
+     * Anzahl Konten, die Ident seit mehr als {@see unresolvedDays()} Tagen als `unknown` meldet und die darum gesperrt sind (#494).
+     * Es zählt der Beginn der Sperre, nicht der letzte Neubeginn der Bestätigung. Nie Konten oder Kennungen; gelöscht wird
+     * deswegen nichts, den Entscheid je Fall trifft die Schule.
+     */
+    public static function unresolved(?CarbonImmutable $now = null): int
+    {
+        return self::tablesReady() ? DB::table(self::MARKS)->where('organization_id', self::ACCOUNT_SCOPE)->where('status', 'unknown')
+            ->where('created_at', '<', ($now ?? self::now())->subDays(self::unresolvedDays()))->count() : 0;
+    }
+
+    /** Frist aus `eduksx.ident_reconciliation.unresolved_days`; ohne gültige Angabe (mindestens 1 Tag) die Vorgabe. */
+    public static function unresolvedDays(): int
+    {
+        $days = filter_var(config('eduksx.ident_reconciliation.unresolved_days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 3650]]);
+
+        return $days === false ? self::UNRESOLVED_DAYS : $days;
+    }
+
+    /**
      * Gehaltene Läufe mit den Zahlen je Organisation und Status für die Rücksprache (BA16, Auflage C5); nie Konten.
      *
      * @return list<array{id: string, started_at: string, counts: array<string, array<string, int>>}>
@@ -1335,6 +1362,10 @@ final class IdentReconciliation
         }
         if (! config('eduksx.ident_reconciliation.delete_unknown', false) && self::counts()['unknown'] > 0) {
             $out[] = ['warning', 'Konten mit Status unknown bleiben gesperrt: Löschung erst nach Klärung der Subjekte (eduksx.ident_reconciliation.delete_unknown).'];
+        }
+        $unresolved = self::unresolved($now);
+        if ($unresolved > 0) {
+            $out[] = ['warning', $unresolved.' '.($unresolved === 1 ? 'Konto ist' : 'Konten sind').' seit mehr als '.self::unresolvedDays().' Tagen gesperrt, weil Ident die Verknüpfung nicht kennt: mit der Schule klären und je Fall entscheiden (wieder verknüpfen oder löschen). Es wird nichts von selbst gelöscht, solange die Löschung ausgeschaltet oder angehalten ist.'];
         }
         if (self::counts()['without_membership'] > 0) {
             $out[] = ['warning', 'Verknüpfte Konten ohne Zugehörigkeit im letzten Lauf: nach der Frist des Moduls löschen (K2, 30 Tage).'];

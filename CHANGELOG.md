@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Ungeklärt gesperrte Konten werden gemeldet (#494):** Kennt Ident ein verknüpftes Konto seit mehr als 60 Tagen nicht, nennen Systemprüfung,
+  Lauf und `eduksx:bestandsabgleich --status` die Anzahl, ohne Kennungen. Gelöscht wird nichts; die Frist setzt
+  `EDUKSX_IDENT_RECONCILIATION_UNRESOLVED_DAYS`. Keine Migration.
 - **Neues Modul ohne Handarbeit (#567):** `eduksx:module-init` macht ein neues Laravel-Projekt so weit fertig, dass der Konformitätstest direkt
   danach grün ist: Fehlerformat, Maskierung im Protokoll, Tabelle `users` nach DB-Standard, Datenklassen, Steckbrief und erste
   Rollen-Rechte-Matrix. In bestehenden Modulen bleibt `users` unberührt, offene Schritte werden genannt. Keine Migration.
