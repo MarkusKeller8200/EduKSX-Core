@@ -530,7 +530,8 @@ final class EmergencyGrants
         foreach ($abilities as $ability) {
             if (! is_string($ability) || AccessManifest::context($manifest, $ability) !== 'organization'
                 || ! (AccessManifest::sensitive($manifest, $ability) || AccessManifest::elevated($manifest, $ability))
-                || preg_match('/(^|\.)export/', $ability) === 1 || ! ReleasedRights::grants($manifest, $ability)) {
+                || preg_match('/(^|\.)export/', $ability) === 1 || AccessManifest::exports($manifest, $ability)
+                || ! ReleasedRights::grants($manifest, $ability)) {
                 return null;
             }
             $clean[] = $ability;

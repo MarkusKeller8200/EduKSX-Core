@@ -32,6 +32,8 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
   Plattform gibt (z. B. die globale Redaktion); `platform` für reine Plattformmodule.
 - Im Modus `hybrid` nennt jedes Recht seinen `context` (`organization` oder `platform`). Rechte der Plattform haben
   keine Geltungsbereiche, sind mindestens `privileged` und verlangen `step_up` (E65).
+- Ein Recht auf Felder mit erhöhtem Schutz trägt `elevated: true` (E77). Heisst es anders als `read_protected` oder `write_protected`, sagt
+  `export` (true oder false), ob es Felder bekannt gibt, z. B. als Datei. Mit `export: true` ist `step_up: true` Pflicht (F128).
 - Eine Modulrolle mischt Rechte der Plattform und der Organisation nie (R45).
 - `function_roles` ordnet Funktionsrollen des Katalogs den Modulrollen zu; Plattformrollen stehen dort nie.
 - **Zugangsrolle (#470, #493, E109, E114):** höchstens eine Modulrolle ohne Rechte, z. B. `'member' => []`, gekennzeichnet mit

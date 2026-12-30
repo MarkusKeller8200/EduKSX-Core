@@ -118,9 +118,9 @@ final class AccountReferencesTest extends TestCase
         $this->assertTrue(AccountReferences::isForgotten((string) $row->requested_by_id));
         $this->assertTrue(AccountReferences::isForgotten((string) $row->subject));
         $this->assertNotSame($row->requested_by_id, $row->subject, 'verschiedene Personen bleiben verschieden');
-        $first = DB::table('access_assignments')->where('function_role', 'org_admin')->orderBy('created_at')->first();
-        $this->assertNotNull($first);
-        $this->assertTrue(AccountReferences::isForgotten((string) $first->subject));
+        // der erste Organisations-Admin (konto-1); mehrere Zuweisungen tragen denselben Zeitpunkt, die Reihenfolge ist offen
+        $admins = array_filter(DB::table('access_assignments')->where('function_role', 'org_admin')->pluck('subject')->all(), fn ($subject): bool => AccountReferences::isForgotten((string) $subject));
+        $this->assertCount(1, $admins);
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 

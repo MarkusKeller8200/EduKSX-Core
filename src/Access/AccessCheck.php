@@ -311,9 +311,8 @@ final class AccessCheck
         /** @var array<string, mixed> $definition */
         $definition = $manifest['abilities'][$request->ability];
         $records = $query ? [] : self::records($request->records);
-        $action = substr($request->ability, (int) strrpos($request->ability, '.') + 1);
 
-        return ['elevated' => true, 'category' => is_string($definition['category'] ?? null) ? $definition['category'] : '', 'records' => $records, 'export' => str_starts_with($action, 'export')];
+        return ['elevated' => true, 'category' => is_string($definition['category'] ?? null) ? $definition['category'] : '', 'records' => $records, 'export' => AccessManifest::exports($manifest, $request->ability)];
     }
 
     /**
