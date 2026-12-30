@@ -367,6 +367,8 @@ durch eine andere Person zurück.
 | Meldung bei einer vorübergehenden Sperre an die Rechteverwaltung weitergeben, ohne Grund und ohne Person | Ereignis `ServiceAccountResponsibleLocked` (nur IDs) |
 | Oberfläche für die Stellvertretung, empfohlen bei heiklen Scopes | `ServiceAccounts::proposeDeputy()`, `acceptResponsibility()`, `removeDeputy()` |
 | Meldung zu Beginn der Frist und bei der Sperre eines Servicekontos an die Rechteverwaltung weitergeben | Ereignis `ServiceAccountResponsibleLost` (nur IDs) |
+| Der Person melden, dass ihre Plattformrolle seit dem Anschluss an Ident ruht: nur Rolle, Datum und Kontaktstelle (#563) | Ereignis `Access\PlatformRoleRested` |
+| Der verantwortlichen Person melden, dass Plattformrolle und Tokens eines Servicekontos enden und der Dienst ein Token von Ident braucht (#563) | Ereignis `Service\ServicePlatformRoleEnding` (nur IDs) |
 | Oberfläche für den Wechsel der verantwortlichen Person | `ServiceAccounts::proposeResponsible()`, `acceptResponsibility()` |
 | Zugang ohne Zuweisung im Core melden, etwa für Admins aus der Mitgliedschaft; sonst läuft neben Ident die Frist (#545) | `Service\ReportsModuleAccess` am `AccountResolver` |
 | Privilegierte Scopes nennen; ohne Liste gelten alle als privilegiert (7 Tage) | `eduksx.service_accounts.privileged_scopes` |

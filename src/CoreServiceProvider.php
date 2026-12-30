@@ -121,6 +121,7 @@ use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccounts;
+use EduKSX\Core\Service\ServicePlatformRoles;
 use EduKSX\Core\Service\ServiceResponsibles;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
@@ -367,6 +368,7 @@ final class CoreServiceProvider extends ServiceProvider
         Event::listen(AuthModeChanged::class, function (): void {
             if (AccessState::enabled() && AccessState::connected()) {
                 DormantAssignments::run();
+                ServicePlatformRoles::run();
             }
         });
         AuthMode::linkedPausedUsing(fn (): bool => AccessState::enabled() && Schema::hasTable('access_states') && AccessState::awaitingCount() > 0);

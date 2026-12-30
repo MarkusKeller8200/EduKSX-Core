@@ -692,7 +692,7 @@ final class RestRegister
                 $current['account|'.strtolower((string) $id)] = true;
             }
         }
-        foreach (IdentTransitions::led() as $id) {
+        foreach ([AccessState::PLATFORM, ...IdentTransitions::led()] as $id) {   // der Beginn der Plattform bleibt immer (MX7)
             $current['organization|'.strtolower($id)] = true;
         }
 
@@ -949,6 +949,10 @@ final class RestRegister
             foreach (DB::table(Federation::TABLE)->where('issuer', $issuer)->orderBy('id')->get(['account_id', 'linked_at']) as $link) {
                 self::record(self::LINKED, (string) $link->account_id, self::linkedAt((string) $link->linked_at));
             }
+        }
+        $platform = IdentTransitions::startedAt(AccessState::PLATFORM);
+        if ($platform !== null) {
+            self::record(self::LED, AccessState::PLATFORM, $platform);
         }
         foreach (IdentTransitions::led() as $organizationId) {
             $ident = IdentTransitions::identOrganization($organizationId);

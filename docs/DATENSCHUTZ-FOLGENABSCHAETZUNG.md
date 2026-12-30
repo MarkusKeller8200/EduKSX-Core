@@ -370,6 +370,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-30: Plattformrollen beim Anschluss an Ident, Schritt 1 (F139; #563): keine neue Datenart, keine Tabelle, kein neues Risiko. Meldungen nennen nur Anzahl, Datum und Kennungen. Befunde der unabhängigen Prüfung behoben (Ruhen auch ohne lokalen Teil, kein Verfall bei fehlerhaften Einstellungen, Beginn im Ruheregister, Karenz in beide Richtungen); offen bleibt, dass eine verlorene Meldung nicht nachgeholt wird (F139 f).
 - 2026-12-30: Vertrag der Rechteverwaltung, Schritt 2 (F138 i; #516): keine neue Datenart, keine Tabelle, kein neues Risiko. Befunde der unabhängigen Prüfung behoben (gemeinsame Tests prüfen veralteten Stand und Protokoll der Schritte).
 - 2026-12-30: Vertrag der Rechteverwaltung, Schritt 1 (F138; #516): keine neue Datenart, keine Tabelle, kein neues Risiko. Eine andere Umsetzung darf Namen der eigenen Schule anzeigen; der Core speichert sie nicht (Test). Befunde der unabhängigen Prüfung behoben (Statuscode ohne Auskunft, angebotene Schritte bei Delegationen, Lücken der gemeinsamen Tests).
 - 2026-12-30: Rang eines Kontos beim Sperren und Zurücksetzen (F137; #554): Risiko 49 und O48 neu. Keine neue Datenart; der Rang wird berechnet und nie gespeichert. Befunde der unabhängigen Prüfung behoben (Verwaltungsrechte zusätzlich abgefragt, Verdacht ersetzt harmlosen Grund, ausgefallene Meldungen und Abweisungen im Protokoll); offen F137 j.

@@ -871,8 +871,12 @@ final class AccessState
             return [];
         }
 
+        $operator = PlatformAssignments::operatorRole();
+
         return array_values(array_filter($entries, fn (PlatformEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
-            && ! isset($blocked[self::ROLE.' '.$entry->role])));
+            && ! isset($blocked[self::ROLE.' '.$entry->role])
+            // Ident kennt die frühere lokale Rolle nicht: Die Funktionstrennung prüft das Modul beim Zugriff (PP5, PE8)
+            && ! ($source === self::IDENT && $entry->role === $operator && PlatformAudit::auditedRecently($claim->subject))));
     }
 
     /**

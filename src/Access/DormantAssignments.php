@@ -6,6 +6,8 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Federation\EndsFederatedSessions;
+use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +104,10 @@ final class DormantAssignments
         }
         if (AccessState::connected()) {
             IdentTransitions::connect();
+            PlatformCutover::expireOpen();
+            $platformRested = 0;
+            $settles = PlatformCutover::settles();
+            $today = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');
             foreach (IdentTransitions::led() as $organizationId) {
                 $result['rested'] += self::restOrganization($organizationId);
             }
@@ -110,18 +116,25 @@ final class DormantAssignments
                 foreach (self::rows($table) as $row) {
                     $account = (string) $row->subject;
                     $reason = match (true) {
+                        $platform && (string) $row->valid_until <= $today => null,   // abgelaufen: wirkt nicht und endet mit ihrem Ablauf
+                        $platform && $row->actor === Assignment::SERVICE => $settles ? self::PLATFORM : null,   // PE6
                         $row->actor !== Assignment::PERSON => null,
                         LocalStanding::isLinked($account) => IdentAccounts::misconfigured() ? null : self::LINKED,   // sonst schriebe ein Fehler der Einstellungen das Ruhen fest (#474); wirksam ist sie ohnehin nicht
+                        $platform && ! AccessState::beside() && ($row->tier ?? null) !== EmergencyRole::TIER && $settles
+                            && PlatformCutover::stays(Assignment::PERSON, $account, (string) $row->role) === false => self::PLATFORM,   // sonst wirkte sie nach dem Ausschalten von Ident wieder (PE7)
                         ! AccessState::beside() => null,   // Notfallkonten und Externe kennt nur der eingeschaltete lokale Teil
                         LocalStanding::isEmergency($account) => ($row->tier ?? null) === EmergencyRole::TIER ? null : self::PLATFORM,   // nur die feste Rolle (MX10)
                         ($row->tier ?? null) === EmergencyRole::TIER => null,   // kein Notfallkonto mehr: wirkt nicht, der Befehl entfernt sie
+                        $platform => $settles && PlatformCutover::stays(Assignment::PERSON, $account, (string) $row->role) === false ? self::PLATFORM : null,
                         ! LocalStanding::allows($account) => self::MODE,
-                        $platform && ! LocalStanding::allowsPlatformRole($account, (string) $row->role) => self::PLATFORM,
                         default => null,
                     };
-                    $result['rested'] += $reason === null ? 0 : self::rest($table, $row, $reason);
+                    $rested = $reason === null ? 0 : self::rest($table, $row, $reason);
+                    $result['rested'] += $rested;
+                    $platformRested += $reason === self::PLATFORM ? $rested : 0;
                 }
             }
+            PlatformCutover::report($platformRested);
         }
         $before = CarbonImmutable::now('UTC')->subMonths(self::MAX_MONTHS)->format('Y-m-d H:i:s');
         foreach (self::TABLES as $table => [$action, $target]) {
@@ -197,7 +210,7 @@ final class DormantAssignments
             return 0;
         }
 
-        return DB::table($table)->where($where)->where('actor', Assignment::PERSON)->whereIn('state', self::OPEN)->whereNull('dormant_at')
+        return DB::table($table)->where($where)->whereIn('actor', $platform ? [Assignment::PERSON, Assignment::SERVICE] : [Assignment::PERSON])->whereIn('state', self::OPEN)->whereNull('dormant_at')
             ->when($platform, fn ($query) => $query->where('tier', '<>', EmergencyRole::TIER))
             ->when($createdBefore !== null, fn ($query) => $query->where('created_at', '<=', $createdBefore?->format('Y-m-d H:i:s')))
             ->update(['dormant_at' => $at->format('Y-m-d H:i:s'), 'dormant_reason' => self::REGISTER, 'updated_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s'), 'updated_by_id' => 'system',
@@ -205,7 +218,7 @@ final class DormantAssignments
     }
 
     /**
-     * Alle lokalen Zuweisungen von Personen ruhen lassen, ausser den festen Rollen der Notfallkonten (Notfallweg).
+     * Alle lokalen Zuweisungen von Personen und die Plattformrollen von Servicekonten ruhen lassen, ausser den festen Rollen der Notfallkonten (Notfallweg).
      *
      * @internal für {@see RestRegister}
      */
@@ -214,7 +227,7 @@ final class DormantAssignments
         $count = 0;
         foreach (array_keys(self::TABLES) as $table) {
             foreach (self::rows($table) as $row) {
-                $count += ($row->tier ?? null) === EmergencyRole::TIER || $row->actor !== Assignment::PERSON ? 0 : self::rest($table, $row, self::REGISTER);
+                $count += ($row->tier ?? null) === EmergencyRole::TIER || ($row->actor !== Assignment::PERSON && $table !== PlatformAssignments::TABLE) ? 0 : self::rest($table, $row, self::REGISTER);
             }
         }
 
@@ -240,6 +253,25 @@ final class DormantAssignments
     }
 
     /**
+     * Offener Antrag auf eine Plattformrolle verfällt mit dem Anschluss an Ident (PE5).
+     *
+     * @internal für {@see PlatformCutover}
+     */
+    public static function expireRequest(stdClass $row): bool
+    {
+        return DB::transaction(function () use ($row): bool {
+            $open = DB::table(PlatformAssignments::TABLE)->where('id', $row->id)->where('state', 'requested')->lockForUpdate()->first();
+            if ($open === null) {
+                return false;
+            }
+            self::end(PlatformAssignments::TABLE, $open, 'system');
+            self::log('access.platform.rejected', PlatformAssignments::TARGET, $open, ['reason' => PlatformCutover::REASON]);
+
+            return true;
+        });
+    }
+
+    /**
      * Ruhende Zeile beenden; der Aufrufer protokolliert.
      *
      * @internal
@@ -248,8 +280,11 @@ final class DormantAssignments
     {
         $now = CarbonImmutable::now('UTC')->startOfSecond();
         $open = $row->state === 'requested';
+        // schon während des Ruhens abgelaufen: Ende ist der Ablauf, sonst begänne die Aufbewahrung neu (PE8)
+        $until = $row->valid_until === null ? $now : CarbonImmutable::parse((string) $row->valid_until, 'UTC');
+        $ended = $until->lessThan($now) ? $until : $now;
         DB::table($table)->where('id', $row->id)->update([
-            ...($open ? ['state' => 'rejected', 'decided_by_id' => $by, 'decided_at' => $now] : ['state' => 'revoked', 'ended_by_id' => $by, 'ended_at' => $now]),
+            ...($open ? ['state' => 'rejected', 'decided_by_id' => $by, 'decided_at' => $now] : ['state' => 'revoked', 'ended_by_id' => $by, 'ended_at' => $ended]),
             'updated_at' => $now, 'updated_by_id' => $by, ...self::version($table, $row),
         ]);
     }
@@ -267,6 +302,9 @@ final class DormantAssignments
             }
             RestRegister::record($table === PlatformAssignments::TABLE ? RestRegister::PLATFORM : RestRegister::ASSIGNMENT, (string) $row->id, $now);
             self::log($action.'dormant', $target, $row, ['reason' => $reason]);
+            if ($table === PlatformAssignments::TABLE && $reason === self::PLATFORM) {
+                DB::afterCommit(fn () => self::announce($row, $now));
+            }
             // was aus dieser Zuweisung delegiert ist, ruht mit
             foreach ($table === 'access_assignments' ? self::rows($table, ['delegated_from' => $row->id]) : [] as $delegation) {
                 $changed += self::rest($table, $delegation, $reason);
@@ -274,6 +312,18 @@ final class DormantAssignments
 
             return $changed;
         });
+    }
+
+    /** Meldung an die Person (PE8) und Ende ihrer Sitzungen, soweit das Modul es anbietet (PE4). Ein Fehler hält den Lauf nicht auf. */
+    private static function announce(stdClass $row, CarbonImmutable $at): void
+    {
+        rescue(function () use ($row): void {
+            $accounts = Federation::accounts();
+            if ($row->actor === Assignment::PERSON && $accounts instanceof EndsFederatedSessions) {
+                $accounts->endingAllSessions((string) $row->subject);
+            }
+        });
+        rescue(fn () => event(new PlatformRoleRested((string) $row->id, (string) $row->actor, (string) $row->subject, (string) $row->role, $at->format('Y-m-d\TH:i:s\Z'))));
     }
 
     /**

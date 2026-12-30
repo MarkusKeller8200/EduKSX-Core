@@ -136,7 +136,7 @@ return [
     'organization_led' => 'EduKSX-Ident führt diese Organisation. Neue lokale Zuweisungen gibt es hier nicht; bestehende lassen sich ansehen, bestätigen, sperren und entziehen.',
     'dormant_reason_linked' => 'Konto mit EduKSX-Ident verknüpft',
     'dormant_reason_organization' => 'EduKSX-Ident führt die Organisation',
-    'dormant_reason_platform' => 'Rolle kommt aus EduKSX-Ident',
+    'dormant_reason_platform' => 'Anschluss an EduKSX-Ident',
     'dormant_reason_mode' => 'keine lokale Anmeldung im geltenden Anmeldemodus',
     'dormant_reason_register' => 'nach dem Zurückspielen einer Sicherung',
     'assignment_status_source_not_effective' => 'Quelle wirkt nicht',

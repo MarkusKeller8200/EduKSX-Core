@@ -136,7 +136,7 @@ return [
     'organization_led' => 'EduKSX-Ident manages this organisation. There are no new local assignments here; existing ones can be viewed, confirmed, suspended and revoked.',
     'dormant_reason_linked' => 'account linked to EduKSX-Ident',
     'dormant_reason_organization' => 'EduKSX-Ident manages the organisation',
-    'dormant_reason_platform' => 'role comes from EduKSX-Ident',
+    'dormant_reason_platform' => 'connection to EduKSX-Ident',
     'dormant_reason_mode' => 'no local sign-in in the current sign-in mode',
     'dormant_reason_register' => 'after restoring a backup',
     'assignment_status_source_not_effective' => 'Source not effective',

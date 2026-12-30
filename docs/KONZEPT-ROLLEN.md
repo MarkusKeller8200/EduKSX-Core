@@ -1940,6 +1940,27 @@ Admin-Person. Auf Dauer gelten die Bausteine aus EduKSX-UI; die Seiten des Core 
 | F138 h | **Gemeinsame Tests:** `Testing\AssertsAssignmentDesk` prüft Rechte, Organisation, zweite Person, eigenes Konto, letzte Admin-Person, einzelne Kinder, Stand und das Protokoll der Einsichten. Ident nutzt denselben Trait | Im Test (Core #516) |
 | F138 i | **Überprüfung:** eigener Vertrag `Access\ReviewDesk` mit denselben Regeln; die Umsetzung nennt Frist, fällige Einträge und welche davon die Person bestätigen kann. Gemeinsame Tests in `Testing\AssertsReviewDesk`. Wer eine eigene Umsetzung bindet, bindet beide Verträge | Im Test (Core #516) |
 
+### Plattformrollen beim Anschluss an Ident
+
+Was mit den lokalen Plattformrollen geschieht, wenn eine Instanz an Ident angeschlossen wird (EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8p PE1 bis
+PE8, Core #563). Freigegeben von Markus per Kachel am 30.12.2026; keine neuen Entscheide, nur Festlegungen der Umsetzung.
+
+| Schritt | Inhalt | Status |
+| --- | --- | --- |
+| 1 | Wirkung am Stichtag: Ruhen, Verfall, Servicekonten, Karenz, Meldungen (PE4, PE5, PE6, PE8) | Im Test (Core #563) |
+| 2 | Weg dorthin: Betriebsrolle im Übergang, Bestätigungen, Freigabe zu zweit, Prüfung beim Verknüpfen, Rückweg (PE1, PE2, PE3, PE7) | Offen (Core #563) |
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F139 a | **Stichtag:** `Access\PlatformCutover`; der Wechsel auf `mixed` oder `federated`, spätestens der 30. Tag nach dem Eintragen der Adresse von Ident. Der Beginn steht neu auch im Ruheregister, damit eine zurückgespielte Sicherung die Frist nicht neu startet. Bei Instanzen, die schon vor diesem Stand angeschlossen waren, fehlt der Eintrag; dort prüft der Betrieb nach dem Zurückspielen den Beginn von Hand | Im Test (Core #563) |
+| F139 b | **Ruhen (PE4, PE7):** Rollen ohne Kennzeichnung nach PE6 ruhen auch dann, wenn der lokale Teil neben Ident ausgeschaltet ist; sonst wirkten sie nach dem Austragen von Ident wieder. Schon abgelaufene Rollen ruhen nicht. Wer Ident am Stichtag selbst austrägt, lässt vorher `eduksx:zuweisungen-pruefen` laufen: Festgehalten wird das Ruhen mit dem Wechsel und mit dem täglichen Lauf | Im Test (Core #563) |
+| F139 c | **Fehler der Einstellungen:** Mit ungültigem Manifest, falschem Aussteller oder ohne Kontodienst wirkt eine Rolle nicht, ruht und verfällt aber nicht. Sie gilt wieder, sobald der Fehler behoben ist | Im Test (Core #563) |
+| F139 d | **Offene Anträge und Vorschläge (PE5):** Sie verfallen mit dem Grund `ident` im Sicherheitsprotokoll, auch schon ruhende | Im Test (Core #563) |
+| F139 e | **Servicekonten (PE6):** Zwischen Beginn und Stichtag entsteht keine neue Plattformrolle für sie. Das Ereignis `Service\ServicePlatformRoleEnding` kommt mit dem ersten täglichen Lauf nach dem Beginn. Am Stichtag ruht die Rolle; die bisherigen Tokens enden frühestens 14 Tage nach der Ankündigung, danach ausgestellte bleiben. Ein Token gilt immer ganz: Hat es noch andere Scopes, braucht der Dienst ein neues | Im Test (Core #563) |
+| F139 f | **Meldungen (PE4, PE8):** Ereignis `Access\PlatformRoleRested` je Zuweisung, das Modul verschickt sie an die Person. Die Funktionsadresse der Befehle (`EDUKSX_COMMAND_CONTACT`) erhält vom Core nur Anzahl und Datum, ab dem 20. Tag täglich. Eine verlorene Meldung wird nicht nachgeholt; das Sicherheitsprotokoll nennt jede ruhende Rolle | Im Test (Core #563) |
+| F139 g | **Sitzungen (PE4):** Beim Wechsel enden alle lokalen Sitzungen wie bisher. Am 30. Tag im Modus `local` beendet sie das Modul über `Federation\EndsFederatedSessions`, wenn es das anbietet. Ohne das bleibt die Person angemeldet, die Rolle wirkt aber ab der nächsten Anfrage nicht mehr | Im Test (Core #563) |
+| F139 h | **Karenz (PP5, PE8):** Sie beginnt mit dem Ruhen und zählt auch unter der Kennung aus Ident. Beim Zugriff gilt sie in beide Richtungen: Wer lokal «Informationssicherheit der Plattform» hatte, kann 12 Monate lang nicht mit der Betriebsrolle aus Ident handeln. Dauer weiterhin ZU PRÜFEN (#22) | Im Test (Core #563) |
+
 ## Ausblick
 
 **Diese Erweiterungen sind in der Architektur vorbereitet, aber nicht beschlossen.** Modulrollen aus Einzelrechten, automatische Zuweisung aus Stammdaten, Gruppen aus Entra ID, SCIM-Provisionierung, befristete privilegierte Rechte auf Abruf (Just-in-Time), beantragbare Rechtepakete, Konfigurationsvorlagen je Schultyp, Auswertung ungenutzter Rechte, feinere API-Scopes und feldbezogene Rechte.
