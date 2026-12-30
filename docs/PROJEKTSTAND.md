@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 30.12.2026 (104): Version 0.14.0: erhöhter Schutz und Rechteverwaltung, Rollenkonzept bis 1.67, Inhalt siehe (101) bis (103). Keine Migration.
+> **Bruch** nur für Module mit einem Recht mit `elevated`, das weder Lesen noch Schreiben ist (#296). Nicht auf test ausprobiert: Die fehlenden
+> Belege stehen in einem Sammel-Issue im Meilenstein 0.15.0, dazu #86, #422, #549, #554 und #555.
+>
 > Stand 28.12.2026 (103): Weitere Issues für 0.14.0: Passkey-Protokoll mit Organisation (#529), neue Anmeldung nach dem Ende einer Sitzung über
 > Ident (#538, AM35, neues Cookie), Drosselung je Funktion (#525), Kontolöschung in den übrigen Tabellen (#398, Rollenkonzept 1.63, F127),
 > Konformitätstest für das Berechtigungsmanifest (#389; Glossary und Registry ohne Abweichung),

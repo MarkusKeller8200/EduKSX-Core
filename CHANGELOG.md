@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.14.0] – 2026-12-30
+
 ### Hinzugefügt
 - **Meldung bestehender Zuweisungen, die gegen eine Regel verstossen (#429):** Der tägliche Lauf `eduksx:zuweisungen-pruefen` meldet je
   Zuweisung und Grund einmal, wenn ein nötiges Enddatum fehlt oder Rollen unzulässig zusammentreffen: im Sicherheitsprotokoll und mit dem
