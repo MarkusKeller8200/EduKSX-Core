@@ -46,6 +46,11 @@ return [
         'timeout' => 2,                     // Sekunden (1 bis 2); die Anmeldung wartet höchstens so lange
     ],
 
+    // Liste aus der Umgebung als JSON (#522), z. B. aus EduKSX-Suite; gesetzt gilt nur sie, nicht `modules`:
+    // EDUKSX_MODULES='[{"module":"glossary","name":"Glossary","url":"https://glossary.example.ch"}]'
+    // http ist nur für localhost erlaubt. Ungültige Angaben meldet die Systemprüfung `modules`, die Anwendung läuft weiter.
+    'modules_env' => env('EDUKSX_MODULES'),
+
     'modules' => [
         // ['module' => 'glossary', 'name' => 'Glossary', 'url' => 'https://glossary.example.ch', 'icon' => 'https://…'],
     ],
@@ -697,7 +702,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
