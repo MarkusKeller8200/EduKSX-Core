@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Federation;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Contracts\Session\Session;
@@ -259,6 +260,39 @@ final class Federation
     public static function startLink(Request $request, string $provider, ?string $organizationId = null): Response
     {
         return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'), $organizationId, true);
+    }
+
+    /**
+     * Rücksprung auswerten, ohne ein Konto zu suchen (#514): für Anwendungen ohne lokale Konten, z. B. das Portal von Ident. Prüft
+     * dasselbe wie die Anmeldung über Core (`state`, Aussteller, PKCE, `nonce`, ID-Token, verlangte neue Anmeldung und Organisation) und
+     * liefert Identität, Passkey-Beleg, Zeitpunkt der Anmeldung und ID-Token zum Abmelden. Begonnen wird mit
+     * {@see AuthorizationRequest::start()}. Der Anbieter muss nicht in `eduksx.federation.providers`
+     * stehen; dann legt die Anwendung die Einstellung für das Client-Geheimnis selbst an ({@see Provider::secretSetting()}).
+     *
+     * Ein Refresh-Token wird sofort widerrufen, auch nach einem Fehler. Konto, Sitzung, Sperren und Protokoll sind Sache der
+     * Anwendung: Sie erneuert die Sitzungs-ID und entscheidet, ob diese Person hinein darf.
+     *
+     * @throws FederationFailed
+     */
+    public static function receive(Request $request, Provider $provider): ProviderLogin
+    {
+        $return = LoginReturn::open($request, $provider);
+        try {
+            [$identity, , $claims] = $return->evaluate();
+            $return->assertRequestedOrganization($identity);
+            if ($return->isStepUp() && ! $identity->freshFactor) {
+                throw FederationFailed::because('login_not_fresh');
+            }
+            $at = is_numeric($claims['auth_time'] ?? null) ? (int) $claims['auth_time'] : 0;
+
+            return new ProviderLogin($identity, ProviderFactor::passkey($provider, $claims), max(0, min($at, CarbonImmutable::now()->getTimestamp())),
+                $return->isStepUp(), $claims, $return->tokens()->idToken ?? '');
+        } finally {
+            $refresh = $return->tokens()?->refreshToken;
+            if ($refresh !== null) {
+                TokenClient::revoke($provider, $refresh);
+            }
+        }
     }
 
     /**
