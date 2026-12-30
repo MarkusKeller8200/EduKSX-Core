@@ -25,7 +25,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | --- | --- | --- |
 | #429 | mit PR #551 in `main`, Einzelheiten unten; geschlossen auf Entscheid von Markus, durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
 | #529 | umgesetzt; bestehende Einträge bleiben ohne Organisation. Module setzen `OrganizationContext` vor der Anmeldung mit Passkey | Im Test |
-| #538 | neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät | Offen |
+| #538 | umgesetzt: neue Anmeldung bei jedem Ablauf, auch am eigenen Gerät und über Nacht (Plan OIDC AM35). Module nennen das Cookie `eduksx_open_login` im Datenschutzhinweis | Im Test |
 | #525 | Der Core plant das Aufräumen der Tabelle `cache` selbst ein | Offen |
 | #398 | Kennung ersetzen und das Servicekonto melden, keine erzwungene Neubesetzung | Offen |
 | #389 | nur der Rest: Konformitätstest für Module, Glossary und Registry prüfen; Prüfung im Core und RO18 bestehen | Offen |
@@ -40,7 +40,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | --- | --- |
 | Eigene Rollen folgen bei Enddatum und Funktionstrennung ihrer Elternkette, die Überprüfung zählt ab Beginn, Verstösse im Bestand meldet der tägliche Lauf (Rollenkonzept 1.61, F125). Keine Migration | Erledigt |
 | Entscheid von Markus per Kachel: Eine vor dem 1. Juni erfasste Zuweisung, die danach beginnt, ist noch im selben Durchgang zu bestätigen; gesperrt wird sie frühestens 30 Tage nach ihrem Beginn (F125 a) | Erledigt |
-| #552: Eigene Rollen unter der Systemadministration erhalten das Recht für die eingeschränkte Bearbeitung nie über die Zuordnung, Verstösse im Bestand meldet der tägliche Lauf (Rollenkonzept 1.62, F126). Freigegeben per Kachel vom 28.12.2026 | Im Test |
+| #552: Eigene Rollen unter der Systemadministration erhalten das Recht für die eingeschränkte Bearbeitung nie über die Zuordnung, Verstösse im Bestand meldet der tägliche Lauf (Rollenkonzept 1.62, F126). Freigegeben per Kachel vom 28.12.2026 (PR 564, geschlossen am 28.12.2026) | Erledigt |
 | Module: auf das Ereignis `AssignmentRuleViolated` hören und die Rechteverwaltung der Schule benachrichtigen. Wer `AssignmentRules` direkt aufruft (EduKSX-Ident), gibt die eigenen Rollen als `$parents` mit, sonst bleibt die Lücke dort. Dasselbe gilt für `MappingRuleViolated` (#552). Issues mit `triage`: [Registry #728](https://github.com/MarkusKeller8200/EduKSX-Registry/issues/728), [Glossary #950](https://github.com/MarkusKeller8200/EduKSX-Glossary/issues/950), [Ident #233](https://github.com/MarkusKeller8200/EduKSX-Ident/issues/233) | Offen |
 
 ## Stand 0.13.0, Übergabe vom 26.12.2026

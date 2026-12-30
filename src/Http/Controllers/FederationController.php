@@ -16,6 +16,7 @@ use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\LinkLabel;
+use EduKSX\Core\Federation\OpenLogin;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\ProfileClaims;
 use EduKSX\Core\Federation\Provider;
@@ -395,6 +396,7 @@ final class FederationController
             IdentClaims::revokeTaken($taken);   // erst jetzt, die Sitzung im Modul ist beendet (P221-6, AB6)
             $hint = $taken !== null && $taken['provider'] === $key ? $taken['id_token'] ?? null : null;
             if ($hint !== null && TokenClient::endSession($provider, $hint, $after)) {
+                OpenLogin::close();
                 if ($again === $provider->key) {
                     $request->session()->forget(Federation::SESSION_REAUTHENTICATE);
                 }

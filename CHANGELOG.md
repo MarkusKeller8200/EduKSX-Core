@@ -16,6 +16,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   eingeschränkte Bearbeitung, meldet das derselbe tägliche Lauf je Version einmal, mit dem Ereignis `Access\MappingRuleViolated`. Geändert wird
   nichts. Keine Migration. **Im Modul:** auf das Ereignis hören und die Rechteverwaltung der Schule benachrichtigen.
 
+### Geändert
+- **Neue Anmeldung nach dem Ablauf einer Sitzung über Ident (#538; Plan OIDC AM35):** Endet eine über Ident angemeldete Sitzung, ohne dass Ident
+  die Abmeldung bestätigt hat, verlangt die nächste Anmeldung im selben Browser die Angaben dort neu, auch am eigenen Gerät und nach einer
+  Pause über Nacht. Neu ist dafür das technische Cookie `eduksx_open_login` (nur der Name des Anbieters, 30 Tage). Andere Anbieter und lokale
+  Sitzungen bleiben unverändert. **Im Modul:** Cookie im Datenschutzhinweis nennen.
+
 ### Behoben
 - **Eingeschränkte Bearbeitung nie für die Systemadministration (#552):** Auch eine eigene Rolle unter der Systemadministration erhält dieses Recht nicht
   mehr über die angepasste Zuordnung. Offene Entwürfe mit einer solchen Zuordnung lassen sich nicht mehr veröffentlichen.

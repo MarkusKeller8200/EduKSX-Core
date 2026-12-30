@@ -50,7 +50,7 @@ final class Federation
     /**
      * Anbieter, bei dem die nächste Anmeldung dieser Sitzung neu beginnen muss (nur der Schlüssel, #396): Nach einer
      * Abweisung ohne Passkey bestünde beim Anmeldedienst sonst die Sitzung mit Passwort weiter, und jeder neue Versuch
-     * scheiterte wieder. Bei Ident gilt der Vermerk, bis eine neue Anmeldung belegt ist (#518), auch über {@see invalidate()} hinweg.
+     * scheiterte wieder. Gesetzt auch nach einer nicht bestätigten Abmeldung (#518). Für jedes andere Ende der Sitzung siehe {@see OpenLogin} (#538). Bei Ident gilt der Vermerk, bis eine neue Anmeldung belegt ist (#518), auch über {@see invalidate()} hinweg.
      */
     public const SESSION_REAUTHENTICATE = 'eduksx.federation.reauthenticate';
 
@@ -242,7 +242,7 @@ final class Federation
             $request->session()->forget(self::SESSION_REAUTHENTICATE);   // nur Ident belegt eine neue Anmeldung sicher; sonst gilt der Vermerk einmal
         }
 
-        return self::authorize($request, $provider, $freshLogin || $linkLabel || $again, null, $organizationId, $linkLabel, $chooseAccount);
+        return self::authorize($request, $provider, $freshLogin || $linkLabel || $again || OpenLogin::left($request, $provider), null, $organizationId, $linkLabel, $chooseAccount);
     }
 
     /**
