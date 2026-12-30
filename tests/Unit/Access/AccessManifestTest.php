@@ -182,7 +182,7 @@ final class AccessManifestTest extends TestCase
             $this->assertSame([], AccessManifest::problems($manifest));
 
             $manifest['roles']['manager'] = ['pupils.read', 'settings.update'];
-            $this->assertProblem('Modulrolle «manager» mischt', $manifest);
+            $this->assertProblem('Modulrolle «manager» mischt Fachrechte («pupils.read») mit technischen Rechten oder Rechten der Rechteverwaltung («settings.update»)', $manifest);
         }
         $manifest = self::manifest();
         $manifest['abilities']['audit.read'] = self::ability(['category' => 'governance', 'scope_types' => ['organization'], 'label' => 'Protokoll lesen']);

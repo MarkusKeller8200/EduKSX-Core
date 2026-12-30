@@ -20,6 +20,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   ersetzen. Anleitung: README, «Drosselung je Funktion».
 - **Tägliches Aufräumen der Tabelle `cache` (#525):** Liegt der Zwischenspeicher in der Datenbank, entfernt der Zeitplan `eduksx-cache-prune`
   abgelaufene Zeilen. Module können einen eigenen Lauf dafür entfernen.
+- **Konformitätstest für das Berechtigungsmanifest (#389):** `assertAccessManifestConforms()` prüft im Modul das Manifest nach Schema 2, auch dass
+  keine Modulrolle Fachrechte mit Rechten der Technik oder der Rechteverwaltung mischt. Die Meldung nennt neu Rolle und Rechte. **Im Modul:** in
+  den Konformitätstest aufnehmen, vor dem Umschalten mit dem vorbereiteten Manifest als Argument.
 - **Kontolöschung in den übrigen Tabellen des Core (#398; Rollenkonzept 1.63, F127):** Beim Vergessen eines Kontos verschwindet seine Kennung auch
   aus Archivangeboten, Einstellungen, Mail-Verbindungen, Servicekonten und deren Protokoll. Ein aktives Servicekonto ohne verantwortliche
   Person meldet das Ereignis `ServiceAccountResponsibleLost` und die neue Systemprüfung `service_accounts`; es läuft weiter. Keine Migration.

@@ -5,6 +5,7 @@ namespace EduKSX\Core\Testing;
 use Closure;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
+use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Data\Descriptions;
 use EduKSX\Core\Data\Masking;
@@ -36,6 +37,7 @@ use Illuminate\Testing\TestResponse;
  *         public function test_descriptions(): void { $this->assertDescriptionsComplete(); }
  *         public function test_data_classes(): void { $this->assertDataClassesComplete(); }
  *         public function test_logging(): void { $this->assertLoggingMasksPersonalData(); }
+ *         public function test_access_manifest(): void { $this->assertAccessManifestConforms(); }
  *     }
  *
  * Core 0.1 prüft: Namen, STRICT (SQLite), Index auf Fremdschlüsseln; Fehlerformat, Request-ID,
@@ -405,6 +407,18 @@ trait AssertsConformance
         $path = $matrixPath ?? base_path(AbilityMatrix::DEFAULT_PATH);
         $this->assertFileExists($path, 'Rollen-Rechte-Matrix fehlt: php artisan eduksx:rollen-rechte (KONZEPT-ROLLEN §8).');
         $this->assertSame(AbilityMatrix::markdown(), (string) file_get_contents($path), 'Rollen-Rechte-Matrix ist veraltet: php artisan eduksx:rollen-rechte');
+    }
+
+    /**
+     * Core-KONZEPT-ROLLEN E21, Architektur RO18: Das Berechtigungsmanifest nach Schema 2 ist gültig. Dazu gehört, dass keine
+     * Modulrolle Fachrechte mit Rechten der Technik oder der Rechteverwaltung mischt. Ersetzt {@see assertRolesConform()}.
+     *
+     * @param  array<array-key, mixed>|null  $manifest  ohne Angabe `eduksx.access`; vor dem Umschalten das vorbereitete Manifest
+     */
+    public function assertAccessManifestConforms(?array $manifest = null): void
+    {
+        $problems = AccessManifest::problems($manifest ?? (array) config('eduksx.access', []));
+        $this->assertSame([], $problems, "Berechtigungsmanifest:\n- ".implode("\n- ", $problems));
     }
 
     /**

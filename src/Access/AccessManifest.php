@@ -235,12 +235,13 @@ final class AccessManifest
                     $problems[] = "Modulrolle «{$role}»: «{$ability}» hat die Schutzklasse system und gehört nur dem Plattformbetrieb (R8).";
                 }
                 if (is_string($definition['category'] ?? null)) {
-                    $categories[$definition['category']] = true;
+                    $categories[$definition['category']][] = "«{$ability}»";
                 }
                 $roleContexts[$role][$contexts[$ability]] = true;
             }
             if (isset($categories['functional']) && (isset($categories['technical']) || isset($categories['access']))) {
-                $problems[] = "Modulrolle «{$role}» mischt Fachrechte mit technischen Rechten oder Rechten der Rechteverwaltung (E21, R6).";
+                $other = [...$categories['technical'] ?? [], ...$categories['access'] ?? []];
+                $problems[] = "Modulrolle «{$role}» mischt Fachrechte (".implode(', ', $categories['functional']).') mit technischen Rechten oder Rechten der Rechteverwaltung ('.implode(', ', $other).') (E21, R6).';
             }
             if (count($roleContexts[$role]) > 1) {
                 $problems[] = "Modulrolle «{$role}» mischt Plattform- und Organisationsrechte (R45).";
