@@ -31,7 +31,8 @@ final class ServiceAccessLog
     public const USED = 'service.used';
 
     /** Frist je Art in Monaten, wie im Sicherheitsprotokoll. */
-    public const KEEP_MONTHS = [self::ACCESS => 12, self::USED => 12, self::SENSITIVE => 60, 'ident_token.used' => 12, 'ident_token.rejected' => 12];
+    public const KEEP_MONTHS = [self::ACCESS => 12, self::USED => 12, self::SENSITIVE => 60, 'ident_token.used' => 12, 'ident_token.rejected' => 12,
+        'service.responsible_locked' => 12, 'service.rests' => 12, 'service.resumed' => 12, 'service.responsible_unlocked' => 12];
 
     private const RECORDED = 'eduksx.service_access_recorded';
 
@@ -98,7 +99,7 @@ final class ServiceAccessLog
     }
 
     /**
-     * Zugriffe nach Ablauf der Frist entfernen; läuft täglich. Verwaltung (Anlage, Token, Sperre), abgewiesene Aufrufe von
+     * Zugriffe und vorübergehende Sperren der verantwortlichen Person (#560) nach Ablauf der Frist entfernen; läuft täglich. Verwaltung (Anlage, Token, Sperre), abgewiesene Aufrufe von
      * Servicekonten und Einträge des Moduls (`logUse()`) bleiben, ihre Aufbewahrung regelt das Modul.
      */
     public static function prune(): int

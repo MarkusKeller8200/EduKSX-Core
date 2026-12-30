@@ -14,6 +14,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
 
 ### Hinzugefügt
+- **Servicekonten: kurze Sperre der verantwortlichen Person hält den Dienst nicht mehr an (#560):** Meldet das Modul eine Sperre als automatisch
+  und vorübergehend (`Service\ReportsTemporaryLock`), läuft ein gewöhnliches Servicekonto weiter. Nach 24 Stunden oder bei einer Wiederholung
+  innert 7 Tagen ruht es und läuft danach von selbst weiter. Mit heiklen Scopes oder ohne Organisation ruht es sofort, ausser eine
+  Stellvertretung ist wirksam (`proposeDeputy()`). Jede andere Sperre wirkt wie bisher. **Eine Migration**, nur für Module mit Servicekonten
+  (`--tag=eduksx-service-account-migrations`). **Im Modul:** Schnittstelle am `AccountResolver` umsetzen, `ServiceResponsibles::lockChanged()` aufrufen, `sensitive_scopes` festlegen, auf
+  `ServiceAccountResponsibleLocked` hören; ohne diese Schritte bleibt alles wie bisher.
 - **Notfallkonto: gleichzeitiger Ausfall von Protokoll und Meldung erkennbar (#549):** Hält weder das Sicherheitsprotokoll noch eine Meldung ein
   Ereignis fest, zeigen es das Anwendungsprotokoll, die Systemprüfung `emergency_accounts` und die Kennzahl `emergency_unnoticed`. Die
   Anmeldung geht trotzdem. Keine Migration.

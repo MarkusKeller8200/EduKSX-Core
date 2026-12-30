@@ -325,7 +325,11 @@ durch eine andere Person zurück.
 | --- | --- |
 | Die Seiten der Rechteverwaltung mit der Middleware für das Token von Ident laden, sonst zählen dort keine Rechte aus Ident | Middleware `eduksx.ident-claims` (`ResolveIdentClaims`) |
 | Wer eine Anmeldung ohne zweiten Faktor selbst abweist (`Federation::completeUsing()`): den festen Grund verwenden, damit die Person erfährt, was fehlt | `FederationFailed::because('factor_missing')` |
-| Mit `isLocked()` nur echte Sperren melden, nie eine Drosselung nach Fehlversuchen: Jede gemeldete Sperre hält die Servicekonten dieser Person sofort an | `AccountResolver::isLocked()` |
+| Mit `isLocked()` nur echte Sperren melden, nie eine Drosselung nach Fehlversuchen: Jede gemeldete Sperre hält die Servicekonten dieser Person sofort an, ausser sie ist als vorübergehend gemeldet | `AccountResolver::isLocked()` |
+| Beginn einer rein automatischen, vorübergehenden Sperre melden; im Zweifel null (#560). Beim Sperren und Entsperren den Core sofort prüfen lassen | `Service\ReportsTemporaryLock` am `AccountResolver`, `ServiceResponsibles::lockChanged()` |
+| Scopes mit besonders schützenswerten Personendaten nennen; ohne Liste ruht jedes Servicekonto bei jeder Sperre sofort | `eduksx.service_accounts.sensitive_scopes` |
+| Meldung bei einer vorübergehenden Sperre an die Rechteverwaltung weitergeben, ohne Grund und ohne Person | Ereignis `ServiceAccountResponsibleLocked` (nur IDs) |
+| Oberfläche für die Stellvertretung, empfohlen bei heiklen Scopes | `ServiceAccounts::proposeDeputy()`, `acceptResponsibility()`, `removeDeputy()` |
 | Meldung zu Beginn der Frist und bei der Sperre eines Servicekontos an die Rechteverwaltung weitergeben | Ereignis `ServiceAccountResponsibleLost` (nur IDs) |
 | Oberfläche für den Wechsel der verantwortlichen Person | `ServiceAccounts::proposeResponsible()`, `acceptResponsibility()` |
 | Zugang ohne Zuweisung im Core melden, etwa für Admins aus der Mitgliedschaft; sonst läuft neben Ident die Frist (#545) | `Service\ReportsModuleAccess` am `AccountResolver` |

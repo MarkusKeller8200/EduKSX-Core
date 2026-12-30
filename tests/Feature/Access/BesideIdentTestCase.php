@@ -21,6 +21,7 @@ use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ReportsModuleAccess;
+use EduKSX\Core\Service\ReportsTemporaryLock;
 use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Testing\ReleasedState;
 use EduKSX\Core\Tests\TestCase;
@@ -117,6 +118,7 @@ abstract class BesideIdentTestCase extends TestCase
         AccessAudit::using(null);
         Federation::accountsUsing(null);
         BesideAccounts::$reported = [];
+        BesideAccounts::$locked = [];
         CarbonImmutable::setTestNow();
         $this->app?->detectEnvironment(fn (): string => 'testing');   // sonst fragt das Zurückrollen der Migrationen nach
         parent::tearDown();
@@ -215,7 +217,7 @@ abstract class BesideIdentTestCase extends TestCase
 }
 
 /** Konten mit der Zusage des Moduls nach MX8. */
-final class BesideAccounts implements AccountResolver, ExternalPrivileges, ManagesIdentityLinks, ModeAccounts, ReportsModuleAccess
+final class BesideAccounts implements AccountResolver, ExternalPrivileges, ManagesIdentityLinks, ModeAccounts, ReportsModuleAccess, ReportsTemporaryLock
 {
     public static bool $other = false;
 
@@ -225,6 +227,14 @@ final class BesideAccounts implements AccountResolver, ExternalPrivileges, Manag
     public function hasModuleAccess(Authenticatable $account, ?string $organizationId): bool
     {
         return in_array($account->getAuthIdentifier(), self::$reported, true);
+    }
+
+    /** @var array<string, \DateTimeInterface|null> Gesperrte Konten; Beginn, wenn nur vorübergehend (#560) */
+    public static array $locked = [];
+
+    public function temporarilyLockedSince(Authenticatable $account): ?\DateTimeInterface
+    {
+        return self::$locked[$account->getAuthIdentifier()] ?? null;
     }
 
     /** @param  list<array<string, mixed>>  $accounts */
@@ -267,7 +277,7 @@ final class BesideAccounts implements AccountResolver, ExternalPrivileges, Manag
 
     public function isLocked(Authenticatable $account): bool
     {
-        return false;
+        return array_key_exists($account->getAuthIdentifier(), self::$locked);
     }
 
     public function isPrivileged(Authenticatable $account): bool

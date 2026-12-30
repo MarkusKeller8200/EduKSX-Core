@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-28 (Version 1.67, enthalten in Version 0.14.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-30 (Version 1.68, Entscheide bis 1.67 enthalten in Version 0.14.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1359,7 +1359,7 @@ Verknüpfen nach dem Zurückspielen (F108 n) und der Wechsel in zwei Schritten (
 | F108 r | **Rechteverwaltung über Ident (MX11, MX12):** In einer Sitzung über Ident zählen für Schritte an Zuweisungen nur die Rechte aus dem geprüften Token dieser Anfrage: gleiche Organisation und Person, weder geerbt noch delegiert, mit zweitem Faktor. Alle Regeln der Vergabe bleiben. In einer von Ident geführten Organisation entsteht nichts Neues; möglich sind Überprüfen, Sperren und Entziehen. Eigene Rollen, Zuordnung und Kontosperren behalten ihre bisherigen Regeln | Im Test (Core #442) |
 | F108 s | **Verantwortliche Person eines Servicekontos (MX15):** Verliert sie den Zugang, beginnt eine Frist von 30 Tagen, mit privilegierten Scopes von 7 Tagen; danach ist das Servicekonto gesperrt. Ist die Person gesperrt, gilt das sofort. Die Verantwortung wechselt in zwei Schritten: Eine berechtigte Person schlägt vor, die neue nimmt innert 14 Tagen in ihrer eigenen Sitzung an, weil der Core nur dort ihre Rechte für die Scopes prüfen kann; alte Tokens werden dabei widerrufen. Nach dem Zurückspielen sperrt der Lauf ohne Frist, wenn deren Beginn nicht bekannt ist | Im Test (Core #442) |
 | F109 | **Offen:** Kürzen und Aufbewahrung des Ruheregisters samt abgelöster Register (`alt-…`), auch für gelöschte Konten (DSFA O35). Bis das Verfahren steht, wird nichts gekürzt | Offen |
-| F110 | **Offen:** Unterscheidung zwischen verfügter und automatischer Sperre in F108 s (EduKSX-Architektur #337, `triage`). Heute wirkt jede gemeldete Sperre sofort; ein Modul meldet darum mit `isLocked()` nie eine blosse Drosselung nach Fehlversuchen | Offen |
+| F110 | Unterscheidung zwischen verfügter und automatischer Sperre in F108 s (EduKSX-Architektur #337): umgesetzt mit F132. Eine blosse Drosselung nach Fehlversuchen meldet ein Modul mit `isLocked()` weiterhin nie | Im Test (Core #560) |
 
 ## Entscheide 1.47
 
@@ -1809,6 +1809,21 @@ Wechsel der Einstufung von «erhöhter Schutz» zu «besonders schützenswert» 
 | F131 c | **Delegationen und Zuweisungen:** Mit der Freigabe enden alle Delegationen der betroffenen Funktionsrollen, auch offene Anträge, als Ganzes. Ob das alte Recht delegierbar war, hält der Stand nicht fest; im Zweifel endet die Delegation und wird neu beantragt. Zuweisungen bleiben unverändert | Im Test (Core #297) |
 | F131 d | **Von selbst freigeben:** Gibt die Organisation normale Rechte von selbst frei, bleibt der Wechsel vermerkt, bis das neue Recht freigegeben ist. Ein Recht `*_sensitive` wird nie von selbst freigegeben, auch wenn das Modul es falsch einstuft | Im Test (Core #297) |
 | F131 e | **Grenzen:** Nur lokal mit `eduksx.access_mappings.enabled`. Mit Ident führt Ident Freigabe und Delegationen; die Umsetzung dort ist nicht Teil von #297 | Offen (EduKSX-Ident) |
+
+## Entscheide 1.68
+
+Art der Sperre bei Servicekonten (EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8h MX15 a bis e, Core #560). Freigegeben von Markus per Kachel am
+30.12.2026; keine neuen Entscheide, nur Festlegungen der Umsetzung.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F132 a | **Art der Sperre:** Vorübergehend ist eine Sperre nur, wenn das Modul mit `Service\ReportsTemporaryLock` ihren Beginn nennt. Ohne Angabe, mit einem Zeitpunkt in der Zukunft oder bei einer Sperre im Sperrstand (Ident, Rechteverwaltung) gilt sie als verfügt und sperrt sofort (MX15 a, d) | Im Test (Core #560) |
+| F132 b | **Ruhen:** Das Servicekonto bleibt eingeschaltet, erhält aber kein neues Token, und Aufrufe werden abgewiesen. Es beginnt 24 Stunden nach dem Beginn der Sperre oder sofort, wenn die letzte vorübergehende Sperre höchstens 7 Tage her ist, und endet mit dem nächsten Aufruf oder dem täglichen Lauf nach dem Ende der Sperre. Eine Sperre, deren Beginn wechselt, zählt als Wiederholung. Der Core bemerkt eine Sperre mit dem Aufruf `ServiceResponsibles::lockChanged()` des Moduls, sonst erst mit dem nächsten Aufruf des Dienstes oder dem täglichen Lauf. Wird das Konto der verantwortlichen Person gelöscht, während der Dienst ruht, ruht er weiter | Im Test (Core #560) |
+| F132 c | **Heikle Dienste:** Scopes aus `privileged_scopes` oder `sensitive_scopes` und Servicekonten ohne Organisation ruhen sofort. Fehlt eine der beiden Listen, gilt jeder Scope als heikel | Im Test (Core #560) |
+| F132 d | **Stellvertretung:** Vorschlag und Annahme in zwei Schritten wie F108 s, mit denselben Prüfungen; die Tokens bleiben gültig. Solange sie wirksamen Zugang hat und nicht gesperrt ist, ruht der Dienst nicht. Sie verhindert weder die Sperre nach F132 a noch die Frist bei verlorenem Zugang. Übernimmt sie die Verantwortung oder wird ihr Konto gelöscht, endet sie; übernimmt eine Drittperson, bleibt sie. Ihre Rechte für die Scopes prüft der Core wie bei der verantwortlichen Person nur bei der Annahme, danach Zugang und Sperre. Die Listen des Core zeigen ihr das Servicekonto nicht | Im Test (Core #560) |
+| F132 e | **Frist daneben:** Verliert die Person den Zugang, läuft die Frist aus F108 s auch während einer vorübergehenden Sperre | Im Test (Core #560) |
+| F132 f | **Protokoll und Meldung:** Einträge `service.responsible_locked`, `service.rests`, `service.resumed`, `service.responsible_unlocked` und das Ereignis `ServiceAccountResponsibleLocked` nennen nie Grund oder Person. Sie stehen im Protokoll der Servicekonten (`service_account_audit`), höchstens 12 Monate. Der Zeitpunkt der letzten Sperre wird nach 7 Tagen geräumt, bei ausgeschaltetem Servicekonto mit dem nächsten täglichen Lauf | Im Test (Core #560) |
+| F132 g | **Mit Ident:** `v2/access-state` meldet die Art der Sperre nicht; solche Sperren wirken sofort, bis Ident sie als festen Wert liefert | Offen (EduKSX-Ident) |
 
 ## Ausblick
 

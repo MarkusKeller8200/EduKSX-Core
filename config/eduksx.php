@@ -598,6 +598,9 @@ return [
         // (Service\ServiceResponsibles). Privilegierte Scopes: Frist 7 statt 30 Tage; null = alle
         'check_responsible' => filter_var(env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'privileged_scopes' => null,
+        // Scopes mit besonders schützenswerten Personendaten: Bei jeder Sperre der verantwortlichen Person ruht das Servicekonto
+        // sofort (MX15 c, #560); null = alle, damit wirkt die Schonfrist von 24 Stunden erst mit dieser Liste
+        'sensitive_scopes' => null,
         'scopes' => [],
         'scope_abilities' => [],
         'ability' => null,
