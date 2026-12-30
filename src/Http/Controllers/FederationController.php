@@ -14,8 +14,8 @@ use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
-use EduKSX\Core\Federation\IdTokenVerifier;
 use EduKSX\Core\Federation\LinkLabel;
+use EduKSX\Core\Federation\LoginReturn;
 use EduKSX\Core\Federation\OpenLogin;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\ProfileClaims;
@@ -105,64 +105,28 @@ final class FederationController
     public function callback(Request $request, string $provider): Response
     {
         $config = $this->provider($provider);
-        $query = $request->query->all();
-        // `code` und `state` nicht weitertragen: Laravel merkt sich sonst die volle Adresse als «vorherige URL» in der
-        // Sitzung (Auflage P3); die Rücksprungadresse wird ohne Abfrage verglichen
-        $request->query->replace([]);
-        $request->server->set('QUERY_STRING', '');
-        $pending = null;
-        $tokens = null;
+        $return = LoginReturn::open($request, $config);
         try {
-            $pending = AuthorizationRequest::pull($request, is_string($query['state'] ?? null) ? $query['state'] : '');
-            if ($pending === null || ! hash_equals($pending['provider'], $config->key)) {
-                throw FederationFailed::because('state');
-            }
-            if (! hash_equals($pending['redirect_uri'], $request->url())) {
-                throw FederationFailed::because('redirect_uri');
-            }
-            if (array_key_exists('error', $query)) {
-                throw FederationFailed::because('denied');
-            }
-            $iss = $query['iss'] ?? null;
-            if ($iss !== null && $iss !== $config->issuer) {
-                throw FederationFailed::because('issuer');   // RFC 9207: Antwort eines anderen Anbieters
-            }
-            $code = $query['code'] ?? null;
-            if (! is_string($code) || $code === '' || strlen($code) > 4096) {
-                throw FederationFailed::because('malformed');
-            }
-            $metadata = Discovery::metadata($config);
-            $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
-            [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['at']);
-            if ($pending['fresh_login'] && ! $identity->freshFactor) {
-                throw FederationFailed::because('login_not_fresh');   // offene Sitzung beim Anbieter statt neuer Anmeldung (#419)
-            }
+            [$identity, $profile, $claims] = $return->evaluate();
+            $pending = $return->pending();
+            $tokens = $return->tokens() ?? throw FederationFailed::because('malformed');
             if ($pending['fresh_login'] && $request->session()->get(Federation::SESSION_REAUTHENTICATE) === $config->key) {
                 $request->session()->forget(Federation::SESSION_REAUTHENTICATE);   // erst jetzt: eine abgebrochene Anmeldung zählt nicht (#518)
             }
             if (! $pending['step_up']) {
-                self::assertOrganization($config, $identity, $pending['organization'], (string) ($query['state'] ?? ''));
+                $return->assertRequestedOrganization($identity);
+                self::assertOrganization($config, $identity);
                 IdentClaims::assertAccepted($config, $claims);
                 if (Federation::loginOnly($config)) {
                     $identity = $identity->withoutOrganization();   // die Sitzung ist an keine gebunden, auch nicht im Protokoll (OA5)
                 }
             }
         } catch (FederationFailed $e) {
-            if ($tokens !== null) {
-                IdentClaims::revokeUnused($request, $config, $tokens);   // ID-Token abgewiesen (#405)
-            }
-            if ($pending !== null && ! $pending['step_up']) {
-                self::dropOffer($request);   // kein zweiter Versuch mit derselben Hinweisseite, auch nicht nach der Anmeldung einer anderen Person (FA8, #489)
-            }
+            self::discard($request, $config, $return);
 
-            return $pending !== null && $pending['step_up'] ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
+            return $return->isStepUp() ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
         } catch (Throwable $e) {
-            if ($tokens !== null) {
-                IdentClaims::revokeUnused($request, $config, $tokens);   // unerwarteter Fehler: Token nicht zurücklassen (#409)
-            }
-            if ($pending !== null && ! $pending['step_up']) {
-                self::dropOffer($request);
-            }
+            self::discard($request, $config, $return);
 
             throw $e;
         }
@@ -263,6 +227,18 @@ final class FederationController
         }
     }
 
+    /** Nach einem Fehler im Rücksprung nichts zurücklassen, auch nicht nach einem unerwarteten (#405, #409). */
+    private static function discard(Request $request, Provider $config, LoginReturn $return): void
+    {
+        $tokens = $return->tokens();
+        if ($tokens !== null) {
+            IdentClaims::revokeUnused($request, $config, $tokens);
+        }
+        if ($return->isKnown() && ! $return->isStepUp()) {
+            self::dropOffer($request);   // kein zweiter Versuch mit derselben Hinweisseite, auch nicht nach der Anmeldung einer anderen Person (FA8, #489)
+        }
+    }
+
     /** Offene Hinweisseite samt den minimalen Tokens der ersten Anfrage verwerfen (#489). */
     private static function dropOffer(Request $request): void
     {
@@ -271,15 +247,14 @@ final class FederationController
     }
 
     /**
-     * Erwartete Organisation (#439), vor dem Anlegen, Verknüpfen und Anmelden: die beim Start angeforderte und die feste
-     * Vorgabe, wie sie jetzt gilt. Eine Bestätigung vergleicht stattdessen mit den Claims der Sitzung.
+     * Feste Organisation (#439), wie sie jetzt gilt, vor dem Anlegen, Verknüpfen und Anmelden; die beim Start angeforderte prüft
+     * {@see LoginReturn::assertRequestedOrganization()}. Eine Bestätigung vergleicht stattdessen mit den Claims der Sitzung.
      */
-    private static function assertOrganization(Provider $config, Identity $identity, ?string $mark, #[\SensitiveParameter] string $state): void
+    private static function assertOrganization(Provider $config, Identity $identity): void
     {
         $actual = $identity->organizationId;
         $fixed = Federation::expectedOrganization($config);
-        if (($mark !== null && ($actual === null || ! hash_equals($mark, AuthorizationRequest::organizationMark($state, $actual))))
-            || ($fixed !== null && ($actual === null || $fixed !== strtolower($actual)))) {
+        if ($fixed !== null && ($actual === null || $fixed !== strtolower($actual))) {
             throw FederationFailed::because('organization_mismatch');
         }
     }

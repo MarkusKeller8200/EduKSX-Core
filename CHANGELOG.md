@@ -14,6 +14,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
 
 ### Hinzugefügt
+- **Anmeldung über einen Anbieter ohne lokales Konto (#514):** `Federation::receive()` wertet den Rücksprung aus und liefert Identität,
+  Passkey-Beleg, Zeitpunkt der Anmeldung und ID-Token, ohne ein Konto zu suchen. Die gewöhnliche Anmeldung baut auf demselben Schritt auf und
+  ändert sich nicht. Keine Migration. **In EduKSX-Ident:** `PortalLogin::finish()` durch diesen Aufruf ersetzen.
 - **Ungeklärt gesperrte Konten werden gemeldet (#494):** Kennt Ident ein verknüpftes Konto seit mehr als 60 Tagen nicht, nennen Systemprüfung,
   Lauf und `eduksx:bestandsabgleich --status` die Anzahl, ohne Kennungen. Gelöscht wird nichts; die Frist setzt
   `EDUKSX_IDENT_RECONCILIATION_UNRESOLVED_DAYS`. Keine Migration.
