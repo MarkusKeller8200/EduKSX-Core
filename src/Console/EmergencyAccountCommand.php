@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\EmergencyAccountSetup;
 use EduKSX\Core\Auth\Totp;
 use EduKSX\Core\Federation\AccountResolver;
@@ -22,10 +23,11 @@ use Illuminate\Support\Facades\Log;
  */
 final class EmergencyAccountCommand extends Command
 {
+    use ProvesCommand;
+
     protected $signature = 'eduksx:notfallkonto
         {aktion=status : status, anlegen, zuruecksetzen, sperren oder entfernen}
-        {nummer? : 1 oder 2}
-        {--auftrag= : Geschäfts- oder Beschlussnummer des schriftlichen Auftrags (Pflicht, ausser bei status)}';
+        {nummer? : 1 oder 2}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Die zwei Notfallkonten für den Ausfall des Anbieters verwalten';
 
@@ -46,13 +48,26 @@ final class EmergencyAccountCommand extends Command
         }
         $number = $this->argument('nummer');
         $number = is_numeric($number) ? (int) $number : 0;
-        $reference = $this->option('auftrag');
-        $reference = is_string($reference) ? trim($reference) : '';
+        $account = in_array($number, EmergencyAccess::NUMBERS, true) ? $accounts->emergencyAccount($number) : null;
+        // Neue Zugangsdaten nur zu zweit (ZF10); Sperren und Entfernen nehmen nur Rechte weg
+        $two = in_array($action, ['anlegen', 'zuruecksetzen'], true);
+        $step = ['anlegen' => 'create', 'zuruecksetzen' => 'reset', 'sperren' => 'lock', 'entfernen' => 'remove'][$action];
+
+        return $this->proven('breakglass', $step, fn (): int => $this->change($accounts, $action, $number, $account !== null), null, $account !== null ? (string) $account->getAuthIdentifier() : null, [(string) $number],
+            two: $two && ($action === 'anlegen') === ($account === null), setup: $action === 'anlegen', always: $action === 'sperren', ownNotice: true);
+    }
+
+    private function change(AccountResolver&EmergencyAccounts $accounts, string $action, int $number, bool $existed): int
+    {
+        $reference = $this->proofText('auftrag');
         $problems = EmergencyAccountSetup::referenceProblems($number, $reference);
         if ($problems !== []) {
             return $this->refuse($problems);
         }
         $account = $accounts->emergencyAccount($number);
+        if ($existed !== ($account !== null)) {   // davon hing ab, ob es zwei Personen braucht
+            return $this->refuse(["Notfallkonto {$number} hat sich soeben geändert. Bitte nochmals starten."]);
+        }
         if ($action === 'anlegen' && $account !== null) {
             return $this->refuse(["Notfallkonto {$number} besteht schon. Neue Zugangsdaten gibt es mit «zuruecksetzen»."]);
         }

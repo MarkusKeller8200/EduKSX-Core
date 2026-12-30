@@ -21,7 +21,7 @@ use stdClass;
  *
  * - Eine Plattformrolle ist eine Modulrolle, deren Rechte im Kontext `platform` liegen. Sie hat keine Organisation und
  *   keinen Geltungsbereich und liegt in einer eigenen Tabelle: Kein Weg führt in den Kontext einer Organisation (R45).
- * - «Plattformbetrieb» ist, wer die Betriebsrolle wirksam hat (`eduksx.access_platform.operator_role`). Die ersten
+ * - «Plattformbetrieb» ist, wer die Betriebsrolle wirksam hat (`operator_role` im Manifest). Die ersten
  *   Betriebsrollen setzt installOperator() auf schriftlichen Auftrag, solange weniger als zwei wirksam sind.
  * - Jede weitere Vergabe ist ein Antrag und wirkt erst mit der Bestätigung einer zweiten Person des Plattformbetriebs,
  *   nie der antragstellenden und nie der begünstigten; ohne zweite Person bleibt der Antrag offen.
@@ -32,7 +32,7 @@ use stdClass;
  * - Nur Personen und Servicekonten, keine Gäste (E64).
  * - Leichte Stufe (E87, E88; Architektur RO13; #326): Eine im Manifest gekennzeichnete fachliche Plattformrolle
  *   ({@see AccessManifest::functionalPlatformRoles()}) vergibt mit grant() eine Person mit dem Plattformrecht der
- *   Rechteverwaltung (`eduksx.access_platform.grant_ability`), mit zweitem Faktor, ohne zweite Person; nie an sich
+ *   Rechteverwaltung (`grant_ability` im Manifest), mit zweitem Faktor, ohne zweite Person; nie an sich
  *   selbst, nur an Personen (Servicekonten immer nach E41, FP8), und nicht, wer ein Kontrollrecht hat, etwa das
  *   Sicherheitsprotokoll lesen darf (`category: governance`, FP3). Höchstens 12 Monate, Überprüfung jährlich, Sperre 30 Tage nach versäumter
  *   Überprüfung (FP5). Jede Vergabe löst {@see PlatformRoleGranted} aus; der Plattformbetrieb sichtet sie mit sight()
@@ -156,7 +156,7 @@ final class PlatformAssignments
     /** Betriebsrolle: die Plattformrolle, deren Inhaberinnen und Inhaber der Plattformbetrieb sind; null, wenn keine gültige genannt ist. */
     public static function operatorRole(): ?string
     {
-        $role = config('eduksx.access_platform.operator_role');
+        $role = PlatformRoleSource::value(AccessManifest::OPERATOR_ROLE);
 
         return is_string($role) && $role !== PlatformAudit::ROLE && in_array($role, self::roles(), true) && ! in_array($role, self::lightRoles(), true) ? $role : null;
     }
@@ -188,7 +188,7 @@ final class PlatformAssignments
     {
         /** @var array<array-key, mixed> $manifest */
         $manifest = (array) config('eduksx.access', []);
-        $ability = config('eduksx.access_platform.grant_ability');
+        $ability = PlatformRoleSource::value(AccessManifest::GRANT_ABILITY);
         $definition = is_string($ability) && is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
         if (! is_string($ability) || ! is_array($definition) || ($definition['category'] ?? null) !== 'access'
             || AccessManifest::context($manifest, $ability) !== 'platform') {
@@ -258,7 +258,7 @@ final class PlatformAssignments
     {
         self::assertWritable();
         if (self::grantAbility() === null) {
-            throw new LogicException('Plattformrollen: Für die leichte Stufe braucht `eduksx.access_platform.grant_ability` ein Plattformrecht der Rechteverwaltung (category access) und das Manifest mindestens eine fachliche Plattformrolle (E87, E88).');
+            throw new LogicException('Plattformrollen: Für die leichte Stufe braucht das Manifest mit `grant_ability` ein Plattformrecht der Rechteverwaltung (category access) und mindestens eine fachliche Plattformrolle (E87, E88).');
         }
         $now = self::now();
         $problems = self::subjectProblems($subject);
@@ -1057,7 +1057,7 @@ final class PlatformAssignments
     {
         self::assertLocal();
         if (! AccessState::platformNeeded() || self::operatorRole() === null) {
-            throw new LogicException('Plattformrollen: Das Manifest braucht den Modus platform oder hybrid und `eduksx.access_platform.operator_role` eine Plattformrolle des Manifests.');
+            throw new LogicException('Plattformrollen: Das Manifest braucht den Modus platform oder hybrid und mit `operator_role` eine seiner Plattformrollen.');
         }
         if (! SecurityLog::installed() || ! self::ready()) {
             throw new LogicException('Plattformrollen: Tabelle, Spalte `tier` oder `dormant_at` oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations, dann php artisan migrate).');

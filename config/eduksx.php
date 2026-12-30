@@ -128,6 +128,15 @@ return [
     ],
 
     /*
+    | Heikle Befehle auf dem Server (docs/KONZEPT-ROLLEN.md F136, #555): `contact` ist die Funktionsadresse, die jeden Lauf gemeldet erhält,
+    | auch den abgewiesenen. Ohne Angabe gilt `account_management.contact`, sonst `federation.emergency_contacts`; ausserhalb von
+    | Entwicklung und Test geht ohne Adresse kein Schritt, der zwei Personen braucht.
+    */
+    'commands' => [
+        'contact' => env('EDUKSX_COMMAND_CONTACT'),
+    ],
+
+    /*
     | Sperr- und Sicherheitsversionsstand (Rollenkonzept R38, E52; im Aufbau): lokale Kopie der Sperren und Entzüge.
     | `enabled` hängt Core an das Ereignis `ident.access.changed`; `local` = Betrieb ohne Ident, der lokale Stand gilt
     | unmittelbar. Ohne `ident_url` gelten weder Meldungen noch Rollen aus Ident (E110). In Produktion gilt `local` nur zusammen mit `local_production` (E59), sonst verweigert die Zugriffsprüfung. Mit `ident_url` und `token` gleicht Core jede Minute mit Ident ab. Tabellen: php artisan vendor:publish --tag=eduksx-access-state-migrations
@@ -178,6 +187,8 @@ return [
 
     /*
     | Plattformrollen im lokalen Betrieb (docs/KONZEPT-ROLLEN.md E82; Access\PlatformAssignments): `operator_role`
+    | und `grant_ability` gehören ins Manifest (`eduksx.access`, Architektur SB7, #555): Ident liest sie nur dort. Die Angaben
+    | hier gelten nur, solange das Manifest sie nicht nennt; widersprechen sich beide, gilt keine. `operator_role`
     | nennt die Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind. Nur im Modus
     | `platform` oder `hybrid` und ohne Ident; ohne Angabe gibt es lokal keine Plattformrollen.
     | `grant_ability` nennt das Plattformrecht der Rechteverwaltung (category access), mit dem eine Person fachliche
@@ -720,7 +731,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

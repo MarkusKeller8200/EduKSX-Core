@@ -2,6 +2,8 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\AccessManifest;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\ManifestReleases;
 use EduKSX\Core\Access\MappingRefused;
 use EduKSX\Core\Access\RoleMappings;
@@ -19,7 +21,9 @@ use Illuminate\Support\Facades\Schema;
  */
 final class ManifestBaselineCommand extends Command
 {
-    protected $signature = 'eduksx:manifest-freigeben {organisation : ID der Organisation (UUID)} {--auftrag= : Geschäfts- oder Beschlussnummer des schriftlichen Auftrags der Schule}';
+    use ProvesCommand;
+
+    protected $signature = 'eduksx:manifest-freigeben {organisation : ID der Organisation (UUID)}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Ersten freigegebenen Stand des Berechtigungsmanifests einer Organisation festhalten (lokaler Betrieb)';
 
@@ -31,14 +35,15 @@ final class ManifestBaselineCommand extends Command
             return self::FAILURE;
         }
         $organization = $this->argument('organisation');
-        $reference = $this->option('auftrag');
-        if (! is_string($reference) || trim($reference) === '') {
-            $this->error('Bitte mit --auftrag die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags der Schule angeben.');
+        $organization = is_string($organization) ? $organization : '';
 
-            return self::FAILURE;
-        }
+        return $this->proven('access', 'manifest_baseline', fn (): int => $this->baseline($organization), $organization, null, [$organization, AccessManifest::fingerprint((array) config('eduksx.access', []))], two: true, setup: true);
+    }
+
+    private function baseline(string $organization): int
+    {
         try {
-            ManifestReleases::baseline(is_string($organization) ? $organization : '', $reference);
+            ManifestReleases::baseline($organization, $this->proofText('auftrag'));
         } catch (MappingRefused $e) {
             foreach ($e->problems as $problem) {
                 $this->error($problem);

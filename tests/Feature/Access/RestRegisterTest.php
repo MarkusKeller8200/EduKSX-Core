@@ -253,7 +253,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertSuccessful();
         $this->assertSame('register', DB::table('access_assignments')->where('id', $id)->value('dormant_reason'));
         $this->assertTrue(RestRegister::paused());
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
         $this->assertArrayHasKey($other, Assignments::effective(self::ORG, self::ADMIN));
     }
 
@@ -288,7 +288,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         File::append((glob($this->root.'/ruhe/register-*.jsonl') ?: [''])[0], "kaputt\n");
         RestRegister::forget();
         $this->assertTrue(RestRegister::paused());
-        $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->expectsOutputToContain('nicht ganz ab')->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->expectsOutputToContain('nicht ganz ab')->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
         $this->assertNotSame([], glob($this->root.'/ruhe/alt-*/register-*.jsonl'));
         $this->aged();
@@ -388,12 +388,12 @@ final class RestRegisterTest extends BesideIdentTestCase
     {
         $this->artisan('eduksx:ruheregister', ['--schluessel' => true])->expectsOutputToContain('EDUKSX_REST_REGISTER_KEY=')->assertSuccessful();
         $this->artisan('eduksx:ruheregister', ['--einrichten' => true])->expectsOutputToContain('Bereits eingerichtet')->assertSuccessful();
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('nichts gesperrt')->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('nichts gesperrt')->assertSuccessful();
         $this->artisan('eduksx:ruheregister', ['--freigeben' => true])->assertFailed();   // ohne Auftrag
         RestRegister::restored();
         $this->artisan('eduksx:ruheregister')->expectsOutputToContain('Pflichtlauf nach dem Zurückspielen offen')->assertFailed();
         config(['eduksx.ident_reconciliation.enabled' => true]);
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('Bestandsabgleich ist eingeschaltet')->assertFailed();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('Bestandsabgleich ist eingeschaltet')->assertFailed();
         config(['eduksx.rest_register.path' => null]);
         DB::table('access_rest_register')->delete();
         RestRegister::forget();
@@ -498,7 +498,7 @@ final class RestRegisterTest extends BesideIdentTestCase
     {
         EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
         File::delete($this->root.'/ruhe/register.json');
-        $this->artisan('eduksx:notfallkonto-rolle', ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])
+        $this->artisan('eduksx:notfallkonto-rolle', ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--kuerzel' => 'ab', '--entfernen' => true])
             ->expectsOutputToContain('nicht auf dem Stand')->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
     }
@@ -538,12 +538,12 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertFailed();
         $this->assertNull(DB::table('access_assignments')->where('id', $id)->value('dormant_at'));
         $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true])->assertFailed();   // ohne Auftrag
-        $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->assertSuccessful();
         $this->assertSame('register', DB::table('access_assignments')->where('id', $id)->value('dormant_reason'));
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));   // vielleicht entzogen: neu setzen
         $this->aged();
         $this->assertFalse(RestRegister::behind());
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
         $this->artisan('eduksx:ruheregister')->assertSuccessful();
         $this->assertFalse(RestRegister::paused());
     }
@@ -781,7 +781,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         RestRegister::restEverything('GS-2026-20');
         RestRegister::release('GS-2026-21');
         $this->assertCount(1, glob($this->root.'/ruhe/alt-*') ?: []);
-        $this->artisan('eduksx:erster-admin', ['organisation' => self::ORG, 'konto' => self::ADMIN2, '--auftrag' => 'GS-2026-22'])->assertSuccessful();
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::ORG, 'konto' => self::ADMIN2, '--auftrag' => 'GS-2026-22', '--kuerzel' => 'ab'])->assertSuccessful();
 
         config(['eduksx.rest_register.backup_days' => 30]);
         CarbonImmutable::setTestNow($start->addDays(30));

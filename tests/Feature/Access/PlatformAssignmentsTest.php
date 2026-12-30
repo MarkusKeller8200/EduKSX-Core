@@ -120,25 +120,25 @@ final class PlatformAssignmentsTest extends TestCase
         return AccessCheck::decidePlatform(LocalClaim::forPlatform($subject, $factor ? CarbonImmutable::now()->getTimestamp() - 30 : null), $ability)->allowed;
     }
 
-    /** @return list<string> */
+    /** @return list<string> ohne die Einträge zum Lauf der Befehle (#555) */
     private static function actions(): array
     {
-        return array_map(strval(...), DB::table(SecurityLog::table())->orderBy('id')->pluck('action')->all());
+        return array_map(strval(...), DB::table(SecurityLog::table())->where('action', 'not like', 'access.command.%')->orderBy('id')->pluck('action')->all());
     }
 
     /** E82 (P2): Die Betriebsrolle setzt der Installationsbefehl mit Auftragsreferenz, solange weniger als zwei bestehen. */
     public function test_install_command_sets_operators_while_fewer_than_two(): void
     {
         $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1'])->assertFailed();   // ohne Auftrag
-        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1', '--auftrag' => 'GS-2026-17'])->assertSuccessful();
-        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1', '--auftrag' => 'GS-2026-17'])->assertFailed();   // dasselbe Konto
-        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-2', '--auftrag' => 'GS-2026-17'])->assertSuccessful();
-        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-3', '--auftrag' => 'GS-2026-17'])->assertFailed();   // schon zwei
+        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1', '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertSuccessful();
+        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1', '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertFailed();   // dasselbe Konto
+        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-2', '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertSuccessful();
+        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-3', '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertFailed();   // schon zwei
 
         $this->assertTrue(PlatformAssignments::isOperator('betrieb-1'));
         $this->assertFalse(PlatformAssignments::isOperator('betrieb-3'));
         $this->assertSame(['access.platform.installed', 'access.platform.installed'], self::actions());
-        $this->assertSame('GS-2026-17', DB::table(SecurityLog::table())->value('reason'));
+        $this->assertSame('GS-2026-17', DB::table(SecurityLog::table())->where('action', 'access.platform.installed')->value('reason'));
         $this->assertNull(DB::table(SecurityLog::table())->value('organization_id'));   // R45: keine Organisation
     }
 
@@ -349,10 +349,10 @@ final class PlatformAssignmentsTest extends TestCase
                 yield ['subject' => 'konto-19', 'role' => 'lehrperson'];   // Funktionsrolle ohne Organisation
             }
         });
-        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20', '--probe' => true])->assertSuccessful();
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20', '--kuerzel' => 'ab', '--probe' => true])->assertSuccessful();
         $this->assertSame(0, DB::table(RoleProposals::TABLE)->count());
-        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20'])->assertSuccessful();
-        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20'])->assertSuccessful();
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20', '--kuerzel' => 'ab'])->assertSuccessful();
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20', '--kuerzel' => 'ab'])->assertSuccessful();
 
         $this->assertSame(2, DB::table(RoleProposals::TABLE)->where('state', RoleProposals::OPEN)->count());
         $this->assertSame(0, DB::table('access_assignments')->count());
@@ -464,7 +464,7 @@ final class PlatformAssignmentsTest extends TestCase
     public function test_commands_report_missing_setup(): void
     {
         $this->artisan('eduksx:rollen-uebernehmen')->assertFailed();   // ohne Auftrag
-        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20'])->assertFailed();   // keine Quelle gebunden
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20', '--kuerzel' => 'ab'])->assertFailed();   // keine Quelle gebunden
         $this->app->bind(RoleTakeoverSource::class, fn () => new class implements RoleTakeoverSource
         {
             public function accounts(): iterable
@@ -472,11 +472,11 @@ final class PlatformAssignmentsTest extends TestCase
                 return [['subject' => 'redaktion-1', 'role' => 'redaktion']];
             }
         });
-        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'ohne Nummer'])->assertFailed();   // Auftrag ohne Ziffer
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'ohne Nummer', '--kuerzel' => 'ab'])->assertFailed();   // Auftrag ohne Ziffer
         config(['eduksx.access_takeover.map' => []]);
-        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20'])->assertFailed();   // keine Zuordnung
+        $this->artisan('eduksx:rollen-uebernehmen', ['--auftrag' => 'GS-2026-20', '--kuerzel' => 'ab'])->assertFailed();   // keine Zuordnung
         config(['eduksx.access_platform.operator_role' => 'reader']);   // keine Plattformrolle
-        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1', '--auftrag' => 'GS-2026-17'])->assertFailed();
+        $this->artisan('eduksx:plattformbetrieb', ['konto' => 'betrieb-1', '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertFailed();
 
         $this->assertFalse(PlatformAssignments::enabled());
         $this->assertSame(0, DB::table(RoleProposals::TABLE)->count());

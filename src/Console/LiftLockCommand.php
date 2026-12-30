@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\RoleRequest;
 use EduKSX\Core\Data\Actor;
@@ -25,7 +26,9 @@ use Illuminate\Support\Str;
  */
 final class LiftLockCommand extends Command
 {
-    protected $signature = 'eduksx:sperre-aufheben {organisation : ID der Organisation oder «plattform»} {konto? : Konto-ID; ohne Angabe die Sperre des Moduls} {--auftrag= : Geschäfts- oder Beschlussnummer des schriftlichen Auftrags} {--durch= : Konto-ID der handelnden Person, nötig bei einer Sperre aus Ident} {--bestaetigt-durch= : Konto-ID der zweiten Person, nötig bei einer Sperre aus Ident}';
+    use ProvesCommand;
+
+    protected $signature = 'eduksx:sperre-aufheben {organisation : ID der Organisation oder «plattform»} {konto? : Konto-ID; ohne Angabe die Sperre des Moduls} {--durch= : Konto-ID der handelnden Person, nötig bei einer Sperre aus Ident} {--bestaetigt-durch= : Konto-ID der zweiten Person, nötig bei einer Sperre aus Ident}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Im Modul gespeicherte Sperre eines Kontos oder des Moduls auf Auftrag aufheben';
 
@@ -39,32 +42,40 @@ final class LiftLockCommand extends Command
         $organization = $this->argument('organisation');
         $organizationId = $organization === 'plattform' ? AccessState::PLATFORM : (is_string($organization) ? strtolower($organization) : '');
         $account = $this->argument('konto');
-        $reference = $this->option('auftrag');
-        $reference = is_string($reference) ? trim($reference) : '';
+        [$kind, $id] = is_string($account) && $account !== '' ? [AccessState::ACCOUNT, $account] : [AccessState::MODULE, Module::key()];
+        $people = array_map(fn (string $option): string => is_string($value = $this->option($option)) ? trim($value) : '', ['durch', 'bestaetigt-durch']);
+        $ident = Str::isUuid($organizationId) && AccessState::liftsIdentLock($organizationId, $kind, $id);
+        $target = $kind === AccessState::ACCOUNT ? self::known($id) : null;
+
+        // Immer zu zweit: Aufheben gibt Zugang zurück, auch jenen eines Organisations-Admins (E72, ZF9).
+        // Fehlen die zwei Konten, gibt es keinen Antrag: Der Schritt weist ab, und auch das steht im Protokoll
+        return $this->proven('access', $ident ? 'lift_ident_lock' : 'lift_lock', fn (): int => $this->lift($organizationId, $kind, $id, $ident ? $people : []),
+            $organizationId === AccessState::PLATFORM ? null : $organizationId, $target, [$organizationId, $kind, $id, ...$people], two: ! $ident || self::separate($id, $people));
+    }
+
+    /**
+     * @param  list<string>  $people  die zwei Personen bei einer Sperre aus Ident, sonst leer
+     */
+    private function lift(string $organizationId, string $kind, string $id, array $people): int
+    {
+        $reference = $this->proofText('auftrag');
         if (! Str::isUuid($organizationId) || preg_match(RoleRequest::REFERENCE_PATTERN, $reference) !== 1) {
             $this->error('Es braucht die ID der Organisation (oder «plattform») und --auftrag mit der Geschäfts- oder Beschlussnummer (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich; höchstens 50 Zeichen).');
 
             return self::FAILURE;
         }
-        [$kind, $id] = is_string($account) && $account !== '' ? [AccessState::ACCOUNT, $account] : [AccessState::MODULE, Module::key()];
-        $people = [];
-        if (AccessState::liftsIdentLock($organizationId, $kind, $id)) {
-            $people = array_map(fn (string $option): string => is_string($value = $this->option($option)) ? trim($value) : '', ['durch', 'bestaetigt-durch']);
-            if (! self::separate($id, $people)) {
-                $this->error('Diese Sperre stammt aus Ident. Sie braucht zwei verschiedene Personen mit einem Konto im Modul: --durch und --bestaetigt-durch, keine davon das gesperrte Konto.');
+        if (AccessState::liftsIdentLock($organizationId, $kind, $id) && ! self::separate($id, $people)) {
+            $this->error('Diese Sperre stammt aus Ident. Sie braucht zwei verschiedene Personen mit einem Konto im Modul: --durch und --bestaetigt-durch, keine davon das gesperrte Konto.');
 
-                return self::FAILURE;
-            }
+            return self::FAILURE;
         }
         // Aufheben und Einträge gehören zusammen: ohne Nachweis bleibt die Sperre
         $lifted = DB::transaction(function () use ($organizationId, $kind, $id, $reference, $people): bool {
             if (! AccessState::lift($organizationId, $kind, $id)) {
                 return false;
             }
-            // eine Kennung aus Ident gehört nicht ins Protokoll (MX16): nur nennen, was das Modul als Konto kennt
-            $accounts = Federation::accounts();
-            $target = $kind === AccessState::ACCOUNT ? IdentAccounts::of($id)['account'] : $id;
-            $target = $kind === AccessState::MODULE || $accounts === null || $accounts->find($target) !== null ? ['type' => $kind, 'id' => $target] : null;
+            $target = $kind === AccessState::ACCOUNT ? self::known($id) : $id;
+            $target = $target !== null ? ['type' => $kind, 'id' => $target] : null;
             $details = ['reference' => $reference, 'source' => $people === [] ? AccessState::LOCAL : AccessState::IDENT];
             foreach ($people === [] ? ['resumed' => null] : ['resumed' => $people[0], 'resume_confirmed' => $people[1]] as $step => $person) {
                 // je Person ein Eintrag: So findet sie die Auskunft, und ihre Angabe lässt sich vergessen
@@ -86,6 +97,15 @@ final class LiftLockCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** Eine Kennung aus Ident gehört nicht ins Protokoll (MX16): nur nennen, was das Modul als Konto kennt. */
+    private static function known(string $id): ?string
+    {
+        $accounts = Federation::accounts();
+        $target = IdentAccounts::of($id)['account'];
+
+        return $accounts === null || $accounts->find($target) !== null ? $target : null;
     }
 
     /**

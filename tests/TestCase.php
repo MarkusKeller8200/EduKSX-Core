@@ -6,6 +6,7 @@ use EduKSX\Core\CoreServiceProvider;
 use EduKSX\Core\Http\Problem;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Testing\PendingCommand;
 use Orchestra\Testbench\TestCase as Orchestra;
 
 /**
@@ -53,5 +54,21 @@ abstract class TestCase extends Orchestra
     {
         parent::setUp();
         Problem::register(new Exceptions($this->app->make(ExceptionHandler::class)));
+    }
+
+    /**
+     * Heikler Befehl mit zwei Personen (#555): beantragen mit «ab», dann die Bestätigung mit «cd» zum Prüfen zurückgeben.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    protected function twoPeople(string $command, array $arguments): PendingCommand
+    {
+        $request = $this->artisan($command, ['--kuerzel' => 'ab'] + $arguments);
+        $this->assertInstanceOf(PendingCommand::class, $request);
+        $request->expectsOutputToContain('Beantragt')->assertSuccessful()->run();
+        $confirm = $this->artisan($command, ['--kuerzel' => 'cd', '--bestaetigen' => true] + $arguments);
+        $this->assertInstanceOf(PendingCommand::class, $confirm);
+
+        return $confirm;
     }
 }

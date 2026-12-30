@@ -21,6 +21,7 @@ final class CoreDescriptions
         'security_hold_requests' => ['Antrag auf einen Halt im Sicherheitsprotokoll', 'Organisation', 'gestellt von einer Person mit dem Recht für den Halt, entschieden von einer zweiten; offene Anträge verfallen nach 30 Tagen, entschiedene bleiben 1 Jahr, bestätigte mindestens bis zum Ende ihres Halts, als Nachweis'],
         'processing_restriction_watch' => ['Beobachtung von Schalter und Manifest für die Sperrfrist des Schulpräsidiums', 'Modul', 'geschrieben im täglichen Lauf und bei jeder Bestätigung durch das Schulpräsidium (E84 h, F100); eine Zeile, keine Personendaten'],
         'processing_restrictions' => ['Eingeschränkte Bearbeitung eines Datensatzes', 'Organisation', 'gesetzt auf Gesuch oder bei bestrittener Richtigkeit (E84), gelöscht mit dem Aufheben oder mit dem Datensatz; der Nachweis bleibt 5 Jahre im Sicherheitsprotokoll'],
+        'command_requests' => ['Antrag für einen heiklen Befehl auf dem Server', 'Plattform', 'gestellt von einer Person des Betriebs, bestätigt von einer zweiten (#555); gelöscht mit der Bestätigung, mit dem Konto oder nach 7 Tagen, der Nachweis steht im Sicherheitsprotokoll'],
         'security_target_ends' => ['Ende eines Ziels im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben mit dem Ende des Ziels (Ende-Eintrag oder Ablösung), gelöscht nach Ablauf der längsten Frist'],
         'mail_log' => ['Versand einer Mail ohne Inhalt', 'Plattform', 'geschrieben beim Versand, Übersicht der Systemseite, Frist 90 Tage'],
         'archive_offers' => ['Archivangebot vor dem Löschen', 'Organisation', '«anbieten, dann löschen» nach B3'],
@@ -127,6 +128,15 @@ final class CoreDescriptions
             'requested_by_id' => ['Beantragt von', 'Konto, das den Antrag gestellt hat'],
             'decided_by_id' => ['Entschieden von', 'Konto der zweiten Person; beim Zurückziehen das eigene'],
             'decided_at' => ['Entschieden am', 'Zeitpunkt der Bestätigung oder Ablehnung'],
+        ],
+        'command_requests' => [
+            'command' => ['Befehl', 'Name des Befehls'],
+            'step' => ['Schritt', 'was der Befehl ausführen soll'],
+            'account' => ['Konto', 'stabile Referenz des betroffenen Kontos; leer, wenn der Schritt keines betrifft'],
+            'reference' => ['Auftrag', 'Geschäfts- oder Beschlussnummer des schriftlichen Auftrags; keine Namen'],
+            'requested_by' => ['Beantragt von', 'persönliches Kürzel der Person am Server'],
+            'request_key' => ['Prüfsumme', 'SHA-256 über alle Angaben; die Bestätigung muss sie genau treffen'],
+            'expires_at' => ['Verfällt am', '7 Tage nach dem Antrag; danach gelöscht'],
         ],
         'processing_restriction_watch' => [
             'key' => ['Schlüssel', 'immer «module»: eine Zeile für das ganze Modul'],

@@ -3,6 +3,8 @@
 namespace EduKSX\Core\System;
 
 use Closure;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Backup\BackupHealth;
@@ -27,7 +29,7 @@ use Throwable;
  * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352),
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
  * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
- * script_policy (erlaubte Skripte, #530), rest_register (Ruheregister, #559).
+ * commands (Funktionsadresse für heikle Befehle, #555), script_policy (erlaubte Skripte, #530), rest_register (Ruheregister, #559).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -40,7 +42,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -132,6 +134,8 @@ final class SystemChecks
             'platform_audit' => self::platformAudit(),
             'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1]), IdentReconciliation::health()),
             'emergency_accounts' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Notfallkonten', $row[0], $row[1]), EmergencyAccess::health()),
+            'commands' => ! AccessState::enabled() || CommandProof::contacts() !== [] ? []
+                : [SystemCheck::warning('Betrieb', 'Heikle Befehle', 'EDUKSX_COMMAND_CONTACT fehlt: Läufe auf dem Server werden niemandem gemeldet, und Schritte mit zwei Personen gehen ausserhalb von Test nicht.')],
             'service_accounts' => ($count = ServiceResponsibles::withoutPerson()) === 0 ? []
                 : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
             'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem), ModuleList::problems()),

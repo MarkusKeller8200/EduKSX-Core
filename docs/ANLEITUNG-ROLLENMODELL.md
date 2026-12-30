@@ -78,7 +78,8 @@ technische Referenzen der Konten, nie Namen oder Adressen.
 | `EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE=true` | verantwortliche Person jedes Servicekontos prüfen (F108 s) |
 | `eduksx.access_platform.emergency_role` | eigene Plattformrolle der Notfallkonten, nur technische Rechte (F108 p) |
 | `EDUKSX_ACCESS_MAPPINGS=true` | anpassbare Zuordnung, eigene Rollen und Freigabe des Manifests (freiwillig) |
-| `eduksx.access_platform.operator_role` | Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
+| `EDUKSX_COMMAND_CONTACT` | Funktionsadresse, die jeden Lauf eines heiklen Befehls gemeldet erhält (#555); ohne sie gilt jene der Benutzerverwaltung, sonst jene der Notfallkonten |
+| `operator_role` im Manifest | Plattformrolle, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
 | `eduksx.access_takeover.map` | Zuordnung der bisherigen Rollen für Schritt 7 |
 
 Zugangsdaten und Schlüssel trägt die oder der Projektverantwortliche selbst ein; sie stehen nie im Repository.
@@ -326,7 +327,7 @@ und keine Rollen aus Ident; bestehende Sperren gelten weiter.
 1. Offene Sperren vorher in Ident klären. Danach die Adresse austragen; der nächste Lauf von `eduksx:zugriffsstand` vermerkt den
    Unterbruch im Sicherheitsprotokoll. Läuft der Planer nicht, den Befehl von Hand starten.
 2. Eine stehen gebliebene Sperre aufheben: `php artisan eduksx:sperre-aufheben <organisation> <konto> --auftrag=<nummer>
-   --durch=<konto-id> --bestaetigt-durch=<konto-id>`. Zwei verschiedene Personen, keine davon das gesperrte Konto; nur Konto-IDs, keine Namen.
+   --durch=<konto-id> --bestaetigt-durch=<konto-id> --kuerzel=<kürzel>`, danach die Bestätigung (Abschnitt 6). Zwei verschiedene Personen, keine davon das gesperrte Konto; nur Konto-IDs, keine Namen.
 3. Beim Wiedereintragen meldet `eduksx:zugriffsstand`, solange ein Abgleich fehlt. Bis dahin gelten keine Rollen aus Ident, und
    verknüpfte Konten melden sich auch lokal nicht an. Notfallkonten bleiben bedienbar. Hängt der Abgleich an einer Organisation,
    die Ident nicht mehr kennt, stellt das Modul sie mit `IdentTransitions::release()` klar oder löscht sie.
@@ -373,7 +374,7 @@ durch eine andere Person zurück.
 #### Vor dem Einsatz im Betrieb
 
 1. Eigene Plattformrolle für Notfallkonten im Manifest anlegen und als `emergency_role` eintragen. Danach je Notfallkonto
-   `php artisan eduksx:notfallkonto-rolle <konto> --auftrag=<nummer>`; entfernen mit `--entfernen`.
+   `php artisan eduksx:notfallkonto-rolle <konto> --auftrag=<nummer> --kuerzel=<kürzel>`, bestätigt nach Abschnitt 6; entfernen mit `--entfernen`.
    Führt das Modul seine Notfallkonten über den Core (README, «Notfallkonten»), setzt und entzieht `eduksx:notfallkonto` die Rolle mit.
    Andere Zuweisungen an ein Notfallkonto weist der Core ab und lässt bestehende nicht wirken, auch ohne Ident (#544).
 2. Schlüssel mit `php artisan eduksx:ruheregister --schluessel` erzeugen, getrennt vom Schlüssel des Löschregisters
@@ -399,7 +400,7 @@ Anmeldezustände lesbar. Bei einem Weg ohne diesen Befehl:
 1. `eduksx:loeschregister --anwenden`, dann `eduksx:ruheregister --anwenden`. Mit Ident holt der Lauf jede Minute das zweite
    nach. Bis dahin kann eine seither entzogene feste Rolle eines Notfallkontos wirken; darum vor der ersten Anfrage anwenden.
 2. Der Pflichtlauf des Bestandsabgleichs gibt die lokalen Zuweisungen wieder frei. Ohne Ident oder Abgleich prüft eine Person
-   Sperren, Austritte und gelöschte Konten seit der Sicherung und gibt frei: `eduksx:ruheregister --freigeben --auftrag=<nummer>`.
+   Sperren, Austritte und gelöschte Konten seit der Sicherung und gibt frei: `eduksx:ruheregister --freigeben --auftrag=<nummer> --kuerzel=<kürzel>`, bestätigt nach Abschnitt 6.
 3. Konten, deren Verknüpfung seit der Sicherung gelöst wurde, gibt die Kontoverwaltung zum neuen Verknüpfen frei
    (`LinkManagement::release()`). War ein solches Konto in Ident erst nach der Sicherung gesperrt worden, die Sperre im Modul
    von Hand setzen: Ohne Verknüpfung ordnet der Core sie keinem Konto mehr zu.
@@ -410,7 +411,7 @@ Endete der Server mitten im Kürzen, zuerst `eduksx:ruheregister --anwenden` aus
 Danach ist der Pflichtlauf offen wie nach jedem Anwenden.
 
 Meldet der Befehl, dass das Register nicht zur Datenbank passt, fehlt oder beschädigt ist, bleibt nur
-`eduksx:ruheregister --alles-ruhen --auftrag=<nummer>`. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
+`eduksx:ruheregister --alles-ruhen --auftrag=<nummer> --kuerzel=<kürzel>`, bestätigt nach Abschnitt 6; die Schulen müssen es sofort erfahren. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
 eine andere Person neu. Erscheint dabei eine Warnung, zusätzlich die Rollen der Notfallkonten neu setzen und die Verknüpfungen mit
 Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`, bis der tägliche Lauf es nach derselben Frist löscht.
 Weil auch die Rollen der Rechteverwaltung ruhen, setzt danach `eduksx:erster-admin` ihre erste Person auf schriftlichen Auftrag der Schule neu ein; sie vergibt die übrigen.
@@ -423,13 +424,20 @@ diese Verknüpfungen von Hand prüfen.
 
 ## 6. Erste Rollen
 
-Beide Befehle verlangen die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags; sie steht im
-Sicherheitsprotokoll und enthält keine Namen.
+**Heikle Befehle (#555, F136)** verlangen die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags und das persönliche Kürzel der Person am
+Server. Ausserhalb von Entwicklung und Test braucht es zwei Personen, jede mit eigener Anmeldung am Server: Die erste beantragt, die zweite führt
+denselben Befehl innert 7 Tagen mit ihrem Kürzel und `--bestaetigen` aus. Jeder Lauf steht im Sicherheitsprotokoll und geht an die Funktionsadresse.
 
 ```bash
-php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer>
-php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
+php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer> --kuerzel=<kürzel 1>
+php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer> --kuerzel=<kürzel 2> --bestaetigen
+php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer> --kuerzel=<kürzel>
 ```
+
+Dasselbe gilt für `admin-entsperren`, `manifest-freigeben`, `notfallkonto anlegen` und `zuruecksetzen`, `notfallkonto-rolle`, `zweiter-faktor`,
+`sperre-aufheben` sowie `ruheregister --alles-ruhen` und `--freigeben`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen das Sperren und
+Entfernen eines Notfallkontos, das Entfernen seiner Rolle und `rollen-uebernehmen`. Der Betrieb gleicht die Einträge monatlich mit dem
+Anmeldeprotokoll des Servers ab, durch eine Person, die keinen dieser Befehle ausgeführt hat.
 
 - `eduksx:erster-admin` setzt den ersten Organisations-Admin einer Organisation (E25, E54); alle weiteren vergibt
   die Schule selbst.
@@ -461,7 +469,7 @@ Rechteverwaltung ohne zweite Person vergeben (E87, E88; Architektur KONZEPT-ROLL
    `elevated`, `approval` oder die Schutzklasse `system` trägt. Was das Schema nicht prüfen kann (keine Personendaten
    Dritter über den Anzeigenamen hinaus, keine Suche oder Liste über Beitragende, kein endgültiges Löschen, keine
    Aussenwirkung), hält die Datenschutzprüfung des Moduls je Rolle fest.
-2. Das Plattformrecht der Rechteverwaltung nennen: `eduksx.access_platform.grant_ability`, z. B. `'users.manage'`
+2. Das Plattformrecht der Rechteverwaltung im Manifest nennen: `'grant_ability' => 'users.manage'`
    (Kontext `platform`, `category: access`). Die Rolle mit diesem Recht vergibt der Plattformbetrieb nach E41.
    Wer zusätzlich ein Kontrollrecht hat (`category: governance`, etwa das Lesen des Sicherheitsprotokolls), vergibt
    nicht.
@@ -481,7 +489,7 @@ Keine bisherige Rolle wird still übernommen (E83):
    `'global_editor' => ['platform' => 'global_editor']`.
 2. Quelle binden: eine Klasse, die `Access\RoleTakeoverSource` erfüllt und je Konto und bisheriger Rolle einen Eintrag
    liefert (Organisation, stabile Referenz des Kontos, Schlüssel der bisherigen Rolle).
-3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --probe` nennt nur Anzahlen.
+3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --kuerzel=<kürzel> --probe` nennt nur Anzahlen.
 4. Anlegen: derselbe Befehl ohne `--probe`. Er lässt sich wiederholen: Was schon offen oder bestätigt ist oder unter
    demselben Auftrag abgelehnt wurde, legt er nicht nochmals an.
 5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge auf der Seite `rechte/vorschlaege`

@@ -140,6 +140,18 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'command_requests' => [   // Antrag für einen heiklen Befehl (#555): Konto und Kürzel, höchstens 7 Tage
+            'id' => DataClass::Internal,
+            'command' => DataClass::Internal,
+            'step' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'account' => DataClass::Personal,
+            'reference' => DataClass::Internal,
+            'requested_by' => DataClass::Personal,
+            'request_key' => DataClass::Personal,
+            'created_at' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+        ],
         'security_target_ends' => [
             'id' => DataClass::Internal,
             'target_type' => DataClass::Internal,

@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Heikle Befehle auf dem Server brauchen Kürzel und zweite Person (#555):** Neben `--auftrag` ist `--kuerzel` Pflicht. Wo ein Befehl Rechte gibt oder
+  Zugang öffnet, beantragt eine Person, und eine zweite führt ihn innert 7 Tagen mit `--bestaetigen` aus; nur die erste Einrichtung in Entwicklung und
+  Test geht allein. Jeder Lauf, auch der abgewiesene, steht im Sicherheitsprotokoll und geht an die Funktionsadresse. `operator_role` und
+  `grant_ability` gehören neu ins Manifest. **Eine Migration** (`--tag=eduksx-security-migrations`). **Im Betrieb:** `EDUKSX_COMMAND_CONTACT` setzen und
+  eigene Skripte anpassen. **Im Modul:** beide Angaben ins Manifest übernehmen, bei eigener Liste `eduksx.system.checks` die Prüfung `commands`
+  ergänzen und auf `Access\CommandRun` hören, wo die Schule informiert werden muss.
 - **Zuweisung zu einem einzelnen Kind (#561, #568):** Der Core versteht Einträge im Token, deren Geltungsbereich Ident nur als Verweis nennt
   (`scopes_by_reference`). Er löst den Verweis bei Ident auf, sobald eine Prüfung ihn braucht; bis dahin und bei jedem Fehler gibt der Eintrag kein
   Recht. Vorgehaltene Geltungsbereiche sind jetzt verschlüsselt und werden stündlich aufgeräumt. Schemas der Plattform nachgeführt; eine beendete

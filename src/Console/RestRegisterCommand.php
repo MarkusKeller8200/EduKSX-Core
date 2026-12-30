@@ -4,6 +4,7 @@ namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
@@ -18,13 +19,14 @@ use Illuminate\Console\Command;
  */
 final class RestRegisterCommand extends Command
 {
+    use ProvesCommand;
+
     protected $signature = 'eduksx:ruheregister
         {--einrichten : Ordner, Kopf mit Stichtag und heutigen Stand anlegen}
         {--anwenden : Register auf die Datenbank anwenden (nach einem Zurückspielen ohne eduksx:wiederherstellen)}
         {--alles-ruhen : alle lokalen Zuweisungen ruhen lassen und neu beginnen; nicht umkehrbar}
         {--freigeben : lokale Zuweisungen ohne Bestandsabgleich wieder wirken lassen}
-        {--auftrag= : Geschäfts- oder Beschlussnummer, Pflicht bei --alles-ruhen und --freigeben}
-        {--schluessel : neuen Schlüssel für EDUKSX_REST_REGISTER_KEY erzeugen}';
+        {--schluessel : neuen Schlüssel für EDUKSX_REST_REGISTER_KEY erzeugen}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Ruheregister der lokalen Zuweisungen neben Ident einrichten, prüfen und anwenden';
 
@@ -36,8 +38,20 @@ final class RestRegisterCommand extends Command
 
             return self::SUCCESS;
         }
-        $reference = $this->option('auftrag');
-        $reference = is_string($reference) ? $reference : '';
+        // beide Schritte betreffen alle Schulen: Auftrag, Kürzel und zwei Personen (MX6, §8o SB3)
+        if (! $this->option('einrichten') && $this->option('alles-ruhen')) {
+            return $this->proven('access', 'rest_everything', fn (): int => $this->act(), two: true);
+        }
+        if (! $this->option('einrichten') && ! $this->option('anwenden') && $this->option('freigeben')) {
+            return $this->proven('access', 'rest_release', fn (): int => $this->act(), two: true);
+        }
+
+        return $this->act();
+    }
+
+    private function act(): int
+    {
+        $reference = $this->proofText('auftrag');
         try {
             if ($this->option('einrichten')) {
                 $result = RestRegister::initialize();
@@ -48,6 +62,7 @@ final class RestRegisterCommand extends Command
             if ($this->option('alles-ruhen')) {
                 $result = RestRegister::restEverything($reference);
                 $this->info($result['rested'].' Zuweisung(en) ruhen neu. Bis zum Pflichtlauf wirken nur Notfallkonten.');
+                $this->warn('Die Schulen müssen das sofort erfahren (MX6). Meldet das Modul es nicht selbst (Ereignis CommandRun), bitte von Hand informieren.');
                 if (! $result['complete']) {
                     $this->warn('Das bisherige Register deckt den Stand der Datenbank nicht ganz ab: Die festen Rollen der Notfallkonten sind beendet (neu setzen mit eduksx:notfallkonto-rolle), und gelöste Verknüpfungen mit EduKSX-Ident können zurück sein; bitte von Hand prüfen.');
                 }

@@ -264,9 +264,9 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         // letzter Weg auf dem Server, auch mit ausgeschaltetem lokalem Teil
         config(['eduksx.access_state.local_with_ident' => false]);
         $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON])->assertFailed();
-        $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertSuccessful();
+        $this->twoPeople('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertSuccessful();
         $this->assertFalse(AccessState::isBlocked(self::ORG, AccessState::ACCOUNT, self::PERSON));
-        $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertFailed();
+        $this->twoPeople('eduksx:sperre-aufheben', ['organisation' => self::ORG, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-17'])->assertFailed();
     }
 
     /** MX13: Verschwindet die Sperre aus dem Stand von Ident, ohne aufgehoben zu sein, bleibt das gelöste Konto gesperrt; das Modul hebt sie auf. */
@@ -395,9 +395,9 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
     {
         IdentityLinks::link(self::identity(), self::PERSON);
         AccessState::applyEvent(['organization_id' => self::LED, 'module' => 'glossary', 'security_version' => 2, 'changes' => [['kind' => 'account', 'effect' => 'locked', 'id' => 'sub-1']]]);
-        $lift = fn (array $people) => $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-21', ...$people]);
+        $lift = fn (array $people) => $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-21', '--kuerzel' => 'ab', ...$people]);
         $both = ['--durch' => self::ADMIN, '--bestaetigt-durch' => self::ADMIN2];
-        $lift($both)->assertFailed();   // Ident ist angeschlossen und führt die Sperre
+        $this->twoPeople('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-21', ...$both])->assertFailed()->run();   // Ident ist angeschlossen und führt die Sperre
         $this->assertTrue(AccessState::isBlocked(self::LED, AccessState::ACCOUNT, self::PERSON));
 
         config(['eduksx.access_state.ident_url' => null]);
@@ -407,9 +407,9 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         }
         $this->assertTrue(AccessState::isBlocked(self::LED, AccessState::ACCOUNT, self::PERSON));
         foreach ([[self::PERSON, self::ADMIN2], [self::ADMIN, self::PERSON]] as [$first, $second]) {   // auch unter der Kennung aus Ident ist es die gesperrte Person
-            $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => 'sub-1', '--auftrag' => 'GR-2026-21', '--durch' => $first, '--bestaetigt-durch' => $second])->assertFailed();
+            $this->artisan('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => 'sub-1', '--auftrag' => 'GR-2026-21', '--kuerzel' => 'ab', '--durch' => $first, '--bestaetigt-durch' => $second])->assertFailed();
         }
-        $lift($both)->assertSuccessful();
+        $this->twoPeople('eduksx:sperre-aufheben', ['organisation' => self::LED, 'konto' => self::PERSON, '--auftrag' => 'GR-2026-21', ...$both])->assertSuccessful()->run();
         $this->assertFalse(AccessState::isBlocked(self::LED, AccessState::ACCOUNT, self::PERSON));
         foreach (['access.account.resumed' => self::ADMIN, 'access.account.resume_confirmed' => self::ADMIN2] as $action => $person) {
             $entry = DB::table(SecurityLog::table())->where('action', $action)->first();
@@ -604,9 +604,9 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
         $command = 'eduksx:notfallkonto-rolle';
         $this->artisan($command, ['konto' => self::EMERGENCY])->assertFailed();   // ohne Auftrag
-        $this->artisan($command, ['konto' => self::PERSON, '--auftrag' => 'GS-2026-17'])->assertFailed();   // kein Notfallkonto
-        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17'])->assertSuccessful();
-        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17'])->assertFailed();   // schon gesetzt
+        $this->artisan($command, ['konto' => self::PERSON, '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertFailed();   // kein Notfallkonto
+        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertSuccessful();
+        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertFailed();   // schon gesetzt
         $this->assertSame(1, self::logged('access.platform.emergency_set'));
         $this->signedIn(self::EMERGENCY);
         $this->assertCount(1, PlatformAssignments::effective(self::EMERGENCY));
@@ -624,7 +624,7 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
             $this->fail('Ein Notfallkonto wird nie verknüpft.');
         } catch (FederationFailed) {
         }
-        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])->assertSuccessful();
+        $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--kuerzel' => 'ab', '--entfernen' => true])->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
         $this->assertSame(1, self::logged('access.platform.emergency_removed'));
     }
@@ -683,7 +683,7 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
         $command = 'eduksx:notfallkonto-rolle';
         foreach ([self::ISSUER, null] as $ident) {
             config(['eduksx.access_state.ident_url' => $ident]);
-            $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17'])->assertSuccessful();
+            $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-17', '--kuerzel' => 'ab'])->assertSuccessful();
             $request = $this->signedIn(self::EMERGENCY);
             $claim = AccessSession::platformClaim($request, self::EMERGENCY, CarbonImmutable::now()->getTimestamp());
             $this->assertNotNull($claim);
@@ -693,7 +693,7 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
             $this->assertEquals($claim->expiresAt, $claim->entries[0]->validUntil);   // nie länger als der Claim
             $this->assertFalse(AccessCheck::decidePlatform(LocalClaim::forPlatform(self::EMERGENCY), 'signin.repair')->allowed);   // ohne zweiten Faktor
 
-            $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])->assertSuccessful();
+            $this->artisan($command, ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--kuerzel' => 'ab', '--entfernen' => true])->assertSuccessful();
             $this->assertFalse(AccessCheck::decidePlatform($claim, 'signin.repair')->allowed);   // auch mit dem schon ausgestellten Claim
             $claim = AccessSession::platformClaim($request, self::EMERGENCY, CarbonImmutable::now()->getTimestamp());
             $this->assertNotNull($claim);

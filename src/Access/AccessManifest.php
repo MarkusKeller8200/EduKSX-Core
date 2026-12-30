@@ -70,6 +70,9 @@ namespace EduKSX\Core\Access;
  * Rollen im Modul vergeben (E121, #509): `'assignable_roles' => ['editor']` ist freiwillig und nennt fachliche Modulrollen, die die
  * Verwaltung des Moduls an einer Schule vergeben darf; gespeichert wird in Ident. Regeln: {@see AssignableRoles}.
  *
+ * Betriebsrolle und Vergaberecht (Architektur SB7, #555): `'operator_role' => 'platform_operator'` und `'grant_ability' => 'platform.assign'`
+ * sind freiwillig und nur im Modus `platform` oder `hybrid` zulässig. Regeln: {@see PlatformRoleSource}.
+ *
  * Eingeschränkte Bearbeitung (E84, #318): Ein Recht mit der Aktion `restrict_processing` hat die feste Kombination
  * `protection: privileged`, `step_up`, `audit`, nicht `sensitive`, nicht `elevated`, nicht vererbbar, nicht
  * delegierbar, nur Personen als Akteur und den Kontext `organization` (E84 b). Das Leserecht `<ressource>.read` steht
@@ -129,7 +132,13 @@ final class AccessManifest
      */
     public const ASSIGNABLE_ROLES = 'assignable_roles';
 
-    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES, self::ACCESS_ROLE, self::OVERVIEW_ROLES, self::ASSIGNABLE_ROLES];
+    /** Betriebsrolle des Moduls (Architektur SB7, #555); ohne Angabe gilt die Konfiguration. */
+    public const OPERATOR_ROLE = 'operator_role';
+
+    /** Recht, das fachliche Plattformrollen in der leichten Stufe vergibt (Architektur SB7, #555). */
+    public const GRANT_ABILITY = 'grant_ability';
+
+    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES, self::ACCESS_ROLE, self::OVERVIEW_ROLES, self::ASSIGNABLE_ROLES, self::OPERATOR_ROLE, self::GRANT_ABILITY];
 
     /**
      * Schemaversion eines Manifests: 1 = bisheriges Modell (kein `schema`, E32), sonst die genannte Zahl; 0, wenn die
@@ -154,7 +163,7 @@ final class AccessManifest
      */
     public static function problems(array $access): array
     {
-        return [...self::structureProblems($access), ...AccessRole::problems($access), ...OverviewRoles::problems($access), ...AssignableRoles::problems($access)];
+        return [...self::structureProblems($access), ...AccessRole::problems($access), ...OverviewRoles::problems($access), ...AssignableRoles::problems($access), ...PlatformRoleSource::problems($access)];
     }
 
     /**

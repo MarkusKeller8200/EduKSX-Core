@@ -369,9 +369,9 @@ final class ManifestReleasesTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => ManifestReleases::release(self::ORG, 'konto-8')));
 
         $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG])->assertFailed();   // ohne Auftrag
-        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/120'])->assertSuccessful();
+        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/120', '--kuerzel' => 'ab'])->assertSuccessful();
         $this->assertTrue(self::allowed('pupils.contact'));
-        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/121'])->assertFailed();   // nur der erste Stand
+        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/121', '--kuerzel' => 'ab'])->assertFailed();   // nur der erste Stand
         $this->assertSame('SP-2026/120', DB::table('access_manifest_releases')->where('state', 'active')->value('reference'));
     }
 

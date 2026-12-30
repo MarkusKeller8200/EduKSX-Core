@@ -56,6 +56,7 @@ final class AccountReferences
         'access_role_proposals' => ['subject', 'decided_by_id', 'created_by_id', 'updated_by_id'],
         'access_emergency_grants' => ['subject', 'reviewed_by_id', 'created_by_id', 'updated_by_id'],
         'access_platform_audit_requests' => ['requested_by'],
+        'command_requests' => ['account'],
         'role_requests' => ['target_user_id', 'requested_by_id', 'decided_by_id'],
         'access_state_entries' => ['entry_id', 'kept_from'],
     ];
@@ -172,6 +173,9 @@ final class AccountReferences
         if (in_array('access_platform_audit_requests', $tables, true)) {
             $ended += self::match(DB::table('access_platform_audit_requests'), 'account', $id, $exact)->delete()
                 + self::match(DB::table('access_platform_audit_requests'), 'requested_by', $id, $exact)->delete();
+        }
+        if (in_array('command_requests', $tables, true)) {
+            $ended += self::match(DB::table('command_requests'), 'account', $id, $exact)->delete();
         }
 
         return $ended;

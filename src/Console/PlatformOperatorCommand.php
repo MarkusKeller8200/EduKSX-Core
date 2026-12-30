@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\PlatformAssignments;
 use Illuminate\Console\Command;
 use LogicException;
@@ -17,21 +18,24 @@ use LogicException;
  */
 final class PlatformOperatorCommand extends Command
 {
-    protected $signature = 'eduksx:plattformbetrieb {konto : stabile Referenz des Kontos} {--auftrag= : Geschäfts- oder Beschlussnummer des schriftlichen Auftrags}';
+    use ProvesCommand;
+
+    protected $signature = 'eduksx:plattformbetrieb {konto : stabile Referenz des Kontos}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Betriebsrolle der Plattform im lokalen Betrieb setzen (solange weniger als zwei bestehen)';
 
     public function handle(): int
     {
         $account = $this->argument('konto');
-        $reference = $this->option('auftrag');
-        if (! is_string($reference) || trim($reference) === '') {
-            $this->error('Bitte mit --auftrag die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags angeben.');
+        $account = is_string($account) ? $account : '';
 
-            return self::FAILURE;
-        }
+        return $this->proven('access', 'platform_operator', fn (): int => $this->install($account), account: $account, two: true, setup: true);
+    }
+
+    private function install(string $account): int
+    {
         try {
-            $id = PlatformAssignments::installOperator(is_string($account) ? $account : '', $reference);
+            $id = PlatformAssignments::installOperator($account, $this->proofText('auftrag'));
         } catch (AssignmentRefused $e) {
             foreach ($e->problems as $problem) {
                 $this->error($problem);
