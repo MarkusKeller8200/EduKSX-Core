@@ -1,0 +1,16 @@
+{
+  "organization_id": "4f0c2f6e-1a55-4a57-9a41-0d2a7c1b9e10",
+  "nonce": "Zk3vQ9s1LmN8pR2tUwXy",
+  "assignments": [
+    {
+      "claim_id": "6e1d0c9b-8a7f-4e6d-9c5b-4a3f2e1d0c9b",
+      "function_role": "transition.administration_head",
+      "scope": {
+        "sending_organization": "0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a"
+      },
+      "sending_organization": "0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a",
+      "valid_until": "2027-07-31",
+      "anchor_organization_id": "2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091"
+    }
+  ]
+}

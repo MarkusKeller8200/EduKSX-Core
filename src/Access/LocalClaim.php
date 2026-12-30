@@ -45,6 +45,9 @@ final class LocalClaim
     /** Version der Berechtigungskonfiguration, solange lokal keine veröffentlicht ist (Etappe 2c). */
     public const VERSION = 'local';
 
+    /** So viele Tage nennt die Herkunft das Ende einer beendeten Zuweisung (KONZEPT-IDENT IA16). */
+    private const ENDED_DAYS = 30;
+
     /**
      * Claim einer Person aus ihren wirksamen Zuweisungen in dieser Organisation.
      *
@@ -191,7 +194,7 @@ final class LocalClaim
      * Herkunft einer lokalen Zuweisung in der Struktur von `spec/v2/access-assignment` (E53, R27, R44): Funktionsrolle,
      * Geltungsbereiche, Gültigkeit, Zustand, Freigabe, Quellzuweisung einer Delegation und die Modulrollen dieses
      * Moduls mit ihrer Quellrolle. null, wenn es die Zuweisung in dieser Organisation nicht gibt, sie ein Antrag
-     * geblieben ist oder einem Servicekonto gehört. Ob jemand die Herkunft sehen darf, prüft {@see AccessOrigin}.
+     * geblieben ist oder einem Servicekonto gehört. Von einer beendeten steht dort 30 Tage lang nur Zustand und Ende (IA16). Ob jemand die Herkunft sehen darf, prüft {@see AccessOrigin}.
      *
      * @return array<string, mixed>|null
      */
@@ -208,6 +211,13 @@ final class LocalClaim
         $id = strtolower($assignmentId);
         $now = CarbonImmutable::now('UTC');
         $utc = fn (DateTimeImmutable $time): string => $time->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+        // beendet: wie Ident nur noch Zustand und Ende, höchstens 30 Tage lang (KONZEPT-IDENT IA16)
+        $revoked = $state === Assignments::REVOKED;
+        $ended = $revoked ? Assignments::endedAt($id) : ($assignment->validUntil !== null && $assignment->validUntil <= $now ? $assignment->validUntil : null);
+        if ($revoked || $ended !== null) {
+            return $ended === null || $ended < $now->subDays(self::ENDED_DAYS) ? null
+                : ['organization_id' => $organizationId, 'module' => Module::key(), 'assignment' => $id, 'state' => $revoked ? 'revoked' : 'expired', 'ended_at' => $utc($ended)];
+        }
         $blocked = $state === Assignments::SUSPENDED
             || AccessState::isBlocked($organizationId, AccessState::ACCOUNT, $assignment->subject)
             || AccessLocks::roleBlocked($organizationId, $assignment->functionRole);
@@ -219,12 +229,7 @@ final class LocalClaim
             'function_role' => $assignment->functionRole,
             'scopes' => $assignment->scopes,
             'valid_from' => $utc($assignment->validFrom),
-            'state' => match (true) {
-                $state === Assignments::REVOKED => 'revoked',
-                $blocked => 'locked',
-                $assignment->validUntil !== null && $assignment->validUntil <= $now => 'expired',
-                default => 'active',
-            },
+            'state' => $blocked ? 'locked' : 'active',
             'configuration_version' => AccessState::configurationVersion($organizationId, AccessState::LOCAL) ?? self::VERSION,
             'security_version' => AccessState::securityVersion($organizationId, AccessState::LOCAL) ?? 0,
             'entries' => array_map(

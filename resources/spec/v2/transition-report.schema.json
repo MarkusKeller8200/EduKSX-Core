@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v2/transition-report.schema.json",
   "title": "EduKSX – Meldung zum Übertritt, Anfrage (Version 2)",
-  "description": "Inhalt von `PUT /api/v1/transitions/{transition_id}` in Ident (KONZEPT-IDENT §3d, UT2, UT3, UT7, UT8). Die Registry der aufnehmenden Organisation meldet mit ihrem Dienst-Token (Scope `ident:transitions.report`, KONZEPT-ROLLEN §8i) Eröffnen, geänderten Stand und Abschluss eines Übertritts. Modul und Instanz leitet Ident aus dem Token ab. Jede Meldung trägt den ganzen Stand und eine fortlaufende Nummer; Ident übernimmt nie einen älteren Stand, eine wiederholte Meldung ändert nichts. Die Meldung enthält nur zufällige Kennungen: keine Bezeichnung, keinen Namen, keinen Termin, kein Subjekt und keinen Freitext (UT2). `transition_id` im Pfad und im Inhalt müssen gleich sein.",
+  "description": "Inhalt von `PUT /api/v1/transitions/{transition_id}` in Ident (KONZEPT-IDENT §3d, UT2, UT3, UT7, UT8). Die Registry der aufnehmenden Organisation meldet mit ihrem Dienst-Token (Dienst-Token der Instanz, Scope `ident:transitions.report`; KONZEPT-IDENT IA2, IA11) Eröffnen, geänderten Stand und Abschluss eines Übertritts. Modul und Instanz leitet Ident aus dem Token ab. Jede Meldung trägt den ganzen Stand und eine fortlaufende Nummer; Ident übernimmt nie einen älteren Stand, eine wiederholte Meldung ändert nichts. Die Meldung enthält nur zufällige Kennungen: keine Bezeichnung, keinen Namen, keinen Termin, kein Subjekt und keinen Freitext (UT2). `transition_id` im Pfad und im Inhalt müssen gleich sein.",
   "type": "object",
   "required": [
     "transition_id",
@@ -32,7 +32,7 @@
       "type": "integer",
       "minimum": 2020,
       "maximum": 2100,
-      "description": "Schuljahr der Aufnahme als Jahr, in dem es beginnt (2027 = Schuljahr 2027/28, in das die Kinder übertreten). Daraus leitet Ident die Obergrenze für das Enddatum jeder Zuweisung ab: der 31. Juli dieses Jahres, also das Ende des Schuljahres, in dem der Übertritt läuft, vor Beginn des Schuljahres der Aufnahme (UT8). Ein eigenes Enddatum trägt die Meldung nicht. Nach dem Eröffnen unveränderlich."
+      "description": "Schuljahr der Aufnahme als Jahr, in dem es beginnt (2027 = Schuljahr 2027/28, in das die Kinder übertreten). Daraus leitet Ident die Obergrenze für das Enddatum jeder Zuweisung ab: der 31. Juli dieses Jahres, also das Ende des Schuljahres, in dem der Übertritt läuft, vor Beginn des Schuljahres der Aufnahme (UT8). Ein eigenes Enddatum trägt die Meldung nicht. Nach dem Eröffnen unveränderlich. Beim Eröffnen nimmt Ident nur ein Jahr an, das höchstens zwei Jahre nach dem laufenden Kalenderjahr liegt und dessen 31. Juli noch nicht vorbei ist (Europe/Zurich), sonst 422 mit dem Fehlercode `school_year_out_of_range`; für Meldungen zu bestehenden Übertritten gilt die Grenze nicht (UT15). Das Schema kennt das heutige Datum nicht und prüft nur den äusseren Rahmen."
     },
     "state": {
       "enum": [

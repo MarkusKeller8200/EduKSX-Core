@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/transition-assignments.schema.json",
+  "title": "EduKSX – Bestätigte Zuweisungen im Übertritt, Antwort (Version 2)",
+  "description": "Antwort von Ident auf `POST /api/v1/transitions/{transition_id}/assignments` (KONZEPT-IDENT §3d UT14, IA13). Ident bestätigt nur den Empfang; die Registry leitet die handelnde Person mit `transfer_id` auf die Seite von Ident. Ohne Bestätigung verfällt die Übergabe zum Zeitpunkt `expires_at` und wird gelöscht. Die Antwort sagt nie, welche Einträge zu Zuweisungen werden oder ob ein Konto bekannt ist. Was entstanden ist, liest die Registry danach mit `GET` auf denselben Pfad (`v2/transition-assignment-list`). Ident sendet `Cache-Control: no-store`.",
+  "type": "object",
+  "required": [
+    "transfer_id",
+    "transition_id",
+    "organization_id",
+    "nonce",
+    "state",
+    "received",
+    "expires_at",
+    "confirmation_url"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "transfer_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Zufällige Kennung der Übergabe; gilt einmal, nur für die Bestätigung und nur bis `expires_at`. Sie ist kein Berechtigungsnachweis: Ident prüft Recht und Passkey der handelnden Person selbst."
+    },
+    "transition_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Kennung des Übertritts aus dem Pfad."
+    },
+    "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Aufnehmende Organisation."
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Einmalwert aus der Anfrage, unverändert."
+    },
+    "state": {
+      "const": "awaiting_confirmation",
+      "description": "Einziger Zustand, den die Registry auf diesem Weg erfährt."
+    },
+    "received": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "Anzahl empfangener Einträge, gleich der Anzahl in der Anfrage."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "Ende der Frist für die Bestätigung, höchstens 10 Minuten nach dem Empfang."
+    },
+    "confirmation_url": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 300,
+      "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[^?#@]*\\?transfer=[0-9a-f-]{36}$",
+      "description": "Adresse der Bestätigungsseite von Ident für diese Übergabe (UT16). Sie enthält nur `transfer_id`. Die Registry leitet die handelnde Person nur dorthin, wenn die Adresse beim eingetragenen Ursprung von Ident liegt. Nach der Bestätigung oder dem Abbruch schickt Ident die Person an die für die Instanz eingetragene Rücksprungadresse, mit `transfer_id` als einziger Angabe und ohne Ergebnis. Kein Benutzerteil in der Adresse; die Registry vergleicht Schema, Host und Port nach dem Zerlegen, nie als Zeichenfolge."
+    }
+  }
+}

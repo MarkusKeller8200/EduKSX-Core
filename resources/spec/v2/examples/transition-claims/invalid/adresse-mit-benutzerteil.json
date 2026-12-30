@@ -1,0 +1,12 @@
+{
+  "transition_id": "b7a1d2c3-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "organization_id": "4f0c2f6e-1a55-4a57-9a41-0d2a7c1b9e10",
+  "generated_at": "2027-03-02T08:15:00Z",
+  "claims": [
+    {
+      "claim_id": "6e1d0c9b-8a7f-4e6d-9c5b-4a3f2e1d0c9b",
+      "state": "open"
+    }
+  ],
+  "redeem_url": "https://ident.schule.example@fremd.example/uebertritt/einloesen"
+}

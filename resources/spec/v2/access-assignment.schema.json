@@ -2,19 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v2/access-assignment.schema.json",
   "title": "EduKSX – Herkunft und Verweise einer Zuweisung (Version 2)",
-  "description": "Antwort von Ident auf `GET /api/v1/access/assignments/{id}?organization_id=…` (Rollenkonzept im Core, docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E53, R19, R27). Liefert die vollständige Herkunft der Modulrollen einer Zuweisung und löst die Geltungsbereiche auf, die nie im Token stehen (`pupil`, `relation`, E45). Abrufen darf nur das Modul selbst mit seinem Dienst-Token (S2), nur für Zuweisungen, die es in der angefragten Organisation betreffen; jeder Abruf wird protokolliert. Keine Namen oder Adressen. Der lokale Baustein ohne Ident liefert dieselbe Struktur.",
+  "description": "Antwort von Ident auf `GET /api/v1/access/assignments/{id}?organization_id=…` (Rollenkonzept im Core, docs/KONZEPT-ROLLEN.md, Abschnitt «Abgrenzung Ident und Core», E53, R19, R27). Liefert die vollständige Herkunft der Modulrollen einer Zuweisung und löst die Geltungsbereiche auf, die nie im Token stehen (`pupil`, `relation`, E45). Abrufen darf nur das Modul selbst mit seinem Dienst-Token (S2), nur für Zuweisungen, die es in der angefragten Organisation betreffen; jeder Abruf wird protokolliert. Keine Namen oder Adressen. Der lokale Baustein ohne Ident liefert dieselbe Struktur. Für beendete Zuweisungen (`state` = `expired` oder `revoked`) gilt nur die verkürzte Form (KONZEPT-IDENT IA16, SP26): Verweis, Zustand und `ended_at`, sonst nichts.",
   "type": "object",
   "required": [
     "organization_id",
     "module",
     "assignment",
-    "actor",
-    "scopes",
-    "valid_from",
-    "state",
-    "configuration_version",
-    "security_version",
-    "entries"
+    "state"
   ],
   "additionalProperties": false,
   "properties": {
@@ -126,7 +120,13 @@
         "expired",
         "revoked"
       ],
-      "description": "Zustand zum Zeitpunkt der Antwort; nur active gewährt Rechte."
+      "description": "Zustand zum Zeitpunkt der Antwort; nur active gewährt Rechte. `expired` und `revoked` stehen immer in der verkürzten Form."
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "Ende der Zuweisung in UTC: der Ablauf oder der Zeitpunkt des Entzugs. Nur in der verkürzten Form; Ident liefert sie bis 30 Tage nach diesem Zeitpunkt, danach 404."
     },
     "configuration_version": {
       "type": "string",
@@ -178,6 +178,155 @@
       }
     }
   },
+  "if": {
+    "properties": {
+      "state": {
+        "enum": [
+          "expired",
+          "revoked"
+        ]
+      }
+    }
+  },
+  "then": {
+    "description": "Verkürzte Form einer beendeten Zuweisung: nie Akteur, Rolle, Geltungsbereich oder Freigabe.",
+    "required": [
+      "ended_at"
+    ],
+    "propertyNames": {
+      "enum": [
+        "organization_id",
+        "module",
+        "assignment",
+        "state",
+        "ended_at"
+      ]
+    }
+  },
+  "else": {
+    "required": [
+      "actor",
+      "scopes",
+      "valid_from",
+      "configuration_version",
+      "security_version",
+      "entries"
+    ],
+    "not": {
+      "required": [
+        "ended_at"
+      ]
+    },
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "delegated": {
+              "const": true
+            }
+          },
+          "required": [
+            "delegated"
+          ]
+        },
+        "then": {
+          "required": [
+            "delegated_from"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "delegated_from"
+            ]
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "origin": {
+              "const": "module"
+            }
+          },
+          "required": [
+            "origin"
+          ]
+        },
+        "then": {
+          "required": [
+            "valid_until"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "function_role"
+                ]
+              },
+              {
+                "required": [
+                  "delegated_from"
+                ]
+              },
+              {
+                "required": [
+                  "approval"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "actor": {
+              "properties": {
+                "type": {
+                  "const": "person"
+                }
+              }
+            },
+            "delegated": {
+              "const": false
+            },
+            "scopes": {
+              "propertyNames": {
+                "const": "organization"
+              }
+            },
+            "entries": {
+              "maxItems": 1,
+              "items": {
+                "properties": {
+                  "inherited": {
+                    "const": false
+                  }
+                },
+                "not": {
+                  "required": [
+                    "source_role"
+                  ]
+                }
+              },
+              "minItems": 1
+            }
+          }
+        },
+        "else": {
+          "required": [
+            "function_role"
+          ],
+          "properties": {
+            "entries": {
+              "items": {
+                "required": [
+                  "source_role"
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
   "$defs": {
     "entry": {
       "type": "object",
@@ -203,114 +352,5 @@
         }
       }
     }
-  },
-  "allOf": [
-    {
-      "if": {
-        "properties": {
-          "delegated": {
-            "const": true
-          }
-        },
-        "required": [
-          "delegated"
-        ]
-      },
-      "then": {
-        "required": [
-          "delegated_from"
-        ]
-      },
-      "else": {
-        "not": {
-          "required": [
-            "delegated_from"
-          ]
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "origin": {
-            "const": "module"
-          }
-        },
-        "required": [
-          "origin"
-        ]
-      },
-      "then": {
-        "required": [
-          "valid_until"
-        ],
-        "not": {
-          "anyOf": [
-            {
-              "required": [
-                "function_role"
-              ]
-            },
-            {
-              "required": [
-                "delegated_from"
-              ]
-            },
-            {
-              "required": [
-                "approval"
-              ]
-            }
-          ]
-        },
-        "properties": {
-          "actor": {
-            "properties": {
-              "type": {
-                "const": "person"
-              }
-            }
-          },
-          "delegated": {
-            "const": false
-          },
-          "scopes": {
-            "propertyNames": {
-              "const": "organization"
-            }
-          },
-          "entries": {
-            "maxItems": 1,
-            "items": {
-              "properties": {
-                "inherited": {
-                  "const": false
-                }
-              },
-              "not": {
-                "required": [
-                  "source_role"
-                ]
-              }
-            },
-            "minItems": 1
-          }
-        }
-      },
-      "else": {
-        "required": [
-          "function_role"
-        ],
-        "properties": {
-          "entries": {
-            "items": {
-              "required": [
-                "source_role"
-              ]
-            }
-          }
-        }
-      }
-    }
-  ]
+  }
 }

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/transition-claims-request.schema.json",
+  "title": "EduKSX – Einlösecodes für Personen im Übertritt, Anfrage (Version 2)",
+  "description": "Inhalt von `POST /api/v1/transitions/{transition_id}/claims` in Ident (KONZEPT-IDENT §3d UT14, IA13). Die Registry der aufnehmenden Organisation hinterlegt mit dem Dienst-Token ihrer Instanz (Scope `ident:transitions.assign`) Einlösecodes für Personen einer anderen Schulgemeinde, deren Konto sie nicht kennt (Fall B, UT6). Ident erhält nur eine zufällige Kennung und den Hashwert des Codes: keine Adresse, keinen Namen, keine Rolle und keinen Geltungsbereich. Den Code selbst versendet die Registry; Ident erfährt ihn erst, wenn die Person ihn mit ihrem eigenen Konto einlöst. Ein Einlösecode gibt keine Rechte und gilt 14 Tage und einmal. Eine wiederholte Anfrage mit derselben Kennung und demselben Hashwert ändert nichts; dieselbe Kennung mit anderem Hashwert oder anderem Fristende weist Ident mit 409 ab, ebenso eine Kennung, deren Code verbraucht, zurückgezogen oder verfallen ist.",
+  "type": "object",
+  "required": [
+    "organization_id",
+    "claims"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Aufnehmende Organisation; der Übertritt im Pfad muss ihr gehören und offen sein, sonst 404 ohne Unterschied (IA11)."
+    },
+    "claims": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "claim_hash",
+          "expires_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Zufällige Kennung der Registry für diesen Einlösecode; nie wiederverwendet, ohne Bezug zur Person."
+          },
+          "claim_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 des Einlösecodes, hexadezimal in Kleinbuchstaben. Der Code ist ein Zufallswert von mindestens 32 Bytes; er steht nie in einer Anfrage der Registry an Ident und nie in einem Protokoll."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "Fristende des Vorschlags in der Registry (UT6, UT16), höchstens 14 Tage nach dem Hinterlegen. Ident lässt den Code danach nicht mehr einlösen und löscht ihn, auch wenn das Löschen durch die Registry ausbleibt; ein späteres Datum weist Ident ab."
+          }
+        }
+      }
+    }
+  }
+}
