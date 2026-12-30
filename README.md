@@ -849,6 +849,15 @@ an; bisherige Tokens werden widerrufen. Das Ereignis `ServiceAccountResponsibleL
 Entsteht Zugang im Modul ohne Zuweisung im Core, etwa für Admins allein aus der Mitgliedschaft, setzt der `AccountResolver` zusätzlich
 `Service\ReportsModuleAccess` um (#545); sonst gilt die Person neben Ident als ohne Zugang.
 
+**Vorübergehende Sperre (#560, F132):** Setzt der `AccountResolver` auch `Service\ReportsTemporaryLock` um und nennt den Beginn einer rein
+automatischen Sperre, etwa nach zu vielen Fehlversuchen, läuft das Servicekonto weiter. Nach 24 Stunden oder bei einer weiteren Sperre innert
+7 Tagen ruht es (`isResting()`, Aufrufe erhalten 401) und läuft nach dem Ende der Sperre von selbst weiter. Mit Scopes aus `privileged_scopes`
+oder `sensitive_scopes` und ohne Organisation ruht es sofort; fehlt eine der beiden Listen, gilt das für alle. Eine Stellvertretung verhindert
+das Ruhen: `proposeDeputy($wer, $account, $person)`, annehmen mit `acceptResponsibility()`, beenden mit `removeDeputy()`. Das Ereignis
+`ServiceAccountResponsibleLocked` meldet Sperre und Ruhen, nur mit IDs und ohne Grund. Beim Sperren und Entsperren einer Person ruft das
+Modul `ServiceResponsibles::lockChanged($id)` auf, sonst bleibt eine kurze Sperre zwischen zwei Aufrufen unbemerkt. Sperren der Verwaltung und solche unbekannter Art
+sperren das Servicekonto weiterhin sofort.
+
 **Eigene Modelle und alte Scope-Namen (#291):** Ein Modul kann eigene Modellklassen einsetzen, die von
 `ServiceAccount`, `ServiceAccountToken` bzw. `ServiceAccountAudit` erben (z. B. für eigenen Änderungsverlauf und
 Beziehungen zu Konten und Organisationen); andere Klassen weist Core ab. Alte Scope-Namen gelten über die ganze Kette

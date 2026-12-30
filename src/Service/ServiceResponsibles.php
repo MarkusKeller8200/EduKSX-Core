@@ -25,7 +25,11 @@ use LogicException;
  * - Hat die Person keinen wirksamen Zugang mehr, beginnt eine Frist: {@see DAYS} Tage, mit privilegierten Scopes
  *   {@see PRIVILEGED_DAYS} Tage. Danach ist das Servicekonto gesperrt. Privilegiert sind die Scopes aus
  *   `eduksx.service_accounts.privileged_scopes`; ohne Liste gelten alle als privilegiert.
- * - Ist die Person gesperrt, sperrt der Baustein das Servicekonto sofort, spätestens mit dem nächsten Aufruf.
+ * - Meldet das Kontomodell mit {@see ReportsTemporaryLock} eine automatische, vorübergehende Sperre (#560), läuft das Servicekonto weiter.
+ *   Nach {@see TEMPORARY_HOURS} Stunden oder bei einer weiteren Sperre innert {@see RECURRENCE_DAYS} Tagen ruht es; mit privilegierten oder
+ *   besonders schützenswerten Scopes und ohne Organisation ruht es sofort. Danach läuft es von selbst weiter. Mit einer wirksamen
+ *   Stellvertretung ruht es nicht. Braucht die Migration `add_temporary_lock_to_service_accounts`; ohne sie gilt der nächste Punkt.
+ * - Ist die Person sonst gesperrt, sperrt der Baustein das Servicekonto sofort, spätestens mit dem nächsten Aufruf.
  *   {@see AccountResolver::isLocked()} meldet darum nur Sperren, nie eine Drosselung nach falschen
  *   Passwörtern: Sonst hielten Dritte einen Dienst an.
  * - Entsteht Zugang im Modul ohne Zuweisung im Core, etwa aus der Mitgliedschaft, meldet ihn das Kontomodell mit
@@ -45,6 +49,14 @@ final class ServiceResponsibles
     /** So viele Tage lässt sich ein Vorschlag annehmen. */
     public const PROPOSAL_DAYS = 14;
 
+    /** So lange läuft ein gewöhnliches Servicekonto bei einer vorübergehenden Sperre weiter (MX15 b). */
+    public const TEMPORARY_HOURS = 24;
+
+    /** Beginnt innert so vieler Tage nach dem Ende der letzten eine neue vorübergehende Sperre, ruht das Servicekonto sofort. */
+    public const RECURRENCE_DAYS = 7;
+
+    private const NO_LOCK = ['responsible_locked_since' => null, 'responsible_lock_ended_at' => null, 'rests_since' => null];
+
     /** Die Person hat Zugang. */
     public const PRESENT = 'present';
 
@@ -53,6 +65,9 @@ final class ServiceResponsibles
 
     /** Gesperrt: Das Servicekonto wird sofort gesperrt. */
     public const LOCKED = 'locked';
+
+    /** Nur automatisch und vorübergehend gesperrt (MX15 b bis d). */
+    public const TEMPORARY = 'temporary';
 
     /** Nicht feststellbar: Nach dem Zurückspielen wirken lokale Zuweisungen bis zum Pflichtlauf nicht. Ändert keine Frist. */
     public const UNKNOWN = 'unknown';
@@ -69,10 +84,17 @@ final class ServiceResponsibles
         if ($user === null || $person === null) {
             return self::LOST;
         }
-        if (self::locked($person, $organizationId)) {
-            return self::LOCKED;
+        $lock = self::lock($person, $organizationId);
+        if ($lock !== null) {
+            return $lock instanceof CarbonImmutable ? self::TEMPORARY : self::LOCKED;
         }
 
+        return self::access($person, $organizationId);
+    }
+
+    /** Stand ohne Rücksicht auf eine Sperre. */
+    private static function access(string $person, ?string $organizationId): string
+    {
         $access = LocalStanding::isEmergencyAccount($person) ? false : self::hasAccess($person, $organizationId);
 
         return match ($access) {
@@ -129,7 +151,10 @@ final class ServiceResponsibles
         $replacement = AccountReferences::PREFIX.bin2hex(random_bytes(16));
         $affected = DB::transaction(function () use ($model, $table, $id, $replacement): array {
             if (Schema::hasColumn($table, 'responsible_proposed_id')) {
-                DB::table($table)->whereRaw('lower(cast(responsible_proposed_id as text)) = ?', [$id])->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null]);
+                DB::table($table)->whereRaw('lower(cast(responsible_proposed_id as text)) = ?', [$id])->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null, ...(Schema::hasColumn($table, 'responsible_proposed_as_deputy') ? ['responsible_proposed_as_deputy' => false] : [])]);
+            }
+            if (Schema::hasColumn($table, 'deputy_user_id')) {
+                DB::table($table)->whereRaw('lower(cast(deputy_user_id as text)) = ?', [$id])->update(['deputy_user_id' => null]);
             }
             $affected = array_map(strval(...), DB::table($table)->whereRaw('lower(cast(responsible_user_id as text)) = ?', [$id])->lockForUpdate()->pluck('id')->all());
             if ($affected !== []) {
@@ -182,7 +207,7 @@ final class ServiceResponsibles
             return;
         }
         DB::table($table)->whereRaw('lower(cast(actor_id as text)) = ?', [$id])->update(['actor_id' => AccountReferences::replaceable($table, 'actor_id') ? $replacement : null]);
-        $rows = DB::table($table)->whereIn('action', ['service.responsible_proposed', 'service.responsible_accepted'])->whereNotNull('details')->get(['id', 'details']);
+        $rows = DB::table($table)->whereIn('action', ['service.responsible_proposed', 'service.responsible_accepted', 'service.deputy_proposed', 'service.deputy_accepted', 'service.deputy_removed'])->whereNotNull('details')->get(['id', 'details']);
         foreach ($rows as $row) {
             $details = json_decode((string) $row->details, true);
             if (! is_array($details)) {
@@ -209,8 +234,30 @@ final class ServiceResponsibles
             return 0;
         }
 
+        if (Schema::hasColumn($table, 'responsible_lock_ended_at')) {
+            $model::query()->whereNotNull('responsible_lock_ended_at')->where('responsible_lock_ended_at', '<', self::now()->subDays(self::RECURRENCE_DAYS))->update(['responsible_lock_ended_at' => null]);
+            // ausgeschaltet oder Prüfung aus: Niemand sieht das Ende der Sperre, darum bleibt auch ihr Beginn nicht stehen
+            $model::query()->when(self::enabled(), fn ($query) => $query->where('status', '!=', 'active'))
+                ->where(fn ($query) => $query->whereNotNull('responsible_locked_since')->orWhereNotNull('rests_since'))->update(self::NO_LOCK);
+        }
+
         return $model::query()->whereNotNull('responsible_proposed_at')->where('responsible_proposed_at', '<', self::now()->subDays(self::PROPOSAL_DAYS))
-            ->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null]);
+            ->update(['responsible_proposed_id' => null, 'responsible_proposed_at' => null, ...(Schema::hasColumn($table, 'responsible_proposed_as_deputy') ? ['responsible_proposed_as_deputy' => false] : [])]);
+    }
+
+    /**
+     * Sofort prüfen, wenn das Modul eine Person sperrt oder entsperrt (#560). Ohne diesen Aufruf bemerkt der Core eine
+     * vorübergehende Sperre erst mit dem nächsten Aufruf des Dienstes oder dem täglichen Lauf; endet sie vorher, zählt sie
+     * nicht als Wiederholung und wird nicht gemeldet.
+     */
+    public static function lockChanged(string $accountId): void
+    {
+        if ($accountId === '' || ! self::enabled()) {
+            return;
+        }
+        foreach (ServiceAccounts::accountModel()::query()->where('status', 'active')->where('responsible_user_id', $accountId)->orderBy('id')->pluck('id') as $id) {
+            self::check((string) $id, false);
+        }
     }
 
     /**
@@ -224,13 +271,13 @@ final class ServiceResponsibles
         if (! self::enabled() || ! $account->isActive()) {
             return $account->isActive();
         }
-        if (! self::overdue($account) && ! self::locked($account->responsible_user_id, $account->organization_id)) {
+        if (! self::overdue($account) && ! self::hasLockMark($account) && self::lock($account->responsible_user_id, $account->organization_id) === null) {
             return true;
         }
         self::check($account->id, false);
         $account->refresh();
 
-        return $account->isActive();
+        return $account->isActive() && ! $account->isResting();
     }
 
     /**
@@ -250,13 +297,23 @@ final class ServiceResponsibles
     /** @return 'started'|'suspended'|null */
     private static function check(string $id, bool $restored): ?string
     {
-        $event = null;
-        $step = DB::transaction(function () use ($id, $restored, &$event): ?string {
+        $events = [];
+        $step = DB::transaction(function () use ($id, $restored, &$events): ?string {
             $account = ServiceAccounts::accountModel()::query()->whereKey($id)->lockForUpdate()->first();
             if ($account === null || ! $account->isActive()) {
                 return null;
             }
             $standing = self::standing($account->responsible_user_id, $account->organization_id);
+            if ($standing === self::TEMPORARY && ! self::tracksLocks($account)) {
+                $standing = self::LOCKED;   // ohne die Migration lässt sich die Dauer nicht festhalten
+            }
+            $locked = self::trackLock($account, $standing);
+            if ($locked !== null) {
+                $events[] = $locked;
+            }
+            if ($standing === self::TEMPORARY) {
+                $standing = self::access((string) $account->responsible_user_id, $account->organization_id);   // die Frist läuft daneben weiter
+            }
             if ($standing === self::PRESENT) {
                 if ($account->responsible_lost_at !== null) {
                     $account->forceFill(['responsible_lost_at' => null])->save();
@@ -270,9 +327,9 @@ final class ServiceResponsibles
             }
             $lost = $account->responsible_lost_at ?? self::now();
             if ($standing === self::LOCKED || ($restored && $account->responsible_lost_at === null) || self::overdue($account)) {
-                $account->forceFill(['status' => 'disabled', 'responsible_lost_at' => $lost])->save();
+                $account->forceFill(['status' => 'disabled', 'responsible_lost_at' => $lost, ...(self::tracksLocks($account) ? self::NO_LOCK : [])])->save();
                 self::log($account, 'service.responsible_suspended', ['reason' => $standing]);
-                $event = new ServiceAccountResponsibleLost($account->id, $account->organization_id, true);
+                $events = [new ServiceAccountResponsibleLost($account->id, $account->organization_id, true)];
 
                 return 'suspended';
             }
@@ -282,15 +339,95 @@ final class ServiceResponsibles
             $account->forceFill(['responsible_lost_at' => $lost])->save();
             $until = $lost->addDays(self::days($account))->utc()->format('Y-m-d\TH:i:s\Z');
             self::log($account, 'service.responsible_lost', ['until' => $until]);
-            $event = new ServiceAccountResponsibleLost($account->id, $account->organization_id, false, $until);
+            $events[] = new ServiceAccountResponsibleLost($account->id, $account->organization_id, false, $until);
 
             return 'started';
         });
-        if ($event !== null) {
-            event($event);
+        foreach ($events as $event) {
+            DB::afterCommit(fn () => event($event));   // rollt eine äussere Transaktion zurück, gibt es auch keine Meldung
         }
 
         return $step;
+    }
+
+    /**
+     * Vorübergehende Sperre festhalten (MX15 b, c): Beginn, Ruhen und Ende. Eintrag und Ereignis nennen nie einen Grund.
+     */
+    private static function trackLock(ServiceAccount $account, string $standing): ?ServiceAccountResponsibleLocked
+    {
+        if (! self::tracksLocks($account)) {
+            return null;
+        }
+        $since = $standing === self::TEMPORARY ? self::lock($account->responsible_user_id, $account->organization_id) : null;
+        if ($account->isResting() && self::person($account->responsible_user_id) === null) {
+            return null;   // Konto gelöscht: Der Dienst ruht weiter, bis jemand die Verantwortung übernimmt oder die Frist endet
+        }
+        if (! $since instanceof CarbonImmutable) {
+            if ($account->responsible_locked_since !== null || $account->isResting()) {
+                $rested = $account->isResting();
+                $account->forceFill(['responsible_locked_since' => null, 'responsible_lock_ended_at' => self::now(), 'rests_since' => null])->save();
+                if ($standing !== self::LOCKED) {   // sonst löst eine verfügte Sperre die vorübergehende ab, es folgt responsible_suspended
+                    self::log($account, 'service.responsible_unlocked', $rested ? ['rested' => 'yes'] : []);
+                }
+            }
+
+            return null;
+        }
+        $known = $account->responsible_locked_since;
+        $new = $known === null || ! $known->equalTo($since);
+        if ($new) {
+            // eine andere Sperre als die festgehaltene: Jene endete unbemerkt, spätestens jetzt
+            $account->forceFill(['responsible_locked_since' => $since, ...($known !== null ? ['responsible_lock_ended_at' => $since] : [])]);
+        }
+        $rests = self::mustRest($account, $since);
+        $begins = $rests && ! $account->isResting();
+        if ($rests !== $account->isResting()) {
+            $account->forceFill(['rests_since' => $rests ? self::now() : null]);
+        }
+        if (! $account->isDirty()) {
+            return null;
+        }
+        $account->save();
+        if ($new) {
+            self::log($account, 'service.responsible_locked', []);
+        }
+        if ($begins) {
+            self::log($account, 'service.rests', []);
+        } elseif (! $rests && ! $new) {
+            self::log($account, 'service.resumed', []);   // Stellvertretung wirksam
+        }
+
+        return $new || $begins ? new ServiceAccountResponsibleLocked($account->id, $account->organization_id, $rests) : null;
+    }
+
+    private static function mustRest(ServiceAccount $account, CarbonImmutable $since): bool
+    {
+        $due = self::isSensitive($account) || self::now()->greaterThanOrEqualTo($since->addHours(self::TEMPORARY_HOURS))
+            || ($account->responsible_lock_ended_at !== null && $since->lessThan($account->responsible_lock_ended_at->addDays(self::RECURRENCE_DAYS)));
+
+        return $due && ($account->deputy_user_id === null || self::standing($account->deputy_user_id, $account->organization_id) !== self::PRESENT);
+    }
+
+    /**
+     * Ruht bei jeder vorübergehenden Sperre sofort (MX15 c): Plattformkontext, privilegierte oder besonders schützenswerte Scopes. Fehlt
+     * eine der beiden Listen, gilt jeder Scope als heikel.
+     */
+    private static function isSensitive(ServiceAccount $account): bool
+    {
+        $sensitive = config('eduksx.service_accounts.sensitive_scopes');
+
+        return $account->organization_id === null || self::days($account) === self::PRIVILEGED_DAYS || ! is_array($sensitive)
+            || array_intersect(ServiceAccounts::expand($account->scopes), array_map(strval(...), $sensitive)) !== [];
+    }
+
+    private static function tracksLocks(ServiceAccount $account): bool
+    {
+        return array_key_exists('responsible_locked_since', $account->getAttributes());
+    }
+
+    private static function hasLockMark(ServiceAccount $account): bool
+    {
+        return self::tracksLocks($account) && ($account->responsible_locked_since !== null || $account->isResting());
     }
 
     private static function overdue(ServiceAccount $account): bool
@@ -306,11 +443,29 @@ final class ServiceResponsibles
             ? self::PRIVILEGED_DAYS : self::DAYS;
     }
 
-    private static function locked(?string $person, ?string $organizationId): bool
+    /**
+     * Sperre der Person: null ohne Sperre, der Beginn bei einer automatischen, vorübergehenden, sonst {@see LOCKED}. Der Sperrstand
+     * nennt die Art nicht und gilt darum immer als verfügt (MX15 d).
+     */
+    private static function lock(?string $person, ?string $organizationId): CarbonImmutable|string|null
     {
         $user = self::person($person);
+        if ($user === null) {
+            return null;
+        }
+        if (self::blocked((string) $person, $organizationId)) {
+            return self::LOCKED;
+        }
+        $accounts = self::accounts();
+        if (! $accounts->isLocked($user)) {
+            return null;
+        }
+        $since = $accounts instanceof ReportsTemporaryLock ? $accounts->temporarilyLockedSince($user) : null;
+        if ($since === null || $since->getTimestamp() > self::now()->getTimestamp() + 60) {
+            return self::LOCKED;   // unbekannt oder unmöglich
+        }
 
-        return $user !== null && (self::accounts()->isLocked($user) || self::blocked((string) $person, $organizationId));
+        return CarbonImmutable::instance($since)->setTimezone(self::zone())->startOfSecond();
     }
 
     /** Sperre im Sperrstand der Organisation oder der Plattform, aus beiden Quellen. */
@@ -373,8 +528,14 @@ final class ServiceResponsibles
         ServiceAccounts::auditModel()::query()->create(['service_account_id' => $account->id, 'actor_label' => 'System', 'action' => $action, 'details' => $details, 'result' => 'ok']);
     }
 
+    /** Zeitstempel stehen ohne Zone in der Datenbank und gelten in der Zeitzone des Moduls (#462). */
+    private static function zone(): string
+    {
+        return (string) config('app.timezone', 'UTC');
+    }
+
     private static function now(): CarbonImmutable
     {
-        return CarbonImmutable::now('UTC')->startOfSecond();
+        return CarbonImmutable::now(self::zone())->startOfSecond();
     }
 }

@@ -68,7 +68,8 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | #514 | umgesetzt (AM37): `Federation::receive()`; EduKSX-Ident ersetzt damit `PortalLogin::finish()` | Im Test |
 | #530 | umgesetzt: `EDUKSX_SCRIPT_POLICY`, ab Werk nur melden; jedes Modul stellt selbst auf `enforce` um | Im Test |
 | #549 | geprüft: Der doppelte Ausfall stand bisher nur im Anwendungsprotokoll, ohne eingerichtetes Sicherheitsprotokoll gar nirgends. Umgesetzt (AM38): Systemprüfung, Kennzahl, eigener Eintrag | Im Test |
-| #560, #559, #561, #528 | nach Rollenkonzept | Offen |
+| #560 | umgesetzt (Rollenkonzept 1.68, F132), eine Migration für Module mit Servicekonten. Module melden den Beginn einer automatischen Sperre selbst und nennen `sensitive_scopes`; Sperren aus Ident wirken weiter sofort | Im Test |
+| #559, #561, #528 | nach Rollenkonzept | Offen |
 | #484, #496 | nach EduKSX-Architektur BA19 und BA20 | Offen |
 | #554, #555, #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |
 | #566 | zuletzt, mehrere Pull Requests | Offen |

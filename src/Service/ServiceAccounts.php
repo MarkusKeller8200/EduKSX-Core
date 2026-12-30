@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -254,6 +255,8 @@ final class ServiceAccounts
     {
         $details = ['name' => $name, 'days' => $days];
         try {
+            self::checkResponsible($account);
+
             // Sperre wie beim Wechsel der verantwortlichen Person: Kein Token entsteht neben deren Widerruf
             return DB::transaction(function () use ($actor, $account, $name, $days, $details): array {
                 $locked = self::accountModel()::query()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
@@ -262,6 +265,7 @@ final class ServiceAccounts
                 if (! $locked->isActive()) {
                     throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
                 }
+                self::denyResting($locked);
                 if ($days < 1 || $days > self::MAX_DAYS) {
                     throw new ServiceAccountDenied('Gültigkeit 1 bis '.self::MAX_DAYS.' Tage.');
                 }
@@ -302,6 +306,8 @@ final class ServiceAccounts
         $account = $token->account;
         $details = ['days' => $days, 'overlap_hours' => $overlapHours];
         try {
+            self::checkResponsible($account);
+
             // Prüfen, Ausstellen, Kürzen und Protokoll gehören zusammen; die Sperre verhindert zwei Nachfolger
             return DB::transaction(function () use ($actor, $token, $days, $overlapHours, $details): array {
                 // zuerst das Konto sperren, wie beim Ausstellen und beim Wechsel der verantwortlichen Person
@@ -314,6 +320,7 @@ final class ServiceAccounts
                 if (! $account->isActive()) {
                     throw new ServiceAccountDenied('Das Servicekonto ist gesperrt.');
                 }
+                self::denyResting($account);
                 if (! $locked->isUsable()) {
                     throw new ServiceAccountDenied('Das Token ist widerrufen oder abgelaufen; bitte ein neues ausstellen.');
                 }
@@ -420,18 +427,54 @@ final class ServiceAccounts
      */
     public function proposeResponsible(Authenticatable $actor, ServiceAccount $account, Authenticatable $person): void
     {
+        $this->propose($actor, $account, $person, false);
+    }
+
+    /**
+     * Stellvertretung vorschlagen (MX15 c, #560): Ist sie wirksam, ruht das Servicekonto bei einer vorübergehenden Sperre der
+     * verantwortlichen Person nicht. Regeln und Annahme wie bei {@see proposeResponsible()}; die Tokens bleiben gültig. Es gibt höchstens
+     * einen offenen Vorschlag, der neue ersetzt den alten. Braucht die Migration `add_temporary_lock_to_service_accounts`.
+     */
+    public function proposeDeputy(Authenticatable $actor, ServiceAccount $account, Authenticatable $person): void
+    {
+        $this->propose($actor, $account, $person, true);
+    }
+
+    /** Stellvertretung beenden: eine berechtigte Person oder die Stellvertretung selbst. */
+    public function removeDeputy(Authenticatable $actor, ServiceAccount $account): void
+    {
+        if (! self::hasDeputy($account)) {
+            throw new ServiceAccountDenied('Für die Stellvertretung fehlt die Migration der Servicekonten.');
+        }
+        $deputy = $account->refresh()->deputy_user_id;
+        $this->guard($actor, $account, null, 'service.deputy_removed', function () use ($actor, $account, $deputy): void {
+            if ($deputy === null || $deputy !== (string) $actor->getAuthIdentifier()) {
+                $this->requireManage($actor, $account);
+            }
+        }, ['person' => $deputy]);
+        $account->forceFill(['deputy_user_id' => null])->save();
+    }
+
+    private function propose(Authenticatable $actor, ServiceAccount $account, Authenticatable $person, bool $deputy): void
+    {
         $id = (string) $person->getAuthIdentifier();
-        $this->guard($actor, $account, null, 'service.responsible_proposed', function () use ($actor, $account, $person, $id): void {
+        $this->guard($actor, $account, null, $deputy ? 'service.deputy_proposed' : 'service.responsible_proposed', function () use ($actor, $account, $person, $id, $deputy): void {
             $this->requireManage($actor, $account);
             if ($id === (string) $actor->getAuthIdentifier()) {
                 throw new ServiceAccountDenied('Niemand schlägt sich selbst als verantwortliche Person vor.');
+            }
+            if ($deputy && ! self::hasDeputy($account)) {
+                throw new ServiceAccountDenied('Für die Stellvertretung fehlt die Migration der Servicekonten.');
+            }
+            if ($deputy && $id === $account->responsible_user_id) {
+                throw new ServiceAccountDenied('Die Stellvertretung ist eine andere Person als die verantwortliche.');
             }
             if (ServiceResponsibles::standing($id, $account->organization_id) !== ServiceResponsibles::PRESENT) {
                 throw new ServiceAccountDenied('Diese Person hat keinen wirksamen Zugang oder ist ein Notfallkonto.');
             }
             $this->denyPerson($person);
         }, ['person' => $id]);
-        $account->forceFill(['responsible_proposed_id' => $id, 'responsible_proposed_at' => now()->startOfSecond()])->save();
+        $account->refresh()->forceFill(['responsible_proposed_id' => $id, 'responsible_proposed_at' => now()->startOfSecond(), ...(self::hasDeputy($account) ? ['responsible_proposed_as_deputy' => $deputy] : [])])->save();
     }
 
     /**
@@ -439,13 +482,18 @@ final class ServiceAccounts
      * mit dem Recht, Servicekonten zu verwalten, und eigenen Rechten für alle Scopes des Kontos. Alle bisherigen Tokens
      * sind danach widerrufen, weil die frühere Person sie kennen kann; die Frist endet. Ein gesperrtes Servicekonto
      * bleibt gesperrt, bis eine berechtigte Person es einschaltet ({@see setStatus()}).
+     *
+     * Gilt der Vorschlag der Stellvertretung ({@see proposeDeputy()}), übernimmt die Person nur diese: Tokens und Frist bleiben.
      */
     public function acceptResponsibility(Authenticatable $person, ServiceAccount $account): void
     {
         $id = (string) $person->getAuthIdentifier();
+        $action = 'service.responsible_accepted';
         try {
-            DB::transaction(function () use ($person, $account, $id): void {
+            DB::transaction(function () use ($person, $account, $id, &$action): void {
                 $locked = self::accountModel()::query()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
+                $deputy = self::hasDeputy($locked) && $locked->responsible_proposed_as_deputy;
+                $action = $deputy ? 'service.deputy_accepted' : $action;
                 if ($locked->responsible_proposed_id !== $id || $locked->responsible_proposed_at === null
                     || $locked->responsible_proposed_at->addDays(ServiceResponsibles::PROPOSAL_DAYS)->isPast()) {
                     throw new ServiceAccountDenied('Für dieses Servicekonto liegt kein gültiger Vorschlag für Sie vor.');
@@ -458,13 +506,22 @@ final class ServiceAccounts
                     throw new ServiceAccountDenied('Ihr Konto hat keinen wirksamen Zugang.');
                 }
                 $this->requireScopes($person, self::current($locked->scopes));
+                $done = ['responsible_proposed_id' => null, 'responsible_proposed_at' => null, ...(self::hasDeputy($locked) ? ['responsible_proposed_as_deputy' => false] : [])];
+                if ($deputy) {
+                    $locked->forceFill(['deputy_user_id' => $id, ...$done])->save();
+                    $this->log($person, $locked, null, $action, []);
+
+                    return;
+                }
                 $previous = $locked->responsible_user_id;
                 $revoked = $locked->tokens()->whereNull('revoked_at')->update(['revoked_at' => now()]);
-                $locked->forceFill(['responsible_user_id' => $id, 'responsible_lost_at' => null, 'responsible_proposed_id' => null, 'responsible_proposed_at' => null])->save();
+                $locked->forceFill(['responsible_user_id' => $id, 'responsible_lost_at' => null, ...$done,
+                    // Sperren der früheren Person zählen nicht mehr; wer selbst Stellvertretung war, ist es nicht länger
+                    ...(self::hasDeputy($locked) ? ['responsible_locked_since' => null, 'responsible_lock_ended_at' => null, 'rests_since' => null, ...($locked->deputy_user_id === $id ? ['deputy_user_id' => null] : [])] : [])])->save();
                 $this->log($person, $locked, null, 'service.responsible_accepted', ['previous' => $previous, 'tokens_revoked' => $revoked]);
             });
         } catch (ServiceAccountDenied $e) {
-            $this->log($person, $account, null, 'service.responsible_accepted', ['reason' => $e->getMessage()], 'denied');
+            $this->log($person, $account, null, $action, ['reason' => $e->getMessage()], 'denied');
 
             throw $e;
         }
@@ -484,7 +541,7 @@ final class ServiceAccounts
         $reason = match (true) {
             $token->revoked_at !== null => 'widerrufen',
             ! $token->expires_at->isFuture() => 'abgelaufen',
-            ! ServiceResponsibles::permits($token->account) => 'Konto gesperrt',
+            ! ServiceResponsibles::permits($token->account) => $token->account->isActive() ? 'Konto ruht' : 'Konto gesperrt',
             $scope !== null && ! $token->account->hasScope($scope) => "Scope «{$scope}» fehlt",
             default => null,
         };
@@ -506,7 +563,7 @@ final class ServiceAccounts
     {
         $token = $this->find($plain);
 
-        return $token !== null && $token->isUsable() && $token->account->isActive() && ! $token->account->hasScope($scope);
+        return $token !== null && $token->isUsable() && $token->account->isActive() && ! (ServiceResponsibles::enabled() && $token->account->isResting()) && ! $token->account->hasScope($scope);
     }
 
     /**
@@ -520,6 +577,29 @@ final class ServiceAccounts
     }
 
     // ---------- Regeln ----------
+
+    /** Migration `add_temporary_lock_to_service_accounts` ausgeführt? */
+    private static function hasDeputy(ServiceAccount $account): bool
+    {
+        return array_key_exists('deputy_user_id', $account->getAttributes()) || Schema::hasColumn($account->getTable(), 'deputy_user_id');   // frisch angelegt: Attribut fehlt noch
+    }
+
+    /** Ein ruhendes Servicekonto erhält kein neues Token (MX15 b); es läuft von selbst weiter. */
+    private static function denyResting(ServiceAccount $account): void
+    {
+        if (ServiceResponsibles::enabled() && $account->isResting()) {
+            throw new ServiceAccountDenied('Das Servicekonto ruht, bis die verantwortliche Person nicht mehr gesperrt ist.');
+        }
+    }
+
+    /** Sperre der verantwortlichen Person vor der Transaktion prüfen: Mit einer Absage darin ginge sonst auch die Sperre verloren. */
+    private static function checkResponsible(ServiceAccount $account): void
+    {
+        $current = self::accountModel()::query()->whereKey($account->getKey())->first();
+        if ($current !== null) {
+            ServiceResponsibles::permits($current);
+        }
+    }
 
     private function find(?string $plain): ?ServiceAccountToken
     {
