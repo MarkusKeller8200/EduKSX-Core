@@ -14,6 +14,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
 
 ### Hinzugefügt
+- **Fremde Skripte erkennen und blockieren (#530):** Der Browser meldet Skripte, die weder vom Modul stammen noch den Einmalwert der Antwort
+  tragen, vorerst nur in seiner Konsole. `EDUKSX_SCRIPT_POLICY=enforce` blockiert sie. Die neue Systemprüfung `script_policy` zeigt den Stand.
+  Keine Migration. **Im Modul:** Seiten nach README «Erlaubte Skripte» prüfen, danach auf `enforce` stellen; bei eigener Liste
+  `eduksx.system.checks` die Prüfung ergänzen.
 - **Anmeldung über einen Anbieter ohne lokales Konto (#514):** `Federation::receive()` wertet den Rücksprung aus und liefert Identität,
   Passkey-Beleg, Zeitpunkt der Anmeldung und ID-Token, ohne ein Konto zu suchen. Die gewöhnliche Anmeldung baut auf demselben Schritt auf und
   ändert sich nicht. Keine Migration. **In EduKSX-Ident:** `PortalLogin::finish()` durch diesen Aufruf ersetzen.

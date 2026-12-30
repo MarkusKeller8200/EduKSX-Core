@@ -704,7 +704,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
@@ -738,6 +738,9 @@ return [
         // Pfad oder Adresse der Route, einzeln genannt, ohne «*». Bewusst ohne env(): Das legt das Modul fest.
         'microphone_paths' => [],      // z. B. ['/diktat', '/sitzungen/{sitzung}/aufnahme']
         'geolocation_paths' => [],     // z. B. ['/stempeln']
+        // Skripte nur vom Modul selbst oder mit Einmalwert (#530): report = nur in der Konsole melden, enforce = blockieren, off
+        'script_policy' => env('EDUKSX_SCRIPT_POLICY', 'report'),
+        'script_src' => [],            // zusätzliche Quellen: https-Adresse ohne «*» oder 'sha256-…' mit Anführungszeichen
     ],
 
     /*

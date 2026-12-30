@@ -114,6 +114,21 @@ Kamera bleibt gesperrt. Die Systemprüfung `browser_permissions` zeigt die geöf
 ist die zuletzt vollständig geladene Seite. Links auf und von einer solchen Seite darum als gewöhnlichen Link (`<a href>`)
 setzen, nicht als `<Link>`; sonst bleibt das Mikrofon gesperrt oder auf der nächsten Seite offen.
 
+### Erlaubte Skripte (#530)
+
+Core erlaubt im Browser nur Skripte des Moduls selbst und solche mit dem Einmalwert (Nonce) der Antwort. So läuft ein eingeschleustes
+Skript nicht. Ab Werk **meldet** der Browser Verstösse nur in seiner Konsole; Core sammelt diese Meldungen nicht.
+
+| Schritt | Was tun | Status |
+| --- | --- | --- |
+| 1 | Alle Seiten des Moduls öffnen und die Konsole ansehen. `@vite` und `@viteReactRefresh` tragen den Einmalwert von selbst | Offen (je Modul) |
+| 2 | Eigene Skripte im HTML ergänzen: `<script nonce="{{ Vite::cspNonce() }}">`. `onclick="…"` in eine Datei verschieben | Offen (je Modul) |
+| 3 | Fremde Quelle nötig: unter `security_headers.script_src` nennen, als https-Adresse ohne `*` oder als Prüfsumme. Turnstile kommt von selbst dazu | Offen (je Modul) |
+| 4 | Bleibt die Konsole leer: `EDUKSX_SCRIPT_POLICY=enforce` blockiert Verstösse | Offen (je Modul) |
+
+`off` schaltet die Regel aus. Die Systemprüfung `script_policy` zeigt den Stand (bei eigener Liste `eduksx.system.checks` ergänzen). HTML
+mit Einmalwert nicht zwischenspeichern: Er gilt nur für eine Antwort.
+
 ### Modulliste für die Kopfzeile (S7, Stufen 1 und 2)
 
 `config/eduksx.php` → `modules` nennt die Module (`module`, `name`, `url`, optional `icon`, alles https).
