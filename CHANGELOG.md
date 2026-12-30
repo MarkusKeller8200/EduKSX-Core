@@ -14,6 +14,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
 
 ### Hinzugefügt
+- **Notfallkonto: gleichzeitiger Ausfall von Protokoll und Meldung erkennbar (#549):** Hält weder das Sicherheitsprotokoll noch eine Meldung ein
+  Ereignis fest, zeigen es das Anwendungsprotokoll, die Systemprüfung `emergency_accounts` und die Kennzahl `emergency_unnoticed`. Die
+  Anmeldung geht trotzdem. Keine Migration.
 - **Fremde Skripte erkennen und blockieren (#530):** Der Browser meldet Skripte, die weder vom Modul stammen noch den Einmalwert der Antwort
   tragen, vorerst nur in seiner Konsole. `EDUKSX_SCRIPT_POLICY=enforce` blockiert sie. Die neue Systemprüfung `script_policy` zeigt den Stand.
   Keine Migration. **Im Modul:** Seiten nach README «Erlaubte Skripte» prüfen, danach auf `enforce` stellen; bei eigener Liste

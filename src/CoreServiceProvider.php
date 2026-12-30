@@ -64,6 +64,7 @@ use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Events\ReceivedEvent;
 use EduKSX\Core\Federation\AuthMode;
+use EduKSX\Core\Federation\EmergencyAccess as FederationEmergencyAccess;
 use EduKSX\Core\Federation\Events\AuthModeChanged;
 use EduKSX\Core\Federation\Events\IdentityLinkChanged;
 use EduKSX\Core\Federation\FederatedSessions;
@@ -408,6 +409,8 @@ final class CoreServiceProvider extends ServiceProvider
                 Metrics::gauge('ident_reconciliation_marks_'.$kind, 'Bestandsabgleich: offene Vermerke '.$kind, fn () => IdentReconciliation::counts()[$kind]);
             }
         }
+
+        Metrics::gauge('emergency_unnoticed', 'Notfallkonten: Zeitpunkte der letzten 30 Tage, an denen Sicherheitsprotokoll und Meldung zugleich ausfielen', fn () => count(FederationEmergencyAccess::unnoticed()));
 
         // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)
         if (GuestAccess::enabled()) {
