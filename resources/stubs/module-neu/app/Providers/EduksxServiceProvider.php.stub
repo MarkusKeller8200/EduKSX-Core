@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Providers;
+
+use EduKSX\Core\Data\DataClass;
+use EduKSX\Core\Data\DataClasses;
+use EduKSX\Core\Data\Descriptions;
+use EduKSX\Core\Database\TableKind;
+use EduKSX\Core\Database\TableKinds;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Angaben zu den Tabellen des Moduls: Art (DB-Standard A3a), Datenklasse je Spalte (B2) und deutsche Beschreibung (A8).
+ * Angelegt von eduksx:module-init; jede neue Tabelle hier ergänzen, der Konformitätstest meldet Lücken.
+ */
+class EduksxServiceProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        TableKinds::define(['users' => TableKind::Main]);
+
+        DataClasses::define(['users' => [
+            'id' => DataClass::Personal,
+            'name' => DataClass::Personal,
+            'email' => DataClass::Personal,
+            'email_verified_at' => DataClass::Personal,
+            'password' => DataClass::Secret,
+            'remember_token' => DataClass::Secret,
+            'created_at' => DataClass::Internal,
+            'created_by_id' => DataClass::Personal,
+            'updated_at' => DataClass::Internal,
+            'updated_by_id' => DataClass::Personal,
+            'lock_version' => DataClass::Internal,
+        ]]);
+
+        Descriptions::define(['users' => [
+            'table' => ['Konten der Personen, die sich am Modul anmelden', 'je Installation', 'Anmeldung und Bezug zur handelnden Person'],
+            'columns' => [
+                'name' => 'Name',
+                'email' => 'E-Mail-Adresse',
+                'email_verified_at' => 'E-Mail-Adresse bestätigt am',
+                'password' => ['Passwort', 'nur als Hash'],
+                'remember_token' => ['Merker für «angemeldet bleiben»', 'zufälliger Wert von Laravel'],
+            ],
+        ]]);
+    }
+}

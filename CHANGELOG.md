@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Neues Modul ohne Handarbeit (#567):** `eduksx:module-init` macht ein neues Laravel-Projekt so weit fertig, dass der Konformitätstest direkt
+  danach grün ist: Fehlerformat, Maskierung im Protokoll, Tabelle `users` nach DB-Standard, Datenklassen, Steckbrief und erste
+  Rollen-Rechte-Matrix. In bestehenden Modulen bleibt `users` unberührt, offene Schritte werden genannt. Keine Migration.
 - **Mikrofon und Standort für einzelne Seiten (#531, #562):** Beides bleibt ab Werk überall gesperrt. Ein Modul nennt unter
   `eduksx.security_headers.microphone_paths` und `geolocation_paths` einzelne Seiten; freigegeben wird nur für die eigene Herkunft, die Kamera
   bleibt gesperrt. Die neue Systemprüfung `browser_permissions` zeigt die geöffneten Seiten. Keine Migration. **Im Modul:** die Seite mit einem

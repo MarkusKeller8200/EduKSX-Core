@@ -2,9 +2,15 @@
 
 namespace EduKSX\Core\Tests\Feature\Console;
 
+use App\Providers\EduksxServiceProvider;
 use EduKSX\Core\Console\ModuleInitCommand;
+use EduKSX\Core\Data\DataClasses;
+use EduKSX\Core\Data\Descriptions;
+use EduKSX\Core\Database\TableKinds;
+use EduKSX\Core\Module;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Schema;
 
 /** eduksx:module-init (#63, Modulvorlage 4.2): legt nur Fehlendes an, meldet Abweichungen, wiederholbar. */
 final class ModuleInitTest extends TestCase
@@ -118,6 +124,102 @@ final class ModuleInitTest extends TestCase
         $this->artisan('eduksx:module-init')->assertSuccessful();
         $composer = json_decode((string) file_get_contents($this->dir.'/composer.json'), true);
         $this->assertSame(ModuleInitCommand::SCRIPTS['test:coverage'], $composer['scripts']['test:coverage']);
+    }
+
+    /** Dateien, wie Laravel sie in einem neuen Projekt anlegt (tests/Fixtures/laravel-neu). */
+    private function newLaravelProject(): void
+    {
+        $source = dirname(__DIR__, 2).'/Fixtures/laravel-neu';
+        $files = new Filesystem;
+        foreach ($files->allFiles($source) as $file) {
+            $target = $this->dir.'/'.substr($file->getRelativePathname(), 0, -strlen('.stub'));
+            $files->ensureDirectoryExists(dirname($target));
+            $files->copy($file->getPathname(), $target);
+        }
+        file_put_contents($this->dir.'/composer.json', json_encode(['name' => 'laravel/laravel',
+            'scripts' => ['test' => ['@php artisan config:clear --ansi @no_additional_args', '@php artisan test']]], JSON_PRETTY_PRINT));
+    }
+
+    private function read(string $file): string
+    {
+        return (string) file_get_contents($this->dir.'/'.$file);
+    }
+
+    /** #567: In einem neuen Projekt ist nichts von Hand nötig; ein zweiter Lauf ändert nichts. */
+    public function test_new_laravel_project_needs_no_manual_work(): void
+    {
+        $this->newLaravelProject();
+        $this->artisan('eduksx:module-init')
+            ->expectsOutputToContain('angepasst: bootstrap/app.php')
+            ->expectsOutputToContain('Modulvorlage vollständig.')
+            ->expectsOutputToContain('php artisan eduksx:rollen-rechte')
+            ->doesntExpectOutputToContain('von Hand ergänzen')
+            ->assertSuccessful();
+
+        $this->assertStringContainsString('Problem::register($exceptions);', $this->read('bootstrap/app.php'));
+        $this->assertStringContainsString("'tap' => [UseEduksxFormat::class]", $this->read('config/logging.php'));
+        $this->assertStringContainsString("StrictSchema::harden('users');", $this->read('database/migrations/0001_01_01_000000_create_users_table.php'));
+        $this->assertStringContainsString('use HasFactory, HasUuids, Notifiable;', $this->read('app/Models/User.php'));
+        $this->assertStringContainsString('EduksxServiceProvider::class,', $this->read('bootstrap/providers.php'));
+        $config = require $this->dir.'/config/eduksx.php';
+        $this->assertSame(['demo', 'confidential', Module::STANDARDS], [$config['module'], $config['manifest']['classification'], $config['manifest']['standards']]);
+        $this->assertStringContainsString('# Rollen und Rechte – demo', $this->read('docs/ROLLEN-RECHTE.md'));
+
+        $before = [];
+        foreach ((new Filesystem)->allFiles($this->dir) as $file) {
+            $before[$file->getRelativePathname()] = $file->getContents();
+            if ($file->getExtension() === 'php') {
+                token_get_all($file->getContents(), TOKEN_PARSE);   // wirft bei fehlerhaftem PHP
+            }
+        }
+        $this->artisan('eduksx:module-init')->doesntExpectOutputToContain('angepasst:')->assertSuccessful();
+        foreach ($before as $name => $content) {
+            $this->assertSame($content, $this->read($name), $name);
+        }
+    }
+
+    /** #567: Die Migration und die Angaben für `users` passen zum Konformitätstest. */
+    public function test_prepared_users_table_conforms(): void
+    {
+        $this->newLaravelProject();
+        $this->artisan('eduksx:module-init')->assertSuccessful();
+        Schema::dropIfExists('users');
+        Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('sessions');
+        (require $this->dir.'/database/migrations/0001_01_01_000000_create_users_table.php')->up();
+        require_once $this->dir.'/app/Providers/EduksxServiceProvider.php';
+        try {
+            (new EduksxServiceProvider($this->app))->boot();
+            $columns = Schema::getColumnListing('users');
+            $this->assertSame([], TableKinds::problems('users'));
+            $this->assertSame([], Descriptions::problems('users', $columns));
+            $this->assertSame([], array_values(array_filter($columns, fn (string $c): bool => ! DataClasses::has('users', $c))));
+            $this->assertSame('confidential', DataClasses::highestLevel(['users'])->value);
+        } finally {
+            TableKinds::reset();
+            Descriptions::reset();
+            DataClasses::reset();
+        }
+    }
+
+    /** #567: Ein Modul mit eigenen Tabellen behält `users`; was sich nicht anpassen lässt, wird genannt. */
+    public function test_existing_module_keeps_users_and_names_manual_steps(): void
+    {
+        $this->newLaravelProject();
+        file_put_contents($this->dir.'/database/migrations/2026_01_01_000000_create_terms_table.php', '<?php');
+        file_put_contents($this->dir.'/bootstrap/app.php', "<?php\n\nreturn 'eigener Aufbau';\n");
+        $users = $this->read('database/migrations/0001_01_01_000000_create_users_table.php');
+
+        $this->artisan('eduksx:module-init')
+            ->expectsOutputToContain('von Hand ergänzen: bootstrap/app.php')
+            ->expectsOutputToContain('angepasst: config/logging.php')
+            ->doesntExpectOutputToContain('migrate:fresh')
+            ->assertSuccessful();
+
+        $this->assertSame($users, $this->read('database/migrations/0001_01_01_000000_create_users_table.php'));
+        $this->assertSame("<?php\n\nreturn 'eigener Aufbau';\n", $this->read('bootstrap/app.php'));
+        $this->assertFileDoesNotExist($this->dir.'/config/eduksx.php');
+        $this->assertFileDoesNotExist($this->dir.'/app/Providers/EduksxServiceProvider.php');
     }
 
     public function test_reports_ci_check_without_analysis_and_coverage(): void

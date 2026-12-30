@@ -60,9 +60,9 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
 | #515 | umgesetzt: Filter `actor_type`. EduKSX-Ident ersetzt damit die eigene Abfrage (`AuditController::operator()`) | Erledigt |
-| #522 | umgesetzt: `EDUKSX_MODULES` als JSON, Systemprüfung `modules`. EduKSX-Suite setzt die Variable (EduKSX-Suite #25) | Im Test |
-| #531, #562 | umgesetzt: `microphone_paths` und `geolocation_paths`, Vorgabe gesperrt, Systemprüfung `browser_permissions`. EduKSX-AI und EduKSX-Time nennen ihre Seiten selbst | Im Test |
-| #567 | `eduksx:module-init` ohne Handarbeit | Offen |
+| #522 | umgesetzt: `EDUKSX_MODULES` als JSON, Systemprüfung `modules`. EduKSX-Suite setzt die Variable (EduKSX-Suite #25) | Erledigt |
+| #531, #562 | umgesetzt: `microphone_paths` und `geolocation_paths`, Vorgabe gesperrt, Systemprüfung `browser_permissions`. EduKSX-AI und EduKSX-Time nennen ihre Seiten selbst | Erledigt |
+| #567 | umgesetzt; am Probe-Modul (Laravel 13, SQLite) sind alle 12 Prüfungen direkt nach dem Befehl grün. In EduKSX-Architektur KONZEPT-MODULVORLAGE §4.4a nachführen | Im Test |
 | #494 | Meldung nach 60 Tagen, einstellbar, kein Löschen | Offen |
 | #426 | neue Anmeldung bei jedem ersten Verknüpfen | Offen |
 | #514, #530, #549, #560, #559, #561, #528 | #530 zuerst nur melden; #549 zuerst das heutige Verhalten prüfen | Offen |
