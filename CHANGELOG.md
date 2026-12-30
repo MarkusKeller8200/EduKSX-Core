@@ -25,6 +25,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
 
 ### Hinzugefügt
+- **Lokale Rollen an Ident übergeben (#528):** Führt neu Ident eine Schule, schlägt die Rechteverwaltung die bisherigen Rollen des Moduls dort mit
+  wenigen Klicks vor, statt sie neu zu erfassen. Die Seite `rechte/uebergabe` zeigt vorher, was übergeben wird und was nicht; bestätigt wird in
+  Ident, danach entscheidet die Schule je Rolle. Ab Werk aus. Keine Migration. **Im Modul:** `RoleHandover::using()` mit den Namen der Mitarbeitenden aufrufen,
+  `EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS` und `EDUKSX_IDENT_HANDOVER_TOKEN` setzen, `form-action` für Ident öffnen; erst nach den
+  Voraussetzungen in der Anleitung. Eine eigene Ansicht `access.layout` um den Eintrag ergänzen.
 - **Servicekonten: kurze Sperre der verantwortlichen Person hält den Dienst nicht mehr an (#560):** Meldet das Modul eine Sperre als automatisch
   und vorübergehend (`Service\ReportsTemporaryLock`), läuft ein gewöhnliches Servicekonto weiter. Nach 24 Stunden oder bei einer Wiederholung
   innert 7 Tagen ruht es und läuft danach von selbst weiter. Mit heiklen Scopes oder ohne Organisation ruht es sofort, ausser eine

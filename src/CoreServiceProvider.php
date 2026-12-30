@@ -77,6 +77,7 @@ use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
 use EduKSX\Core\Http\Controllers\AccessAuthorityController;
+use EduKSX\Core\Http\Controllers\AccessHandoverController;
 use EduKSX\Core\Http\Controllers\AccessHoldsController;
 use EduKSX\Core\Http\Controllers\AccessInspectorController;
 use EduKSX\Core\Http\Controllers\AccessModuleRolesController;
@@ -602,6 +603,8 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('rollen-vergeben/{step}', [AccessModuleRolesController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-module-roles-change,30')->name('module-roles.step');
                     Route::get('vorschlaege', [AccessProposalsController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-proposals,60')->name('proposals');
                     Route::post('vorschlaege/{id}/{step}', [AccessProposalsController::class, 'decide'])->middleware('eduksx.throttle:eduksx-access-proposals-change,30')->name('proposal.decide');
+                    Route::get('uebergabe', [AccessHandoverController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-handover,60')->name('handover');
+                    Route::post('uebergabe', [AccessHandoverController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-handover-change,10')->name('handover.store');
                     Route::get('rollen', [AccessRolesController::class, 'index'])->name('roles');
                     Route::post('rollen', [AccessRolesController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-roles,30')->name('roles.store');
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');
