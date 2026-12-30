@@ -369,13 +369,13 @@ final class AssignmentsTest extends TestCase
         $second = self::admin('konto-51', 'konto-50', self::OTHER);
         Assignments::suspend($first, 'konto-51');
 
-        $this->artisan('eduksx:admin-entsperren', ['zuweisung' => $first, '--auftrag' => 'SP-2026/118'])->assertFailed();   // es gibt noch einen
+        $this->twoPeople('eduksx:admin-entsperren', ['zuweisung' => $first, '--auftrag' => 'SP-2026/118'])->assertFailed();   // es gibt noch einen
         Assignments::suspend($second, 'konto-51');
         $this->artisan('eduksx:admin-entsperren', ['zuweisung' => $first])->assertFailed();   // ohne Auftrag
         $this->assertNotSame([], self::refused(fn () => Assignments::resumeByOrder($first, 'Auftrag von vorname.name@schule.example')));
         $this->assertSame(Assignments::SUSPENDED, Assignments::state($first));
 
-        $this->artisan('eduksx:admin-entsperren', ['zuweisung' => $first, '--auftrag' => 'SP-2026/118'])->assertSuccessful();
+        $this->twoPeople('eduksx:admin-entsperren', ['zuweisung' => $first, '--auftrag' => 'SP-2026/118'])->assertSuccessful();
         $this->assertSame(Assignments::ACTIVE, Assignments::state($first));
         $this->assertFalse(AccessState::isBlocked(self::OTHER, AccessState::ASSIGNMENT, $first));
         $event = DB::table('security_events')->where('action', 'access.assignment.resumed_by_order')->first();
@@ -432,15 +432,15 @@ final class AssignmentsTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => Assignments::installFirstAdmin(self::OTHER, 'vorname.name@schule.example')));
 
         $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60'])->assertFailed();   // ohne Auftrag
-        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'Auftrag von vorname.name@schule.example'])->assertFailed();
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'Auftrag von vorname.name@schule.example', '--kuerzel' => 'ab'])->assertFailed();
         // F85 b, #365: ohne Leerzeichen und mit Ziffer, damit kein Name hineinpasst
         foreach (['Anna Muster', 'SP 2026 101', 'Muster'] as $reference) {
-            $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => $reference])->expectsOutputToContain('ohne Leerzeichen')->assertFailed();
+            $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => $reference, '--kuerzel' => 'ab'])->expectsOutputToContain('ohne Leerzeichen')->assertFailed();
         }
         $this->assertSame([], Assignments::effective(self::OTHER, 'konto-60'));
-        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'SP-2026/101'])->assertSuccessful();
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-60', '--auftrag' => 'SP-2026/101', '--kuerzel' => 'ab'])->assertSuccessful();
         $this->assertSame(['organization' => self::OTHER], array_values(Assignments::effective(self::OTHER, 'konto-60'))[0]->scopes);
-        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-61', '--auftrag' => 'SP-2026/102'])->assertFailed();
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::OTHER, 'konto' => 'konto-61', '--auftrag' => 'SP-2026/102', '--kuerzel' => 'ab'])->assertFailed();
         $this->assertSame([], Assignments::effective(self::OTHER, 'konto-61'));
         $events = DB::table('security_events')->where('action', 'access.assignment.installed')->where('organization_id', self::OTHER)->get();
         $this->assertCount(1, $events);

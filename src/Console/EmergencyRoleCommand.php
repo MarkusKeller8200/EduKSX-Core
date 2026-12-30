@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\EmergencyRole;
 use EduKSX\Core\Access\RestRegister;
 use Illuminate\Console\Command;
@@ -16,16 +17,24 @@ use LogicException;
  */
 final class EmergencyRoleCommand extends Command
 {
-    protected $signature = 'eduksx:notfallkonto-rolle {konto : stabile Referenz des Notfallkontos} {--auftrag= : Geschäfts- oder Beschlussnummer des schriftlichen Auftrags} {--entfernen : Rolle entfernen statt setzen}';
+    use ProvesCommand;
+
+    protected $signature = 'eduksx:notfallkonto-rolle {konto : stabile Referenz des Notfallkontos} {--entfernen : Rolle entfernen statt setzen}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Feste Plattformrolle eines Notfallkontos setzen oder entfernen';
 
     public function handle(): int
     {
         $account = $this->argument('konto');
-        $reference = $this->option('auftrag');
         $account = is_string($account) ? $account : '';
-        $reference = is_string($reference) ? $reference : '';
+        $remove = (bool) $this->option('entfernen');
+
+        return $this->proven('access', $remove ? 'emergency_role_remove' : 'emergency_role_set', fn (): int => $this->change($account), account: $account, two: ! $remove, setup: true);
+    }
+
+    private function change(string $account): int
+    {
+        $reference = $this->proofText('auftrag');
         try {
             $this->line($this->option('entfernen') ? 'Rolle des Notfallkontos entfernt, Zuweisung '.EmergencyRole::remove($account, $reference).'.'
                 : 'Rolle des Notfallkontos gesetzt, Zuweisung '.EmergencyRole::set($account, $reference).'. Sie gilt, bis dieser Befehl sie entfernt.');

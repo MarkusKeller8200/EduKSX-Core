@@ -465,31 +465,31 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
     {
         $this->store(1);
         $id = $this->id(1);
-        $this->artisan('eduksx:notfallkonto', ['aktion' => 'sperren', 'nummer' => '1', '--auftrag' => self::REFERENCE])->assertSuccessful();
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'sperren', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->assertSuccessful();
         $this->assertSame('locked', EmergencyAccess::problem($this->accounts, 1));
         $this->assertSame([], PlatformAssignments::effective($id));
-        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE])
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])
             ->expectsConfirmation('Notfallkonto 1 endgültig entfernen?', 'no')->assertFailed();
         $this->assertNotNull($this->accounts->emergencyAccount(1));
-        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE])
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])
             ->expectsConfirmation('Notfallkonto 1 endgültig entfernen?', 'yes')->assertSuccessful();
         $this->assertNull($this->accounts->emergencyAccount(1));
         $this->assertSame([$id, self::REFERENCE], [self::lastEntry('breakglass.removed')['target_id'], self::lastEntry('breakglass.removed')['reason']]);
         $this->assertSame([1, 1], [self::logged('breakglass.locked'), self::logged('breakglass.removed')]);
-        Mail::assertQueuedCount(6);
+        Mail::assertQueuedCount(8);   // dazu die Meldung zum abgebrochenen Entfernen an beide Adressen (#555)
     }
 
     public function test_befehl_weist_unvollstaendiges_ab(): void
     {
         $command = 'eduksx:notfallkonto';
         $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1'])->expectsOutputToContain('--auftrag')->assertFailed();
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '3', '--auftrag' => self::REFERENCE])->expectsOutputToContain('1 oder 2')->assertFailed();
-        $this->artisan($command, ['aktion' => 'loeschen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->assertFailed();
-        $this->artisan($command, ['aktion' => 'zuruecksetzen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->expectsOutputToContain('besteht nicht')->assertFailed();
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--no-interaction' => true])->expectsOutputToContain('Bildschirm')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '3', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('1 oder 2')->assertFailed();
+        $this->artisan($command, ['aktion' => 'loeschen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->assertFailed();
+        $this->artisan($command, ['aktion' => 'zuruecksetzen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('besteht nicht')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab', '--no-interaction' => true])->expectsOutputToContain('Bildschirm')->assertFailed();
         $this->artisan($command)->expectsOutputToContain('nicht eingerichtet')->assertFailed();
         config(['eduksx.federation.emergency_contacts' => null]);
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->expectsOutputToContain('EDUKSX_EMERGENCY_CONTACTS')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('EDUKSX_EMERGENCY_CONTACTS')->assertFailed();
         $this->assertNotSame([], self::refused(fn () => $this->store(1)));
         $this->assertNull($this->accounts->emergencyAccount(1));
 
@@ -497,7 +497,7 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $this->store(1);
         $this->store(2);
         $this->artisan($command)->expectsOutputToContain('Notfallkonto 2: bereit')->assertSuccessful();
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->expectsOutputToContain('besteht schon')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('besteht schon')->assertFailed();
         Federation::accountsUsing(new BesideAccounts([]));
         $this->artisan($command)->expectsOutputToContain('nicht über den Core')->assertFailed();
         $this->assertSame([], self::checks());
@@ -535,6 +535,7 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $this->accounts->change($id, ['emergency' => true]);
         $this->assertSame('linked', EmergencyAccess::problem($this->accounts, 1));
         $this->assertStringContainsString('mit einem Anbieter verknüpft', self::checks()[0]);
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'zuruecksetzen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('Beantragt')->assertSuccessful();
         [$status, $output] = $this->dialogue('zuruecksetzen', fn (string $shown): string => throw new LogicException('fragt nicht nach dem Code'));
         $this->assertSame(1, $status);
         $this->assertStringContainsString('zuerst die Verknüpfung lösen', $output);
@@ -569,7 +570,7 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         if (! in_array('eduksx-antwort', stream_get_wrappers(), true)) {
             stream_wrapper_register('eduksx-antwort', AnswerStream::class);
         }
-        $input = new ArrayInput(['aktion' => $action, 'nummer' => '1', '--auftrag' => self::REFERENCE]);
+        $input = new ArrayInput(['aktion' => $action, 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'cd', '--bestaetigen' => true]);
         $input->setStream(fopen('eduksx-antwort://', 'r') ?: throw new LogicException);
         $input->setInteractive(true);
         $command = new EmergencyAccountCommand;

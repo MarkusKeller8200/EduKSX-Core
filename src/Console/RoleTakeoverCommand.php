@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AssignmentRefused;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Access\RoleTakeoverSource;
 use Illuminate\Console\Command;
@@ -18,18 +19,20 @@ use LogicException;
  */
 final class RoleTakeoverCommand extends Command
 {
-    protected $signature = 'eduksx:rollen-uebernehmen {--auftrag= : Geschäfts- oder Beschlussnummer des Auftrags zur Umstellung} {--probe : nur zählen, nichts anlegen}';
+    use ProvesCommand;
+
+    protected $signature = 'eduksx:rollen-uebernehmen {--probe : nur zählen, nichts anlegen}'.CommandProof::OPTIONS;
 
     protected $description = 'Bestehende Rollen als Vorschläge ins Rollenmodell übernehmen (lokaler Betrieb)';
 
     public function handle(): int
     {
-        $reference = $this->option('auftrag');
-        if (! is_string($reference) || trim($reference) === '') {
-            $this->error('Bitte mit --auftrag die Geschäfts- oder Beschlussnummer des Auftrags zur Umstellung angeben.');
+        // eine Person genügt: Wirksam wird nichts, die Schule bestätigt jeden Vorschlag
+        return $this->proven('access', $this->option('probe') ? 'role_takeover_probe' : 'role_takeover', fn (): int => $this->propose());
+    }
 
-            return self::FAILURE;
-        }
+    private function propose(): int
+    {
         if (! app()->bound(RoleTakeoverSource::class)) {
             $this->error('Das Modul hat keine Quelle der bisherigen Rollen gebunden (Access\RoleTakeoverSource).');
 
@@ -42,7 +45,7 @@ final class RoleTakeoverCommand extends Command
         }
         $probe = (bool) $this->option('probe');
         try {
-            $result = RoleProposals::propose(app(RoleTakeoverSource::class)->accounts(), $reference, $probe);
+            $result = RoleProposals::propose(app(RoleTakeoverSource::class)->accounts(), $this->proofText('auftrag'), $probe);
         } catch (AssignmentRefused $e) {
             foreach ($e->problems as $problem) {
                 $this->error($problem);

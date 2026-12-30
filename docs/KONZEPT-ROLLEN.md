@@ -1712,7 +1712,7 @@ F122 b bis h hat der Core bei der Umsetzung und nach der Datenschutzprüfung fes
 | F122 e | **Protokoll:** `accounts.*` mit handelndem und betroffenem Konto, Vorgang und Grundschlüssel; 1 Jahr. Ohne Protokoll kein Zurücksetzen und kein Entsperren; Sperren geht immer | Im Test (Core #95) |
 | F122 f | **Sperrgrund:** vier feste Schlüssel, kein Freitext; sichtbar nur mit `accounts.lock` | Im Test (Core #95) |
 | F122 g | **Begrenzung (ZF7):** höchstens fünf Vorgänge je handelnder Person in 24 Stunden, auch als zweite Person | Im Test (Core #95) |
-| F122 h | **Auf dem Server (ZF2):** `eduksx:zweiter-faktor` für Konten, die niemand mit mehr Rechten zurücksetzen kann; schriftlicher Auftrag, immer mit Code, keine zweite Person im System | Im Test (Core #95) |
+| F122 h | **Auf dem Server (ZF2):** `eduksx:zweiter-faktor` für Konten, die niemand mit mehr Rechten zurücksetzen kann; schriftlicher Auftrag, immer mit Code; seit F136 mit zweiter Person | Im Test (Core #95, #555) |
 
 ## Entscheide 1.59
 
@@ -1835,7 +1835,7 @@ EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8h MX6, Nachtrag b und c (Core #55
 | F133 b | **Was bleibt:** jüngere Einträge samt ihrem Vorgänger und jeder Eintrag, dessen Zustand noch gilt (ruht, verknüpft, von Ident geführt). Alles andere fällt weg, auch zu gelöschten Konten und abgebrochenen Schritten | Im Test (Core #559) |
 | F133 c | **Sicherungen bleiben brauchbar:** Das Register entsteht neu; die letzte alte Zeile bleibt notfalls ohne Inhalt als Marke, und ab ihr behält jede Zeile ihre frühere Kennung. So erkennt der Core weiterhin jede Sicherung innerhalb der Frist. Eine ältere weist `eduksx:wiederherstellen` ab; auf jedem anderen Weg bleibt der lokale Teil gesperrt, und es hilft nur `--alles-ruhen` | Im Test (Core #559) |
 | F133 d | **Sicherheit des Laufs:** Bei offenem Pflichtlauf, Rückstand der Datenbank oder unlesbarem Register ändert er nichts. Scheitert er, gilt das bisherige Register. Endet der Prozess mitten im Ersetzen, sperrt der Core, und der nächste tägliche Lauf oder `--anwenden` holt das bisherige zurück. Das ersetzte wird sofort gelöscht, abgelöste (`alt-…`) nach derselben Frist. Im Sicherheitsprotokoll stehen nur Anzahlen | Im Test (Core #559) |
-| F133 e | **Nach «alles ruhen»:** `eduksx:erster-admin` setzt die erste Person der Rechteverwaltung neu ein, weil ruhende Zuweisungen dabei nicht zählen. Zwei Personen für `--alles-ruhen` und die Meldung an die Schule kommen mit dem gemeinsamen Nachweis für Befehle | Zwei Personen Offen (Core #555) |
+| F133 e | **Nach «alles ruhen»:** `eduksx:erster-admin` setzt die erste Person der Rechteverwaltung neu ein, weil ruhende Zuweisungen dabei nicht zählen. Zwei Personen für `--alles-ruhen`: F136. Die Schulen informiert das Modul (Ereignis `CommandRun`) oder der Betrieb von Hand; der Befehl erinnert daran | Im Test (Core #559, #555) |
 
 ### Geltungsbereich per Verweis
 
@@ -1866,6 +1866,24 @@ EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8n UE1 bis UE13 und `docs/KONZEPT-
 | F135 f | **Schalter (UE11, UE13):** ab Werk aus. Es braucht die Schule in `EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS` und ein eigenes Dienst-Token (`EDUKSX_IDENT_HANDOVER_TOKEN`) nur mit dem Scope `ident:access.proposals` | Im Test (Core #528) |
 | F135 g | **Protokoll (UE10):** `access.handover.started` mit handelndem Konto, Anzahl, Ergebnis und Referenz der Übergabe, nie mit betroffenen Personen oder Rollen. Der Core speichert keine Übergabe, und lokale Zuweisungen ändern sich nicht (UE8) | Im Test (Core #528) |
 | F135 h | **Plattformrollen** sind nicht enthalten: Das Austauschformat verlangt eine Organisation. Sie kommen mit dem Plattformbetrieb über Ident (Architektur §8o PE5) | Offen (Core #563) |
+
+### Nachweis bei heiklen Befehlen auf dem Server
+
+EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8o SB1 bis SB7 (Core #555). Freigegeben per Kachel am 30.12.2026; keine neuen Entscheide, nur
+Festlegungen der Umsetzung.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F136 a | **Auftrag und Kürzel (SB2):** Alle Befehle in F136 b verlangen `--auftrag` und `--kuerzel` (2 bis 8 Buchstaben und Ziffern, kein Name). Fehlt etwas oder ist es unzulässig, geschieht nichts | Im Test (Core #555) |
+| F136 b | **Zwei Personen (SB3):** `erster-admin`, `admin-entsperren`, `plattformbetrieb`, `manifest-freigeben`, `notfallkonto anlegen` und `zuruecksetzen`, `notfallkonto-rolle` (setzen), `zweiter-faktor`, `sperre-aufheben`, `ruheregister --alles-ruhen` und `--freigeben`. **Eine Person** genügt, wo ein Schritt nur Rechte wegnimmt oder nichts wirksam macht: `notfallkonto sperren` und `entfernen`, `notfallkonto-rolle --entfernen`, `rollen-uebernehmen` | Im Test (Core #555) |
+| F136 c | **Ablauf:** Der erste Aufruf beantragt, der zweite mit anderem Kürzel, denselben Angaben und `--bestaetigen` führt aus. Der Antrag gilt 7 Tage und für eine Ausführung; weist der Befehl den Schritt ab, bleibt er offen. Beim Manifest gilt er nur für den Stand, der beantragt wurde | Im Test (Core #555) |
+| F136 d | **Ausnahme:** Die erste Einrichtung geht in Entwicklung und Test mit einer Person (`erster-admin`, `plattformbetrieb`, `manifest-freigeben`, `notfallkonto anlegen`, `notfallkonto-rolle`). `staging` zählt wie in F108 j als Test | Im Test (Core #555) |
+| F136 e | **Protokoll (SB5):** Einträge `….command.requested`, `confirmed`, `executed`, `denied`, `failed` mit Befehl, Schritt, Auftrag, Kürzel und interner ID des Kontos. Unzulässige Angaben und unbekannte Konten stehen nie darin. Frist nach Art des Schritts: Rechteverwaltung 5 Jahre (Abgewiesenes 12 Monate), Konten und Notfallkonten 1 Jahr | Im Test (Core #555) |
+| F136 f | **Meldung (SB5):** jeder Lauf an die Funktionsadresse (`EDUKSX_COMMAND_CONTACT`, sonst Benutzerverwaltung, sonst Notfallkonten), Schritte an Notfallkonten immer an deren zwei Adressen; ohne Konto, Kürzel und Auftrag. Ausserhalb von Test geht ohne Adresse kein Schritt zu zweit. Das Modul hört auf `CommandRun` und meldet der Schule, was sie wissen muss | Im Test (Core #555) |
+| F136 g | **Notfall:** Ein Notfallkonto sperren geht auch ohne Adresse und bei gestörtem Protokoll (NK4) | Im Test (Core #555) |
+| F136 h | **Manifest (SB7):** `operator_role` und `grant_ability` stehen im Manifest und werden geprüft. Die Konfiguration gilt nur noch, solange das Manifest nichts nennt; bei Widerspruch gilt keine | Im Test (Core #555) |
+| F136 i | **Nicht umgestellt:** `anmeldemodus local`, `passkey-durchsetzung off`, `verknuepfungen-pruefen` und die Entscheide in `bestandsabgleich` behalten ihren eigenen Nachweis. Ob §8o sie meint, ist zu klären | ZU PRÜFEN |
+| F136 j | **Grenze (SB1, SB4):** Persönliche Anmeldung am Server und den monatlichen Abgleich mit dem Anmeldeprotokoll stellt der Betrieb sicher; das Kürzel ist kein Beweis (Folgenabschätzung Risiko 48) | Offen (Betrieb) |
 
 ## Ausblick
 

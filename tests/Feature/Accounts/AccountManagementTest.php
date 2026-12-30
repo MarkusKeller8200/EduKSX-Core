@@ -546,17 +546,23 @@ final class AccountManagementTest extends TestCase
         $this->assertSame(1, self::logged('accounts.factor_reset_expired'));
     }
 
-    /** ZF2: Wen niemand übertrifft, setzt nur der Server zurück, auch privilegiert und ohne zweite Person. */
+    /** ZF2, ZF10: Wen niemand übertrifft, setzt nur der Server zurück, auf Antrag einer und mit Bestätigung einer zweiten Person des Betriebs (#555). */
     public function test_auf_dem_server_zuruecksetzen(): void
     {
         $admin = $this->user(1, 'admin', values: ['privileged' => true]);
         $run = fn (array $options): PendingCommand => $this->pendingCommand(['konto' => $admin->id, '--organisation' => self::ORG_A, '--no-interaction' => true, ...$options]);
         $run([])->expectsOutputToContain('--auftrag')->assertFailed()->run();
-        $run(['--auftrag' => 'SR-2026-14', '--organisation' => self::ORG_B])->expectsOutputToContain('nicht')->assertFailed()->run();
-        $this->pendingCommand(['konto' => $admin->id, '--organisation' => self::ORG_A, '--auftrag' => 'SR-2026-14'])
+        $request = ['--auftrag' => 'SR-2026-14', '--kuerzel' => 'ab'];
+        $confirm = ['--auftrag' => 'SR-2026-14', '--kuerzel' => 'cd', '--bestaetigen' => true];
+        $run([...$request, '--organisation' => self::ORG_B])->assertSuccessful()->run();
+        $run([...$confirm, '--organisation' => self::ORG_B])->expectsOutputToContain('nicht')->assertFailed()->run();
+        $run($confirm)->expectsOutputToContain('keinen offenen Antrag')->assertFailed()->run();
+        $run($request)->expectsOutputToContain('Beantragt')->assertSuccessful()->run();
+        $this->assertSame('alt', $admin->refresh()->totp);
+        $this->pendingCommand(['konto' => $admin->id, '--organisation' => self::ORG_A, ...$confirm])
             ->expectsConfirmation('Alle Faktoren dieses Kontos löschen und seine Sitzungen beenden?', 'no')->assertFailed()->run();
         $this->assertSame('alt', $admin->refresh()->totp);
-        $run(['--auftrag' => 'SR-2026-14'])->expectsOutputToContain('Code, nur jetzt sichtbar')->assertSuccessful()->run();
+        $run($confirm)->expectsOutputToContain('Code, nur jetzt sichtbar')->assertSuccessful()->run();
         $this->assertNull($admin->refresh()->totp);
         $row = DB::table(SecurityLog::table())->where('action', 'accounts.factor_reset')->first();
         $this->assertSame(['console', 'SR-2026-14', null], [$row?->actor_type, $row->reason, $row->actor_id]);
