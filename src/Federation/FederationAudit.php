@@ -60,6 +60,8 @@ final class FederationAudit
         // Schritt 1 des Bestandsabgleichs und seine Aufhebung (#310); Schritt 2 nutzt die Namen oben mit `origin: reconciliation`
         'account.suspended_by_reconciliation', 'account.released_by_reconciliation',
         'membership.suspended_by_reconciliation', 'membership.released_by_reconciliation',
+        // vom Modul absichtlich abgelehnt: Konto bzw. Zugehörigkeit bleibt offen (BA20, #496)
+        'account.suspension_declined', 'membership.suspension_declined',
     ];
 
     /** Zulässige Zusatzangaben eines Ereignisses (feste Feldliste, Auflage Q4; nie ein Subjekt). */

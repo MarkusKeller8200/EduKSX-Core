@@ -25,6 +25,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
 
 ### Hinzugefügt
+- **Bestandsabgleich: Ausnahmen des Moduls (#484, #496):** Ein Modul kann Zugehörigkeiten nennen, für die ein Austritt in Ident nicht zählt
+  (`Federation\IgnoresDepartures`), und das Sperren einzelner Konten absichtlich ablehnen (`Federation\SuspensionDeclined`), etwa beim letzten Konto der
+  Verwaltung. Nach dem Zurückspielen einer Sicherung blockiert ein solches Konto die Anmeldung nicht mehr. Systemprüfung und Lauf nennen die Anzahl. **Eine
+  Migration**, nur für Module mit Bestandsabgleich (`--tag=eduksx-ident-reconciliation-migrations`). **Im Modul:** nur bei Bedarf umsetzen und dokumentieren, welche Konten es sind.
 - **Lokale Rollen an Ident übergeben (#528):** Führt neu Ident eine Schule, schlägt die Rechteverwaltung die bisherigen Rollen des Moduls dort mit
   wenigen Klicks vor, statt sie neu zu erfassen. Die Seite `rechte/uebergabe` zeigt vorher, was übergeben wird und was nicht; bestätigt wird in
   Ident, danach entscheidet die Schule je Rolle. Ab Werk aus. Keine Migration. **Im Modul:** `RoleHandover::using()` mit den Namen der Mitarbeitenden aufrufen,

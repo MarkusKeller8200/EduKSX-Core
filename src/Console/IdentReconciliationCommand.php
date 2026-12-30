@@ -118,6 +118,13 @@ final class IdentReconciliationCommand extends Command
         if ($unresolved > 0) {
             $this->warn('Seit mehr als '.IdentReconciliation::unresolvedDays()." Tagen ungeklärt gesperrt: {$unresolved}. Mit der Schule klären und je Fall entscheiden.");
         }
+        $exceptions = IdentReconciliation::exceptions();
+        if ($exceptions['only_unknown'] > 0) {
+            $this->line("Konten, für die ein Austritt nicht zählt: {$exceptions['only_unknown']}. Das Modul beendet diese Zugehörigkeiten selbst.");
+        }
+        if ($exceptions['declined'] > 0) {
+            $this->warn("Vom Modul absichtlich nicht gesperrt: {$exceptions['declined']}. Mit der Schule klären; bis dahin bleibt der Zugang offen.");
+        }
         $t = IdentReconciliation::thresholds();
         $this->line("Notbremse: unknown > {$t['unknown_count']} und > {$t['unknown_percent']} %, removed/unassigned > {$t['removed_count']} und > {$t['removed_percent']} %");
         if (IdentReconciliation::restorePending()) {
