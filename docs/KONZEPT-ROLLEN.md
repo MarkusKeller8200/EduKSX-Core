@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-28 (Version 1.62, nach Version 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-28 (Version 1.63, nach Version 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1273,7 +1273,7 @@ Architektur-Konzept beschlossen. Die Nummern E103, E104 und F104 sind über den 
 | E104 c | **Lernende** (RO22 c). Lernende erhalten vorerst keinen Zugang ohne Konto (E80, unverändert). Die Rechte urteilsfähiger und volljähriger Lernender bleiben **ZU PRÜFEN** (EduKSX-Architektur #22) | Im Test (E80, Core #314); ZU PRÜFEN (#22) |
 | F104 a | **Rechteverwaltung.** `Access\AccountReferences::forget()` ersetzt die Kennung in allen Tabellen der Rechteverwaltung (`AccountReferences::COLUMNS`: Zuweisungen, Zuordnungen, freigegebene Stände des Manifests, eigene Rollen, Plattformrollen, Vorschläge, Notfallzugriffe, Anfragen zur Einsicht ins Plattformprotokoll, Anträge auf Rollenwechsel) durch die Ersatzreferenz `forgotten:<32 Hex>`. Sie ist zufällig, je Lauf neu und nirgends gespeichert. Innerhalb eines Laufs gilt sie für alle Spalten; so bleiben die Prüfregeln «zweite Person ist eine andere» gültig (F57), verschiedene Personen bleiben verschieden. Jede Schreibweise der Kennung erhält ihre eigene Ersatzreferenz, damit zeichengenaue Prüfregeln erfüllt bleiben. Spalten mit Fremdschlüssel oder vom Typ UUID (z. B. `role_requests` der Registry) bleiben dem Modul, das den Datensatz löscht. Vorher endet, was noch läuft: offene Anträge gelten als abgelehnt bzw. verfallen, aktive und ruhende Zuweisungen als entzogen (mit Sperrstand und abhängigen Delegationen wie `Assignments::revoke()`), laufende Notfallzugriffe als widerrufen (die Sichtung bleibt fällig), offene Anfragen zur Einsicht ins Plattformprotokoll, die das Konto betreffen oder gestellt hat, fallen weg; handelnd steht `system`. Innerhalb der Rechteverwaltung bleiben die Einträge der gelöschten Person untereinander verknüpfbar (für die Prüfregeln nötig), aber nicht mehr der Person zuzuordnen. Lokal läuft der Schritt mit `SecurityLog::forget()`, mit Ident mit `IdentAccountEvents::forgetSubject()` und der Kennung zeichengenau (E102 b). Im Protokoll: `access.references_forgotten` nur mit Anzahlen | Im Test (Core #397) |
 | F104 b | **Sicherheitsprotokoll.** `actor_ref` und `target_ref` sind ab der Migration `2026_12_21_000200` `HMAC-SHA256(Salz, event_id \| Kennung)` mit einem zufälligen Salz je Eintrag und Rolle (`actor_salt`, `target_salt`, ausserhalb der Kette). Beim Vergessen wird das Salz mit der Kennung geleert, unter einem Halt mit dessen Ende. `verify()` rechnet die Referenz nach, solange die Kennung da ist; ein Salz ohne Kennung oder eine Kennung, deren Salz entfernt wurde, ist ein Bruch. Einträge aus der Zeit vor der Migration tragen die frühere, nachrechenbare Referenz; nennen sie das vergessene Konto, als handelnde Person oder als Ziel, werden sie beim Vergessen zur leeren Hülle (A7a), auch wenn ihre Frist noch läuft. Das betrifft nur Einträge vor dem Produktivbetrieb und geht bewusst zulasten des Nachweises über Handlungen Dritter. Fehlen die Migrationen bis `2026_12_21_000200` oder die Löschmarke, bricht `SecurityLog::forget()` mit einem Fehler ab, statt still nachrechenbare Referenzen stehen zu lassen | Im Test (Core #397) |
-| F104 c | **Grenzen.** Physische Löschung in alten Zeilenversionen, Write-Ahead-Log, Replikaten, Sicherungen und Exporten nach deren Fristen wie bei F103 e (C2). Module, die Kontokennungen in eigenen Tabellen führen, ersetzen sie selbst. Weitere Core-Tabellen ausserhalb der Rechteverwaltung mit Kontokennung (`archive_offers`, `settings`, `mail_connections`, `service_accounts`) folgen in Core #398 | Offen |
+| F104 c | **Grenzen.** Physische Löschung in alten Zeilenversionen, Write-Ahead-Log, Replikaten, Sicherungen und Exporten nach deren Fristen wie bei F103 e (C2). Module, die Kontokennungen in eigenen Tabellen führen, ersetzen sie selbst. Weitere Core-Tabellen ausserhalb der Rechteverwaltung mit Kontokennung: umgesetzt mit F127 (Core #398) | Im Test (Core #398) |
 
 ## Entscheide 1.42
 
@@ -1755,6 +1755,14 @@ Eine Lücke der angepassten Zuordnung (Core #552), aufgefallen bei Core #429. Fr
 | --- | --- | --- |
 | F126 a | **Ausschluss folgt der Elternkette (ergänzt E84 f, F87):** Auch eine eigene Rolle unter `ict.system_admin` erhält das Recht der eingeschränkten Bearbeitung nie über die Zuordnung. Ein offener Entwurf damit lässt sich nicht mehr veröffentlichen | Im Test (Core #552) |
 | F126 b | **Bestand:** Eine schon veröffentlichte Zuordnung, die dagegen verstösst, meldet der tägliche Lauf je Version einmal (`access.mapping.restriction_forbidden`, Ereignis `MappingRuleViolated`). Sie bleibt wirksam, bis die Schule eine neue veröffentlicht | Im Test (Core #552) |
+
+## Entscheide 1.63
+
+Kontokennungen in den übrigen Tabellen des Core (Core #398, ergänzt F104 c). Freigegeben von Markus am 28.12.2026.
+
+| F127 a | **Archivangebote und Verbindungen für den E-Mail-Versand:** Beim Vergessen eines Kontos erhalten sie dieselbe Ersatzreferenz wie die Tabellen der Rechteverwaltung (F104 a). In den Einstellungen ist die Spalte vom Typ UUID, dort wird sie leer | Im Test (Core #398) |
+| F127 b | **Servicekonten:** Verantwortliche Person und ihr Protokoll (`actor_id`, Angaben `person` und `previous`) erhalten eine Ersatzreferenz (führt ein Modul die Spalte als UUID oder mit Fremdschlüssel, wird sie leer), ein offener Vorschlag an die Person fällt weg. Eine Neubesetzung wird nicht erzwungen (Entscheid von Markus per Kachel am 28.12.2026) | Im Test (Core #398) |
+| F127 c | **Meldung:** Jedes aktive Servicekonto, das so seine verantwortliche Person verliert, meldet das Ereignis `ServiceAccountResponsibleLost`. Es steht in der Systemprüfung `service_accounts`, bis eine neue Person annimmt. Ist `check_responsible` eingeschaltet, beginnt sofort die Frist nach F108 s; sonst läuft das Servicekonto ohne Frist weiter | Im Test (Core #398) |
 
 ## Ausblick
 

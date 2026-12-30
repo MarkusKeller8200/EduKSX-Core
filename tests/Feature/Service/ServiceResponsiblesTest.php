@@ -4,24 +4,30 @@ namespace EduKSX\Core\Tests\Feature\Service;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceAccount;
 use EduKSX\Core\Service\ServiceAccountAudit;
 use EduKSX\Core\Service\ServiceAccountDenied;
 use EduKSX\Core\Service\ServiceAccountResponsibleLost;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServiceResponsibles;
+use EduKSX\Core\System\SystemCheck;
+use EduKSX\Core\System\SystemChecks;
 use EduKSX\Core\Tests\Feature\Access\BesideAccounts;
 use EduKSX\Core\Tests\Feature\Access\BesideIdentTestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
+use RuntimeException;
 
 /** Verantwortliche Person eines Servicekontos (Architektur MX15; F108 s, #442). Nur erfundene Konten. */
 final class ServiceResponsiblesTest extends BesideIdentTestCase
@@ -40,6 +46,7 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
     {
         parent::defineEnvironment($app);
         $app['config']->set('eduksx.service_accounts.check_responsible', true);
+        $app['config']->set('eduksx.system.checks', ['service_accounts']);
         $app['config']->set('eduksx.service_accounts.privileged_scopes', ['glossary:terms.write']);
         $app['config']->set('eduksx.service_accounts.scopes', ['glossary:terms.read' => 'Lesen', 'glossary:terms.write' => 'Schreiben']);
         $app['config']->set('eduksx.service_accounts.ability', 'service.manage');
@@ -283,5 +290,89 @@ final class ServiceResponsiblesTest extends BesideIdentTestCase
         Federation::accountsUsing(null);
         $this->expectException(LogicException::class);
         ServiceResponsibles::standing(self::PERSON, null);
+    }
+
+    /** #398, F104 c: Die Kennung steht nirgends mehr, die Frist beginnt sofort, das Servicekonto läuft vorerst weiter. */
+    public function test_forgotten_person_is_replaced_and_reported(): void
+    {
+        [$account] = self::account();
+        self::service()->proposeResponsible(self::user(self::PERSON), $account, self::user(self::ADMIN));
+        self::service()->acceptResponsibility(self::user(self::ADMIN), $account->refresh());
+        self::service()->proposeResponsible(self::user(self::ADMIN), $account->refresh(), self::user(self::PERSON));   // offen
+        [$own] = self::account();
+        [$off] = self::account();
+        self::service()->setStatus(self::user(self::PERSON), $off, false);
+        $this->assertSame([], SystemChecks::run());
+
+        SecurityLog::forget(strtoupper(self::PERSON));
+
+        $all = strtolower((string) json_encode([DB::table('service_accounts')->get(), DB::table('service_account_audit')->get()]));
+        $this->assertStringNotContainsString(strtolower(self::PERSON), $all);
+        $this->assertSame(self::ADMIN, $account->refresh()->responsible_user_id);
+        $this->assertNull($account->responsible_proposed_id);
+        $this->assertNull($account->responsible_proposed_at);
+        $this->assertTrue(AccountReferences::isForgotten($own->refresh()->responsible_user_id));
+        $this->assertTrue($own->isActive());
+        $this->assertNotNull($own->responsible_lost_at);
+        $this->assertSame(2, ServiceAccountAudit::query()->where('action', 'service.responsible_deleted')->count());
+        Event::assertDispatchedTimes(ServiceAccountResponsibleLost::class, 1);   // das ausgeschaltete nicht
+        Event::assertDispatched(fn (ServiceAccountResponsibleLost $e): bool => $e->serviceAccountId === $own->id && ! $e->suspended && $e->until !== null);
+        $this->assertSame(['Verantwortliche Person'], array_map(fn (SystemCheck $check): string => $check->name, SystemChecks::run()));
+        $this->assertSame(0, ServiceResponsibles::forget(self::PERSON));
+
+        // eine neue Person beendet die Frist und die Meldung
+        self::service()->proposeResponsible(self::user(self::ADMIN2), $own, self::user(self::ADMIN));
+        self::service()->acceptResponsibility(self::user(self::ADMIN), $own->refresh());
+        $this->assertSame([], SystemChecks::run());
+    }
+
+    public function test_forgotten_person_is_reported_without_the_check(): void
+    {
+        config(['eduksx.service_accounts.check_responsible' => false]);
+        Federation::accountsUsing(null);
+        [$account] = self::account();
+        $this->assertSame(1, ServiceResponsibles::forget(self::PERSON));
+
+        Event::assertDispatched(fn (ServiceAccountResponsibleLost $e): bool => $e->serviceAccountId === $account->id && $e->organizationId === self::ORG && ! $e->suspended && $e->until === null);
+        $this->assertNull($account->refresh()->responsible_lost_at);
+        $this->assertTrue($account->isActive());
+        $this->assertSame(1, ServiceResponsibles::withoutPerson());
+    }
+
+    /** Ein Fehler im Listener des Moduls bricht das Vergessen nicht ab (#398). */
+    public function test_failing_listener_does_not_stop_the_erasure(): void
+    {
+        config(['eduksx.service_accounts.check_responsible' => false]);
+        [$account] = self::account();
+        self::account();
+        $calls = 0;
+        Event::swap(new Dispatcher($this->app));
+        Event::listen(ServiceAccountResponsibleLost::class, function () use (&$calls): void {
+            $calls++;
+            throw new RuntimeException('Mailversand gescheitert');
+        });
+
+        $this->assertSame(2, ServiceResponsibles::forget(self::PERSON));
+        $this->assertSame(2, $calls);
+        $this->assertTrue(AccountReferences::isForgotten($account->refresh()->responsible_user_id));
+    }
+
+    /** Führt das Modul die Spalte als UUID, wird sie leer statt ersetzt (#398). */
+    public function test_uuid_column_of_a_module_becomes_empty(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('Der Typ UUID besteht nur in PostgreSQL.');
+        }
+        config(['eduksx.service_accounts.check_responsible' => false]);
+        [$account] = self::account();
+        $person = '0193a1b2-0000-7000-8000-00000000d017';
+        DB::statement('alter table "service_accounts" drop column "responsible_user_id"');
+        DB::statement('alter table "service_accounts" add column "responsible_user_id" uuid null');
+        DB::table('service_accounts')->update(['responsible_user_id' => $person]);
+
+        $this->assertSame(0, ServiceResponsibles::forget('konto-ohne-uuid'));
+        $this->assertSame(1, ServiceResponsibles::forget($person));
+        $this->assertNull($account->refresh()->responsible_user_id);
+        $this->assertSame(1, ServiceResponsibles::withoutPerson());
     }
 }
