@@ -598,7 +598,8 @@ final class AccountManagementTest extends TestCase
     public function test_datenbank_verlangt_verschiedene_personen(): void
     {
         $this->expectException(QueryException::class);
-        (new FactorReset)->forceFill(['account_id' => 'konto-a', 'status' => 'pending', 'requested_by_id' => 'konto-b', 'confirmed_by_id' => 'konto-b', 'expires_at' => now()->addDay()])->save();
+        // eigene Teiltransaktion: Die Ablehnung bricht unter PostgreSQL die Testtransaktion nicht ab, sonst scheitert das Aufräumen
+        DB::transaction(fn () => (new FactorReset)->forceFill(['account_id' => 'konto-a', 'status' => 'pending', 'requested_by_id' => 'konto-b', 'confirmed_by_id' => 'konto-b', 'expires_at' => now()->addDay()])->save());
     }
 
     public function test_ohne_tabelle(): void
