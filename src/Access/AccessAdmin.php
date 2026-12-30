@@ -168,9 +168,14 @@ final class AccessAdmin
             return false;
         };
 
+        $desk = app(AssignmentDesk::class);   // über Zuweisungen entscheidet die Umsetzung des Vertrags (#516)
+        $actor = $who !== null ? new AccessActor($who['organization'], $who['account']) : null;
+
         return [
             'index' => $any(AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ),
-            'assignments' => $steps(AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE),
+            'assignments' => $desk instanceof LocalAssignmentDesk
+                ? $steps(AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE)
+                : $actor !== null && ($desk->mayRead($actor) || $desk->mayRequest($actor) || $desk->mayReview($actor)),
             'roles' => $any(AccessAdministration::ROLES_READ),
             'mapping' => $any(AccessAdministration::MAPPINGS_READ),
             'reviews' => $steps(AccessAdministration::REVIEWS_MANAGE),

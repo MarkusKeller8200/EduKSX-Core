@@ -105,6 +105,19 @@ final class AccessAdminTest extends TestCase
             new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1'), $role, 'konto-5');
     }
 
+    /**
+     * Felder eines Schritts, wie sie die Seite mitschickt: der gesehene Stand und das Konto (GV7).
+     *
+     * @param  array<string, string>  $more
+     * @return array<string, string>
+     */
+    private static function seen(string $id, array $more = []): array
+    {
+        $row = DB::table('access_assignments')->where('id', $id)->first();
+
+        return ['stand' => (string) $row->lock_version, 'konto' => (string) $row->subject, ...$more];
+    }
+
     /** @return array<string, string> */
     private static function as(string $account): array
     {
@@ -242,11 +255,11 @@ final class AccessAdminTest extends TestCase
         $this->assertNotNull($viewed);
         $this->assertSame('konto-30', $viewed->target_id);
 
-        $this->post('/rechte/zuweisungen/'.$id.'/sperren', [], self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
+        $this->post('/rechte/zuweisungen/'.$id.'/sperren', self::seen($id), self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
         $this->assertSame(Assignments::SUSPENDED, Assignments::state($id));
         $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Gesperrt');   // das Konto kommt aus der Sitzung
-        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', [], self::as('konto-2'))->assertSessionHasErrors('bestaetigt');   // endgültig: nur mit Bestätigung
-        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', ['bestaetigt' => '1'], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', self::seen($id), self::as('konto-2'))->assertSessionHasErrors('bestaetigt');   // endgültig: nur mit Bestätigung
+        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', self::seen($id, ['bestaetigt' => '1']), self::as('konto-2'))->assertSessionHasNoErrors();
         $this->assertSame(Assignments::REVOKED, Assignments::state($id));
     }
 
@@ -260,9 +273,9 @@ final class AccessAdminTest extends TestCase
         $this->assertSame(Assignments::REQUESTED, Assignments::state($id));
 
         $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Offene Anträge')->assertSee('Eine andere Person entscheidet.');
-        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', [], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', self::seen($id), self::as('konto-1'))->assertSessionHasErrors('schritt');
         $this->get('/rechte/zuweisungen', self::as('konto-2'))->assertOk()->assertSee('Genehmigen');
-        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', [], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', self::seen($id), self::as('konto-2'))->assertSessionHasNoErrors();
         $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
     }
 
@@ -273,7 +286,7 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/zuweisungen', self::as('konto-8'))->assertForbidden();
         $this->post('/rechte/zuweisungen/konto', ['konto' => 'konto-1'], self::as('konto-8'))->assertForbidden();
         $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'org_admin', 'bereich_typ' => 'organization', 'gueltig_ab' => '2026-12-18'], self::as('konto-8'))->assertForbidden();
-        $this->post('/rechte/zuweisungen/0193a1b2-0000-7000-8000-00000000ffff/entziehen', [], self::as('konto-1'))->assertNotFound();
+        $this->post('/rechte/zuweisungen/0193a1b2-0000-7000-8000-00000000ffff/entziehen', ['bestaetigt' => '1'], self::as('konto-1'))->assertNotFound();
         $this->assertSame(0, DB::table('access_assignments')->where('subject', 'konto-30')->count());
         $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'pedagogy.teacher', 'bereich_typ' => 'pupil', 'bereich_wert' => 'p-1', 'gueltig_ab' => '2026-12-18'], self::as('konto-1'))
             ->assertSessionHasErrors('bereich_typ');

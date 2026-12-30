@@ -8,6 +8,7 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AccessOrigin;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AccountReferences;
+use EduKSX\Core\Access\AssignmentDesk;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyAccess;
@@ -15,6 +16,7 @@ use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\LocalAssignmentDesk;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\ProcessingRestrictions;
@@ -154,6 +156,7 @@ final class CoreServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/eduksx.php', 'eduksx');
         $this->app->singleton(ServiceAccounts::class);
+        $this->app->bindIf(AssignmentDesk::class, LocalAssignmentDesk::class);   // das Modul kann eine eigene Umsetzung binden (#516)
         // je Anfrage frisch (Octane, Warteschlange): gespeicherte Werte werden pro Instanz zwischengespeichert
         $this->app->scoped(Settings::class, function (): Settings {
             $settings = new Settings((string) config('eduksx.settings.table', 'settings'));

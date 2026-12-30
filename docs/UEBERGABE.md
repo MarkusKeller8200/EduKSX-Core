@@ -76,7 +76,9 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | #484, #496 | umgesetzt nach EduKSX-Architektur BA19 und BA20, eine Migration (zwei Zahlen je Lauf). Registry und Glossary setzen die Bausteine bei Bedarf um; Höchstdauer für nicht gesperrte Konten offen (O46). In EduKSX-Architektur BA20 nachführen: Eine Ablehnung zählt nicht für die Notbremse, und Schritt 2 entfällt für das ganze Konto | Im Test |
 | #555 | umgesetzt (Rollenkonzept F136), eine Migration. Betriebe setzen `EDUKSX_COMMAND_CONTACT`, Module nehmen `operator_role` und `grant_ability` ins Manifest. Zu klären: ob §8o auch `anmeldemodus`, `passkey-durchsetzung`, `verknuepfungen-pruefen` und `bestandsabgleich` meint (F136 i) | Im Test |
 | #554 | umgesetzt (Rollenkonzept F137), keine Migration. Module stellen `compareRights()` **und** `ManagedAccount::$privileged` auf `AccountRank` um; vorher erkennt der Core Rang 2 aus Rechten, die nur das Modul kennt, nicht sicher. Zu klären: Sperren von Konten aus Ident mit mehreren Organisationen (F137 j). EduKSX-Registry #532 wartet auf 0.15.0 | Im Test |
-| #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |
+| #516, Schritt 1 | umgesetzt (Rollenkonzept F138), keine Migration. Module mit überschriebener Ansicht `access.assignments` passen sie an. EduKSX-Ident #193 setzt `AssignmentDesk` um | Im Test |
+| #516, Schritt 2 | Vertrag für die jährliche Überprüfung | Offen |
+| #563 | nach #555 | Offen |
 | #566 | zuletzt, mehrere Pull Requests | Offen |
 | #568 | erst nach EduKSX-Ident #230 | Offen |
 | #585 | offene Belege auf test aus 0.14.0, noch `triage` | Offen |

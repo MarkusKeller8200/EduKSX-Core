@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Rechteverwaltung mit eigener Datenhaltung, Schritt 1 (#516):** Die Seiten für Zuweisungen und Anträge sprechen neu mit dem Vertrag
+  `Access\AssignmentDesk`. Ab Werk gelten die Tabellen des Core; EduKSX-Ident kann eine eigene Umsetzung anschliessen und prüft sie mit
+  `Testing\AssertsAssignmentDesk`. Neu fällt auf, wenn jemand anderes einen Eintrag seit der Anzeige geändert hat, und Abweisungen erscheinen in der
+  Sprache der Person. Keine Migration. **Im Modul:** nichts zu tun, ausser bei überschriebener Ansicht `access.assignments`: Einträge sind Objekte
+  (`AssignmentEntry`), und jedes Formular schickt `stand` und `konto` mit.
 - **Sperren und Zurücksetzen nach Rang (#554):** Die Kontoverwaltung sperrt und entsperrt Konten jetzt auch ohne eigene Fachrechte, zum Beispiel jenes
   einer Schulleitung. Massgebend ist der Rang des Kontos (`Accounts\AccountRank`), nicht mehr, wer mehr Rechte hat. Den zweiten Faktor eines
   geschützten Kontos setzen zwei Personen zurück, immer mit Link und Code. Konten der Verwaltung und der Plattform sowie solche mit Rechten in mehreren

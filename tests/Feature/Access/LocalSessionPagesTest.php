@@ -115,7 +115,7 @@ final class LocalSessionPagesTest extends BesideIdentTestCase
         $this->assertNotSame([], DormantAssignments::open());
         IdentityLinks::unlink(self::identity());
 
-        $this->as(self::ADMIN)->post("/rechte/zuweisungen/{$id}/neu-vergeben")->assertRedirect()->assertSessionHasNoErrors();
+        $this->as(self::ADMIN)->post("/rechte/zuweisungen/{$id}/neu-vergeben", ['stand' => (string) DB::table('access_assignments')->where('id', $id)->value('lock_version')])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('revoked', DB::table('access_assignments')->where('id', $id)->value('state'));
         $this->assertSame(1, self::logged('access.assignment.reinstated'));
         // Plattformrollen vergibt nur eine Sitzung über Ident (MX11)
