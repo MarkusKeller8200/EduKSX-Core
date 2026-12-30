@@ -83,7 +83,10 @@ final class ServicePlatformRoles
         }
         $count = 0;
         foreach (self::rows() as $id => $dormantAt) {
-            $announced = $begin === null || ServiceAccounts::accountModel()::query()->find($id) === null ? null : self::announcedAt((string) $id, $begin);
+            if (ServiceAccounts::accountModel()::query()->find($id) === null) {
+                continue;   // gelöscht: Seine Tokens gelten nicht mehr, und es gibt niemanden zu benachrichtigen
+            }
+            $announced = $begin === null ? null : self::announcedAt((string) $id, $begin);
             $count += $dormantAt === null && ($announced === null || $announced->addDays(self::NOTICE_DAYS)->isFuture()) ? 1 : 0;
         }
 

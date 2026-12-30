@@ -19,7 +19,9 @@ use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\LocalAssignmentDesk;
 use EduKSX\Core\Access\LocalReviewDesk;
 use EduKSX\Core\Access\LocalStanding;
+use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\PlatformAudit;
+use EduKSX\Core\Access\PlatformRelease;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Access\RestRegisterReleased;
@@ -48,6 +50,7 @@ use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\IdentityLinksCommand;
 use EduKSX\Core\Console\IdentReconciliationCommand;
+use EduKSX\Core\Console\IdentSwitchCommand;
 use EduKSX\Core\Console\LiftLockCommand;
 use EduKSX\Core\Console\LockAccountCommand;
 use EduKSX\Core\Console\LogPackageCommand;
@@ -78,6 +81,7 @@ use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\LinkRequests;
+use EduKSX\Core\Federation\LoginReturn;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
@@ -241,7 +245,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -286,6 +290,7 @@ final class CoreServiceProvider extends ServiceProvider
                     $schedule->command('eduksx:passkey-durchsetzung --nachfuehren')->hourlyAt(35)->name('eduksx-passkey-enforcement');
                 }
                 if (AccessState::enabled()) {   // auch ohne lokalen Betrieb: Verfall, Löschen und ruhende Zuweisungen (E108)
+                    $schedule->call(fn () => PlatformRelease::prune())->hourlyAt(20)->name('eduksx-platform-cutover-prune');
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();
                 }
                 if (GuestAccess::enabled()) {
@@ -370,7 +375,24 @@ final class CoreServiceProvider extends ServiceProvider
                 DormantAssignments::run();
                 ServicePlatformRoles::run();
             }
+            PlatformRelease::clear();   // nach dem Wechsel gilt keine Bestätigung und keine Freigabe mehr (PE3 b)
         });
+        // Weg zu Ident (Architektur KONZEPT-ROLLEN §8p PE2, PE3; #563)
+        AuthMode::switchCheckUsing(function (string $mode): ?string {
+            if (! PlatformRelease::applies()) {
+                return null;
+            }
+            AccessState::hold(AccessState::PLATFORM, AccessState::IDENT);   // ein Entzug zur selben Zeit kommt vorher oder nachher
+            $refusal = PlatformRelease::refusal($mode) ?? (ServicePlatformRoles::unannounced() > 0 ? PlatformRelease::SERVICES_UNANNOUNCED : null);
+            if ($refusal === null) {
+                PlatformRelease::clear();   // verbraucht, zusammen mit dem Wechsel (PE3 b)
+            }
+
+            return $refusal;
+        });
+        LoginReturn::operatorClaimUsing(IdentClaims::namesOperator(...));
+        IdentityLinks::operatorCheckUsing(fn (string $accountId): bool => AccessState::enabled() && AccessState::beside() && PlatformAssignments::operatesLocally($accountId));
+        Event::listen(IdentityLinkChanged::class, fn (IdentityLinkChanged $event) => PlatformRelease::forget($event->accountId));
         AuthMode::linkedPausedUsing(fn (): bool => AccessState::enabled() && Schema::hasTable('access_states') && AccessState::awaitingCount() > 0);
         AuthMode::functionalRolesUsing(fn (string $accountId): bool => LocalStanding::onlyFunctionalRoles($accountId),
             fn (string $accountId): bool => LocalStanding::externalWithRole($accountId));
@@ -604,6 +626,7 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('schulpraesidium/{step}/{id}', [AccessAuthorityController::class, 'confirm'])->middleware('eduksx.throttle:eduksx-access-authority-change,30')->name('authority.confirm');
                     Route::get('plattform', [AccessPlatformController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-platform,60')->name('platform');
                     Route::post('plattform', [AccessPlatformController::class, 'store'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.store');
+                    Route::post('plattform/ident', [AccessPlatformController::class, 'confirmIdent'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.ident');
                     Route::post('plattform/fachlich', [AccessPlatformController::class, 'grant'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.grant');
                     Route::post('plattform/vorschlag/{id}/{step}', [AccessPlatformController::class, 'proposal'])->middleware('eduksx.throttle:eduksx-access-platform-proposal,30')->name('platform.proposal');
                     Route::post('plattform/{id}/{step}', [AccessPlatformController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-platform-change,30')->name('platform.step');

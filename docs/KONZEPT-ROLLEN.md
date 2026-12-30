@@ -1948,7 +1948,7 @@ PE8, Core #563). Freigegeben von Markus per Kachel am 30.12.2026; keine neuen En
 | Schritt | Inhalt | Status |
 | --- | --- | --- |
 | 1 | Wirkung am Stichtag: Ruhen, Verfall, Servicekonten, Karenz, Meldungen (PE4, PE5, PE6, PE8) | Im Test (Core #563) |
-| 2 | Weg dorthin: Betriebsrolle im Übergang, Bestätigungen, Freigabe zu zweit, Prüfung beim Verknüpfen, Rückweg (PE1, PE2, PE3, PE7) | Offen (Core #563) |
+| 2 | Weg dorthin: Betriebsrolle im Übergang, Bestätigungen, Freigabe zu zweit, Prüfung beim Verknüpfen, Rückweg (PE1, PE2, PE3, PE7) | Im Test (Core #563) |
 
 | Punkt | Inhalt | Status |
 | --- | --- | --- |
@@ -1960,6 +1960,13 @@ PE8, Core #563). Freigegeben von Markus per Kachel am 30.12.2026; keine neuen En
 | F139 f | **Meldungen (PE4, PE8):** Ereignis `Access\PlatformRoleRested` je Zuweisung, das Modul verschickt sie an die Person. Die Funktionsadresse der Befehle (`EDUKSX_COMMAND_CONTACT`) erhält vom Core nur Anzahl und Datum, ab dem 20. Tag täglich. Eine verlorene Meldung wird nicht nachgeholt; das Sicherheitsprotokoll nennt jede ruhende Rolle | Im Test (Core #563) |
 | F139 g | **Sitzungen (PE4):** Beim Wechsel enden alle lokalen Sitzungen wie bisher. Am 30. Tag im Modus `local` beendet sie das Modul über `Federation\EndsFederatedSessions`, wenn es das anbietet. Ohne das bleibt die Person angemeldet, die Rolle wirkt aber ab der nächsten Anfrage nicht mehr | Im Test (Core #563) |
 | F139 h | **Karenz (PP5, PE8):** Sie beginnt mit dem Ruhen und zählt auch unter der Kennung aus Ident. Beim Zugriff gilt sie in beide Richtungen: Wer lokal «Informationssicherheit der Plattform» hatte, kann 12 Monate lang nicht mit der Betriebsrolle aus Ident handeln. Dauer weiterhin ZU PRÜFEN (#22) | Im Test (Core #563) |
+| F139 i | **Bestätigen (PE3):** Seite «Plattformbetrieb», Abschnitt «Wechsel zu EduKSX-Ident». Bestätigen kann, wer über Ident angemeldet ist, dort seit mindestens 7 Tagen die Betriebsrolle hat und den zweiten Faktor frisch bestätigt hat; das Token muss `valid_from` nennen. Gespeichert sind nur Konto, Zeitpunkt und Ablauf (`access_platform_cutover_marks`), höchstens 7 Tage und nie länger als die Rolle. Jeder Entzug und jede Sperre einer Zuweisung, einer Rolle oder des Moduls löscht beim Eintreffen alle Bestätigungen, weil das Modul nicht speichert, welche Zuweisung zählte; eine Kontosperre löscht nur die eigene. Auch das Aufheben belebt sie nicht wieder. Ist der Stand von Ident veraltet, zählt keine | Im Test (Core #563) |
+| F139 j | **Freigeben (PE2):** `eduksx:ident-wechsel mixed` oder `federated`, immer zu zweit, auch in der Entwicklung. Der Befehl nennt nach dem Nachweis, welche Rollen ruhen und welche bleiben. Er verlangt zwei Bestätigungen, beide Notfallkonten und die 14 Tage alte Ankündigung an die Verantwortlichen der Servicekonten. Die Freigabe gilt 7 Tage für genau diesen Modus. Ob jeder Dienst schon ein Token von Ident hat, kann der Core nicht prüfen; er weist darauf hin | Im Test (Core #563) |
+| F139 k | **Umschalten:** `AuthMode::switchTo()` prüft alles nochmals und verbraucht Freigabe und Bestätigungen in derselben Transaktion. Neue Gründe: `release_missing`, `operators_missing`, `services_unannounced`. Ohne lokalen Teil neben Ident (`local_with_ident` aus) oder ohne Betriebsrolle im Manifest braucht es keine Freigabe | Im Test (Core #563) |
+| F139 l | **Verknüpfen (PE3):** Ein Konto mit lokaler Betriebsrolle, auch einer gesperrten, verknüpft sich erst, wenn sein eigenes Token die Betriebsrolle nennt (`operator_role_missing`). In der Sitzung steht bis zur Bestätigung nur ja oder nein. Konten, die schon vor dem Eintragen von Ident verknüpft waren («nur Anmeldung»), verlieren die lokale Rolle mit dem Eintragen; `eduksx:anmeldung-pruefen` nennt vorher ihre Anzahl | Im Test (Core #563) |
+| F139 m | **Betriebsrolle im Übergang (PE1):** `eduksx:plattformbetrieb` setzt sie vom Eintragen bis zum Stichtag, solange weniger als zwei wirken, nie für verknüpfte Konten | Im Test (Core #563) |
+| F139 n | **Rückweg (PE7):** 1. Modus auf `local`. 2. Adresse von Ident austragen. 3. Verknüpfung der beiden Personen lösen. 4. `eduksx:plattformbetrieb` für beide. Ruhende Rollen leben nicht wieder auf. Schritt 3 erzwingt der Core nicht: Bleibt die Verknüpfung, ruht die neue Rolle beim nächsten Anschluss | Im Test (Core #563) |
+| F139 o | **Protokoll (PE8):** `access.cutover.confirmed` und `access.cutover.released` mit Anzahl je Rolle, 5 Jahre, abgewiesene Versuche 1 Jahr. Vermerke kommen nicht aus einer Sicherung zurück | Im Test (Core #563) |
 
 ## Ausblick
 

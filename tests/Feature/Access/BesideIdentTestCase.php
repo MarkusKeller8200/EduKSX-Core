@@ -11,12 +11,15 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\PlatformClaim;
+use EduKSX\Core\Access\PlatformRelease;
 use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\ExternalPrivileges;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Security\SecurityLog;
@@ -178,15 +181,34 @@ abstract class BesideIdentTestCase extends TestCase
         return $id;
     }
 
-    protected static function identPlatformClaim(string $role): PlatformClaim
+    protected static function identPlatformClaim(string $role, string $subject = 'sub-1', ?string $since = null): PlatformClaim
+    {
+        return PlatformClaim::read(self::identClaims($role, $subject, $since), 'glossary', 'client-1', CarbonImmutable::now());
+    }
+
+    /** @return array<string, mixed> */
+    protected static function identClaims(string $role, string $subject = 'sub-1', ?string $since = null): array
     {
         $now = CarbonImmutable::now()->getTimestamp();
         $claims = json_decode((string) file_get_contents(Schemas::directory().'/v2/examples/oidc-claims/valid/plattformrolle.json'), true, flags: JSON_THROW_ON_ERROR);
-        $claims = [...$claims, 'iss' => self::ISSUER, 'sub' => 'sub-1', 'aud' => 'client-1', 'iat' => $now, 'exp' => $now + 300, 'amr' => ['mfa'], 'auth_time' => $now];
-        $claims['eduksx_platform'] = ['version' => '1', 'actor' => 'person', 'modules' => ['glossary' => [['role' => $role, 'assignment' => 'p-4', 'valid_until' => '2027-06-30T22:00:00Z']]]];
+        $claims = [...$claims, 'iss' => self::ISSUER, 'sub' => $subject, 'aud' => 'client-1', 'iat' => $now, 'exp' => $now + 300, 'amr' => ['mfa'], 'auth_time' => $now];
+        $claims['eduksx_platform'] = ['version' => '1', 'actor' => 'person', 'modules' => ['glossary' => [['role' => $role, 'assignment' => 'p-4', ...($since !== null ? ['valid_from' => $since] : []), 'valid_until' => '2027-06-30T22:00:00Z']]]];
         $claims['eduksx_roles']['modules'] = ['glossary' => []];
 
-        return PlatformClaim::read($claims, 'glossary', 'client-1', CarbonImmutable::now());
+        return $claims;
+    }
+
+    /** Zwei bestätigte Betriebsrollen aus Ident und die Freigabe des Betriebs (KONZEPT-ROLLEN §8p PE2, PE3). */
+    protected static function releaseSwitch(string $mode, string ...$accounts): void
+    {
+        $times = ['created_at' => now('UTC')->startOfSecond(), 'expires_at' => now('UTC')->startOfSecond()->addDays(7)];
+        foreach ($accounts as $account) {
+            if (! IdentAccounts::isLinked($account)) {
+                IdentityLinks::link(self::identity('sub-'.$account), $account);
+            }
+            DB::table(PlatformRelease::TABLE)->insert(['id' => (string) Str::uuid7(), 'kind' => 'operator', 'account_id' => $account, 'mode' => null, ...$times]);
+        }
+        DB::table(PlatformRelease::TABLE)->insert(['id' => (string) Str::uuid7(), 'kind' => 'release', 'account_id' => null, 'mode' => $mode, ...$times]);
     }
 
     protected static function reads(string $organization, RoleClaim $claim): AccessDecision

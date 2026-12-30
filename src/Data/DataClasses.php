@@ -140,6 +140,14 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'access_platform_cutover_marks' => [   // Wechsel zu Ident (#563): wer die Betriebsrolle bestätigt hat, höchstens 7 Tage
+            'id' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'account_id' => DataClass::Personal,
+            'mode' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+        ],
         'command_requests' => [   // Antrag für einen heiklen Befehl (#555): Konto und Kürzel, höchstens 7 Tage
             'id' => DataClass::Internal,
             'command' => DataClass::Internal,

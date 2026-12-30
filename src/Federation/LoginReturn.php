@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Federation;
 
+use Closure;
 use Illuminate\Http\Request;
 use SensitiveParameter;
 
@@ -18,6 +19,9 @@ use SensitiveParameter;
 final class LoginReturn
 {
     private ?TokenSet $tokens = null;
+
+    /** @var (Closure(array<string, mixed>, string): bool)|null */
+    private static ?Closure $operatorClaim = null;
 
     /**
      * @param  array<mixed>  $query
@@ -71,8 +75,23 @@ final class LoginReturn
         if ($pending['fresh_login'] && ! $result[0]->freshFactor) {
             throw FederationFailed::because('login_not_fresh');   // offene Sitzung beim Anbieter statt neuer Anmeldung (#419)
         }
+        if ($result[2] !== [] && self::$operatorClaim !== null) {
+            $result[0] = $result[0]->withPlatformOperator((self::$operatorClaim)($result[2], $this->provider->clientId));
+        }
 
         return $result;
+    }
+
+    /**
+     * Nennt das geprüfte Token von Ident die Betriebsrolle dieses Moduls? Setzt der CoreServiceProvider (#563).
+     *
+     * @internal
+     *
+     * @param  (Closure(array<string, mixed>, string): bool)|null  $check  Claims und Client-ID
+     */
+    public static function operatorClaimUsing(?Closure $check): void
+    {
+        self::$operatorClaim = $check;
     }
 
     /** Beim Start angeforderte Organisation (#439); ohne Anforderung gilt jede. */

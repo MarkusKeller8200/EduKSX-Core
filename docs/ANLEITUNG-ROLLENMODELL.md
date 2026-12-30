@@ -368,6 +368,7 @@ durch eine andere Person zurück.
 | Oberfläche für die Stellvertretung, empfohlen bei heiklen Scopes | `ServiceAccounts::proposeDeputy()`, `acceptResponsibility()`, `removeDeputy()` |
 | Meldung zu Beginn der Frist und bei der Sperre eines Servicekontos an die Rechteverwaltung weitergeben | Ereignis `ServiceAccountResponsibleLost` (nur IDs) |
 | Der Person melden, dass ihre Plattformrolle seit dem Anschluss an Ident ruht: nur Rolle, Datum und Kontaktstelle (#563) | Ereignis `Access\PlatformRoleRested` |
+| Beim Moduswechsel die Gründe `release_missing`, `operators_missing` und `services_unannounced` erklären (#563) | `Federation\AuthModeRefused::$reason` |
 | Der verantwortlichen Person melden, dass Plattformrolle und Tokens eines Servicekontos enden und der Dienst ein Token von Ident braucht (#563) | Ereignis `Service\ServicePlatformRoleEnding` (nur IDs) |
 | Oberfläche für den Wechsel der verantwortlichen Person | `ServiceAccounts::proposeResponsible()`, `acceptResponsibility()` |
 | Zugang ohne Zuweisung im Core melden, etwa für Admins aus der Mitgliedschaft; sonst läuft neben Ident die Frist (#545) | `Service\ReportsModuleAccess` am `AccountResolver` |
@@ -447,6 +448,12 @@ Anmeldeprotokoll des Servers ab, durch eine Person, die keinen dieser Befehle au
   weitere Plattformrolle beantragt der Plattformbetrieb (`PlatformAssignments::request()`), und eine zweite Person
   bestätigt sie (`approve()`); beides verlangt eine frische Bestätigung mit dem zweiten Faktor. Plattformrollen gelten
   höchstens 12 Monate und werden halbjährlich überprüft (`review()`).
+- **Wechsel zu EduKSX-Ident (#563), höchstens 30 Tage nach dem Eintragen der Adresse:** Status: Im Test.
+  1. Zwei Personen erhalten die Betriebsrolle in Ident, verknüpfen danach ihr Konto und warten 7 Tage.
+  2. Beide melden sich über Ident an und bestätigen auf der Seite «Plattformbetrieb» ihre Betriebsrolle.
+  3. `php artisan eduksx:ident-wechsel mixed --auftrag=<nummer> --kuerzel=<kürzel>` (oder `federated`) zeigt, was ruht; die zweite Person bestätigt.
+  4. Innert 7 Tagen in der Oberfläche umschalten.
+  - Zurück: Modus auf `local`, Adresse von Ident austragen, beide Verknüpfungen lösen, dann `eduksx:plattformbetrieb` für beide.
 - **Seite «Plattformbetrieb» (#321):** Mit `eduksx.access_admin.enabled` bringt der Core die Seite `rechte/plattform`
   mit (Übersicht, Antrag, Bestätigung, Überprüfung, Wiederaufnahme, Entzug, Vorschläge für Plattformrollen). Sie prüft
   die Betriebsrolle und die Frische des zweiten Faktors bei jedem Schritt selbst (`Auth\StepUp`). Status: Im Test.

@@ -58,6 +58,7 @@ final class SecurityRetention
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',
         'access.command.' => 'sensitive',      // heikle Befehle auf dem Server (Architektur §8o SB5, #555): 5 Jahre wie die Schritte der Rechteverwaltung
+        'access.cutover.' => 'sensitive',      // Bestätigung und Freigabe vor dem Wechsel zu Ident (Architektur §8p PE8, #563): 5 Jahre wie der Befehl
         'accounts.command.' => 'security',
         'breakglass.command.' => 'security',
         'access.processing.' => 'sensitive',   // eingeschränkte Bearbeitung (E84 g)
@@ -72,7 +73,7 @@ final class SecurityRetention
      * so lange wie Sicherheitsereignisse (12 Monate), die Schritte selbst nach ihrer Kategorie; technisch gescheiterte
      * Schritte (`failed`) behalten die Frist des Schritts.
      */
-    public const SHORT_WHEN_REFUSED = ['access.processing.', 'access.command.'];
+    public const SHORT_WHEN_REFUSED = ['access.processing.', 'access.command.', 'access.cutover.'];
 
     /** Aktionen, die immer als Sicherheitsereignis gelten (12 Monate): Erinnerungen und Übersichten (#338). */
     public const SHORT_ACTIONS = ['access.processing.review_due', 'access.processing.review_escalated', 'access.processing.authority_viewed'];

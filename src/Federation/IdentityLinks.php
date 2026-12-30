@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Federation\Events\IdentityLinkChanged;
@@ -24,6 +25,9 @@ use stdClass;
  */
 final class IdentityLinks
 {
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $operatorCheck = null;
+
     /** Gesperrt nach dem Lösen durch die Kontoverwaltung (VK4) oder ungeklärt nach einer Löschung beim Aussteller (VK10). */
     public const BLOCKS = 'identity_link_blocks';
 
@@ -171,11 +175,26 @@ final class IdentityLinks
         self::connect($identity, $accountId, true);
     }
 
+    /**
+     * Prüfung des Core: Hat dieses Konto lokal eine wirksame Betriebsrolle (KONZEPT-ROLLEN §8p PE3, #563)? Setzt der CoreServiceProvider.
+     *
+     * @internal
+     *
+     * @param  (Closure(string): bool)|null  $check
+     */
+    public static function operatorCheckUsing(?Closure $check): void
+    {
+        self::$operatorCheck = $check;
+    }
+
     private static function connect(Identity $identity, string $accountId, bool $confirmed): void
     {
         $accounts = Federation::accounts();
         if ($accounts instanceof ModeAccounts && ($account = $accounts->find($accountId)) !== null && $accounts->isEmergency($account)) {
             throw FederationFailed::because('link_refused');   // VK5, MX10
+        }
+        if (! $identity->platformOperator && self::$operatorCheck !== null && IdentAccounts::isIdentIssuer($identity->issuer) && (self::$operatorCheck)($accountId)) {
+            throw FederationFailed::because('operator_role_missing');   // sonst ruhte die Betriebsrolle, ohne dass Ident sie gibt (KONZEPT-ROLLEN §8p PE3)
         }
         try {
             DB::transaction(function () use ($identity, $accountId, $confirmed): void {

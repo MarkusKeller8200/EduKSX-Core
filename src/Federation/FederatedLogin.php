@@ -291,6 +291,7 @@ final class FederatedLogin
             'object_id' => $identity->objectId,
             'at' => $since ?? CarbonImmutable::now()->getTimestamp(),
         ] + ($accountId !== null ? ['account' => $accountId] : [])
+            + ($identity->platformOperator ? ['operator' => true] : [])   // nur ja oder nein, bis das Verknüpfen abgeschlossen ist (#563)
             + (($handle = self::keepOrganization($identity)) !== null ? ['organization' => $handle] : [])
             + (is_string($label = $request->attributes->get(Federation::LINK_LABEL)) ? ['label' => $label] : [])   // nur zur Anzeige (#455)
             // Abmeldung vom Anbieter während der Bestätigung (#415), nur HMAC-Werte
@@ -447,7 +448,7 @@ final class FederatedLogin
     {
         $data = self::pendingData($request);
 
-        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
+        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null, platformOperator: ($data['operator'] ?? false) === true);
     }
 
     /**

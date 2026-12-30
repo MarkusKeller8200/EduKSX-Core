@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Database\Query\Builder;
@@ -349,15 +350,22 @@ final class PlatformAssignments
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
-        self::assertAssignable(Assignment::PERSON, $subject, $role);
+        // Zwischen dem Anschluss an Ident und dem Stichtag erlaubt, damit keine Lücke entsteht (PE1, #563)
+        $transition = AccessState::connected() && ! PlatformCutover::reached() && LocalStanding::allows($subject) && ! LocalStanding::isEmergencyAccount($subject);
+        if (! $transition) {
+            self::assertAssignable(Assignment::PERSON, $subject, $role);
+        }
 
-        return DB::transaction(function () use ($subject, $role, $reference): string {
+        return DB::transaction(function () use ($subject, $role, $reference, $transition): string {
             AccessState::hold(AccessState::PLATFORM);
+            if ($transition && self::operators(null) >= self::OPERATORS_BY_ORDER) {
+                throw new AssignmentRefused(['Der Plattformbetrieb hat bereits zwei Personen. Weitere Rollen kommen aus EduKSX-Ident (PE1).']);
+            }
             $now = self::now();
             $open = self::live()->where('role', $role)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
                 ->where('valid_until', '>', self::store($now))->lockForUpdate()->get()
                 ->reject(fn (stdClass $row): bool => $row->actor === Assignment::PERSON && LocalStanding::isEmergencyAccount((string) $row->subject));   // wirken nicht (#544)
-            if ($open->count() >= self::OPERATORS_BY_ORDER) {
+            if (! $transition && $open->count() >= self::OPERATORS_BY_ORDER) {
                 throw new AssignmentRefused(['Der Plattformbetrieb hat bereits zwei Personen; weitere Rollen vergibt er selbst mit einer zweiten Person (E41).']);
             }
             if ($open->contains(fn (stdClass $row): bool => $row->subject === $subject)) {
@@ -822,13 +830,54 @@ final class PlatformAssignments
         });
     }
 
+    /**
+     * Wie viele Servicekonten haben eine Plattformrolle, die noch wirkt?
+     *
+     * @internal
+     */
+    public static function serviceAccounts(): int
+    {
+        return self::live()->where('actor', Assignment::SERVICE)->whereIn('state', [self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store(self::now()))->distinct()->count('subject');
+    }
+
+    /**
+     * Hat das Konto lokal eine Betriebsrolle, die noch nicht ruht (auch gesperrt oder nach dem Zurückspielen angehalten)? Dann verknüpft es sich erst, wenn Ident sie ihm auch gibt (PE3).
+     *
+     * @internal
+     */
+    public static function operatesLocally(string $subject): bool
+    {
+        $role = self::operatorRole();
+
+        return $role !== null && AccessState::local() && ! PlatformCutover::reached() && KnownTables::has(self::TABLE) && ! LocalStanding::isEmergencyAccount($subject)
+            && self::live()->where('role', $role)->where('actor', Assignment::PERSON)->where('subject', $subject)->whereIn('state', [self::ACTIVE, self::SUSPENDED])
+                ->where('valid_until', '>', self::store(self::now()))->exists();
+    }
+
+    /**
+     * Wie viele schon verknüpfte Konten haben die Betriebsrolle nur lokal, bevor Ident angeschlossen ist? Mit dem Anschluss
+     * wirkt sie bei ihnen sofort nicht mehr (MX2, PE3).
+     *
+     * @internal
+     */
+    public static function linkedOperators(): int
+    {
+        $role = self::operatorRole();
+        if ($role === null || ! AccessState::enabled() || ! AccessState::local() || AccessState::connected() || ! KnownTables::has(self::TABLE)) {
+            return 0;
+        }
+
+        return self::live()->where('role', $role)->where('actor', Assignment::PERSON)->whereIn('state', [self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store(self::now()))
+            ->distinct()->pluck('subject')->filter(fn (mixed $subject): bool => LocalStanding::isLinked((string) $subject))->count();
+    }
+
     /** Wirksame Betriebsrollen ausser der genannten Zuweisung. */
-    private static function operators(string $exceptId): int
+    private static function operators(?string $exceptId): int
     {
         $now = self::store(self::now());
         $count = 0;
         foreach (self::live()->where('role', self::operatorRole())->where('state', self::ACTIVE)->where('actor', Assignment::PERSON)
-            ->where('id', '<>', $exceptId)->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get() as $row) {
+            ->when($exceptId !== null, fn (Builder $query) => $query->where('id', '<>', $exceptId))->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get() as $row) {
             if (self::usable($row) && ! LocalStanding::isEmergencyAccount((string) $row->subject) && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject)
                 && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL)) {
                 $count++;
