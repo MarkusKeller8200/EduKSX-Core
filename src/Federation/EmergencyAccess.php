@@ -9,6 +9,7 @@ use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
@@ -24,6 +25,8 @@ use Throwable;
  * - Jede Änderung und jede Anmeldung steht im Sicherheitsprotokoll und geht an die Funktionsadressen aus
  *   `eduksx.federation.emergency_contacts`. Ein Fehler beim Versand hält nichts auf; er steht im Protokoll (`breakglass.notice_failed`)
  *   und unter {@see health()} auf der Systemseite.
+ * - Fallen Protokoll und Meldung zugleich aus, hält eine Datei ausserhalb der Datenbank nur den Zeitpunkt fest (#549); sie erscheint auf
+ *   der Systemseite und als Kennzahl, damit der Betrieb den Vorgang nach NK4 von Hand nachführt.
  *
  * @experimental
  */
@@ -158,7 +161,7 @@ final class EmergencyAccess
             if (! in_array($event, self::NEVER_HELD, true)) {
                 throw $e;
             }
-            Log::critical('eduksx.emergency.not_logged', ['event' => $event, 'number' => $number, 'exception' => $e::class]);
+            self::critical('eduksx.emergency.not_logged', ['event' => $event, 'number' => $number, 'exception' => $e::class]);
         }
         if ($notify) {
             $at = CarbonImmutable::now()->toIso8601String();
@@ -173,9 +176,57 @@ final class EmergencyAccess
         try {
             if (SecurityLog::installed()) {
                 SecurityLog::step('breakglass.notice_failed', null, 'failed', null, ['number' => $number, 'event' => $event], null, Actor::system());
+
+                return;
             }
         } catch (Throwable $e) {
-            Log::critical('eduksx.emergency.not_logged', ['event' => 'notice_failed', 'number' => $number, 'exception' => $e::class]);
+            self::critical('eduksx.emergency.not_logged', ['event' => 'notice_failed', 'number' => $number, 'exception' => $e::class]);
+        }
+        self::markUnnoticed($number, $event);
+    }
+
+    /**
+     * Zeitpunkte der letzten 30 Tage, an denen weder das Sicherheitsprotokoll noch die Meldung ein Ereignis festhielt (#549), älteste
+     * zuerst. Gilt je Server: Die Datei liegt im Ablageordner, nicht in der Datenbank.
+     *
+     * @return list<CarbonImmutable>
+     */
+    public static function unnoticed(): array
+    {
+        $file = self::unnoticedFile();
+        $since = CarbonImmutable::now()->subDays(self::NOTICE_DAYS)->getTimestamp();
+        $lines = is_file($file) ? (@file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []) : [];
+
+        return array_values(array_map(fn (string $line): CarbonImmutable => CarbonImmutable::createFromTimestampUTC((int) $line),
+            array_filter($lines, fn (string $line): bool => ctype_digit($line) && (int) $line >= $since)));
+    }
+
+    /** Nur Zeitpunkte, höchstens die der letzten 30 Tage; Ereignis und Nummer stehen im Anwendungsprotokoll. */
+    private static function markUnnoticed(int $number, string $event): void
+    {
+        self::critical('eduksx.emergency.unnoticed', ['event' => $event, 'number' => $number]);
+        try {
+            $file = self::unnoticedFile();
+            File::ensureDirectoryExists(dirname($file), 0750);
+            $times = array_map(fn (CarbonImmutable $at): int => $at->getTimestamp(), self::unnoticed());
+            File::replace($file, implode("\n", array_unique([...array_slice($times, -99), CarbonImmutable::now()->getTimestamp()]))."\n", 0640);
+        } catch (Throwable) {
+            // auch die Ablage ist gestört: Es bleibt das Anwendungsprotokoll
+        }
+    }
+
+    private static function unnoticedFile(): string
+    {
+        return storage_path('app/eduksx/notfallkonto-ausfall');
+    }
+
+    /** @param  array<string, int|string>  $context */
+    private static function critical(string $message, array $context): void
+    {
+        try {
+            Log::critical($message, $context);
+        } catch (Throwable) {
+            // ein gestörtes Anwendungsprotokoll hält die Anmeldung im Notfall nicht auf
         }
     }
 
@@ -204,6 +255,11 @@ final class EmergencyAccess
         }
         if (! SecurityLog::installed()) {
             $rows[] = [$needed ? 'error' : 'warning', 'Das Sicherheitsprotokoll fehlt: Anmeldungen der Notfallkonten werden nicht festgehalten. Bitte die Migrationen ausführen.'];
+        }
+        $unnoticed = self::unnoticed();
+        if ($unnoticed !== []) {
+            $rows[] = ['error', 'Sicherheitsprotokoll und Meldung sind in den letzten '.self::NOTICE_DAYS.' Tagen zugleich ausgefallen, zuletzt am '
+                .$unnoticed[count($unnoticed) - 1]->setTimezone('Europe/Zurich')->format('d.m.Y, H:i').' Uhr. Bitte im Anwendungsprotokoll nachsehen (eduksx.emergency) und den Vorgang von Hand nachführen.'];
         }
         $failed = SecurityLog::installed() ? DB::table(SecurityLog::table())->where('action', 'breakglass.notice_failed')
             ->where('occurred_at', '>=', CarbonImmutable::now('UTC')->subDays(self::NOTICE_DAYS)->format('Y-m-d H:i:s'))->count() : 0;
@@ -239,7 +295,7 @@ final class EmergencyAccess
             try {
                 Mail::to($address)->queue(new EmergencyNoticeMail($event, $number, $at));
             } catch (Throwable $e) {
-                Log::warning('eduksx.emergency.notice_failed', ['exception' => $e::class]);   // nie der Text: er kann die Adresse nennen
+                rescue(fn () => Log::warning('eduksx.emergency.notice_failed', ['exception' => $e::class]), report: false);   // nie der Text: er kann die Adresse nennen
                 if (self::$noticesFailed === $before) {
                     self::noticeFailed($number, $event);
                 }

@@ -32,11 +32,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
+use Mockery;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -333,6 +336,57 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         config(['eduksx.access_state.local_with_ident' => true, 'eduksx.access_platform.emergency_role' => null]);
         $this->store(2);
         $this->assertSame([], PlatformAssignments::effective($this->id(2)));
+    }
+
+    /** #549: Fallen Protokoll und Meldung zugleich aus, erfährt es der Betrieb ausserhalb der Datenbank, ohne Personendaten. */
+    public function test_ausfall_von_protokoll_und_meldung_ist_erkennbar(): void
+    {
+        $file = storage_path('app/eduksx/notfallkonto-ausfall');
+        File::delete($file);
+        $this->beforeApplicationDestroyed(fn () => File::delete($file));
+        $this->store(1);
+        $this->store(2);
+        $account = $this->accounts->emergencyAccount(1) ?? throw new LogicException;
+        $broken = true;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$broken): void {
+            if ($broken && str_starts_with($sql, 'insert') && str_contains($sql, SecurityLog::table())) {
+                throw new RuntimeException('gestört');
+            }
+        });
+        $mail = true;
+        Mail::shouldReceive('to')->andReturnUsing(function () use (&$mail): object {
+            return $mail ? throw new RuntimeException('technik@schule.example abgelehnt') : Mockery::mock(['queue' => null]);
+        });
+
+        $mail = false;
+        AuthMode::localLoginSucceeded($account);
+        $this->assertFileDoesNotExist($file, 'nur das Protokoll gestört: Die Meldung ging hinaus');
+
+        $mail = true;
+        Log::spy();
+        AuthMode::localLoginSucceeded($account);
+        Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context): bool => $message === 'eduksx.emergency.unnoticed' && $context === ['event' => 'login', 'number' => 1])->twice();
+        $this->assertSame(CarbonImmutable::now()->getTimestamp()."\n", File::get($file), 'nur der Zeitpunkt');
+        $this->assertStringContainsString('zugleich ausgefallen', self::checks()[2]);
+        $this->assertStringStartsWith('error: ', self::checks()[2]);
+
+        $broken = false;
+        AuthMode::localLoginSucceeded($account);
+        $this->assertCount(1, EmergencyAccess::unnoticed(), 'nur die Meldung gestört: steht im Protokoll');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(31));
+        $this->assertSame([], EmergencyAccess::unnoticed());
+    }
+
+    public function test_auch_ein_gestoertes_anwendungsprotokoll_haelt_die_anmeldung_nicht_auf(): void
+    {
+        $this->store(1);
+        $this->beforeApplicationDestroyed(fn () => File::delete(storage_path('app/eduksx/notfallkonto-ausfall')));
+        Schema::drop(SecurityLog::table());
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('x'));
+        Log::shouldReceive('warning', 'critical')->andThrow(new RuntimeException('Platte voll'));
+        AuthMode::localLoginSucceeded($this->accounts->emergencyAccount(1) ?? throw new LogicException);
+        $this->assertCount(1, EmergencyAccess::unnoticed(), 'auch ohne eingerichtetes Protokoll');
     }
 
     /** Ein gestörtes Protokoll hält weder Anmeldung noch Sperre auf; die Meldung geht trotzdem hinaus. */

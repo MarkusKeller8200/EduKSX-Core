@@ -537,6 +537,9 @@ Notfallkonten lässt sich der Anmeldemodus nicht auf `federated` oder `mixed` um
   Warteschlange einrichten: Mit `sync` wartet die Anmeldung, bis der Mailserver antwortet. Fehler zeigen die Systemprüfung
   `emergency_accounts` und das Sicherheitsprotokoll (`breakglass.notice_failed`).
 - **Gestörtes Protokoll:** Anmelden und Sperren gehen trotzdem, die Meldung auch; der Fehler steht als `critical` im Log.
+- **Protokoll und Meldung zugleich gestört (#549):** Im Log steht `critical` `eduksx.emergency.unnoticed`; die Systemprüfung `emergency_accounts`
+  und die Kennzahl `emergency_unnoticed` zeigen es 30 Tage lang. Der Zeitpunkt liegt dafür in `storage/app/eduksx/notfallkonto-ausfall`, je Server und
+  ohne Personendaten. Den Vorgang danach von Hand nachführen (NK4).
 
 ### Benutzerverwaltung
 
