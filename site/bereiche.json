@@ -382,6 +382,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Erasure",
             "rueckbezug": false
         },

@@ -668,9 +668,12 @@ return [
 
     /*
     | Abruflimit «api» je Minute (API-Standard C5): je Token, sonst je Adresse.
+    | - functions: Grenze je Minute für einzelne Funktionen (Middleware eduksx.throttle, #525), z. B.
+    |   ['eduksx-access-assignments' => 60]. Ohne Angabe gilt der Wert an der Route.
     */
     'rate_limit' => [
         'api' => (int) env('EDUKSX_RATE_LIMIT_API', 120),
+        'functions' => [],
     ],
 
     /*

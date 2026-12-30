@@ -23,7 +23,7 @@ Fehler als `application/problem+json` in `bootstrap/app.php`:
 ```
 
 Der Service-Provider wird automatisch geladen und setzt für alle Anfragen eine `X-Request-Id` und die
-Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` hat – die CORS-Voreinstellung; das Abruflimit heisst `api` (`throttle:api`, Standard 120/Min.). Konfiguration anpassen:
+Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` hat – die CORS-Voreinstellung; das Abruflimit heisst `api` (`throttle:api`, Standard 120/Min.). Seiten und Formulare drosselt ein Modul je Funktion, siehe «Drosselung je Funktion». Konfiguration anpassen:
 `php artisan vendor:publish --tag=eduksx-config`.
 
 | Baustein | Klasse | Regel |
@@ -432,6 +432,23 @@ verschlüsselt, 30 Tage). Das Modul nennt es in seinem Datenschutzhinweis als te
 
 Liste bekannter Passwörter: `EDUKSX_PASSWORD_BLOCKLIST=/pfad/liste.txt` (ein Passwort je Zeile). Externer Abgleich
 nur mit der Einstellung `auth.password_breach_check` (Vorgabe aus).
+
+### Drosselung je Funktion
+
+`throttle:30,1` von Laravel zählt alle so gedrosselten Routen einer Person zusammen: Wer auf einer Seite zügig arbeitet, sperrt sich auch die
+anderen. Die Middleware `eduksx.throttle:<name>,<je Minute>` (#525) führt je Name einen eigenen Zähler je Konto, ohne Anmeldung je Adresse,
+und legt nur pseudonyme Schlüssel in den Cache. Ohne Zahl gelten 30 je Minute.
+
+```php
+Route::post('begriffe/import', …)->middleware('eduksx.throttle:glossary-import,10');
+```
+
+Der Name beginnt mit dem Schlüssel des Moduls; `eduksx-…` gehört dem Core. Routen mit demselben Namen teilen den Zähler. Die Routen des Core
+verwenden sie ebenfalls (`eduksx-access-assignments`, `eduksx-step-up`, `eduksx-mail-test` usw., siehe `CoreServiceProvider`); der Betrieb passt
+eine Grenze unter `eduksx.rate_limit.functions` an, z. B. `['eduksx-access-assignments' => 60]`.
+
+Liegt der Zwischenspeicher in der Datenbank, entfernt der Zeitplan `eduksx-cache-prune` täglich abgelaufene Zeilen aus `cache` und `cache_locks`.
+Ein eigener Lauf dafür im Modul ist nicht mehr nötig.
 
 **Erlaubte E-Mail-Domains (#55):** Einstellung `accounts.allowed_domains` (Domains durch Komma, leer = alle, Vorgabe
 leer; mit `EDUKSX_ALLOWED_EMAIL_DOMAINS` gesperrt). Das Modul prüft beim Anlegen, Einladen und Ändern der E-Mail-Adresse,
