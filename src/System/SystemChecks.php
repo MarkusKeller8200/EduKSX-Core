@@ -25,7 +25,8 @@ use Throwable;
  * mail, queue, health (die Prüfungen von `/health` als eigener Bereich), backup (Datensicherung, #277), erasure
  * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352),
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
- * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562).
+ * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
+ * script_policy (erlaubte Skripte, #530).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -38,7 +39,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions', 'script_policy'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -133,6 +134,7 @@ final class SystemChecks
                 : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
             'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem), ModuleList::problems()),
             'browser_permissions' => self::browserPermissions(),
+            'script_policy' => self::scriptPolicy(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }
@@ -169,6 +171,29 @@ final class SystemChecks
             if ($invalid !== []) {
                 $out[] = SystemCheck::warning('Browser', $label, 'Ungültig und darum gesperrt: '.implode(', ', $invalid).'. Einzelne Seiten nennen, z. B. /diktat.');
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Erlaubte Skripte (#530): Modus und zusätzliche Quellen.
+     *
+     * @return list<SystemCheck>
+     */
+    private static function scriptPolicy(): array
+    {
+        $sources = ScriptPolicy::sources();
+        $more = $sources === [] ? '' : ' Zusätzlich erlaubt: '.implode(', ', $sources).'.';
+        $out = [match (true) {
+            ! ScriptPolicy::validMode() => SystemCheck::warning('Browser', 'Skripte', 'EDUKSX_SCRIPT_POLICY kennt nur off, report und enforce. Bis dahin meldet der Browser fremde Skripte nur.'.$more),
+            ScriptPolicy::mode() === ScriptPolicy::OFF => SystemCheck::warning('Browser', 'Skripte', 'Fremde Skripte werden weder gemeldet noch blockiert. EDUKSX_SCRIPT_POLICY=report setzen.'),
+            ScriptPolicy::mode() === ScriptPolicy::REPORT => SystemCheck::ok('Browser', 'Skripte', 'Fremde Skripte werden nur in der Konsole des Browsers gemeldet. Bleibt sie leer, mit EDUKSX_SCRIPT_POLICY=enforce blockieren.'.$more),
+            default => SystemCheck::ok('Browser', 'Skripte', 'fremde Skripte blockiert.'.$more),
+        }];
+        $invalid = ScriptPolicy::invalid();
+        if ($invalid !== []) {
+            $out[] = SystemCheck::warning('Browser', 'Skripte', 'Ungültige Quelle, darum nicht erlaubt: '.implode(', ', $invalid).'. https-Adresse ohne «*» oder Prüfsumme angeben.');
         }
 
         return $out;

@@ -2,10 +2,12 @@
 
 namespace EduKSX\Core\Tests\Feature\Http;
 
+use EduKSX\Core\Spam\SpamGuard;
 use EduKSX\Core\System\SystemCheck;
 use EduKSX\Core\System\SystemChecks;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 
 final class SecurityHeadersTest extends TestCase
 {
@@ -14,6 +16,8 @@ final class SecurityHeadersTest extends TestCase
         foreach (['ok', '/', 'diktat', 'diktat/alt', 'sitzungen/{sitzung}/aufnahme', 'sitzungen/{sitzung}'] as $uri) {
             Route::get($uri, fn () => 'ok');
         }
+        Route::get('skript', fn () => (string) Vite::cspNonce());
+        Route::get('eigener-wert', fn () => Vite::useCspNonce('EigenerEinmalwert01'));
     }
 
     public function test_headers_are_set(): void
@@ -65,6 +69,63 @@ final class SecurityHeadersTest extends TestCase
         $this->assertSame(SystemCheck::WARNING, $checks[1][1]);
         $this->assertStringContainsString('/{alles}', $checks[1][2]);
         $this->assertSame(['Standort', SystemCheck::OK, 'erlaubt auf: /stempeln'], $checks[2]);
+    }
+
+    private function scripts(string $header): string
+    {
+        return preg_match('/script-src [^;]*/', (string) $this->get('/skript')->headers->get($header), $m) === 1 ? $m[0] : '';
+    }
+
+    /** #530: ab Werk nur melden, mit `enforce` blockieren; der Einmalwert gilt je Antwort und steht in den Tags von Vite. */
+    public function test_scripts_only_from_self_or_with_nonce(): void
+    {
+        $response = $this->get('/skript');
+        $nonce = (string) $response->getContent();
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{40}$/', $nonce);
+        $response->assertHeader('Content-Security-Policy-Report-Only', "script-src 'self' 'nonce-{$nonce}'");
+        $this->assertStringNotContainsString('script-src', (string) $response->headers->get('Content-Security-Policy'));
+        $this->assertNotSame($nonce, $this->get('/skript')->getContent(), 'je Antwort neu');
+
+        config(['eduksx.security_headers.script_policy' => 'enforce']);
+        $response = $this->get('/skript');
+        $this->assertStringEndsWith("; base-uri 'self'; script-src 'self' 'nonce-{$response->getContent()}'", (string) $response->headers->get('Content-Security-Policy'));
+        $response->assertHeaderMissing('Content-Security-Policy-Report-Only');
+
+        config(['eduksx.security_headers.script_policy' => 'off']);
+        $this->assertSame(['', ''], [$this->scripts('Content-Security-Policy'), $this->scripts('Content-Security-Policy-Report-Only')]);
+    }
+
+    public function test_nonce_set_by_the_module_wins(): void
+    {
+        $response = $this->get('/eigener-wert');
+        $response->assertHeader('Content-Security-Policy-Report-Only', "script-src 'self' 'nonce-EigenerEinmalwert01'");
+    }
+
+    public function test_additional_script_sources(): void
+    {
+        $sha = "'sha256-".base64_encode(hash('sha256', 'x', true))."'";
+        config(['eduksx.security_headers.script_policy' => 'enforce', 'eduksx.system.checks' => ['script_policy'],
+            'eduksx.security_headers.script_src' => ['https://karten.example.ch/js/', $sha, '*', 'https:', 'http://karten.example.ch', 'https://*.example.ch', "'unsafe-inline'", "'unsafe-eval'", 'https://a.example.ch; object-src *', '', null]]);
+        $this->assertStringEndsWith(' https://karten.example.ch/js/ '.$sha, $this->scripts('Content-Security-Policy'));
+
+        config(['eduksx.spam' => ['provider' => 'turnstile', 'turnstile' => ['site_key' => 'k', 'secret' => 's']]]);
+        $this->assertStringContainsString(SpamGuard::TURNSTILE_FRAME, $this->scripts('Content-Security-Policy'));
+
+        $checks = SystemChecks::run();
+        $this->assertSame([SystemCheck::OK, SystemCheck::WARNING], array_column($checks, 'status'));
+        $this->assertStringContainsString("'unsafe-inline'", (string) $checks[1]->hint);
+    }
+
+    public function test_script_policy_check_names_the_mode(): void
+    {
+        config(['eduksx.system.checks' => ['script_policy']]);
+        foreach (['report' => [SystemCheck::OK, 'Konsole'], 'enforce' => [SystemCheck::OK, 'blockiert'], 'off' => [SystemCheck::WARNING, 'weder'], 'an' => [SystemCheck::WARNING, 'kennt nur']] as $mode => [$status, $text]) {
+            config(['eduksx.security_headers.script_policy' => $mode]);
+            $check = SystemChecks::run()[0];
+            $this->assertSame($status, $check->status, $mode);
+            $this->assertStringContainsString($text, (string) $check->hint);
+        }
+        $this->assertNotSame('', $this->scripts('Content-Security-Policy-Report-Only'), 'ungültiger Wert meldet weiterhin');
     }
 
     public function test_hsts_only_over_https(): void

@@ -375,7 +375,9 @@ trait AssertsConformance
         $names = array_keys(array_diff_key($plain->headers->all() + $restricted->headers->all(), $volatile));
         sort($names);
         foreach ($names as $header) {
-            $this->assertSame($plain->headers->all((string) $header), $restricted->headers->all((string) $header), "{$case}: Die Kopfzeile {$header} verrät die Einschränkung (B13 EB7).");
+            // Einmalwert für Skripte (#530): je Antwort neu, der Rest der Kopfzeile wird verglichen
+            $values = fn (TestResponse $r): array => preg_replace("/'nonce-[^']*'/", "'nonce-'", array_map(strval(...), $r->headers->all((string) $header)));
+            $this->assertSame($values($plain), $values($restricted), "{$case}: Die Kopfzeile {$header} verrät die Einschränkung (B13 EB7).");
         }
         $strip = fn (mixed $body): mixed => is_array($body) ? array_diff_key($body, ['request_id' => true]) : $body;
         $this->assertSame($strip($plain->json()), $strip($restricted->json()), "{$case}: Die Antwort verrät die Einschränkung (B13 EB7).");

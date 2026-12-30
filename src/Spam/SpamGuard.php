@@ -111,7 +111,7 @@ final class SpamGuard
     }
 
     /**
-     * Quellen, die die Sicherheitskopfzeilen für `frame-src` ergänzen (nur bei aktivem Turnstile). Wirft nie, auch
+     * Quellen, die die Sicherheitskopfzeilen für `frame-src` und `script-src` ergänzen (nur bei aktivem Turnstile). Wirft nie, auch
      * nicht bei falscher Konfiguration: die Kopfzeilen gelten für jede Antwort.
      *
      * @return list<string>
