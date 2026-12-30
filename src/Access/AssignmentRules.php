@@ -271,10 +271,12 @@ final class AssignmentRules
      * Rechte, die die Zuweisung in diesem Modul gibt: alle der eigenen Modulrollen, von den Modulrollen der
      * Elternrollen nur die vererbbaren (R27).
      *
+     * @internal
+     *
      * @param  array<array-key, mixed>  $manifest
      * @return array<string, array<array-key, mixed>> Name → Definition
      */
-    private static function abilities(Assignment $assignment, array $manifest): array
+    public static function abilities(Assignment $assignment, array $manifest): array
     {
         $defined = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
         $roles = is_array($manifest['roles'] ?? null) ? $manifest['roles'] : [];

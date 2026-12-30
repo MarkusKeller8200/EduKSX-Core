@@ -9,8 +9,8 @@ use Illuminate\Console\Command;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Zweiten Faktor auf dem Server zurücksetzen (#95, KONZEPT-ANMELDUNG ZF2): für Konten, die in der Benutzerverwaltung niemand
- * zurücksetzen kann, etwa das einzige mit den höchsten Rechten. Nur mit schriftlichem Auftrag und zwei Personen
+ * Zweiten Faktor auf dem Server zurücksetzen (#95, KONZEPT-ANMELDUNG ZF2): für Konten, die sich in der Benutzerverwaltung
+ * nicht zurücksetzen lassen: Rang 3 und 4, mehrere Organisationen oder nur eine Person der Kontoverwaltung (#554). Nur mit schriftlichem Auftrag und zwei Personen
  * (ZF10, Rollenkonzept §8o SB3); der Code erscheint einmal, bei der zweiten.
  *
  * @internal

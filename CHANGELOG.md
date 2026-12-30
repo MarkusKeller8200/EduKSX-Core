@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Sperren und Zurücksetzen nach Rang (#554):** Die Kontoverwaltung sperrt und entsperrt Konten jetzt auch ohne eigene Fachrechte, zum Beispiel jenes
+  einer Schulleitung. Massgebend ist der Rang des Kontos (`Accounts\AccountRank`), nicht mehr, wer mehr Rechte hat. Den zweiten Faktor eines
+  geschützten Kontos setzen zwei Personen zurück, immer mit Link und Code. Konten der Verwaltung und der Plattform sowie solche mit Rechten in mehreren
+  Organisationen setzt nur der Betrieb zurück. Neu ist `eduksx:konto-sperre` für Sperren, die in der Benutzerverwaltung nicht gehen. Die Person erhält beim
+  Sperren und Entsperren eine Mail. Keine Migration. **Im Modul:** `compareRights()` und `ManagedAccount::$privileged` mit `AccountRank::of()` umsetzen und bei `confirmReset()` die
+  Angabe `withCode` entfernen (Bruch); der Code kommt immer zurück und gehört auf den Bildschirm der zweiten Person.
 - **Heikle Befehle auf dem Server brauchen Kürzel und zweite Person (#555):** Neben `--auftrag` ist `--kuerzel` Pflicht. Wo ein Befehl Rechte gibt oder
   Zugang öffnet, beantragt eine Person, und eine zweite führt ihn innert 7 Tagen mit `--bestaetigen` aus; nur die erste Einrichtung in Entwicklung und
   Test geht allein. Jeder Lauf, auch der abgewiesene, steht im Sicherheitsprotokoll und geht an die Funktionsadresse. `operator_role` und

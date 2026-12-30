@@ -50,8 +50,15 @@ interface ManagedAccounts
     public function account(string $accountId, ?string $organizationId): ?ManagedAccount;
 
     /**
-     * Rechte der handelnden Person verglichen mit dem Konto: 1 = sie hat mehr, 0 = gleich viel, -1 = weniger oder nicht
-     * vergleichbar. Verglichen werden **alle** Rechte des Kontos, auch in anderen Organisationen und auf der Plattform. Im Zweifel -1.
+     * Rang der handelnden Person verglichen mit dem Rang des Kontos ({@see AccountRank}, ZF8): 1 = höher, 0 = gleich,
+     * -1 = tiefer oder nicht vergleichbar. Nicht «wer hat mehr Rechte»: Die Kontoverwaltung steht auf Rang 3, auch ohne ein
+     * Fachrecht. Es zählt der höchste Rang der letzten 7 Tage über **alle** Organisationen und die Plattform:
+     *
+     *     return AccountRank::of($actor->id, $actor->rights()) <=> AccountRank::of($accountId, $rightsOfLast7Days);
+     *
+     * Ob ein tieferes Konto auf Rang 1 oder 2 steht, sagt {@see ManagedAccount::$privileged}; beide Angaben aus denselben Rechten ableiten.
+     * -1 auch bei einem Konto mit Rechten in mehreren Organisationen, wenn das Modul sie nicht als Zuweisungen des Core führt, und im
+     * Zweifel: Dann bleibt es beim Befehl auf dem Server.
      */
     public function compareRights(Authenticatable $actor, string $accountId): int;
 
@@ -62,7 +69,7 @@ interface ManagedAccounts
     public function isLastAdministrator(string $accountId, ?string $organizationId): bool;
 
     /**
-     * Konto sperren, Grund festhalten und alle Sitzungen beenden, auch «Angemeldet bleiben». Die Sperre gilt für jeden
+     * Konto sperren, Grund festhalten (auch wenn es schon gesperrt ist: Ein Verdacht ersetzt einen harmlosen Grund) und alle Sitzungen beenden, auch «Angemeldet bleiben». Die Sperre gilt für jeden
      * Zugang: Passwort, Passkey, Ident, andere Anbieter und Zugriffstoken.
      */
     public function lock(string $accountId, string $reason): void;
