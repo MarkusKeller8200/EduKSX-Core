@@ -11,6 +11,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use ReflectionMethod;
 
@@ -134,7 +135,9 @@ final class AccessOriginTest extends TestCase
         Http::fake(['ident.example/*' => Http::response(self::origin())]);
         $this->assertNotNull(AccessOrigin::scopes(self::claim(), 'a-17'));
 
-        $kept = Cache::get(self::key('a-17'));
+        $raw = (string) Cache::get(self::key('a-17'));
+        $this->assertStringNotContainsString('class-3a', $raw);
+        $kept = json_decode(Crypt::decryptString($raw), true);
         $this->assertIsArray($kept);
         $this->assertSame(['actor', 'configuration_version', 'scopes', 'state', 'valid_from', 'valid_until'], collect($kept)->keys()->sort()->values()->all());
     }
@@ -144,10 +147,10 @@ final class AccessOriginTest extends TestCase
     {
         Http::fake(['ident.example/*' => Http::response(self::origin())]);
         $this->assertNotNull(AccessOrigin::scopes(self::claim(), 'a-17'));
-        $kept = (array) Cache::get(self::key('a-17'));
+        $kept = (array) json_decode(Crypt::decryptString((string) Cache::get(self::key('a-17'))), true);
 
         foreach ([['configuration_version' => '41'], ['state' => 'suspended'], ['valid_until' => '2026-12-17T22:30:00Z'], ['actor' => ['type' => 'person', 'subject' => '999999999999999999']]] as $n => $change) {
-            Cache::put(self::key('a-17'), [...$kept, ...$change, 'scopes' => ['class' => 'class-9z']], 60);
+            Cache::put(self::key('a-17'), Crypt::encryptString((string) json_encode([...$kept, ...$change, 'scopes' => ['class' => 'class-9z']])), 60);
             $this->assertSame(['site' => 'site-nord', 'class' => 'class-3a'], AccessOrigin::scopes(self::claim(), 'a-17'), "Fall {$n}");
             Http::assertSentCount($n + 2);
         }

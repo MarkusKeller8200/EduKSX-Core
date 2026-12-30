@@ -70,7 +70,8 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | #549 | geprüft: Der doppelte Ausfall stand bisher nur im Anwendungsprotokoll, ohne eingerichtetes Sicherheitsprotokoll gar nirgends. Umgesetzt (AM38): Systemprüfung, Kennzahl, eigener Eintrag | Im Test |
 | #560 | umgesetzt (Rollenkonzept 1.68, F132), eine Migration für Module mit Servicekonten. Module melden den Beginn einer automatischen Sperre selbst und nennen `sensitive_scopes`; Sperren aus Ident wirken weiter sofort | Im Test |
 | #559 | Kürzen umgesetzt (Rollenkonzept F133), keine Migration. Betriebe mit lokalen Rollen neben Ident setzen `EDUKSX_REST_REGISTER_BACKUP_DAYS`. Zwei Personen für `--alles-ruhen` folgen mit #555 | In Arbeit |
-| #561, #528 | nach Rollenkonzept | Offen |
+| #561 | umgesetzt (Rollenkonzept F134), Schemas auf Stand Architektur 0e52950. EduKSX-Ident #230 liefert solche Einträge nur an Module mit `standards.core` ab 0.15.0; Module nennen `pupil` bzw. `relation` des Objekts | Im Test |
+| #528 | nach Rollenkonzept | Offen |
 | #484, #496 | nach EduKSX-Architektur BA19 und BA20 | Offen |
 | #554, #555, #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |
 | #566 | zuletzt, mehrere Pull Requests | Offen |

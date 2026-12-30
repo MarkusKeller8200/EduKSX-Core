@@ -617,7 +617,7 @@ final class ProcessingRestrictions
     }
 
     /**
-     * Gibt der Claim eine dieser Modulrollen (nach dem Sperrstand)?
+     * Gibt der Claim eine dieser Modulrollen (nach dem Sperrstand)? Ein Eintrag per Verweis zählt mit: Ein Ja schliesst hier aus.
      *
      * @param  list<string>  $roles
      */

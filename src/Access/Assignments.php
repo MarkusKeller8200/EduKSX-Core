@@ -517,6 +517,19 @@ final class Assignments
     }
 
     /**
+     * Zeitpunkt des Entzugs; null, wenn die Zuweisung nicht entzogen ist.
+     *
+     * @internal für {@see LocalClaim::origin()}
+     */
+    public static function endedAt(string $id): ?DateTimeImmutable
+    {
+        self::assertLocal();
+        $ended = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('ended_at') : null;
+
+        return $ended === null ? null : self::read((string) $ended);
+    }
+
+    /**
      * Die Zuweisung als Wertobjekt oder null, wenn es sie nicht gibt. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.assignments.read`).
      */
     public static function find(string $id): ?Assignment

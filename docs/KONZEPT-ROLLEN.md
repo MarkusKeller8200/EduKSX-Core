@@ -793,7 +793,7 @@ Präzisiert ohne neuen Entscheid: Zählung in der Kurzfassung, höchstens 3 eige
 | E42 | Notfallzugriff: Meldung an Organisations-Admins, ISV und Datenschutzbeauftragte:n; Sichtung innert höchstens 5 Arbeitstagen, sonst Meldung an das Schulpräsidium | Sicherheitsprotokoll, Administration | #157 | Offen (Notfallzugriff läuft; Sichtung und Frist noch nicht umgesetzt) |
 | E43 | `sensitive` erzwingt `approval` und `audit` und schliesst Vererbung und Delegation aus; sensibel ist eine Zuweisung mit `sensitive` oder `approval`; Sammelanträge zeigen jede Person einzeln ablehnbar | Berechtigungsmanifest, Zuweisung und Zugang | #148, #156 | Im Test |
 | E44 | Zugang ohne Konto: nie privilegierte oder besonders schützenswerte Rechte, Link und Code über getrennte Kanäle (präzisiert mit E70 und E71), höchstens 90 Tage, jeder Zugriff protokolliert | Zuweisung und Zugang, Sicherheitsprotokoll | #149 | Im Test (Core); Lernende ausgenommen mit E80 |
-| E45 | Geltungsbereiche `pupil` und `relation` nie im Token, nur als serverseitiger Verweis | Claim und Entzug | #148, Ident #36 | Im Test (Core); Schema `oidc-claims` offen |
+| E45 | Geltungsbereiche `pupil` und `relation` nie im Token, nur als serverseitiger Verweis | Claim und Entzug | #148, Ident #36 | Im Test (Core), Verweis im Token: F134 |
 | E46 | Automatische Freigabe von Updates (E39) nur mit zweiter Person einschaltbar, nie für Rechte von Gästen und Servicekonten | Lebenszyklus eines Moduls | #157 | Im Test |
 | E47 | Geheimnis eines Servicekontos nur einmal angezeigt, Wechsel und Zugriffe protokolliert; `governance.*` nie zusammen mit `org_admin` oder `ict.system_admin` | Zuweisung und Zugang, Funktionstrennung | #156 | In Arbeit (Funktionstrennung im Test; Geheimnis der Servicekonten offen) |
 | E48 | Ausnahme für den letzten Admin höchstens 30 weitere Tage; Meldung auch an ISV und Datenschutzbeauftragte:n; danach Plattformbetrieb nach E25 | Zuweisung und Zugang | #156, Ident #36 | Im Test (Core); Plattformbetrieb und Ident offen |
@@ -1456,7 +1456,7 @@ Das Konzept ist beschlossen; diese Einzelheiten legt die genannte Etappe fest un
 | Inhalt und Aufbewahrung des Zugriffsprotokolls; Protokoll an `AccessAudit::using()` anschliessen; Umgang mit Sichtbarkeitsprüfungen der Oberfläche: erledigt mit E107 (Core #431, im Test) | 2c (#157) | OFFEN |
 | Vertrag des Protokollschreibers: nur durch den Core gesetzt und von Modulen nicht ersetzbar, schreibt synchron und dauerhaft; Exporte und Bekanntgaben verlangen im Manifest immer `audit`; Notfallzugriff im neuen Modell | 2c (#157) | OFFEN |
 | Gegenstelle in Ident für Abgleich und Herkunft; `sid` der Gastsitzung im Token (E56); gleiche Schreibweise der IDs (E58) | 3 (Ident #36) | OFFEN |
-| Schema `oidc-claims` Version 2 schliesst `pupil` und `relation` aus (E45) | Architektur #215 | OFFEN |
+| Schema `oidc-claims` Version 2 nennt `pupil` und `relation` nur als Verweis (E45): `scopes_by_reference`, übernommen mit F134 | Architektur #215, #318 | Im Test (Core #561) |
 | Zugang ohne Konto: `Access\GuestAccess` und `Access\GuestSession` (Link und Einmalcode nur als Hash und über verschiedene Kanäle, Ausnahmen nach E70 und E71, Code einmal verwendbar, Sperre nach Fehlversuchen, höchstens 90 Tage, Sitzung geprüft bei jeder Anfrage) | 5 (#149) | Im Test |
 | Claim eines Gastes im lokalen Betrieb aus der Gastsitzung (gemeinsame Stelle der Etappe 2b; `GuestAccess::session()` ist lokal massgebend) | 2b (#156), 5 (#149) | OFFEN |
 | Anpassung der Aufbewahrungsvorgaben (E40) durch die Organisation | vor Produktivbetrieb | OFFEN |
@@ -1836,6 +1836,20 @@ EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8h MX6, Nachtrag b und c (Core #55
 | F133 c | **Sicherungen bleiben brauchbar:** Das Register entsteht neu; die letzte alte Zeile bleibt notfalls ohne Inhalt als Marke, und ab ihr behält jede Zeile ihre frühere Kennung. So erkennt der Core weiterhin jede Sicherung innerhalb der Frist. Eine ältere weist `eduksx:wiederherstellen` ab; auf jedem anderen Weg bleibt der lokale Teil gesperrt, und es hilft nur `--alles-ruhen` | Im Test (Core #559) |
 | F133 d | **Sicherheit des Laufs:** Bei offenem Pflichtlauf, Rückstand der Datenbank oder unlesbarem Register ändert er nichts. Scheitert er, gilt das bisherige Register. Endet der Prozess mitten im Ersetzen, sperrt der Core, und der nächste tägliche Lauf oder `--anwenden` holt das bisherige zurück. Das ersetzte wird sofort gelöscht, abgelöste (`alt-…`) nach derselben Frist. Im Sicherheitsprotokoll stehen nur Anzahlen | Im Test (Core #559) |
 | F133 e | **Nach «alles ruhen»:** `eduksx:erster-admin` setzt die erste Person der Rechteverwaltung neu ein, weil ruhende Zuweisungen dabei nicht zählen. Zwei Personen für `--alles-ruhen` und die Meldung an die Schule kommen mit dem gemeinsamen Nachweis für Befehle | Zwei Personen Offen (Core #555) |
+
+### Geltungsbereich per Verweis
+
+EduKSX-Architektur `docs/KONZEPT-IDENT.md` IA14 und IA16, Schemas SP24 und SP26 (Core #561). Freigegeben von Markus per Kachel am 30.12.2026.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F134 a | **Kein Recht ohne Auflösung:** Ein Eintrag mit `scopes_by_reference` gibt kein Recht, bis der Core ihn über `v2/access-assignment` aufgelöst hat. Die Antwort muss die Bereiche des Tokens unverändert nennen, dazu `pupil` oder `relation`; sonst gilt sie nicht. In der Rechteverwaltung zählt ein solcher Eintrag nie als Befugnis für die ganze Organisation | Im Test (Core #561) |
+| F134 b | **Wann der Core fragt:** nur, wenn kein anderer Weg genügt, das Recht `pupil` oder `relation` zulässt, das Modul diesen Bereich des Objekts nennt und die übrigen Bereiche passen; dazu für die eigene Rechteübersicht. Nach einem Fehlschlag fragt er 10 Sekunden lang nicht erneut, für diese Zuweisung oder, wenn Ident nicht antwortet, für keine | Im Test (Core #561) |
+| F134 c | **Speichern:** Der Verweis steht nur in den verschlüsselten Claims der Sitzung (#221), nie in Protokoll, Meldung oder Anzeige. Vorgehaltene Geltungsbereiche sind verschlüsselt, gelten höchstens bis zum Ablauf des Tokens und werden stündlich aufgeräumt | Im Test (Core #561) |
+| F134 d | **Beendete Zuweisungen:** Der Core gibt daraus nie ein Recht, weder in der bisherigen noch in der verkürzten Form. Lokal nennt die Herkunft 30 Tage lang nur Zustand und Ende, danach nichts | Im Test (Core #561) |
+| F134 e | **Mindestversion:** Ein Modul versteht das Feld ab `standards.core` 0.15.0. Ältere Versionen weisen das ganze Token ab; Ident liefert solche Einträge darum nur an Module, die mindestens 0.15.0 nennen | Im Test (Core #561), Offen (EduKSX-Ident #230) |
+| F134 f | **Lokal ohne Ident:** Zuweisungen mit `pupil` oder `relation` stellt der Core weiterhin nicht aus (F24) | Offen |
+| F134 g | **Anmeldung:** Auch ein noch nicht aufgelöster Eintrag zählt als Zuweisung zum Modul; die Person kann sich anmelden, hat ohne Auflösung aber kein Recht daraus | Im Test (Core #561) |
 
 ## Ausblick
 

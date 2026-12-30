@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.eduksx.ch/spec/v1/connector-profile-escola-dossier.schema.json",
   "title": "EduKSX Connectors – Profil «Dokument ins Escola-Dossier legen»",
-  "description": "Profil 1.0 zum Vertrag 2.x der Connectors (Architektur #211, Connectors-Plan Schritt 7). Das Schema prüft, ob die Beschreibung der Escola-API unter `/plugin.json` die sieben Operationen des Ablaufs anbietet: anmelden, Zuordnung prüfen, Ordner lesen, PDF ablegen, Ablage zurücknehmen, abmelden. `x-eduksx-profile` nennt je Operation Methode, Pfad, Probelauf und die Fehlercodes je HTTP-Status (für Clients, maschinenlesbar); `$defs` legt die Feldnamen fest, die ein Abnehmer liest oder sendet. Feldnamen bleiben wie im Bestand (Ausnahme SP9). Weitere Felder der Antworten sind erlaubt und werden ignoriert. Stand: aus dem Code der Connectors und der Registry abgeleitet, am echten System noch nicht geprüft (Connectors #279).",
+  "description": "Profil 1.1 zum Vertrag 2.x der Connectors (Architektur #211, Connectors-Plan Schritt 7). Das Schema prüft, ob die Beschreibung der Escola-API unter `/plugin.json` die sieben Operationen des Ablaufs anbietet: anmelden, Zuordnung prüfen, Ordner lesen, PDF ablegen, Ablage zurücknehmen, abmelden. `x-eduksx-profile` nennt je Operation Methode, Pfad, Probelauf und die Fehlercodes je HTTP-Status (für Clients, maschinenlesbar); `$defs` legt die Feldnamen fest, die ein Abnehmer liest oder sendet. Feldnamen bleiben wie im Bestand (Ausnahme SP9). Weitere Felder der Antworten sind erlaubt und werden ignoriert. Stand: aus dem Code der Connectors und der Registry abgeleitet, am echten System noch nicht geprüft (Connectors #279). Neu in 1.1 (#476): drei freiwillige Operationen (`required: false`) zum zweiten Faktor und zur Liste ohne Klasse, der Fehlercode für einen fehlenden Pfad (`missing_route`) und die Regeln, mit denen ein Abnehmer Antworten prüft (`checks`).",
   "x-eduksx-profile": {
     "name": "escola-dossier",
-    "version": "1.0",
+    "version": "1.1",
     "api": "escola",
     "contract": "2",
     "headers": {
@@ -29,7 +29,8 @@
           "409": "login_not_possible",
           "422": "invalid_request",
           "429": "rate_limited"
-        }
+        },
+        "required": true
       },
       {
         "key": "two_factor",
@@ -37,6 +38,39 @@
         "path": "/api/v1/auth/2fa",
         "effect": "read",
         "dry_run": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "code_invalid",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        },
+        "required": true
+      },
+      {
+        "key": "two_factor_method",
+        "method": "POST",
+        "path": "/api/v1/auth/2fa/method",
+        "effect": "read",
+        "dry_run": false,
+        "required": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "code_invalid",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited"
+        }
+      },
+      {
+        "key": "two_factor_resend",
+        "method": "POST",
+        "path": "/api/v1/auth/2fa/resend",
+        "effect": "read",
+        "dry_run": false,
+        "required": false,
         "errors": {
           "400": "invalid_request",
           "401": "code_invalid",
@@ -59,6 +93,27 @@
           "404": "not_found",
           "422": "invalid_request",
           "429": "rate_limited"
+        },
+        "required": true
+      },
+      {
+        "key": "students_without_class",
+        "method": "GET",
+        "path": "/api/v1/students",
+        "query": {
+          "ohne_klasse": "true"
+        },
+        "effect": "read",
+        "dry_run": false,
+        "required": false,
+        "errors": {
+          "400": "invalid_request",
+          "401": "unauthorized",
+          "403": "forbidden",
+          "404": "not_found",
+          "422": "invalid_request",
+          "429": "rate_limited",
+          "503": "session_expired"
         }
       },
       {
@@ -75,7 +130,8 @@
           "422": "invalid_request",
           "429": "rate_limited",
           "503": "session_expired"
-        }
+        },
+        "required": true
       },
       {
         "key": "folder",
@@ -91,7 +147,8 @@
           "422": "invalid_request",
           "429": "rate_limited",
           "503": "session_expired"
-        }
+        },
+        "required": true
       },
       {
         "key": "upload",
@@ -107,7 +164,8 @@
           "422": "invalid_request",
           "429": "rate_limited",
           "503": "session_expired"
-        }
+        },
+        "required": true
       },
       {
         "key": "delete",
@@ -123,7 +181,29 @@
           "422": "invalid_request",
           "429": "rate_limited",
           "503": "session_expired"
-        }
+        },
+        "required": true
+      }
+    ],
+    "missing_route": {
+      "code": "route_missing",
+      "status": 404,
+      "rule": "Fehlt der Pfad beim Connector-Server, heisst der Fehler `route_missing`, nie `not_found`. Erkannt wird das an einem 404 ohne eigenen Text: `detail` fehlt, ist kein Text, ist leer oder lautet «Not Found». Jeder andere Text in `detail` bedeutet `not_found`. Ein `delete` gilt nur bei `not_found` als bereits gelöscht, bei `route_missing` nie. Fehlt eine freiwillige Operation in der Beschreibung unter `/plugin.json`, ruft der Abnehmer sie nicht auf."
+    },
+    "checks": [
+      {
+        "operation": "upload",
+        "rule": "`person_id` und `ordner_id` der Antwort sind gleich `pid` und `folder_id` des Auftrags, `probelauf` gleich dem gesendeten Wert. Sonst gilt die Ablage als nicht bestätigt; der Abnehmer meldet `invalid_response` und trägt keine Ablage ein. Er wiederholt den Auftrag nicht von selbst, weil das Dokument schon liegen kann. Weicht `person_id` ab, fordert er die handelnde Person auf, beide Dossiers zu prüfen, und hält den Vorgang ohne Namen im Protokoll fest.",
+        "code": "invalid_response"
+      },
+      {
+        "operation": "delete",
+        "rule": "Gilt nur mit `probelauf` = false; im Probelauf fehlt `geloescht`, und nichts ist gelöscht. Gelöscht ist das Dokument nur, wenn die Antwort `geloescht: true` nennt oder der Fehler `not_found` lautet. Nennt die Antwort `person_id` oder `datei_id`, müssen sie dem Auftrag entsprechen. Alles andere meldet der Abnehmer als `invalid_response` bzw. mit dem Fehlercode.",
+        "code": "invalid_response"
+      },
+      {
+        "operation": "students_without_class",
+        "rule": "Die Liste enthält Personen, die der Abnehmer nicht braucht: Er sucht darin nur nach dem eingegebenen Namen, speichert und protokolliert sie nicht und liest nur die Felder des Bausteins `student_without_class`. Der Abruf verlangt mindestens zwei Zeichen Suchtext. Übergangslösung: Sobald der Connector nach Namen filtert, ist der Filter Pflicht."
       }
     ]
   },
@@ -437,6 +517,97 @@
         "required": [
           "datei_id"
         ]
+      }
+    },
+    "two_factor_method_body": {
+      "description": "Rumpf von `two_factor_method`: eine Methode aus `methoden` der Anmeldung.",
+      "type": "object",
+      "required": [
+        "methode"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "methode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "zum Beispiel `totp`, `sms` oder `escola-app`"
+        }
+      }
+    },
+    "two_factor_method_result": {
+      "description": "Antwort von `two_factor_method`.",
+      "type": "object",
+      "required": [
+        "status",
+        "methode"
+      ],
+      "properties": {
+        "status": {
+          "const": "2fa_erforderlich"
+        },
+        "methode": {
+          "type": "string"
+        }
+      }
+    },
+    "two_factor_resend_result": {
+      "description": "Antwort von `two_factor_resend`.",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "const": "gesendet"
+        }
+      }
+    },
+    "student_without_class": {
+      "description": "Ein Eintrag der Liste von `students_without_class`.",
+      "type": "object",
+      "required": [
+        "id",
+        "nachname",
+        "vorname"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "nachname": {
+          "type": "string"
+        },
+        "vorname": {
+          "type": "string"
+        },
+        "klasse": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "«ohne Klasse» oder «zukünftig»"
+        }
+      }
+    },
+    "delete_result": {
+      "description": "Antwort von `delete` nach echtem Löschen (`probelauf=false`).",
+      "type": "object",
+      "required": [
+        "geloescht"
+      ],
+      "properties": {
+        "geloescht": {
+          "const": true
+        }
       }
     }
   }

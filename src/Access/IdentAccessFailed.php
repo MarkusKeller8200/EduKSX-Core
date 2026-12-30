@@ -13,8 +13,11 @@ use RuntimeException;
  */
 final class IdentAccessFailed extends RuntimeException
 {
-    /** @param  int|null  $status  HTTP-Status der Antwort; null, wenn keine kam oder sie nicht zur Anfrage passt */
-    public function __construct(string $message, public readonly ?int $status = null)
+    /**
+     * @param  int|null  $status  HTTP-Status der Antwort; null, wenn keine kam oder sie nicht zur Anfrage passt
+     * @param  bool  $unreachable  true: Es kam keine Antwort
+     */
+    public function __construct(string $message, public readonly ?int $status = null, public readonly bool $unreachable = false)
     {
         parent::__construct($message);
     }

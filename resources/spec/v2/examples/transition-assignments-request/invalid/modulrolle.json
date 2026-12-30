@@ -1,0 +1,15 @@
+{
+  "organization_id": "4f0c2f6e-1a55-4a57-9a41-0d2a7c1b9e10",
+  "nonce": "Zk3vQ9s1LmN8pR2tUwXy",
+  "assignments": [
+    {
+      "sub": "312345678901234567",
+      "function_role": "primary_office",
+      "scope": {
+        "transition_class": "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d"
+      },
+      "sending_organization": "0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a",
+      "valid_until": "2027-07-31"
+    }
+  ]
+}

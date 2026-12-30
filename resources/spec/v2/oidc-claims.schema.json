@@ -541,7 +541,6 @@
       "description": "Eine Modulrolle aus genau einer Zuweisung. Dieselbe Modulrolle über mehrere Wege ergibt mehrere Einträge.",
       "required": [
         "role",
-        "scopes",
         "inherited",
         "assignment"
       ],
@@ -644,6 +643,10 @@
             }
           }
         },
+        "scopes_by_reference": {
+          "const": true,
+          "description": "Beschlossen am 28.12.2026 (#318, KONZEPT-IDENT IA14): Die Zuweisung trägt zusätzlich einen Geltungsbereich pupil oder relation, der nie im Token steht. scopes nennt dann nur die übrigen Bereiche und fehlt, wenn es keine gibt. Der Core löst den Verweis über v2/access-assignment auf; bis dahin und bei jedem Fehler gibt der Eintrag kein Recht. Fehlt das Feld, sind die Geltungsbereiche vollständig. Ident liefert es nur an Module, deren Steckbrief eine passende Version des Core nennt."
+        },
         "inherited": {
           "type": "boolean",
           "description": "true, wenn die Modulrolle über eine Elternrolle kommt; der Core filtert dann nicht vererbbare Rechte am einzelnen Recht (R27)."
@@ -690,6 +693,25 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "required": [
+              "scopes_by_reference"
+            ]
+          },
+          "then": {
+            "properties": {
+              "origin": {
+                "const": "function"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "scopes"
+            ]
+          }
+        },
         {
           "if": {
             "properties": {

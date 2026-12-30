@@ -167,6 +167,38 @@ final class AccessResolver
     }
 
     /**
+     * Zuweisungen per Verweis (IA14), deren Auflösung diese Frage noch ändern kann, auch über das Grundrecht (E77 h). Für alle
+     * anderen fragt der Core Ident nicht: Jeder Abruf nennt Ident die Zuweisung und wird dort protokolliert.
+     *
+     * @internal für {@see AccessCheck}
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  list<ClaimEntry>  $entries
+     * @param  list<string>|null  $types  Typen einer Abfrage ({@see scopes()}); null bei der Prüfung eines Objekts
+     * @return list<string>
+     */
+    public static function unresolved(array $manifest, array $entries, AccessRequest $request, ?array $types = null): array
+    {
+        $entries = array_values(array_filter($entries, fn (ClaimEntry $entry): bool => $entry->scopesByReference));
+        if ($entries === [] || array_intersect(ScopeTypes::NEVER_IN_TOKEN, $types ?? array_keys($request->scopes)) === [] || AccessManifest::structureProblems($manifest) !== []) {
+            return [];
+        }
+        $abilities = (array) $manifest['abilities'];
+        $out = [];
+        foreach (array_filter([$request->ability, AccessManifest::baseOf($request->ability, $abilities)], is_string(...)) as $name) {
+            $ability = $abilities[$name] ?? null;
+            foreach (is_array($ability) ? self::candidates($manifest, $entries, $name) : [] as $entry) {
+                if (self::pathProblem($ability, $entry) === AccessDecision::SCOPE_UNRESOLVED
+                    && ($types === null ? self::scopeProblem($entry, $request) === null : array_diff(array_keys($entry->scopes), $types, ['organization']) === [])) {
+                    $out[$entry->assignment] = $entry->assignment;
+                }
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /**
      * Rechte je Eintrag, unabhängig von einem Objekt: was dieser Weg in seinem eigenen Geltungsbereich gibt. Der zweite Faktor
      * gilt als bestätigt, weil ihn erst die Aktion verlangt.
      *
@@ -322,11 +354,14 @@ final class AccessResolver
         if (($ability['expiry_required'] === true || ($entry->delegated && ($ability[AccessManifest::ELEVATED] ?? false) === true)) && $entry->validUntil === null) {
             return AccessDecision::EXPIRY_REQUIRED;
         }
-        if ($entry->scopes === [] || array_diff(array_keys($entry->scopes), (array) $ability['scope_types']) !== []) {
+        $types = (array) $ability['scope_types'];
+        if (($entry->scopes === [] && ! $entry->scopesByReference) || array_diff(array_keys($entry->scopes), $types) !== []
+            || ($entry->scopesByReference && array_intersect(ScopeTypes::NEVER_IN_TOKEN, $types) === [])) {
             return AccessDecision::SCOPE_TYPE;
         }
 
-        return null;
+        // per Verweis (IA14): Die Geltungsbereiche sind unvollständig, ohne Auflösung gibt der Eintrag kein Recht
+        return $entry->scopesByReference ? AccessDecision::SCOPE_UNRESOLVED : null;
     }
 
     /** Grund, warum das Objekt nicht in allen Geltungsbereichen der Zuweisung liegt; null, wenn es darin liegt. */

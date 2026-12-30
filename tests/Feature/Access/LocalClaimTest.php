@@ -13,6 +13,8 @@ use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\ClaimEntry;
 use EduKSX\Core\Access\LocalClaim;
 use EduKSX\Core\Access\RoleClaim;
+use EduKSX\Core\Module;
+use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use LogicException;
@@ -277,7 +279,22 @@ final class LocalClaimTest extends TestCase
         $this->assertSame('locked', LocalClaim::origin(self::ORG, $id)['state'] ?? null);
 
         Assignments::revoke($id, 'konto-1');
-        $this->assertSame('revoked', LocalClaim::origin(self::ORG, $id)['state'] ?? null);
+        $this->assertSame(['organization_id' => self::ORG, 'module' => Module::key(), 'assignment' => $id, 'state' => 'revoked', 'ended_at' => '2026-12-18T08:00:00Z'], LocalClaim::origin(self::ORG, $id));
+        $this->assertNull(AccessOrigin::of($issued, $id));
+    }
+
+    /** KONZEPT-IDENT IA16: Von einer beendeten Zuweisung bleiben 30 Tage lang nur Zustand und Ende, danach nichts. */
+    public function test_ended_assignment_names_only_its_end(): void
+    {
+        $id = Assignments::request(self::assignment(), 'konto-1');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-08-01T00:00:00Z'));
+
+        $origin = LocalClaim::origin(self::ORG, $id);
+        $this->assertSame(['organization_id' => self::ORG, 'module' => Module::key(), 'assignment' => $id, 'state' => 'expired', 'ended_at' => '2027-08-01T00:00:00Z'], $origin);
+        $this->assertSame([], Schemas::errors('access-assignment', $origin, 'v2'));
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-08-31T00:00:01Z'));
+        $this->assertNull(LocalClaim::origin(self::ORG, $id));
     }
 
     /** E43, R27: Die Herkunft einer genehmigten Zuweisung nennt die Freigabe; ein offener Antrag hat keine Herkunft. */

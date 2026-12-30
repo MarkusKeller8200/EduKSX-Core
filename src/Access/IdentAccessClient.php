@@ -233,7 +233,7 @@ final class IdentAccessClient
             $client = Http::withToken($token)->acceptJson()->timeout(self::TIMEOUT)->connectTimeout(self::TIMEOUT)->withoutRedirecting();
             $response = $method === 'post' ? $client->asJson()->post("{$base}/api/v1/{$path}", $data) : $client->get("{$base}/api/v1/{$path}", $data);
         } catch (Throwable $e) {
-            throw new IdentAccessFailed('Ident: nicht erreichbar ('.class_basename($e).').');
+            throw new IdentAccessFailed('Ident: nicht erreichbar ('.class_basename($e).').', null, true);
         }
         if ($response->status() !== $status) {
             throw new IdentAccessFailed('Ident: Antwort '.$response->status().'.', $response->status());

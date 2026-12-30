@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v2/transition-claims.schema.json",
+  "title": "EduKSX – Einlösecodes für Personen im Übertritt, Antwort (Version 2)",
+  "description": "Antwort von Ident auf `POST` und `GET /api/v1/transitions/{transition_id}/claims` (KONZEPT-IDENT §3d UT14, IA13). Je Einlösecode nennt Ident nur, ob er eingelöst ist. Die Antwort nennt nie ein Subjekt, einen Namen oder den Grund, warum ein Code nicht eingelöst ist; verfallene, zurückgezogene und verbrauchte Codes sind gelöscht und fehlen. `redeemed` darf die Registry nur der bestätigenden Schulverwaltung der aufnehmenden Schule zeigen, nie der vorschlagenden Leitung (UT6, EL10). Ident sendet `Cache-Control: no-store`.",
+  "type": "object",
+  "required": [
+    "transition_id",
+    "organization_id",
+    "generated_at",
+    "claims",
+    "redeem_url"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "transition_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Kennung des Übertritts aus dem Pfad."
+    },
+    "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Aufnehmende Organisation."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "claims": {
+      "type": "array",
+      "maxItems": 1000,
+      "description": "Höchstens 1000 hinterlegte Codes je Übertritt (IA13).",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Kennung aus der Anfrage."
+          },
+          "state": {
+            "enum": [
+              "open",
+              "redeemed"
+            ],
+            "description": "`open`: hinterlegt, noch nicht eingelöst. `redeemed`: Eine Person hat den Code mit ihrem Konto eingelöst; Rechte hat sie damit nicht, erst die Bestätigung nach UT14 gibt sie."
+          }
+        }
+      }
+    },
+    "redeem_url": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 300,
+      "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[^?#@]*$",
+      "description": "Adresse der Einlöseseite von Ident, ohne Code, ohne Abfrage und ohne Fragment (UT16). Die Registry hängt den Einlösecode als Fragment an und verwendet die Adresse nur, wenn sie beim eingetragenen Ursprung von Ident liegt. Kein Benutzerteil in der Adresse; die Registry vergleicht Schema, Host und Port nach dem Zerlegen, nie als Zeichenfolge."
+    }
+  }
+}

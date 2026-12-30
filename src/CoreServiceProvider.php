@@ -5,6 +5,7 @@ namespace EduKSX\Core;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAudit;
+use EduKSX\Core\Access\AccessOrigin;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
@@ -263,6 +264,7 @@ final class CoreServiceProvider extends ServiceProvider
                 if (AccessState::enabled() && AccessState::ident() && IdentAccessClient::configured()) {
                     $schedule->command('eduksx:zugriffsstand')->everyMinute()->name('eduksx-access-state')->withoutOverlapping(2);
                     $schedule->command('eduksx:zugriffsstand --voll')->dailyAt('03:40')->name('eduksx-access-state-full');
+                    $schedule->call(fn () => AccessOrigin::prune())->hourlyAt(6)->name('eduksx-access-origin-prune');
                 }
                 if (IdentReconciliation::enabled()) {
                     // Bestandsabgleich (#310): prüft alle 15 Minuten, ob er fällig ist (Startzeit je Instanz, BA4/BA13)

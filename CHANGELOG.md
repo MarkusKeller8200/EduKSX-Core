@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Zuweisung zu einem einzelnen Kind (#561, #568):** Der Core versteht Einträge im Token, deren Geltungsbereich Ident nur als Verweis nennt
+  (`scopes_by_reference`). Er löst den Verweis bei Ident auf, sobald eine Prüfung ihn braucht; bis dahin und bei jedem Fehler gibt der Eintrag kein
+  Recht. Vorgehaltene Geltungsbereiche sind jetzt verschlüsselt und werden stündlich aufgeräumt. Schemas der Plattform nachgeführt; eine beendete
+  Zuweisung nennt nur noch Zustand und Ende. Keine Migration. **Im Modul:** bei `AccessRequest` das Kind (`pupil`) bzw. die Beziehung (`relation`) des
+  Objekts nennen und beide Typen in `scope_types` aufnehmen, wo sie gelten sollen. Ident liefert solche Einträge nur an Module, deren Steckbrief
+  unter `standards.core` mindestens 0.15.0 nennt.
 - **Ruheregister wird gekürzt (#559):** Der Betrieb trägt mit `EDUKSX_REST_REGISTER_BACKUP_DAYS` ein, wie alt seine älteste Sicherung ist, die
   sich noch zurückspielen lässt. Danach, frühestens nach 30 Tagen, entfernt der tägliche Lauf alte Einträge und abgelöste Register; was noch
   gilt, bleibt. Die neue Systemprüfung `rest_register` zeigt den Stand. **Im Betrieb:** Angabe **vor** dem Update setzen. Ohne sie wird nichts gekürzt,
