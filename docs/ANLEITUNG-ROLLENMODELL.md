@@ -434,8 +434,8 @@ php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer> --kuer
 php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer> --kuerzel=<kürzel>
 ```
 
-Dasselbe gilt für `admin-entsperren`, `manifest-freigeben`, `notfallkonto anlegen` und `zuruecksetzen`, `notfallkonto-rolle`, `zweiter-faktor`,
-`sperre-aufheben` sowie `ruheregister --alles-ruhen` und `--freigeben`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen das Sperren und
+Dasselbe gilt für `admin-entsperren`, `manifest-freigeben`, `notfallkonto anlegen` und `zuruecksetzen`, `notfallkonto-rolle`, `zweiter-faktor`, `konto-sperre --aufheben`,
+`sperre-aufheben` sowie `ruheregister --alles-ruhen` und `--freigeben`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen `konto-sperre --grund`, das Sperren und
 Entfernen eines Notfallkontos, das Entfernen seiner Rolle und `rollen-uebernehmen`. Der Betrieb gleicht die Einträge monatlich mit dem
 Anmeldeprotokoll des Servers ab, durch eine Person, die keinen dieser Befehle ausgeführt hat.
 

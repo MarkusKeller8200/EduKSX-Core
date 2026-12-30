@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
@@ -1305,6 +1306,44 @@ final class Assignments
         }
 
         return AssignmentRules::privileged($assignment, self::manifest((string) $row->organization_id));
+    }
+
+    /**
+     * Was die Kennungen seit `$since` in irgendeiner Organisation hatten, haben, bekommen oder beantragt haben, auch ruhend
+     * oder gesperrt, mit den Zuordnungen, die in dieser Zeit galten. Nur abgelehnte Anträge zählen nie. Eine eigene Rolle, deren
+     * Elternkette sich nicht mehr auflösen lässt (archiviert), gilt als `sensitive`.
+     *
+     * @internal Rang eines Kontos (KONZEPT-ANMELDUNG ZF8, #554)
+     *
+     * @param  list<string>  $subjects
+     * @return list<array{organization: string, roles: list<string>, sensitive: bool, abilities: array<string, array<array-key, mixed>>}>
+     */
+    public static function heldSince(array $subjects, DateTimeImmutable $since): array
+    {
+        if (! KnownTables::has(self::TABLE)) {
+            return [];
+        }
+        $from = self::store($since);
+        $rows = DB::table(self::TABLE)->where('actor', Assignment::PERSON)->whereIn(DB::raw('lower(subject)'), array_map(strtolower(...), $subjects))
+            ->where('state', '<>', self::REJECTED)
+            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $from))
+            ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>=', $from))->orderBy('id')->get();
+        $held = [];
+        $manifests = [];
+        foreach ($rows as $row) {
+            $organizationId = (string) $row->organization_id;
+            $manifests[$organizationId] ??= [self::manifest($organizationId), ...RoleMappings::formerManifests($organizationId, $from)];
+            $assignment = self::assignment($row);
+            $role = (string) $assignment->functionRole;
+            $abilities = [];
+            foreach ($manifests[$organizationId] as $manifest) {
+                $abilities += AssignmentRules::abilities($assignment, $manifest);
+            }
+            $held[] = ['organization' => $organizationId, 'roles' => array_values(array_unique([$role, ...CustomRoles::sources($organizationId, $role)])),
+                'sensitive' => (bool) $row->sensitive || (RoleCatalog::isCustomKey($role) && ! isset(CustomRoles::parents($organizationId)[$role])), 'abilities' => $abilities];
+        }
+
+        return $held;
     }
 
     /** Zuweisungen, die nicht ruhen. */

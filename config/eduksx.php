@@ -120,11 +120,13 @@ return [
     | Benutzerverwaltung (#95, KONZEPT-ANMELDUNG §3c): `Accounts\AccountManagement`, Konten über die gebundene Schnittstelle ManagedAccounts.
     | - contact: Funktionsadresse, die jedes Zurücksetzen eines zweiten Faktors gemeldet erhält (ZF7); ohne sie geht es nicht
     | - link: Pfad der Seite «Zweiten Faktor einrichten» im Modul; der Token wird als letzter Teil angehängt
+    | - locks_per_day: so viele Konten sperrt oder entsperrt eine Person innert 24 Stunden (#554)
     | Tabelle: php artisan vendor:publish --tag=eduksx-account-management-migrations
     */
     'account_management' => [
         'contact' => env('EDUKSX_ACCOUNT_CONTACT'),
         'link' => 'konto/zweiter-faktor',
+        'locks_per_day' => 50,
     ],
 
     /*

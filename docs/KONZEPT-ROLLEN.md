@@ -1706,13 +1706,13 @@ F122 b bis h hat der Core bei der Umsetzung und nach der Datenschutzprüfung fes
 | --- | --- | --- |
 | E122 | Drei Rechte in der Organisation: `accounts.view` (feste Feldliste), `accounts.lock` (sperren, entsperren) und `accounts.reset_factor` (zweiten Faktor zurücksetzen, als zweite Person bestätigen). Alle sind privilegiert; das Modul nennt sie in seinem Manifest. Ergänzt E100 und erledigt F99 c | Im Test (Core #95) |
 | F122 a | **Zweite Person (PP6):** nur bei privilegierten Konten, Antrag 7 Tage. Beim Bestätigen gelten alle Regeln nochmals, und die erste Person muss das Recht noch haben. Wird sie gesperrt, verfallen ihre Vorgänge | Im Test (Core #95) |
-| F122 b | **Rang (ZF2):** Zurücksetzen nur bei weniger Rechten, sperren auch bei gleich vielen. Nie das eigene Konto, ein Notfallkonto oder das letzte Konto der Verwaltung | Im Test (Core #95) |
+| F122 b | *(seit 0.15.0 gilt F137.)* **Rang (ZF2):** Zurücksetzen nur bei weniger Rechten, sperren auch bei gleich vielen. Nie das eigene Konto, ein Notfallkonto oder das letzte Konto der Verwaltung | Im Test (Core #95) |
 | F122 c | **Kein Umweg:** Bis die Person den neuen Faktor über den Link eingerichtet hat, öffnet das Passwort allein keine Sitzung, auch nach Verfall des Links (`mustUseLink()`). Wird das Konto nach dem Zurücksetzen privilegiert, gilt der Link ohne zweite Person nicht | Im Test (Core #95) |
 | F122 d | **Postfach nie allein:** Link und Passwort oder Link und persönlich übergebener Code. Nach einem Zurücksetzen des Passworts per Mail geht es 7 Tage nur mit Code, nach einer fremden Änderung der Adresse 7 Tage gar nicht | Im Test (Core #95) |
 | F122 e | **Protokoll:** `accounts.*` mit handelndem und betroffenem Konto, Vorgang und Grundschlüssel; 1 Jahr. Ohne Protokoll kein Zurücksetzen und kein Entsperren; Sperren geht immer | Im Test (Core #95) |
 | F122 f | **Sperrgrund:** vier feste Schlüssel, kein Freitext; sichtbar nur mit `accounts.lock` | Im Test (Core #95) |
 | F122 g | **Begrenzung (ZF7):** höchstens fünf Vorgänge je handelnder Person in 24 Stunden, auch als zweite Person | Im Test (Core #95) |
-| F122 h | **Auf dem Server (ZF2):** `eduksx:zweiter-faktor` für Konten, die niemand mit mehr Rechten zurücksetzen kann; schriftlicher Auftrag, immer mit Code; seit F136 mit zweiter Person | Im Test (Core #95, #555) |
+| F122 h | **Auf dem Server (ZF2):** `eduksx:zweiter-faktor` für Konten, die sich in der Benutzerverwaltung nicht zurücksetzen lassen (F137 g); schriftlicher Auftrag, immer mit Code; seit F136 mit zweiter Person | Im Test (Core #95, #555) |
 
 ## Entscheide 1.59
 
@@ -1884,6 +1884,22 @@ Festlegungen der Umsetzung.
 | F136 h | **Manifest (SB7):** `operator_role` und `grant_ability` stehen im Manifest und werden geprüft. Die Konfiguration gilt nur noch, solange das Manifest nichts nennt; bei Widerspruch gilt keine | Im Test (Core #555) |
 | F136 i | **Nicht umgestellt:** `anmeldemodus local`, `passkey-durchsetzung off`, `verknuepfungen-pruefen` und die Entscheide in `bestandsabgleich` behalten ihren eigenen Nachweis. Ob §8o sie meint, ist zu klären | ZU PRÜFEN |
 | F136 j | **Grenze (SB1, SB4):** Persönliche Anmeldung am Server und den monatlichen Abgleich mit dem Anmeldeprotokoll stellt der Betrieb sicher; das Kürzel ist kein Beweis (Folgenabschätzung Risiko 48) | Offen (Betrieb) |
+
+Rang eines Kontos beim Sperren und Zurücksetzen (EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` ZF2, ZF6, ZF8 bis ZF10, Core #554). Freigegeben von
+Markus per Kachel am 30.12.2026; keine neuen Entscheide, nur Festlegungen der Umsetzung. F122 b und die Dauer in ZF6 gelten damit nicht mehr wie bisher.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F137 a | **Rang (ZF8):** `Accounts\AccountRank` leitet ihn aus dem Manifest ab: 1 kein privilegiertes Recht, 2 privilegiertes, besonders schützenswertes oder erhöht geschütztes Recht oder Kontrollrecht, 3 `accounts.*`, ändernde und genehmigende `access.*`, `org_admin` und Verwaltung der Servicekonten, 4 Plattformrolle, Notfallzugriff oder Notfallkonto. Ein unbekanntes Recht zählt als 2 | Im Test (Core #554) |
+| F137 b | **Zeitraum:** höchster Rang der letzten 7 Tage über alle Organisationen, mit den Zuordnungen, die in dieser Zeit galten; auch ruhend, gesperrt, beantragt und künftig, dazu Rollenanträge des Moduls. Abgelehntes zählt nicht | Im Test (Core #554) |
+| F137 c | **Ident:** Die Rechte eines verknüpften Kontos stehen nur im Token; ihr Stand gilt darum immer als unbekannt, mindestens Rang 3, auch 7 Tage nach dem Lösen oder dem Ende des Anschlusses | Im Test (Core #554) |
+| F137 d | **Anschluss des Moduls:** `compareRights()` vergleicht `AccountRank::of()` beider Konten; `privileged` heisst mindestens Rang 2. Es zählt der höhere Rang aus Core und Modul; Rechte der Verwaltung fragt der Core zusätzlich mit `hasRight()`. Ein Konto mit Rechten in mehreren Organisationen, die der Core nicht kennt, meldet das Modul mit -1 | Im Test (Core #554) |
+| F137 e | **Sperren (ZF9):** bis und mit Rang 3. Hat ein Konto Rechte in mehreren Organisationen, sperrt nur der Betrieb, weil die Sperre des Moduls überall gilt. Höchstens 50 Vorgänge je Person in 24 Stunden (`locks_per_day`) | Im Test (Core #554) |
+| F137 f | **Entsperren (ZF9):** Als Sicherheitsvorfall zählt jeder Grund ausser Austritt, nicht mehr gebraucht und Wunsch der Person. Wer gesperrt hat, liest der Core aus dem Sicherheitsprotokoll; ist es nicht bekannt oder passt der Eintrag nicht zur jetzigen Sperre, bleibt der Betrieb. Ein Verdacht ersetzt bei einem gesperrten Konto den harmlosen Grund, nie umgekehrt | Im Test (Core #554) |
+| F137 g | **Zurücksetzen (ZF10):** Rang 1 eine Person; Rang 2 zwei Personen, immer mit Link und Code, danach 7 Tage keine Änderung von Adresse oder Passwort durch eine der beiden. Rang 3 und 4, mehrere Organisationen oder keine zweite Person: Befehl | Im Test (Core #554) |
+| F137 h | **Befehle:** neu `eduksx:konto-sperre` mit `--grund` (eine Person, auch bei gestörtem Protokoll) oder `--aufheben` (zwei Personen). `eduksx:zweiter-faktor` bleibt für jeden Rang bei zwei Personen: strenger als ZF10, dafür verrät der Befehl keinen Rang | Im Test (Core #554) |
+| F137 i | **Meldungen und Abweisung:** Die Person erfährt Sperren und Entsperren ohne den Grund, ab Rang 2 auch die Funktionsadresse. Jede Abweisung wegen des Kontos lautet gleich und steht ohne Grund im Protokoll (`accounts.refused`), eine ausgefallene Meldung als `accounts.notice_failed` | Im Test (Core #554) |
+| F137 j | **Sperren von Konten aus Ident:** Ob ein solches Konto Rechte in mehreren Organisationen hat, weiss der Core nicht; die Kontoverwaltung kann es darum sperren, und die Sperre gilt überall (ZF9 verlangt dann den Betrieb). Vorläufig so, damit eine Notsperre möglich bleibt | ZU PRÜFEN |
 
 ## Ausblick
 

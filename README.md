@@ -551,17 +551,33 @@ KONZEPT-ANMELDUNG ZF1 bis ZF7 und PP6). Einladen und Freigeben laufen über `Acc
 Links in allen Mails dazu beginnen mit `APP_URL`, nie mit der Adresse der Anfrage: Ein Modul unter mehreren Adressen verschickt immer diese (#520).
 
 - **Rechte:** `accounts.view`, `accounts.lock` und `accounts.reset_factor`, alle privilegiert, im Manifest des Moduls. Sperren, Entsperren und
-  Zurücksetzen verlangen einen frischen zweiten Faktor. Das eigene Konto, Notfallkonten und Konten mit mehr Rechten sind ausgenommen,
-  beim Zurücksetzen auch solche mit gleich vielen.
+  Zurücksetzen verlangen einen frischen zweiten Faktor. Das eigene Konto ist ausgenommen.
+- **Rang des Kontos (#554, ZF8 bis ZF10):** Massgebend ist, wie geschützt ein Konto ist, nicht, wer mehr Rechte hat:
+
+  | Rang | Konto | Sperren und entsperren | Zweiten Faktor zurücksetzen |
+  | --- | --- | --- | --- |
+  | 1 | ohne privilegiertes Recht | eine Person | eine Person |
+  | 2 | geschützt, z. B. Schulleitung, Sonderpädagogik | eine Person; nach einem Verdacht entsperrt nur eine andere | zwei Personen, Link und Code |
+  | 3 | Konto- oder Rechteverwaltung, auch genehmigend | wie Rang 2, nie das letzte Verwaltungskonto | nur auf dem Server |
+  | 4 | Plattformrolle, Notfallkonto | nur auf dem Server | nur auf dem Server |
+
+  Konten mit Rechten in mehreren Organisationen verwaltet immer der Betrieb. Eine Abweisung sagt nur, dass es hier nicht geht. Im Modul:
+  `compareRights()` gibt `AccountRank::of($person, $rechte) <=> AccountRank::of($konto, $rechteDerLetzten7Tage)` zurück. Zuweisungen, Plattformrollen
+  und Verknüpfungen mit Ident rechnet der Core selbst mit. `ManagedAccount::$privileged` aus denselben Rechten ableiten:
+  `AccountRank::of($konto, $rechteDerLetzten7Tage) > AccountRank::NORMAL`; nur daran erkennt der Core Rang 2.
 - **Im Modul anschliessen:** `ManagedAccounts` umsetzen und im ServiceProvider binden; die Pflichten stehen an der Schnittstelle. `EDUKSX_ACCOUNT_CONTACT`
   nennt die Funktionsadresse für die Kontrolle, ohne sie ist das Zurücksetzen gesperrt. `APP_URL` muss stimmen, daraus entsteht der Link.
 - **Zurücksetzen:** `resetFactor()` löscht alle Faktoren samt Passkeys und beendet die Sitzungen. Der Link (60 Minuten, einmal) geht an die Adresse
   der Person; einrichten kann sie nur mit Link **und** Passwort oder Code. Mit `withCode: true` erscheint der Code einmal auf dem
   Bildschirm und wird persönlich übergeben, nie per Mail. Wurde das Passwort in den letzten 7 Tagen per Mail zurückgesetzt, geht es nur
   mit Code; nach einer fremden Änderung der Adresse 7 Tage lang gar nicht.
-- **Auf dem Server:** Hat niemand mehr Rechte als das Konto, setzt `php artisan eduksx:zweiter-faktor <konto> --organisation=<id> --auftrag=<nummer> --kuerzel=<kürzel>`
-  zurück, immer mit Code und einer zweiten Person, die mit `--bestaetigen` ausführt (#555).
-- **Zweite Person:** Bei einem privilegierten Konto wartet der Antrag 7 Tage (`pendingResets()`, `confirmReset()`, `rejectReset()`).
+- **Auf dem Server:** Geht es in der Benutzerverwaltung nicht, setzt `php artisan eduksx:zweiter-faktor <konto> --organisation=<id> --auftrag=<nummer> --kuerzel=<kürzel>`
+  zurück, immer mit Code und einer zweiten Person, die mit `--bestaetigen` ausführt (#555). Sperren geht mit `eduksx:konto-sperre <konto> --grund=<grund>` allein, entsperren mit
+  `--aufheben` nur zu zweit.
+- **Zweite Person:** Bei einem geschützten Konto wartet der Antrag 7 Tage (`pendingResets()`, `confirmReset()`, `rejectReset()`). Den Code zeigt das
+  Modul der zweiten Person; sie übergibt ihn persönlich.
+- **Meldungen:** Sperren und Entsperren melden sich bei der Person, ab Rang 2 auch bei der Funktionsadresse. Je Person sind höchstens 50 solche Vorgänge in
+  24 Stunden möglich (`eduksx.account_management.locks_per_day`).
 - **Seite hinter dem Link** (`eduksx.account_management.link`): `inspect()` sagt, was die Person eingeben muss, `completeReset()` prüft und ruft den
   Abschluss des Moduls auf, der den neuen Faktor speichert.
 - **Bei jeder Anmeldung** und vor jedem Einrichten eines Faktors `AccountManagement::mustUseLink($id)` fragen: Bei `true` öffnet das Passwort keine

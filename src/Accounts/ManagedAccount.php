@@ -14,8 +14,8 @@ final readonly class ManagedAccount
      * @param  list<string>  $roles  Bezeichnungen der Rollen für die Anzeige
      * @param  string|null  $lockReason  Schlüssel aus {@see AccountManagement::LOCK_REASONS} oder ein eigener des Moduls, nie Freitext; ihn sieht nur, wer sperren darf
      * @param  bool  $secondFactor  hat das Konto irgendeinen zweiten Faktor? Nie, welchen
-     * @param  bool  $privileged  hat es privilegierte Rechte, in **irgendeiner** Organisation oder auf der Plattform, oder hatte es solche in den
-     *                            letzten 7 Tagen? Dann bestätigt beim Zurücksetzen eine zweite Person. Im Zweifel true
+     * @param  bool  $privileged  `AccountRank::of($id, $rechteDerLetzten7Tage) > AccountRank::NORMAL`: hat es privilegierte, besonders schützenswerte oder erhöht geschützte Rechte, in **irgendeiner** Organisation oder auf der Plattform, oder hatte es solche in den
+     *                            letzten 7 Tagen? Dann hat es mindestens Rang 2 ({@see AccountRank}). Im Zweifel true
      * @param  bool  $emergency  Notfallkonto; ohne Vorgabe, damit das Modul es nicht vergisst
      * @param  bool  $unlockable  false, wenn die Sperre nicht hier endet (z. B. von Ident oder nach Ablauf einer Frist)
      */
