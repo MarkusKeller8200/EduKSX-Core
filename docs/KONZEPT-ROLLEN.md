@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-28 (Version 1.66, nach Version 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2026-12-28 (Version 1.67, nach Version 0.13.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -972,7 +972,7 @@ Rechte der Schutzklasse `system` bleiben auch im Plattformkontext über eine Zuw
 | m Abfragen | Felder mit dem Merkmal stehen in keiner Standardantwort und in keiner Liste; Suche nur mit genauem Treffer, nie mit Teiltreffern (API-Standard C4, DB-E22). Das Modul setzt es durch, der Core prüft das Recht. Ausnahme: Die Tatsache, dass für eine Person eine Sperre besteht (nicht zu verwechseln mit der eingeschränkten Bearbeitung nach E84), ist für alle erkennbar, die ein Recht auf die Person haben; die Einzelheiten nicht (DB-Standard B2b, SV4; Entscheid 18.12.2026) | Offen (Umsetzung im Modul) |
 | n Matrix und Inspektor | Rollen-Rechte-Matrix, ihr Export und der Rechte-Inspektor zeigen «erhöhter Schutz» als eigenes Merkmal, getrennt von «besonders schützenswert» | Im Test (PR 295) |
 | o Schemaversion | Bleibt 2. `elevated` ist freiwillig und gilt ohne Angabe als `false`; bestehende Manifeste bleiben gültig | Im Test (PR 295) |
-| p Wechsel der Einstufung | Stuft die Fachperson Datenschutz ein Feld als besondere Personendaten ein (EduKSX-Architektur #22), wechselt es zur Gruppe `*_sensitive`. Zuweisungen werden nie von selbst umgewandelt: Das Recht `*_protected` gibt auf dieses Feld keinen Zugriff mehr, Delegationen dafür enden, und die Organisation erhält vor dem Wirksamwerden eine Meldung mit den betroffenen Rollen. Eine Lockerung der Einstufung gibt es nur per Entscheid über EduKSX-Architektur | Offen (#297) |
+| p Wechsel der Einstufung | Stuft die Fachperson Datenschutz ein Feld als besondere Personendaten ein (EduKSX-Architektur #22), wechselt es zur Gruppe `*_sensitive`. Zuweisungen werden nie von selbst umgewandelt: Das Recht `*_protected` gibt auf dieses Feld keinen Zugriff mehr, Delegationen dafür enden, und die Organisation erhält vor dem Wirksamwerden eine Meldung mit den betroffenen Rollen. Eine Lockerung der Einstufung gibt es nur per Entscheid über EduKSX-Architektur. Lokal umgesetzt, siehe F131 | Im Test (Core #297) |
 | q Sperrvermerke | Entschieden über EduKSX-Architektur #247 (18.12.2026): Eine Sperre wirkt auch ohne das Recht; die Tatsache der Einschränkung ist erkennbar, die Einzelheiten brauchen das Recht (DB-Standard B2b Ziffer 1, DB-E26). Für die Auskunft an Betroffene gilt B2b Ziffer 3 (DB-E28; die Fachperson Datenschutz prüft). Gedeckte Angaben sieht ohne Recht niemand ausser über den Notfallzugriff (B2b SV12, E79) | Im Test (Architektur #247) |
 | r Ressourcenschnitt | Entschieden über EduKSX-Architektur #247 (18.12.2026): Module schneiden die Rechte `*_protected` verbindlich nach Zweck, allein über die Wahl der Ressourcen im Manifest (DB-Standard B2b Ziffer 2, DB-E27). Schlüsselform und `elevated` bleiben unverändert | Im Test (Architektur #247) |
 | s Auffällige Zugriffe | **ZU PRÜFEN** mit der Umsetzung: was für diese Feldgruppe als auffälliger Zugriff gilt (z. B. ungewöhnlich viele Datensätze in kurzer Zeit), weil das Lesen keinen frischen Faktor verlangt | Offen (#298) |
@@ -1797,6 +1797,18 @@ Seite «Schulpräsidium» der gemeinsamen Rechteverwaltung (Core #422). Umfang u
 | F130 c | **Organisations-Admin entsperren (E72, F71 a), nur lokal:** Eingabe der Kennung, frischer zweiter Faktor der angemeldeten Person, höchstens 10 Versuche je Minute. Entsperrt wird nur ein gesperrtes Konto mit der Rolle Organisations-Admin, wenn kein anderes wirksam ist, und nie das eigene; ein eigenes Recht zum Entsperren zählt auf diesem Weg nicht. Es ist der einzige Weg des Schulpräsidiums: `AccessLocks::resumeAccount()` verlangt immer `access.assignments.suspend` | Im Test (Core #422) |
 | F130 d | **Neutrale Antwort:** Dieselbe Meldung, ob entsperrt wurde oder nicht. Der Unterschied steht nur im Protokoll: `access.account.resumed`, sonst `access.authority.unlock_refused` ohne die eingegebene Kennung. Nur eine falsche Form (E-Mail-Adresse, Name) wird gemeldet | Im Test (Core #422) |
 | F130 e | **Beurteilung durch die Fachperson (Frage 20)** | Offen |
+
+## Entscheide 1.67
+
+Wechsel der Einstufung von «erhöhter Schutz» zu «besonders schützenswert» (E77 p, Core #297). Freigegeben von Markus per Kachel am 28.12.2026; keine neuen Entscheide, nur Festlegungen der Umsetzung.
+
+| Punkt | Inhalt | Status |
+| --- | --- | --- |
+| F131 a | **Erkennung:** `ManifestReleases::reclassified()` vergleicht den freigegebenen Stand mit dem Manifest: Eine Modulrolle verliert `<ressource>.*_protected`, und `<ressource>.*_sensitive` kommt neu dazu, auch in einer anderen Modulrolle oder erst mit einem späteren Update (der Stand vermerkt das weggefallene Recht unter `@dropped`; der Vermerk gibt nie ein Recht). Behält das Modul beide Rechte unverändert und verschiebt nur ein Feld, erkennt der Core das nicht; das Modul meldet es dann selbst | Im Test (Core #297) |
+| F131 b | **Meldung vor dem Wirksamwerden:** Das Ereignis `RightsReclassified` nennt altes und neues Recht, Modulrollen und Funktionsrollen. Es kommt je freigegebenen Stand und Inhalt einmal, mit dem Antrag auf Freigabe oder mit dem täglichen Lauf (`eduksx:zuweisungen-pruefen`), je nachdem, was zuerst läuft. Das alte Recht fällt schon mit dem Update weg (R29); das neue wartet immer auf eine zweite Person. Als gemeldet gilt der Wechsel erst, wenn das Ereignis ohne Fehler durchlief (`access.manifest.reclassified` im Protokoll); vorher lässt sich der Antrag nicht bestätigen, und der tägliche Lauf versucht es wieder | Im Test (Core #297) |
+| F131 c | **Delegationen und Zuweisungen:** Mit der Freigabe enden alle Delegationen der betroffenen Funktionsrollen, auch offene Anträge, als Ganzes. Ob das alte Recht delegierbar war, hält der Stand nicht fest; im Zweifel endet die Delegation und wird neu beantragt. Zuweisungen bleiben unverändert | Im Test (Core #297) |
+| F131 d | **Von selbst freigeben:** Gibt die Organisation normale Rechte von selbst frei, bleibt der Wechsel vermerkt, bis das neue Recht freigegeben ist. Ein Recht `*_sensitive` wird nie von selbst freigegeben, auch wenn das Modul es falsch einstuft | Im Test (Core #297) |
+| F131 e | **Grenzen:** Nur lokal mit `eduksx.access_mappings.enabled`. Mit Ident führt Ident Freigabe und Delegationen; die Umsetzung dort ist nicht Teil von #297 | Offen (EduKSX-Ident) |
 
 ## Ausblick
 
