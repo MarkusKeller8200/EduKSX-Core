@@ -6,6 +6,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Seite «Was Core mitbringt» (#613):** `site/bausteine.html` auf GitHub Pages zeigt alle Bausteine mit Kurzbeschreibung und der Angabe, ob sie
+  für ein Modul Pflicht sind, die meisten mit Vorschau. Texte und Labels stehen je Bereich unter `angebot` in `tests/bausteine.php`. Keine Anpassung im Modul.
+
 ### Behoben
 - **Kontoverwaltung mit eigener Tabelle `role_requests` (#616):** Sperren, Entsperren und Zurücksetzen scheiterten seit 0.15.0 mit dem Fehler 500, wenn
   ein Modul unter diesem Namen eine eigene Tabelle hat (EduKSX-Glossary). Der Rang eines Kontos liest Rollenanträge jetzt nur aus einer Tabelle mit
