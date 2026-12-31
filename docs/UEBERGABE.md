@@ -46,8 +46,9 @@ neuer Fehler im Core.
 
 | Punkt | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #613 | Seite `site/bausteine.html` mit PR #615 veröffentlicht, Meilenstein 0.17.0. Labels (Pflicht, Pflicht wenn, Freiwillig) von Markus bestätigt; sie sind aus einzelnen Regeln der Konzepte abgeleitet. Neuer Bereich: `angebot` in `tests/bausteine.php` ergänzen, bei eigener Oberfläche eine Vorschau in `site/bausteine.html`, dann `composer bereiche` | Im Test |
-| EduKSX-UI #484 | Bausteine des Core auf der Testseite bedienbar machen: sieben Seiten sind live. Acht Karten der Übersicht verlinken dorthin (`test_ui` in `tests/bausteine.php`) | Im Test |
+| #613 | Seite `site/bausteine.html` mit PR #615 veröffentlicht, Meilenstein 0.17.0. Labels (Pflicht, Pflicht wenn, Freiwillig) von Markus bestätigt; sie sind aus einzelnen Regeln der Konzepte abgeleitet. Neuer Bereich: `angebot` in `tests/bausteine.php` ergänzen, bei eigener Oberfläche eine Vorschau in `site/bausteine.html`, dann `composer bereiche`. Per Kachel abgehakt und geschlossen | Erledigt |
+| EduKSX-UI #484 | Bausteine des Core auf der Testseite bedienbar machen: sieben Seiten sind live. Acht Karten der Übersicht verlinken dorthin (`test_ui` in `tests/bausteine.php`). Per Kachel abgehakt und geschlossen | Erledigt |
+| EduKSX-UI #489 | Core-Seiten der Testseite auch mit dem Core-Testhost bedienen; `triage` | Offen |
 
 ### Freigabe für 0.14.0 (28.12.2026)
 
