@@ -302,6 +302,9 @@ return [
         'leeway' => 60,                         // Toleranz bei exp/nbf/iat, höchstens 60 Sekunden
         'after_logout' => '/',                  // Pfad nach dem Abmelden (auch post_logout_redirect_uri beim Anbieter); nur Pfade
         'guard' => null,                        // Guard, bei dem AccountResolver::login() anmeldet; null = Standard
+        // Stelle der Schule, an die sich eine Person bei einem Ausfall des Anmeldedienstes wendet, z. B. «Informatik der Schule, Telefon …»
+        // (AU3, #627); keine Namen von Personen. Ohne Angabe sagt die Meldung nur «die zuständige Stelle Ihrer Schule»
+        'support' => env('EDUKSX_SIGN_IN_SUPPORT'),
         // Zwei Funktionsadressen, mit Komma getrennt: Meldung bei jeder Änderung und Anmeldung eines Notfallkontos (NK5, #352)
         'emergency_contacts' => env('EDUKSX_EMERGENCY_CONTACTS'),
         'mixed_allowed' => false,               // Modus «mixed» (#189): nur Module mit öffentlicher Selbstregistrierung

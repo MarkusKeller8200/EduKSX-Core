@@ -51,10 +51,14 @@ final class FederationFailed extends RuntimeException
         'account_offer_expired', 'account_not_allowed', 'account_not_saved',
     ];
 
+    /** Immer eine Störung beim Anbieter: Sein Verzeichnis oder seine Schlüssel sind nicht abrufbar. */
+    private const OUTAGES = ['discovery_failed', 'jwks_failed'];
+
     /** Anmeldung beim Anbieter gelungen, das Konto gilt aber nicht für diese Anwendung: alle mit derselben Meldung (OA8). */
     private const ACCOUNT_REFUSED = ['organization_mismatch', 'no_assignment', 'identity_blocked', 'token_refused'];
 
-    private function __construct(public readonly string $reason, ?Throwable $previous = null)
+    /** @param  bool  $outage  Der Anbieter antwortet nicht oder meldet selbst eine Störung (AU3, #627); die Person kann nichts dafür */
+    private function __construct(public readonly string $reason, ?Throwable $previous = null, public readonly bool $outage = false)
     {
         parent::__construct('Anmeldung beim Anbieter abgewiesen ('.$reason.').', 0, $previous);
     }
@@ -62,6 +66,11 @@ final class FederationFailed extends RuntimeException
     /** Meldung an die Person: nennt den Grund nur, wo sie sich schon ausgewiesen hat und ihn kennen muss (VK3, VK9). */
     public function message(): string
     {
+        if ($this->outage) {
+            $contact = trim((string) config('eduksx.federation.support'));
+
+            return $contact !== '' ? __('eduksx::auth.federation_outage_contact', ['contact' => $contact]) : __('eduksx::auth.federation_outage');
+        }
         if ($this->refusesAccount()) {
             return __('eduksx::auth.federation_organization_refused');   // gleich in allen Fällen (OA8)
         }
@@ -85,6 +94,12 @@ final class FederationFailed extends RuntimeException
 
     public static function because(string $reason, ?Throwable $previous = null): self
     {
-        return new self(in_array($reason, self::REASONS, true) ? $reason : 'malformed', $previous);
+        return new self(in_array($reason, self::REASONS, true) ? $reason : 'malformed', $previous, in_array($reason, self::OUTAGES, true));
+    }
+
+    /** Störung beim Anbieter, etwa keine Antwort oder ein Fehler 5xx; der Grund im Protokoll bleibt derselbe. */
+    public static function outage(string $reason, ?Throwable $previous = null): self
+    {
+        return new self(in_array($reason, self::REASONS, true) ? $reason : 'malformed', $previous, true);
     }
 }

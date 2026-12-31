@@ -42,7 +42,7 @@ final class TokenClient
                     'code_verifier' => $verifier,
                 ]);
         } catch (ConnectionException) {
-            throw FederationFailed::because('token_failed');
+            throw FederationFailed::outage('token_failed');
         }
         $data = $response->successful() && strlen($response->body()) <= Discovery::MAX_BYTES ? $response->json() : null;
         $idToken = is_array($data) ? ($data['id_token'] ?? null) : null;
@@ -51,7 +51,7 @@ final class TokenClient
 
             // Lehnt Ident die Ausstellung ab, z. B. ohne Rolle für diese Anwendung (OA4), antwortet der Anbieter mit 403; ein
             // falsches Geheimnis oder ein verbrauchter Code ergibt 400 oder 401 (Zitadel 4.22.1, #504)
-            throw FederationFailed::because($provider->isIdent() && $response->status() === 403 ? 'token_refused' : 'token_failed');
+            throw $response->serverError() ? FederationFailed::outage('token_failed') : FederationFailed::because($provider->isIdent() && $response->status() === 403 ? 'token_refused' : 'token_failed');
         }
 
         $accessToken = $data['access_token'] ?? null;
