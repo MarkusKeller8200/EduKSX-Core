@@ -249,7 +249,7 @@ final class PasskeyRequirementTest extends TestCase
         $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off'])->assertFailed();
         $this->artisan('eduksx:passkey-pflicht', ['stand' => 'on', '--auftrag' => 'A-1', '--kuerzel' => 'ab'])->assertFailed();
         $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1'])->assertFailed();
-        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1', '--kuerzel' => 'ab'])->assertSuccessful();
+        $this->twoPeople('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1'])->assertSuccessful()->run();
         $this->assertFalse($this->requirement()->maintain()['enabled'], 'ausgeschaltet bleibt aus');
         $this->artisan('eduksx:passkey-pflicht')->expectsOutputToContain('Stand: off')->assertSuccessful();
     }
@@ -754,7 +754,7 @@ final class PasskeyRequirementTest extends TestCase
         $this->on();
         Schema::drop(SecurityLog::table());
         Schema::create(SecurityLog::table(), fn (Blueprint $t) => $t->id());
-        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1', '--kuerzel' => 'ab'])->assertSuccessful();
+        $this->twoPeople('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1'])->assertSuccessful()->run();
         $this->assertNull(PasskeyRequirement::enabledAt());
     }
 

@@ -379,7 +379,7 @@ final class PasskeyEnforcementTest extends TestCase
         Event::listen(PasskeyEnforcementChanged::class, fn () => throw new \RuntimeException('Mailversand gestört'));
         $this->stage('on');
         CarbonImmutable::setTestNow(CarbonImmutable::now()->subMinutes(5));
-        $this->artisan('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => self::ADMIN])->assertSuccessful();
+        $this->twoPeople('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => self::ADMIN, '--auftrag' => 'A-1'])->assertSuccessful()->run();
         $this->assertSame('off', PasskeyEnforcement::recorded());
     }
 
@@ -620,9 +620,10 @@ final class PasskeyEnforcementTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSecond());
         $this->artisan('eduksx:passkey-durchsetzung', ['stand' => 'on', '--konto' => self::ADMIN])->assertFailed();
         $this->artisan('eduksx:passkey-durchsetzung', ['stand' => 'off'])->assertFailed();
-        $this->artisan('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => fake()->uuid()])->assertFailed();
+        $this->artisan('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => self::ADMIN])->assertFailed();
+        $this->twoPeople('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => fake()->uuid(), '--auftrag' => 'A-1'])->assertFailed()->run();
         $this->assertSame('on', PasskeyEnforcement::stage());
-        $this->artisan('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => self::ADMIN])->assertSuccessful();
+        $this->twoPeople('eduksx:passkey-durchsetzung', ['stand' => 'off', '--konto' => self::ADMIN, '--auftrag' => 'A-1'])->assertSuccessful()->run();
         $this->assertSame('off', PasskeyEnforcement::stage());
         $this->assertSame('command', $this->lastEvent('auth.passkey_enforcement_changed')['reason']);
     }

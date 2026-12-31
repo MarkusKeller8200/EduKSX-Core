@@ -294,9 +294,10 @@ final class AuthModeTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinute());
 
         $this->artisan('eduksx:anmeldemodus', ['modus' => 'federated', '--konto' => self::ADMIN])->assertFailed();
-        $this->artisan('eduksx:anmeldemodus', ['modus' => 'local', '--konto' => '0f1e2d3c-0000-4000-8000-0000000000ff'])->assertFailed();
+        $this->artisan('eduksx:anmeldemodus', ['modus' => 'local', '--konto' => self::ADMIN])->assertFailed();
+        $this->twoPeople('eduksx:anmeldemodus', ['modus' => 'local', '--konto' => '0f1e2d3c-0000-4000-8000-0000000000ff', '--auftrag' => 'A-1'])->assertFailed()->run();
         $this->assertSame('federated', AuthMode::current());
-        $this->artisan('eduksx:anmeldemodus', ['modus' => 'local', '--konto' => self::ADMIN])->assertSuccessful();
+        $this->twoPeople('eduksx:anmeldemodus', ['modus' => 'local', '--konto' => self::ADMIN, '--auftrag' => 'A-1'])->assertSuccessful()->run();
 
         $this->assertSame('local', AuthMode::current());
         $this->assertSame('command', DB::table(AuthMode::TABLE)->orderByDesc('changed_at')->value('reason'));

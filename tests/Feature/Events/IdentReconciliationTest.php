@@ -47,6 +47,8 @@ final class IdentReconciliationTest extends TestCase
 
     private const PERSON = '0193a1b2-0000-7000-8000-00000000c0de';
 
+    private const SECOND_PERSON = '0193a1b2-0000-7000-8000-00000000c0d2';
+
     private ReconciledAccounts $accounts;
 
     /** @var array<string, string> Subjekt|Organisation → Status bei Ident (Vorgabe active) */
@@ -569,13 +571,17 @@ final class IdentReconciliationTest extends TestCase
         $this->artisan('eduksx:bestandsabgleich')->expectsOutputToContain('held')->assertExitCode(0);
         $hold = IdentReconciliation::holds()[0]['id'];
         $this->artisan('eduksx:bestandsabgleich', ['--status' => true])->expectsOutputToContain('Gehalten: Lauf '.$hold)->assertExitCode(0);
-        $this->artisan('eduksx:bestandsabgleich', ['--freigeben' => true, '--lauf' => $hold, '--person' => 'betrieb', '--grund' => 'x'])->assertExitCode(2);
-        $this->artisan('eduksx:bestandsabgleich', ['--verwerfen' => true, '--lauf' => $hold, '--person' => self::PERSON, '--grund' => 'Stand prüfen'])->expectsOutputToContain('1 Lauf/Läufe entschieden')->assertExitCode(0);
-        $this->artisan('eduksx:bestandsabgleich', ['--schwelle' => ['unknown_count=8'], '--person' => self::PERSON, '--grund' => 'grosser Bestand'])->expectsOutput('Schwellen geändert.')->assertExitCode(0);
+        $this->artisan('eduksx:bestandsabgleich', ['--freigeben' => true, '--lauf' => $hold, '--person' => ['betrieb'], '--grund' => 'x'])->assertExitCode(2);
+        foreach ([[self::PERSON], [self::PERSON, strtoupper(self::PERSON)]] as $alone) {
+            $this->artisan('eduksx:bestandsabgleich', ['--freigeben' => true, '--lauf' => $hold, '--person' => $alone, '--grund' => 'x', '--auftrag' => 'A-1', '--kuerzel' => 'ab'])->assertExitCode(2);
+        }
+        $this->artisan('eduksx:bestandsabgleich', ['--freigeben' => true, '--verwerfen' => true, '--lauf' => $hold])->assertExitCode(2);
+        $this->twoPeople('eduksx:bestandsabgleich', ['--verwerfen' => true, '--lauf' => $hold, '--person' => [self::PERSON, self::SECOND_PERSON], '--auftrag' => 'A-1', '--grund' => 'Stand prüfen'])->expectsOutputToContain('1 Lauf/Läufe entschieden')->assertExitCode(0)->run();
+        $this->twoPeople('eduksx:bestandsabgleich', ['--schwelle' => ['unknown_count=8'], '--person' => [self::PERSON, self::SECOND_PERSON], '--auftrag' => 'A-1', '--grund' => 'grosser Bestand'])->expectsOutput('Schwellen geändert.')->assertExitCode(0)->run();
         $this->assertSame(8, IdentReconciliation::thresholds()['unknown_count']);
-        $this->artisan('eduksx:bestandsabgleich', ['--schwelle' => ['gibtsnicht=1'], '--person' => self::PERSON, '--grund' => 'x'])->assertExitCode(2);
+        $this->artisan('eduksx:bestandsabgleich', ['--schwelle' => ['gibtsnicht=1'], '--person' => [self::PERSON, self::SECOND_PERSON], '--auftrag' => 'A-1', '--grund' => 'x', '--kuerzel' => 'ab'])->assertExitCode(2);
         $this->artisan('eduksx:bestandsabgleich', ['--falls-faellig' => true])->assertExitCode(0);
-        $this->artisan('eduksx:bestandsabgleich', ['--vermerke-aufheben' => true, '--person' => self::PERSON, '--grund' => 'Test'])->expectsOutputToContain('Vermerk(e) aufgehoben')->assertExitCode(0);
+        $this->twoPeople('eduksx:bestandsabgleich', ['--vermerke-aufheben' => true, '--person' => [self::PERSON, self::SECOND_PERSON], '--auftrag' => 'A-1', '--grund' => 'Test'])->expectsOutputToContain('Vermerk(e) aufgehoben')->assertExitCode(0)->run();
         $this->httpStatus = 503;
         $this->artisan('eduksx:bestandsabgleich')->assertExitCode(1);
     }

@@ -1200,47 +1200,53 @@ final class IdentReconciliation
      * Gehaltene Läufe freigeben: Danach führt der nächste Lauf Schritt 2 aus; er wird sofort angestossen. Person (UUID)
      * und Grund stehen im Sicherheitsprotokoll. Ohne gehaltenen Lauf geschieht nichts.
      *
+     * @param  string|list<string>  $people  UUID der handelnden Personen; auf dem Server sind es zwei (#617)
      * @return int Anzahl entschiedener Läufe
      */
-    public static function release(string $runId, string $personId, string $reason): int
+    public static function release(string $runId, string|array $people, string $reason): int
     {
-        return self::decide('released', $runId, $personId, $reason);
+        return self::decide('released', $runId, $people, $reason);
     }
 
     /**
      * Gehaltene Läufe verwerfen (Auflage C3): Die Sperren aus Schritt 1 bleiben, die Bestätigung beginnt neu, und die
      * Paare zählen im nächsten Lauf wieder als neu (BA16). Der nächste Lauf wird sofort angestossen.
      *
+     * @param  string|list<string>  $people  UUID der handelnden Personen; auf dem Server sind es zwei (#617)
      * @return int Anzahl entschiedener Läufe
      */
-    public static function discard(string $runId, string $personId, string $reason): int
+    public static function discard(string $runId, string|array $people, string $reason): int
     {
-        return self::decide('discarded', $runId, $personId, $reason);
+        return self::decide('discarded', $runId, $people, $reason);
     }
 
     /**
      * Entscheid zu den gehaltenen Läufen bis und mit dem genannten (Auflage D2): Wer entscheidet, nennt den jüngsten Lauf,
      * den er in `--status` gesehen hat; später gehaltene Läufe bleiben offen. Die Zahlen je Organisation werden danach
      * gelöscht (Auflage D3).
+     *
+     * @param  string|list<string>  $people
      */
-    private static function decide(string $decision, string $runId, string $personId, string $reason): int
+    private static function decide(string $decision, string $runId, string|array $people, string $reason): int
     {
-        [$personId, $reason] = self::operator($personId, $reason);
+        [$people, $reason] = self::operators($people, $reason);
         $now = self::now();
         $until = Str::isUuid($runId) ? DB::table(self::RUNS)->where('id', strtolower($runId))->where('result', 'held')->whereNull('decision')->value('started_at') : null;
         if ($until === null) {
             throw new InvalidArgumentException('Lauf: Kennung eines gehaltenen, nicht entschiedenen Laufs aus --status.');
         }
         $runs = array_values(array_map(strval(...), DB::table(self::RUNS)->where('result', 'held')->whereNull('decision')->where('started_at', '<=', $until)->pluck('id')->all()));
-        DB::transaction(function () use ($decision, $runs, $now, $personId): void {
+        DB::transaction(function () use ($decision, $runs, $now, $people): void {
             DB::table(self::RUNS)->whereIn('id', $runs)->update(['decision' => $decision, 'decided_at' => $now, 'held_counts' => null]);
             if ($decision === 'discarded') {
                 DB::table(self::MARKS)->whereIn('run_id', $runs)->update(['recount' => true, 'first_seen_at' => $now, 'updated_at' => $now] + self::withoutConfirmation());
             } else {
-                self::rememberConfirmation($personId);
+                foreach ($people as $personId) {
+                    self::rememberConfirmation($personId);
+                }
             }
         });
-        SecurityLog::record('ident_reconciliation.'.$decision, null, ['runs' => $runs], $reason, new Actor('console', $personId));
+        self::decided('ident_reconciliation.'.$decision, null, ['runs' => $runs], $people, $reason);
 
         return count($runs);
     }
@@ -1249,11 +1255,12 @@ final class IdentReconciliation
      * Alle Vermerke aufheben, wenn der Abgleich dauerhaft ausgeschaltet wird (Auflage D3). Ruft `release()` im Modul,
      * sofern ein Kontomodell mit Bestandsabgleich eingebunden ist; Person und Grund im Sicherheitsprotokoll.
      *
+     * @param  string|list<string>  $people  UUID der handelnden Personen; auf dem Server sind es zwei (#617)
      * @return int Anzahl aufgehobener Vermerke
      */
-    public static function releaseAll(string $personId, string $reason): int
+    public static function releaseAll(string|array $people, string $reason): int
     {
-        [$personId, $reason] = self::operator($personId, $reason);
+        [$people, $reason] = self::operators($people, $reason);
         if (! self::tablesReady()) {
             return 0;
         }
@@ -1267,7 +1274,7 @@ final class IdentReconciliation
             DB::table(self::MARKS)->where('id', $mark['id'])->delete();
             $count++;
         }
-        SecurityLog::record('ident_reconciliation.marks_released', null, ['marks' => $count], $reason, new Actor('console', $personId));
+        self::decided('ident_reconciliation.marks_released', null, ['marks' => $count], $people, $reason);
 
         return $count;
     }
@@ -1277,32 +1284,79 @@ final class IdentReconciliation
      * Sicherheitsprotokoll.
      *
      * @param  array<string, mixed>  $values  Teilmenge von {@see DEFAULT_THRESHOLDS}
+     * @param  string|list<string>  $people  UUID der handelnden Personen; auf dem Server sind es zwei (#617)
      */
-    public static function setThresholds(array $values, string $personId, string $reason): void
+    public static function setThresholds(array $values, string|array $people, string $reason): void
     {
-        [$personId, $reason] = self::operator($personId, $reason);
+        [$people, $reason] = self::operators($people, $reason);
         $old = self::thresholds();
-        $new = $old;
+        $new = [...$old, ...self::assertThresholds($values)];
+        self::settings();
+        DB::table(self::SETTINGS)->where('id', 1)->update($new + ['updated_at' => self::now()]);
+        self::decided('ident_reconciliation.thresholds_changed', null, ['old' => $old, 'new' => $new], $people, $reason);
+    }
+
+    /**
+     * Werte der Notbremse prüfen und auf ihren Typ bringen.
+     *
+     * @internal
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, int|float>
+     */
+    public static function assertThresholds(array $values): array
+    {
+        $new = [];
         foreach ($values as $key => $value) {
             if (! array_key_exists($key, self::DEFAULT_THRESHOLDS) || ! is_numeric($value) || $value < 0 || $value > self::DEFAULT_THRESHOLDS[$key] * self::MAX_FACTOR) {
                 throw new InvalidArgumentException("Schwelle «{$key}»: 0 bis höchstens das Vierfache der Vorgabe (".(self::DEFAULT_THRESHOLDS[$key] ?? 0) * self::MAX_FACTOR.').');
             }
             $new[$key] = str_ends_with($key, '_count') ? (int) $value : round((float) $value, 2);
         }
-        self::settings();
-        DB::table(self::SETTINGS)->where('id', 1)->update($new + ['updated_at' => self::now()]);
-        SecurityLog::record('ident_reconciliation.thresholds_changed', null, ['old' => $old, 'new' => $new], $reason, new Actor('console', $personId));
+
+        return $new;
     }
 
     /**
-     * @return array{0: string, 1: string}
+     * Je handelnde Person ein Eintrag: So gelten Auskunft, Halt und Löschung für beide (#617).
+     *
+     * @param  array<string, mixed>  $details
+     * @param  non-empty-list<string>  $people
      */
-    private static function operator(string $personId, string $reason): array
+    private static function decided(string $action, ?string $organizationId, array $details, array $people, string $reason): void
+    {
+        DB::transaction(function () use ($action, $organizationId, $details, $people, $reason): void {
+            foreach ($people as $personId) {
+                SecurityLog::record($action, $organizationId, $details, $reason, new Actor('console', $personId));
+            }
+        });
+    }
+
+    /**
+     * Angaben eines Entscheids auf dem Server prüfen, bevor ein Antrag entsteht: zwei verschiedene Personen und ein Grund (#617).
+     *
+     * @internal
+     *
+     * @param  list<string>  $people
+     */
+    public static function assertDecision(array $people, string $reason): void
+    {
+        if (count(self::operators($people, $reason)[0]) !== 2) {
+            throw new InvalidArgumentException('Handelnde Personen: --person zweimal angeben, mit den UUID zweier verschiedener Personen im Betrieb.');
+        }
+    }
+
+    /**
+     * @param  string|array<array-key, string>  $people
+     * @return array{0: non-empty-list<string>, 1: string}
+     */
+    private static function operators(string|array $people, string $reason): array
     {
         if (! SecurityLog::installed()) {
             throw new InvalidArgumentException('Ohne Sicherheitsprotokoll keine Entscheide zum Bestandsabgleich.');
         }
-        if (! Str::isUuid($personId)) {
+        $people = array_values(array_unique(array_map(strtolower(...), (array) $people)));
+        if ($people === [] || array_filter($people, Str::isUuid(...)) !== $people) {
             throw new InvalidArgumentException('Handelnde Person: UUID des Kontos der Person im Betrieb.');
         }
         $reason = trim($reason);
@@ -1310,7 +1364,7 @@ final class IdentReconciliation
             throw new InvalidArgumentException('Grund: Pflicht, höchstens 500 Zeichen, ohne Namen von Personen.');
         }
 
-        return [strtolower($personId), $reason];
+        return [$people, $reason];
     }
 
     // ── Stand für Befehl, Systemprüfung und Kennzahlen ──────────────────────────────────────────────────────────────

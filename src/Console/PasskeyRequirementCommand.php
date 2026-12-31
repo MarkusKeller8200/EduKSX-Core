@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 
 /**
  * Passkey-Pflicht für lokale Konten (#424): Stand anzeigen, im Notfall ausschalten, täglicher Lauf. Einschalten geht nur in der
- * Oberfläche oder ab Werk durch den täglichen Lauf.
+ * Oberfläche oder ab Werk durch den täglichen Lauf, Ausschalten hier nur mit Auftrag und zwei Personen (#617).
  *
  * @internal
  */
@@ -19,7 +19,7 @@ final class PasskeyRequirementCommand extends Command
 
     protected $signature = 'eduksx:passkey-pflicht
         {stand? : nur «off» (Notfall auf dem Server)}
-        {--nachfuehren : Ausnahmen beenden, Konten nach der Frist sperren, Reste löschen (Zeitplan)}'.CommandProof::OPTIONS;
+        {--nachfuehren : Ausnahmen beenden, Konten nach der Frist sperren, Reste löschen (Zeitplan)}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Passkey-Pflicht für lokale Konten: Stand, Notfall ausschalten';
 
@@ -57,6 +57,6 @@ final class PasskeyRequirementCommand extends Command
             $this->info(PasskeyRequirement::disableOnServer($this->proofText('auftrag')) ? 'Stand: off' : 'Die Pflicht war schon aus.');
 
             return self::SUCCESS;
-        }, always: true);   // Notausgang: geht auch bei gestörtem Protokoll
+        }, two: true, always: true);   // Notausgang: geht auch bei gestörtem Protokoll
     }
 }
