@@ -1,7 +1,8 @@
 # EduKSX-Core – Projektstand
 
-> Stand 30.12.2026 (105): Umsetzung der Issues für 0.15.0 begonnen, je Issue ein Pull Request; Stand je Issue in
-> [UEBERGABE.md](UEBERGABE.md) › «Freigabe für 0.15.0». Rollenkonzept bis 1.68. Eine Migration, nur für Module mit Servicekonten (#560).
+> Stand 31.12.2026 (105): Alle Issues für 0.15.0 umgesetzt, die sich bauen lassen; Stand je Issue in [UEBERGABE.md](UEBERGABE.md) › «Freigabe für
+> 0.15.0». Rollenkonzept bis 1.68. Vier Migrationen, je nach Modul: Servicekonten (#560), Bestandsabgleich (#484, #496), heikle Befehle (#555) und
+> Wechsel zu Ident (#563). Offen sind Versuche auf test (#585, #422) und #86. Nicht veröffentlicht.
 >
 > Stand 30.12.2026 (104): Version 0.14.0: erhöhter Schutz und Rechteverwaltung, Rollenkonzept bis 1.67, Inhalt siehe (101) bis (103). Keine Migration.
 > **Bruch** nur für Module mit einem Recht mit `elevated`, das weder Lesen noch Schreiben ist (#296). Nicht auf test ausprobiert: Die fehlenden
