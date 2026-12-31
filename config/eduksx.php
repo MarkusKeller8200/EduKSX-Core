@@ -702,6 +702,10 @@ return [
         'single_organization' => false,
         'pages' => [
             // 'system' => ['enabled' => true, 'ability' => 'system.read', 'view' => 'admin/system'],
+            // 'schema' => ['enabled' => true, 'ability' => 'developer.read', 'view' => 'admin/datenbankschema',
+            //     'public_path' => 'datenmodell', 'public_tables' => ['terms']],   // öffentlich nur diese Tabellen (ADS12)
+            // 'api' => ['enabled' => true, 'ability' => 'developer.read', 'view' => 'api/scalar', 'swagger_view' => 'api/swagger', 'spec' => base_path('openapi/glossary-v1.json')],
+            //     dazu: 'public' => false (keine Seiten ohne Anmeldung), 'write_in_production' => true (Ausprobieren darf schreiben)
         ],
     ],
 

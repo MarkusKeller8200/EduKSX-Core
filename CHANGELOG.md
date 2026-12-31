@@ -18,6 +18,21 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   abgewiesen. Bisher fiel das erst bei der Anmeldung auf.
 - **Seite «Was Core mitbringt» (#613):** `site/bausteine.html` auf GitHub Pages zeigt alle Bausteine mit Kurzbeschreibung und der Angabe, ob sie
   für ein Modul Pflicht sind, die meisten mit Vorschau. Texte und Labels stehen je Bereich unter `angebot` in `tests/bausteine.php`. Keine Anpassung im Modul.
+- **Seiten für Administration, System und Entwickler aus dem Core (#600 bis #606):** Navigation, Rollen und Rechte, Sitemap, Systemzustand,
+  Umgebungsvariablen, Datenbankschema und API-Beschreibung (Scalar und Swagger UI). Der Core liefert Route, Recht und Daten, das Modul die Ansicht;
+  jede Seite ist einzeln einzuschalten und verlangt ein eigenes Recht. **Im Modul:** `eduksx.admin_pages` einrichten,
+  `AdminPages::renderUsing()` setzen, eigene Einträge mit `Navigation::add()` und Seiten ohne Menü mit `Sitemap::page()` nennen, dazu die Tests
+  `assertAdminPagesConform()` und `assertSitemapComplete()`. Geheimnisse erscheinen nie, auch nicht maskiert; `DB_USERNAME` gilt neu als
+  geheim. Die Seite mit den Umgebungsvariablen verlangt eine frische Bestätigung und hinterlässt je Aufruf einen Eintrag im Sicherheitsprotokoll.
+  Ohne Anmeldung zeigen `/api/docs`, `/api/swagger`, `/api/openapi.json` und `/api/postman.json` nur öffentliche Operationen: Was in der
+  OpenAPI-Datei `x-eduksx-internal: true` trägt, fehlt dort. Beide Darstellungen richten sich mit `resources/js/api-console.js` ein und sprechen
+  nur mit dem eigenen Server. Keine Migration.
+
+### Geändert
+- **Gelöste Verknüpfung (#557):** Der Eintrag im Sicherheitsprotokoll bleibt bis zum Ende der Sperre, neu höchstens 5 statt 10 Jahre ab dem Lösen, auch
+  bei bestehenden Einträgen. Ein Halt geht vor. Keine Migration, keine Anpassung im Modul.
+- **Mail-Protokoll (#390):** `MailLog::overview()` liefert den maskierten Empfänger (`an`) nur noch mit dem eigenen Recht `mail_recipients.read`, sonst fehlt
+  das Feld und `empfaenger` ist `false`. **Im Modul:** Recht im Berechtigungsmanifest aufnehmen und vergeben, die Ansicht ohne `an` vertragen.
 
 ### Behoben
 - **Kontoverwaltung mit eigener Tabelle `role_requests` (#616):** Sperren, Entsperren und Zurücksetzen scheiterten seit 0.15.0 mit dem Fehler 500, wenn

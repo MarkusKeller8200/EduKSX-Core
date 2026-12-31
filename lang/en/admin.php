@@ -14,5 +14,7 @@ return [
         'sitemap' => 'Sitemap',
         'system' => 'System status',
         'environment' => 'Environment variables',
+        'schema' => 'Database schema',
+        'api' => 'API',
     ],
 ];

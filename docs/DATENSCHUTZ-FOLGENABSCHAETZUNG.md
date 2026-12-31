@@ -392,6 +392,8 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 - 2026-12-30: Trennung der Organisationen in PostgreSQL (#566): zusätzliche Massnahme gegen fremde Zugriffe bei einem Fehler im Code, keine neue Datenart, kein neues Risiko. Sie wirkt erst, wenn ein Modul sie einschaltet. Befunde der unabhängigen Prüfung behoben (Kontext nach dem COMMIT, verlorene Protokolleinträge, Löschregister nach dem Zurückspielen, Sonderrechte über eine zweite Rolle); vier Tabellen des Core bleiben ohne Richtlinie (Entscheid vom 31.12.2026); offen bleibt ein Lasttest.
 - 2026-12-26: Risiko 44 (Prüfung von Hand bei fehlendem Ruheregister, #535) ergänzt, O35 verweist auf EduKSX-Architektur #349; Notfallkonten
   erhalten auch ohne Ident keine Zuweisung (#544).
+- 2026-12-31: Einträge zu gelösten Verknüpfungen bleiben neu höchstens fünf statt zehn Jahre ab dem Lösen (#557), auch bestehende. Der Empfänger im
+  Mail-Protokoll erscheint nur noch mit eigenem Recht (#390, MV3).
 - 2026-12-23: Einträge zum Lösen durch den Bestandsabgleich bleiben, solange das Konto gesperrt ist (#519, VK4 h), höchstens zehn Jahre; mit dem Konto
   entfällt der Bezug wie bei jedem Eintrag. Danach gilt die Frist von einem Jahr ab dem Ereignis. Die Sperre läuft nicht
   von selbst ab; die Obergrenze ist mit O40 zu bestätigen.

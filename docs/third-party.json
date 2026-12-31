@@ -68,6 +68,22 @@
       "url": "https://github.com/web-auth/webauthn-lib"
     },
     {
+      "id": "@scalar/api-reference",
+      "group": "plugin",
+      "name": "Scalar",
+      "use": "Darstellung der API-Beschreibung (API D4, #606); vom Modul mit ausgeliefert, sicher eingestellt durch resources/js/api-console.js",
+      "license": "MIT",
+      "url": "https://github.com/scalar/scalar"
+    },
+    {
+      "id": "swagger-ui-dist",
+      "group": "plugin",
+      "name": "Swagger UI",
+      "use": "Zweite Darstellung der API-Beschreibung (#606); vom Modul mit ausgeliefert, sicher eingestellt durch resources/js/api-console.js",
+      "license": "Apache-2.0",
+      "url": "https://github.com/swagger-api/swagger-ui"
+    },
+    {
       "id": "orchestra/testbench",
       "group": "entwicklung",
       "name": "Orchestra Testbench",

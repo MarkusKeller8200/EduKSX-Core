@@ -57,9 +57,15 @@ final class SystemPagesTest extends TestCase
     protected function tearDown(): void
     {
         AdminPages::renderUsing(null);
+        $this->app['env'] = 'testing';   // sonst fragen die Migrationen beim Aufräumen nach
         SystemChecks::forget();
         foreach ($this->env as $name => $before) {
             putenv($before === false ? $name : "{$name}={$before}");
+            if ($before === false) {
+                unset($_SERVER[$name], $_ENV[$name]);
+            } else {
+                $_SERVER[$name] = $_ENV[$name] = $before;
+            }
         }
         parent::tearDown();
     }
@@ -68,11 +74,12 @@ final class SystemPagesTest extends TestCase
     {
         $this->env[$name] ??= getenv($name);
         putenv("{$name}={$value}");
+        $_SERVER[$name] = $_ENV[$name] = $value;   // Laravel liest zuerst dort (Tests auf PostgreSQL setzen DB_HOST)
     }
 
     private function as(string $role): self
     {
-        $this->actingAs(new GenericUser(['id' => 'konto-1', 'roles' => [$role]]));
+        $this->actingAs(new GenericUser(['id' => '0190aaaa-0000-7000-8000-000000000001', 'roles' => [$role]]));
 
         return $this;
     }
@@ -129,7 +136,7 @@ final class SystemPagesTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertSame('db.example', array_column($response->json('environment'), 'value', 'name')['DB_HOST']);
         $entry = DB::table('security_events')->where('action', 'system.environment_viewed')->sole();
-        $this->assertSame('konto-1', $entry->actor_id);
+        $this->assertSame('0190aaaa-0000-7000-8000-000000000001', $entry->actor_id);
         $this->assertStringNotContainsString('db.example', (string) json_encode($entry));
         $this->assertTrue(SecurityLog::verify()['valid']);
     }

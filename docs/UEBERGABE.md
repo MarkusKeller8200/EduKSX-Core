@@ -24,8 +24,8 @@ Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #557 | Eintrag zur gelösten Verknüpfung höchstens 5 statt 10 Jahre, auch für bestehende Einträge | Offen |
-| #390 | Empfänger im Mail-Protokoll nur mit eigenem Recht; Name des Rechts zuerst in EduKSX-Architektur (MV3) | Offen |
+| #557 | Eintrag zur gelösten Verknüpfung höchstens 5 statt 10 Jahre, auch für bestehende Einträge | Im Test |
+| #390 | Empfänger im Mail-Protokoll nur mit eigenem Recht; Name des Rechts zuerst in EduKSX-Architektur (MV3): `mail_recipients.read` | Im Test |
 | #300 | Bei erhöhtem Schutz genügt die Zweckkategorie des Rechts; im Rollenkonzept festhalten | Offen |
 | #301, #558 | zusammen bauen: Protokoll der Servicekonten vor dem Löschen schützen, Frist nach DT7, Einsicht der Schule. Das Festhalten der Zugriffe besteht schon (#446) | Offen |
 | #436 | Zweck und Geschäftsnummer beim Lesen, bei der Auskunft und beim Export der Schule | Offen |
@@ -220,7 +220,7 @@ eigene Kachel.
 | #95: F122 b bis h bestätigt per Kachel vom 25.12.2026 | Erledigt |
 | #95, zu klären: je Schule Verwaltung der Postfächer und Zurücksetzen trennen (DSFA O43) | Offen |
 | #518: neue Anmeldung nach unvollständiger Abmeldung (AM34), Vorbau für 0.13.0; mit echtem Ident auf test prüfen | Erledigt |
-| #519: Einträge zum Lösen durch den Bestandsabgleich bleiben bis zum Ende der Sperre, höchstens zehn Jahre wie bei der Rechteverwaltung (VK4 h), Vorbau für 0.13.0 | Erledigt |
+| #519: Einträge zum Lösen durch den Bestandsabgleich bleiben bis zum Ende der Sperre, höchstens zehn Jahre wie bei der Rechteverwaltung (VK4 h), Vorbau für 0.13.0; seit #557 höchstens fünf Jahre | Erledigt |
 | #520, #521: Links der Registrierung aus `APP_URL`; Suchmaschinen bei nicht lesbaren Einstellungen gesperrt, Vorbau für 0.13.0 | Erledigt |
 | #519: Obergrenze von zehn Jahren, weil die Sperre selbst nicht abläuft, bestätigt per Kachel vom 25.12.2026; Beurteilung der Fachperson offen (DSFA O37, O40) | Offen |
 | #517 bis #521: Freigabe bestätigt per Kachel vom 25.12.2026 | Erledigt |
