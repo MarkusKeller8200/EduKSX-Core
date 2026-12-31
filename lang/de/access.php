@@ -134,6 +134,7 @@ return [
     'session_roles' => 'Ihre Rollen in dieser Sitzung',
     'session_roles_hint' => 'Diese Rollen kommen aus EduKSX-Ident und gelten für diese Sitzung. Zuweisungen aus EduKSX-Ident lassen sich nur dort ansehen und ändern; diese Seite zeigt die lokalen Zuweisungen.',
     'organization_led' => 'EduKSX-Ident führt diese Organisation. Neue lokale Zuweisungen gibt es hier nicht; bestehende lassen sich ansehen, bestätigen, sperren und entziehen.',
+    'reassign_in_ident' => 'Vor dem Anschluss an EduKSX-Ident: Die Rollen in diesem Modul gehen nicht über. Die Schule vergibt sie in EduKSX-Ident neu, bevor sie wechselt. Sonst fehlen den Mitarbeitenden danach ihre Rechte.',
     'dormant_reason_linked' => 'Konto mit EduKSX-Ident verknüpft',
     'dormant_reason_organization' => 'EduKSX-Ident führt die Organisation',
     'dormant_reason_platform' => 'Anschluss an EduKSX-Ident',

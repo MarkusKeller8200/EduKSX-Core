@@ -134,6 +134,7 @@ return [
     'session_roles' => 'Your roles in this session',
     'session_roles_hint' => 'These roles come from EduKSX-Ident and apply to this session. Assignments from EduKSX-Ident can only be viewed and changed there; this page shows the local assignments.',
     'organization_led' => 'EduKSX-Ident manages this organisation. There are no new local assignments here; existing ones can be viewed, confirmed, suspended and revoked.',
+    'reassign_in_ident' => 'Before connecting to EduKSX-Ident: the roles in this module are not carried over. The school assigns them again in EduKSX-Ident before switching. Otherwise staff will be missing their rights afterwards.',
     'dormant_reason_linked' => 'account linked to EduKSX-Ident',
     'dormant_reason_organization' => 'EduKSX-Ident manages the organisation',
     'dormant_reason_platform' => 'connection to EduKSX-Ident',

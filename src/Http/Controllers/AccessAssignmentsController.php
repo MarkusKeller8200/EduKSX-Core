@@ -18,6 +18,7 @@ use EduKSX\Core\Access\AssignmentWish;
 use EduKSX\Core\Access\ClaimAuthority;
 use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\LocalAssignmentDesk;
+use EduKSX\Core\Access\RoleHandover;
 use EduKSX\Core\Access\StepReason;
 use EduKSX\Core\Access\StepRefused;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -240,6 +241,7 @@ final class AccessAssignmentsController
             // nur mit den Tabellen des Core: Sperren von Konten und Vergabe neben Ident; der Baustein prüft beides selbst (MX9, MX11)
             'accountSteps' => $local && AccessAdmin::allows($who->organizationId, $who->account, AccessAdministration::ASSIGNMENTS_SUSPEND),
             'led' => $local && AccessState::connected() && IdentTransitions::concerns($who->organizationId),
+            'reassign' => $local && RoleHandover::reassignmentNotice($who->organizationId),
             'sessionRoles' => $local && AccessSession::source(request()) === AccessState::IDENT
                 ? array_values(array_unique(array_map(fn (Assignment $own): string => (string) $own->functionRole, ClaimAuthority::assignments($who->organizationId, $who->account)))) : null,
             'accountLocked' => $local && $list !== null && AccessState::isBlocked($who->organizationId, AccessState::ACCOUNT, $account),

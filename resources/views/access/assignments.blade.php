@@ -16,6 +16,9 @@
     @if ($led)
         <p>{{ __('eduksx::access.organization_led') }}</p>
     @endif
+    @if ($reassign)
+        <p>{{ __('eduksx::access.reassign_in_ident') }}</p>
+    @endif
     @if ($pending !== [])
         <h2>{{ __('eduksx::access.assignment_pending') }}</h2>
         <table>

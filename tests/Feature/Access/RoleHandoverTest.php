@@ -321,6 +321,26 @@ final class RoleHandoverTest extends BesideIdentTestCase
         $this->assertSame(['organizations' => '', 'token' => null], (require __DIR__.'/../../../config/eduksx.php')['access_handover']);
     }
 
+    /** UE5, #633: Ohne Schule beim Konto gibt es keine Übergabe, auch nicht auf direktem Weg; vor dem Anschluss ein Hinweis. */
+    public function test_module_without_school_on_the_account(): void
+    {
+        $id = self::row(self::PERSON);
+        $this->assertFalse(RoleHandover::reassignmentNotice(self::ORG), 'andere Module: kein Hinweis');
+        config(['eduksx.ident_reconciliation.per_account' => true]);
+        $this->assertFalse(RoleHandover::available());
+        $this->assertFalse(RoleHandover::offered($this->viaIdent()));
+        $this->assertNull(RoleHandover::overview($this->viaIdent()));
+        $this->assertSame(['url' => null, 'problem' => 'not_possible'], RoleHandover::start($this->viaIdent(), [$id.'.reader']));
+        $this->browser()->get(self::PATH)->assertNotFound();
+        $this->browser()->post(self::PATH, ['rollen' => [$id.'.reader']])->assertNotFound();
+        Http::assertNothingSent();
+        $this->assertSame([], $this->asked);
+        $this->assertTrue(RoleHandover::reassignmentNotice(self::ORG));
+        $this->assertFalse(RoleHandover::reassignmentNotice(self::LED), 'nach dem Anschluss: kein Hinweis');
+        config(['eduksx.federation.providers' => []]);
+        $this->assertFalse(RoleHandover::reassignmentNotice(self::ORG), 'ohne Ident: kein Hinweis');
+    }
+
     /** Veralteter Stand von Ident: keine Übergabe. */
     public function test_stale_state(): void
     {
@@ -405,6 +425,7 @@ final class RoleHandoverTest extends BesideIdentTestCase
     public function test_texts(): void
     {
         foreach (['de', 'en', 'fr', 'it'] as $locale) {
+            $this->assertTrue(app('translator')->hasForLocale('eduksx::access.reassign_in_ident', $locale), $locale);
             foreach ([...array_map(fn (string $r): string => 'reason_'.$r, RoleHandover::REASONS), 'problem_selection', 'problem_not_possible', 'problem_limit_reached', 'problem_unavailable'] as $key) {
                 $this->assertTrue(app('translator')->hasForLocale('eduksx::access.handover_'.$key, $locale), "$locale $key");
             }

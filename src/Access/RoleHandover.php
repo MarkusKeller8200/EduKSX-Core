@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Database\KnownTables;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Request;
@@ -81,12 +82,25 @@ final class RoleHandover
         self::$names = $names;
     }
 
-    /** Hat das Modul die Übergabe eingerichtet: Schule eingeschaltet (UE13), Namen, eigenes Dienst-Token, Verbindung zu Ident und Sicherheitsprotokoll? */
+    /**
+     * Hat das Modul die Übergabe eingerichtet: Schule eingeschaltet (UE13), Namen, eigenes Dienst-Token, Verbindung zu Ident und Sicherheitsprotokoll?
+     * Nie in einem Modul, das die Schule nicht beim Konto speichert (GR6, BA17; #633): Dort lässt sich die Schule erst nach der ersten Anmeldung
+     * über Ident belegen, und dann ruhen die lokalen Rollen schon. Die Schule vergibt sie in Ident neu (UE5).
+     */
     public static function available(): bool
     {
-        return self::$names !== null && self::enabledFor() !== [] && self::token() !== null && AccessState::enabled() && AccessState::connected()
+        return ! self::perAccount() && self::$names !== null && self::enabledFor() !== [] && self::token() !== null && AccessState::enabled() && AccessState::connected()
             && IdentAccessClient::configured() && IdentTransitions::installed() && KnownTables::has(self::TABLE)
             && Schema::hasColumn(self::TABLE, 'dormant_at') && SecurityLog::installed();
+    }
+
+    /**
+     * Soll die Rechteverwaltung vor dem Anschluss der Schule an Ident wissen, dass die Schule die Rollen dort neu vergibt (UE5, #633)? Nur in
+     * Modulen ohne Schule beim Konto, mit eingetragenem Ident und solange Ident diese Organisation noch nicht führt.
+     */
+    public static function reassignmentNotice(string $organizationId): bool
+    {
+        return self::perAccount() && IdentAccounts::issuer() !== null && ! IdentTransitions::concerns($organizationId);
     }
 
     /** Den Einstieg zeigen? */
@@ -343,5 +357,11 @@ final class RoleHandover
     {
         SecurityLog::step(self::ACTION, $transfer === null ? null : ['type' => 'ident_transfer', 'id' => $transfer], $result, $who['organization'],
             ['source' => AccessState::LOCAL, ...$details, ...PlatformAssignments::by($who['account'])], null, new Actor('user', Str::isUuid($who['account']) ? $who['account'] : null));
+    }
+
+    /** Führt das Modul seine Konten ohne Schule (BA17)? Direkt aus der Einstellung: Der Abgleich gehört zu `Events`, das seinerseits auf `Access` baut. */
+    private static function perAccount(): bool
+    {
+        return config('eduksx.ident_reconciliation.per_account', false) === true;
     }
 }
