@@ -34,6 +34,13 @@ Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
 | #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Offen |
 | #298, #385 | zuletzt, zuerst ein gemeinsames Konzept mit einstellbaren Schwellen vorlegen. #385 mit allen vier Alarmen; für «ungewohnte Umgebung» klärt das Konzept, welche Daten nötig und zulässig sind | Offen |
 
+### Seite «Was Core mitbringt» (31.12.2026)
+
+| Punkt | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #613 | Seite `site/bausteine.html` mit PR #615 veröffentlicht, Meilenstein 0.16.0. Labels (Pflicht, Pflicht wenn, Freiwillig) von Markus bestätigt; sie sind aus einzelnen Regeln der Konzepte abgeleitet. Neuer Bereich: `angebot` in `tests/bausteine.php` ergänzen, bei eigener Oberfläche eine Vorschau in `site/bausteine.html`, dann `composer bereiche` | Im Test |
+| EduKSX-UI #484 | Bausteine des Core auf der Testseite bedienbar machen; `triage`, wird einzeln vorgelegt. Danach verlinkt die Seite dorthin | Offen |
+
 ### Freigabe für 0.14.0 (28.12.2026)
 
 Die zehn Issues mit `triage` sind per Kachel von Markus freigegeben und stehen auf `_1 bereit`; #86 war schon in Arbeit. Die Entscheide stehen in
