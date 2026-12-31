@@ -174,6 +174,10 @@ final class SecurityLog
         for ($attempt = 1; ; $attempt++) {
             try {
                 DB::transaction(function () use (&$row, $target, $result): void {
+                    if (DB::connection()->getDriverName() === 'pgsql') {
+                        // Einträge der Reihe nach: Die Zeilensperre allein lässt Wartende den alten letzten Eintrag lesen, bis alle Versuche verbraucht sind (Lasttest #619)
+                        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['eduksx-security-log|'.self::table()]);
+                    }
                     $last = DB::table(self::table())->orderByDesc('id')->lockForUpdate()->value('hash');
                     $row['previous_hash'] = is_string($last) ? $last : null;
                     $row['hash'] = self::hash($row);
