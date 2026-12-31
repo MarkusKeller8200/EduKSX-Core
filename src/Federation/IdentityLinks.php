@@ -478,6 +478,13 @@ final class IdentityLinks
     }
 
     /**
+     * Obergrenze für Einträge zu gelösten Verknüpfungen: 5 Jahre ab dem Lösen (VK4 h, DB-Standard B9, #557), auch für bestehende.
+     *
+     * @internal
+     */
+    public const KEEP_ENTRY_DAYS = 1825;
+
+    /**
      * Muss dieser Eintrag im Sicherheitsprotokoll bleiben (VK4 h, #519)? Nur beim Lösen durch den Bestandsabgleich und solange das Konto
      * danach gesperrt ist. Ist der Anbieter nicht mehr eingerichtet, zählt jede Sperre des Kontos.
      *

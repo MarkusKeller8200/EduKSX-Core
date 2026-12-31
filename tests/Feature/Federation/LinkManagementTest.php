@@ -19,6 +19,7 @@ use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
+use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -414,7 +415,7 @@ final class LinkManagementTest extends TestCase
         $this->assertCount(2, $this->events('identity.relink_released'));
     }
 
-    /** VK4 h, #519: Hat der Bestandsabgleich gelöst, bleibt der Eintrag bis zum Ende der Sperre, höchstens zehn Jahre. */
+    /** VK4 h, #519: Hat der Bestandsabgleich gelöst, bleibt der Eintrag bis zum Ende der Sperre, höchstens fünf Jahre (#557). */
     public function test_eintrag_des_abgleichs_bleibt_solange_das_konto_gesperrt_ist(): void
     {
         $start = CarbonImmutable::parse('2026-12-23T08:00:00Z');
@@ -438,8 +439,26 @@ final class LinkManagementTest extends TestCase
         $this->assertSame([], $prune(400), 'von Hand gelöst: gewöhnliche Frist, der Ausschluss steht an der Sperre');
 
         $write();
-        $this->assertSame(['reconciliation', 'reconciliation'], $prune(3649));
-        $this->assertSame([], $prune(3652), 'Obergrenze');
+        $this->assertSame(['reconciliation', 'reconciliation'], $prune(1824));
+        $this->assertSame([], $prune(1826), 'Obergrenze, auch für bestehende Einträge');
+
+        $write();
+        $org = '0193a1b2-0000-7000-8000-00000000c001';
+        DB::table('security_events')->update(['organization_id' => $org]);
+        $held = (int) DB::table('security_events')->where('action', 'identity.unlinked')->value('id');
+        SecurityHolds::place($org, 'ISV-2026-020', SecurityHolds::INCIDENT, ['event_ids' => [DB::table('security_events')->where('id', $held)->value('event_id')]], $start->addDays(60));
+        $this->assertCount(1, $prune(1826), 'ein Halt geht vor');
+        $hull = DB::table('security_events')->where('id', $held + 1)->first();
+        $this->assertNotNull($hull?->erased_at);
+        $this->assertNull($hull->target_id);
+        $this->assertNull($hull->details);
+        DB::table(SecurityHolds::ENTRIES)->delete();
+
+        $write();
+        config(['eduksx.security_log.retention.security' => 3650]);
+        $this->assertCount(2, $prune(1824));
+        $this->assertSame([], $prune(1826), 'Obergrenze gilt auch bei längerer Grundfrist');
+        config(['eduksx.security_log.retention.security' => null]);
 
         $write();
         $issuer = DB::table('identity_link_blocks')->value('issuer');
