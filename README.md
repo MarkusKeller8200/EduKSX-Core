@@ -517,6 +517,8 @@ SignInEnvironment::succeeded($request, (string) $user->id);
 - **Land:** `EDUKSX_ALERT_COUNTRY_HEADER` nennt die Kopfzeile, in die der eigene Proxy den Ländercode schreibt; sie gilt nur von einem
   vertrauenswürdigen Proxy. Oder das Modul bestimmt es mit `SignInEnvironment::countryUsing()`. Der Core fragt keinen externen Dienst und speichert
   nur den Code. Ohne Quelle zählt nur der Browser.
+- **Auskunft:** `SignInEnvironment::describe($accountId)` nennt der Person, was gespeichert ist (Art, Land, Monat der letzten Anmeldung).
+- **Referenzen:** Beim Öffnen geschützter Datensätze `records` mitgeben. Ohne Referenz zählt jede lesende Anfrage als ein Datensatz, Speichern nicht.
 - **Cookie:** `eduksx_browser`, eine Zufallszahl, 180 Tage. Das Modul nennt es im Datenschutzhinweis als technisch nötiges Cookie.
 - **Nur Prüfungen zählen, die im Protokoll stehen.** Für Menüs und Knöpfe `AccessCheck::shows()` verwenden, sonst lösen verborgene Einträge Meldungen aus.
 
@@ -781,7 +783,7 @@ $hold = SecurityHolds::place($organizationId, 'ISV-2026-014', SecurityHolds::INC
 SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch oder Verfahren: nur auf einer Auswahl, mit Geschäftsnummer
 $zweck = new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014');   // Zweckkategorie und Geschäftsnummer, Pflicht bei jeder Abfrage (#436)
 $seite = AuditLog::entries($organizationId, $wer, $zweck, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
-$export = AuditLog::export($organizationId, $wer, $zweck, ['from' => $von], 'Auftrag der Aufsicht');   // eigenes Recht `access.audit.export`; An- und Abmeldungen nur mit `signIns: true`
+$export = AuditLog::export($organizationId, $wer, $zweck, ['from' => $von], 'Auftrag der Aufsicht');   // eigenes Recht `access.audit.export`; An-, Abmeldungen und Bestätigungen nur mit `signIns: true`
 $datensatz = AuditLog::record($organizationId, $referenz, $wer, $zweck);   // Auskunft zu einem Datensatz (UUID oder ULID), ohne Inhalt und ohne handelnde Person (#299)
 $dienste = AuditLog::services($organizationId, $wer, $zweck);   // Zugriffe von Diensten auf die Daten dieser Schule (#558)
 $seite = AuditLog::platformEntries($plattformClaim, PlatformAudit::INCIDENT, 'ISV-2026-0042', ['action' => 'auth.']);   // nur ohne Organisation, feste Rechte des Core (#343), ab Werk aus
@@ -871,6 +873,7 @@ if (RestrictedDeletions::check($organisation, 'pupils', $schuelerId, $fristAbgel
 - Nach Fristablauf braucht eine neue Einschränkung eine neue Geschäftsnummer, die nächste Überprüfung liegt höchstens 90 Tage voraus, und jede
   Verlängerung bestätigt eine zweite Person (`confirmReview()`, `rejectReview()`). `reviewState()` sagt der Seite mit `only_restricted`, dass die
   Daten nur noch wegen der Einschränkung bestehen.
+- Der Löschlauf fragt täglich: Erst durch die Nachfrage weiss der Core, dass eine Löschfrist abgelaufen ist.
 - Verlangt die Person die Löschung: aufheben, dann `ProcessingRestrictions::waiveGrace()`.
 - Ein eigenes Merkmal des Moduls (z. B. ruhendes Konto) schiebt keine Löschung auf. Ein Halt geht vor und wird hier nicht geprüft.
 
@@ -1096,7 +1099,7 @@ Abweisungen stehen ebenfalls im Protokoll, nie das Token. Empfohlen bei vielen A
 Ohne diese Angabe wird die Antwort zurückgehalten (`500`), damit kein Zugriff ohne Nachweis bleibt:
 
 ```php
-ServiceAccessLog::records($request, $dossiers->pluck('id')->all());                          // höchstens 100 Referenzen, nur UUID oder ULID
+ServiceAccessLog::records($request, $dossiers->pluck('id')->all());                          // höchstens 100 Referenzen, nur UUID oder ULID; mehr in Blöcken, jeder Aufruf zählt
 ServiceAccessLog::records($request, [], count: $anzahl, selection: 'dossiers.by_school_year');   // Massenabruf: Auswahl und Anzahl statt Referenzen
 ```
 

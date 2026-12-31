@@ -183,7 +183,7 @@ final class IdentServiceTokens
         try {
             ServiceAccounts::auditModel()::query()->create([
                 'actor_label' => self::LABEL, 'action' => $action, 'details' => $details, 'result' => $result,
-            ]);
+            ] + ServiceAccessLog::organization($details['organization'] ?? null));   // sonst sieht die Schule den Eintrag nicht
         } catch (Throwable $e) {
             Cache::forget($key);
 

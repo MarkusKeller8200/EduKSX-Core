@@ -146,6 +146,13 @@ final class SignInEnvironmentTest extends TestCase
         $this->assertSame(1, SignInEnvironment::prune());
     }
 
+    public function test_a_person_can_be_told_what_is_stored(): void
+    {
+        $this->assertSame([], SignInEnvironment::describe(self::PERSON));
+        $this->signIn();
+        $this->assertSame([['kind' => 'browser', 'country' => null, 'last_seen_month' => '2026-12']], SignInEnvironment::describe(strtoupper(self::PERSON)));
+    }
+
     public function test_key_change_keeps_known_browsers(): void
     {
         $value = $this->signIn();

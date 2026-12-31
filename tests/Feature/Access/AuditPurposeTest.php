@@ -146,12 +146,12 @@ final class AuditPurposeTest extends TestCase
 
     public function test_sign_ins_only_by_explicit_choice(): void
     {
-        foreach (['login.succeeded', 'logout.succeeded', 'session.expired', 'breakglass.login', 'auth.login', 'access.account.suspended'] as $action) {
+        foreach (['login.succeeded', 'logout.succeeded', 'session.expired', 'breakglass.login', 'auth.login', 'mfa.step_up', 'step_up.succeeded', 'access.account.suspended'] as $action) {
             SecurityLog::step($action, null, 'ok', self::ORG, [], null, new Actor('user', self::RECORD));
         }
-        $actions = fn (array $rows): array => array_values(array_intersect(array_column($rows, 1), ['login.succeeded', 'logout.succeeded', 'session.expired', 'breakglass.login', 'auth.login', 'access.account.suspended']));
+        $actions = fn (array $rows): array => array_values(array_intersect(array_column($rows, 1), ['login.succeeded', 'logout.succeeded', 'session.expired', 'breakglass.login', 'auth.login', 'mfa.step_up', 'step_up.succeeded', 'access.account.suspended']));
         $this->assertSame(['access.account.suspended'], $actions(AuditLog::export(self::ORG, 'konto-9', self::purpose(), [], 'Auftrag 1')['rows']));
-        $this->assertCount(6, $actions(AuditLog::export(self::ORG, 'konto-9', self::purpose(), [], 'Auftrag 1', true)['rows']));
+        $this->assertCount(8, $actions(AuditLog::export(self::ORG, 'konto-9', self::purpose(), [], 'Auftrag 1', true)['rows']));
         $this->assertSame([], SecurityLogReader::all(self::ORG, self::purpose(), ['action' => 'login.'])['entries'], 'auch beim direkten Lesen');
 
         $this->choose();

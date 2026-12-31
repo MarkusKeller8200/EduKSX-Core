@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Auth;
 
+use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\AlertCounter;
 use EduKSX\Core\Security\Alerts;
@@ -73,7 +74,7 @@ final class LoginThrottle
         $limit = self::lock('failures');
         $owner = self::owner($account);
         if ($accountId !== null) {
-            AlertCounter::link(strtolower($accountId), $owner);   // die Löschung des Kontos findet auch diese Zähler
+            self::later(fn () => AlertCounter::link(strtolower($accountId), $owner));   // die Löschung des Kontos findet auch diese Zähler
         }
         if ($limit === 0 || str_ends_with(self::normal($account), self::EMERGENCY)
             || AlertCounter::add($owner, 'failures', self::lock('window')) < $limit || AlertCounter::remaining($owner, 'lock') > 0) {
@@ -86,9 +87,25 @@ final class LoginThrottle
             return;   // Eingabe ohne Konto: nichts zu protokollieren, die Eingabe könnte eine Personenangabe sein
         }
         Alerts::guarded(fn () => SignInNotices::locked($accountId, $minutes));
-        if (SecurityLog::installed()) {
-            SecurityLog::step('login.locked', ['type' => 'account', 'id' => $accountId], 'denied', null, ['failures' => $limit, 'minutes' => $minutes], null, Actor::system());
-        }
+        self::later(fn () => SecurityLog::installed()
+            ? SecurityLog::step('login.locked', ['type' => 'account', 'id' => $accountId], 'denied', null, ['failures' => $limit, 'minutes' => $minutes], null, Actor::system()) : null);
+    }
+
+    /**
+     * Was nur bei einem bestehenden Konto geschieht, erst nach der Antwort: Ihre Dauer verrät sonst, ob es das Konto gibt.
+     *
+     * @param  Closure(): mixed  $step
+     */
+    private static function later(Closure $step): void
+    {
+        $done = false;   // je Vorgang einmal, auch wenn die Anwendung weitere Anfragen beantwortet
+        $step = function () use ($step, &$done): void {
+            if (! $done) {
+                $done = true;
+                Alerts::guarded($step);
+            }
+        };
+        app()->bound('request') && request()->route() !== null ? app()->terminating($step) : $step();
     }
 
     /** Wert aus `eduksx.auth.lock`; 0 Fehlversuche schalten die Sperre aus. */

@@ -12,6 +12,7 @@
     },
     "/v1/terms/{term}": {"get": {"operationId": "showTerm", "summary": "Begriff", "tags": ["terms"], "parameters": [{"name": "term", "in": "path", "required": true, "schema": {"type": "integer", "example": 7}}], "responses": {"200": {"description": "Begriff", "headers": {}}}}},
     "/v1/sync": {"get": {"operationId": "syncTerms", "summary": "Interner Abgleich", "tags": ["sync"], "x-eduksx-internal": true, "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SyncState"}}}}}}},
+    "/v1/wartung": {"get": {"operationId": "maintenance", "summary": "Wartung nur mit internem Tag", "tags": ["terms", "intern"], "responses": {"200": {"description": "ok"}}}},
     "/v1/pfad": {"x-eduksx-internal": true, "get": {"operationId": "internalPath", "summary": "Interner Pfad", "responses": {"200": {"description": "ok"}}}}
   },
   "components": {

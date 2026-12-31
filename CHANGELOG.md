@@ -52,7 +52,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   bei bestehenden Einträgen. Ein Halt geht vor. Keine Migration, keine Anpassung im Modul.
 - **Mail-Protokoll (#390):** `MailLog::overview()` liefert den maskierten Empfänger (`an`) nur noch mit dem eigenen Recht `mail_recipients.read`, sonst fehlt
   das Feld und `empfaenger` ist `false`. **Im Modul:** Recht im Berechtigungsmanifest aufnehmen und vergeben, die Ansicht ohne `an` vertragen.
-
 - **Protokoll der Schule nur mit Zweck (#436):** Liste, Auskunft und Export verlangen eine feste Zweckkategorie und eine Geschäftsnummer; beides steht im
   Eintrag der Abfrage. Der Export enthält An- und Abmeldungen nur auf ausdrückliche Wahl. Die Seite «Protokoll» fragt beides ab und merkt es sich
   eine Stunde. **Im Modul:** `Security\AuditPurpose` übergeben: `AuditLog::entries($org, $wer, $zweck, …)`, `subject($org, $konto, $wer, $zweck)`,
