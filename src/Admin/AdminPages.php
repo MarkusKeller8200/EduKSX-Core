@@ -5,6 +5,7 @@ namespace EduKSX\Core\Admin;
 use Closure;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessManifest;
+use EduKSX\Core\Module;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
@@ -37,6 +38,11 @@ use LogicException;
  * - «Umgebungsvariablen» (#604) hat zusätzlich ein eigenes Recht, das keine Rolle von selbst erhält (ADS11), und jeder Aufruf steht im
  *   Sicherheitsprotokoll, ohne Werte (ADS10). Ohne Protokoll antwortet die Seite mit 503. Mit Inertia ist der Verlauf im Browser
  *   verschlüsselt; bei einer anderen Technik sorgt das Modul dafür.
+ * - «Datenbankschema» (#605) lässt sich mit `public_path` und `public_tables` zusätzlich ohne Anmeldung zeigen, dann nur mit den
+ *   einzeln genannten Tabellen des Fachs ({@see DatabaseSchema}).
+ * - «API» (#606) zeigt die vollständige Beschreibung mit Scalar und Swagger UI. Dazu kommen ohne Anmeldung `/api/docs`, `/api/swagger`,
+ *   `/api/openapi.json` und `/api/postman.json` nur mit öffentlichen Operationen ({@see ApiDescription}). Die Kopfzeilen dieser Seiten
+ *   lassen keine Anfrage an fremde Server zu; `resources/js/api-console.js` richtet beide Darstellungen sicher ein (ADS14).
  *
  * @experimental
  */
@@ -57,10 +63,12 @@ final class AdminPages
         'sitemap' => [self::ADMINISTRATION, 'sitemap'],
         'system' => [self::SYSTEM, 'admin/system'],
         'environment' => [self::DEVELOPER, 'admin/umgebungsvariablen'],
+        'schema' => [self::DEVELOPER, 'admin/datenbankschema'],
+        'api' => [self::DEVELOPER, 'admin/api'],
     ];
 
     /** Seiten, die Angaben zur ganzen Instanz zeigen (ADS15). */
-    public const INSTANCE = ['system', 'environment'];
+    public const INSTANCE = ['system', 'environment', 'schema'];
 
     /** Seiten, die immer eine frische Bestätigung mit dem zweiten Faktor verlangen (ADS7). */
     public const STEP_UP = ['environment'];
@@ -83,9 +91,9 @@ final class AdminPages
      *
      * @internal
      */
-    public static function render(string $page, array $data, Request $request): mixed
+    public static function render(string $page, array $data, Request $request, string $setting = 'view'): mixed
     {
-        $view = (string) self::setting($page, 'view');
+        $view = (string) self::setting($page, $setting);
         if ($page === 'environment' && is_callable(['Inertia\\Inertia', 'encryptHistory'])) {
             call_user_func(['Inertia\\Inertia', 'encryptHistory']);   // der Verlauf im Browser speichert die Daten nur verschlüsselt (ADS10)
         }
@@ -122,6 +130,38 @@ final class AdminPages
         $path = self::setting($page, 'path');
 
         return trim(is_string($path) && $path !== '' ? $path : self::PAGES[$page][1], '/');
+    }
+
+    /**
+     * Adresse der öffentlichen Fassung des Datenbankschemas (ADE4); null, wenn das Modul sie nicht veröffentlicht.
+     *
+     * @internal
+     */
+    public static function publicSchemaPath(): ?string
+    {
+        $path = self::setting('schema', 'public_path');
+
+        return self::isEnabled('schema') && is_string($path) && trim($path, '/') !== '' ? trim($path, '/') : null;
+    }
+
+    /**
+     * Zeigt das Modul die Beschreibung öffentlicher Operationen auch ohne Anmeldung (API D4)? Ab Werk ja, sobald die Seite an ist.
+     *
+     * @internal
+     */
+    public static function publicApi(): bool
+    {
+        return self::isEnabled('api') && self::setting('api', 'public') !== false;
+    }
+
+    /**
+     * Darf «Ausprobieren» schreiben (ADS14)? In der Produktion nur, wenn das Modul es ausdrücklich erlaubt.
+     *
+     * @internal
+     */
+    public static function apiWrites(): bool
+    {
+        return ! Module::isProduction() || self::setting('api', 'write_in_production') === true;
     }
 
     public static function routeName(string $page): string
@@ -202,7 +242,18 @@ final class AdminPages
                 $problems[] = "Seite «{$page}»: Die Ansicht (view) fehlt.";
             }
         }
-        $paths = array_map(self::path(...), $enabled);
+        if (in_array('schema', $enabled, true)) {
+            array_push($problems, ...DatabaseSchema::problems());
+        }
+        if (in_array('api', $enabled, true)) {
+            if ((string) self::setting('api', 'swagger_view') === '') {
+                $problems[] = 'Seite «api»: Die Ansicht für Swagger UI (swagger_view) fehlt; beide Darstellungen gehören dazu (ADE5).';
+            }
+            if (! is_file((string) self::setting('api', 'spec'))) {
+                $problems[] = 'Seite «api»: Die OpenAPI-Datei (spec) fehlt.';
+            }
+        }
+        $paths = [...array_map(self::path(...), $enabled), ...(self::publicSchemaPath() !== null ? [self::publicSchemaPath()] : [])];
         if (count($paths) !== count(array_unique($paths))) {
             $problems[] = 'Zwei Seiten haben dieselbe Adresse.';
         }

@@ -46,7 +46,9 @@ final class SecurityHeaders
             "base-uri 'self'",
             ...($scripts !== null && $mode === ScriptPolicy::ENFORCE ? [$scripts] : []),
         ]));
-        if ($scripts !== null && $mode === ScriptPolicy::REPORT && ! $headers->has('Content-Security-Policy-Report-Only')) {
+        if (SecureApiConsole::applies($request)) {
+            $headers->set('Content-Security-Policy', SecureApiConsole::policy());   // API-Beschreibung (#606): strenger, immer erzwungen
+        } elseif ($scripts !== null && $mode === ScriptPolicy::REPORT && ! $headers->has('Content-Security-Policy-Report-Only')) {
             $headers->set('Content-Security-Policy-Report-Only', $scripts);
         }
         $headers->set('X-Content-Type-Options', 'nosniff');

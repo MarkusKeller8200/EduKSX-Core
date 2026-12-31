@@ -119,6 +119,7 @@ use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\ScopeToOrganization;
 use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
+use EduKSX\Core\Http\Middleware\SecureApiConsole;
 use EduKSX\Core\Http\Middleware\SecurityHeaders;
 use EduKSX\Core\Http\Middleware\SessionTimeout;
 use EduKSX\Core\Http\Middleware\ThrottleFunction;
@@ -223,9 +224,9 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(ProcessingRestrictions::forget(...), 'processing');
         // und der Verweis auf einladende bzw. freigebende Konten in offenen Anfragen (#354, R7)
         SecurityLog::forgetting(AccountRequests::forgetAccount(...), 'account-requests');
-        // wer an einer Sperre beteiligt war, muss bis zu deren Ende prüfbar bleiben (VK4 h, #519)
+        // wer an einer Sperre beteiligt war, muss bis zu deren Ende prüfbar bleiben, höchstens 5 Jahre ab dem Lösen (VK4 h, #519, #557)
         foreach (['identity.unlinked', 'identity.unlink_confirmed'] as $action) {
-            SecurityRetention::keepWhile($action, IdentityLinks::keepsEntry(...));
+            SecurityRetention::keepWhile($action, IdentityLinks::keepsEntry(...), IdentityLinks::KEEP_ENTRY_DAYS);
         }
         // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
@@ -523,6 +524,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
         $this->app->make('router')->aliasMiddleware('eduksx.throttle', ThrottleFunction::class);
         $this->app->make('router')->aliasMiddleware('eduksx.admin-page', EnsureAdminPage::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.api-console', SecureApiConsole::class);
         $this->app->make('router')->aliasMiddleware('eduksx.ident-claims', ResolveIdentClaims::class);
         $this->app->make('router')->aliasMiddleware('eduksx.federation.session', EndFederatedSession::class);
         if (FederatedSessions::enabled()) {
@@ -686,9 +688,28 @@ final class CoreServiceProvider extends ServiceProvider
             Route::middleware(AdminPages::middleware())->group(function (): void {
                 foreach (AdminPages::enabled() as $page) {
                     Route::get(AdminPages::path($page), [AdminPagesController::class, $page])
-                        ->middleware(['eduksx.throttle:eduksx-admin-'.$page.',60', 'eduksx.admin-page:'.$page])->name(AdminPages::routeName($page));
+                        ->middleware(['eduksx.throttle:eduksx-admin-'.$page.',60', 'eduksx.admin-page:'.$page, ...($page === 'api' ? ['eduksx.api-console'] : [])])->name(AdminPages::routeName($page));
+                }
+                if (AdminPages::isEnabled('api')) {
+                    Route::prefix(AdminPages::path('api'))->name('eduksx.admin.api.')->middleware(['eduksx.throttle:eduksx-admin-api,60', 'eduksx.admin-page:api'])->group(function (): void {
+                        Route::get('swagger', [AdminPagesController::class, 'apiSwagger'])->middleware('eduksx.api-console')->name('swagger');
+                        Route::get('openapi.json', [AdminPagesController::class, 'apiSpec'])->name('spec');
+                        Route::get('postman.json', [AdminPagesController::class, 'apiPostman'])->name('postman');
+                    });
                 }
             });
+        }
+        if (AdminPages::publicApi()) {
+            // ohne Anmeldung und nur mit öffentlichen Operationen (API D4, ADS13)
+            Route::prefix('api')->name('eduksx.api.')->middleware('eduksx.throttle:eduksx-api-docs,60')->group(function (): void {
+                Route::get('docs', [AdminPagesController::class, 'publicApi'])->middleware(['web', 'eduksx.api-console'])->name('docs');
+                Route::get('swagger', [AdminPagesController::class, 'publicApiSwagger'])->middleware(['web', 'eduksx.api-console'])->name('swagger');
+                Route::get('openapi.json', [AdminPagesController::class, 'publicApiSpec'])->name('spec');
+                Route::get('postman.json', [AdminPagesController::class, 'publicApiPostman'])->name('postman');
+            });
+        }
+        if (($public = AdminPages::publicSchemaPath()) !== null) {
+            Route::get($public, [AdminPagesController::class, 'publicSchema'])->middleware(['web', 'eduksx.throttle:eduksx-admin-schema-public,30'])->name('eduksx.admin.schema.public');
         }
         if (config('eduksx.step_up.routes', false)) {
             $path = trim((string) config('eduksx.step_up.path', 'bestaetigen'), '/');
