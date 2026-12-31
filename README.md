@@ -830,8 +830,16 @@ Versandweg und bei Fehlern nur die Art des Fehlers – nie Inhalt, Betreff, Link
 
 ```php
 'mail_log' => ['kinds' => ['InvitationMail' => 'Einladung']],   // config/eduksx.php: Bezeichnungen der Arten
-MailLog::overview();               // Systemseite: wartend, fehlgeschlagen, versendet
+MailLog::overview();               // Systemseite: wartend, fehlgeschlagen, versendet (Empfänger nur mit Recht, siehe unten)
 MailLog::isFailedMail($uuid);      // vor Wiederholen/Verwerfen eines fehlgeschlagenen Auftrags
+```
+
+Der Empfänger ist auch maskiert ein Personendatum (#390, KONZEPT-MODULVORLAGE MV3): `overview()` liefert `an` nur, wenn das angemeldete
+Konto das Recht `mail_recipients.read` hat (`MailLog::RECIPIENTS`), sonst fehlt das Feld ganz und `empfaenger` ist `false`. Das Modul
+nimmt das Recht einzeln ins Berechtigungsmanifest auf, nie zusammen mit `administration.access`:
+
+```php
+'mail_recipients.read' => ['scope_action' => 'admin', 'label' => 'Empfänger im Mail-Protokoll sehen'],
 ```
 
 ### E-Mail-Versand
