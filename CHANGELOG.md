@@ -7,6 +7,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Mikrofon und Standort für einzelne Seiten (#531, #562):** Beides bleibt ab Werk überall gesperrt. Ein Modul nennt unter
+  `eduksx.security_headers.microphone_paths` und `geolocation_paths` einzelne Seiten; freigegeben wird nur für die eigene Herkunft, die Kamera
+  bleibt gesperrt. Die neue Systemprüfung `browser_permissions` zeigt die geöffneten Seiten. Keine Migration. **Im Modul:** die Seite mit einem
+  vollständigen Laden öffnen (README, «Mikrofon und Standort»); bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
 - **Modulliste über die Umgebung (#522):** `EDUKSX_MODULES` setzt die Module für den Modulwechsel als JSON und ersetzt `eduksx.modules`. http ist
   nur für `localhost` erlaubt; Adressen mit Zugangsdaten sind ungültig. Fehler zeigt die neue Systemprüfung `modules`. Keine Migration.
   **Im Modul:** bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.

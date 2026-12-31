@@ -24,7 +24,8 @@ use Throwable;
  * Eingebaute Prüfungen (Auswahl in `eduksx.system.checks`): app_key, debug, url, secure_cookies, database, storage,
  * mail, queue, health (die Prüfungen von `/health` als eigener Bereich), backup (Datensicherung, #277), erasure
  * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352),
- * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522).
+ * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
+ * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -37,7 +38,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit', 'emergency_accounts', 'service_accounts', 'modules', 'browser_permissions'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -131,6 +132,7 @@ final class SystemChecks
             'service_accounts' => ($count = ServiceResponsibles::withoutPerson()) === 0 ? []
                 : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
             'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem), ModuleList::problems()),
+            'browser_permissions' => self::browserPermissions(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }
@@ -150,6 +152,26 @@ final class SystemChecks
         return $rows === []
             ? [SystemCheck::ok('Protokoll der Plattform', 'Lesen nach RO16', 'ausgeschaltet bis zur Klärung (PP12)')]
             : array_map(fn (array $row): SystemCheck => new SystemCheck('Protokoll der Plattform', 'Lesen nach RO16', $row[0], $row[1]), $rows);
+    }
+
+    /**
+     * Seiten, auf denen der Browser nach Mikrofon oder Standort fragen darf (#531, #562).
+     *
+     * @return list<SystemCheck>
+     */
+    private static function browserPermissions(): array
+    {
+        $out = [];
+        foreach (BrowserPermissions::OPENABLE as $feature => [, $label]) {
+            $pages = BrowserPermissions::pages($feature);
+            $out[] = SystemCheck::ok('Browser', $label, $pages === [] ? 'auf allen Seiten gesperrt' : 'erlaubt auf: '.implode(', ', $pages));
+            $invalid = BrowserPermissions::invalid($feature);
+            if ($invalid !== []) {
+                $out[] = SystemCheck::warning('Browser', $label, 'Ungültig und darum gesperrt: '.implode(', ', $invalid).'. Einzelne Seiten nennen, z. B. /diktat.');
+            }
+        }
+
+        return $out;
     }
 
     private static function url(bool $production): SystemCheck

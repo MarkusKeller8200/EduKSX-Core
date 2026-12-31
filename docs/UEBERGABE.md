@@ -59,9 +59,9 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #515 | umgesetzt: Filter `actor_type`. EduKSX-Ident ersetzt damit die eigene Abfrage (`AuditController::operator()`) | Im Test |
+| #515 | umgesetzt: Filter `actor_type`. EduKSX-Ident ersetzt damit die eigene Abfrage (`AuditController::operator()`) | Erledigt |
 | #522 | umgesetzt: `EDUKSX_MODULES` als JSON, Systemprüfung `modules`. EduKSX-Suite setzt die Variable (EduKSX-Suite #25) | Im Test |
-| #531, #562 | Mikrofon und Standort für einzeln genannte Seiten, Vorgabe gesperrt | Offen |
+| #531, #562 | umgesetzt: `microphone_paths` und `geolocation_paths`, Vorgabe gesperrt, Systemprüfung `browser_permissions`. EduKSX-AI und EduKSX-Time nennen ihre Seiten selbst | Im Test |
 | #567 | `eduksx:module-init` ohne Handarbeit | Offen |
 | #494 | Meldung nach 60 Tagen, einstellbar, kein Löschen | Offen |
 | #426 | neue Anmeldung bei jedem ersten Verknüpfen | Offen |
