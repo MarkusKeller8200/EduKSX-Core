@@ -14,7 +14,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #296, #297, #365, #389, #398, #429, #525, #529, #538, #552 | alle freigegeben (28.12.2026, unten; #552 per eigener Kachel); #365 Punkt 3: zuerst EduKSX-Architektur | Erledigt |
 | 0.15.0 – Anbindung an Ident und Module | #86, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, #559, #560, #561, #562, #563, #566, #567, #568, #608 | alle freigegeben (30. und 31.12.2026) | Erledigt |
 | 0.16.0 – Protokoll, Administrationsseiten und Passkey-Pflicht | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558, #600 bis #606, #616, #424 (Punkte 1 und 2) | alle freigegeben; gemeinsame Version per Kachel von Markus vom 31.12.2026 statt einer kleinen 0.16.0 nur mit der Passkey-Pflicht (PR #624, geschlossen) | Erledigt |
-| 0.17.0 – Prüfungen auf test und Nacharbeiten | #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #613 (Seite ansehen), #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Im Test |
+| 0.17.0 – Prüfungen auf test und Nacharbeiten | #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #613 (erledigt), #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Im Test |
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594 | #98: Entscheid, ob gewünscht; alle noch `triage` | Offen |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609 | alle noch `triage` | Offen |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576 | alle noch `triage`; #570 enthält die Ausnahme für abgebende Lehrpersonen (UT9) | Offen |
@@ -36,7 +36,8 @@ Auftrag von Markus vom 31.12.2026: alle Issues auf Versionen verteilen, jene in 
 | #631 | Testmatrix für jede Route (F142 h) | Im Test |
 | #632 | Rückweg von Ident, eine Migration (F142 f, g). Offen: `anmeldemodus local` in Modulen ohne Rückweg in EduKSX-Architektur nachführen; Dauer bei sehr vielen Konten messen | Im Test |
 | #633 | Keine Übergabe ohne Schule beim Konto (F142 e) | Im Test |
-| #422, #585, #613 | nichts zu bauen: Fachperson, Versuche auf test, ansehen | Offen |
+| #422, #585 | nichts zu bauen: Fachperson, Versuche auf test | Offen |
+| #613 | Seite angesehen, per Kachel vom 31.12.2026 geschlossen | Erledigt |
 
 **Im Modul nötig (0.17.0):** `RequestCheck` übergeben (#626), `hasOtherLogin()` mit `AuthMode::returnsToLocal()` (#632), zwei Migrationen (#623, #632),
 Testmatrix anlegen (#631), `EDUKSX_SIGN_IN_SUPPORT` setzen (#627).
