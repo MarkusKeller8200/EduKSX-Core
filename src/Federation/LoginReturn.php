@@ -60,7 +60,7 @@ final class LoginReturn
             throw FederationFailed::because('redirect_uri');
         }
         if (array_key_exists('error', $this->query)) {
-            throw FederationFailed::because('denied');
+            throw in_array($this->query['error'], ['server_error', 'temporarily_unavailable'], true) ? FederationFailed::outage('denied') : FederationFailed::because('denied');   // RFC 6749 4.1.2.1
         }
         $iss = $this->query['iss'] ?? null;
         if ($iss !== null && $iss !== $this->provider->issuer) {

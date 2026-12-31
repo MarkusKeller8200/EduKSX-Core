@@ -35,6 +35,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Events\ResponseReceived;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
@@ -357,7 +358,7 @@ final class IdentClaimsTest extends TestCase
     /** Ident stellt ohne Rolle kein Token aus: Nochmals versuchen hilft nicht, die Meldung ist dieselbe wie ohne Rolle im Token (OA8, #504). */
     public function test_von_ident_abgelehnt_hat_eine_eigene_meldung(): void
     {
-        foreach (['refused' => ['token_refused', 'federation_organization_refused'], 'down' => ['token_failed', 'federation_failed'], 'invalid_client' => ['token_failed', 'federation_failed']] as $mode => [$reason, $text]) {
+        foreach (['refused' => ['token_refused', 'federation_organization_refused'], 'down' => ['token_failed', 'federation_outage'], 'invalid_client' => ['token_failed', 'federation_failed']] as $mode => [$reason, $text]) {
             $this->ident->mode = $mode;
             $this->get($this->ident->authorize((string) $this->get('/anmelden/extern/ident')->headers->get('Location')))
                 ->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, __('eduksx::auth.'.$text));
@@ -366,6 +367,31 @@ final class IdentClaimsTest extends TestCase
             $this->assertStringContainsString('"'.$reason.'"', (string) $entry->details);
         }
         $this->assertGuest();
+    }
+
+    /** AU3, #627: Fällt Ident aus, sagt die Anmeldeseite das und nennt die Stelle der Schule; kein Fehlversuch, kein Umweg. */
+    public function test_ausfall_von_ident(): void
+    {
+        config(['eduksx.federation.support' => ' Informatik der Schule Beispiel ']);
+        $text = __('eduksx::auth.federation_outage_contact', ['contact' => 'Informatik der Schule Beispiel']);
+        $back = (string) $this->get('/anmelden/extern/ident')->headers->get('Location');
+        parse_str((string) parse_url($back, PHP_URL_QUERY), $query);
+        foreach (['temporarily_unavailable' => $text, 'server_error' => $text, 'access_denied' => __('eduksx::auth.federation_failed')] as $error => $expected) {
+            $this->get('/anmelden/extern/ident');
+            parse_str((string) parse_url((string) $this->get('/anmelden/extern/ident')->headers->get('Location'), PHP_URL_QUERY), $query);
+            $this->get('/anmelden/extern/ident/rueck?'.http_build_query(['error' => $error, 'state' => $query['state']]))->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, $expected);
+        }
+        Cache::flush();
+        Http::swap(new Factory);
+        Http::fake(['*' => Http::failedConnection()]);
+        $this->get('/anmelden/extern/ident')->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, $text)->assertSessionMissing(Federation::OTHER_ACCOUNT);
+        $this->get('/anmelden/extern/ident')->assertRedirect('/anmelden')->assertSessionHas(Federation::FAILURE, $text);
+        $this->assertGuest();
+        $this->assertSame([], DB::table(SecurityLog::table())->whereIn('action', ['login.locked', 'login.password_failed'])->pluck('action')->all());
+        foreach (['de', 'en', 'fr', 'it'] as $locale) {
+            $this->assertStringContainsString('X', trans('eduksx::auth.federation_outage_contact', ['contact' => 'X'], $locale));
+            $this->assertNotSame('eduksx::auth.federation_outage', trans('eduksx::auth.federation_outage', [], $locale));
+        }
     }
 
     /** Nach einer Abweisung des Kontos führt ein Link zur Kontoauswahl; bei Ausfall und Einrichtungsfehler nicht (#508). */
