@@ -12,6 +12,7 @@ use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\CustomRoles;
 use EduKSX\Core\Access\RoleMappings;
+use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
@@ -102,6 +103,19 @@ final class AccessAdminTest extends TestCase
     {
         return self::approved(Assignments::request(new Assignment('person', $subject, self::ORG, $role, [], ['organization' => self::ORG],
             new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1'), $role, 'konto-5');
+    }
+
+    /**
+     * Felder eines Schritts, wie sie die Seite mitschickt: der gesehene Stand und das Konto (GV7).
+     *
+     * @param  array<string, string>  $more
+     * @return array<string, string>
+     */
+    private static function seen(string $id, array $more = []): array
+    {
+        $row = DB::table('access_assignments')->where('id', $id)->first();
+
+        return ['stand' => (string) $row->lock_version, 'konto' => (string) $row->subject, ...$more];
     }
 
     /** @return array<string, string> */
@@ -241,11 +255,11 @@ final class AccessAdminTest extends TestCase
         $this->assertNotNull($viewed);
         $this->assertSame('konto-30', $viewed->target_id);
 
-        $this->post('/rechte/zuweisungen/'.$id.'/sperren', [], self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
+        $this->post('/rechte/zuweisungen/'.$id.'/sperren', self::seen($id), self::as('konto-1'))->assertRedirect('/rechte/zuweisungen')->assertSessionHasNoErrors();
         $this->assertSame(Assignments::SUSPENDED, Assignments::state($id));
         $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Gesperrt');   // das Konto kommt aus der Sitzung
-        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', [], self::as('konto-2'))->assertSessionHasErrors('bestaetigt');   // endgültig: nur mit Bestätigung
-        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', ['bestaetigt' => '1'], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', self::seen($id), self::as('konto-2'))->assertSessionHasErrors('bestaetigt');   // endgültig: nur mit Bestätigung
+        $this->post('/rechte/zuweisungen/'.$id.'/entziehen', self::seen($id, ['bestaetigt' => '1']), self::as('konto-2'))->assertSessionHasNoErrors();
         $this->assertSame(Assignments::REVOKED, Assignments::state($id));
     }
 
@@ -259,9 +273,9 @@ final class AccessAdminTest extends TestCase
         $this->assertSame(Assignments::REQUESTED, Assignments::state($id));
 
         $this->get('/rechte/zuweisungen', self::as('konto-1'))->assertOk()->assertSee('Offene Anträge')->assertSee('Eine andere Person entscheidet.');
-        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', [], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', self::seen($id), self::as('konto-1'))->assertSessionHasErrors('schritt');
         $this->get('/rechte/zuweisungen', self::as('konto-2'))->assertOk()->assertSee('Genehmigen');
-        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', [], self::as('konto-2'))->assertSessionHasNoErrors();
+        $this->post('/rechte/zuweisungen/'.$id.'/genehmigen', self::seen($id), self::as('konto-2'))->assertSessionHasNoErrors();
         $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
     }
 
@@ -272,7 +286,7 @@ final class AccessAdminTest extends TestCase
         $this->get('/rechte/zuweisungen', self::as('konto-8'))->assertForbidden();
         $this->post('/rechte/zuweisungen/konto', ['konto' => 'konto-1'], self::as('konto-8'))->assertForbidden();
         $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'org_admin', 'bereich_typ' => 'organization', 'gueltig_ab' => '2026-12-18'], self::as('konto-8'))->assertForbidden();
-        $this->post('/rechte/zuweisungen/0193a1b2-0000-7000-8000-00000000ffff/entziehen', [], self::as('konto-1'))->assertNotFound();
+        $this->post('/rechte/zuweisungen/0193a1b2-0000-7000-8000-00000000ffff/entziehen', ['bestaetigt' => '1'], self::as('konto-1'))->assertNotFound();
         $this->assertSame(0, DB::table('access_assignments')->where('subject', 'konto-30')->count());
         $this->post('/rechte/zuweisungen', ['konto' => 'konto-30', 'rolle' => 'pedagogy.teacher', 'bereich_typ' => 'pupil', 'bereich_wert' => 'p-1', 'gueltig_ab' => '2026-12-18'], self::as('konto-1'))
             ->assertSessionHasErrors('bereich_typ');
@@ -324,10 +338,10 @@ final class AccessAdminTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-06-15T08:00:00Z'));   // neuer Durchgang ab 1. Juni
         $this->get('/rechte/ueberpruefung', self::as('konto-1'))->assertOk()->assertSee('konto-17')->assertSee('Bestätigen');
         $id = (string) DB::table('access_assignments')->where('subject', 'konto-17')->value('id');
-        $this->post('/rechte/ueberpruefung/'.$id, [], self::as('konto-1'))->assertRedirect('/rechte/ueberpruefung')->assertSessionHasNoErrors();
+        $this->post('/rechte/ueberpruefung/'.$id, self::seen($id), self::as('konto-1'))->assertRedirect('/rechte/ueberpruefung')->assertSessionHasNoErrors();
         $this->get('/rechte/ueberpruefung', self::as('konto-1'))->assertOk()->assertDontSee('konto-17');
         $own = (string) DB::table('access_assignments')->where('subject', 'konto-1')->value('id');
-        $this->post('/rechte/ueberpruefung/'.$own, [], self::as('konto-1'))->assertSessionHasErrors('schritt');
+        $this->post('/rechte/ueberpruefung/'.$own, self::seen($own), self::as('konto-1'))->assertSessionHasErrors('schritt');
         $this->assertSame(3, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'ok')->count());
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.reviews.viewed')->where('result', 'denied')->count());
     }
@@ -358,6 +372,11 @@ final class AccessAdminTest extends TestCase
 
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
             ->assertSee('Auskunft zum Konto konto-17')->assertSee('Umfang: nur Einträge dieser Organisation.')->assertSee('lassen sich zurzeit nicht abrufen')->assertDontSee('liefert der Plattformbetrieb')->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('konto');
+        // F129, #365: Vorschläge dieser Schule stehen in der Auskunft
+        config(['eduksx.access_takeover.map' => ['lehrperson' => 'pedagogy.teacher']]);
+        RoleProposals::propose([['organization_id' => self::ORG, 'subject' => 'konto-17', 'role' => 'lehrperson']], 'GS-2026-20');
+        $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()
+            ->assertSee('Vorschläge für Rollen dieses Kontos')->assertSee('GS-2026-20')->assertSee('lehrperson')->assertSee('Offen');
         config(['eduksx.access_platform.audit_enabled' => true]);   // #441: Zulieferung nur, wenn es sie gibt
         $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertOk()->assertSee('liefert der Plattformbetrieb')->assertDontSee('zurzeit nicht abrufen');
         config(['eduksx.access_platform.audit_enabled' => false]);
@@ -377,7 +396,7 @@ final class AccessAdminTest extends TestCase
         $this->assertSame(1, $count('access.audit.viewed', 'ok'));
         // die Auskunft einer Person ohne Recht nennt im Protokoll kein Ziel aus ihrer Eingabe (F82)
         $this->assertSame(2, $count('access.audit.viewed', 'denied'));
-        $this->assertSame(2, $count('access.audit.disclosed', 'ok'));
+        $this->assertSame(3, $count('access.audit.disclosed', 'ok'));
         $this->assertSame(0, $count('access.audit.disclosed', 'denied'));
         $this->assertSame(1, $count('access.audit.exported', 'failed'));
         $this->assertSame(1, $count('access.audit.exported', 'ok'));

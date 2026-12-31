@@ -1,7 +1,31 @@
 # EduKSX-Core – Projektstand
 
-> Stand 28.12.2026 (103): Rollenkonzept 1.63 (E124, F127, #424 Teil 1): Passkey-Pflicht für lokale Konten mit Fristen, Einrichten, Wiederherstellen und
+> Stand 31.12.2026 (108): Rollenkonzept 1.69 (E124, F140, #424 Teil 1): Passkey-Pflicht für lokale Konten mit Fristen, Einrichten, Wiederherstellen und
 > befristeten Ausnahmen. Eine Migration, nur für Module mit dem Zusatz. Offen: Verknüpfen mit Passkey (PP8), Lernende.
+>
+> Stand 31.12.2026 (107): Seite «Was Core mitbringt» auf GitHub Pages (#613, PR #615): alle Bausteine mit Text und Pflicht-Angabe. Nur Seite,
+> Testdaten und `bin/bereiche.php`, nichts unter `src/`. Keine Migration.
+>
+> Stand 31.12.2026 (106): Version 0.15.0: Anbindung an Ident und Module, Rollenkonzept bis 1.68, Inhalt siehe (105). Vier Migrationen, je nach
+> Modul. **Bruch** für Module mit der Kontoverwaltung des Core (#554). Nicht auf test ausprobiert: Die fehlenden Belege stehen in #585, die
+> Beurteilung zu #422 fehlt; beide sind im Meilenstein 0.16.0.
+>
+> Stand 31.12.2026 (105): Alle Issues für 0.15.0 umgesetzt, die sich bauen lassen; Stand je Issue in [UEBERGABE.md](UEBERGABE.md) › «Freigabe für
+> 0.15.0». Rollenkonzept bis 1.68. Vier Migrationen, je nach Modul: Servicekonten (#560), Bestandsabgleich (#484, #496), heikle Befehle (#555) und
+> Wechsel zu Ident (#563). Offen sind Versuche auf test (#585, #422) und #86. Nicht veröffentlicht.
+>
+> Stand 30.12.2026 (104): Version 0.14.0: erhöhter Schutz und Rechteverwaltung, Rollenkonzept bis 1.67, Inhalt siehe (101) bis (103). Keine Migration.
+> **Bruch** nur für Module mit einem Recht mit `elevated`, das weder Lesen noch Schreiben ist (#296). Nicht auf test ausprobiert: Die fehlenden
+> Belege stehen in einem Sammel-Issue im Meilenstein 0.15.0, dazu #86, #422, #549, #554 und #555.
+>
+> Stand 28.12.2026 (103): Weitere Issues für 0.14.0: Passkey-Protokoll mit Organisation (#529), neue Anmeldung nach dem Ende einer Sitzung über
+> Ident (#538, AM35, neues Cookie), Drosselung je Funktion (#525), Kontolöschung in den übrigen Tabellen (#398, Rollenkonzept 1.63, F127),
+> Konformitätstest für das Berechtigungsmanifest (#389; Glossary und Registry ohne Abweichung),
+> Kennzeichnung von Exportrechten im Manifest (#296, Rollenkonzept 1.64, F128),
+> Auskunft mit Plattformrollen und Vorschlägen (#365, Rollenkonzept 1.65, F129),
+> Seite «Schulpräsidium» (#422, Rollenkonzept 1.66, F130; Beurteilung der Fachperson offen),
+> Meldung beim Wechsel der Einstufung (#297, Rollenkonzept 1.67, F131).
+> Keine Migration.
 >
 > Stand 28.12.2026 (102): Rollenkonzept 1.62 (F126, #552, für 0.14.0): Eigene Rollen unter der Systemadministration erhalten das Recht der
 > eingeschränkten Bearbeitung nie über die Zuordnung; Verstösse im Bestand meldet der tägliche Lauf. Keine Migration.

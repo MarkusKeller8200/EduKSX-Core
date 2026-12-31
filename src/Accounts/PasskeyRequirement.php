@@ -486,7 +486,8 @@ final class PasskeyRequirement
     /** @param  'admin'|'default'|'command'  $reason */
     private static function change(string $stage, string $reason, ?Authenticatable $actor, ?string $reference = null): bool
     {
-        return DB::transaction(function () use ($stage, $reason, $actor, $reference): bool {
+        $log = fn () => self::log('passkey.requirement_changed', $actor, null, null, ['to' => $stage, 'cause' => $reason], reason: $reference);
+        $changed = DB::transaction(function () use ($stage, $reason, $log): bool {
             $latest = self::latest(lock: true);
             if ($latest !== null && ($latest->stage === $stage || $reason === 'default')) {
                 return false;   // ohne Zeile wird auch «aus» festgehalten: Dann schaltet der tägliche Lauf nicht von selbst ein
@@ -494,11 +495,18 @@ final class PasskeyRequirement
             $now = CarbonImmutable::now()->startOfSecond();
             $before = $latest !== null ? CarbonImmutable::parse((string) $latest->changed_at) : null;   // auch bei nachgehender Uhr die neuste Zeile
             DB::table(self::CHANGES)->insert(['id' => (string) Str::uuid7(), 'stage' => $stage, 'reason' => $reason, 'changed_at' => $before !== null && $before->greaterThanOrEqualTo($now) ? $before->addSecond() : $now]);
-            self::log('passkey.requirement_changed', $actor, null, null, ['to' => $stage, 'cause' => $reason], reason: $reference);
+            if ($reason !== 'command') {
+                $log();
+            }
             DB::afterCommit(fn () => rescue(fn () => event(new PasskeyRequirementChanged($stage === 'on', $reason))));
 
             return true;
         });
+        if ($changed && $reason === 'command') {
+            rescue($log);   // Notausgang: ein gestörtes Protokoll hält ihn nicht auf
+        }
+
+        return $changed;
     }
 
     private static function latest(bool $lock = false): ?stdClass

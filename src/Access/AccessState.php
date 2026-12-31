@@ -180,6 +180,7 @@ final class AccessState
     {
         return array_values(array_filter([
             RestRegister::ready() ? null : 'Ruheregister mit eigenem Schlüssel und eigener Ablage ausserhalb des Speichers (EDUKSX_REST_REGISTER_KEY, EDUKSX_REST_REGISTER_PATH), begonnen mit eduksx:ruheregister --einrichten',
+            RestRegister::backupDays() !== null ? null : 'Aufbewahrung der Sicherungen für das Kürzen des Ruheregisters (EDUKSX_REST_REGISTER_BACKUP_DAYS)',
             config('eduksx.ident_reconciliation.enabled') === true ? null : 'Bestandsabgleich mit Ident (EDUKSX_IDENT_RECONCILIATION)',
             config('eduksx.service_accounts.check_responsible') === true ? null : 'Prüfung der verantwortlichen Personen von Servicekonten (EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE)',
             config('eduksx.access_state.local_production') === true ? null : 'Bestätigung des lokalen Betriebs in Produktion (EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION)',
@@ -255,6 +256,7 @@ final class AccessState
             foreach ($changes as $change) {
                 self::put(self::IDENT, $organizationId, $change['kind'], $change['id'], $change['effect'], $version, null);
             }
+            self::platformChanged($organizationId, $changes);
             self::releaseKept($organizationId, false);
             if ($version === $known + 1) {
                 self::states($organizationId, self::IDENT)->update(['security_version' => $version, 'updated_at' => self::now()]);
@@ -312,6 +314,8 @@ final class AccessState
             foreach ($state['entries'] as $entry) {
                 self::put(self::IDENT, $organizationId, $entry['kind'], $entry['id'], $entry['effect'], $entry['security_version'], CarbonImmutable::parse($entry['effective_at'])->utc());
             }
+            // nur was seit dem letzten lückenlosen Stand dazukam: der volle Stand nennt auch alte Entzüge
+            self::platformChanged($organizationId, array_values(array_filter($state['entries'], fn (array $entry): bool => $entry['security_version'] > $known)));
             self::releaseKept($organizationId, $state['complete']);
             $now = self::now();
             self::states($organizationId, self::IDENT)->update(['security_version' => $state['security_version'], 'updated_at' => $now]);
@@ -352,6 +356,7 @@ final class AccessState
             $version = self::lock($organizationId, self::LOCAL)['security_version'] + 1;
             $now = self::now();
             self::put(self::LOCAL, $organizationId, $change[0]['kind'], $change[0]['id'], $change[0]['effect'], $version, $now);
+            self::platformChanged($organizationId, array_values(array_filter($change, fn (array $one): bool => $one['kind'] === self::ACCOUNT)));
             if ($change[0]['effect'] === 'unlocked') {   // auch die Sperre unklarer Herkunft, eine belegte aus Ident bleibt
                 self::entries($organizationId, self::LOCAL)->where('kind', $change[0]['kind'])->where('entry_id', $change[0]['id'])->where('kept_from', $change[0]['id'])->delete();
             }
@@ -870,8 +875,12 @@ final class AccessState
             return [];
         }
 
+        $operator = PlatformAssignments::operatorRole();
+
         return array_values(array_filter($entries, fn (PlatformEntry $entry): bool => ! isset($blocked[self::ASSIGNMENT.' '.$entry->assignment])
-            && ! isset($blocked[self::ROLE.' '.$entry->role])));
+            && ! isset($blocked[self::ROLE.' '.$entry->role])
+            // Ident kennt die frühere lokale Rolle nicht: Die Funktionstrennung prüft das Modul beim Zugriff (PP5, PE8)
+            && ! ($source === self::IDENT && $entry->role === $operator && PlatformAudit::auditedRecently($claim->subject))));
     }
 
     /**
@@ -1049,9 +1058,22 @@ final class AccessState
      *
      * @internal
      */
-    public static function hold(string $organizationId): void
+    public static function hold(string $organizationId, string $source = self::LOCAL): void
     {
-        self::lock(strtolower($organizationId), self::LOCAL);
+        self::lock(strtolower($organizationId), $source);
+    }
+
+    /**
+     * Neue Meldungen zur Plattform: Bestätigungen vor dem Wechsel zu Ident verfallen sofort (KONZEPT-ROLLEN §8p PE3). Eine Aufhebung
+     * zählt auch, denn vorher war gesperrt.
+     *
+     * @param  list<array{kind: string, id: string, ...}>  $changes
+     */
+    private static function platformChanged(string $organizationId, array $changes): void
+    {
+        if ($organizationId === self::PLATFORM && $changes !== []) {
+            PlatformRelease::withdrawn($changes);
+        }
     }
 
     /**

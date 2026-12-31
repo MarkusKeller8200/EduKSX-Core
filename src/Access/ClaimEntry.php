@@ -13,6 +13,10 @@ use DateTimeInterface;
  * Eine im Modul vergebene Rolle ({@see MODULE}, Architektur KONZEPT-ROLLEN §8m VM20; #509) hat keine Quellrolle. Bei den Rechten
  * gilt sie wie jeder andere Eintrag; Rechte der Rechteverwaltung gibt sie nie (VM4).
  *
+ * Mit `$scopesByReference` (KONZEPT-IDENT IA14; #561) sind die Geltungsbereiche unvollständig: Die Zuweisung gilt nur für ein
+ * einzelnes Kind oder eine Beziehung, und das Token nennt weder das eine noch das andere. Ein solcher Eintrag gibt kein
+ * Recht, bis {@see AccessCheck} ihn über {@see AccessOrigin} aufgelöst hat.
+ *
  * @experimental
  */
 final readonly class ClaimEntry
@@ -34,6 +38,7 @@ final readonly class ClaimEntry
      * @param  string|null  $delegatedFrom  ID der Quellzuweisung der Delegation
      * @param  DateTimeImmutable|null  $validFrom  Tag, seit dem die Zuweisung ununterbrochen gilt (MX22), nur für {@see heldFor()}: nie speichern, protokollieren oder anzeigen
      * @param  string  $origin  {@see FUNCTION} oder {@see MODULE}
+     * @param  bool  $scopesByReference  true: `$scopes` ist unvollständig (`pupil` oder `relation` fehlt): nie speichern, protokollieren oder anzeigen
      */
     public function __construct(
         public string $role,
@@ -46,7 +51,20 @@ final readonly class ClaimEntry
         public ?string $delegatedFrom = null,
         #[\SensitiveParameter] public ?DateTimeImmutable $validFrom = null,
         public string $origin = self::FUNCTION,
+        #[\SensitiveParameter] public bool $scopesByReference = false,
     ) {}
+
+    /**
+     * Derselbe Eintrag mit den vollständigen Geltungsbereichen aus der Herkunft.
+     *
+     * @internal für {@see AccessOrigin::resolve()}
+     *
+     * @param  array<string, string>  $scopes
+     */
+    public function withScopes(#[\SensitiveParameter] array $scopes): self
+    {
+        return new self($this->role, $scopes, $this->inherited, $this->assignment, $this->sourceRole, $this->validUntil, $this->delegated, $this->delegatedFrom, $this->validFrom, $this->origin);
+    }
 
     /** Gilt der Eintrag zum Zeitpunkt noch? Der Ablauf ist exklusiv und zählt unabhängig vom Token (R18). */
     public function validAt(DateTimeInterface $now): bool

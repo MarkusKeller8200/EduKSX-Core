@@ -10,6 +10,7 @@ use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\PlatformAssignments;
+use EduKSX\Core\Access\PlatformRelease;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
@@ -72,6 +73,7 @@ final class AccessPlatformController
             'fresh' => $fresh, 'stepUp' => Route::has('eduksx.step-up') ? route('eduksx.step-up') : null, 'items' => $items, 'proposals' => $proposals,
             'account' => $account, 'roles' => PlatformAssignments::roles(), 'maxMonths' => PlatformAssignments::MAX_MONTHS,
             'reviewMonths' => PlatformAssignments::REVIEW_MONTHS, 'operator' => $operator, 'granter' => PlatformAssignments::isGranter($account),
+            'cutover' => $operator ? PlatformRelease::status($account) : null,
             'lightRoles' => PlatformAssignments::lightRoles(), 'lightReviewMonths' => PlatformAssignments::REVIEW_MONTHS_LIGHT,
         ])->withHeaders(self::HEADERS);
     }
@@ -82,6 +84,22 @@ final class AccessPlatformController
 
         return $this->create($request, $account, 'access.platform.requested', PlatformAssignments::roles(), 'eduksx::access.platform_requested',
             fn (string $subject, string $role, DateTimeImmutable $until) => PlatformAssignments::request(Assignment::PERSON, $subject, $role, $until, $account, true));
+    }
+
+    /** Die Person bestätigt vor dem Wechsel zu Ident, dass ihre Betriebsrolle aus Ident wirkt (KONZEPT-ROLLEN §8p PE3 b, #563). */
+    public function confirmIdent(Request $request): RedirectResponse
+    {
+        $account = $this->who($request, 'access.cutover.confirmed');
+        if (($stop = $this->factor($request, $account, 'access.cutover.confirmed')) !== null) {
+            return $stop;
+        }
+        try {
+            PlatformRelease::confirm($account, true);
+        } catch (AssignmentRefused $e) {
+            return $this->back()->withErrors(['schritt' => $e->problems]);
+        }
+
+        return $this->back()->with('status', __('eduksx::access.cutover_confirmed'));
     }
 
     /** Fachliche Plattformrolle in der leichten Stufe vergeben: sofort wirksam, ohne zweite Person (E88, #507). */

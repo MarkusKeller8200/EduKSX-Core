@@ -3,13 +3,18 @@
 namespace EduKSX\Core\System;
 
 use Closure;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\PlatformAudit;
+use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Backup\BackupHealth;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Platform\Health;
+use EduKSX\Core\Platform\ModuleList;
+use EduKSX\Core\Service\ServiceResponsibles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -21,8 +26,11 @@ use Throwable;
  *
  * Eingebaute Prüfungen (Auswahl in `eduksx.system.checks`): app_key, debug, url, secure_cookies, database, storage,
  * mail, queue, health (die Prüfungen von `/health` als eigener Bereich), backup (Datensicherung, #277), erasure
- * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352). Eigene
- * Prüfungen im Modul:
+ * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352),
+ * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
+ * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
+ * commands (Funktionsadresse für heikle Befehle, #555), script_policy (erlaubte Skripte, #530), rest_register (Ruheregister, #559).
+ * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
  *
@@ -34,7 +42,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'platform_audit', 'emergency_accounts'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -121,10 +129,18 @@ final class SystemChecks
                 : SystemCheck::ok('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', (string) config('queue.default'))],
             'health' => self::health(),
             'erasure' => array_map(fn (array $row): SystemCheck => new SystemCheck('Löschregister', $row['name'], $row['status'], $row['hint']), ErasureRegister::health()),
+            'rest_register' => array_map(fn (array $row): SystemCheck => new SystemCheck('Ruheregister', 'Aufbewahrung', $row[0], $row[1]), RestRegister::health()),
             'backup' => array_map(fn (array $row): SystemCheck => new SystemCheck('Sicherung', $row['name'], $row['status'], $row['hint']), BackupHealth::checks()),
             'platform_audit' => self::platformAudit(),
             'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1]), IdentReconciliation::health()),
             'emergency_accounts' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Notfallkonten', $row[0], $row[1]), EmergencyAccess::health()),
+            'commands' => ! AccessState::enabled() || CommandProof::contacts() !== [] ? []
+                : [SystemCheck::warning('Betrieb', 'Heikle Befehle', 'EDUKSX_COMMAND_CONTACT fehlt: Läufe auf dem Server werden niemandem gemeldet, und Schritte mit zwei Personen gehen ausserhalb von Test nicht.')],
+            'service_accounts' => ($count = ServiceResponsibles::withoutPerson()) === 0 ? []
+                : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
+            'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem), ModuleList::problems()),
+            'browser_permissions' => self::browserPermissions(),
+            'script_policy' => self::scriptPolicy(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }
@@ -144,6 +160,49 @@ final class SystemChecks
         return $rows === []
             ? [SystemCheck::ok('Protokoll der Plattform', 'Lesen nach RO16', 'ausgeschaltet bis zur Klärung (PP12)')]
             : array_map(fn (array $row): SystemCheck => new SystemCheck('Protokoll der Plattform', 'Lesen nach RO16', $row[0], $row[1]), $rows);
+    }
+
+    /**
+     * Seiten, auf denen der Browser nach Mikrofon oder Standort fragen darf (#531, #562).
+     *
+     * @return list<SystemCheck>
+     */
+    private static function browserPermissions(): array
+    {
+        $out = [];
+        foreach (BrowserPermissions::OPENABLE as $feature => [, $label]) {
+            $pages = BrowserPermissions::pages($feature);
+            $out[] = SystemCheck::ok('Browser', $label, $pages === [] ? 'auf allen Seiten gesperrt' : 'erlaubt auf: '.implode(', ', $pages));
+            $invalid = BrowserPermissions::invalid($feature);
+            if ($invalid !== []) {
+                $out[] = SystemCheck::warning('Browser', $label, 'Ungültig und darum gesperrt: '.implode(', ', $invalid).'. Einzelne Seiten nennen, z. B. /diktat.');
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Erlaubte Skripte (#530): Modus und zusätzliche Quellen.
+     *
+     * @return list<SystemCheck>
+     */
+    private static function scriptPolicy(): array
+    {
+        $sources = ScriptPolicy::sources();
+        $more = $sources === [] ? '' : ' Zusätzlich erlaubt: '.implode(', ', $sources).'.';
+        $out = [match (true) {
+            ! ScriptPolicy::validMode() => SystemCheck::warning('Browser', 'Skripte', 'EDUKSX_SCRIPT_POLICY kennt nur off, report und enforce. Bis dahin meldet der Browser fremde Skripte nur.'.$more),
+            ScriptPolicy::mode() === ScriptPolicy::OFF => SystemCheck::warning('Browser', 'Skripte', 'Fremde Skripte werden weder gemeldet noch blockiert. EDUKSX_SCRIPT_POLICY=report setzen.'),
+            ScriptPolicy::mode() === ScriptPolicy::REPORT => SystemCheck::ok('Browser', 'Skripte', 'Fremde Skripte werden nur in der Konsole des Browsers gemeldet. Bleibt sie leer, mit EDUKSX_SCRIPT_POLICY=enforce blockieren.'.$more),
+            default => SystemCheck::ok('Browser', 'Skripte', 'fremde Skripte blockiert.'.$more),
+        }];
+        $invalid = ScriptPolicy::invalid();
+        if ($invalid !== []) {
+            $out[] = SystemCheck::warning('Browser', 'Skripte', 'Ungültige Quelle, darum nicht erlaubt: '.implode(', ', $invalid).'. https-Adresse ohne «*» oder Prüfsumme angeben.');
+        }
+
+        return $out;
     }
 
     private static function url(bool $production): SystemCheck

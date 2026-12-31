@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
 use stdClass;
+use Throwable;
 
 /**
  * Freigegebener Stand des Manifests je Organisation im lokalen Betrieb (docs/KONZEPT-ROLLEN.md «Lebenszyklus eines
@@ -34,6 +35,8 @@ use stdClass;
  *   `access.approvals.approve` (R15, E46). Die Bestätigung gilt für genau den beantragten Stand (R40).
  * - Hat die Organisation «von selbst freigeben» eingeschaltet, macht {@see sync()} normale Rechte wirksam und löst
  *   {@see ManifestRightsReleased} aus (Meldung); alle anderen warten weiter.
+ * - Wechselt ein Recht von `*_protected` zu `*_sensitive` (E77 p), meldet {@see RightsReclassified} die betroffenen Rollen,
+ *   bevor das neue Recht wirkt; mit der Freigabe enden die Delegationen dieser Rollen. Zuweisungen bleiben, wie sie sind.
  * - Jeder Schritt steht im Sicherheitsprotokoll, nur mit der ID des Stands. Ohne Protokoll ändert der Baustein
  *   nichts (E33).
  *
@@ -141,6 +144,129 @@ final class ManifestReleases
         return ManifestRelease::pending(self::manifest(), self::released($organizationId));
     }
 
+    /**
+     * Wechsel der Einstufung, der auf die Freigabe wartet (E77 p, #297): weggefallenes und neues Recht mit den betroffenen
+     * Modulrollen und Funktionsrollen. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.mappings.read`).
+     *
+     * @return list<array{from: string, to: string, module_roles: list<string>, function_roles: list<string>}>
+     */
+    public static function reclassified(string $organizationId): array
+    {
+        return RoleMappings::enabled() ? self::changes($organizationId, self::released($organizationId), ManifestRelease::snapshot(self::manifest())) : [];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $before
+     * @param  array<array-key, mixed>  $after
+     * @return list<array{from: string, to: string, module_roles: list<string>, function_roles: list<string>}>
+     */
+    private static function changes(string $organizationId, array $before, array $after): array
+    {
+        return array_map(fn (array $change): array => [...$change, 'function_roles' => self::affected($organizationId, $before, $after, $change['from'], $change['module_roles'])],
+            ManifestRelease::reclassified($before, $after));
+    }
+
+    /**
+     * Funktionsrollen, die das weggefallene Recht über diese Modulrollen hatten: nach der Zuordnung, wie sie vor dem Update
+     * galt, und nach den Vermerken im Stand. `*_protected` ist nie vererbbar (E77 e): Es zählt nur die eigene Modulrolle.
+     *
+     * @param  array<array-key, mixed>  $before
+     * @param  array<array-key, mixed>  $after
+     * @param  list<string>  $moduleRoles
+     * @return list<string>
+     */
+    private static function affected(string $organizationId, array $before, array $after, string $right, array $moduleRoles): array
+    {
+        $template = [];
+        $pairs = $before[ManifestRelease::TEMPLATE] ?? $after[ManifestRelease::TEMPLATE] ?? [];
+        foreach (is_array($pairs) ? array_keys($pairs) : [] as $pair) {
+            [$functionRole, $moduleRole] = explode('/', (string) $pair, 2) + [1 => ''];
+            $template[$functionRole][] = $moduleRole;
+        }
+        $roles = [];
+        foreach (RoleMapping::effective(['function_roles' => $template], RoleMappings::current($organizationId)) as $functionRole => $own) {
+            if (array_intersect($own, $moduleRoles) !== []) {
+                $roles[] = (string) $functionRole;
+            }
+        }
+        $noted = is_array($before[ManifestRelease::DROPPED] ?? null) ? $before[ManifestRelease::DROPPED] : [];
+        foreach ($moduleRoles as $moduleRole) {
+            $roles = [...$roles, ...array_filter(explode(',', (string) ($noted[$moduleRole.'/'.$right] ?? '')), fn (string $role): bool => $role !== '')];
+        }
+        $roles = array_values(array_unique($roles));
+        sort($roles);
+
+        return $roles;
+    }
+
+    /**
+     * Neuer Stand mit dem Vermerk der weggefallenen Rechte `*_protected`, deren Nachfolger noch nicht dabei ist (E77 p): So
+     * fällt der Wechsel auch auf, wenn das neue Recht erst mit einem späteren Update kommt.
+     *
+     * @param  array<array-key, mixed>  $before
+     * @param  array<array-key, mixed>  $after
+     * @return array<array-key, mixed>
+     */
+    private static function carry(string $organizationId, array $before, array $after): array
+    {
+        $done = array_column(ManifestRelease::reclassified($before, $after), 'from');
+        $noted = [];
+        foreach (ManifestRelease::dropped($before, $after) as $right => $moduleRoles) {
+            foreach (in_array($right, $done, true) ? [] : $moduleRoles as $moduleRole) {
+                $noted[$moduleRole.'/'.$right] = implode(',', self::affected($organizationId, $before, $after, $right, [$moduleRole]));
+            }
+        }
+
+        return $noted === [] ? $after : [...$after, ManifestRelease::DROPPED => $noted];
+    }
+
+    /**
+     * Wechsel der Einstufung melden, bevor er wirkt: einmal je freigegebenen Stand und Inhalt. Als gemeldet gilt er erst,
+     * wenn das Ereignis ohne Fehler durchlief; sonst versucht es der tägliche Lauf wieder, und {@see approve()} wartet.
+     */
+    private static function announce(string $organizationId): void
+    {
+        $organizationId = strtolower($organizationId);
+        $changes = self::reclassified($organizationId);
+        if ($changes === [] || self::announced($organizationId, $changes)) {
+            return;
+        }
+        try {
+            RightsReclassified::dispatch($organizationId, $changes);
+        } catch (Throwable $e) {
+            report($e);
+
+            return;
+        }
+        $id = self::activeId($organizationId);
+        SecurityLog::step('access.manifest.reclassified', ['type' => self::TARGET, 'id' => $id], null, $organizationId,
+            ['release_id' => $id, 'rights' => array_column($changes, 'from'), 'content' => self::contentOf($changes)], null, Actor::system());
+    }
+
+    /** @param  list<array{from: string, to: string, module_roles: list<string>, function_roles: list<string>}>  $changes */
+    private static function announced(string $organizationId, array $changes): bool
+    {
+        foreach (DB::table(SecurityLog::table())->where('action', 'access.manifest.reclassified')->where('target_id', self::activeId($organizationId))->pluck('details') as $details) {
+            $known = is_string($details) ? json_decode($details, true) : null;
+            if (is_array($known) && ($known['content'] ?? null) === self::contentOf($changes)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param  list<array{from: string, to: string, module_roles: list<string>, function_roles: list<string>}>  $changes */
+    private static function contentOf(array $changes): string
+    {
+        return hash('sha256', json_encode($changes, JSON_THROW_ON_ERROR));
+    }
+
+    private static function activeId(string $organizationId): string
+    {
+        return (string) DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::ACTIVE)->value('id');
+    }
+
     /** Hat die Organisation einen freigegebenen Stand? */
     public static function installed(string $organizationId): bool
     {
@@ -193,7 +319,7 @@ final class ManifestReleases
     {
         $organizationId = self::prepare($organizationId, $by);
 
-        return DB::transaction(function () use ($organizationId, $by, $autoRelease): string {
+        $id = DB::transaction(function () use ($organizationId, $by, $autoRelease): string {
             AccessState::hold($organizationId);
             self::authorize($organizationId, $by, AccessAdministration::MAPPINGS_UPDATE);
             $active = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::ACTIVE)->lockForUpdate()->first();
@@ -201,6 +327,7 @@ final class ManifestReleases
                 throw new MappingRefused(['Die Organisation hat noch keinen freigegebenen Stand; den ersten hält die Installation fest.']);
             }
             $manifest = self::manifest();
+            $next = self::carry($organizationId, self::decode($active), ManifestRelease::snapshot($manifest));
             $auto = $autoRelease ?? (bool) $active->auto_release;
             $second = $auto && ! (bool) $active->auto_release;   // einschalten nur mit zweiter Person (E46)
             $pending = ManifestRelease::pending($manifest, self::decode($active));
@@ -219,17 +346,20 @@ final class ManifestReleases
             DB::table(self::TABLE)->where('organization_id', $organizationId)->where('state', self::REQUESTED)
                 ->update(['state' => self::REJECTED, 'updated_at' => self::now(), 'updated_by_id' => $by]);   // ein neuer Antrag ersetzt den offenen
             if ($second) {
-                $id = self::insert($organizationId, ManifestRelease::snapshot($manifest), $auto, self::REQUESTED, $by, null);
+                $id = self::insert($organizationId, $next, $auto, self::REQUESTED, $by, null);
                 self::log('access.manifest.requested', $organizationId, $id, $by);
 
                 return $id;
             }
             self::supersede($organizationId, $by);
-            $id = self::insert($organizationId, ManifestRelease::snapshot($manifest), $auto, self::ACTIVE, $by, null);
+            $id = self::insert($organizationId, $next, $auto, self::ACTIVE, $by, null);
             self::log('access.manifest.released', $organizationId, $id, $by);
 
             return $id;
         });
+        self::announce($organizationId);   // das neue Recht wirkt erst mit der zweiten Person
+
+        return $id;
     }
 
     /**
@@ -241,7 +371,15 @@ final class ManifestReleases
     public static function approve(string $id, string $approver): void
     {
         self::decide($id, $approver, function (stdClass $row) use ($approver): array {
-            self::supersede((string) $row->organization_id, $approver);
+            $organizationId = (string) $row->organization_id;
+            $changes = self::changes($organizationId, self::released($organizationId), self::decode($row));
+            if ($changes !== [] && ! self::announced($organizationId, $changes)) {
+                throw new MappingRefused(['Der Wechsel der Einstufung ist der Organisation noch nicht gemeldet oder hat sich seither geändert. Bitte die Freigabe neu beantragen.']);
+            }
+            foreach ($changes as $change) {
+                Assignments::endDelegationsOf($organizationId, $change['function_roles'], $approver);   // E77 p
+            }
+            self::supersede($organizationId, $approver);
 
             return ['state' => self::ACTIVE];
         }, 'access.manifest.approved');
@@ -259,7 +397,7 @@ final class ManifestReleases
 
     /**
      * Für alle Organisationen, die «von selbst freigeben» eingeschaltet haben: normale wartende Rechte wirksam machen
-     * und melden (E39). Nach einem Update aufrufen; läuft auch täglich mit `eduksx:zuweisungen-pruefen`.
+     * und melden (E39). Meldet zudem allen Organisationen einen Wechsel der Einstufung (E77 p). Nach einem Update aufrufen; läuft auch täglich mit `eduksx:zuweisungen-pruefen`.
      *
      * @return int Anzahl Organisationen mit neu wirksamen Rechten
      */
@@ -267,6 +405,9 @@ final class ManifestReleases
     {
         self::assertWritable();
         $manifest = self::manifest();
+        foreach (DB::table(self::TABLE)->where('state', self::ACTIVE)->orderBy('organization_id')->pluck('organization_id') as $organizationId) {
+            self::announce((string) $organizationId);
+        }
         $count = 0;
         foreach (DB::table(self::TABLE)->where('state', self::ACTIVE)->where('auto_release', true)->orderBy('organization_id')->pluck('organization_id') as $organizationId) {
             $organizationId = (string) $organizationId;
@@ -278,6 +419,7 @@ final class ManifestReleases
                 }
                 $before = self::decode($active);
                 $next = ManifestRelease::withAutoReleased($manifest, $before);
+                $next = self::carry($organizationId, $before, $next);
                 $waiting = ManifestRelease::pending($manifest, $next);
                 $gained = [];
                 foreach (ManifestRelease::pending($manifest, $before) as $role => $abilities) {

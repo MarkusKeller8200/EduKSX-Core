@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\EmergencyAccountSetup;
 use EduKSX\Core\Access\PlatformAssignments;
+use EduKSX\Core\Access\PlatformRelease;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\PasswordRules;
 use EduKSX\Core\Auth\StepUp;
@@ -32,11 +33,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
+use Mockery;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -99,6 +103,9 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $request->setUserResolver(fn (): ?Authenticatable => $this->accounts->find(self::ADMIN));
         FederatedLogin::complete($request, $identity, $this->accounts);
         StepUp::confirmed($request);
+        if (! DB::table(PlatformRelease::TABLE)->exists()) {
+            self::releaseSwitch('federated', self::ADMIN, self::PERSON);
+        }
         AuthMode::switchTo($request, 'federated', $this->accounts->find(self::ADMIN) ?? throw new LogicException);
     }
 
@@ -335,6 +342,57 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $this->assertSame([], PlatformAssignments::effective($this->id(2)));
     }
 
+    /** #549: Fallen Protokoll und Meldung zugleich aus, erfährt es der Betrieb ausserhalb der Datenbank, ohne Personendaten. */
+    public function test_ausfall_von_protokoll_und_meldung_ist_erkennbar(): void
+    {
+        $file = storage_path('app/eduksx/notfallkonto-ausfall');
+        File::delete($file);
+        $this->beforeApplicationDestroyed(fn () => File::delete($file));
+        $this->store(1);
+        $this->store(2);
+        $account = $this->accounts->emergencyAccount(1) ?? throw new LogicException;
+        $broken = true;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$broken): void {
+            if ($broken && str_starts_with($sql, 'insert') && str_contains($sql, SecurityLog::table())) {
+                throw new RuntimeException('gestört');
+            }
+        });
+        $mail = true;
+        Mail::shouldReceive('to')->andReturnUsing(function () use (&$mail): object {
+            return $mail ? throw new RuntimeException('technik@schule.example abgelehnt') : Mockery::mock(['queue' => null]);
+        });
+
+        $mail = false;
+        AuthMode::localLoginSucceeded($account);
+        $this->assertFileDoesNotExist($file, 'nur das Protokoll gestört: Die Meldung ging hinaus');
+
+        $mail = true;
+        Log::spy();
+        AuthMode::localLoginSucceeded($account);
+        Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context): bool => $message === 'eduksx.emergency.unnoticed' && $context === ['event' => 'login', 'number' => 1])->twice();
+        $this->assertSame(CarbonImmutable::now()->getTimestamp()."\n", File::get($file), 'nur der Zeitpunkt');
+        $this->assertStringContainsString('zugleich ausgefallen', self::checks()[2]);
+        $this->assertStringStartsWith('error: ', self::checks()[2]);
+
+        $broken = false;
+        AuthMode::localLoginSucceeded($account);
+        $this->assertCount(1, EmergencyAccess::unnoticed(), 'nur die Meldung gestört: steht im Protokoll');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(31));
+        $this->assertSame([], EmergencyAccess::unnoticed());
+    }
+
+    public function test_auch_ein_gestoertes_anwendungsprotokoll_haelt_die_anmeldung_nicht_auf(): void
+    {
+        $this->store(1);
+        $this->beforeApplicationDestroyed(fn () => File::delete(storage_path('app/eduksx/notfallkonto-ausfall')));
+        Schema::drop(SecurityLog::table());
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('x'));
+        Log::shouldReceive('warning', 'critical')->andThrow(new RuntimeException('Platte voll'));
+        AuthMode::localLoginSucceeded($this->accounts->emergencyAccount(1) ?? throw new LogicException);
+        $this->assertCount(1, EmergencyAccess::unnoticed(), 'auch ohne eingerichtetes Protokoll');
+    }
+
     /** Ein gestörtes Protokoll hält weder Anmeldung noch Sperre auf; die Meldung geht trotzdem hinaus. */
     public function test_gestoertes_protokoll_haelt_nichts_auf(): void
     {
@@ -411,31 +469,31 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
     {
         $this->store(1);
         $id = $this->id(1);
-        $this->artisan('eduksx:notfallkonto', ['aktion' => 'sperren', 'nummer' => '1', '--auftrag' => self::REFERENCE])->assertSuccessful();
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'sperren', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->assertSuccessful();
         $this->assertSame('locked', EmergencyAccess::problem($this->accounts, 1));
         $this->assertSame([], PlatformAssignments::effective($id));
-        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE])
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])
             ->expectsConfirmation('Notfallkonto 1 endgültig entfernen?', 'no')->assertFailed();
         $this->assertNotNull($this->accounts->emergencyAccount(1));
-        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE])
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'entfernen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])
             ->expectsConfirmation('Notfallkonto 1 endgültig entfernen?', 'yes')->assertSuccessful();
         $this->assertNull($this->accounts->emergencyAccount(1));
         $this->assertSame([$id, self::REFERENCE], [self::lastEntry('breakglass.removed')['target_id'], self::lastEntry('breakglass.removed')['reason']]);
         $this->assertSame([1, 1], [self::logged('breakglass.locked'), self::logged('breakglass.removed')]);
-        Mail::assertQueuedCount(6);
+        Mail::assertQueuedCount(8);   // dazu die Meldung zum abgebrochenen Entfernen an beide Adressen (#555)
     }
 
     public function test_befehl_weist_unvollstaendiges_ab(): void
     {
         $command = 'eduksx:notfallkonto';
         $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1'])->expectsOutputToContain('--auftrag')->assertFailed();
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '3', '--auftrag' => self::REFERENCE])->expectsOutputToContain('1 oder 2')->assertFailed();
-        $this->artisan($command, ['aktion' => 'loeschen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->assertFailed();
-        $this->artisan($command, ['aktion' => 'zuruecksetzen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->expectsOutputToContain('besteht nicht')->assertFailed();
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--no-interaction' => true])->expectsOutputToContain('Bildschirm')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '3', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('1 oder 2')->assertFailed();
+        $this->artisan($command, ['aktion' => 'loeschen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->assertFailed();
+        $this->artisan($command, ['aktion' => 'zuruecksetzen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('besteht nicht')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab', '--no-interaction' => true])->expectsOutputToContain('Bildschirm')->assertFailed();
         $this->artisan($command)->expectsOutputToContain('nicht eingerichtet')->assertFailed();
         config(['eduksx.federation.emergency_contacts' => null]);
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->expectsOutputToContain('EDUKSX_EMERGENCY_CONTACTS')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('EDUKSX_EMERGENCY_CONTACTS')->assertFailed();
         $this->assertNotSame([], self::refused(fn () => $this->store(1)));
         $this->assertNull($this->accounts->emergencyAccount(1));
 
@@ -443,7 +501,7 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $this->store(1);
         $this->store(2);
         $this->artisan($command)->expectsOutputToContain('Notfallkonto 2: bereit')->assertSuccessful();
-        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE])->expectsOutputToContain('besteht schon')->assertFailed();
+        $this->artisan($command, ['aktion' => 'anlegen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('besteht schon')->assertFailed();
         Federation::accountsUsing(new BesideAccounts([]));
         $this->artisan($command)->expectsOutputToContain('nicht über den Core')->assertFailed();
         $this->assertSame([], self::checks());
@@ -481,6 +539,7 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         $this->accounts->change($id, ['emergency' => true]);
         $this->assertSame('linked', EmergencyAccess::problem($this->accounts, 1));
         $this->assertStringContainsString('mit einem Anbieter verknüpft', self::checks()[0]);
+        $this->artisan('eduksx:notfallkonto', ['aktion' => 'zuruecksetzen', 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'ab'])->expectsOutputToContain('Beantragt')->assertSuccessful();
         [$status, $output] = $this->dialogue('zuruecksetzen', fn (string $shown): string => throw new LogicException('fragt nicht nach dem Code'));
         $this->assertSame(1, $status);
         $this->assertStringContainsString('zuerst die Verknüpfung lösen', $output);
@@ -515,7 +574,7 @@ final class EmergencyAccountsTest extends BesideIdentTestCase
         if (! in_array('eduksx-antwort', stream_get_wrappers(), true)) {
             stream_wrapper_register('eduksx-antwort', AnswerStream::class);
         }
-        $input = new ArrayInput(['aktion' => $action, 'nummer' => '1', '--auftrag' => self::REFERENCE]);
+        $input = new ArrayInput(['aktion' => $action, 'nummer' => '1', '--auftrag' => self::REFERENCE, '--kuerzel' => 'cd', '--bestaetigen' => true]);
         $input->setStream(fopen('eduksx-antwort://', 'r') ?: throw new LogicException);
         $input->setInteractive(true);
         $command = new EmergencyAccountCommand;
@@ -674,7 +733,7 @@ final class CoreEmergencyAccounts implements AccountResolver, EmergencyAccounts
 
     public function isExternal(Authenticatable $account): bool
     {
-        return false;
+        return ($this->accounts[(string) $account->getAuthIdentifier()]['external'] ?? false) === true;
     }
 
     public function emergencyAccountsReady(): bool

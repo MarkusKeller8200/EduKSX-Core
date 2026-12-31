@@ -163,6 +163,30 @@ final class ConformanceTest extends TestCase
         }
     }
 
+    /** #389, RO18: Technik und Rechteverwaltung dürfen zusammen in einer Rolle stehen, Fachrechte daneben nicht. */
+    public function test_access_manifest_conforms(): void
+    {
+        $ability = fn (string $category): array => [
+            'inheritable' => false, 'delegable' => false, 'protection' => 'normal', 'category' => $category, 'actors' => ['person'],
+            'sensitive' => false, 'approval' => false, 'step_up' => false, 'expiry_required' => false, 'audit' => true,
+            'scope_types' => ['organization'], 'label' => 'Demo',
+        ];
+        $manifest = [
+            'schema' => 2, 'mode' => 'organization',
+            'abilities' => ['terms.read' => $ability('functional'), 'settings.update' => $ability('technical'), 'users.manage' => $ability('access')],
+            'roles' => ['reader' => ['terms.read'], 'manager' => ['settings.update', 'users.manage']],
+            'function_roles' => [],
+        ];
+        $this->assertAccessManifestConforms($manifest);
+        config(['eduksx.access' => $manifest]);
+        $this->assertAccessManifestConforms();
+
+        $manifest['roles']['manager'][] = 'terms.read';
+        $this->assertFailsWith('«manager» mischt Fachrechte («terms.read»)', fn () => $this->assertAccessManifestConforms($manifest));
+        config(['eduksx.access' => ['abilities' => []]]);
+        $this->assertFailsWith('access.schema', fn () => $this->assertAccessManifestConforms());
+    }
+
     public function test_core_routes_are_not_part_of_module_openapi(): void
     {
         Route::post('api/v1/platform-events', fn () => null)->name('eduksx.events');

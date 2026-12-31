@@ -1,0 +1,10 @@
+{
+  "organization_id": "0193a1b2-0000-7000-8000-00000000a001",
+  "module": "registry",
+  "assignment": "a-31",
+  "state": "revoked",
+  "ended_at": "2026-12-20T09:15:00Z",
+  "scopes": {
+    "pupil": "0193a1b2-0000-7000-8000-00000000c001"
+  }
+}

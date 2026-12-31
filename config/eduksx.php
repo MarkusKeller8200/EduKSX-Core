@@ -46,6 +46,11 @@ return [
         'timeout' => 2,                     // Sekunden (1 bis 2); die Anmeldung wartet höchstens so lange
     ],
 
+    // Liste aus der Umgebung als JSON (#522), z. B. aus EduKSX-Suite; gesetzt gilt nur sie, nicht `modules`:
+    // EDUKSX_MODULES='[{"module":"glossary","name":"Glossary","url":"https://glossary.example.ch"}]'
+    // http ist nur für localhost erlaubt. Ungültige Angaben meldet die Systemprüfung `modules`, die Anwendung läuft weiter.
+    'modules_env' => env('EDUKSX_MODULES'),
+
     'modules' => [
         // ['module' => 'glossary', 'name' => 'Glossary', 'url' => 'https://glossary.example.ch', 'icon' => 'https://…'],
     ],
@@ -115,12 +120,23 @@ return [
     | Benutzerverwaltung (#95, KONZEPT-ANMELDUNG §3c): `Accounts\AccountManagement`, Konten über die gebundene Schnittstelle ManagedAccounts.
     | - contact: Funktionsadresse, die jedes Zurücksetzen eines zweiten Faktors gemeldet erhält (ZF7); ohne sie geht es nicht
     | - link: Pfad der Seite «Zweiten Faktor einrichten» im Modul; der Token wird als letzter Teil angehängt
+    | - locks_per_day: so viele Konten sperrt oder entsperrt eine Person innert 24 Stunden (#554)
     | Tabelle: php artisan vendor:publish --tag=eduksx-account-management-migrations
     */
     'account_management' => [
         'contact' => env('EDUKSX_ACCOUNT_CONTACT'),
         'link' => 'konto/zweiter-faktor',
         'passkey_link' => 'konto/passkey-einrichten',   // Seite zu den Links der Passkey-Pflicht (#424)
+        'locks_per_day' => 50,
+    ],
+
+    /*
+    | Heikle Befehle auf dem Server (docs/KONZEPT-ROLLEN.md F136, #555): `contact` ist die Funktionsadresse, die jeden Lauf gemeldet erhält,
+    | auch den abgewiesenen. Ohne Angabe gilt `account_management.contact`, sonst `federation.emergency_contacts`; ausserhalb von
+    | Entwicklung und Test geht ohne Adresse kein Schritt, der zwei Personen braucht.
+    */
+    'commands' => [
+        'contact' => env('EDUKSX_COMMAND_CONTACT'),
     ],
 
     /*
@@ -157,6 +173,8 @@ return [
         'token' => env('EDUKSX_IDENT_RECONCILIATION_TOKEN'),       // Dienst-Token der Instanz (BA5), nur in der Umgebung
         'hourly' => filter_var(env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'delete_unknown' => filter_var(env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        // Tage, ab denen Systemprüfung und Lauf ungeklärt gesperrte Konten als Anzahl melden (#494); gelöscht wird deswegen nichts
+        'unresolved_days' => env('EDUKSX_IDENT_RECONCILIATION_UNRESOLVED_DAYS', 60),
         // je Konto ohne Organisation fragen (BA17), wenn das Modul sie beim Konto nicht speichert; legt das Modul fest
         'per_account' => false,
     ],
@@ -172,6 +190,8 @@ return [
 
     /*
     | Plattformrollen im lokalen Betrieb (docs/KONZEPT-ROLLEN.md E82; Access\PlatformAssignments): `operator_role`
+    | und `grant_ability` gehören ins Manifest (`eduksx.access`, Architektur SB7, #555): Ident liest sie nur dort. Die Angaben
+    | hier gelten nur, solange das Manifest sie nicht nennt; widersprechen sich beide, gilt keine. `operator_role`
     | nennt die Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind. Nur im Modus
     | `platform` oder `hybrid` und ohne Ident; ohne Angabe gibt es lokal keine Plattformrollen.
     | `grant_ability` nennt das Plattformrecht der Rechteverwaltung (category access), mit dem eine Person fachliche
@@ -314,6 +334,14 @@ return [
     ],
 
     /*
+    | Trennung der Organisationen in PostgreSQL (DB-Standard B1 Regel 4, B5; Database\RowSecurity, #566). platform_connection: Verbindung
+    | aus config/database.php mit dem Zugang «platform_admin» für Security\AcrossOrganizations, nur in der Umgebung des Befehls setzen.
+    */
+    'database' => [
+        'platform_connection' => env('EDUKSX_PLATFORM_CONNECTION'),
+    ],
+
+    /*
     | Datensicherung (KONZEPT-DATENSICHERUNG, #277, #278): Einzelsnapshot nach DB-Standard C2, ergänzt die Sicherung des
     | Betriebs. Schalter je Modul (SI9): `list` an; `create` (Schaltfläche), `download` und `restore_command` aus –
     | gesetzt nur in der Konfiguration bzw. vom Betrieb. `sensitive`: Modul mit besonders schützenswerten Personendaten;
@@ -339,6 +367,10 @@ return [
         'operation_path' => env('EDUKSX_BACKUP_OPERATION_PATH'),
         'environments' => ['dev', 'test', 'staging', 'prod'],
         'skip_tables' => ['sessions', 'cache', 'cache_locks'],
+        // Verbindungen aus config/database.php, nur mit Row-Level Security nötig (#566, DB-Standard B5): Zugang «platform_backup» zum
+        // Lesen, «platform_migrate» zum Zurückspielen; Kennwörter nur in der Umgebung dieser Befehle, nie in jener der Anwendung
+        'connection' => env('EDUKSX_BACKUP_CONNECTION'),
+        'restore_connection' => env('EDUKSX_RESTORE_CONNECTION'),
         // Tabellen, die beim Zurückspielen im laufenden System bleiben, zusätzlich zu Sicherheitsprotokoll, Halten und
         // Sperrstand (BackupRestore::KEEP, SI15); in ein leeres Zielsystem (Umzug) kommen sie aus der Sicherung
         'keep_tables' => [],
@@ -375,12 +407,14 @@ return [
     /*
     | Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 m; Access\RestRegister): Bau wie das
     | Löschregister, aber eigener Schlüssel (`php artisan eduksx:ruheregister --schluessel`) und eigene Ablage ausserhalb
-    | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb.
+    | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb. `backup_days`: Alter der ältesten Sicherung,
+    | die sich noch zurückspielen lässt, an jedem Ort; danach kürzt der tägliche Lauf, frühestens nach 30 Tagen (#559).
     */
     'rest_register' => [
         'key' => env('EDUKSX_REST_REGISTER_KEY'),
         'previous_keys' => [],
         'path' => env('EDUKSX_REST_REGISTER_PATH'),   // null = storage/app/eduksx/ruheregister (nur Entwicklung und Test)
+        'backup_days' => env('EDUKSX_REST_REGISTER_BACKUP_DAYS'),   // ohne Angabe wird nie gekürzt; Pflicht im Betrieb
     ],
 
     /*
@@ -592,6 +626,9 @@ return [
         // (Service\ServiceResponsibles). Privilegierte Scopes: Frist 7 statt 30 Tage; null = alle
         'check_responsible' => filter_var(env('EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'privileged_scopes' => null,
+        // Scopes mit besonders schützenswerten Personendaten: Bei jeder Sperre der verantwortlichen Person ruht das Servicekonto
+        // sofort (MX15 c, #560); null = alle, damit wirkt die Schonfrist von 24 Stunden erst mit dieser Liste
+        'sensitive_scopes' => null,
         'scopes' => [],
         'scope_abilities' => [],
         'ability' => null,
@@ -653,6 +690,17 @@ return [
     ],
 
     /*
+    | Lokal geführte Rollen als Vorschläge an Ident übergeben (Architektur KONZEPT-ROLLEN §8n, #528), Seite `rechte/uebergabe`.
+    | Ab Werk aus. `organizations`: nur diese Schulen (UUID, mit Komma getrennt), erst wenn die Voraussetzungen nach UE13 erfüllt sind.
+    | `token`: eigenes Dienst-Token bei Ident nur mit dem Scope `ident:access.proposals`, nie das allgemeine Token des Moduls.
+    | Dazu meldet das Modul die Namen der Mitarbeitenden mit `Access\RoleHandover::using()`.
+    */
+    'access_handover' => [
+        'organizations' => env('EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS', ''),
+        'token' => env('EDUKSX_IDENT_HANDOVER_TOKEN'),
+    ],
+
+    /*
     | Step-up (#50, KONZEPT-ADMIN AD8): frische TOTP-Bestätigung vor heiklen Aktionen. Optional: `routes` = true legt die
     | Bestätigungsseite an (GET/POST `path`, Name `eduksx.step-up`); geschützt wird mit der Middleware `eduksx.step-up`
     | an den Routen, die das Modul wählt. `view`: eigene Ansicht (Vorgabe eduksx::step-up), `home`: Ziel ohne Rücksprung.
@@ -672,9 +720,12 @@ return [
 
     /*
     | Abruflimit «api» je Minute (API-Standard C5): je Token, sonst je Adresse.
+    | - functions: Grenze je Minute für einzelne Funktionen (Middleware eduksx.throttle, #525), z. B.
+    |   ['eduksx-access-assignments' => 60]. Ohne Angabe gilt der Wert an der Route.
     */
     'rate_limit' => [
         'api' => (int) env('EDUKSX_RATE_LIMIT_API', 120),
+        'functions' => [],
     ],
 
     /*
@@ -698,7 +749,7 @@ return [
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'ident_reconciliation', 'platform_audit', 'emergency_accounts'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
@@ -728,6 +779,13 @@ return [
     'security_headers' => [
         'frame_src' => ["'self'"],
         'hsts' => 'max-age=31536000; includeSubDomains',
+        // Seiten, auf denen der Browser nach Mikrofon bzw. Standort fragen darf (#531, #562); ab Werk überall gesperrt.
+        // Pfad oder Adresse der Route, einzeln genannt, ohne «*». Bewusst ohne env(): Das legt das Modul fest.
+        'microphone_paths' => [],      // z. B. ['/diktat', '/sitzungen/{sitzung}/aufnahme']
+        'geolocation_paths' => [],     // z. B. ['/stempeln']
+        // Skripte nur vom Modul selbst oder mit Einmalwert (#530): report = nur in der Konsole melden, enforce = blockieren, off
+        'script_policy' => env('EDUKSX_SCRIPT_POLICY', 'report'),
+        'script_src' => [],            // zusätzliche Quellen: https-Adresse ohne «*» oder 'sha256-…' mit Anführungszeichen
     ],
 
     /*

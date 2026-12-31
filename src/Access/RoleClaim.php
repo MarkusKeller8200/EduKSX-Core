@@ -118,7 +118,7 @@ final readonly class RoleClaim
         if ($errors !== []) {
             throw new InvalidRoleClaim(['Form nach spec/v2/oidc-claims verletzt:', ...$errors]);
         }
-        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes: array<string, string>, inherited: bool, assignment: string, origin?: string, source_role?: string, valid_from?: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>, suspended?: list<array{role: string, since: string, until: string}>}} $data */
+        /** @var array{iss?: string, sub: string, aud: string|list<string>, exp: int, iat: int, sid?: string, auth_time?: int, amr?: list<string>, eduksx_platform?: array{actor: string}, eduksx_roles?: array{organization_id: string, version: string, actor: string, modules: array<string, list<array{role: string, scopes?: array<string, string>, scopes_by_reference?: true, inherited: bool, assignment: string, origin?: string, source_role?: string, valid_from?: string, valid_until?: string, delegated?: bool, delegated_from?: string}>>, suspended?: list<array{role: string, since: string, until: string}>}} $data */
         $data = json_decode((string) json_encode($claims), true, flags: JSON_THROW_ON_ERROR);
 
         if (! isset($data['eduksx_roles'])) {
@@ -150,7 +150,8 @@ final readonly class RoleClaim
             if ($origin === ClaimEntry::MODULE && ($roles['actor'] !== self::PERSON || $entry['inherited'] || ($entry['delegated'] ?? false) || ! isset($entry['valid_until']))) {
                 $reasons[] = "Zuweisung «{$entry['assignment']}»: im Modul vergeben nur an Personen, befristet, nicht geerbt und nicht delegiert (VM20).";
             }
-            foreach (array_keys($entry['scopes']) as $type) {
+            $scopes = $entry['scopes'] ?? [];   // fehlt nur mit scopes_by_reference (Schema)
+            foreach (array_keys($scopes) as $type) {
                 $type = (string) $type;
                 if (! ScopeTypes::has($type)) {
                     $reasons[] = "Zuweisung «{$entry['assignment']}»: unbekannter Geltungsbereich «{$type}» (E34).";
@@ -170,7 +171,7 @@ final readonly class RoleClaim
             }
             $entries[] = new ClaimEntry(
                 role: $entry['role'],
-                scopes: $entry['scopes'],
+                scopes: $scopes,
                 inherited: $entry['inherited'],
                 assignment: $entry['assignment'],
                 sourceRole: $origin === ClaimEntry::MODULE ? '' : (string) ($entry['source_role'] ?? ''),
@@ -179,6 +180,7 @@ final readonly class RoleClaim
                 delegatedFrom: $entry['delegated_from'] ?? null,
                 validFrom: HeldFor::parse($entry['valid_from'] ?? null),
                 origin: $origin,
+                scopesByReference: isset($entry['scopes_by_reference']),
             );
         }
         if ($roles['actor'] === self::GUEST && ! isset($data['sid'])) {

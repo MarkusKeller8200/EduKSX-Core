@@ -32,6 +32,8 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
   Plattform gibt (z. B. die globale Redaktion); `platform` für reine Plattformmodule.
 - Im Modus `hybrid` nennt jedes Recht seinen `context` (`organization` oder `platform`). Rechte der Plattform haben
   keine Geltungsbereiche, sind mindestens `privileged` und verlangen `step_up` (E65).
+- Ein Recht auf Felder mit erhöhtem Schutz trägt `elevated: true` (E77). Heisst es anders als `read_protected` oder `write_protected`, sagt
+  `export` (true oder false), ob es Felder bekannt gibt, z. B. als Datei. Mit `export: true` ist `step_up: true` Pflicht (F128).
 - Eine Modulrolle mischt Rechte der Plattform und der Organisation nie (R45).
 - `function_roles` ordnet Funktionsrollen des Katalogs den Modulrollen zu; Plattformrollen stehen dort nie.
 - **Zugangsrolle (#470, #493, E109, E114):** höchstens eine Modulrolle ohne Rechte, z. B. `'member' => []`, gekennzeichnet mit
@@ -47,7 +49,9 @@ Das Manifest steht in `config/eduksx.php` unter `access` (Aufbau und Regeln: Kla
   des Moduls an einer Schule selbst vergeben kann. Er zählt zum freigegebenen Stand: Die Schule gibt jede neue Rolle in Ident frei. Erst
   ergänzen, wenn Ident den Schlüssel kennt; auch eine leere Liste sagt Ident, dass der Core des Moduls die neuen Felder im Token versteht.
 
-Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern; ein Test im Modul hält das fest.
+Prüfen: `AccessManifest::problems(config('eduksx.access'))` muss eine leere Liste liefern. Im Konformitätstest des
+Moduls hält das `assertAccessManifestConforms()` fest (Trait `Testing\AssertsConformance`); vor dem Umschalten das vorbereitete Manifest als
+Argument mitgeben.
 
 ## 2. Tabellen
 
@@ -70,10 +74,12 @@ technische Referenzen der Konten, nie Namen oder Adressen.
 | `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` | lokalen Betrieb in Produktion eigens bestätigen (E59) |
 | `EDUKSX_ACCESS_STATE_LOCAL_WITH_IDENT=true` | lokale Zuweisungen neben Ident (E108); im Betrieb nur mit allen Bedingungen aus «Vor dem Einsatz im Betrieb» unten |
 | `EDUKSX_REST_REGISTER_KEY`, `EDUKSX_REST_REGISTER_PATH` | Ruheregister: eigener Schlüssel und eigene Ablage ausserhalb der Anwendung |
+| `EDUKSX_REST_REGISTER_BACKUP_DAYS` | Alter der ältesten Sicherung in Tagen, die sich noch zurückspielen lässt, an jedem Ort; danach kürzt der Core das Ruheregister, frühestens nach 30 Tagen (#559). Im Betrieb Pflicht |
 | `EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE=true` | verantwortliche Person jedes Servicekontos prüfen (F108 s) |
 | `eduksx.access_platform.emergency_role` | eigene Plattformrolle der Notfallkonten, nur technische Rechte (F108 p) |
 | `EDUKSX_ACCESS_MAPPINGS=true` | anpassbare Zuordnung, eigene Rollen und Freigabe des Manifests (freiwillig) |
-| `eduksx.access_platform.operator_role` | Plattformrolle des Manifests, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
+| `EDUKSX_COMMAND_CONTACT` | Funktionsadresse, die jeden Lauf eines heiklen Befehls gemeldet erhält (#555); ohne sie gilt jene der Benutzerverwaltung, sonst jene der Notfallkonten |
+| `operator_role` im Manifest | Plattformrolle, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
 | `eduksx.access_takeover.map` | Zuordnung der bisherigen Rollen für Schritt 7 |
 
 Zugangsdaten und Schlüssel trägt die oder der Projektverantwortliche selbst ein; sie stehen nie im Repository.
@@ -102,6 +108,9 @@ AccessGates::register(
 - Der Claim gilt höchstens fünf Minuten und wird je Anfrage neu ausgestellt; er wird nie gespeichert.
 - Ein Recht der Plattform prüft das Gate ohne Objekt: `Gate::allows('terms.publish_global')`. Ein Recht der
   Organisation nimmt das Objekt oder seine Geltungsbereiche: `Gate::allows('terms.update', $term)`.
+- **Zuweisung zu einem einzelnen Kind (#561, F134):** Gilt ein Recht auch für ein einzelnes Kind oder eine Beziehung, stehen `pupil` bzw. `relation`
+  in seinen `scope_types`, und das Modul nennt sie bei den Geltungsbereichen des Objekts. Das Token nennt das Kind nie; der Core löst den Verweis auf. Das Modul liest
+  `ClaimEntry::$scopes` dafür nicht selbst und speichert `$scopesByReference` nirgends. Voraussetzung ist `standards.core` ab 0.15.0 im Steckbrief.
 - Nur für die Anzeige eines Knopfs oder Menüpunkts: `AccessGates::shows('terms.update', $term)` statt `Gate::allows()` oder
   `@can` (E107). Das ergibt keinen Eintrag im Sicherheitsprotokoll und gibt nichts frei. In der Aktion und vor dem Laden
   von Daten steht immer `Gate::authorize('terms.update', $term)`; dazu gehört ein Test, der die Aktion ohne Recht verweigert.
@@ -149,6 +158,26 @@ RightsOverview::using(new AccessTexts);   // Bezeichnungen der Rollen, wie oben
 - `return_path` ist ein Pfad im Modul ohne Personendaten. Bei eigener Oberfläche die Suche nie in die Adresse schreiben.
 - Module, die die Schule beim Konto nicht führen (heute das Glossary), sind in Ident ausgeschlossen (VM8).
 - Vergabe und Aussetzung gehören in die Folgenabschätzung des Moduls (VM16).
+
+### Lokale Rollen an Ident übergeben (#528, F135)
+
+Für Schulen, die neu Ident führt und deren Rollen das Modul bisher selbst geführt hat. Ab Werk aus:
+
+```php
+// im Provider: Namen der Mitarbeitenden dieser Schule; wer fehlt, wird nie übergeben
+RoleHandover::using(fn (string $organisation, array $konten): array => User::staffOf($organisation)->whereKey($konten)->pluck('name', 'id')->all());
+```
+
+- `EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS` nennt die eingeschalteten Schulen, `EDUKSX_IDENT_HANDOVER_TOKEN` ein eigenes Dienst-Token nur mit dem Scope
+  `ident:access.proposals`. In Ident muss die Übergabe für diese Schule und dieses Modul freigegeben sein.
+- Erst einschalten, wenn die Voraussetzungen erfüllt sind (Architektur §8n UE13): Aufgabe und Rechtsgrundlage der Schule, Folgenabschätzung von
+  Ident und Modul, Information der Mitarbeitenden. Vorher nur mit erfundenen Daten erproben.
+- In `using()` auch jene Personen weglassen, deren Bearbeitung eingeschränkt ist (`ProcessingRestrictions`). Das allgemeine Dienst-Token des Moduls wird
+  für die Übergabe nicht angenommen.
+- Die Seite `rechte/uebergabe` bringt der Core mit. Mit eigener Oberfläche: `RoleHandover::overview()` für die Vorschau, `start()` für die Adresse bei Ident.
+- Content-Security-Policy: `form-action` um die Adresse von Ident ergänzen, sonst hält der Browser die Weiterleitung an.
+- Nach dem Einschalten von Ident bleiben 90 Tage: Länger ruhende Rollen vergibt die Schule in Ident neu.
+- Es gibt keine Rückkehr ins Modul und keine Rückmeldung zum Entscheid. Die neue Rolle kommt mit der nächsten Anmeldung.
 
 ### Mit Anmeldung über Ident (#221)
 
@@ -259,6 +288,17 @@ Sperrt das Modul ein Konto nach `removeMembership()` selbst und bewahrt es bis z
 
 `unknown` wirkt auch hier: Konto gesperrt, nach der Bestätigung `delete()` (BA6).
 
+### Ausnahmen im Bestandsabgleich (#484, #496, BA19, BA20)
+
+Beides ist freiwillig; ohne Angabe gilt alles wie bisher. Zuerst die Migration übernehmen (`--tag=eduksx-ident-reconciliation-migrations`).
+
+| Fall | Baustein | Pflicht des Moduls |
+| --- | --- | --- |
+| Ein Austritt in Ident zählt für eine Zugehörigkeit nicht, etwa bei einer Partner-Organisation oder solange Ident die Organisation nicht führt | `Federation\IgnoresDepartures::onlyUnknownCounts()` | Diese Zugehörigkeiten selbst beenden: Der Abgleich bemerkt dort auch einen echten Austritt nicht. `unknown` wirkt weiterhin |
+| Ein Konto soll offen bleiben, obwohl Ident es nicht mehr bestätigt, etwa das letzte der Verwaltung | `throw new Federation\SuspensionDeclined` in `suspend()` bzw. `rest()`, bevor etwas geändert ist | Im Modul dokumentieren, welche Konten das sind, und jeden Fall mit der Schule klären. Bis dahin bleibt der Zugang offen |
+
+Die Systemprüfung nennt je die Anzahl. Eine Ablehnung hält den Pflichtlauf nach dem Zurückspielen nicht offen, jede andere Ausnahme schon.
+
 ### Bestandsabgleich ohne gespeicherte Schule (#488, BA17)
 
 Für Module, die die Schule nicht beim Konto speichern (Konto bei der ersten Anmeldung, GR6). `per_account` = `true` in
@@ -287,7 +327,7 @@ und keine Rollen aus Ident; bestehende Sperren gelten weiter.
 1. Offene Sperren vorher in Ident klären. Danach die Adresse austragen; der nächste Lauf von `eduksx:zugriffsstand` vermerkt den
    Unterbruch im Sicherheitsprotokoll. Läuft der Planer nicht, den Befehl von Hand starten.
 2. Eine stehen gebliebene Sperre aufheben: `php artisan eduksx:sperre-aufheben <organisation> <konto> --auftrag=<nummer>
-   --durch=<konto-id> --bestaetigt-durch=<konto-id>`. Zwei verschiedene Personen, keine davon das gesperrte Konto; nur Konto-IDs, keine Namen.
+   --durch=<konto-id> --bestaetigt-durch=<konto-id> --kuerzel=<kürzel>`, danach die Bestätigung (Abschnitt 6). Zwei verschiedene Personen, keine davon das gesperrte Konto; nur Konto-IDs, keine Namen.
 3. Beim Wiedereintragen meldet `eduksx:zugriffsstand`, solange ein Abgleich fehlt. Bis dahin gelten keine Rollen aus Ident, und
    verknüpfte Konten melden sich auch lokal nicht an. Notfallkonten bleiben bedienbar. Hängt der Abgleich an einer Organisation,
    die Ident nicht mehr kennt, stellt das Modul sie mit `IdentTransitions::release()` klar oder löscht sie.
@@ -321,8 +361,15 @@ durch eine andere Person zurück.
 | --- | --- |
 | Die Seiten der Rechteverwaltung mit der Middleware für das Token von Ident laden, sonst zählen dort keine Rechte aus Ident | Middleware `eduksx.ident-claims` (`ResolveIdentClaims`) |
 | Wer eine Anmeldung ohne zweiten Faktor selbst abweist (`Federation::completeUsing()`): den festen Grund verwenden, damit die Person erfährt, was fehlt | `FederationFailed::because('factor_missing')` |
-| Mit `isLocked()` nur echte Sperren melden, nie eine Drosselung nach Fehlversuchen: Jede gemeldete Sperre hält die Servicekonten dieser Person sofort an | `AccountResolver::isLocked()` |
+| Mit `isLocked()` nur echte Sperren melden, nie eine Drosselung nach Fehlversuchen: Jede gemeldete Sperre hält die Servicekonten dieser Person sofort an, ausser sie ist als vorübergehend gemeldet | `AccountResolver::isLocked()` |
+| Beginn einer rein automatischen, vorübergehenden Sperre melden; im Zweifel null (#560). Beim Sperren und Entsperren den Core sofort prüfen lassen | `Service\ReportsTemporaryLock` am `AccountResolver`, `ServiceResponsibles::lockChanged()` |
+| Scopes mit besonders schützenswerten Personendaten nennen; ohne Liste ruht jedes Servicekonto bei jeder Sperre sofort | `eduksx.service_accounts.sensitive_scopes` |
+| Meldung bei einer vorübergehenden Sperre an die Rechteverwaltung weitergeben, ohne Grund und ohne Person | Ereignis `ServiceAccountResponsibleLocked` (nur IDs) |
+| Oberfläche für die Stellvertretung, empfohlen bei heiklen Scopes | `ServiceAccounts::proposeDeputy()`, `acceptResponsibility()`, `removeDeputy()` |
 | Meldung zu Beginn der Frist und bei der Sperre eines Servicekontos an die Rechteverwaltung weitergeben | Ereignis `ServiceAccountResponsibleLost` (nur IDs) |
+| Der Person melden, dass ihre Plattformrolle seit dem Anschluss an Ident ruht: nur Rolle, Datum und Kontaktstelle (#563) | Ereignis `Access\PlatformRoleRested` |
+| Beim Moduswechsel die Gründe `release_missing`, `operators_missing` und `services_unannounced` erklären (#563) | `Federation\AuthModeRefused::$reason` |
+| Der verantwortlichen Person melden, dass Plattformrolle und Tokens eines Servicekontos enden und der Dienst ein Token von Ident braucht (#563) | Ereignis `Service\ServicePlatformRoleEnding` (nur IDs) |
 | Oberfläche für den Wechsel der verantwortlichen Person | `ServiceAccounts::proposeResponsible()`, `acceptResponsibility()` |
 | Zugang ohne Zuweisung im Core melden, etwa für Admins aus der Mitgliedschaft; sonst läuft neben Ident die Frist (#545) | `Service\ReportsModuleAccess` am `AccountResolver` |
 | Privilegierte Scopes nennen; ohne Liste gelten alle als privilegiert (7 Tage) | `eduksx.service_accounts.privileged_scopes` |
@@ -330,12 +377,14 @@ durch eine andere Person zurück.
 #### Vor dem Einsatz im Betrieb
 
 1. Eigene Plattformrolle für Notfallkonten im Manifest anlegen und als `emergency_role` eintragen. Danach je Notfallkonto
-   `php artisan eduksx:notfallkonto-rolle <konto> --auftrag=<nummer>`; entfernen mit `--entfernen`.
+   `php artisan eduksx:notfallkonto-rolle <konto> --auftrag=<nummer> --kuerzel=<kürzel>`, bestätigt nach Abschnitt 6; entfernen mit `--entfernen`.
    Führt das Modul seine Notfallkonten über den Core (README, «Notfallkonten»), setzt und entzieht `eduksx:notfallkonto` die Rolle mit.
    Andere Zuweisungen an ein Notfallkonto weist der Core ab und lässt bestehende nicht wirken, auch ohne Ident (#544).
 2. Schlüssel mit `php artisan eduksx:ruheregister --schluessel` erzeugen, getrennt vom Schlüssel des Löschregisters
    aufbewahren und mit einer eigenen Ablage eintragen. Diese Ablage darf nie zusammen mit der Datenbank zurückgespielt werden.
    Dann `php artisan eduksx:ruheregister --einrichten`.
+   `EDUKSX_REST_REGISTER_BACKUP_DAYS` eintragen und bei jeder längeren Aufbewahrung **vorher** erhöhen: Eine Sicherung, die älter ist, lässt sich danach nur
+   noch über den Notfallweg zurückspielen.
 3. Bestandsabgleich und Prüfung der verantwortlichen Personen einschalten, `EDUKSX_ACCESS_STATE_LOCAL_PRODUCTION=true` setzen.
 4. `php artisan eduksx:zugriffsstand --status` nennt, was noch fehlt; `php artisan eduksx:ruheregister` prüft das Register.
 
@@ -354,17 +403,21 @@ Anmeldezustände lesbar. Bei einem Weg ohne diesen Befehl:
 1. `eduksx:loeschregister --anwenden`, dann `eduksx:ruheregister --anwenden`. Mit Ident holt der Lauf jede Minute das zweite
    nach. Bis dahin kann eine seither entzogene feste Rolle eines Notfallkontos wirken; darum vor der ersten Anfrage anwenden.
 2. Der Pflichtlauf des Bestandsabgleichs gibt die lokalen Zuweisungen wieder frei. Ohne Ident oder Abgleich prüft eine Person
-   Sperren, Austritte und gelöschte Konten seit der Sicherung und gibt frei: `eduksx:ruheregister --freigeben --auftrag=<nummer>`.
+   Sperren, Austritte und gelöschte Konten seit der Sicherung und gibt frei: `eduksx:ruheregister --freigeben --auftrag=<nummer> --kuerzel=<kürzel>`, bestätigt nach Abschnitt 6.
 3. Konten, deren Verknüpfung seit der Sicherung gelöst wurde, gibt die Kontoverwaltung zum neuen Verknüpfen frei
    (`LinkManagement::release()`). War ein solches Konto in Ident erst nach der Sicherung gesperrt worden, die Sperre im Modul
    von Hand setzen: Ohne Verknüpfung ordnet der Core sie keinem Konto mehr zu.
 4. Tokens der Servicekonten durchsehen: Seither widerrufene können wieder gelten. Mit der Freigabe sperrt der Core
    Servicekonten ohne verantwortliche Person sofort, wenn der Beginn der Frist nicht bekannt ist.
 
+Endete der Server mitten im Kürzen, zuerst `eduksx:ruheregister --anwenden` ausführen: Der Befehl holt das bisherige Register zurück.
+Danach ist der Pflichtlauf offen wie nach jedem Anwenden.
+
 Meldet der Befehl, dass das Register nicht zur Datenbank passt, fehlt oder beschädigt ist, bleibt nur
-`eduksx:ruheregister --alles-ruhen --auftrag=<nummer>`. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
+`eduksx:ruheregister --alles-ruhen --auftrag=<nummer> --kuerzel=<kürzel>`, bestätigt nach Abschnitt 6; die Schulen müssen es sofort erfahren. **Das lässt sich nicht umkehren:** Jede lokale Rolle vergibt danach
 eine andere Person neu. Erscheint dabei eine Warnung, zusätzlich die Rollen der Notfallkonten neu setzen und die Verknüpfungen mit
-Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`.
+Ident von Hand prüfen. Das bisherige Register bleibt im Unterordner `alt-…`, bis der tägliche Lauf es nach derselben Frist löscht.
+Weil auch die Rollen der Rechteverwaltung ruhen, setzt danach `eduksx:erster-admin` ihre erste Person auf schriftlichen Auftrag der Schule neu ein; sie vergibt die übrigen.
 Ist das Register verloren oder beschädigt oder fehlt der Schlüssel, erkennt der Core nicht, ob eine Sicherung zurückkam: Servicekonten ohne verantwortliche Person
 erhalten dann die normale Frist; bitte von Hand durchsehen.
 
@@ -374,13 +427,20 @@ diese Verknüpfungen von Hand prüfen.
 
 ## 6. Erste Rollen
 
-Beide Befehle verlangen die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags; sie steht im
-Sicherheitsprotokoll und enthält keine Namen.
+**Heikle Befehle (#555, F136)** verlangen die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags und das persönliche Kürzel der Person am
+Server. Ausserhalb von Entwicklung und Test braucht es zwei Personen, jede mit eigener Anmeldung am Server: Die erste beantragt, die zweite führt
+denselben Befehl innert 7 Tagen mit ihrem Kürzel und `--bestaetigen` aus. Jeder Lauf steht im Sicherheitsprotokoll und geht an die Funktionsadresse.
 
 ```bash
-php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer>
-php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
+php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer> --kuerzel=<kürzel 1>
+php artisan eduksx:erster-admin <organisation> <konto> --auftrag=<nummer> --kuerzel=<kürzel 2> --bestaetigen
+php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer> --kuerzel=<kürzel>
 ```
+
+Dasselbe gilt für `admin-entsperren`, `manifest-freigeben`, `notfallkonto anlegen` und `zuruecksetzen`, `notfallkonto-rolle`, `zweiter-faktor`, `konto-sperre --aufheben`,
+`sperre-aufheben` sowie `ruheregister --alles-ruhen` und `--freigeben`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen `konto-sperre --grund`, das Sperren und
+Entfernen eines Notfallkontos, das Entfernen seiner Rolle und `rollen-uebernehmen`. Der Betrieb gleicht die Einträge monatlich mit dem
+Anmeldeprotokoll des Servers ab, durch eine Person, die keinen dieser Befehle ausgeführt hat.
 
 - `eduksx:erster-admin` setzt den ersten Organisations-Admin einer Organisation (E25, E54); alle weiteren vergibt
   die Schule selbst.
@@ -388,6 +448,12 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer>
   weitere Plattformrolle beantragt der Plattformbetrieb (`PlatformAssignments::request()`), und eine zweite Person
   bestätigt sie (`approve()`); beides verlangt eine frische Bestätigung mit dem zweiten Faktor. Plattformrollen gelten
   höchstens 12 Monate und werden halbjährlich überprüft (`review()`).
+- **Wechsel zu EduKSX-Ident (#563), höchstens 30 Tage nach dem Eintragen der Adresse:** Status: Im Test.
+  1. Zwei Personen erhalten die Betriebsrolle in Ident, verknüpfen danach ihr Konto und warten 7 Tage.
+  2. Beide melden sich über Ident an und bestätigen auf der Seite «Plattformbetrieb» ihre Betriebsrolle.
+  3. `php artisan eduksx:ident-wechsel mixed --auftrag=<nummer> --kuerzel=<kürzel>` (oder `federated`) zeigt, was ruht; die zweite Person bestätigt.
+  4. Innert 7 Tagen in der Oberfläche umschalten.
+  - Zurück: Modus auf `local`, Adresse von Ident austragen, beide Verknüpfungen lösen, dann `eduksx:plattformbetrieb` für beide.
 - **Seite «Plattformbetrieb» (#321):** Mit `eduksx.access_admin.enabled` bringt der Core die Seite `rechte/plattform`
   mit (Übersicht, Antrag, Bestätigung, Überprüfung, Wiederaufnahme, Entzug, Vorschläge für Plattformrollen). Sie prüft
   die Betriebsrolle und die Frische des zweiten Faktors bei jedem Schritt selbst (`Auth\StepUp`). Status: Im Test.
@@ -412,7 +478,7 @@ Rechteverwaltung ohne zweite Person vergeben (E87, E88; Architektur KONZEPT-ROLL
    `elevated`, `approval` oder die Schutzklasse `system` trägt. Was das Schema nicht prüfen kann (keine Personendaten
    Dritter über den Anzeigenamen hinaus, keine Suche oder Liste über Beitragende, kein endgültiges Löschen, keine
    Aussenwirkung), hält die Datenschutzprüfung des Moduls je Rolle fest.
-2. Das Plattformrecht der Rechteverwaltung nennen: `eduksx.access_platform.grant_ability`, z. B. `'users.manage'`
+2. Das Plattformrecht der Rechteverwaltung im Manifest nennen: `'grant_ability' => 'users.manage'`
    (Kontext `platform`, `category: access`). Die Rolle mit diesem Recht vergibt der Plattformbetrieb nach E41.
    Wer zusätzlich ein Kontrollrecht hat (`category: governance`, etwa das Lesen des Sicherheitsprotokolls), vergibt
    nicht.
@@ -432,7 +498,7 @@ Keine bisherige Rolle wird still übernommen (E83):
    `'global_editor' => ['platform' => 'global_editor']`.
 2. Quelle binden: eine Klasse, die `Access\RoleTakeoverSource` erfüllt und je Konto und bisheriger Rolle einen Eintrag
    liefert (Organisation, stabile Referenz des Kontos, Schlüssel der bisherigen Rolle).
-3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --probe` nennt nur Anzahlen.
+3. Probelauf: `php artisan eduksx:rollen-uebernehmen --auftrag=<nummer> --kuerzel=<kürzel> --probe` nennt nur Anzahlen.
 4. Anlegen: derselbe Befehl ohne `--probe`. Er lässt sich wiederholen: Was schon offen oder bestätigt ist oder unter
    demselben Auftrag abgelehnt wurde, legt er nicht nochmals an.
 5. Bestätigen: Der Organisations-Admin sieht die offenen Vorschläge auf der Seite `rechte/vorschlaege`
@@ -441,7 +507,8 @@ Keine bisherige Rolle wird still übernommen (E83):
    Seite `rechte/plattform` (`confirmPlatform()`), danach eine zweite Person.
 6. Offene Vorschläge verfallen nach 30 Tagen. Bis das Modul umgeschaltet ist, gilt das bisherige Modell weiter.
 
-Vor dem Anlegen informiert die Schule die betroffenen Personen nach ihren Vorgaben; das ist nicht Teil des Core.
+Vor dem Anlegen informiert die Schule die betroffenen Personen; der Core verschickt nichts. Mustertext:
+[MUSTERINFORMATION-ROLLENUEBERNAHME.md](MUSTERINFORMATION-ROLLENUEBERNAHME.md).
 
 ## 8. Täglicher Befehl
 
@@ -456,7 +523,7 @@ die Meldungen. Löschen und Verfall laufen auch nach einem späteren Wechsel zu 
 ## 9. Bisheriges Modell entfernen
 
 Erst wenn die Tests je Rolle zeigen, dass niemand mehr Rechte hat als vorher: `Abilities::registerGates()` und
-`assertRolesConform()` entfernen, die Rollen-Rechte-Matrix neu erzeugen (`php artisan eduksx:rollen-rechte`) und die
+`assertRolesConform()` entfernen (dafür `assertAccessManifestConforms()`), die Rollen-Rechte-Matrix neu erzeugen (`php artisan eduksx:rollen-rechte`) und die
 Datenschutzdokumentation des Moduls nachführen.
 
 ## Prüfliste vor dem Umschalten
@@ -467,6 +534,9 @@ Datenschutzdokumentation des Moduls nachführen.
 | Jede Rolle hat höchstens die Rechte wie vorher (Test je Rolle) | Offen |
 | Sicherheitsprotokoll angeschlossen, `php artisan eduksx:sicherheitsprotokoll` läuft | Offen |
 | Erste Rollen mit Auftragsnummer gesetzt | Offen |
+| Test: `StepUp` gilt nur nach einer echten Prüfung des zweiten Faktors, nie durch einen blossen Aufruf der Seite (F129 d) | Offen |
+| Die Referenz des Kontos ist eine zufällige Kennung, nie Name, Adresse oder Personalnummer (F129 d) | Offen |
+| Betroffene Personen vor der Übernahme informiert (Mustertext, F129 b) | Offen |
 | Vorschläge angelegt und von der Schule bestätigt | Offen |
 | Täglicher Befehl eingeplant | Offen |
 | Datenschutzdokumentation des Moduls nachgeführt | Offen |

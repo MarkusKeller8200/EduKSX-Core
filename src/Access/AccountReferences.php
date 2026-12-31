@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use stdClass;
 
 /**
@@ -21,6 +22,9 @@ use stdClass;
  * E-Mail-Adresse oder `subject` lässt sie sich nicht nachrechnen. Innerhalb eines Laufs ist sie für alle Spalten
  * dieselbe; deshalb gelten die Prüfregeln «zweite Person ist eine andere» weiter (wer vorher verschieden war, bleibt
  * verschieden, die eigene Zuweisung bleibt die eigene). Die Fristen nach E40 laufen unverändert weiter.
+ *
+ * Dasselbe gilt für Archivangebote und Verbindungen für den E-Mail-Versand (#398, F104 c). In den Einstellungen ist die
+ * Spalte vom Typ UUID; dort bleibt sie leer. Servicekonten führt `Service\ServiceResponsibles::forget()`.
  *
  * Was noch läuft, endet mit dem Konto: offene Anträge gelten als abgelehnt bzw. verfallen, aktive und ruhende
  * Zuweisungen als entzogen (mit Sperrstand und abhängigen Delegationen wie bei `Assignments::revoke()`), laufende
@@ -52,9 +56,24 @@ final class AccountReferences
         'access_role_proposals' => ['subject', 'decided_by_id', 'created_by_id', 'updated_by_id'],
         'access_emergency_grants' => ['subject', 'reviewed_by_id', 'created_by_id', 'updated_by_id'],
         'access_platform_audit_requests' => ['requested_by'],
+        'access_platform_cutover_marks' => ['account_id'],
+        'command_requests' => ['account'],
         'role_requests' => ['target_user_id', 'requested_by_id', 'decided_by_id'],
         'access_state_entries' => ['entry_id', 'kept_from'],
     ];
+
+    /**
+     * Alle Tabellen mit ihren Spalten, dazu jene ausserhalb der Rechteverwaltung (F104 c, #398) unter ihrem eingestellten Namen.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function columns(): array
+    {
+        return self::COLUMNS + [
+            (string) config('eduksx.archive_offers.table', 'archive_offers') => ['decided_by_id', 'created_by_id', 'updated_by_id'],
+            (string) config('eduksx.mail.table', 'mail_connections') => ['created_by_id', 'updated_by_id'],
+        ];
+    }
 
     /** Ist der Wert eine Ersatzreferenz nach {@see forget()}? */
     public static function isForgotten(?string $value): bool
@@ -74,13 +93,15 @@ final class AccountReferences
         if ($id === '' || self::isForgotten($id) || $id === 'system') {
             return 0;
         }
-        $tables = array_values(array_filter(array_keys(self::COLUMNS), Schema::hasTable(...)));
-        if ($tables === []) {
+        $map = self::columns();
+        $tables = array_values(array_filter(array_keys($map), Schema::hasTable(...)));
+        $settings = Str::isUuid($id) && Schema::hasTable('settings');   // andere Kennungen passen nicht in die Spalte
+        if ($tables === [] && ! $settings) {
             return 0;
         }
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
 
-        [$ended, $changed] = DB::transaction(function () use ($tables, $id, $exact, $now): array {
+        [$ended, $changed] = DB::transaction(function () use ($map, $tables, $settings, $id, $exact, $now): array {
             $ended = self::endRunning($tables, $id, $exact, $now);
             if (in_array('access_state_entries', $tables, true) && Schema::hasColumn('access_state_entries', 'kept_from')) {
                 // Kopien von Sperren aus Ident braucht ein vergessenes Konto nicht mehr; mit ihnen fällt die Kennung aus Ident weg
@@ -89,7 +110,7 @@ final class AccountReferences
             $columns = [];
             $spellings = [];
             foreach ($tables as $table) {
-                foreach (self::COLUMNS[$table] as $column) {
+                foreach ($map[$table] as $column) {
                     if (self::replaceable($table, $column)) {
                         $columns[] = [$table, $column];
                         foreach (self::match(DB::table($table), $column, $id, $exact)->distinct()->pluck($column)->all() as $value) {
@@ -105,6 +126,10 @@ final class AccountReferences
                 foreach ($replacements as $value => $replacement) {
                     $changed += DB::table($table)->where($column, (string) $value)->update([$column => $replacement]);
                 }
+            }
+
+            if ($settings) {
+                $changed += DB::table('settings')->whereIn('updated_by_id', array_unique([$id, strtolower($id), strtoupper($id)]))->update(['updated_by_id' => null]);
             }
 
             return [$ended, $changed];
@@ -150,6 +175,12 @@ final class AccountReferences
             $ended += self::match(DB::table('access_platform_audit_requests'), 'account', $id, $exact)->delete()
                 + self::match(DB::table('access_platform_audit_requests'), 'requested_by', $id, $exact)->delete();
         }
+        if (in_array('access_platform_cutover_marks', $tables, true)) {
+            $ended += self::match(DB::table('access_platform_cutover_marks'), 'account_id', $id, $exact)->delete();
+        }
+        if (in_array('command_requests', $tables, true)) {
+            $ended += self::match(DB::table('command_requests'), 'account', $id, $exact)->delete();
+        }
 
         return $ended;
     }
@@ -185,7 +216,7 @@ final class AccountReferences
     }
 
     /** Spalte vorhanden, ohne Fremdschlüssel und nicht vom Typ UUID? Sonst löscht das Modul den Datensatz selbst. */
-    private static function replaceable(string $table, string $column): bool
+    public static function replaceable(string $table, string $column): bool
     {
         if (! Schema::hasColumn($table, $column) || str_contains(strtolower(Schema::getColumnType($table, $column)), 'uuid')) {
             return false;
@@ -205,7 +236,7 @@ final class AccountReferences
             return $query->where($column, $id);
         }
 
-        // Spaltenname stammt aus COLUMNS (fest im Code) und wird vom Grammar gequotet; die Kennung geht als Bindung.
+        // Spaltenname stammt aus columns() (fest im Code) und wird vom Grammar gequotet; die Kennung geht als Bindung.
         $lower = 'lower('.$query->getGrammar()->wrap($column).')';
 
         return $query->where(new Expression($lower), '=', $id); // @phpstan-ignore argument.type (Spalte aus COLUMNS, kein Eingabewert)

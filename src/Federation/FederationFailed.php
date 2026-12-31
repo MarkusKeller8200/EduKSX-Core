@@ -41,6 +41,8 @@ final class FederationFailed extends RuntimeException
         'passkey_required', 'passkey_claim_missing', 'passkey_recognition_off',
         // Modul verlangt einen belegten zweiten Faktor (KONZEPT-ANMELDUNG FA2, #479)
         'factor_missing',
+        // Konto mit lokaler Betriebsrolle, die Ident der Person noch nicht gibt (KONZEPT-ROLLEN §8p PE3, #563)
+        'operator_role_missing',
         // Token ohne Rolle für dieses Modul, und die Installation ist nicht «nur Anmeldung» (OA5, #487)
         'no_assignment',
         // Ident stellt für diese Anwendung kein Token aus (OA4, OA8; #504)
@@ -69,6 +71,7 @@ final class FederationFailed extends RuntimeException
             'account_linked' => 'eduksx::auth.federation_account_linked',
             'relink_not_released' => 'eduksx::auth.federation_relink_not_released',
             'factor_missing' => 'eduksx::auth.federation_factor_missing',
+            'operator_role_missing' => 'eduksx::auth.federation_operator_role_missing',
             'account_offer_expired', 'account_not_allowed', 'account_not_saved' => 'eduksx::auth.federation_account_failed',
             default => 'eduksx::auth.federation_failed',
         });

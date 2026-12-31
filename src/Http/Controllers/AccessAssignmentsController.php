@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Controllers;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use EduKSX\Core\Access\AccessActor;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AccessLockRefused;
@@ -11,13 +12,15 @@ use EduKSX\Core\Access\AccessLocks;
 use EduKSX\Core\Access\AccessSession;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\Assignment;
-use EduKSX\Core\Access\AssignmentRefused;
-use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\AssignmentDesk;
+use EduKSX\Core\Access\AssignmentStep;
+use EduKSX\Core\Access\AssignmentWish;
 use EduKSX\Core\Access\ClaimAuthority;
-use EduKSX\Core\Access\CustomRoles;
 use EduKSX\Core\Access\IdentTransitions;
-use EduKSX\Core\Access\RoleCatalog;
-use EduKSX\Core\Access\ScopeTypes;
+use EduKSX\Core\Access\LocalAssignmentDesk;
+use EduKSX\Core\Access\StepReason;
+use EduKSX\Core\Access\StepRefused;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -25,8 +28,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Seiten der gemeinsamen Rechteverwaltung für Zuweisungen ({@see AccessAdmin}; Etappe 10, #154): Zuweisungen eines
- * Kontos ansehen, vergeben, genehmigen oder ablehnen, sperren, entsperren und entziehen. Die Regeln setzt
- * {@see Assignments} durch; die Seiten rufen nur auf und zeigen an.
+ * Kontos ansehen, vergeben, genehmigen oder ablehnen, sperren, entsperren und entziehen. Alles läuft über den Vertrag
+ * {@see AssignmentDesk} (#516); die Seiten rufen nur auf und zeigen an.
  *
  * Es gibt keine Liste aller Konten: Wer Zuweisungen ansehen will, nennt das Konto. Jede Einsicht steht im
  * Sicherheitsprotokoll. Das Konto steht nie in der Adresse.
@@ -37,60 +40,48 @@ final class AccessAssignmentsController
 {
     private const HEADERS = ['Cache-Control' => 'no-store, private'];
 
-    private const RIGHTS = [
-        AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW,
-        AccessAdministration::APPROVALS_APPROVE,
+    /** Schritt in der Adresse → Schritt des Vertrags. */
+    private const STEPS = [
+        'genehmigen' => AssignmentStep::Approve, 'ablehnen' => AssignmentStep::Reject, 'sperren' => AssignmentStep::Suspend,
+        'entsperren' => AssignmentStep::Resume, 'entziehen' => AssignmentStep::Revoke, 'neu-vergeben' => AssignmentStep::Reinstate,
     ];
 
-    /** Schritt in der Adresse → Recht, das die Seite dafür mindestens verlangt (der Baustein prüft selbst noch einmal). */
-    private const STEPS = [
-        'genehmigen' => AccessAdministration::APPROVALS_APPROVE,
-        'ablehnen' => AccessAdministration::APPROVALS_APPROVE,
-        'sperren' => AccessAdministration::ASSIGNMENTS_SUSPEND,
-        'entsperren' => AccessAdministration::ASSIGNMENTS_SUSPEND,
-        'entziehen' => AccessAdministration::ASSIGNMENTS_REVOKE,
-        'neu-vergeben' => AccessAdministration::ASSIGNMENTS_CREATE,
-    ];
+    public function __construct(private readonly AssignmentDesk $desk) {}
 
     public function index(Request $request): Response
     {
-        $who = AccessAdmin::require($request, self::RIGHTS, true);
+        $who = $this->who($request);
+        if (! $this->desk->mayRead($who) && ! $this->desk->mayRequest($who) && ! $this->desk->mayReview($who) && ! $this->grants($who)) {
+            abort(403);
+        }
         $account = $request->session()->get('eduksx_access_konto');
 
-        return $this->page($who, is_string($account) ? $account : null);
+        return $this->page($who, is_string($account) && $this->desk->mayRead($who) ? $account : null);
     }
 
     /** Zuweisungen eines Kontos zeigen: per POST, damit das Konto nicht in der Adresse steht. */
     public function account(Request $request): Response
     {
-        if (! AccessAdmin::available() || ! $request->hasSession()) {
-            abort(404);
-        }
-        $who = AccessAdmin::context($request) ?? abort(403);
-        $account = $request->input('konto');
-        if (! is_string($account) || $account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
+        $who = $this->who($request);
+        $account = self::reference($request->input('konto'));
+        if ($account === null) {
             // ohne die Eingabe in die Sitzung zu legen: dort könnte eine Adresse statt einer Kennung stehen
             return redirect()->route('eduksx.access.assignments')->withErrors(['konto' => __('eduksx::access.assignment_lookup_hint')])->withHeaders(self::HEADERS);
         }
-        if (! AccessAdmin::allowsAssignments($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_READ)) {
-            try {
-                Assignments::listFor($who['organization'], $account, $who['account']);   // hält den abgewiesenen Versuch im Protokoll fest
-            } catch (AssignmentRefused) {
-                // die Antwort bleibt dieselbe
-            }
-            abort(403);
-        }
 
-        return $this->page($who, $account);
+        return $this->page($who, $account);   // ohne Recht: 403, und der Versuch steht im Protokoll
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $who = AccessAdmin::require($request, [AccessAdministration::ASSIGNMENTS_CREATE], true);
+        $who = $this->who($request);
+        if (! $this->desk->mayRequest($who) && ! $this->grants($who)) {
+            abort(403);
+        }
         $data = $request->validate([
             'konto' => ['required', 'string', 'max:255', 'regex:/^[^@\s]+$/'],
             'rolle' => ['required', 'string', 'max:120'],
-            'bereich_typ' => ['required', 'string', Rule::in(array_values(array_diff(ScopeTypes::keys(), ScopeTypes::HIDDEN)))],
+            'bereich_typ' => ['required', 'string', Rule::in($this->desk->scopeTypes($who))],
             'bereich_wert' => ['nullable', 'required_unless:bereich_typ,organization', 'string', 'max:255'],
             'gueltig_ab' => ['required', 'date_format:Y-m-d'],
             'gueltig_bis' => ['nullable', 'date_format:Y-m-d'],
@@ -102,61 +93,61 @@ final class AccessAssignmentsController
             'grundlage' => __('eduksx::access.assignment_basis'),
         ]);
         $utc = new DateTimeZone('UTC');
-        $type = (string) $data['bereich_typ'];
-        $value = $type === 'organization' ? $who['organization'] : (string) ($data['bereich_wert'] ?? '');
         $until = is_string($data['gueltig_bis'] ?? null) && $data['gueltig_bis'] !== '' ? new DateTimeImmutable($data['gueltig_bis'].' 23:59:59', $utc) : null;   // der genannte Tag gilt noch ganz
         $basis = is_string($data['grundlage'] ?? null) && trim($data['grundlage']) !== '' ? trim($data['grundlage']) : null;
         try {
-            $id = Assignments::request(new Assignment(Assignment::PERSON, (string) $data['konto'], $who['organization'], (string) $data['rolle'], [],
-                [$type => $value], new DateTimeImmutable($data['gueltig_ab'].' 00:00:00', $utc), $until, $basis), $who['account']);
-        } catch (AssignmentRefused $e) {
-            return redirect()->route('eduksx.access.assignments')->withErrors(['schritt' => $e->problems])->withInput($request->except(['grundlage', '_token']))->withHeaders(self::HEADERS);
-        }
-        $status = Assignments::state($id) === Assignments::ACTIVE ? 'assignment_done_granted' : 'assignment_done_requested';
+            $granted = $this->desk->request($who, new AssignmentWish((string) $data['konto'], (string) $data['rolle'], (string) $data['bereich_typ'],
+                is_string($data['bereich_wert'] ?? null) ? $data['bereich_wert'] : null, new DateTimeImmutable($data['gueltig_ab'].' 00:00:00', $utc), $until, $basis));
+        } catch (StepRefused $e) {
+            if ($e->signIn !== null) {
+                return redirect($e->signIn)->withHeaders(self::HEADERS);
+            }
 
-        return $this->back($who, (string) $data['konto'], __('eduksx::access.'.$status));
+            return redirect()->route('eduksx.access.assignments')->withErrors(['schritt' => self::text($e->reason)])->withInput($request->except(['grundlage', '_token']))->withHeaders(self::HEADERS);
+        }
+
+        return $this->back($who, (string) $data['konto'], __('eduksx::access.'.($granted ? 'assignment_done_granted' : 'assignment_done_requested')));
     }
 
     public function step(Request $request, string $id, string $step): RedirectResponse
     {
-        $who = AccessAdmin::require($request, [self::STEPS[$step] ?? abort(404)], true);
-        $assignment = Assignments::find($id);
-        if ($assignment === null || strtolower($assignment->organizationId) !== $who['organization']) {
-            abort(404);   // nur Zuweisungen der eigenen Organisation
-        }
-        if (in_array($step, ['ablehnen', 'entziehen'], true) && ! $request->boolean('bestaetigt')) {
+        $wanted = self::STEPS[$step] ?? abort(404);
+        $who = $this->who($request);
+        $account = self::reference($request->input('konto'));   // nur für die nächste Anzeige; über den Schritt entscheidet der Eintrag
+        $version = $request->input('stand');
+        if ($wanted->final() && ! $request->boolean('bestaetigt')) {
             // endgültige Schritte verlangen eine ausdrückliche Bestätigung (WCAG 3.3.4)
-            return $this->back($who, $assignment->subject, null)->withErrors(['bestaetigt' => __('eduksx::access.confirm_required')]);
+            return $this->back($who, $account, null)->withErrors(['bestaetigt' => __('eduksx::access.confirm_required')]);
         }
         try {
-            match ($step) {
-                'genehmigen' => Assignments::approve($id, $who['account']),
-                'ablehnen' => Assignments::reject($id, $who['account']),
-                'sperren' => Assignments::suspend($id, $who['account']),
-                'entsperren' => Assignments::resume($id, $who['account']),
-                'neu-vergeben' => Assignments::reinstate($id, $who['account']),
-                default => Assignments::revoke($id, $who['account']),
-            };
-        } catch (AssignmentRefused $e) {
-            // Einzelheiten zum Stand nur für Personen, die Zuweisungen auch ansehen dürfen
-            $readable = AccessAdmin::allowsAssignments($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_READ);
+            $this->desk->step($who, $id, $wanted, is_string($version) ? $version : '');
+        } catch (StepRefused $e) {
+            abort_if($e->reason === StepReason::NotFound, 404);   // nur Zuweisungen der eigenen Organisation
+            // wer die Seite gar nicht hat, bekommt 403; sonst dieselbe Antwort wie bei jedem anderen Grund, damit der Statuscode nichts über den Eintrag sagt
+            abort_if($e->reason === StepReason::MissingRight && ! $this->desk->mayRead($who) && ! $this->desk->mayRequest($who) && ! $this->desk->mayReview($who), 403);
+            if ($e->signIn !== null) {
+                return redirect($e->signIn)->withHeaders(self::HEADERS);
+            }
 
-            return $this->back($who, $assignment->subject, null)->withErrors(['schritt' => $readable ? $e->problems : [__('eduksx::access.assignment_refused')]]);
+            // Einzelheiten zum Stand nur für Personen, die Zuweisungen auch ansehen dürfen
+            return $this->back($who, $account, null)->withErrors(['schritt' => $this->desk->mayRead($who) ? self::text($e->reason) : __('eduksx::access.assignment_refused')]);
         }
 
-        return $this->back($who, $assignment->subject, __('eduksx::access.assignment_done_'.$step));
+        return $this->back($who, $account, __('eduksx::access.assignment_done_'.$step));
     }
 
     /**
-     * Konto in dieser Organisation sperren oder die Sperre aufheben ({@see AccessLocks}); das Konto kommt aus dem
+     * Konto in dieser Organisation sperren oder die Sperre aufheben ({@see AccessLocks}); gehört nicht zum
+     * Vertrag und gibt es nur mit den Tabellen des Core. Das Konto kommt aus dem
      * Formular, nie aus der Adresse.
      */
     public function lock(Request $request, string $step): RedirectResponse
     {
-        // die Sperre eines Organisations-Admins hebt auch das Schulpräsidium auf (E72): Der Baustein prüft die Befugnis
-        $who = AccessAdmin::require($request, [...self::RIGHTS, AccessAdministration::ASSIGNMENTS_SUSPEND]);
+        // das Schulpräsidium entsperrt nur über seine Seite (E72, F130 c): mit zweitem Faktor und neutraler Antwort
+        $who = AccessAdmin::require($request, [AccessAdministration::ASSIGNMENTS_SUSPEND]);
+        $actor = new AccessActor($who['organization'], $who['account']);
         $account = $request->input('konto');
-        if (! in_array($step, ['sperren', 'entsperren'], true) || ! is_string($account) || $account === '' || strlen($account) > 255
+        if (! $this->desk instanceof LocalAssignmentDesk || ! in_array($step, ['sperren', 'entsperren'], true) || ! is_string($account) || $account === '' || strlen($account) > 255
             || preg_match('/[@\s]/', $account) === 1) {
             abort(404);
         }
@@ -165,65 +156,93 @@ final class AccessAssignmentsController
                 ? AccessLocks::suspendAccount($who['organization'], $account, $who['account'])
                 : AccessLocks::resumeAccount($who['organization'], $account, $who['account']);
         } catch (AccessLockRefused $e) {
-            $readable = AccessAdmin::allowsAssignments($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_READ);
-
-            return $this->back($who, $account, null)->withErrors(['schritt' => $readable ? $e->problems : [__('eduksx::access.assignment_refused')]]);
+            return $this->back($actor, $account, null)->withErrors(['schritt' => $this->desk->mayRead($actor) ? $e->problems : [__('eduksx::access.assignment_refused')]]);
         }
 
-        return $this->back($who, $account, __('eduksx::access.account_done_'.$step));
+        return $this->back($actor, $account, __('eduksx::access.account_done_'.$step));
     }
 
-    /**
-     * Zurück zur Übersicht; das Konto bleibt für die nächste Anzeige in der Sitzung, nicht in der Adresse.
-     *
-     * @param  array{organization: string, account: string}  $who
-     */
-    private function back(array $who, string $account, ?string $status): RedirectResponse
+    private function who(Request $request): AccessActor
+    {
+        if (! AccessAdmin::available() || ! $request->hasSession()) {
+            abort(404);
+        }
+        $who = AccessAdmin::context($request) ?? abort(403);
+
+        return new AccessActor($who['organization'], $who['account']);
+    }
+
+    /** Darf die Person vergeben, auch wenn hier zurzeit nichts zu vergeben ist (Ident führt)? Dann sagt die Seite, warum. */
+    private function grants(AccessActor $who): bool
+    {
+        return $this->desk instanceof LocalAssignmentDesk
+            && AccessAdmin::allowsAssignments($who->organizationId, $who->account, AccessAdministration::ASSIGNMENTS_CREATE);
+    }
+
+    private static function reference(mixed $account): ?string
+    {
+        return is_string($account) && $account !== '' && strlen($account) <= 255 && preg_match('/[@\s]/', $account) !== 1 ? $account : null;
+    }
+
+    private static function text(StepReason $reason): string
+    {
+        return __('eduksx::access.reason_'.$reason->value);
+    }
+
+    /** Zurück zur Übersicht; das Konto bleibt für die nächste Anzeige in der Sitzung, nicht in der Adresse. */
+    private function back(AccessActor $who, ?string $account, ?string $status): RedirectResponse
     {
         $response = redirect()->route('eduksx.access.assignments')->withHeaders(self::HEADERS);
-        if (AccessAdmin::allowsAssignments($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_READ)) {
+        if ($account !== null && $this->desk->mayRead($who)) {
             $response = $response->with('eduksx_access_konto', $account);
         }
 
         return $status !== null ? $response->with('status', $status) : $response;
     }
 
-    /** @param  array{organization: string, account: string}  $who */
-    private function page(array $who, ?string $account): Response
+    /** Verlangt schon die Einsicht eine frische Anmeldung, geht es zuerst dorthin (GV6). */
+    private function signIn(StepRefused $e): void
     {
-        $can = fn (string $right): bool => AccessAdmin::allowsAssignments($who['organization'], $who['account'], $right);
+        if ($e->signIn !== null) {
+            throw new HttpResponseException(redirect($e->signIn)->withHeaders(self::HEADERS));
+        }
+    }
+
+    private function page(AccessActor $who, ?string $account): Response
+    {
         $list = null;
         $problems = [];
-        if ($account !== null && $can(AccessAdministration::ASSIGNMENTS_READ)) {
-            try {
-                $list = Assignments::listFor($who['organization'], $account, $who['account']);
-            } catch (AssignmentRefused $e) {
-                $problems = $e->problems;
-            }
-        }
         $pending = [];
-        if ($can(AccessAdministration::APPROVALS_APPROVE) || $can(AccessAdministration::APPROVALS_REVIEW)) {
+        if ($account !== null) {
             try {
-                $pending = Assignments::pending($who['organization'], $who['account']);
-            } catch (AssignmentRefused) {
-                $pending = [];
+                $list = $this->desk->assignments($who, $account);
+            } catch (StepRefused $e) {
+                abort_if($e->reason === StepReason::MissingRight, 403);
+                $this->signIn($e);
+                $problems = [self::text($e->reason)];
             }
         }
-        $roles = [...RoleCatalog::assignable(), ...array_keys(CustomRoles::parents($who['organization']))];
-        sort($roles);
+        if ($this->desk->mayReview($who)) {
+            try {
+                $pending = $this->desk->pending($who);
+            } catch (StepRefused $e) {
+                $this->signIn($e);
+                $problems[] = self::text($e->reason);
+            }
+        }
+        $local = $this->desk instanceof LocalAssignmentDesk;
 
         return response()->view('eduksx::access.assignments', [
             'account' => $list !== null ? $account : null, 'list' => $list ?? [], 'problems' => $problems, 'pending' => $pending,
-            'roles' => $roles, 'scopeTypes' => array_values(array_diff(ScopeTypes::keys(), ScopeTypes::HIDDEN)),
-            'readable' => $can(AccessAdministration::ASSIGNMENTS_READ), 'creatable' => $can(AccessAdministration::ASSIGNMENTS_CREATE),
-            'approving' => $can(AccessAdministration::APPROVALS_APPROVE), 'suspending' => $can(AccessAdministration::ASSIGNMENTS_SUSPEND),
-            // Sperren von Konten und Vergabe nach den Regeln neben Ident; der Baustein prüft beides selbst (MX9, MX11)
-            'accountSteps' => AccessAdmin::allows($who['organization'], $who['account'], AccessAdministration::ASSIGNMENTS_SUSPEND),
-            'led' => AccessState::connected() && IdentTransitions::concerns($who['organization']),
-            'sessionRoles' => AccessSession::source(request()) === AccessState::IDENT
-                ? array_values(array_unique(array_map(fn (Assignment $own): string => (string) $own->functionRole, ClaimAuthority::assignments($who['organization'], $who['account'])))) : null,
-            'revoking' => $can(AccessAdministration::ASSIGNMENTS_REVOKE),
-            'accountLocked' => $list !== null && AccessState::isBlocked($who['organization'], AccessState::ACCOUNT, $account),
+            'slugs' => array_flip(array_map(fn (AssignmentStep $step): string => $step->value, self::STEPS)),
+            'roles' => $this->desk->roles($who), 'scopeTypes' => $this->desk->scopeTypes($who),
+            'readable' => $this->desk->mayRead($who), 'creatable' => $this->desk->mayRequest($who),
+            // nur mit den Tabellen des Core: Sperren von Konten und Vergabe neben Ident; der Baustein prüft beides selbst (MX9, MX11)
+            'accountSteps' => $local && AccessAdmin::allows($who->organizationId, $who->account, AccessAdministration::ASSIGNMENTS_SUSPEND),
+            'led' => $local && AccessState::connected() && IdentTransitions::concerns($who->organizationId),
+            'sessionRoles' => $local && AccessSession::source(request()) === AccessState::IDENT
+                ? array_values(array_unique(array_map(fn (Assignment $own): string => (string) $own->functionRole, ClaimAuthority::assignments($who->organizationId, $who->account)))) : null,
+            'accountLocked' => $local && $list !== null && AccessState::isBlocked($who->organizationId, AccessState::ACCOUNT, $account),
         ])->withHeaders(self::HEADERS);
     }
 }

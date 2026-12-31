@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Federation;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Contracts\Session\Session;
@@ -50,7 +51,7 @@ final class Federation
     /**
      * Anbieter, bei dem die nächste Anmeldung dieser Sitzung neu beginnen muss (nur der Schlüssel, #396): Nach einer
      * Abweisung ohne Passkey bestünde beim Anmeldedienst sonst die Sitzung mit Passwort weiter, und jeder neue Versuch
-     * scheiterte wieder. Bei Ident gilt der Vermerk, bis eine neue Anmeldung belegt ist (#518), auch über {@see invalidate()} hinweg.
+     * scheiterte wieder. Gesetzt auch nach einer nicht bestätigten Abmeldung (#518). Für jedes andere Ende der Sitzung siehe {@see OpenLogin} (#538). Bei Ident gilt der Vermerk, bis eine neue Anmeldung belegt ist (#518), auch über {@see invalidate()} hinweg.
      */
     public const SESSION_REAUTHENTICATE = 'eduksx.federation.reauthenticate';
 
@@ -242,7 +243,7 @@ final class Federation
             $request->session()->forget(self::SESSION_REAUTHENTICATE);   // nur Ident belegt eine neue Anmeldung sicher; sonst gilt der Vermerk einmal
         }
 
-        return self::authorize($request, $provider, $freshLogin || $linkLabel || $again, null, $organizationId, $linkLabel, $chooseAccount);
+        return self::authorize($request, $provider, $freshLogin || $linkLabel || $again || OpenLogin::left($request, $provider), null, $organizationId, $linkLabel, $chooseAccount);
     }
 
     /**
@@ -261,14 +262,61 @@ final class Federation
         return self::authorize($request, $provider, true, self::currentAccount() ?? throw FederationFailed::because('subject_mismatch'), $organizationId, true);
     }
 
-    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId, bool $linkLabel, bool $chooseAccount = false): Response
+    /**
+     * Rücksprung auswerten, ohne ein Konto zu suchen (#514): für Anwendungen ohne lokale Konten, z. B. das Portal von Ident. Prüft
+     * dasselbe wie die Anmeldung über Core (`state`, Aussteller, PKCE, `nonce`, ID-Token, verlangte neue Anmeldung und Organisation) und
+     * liefert Identität, Passkey-Beleg, Zeitpunkt der Anmeldung und ID-Token zum Abmelden. Begonnen wird mit
+     * {@see AuthorizationRequest::start()}. Der Anbieter muss nicht in `eduksx.federation.providers`
+     * stehen; dann legt die Anwendung die Einstellung für das Client-Geheimnis selbst an ({@see Provider::secretSetting()}).
+     *
+     * Ein Refresh-Token wird sofort widerrufen, auch nach einem Fehler. Konto, Sitzung, Sperren und Protokoll sind Sache der
+     * Anwendung: Sie erneuert die Sitzungs-ID und entscheidet, ob diese Person hinein darf.
+     *
+     * @throws FederationFailed
+     */
+    public static function receive(Request $request, Provider $provider): ProviderLogin
+    {
+        $return = LoginReturn::open($request, $provider);
+        try {
+            [$identity, , $claims] = $return->evaluate();
+            $return->assertRequestedOrganization($identity);
+            if ($return->isStepUp() && ! $identity->freshFactor) {
+                throw FederationFailed::because('login_not_fresh');
+            }
+            $at = is_numeric($claims['auth_time'] ?? null) ? (int) $claims['auth_time'] : 0;
+
+            return new ProviderLogin($identity, ProviderFactor::passkey($provider, $claims), max(0, min($at, CarbonImmutable::now()->getTimestamp())),
+                $return->isStepUp(), $claims, $return->tokens()->idToken ?? '');
+        } finally {
+            $refresh = $return->tokens()?->refreshToken;
+            if ($refresh !== null) {
+                TokenClient::revoke($provider, $refresh);
+            }
+        }
+    }
+
+    /**
+     * Anmeldung beim Anbieter wiederholen, bevor ein bestehendes Konto bestätigt wird (#426): Beim ersten Mal galt nur eine schon offene
+     * Sitzung beim Anbieter, allenfalls die einer anderen Person. Google kennt keine erzwungene Anmeldung (`prompt=login`); dort wählt
+     * die Person das Konto ausdrücklich.
+     *
+     * @internal
+     */
+    public static function startConfirmation(Request $request, Identity $identity, ?string $organizationId): Response
+    {
+        $forced = self::provider($identity->provider)?->kind !== ProviderKind::Google;
+
+        return self::authorize($request, $identity->provider, $forced, null, $organizationId, false, ! $forced, FederatedLogin::confirmationMark($identity));
+    }
+
+    private static function authorize(Request $request, string $provider, bool $freshLogin, ?string $linkFor, ?string $organizationId, bool $linkLabel, bool $chooseAccount = false, ?string $confirmFor = null): Response
     {
         $config = self::enabled() ? self::provider($provider) : null;
         if ($config === null) {
             throw FederationFailed::because('unknown_provider');
         }
         $organizationId = self::expectedOrganization($config, $organizationId);
-        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel, chooseAccount: $chooseAccount);
+        $url = AuthorizationRequest::start($request, $config, Discovery::metadata($config), route('eduksx.federation.callback', ['provider' => $config->key]), freshLogin: $freshLogin, linkFor: $linkFor, organizationId: $organizationId, linkLabel: $linkLabel, chooseAccount: $chooseAccount, confirmFor: $confirmFor);
 
         return redirect()->away($url)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
     }

@@ -18,15 +18,19 @@ use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Backup\BackupWriter;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Erasure\ErasureRegister;
+use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\System\SystemChecks;
 use Illuminate\Auth\GenericUser;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -111,6 +115,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         $backup = self::snapshot();
 
         $at = CarbonImmutable::now();
+        IdentTransitions::connect();
         IdentityLinks::link(self::identity(), self::PERSON);
         IdentTransitions::lead(self::LED, null, 1);
         CarbonImmutable::setTestNow($at->addDays(20));
@@ -131,6 +136,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertSame($at->format('Y-m-d H:i:s'), substr((string) $row->dormant_at, 0, 19));   // die Frist läuft weiter
         $this->assertNotNull(DB::table('access_assignments')->where('id', $led)->value('dormant_at'));
         $this->assertSame($at->getTimestamp(), IdentTransitions::ledSince(self::LED)?->getTimestamp());
+        $this->assertSame($at->getTimestamp(), IdentTransitions::startedAt(AccessState::PLATFORM)?->getTimestamp());   // die 30 Tage beginnen nicht neu (#563)
         $this->assertTrue(RestRegister::paused());   // bis zum Pflichtlauf
 
         $this->assertTrue(RestRegister::release());
@@ -249,7 +255,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertSuccessful();
         $this->assertSame('register', DB::table('access_assignments')->where('id', $id)->value('dormant_reason'));
         $this->assertTrue(RestRegister::paused());
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
         $this->assertArrayHasKey($other, Assignments::effective(self::ORG, self::ADMIN));
     }
 
@@ -284,7 +290,7 @@ final class RestRegisterTest extends BesideIdentTestCase
         File::append((glob($this->root.'/ruhe/register-*.jsonl') ?: [''])[0], "kaputt\n");
         RestRegister::forget();
         $this->assertTrue(RestRegister::paused());
-        $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->expectsOutputToContain('nicht ganz ab')->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->expectsOutputToContain('nicht ganz ab')->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
         $this->assertNotSame([], glob($this->root.'/ruhe/alt-*/register-*.jsonl'));
         $this->aged();
@@ -384,12 +390,12 @@ final class RestRegisterTest extends BesideIdentTestCase
     {
         $this->artisan('eduksx:ruheregister', ['--schluessel' => true])->expectsOutputToContain('EDUKSX_REST_REGISTER_KEY=')->assertSuccessful();
         $this->artisan('eduksx:ruheregister', ['--einrichten' => true])->expectsOutputToContain('Bereits eingerichtet')->assertSuccessful();
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('nichts gesperrt')->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('nichts gesperrt')->assertSuccessful();
         $this->artisan('eduksx:ruheregister', ['--freigeben' => true])->assertFailed();   // ohne Auftrag
         RestRegister::restored();
         $this->artisan('eduksx:ruheregister')->expectsOutputToContain('Pflichtlauf nach dem Zurückspielen offen')->assertFailed();
         config(['eduksx.ident_reconciliation.enabled' => true]);
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('Bestandsabgleich ist eingeschaltet')->assertFailed();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->expectsOutputToContain('Bestandsabgleich ist eingeschaltet')->assertFailed();
         config(['eduksx.rest_register.path' => null]);
         DB::table('access_rest_register')->delete();
         RestRegister::forget();
@@ -494,7 +500,7 @@ final class RestRegisterTest extends BesideIdentTestCase
     {
         EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
         File::delete($this->root.'/ruhe/register.json');
-        $this->artisan('eduksx:notfallkonto-rolle', ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--entfernen' => true])
+        $this->artisan('eduksx:notfallkonto-rolle', ['konto' => self::EMERGENCY, '--auftrag' => 'GS-2026-18', '--kuerzel' => 'ab', '--entfernen' => true])
             ->expectsOutputToContain('nicht auf dem Stand')->assertSuccessful();
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
     }
@@ -534,12 +540,12 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->artisan('eduksx:ruheregister', ['--anwenden' => true])->assertFailed();
         $this->assertNull(DB::table('access_assignments')->where('id', $id)->value('dormant_at'));
         $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true])->assertFailed();   // ohne Auftrag
-        $this->artisan('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--alles-ruhen' => true, '--auftrag' => 'GS-2026-20'])->assertSuccessful();
         $this->assertSame('register', DB::table('access_assignments')->where('id', $id)->value('dormant_reason'));
         $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));   // vielleicht entzogen: neu setzen
         $this->aged();
         $this->assertFalse(RestRegister::behind());
-        $this->artisan('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
+        $this->twoPeople('eduksx:ruheregister', ['--freigeben' => true, '--auftrag' => 'GS-2026-21'])->assertSuccessful();
         $this->artisan('eduksx:ruheregister')->assertSuccessful();
         $this->assertFalse(RestRegister::paused());
     }
@@ -584,5 +590,221 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertStringNotContainsString(self::PERSON, $raw);
         $this->assertStringNotContainsString('sub-1', $raw);
         $this->assertSame(1, substr_count($raw, "\n"));
+    }
+
+    /** #559: Was gilt, bleibt; der Rest geht nach der Frist, und jede Sicherung aus dieser Zeit lässt sich noch zurückspielen. */
+    public function test_shortens_after_the_oldest_backup(): void
+    {
+        config(['eduksx.rest_register.backup_days' => 60]);
+        $start = CarbonImmutable::now();
+        $resting = self::insert(self::ORG, self::PERSON, 'pedagogy.teacher');
+        IdentityLinks::link(self::identity(), self::PERSON);   // bleibt verknüpft, die Zuweisung ruht
+        IdentityLinks::link(self::identity('sub-2'), self::ADMIN);
+        IdentityLinks::unlink(self::identity('sub-2'));
+        self::aborted(fn () => RestRegister::record(RestRegister::LINKED, 'abgebrochen'));
+        $entries = RestRegister::status()['entries'];
+        $quiet = self::snapshot();   // danach geschieht lange nichts
+
+        CarbonImmutable::setTestNow($start->addDays(60));
+        $this->assertSame(0, RestRegister::shorten());
+        $this->assertSame($entries, RestRegister::status()['entries']);
+
+        CarbonImmutable::setTestNow($start->addDays(62));
+        $this->assertSame(3, RestRegister::shorten());   // ADMIN verknüpft und gelöst, abgebrochener Schritt
+        $this->assertStringNotContainsString(self::ADMIN, self::plain());
+        $this->assertStringNotContainsString('abgebrochen', self::plain());
+        $this->assertStringContainsString(self::PERSON, self::plain());
+        $this->assertStringContainsString($resting, self::plain());
+        $this->assertSame([], glob($this->root.'/ruhe/{alt,neu}-*', GLOB_BRACE));
+        $this->assertFalse(RestRegister::paused());
+        $this->assertSame(0, RestRegister::shorten());   // nichts mehr zu tun
+
+        // seither gelöst, dann eine Sicherung von vor dem Kürzen: erkannt und angewendet
+        IdentityLinks::unlink(self::identity());
+        $this->putBack($quiet);
+        $this->assertTrue(RestRegister::behind());
+        $this->assertSame(0, RestRegister::shorten());   // Rückstand: nichts anrühren
+        RestRegister::restored();
+        $this->assertFalse(RestRegister::behind());
+        $this->assertFalse(IdentityLinks::linkedTo(self::ISSUER, self::PERSON));
+        $this->assertNotNull(RestRegister::refusal($start));
+        $this->assertNull(RestRegister::refusal($start->addDays(5)));
+    }
+
+    /** Nach dem zweiten Kürzen passt auch eine Sicherung, die zwischen beiden entstand. */
+    public function test_shortening_twice_keeps_backups_usable(): void
+    {
+        config(['eduksx.rest_register.backup_days' => 30]);
+        $start = CarbonImmutable::now();
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::unlink(self::identity());
+        IdentityLinks::link(self::identity('sub-2'), self::ADMIN);
+        CarbonImmutable::setTestNow($start->addDays(35));
+        $this->assertSame(2, RestRegister::shorten());
+        CarbonImmutable::setTestNow($start->addDays(50));
+        $between = self::snapshot();   // kennt die letzte Zeile des ersten Kürzens
+        DB::table(Federation::TABLE)->where('account_id', self::ADMIN)->delete();   // Konto im Modul gelöscht
+        CarbonImmutable::setTestNow($start->addDays(70));
+        $this->assertSame(1, RestRegister::shorten());
+        $this->assertStringNotContainsString(self::ADMIN, self::plain());
+        IdentityLinks::link(self::identity('sub-3'), self::STAFF);
+        $this->putBack($between);
+        $this->assertTrue(RestRegister::behind());
+        RestRegister::restored();   // bricht ab, wenn der Stand der Datenbank nicht vorkommt
+        $this->assertFalse(RestRegister::behind());
+    }
+
+    /** Eine Datenbank von vor der Frist kennt nur eine Zeile, nach der Einträge fehlen: gesperrt, nicht still angewendet. */
+    public function test_older_database_stays_locked(): void
+    {
+        config(['eduksx.rest_register.backup_days' => 30]);
+        $start = CarbonImmutable::now();
+        EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
+        IdentityLinks::link(self::identity(), self::PERSON);
+        $old = self::snapshot();
+        EmergencyRole::remove(self::EMERGENCY, 'GS-2026-18');
+        CarbonImmutable::setTestNow($start->addDays(40));
+        $this->assertGreaterThan(0, RestRegister::shorten());
+        $this->putBack($old);
+        $this->assertTrue(RestRegister::paused());
+        try {
+            RestRegister::restored();
+            $this->fail('Angewendet, obwohl Einträge fehlen.');
+        } catch (ErasureRegisterUnavailable) {
+        }
+        $this->assertTrue(RestRegister::paused());
+        $this->assertFalse(RestRegister::restEverything('GS-2026-19')['complete']);
+        $this->assertSame([], PlatformAssignments::effective(self::EMERGENCY));
+    }
+
+    /** Endet der Prozess mitten im Ersetzen, sperrt es zuerst; der nächste Lauf holt das bisherige Register zurück. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_hard_stop_is_repaired(bool $complete): void
+    {
+        config(['eduksx.rest_register.backup_days' => 30]);
+        IdentityLinks::link(self::identity(), self::PERSON);
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addMonth());
+        IdentityLinks::link(self::identity('sub-2'), self::ADMIN);
+        $before = self::plain();
+        $archive = $this->root.'/ruhe/alt-20270123-080000-ab12';
+        $draft = $this->root.'/ruhe/neu-0123abcd';
+        File::makeDirectory($archive);
+        File::makeDirectory($draft);
+        File::put($draft.'/register.json', 'Entwurf');
+        $files = glob($this->root.'/ruhe/register-*.jsonl') ?: [];
+        $this->assertCount(2, $files);
+        foreach ([$this->root.'/ruhe/register.json', ...($complete ? $files : [$files[0]])] as $file) {
+            File::move($file, $archive.'/'.basename($file));
+        }
+        if ($complete) {
+            File::put($files[1], "neu\n");   // schon ein Teil des neuen Registers
+        }
+        RestRegister::forget();
+        $this->assertTrue(RestRegister::paused());
+        RestRegister::shorten();
+        $this->assertFalse(RestRegister::paused());
+        $this->assertSame($before, self::plain());
+        $this->assertDirectoryDoesNotExist($draft);
+        $this->assertDirectoryDoesNotExist($archive);
+    }
+
+    /** Einträge innerhalb der Frist behalten ihren Vorgänger: Eine Sicherung kann den Stand dazwischen enthalten. */
+    public function test_recent_steps_keep_their_predecessor(): void
+    {
+        config(['eduksx.rest_register.backup_days' => 30]);
+        $start = CarbonImmutable::now();
+        IdentityLinks::link(self::identity(), self::PERSON);
+        CarbonImmutable::setTestNow($start->addDays(40));
+        IdentityLinks::unlink(self::identity());
+        $this->assertSame(0, RestRegister::shorten());
+        $this->assertSame(2, RestRegister::status()['entries']);
+    }
+
+    public function test_without_the_retention_nothing_is_shortened(): void
+    {
+        Log::spy();
+        config(['eduksx.system.checks' => ['rest_register']]);
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::unlink(self::identity());
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addYears(3));
+        foreach ([null, '', 'abc', 0, -5] as $days) {
+            config(['eduksx.rest_register.backup_days' => $days]);
+            $this->assertSame(0, RestRegister::shorten());
+            $this->assertNull(RestRegister::backupDays());
+        }
+        $this->assertSame(2, RestRegister::status()['entries']);
+        Log::shouldHaveReceived('warning')->with('eduksx.rest_register.backup_days_missing')->times(5);
+        $this->assertStringContainsString('EDUKSX_REST_REGISTER_BACKUP_DAYS', SystemChecks::run()[0]->hint ?? '');
+        $this->assertSame('warning', RestRegister::health()[0][0]);
+        $this->app->detectEnvironment(fn (): string => 'production');
+        $this->assertSame('error', RestRegister::health()[0][0]);
+
+        config(['eduksx.rest_register.backup_days' => 3]);   // nie unter 30 Tagen
+        $this->assertSame('ok', RestRegister::health()[0][0]);
+        IdentityLinks::link(self::identity(), self::STAFF);
+        IdentityLinks::unlink(self::identity());
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(20));
+        $this->assertSame(2, RestRegister::shorten());
+        $this->assertStringContainsString(self::STAFF, self::plain());
+        File::deleteDirectory($this->root.'/ruhe');
+        RestRegister::forget();
+        $this->assertSame('error', RestRegister::health()[0][0]);
+    }
+
+    /** Bricht das Kürzen ab, gilt das bisherige Register weiter. */
+    public function test_failed_shortening_changes_nothing(): void
+    {
+        config(['eduksx.rest_register.backup_days' => 30]);
+        IdentityLinks::link(self::identity(), self::PERSON);
+        IdentityLinks::unlink(self::identity());
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(40));
+        $before = self::plain();
+        $pgsql = DB::connection()->getDriverName() === 'pgsql';
+        DB::unprepared($pgsql
+            ? "CREATE FUNCTION kaputt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'kaputt'; END $$; CREATE TRIGGER kaputt BEFORE UPDATE OF position ON access_rest_register FOR EACH ROW EXECUTE FUNCTION kaputt()"
+            : "CREATE TRIGGER kaputt BEFORE UPDATE OF position ON access_rest_register BEGIN SELECT RAISE(ABORT, 'kaputt'); END");
+        try {
+            RestRegister::shorten();
+            $this->fail('Nicht abgebrochen.');
+        } catch (QueryException) {
+        }
+        DB::unprepared($pgsql ? 'DROP TRIGGER kaputt ON access_rest_register; DROP FUNCTION kaputt()' : 'DROP TRIGGER kaputt');
+        $this->assertSame($before, self::plain());
+        $this->assertFalse(RestRegister::behind());
+        $this->assertSame(2, RestRegister::shorten());
+    }
+
+    /** Abgelöste Register gehen nach derselben Frist; danach setzt der Befehl für die erste Admin-Person die Rechteverwaltung neu ein (MX6 b). */
+    public function test_after_everything_rests(): void
+    {
+        self::insert(self::ORG, self::ADMIN, 'org_admin');
+        $start = CarbonImmutable::now();
+        RestRegister::restEverything('GS-2026-20');
+        RestRegister::release('GS-2026-21');
+        $this->assertCount(1, glob($this->root.'/ruhe/alt-*') ?: []);
+        $this->artisan('eduksx:erster-admin', ['organisation' => self::ORG, 'konto' => self::ADMIN2, '--auftrag' => 'GS-2026-22', '--kuerzel' => 'ab'])->assertSuccessful();
+
+        config(['eduksx.rest_register.backup_days' => 30]);
+        CarbonImmutable::setTestNow($start->addDays(30));
+        RestRegister::shorten();
+        $this->assertCount(1, glob($this->root.'/ruhe/alt-*') ?: []);
+        CarbonImmutable::setTestNow($start->addDays(32));
+        RestRegister::shorten();
+        $this->assertSame([], glob($this->root.'/ruhe/alt-*'));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'access.rest_register.shortened')->count());
+    }
+
+    /** Inhalt des Registers im Klartext. */
+    private static function plain(): string
+    {
+        $out = '';
+        $file = (new \ReflectionMethod(RestRegister::class, 'file'))->invoke(null);
+        foreach ($file->read() as $entry) {
+            unset($entry['h']);
+            $out .= json_encode($entry)."\n";
+        }
+
+        return $out;
     }
 }

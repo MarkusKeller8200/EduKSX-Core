@@ -164,6 +164,14 @@
       "url": "https://github.com/axllent/mailpit"
     },
     {
+      "id": "pgbouncer/pgbouncer",
+      "group": "entwicklung",
+      "name": "PgBouncer",
+      "use": "Verbindungspool für den Test der Trennung in PostgreSQL, compose.test.yaml (Docker-Image edoburu/pgbouncer, #566)",
+      "license": "ISC",
+      "url": "https://github.com/pgbouncer/pgbouncer"
+    },
+    {
       "id": "wiremock/wiremock",
       "group": "entwicklung",
       "name": "WireMock",

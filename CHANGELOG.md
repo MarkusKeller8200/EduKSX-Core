@@ -7,7 +7,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
-- **Passkey-Pflicht für lokale Konten (#424, Teil 1; KONZEPT-ANMELDUNG §3d; Rollenkonzept 1.63, E124, F127):** Lokale Konten richten innert 30 Tagen
+- **Passkey-Pflicht für lokale Konten (#424, Teil 1; KONZEPT-ANMELDUNG §3d; Rollenkonzept 1.69, E124, F140):** Lokale Konten richten innert 30 Tagen
   einen Passkey ein, privilegierte innert 7. Danach öffnet das Passwort allein keine Sitzung mehr, nach weiteren 90 Tagen wird das Konto
   gesperrt. Dazu gehören Einrichten, Wiederherstellen bei verlorenem Gerät und befristete Ausnahmen mit dem neuen Recht
   `accounts.passkey_exception`. Lernende, selbst registrierte Externe und Notfallkonten sind ausgenommen. **Migration, nur wer den Zusatz nutzt:** Tag
@@ -16,6 +16,128 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   «Passkey-Pflicht für lokale Konten».
 - **Neue Passkeys nur mit Prüfung der Person (#424):** Ein Gerät, das weder PIN noch Fingerabdruck oder Gesicht prüft, wird schon beim Einrichten
   abgewiesen. Bisher fiel das erst bei der Anmeldung auf.
+- **Seite «Was Core mitbringt» (#613):** `site/bausteine.html` auf GitHub Pages zeigt alle Bausteine mit Kurzbeschreibung und der Angabe, ob sie
+  für ein Modul Pflicht sind, die meisten mit Vorschau. Texte und Labels stehen je Bereich unter `angebot` in `tests/bausteine.php`. Keine Anpassung im Modul.
+
+### Behoben
+- **Kontoverwaltung mit eigener Tabelle `role_requests` (#616):** Sperren, Entsperren und Zurücksetzen scheiterten seit 0.15.0 mit dem Fehler 500, wenn
+  ein Modul unter diesem Namen eine eigene Tabelle hat (EduKSX-Glossary). Der Rang eines Kontos liest Rollenanträge jetzt nur aus einer Tabelle mit
+  dem Aufbau des Core und beachtet `eduksx.role_requests.table`. Keine Migration, keine Anpassung im Modul.
+
+## [0.15.0] – 2026-12-31
+
+### Geändert
+- **Trennung der Organisationen in der Datenbank (#566):** Module können ihre Tabellen in PostgreSQL mit Row-Level Security schützen
+  (`Database\RowSecurity`, Middleware `eduksx.organization`, `Database\OrganizationJob`). Vergisst der Code einen Filter, liefert die Datenbank
+  trotzdem nur Zeilen der eigenen Organisation. Dazu `eduksx:datenbank-zugaenge` (SQL für getrennte Zugänge), `eduksx:trennung-pruefen`,
+  `Security\AcrossOrganizations` (protokollierte Abfrage über alle Organisationen) und `assertRowSecurityConforms()`. Nichts davon ist von
+  selbst eingeschaltet, keine Migration. **Im Modul:** `docs/ANLEITUNG-MANDANTENTRENNUNG.md`. Mit geschützten Tabellen brauchen Sicherung und
+  Zurückspielen eigene Zugänge (`EDUKSX_BACKUP_CONNECTION`, `EDUKSX_RESTORE_CONNECTION`). Rückrufe von `ErasureRegister` und
+  `BackupRestore::after()` erhalten zusätzlich den Namen der Verbindung; bestehende laufen unverändert.
+- **Passwortliste:** Eine geänderte Einstellung `eduksx.auth.password_blocklist` gilt sofort, auch in einem Prozess, der die Liste schon gelesen hat.
+  Keine Anpassung im Modul.
+- **Plattformrollen beim Anschluss an EduKSX-Ident, Schritt 2 (#563):** Der Wechsel des Anmeldemodus zu Ident braucht eine Freigabe. Zuerst
+  bestätigen zwei Personen auf der Seite «Plattformbetrieb» ihre Betriebsrolle aus Ident, dann geben zwei Personen mit `eduksx:ident-wechsel` frei;
+  beides gilt höchstens 7 Tage. Ein Konto mit lokaler Betriebsrolle verknüpft sich erst, wenn Ident ihm die Rolle auch gibt. Bis zum Stichtag setzt
+  `eduksx:plattformbetrieb` die Betriebsrolle weiterhin, solange weniger als zwei wirken. **Migration:**
+  `php artisan vendor:publish --tag=eduksx-access-assignment-migrations`, dann `migrate`; ohne sie ist der Wechsel gesperrt. **Im Modul:** Texte für
+  die Gründe `release_missing`, `operators_missing` und `services_unannounced` von `AuthModeRefused` ergänzen; eine überschriebene Ansicht
+  `access.platform` anpassen (Abschnitt `cutover`).
+- **Plattformrollen beim Anschluss an EduKSX-Ident, Schritt 1 (#563):** Mit dem Wechsel des Anmeldemodus, spätestens 30 Tage nach dem Eintragen von
+  Ident, ruhen alle lokalen Plattformrollen ausser den fachlichen und jenen der Notfallkonten. Neu gilt das auch für Servicekonten: Ihre
+  Plattformrolle ruht, und ihre bisherigen Tokens enden, frühestens 14 Tage nach der Ankündigung. Offene Anträge und Vorschläge verfallen. Der
+  Betrieb erhält ab dem 20. Tag täglich eine Meldung. Die Karenz der Funktionstrennung beginnt mit dem Ruhen und gilt auch für die Betriebsrolle aus
+  Ident. Keine Migration. **Im Modul:** auf `Access\PlatformRoleRested` (Meldung an die Person) und `Service\ServicePlatformRoleEnding` (Meldung an
+  die verantwortliche Person eines Servicekontos) hören. **Betrieb:** Instanzen, die schon länger als 30 Tage an Ident angeschlossen sind, prüfen vor
+  dem Update, ob ein Servicekonto eine lokale Plattformrolle hat: Sie ruht mit dem ersten täglichen Lauf.
+- **Rechteverwaltung mit eigener Datenhaltung, Schritt 2 (#516):** Auch die Seite der jährlichen Überprüfung spricht neu mit einem Vertrag,
+  `Access\ReviewDesk`, mit gemeinsamen Tests in `Testing\AssertsReviewDesk`. Wer `AssignmentDesk` selbst umsetzt, setzt auch diesen um. Keine
+  Migration. **Im Modul:** nichts zu tun, ausser bei überschriebener Ansicht `access.reviews`: Einträge sind Objekte (`ReviewEntry`), und das Formular
+  schickt `stand` mit.
+- **Rechteverwaltung mit eigener Datenhaltung, Schritt 1 (#516):** Die Seiten für Zuweisungen und Anträge sprechen neu mit dem Vertrag
+  `Access\AssignmentDesk`. Ab Werk gelten die Tabellen des Core; EduKSX-Ident kann eine eigene Umsetzung anschliessen und prüft sie mit
+  `Testing\AssertsAssignmentDesk`. Neu fällt auf, wenn jemand anderes einen Eintrag seit der Anzeige geändert hat, und Abweisungen erscheinen in der
+  Sprache der Person. Keine Migration. **Im Modul:** nichts zu tun, ausser bei überschriebener Ansicht `access.assignments`: Einträge sind Objekte
+  (`AssignmentEntry`), und jedes Formular schickt `stand` und `konto` mit.
+- **Sperren und Zurücksetzen nach Rang (#554):** Die Kontoverwaltung sperrt und entsperrt Konten jetzt auch ohne eigene Fachrechte, zum Beispiel jenes
+  einer Schulleitung. Massgebend ist der Rang des Kontos (`Accounts\AccountRank`), nicht mehr, wer mehr Rechte hat. Den zweiten Faktor eines
+  geschützten Kontos setzen zwei Personen zurück, immer mit Link und Code. Konten der Verwaltung und der Plattform sowie solche mit Rechten in mehreren
+  Organisationen setzt nur der Betrieb zurück. Neu ist `eduksx:konto-sperre` für Sperren, die in der Benutzerverwaltung nicht gehen. Die Person erhält beim
+  Sperren und Entsperren eine Mail. Keine Migration. **Im Modul:** `compareRights()` und `ManagedAccount::$privileged` mit `AccountRank::of()` umsetzen und bei `confirmReset()` die
+  Angabe `withCode` entfernen (Bruch); der Code kommt immer zurück und gehört auf den Bildschirm der zweiten Person.
+- **Heikle Befehle auf dem Server brauchen Kürzel und zweite Person (#555):** Neben `--auftrag` ist `--kuerzel` Pflicht. Wo ein Befehl Rechte gibt oder
+  Zugang öffnet, beantragt eine Person, und eine zweite führt ihn innert 7 Tagen mit `--bestaetigen` aus; nur die erste Einrichtung in Entwicklung und
+  Test geht allein. Jeder Lauf, auch der abgewiesene, steht im Sicherheitsprotokoll und geht an die Funktionsadresse. `operator_role` und
+  `grant_ability` gehören neu ins Manifest. **Eine Migration** (`--tag=eduksx-security-migrations`). **Im Betrieb:** `EDUKSX_COMMAND_CONTACT` setzen und
+  eigene Skripte anpassen. **Im Modul:** beide Angaben ins Manifest übernehmen, bei eigener Liste `eduksx.system.checks` die Prüfung `commands`
+  ergänzen und auf `Access\CommandRun` hören, wo die Schule informiert werden muss.
+- **Zuweisung zu einem einzelnen Kind (#561, #568):** Der Core versteht Einträge im Token, deren Geltungsbereich Ident nur als Verweis nennt
+  (`scopes_by_reference`). Er löst den Verweis bei Ident auf, sobald eine Prüfung ihn braucht; bis dahin und bei jedem Fehler gibt der Eintrag kein
+  Recht. Vorgehaltene Geltungsbereiche sind jetzt verschlüsselt und werden stündlich aufgeräumt. Schemas der Plattform nachgeführt; eine beendete
+  Zuweisung nennt nur noch Zustand und Ende. Keine Migration. **Im Modul:** bei `AccessRequest` das Kind (`pupil`) bzw. die Beziehung (`relation`) des
+  Objekts nennen und beide Typen in `scope_types` aufnehmen, wo sie gelten sollen. Ident liefert solche Einträge nur an Module, deren Steckbrief
+  unter `standards.core` mindestens 0.15.0 nennt.
+- **Ruheregister wird gekürzt (#559):** Der Betrieb trägt mit `EDUKSX_REST_REGISTER_BACKUP_DAYS` ein, wie alt seine älteste Sicherung ist, die
+  sich noch zurückspielen lässt. Danach, frühestens nach 30 Tagen, entfernt der tägliche Lauf alte Einträge und abgelöste Register; was noch
+  gilt, bleibt. Die neue Systemprüfung `rest_register` zeigt den Stand. **Im Betrieb:** Angabe **vor** dem Update setzen. Ohne sie wird nichts gekürzt,
+  und ausserhalb von Entwicklung und Test wirken neben Ident keine lokalen Rollen, auch nicht jene der Notfallkonten. Keine Migration. **Im Modul:** bei eigener Liste `eduksx.system.checks` die
+  Prüfung ergänzen.
+- **Neue Anmeldung vor jedem ersten Verknüpfen (#426):** Bevor jemand ein bestehendes Konto bestätigt, verlangt Core beim Anbieter eine neue
+  Anmeldung, auch auf dem Weg über die Anmeldeseite. Wer sich dort eben erst angemeldet hat, merkt nichts; schon verknüpfte und neue Konten sind
+  nicht betroffen. Bei Google wählt die Person das Konto ausdrücklich, eine erzwungene Anmeldung gibt es dort nicht. Keine Migration. **Im
+  Modul:** bei Entra ID den optionalen Claim `auth_time` eintragen, sonst scheitert das erste Verknüpfen mit `login_not_fresh`; eigene Tests
+  übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
+
+### Hinzugefügt
+- **Bestandsabgleich: Ausnahmen des Moduls (#484, #496):** Ein Modul kann Zugehörigkeiten nennen, für die ein Austritt in Ident nicht zählt
+  (`Federation\IgnoresDepartures`), und das Sperren einzelner Konten absichtlich ablehnen (`Federation\SuspensionDeclined`), etwa beim letzten Konto der
+  Verwaltung. Nach dem Zurückspielen einer Sicherung blockiert ein solches Konto die Anmeldung nicht mehr. Systemprüfung und Lauf nennen die Anzahl. **Eine
+  Migration**, nur für Module mit Bestandsabgleich (`--tag=eduksx-ident-reconciliation-migrations`). **Im Modul:** nur bei Bedarf umsetzen und dokumentieren, welche Konten es sind.
+- **Lokale Rollen an Ident übergeben (#528):** Führt neu Ident eine Schule, schlägt die Rechteverwaltung die bisherigen Rollen des Moduls dort mit
+  wenigen Klicks vor, statt sie neu zu erfassen. Die Seite `rechte/uebergabe` zeigt vorher, was übergeben wird und was nicht; bestätigt wird in
+  Ident, danach entscheidet die Schule je Rolle. Ab Werk aus. Keine Migration. **Im Modul:** `RoleHandover::using()` mit den Namen der Mitarbeitenden aufrufen,
+  `EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS` und `EDUKSX_IDENT_HANDOVER_TOKEN` setzen, `form-action` für Ident öffnen; erst nach den
+  Voraussetzungen in der Anleitung. Eine eigene Ansicht `access.layout` um den Eintrag ergänzen.
+- **Servicekonten: kurze Sperre der verantwortlichen Person hält den Dienst nicht mehr an (#560):** Meldet das Modul eine Sperre als automatisch
+  und vorübergehend (`Service\ReportsTemporaryLock`), läuft ein gewöhnliches Servicekonto weiter. Nach 24 Stunden oder bei einer Wiederholung
+  innert 7 Tagen ruht es und läuft danach von selbst weiter. Mit heiklen Scopes oder ohne Organisation ruht es sofort, ausser eine
+  Stellvertretung ist wirksam (`proposeDeputy()`). Jede andere Sperre wirkt wie bisher. **Eine Migration**, nur für Module mit Servicekonten
+  (`--tag=eduksx-service-account-migrations`). **Im Modul:** Schnittstelle am `AccountResolver` umsetzen, `ServiceResponsibles::lockChanged()` aufrufen, `sensitive_scopes` festlegen, auf
+  `ServiceAccountResponsibleLocked` hören; ohne diese Schritte bleibt alles wie bisher.
+- **Notfallkonto: gleichzeitiger Ausfall von Protokoll und Meldung erkennbar (#549):** Hält weder das Sicherheitsprotokoll noch eine Meldung ein
+  Ereignis fest, zeigen es das Anwendungsprotokoll, die Systemprüfung `emergency_accounts` und die Kennzahl `emergency_unnoticed`. Die
+  Anmeldung geht trotzdem. Keine Migration.
+- **Fremde Skripte erkennen und blockieren (#530):** Der Browser meldet Skripte, die weder vom Modul stammen noch den Einmalwert der Antwort
+  tragen, vorerst nur in seiner Konsole. `EDUKSX_SCRIPT_POLICY=enforce` blockiert sie. Die neue Systemprüfung `script_policy` zeigt den Stand.
+  Keine Migration. **Im Modul:** Seiten nach README «Erlaubte Skripte» prüfen, danach auf `enforce` stellen; bei eigener Liste
+  `eduksx.system.checks` die Prüfung ergänzen.
+- **Anmeldung über einen Anbieter ohne lokales Konto (#514):** `Federation::receive()` wertet den Rücksprung aus und liefert Identität,
+  Passkey-Beleg, Zeitpunkt der Anmeldung und ID-Token, ohne ein Konto zu suchen. Die gewöhnliche Anmeldung baut auf demselben Schritt auf und
+  ändert sich nicht. Keine Migration. **In EduKSX-Ident:** `PortalLogin::finish()` durch diesen Aufruf ersetzen.
+- **Ungeklärt gesperrte Konten werden gemeldet (#494):** Kennt Ident ein verknüpftes Konto seit mehr als 60 Tagen nicht, nennen Systemprüfung,
+  Lauf und `eduksx:bestandsabgleich --status` die Anzahl, ohne Kennungen. Gelöscht wird nichts; die Frist setzt
+  `EDUKSX_IDENT_RECONCILIATION_UNRESOLVED_DAYS`. Keine Migration.
+- **Neues Modul ohne Handarbeit (#567):** `eduksx:module-init` macht ein neues Laravel-Projekt so weit fertig, dass der Konformitätstest direkt
+  danach grün ist: Fehlerformat, Maskierung im Protokoll, Tabelle `users` nach DB-Standard, Datenklassen, Steckbrief und erste
+  Rollen-Rechte-Matrix. In bestehenden Modulen bleibt `users` unberührt, offene Schritte werden genannt. Keine Migration.
+- **Mikrofon und Standort für einzelne Seiten (#531, #562):** Beides bleibt ab Werk überall gesperrt. Ein Modul nennt unter
+  `eduksx.security_headers.microphone_paths` und `geolocation_paths` einzelne Seiten; freigegeben wird nur für die eigene Herkunft, die Kamera
+  bleibt gesperrt. Die neue Systemprüfung `browser_permissions` zeigt die geöffneten Seiten. Keine Migration. **Im Modul:** die Seite mit einem
+  vollständigen Laden öffnen (README, «Mikrofon und Standort»); bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
+- **Modulliste über die Umgebung (#522):** `EDUKSX_MODULES` setzt die Module für den Modulwechsel als JSON und ersetzt `eduksx.modules`. http ist
+  nur für `localhost` erlaubt; Adressen mit Zugangsdaten sind ungültig. Fehler zeigt die neue Systemprüfung `modules`. Keine Migration.
+  **Im Modul:** bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
+- **Sicherheitsprotokoll nach Art der handelnden Stelle filtern (#515):** `SecurityLogReader` und `AuditLog` nehmen den Filter `actor_type` mit
+  fester Liste an, zum Beispiel `operator` für die Handlungen des Betriebs. Unbekannte Werte werden abgewiesen. Keine Migration. **Im Modul:**
+  eigene Abfragen auf die Tabelle ersetzen.
+
+### Behoben
+- **Zugangsdaten in Adressen immer verborgen (#608):** Die Anzeige der Umgebung (`EnvironmentOverview`, `SystemOverview`) verbirgt Zugangsdaten,
+  Werte der Abfrage und Anker. Adressen, die sich nicht eindeutig lesen lassen, erscheinen nur als «gesetzt». Keine Migration, keine Anpassung im Modul.
+
+## [0.14.0] – 2026-12-30
+
+### Hinzugefügt
 - **Meldung bestehender Zuweisungen, die gegen eine Regel verstossen (#429):** Der tägliche Lauf `eduksx:zuweisungen-pruefen` meldet je
   Zuweisung und Grund einmal, wenn ein nötiges Enddatum fehlt oder Rollen unzulässig zusammentreffen: im Sicherheitsprotokoll und mit dem
   Ereignis `Access\AssignmentRuleViolated`. Geändert oder gesperrt wird nichts; `Assignments::violations()` nennt den aktuellen Stand. Keine
@@ -24,6 +146,44 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Meldung unzulässiger Zuordnungen (#552):** Gibt eine schon veröffentlichte Zuordnung einer Rolle der Verwaltung das Recht für die
   eingeschränkte Bearbeitung, meldet das derselbe tägliche Lauf je Version einmal, mit dem Ereignis `Access\MappingRuleViolated`. Geändert wird
   nichts. Keine Migration. **Im Modul:** auf das Ereignis hören und die Rechteverwaltung der Schule benachrichtigen.
+- **Drosselung je Funktion, auch für Module (#525):** Die Middleware `eduksx.throttle:<name>,<je Minute>` führt je Funktion einen eigenen Zähler
+  mit pseudonymem Schlüssel. Grenzen lassen sich unter `eduksx.rate_limit.functions` anpassen. **Im Modul:** `throttle:N,1` auf eigenen Routen
+  ersetzen. Anleitung: README, «Drosselung je Funktion».
+- **Tägliches Aufräumen der Tabelle `cache` (#525):** Liegt der Zwischenspeicher in der Datenbank, entfernt der Zeitplan `eduksx-cache-prune`
+  abgelaufene Zeilen. Module können einen eigenen Lauf dafür entfernen.
+- **Konformitätstest für das Berechtigungsmanifest (#389):** `assertAccessManifestConforms()` prüft im Modul das Manifest nach Schema 2, auch dass
+  keine Modulrolle Fachrechte mit Rechten der Technik oder der Rechteverwaltung mischt. Die Meldung nennt neu Rolle und Rechte. **Im Modul:** in
+  den Konformitätstest aufnehmen, vor dem Umschalten mit dem vorbereiteten Manifest als Argument.
+- **Kontolöschung in den übrigen Tabellen des Core (#398; Rollenkonzept 1.63, F127):** Beim Vergessen eines Kontos verschwindet seine Kennung auch
+  aus Archivangeboten, Einstellungen, Mail-Verbindungen, Servicekonten und deren Protokoll. Ein aktives Servicekonto ohne verantwortliche
+  Person meldet das Ereignis `ServiceAccountResponsibleLost` und die neue Systemprüfung `service_accounts`; es läuft weiter. Keine Migration.
+  **Im Modul:** auf das Ereignis hören; bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
+- **Wechsel der Einstufung wird gemeldet (#297; Rollenkonzept 1.67, F131):** Wechselt ein Recht mit einem Update von `*_protected` zu
+  `*_sensitive`, nennt das neue Ereignis `Access\RightsReclassified` die betroffenen Rollen, bevor das neue Recht wirkt; mit der Freigabe enden
+  die Delegationen dieser Rollen, Zuweisungen bleiben. Vorschau: `ManifestReleases::reclassified()`. Nur im lokalen Betrieb, keine Migration.
+  **Im Modul:** Das Ereignis den Personen mit `access.mappings.update` melden.
+- **Seite «Schulpräsidium» in der gemeinsamen Rechteverwaltung (#422; Rollenkonzept 1.66, F130):** Das Schulpräsidium bestätigt dort einen Halt
+  und das Aufheben der eingeschränkten Bearbeitung, wenn es keine zweite Person mit dem Recht gibt, und entsperrt lokal den einzigen
+  Organisations-Admin (Eingabe der Kennung, neutrale Antwort). Keine Migration. **Im Modul:** Mit Ident die Seite selbst verlinken
+  (`route('eduksx.access.authority')`); `AccessLocks::resumeAccount()` verlangt jetzt immer `access.assignments.suspend`; wer die Ansicht `access.layout` überschreibt, ergänzt den Eintrag `authority`.
+- **Auskunft mit Plattformrollen und Vorschlägen (#365; Rollenkonzept 1.65, F129):** Die Auskunft zu einem Konto nennt neu seine Vorschläge
+  (`proposals`) und auf der Plattform seine Rollen (`platform_roles`), ohne Angaben zu Dritten. Dazu ein Mustertext für die Information vor der
+  Übernahme bisheriger Rollen und zwei Prüfpunkte für Module in `docs/ANLEITUNG-ROLLENMODELL.md`. Keine Migration. **Im Modul:** Wer die
+  Ansicht `access.audit` überschreibt, ergänzt die Tabelle der Vorschläge.
+
+### Geändert
+- **Auftragsreferenz von `eduksx:erster-admin` ohne Leerzeichen (#365):** Sie braucht mindestens eine Ziffer, damit kein Name hineinpasst.
+- **Exportrechte mit erhöhtem Schutz sind im Manifest gekennzeichnet (#296; Rollenkonzept 1.64, F128):** Ein Recht mit `elevated`, das nicht
+  `read_protected` oder `write_protected` heisst, nennt neu `export` (true oder false). Mit `true` verlangt es `step_up` und steht 5 Jahre als
+  Export im Protokoll, gleich wie es heisst. **Bruch im Modul:** Ohne die Angabe ist ein solches Manifest ungültig. Ident braucht zuerst
+  dieselbe Version des Core. Glossary ist nicht betroffen, Registry schon: `student_languages.export_protected` und
+  `student_origins.export_protected` brauchen `export: true` (berichtigt am 30.12.2026).
+- **Eigene Zähler für jede Funktion des Core (#525):** Rechteverwaltung, Bestätigung, Testmail und Sicherungen teilen sich keinen Zähler mehr. Die
+  Grenzen je Minute bleiben gleich.
+- **Neue Anmeldung nach dem Ablauf einer Sitzung über Ident (#538; Plan OIDC AM35):** Endet eine über Ident angemeldete Sitzung, ohne dass Ident
+  die Abmeldung bestätigt hat, verlangt die nächste Anmeldung im selben Browser die Angaben dort neu, auch am eigenen Gerät und nach einer
+  Pause über Nacht. Neu ist dafür das technische Cookie `eduksx_open_login` (nur der Name des Anbieters, 30 Tage). Andere Anbieter und lokale
+  Sitzungen bleiben unverändert. **Im Modul:** Cookie im Datenschutzhinweis nennen.
 
 ### Behoben
 - **Eingeschränkte Bearbeitung nie für die Systemadministration (#552):** Auch eine eigene Rolle unter der Systemadministration erhält dieses Recht nicht

@@ -144,7 +144,10 @@ final class IdentTransitions
     public static function connect(): void
     {
         if (AccessState::connected() && self::installed()) {
-            self::start(AccessState::PLATFORM);
+            if (self::row(AccessState::PLATFORM) === null) {
+                self::start(AccessState::PLATFORM);
+                RestRegister::record(RestRegister::LED, AccessState::PLATFORM, self::startedAt(AccessState::PLATFORM));   // eine Sicherung beginnt die Frist nicht neu (MX7)
+            }
             foreach (AccessState::organizations(AccessState::IDENT) as $organizationId) {
                 if (self::row($organizationId) === null && ! AccessState::isStale($organizationId, AccessState::IDENT)) {
                     self::seen($organizationId);

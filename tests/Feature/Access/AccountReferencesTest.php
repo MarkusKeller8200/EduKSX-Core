@@ -12,6 +12,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Kontoreferenzen der Rechteverwaltung beim Vergessen eines Kontos (docs/KONZEPT-ROLLEN.md E104, F104; F39, F57;
@@ -117,9 +118,9 @@ final class AccountReferencesTest extends TestCase
         $this->assertTrue(AccountReferences::isForgotten((string) $row->requested_by_id));
         $this->assertTrue(AccountReferences::isForgotten((string) $row->subject));
         $this->assertNotSame($row->requested_by_id, $row->subject, 'verschiedene Personen bleiben verschieden');
-        $first = DB::table('access_assignments')->where('function_role', 'org_admin')->orderBy('created_at')->first();
-        $this->assertNotNull($first);
-        $this->assertTrue(AccountReferences::isForgotten((string) $first->subject));
+        // der erste Organisations-Admin (konto-1); mehrere Zuweisungen tragen denselben Zeitpunkt, die Reihenfolge ist offen
+        $admins = array_filter(DB::table('access_assignments')->where('function_role', 'org_admin')->pluck('subject')->all(), fn ($subject): bool => AccountReferences::isForgotten((string) $subject));
+        $this->assertCount(1, $admins);
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
 
@@ -148,5 +149,34 @@ final class AccountReferencesTest extends TestCase
         $this->assertSame(0, AccountReferences::forget('sub-17', true));
         $this->assertGreaterThan(0, AccountReferences::forget('Sub-17', true));
         $this->assertSame([], self::remaining('sub-17'));
+    }
+
+    /** #398 (F104 c): Archivangebote und Mail-Verbindungen erhalten die Ersatzreferenz, die UUID-Spalte der Einstellungen wird leer. */
+    public function test_tables_outside_the_administration_of_rights(): void
+    {
+        foreach (['archive', 'mail-connections', 'settings'] as $folder) {
+            $this->artisan('migrate', ['--path' => __DIR__.'/../../../database/migrations/'.$folder, '--realpath' => true])->assertSuccessful();
+        }
+        $person = '0193a1b2-0000-7000-8000-00000000d017';
+        $other = '0193a1b2-0000-7000-8000-00000000d018';
+        $now = '2026-12-18 08:00:00';
+        DB::table('archive_offers')->insert(['id' => (string) Str::uuid7(), 'kind' => 'test', 'subject_type' => 'test', 'subject_ids' => '[]', 'status' => 'taken_over',
+            'package_checksum' => str_repeat('a', 64), 'file_count' => 1, 'offered_at' => $now, 'decided_at' => $now, 'decided_by_id' => $person, 'created_at' => $now,
+            'created_by_id' => $other, 'updated_at' => $now, 'updated_by_id' => $person]);
+        DB::table('mail_connections')->insert(['id' => (string) Str::uuid7(), 'name' => 'Test', 'provider' => 'log', 'from_address' => 'info@schule.example', 'from_name' => 'Test',
+            'created_at' => $now, 'created_by_id' => $person, 'updated_at' => $now, 'updated_by_id' => $other]);
+        DB::table('settings')->insert([['key' => 'eins', 'value' => '1', 'updated_by_id' => $person, 'updated_at' => $now], ['key' => 'zwei', 'value' => '1', 'updated_by_id' => $other, 'updated_at' => $now]]);
+
+        SecurityLog::forget($person);
+
+        $offer = DB::table('archive_offers')->first();
+        $mail = DB::table('mail_connections')->first();
+        $this->assertTrue(AccountReferences::isForgotten($offer->decided_by_id));
+        $this->assertSame($offer->decided_by_id, $offer->updated_by_id);
+        $this->assertSame($offer->decided_by_id, $mail->created_by_id);
+        $this->assertSame([$other, $other], [$offer->created_by_id, $mail->updated_by_id]);
+        $this->assertSame([null, $other], DB::table('settings')->orderBy('key')->pluck('updated_by_id')->all());
+        SecurityLog::forget('konto-ohne-uuid');   // passt nicht in die Spalte der Einstellungen, kein Fehler
+        $this->assertSame(1, DB::table('settings')->whereNotNull('updated_by_id')->count());
     }
 }

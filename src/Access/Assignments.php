@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
@@ -112,7 +113,7 @@ final class Assignments
             $problems[] = 'Eine Delegation erfasst die Inhaberin bzw. der Inhaber selbst (delegate()).';
         }
         if ($problems !== []) {
-            throw new AssignmentRefused($problems);
+            throw new AssignmentRefused($problems, AssignmentRules::reason($assignment, $problems, self::parentsFor($assignment->organizationId, [$assignment->functionRole])));
         }
         $organizationId = strtolower($assignment->organizationId);
 
@@ -124,7 +125,7 @@ final class Assignments
             $held = self::heldRoles($organizationId, $assignment->subject, null);
             $problems = self::combination($assignment, $held);
             if ($problems !== []) {
-                throw new AssignmentRefused($problems);
+                throw new AssignmentRefused($problems, StepReason::Combination);
             }
             $state = AssignmentRules::grantProblems($assignment, self::same($grantor, $assignment->subject) ? $assignment->subject : $grantor, null, $sensitive) === [] ? self::ACTIVE : self::REQUESTED;
             $id = self::insert($assignment, $grantor, $state, $sensitive);
@@ -204,25 +205,25 @@ final class Assignments
      *
      * @throws AssignmentRefused
      */
-    public static function approve(string $id, string $approver): void
+    public static function approve(string $id, string $approver, ?int $version = null): void
     {
         self::change($id, $approver, function (stdClass $row, Assignment $assignment) use ($approver): array {
             if ($row->state !== self::REQUESTED) {
-                throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.']);
+                throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.'], StepReason::NotPossible);
             }
             if ($assignment->validUntil !== null && $assignment->validUntil <= self::now()) {
-                throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.']);
+                throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.'], StepReason::NotPossible);
             }
             // ein Antrag aus der Zeit vor der Regel wird nicht ohne Enddatum wirksam (F125)
             if ($assignment->validUntil === null && AssignmentRules::expiryRequired($assignment, self::parentsFor((string) $row->organization_id, [$assignment->functionRole]))) {
-                throw new AssignmentRefused(['Diese Zuweisung braucht ein Enddatum (R9). Bitte den Antrag neu stellen.']);
+                throw new AssignmentRefused(['Diese Zuweisung braucht ein Enddatum (R9). Bitte den Antrag neu stellen.'], StepReason::ExpiryRequired);
             }
             self::assertAssignable($assignment);
             self::assertRoleOpen($assignment);
             if ($assignment->delegatedFrom !== null) {
                 self::authorize($approver, AccessAdministration::DELEGATIONS_MANAGE, $assignment);
                 if (! self::sourceEffective($assignment, self::now())) {
-                    throw new AssignmentRefused(['Die Quellzuweisung der Delegation ist nicht mehr wirksam.']);
+                    throw new AssignmentRefused(['Die Quellzuweisung der Delegation ist nicht mehr wirksam.'], StepReason::NotPossible);
                 }
             }
             if ($assignment->delegatedFrom === null || (bool) $row->sensitive) {
@@ -232,16 +233,21 @@ final class Assignments
             foreach ([(string) $row->requested_by_id, $assignment->subject, $assignment->substituteFor] as $party) {
                 $second = $party !== null && self::same($approver, $party) ? $party : $second;
             }
+            $independent = AssignmentRules::grantProblems($assignment, (string) $row->requested_by_id, $second, (bool) $row->sensitive);
             $problems = [
-                ...AssignmentRules::grantProblems($assignment, (string) $row->requested_by_id, $second, (bool) $row->sensitive),
+                ...$independent,
                 ...self::combination($assignment, self::heldRoles((string) $row->organization_id, $assignment->subject, (string) $row->id)),
             ];
             if ($problems !== []) {
-                throw new AssignmentRefused($problems);
+                throw new AssignmentRefused($problems, match (true) {
+                    $independent === [] => StepReason::Combination,
+                    self::same($approver, $assignment->subject) => StepReason::OwnAccount,
+                    default => StepReason::SecondPerson,
+                });
             }
 
             return ['state' => self::ACTIVE, 'decided_by_id' => $approver, 'decided_at' => self::now()];
-        }, self::isDelegation($id) ? 'access.delegation.approved' : 'access.assignment.approved');
+        }, self::isDelegation($id) ? 'access.delegation.approved' : 'access.assignment.approved', $version);
     }
 
     /**
@@ -250,18 +256,18 @@ final class Assignments
      *
      * @throws AssignmentRefused
      */
-    public static function reject(string $id, string $by): void
+    public static function reject(string $id, string $by, ?int $version = null): void
     {
         self::change($id, $by, function (stdClass $row, Assignment $assignment) use ($by): array {
             if ($row->state !== self::REQUESTED) {
-                throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.']);
+                throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.'], StepReason::NotPossible);
             }
             if ($by !== $row->requested_by_id && $by !== $assignment->subject) {
                 self::authorize($by, $assignment->delegatedFrom !== null ? AccessAdministration::DELEGATIONS_MANAGE : AccessAdministration::APPROVALS_APPROVE, $assignment);
             }
 
             return ['state' => self::REJECTED, 'decided_by_id' => $by, 'decided_at' => self::now()];
-        }, 'access.assignment.rejected');
+        }, 'access.assignment.rejected', $version);
     }
 
     /**
@@ -271,12 +277,12 @@ final class Assignments
      *
      * @throws AssignmentRefused
      */
-    public static function suspend(string $id, string $by): void
+    public static function suspend(string $id, string $by, ?int $version = null): void
     {
         $last = false;
         self::change($id, $by, function (stdClass $row, Assignment $assignment) use (&$last, $by): array {
             if ($row->state !== self::ACTIVE) {
-                throw new AssignmentRefused(['Nur eine wirksame Zuweisung lässt sich sperren.']);
+                throw new AssignmentRefused(['Nur eine wirksame Zuweisung lässt sich sperren.'], StepReason::NotPossible);
             }
             self::authorize($by, AccessAdministration::ASSIGNMENTS_SUSPEND, $assignment);
             $last = $assignment->functionRole === self::ORG_ADMIN && $assignment->validAt(self::now())
@@ -287,7 +293,7 @@ final class Assignments
             }
 
             return ['state' => self::SUSPENDED];
-        }, 'access.assignment.suspended');
+        }, 'access.assignment.suspended', $version);
         if ($last) {
             $assignment = self::find($id);
             if ($assignment !== null) {
@@ -302,14 +308,14 @@ final class Assignments
      *
      * @throws AssignmentRefused
      */
-    public static function resume(string $id, string $by): void
+    public static function resume(string $id, string $by, ?int $version = null): void
     {
         self::change($id, $by, function (stdClass $row, Assignment $assignment) use ($by): array {
             if ($row->state !== self::SUSPENDED) {
-                throw new AssignmentRefused(['Die Zuweisung ist nicht gesperrt.']);
+                throw new AssignmentRefused(['Die Zuweisung ist nicht gesperrt.'], StepReason::NotPossible);
             }
             if (self::same($by, $assignment->subject)) {
-                throw new AssignmentRefused(['Die eigene Sperre hebt niemand selbst auf (R32, R37).']);
+                throw new AssignmentRefused(['Die eigene Sperre hebt niemand selbst auf (R32, R37).'], StepReason::OwnAccount);
             }
             if (! self::presidentFor($by, $assignment, (string) $row->id)) {
                 self::authorize($by, AccessAdministration::ASSIGNMENTS_SUSPEND, $assignment);
@@ -319,7 +325,7 @@ final class Assignments
 
             // kontrolliert reaktiviert heisst auch überprüft (F28): sonst sperrt der nächste Lauf sie wieder
             return ['state' => self::ACTIVE, 'reviewed_at' => self::now(), 'resumed_at' => self::now()];
-        }, 'access.assignment.resumed');
+        }, 'access.assignment.resumed', $version);
     }
 
     /**
@@ -330,21 +336,21 @@ final class Assignments
      *
      * @throws AssignmentRefused
      */
-    public static function review(string $id, string $by): void
+    public static function review(string $id, string $by, ?int $version = null): void
     {
         self::change($id, $by, function (stdClass $row, Assignment $assignment) use ($by): array {
             if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
-                throw new AssignmentRefused(['Nur eine wirksame oder gesperrte Zuweisung lässt sich bestätigen.']);
+                throw new AssignmentRefused(['Nur eine wirksame oder gesperrte Zuweisung lässt sich bestätigen.'], StepReason::NotPossible);
             }
             if (self::same($by, $assignment->subject)) {
-                throw new AssignmentRefused(['Die eigene Zuweisung bestätigt niemand selbst (R32).']);
+                throw new AssignmentRefused(['Die eigene Zuweisung bestätigt niemand selbst (R32).'], StepReason::OwnAccount);
             }
             if (! self::presidentFor($by, $assignment, (string) $row->id, ReviewCycle::APPROVING_ROLES)) {
                 self::authorize($by, AccessAdministration::REVIEWS_MANAGE, $assignment);
             }
 
             return ['reviewed_at' => self::now()];
-        }, 'access.assignment.reviewed');
+        }, 'access.assignment.reviewed', $version);
     }
 
     /**
@@ -396,11 +402,11 @@ final class Assignments
      *
      * @throws AssignmentRefused
      */
-    public static function revoke(string $id, string $by): void
+    public static function revoke(string $id, string $by, ?int $version = null): void
     {
         self::change($id, $by, function (stdClass $row, Assignment $assignment) use ($by): array {
             if (! in_array($row->state, [self::ACTIVE, self::SUSPENDED], true)) {
-                throw new AssignmentRefused(['Nur eine wirksame oder gesperrte Zuweisung lässt sich entziehen.']);
+                throw new AssignmentRefused(['Nur eine wirksame oder gesperrte Zuweisung lässt sich entziehen.'], StepReason::NotPossible);
             }
             // die eigene Delegation beendet die Inhaberin bzw. der Inhaber selbst; sonst braucht es das Recht
             if ($assignment->delegatedFrom === null || $by !== $row->requested_by_id) {
@@ -410,7 +416,7 @@ final class Assignments
             $dormant = $row->dormant_at !== null || self::forEmergency($row);   // wirkt nicht und schützt nichts mehr
             if (! $dormant && $assignment->functionRole === self::ORG_ADMIN && $row->state === self::ACTIVE && $assignment->validAt(self::now())
                 && self::otherAdmins($organizationId, (string) $row->id) === 0) {
-                throw new AssignmentRefused(['Die letzte wirksame Zuweisung des Organisations-Admins lässt sich nicht entziehen (E37).']);
+                throw new AssignmentRefused(['Die letzte wirksame Zuweisung des Organisations-Admins lässt sich nicht entziehen (E37).'], StepReason::LastAdmin);
             }
             if (! $dormant && $assignment->functionRole !== null && AssignmentRules::areaOf($assignment->functionRole) === 'administration') {
                 $id = (string) $row->id;
@@ -418,14 +424,14 @@ final class Assignments
                 $parents = self::parentsFor($organizationId, $held);
                 if (array_filter($held, fn (string $role): bool => in_array(AssignmentRules::SUBJECT_ACCESS, CustomRole::sources($role, $parents), true)) !== []
                     && self::combination(self::probe($assignment), self::heldRoles($organizationId, $assignment->subject, $id)) !== []) {
-                    throw new AssignmentRefused(['Zuerst die Rolle für Auskunftsbegehren entziehen: Sie setzt eine Rolle der Schulverwaltung voraus.']);
+                    throw new AssignmentRefused(['Zuerst die Rolle für Auskunftsbegehren entziehen: Sie setzt eine Rolle der Schulverwaltung voraus.'], StepReason::Combination);
                 }
             }
             AccessState::record($organizationId, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);
             self::endDelegations($organizationId, (string) $row->id, $by);
 
             return ['state' => self::REVOKED, 'ended_by_id' => $by, 'ended_at' => self::now()];
-        }, 'access.assignment.revoked');
+        }, 'access.assignment.revoked', $version);
     }
 
     /**
@@ -442,8 +448,8 @@ final class Assignments
         self::assertWritable();
         $organizationId = strtolower($organizationId);
         $reference = $reference !== null ? trim($reference) : null;
-        if ($reference !== null && preg_match(RoleRequest::REFERENCE_PATTERN, $reference) !== 1) {
-            throw new AssignmentRefused(['Bitte nur die Geschäfts- oder Beschlussnummer des Auftrags angeben (Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich; höchstens 50 Zeichen).']);
+        if ($reference !== null && preg_match(PlatformAssignments::REFERENCE_PATTERN, $reference) !== 1) {
+            throw new AssignmentRefused([PlatformAssignments::REFERENCE_HINT]);   // ohne Leerzeichen, damit kein Name hineinpasst (F85 b, #365)
         }
         $assignment = new Assignment(Assignment::PERSON, $subject, $organizationId, self::ORG_ADMIN, [], ['organization' => $organizationId],
             new DateTimeImmutable(self::store(self::now()), new DateTimeZone('UTC')));
@@ -517,6 +523,19 @@ final class Assignments
     }
 
     /**
+     * Zeitpunkt des Entzugs; null, wenn die Zuweisung nicht entzogen ist.
+     *
+     * @internal für {@see LocalClaim::origin()}
+     */
+    public static function endedAt(string $id): ?DateTimeImmutable
+    {
+        self::assertLocal();
+        $ended = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('ended_at') : null;
+
+        return $ended === null ? null : self::read((string) $ended);
+    }
+
+    /**
      * Die Zuweisung als Wertobjekt oder null, wenn es sie nicht gibt. Ohne Rechteprüfung: Wer fragen darf, prüft das Modul (`access.assignments.read`).
      */
     public static function find(string $id): ?Assignment
@@ -582,8 +601,26 @@ final class Assignments
     /** Abhängige Delegationen beenden: wirksame und gesperrte werden entzogen, offene Anträge abgelehnt (R36). */
     private static function endDelegations(string $organizationId, string $sourceId, string $by): void
     {
+        self::endDelegationRows($organizationId, DB::table(self::TABLE)->where('delegated_from', $sourceId), $by);
+    }
+
+    /**
+     * Delegationen dieser Funktionsrollen beenden, die Zuweisungen bleiben (E77 p, #297): Ihr Recht `*_protected` ist
+     * weggefallen, und der Nachfolger `*_sensitive` soll nicht über eine Delegation dazukommen.
+     *
+     * @internal für {@see ManifestReleases::approve()}, das die Befugnis prüft und die Sperre der Organisation hält
+     *
+     * @param  list<string>  $roles
+     */
+    public static function endDelegationsOf(string $organizationId, array $roles, string $by): void
+    {
+        self::endDelegationRows($organizationId, DB::table(self::TABLE)->whereNotNull('delegated_from')->whereIn('function_role', $roles), $by);
+    }
+
+    private static function endDelegationRows(string $organizationId, Builder $query, string $by): void
+    {
         $now = self::now();
-        $rows = DB::table(self::TABLE)->where('organization_id', $organizationId)->where('delegated_from', $sourceId)
+        $rows = $query->where('organization_id', $organizationId)
             ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->lockForUpdate()->get();
         foreach ($rows as $row) {
             $open = $row->state === self::REQUESTED;
@@ -645,22 +682,23 @@ final class Assignments
      *
      * @param  callable(stdClass, Assignment): array<string, mixed>  $step  liefert die geänderten Spalten
      */
-    private static function change(string $id, string $by, callable $step, string $action): void
+    private static function change(string $id, string $by, callable $step, string $action, ?int $version = null): void
     {
         self::assertWritable();
         $problems = self::idProblems($by);
         if ($problems !== []) {
-            throw new AssignmentRefused($problems);
+            throw new AssignmentRefused($problems, StepReason::InvalidInput);
         }
-        DB::transaction(function () use ($id, $by, $step, $action): void {
+        DB::transaction(function () use ($id, $by, $step, $action, $version): void {
             $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
             if ($row === null || ! self::involved($row, $by)) {
                 // dieselbe Meldung, ob es die Zuweisung gibt oder nicht
-                throw new AssignmentRefused([self::NOT_ALLOWED]);
+                throw new AssignmentRefused([self::NOT_ALLOWED], StepReason::MissingRight);
             }
+            self::assertVersion($row, $version);
             AccessState::hold((string) $row->organization_id);
             if ($row->dormant_at !== null && ! in_array($action, ['access.assignment.revoked', 'access.assignment.rejected'], true)) {
-                throw new AssignmentRefused([self::DORMANT]);
+                throw new AssignmentRefused([self::DORMANT], StepReason::NotPossible);
             }
             if (! in_array($action, ['access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.suspended'], true)) {
                 LocalStanding::assertNotPaused();
@@ -673,10 +711,37 @@ final class Assignments
                 'lock_version' => (int) $row->lock_version + 1,
             ]);
             if ($updated !== 1) {
-                throw new AssignmentRefused(['Die Zuweisung wurde inzwischen geändert. Bitte neu laden.']);
+                throw new AssignmentRefused(['Die Zuweisung wurde inzwischen geändert. Bitte neu laden.'], StepReason::Changed);
             }
             self::log($action, (string) $row->organization_id, (string) $row->id, $by);
         });
+    }
+
+    /**
+     * Hat jemand anderes die Zuweisung seit der Anzeige geändert (GV7)? Ohne genannten Stand gilt der jetzige.
+     *
+     * @throws AssignmentRefused
+     */
+    private static function assertVersion(stdClass $row, ?int $version): void
+    {
+        if ($version !== null && (int) $row->lock_version !== $version) {
+            throw new AssignmentRefused(['Die Zuweisung wurde inzwischen geändert. Bitte neu laden.'], StepReason::Changed);
+        }
+    }
+
+    /**
+     * Stand je Zuweisung (`lock_version`), für die Prüfung auf gleichzeitige Änderungen (GV7): eines Kontos oder aller
+     * offenen der Organisation. Vor der Liste lesen, damit eine Änderung dazwischen auffällt.
+     *
+     * @internal
+     *
+     * @return array<string, int>
+     */
+    public static function versions(string $organizationId, ?string $subject = null): array
+    {
+        return array_map(intval(...), DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))
+            ->when($subject !== null, fn (Builder $query): Builder => $query->where('subject', $subject), fn (Builder $query): Builder => $query->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED]))
+            ->pluck('lock_version', 'id')->all());
     }
 
     /**
@@ -806,7 +871,7 @@ final class Assignments
             $problems[] = 'Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».';
         }
         if ($problems !== []) {
-            throw new AssignmentRefused($problems);
+            throw new AssignmentRefused($problems, StepReason::InvalidInput);
         }
         $organizationId = strtolower($organizationId);
         $actor = new Actor('user', Str::isUuid($by) ? $by : null);
@@ -828,7 +893,7 @@ final class Assignments
      * `access.approvals.review` oder `access.approvals.approve` für die ganze Organisation; im Protokoll steht die
      * Anzahl. Verweise auf einzelne Lernende oder Beziehungen erscheinen nicht.
      *
-     * @return list<array{id: string, subject: string, function_role: string|null, scopes: array<string, string>, valid_until: string|null, sensitive: bool, own: bool}> `own`: selbst beantragt oder selbst begünstigt
+     * @return list<array{id: string, subject: string, function_role: string|null, scopes: array<string, string>, valid_until: string|null, sensitive: bool, delegation: bool, own: bool}> `own`: selbst beantragt oder selbst begünstigt
      *
      * @throws AssignmentRefused
      */
@@ -837,7 +902,7 @@ final class Assignments
         self::assertWritable();
         $problems = [...self::idProblems($by), ...(Str::isUuid($organizationId) ? [] : ['Die Organisation fehlt.'])];
         if ($problems !== []) {
-            throw new AssignmentRefused($problems);
+            throw new AssignmentRefused($problems, StepReason::InvalidInput);
         }
         $organizationId = strtolower($organizationId);
         try {
@@ -863,7 +928,7 @@ final class Assignments
                 'id' => (string) $row->id, 'subject' => $assignment->subject, 'function_role' => $assignment->functionRole,
                 'scopes' => self::shown($assignment->scopes, true),
                 'valid_until' => $assignment->validUntil?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
-                'sensitive' => (bool) $row->sensitive, 'own' => in_array($row->requested_by_id, $own, true) || in_array($assignment->subject, $own, true),
+                'sensitive' => (bool) $row->sensitive, 'delegation' => $assignment->delegatedFrom !== null, 'own' => in_array($row->requested_by_id, $own, true) || in_array($assignment->subject, $own, true),
             ];
         }
         SecurityLog::step('access.approvals.viewed', null, 'ok', $organizationId,
@@ -887,7 +952,7 @@ final class Assignments
         self::assertWritable();
         $problems = [...self::idProblems($by), ...(Str::isUuid($organizationId) ? [] : ['Die Organisation fehlt.'])];
         if ($problems !== []) {
-            throw new AssignmentRefused($problems);
+            throw new AssignmentRefused($problems, StepReason::InvalidInput);
         }
         $organizationId = strtolower($organizationId);
         $actor = new Actor('user', Str::isUuid($by) ? $by : null);
@@ -1217,34 +1282,35 @@ final class Assignments
      *
      * @throws AssignmentRefused
      */
-    public static function reinstate(string $id, string $by): string
+    public static function reinstate(string $id, string $by, ?int $version = null): string
     {
         self::assertWritable();
         $problems = self::idProblems($by);
         if ($problems !== []) {
-            throw new AssignmentRefused($problems);
+            throw new AssignmentRefused($problems, StepReason::InvalidInput);
         }
 
-        return DB::transaction(function () use ($id, $by): string {
+        return DB::transaction(function () use ($id, $by, $version): string {
             $organizationId = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', strtolower($id))->value('organization_id') : null;
             if (is_string($organizationId)) {
                 AccessState::hold($organizationId);   // zuerst der Stand, wie bei jeder Vergabe
             }
             $row = is_string($organizationId) ? DB::table(self::TABLE)->where('id', strtolower($id))->lockForUpdate()->first() : null;
             if ($row === null || ! self::involved($row, $by)) {
-                throw new AssignmentRefused([self::NOT_ALLOWED]);
+                throw new AssignmentRefused([self::NOT_ALLOWED], StepReason::MissingRight);
             }
+            self::assertVersion($row, $version);
             $old = self::assignment($row);
             self::authorize($by, AccessAdministration::ASSIGNMENTS_CREATE, $old);
             // gilt auch, wenn Ident gerade nicht angeschlossen ist: Das Ruhen überdauert das Ausschalten (MX6)
             if (LocalStanding::isLinked($old->subject) || IdentTransitions::ledSince($old->organizationId) !== null) {
-                throw new AssignmentRefused(['Neu vergeben lässt sich die Zuweisung erst, wenn das Konto nicht mehr verknüpft ist und Ident die Organisation nicht mehr führt (MX6, MX9).']);
+                throw new AssignmentRefused(['Neu vergeben lässt sich die Zuweisung erst, wenn das Konto nicht mehr verknüpft ist und Ident die Organisation nicht mehr führt (MX6, MX9).'], StepReason::ManagedElsewhere);
             }
             if (self::same($by, $old->subject)) {
-                throw new AssignmentRefused(['Die eigene ruhende Zuweisung vergibt niemand selbst neu (MX6).']);
+                throw new AssignmentRefused(['Die eigene ruhende Zuweisung vergibt niemand selbst neu (MX6).'], StepReason::OwnAccount);
             }
             if ($row->dormant_at === null || $row->state !== self::ACTIVE || $old->delegatedFrom !== null || ($old->validUntil !== null && $old->validUntil <= self::now())) {
-                throw new AssignmentRefused(['Neu vergeben lässt sich nur eine ruhende, nicht gesperrte und nicht abgelaufene Zuweisung; sonst neu erfassen.']);
+                throw new AssignmentRefused(['Neu vergeben lässt sich nur eine ruhende, nicht gesperrte und nicht abgelaufene Zuweisung; sonst neu erfassen.'], StepReason::NotPossible);
             }
             $new = self::request(new Assignment($old->actor, $old->subject, $old->organizationId, $old->functionRole, $old->moduleRoles, $old->scopes,
                 max($old->validFrom, self::read(self::store(self::now()))), $old->validUntil, $old->basis, $old->substituteFor), $by, (bool) $row->sensitive);
@@ -1274,6 +1340,44 @@ final class Assignments
         }
 
         return AssignmentRules::privileged($assignment, self::manifest((string) $row->organization_id));
+    }
+
+    /**
+     * Was die Kennungen seit `$since` in irgendeiner Organisation hatten, haben, bekommen oder beantragt haben, auch ruhend
+     * oder gesperrt, mit den Zuordnungen, die in dieser Zeit galten. Nur abgelehnte Anträge zählen nie. Eine eigene Rolle, deren
+     * Elternkette sich nicht mehr auflösen lässt (archiviert), gilt als `sensitive`.
+     *
+     * @internal Rang eines Kontos (KONZEPT-ANMELDUNG ZF8, #554)
+     *
+     * @param  list<string>  $subjects
+     * @return list<array{organization: string, roles: list<string>, sensitive: bool, abilities: array<string, array<array-key, mixed>>}>
+     */
+    public static function heldSince(array $subjects, DateTimeImmutable $since): array
+    {
+        if (! KnownTables::has(self::TABLE)) {
+            return [];
+        }
+        $from = self::store($since);
+        $rows = DB::table(self::TABLE)->where('actor', Assignment::PERSON)->whereIn(DB::raw('lower(subject)'), array_map(strtolower(...), $subjects))
+            ->where('state', '<>', self::REJECTED)
+            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $from))
+            ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>=', $from))->orderBy('id')->get();
+        $held = [];
+        $manifests = [];
+        foreach ($rows as $row) {
+            $organizationId = (string) $row->organization_id;
+            $manifests[$organizationId] ??= [self::manifest($organizationId), ...RoleMappings::formerManifests($organizationId, $from)];
+            $assignment = self::assignment($row);
+            $role = (string) $assignment->functionRole;
+            $abilities = [];
+            foreach ($manifests[$organizationId] as $manifest) {
+                $abilities += AssignmentRules::abilities($assignment, $manifest);
+            }
+            $held[] = ['organization' => $organizationId, 'roles' => array_values(array_unique([$role, ...CustomRoles::sources($organizationId, $role)])),
+                'sensitive' => (bool) $row->sensitive || (RoleCatalog::isCustomKey($role) && ! isset(CustomRoles::parents($organizationId)[$role])), 'abilities' => $abilities];
+        }
+
+        return $held;
     }
 
     /** Zuweisungen, die nicht ruhen. */
@@ -1318,16 +1422,16 @@ final class Assignments
     private static function assertAssignable(Assignment $assignment): void
     {
         if ($assignment->actor === Assignment::PERSON && LocalStanding::isEmergencyAccount($assignment->subject)) {
-            throw new AssignmentRefused([self::EMERGENCY]);
+            throw new AssignmentRefused([self::EMERGENCY], StepReason::AccountUnsuitable);
         }
         if (! AccessState::connected()) {
             return;
         }
         if (IdentTransitions::ledSince($assignment->organizationId) !== null) {
-            throw new AssignmentRefused([self::LED]);
+            throw new AssignmentRefused([self::LED], StepReason::ManagedElsewhere);
         }
         if ($assignment->actor === Assignment::PERSON && ! LocalStanding::allows($assignment->subject)) {
-            throw new AssignmentRefused([self::NOT_LOCAL]);
+            throw new AssignmentRefused([self::NOT_LOCAL], StepReason::ManagedElsewhere);
         }
     }
 
@@ -1340,7 +1444,7 @@ final class Assignments
     {
         $problems = GrantAuthority::problems($right, self::authority($target->organizationId, $by), $target, Module::key());
         if ($problems !== []) {
-            throw new AssignmentRefused($problems);
+            throw new AssignmentRefused($problems, StepReason::MissingRight);
         }
     }
 
@@ -1353,13 +1457,13 @@ final class Assignments
     {
         $role = $assignment->functionRole;
         if ($role !== null && RoleCatalog::isCustomKey($role) && CustomRoles::enabled() && ! CustomRoles::has($assignment->organizationId, $role)) {
-            throw new AssignmentRefused(['Diese eigene Rolle führt die Organisation nicht oder sie ist archiviert (R4).']);
+            throw new AssignmentRefused(['Diese eigene Rolle führt die Organisation nicht oder sie ist archiviert (R4).'], StepReason::RoleUnavailable);
         }
         if ($role !== null && RoleCatalog::isCustomKey($role) && CustomRoles::retired($assignment->organizationId, $role)) {
-            throw new AssignmentRefused(['Die Rolle ist abgelöst und nimmt keine neuen Zuweisungen an (R23).']);
+            throw new AssignmentRefused(['Die Rolle ist abgelöst und nimmt keine neuen Zuweisungen an (R23).'], StepReason::RoleUnavailable);
         }
         if ($assignment->functionRole !== null && AccessLocks::roleBlocked(strtolower($assignment->organizationId), $assignment->functionRole)) {
-            throw new AssignmentRefused(['Die Rolle ist gesperrt und nimmt keine neuen Zuweisungen an (R37).']);
+            throw new AssignmentRefused(['Die Rolle ist gesperrt und nimmt keine neuen Zuweisungen an (R37).'], StepReason::RoleUnavailable);
         }
     }
 
@@ -1488,6 +1592,16 @@ final class Assignments
     private static function same(string $by, ?string $other): bool
     {
         return $other !== null && ($by === $other || in_array($other, self::references($by), true));
+    }
+
+    /**
+     * Ist das dieselbe Person ({@see same()})? Für die Anzeige der möglichen Schritte.
+     *
+     * @internal
+     */
+    public static function isSame(string $by, string $other): bool
+    {
+        return self::same($by, $other);
     }
 
     /** @return non-empty-list<string> */

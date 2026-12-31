@@ -221,6 +221,16 @@
             "pattern": "^[a-z][a-z0-9_]*$"
           },
           "uniqueItems": true
+        },
+        "operator_role": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Beschlossen am 28.12.2026 (#319, KONZEPT-ROLLEN SB7): Betriebsrolle des Moduls (E82), eine Modulrolle aus `roles` im Kontext platform. Das Schema prüft nur die Form; die Regeln prüfen Core und Ident."
+        },
+        "grant_ability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+          "description": "Beschlossen am 28.12.2026 (#319, KONZEPT-ROLLEN SB7): Recht aus `abilities`, mit dem fachliche Plattformrollen in der leichten Stufe vergeben werden (E88; Kontext platform, category access). Fehlt es, vergibt niemand in der leichten Stufe. Das Schema prüft nur die Form; die Regeln prüfen Core und Ident."
         }
       }
     },

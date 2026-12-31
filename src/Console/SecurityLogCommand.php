@@ -5,6 +5,7 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\AllowedRepeats;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
@@ -31,6 +32,7 @@ final class SecurityLogCommand extends Command
             return self::SUCCESS;
         }
         if ($this->option('prune')) {
+            CommandProof::prune();   // verfallene Anträge für heikle Befehle (#555)
             $this->line(SecurityLog::prune().' Eintrag/Einträge gelöscht.');
         }
         try {

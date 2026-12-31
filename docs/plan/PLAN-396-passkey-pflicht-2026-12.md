@@ -33,7 +33,7 @@ Merkmal braucht (PD6). Massgebend: KONZEPT-ANMELDUNG §3d (EduKSX-Architektur).
 
 | Punkt | Warum nicht jetzt | Status |
 | --- | --- | --- |
-| Lokale Konten: PP2, PP3, PP6, PP7, PP10, PP11 | Einschalten braucht zwei Notfallkonten (#352), Zurücksetzen die Benutzerverwaltung (#95); beide liegen in 0.13.0. Ohne sie könnten sich Personen aussperren. Umgesetzt mit #424 Teil 1 (Rollenkonzept 1.63) | Im Test |
+| Lokale Konten: PP2, PP3, PP6, PP7, PP10, PP11 | Einschalten braucht zwei Notfallkonten (#352), Zurücksetzen die Benutzerverwaltung (#95); beide liegen in 0.13.0. Ohne sie könnten sich Personen aussperren. Umgesetzt mit #424 Teil 1 (Rollenkonzept 1.69) | Im Test |
 | PP8, letzter Satz: Verknüpfung bestehender Konten mit Passkey bestätigen | gehört zu den lokalen Konten; vor dem Einschalten in einem Modul mit nicht verknüpften Konten lösen | Offen |
 | Lernende: PL1 bis PL13 | Zurücksetzen durch die Lehrperson baut auf #95 auf; im Modus mit Ident führt Ident den Schalter | Offen |
 | PM7: ausdrückliche Bestätigung beim Ausschalten von `second_factor` | Das ist ein Wert der Konfiguration, kein Vorgang in der Oberfläche. Der Core weist dann ab, meldet die Störung und warnt in `eduksx:anmeldung-pruefen`; Klarstellung im Konzept: EduKSX-Architektur #317 | Offen |

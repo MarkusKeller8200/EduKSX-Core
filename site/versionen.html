@@ -51,6 +51,8 @@
 
   <nav class="sprung" aria-label="Versionen">
     <a href="#unveroeffentlicht">Nächste</a>
+    <a href="#v0.15.0">0.15.0</a>
+    <a href="#v0.14.0">0.14.0</a>
     <a href="#v0.13.0">0.13.0</a>
     <a href="#v0.12.0">0.12.0</a>
     <a href="#v0.11.0">0.11.0</a>
@@ -69,10 +71,58 @@
   </nav>
 
   <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.14.0 <small>noch keine Vorabversion</small></h2>
+    <h2>Kommt als Nächstes</h2>
+    <p class="thema">Passkey-Pflicht für lokale Konten, Fehlerbehebung und Übersicht der Bausteine.</p>
+    <ul>
+      <li><span class="tag">Hinzugefügt</span>Passkey-Pflicht für lokale Konten mit Fristen, Wiederherstellung und befristeten Ausnahmen (Rollenkonzept 1.69). <strong>Migration, nur wer den Zusatz nutzt:</strong> <code>eduksx-account-passkey-migrations</code>.</li>
+      <li><span class="tag">Behoben</span>Konten sperren und zurücksetzen geht auch, wenn ein Modul eine eigene Tabelle <code>role_requests</code> hat.</li>
+      <li><span class="tag">Hinzugefügt</span>Die Seite <a href="bausteine.html">Was Core mitbringt</a> zeigt alle Bausteine und was davon für ein Modul Pflicht ist.</li>
+    </ul>
+  </section>
+
+  <section class="version" id="v0.15.0">
+    <h2>0.15.0 <small>31. Dezember 2026</small></h2>
+    <p class="thema">Anbindung an Ident und Module.</p>
+    <ul>
+      <li><span class="tag">Hinzugefügt</span>Module können die Daten der Schulen zusätzlich in der Datenbank trennen. Ein vergessener Filter im Code zeigt dann keine fremden Daten.</li>
+      <li><span class="tag">Geändert</span>Der Wechsel der Anmeldung zu EduKSX-Ident braucht zwei bestätigte Betriebspersonen und eine Freigabe zu zweit. So bleibt die Plattform nie ohne Betrieb.</li>
+      <li><span class="tag">Geändert</span>Nach dem Anschluss an EduKSX-Ident ruhen lokale Plattformrollen, neu auch jene von Servicekonten. Der Betrieb wird rechtzeitig gewarnt. Module geben zwei neue Meldungen weiter.</li>
+      <li><span class="tag">Geändert</span>Auch die Seite der jährlichen Überprüfung lässt sich künftig mit den Daten von EduKSX-Ident nutzen.</li>
+      <li><span class="tag">Geändert</span>Die Seiten für Zuweisungen merken, wenn jemand anderes einen Eintrag inzwischen geändert hat. EduKSX-Ident kann dieselben Seiten künftig mit eigenen Daten nutzen.</li>
+      <li><span class="tag bruch">Bruch</span>Die Kontoverwaltung sperrt und entsperrt Konten auch ohne eigene Fachrechte. Den zweiten Faktor geschützter Konten setzen immer zwei Personen zurück. Module passen <code>compareRights()</code> an.</li>
+      <li><span class="tag">Geändert</span>Heikle Befehle auf dem Server verlangen ein persönliches Kürzel und meist eine zweite Person. Eine Migration; Betriebe setzen <code>EDUKSX_COMMAND_CONTACT</code>.</li>
+      <li><span class="tag">Geändert</span>Zuweisungen zu einem einzelnen Kind wirken auch mit Anmeldung über Ident, ohne dass das Token das Kind nennt.</li>
+      <li><span class="tag">Geändert</span>Das Register der ruhenden Zuweisungen wird nach dem Alter der ältesten Sicherung gekürzt. Betriebe mit lokalen Rollen neben Ident setzen <code>EDUKSX_REST_REGISTER_BACKUP_DAYS</code>.</li>
+      <li><span class="tag">Hinzugefügt</span>Bisher im Modul geführte Rollen lassen sich EduKSX-Ident als Vorschlag übergeben. Ab Werk aus.</li>
+      <li><span class="tag">Hinzugefügt</span>Module nennen Ausnahmen im Bestandsabgleich mit Ident, zum Beispiel das letzte Konto der Verwaltung. Eine Migration, nur für Module mit Bestandsabgleich.</li>
+      <li><span class="tag">Hinzugefügt</span>Das Sicherheitsprotokoll lässt sich nach der Art der handelnden Stelle filtern, zum Beispiel nach den Handlungen des Betriebs.</li>
+      <li><span class="tag">Hinzugefügt</span><code>EDUKSX_MODULES</code> setzt die Modulliste über die Umgebung.</li>
+      <li><span class="tag">Hinzugefügt</span>Module öffnen Mikrofon und Standort für einzelne Seiten; ab Werk bleibt beides gesperrt.</li>
+      <li><span class="tag">Hinzugefügt</span><code>eduksx:module-init</code> macht ein neues Modul so weit fertig, dass der Konformitätstest sofort grün ist.</li>
+      <li><span class="tag">Hinzugefügt</span>Der Bestandsabgleich meldet die Anzahl der Konten, die Ident seit mehr als 60 Tagen nicht kennt.</li>
+      <li><span class="tag">Geändert</span>Vor dem ersten Verknüpfen eines bestehenden Kontos verlangt der Anbieter eine neue Anmeldung. Module mit Entra ID tragen den Claim <code>auth_time</code> ein.</li>
+      <li><span class="tag">Hinzugefügt</span><code>Federation::receive()</code> wertet eine Anmeldung ohne lokales Konto aus.</li>
+      <li><span class="tag">Hinzugefügt</span>Der Browser meldet fremde Skripte in der Konsole; <code>EDUKSX_SCRIPT_POLICY=enforce</code> blockiert sie.</li>
+      <li><span class="tag">Hinzugefügt</span>Fallen bei einem Notfallkonto Sicherheitsprotokoll und Meldung zugleich aus, zeigt es die Systemseite.</li>
+      <li><span class="tag">Hinzugefügt</span>Ein Servicekonto läuft bei einer kurzen automatischen Sperre der verantwortlichen Person weiter; neu gibt es eine Stellvertretung. Eine Migration, nur für Module mit Servicekonten.</li>
+      <li><span class="tag">Behoben</span>Die Anzeige der Umgebung verbirgt Zugangsdaten in Adressen immer.</li>
+    </ul>
+  </section>
+
+  <section class="version" id="v0.14.0">
+    <h2>0.14.0 <small>30. Dezember 2026</small></h2>
     <p class="thema">Erhöhter Schutz und Rechteverwaltung.</p>
     <ul>
-      <li><span class="tag">Hinzugefügt</span>Passkey-Pflicht für lokale Konten mit Fristen, Wiederherstellung und befristeten Ausnahmen (Rollenkonzept 1.63). <strong>Migration, nur wer den Zusatz nutzt:</strong> <code>eduksx-account-passkey-migrations</code>.</li>
+      <li><span class="tag">Hinzugefügt</span>Drosselung je Funktion mit <code>eduksx.throttle</code>, auch für Module. Zügiges Arbeiten auf einer Seite sperrt keine andere mehr.</li>
+      <li><span class="tag">Hinzugefügt</span>Der Core räumt abgelaufene Zeilen der Tabelle <code>cache</code> täglich auf.</li>
+      <li><span class="tag">Hinzugefügt</span>Eine Kontolöschung ersetzt die Kennung auch in Archivangeboten, Einstellungen, Mail-Verbindungen und Servicekonten. Servicekonten ohne verantwortliche Person werden gemeldet.</li>
+      <li><span class="tag">Hinzugefügt</span><code>assertAccessManifestConforms()</code> prüft im Konformitätstest eines Moduls das Berechtigungsmanifest nach Schema 2.</li>
+      <li><span class="tag">Hinzugefügt</span>Gelten Felder neu als besonders schützenswert, meldet der Core die betroffenen Rollen vor der Freigabe und beendet deren Delegationen.</li>
+      <li><span class="tag">Hinzugefügt</span>Seite «Schulpräsidium»: bestätigt Halt und Aufheben einer Einschränkung, wenn sonst niemand das Recht hat, und entsperrt den einzigen Organisations-Admin.</li>
+      <li><span class="tag">Hinzugefügt</span>Die Auskunft zu einem Konto nennt auch seine Plattformrollen und die Vorschläge aus der Übernahme bisheriger Rollen.</li>
+      <li><span class="tag">Geändert</span><code>eduksx:erster-admin</code> verlangt eine Auftragsnummer ohne Leerzeichen.</li>
+      <li><span class="tag bruch">Bruch</span>Rechte mit erhöhtem Schutz, die weder Lesen noch Schreiben sind, nennen im Manifest <code>export</code> (true oder false).</li>
+      <li><span class="tag">Geändert</span>Nach dem Ablauf einer Sitzung über Ident verlangt die nächste Anmeldung die Angaben neu. Module nennen das neue Cookie <code>eduksx_open_login</code> im Datenschutzhinweis.</li>
       <li><span class="tag">Behoben</span>Eigene Rollen folgen beim Enddatum und bei der Trennung von Kontrolle und Verwaltung ihrer Grundrolle (Rollenkonzept 1.61).</li>
       <li><span class="tag">Behoben</span>Die jährliche Überprüfung erfasst eine Zuweisung erst ab ihrem Beginn.</li>
       <li><span class="tag">Behoben</span>Eigene Rollen unter der Systemadministration erhalten das Recht für die eingeschränkte Bearbeitung nicht mehr (Rollenkonzept 1.62).</li>

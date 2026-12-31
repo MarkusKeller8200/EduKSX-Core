@@ -26,6 +26,9 @@ final class PasswordRules
     /** @var array<string, true>|null */
     private static ?array $blocklist = null;
 
+    /** Datei, aus der die Liste stammt: Eine andere Einstellung liest neu ein. */
+    private static ?string $source = null;
+
     public static function rule(bool $hasSecondFactor = false): Password
     {
         $rule = Password::min($hasSecondFactor ? self::MIN_WITH_SECOND_FACTOR : self::MIN_WITHOUT_SECOND_FACTOR)
@@ -41,10 +44,12 @@ final class PasswordRules
 
     public static function isBlocked(string $password): bool
     {
-        if (self::$blocklist === null) {
+        $path = config('eduksx.auth.password_blocklist');
+        $path = is_string($path) ? $path : '';
+        if (self::$blocklist === null || self::$source !== $path) {
             self::$blocklist = [];
-            $path = config('eduksx.auth.password_blocklist');
-            if (is_string($path) && is_file($path)) {
+            self::$source = $path;
+            if (is_file($path)) {
                 $handle = fopen($path, 'rb');
                 while ($handle !== false && ($line = fgets($handle)) !== false) {
                     $line = mb_strtolower(trim($line));
@@ -61,7 +66,7 @@ final class PasswordRules
         return isset(self::$blocklist[mb_strtolower($password)]);
     }
 
-    /** Liste neu laden (Tests, geänderte Datei). */
+    /** Liste neu laden (gleiche Datei mit neuem Inhalt). */
     public static function flush(): void
     {
         self::$blocklist = null;

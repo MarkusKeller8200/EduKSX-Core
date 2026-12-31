@@ -5,10 +5,13 @@ namespace EduKSX\Core\Testing;
 use Closure;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
+use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Data\Descriptions;
 use EduKSX\Core\Data\Masking;
 use EduKSX\Core\Data\ZhLevel;
+use EduKSX\Core\Database\RowSecurity;
+use EduKSX\Core\Database\TableKind;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Module;
 use EduKSX\Core\Spec\Schemas;
@@ -36,6 +39,7 @@ use Illuminate\Testing\TestResponse;
  *         public function test_descriptions(): void { $this->assertDescriptionsComplete(); }
  *         public function test_data_classes(): void { $this->assertDataClassesComplete(); }
  *         public function test_logging(): void { $this->assertLoggingMasksPersonalData(); }
+ *         public function test_access_manifest(): void { $this->assertAccessManifestConforms(); }
  *     }
  *
  * Core 0.1 prüft: Namen, STRICT (SQLite), Index auf Fremdschlüsseln; Fehlerformat, Request-ID,
@@ -120,6 +124,34 @@ trait AssertsConformance
         }
 
         $this->assertSame([], $problems, "Pflichtspalten (A3a):\n- ".implode("\n- ", $problems));
+    }
+
+    /**
+     * DB-Standard B1 Regel 4 (DB-E5, #566): Jede Tabelle «Organisation» hat Richtlinie, ENABLE und FORCE ({@see RowSecurity}).
+     * Pflicht für zentrale Dienste ab «vertraulich»; isolierte Instanzen rufen die Prüfung nicht auf. Nur mit PostgreSQL, sonst
+     * übersprungen. Tabellen des Core nach {@see RowSecurity::CORE_EXEMPT} sind ausgenommen.
+     *
+     * @param  list<string>  $ignoreTables  weitere Tabellen ohne Prüfung (mit Eintrag im Ausnahmeregister)
+     */
+    public function assertRowSecurityConforms(array $ignoreTables = []): void
+    {
+        if (! RowSecurity::supported()) {
+            $this->markTestSkipped('Row-Level Security gibt es nur mit PostgreSQL.');
+        }
+        $problems = [];
+        foreach (Schema::getTables() as $table) {
+            if (TableKinds::of($table['name']) === TableKind::Organization && ! in_array($table['name'], [...RowSecurity::CORE_EXEMPT, ...$ignoreTables], true)) {
+                array_push($problems, ...RowSecurity::problems($table['name']));
+            }
+        }
+        // Kinder, Partitionen und Tabellen ohne Art: Hilfstabellen und Protokolle nennt nur `eduksx:trennung-pruefen`
+        foreach (array_diff(RowSecurity::open(), $this->conformanceFrameworkTables(), TableKinds::CORE, $ignoreTables) as $table) {
+            if (in_array(TableKinds::of($table), [null, TableKind::Link, TableKind::Translation], true)) {
+                $problems[] = "Tabelle «{$table}» hat organization_id, aber keine Richtlinie.";
+            }
+        }
+
+        $this->assertSame([], $problems, "Trennung der Organisationen (B1):\n- ".implode("\n- ", $problems));
     }
 
     /**
@@ -373,7 +405,9 @@ trait AssertsConformance
         $names = array_keys(array_diff_key($plain->headers->all() + $restricted->headers->all(), $volatile));
         sort($names);
         foreach ($names as $header) {
-            $this->assertSame($plain->headers->all((string) $header), $restricted->headers->all((string) $header), "{$case}: Die Kopfzeile {$header} verrät die Einschränkung (B13 EB7).");
+            // Einmalwert für Skripte (#530): je Antwort neu, der Rest der Kopfzeile wird verglichen
+            $values = fn (TestResponse $r): array => preg_replace("/'nonce-[^']*'/", "'nonce-'", array_map(strval(...), $r->headers->all((string) $header)));
+            $this->assertSame($values($plain), $values($restricted), "{$case}: Die Kopfzeile {$header} verrät die Einschränkung (B13 EB7).");
         }
         $strip = fn (mixed $body): mixed => is_array($body) ? array_diff_key($body, ['request_id' => true]) : $body;
         $this->assertSame($strip($plain->json()), $strip($restricted->json()), "{$case}: Die Antwort verrät die Einschränkung (B13 EB7).");
@@ -405,6 +439,18 @@ trait AssertsConformance
         $path = $matrixPath ?? base_path(AbilityMatrix::DEFAULT_PATH);
         $this->assertFileExists($path, 'Rollen-Rechte-Matrix fehlt: php artisan eduksx:rollen-rechte (KONZEPT-ROLLEN §8).');
         $this->assertSame(AbilityMatrix::markdown(), (string) file_get_contents($path), 'Rollen-Rechte-Matrix ist veraltet: php artisan eduksx:rollen-rechte');
+    }
+
+    /**
+     * Core-KONZEPT-ROLLEN E21, Architektur RO18: Das Berechtigungsmanifest nach Schema 2 ist gültig. Dazu gehört, dass keine
+     * Modulrolle Fachrechte mit Rechten der Technik oder der Rechteverwaltung mischt. Ersetzt {@see assertRolesConform()}.
+     *
+     * @param  array<array-key, mixed>|null  $manifest  ohne Angabe `eduksx.access`; vor dem Umschalten das vorbereitete Manifest
+     */
+    public function assertAccessManifestConforms(?array $manifest = null): void
+    {
+        $problems = AccessManifest::problems($manifest ?? (array) config('eduksx.access', []));
+        $this->assertSame([], $problems, "Berechtigungsmanifest:\n- ".implode("\n- ", $problems));
     }
 
     /**

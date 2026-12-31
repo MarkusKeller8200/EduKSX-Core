@@ -36,14 +36,15 @@ final class AuthorizationRequest
     /** Scope, mit dem ein Modul bei Ident die Organisation des Tokens anfordert (E23, EduKSX-Ident `ClaimsController`). */
     public const ORGANIZATION_SCOPE = 'urn:eduksx:org:';
 
-    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7), mit `$freshLogin` als neue Anmeldung ({@see Federation::start()}, #419); `$linkFor`: Konto, das verknüpft werden soll ({@see Federation::startLink()}); `$organizationId`: Organisation, für die das Token gelten soll, nur Art `ident` (#439); `$linkLabel`: Bezeichnung des Kontos beim Anbieter anfordern ({@see LinkLabel}, #455); `$chooseAccount`: nach dem Konto fragen (#508). */
-    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false, bool $freshLogin = false, ?string $linkFor = null, ?string $organizationId = null, bool $linkLabel = false, bool $chooseAccount = false): string
+    /** Weiterleitungsadresse zum Anbieter; merkt den Zustand in der Sitzung. Mit `$stepUp` als Bestätigung (R7), mit `$freshLogin` als neue Anmeldung ({@see Federation::start()}, #419); `$linkFor`: Konto, das verknüpft werden soll ({@see Federation::startLink()}); `$organizationId`: Organisation, für die das Token gelten soll, nur Art `ident` (#439); `$linkLabel`: Bezeichnung des Kontos beim Anbieter anfordern ({@see LinkLabel}, #455); `$chooseAccount`: nach dem Konto fragen (#508); `$confirmFor`: Merkmal der Identität, deren bestehendes Konto danach bestätigt wird (#426). */
+    public static function start(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, bool $stepUp = false, bool $freshLogin = false, ?string $linkFor = null, ?string $organizationId = null, bool $linkLabel = false, bool $chooseAccount = false, ?string $confirmFor = null): string
     {
         $labelScope = $linkLabel ? LinkLabel::scope($provider) : null;
         $scopes = [...$provider->scopes, ...array_diff([$labelScope ?? ''], $provider->scopes, [''])];
 
         return self::url($request, $provider, $metadata, $redirectUri, $scopes, $organizationId, $stepUp || $freshLogin,
-            ['step_up' => $stepUp, 'fresh_login' => $freshLogin, 'link_for' => $linkFor] + ($labelScope !== null ? ['link_label' => true] : []), $chooseAccount);
+            ['step_up' => $stepUp, 'fresh_login' => $freshLogin, 'link_for' => $linkFor] + ($labelScope !== null ? ['link_label' => true] : [])
+            + ($confirmFor !== null ? ['confirm_for' => $confirmFor] : []) + ($chooseAccount && ! $stepUp && ! $freshLogin ? ['chosen' => true] : []), $chooseAccount);
     }
 
     /**
@@ -90,7 +91,7 @@ final class AuthorizationRequest
     /**
      * Zustand zu `state` holen und sofort entfernen (einmalig). Null, wenn unbekannt oder abgelaufen.
      *
-     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string}|null
+     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string, confirm_for: ?string, chosen: bool}|null
      */
     public static function pull(Request $request, #[\SensitiveParameter] string $state): ?array
     {
@@ -114,6 +115,8 @@ final class AuthorizationRequest
             'organization' => is_string($entry['organization'] ?? null) ? $entry['organization'] : null,
             'link_label' => ($entry['link_label'] ?? false) === true,
             'account_offer' => is_string($entry['account_offer'] ?? null) ? $entry['account_offer'] : null,
+            'confirm_for' => is_string($entry['confirm_for'] ?? null) ? $entry['confirm_for'] : null,
+            'chosen' => ($entry['chosen'] ?? false) === true,
         ];
     }
 

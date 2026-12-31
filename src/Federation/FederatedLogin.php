@@ -5,6 +5,7 @@ namespace EduKSX\Core\Federation;
 use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +31,8 @@ use Symfony\Component\HttpFoundation\Response;
  *    (nach der Bestätigung gilt die Anmeldung deshalb als ohne Faktor des Anbieters). Das Subjekt ist für die
  *    Verknüpfung nötig (begründete Ausnahme von «nie `subject` in der Sitzung», Datenschutzprüfung Etappe 4).
  *
+ * Vor der Bestätigung meldet sich die Person beim Anbieter neu an, wenn dort nur eine schon offene Sitzung galt (#426).
+ *
  * Eine gleiche E-Mail-Adresse verknüpft nie. Mit `eduksx.federation.link_label` liegt sie bis zur Bestätigung im selben
  * verschlüsselten Eintrag, nur zur Anzeige für die Person ({@see pendingLabel()}, #455).
  *
@@ -43,6 +46,12 @@ final class FederatedLogin
 
     /** Anfrage-Attribut: Für diese Anmeldung entsteht nie ein Konto, z. B. für Gäste aus Ident (GR5). */
     public const NO_ACCOUNT = 'eduksx.federation.no_account';
+
+    /** Anfrage-Attribut: Die Person hat ihr Konto beim Anbieter eben ausdrücklich gewählt; genügt nur bei Google (#426). */
+    public const CHOSEN = 'eduksx.federation.account_chosen';
+
+    /** Anfrage-Attribut: Die Anmeldung verlangte eine bestimmte Organisation, eine Wiederholung verlangt sie wieder (#426, #439). */
+    public const ORGANIZATION_REQUESTED = 'eduksx.federation.organization_requested';
 
     /** Tabellen des Bestandsabgleichs (Bereich Events, #310); hier nur gelesen, damit Federation nicht auf Events verweist. */
     private const RECONCILIATION_MARKS = 'ident_reconciliation_marks';
@@ -148,6 +157,7 @@ final class FederatedLogin
     public static function linkInstead(Request $request, AccountOffer $offer): Response
     {
         AccountOffer::close($request);
+        $request->attributes->set(self::ORGANIZATION_REQUESTED, true);
 
         return self::await($request, $offer->identity, null, $offer->logout, $offer->openedAt);
     }
@@ -270,6 +280,9 @@ final class FederatedLogin
      */
     private static function await(Request $request, Identity $identity, ?string $accountId, ?array $logout = null, ?int $since = null): Response
     {
+        if ($accountId === null && ! self::renewed($request, $identity)) {
+            return Federation::startConfirmation($request, $identity, $request->attributes->get(self::ORGANIZATION_REQUESTED) === true ? $identity->organizationId : null);
+        }
         $request->session()->put(self::SESSION, Crypt::encryptString((string) json_encode([
             'provider' => $identity->provider,
             'issuer' => $identity->issuer,
@@ -278,12 +291,30 @@ final class FederatedLogin
             'object_id' => $identity->objectId,
             'at' => $since ?? CarbonImmutable::now()->getTimestamp(),
         ] + ($accountId !== null ? ['account' => $accountId] : [])
+            + ($identity->platformOperator ? ['operator' => true] : [])   // nur ja oder nein, bis das Verknüpfen abgeschlossen ist (#563)
             + (($handle = self::keepOrganization($identity)) !== null ? ['organization' => $handle] : [])
             + (is_string($label = $request->attributes->get(Federation::LINK_LABEL)) ? ['label' => $label] : [])   // nur zur Anzeige (#455)
             // Abmeldung vom Anbieter während der Bestätigung (#415), nur HMAC-Werte
             + (FederatedSessions::enabled() ? ['logout' => $logout ?? FederatedSessions::describe($identity)] : []))));
 
         return redirect()->route('eduksx.federation.link');
+    }
+
+    /** Hat sich die Person für diese Anmeldung beim Anbieter neu angemeldet (`auth_time` nach dem Start) bzw. bei Google das Konto gewählt (#426)? */
+    private static function renewed(Request $request, Identity $identity): bool
+    {
+        return $identity->freshFactor || ($request->attributes->get(self::CHOSEN) === true && Federation::provider($identity->provider)?->kind === ProviderKind::Google);
+    }
+
+    /**
+     * Merkmal der Identität für die wiederholte Anmeldung (#426): Nur dieselbe Person kommt danach direkt zur Bestätigung. Pseudonym, damit
+     * das Subjekt nicht in der Sitzung steht.
+     *
+     * @internal
+     */
+    public static function confirmationMark(Identity $identity): string
+    {
+        return PseudonymousKey::of('eduksx-federation-confirmation', $identity->provider.'|'.$identity->issuer.'|'.$identity->subject);
     }
 
     /**
@@ -417,7 +448,7 @@ final class FederatedLogin
     {
         $data = self::pendingData($request);
 
-        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null);
+        return $data === null ? null : new Identity((string) $data['provider'], (string) $data['issuer'], (string) $data['subject'], tenantId: $data['tenant_id'] ?? null, objectId: $data['object_id'] ?? null, platformOperator: ($data['operator'] ?? false) === true);
     }
 
     /**
@@ -520,6 +551,7 @@ final class FederatedLogin
         $response = $accounts->login($request, $account, $identity);
         $request->session()->forget(self::SESSION);   // keine offene Bestätigung einer früheren Anmeldung übrig lassen
         $request->session()->put(Federation::SESSION_PROVIDER, $identity->provider);
+        OpenLogin::remember($identity->provider);   // bis Ident die Abmeldung bestätigt (#538)
         FederatedSessions::begin($request, $identity, $logout);   // nur HMAC-Werte von sid und sub (#415)
         // nur das Ergebnis, nie acr/amr (R6, #353); ohne Beleg verlangt das Modul seinen eigenen Faktor
         if ($identity->providerFactor) {

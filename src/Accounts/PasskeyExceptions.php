@@ -137,7 +137,7 @@ final class PasskeyExceptions
         if (strtolower($account->id) === strtolower((string) $actor->getAuthIdentifier())) {
             PasskeyRequirement::deny('account', 'Über das eigene Konto entscheidet eine andere Person.');
         }
-        if ($account->emergency || $this->accounts->compareRights($actor, $account->id) < 1) {
+        if ($account->emergency || ! (new AccountManagement($this->accounts))->isOrdinary($actor, $account->id, $account->organizationId)) {
             PasskeyRequirement::deny('account', 'Für dieses Konto gibt es keine Ausnahme.');
         }
 

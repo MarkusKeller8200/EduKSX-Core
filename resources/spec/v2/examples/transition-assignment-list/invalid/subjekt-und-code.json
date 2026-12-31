@@ -1,0 +1,17 @@
+{
+  "transition_id": "b7a1d2c3-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "organization_id": "4f0c2f6e-1a55-4a57-9a41-0d2a7c1b9e10",
+  "generated_at": "2027-03-02T08:30:00Z",
+  "assignments": [
+    {
+      "assignment_id": "3d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a",
+      "sub": "312345678901234567",
+      "function_role": "transition.teacher",
+      "scope": {
+        "transition_class": "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d"
+      },
+      "valid_until": "2027-07-31",
+      "claim_id": "6e1d0c9b-8a7f-4e6d-9c5b-4a3f2e1d0c9b"
+    }
+  ]
+}

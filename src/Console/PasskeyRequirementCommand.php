@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
 use Illuminate\Console\Command;
@@ -14,10 +15,11 @@ use Illuminate\Console\Command;
  */
 final class PasskeyRequirementCommand extends Command
 {
+    use ProvesCommand;
+
     protected $signature = 'eduksx:passkey-pflicht
         {stand? : nur «off» (Notfall auf dem Server)}
-        {--auftrag= : Nummer des schriftlichen Auftrags, ohne Namen}
-        {--nachfuehren : Ausnahmen beenden, Konten nach der Frist sperren, Reste löschen (Zeitplan)}';
+        {--nachfuehren : Ausnahmen beenden, Konten nach der Frist sperren, Reste löschen (Zeitplan)}'.CommandProof::OPTIONS;
 
     protected $description = 'Passkey-Pflicht für lokale Konten: Stand, Notfall ausschalten';
 
@@ -45,14 +47,16 @@ final class PasskeyRequirementCommand extends Command
 
             return self::SUCCESS;
         }
-        $reference = $this->option('auftrag');
-        if ($stage !== 'off' || ! is_string($reference) || preg_match('/^[A-Za-z0-9._\/-]{1,40}$/D', $reference) !== 1) {
-            $this->error('Auf dem Server nur «off», mit --auftrag=<Nummer> (ohne Namen). Einschalten in der Oberfläche.');
+        if ($stage !== 'off') {
+            $this->error('Auf dem Server nur «off». Einschalten in der Oberfläche.');
 
             return self::FAILURE;
         }
-        $this->info(PasskeyRequirement::disableOnServer($reference) ? 'Stand: off' : 'Die Pflicht war schon aus.');
 
-        return self::SUCCESS;
+        return $this->proven('accounts', 'off', function (): int {
+            $this->info(PasskeyRequirement::disableOnServer($this->proofText('auftrag')) ? 'Stand: off' : 'Die Pflicht war schon aus.');
+
+            return self::SUCCESS;
+        }, always: true);   // Notausgang: geht auch bei gestörtem Protokoll
     }
 }

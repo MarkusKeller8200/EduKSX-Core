@@ -13,45 +13,76 @@
  * - msi: Mindestanteil erkannter Mutationen in % (Nachtlauf, null = nur messen). Startwerte = Messung im ersten
  *   Nachtlauf (07.12.2026, abgerundet), damit nichts schlechter wird; «Ziel» ist der Wert aus #99 – beim Ergänzen von
  *   Tests die Grenze schrittweise anheben.
+ * - angebot: Karte auf der Seite «Was Core mitbringt» (site/bausteine.html, #613). titel, gruppe (zugang, betrieb, nachweis,
+ *   schnittstellen, hintergrund), pflicht (pflicht, bedingt mit «wenn», freiwillig, automatisch), text und grundlage
+ *   (Fundstelle im Konzept). teil_von: Bereich steht auf der Karte eines anderen. AngebotTest prüft die Angaben.
  *
- * Neuer Baustein: Ordner unter src/ anlegen, Zeile hier ergänzen, Tests in den Pflicht-Suiten schreiben.
+ * Neuer Baustein: Ordner unter src/ anlegen, Zeile hier ergänzen, Tests in den Pflicht-Suiten schreiben, danach
+ * `composer bereiche`.
  *
- * @return array<string, array{schicht: string|null, kurz?: string, suiten: list<string>, pfade?: list<string>, abdeckung: int|null, msi: int|null}>
+ * @return array<string, array{schicht: string|null, kurz?: string, suiten: list<string>, pfade?: list<string>, abdeckung: int|null, msi: int|null, angebot?: array<string, string>}>
  */
 return [
     // Sicherheit, Zugang und Versand: höchste Grenzen
-    'Access' => ['schicht' => 'fach', 'kurz' => 'Rechte, Rollen, Vier-Augen, Notfall', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 72], // Ziel 80 %
-    'Accounts' => ['schicht' => 'fach', 'kurz' => 'Einladung, Registrierung, Freigabe', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #354
-    'Auth' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung, Step-up, Passkeys, Domains', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 73], // Ziel 80 %
-    'Federation' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung über OIDC (im Aufbau)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => null], // msi nach dem ersten Nachtlauf festlegen
-    'Events' => ['schicht' => 'fach', 'kurz' => 'Plattform-Ereignisse (S4)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 63], // Ziel 80 %
-    'Mail' => ['schicht' => 'fach', 'kurz' => 'E-Mail-Versand, Mail-Protokoll', 'suiten' => ['unit', 'feature', 'integration'], 'abdeckung' => 90, 'msi' => 66], // Ziel 80 %
-    'Security' => ['schicht' => 'dienste', 'kurz' => 'Sicherheitsprotokoll', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 52], // Ziel 80 %
-    'Spam' => ['schicht' => 'dienste', 'kurz' => 'Spam-Schutz für öffentliche Formulare', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #97
-    'Erasure' => ['schicht' => 'dienste', 'kurz' => 'Register ausserhalb der Datenbank: Löschregister (B3), Bau des Ruheregisters', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null], // #276
-    'Service' => ['schicht' => 'fach', 'kurz' => 'Servicekonten, Tokens', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 68], // Ziel 80 %
+    'Access' => ['schicht' => 'fach', 'kurz' => 'Rechte, Rollen, Vier-Augen, Notfall', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 72, // Ziel 80 %
+        'angebot' => ['titel' => 'Rechte und Rollen', 'gruppe' => 'zugang', 'pflicht' => 'pflicht', 'text' => 'Rollen bündeln Rechte, geprüft wird immer das Recht. Die Matrix zeigt, wer was darf.', 'grundlage' => 'Modulvorlage MV1']],
+    'Accounts' => ['schicht' => 'fach', 'kurz' => 'Einladung, Registrierung, Freigabe', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #354
+        'angebot' => ['titel' => 'Konten', 'gruppe' => 'zugang', 'pflicht' => 'freiwillig', 'text' => 'Personen einladen, Registrierungen annehmen und Konten freigeben. Wer die Selbstregistrierung öffnet, muss den Spam-Schutz einschalten.', 'grundlage' => 'Konzept Anmeldung §3b']],
+    'Auth' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung, Step-up, Passkeys, Domains', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 73, // Ziel 80 %
+        'angebot' => ['titel' => 'Anmeldung', 'gruppe' => 'zugang', 'pflicht' => 'bedingt', 'wenn' => 'sich Personen anmelden', 'text' => 'Anmelden mit Passwort und zweitem Faktor, mit Passkey oder über das Schulkonto. Heikle Aktionen verlangen eine frische Bestätigung. Passkey und Schulkonto sind im Aufbau.', 'grundlage' => 'Konzept Anmeldung']],
+    'Federation' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung über OIDC (im Aufbau)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => null, // msi nach dem ersten Nachtlauf festlegen
+        'angebot' => ['teil_von' => 'Auth']],
+    'Events' => ['schicht' => 'fach', 'kurz' => 'Plattform-Ereignisse (S4)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 63, // Ziel 80 %
+        'angebot' => ['titel' => 'Ereignisse', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'es an Ident angeschlossen ist', 'text' => 'Erfährt, wenn ein Konto gesperrt oder gelöscht wird.', 'grundlage' => 'Plattform S4']],
+    'Mail' => ['schicht' => 'fach', 'kurz' => 'E-Mail-Versand, Mail-Protokoll', 'suiten' => ['unit', 'feature', 'integration'], 'abdeckung' => 90, 'msi' => 66, // Ziel 80 %
+        'angebot' => ['titel' => 'E-Mail-Versand', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Versand über SMTP, Google Workspace oder Microsoft 365 einrichten und mit einer Testmail prüfen.']],
+    'Security' => ['schicht' => 'dienste', 'kurz' => 'Sicherheitsprotokoll', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 52, // Ziel 80 %
+        'angebot' => ['titel' => 'Sicherheitsprotokoll', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält Anmeldungen, Änderungen an Rechten und heikle Aktionen fest. Nachträgliche Änderungen fallen auf.', 'grundlage' => 'Protokollierung PR3']],
+    'Spam' => ['schicht' => 'dienste', 'kurz' => 'Spam-Schutz für öffentliche Formulare', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #97
+        'angebot' => ['teil_von' => 'Accounts']],
+    'Erasure' => ['schicht' => 'dienste', 'kurz' => 'Register ausserhalb der Datenbank: Löschregister (B3), Bau des Ruheregisters', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #276
+        'angebot' => ['titel' => 'Löschregister', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'es Personendaten löscht', 'text' => 'Gelöschte Personen kommen mit einer Sicherung nicht zurück.', 'grundlage' => 'DB B3']],
+    'Service' => ['schicht' => 'fach', 'kurz' => 'Servicekonten, Tokens', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 68, // Ziel 80 %
+        'angebot' => ['titel' => 'Servicekonten', 'gruppe' => 'zugang', 'pflicht' => 'bedingt', 'wenn' => 'andere Systeme zugreifen', 'text' => 'Technische Zugänge für andere Systeme, mit Ablaufdatum, Sperre und verantwortlicher Person.', 'grundlage' => 'Plattform S2']],
 
     // Daten und Betrieb
-    'Backup' => ['schicht' => 'fach', 'kurz' => 'Datensicherung: Liste, Schalter, verschlüsselter Dump', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null], // #277, #278
-    'Archive' => ['schicht' => 'fach', 'kurz' => 'Archivangebot', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 67], // Ziel 70 %
-    'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung, AHV-Nummer', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
-    'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
-    'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70],
-    'Logging' => ['schicht' => 'dienste', 'kurz' => 'Protokollierung, Debug', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 59], // Ziel 70 %
-    'Spreadsheet' => ['schicht' => 'basis', 'kurz' => 'Excel und CSV lesen und schreiben', 'suiten' => ['unit', 'feature'], 'abdeckung' => 85, 'msi' => null], // #96
-    'System' => ['schicht' => 'fach', 'kurz' => 'Systemseite: Prüfungen, Umgebung, Versionen', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null], // #93
-    'Settings' => ['schicht' => 'dienste', 'kurz' => 'Einstellungen, Schalter', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 66], // Ziel 70 %
+    'Backup' => ['schicht' => 'fach', 'kurz' => 'Datensicherung: Liste, Schalter, verschlüsselter Dump', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #277, #278
+        'angebot' => ['titel' => 'Datensicherung', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Einzelne verschlüsselte Sicherung, zum Beispiel vor einem Update. Die laufende Sicherung macht der Betrieb.', 'grundlage' => 'Konzept Datensicherung']],
+    'Archive' => ['schicht' => 'fach', 'kurz' => 'Archivangebot', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 67, // Ziel 70 %
+        'angebot' => ['titel' => 'Archivangebot', 'gruppe' => 'nachweis', 'pflicht' => 'bedingt', 'wenn' => 'es amtliche Unterlagen führt', 'text' => 'Bietet Unterlagen nach Ablauf der Frist zuerst dem Archiv an. Gelöscht wird erst nach einer Antwort.', 'grundlage' => 'DB B3']],
+    'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung, AHV-Nummer', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
+        'angebot' => ['titel' => 'Historie', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält fest, wer wann welches Feld geändert hat. Bei Personendaten steht nur «geändert». Eine eigene Historie des Moduls genügt auch.', 'grundlage' => 'DB A7']],
+    'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten, Trennung in PostgreSQL', 'suiten' => ['feature', 'integration'], 'abdeckung' => 85, 'msi' => 70,
+        'angebot' => ['titel' => 'Strenge Tabellen', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Die Datenbank weist falsche Werte ab.', 'grundlage' => 'DB A4']],
+    'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
+        'angebot' => ['titel' => 'Gleichzeitiges Bearbeiten', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'Daten änderbar sind', 'text' => 'Niemand überschreibt unbemerkt die Änderung einer anderen Person.', 'grundlage' => 'DB A6']],
+    'Logging' => ['schicht' => 'dienste', 'kurz' => 'Protokollierung, Debug', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 59, // Ziel 70 %
+        'angebot' => ['titel' => 'Protokollierung', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Technische Protokolle in einem Format, Personendaten maskiert.', 'grundlage' => 'Protokollierung']],
+    'Spreadsheet' => ['schicht' => 'basis', 'kurz' => 'Excel und CSV lesen und schreiben', 'suiten' => ['unit', 'feature'], 'abdeckung' => 85, 'msi' => null, // #96
+        'angebot' => ['titel' => 'Excel und CSV', 'gruppe' => 'schnittstellen', 'pflicht' => 'freiwillig', 'text' => 'Tabellen einlesen, erzeugen und herunterladen. Schädliche Formeln werden entschärft.']],
+    'System' => ['schicht' => 'fach', 'kurz' => 'Systemseite: Prüfungen, Umgebung, Versionen', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #93
+        'angebot' => ['titel' => 'Systemseite', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Zeigt der Administration, ob Datenbank, Speicher, Mail und Warteschlange laufen und welche Version installiert ist.', 'grundlage' => 'Adminseiten ADS2']],
+    'Settings' => ['schicht' => 'dienste', 'kurz' => 'Einstellungen, Schalter', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 66, // Ziel 70 %
+        'angebot' => ['titel' => 'Einstellungen', 'gruppe' => 'betrieb', 'pflicht' => 'bedingt', 'wenn' => 'es Werte zum Einstellen gibt', 'text' => 'Schalter und Werte in der Administration ändern. Sichtbar ist, woher ein Wert kommt. Geheimnisse bleiben verborgen.', 'grundlage' => 'Stack ST5']],
 
     // Schnittstellen und Prüfungen
-    'Http' => ['schicht' => 'einstieg', 'kurz' => 'Problem, Pagination, ETag, Middleware, Controller', 'suiten' => ['feature', 'vertrag'], 'abdeckung' => 80, 'msi' => 60],
-    'Platform' => ['schicht' => 'fach', 'kurz' => 'Steckbrief, /health, /metrics, Protokollpaket', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 48], // Ziel 60 %
-    'Spec' => ['schicht' => 'basis', 'kurz' => 'Plattform-Schemas', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 40], // Ziel 60 %
-    'Testing' => ['schicht' => 'einstieg', 'kurz' => 'Konformitätstest, Test-Traits', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 53], // Ziel 60 %
+    'Http' => ['schicht' => 'einstieg', 'kurz' => 'Problem, Pagination, ETag, Middleware, Controller', 'suiten' => ['feature', 'vertrag'], 'abdeckung' => 80, 'msi' => 60,
+        'angebot' => ['titel' => 'Fehlermeldungen', 'gruppe' => 'schnittstellen', 'pflicht' => 'pflicht', 'text' => 'Fehler sehen in jeder Schnittstelle gleich aus, mit einer Nummer zum Nachverfolgen.', 'grundlage' => 'API A6']],
+    'Platform' => ['schicht' => 'fach', 'kurz' => 'Steckbrief, /health, /metrics, Protokollpaket', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 48, // Ziel 60 %
+        'angebot' => ['titel' => 'Steckbrief und /health', 'gruppe' => 'schnittstellen', 'pflicht' => 'pflicht', 'text' => 'Jedes Modul meldet gleich, wie es heisst, welche Version läuft und ob alles in Ordnung ist.', 'grundlage' => 'Plattform S5']],
+    'Spec' => ['schicht' => 'basis', 'kurz' => 'Plattform-Schemas', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 40, // Ziel 60 %
+        'angebot' => ['titel' => 'Plattform-Schemas', 'gruppe' => 'hintergrund', 'pflicht' => 'automatisch', 'text' => 'Vorlagen, gegen die Schnittstellen geprüft werden.', 'grundlage' => 'Core C11']],
+    'Testing' => ['schicht' => 'einstieg', 'kurz' => 'Konformitätstest, Test-Traits', 'suiten' => ['vertrag'], 'abdeckung' => 80, 'msi' => 53, // Ziel 60 %
+        'angebot' => ['titel' => 'Konformitätstest', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Prüft in jedem Modul, ob es die Regeln einhält.', 'grundlage' => 'API D8, DB E5']],
 
     // Übriges
-    'Codes' => ['schicht' => 'basis', 'kurz' => 'Codelisten', 'suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null],
-    'Problem' => ['schicht' => 'basis', 'kurz' => 'ProblemException (A6)', 'suiten' => ['unit'], 'abdeckung' => 90, 'msi' => null], // #124: Fehler nach API A6, ohne Abhängigkeiten
-    'Console' => ['schicht' => 'einstieg', 'kurz' => 'Artisan-Befehle', 'suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null],
-    'Kern' => ['schicht' => 'basis', 'kurz' => 'Module, OrganizationContext, RequestId', 'suiten' => ['unit'], 'pfade' => ['src/CoreServiceProvider.php', 'src/Module.php', 'src/OrganizationContext.php', 'src/RequestId.php'], 'abdeckung' => 80, 'msi' => null],
+    'Codes' => ['schicht' => 'basis', 'kurz' => 'Codelisten', 'suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null,
+        'angebot' => ['titel' => 'Codelisten', 'gruppe' => 'schnittstellen', 'pflicht' => 'bedingt', 'wenn' => 'es diese Werte verwendet', 'text' => 'Feste Listen für Sprachen, Schulstufen, Zyklen und Kantone. So heisst dasselbe überall gleich.', 'grundlage' => 'DB E4']],
+    'Problem' => ['schicht' => 'basis', 'kurz' => 'ProblemException (A6)', 'suiten' => ['unit'], 'abdeckung' => 90, 'msi' => null, // #124: Fehler nach API A6, ohne Abhängigkeiten
+        'angebot' => ['teil_von' => 'Http']],
+    'Console' => ['schicht' => 'einstieg', 'kurz' => 'Artisan-Befehle', 'suiten' => ['feature'], 'abdeckung' => 80, 'msi' => null,
+        'angebot' => ['titel' => 'Befehle', 'gruppe' => 'hintergrund', 'pflicht' => 'automatisch', 'text' => 'Befehle für den Betrieb auf dem Server.']],
+    'Kern' => ['schicht' => 'basis', 'kurz' => 'Module, OrganizationContext, RequestId', 'suiten' => ['unit'], 'pfade' => ['src/CoreServiceProvider.php', 'src/Module.php', 'src/OrganizationContext.php', 'src/RequestId.php'], 'abdeckung' => 80, 'msi' => null,
+        'angebot' => ['titel' => 'Modulschlüssel', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Name des Moduls, Organisation und Nummer jeder Anfrage.', 'grundlage' => 'API G2, C7']],
     'Werkzeuge' => ['schicht' => null, 'suiten' => ['unit'], 'pfade' => ['bin/'], 'abdeckung' => null, 'msi' => null],
 ];

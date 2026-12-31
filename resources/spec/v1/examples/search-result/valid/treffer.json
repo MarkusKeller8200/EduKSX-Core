@@ -1,0 +1,12 @@
+{
+  "module": "glossary",
+  "data": [
+    {
+      "title": "Lernziel",
+      "summary": "Beschreibt, was Lernende am Ende können.",
+      "url": "https://glossary.example/begriffe/lernziel",
+      "language": "de"
+    }
+  ],
+  "more_url": "https://glossary.example/begriffe?q=lern"
+}

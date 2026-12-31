@@ -49,6 +49,7 @@ final class TableKinds
         'access_platform_audit_requests' => TableKind::Helper,   // Auskunft zu zweit aus dem Protokoll der Plattform (RO16 PP6, #343): ohne Organisation, höchstens 24 h
         'access_role_proposals' => TableKind::Helper,         // Vorschläge aus der Übernahme bestehender Rollen (#292); ohne Organisation bei Plattformrollen
         'access_emergency_grants' => TableKind::Helper,       // Notfallzugriff des Plattformbetriebs (#316): Verweise, Anlass und Auftragsreferenz, keine Fachdaten
+        'access_platform_cutover_marks' => TableKind::Helper,   // Bestätigungen und Freigabe vor dem Wechsel zu Ident (#563): Konto und Zeitpunkt, höchstens 7 Tage
         'access_mappings' => TableKind::Organization,      // Versionen der anpassbaren Zuordnung (Etappe 2c)
         'access_custom_roles' => TableKind::Organization,   // eigene Rollen der Schule (Etappe 2c)
         'access_manifest_releases' => TableKind::Organization,   // freigegebener Stand des Manifests je Organisation (Etappe 2c)
@@ -60,6 +61,7 @@ final class TableKinds
         'security_holds' => TableKind::Helper,          // Halt im Sicherheitsprotokoll (#188): Geschäftsnummer und Überprüfung, keine Fachdaten
         'security_hold_entries' => TableKind::Helper,
         'security_hold_requests' => TableKind::Helper,  // Antrag auf einen Halt, bestätigt durch eine zweite Person (E76)
+        'command_requests' => TableKind::Helper,        // Antrag für einen heiklen Befehl auf dem Server (#555): höchstens 7 Tage, nur Verweise
         'security_target_ends' => TableKind::Helper,    // Ende eines Ziels für die Frist im Sicherheitsprotokoll (#188)
         'processing_restriction_watch' => TableKind::Helper,   // Beobachtung von Schalter und Manifest für die Sperrfrist (#340): keine Personendaten
         'processing_restrictions' => TableKind::Helper,   // eingeschränkte Bearbeitung (E84): technische ID und Geschäftsnummer, keine Fachdaten

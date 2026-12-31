@@ -309,6 +309,8 @@ final class AuditLogPlatformTest extends TestCase
         $this->assertSame([['access.platform.approved', 'subject'], ['access.platform.requested', 'subject']],
             array_map(fn (array $e): array => [$e['action'], $e['role']], array_values(array_filter($result['entries'], fn (array $e): bool => str_starts_with($e['action'], 'access.platform.')))));
         $this->assertStringNotContainsString('betrieb-', (string) json_encode($result));
+        $this->assertSame([[PlatformAudit::ROLE, 'active']], array_map(fn (array $r): array => [$r['role'], $r['state']], $result['platform_roles']));
+        $this->assertSame([], $result['proposals']);
         // die Auskunft einer Organisation bleibt ohne Plattformrollen
         $this->assertSame([], SecurityLogReader::subject(self::ORG, 'pruefer-1')['entries']);
 
@@ -340,6 +342,7 @@ final class AuditLogPlatformTest extends TestCase
             }
         }
         $result = PlatformAudit::confirmDisclosure(self::claim('betrieb-2'), $id);
+        $this->assertSame([[], []], [$result['platform_roles'], $result['proposals']]);   // F129
         // die Auskunft nennt auch die Zugriffe auf das Protokoll zu diesem Konto
         $this->assertContains('auth.account_locked', array_column($result['entries'], 'action'));
         $this->assertContains('access.audit.disclosure_requested', array_column($result['entries'], 'action'));

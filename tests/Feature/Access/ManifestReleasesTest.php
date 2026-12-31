@@ -11,9 +11,11 @@ use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\LocalClaim;
+use EduKSX\Core\Access\ManifestRelease;
 use EduKSX\Core\Access\ManifestReleases;
 use EduKSX\Core\Access\ManifestRightsReleased;
 use EduKSX\Core\Access\MappingRefused;
+use EduKSX\Core\Access\RightsReclassified;
 use EduKSX\Core\Data\CoreDescriptions;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Database\TableKinds;
@@ -116,9 +118,9 @@ final class ManifestReleasesTest extends TestCase
     }
 
     /** Darf die Klassenlehrperson das Recht in ihrer Klasse ausüben? */
-    private static function allowed(string $ability): bool
+    private static function allowed(string $ability, bool $fresh = false): bool
     {
-        return AccessCheck::decide(LocalClaim::forAccount(self::ORG, 'konto-17'), new AccessRequest($ability, self::ORG, ['class' => ['class-3a']]))->allowed;
+        return AccessCheck::decide(LocalClaim::forAccount(self::ORG, 'konto-17', $fresh ? CarbonImmutable::now()->getTimestamp() - 60 : null), new AccessRequest($ability, self::ORG, ['class' => ['class-3a']], ['0193a1b2-0000-7000-8000-0000000000e1']))->allowed;
     }
 
     /**
@@ -224,6 +226,141 @@ final class ManifestReleasesTest extends TestCase
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.manifest.auto_released')->count());
     }
 
+    /** Ausgangslage für E77 p: Die Klassenlehrperson hat ein Recht `*_protected` und hat ihre Rolle an konto-19 delegiert. */
+    private static function elevated(bool $auto = false): string
+    {
+        $manifest = (array) config('eduksx.access');
+        $manifest['abilities']['pupils.read_protected'] = self::ability('Felder mit erhöhtem Schutz lesen', ['inheritable' => false, 'delegable' => false, 'protection' => 'privileged', 'elevated' => true]);
+        $manifest['roles']['contact'] = ['pupils.contact', 'pupils.read', 'pupils.read_protected'];
+        config(['eduksx.access' => $manifest]);
+        ManifestReleases::approve(ManifestReleases::release(self::ORG, 'konto-8', $auto), 'konto-1');
+        $source = (string) DB::table('access_assignments')->where('subject', 'konto-17')->value('id');
+        $delegation = Assignments::delegate($source, 'konto-19', new DateTimeImmutable('2026-12-18T00:00:00Z'), new DateTimeImmutable('2027-02-01T00:00:00Z'), 'konto-17');
+        Assignments::approve($delegation, 'konto-1');
+        Assignments::approve(Assignments::delegate($source, 'konto-20', new DateTimeImmutable('2026-12-18T00:00:00Z'), new DateTimeImmutable('2027-02-01T00:00:00Z'), 'konto-17'), 'konto-1');
+
+        return $delegation;
+    }
+
+    /** Update: das Feld ist neu «besonders schützenswert». */
+    private static function reclassify(): void
+    {
+        $manifest = (array) config('eduksx.access');
+        unset($manifest['abilities']['pupils.read_protected']);
+        $manifest['abilities']['pupils.read_sensitive'] = self::ability('Besonders schützenswerte Felder lesen', ['inheritable' => false, 'delegable' => false,
+            'protection' => 'privileged', 'sensitive' => true, 'approval' => true, 'step_up' => true]);
+        $manifest['roles']['contact'] = ['pupils.contact', 'pupils.read', 'pupils.read_sensitive'];
+        config(['eduksx.access' => $manifest]);
+    }
+
+    /** E77 p (#297): Ein Wechsel der Einstufung wird mit den betroffenen Rollen gemeldet, bevor er wirkt; mit der Freigabe enden die Delegationen, Zuweisungen bleiben. */
+    public function test_reclassified_right_is_reported_and_delegations_end(): void
+    {
+        $delegation = self::elevated();
+        $this->assertTrue(self::allowed('pupils.read_protected', true));
+        $assignments = DB::table('access_assignments')->whereNull('delegated_from')->orderBy('id')->get()->toJson();
+        Event::fake([RightsReclassified::class]);
+        $this->assertSame([], ManifestReleases::reclassified(self::ORG));
+
+        self::reclassify();
+        $changes = [['from' => 'pupils.read_protected', 'to' => 'pupils.read_sensitive', 'module_roles' => ['contact'], 'function_roles' => ['pedagogy.class_teacher']]];
+        $this->assertSame($changes, ManifestReleases::reclassified(self::ORG));
+        $id = ManifestReleases::release(self::ORG, 'konto-8');
+        Event::assertDispatched(RightsReclassified::class, fn (RightsReclassified $e): bool => $e->organizationId === self::ORG && $e->changes === $changes);
+        // vor dem Wirksamwerden: gemeldet, noch nichts geändert
+        $this->assertSame(ManifestReleases::REQUESTED, ManifestReleases::state(self::ORG, $id));
+        $this->assertFalse(self::allowed('pupils.read_protected', true));
+        $this->assertFalse(self::allowed('pupils.read_sensitive', true));
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($delegation));
+        ManifestReleases::sync();
+        Event::assertDispatchedTimes(RightsReclassified::class, 1);   // je Stand einmal
+
+        ManifestReleases::approve($id, 'konto-1');
+        $this->assertTrue(self::allowed('pupils.read_sensitive', true));
+        $this->assertSame(Assignments::REVOKED, Assignments::state($delegation));
+        $this->assertSame(2, DB::table('security_events')->where('action', 'access.delegation.ended')->count());
+        $this->assertSame($assignments, DB::table('access_assignments')->whereNull('delegated_from')->orderBy('id')->get()->toJson());
+        $this->assertSame([], ManifestReleases::reclassified(self::ORG));
+        $entry = DB::table('security_events')->where('action', 'access.manifest.reclassified')->sole();
+        $this->assertStringContainsString('pupils.read_protected', (string) $entry->details);
+    }
+
+    /** E77 p (#297): Auch mit «von selbst freigeben» und nach einem weiteren Update geht der Wechsel nicht verloren; die Meldung kommt mit dem täglichen Lauf. */
+    public function test_reclassification_survives_auto_release(): void
+    {
+        $delegation = self::elevated(auto: true);
+        Event::fake([RightsReclassified::class]);
+        self::reclassify();
+        self::update(['reader' => ['pupils.read', 'pupils.list']]);
+        $this->assertSame(1, ManifestReleases::sync());   // gibt nur `pupils.list` frei
+        Event::assertDispatchedTimes(RightsReclassified::class, 1);
+        $this->assertFalse(self::allowed('pupils.read_protected', true));
+        $this->assertFalse(self::allowed('pupils.read_sensitive', true));
+        $this->assertCount(1, ManifestReleases::reclassified(self::ORG));
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($delegation));
+
+        ManifestReleases::approve(ManifestReleases::release(self::ORG, 'konto-8'), 'konto-1');
+        $this->assertSame(Assignments::REVOKED, Assignments::state($delegation));
+    }
+
+    /** E77 p (#297): Kommt das neue Recht erst mit einem späteren Update und in einer anderen Modulrolle, fällt der Wechsel trotzdem auf. */
+    public function test_reclassification_across_two_updates_is_found(): void
+    {
+        $delegation = self::elevated();
+        Event::fake([RightsReclassified::class]);
+        self::update(['contact' => ['pupils.contact', 'pupils.read', 'reports.read']]);   // erstes Update: Recht weg, etwas anderes neu
+        ManifestReleases::approve(ManifestReleases::release(self::ORG, 'konto-8'), 'konto-1');
+        Event::assertNotDispatched(RightsReclassified::class);
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($delegation));
+        $this->assertFalse(self::allowed('pupils.read_protected', true));
+
+        self::reclassify();
+        $manifest = (array) config('eduksx.access');
+        $manifest['roles'] = [...array_diff_key((array) $manifest['roles'], ['contact' => 1]), 'carer' => $manifest['roles']['contact']];
+        $manifest['function_roles'] = ['pedagogy.teacher' => ['reader'], 'pedagogy.class_teacher' => ['carer']];
+        config(['eduksx.access' => $manifest]);
+        $this->assertSame([['from' => 'pupils.read_protected', 'to' => 'pupils.read_sensitive', 'module_roles' => ['contact'], 'function_roles' => ['pedagogy.class_teacher']]],
+            ManifestReleases::reclassified(self::ORG));
+        ManifestReleases::approve(ManifestReleases::release(self::ORG, 'konto-8'), 'konto-1');
+        $this->assertSame(Assignments::REVOKED, Assignments::state($delegation));
+        $this->assertSame([], ManifestReleases::reclassified(self::ORG));
+    }
+
+    /** E77 p (#297): Kam die Meldung nicht an, wirkt das neue Recht nicht; der tägliche Lauf meldet erneut. */
+    public function test_release_waits_for_the_report(): void
+    {
+        self::elevated();
+        $fails = true;
+        $received = 0;
+        Event::listen(RightsReclassified::class, function () use (&$fails, &$received): void {
+            if ($fails) {
+                throw new \RuntimeException('Mailversand gestört');
+            }
+            $received++;
+        });
+        self::reclassify();
+        $id = ManifestReleases::release(self::ORG, 'konto-8');
+        $this->assertStringContainsString('noch nicht gemeldet', implode(' ', self::refused(fn () => ManifestReleases::approve($id, 'konto-1'))));
+        $this->assertFalse(self::allowed('pupils.read_sensitive', true));
+
+        $fails = false;
+        ManifestReleases::sync();
+        ManifestReleases::sync();
+        $this->assertSame(1, $received);
+        ManifestReleases::approve($id, 'konto-1');
+        $this->assertTrue(self::allowed('pupils.read_sensitive', true));
+    }
+
+    /** E77 p (#297): Fällt nur ein Recht weg oder kommt nur eines dazu, ist das kein Wechsel der Einstufung. */
+    public function test_only_a_change_of_group_counts_as_reclassified(): void
+    {
+        $before = ['a' => ['x.read_protected' => '1', 'x.write_protected' => '1'], 'b' => ['x.read_protected' => '1'], 'c' => ['x.read_sensitive' => '1']];
+        $this->assertSame([], ManifestRelease::reclassified($before, ['a' => ['x.write_protected' => '1'], 'b' => [], 'c' => ['x.read_sensitive' => '1']]));
+        $this->assertSame([], ManifestRelease::reclassified($before, [...$before, 'd' => ['x.read_sensitive' => '1', 'y.read_sensitive' => '1']]));
+        $this->assertSame([['from' => 'x.read_protected', 'to' => 'x.read_sensitive', 'module_roles' => ['a', 'b']]],
+            ManifestRelease::reclassified($before, ['a' => ['x.read_sensitive' => '1', 'x.write_protected' => '1'], 'b' => [], 'c' => ['x.read_sensitive' => '1']]));
+    }
+
     /** R28: Ohne freigegebenen Stand gibt keine Modulrolle ein Recht; den ersten hält die Installation mit Auftragsreferenz fest. */
     public function test_without_baseline_nothing_is_granted(): void
     {
@@ -232,9 +369,9 @@ final class ManifestReleasesTest extends TestCase
         $this->assertNotSame([], self::refused(fn () => ManifestReleases::release(self::ORG, 'konto-8')));
 
         $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG])->assertFailed();   // ohne Auftrag
-        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/120'])->assertSuccessful();
+        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/120', '--kuerzel' => 'ab'])->assertSuccessful();
         $this->assertTrue(self::allowed('pupils.contact'));
-        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/121'])->assertFailed();   // nur der erste Stand
+        $this->artisan('eduksx:manifest-freigeben', ['organisation' => self::ORG, '--auftrag' => 'SP-2026/121', '--kuerzel' => 'ab'])->assertFailed();   // nur der erste Stand
         $this->assertSame('SP-2026/120', DB::table('access_manifest_releases')->where('state', 'active')->value('reference'));
     }
 

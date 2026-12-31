@@ -5,6 +5,7 @@ namespace EduKSX\Core\Backup;
 use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Database\Connection;
@@ -61,6 +62,7 @@ final class BackupWriter
         }
         $id = (string) Str::uuid7();
         $target = ['type' => 'backup', 'id' => $id];
+        $connection ??= self::connectionName('connection');
 
         /** @var Connection $db */
         $db = DB::connection($connection);
@@ -75,6 +77,10 @@ final class BackupWriter
             // in einer offenen Transaktion gäbe es keinen konsistenten Schnappschuss (SI6); nur die Tests des Core laufen so
             if ($db->transactionLevel() > 0 && ! app()->runningUnitTests()) {
                 throw new BackupRefused('Keine Sicherung innerhalb einer offenen Transaktion.', 'transaction');
+            }
+            if (RowSecurity::restricted($connection)) {
+                // sonst fehlten Zeilen, ohne dass es jemand merkt (#566)
+                throw new BackupRefused('Dieser Datenbankzugang sieht nicht alle Zeilen (Row-Level Security). Für die Sicherung braucht es einen eigenen, nur lesenden Zugang (EDUKSX_BACKUP_CONNECTION, DB-Standard B5).', 'row_security');
             }
             $publicKey = BackupCipher::configuredKey();
         } catch (BackupRefused $e) {
@@ -181,6 +187,7 @@ final class BackupWriter
             if ($own) {
                 $db->beginTransaction();
                 $db->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+                $db->statement('SET LOCAL row_security = off');   // zweite Sicherung: abbrechen statt Zeilen weglassen
             }
             try {
                 $pdo = $db->getPdo();
@@ -337,6 +344,18 @@ final class BackupWriter
         }
 
         return array_values(array_unique(array_filter($tables, fn (mixed $table): bool => is_string($table) && $table !== '')));
+    }
+
+    /**
+     * Verbindung aus `eduksx.backups` (`connection` zum Lesen, `restore_connection` zum Zurückspielen); null: die der Anwendung.
+     *
+     * @internal
+     */
+    public static function connectionName(string $key): ?string
+    {
+        $name = config('eduksx.backups.'.$key);
+
+        return is_string($name) && $name !== '' ? $name : null;
     }
 
     /**

@@ -1,0 +1,79 @@
+{
+  "manifest_version": "1",
+  "module": "glossary",
+  "name": "EduKSX-Glossary",
+  "version": "1.1.0",
+  "operation_mode": "central",
+  "api_versions": [
+    "v1"
+  ],
+  "standards": {
+    "db": "1.2.1",
+    "api": "1.1.1"
+  },
+  "roles": [
+    "reader",
+    "platform_operator"
+  ],
+  "access": {
+    "schema": 2,
+    "mode": "hybrid",
+    "abilities": {
+      "terms.read": {
+        "inheritable": true,
+        "delegable": true,
+        "protection": "normal",
+        "category": "functional",
+        "actors": [
+          "person"
+        ],
+        "sensitive": false,
+        "approval": false,
+        "step_up": false,
+        "expiry_required": false,
+        "audit": false,
+        "scope_types": [
+          "organization",
+          "site"
+        ],
+        "label": "Begriffe lesen"
+      },
+      "users.manage": {
+        "inheritable": false,
+        "delegable": false,
+        "protection": "privileged",
+        "category": "access",
+        "actors": [
+          "person"
+        ],
+        "sensitive": false,
+        "approval": false,
+        "step_up": true,
+        "expiry_required": true,
+        "audit": true,
+        "scope_types": [],
+        "label": "Konten verwalten",
+        "context": "platform"
+      }
+    },
+    "roles": {
+      "reader": [
+        "terms.read"
+      ],
+      "platform_operator": [
+        "users.manage"
+      ]
+    },
+    "function_roles": {
+      "pedagogy.teacher": [
+        "reader"
+      ]
+    },
+    "operator_role": "platform_operator",
+    "grant_ability": "platform_operator"
+  },
+  "urls": {
+    "up": "/up",
+    "health": "/health"
+  }
+}

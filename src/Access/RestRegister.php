@@ -35,7 +35,8 @@ use Throwable;
  * 4. Kennt die Datenbank das Register gar nicht oder passt die Kette nicht, hilft nur ein ausdrücklicher Auftrag:
  *    `eduksx:ruheregister --alles-ruhen` lässt alle lokalen Zuweisungen ruhen.
  *
- * Gekürzt wird das Register nie; das Verfahren dafür ist offen (Auflage A8).
+ * 5. Der tägliche Lauf kürzt das Register ({@see shorten()}, #559), sobald der Betrieb die Aufbewahrung seiner Sicherungen
+ *    einträgt (`eduksx.rest_register.backup_days`); ohne diese Angabe nie.
  *
  * @experimental
  */
@@ -69,6 +70,12 @@ final class RestRegister
     private const VOID = 'void';
 
     private const KINDS = [self::ASSIGNMENT, self::PLATFORM, self::REVOKED, self::LINKED, self::UNLINKED, self::LED, self::RELEASED];
+
+    /** Beim Kürzen: ID einer Zeile ohne Inhalt; sie hält nur eine Stelle im Register fest ({@see plan()}). */
+    private const MARK = '-';
+
+    /** So viele Tage bleiben Einträge mindestens (KONZEPT-DATENSICHERUNG SI14; Frist ZU PRÜFEN, EduKSX-Architektur #22). */
+    public const MIN_DAYS = 30;
 
     /** Warum der Pflichtlauf offen ist: Sicherung zurückgespielt bzw. nur alles ruhen gelassen. */
     private const RESTORED = 'restored';
@@ -349,7 +356,7 @@ final class RestRegister
             }
             // die erste Zeile, die die Datenbank nicht kennt: eben erst geschrieben gehört sie zu einer laufenden Transaktion
             $found = hash_equals($known, $header);
-            foreach (self::file()->read() as $hash => $entry) {
+            foreach (self::entries() as $hash => $entry) {
                 if ($found) {
                     return ! is_string($entry['w'] ?? null) || CarbonImmutable::parse($entry['w'])->lessThan(CarbonImmutable::now()->subSeconds(self::TOLERANCE));
                 }
@@ -396,6 +403,8 @@ final class RestRegister
         if (! self::applies()) {
             return 0;
         }
+
+        self::repair();
 
         return DB::transaction(function (): int {
             $known = self::position(true);
@@ -492,7 +501,7 @@ final class RestRegister
         $complete = $moved = false;
         try {
             $complete = $known !== null && hash_equals($known, self::file()->header()['hash']);
-            foreach (self::file()->read() as $hash => $entry) {
+            foreach (self::entries() as $hash => $entry) {
                 $entries[$hash] = $entry;
                 $complete = $complete || ($known !== null && hash_equals($known, $hash));
             }
@@ -514,6 +523,205 @@ final class RestRegister
         }
 
         return [$complete, $moved, $content['revoked'], $unlinked];
+    }
+
+    /**
+     * Zeilen unter der Kennung, die eine Sicherung kennen kann: Beim Kürzen neu geschriebene behalten jene von früher (`h`).
+     *
+     * @return iterable<string, array<array-key, mixed>>
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    private static function entries(): iterable
+    {
+        foreach (self::file()->read() as $hash => $entry) {
+            yield is_string($entry['h'] ?? null) ? $entry['h'] : $hash => $entry;
+        }
+    }
+
+    /**
+     * Aufbewahrung der Sicherungen in Tagen, wie sie der Betrieb eingetragen hat; null ohne oder mit ungültiger Angabe.
+     * Massgebend ist die älteste Sicherung, die sich noch zurückspielen lässt, auch an einem anderen Ort.
+     */
+    public static function backupDays(): ?int
+    {
+        $days = filter_var(config('eduksx.rest_register.backup_days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 3660]]);
+
+        return is_int($days) ? $days : null;
+    }
+
+    /**
+     * Einträge kürzen, die keine Sicherung mehr braucht (MX6 c, #559); läuft täglich. Es bleiben: alles, was jünger ist als die älteste
+     * Sicherung (mindestens {@see MIN_DAYS} Tage und so lange wie die Sicherungen des Core, dazu ein Tag Reserve), und was noch gilt
+     * (ruht, verknüpft, von Ident geführt). Abgelöste Register (`alt-…`) gehen nach derselben Frist. Ohne Angabe des Betriebs, bei offenem
+     * Pflichtlauf und bei einem Rückstand der Datenbank ändert der Lauf nichts.
+     *
+     * @return int Anzahl der entfernten Einträge
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public static function shorten(): int
+    {
+        if (! self::enabled() || self::position() === null) {
+            return 0;
+        }
+        $days = self::backupDays();
+        if ($days === null) {
+            Log::warning('eduksx.rest_register.backup_days_missing');
+
+            return 0;
+        }
+        self::repair();
+        self::forget();
+        if (self::paused()) {
+            return 0;
+        }
+        $before = CarbonImmutable::now('UTC')->subDays(max(self::MIN_DAYS, $days, (int) config('eduksx.backups.retention_days', 0)) + 1);
+        $archive = null;
+        try {
+            return DB::transaction(function () use ($before, &$archive): int {
+                $known = self::position(true);   // hält zugleich jeden anderen Schritt am Register an
+                if ($known === null || ! hash_equals($known, self::file()->position())) {
+                    return 0;
+                }
+                self::file()->header();   // ganz vorhanden: Ein liegen gebliebener Entwurf wird nicht mehr gebraucht
+                self::file()->discardDrafts();
+                $registers = self::file()->discardBefore($before);
+                [$keep, $removed] = self::plan($before);
+                if ($removed > 0) {
+                    $since = self::file()->header()['since'];
+                    // die letzte Zeile ist immer neu: Ihre Kennung kennt nur diese Datenbank, nie eine Sicherung von vorher
+                    $archive = self::file()->replace([...$keep, ['kind' => self::VOID, 'id' => self::MARK, 'at' => self::zulu(), 'w' => self::zulu()]], $since->max($before));
+                    self::settle(self::file()->position());
+                }
+                if ($removed > 0 || $registers > 0) {
+                    self::log('access.rest_register.shortened', ['removed' => $removed, 'registers' => $registers]);
+                }
+                if ($archive !== null) {
+                    $old = $archive;
+                    DB::afterCommit(fn () => self::file()->discard($old));
+                }
+
+                return $removed;
+            });
+        } catch (Throwable $e) {
+            if ($archive !== null && is_dir($archive)) {
+                self::file()->restore($archive);
+            }
+            self::forget();
+            throw $e;
+        }
+    }
+
+    /**
+     * Was bleibt und wie viele Einträge wegfallen. Die letzte alte Zeile bleibt immer, notfalls ohne Inhalt: Die älteste
+     * Sicherung kennt genau sie, auch wenn danach lange nichts geschah.
+     *
+     * @return array{0: list<array<string, string>>, 1: int}
+     */
+    private static function plan(CarbonImmutable $before): array
+    {
+        $entries = [...self::entries()];
+        $valid = self::valid($entries);
+        $group = fn (array $entry): string => match ($entry['kind'] ?? null) {
+            self::LINKED, self::UNLINKED => 'account',
+            self::LED, self::RELEASED => 'organization',
+            default => (string) ($entry['kind'] ?? ''),
+        }.'|'.strtolower((string) ($entry['id'] ?? ''));
+        $last = $recent = [];
+        $anchor = null;
+        foreach ($entries as $hash => $entry) {
+            // ohne lesbaren Zeitpunkt des Schreibens bleibt die Zeile
+            $old = is_string($entry['w'] ?? null) && CarbonImmutable::parse($entry['w'])->lessThan($before);
+            if ($old) {
+                $anchor = $hash;
+            }
+            if (isset($valid[$hash])) {
+                $old ? $last[$group($entry)] = $hash : $recent[$group($entry)] = true;
+            }
+            $entries[$hash]['old'] = $old;
+        }
+        $current = self::current();
+        $keep = [];
+        $removed = 0;
+        $reached = false;
+        foreach ($entries as $hash => $entry) {
+            $key = $group($entry);
+            $stays = ! $entry['old'] || (($last[$key] ?? null) === $hash
+                && (isset($recent[$key]) || (isset($current[$key]) && in_array($entry['kind'], [self::ASSIGNMENT, self::PLATFORM, self::LINKED, self::LED], true))));
+            unset($entry['old']);
+            if (! $stays) {
+                $removed += $entry['kind'] === self::VOID ? 0 : 1;
+                if ($hash !== $anchor) {
+                    continue;
+                }
+                $entry = ['kind' => self::VOID, 'id' => self::MARK, 'at' => $entry['w'], 'w' => $entry['w']];
+            }
+            // Eine frühere Kennung trägt erst die Marke und was danach kam: Kennt die Datenbank nur eine Zeile davor, fehlt dazwischen
+            // Entferntes; ihr Stand darf dann nicht als bekannt gelten
+            $reached = $reached || $anchor === null || $hash === $anchor;
+            unset($entry['h']);
+            $keep[] = [...array_filter($entry, is_string(...)), ...($reached ? ['h' => $hash] : [])];
+        }
+
+        return [$keep, $removed];
+    }
+
+    /** Endete der Prozess mitten im Ersetzen des Registers, das bisherige zurückholen, wenn es genau den Stand der Datenbank trägt. */
+    private static function repair(): void
+    {
+        DB::transaction(function (): void {
+            $known = self::position(true);
+            if ($known !== null && self::file()->enabled() && self::file()->recover($known)) {
+                self::forget();
+                Log::warning('eduksx.rest_register.recovered');
+            }
+        });
+    }
+
+    /** @return array<string, true> Was heute ruht, verknüpft ist oder von Ident geführt wird: Gruppe und ID wie in {@see plan()} */
+    private static function current(): array
+    {
+        $current = [];
+        foreach (DormantAssignments::open() as [$platform, $id]) {
+            $current[($platform ? self::PLATFORM : self::ASSIGNMENT).'|'.strtolower($id)] = true;
+        }
+        if (KnownTables::has(Federation::TABLE)) {
+            $issuer = IdentAccounts::issuerOrFail();   // ohne Ident zählt jede Verknüpfung: Das Ruhen überdauert das Ausschalten
+            foreach (DB::table(Federation::TABLE)->when($issuer !== null, fn ($query) => $query->where('issuer', $issuer))->distinct()->pluck('account_id') as $id) {
+                $current['account|'.strtolower((string) $id)] = true;
+            }
+        }
+        foreach ([AccessState::PLATFORM, ...IdentTransitions::led()] as $id) {   // der Beginn der Plattform bleibt immer (MX7)
+            $current['organization|'.strtolower($id)] = true;
+        }
+
+        return $current;
+    }
+
+    private static function zulu(): string
+    {
+        return CarbonImmutable::now('UTC')->toIso8601ZuluString();
+    }
+
+    /**
+     * Stand für die Systemprüfung (#559); leer, solange kein Register eingerichtet ist.
+     *
+     * @return list<array{0: 'ok'|'warning'|'error', 1: string}>
+     */
+    public static function health(): array
+    {
+        if (! KnownTables::has(self::TABLE) || (self::position() === null && ! self::file()->started())) {
+            return [];
+        }
+        if (self::behind()) {
+            return [['error', 'Das Register ist nicht lesbar oder weiter als die Datenbank: Es wirken nur Notfallkonten. Mit eduksx:ruheregister prüfen.']];
+        }
+        $days = self::backupDays();
+
+        return [$days === null
+            ? [app()->environment(AccessState::BESIDE_ENVIRONMENTS) ? 'warning' : 'error', 'Aufbewahrung der Sicherungen fehlt: EDUKSX_REST_REGISTER_BACKUP_DAYS setzen (Alter der ältesten Sicherung in Tagen). Bis dahin wird nichts gekürzt, und im Betrieb wirken neben Ident keine lokalen Rollen.']
+            : ['ok', "Einträge werden nach {$days} Tagen gekürzt, frühestens nach ".self::MIN_DAYS.'.']];
     }
 
     /**
@@ -653,7 +861,7 @@ final class RestRegister
     {
         $found = hash_equals($known, self::file()->header()['hash']);
         $entries = [];
-        foreach (self::file()->read() as $hash => $entry) {
+        foreach (self::entries() as $hash => $entry) {
             $found = $found || hash_equals($known, $hash);
             $entries[$hash] = $entry;
         }
@@ -741,6 +949,10 @@ final class RestRegister
             foreach (DB::table(Federation::TABLE)->where('issuer', $issuer)->orderBy('id')->get(['account_id', 'linked_at']) as $link) {
                 self::record(self::LINKED, (string) $link->account_id, self::linkedAt((string) $link->linked_at));
             }
+        }
+        $platform = IdentTransitions::startedAt(AccessState::PLATFORM);
+        if ($platform !== null) {
+            self::record(self::LED, AccessState::PLATFORM, $platform);
         }
         foreach (IdentTransitions::led() as $organizationId) {
             $ident = IdentTransitions::identOrganization($organizationId);

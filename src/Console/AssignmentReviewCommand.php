@@ -8,9 +8,11 @@ use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\ManifestReleases;
 use EduKSX\Core\Access\PlatformAssignments;
+use EduKSX\Core\Access\PlatformCutover;
 use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Service\ServicePlatformRoles;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -43,6 +45,15 @@ final class AssignmentReviewCommand extends Command
             if ($dormant['rested'] + $dormant['ended'] > 0) {
                 $this->line("Ruhende Zuweisungen: neu {$dormant['rested']}, nach der Frist beendet {$dormant['ended']}.");
             }
+        }
+        if (AccessState::enabled()) {
+            $services = ServicePlatformRoles::run();
+            if ($services['announced'] + $services['revoked'] > 0) {
+                $this->line("Servicekonten mit lokaler Plattformrolle: angekündigt {$services['announced']}, Tokens widerrufen {$services['revoked']}.");
+            }
+        }
+        if (AccessState::enabled() && PlatformCutover::remind()) {
+            $this->line('Gemeldet: Lokale Plattformrollen ruhen bald, weil EduKSX-Ident angeschlossen ist.');
         }
         if (! AccessState::enabled() || ! AccessState::local() || ! Schema::hasTable('access_assignments')) {
             $this->line('Nichts zu tun: nur im lokalen Betrieb mit eingeschaltetem Sperrstand und den Tabellen der Zuweisungen.');

@@ -15,9 +15,11 @@ use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
 use EduKSX\Core\Federation\TokenSet;
+use EduKSX\Core\Module;
 use Firebase\JWT\JWT;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Cache\Store;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Encryption\Encrypter;
@@ -931,16 +933,24 @@ final class IdentClaims
      */
     public static function prune(): int
     {
-        $store = Cache::getStore();
+        return self::pruneStore(Cache::getStore(), Cache::getDefaultDriver(), [self::PREFIX, AccountOffer::PREFIX]);
+    }
+
+    /**
+     * @internal auch für {@see AccessOrigin::prune()}
+     *
+     * @param  list<string>  $prefixes
+     */
+    public static function pruneStore(Store $store, string $name, array $prefixes): int
+    {
         if (! $store instanceof DatabaseStore) {
             return 0;
         }
-        $name = config('cache.default');
-        $table = config('cache.stores.'.(is_string($name) ? $name : '').'.table', 'cache');
+        $table = config('cache.stores.'.$name.'.table', 'cache');
 
         return $store->getConnection()->table(is_string($table) ? $table : 'cache')
-            ->where(function (Builder $query) use ($store): void {
-                foreach ([self::PREFIX, AccountOffer::PREFIX] as $prefix) {
+            ->where(function (Builder $query) use ($store, $prefixes): void {
+                foreach ($prefixes as $prefix) {
                     $query->orWhere('key', 'like', $store->getPrefix().$prefix.'%');
                 }
             })
@@ -1056,5 +1066,28 @@ final class IdentClaims
                 Cache::forget($key);
             }
         }
+    }
+
+    /**
+     * Nennt das geprüfte Token die Betriebsrolle dieses Moduls, jetzt gültig und nicht gesperrt (KONZEPT-ROLLEN §8p PE3)? Fehlt etwas
+     * oder ist der Stand von Ident veraltet: nein.
+     *
+     * @internal für das Verknüpfen
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    public static function namesOperator(#[\SensitiveParameter] array $claims, string $audience): bool
+    {
+        if (! AccessState::enabled() || ! AccessState::beside() || ! isset($claims['eduksx_platform']) || AccessState::isStale(AccessState::PLATFORM, AccessState::IDENT)) {
+            return false;
+        }
+        try {
+            $claim = PlatformClaim::read(self::withObjects(array_intersect_key($claims, array_flip([...self::KEEP, 'eduksx_orgs']))), Module::key(), $audience, CarbonImmutable::now());
+        } catch (InvalidRoleClaim) {
+            return false;
+        }
+        $role = PlatformAssignments::operatorRole();
+
+        return $claim->actor === RoleClaim::PERSON && array_filter(AccessState::allowedPlatform($claim), fn (PlatformEntry $entry): bool => $entry->role === $role) !== [];
     }
 }

@@ -247,8 +247,9 @@ final class PasskeyRequirementTest extends TestCase
         $this->artisan('eduksx:passkey-pflicht', ['--nachfuehren' => true])->expectsOutputToContain('Pflicht eingeschaltet')->assertSuccessful();
         $this->artisan('eduksx:passkey-pflicht')->expectsOutputToContain('Stand: on')->assertSuccessful();
         $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off'])->assertFailed();
-        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'on', '--auftrag' => 'A-1'])->assertFailed();
-        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1'])->assertSuccessful();
+        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'on', '--auftrag' => 'A-1', '--kuerzel' => 'ab'])->assertFailed();
+        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1'])->assertFailed();
+        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1', '--kuerzel' => 'ab'])->assertSuccessful();
         $this->assertFalse($this->requirement()->maintain()['enabled'], 'ausgeschaltet bleibt aus');
         $this->artisan('eduksx:passkey-pflicht')->expectsOutputToContain('Stand: off')->assertSuccessful();
     }
@@ -509,6 +510,7 @@ final class PasskeyRequirementTest extends TestCase
             ['keine Ausnahme', fn (): Request => $this->request($admin), $this->user(4, 'admin'), 30],
             ['keine Ausnahme', fn (): Request => $this->request($admin), $this->user(5, values: ['privileged' => true]), 30],
             ['keine Ausnahme', fn (): Request => $this->request($admin), $this->user(6, values: ['emergency' => true]), 30],
+            ['keine Ausnahme', fn (): Request => $this->request($admin), $this->user(9, 'admin', values: ['privileged' => false]), 30],   // das Modul stuft zu tief ein
             ['keine Ausnahme', fn (): Request => $this->request($admin), $this->user(7, values: ['groups' => 'student']), 30],
             ['gibt es nicht', fn (): Request => $this->request($admin), $this->user(8, values: ['organization_id' => self::OTHER_ORG]), 30],
         ] as [$message, $request, $target, $days]) {
@@ -715,6 +717,28 @@ final class PasskeyRequirementTest extends TestCase
         $request->session()->put(PasskeySetup::SESSION, $old);
         $this->assertDenied('bei der Verwaltung', fn () => $this->finish($request));
         $this->assertSame(2, Passkeys::count($user->id));
+    }
+
+    /** ZF9: Eine abgelaufene Frist ist kein Sicherheitsvorfall; ein geschütztes Konto entsperrt darum eine Person allein. */
+    public function test_geschuetztes_konto_nach_der_frist_entsperren(): void
+    {
+        $admin = $this->on();
+        $user = $this->user(2, values: ['privileged' => true]);
+        $this->later(98);
+        $this->assertSame(1, $this->requirement()->maintain()['deactivated']);
+        $this->assertSame('no_passkey', $user->refresh()->lock_reason);
+        app(AccountManagement::class)->unlock($this->request($admin), $user->id);
+        $this->assertNull($user->refresh()->lock_reason);
+        $this->assertSame(PasskeyStep::Link, $this->step($user, code: true), 'zurück nur mit Zurücksetzen');
+    }
+
+    public function test_notausgang_geht_auch_bei_gestoertem_protokoll(): void
+    {
+        $this->on();
+        Schema::drop(SecurityLog::table());
+        Schema::create(SecurityLog::table(), fn (Blueprint $t) => $t->id());
+        $this->artisan('eduksx:passkey-pflicht', ['stand' => 'off', '--auftrag' => 'A-1', '--kuerzel' => 'ab'])->assertSuccessful();
+        $this->assertNull(PasskeyRequirement::enabledAt());
     }
 
     public function test_konto_geloescht_und_aufraeumen(): void

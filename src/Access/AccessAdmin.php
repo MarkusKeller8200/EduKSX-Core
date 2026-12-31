@@ -143,7 +143,7 @@ final class AccessAdmin
     /**
      * Welche Seiten die Navigation dieser Person zeigt: nur, was sie mit ihren Rechten auch öffnen kann.
      *
-     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool, module_roles: bool}
+     * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool, handover: bool, module_roles: bool, authority: bool}
      */
     public static function navigation(Request $request): array
     {
@@ -168,18 +168,25 @@ final class AccessAdmin
             return false;
         };
 
+        $desk = app(AssignmentDesk::class);   // über Zuweisungen entscheidet die Umsetzung des Vertrags (#516)
+        $actor = $who !== null ? new AccessActor($who['organization'], $who['account']) : null;
+
         return [
             'index' => $any(AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ),
-            'assignments' => $steps(AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE),
+            'assignments' => $desk instanceof LocalAssignmentDesk
+                ? $steps(AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE)
+                : $actor !== null && ($desk->mayRead($actor) || $desk->mayRequest($actor) || $desk->mayReview($actor)),
             'roles' => $any(AccessAdministration::ROLES_READ),
             'mapping' => $any(AccessAdministration::MAPPINGS_READ),
-            'reviews' => $steps(AccessAdministration::REVIEWS_MANAGE),
+            'reviews' => $actor !== null && app(ReviewDesk::class)->mayConfirm($actor),
             'inspector' => $any(AccessAdministration::INSPECTOR_USE),
             'audit' => $any(AccessAdministration::AUDIT_READ),
             'holds' => $any(AccessAdministration::AUDIT_HOLD),
             'platform' => self::available() && ($account = self::account($request)) !== null && PlatformAssignments::enabled()
                 && (PlatformAssignments::isOperator($account) || PlatformAssignments::isGranter($account)),
             'proposals' => RoleProposals::installed() && $any(AccessAdministration::ASSIGNMENTS_CREATE),
+            'authority' => $who !== null && ApprovingAuthority::is($who['organization'], $who['account']),
+            'handover' => RoleHandover::offered($request),
             'module_roles' => ModuleRoles::offered($request),   // ob die Person vergeben darf, sagt erst Ident (VM22 b)
         ];
     }

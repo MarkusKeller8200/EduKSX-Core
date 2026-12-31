@@ -6,8 +6,9 @@ namespace EduKSX\Core\System;
  * Werte aus der Umgebung (`.env` bzw. compose) zum Ansehen auf der Systemseite (#93, aus dem Glossary). Nur lesen:
  * Die Anwendung schreibt die Umgebung des Servers nie. Geheimnisse erscheinen nur als «gesetzt / nicht gesetzt»; als
  * geheim gilt, was das Modul so kennzeichnet, und immer jeder Name mit KEY, SECRET, PASS, PWD, TOKEN, DSN, CREDENTIAL,
- * PRIVATE, AUTH, SALT oder COOKIE. Zugangsdaten in Adressen (`user:pass@`) werden ausgeblendet. Mit `NAME_FILE`
- * erscheint nur, dass der Wert aus einer Datei kommt, nie Pfad oder Inhalt.
+ * PRIVATE, AUTH, SALT oder COOKIE. In Adressen sind Zugangsdaten, Werte der Abfrage und Anker verborgen; eine Adresse,
+ * die sich nicht eindeutig lesen lässt, gilt ganz als geheim (#608). Mit `NAME_FILE` erscheint nur, dass der Wert aus
+ * einer Datei kommt, nie Pfad oder Inhalt.
  *
  * Core bringt die gemeinsamen Werte mit ({@see DEFAULT_ITEMS}); das Modul ergänzt eigene über `eduksx.system.environment`
  * (Liste von `[Name, Gruppe, geheim, Bedeutung]`).
@@ -41,6 +42,8 @@ final class EnvironmentOverview
         ['EDUKSX_EVENTS_SOURCES', 'Plattform', false, 'erlaubte Absender der Ereignisse'],
         ['EDUKSX_IDENT_URL', 'Plattform', false, 'Adresse von EduKSX-Ident'],
         ['EDUKSX_IDENT_TOKEN', 'Plattform', true, 'Dienst-Token des Moduls bei Ident'],
+        ['EDUKSX_IDENT_HANDOVER_TOKEN', 'Plattform', true, 'Dienst-Token nur für die Übergabe lokaler Rollen an Ident'],
+        ['EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS', 'Plattform', false, 'Schulen, die lokale Rollen an Ident übergeben'],
     ];
 
     private const SECRET_PATTERN = '/(KEY|SECRET|PASS|PWD|_PW$|TOKEN|DSN|CREDENTIAL|PRIVATE|AUTH|SALT|COOKIE)/i';
@@ -63,6 +66,12 @@ final class EnvironmentOverview
             $value = getenv($name);
             $fromFile = ($value === false || $value === '') && getenv($name.'_FILE') !== false;
             $set = $fromFile || ($value !== false && $value !== '');
+            $shown = null;
+            if ($set && ! $secret && ! $fromFile) {
+                // zuerst verbergen, dann kürzen: Ein abgeschnittenes «@» würde Zugangsdaten sichtbar machen
+                $shown = self::withoutCredentials((string) $value);
+                $secret = $shown === null;
+            }
             $out[] = [
                 'name' => $name,
                 'group' => $group,
@@ -70,16 +79,48 @@ final class EnvironmentOverview
                 'meaning' => $meaning,
                 'set' => $set,
                 'from_file' => $fromFile,
-                'value' => $set && ! $secret && ! $fromFile ? self::withoutUserinfo(mb_substr((string) $value, 0, 200)) : null,
+                'value' => $shown === null ? null : mb_substr($shown, 0, 200),
             ];
         }
 
         return $out;
     }
 
-    /** Zugangsdaten in Adressen (`scheme://user:pass@host`) ausblenden. */
-    private static function withoutUserinfo(string $value): string
+    /**
+     * Wert ohne Zugangsdaten. Eine Liste mit Komma prüft jedes Stück einzeln; `null`, wenn ein Stück Zugangsdaten
+     * enthalten könnte und sich nicht eindeutig lesen lässt.
+     */
+    private static function withoutCredentials(string $value): ?string
     {
-        return (string) preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@\s]*@#i', '$1***@', $value);
+        if (! str_contains($value, '://')) {
+            // «benutzer:passwort@server» ohne Schema; eine gewöhnliche Mailadresse hat keinen Doppelpunkt davor
+            return preg_match('/:.*@/s', $value) === 1 ? null : $value;
+        }
+        $parts = [];
+        foreach (explode(',', $value) as $part) {
+            $address = self::maskedAddress(trim($part));
+            if ($address === null) {
+                return null;
+            }
+            $parts[] = $address;
+        }
+
+        return implode(',', $parts);
+    }
+
+    private static function maskedAddress(string $address): ?string
+    {
+        // Schema, Zugangsdaten, Server mit Port, Pfad, Abfrage, Anker. Ein «@» ausserhalb der Zugangsdaten deutet auf ein
+        // Passwort mit Sonderzeichen hin, dann passt der Ausdruck nicht.
+        $pattern = '~^([a-z][a-z0-9+.\-]*://)([^/?#@\s]*@)?((?:\[[0-9a-f:.]+\]|[^/?#@:\s\[\]]*)(?::\d+)?)(/[^?#@\s]*)?(\?[^#@\s]*)?(#[^@\s]*)?$~iD';
+        if (preg_match($pattern, $address, $m, PREG_UNMATCHED_AS_NULL) !== 1) {
+            return null;
+        }
+        $query = isset($m[5]) ? '?'.implode('&', array_map(
+            fn (string $pair): string => str_contains($pair, '=') ? explode('=', $pair, 2)[0].'=***' : '***',
+            explode('&', substr($m[5], 1)),
+        )) : '';
+
+        return $m[1].(isset($m[2]) ? '***@' : '').$m[3].($m[4] ?? '').$query.(isset($m[6]) ? '#***' : '');
     }
 }

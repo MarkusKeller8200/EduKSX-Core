@@ -4,6 +4,7 @@ namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\ClaimAuthority;
+use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Discovery;
@@ -131,6 +132,9 @@ final class FederationCheckCommand extends Command
             $this->warn('Bezeichnung beim Verknüpfen: wirkt nur beim Anbieter der Art «ident», den eduksx.federation.ident_provider nennt.');
         } elseif ($label !== null) {
             $this->info("Bezeichnung beim Verknüpfen: {$label}. Der Anbieter muss sie samt email_verified im ID-Token nennen (Zitadel: «User Info inside ID Token» der Anwendung).");
+        }
+        if ($provider->key === config('eduksx.federation.ident_provider') && ($linked = PlatformAssignments::linkedOperators()) > 0) {
+            $this->warn("Betriebsrolle: {$linked} verknüpfte Konten haben sie nur lokal. Vor dem Eintragen von EDUKSX_IDENT_URL die Betriebsrolle in EduKSX-Ident vergeben, sonst fehlt sie ihnen sofort (#563).");
         }
         if ($provider->key === IdentAccountEvents::providerKey()) {
             $problem = IdentAccountEvents::misconfiguration();

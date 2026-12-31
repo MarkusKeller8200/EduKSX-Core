@@ -180,6 +180,35 @@ final class AuditLogTest extends TestCase
         }
     }
 
+    /** #515: Handlungen des Betriebs, nur der eigenen Organisation; der Filter steht im Protokoll, Unbekanntes wird abgewiesen. */
+    public function test_reading_filters_by_type_of_actor(): void
+    {
+        $other = '018f0000-0000-7000-8000-0000000000ff';
+        SecurityLog::step('reports.read', null, 'ok', self::ORG, ['n' => 1], null, new Actor('operator'));
+        SecurityLog::step('reports.read', null, 'ok', self::ORG, ['n' => 2], null, new Actor('user', self::PERSON));
+        SecurityLog::step('reports.read', null, 'ok', $other, ['n' => 3], null, new Actor('operator'));
+        SecurityLog::step('reports.read', null, 'ok', null, ['n' => 4], null, new Actor('operator'));
+
+        $numbers = fn (array $entries): array => array_column(array_column($entries, 'details'), 'n');
+        $this->assertSame([1], $numbers(SecurityLogReader::page(self::ORG, ['actor_type' => 'operator'])['entries']));
+        $this->assertSame([1], $numbers(SecurityLogReader::all(self::ORG, ['actor_type' => 'operator'])['entries']));
+        $this->assertSame([4], $numbers(SecurityLogReader::platformPage(['actor_type' => 'operator'])['entries']));
+        $this->assertSame([], SecurityLogReader::page(self::ORG, ['actor_type' => 'operator', 'actor_id' => self::PERSON])['entries']);
+
+        $this->assertSame([1], $numbers(AuditLog::entries(self::ORG, 'konto-9', ['actor_type' => 'operator'])['entries']));
+        $viewed = DB::table('security_events')->where('action', 'access.audit.viewed')->sole();
+        $this->assertSame(['actor_type' => 'operator'], json_decode((string) $viewed->details, true)['filter'] ?? null);
+
+        foreach (['betrieb', 'Operator', '', null, ['operator'], 0] as $type) {
+            try {
+                SecurityLogReader::page(self::ORG, ['actor_type' => $type]);
+                $this->fail('Filter angenommen: '.json_encode($type));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     /** R43, K6: Die Auskunft zu einem Konto nennt nichts über Dritte und steht mit dem Konto als Ziel im Protokoll. */
     public function test_disclosure_shows_nothing_about_others(): void
     {
@@ -200,7 +229,7 @@ final class AuditLogTest extends TestCase
         ], $entries);
         $this->assertStringNotContainsString(self::THIRD, (string) json_encode($entries));
         $disclosed = DB::table('security_events')->where('action', 'access.audit.disclosed')->sole();
-        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","entries":2,"complete":true}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
+        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","entries":2,"proposals":0,"complete":true}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
         $this->assertNotSame([], self::refused(fn () => AuditLog::subject(self::ORG, self::PERSON, 'konto-1')));
 
         // Konto ohne UUID: Die eigenen Handlungen stehen unter `by` in den Angaben und gehören zur Auskunft

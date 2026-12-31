@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Database\Query\Builder;
@@ -21,7 +22,7 @@ use stdClass;
  *
  * - Eine Plattformrolle ist eine Modulrolle, deren Rechte im Kontext `platform` liegen. Sie hat keine Organisation und
  *   keinen Geltungsbereich und liegt in einer eigenen Tabelle: Kein Weg führt in den Kontext einer Organisation (R45).
- * - «Plattformbetrieb» ist, wer die Betriebsrolle wirksam hat (`eduksx.access_platform.operator_role`). Die ersten
+ * - «Plattformbetrieb» ist, wer die Betriebsrolle wirksam hat (`operator_role` im Manifest). Die ersten
  *   Betriebsrollen setzt installOperator() auf schriftlichen Auftrag, solange weniger als zwei wirksam sind.
  * - Jede weitere Vergabe ist ein Antrag und wirkt erst mit der Bestätigung einer zweiten Person des Plattformbetriebs,
  *   nie der antragstellenden und nie der begünstigten; ohne zweite Person bleibt der Antrag offen.
@@ -32,7 +33,7 @@ use stdClass;
  * - Nur Personen und Servicekonten, keine Gäste (E64).
  * - Leichte Stufe (E87, E88; Architektur RO13; #326): Eine im Manifest gekennzeichnete fachliche Plattformrolle
  *   ({@see AccessManifest::functionalPlatformRoles()}) vergibt mit grant() eine Person mit dem Plattformrecht der
- *   Rechteverwaltung (`eduksx.access_platform.grant_ability`), mit zweitem Faktor, ohne zweite Person; nie an sich
+ *   Rechteverwaltung (`grant_ability` im Manifest), mit zweitem Faktor, ohne zweite Person; nie an sich
  *   selbst, nur an Personen (Servicekonten immer nach E41, FP8), und nicht, wer ein Kontrollrecht hat, etwa das
  *   Sicherheitsprotokoll lesen darf (`category: governance`, FP3). Höchstens 12 Monate, Überprüfung jährlich, Sperre 30 Tage nach versäumter
  *   Überprüfung (FP5). Jede Vergabe löst {@see PlatformRoleGranted} aus; der Plattformbetrieb sichtet sie mit sight()
@@ -156,7 +157,7 @@ final class PlatformAssignments
     /** Betriebsrolle: die Plattformrolle, deren Inhaberinnen und Inhaber der Plattformbetrieb sind; null, wenn keine gültige genannt ist. */
     public static function operatorRole(): ?string
     {
-        $role = config('eduksx.access_platform.operator_role');
+        $role = PlatformRoleSource::value(AccessManifest::OPERATOR_ROLE);
 
         return is_string($role) && $role !== PlatformAudit::ROLE && in_array($role, self::roles(), true) && ! in_array($role, self::lightRoles(), true) ? $role : null;
     }
@@ -188,7 +189,7 @@ final class PlatformAssignments
     {
         /** @var array<array-key, mixed> $manifest */
         $manifest = (array) config('eduksx.access', []);
-        $ability = config('eduksx.access_platform.grant_ability');
+        $ability = PlatformRoleSource::value(AccessManifest::GRANT_ABILITY);
         $definition = is_string($ability) && is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
         if (! is_string($ability) || ! is_array($definition) || ($definition['category'] ?? null) !== 'access'
             || AccessManifest::context($manifest, $ability) !== 'platform') {
@@ -258,7 +259,7 @@ final class PlatformAssignments
     {
         self::assertWritable();
         if (self::grantAbility() === null) {
-            throw new LogicException('Plattformrollen: Für die leichte Stufe braucht `eduksx.access_platform.grant_ability` ein Plattformrecht der Rechteverwaltung (category access) und das Manifest mindestens eine fachliche Plattformrolle (E87, E88).');
+            throw new LogicException('Plattformrollen: Für die leichte Stufe braucht das Manifest mit `grant_ability` ein Plattformrecht der Rechteverwaltung (category access) und mindestens eine fachliche Plattformrolle (E87, E88).');
         }
         $now = self::now();
         $problems = self::subjectProblems($subject);
@@ -349,15 +350,22 @@ final class PlatformAssignments
         if ($problems !== []) {
             throw new AssignmentRefused($problems);
         }
-        self::assertAssignable(Assignment::PERSON, $subject, $role);
+        // Zwischen dem Anschluss an Ident und dem Stichtag erlaubt, damit keine Lücke entsteht (PE1, #563)
+        $transition = AccessState::connected() && ! PlatformCutover::reached() && LocalStanding::allows($subject) && ! LocalStanding::isEmergencyAccount($subject);
+        if (! $transition) {
+            self::assertAssignable(Assignment::PERSON, $subject, $role);
+        }
 
-        return DB::transaction(function () use ($subject, $role, $reference): string {
+        return DB::transaction(function () use ($subject, $role, $reference, $transition): string {
             AccessState::hold(AccessState::PLATFORM);
+            if ($transition && self::operators(null) >= self::OPERATORS_BY_ORDER) {
+                throw new AssignmentRefused(['Der Plattformbetrieb hat bereits zwei Personen. Weitere Rollen kommen aus EduKSX-Ident (PE1).']);
+            }
             $now = self::now();
             $open = self::live()->where('role', $role)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
                 ->where('valid_until', '>', self::store($now))->lockForUpdate()->get()
                 ->reject(fn (stdClass $row): bool => $row->actor === Assignment::PERSON && LocalStanding::isEmergencyAccount((string) $row->subject));   // wirken nicht (#544)
-            if ($open->count() >= self::OPERATORS_BY_ORDER) {
+            if (! $transition && $open->count() >= self::OPERATORS_BY_ORDER) {
                 throw new AssignmentRefused(['Der Plattformbetrieb hat bereits zwei Personen; weitere Rollen vergibt er selbst mit einer zweiten Person (E41).']);
             }
             if ($open->contains(fn (stdClass $row): bool => $row->subject === $subject)) {
@@ -765,12 +773,13 @@ final class PlatformAssignments
         if (($row->tier ?? self::TIER_STANDARD) === EmergencyRole::TIER) {
             return EmergencyRole::works($row);
         }
-        if ($row->actor === Assignment::PERSON && RestRegister::paused()) {
+        if (RestRegister::paused()) {
             return false;   // nach dem Zurückspielen bis zum Pflichtlauf (MX6)
         }
 
         return $row->actor !== Assignment::PERSON
-            || (! LocalStanding::isEmergencyAccount((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
+            ? ! PlatformCutover::reached()   // Servicekonten: mit dem Stichtag (PE6)
+            : (! LocalStanding::isEmergencyAccount((string) $row->subject) && LocalStanding::allowsPlatformRole((string) $row->subject, (string) $row->role));
     }
 
     /**
@@ -784,8 +793,7 @@ final class PlatformAssignments
         if ($actor === Assignment::PERSON && LocalStanding::isEmergencyAccount($subject)) {
             throw new AssignmentRefused([self::EMERGENCY]);
         }
-        if (AccessState::connected() && $actor === Assignment::PERSON
-            && (! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
+        if (AccessState::connected() && ($actor !== Assignment::PERSON || ! LocalStanding::allows($subject) || ! in_array($role, self::lightRoles(), true))) {
             throw new AssignmentRefused([self::NOT_LOCAL]);
         }
     }
@@ -822,13 +830,54 @@ final class PlatformAssignments
         });
     }
 
+    /**
+     * Wie viele Servicekonten haben eine Plattformrolle, die noch wirkt?
+     *
+     * @internal
+     */
+    public static function serviceAccounts(): int
+    {
+        return self::live()->where('actor', Assignment::SERVICE)->whereIn('state', [self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store(self::now()))->distinct()->count('subject');
+    }
+
+    /**
+     * Hat das Konto lokal eine Betriebsrolle, die noch nicht ruht (auch gesperrt oder nach dem Zurückspielen angehalten)? Dann verknüpft es sich erst, wenn Ident sie ihm auch gibt (PE3).
+     *
+     * @internal
+     */
+    public static function operatesLocally(string $subject): bool
+    {
+        $role = self::operatorRole();
+
+        return $role !== null && AccessState::local() && ! PlatformCutover::reached() && KnownTables::has(self::TABLE) && ! LocalStanding::isEmergencyAccount($subject)
+            && self::live()->where('role', $role)->where('actor', Assignment::PERSON)->where('subject', $subject)->whereIn('state', [self::ACTIVE, self::SUSPENDED])
+                ->where('valid_until', '>', self::store(self::now()))->exists();
+    }
+
+    /**
+     * Wie viele schon verknüpfte Konten haben die Betriebsrolle nur lokal, bevor Ident angeschlossen ist? Mit dem Anschluss
+     * wirkt sie bei ihnen sofort nicht mehr (MX2, PE3).
+     *
+     * @internal
+     */
+    public static function linkedOperators(): int
+    {
+        $role = self::operatorRole();
+        if ($role === null || ! AccessState::enabled() || ! AccessState::local() || AccessState::connected() || ! KnownTables::has(self::TABLE)) {
+            return 0;
+        }
+
+        return self::live()->where('role', $role)->where('actor', Assignment::PERSON)->whereIn('state', [self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store(self::now()))
+            ->distinct()->pluck('subject')->filter(fn (mixed $subject): bool => LocalStanding::isLinked((string) $subject))->count();
+    }
+
     /** Wirksame Betriebsrollen ausser der genannten Zuweisung. */
-    private static function operators(string $exceptId): int
+    private static function operators(?string $exceptId): int
     {
         $now = self::store(self::now());
         $count = 0;
         foreach (self::live()->where('role', self::operatorRole())->where('state', self::ACTIVE)->where('actor', Assignment::PERSON)
-            ->where('id', '<>', $exceptId)->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get() as $row) {
+            ->when($exceptId !== null, fn (Builder $query) => $query->where('id', '<>', $exceptId))->where('valid_from', '<=', $now)->where('valid_until', '>', $now)->get() as $row) {
             if (self::usable($row) && ! LocalStanding::isEmergencyAccount((string) $row->subject) && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ACCOUNT, (string) $row->subject)
                 && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL)) {
                 $count++;
@@ -1057,7 +1106,7 @@ final class PlatformAssignments
     {
         self::assertLocal();
         if (! AccessState::platformNeeded() || self::operatorRole() === null) {
-            throw new LogicException('Plattformrollen: Das Manifest braucht den Modus platform oder hybrid und `eduksx.access_platform.operator_role` eine Plattformrolle des Manifests.');
+            throw new LogicException('Plattformrollen: Das Manifest braucht den Modus platform oder hybrid und mit `operator_role` eine seiner Plattformrollen.');
         }
         if (! SecurityLog::installed() || ! self::ready()) {
             throw new LogicException('Plattformrollen: Tabelle, Spalte `tier` oder `dormant_at` oder Sicherheitsprotokoll fehlen (php artisan vendor:publish --tag=eduksx-access-assignment-migrations, --tag=eduksx-security-migrations, dann php artisan migrate).');

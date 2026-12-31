@@ -18,7 +18,7 @@ final readonly class PasskeyAccount
     /**
      * @param  list<string>  $groups  Personengruppen aus der führenden Quelle, nie eine Selbstangabe; leer, wenn das Modul keine führt
      * @param  bool  $selfRegistered  durch Selbstregistrierung entstanden (Stufen `approval` und `open`), nicht durch Einladung
-     * @param  bool  $privileged  wie {@see ManagedAccount::$privileged}: im Zweifel true
+     * @param  bool  $privileged  wie {@see ManagedAccount::$privileged}, also mindestens Rang 2 ({@see AccountRank}): im Zweifel true
      * @param  bool  $administrator  kann es das Modul verwalten? Mindestens ein solches Konto braucht vor dem Einschalten einen Passkey
      * @param  DateTimeInterface|null  $codeSince  seit wann der Einmalcode (TOTP) bestätigt ist; null = keiner. Ist nur bekannt, dass es ihn gibt: das Anlegen des Kontos.
      *                                             Einer, der erst nach dem Einschalten der Pflicht entstand, belegt die erste Einrichtung nicht

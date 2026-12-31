@@ -11,7 +11,9 @@ use RuntimeException;
  */
 final class AuthModeRefused extends RuntimeException
 {
-    public const REASONS = ['unknown_mode', 'mixed_not_allowed', 'resolver_missing', 'not_privileged', 'step_up_missing', 'probe_missing', 'provider_unknown', 'emergency_missing', 'command_only_local', 'account_missing', 'passkey_missing'];
+    public const REASONS = ['unknown_mode', 'mixed_not_allowed', 'resolver_missing', 'not_privileged', 'step_up_missing', 'probe_missing', 'provider_unknown', 'emergency_missing', 'command_only_local', 'account_missing', 'passkey_missing',
+        // Wechsel zu Ident ohne Freigabe des Betriebs oder ohne zwei bestätigte Betriebsrollen (KONZEPT-ROLLEN §8p PE2, PE3; #563)
+        'release_missing', 'operators_missing', 'services_unannounced'];
 
     private function __construct(public readonly string $reason)
     {

@@ -39,8 +39,9 @@ namespace EduKSX\Core\Access;
  * Erhöhter Schutz (E77, #282): `elevated` ist freiwillig und gilt ohne Angabe als `false`; die Schemaversion bleibt 2.
  * - Ein Recht trägt `elevated` genau dann, wenn seine Aktion auf `_protected` endet (`pupils.read_protected`).
  * - `elevated` verlangt `protection: privileged`, `audit: true`, `sensitive: false` und `inheritable: false`. Gäste
- *   sind damit ausgeschlossen (E44). Lässt es Servicekonten zu, verlangt es `expiry_required` (E77 j). Ein Recht,
- *   dessen Aktion mit `export` beginnt (`pupils.export_protected`), verlangt zusätzlich `step_up` (E77 d).
+ *   sind damit ausgeschlossen (E44). Lässt es Servicekonten zu, verlangt es `expiry_required` (E77 j).
+ * - Ist die Aktion weder `read_protected` noch `write_protected`, sagt das Recht mit `export` (true oder false), ob es
+ *   Felder bekannt gibt (`pupils.download_protected`). Mit `export: true` verlangt es `step_up` (E77 d, F128).
  * - Jedes solche Recht hat ein Grundrecht, das im selben Geltungsbereich wirken muss (E77 h): für
  *   `<ressource>.read_protected` ist es `<ressource>.read`, für alle übrigen `<ressource>.read_protected`. Nennt ein
  *   Modul sein Leserecht anders, gibt es das Grundrecht mit `base_ability` an (nur zusammen mit `elevated`). Das
@@ -69,6 +70,9 @@ namespace EduKSX\Core\Access;
  * Rollen im Modul vergeben (E121, #509): `'assignable_roles' => ['editor']` ist freiwillig und nennt fachliche Modulrollen, die die
  * Verwaltung des Moduls an einer Schule vergeben darf; gespeichert wird in Ident. Regeln: {@see AssignableRoles}.
  *
+ * Betriebsrolle und Vergaberecht (Architektur SB7, #555): `'operator_role' => 'platform_operator'` und `'grant_ability' => 'platform.assign'`
+ * sind freiwillig und nur im Modus `platform` oder `hybrid` zulässig. Regeln: {@see PlatformRoleSource}.
+ *
  * Eingeschränkte Bearbeitung (E84, #318): Ein Recht mit der Aktion `restrict_processing` hat die feste Kombination
  * `protection: privileged`, `step_up`, `audit`, nicht `sensitive`, nicht `elevated`, nicht vererbbar, nicht
  * delegierbar, nur Personen als Akteur und den Kontext `organization` (E84 b). Das Leserecht `<ressource>.read` steht
@@ -96,6 +100,12 @@ final class AccessManifest
     /** Freiwillige Eigenschaft «erhöhter Schutz» (E77); ohne Angabe false. */
     public const ELEVATED = 'elevated';
 
+    /**
+     * Eigenschaft «gibt Felder mit erhöhtem Schutz bekannt» (F128, #296): Pflicht bei `elevated`, wenn die Aktion nicht
+     * `read_protected` oder `write_protected` ist; sonst nicht zulässig.
+     */
+    public const EXPORT = 'export';
+
     /** Aktion des Rechts für die eingeschränkte Bearbeitung (E84 a). */
     public const RESTRICT_ACTION = 'restrict_processing';
 
@@ -105,7 +115,7 @@ final class AccessManifest
     /** Endung der Aktion eines Rechts mit erhöhtem Schutz (E77 b). */
     public const PROTECTED_SUFFIX = '_protected';
 
-    private const ABILITY_FIELDS = [...self::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label', 'scope_action', 'context', self::ELEVATED, 'base_ability'];
+    private const ABILITY_FIELDS = [...self::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label', 'scope_action', 'context', self::ELEVATED, 'base_ability', self::EXPORT];
 
     /** Freiwillige Liste der fachlichen Plattformrollen (E87, Architektur RO13 FP1); ohne Angabe leer. */
     public const FUNCTIONAL_PLATFORM_ROLES = 'functional_platform_roles';
@@ -122,7 +132,13 @@ final class AccessManifest
      */
     public const ASSIGNABLE_ROLES = 'assignable_roles';
 
-    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES, self::ACCESS_ROLE, self::OVERVIEW_ROLES, self::ASSIGNABLE_ROLES];
+    /** Betriebsrolle des Moduls (Architektur SB7, #555); ohne Angabe gilt die Konfiguration. */
+    public const OPERATOR_ROLE = 'operator_role';
+
+    /** Recht, das fachliche Plattformrollen in der leichten Stufe vergibt (Architektur SB7, #555). */
+    public const GRANT_ABILITY = 'grant_ability';
+
+    private const TOP_LEVEL = ['schema', 'mode', 'abilities', 'roles', 'function_roles', self::FUNCTIONAL_PLATFORM_ROLES, self::ACCESS_ROLE, self::OVERVIEW_ROLES, self::ASSIGNABLE_ROLES, self::OPERATOR_ROLE, self::GRANT_ABILITY];
 
     /**
      * Schemaversion eines Manifests: 1 = bisheriges Modell (kein `schema`, E32), sonst die genannte Zahl; 0, wenn die
@@ -147,7 +163,7 @@ final class AccessManifest
      */
     public static function problems(array $access): array
     {
-        return [...self::structureProblems($access), ...AccessRole::problems($access), ...OverviewRoles::problems($access), ...AssignableRoles::problems($access)];
+        return [...self::structureProblems($access), ...AccessRole::problems($access), ...OverviewRoles::problems($access), ...AssignableRoles::problems($access), ...PlatformRoleSource::problems($access)];
     }
 
     /**
@@ -235,12 +251,13 @@ final class AccessManifest
                     $problems[] = "Modulrolle «{$role}»: «{$ability}» hat die Schutzklasse system und gehört nur dem Plattformbetrieb (R8).";
                 }
                 if (is_string($definition['category'] ?? null)) {
-                    $categories[$definition['category']] = true;
+                    $categories[$definition['category']][] = "«{$ability}»";
                 }
                 $roleContexts[$role][$contexts[$ability]] = true;
             }
             if (isset($categories['functional']) && (isset($categories['technical']) || isset($categories['access']))) {
-                $problems[] = "Modulrolle «{$role}» mischt Fachrechte mit technischen Rechten oder Rechten der Rechteverwaltung (E21, R6).";
+                $other = [...$categories['technical'] ?? [], ...$categories['access'] ?? []];
+                $problems[] = "Modulrolle «{$role}» mischt Fachrechte (".implode(', ', $categories['functional']).') mit technischen Rechten oder Rechten der Rechteverwaltung ('.implode(', ', $other).') (E21, R6).';
             }
             if (count($roleContexts[$role]) > 1) {
                 $problems[] = "Modulrolle «{$role}» mischt Plattform- und Organisationsrechte (R45).";
@@ -532,6 +549,9 @@ final class AccessManifest
     private static function elevatedProblems(string $name, array $definition, array $actors): array
     {
         $problems = [];
+        if (array_key_exists(self::EXPORT, $definition) && (($definition[self::ELEVATED] ?? false) !== true || ! self::declaresExport($name))) {
+            $problems[] = "Recht «{$name}»: «export» gibt es nur bei einem Recht mit «elevated», das nicht read_protected oder write_protected heisst (F128).";
+        }
         if (array_key_exists(self::ELEVATED, $definition) && ! is_bool($definition[self::ELEVATED])) {
             $problems[] = "Recht «{$name}»: «elevated» ist true oder false (E77 o).";
         }
@@ -558,8 +578,15 @@ final class AccessManifest
         if (in_array(RoleClaim::SERVICE, $actors, true) && ($definition['expiry_required'] ?? null) !== true) {
             $problems[] = "Recht «{$name}» hat erhöhten Schutz und lässt Servicekonten zu: «expiry_required» muss true sein (E77 j).";
         }
-        if (str_starts_with(self::action($name), 'export') && ($definition['step_up'] ?? null) !== true) {
-            $problems[] = "Recht «{$name}» exportiert Felder mit erhöhtem Schutz: «step_up» muss true sein (E77 d).";
+        if (self::declaresExport($name)) {
+            if (! is_bool($definition[self::EXPORT] ?? null)) {
+                $problems[] = "Recht «{$name}» hat erhöhten Schutz: «export» fehlt oder ist nicht true/false (F128).";
+            } elseif ($definition[self::EXPORT] === false && str_starts_with(self::action($name), 'export')) {
+                $problems[] = "Recht «{$name}» heisst Export: «export» muss true sein (F128).";
+            }
+            if (self::isExport($name, $definition) && ($definition['step_up'] ?? null) !== true) {
+                $problems[] = "Recht «{$name}» exportiert Felder mit erhöhtem Schutz: «step_up» muss true sein (E77 d).";
+            }
         }
         if (array_key_exists('base_ability', $definition) && (! is_string($definition['base_ability']) || preg_match(Abilities::PATTERN, $definition['base_ability']) !== 1)) {
             $problems[] = "Recht «{$name}»: «base_ability» nennt ein Recht <ressource>.<aktion> (E77 h).";
@@ -643,6 +670,36 @@ final class AccessManifest
         $definition = is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
 
         return is_array($definition) && ($definition[self::ELEVATED] ?? false) === true;
+    }
+
+    /**
+     * Gibt das Recht Felder mit erhöhtem Schutz bekannt (E77 d, F128)? Dann verlangt es `step_up`, und ein erlaubter
+     * Zugriff steht 5 Jahre als `access.decision.exported` im Protokoll. Fehlt die Angabe `export`, gilt es als Export.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     */
+    public static function exports(array $manifest, string $ability): bool
+    {
+        if (! self::elevated($manifest, $ability)) {
+            return false;
+        }
+        /** @var array<array-key, mixed> $definition */
+        $definition = $manifest['abilities'][$ability];
+
+        return self::isExport($ability, $definition);
+    }
+
+    /** @param  array<array-key, mixed>  $definition  Recht mit `elevated` */
+    private static function isExport(string $name, array $definition): bool
+    {
+        return self::declaresExport($name)
+            && (($definition[self::EXPORT] ?? null) !== false || str_starts_with(self::action($name), 'export'));
+    }
+
+    /** Verlangt der Name bei `elevated` die Angabe `export`? Nur Lesen und Schreiben kommen ohne aus. */
+    private static function declaresExport(string $name): bool
+    {
+        return ! in_array(self::action($name), ['read'.self::PROTECTED_SUFFIX, 'write'.self::PROTECTED_SUFFIX], true);
     }
 
     /**

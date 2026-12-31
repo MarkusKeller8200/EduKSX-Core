@@ -65,7 +65,7 @@ final class AuditLog
     /**
      * Einträge der Organisation, neueste zuerst.
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  array{action?: string, actor_type?: value-of<SecurityLogReader::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
      *
      * @throws AssignmentRefused ohne das Recht
@@ -84,7 +84,7 @@ final class AuditLog
     /**
      * Auskunft: Einträge zu einem Konto, ohne Angaben zu Dritten.
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'organization', unlinked: bool, ambiguous: bool} `ambiguous`: Das Konto war oder ist mit mehreren Personen verknüpft, Handlungen aus dieser Zeit sind nicht eindeutig zuzuordnen (#453); `unlinked`: Mit Ident fehlt die Verknüpfung zwischen Konto und Kennung, Einträge unter der anderen Angabe können fehlen; `scope`: nur diese Organisation, der Rest kommt vom Plattformbetrieb bzw. von anderen Organisationen; `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'organization', unlinked: bool, ambiguous: bool, proposals: list<array{role: string, previous_role: string|null, state: string, reference: string, created_at: string, expires_at: string, decided_at: string|null}>} `proposals`: Vorschläge dieser Organisation aus der Übernahme bisheriger Rollen (F129); `ambiguous`: Das Konto war oder ist mit mehreren Personen verknüpft, Handlungen aus dieser Zeit sind nicht eindeutig zuzuordnen (#453); `unlinked`: Mit Ident fehlt die Verknüpfung zwischen Konto und Kennung, Einträge unter der anderen Angabe können fehlen; `scope`: nur diese Organisation, der Rest kommt vom Plattformbetrieb bzw. von anderen Organisationen; `complete` false: mehr Einträge als {@see SecurityLogReader::MAX_ROWS}
      *
      * @throws AssignmentRefused ohne das Recht
      */
@@ -96,9 +96,10 @@ final class AuditLog
         $target = ['type' => 'account', 'id' => $account];
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.disclosed', $target);
         $who = IdentAccounts::of($account);   // Konto und Kennung aus Ident zusammen (#434)
-        $result = [...SecurityLogReader::subject($organizationId, $who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false, 'ambiguous' => $who['ambiguous']];
+        $result = [...SecurityLogReader::subject($organizationId, $who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false, 'ambiguous' => $who['ambiguous'],
+            'proposals' => AccountDisclosure::proposals($organizationId, $who['account'], $who['subjects'])];
         SecurityLog::step('access.audit.disclosed', $target, 'ok', $organizationId,
-            [...self::by($by), 'entries' => count($result['entries']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : []), ...($result['ambiguous'] ? ['ambiguous' => true] : [])], null, $actor);
+            [...self::by($by), 'entries' => count($result['entries']), 'proposals' => count($result['proposals']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : []), ...($result['ambiguous'] ? ['ambiguous' => true] : [])], null, $actor);
 
         return $result;
     }
@@ -106,7 +107,7 @@ final class AuditLog
     /**
      * Export der Einträge, älteste zuerst, als Zeilen für `Spreadsheet\Download::table()`.
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  array{action?: string, actor_type?: value-of<SecurityLogReader::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @param  string  $reason  Begründung oder Auftragsreferenz, Pflicht
      * @return array{rows: list<list<string>>, complete: bool, generated_at: string} `complete` false: mehr Treffer als {@see SecurityLogReader::MAX_ROWS}, Zeitraum enger wählen
      *
@@ -156,7 +157,7 @@ final class AuditLog
      * Auskunft zu einem Konto aus den Einträgen ohne Organisation, ohne Angaben zu Dritten (#329; RO16, #343). Recht
      * {@see PlatformAudit::DISCLOSE}; enthält die Schritte zu den Plattformrollen des Kontos (PP9). Gemeldet (PP7).
      *
-     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform', unlinked: bool, ambiguous: bool}
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'platform', unlinked: bool, ambiguous: bool, platform_roles: list<array{role: string, state: string, valid_from: string, valid_until: string, reference: string|null, requested_at: string, decided_at: string|null, reviewed_at: string|null, ended_at: string|null, dormant_at: string|null}>, proposals: list<array{role: string, previous_role: string|null, state: string, reference: string, created_at: string, expires_at: string, decided_at: string|null}>} Plattformrollen und Vorschläge dazu ohne Kennungen Dritter (F129)
      *
      * @throws AssignmentRefused ohne das Recht, ohne Zweck oder Geschäftsnummer
      */
@@ -168,9 +169,10 @@ final class AuditLog
         $target = ['type' => 'account', 'id' => strtolower($account)];
         [$actor, $by] = self::authorizePlatform($claim, PlatformAudit::DISCLOSE, 'access.audit.disclosed', $target, $purpose, $case);
         $who = IdentAccounts::of($account);   // vor dem Kleinschreiben: Kennungen aus Ident zeichengenau
-        $result = [...SecurityLogReader::platformSubject($who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false, 'ambiguous' => $who['ambiguous']];
+        $result = [...SecurityLogReader::platformSubject($who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false, 'ambiguous' => $who['ambiguous'],
+            'platform_roles' => AccountDisclosure::platformRoles($who['account'], $who['subjects']), 'proposals' => AccountDisclosure::proposals(null, $who['account'], $who['subjects'])];
         SecurityLog::step('access.audit.disclosed', $target, 'ok', null,
-            [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'entries' => count($result['entries']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : []), ...($result['ambiguous'] ? ['ambiguous' => true] : [])], null, $actor);
+            [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'entries' => count($result['entries']), 'platform_roles' => count($result['platform_roles']), 'proposals' => count($result['proposals']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : []), ...($result['ambiguous'] ? ['ambiguous' => true] : [])], null, $actor);
         PlatformAudit::report('disclosure', $purpose, count($result['entries']));
 
         return $result;
@@ -369,7 +371,7 @@ final class AuditLog
         foreach ($filter as $key => $value) {
             $described[$key] = match (true) {
                 $value instanceof DateTimeInterface => $value->format('Y-m-d'),
-                in_array($key, ['action', 'result'], true) && is_string($value) => $value,
+                in_array($key, ['action', 'actor_type', 'result'], true) && is_string($value) => $value,
                 default => true,
             };
         }

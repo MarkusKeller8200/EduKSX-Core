@@ -86,6 +86,28 @@ final class AssignmentRules
         return $problems;
     }
 
+    /**
+     * Grund aus der gemeinsamen Liste (GV3) zu den Verstössen aus {@see problems()}: Was fehlt, steht nur dann im Grund,
+     * wenn sonst alles stimmt.
+     *
+     * @internal
+     *
+     * @param  list<string>  $problems
+     * @param  array<array-key, mixed>  $parents
+     */
+    public static function reason(Assignment $assignment, array $problems, array $parents = []): StepReason
+    {
+        $expiry = $assignment->validUntil === null && self::expiryRequired($assignment, $parents);
+        $basis = self::basisRequired($assignment) && trim((string) $assignment->basis) === '';
+
+        return match (true) {
+            count($problems) > (int) $expiry + (int) $basis => StepReason::InvalidInput,
+            $expiry => StepReason::ExpiryRequired,
+            $basis => StepReason::BasisRequired,
+            default => StepReason::InvalidInput,
+        };
+    }
+
     /** Stabile Referenz eines Kontos: kein Name, keine Adresse; eine UUID klein geschrieben, damit ein Konto nur eine Schreibweise hat. */
     private static function isReference(string $account): bool
     {
@@ -271,10 +293,12 @@ final class AssignmentRules
      * Rechte, die die Zuweisung in diesem Modul gibt: alle der eigenen Modulrollen, von den Modulrollen der
      * Elternrollen nur die vererbbaren (R27).
      *
+     * @internal
+     *
      * @param  array<array-key, mixed>  $manifest
      * @return array<string, array<array-key, mixed>> Name → Definition
      */
-    private static function abilities(Assignment $assignment, array $manifest): array
+    public static function abilities(Assignment $assignment, array $manifest): array
     {
         $defined = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
         $roles = is_array($manifest['roles'] ?? null) ? $manifest['roles'] : [];

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.eduksx.ch/spec/v1/search-result.schema.json",
+  "title": "EduKSX – Antwort der Such-API eines Moduls (Plugins)",
+  "description": "Antwort des Endpunkts aus `ui.search.url` im Steckbrief (KONZEPT-PLUGINS §4.2, P10, #52). Der Gastgeber (Intranet, Portal) fragt damit alle angebundenen Module gleich ab. In Stufe 1 (`audience` = `public`) nur öffentliche Inhalte, nie Treffer zu Personen. Alle Texte sind reiner Text ohne HTML; der Gastgeber gibt sie maskiert aus und zeigt nur Links auf die Adresse des Moduls, die er im Verzeichnis führt.",
+  "type": "object",
+  "required": [
+    "module",
+    "data"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,15}$",
+      "description": "Modulschlüssel aus dem Modulregister; gleich für alle Treffer."
+    },
+    "data": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Treffer, bester zuerst; leer, wenn nichts gefunden wurde.",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "more_url": {
+      "$ref": "#/$defs/permalink",
+      "description": "Suchseite des Moduls mit allen Treffern; fehlt, wenn es keine gibt."
+    }
+  },
+  "$defs": {
+    "permalink": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^\\s/@?#\"<>\\\\]+([/?#][^\\s\"<>]*)?$",
+      "maxLength": 2000
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "title",
+        "url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Kurztext ohne HTML."
+        },
+        "url": {
+          "$ref": "#/$defs/permalink",
+          "description": "Permalink auf den Eintrag im Modul (S8)."
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+          "description": "Sprache des Treffers, falls sie von der Anfrage abweichen kann."
+        }
+      }
+    }
+  }
+}

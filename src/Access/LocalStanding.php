@@ -103,7 +103,7 @@ final class LocalStanding
     public static function assertNotPaused(): void
     {
         if (RestRegister::paused()) {
-            throw new AssignmentRefused(['Nach dem Zurückspielen einer Sicherung lassen sich Zuweisungen erst nach dem Abgleich mit EduKSX-Ident wieder vergeben (MX6).']);
+            throw new AssignmentRefused(['Nach dem Zurückspielen einer Sicherung lassen sich Zuweisungen erst nach dem Abgleich mit EduKSX-Ident wieder vergeben (MX6).'], StepReason::Paused);
         }
     }
 

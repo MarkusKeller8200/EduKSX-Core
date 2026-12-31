@@ -127,6 +127,33 @@
                     </tbody>
                 </table>
             @endif
+            @if ($disclosure['proposals'] !== [])
+                <table>
+                    <caption>{{ __('eduksx::access.audit_proposals_caption') }}</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col">{{ __('eduksx::access.function_role') }}</th>
+                        <th scope="col">{{ __('eduksx::access.proposal_previous') }}</th>
+                        <th scope="col">{{ __('eduksx::access.state') }}</th>
+                        <th scope="col">{{ __('eduksx::access.audit_proposal_created') }}</th>
+                        <th scope="col">{{ __('eduksx::access.audit_proposal_decided') }}</th>
+                        <th scope="col">{{ __('eduksx::access.audit_proposal_reference') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach ($disclosure['proposals'] as $proposal)
+                        <tr>
+                            <td>{{ $proposal['role'] }}</td>
+                            <td>{{ $proposal['previous_role'] ?? '–' }}</td>
+                            <td>{{ __('eduksx::access.audit_proposal_state_'.$proposal['state']) }}</td>
+                            <td>{{ $proposal['created_at'] }}</td>
+                            <td>{{ $proposal['decided_at'] ?? '–' }}</td>
+                            <td>{{ $proposal['reference'] }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            @endif
         </section>
     @endif
 

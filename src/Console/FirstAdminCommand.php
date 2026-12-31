@@ -5,6 +5,7 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
@@ -18,7 +19,9 @@ use Illuminate\Support\Facades\Schema;
  */
 final class FirstAdminCommand extends Command
 {
-    protected $signature = 'eduksx:erster-admin {organisation : ID der Organisation (UUID)} {konto : stabile Referenz des Kontos} {--auftrag= : Geschäfts- oder Beschlussnummer des schriftlichen Auftrags der Schule}';
+    use ProvesCommand;
+
+    protected $signature = 'eduksx:erster-admin {organisation : ID der Organisation (UUID)} {konto : stabile Referenz des Kontos}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Ersten Organisations-Admin im lokalen Betrieb setzen';
 
@@ -31,14 +34,16 @@ final class FirstAdminCommand extends Command
         }
         $organization = $this->argument('organisation');
         $account = $this->argument('konto');
-        $reference = $this->option('auftrag');
-        if (! is_string($reference) || trim($reference) === '') {
-            $this->error('Bitte mit --auftrag die Geschäfts- oder Beschlussnummer des schriftlichen Auftrags der Schule angeben.');
+        $organization = is_string($organization) ? $organization : '';
+        $account = is_string($account) ? $account : '';
 
-            return self::FAILURE;
-        }
+        return $this->proven('access', 'first_admin', fn (): int => $this->install($organization, $account), $organization, $account, [$organization], two: true, setup: true);
+    }
+
+    private function install(string $organization, string $account): int
+    {
         try {
-            $id = Assignments::installFirstAdmin(is_string($organization) ? $organization : '', is_string($account) ? $account : '', $reference);
+            $id = Assignments::installFirstAdmin($organization, $account, $this->proofText('auftrag'));
         } catch (AssignmentRefused $e) {
             foreach ($e->problems as $problem) {
                 $this->error($problem);

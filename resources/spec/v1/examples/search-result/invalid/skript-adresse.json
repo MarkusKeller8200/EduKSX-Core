@@ -1,0 +1,9 @@
+{
+  "module": "glossary",
+  "data": [
+    {
+      "title": "Lernziel",
+      "url": "javascript:alert(1)"
+    }
+  ]
+}

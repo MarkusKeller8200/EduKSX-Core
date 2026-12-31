@@ -27,9 +27,16 @@ final class SecurityLogReader
     public const MAX_ROWS = 5000;
 
     /**
+     * Arten der handelnden Stelle, nach denen sich filtern lässt (#515). `operator` ist der Betrieb der Plattform. Eine
+     * Art ausserhalb der Liste wird abgewiesen, damit ein Tippfehler nicht wie «keine Einträge» aussieht. Eine Seite des
+     * Moduls antwortet darauf mit 422, wie bei jedem ungültigen Filter.
+     */
+    public const ACTOR_TYPES = ['user', 'account', 'admin', 'editor', 'guest', 'service', 'module', 'operator', 'console', 'system'];
+
+    /**
      * Einträge einer Organisation, neueste zuerst.
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter  `action`: Anfang der Aktion
+     * @param  array{action?: string, actor_type?: value-of<self::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter  `action`: Anfang der Aktion
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
      *
      * @throws InvalidArgumentException bei unbekanntem Filter
@@ -53,7 +60,7 @@ final class SecurityLogReader
     /**
      * Alle Treffer für einen Export, älteste zuerst, höchstens {@see MAX_ROWS}.
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  array{action?: string, actor_type?: value-of<self::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, complete: bool}
      */
     public static function all(string $organizationId, array $filter = []): array
@@ -67,7 +74,7 @@ final class SecurityLogReader
      * Einträge ohne Organisation (Plattformkontext: z. B. Anmeldung, Konto, Rollen der Plattform, Befehle), neueste
      * zuerst. Nie Einträge einer Organisation (#329).
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  array{action?: string, actor_type?: value-of<self::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
      *
      * @throws InvalidArgumentException bei unbekanntem Filter
@@ -80,7 +87,7 @@ final class SecurityLogReader
     /**
      * Alle Treffer ohne Organisation für einen Export, älteste zuerst, höchstens {@see MAX_ROWS}.
      *
-     * @param  array{action?: string, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  array{action?: string, actor_type?: value-of<self::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, complete: bool}
      */
     public static function platformAll(array $filter = []): array
@@ -236,7 +243,7 @@ final class SecurityLogReader
         if ($organizationId !== null && ! Str::isUuid($organizationId)) {
             throw new InvalidArgumentException('Protokoll: Die Organisation ist Pflicht.');
         }
-        if (array_diff(array_keys($filter), ['action', 'actor_id', 'target', 'result', 'from', 'to']) !== []) {
+        if (array_diff(array_keys($filter), ['action', 'actor_type', 'actor_id', 'target', 'result', 'from', 'to']) !== []) {
             throw new InvalidArgumentException('Protokoll: unbekannter Filter.');
         }
         $table = SecurityLog::table();
@@ -252,6 +259,12 @@ final class SecurityLogReader
                 throw new InvalidArgumentException('Protokoll: Die Aktion besteht aus Kleinbuchstaben, Ziffern, Punkt und Unterstrich.');
             }
             $query->whereRaw("action like ? escape '\\'", [str_replace('_', '\\_', $action).'%']);
+        }
+        if (array_key_exists('actor_type', $filter)) {
+            if (! in_array($filter['actor_type'], self::ACTOR_TYPES, true)) {
+                throw new InvalidArgumentException('Protokoll: unbekannte Art der handelnden Stelle.');
+            }
+            $query->where('actor_type', $filter['actor_type']);
         }
         if (array_key_exists('actor_id', $filter)) {
             $actor = $filter['actor_id'];

@@ -25,7 +25,10 @@ use Illuminate\Support\Str;
  * {@see AccessAudit}; ohne angeschlossenes Protokoll werden sie verweigert (E68). Ein Recht mit erhöhtem Schutz (`elevated`,
  * E77) verlangt die Anmeldung mit zweitem Faktor und die Referenzen der Datensätze (UUID oder ULID) in
  * {@see AccessRequest::$records}; sie stehen mit dem Merkmal und der Zweckkategorie im Protokoll, nie ein Feldinhalt.
- * `scopes()` verweigert ein solches Recht: Das Modul schränkt die Abfrage mit dem Grundrecht ein und prüft jeden
+ * Nennt das Token die Geltungsbereiche nur per Verweis (`scopes_by_reference`, IA14), löst die Prüfung ihn über
+ * {@see AccessOrigin} auf, sobald es darauf ankommt; das Modul nennt dafür `pupil` bzw. `relation` des Objekts. Gelingt es
+ * nicht, gibt der Eintrag kein Recht.
+ * `scopes()` verweigert ein Recht mit erhöhtem Schutz: Das Modul schränkt die Abfrage mit dem Grundrecht ein und prüft jeden
  * Datensatz einzeln mit `decide()`, bevor es Felder mit erhöhtem Schutz ausgibt. Noch nicht angeschlossen sind die Gates von Laravel und die Anmeldung (#162): Module rufen
  * diese Klasse erst produktiv auf, wenn Etappe 2a abgeschlossen ist.
  *
@@ -73,7 +76,8 @@ final class AccessCheck
         if (! AccessState::enabled() || AccessState::localUnconfirmed() || ! AccessSession::accepts($claim)) {
             return [];
         }
-        $entries = $claim instanceof PlatformClaim ? AccessState::allowedPlatform($claim) : AccessState::allowed($claim);
+        // auch Verweise auflösen (IA14): sonst stünde die Rolle ohne ihre Rechte da; Kind und Beziehung gibt die Übersicht nie aus
+        $entries = $claim instanceof PlatformClaim ? AccessState::allowedPlatform($claim) : AccessOrigin::resolve($claim, AccessState::allowed($claim));
         $stale = AccessState::isStale($claim instanceof PlatformClaim ? AccessState::PLATFORM : $claim->organizationId, AccessState::sourceOf($claim));
 
         return AccessResolver::rights(self::manifest($claim), $entries, $claim->actor, $stale);
@@ -112,9 +116,21 @@ final class AccessCheck
 
         $entries = AccessState::allowed($claim);
         $stale = AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim));
-        $decide = fn (array $rights): AccessDecision => AccessResolver::decide($rights, $entries, $request, $claim->actor, $stale, $stepUp, $claim->secondFactor);
+        $decide = function (array $rights) use (&$entries, $request, $claim, $stale, $stepUp): AccessDecision {
+            return AccessResolver::decide($rights, $entries, $request, $claim->actor, $stale, $stepUp, $claim->secondFactor);
+        };
 
-        return [self::released($claim, $manifest, $decide), $extra + self::sensitiveDetails($manifest, $request->ability)];
+        $decision = self::released($claim, $manifest, $decide);
+        // erst wenn es ohne Verweise nicht reicht und nur noch der Geltungsbereich offen ist (IA14, #561)
+        if (! $decision->allowed && in_array($decision->reason, [AccessDecision::NO_PATH, AccessDecision::BASE_MISSING, AccessDecision::NOT_RELEASED], true)) {
+            $open = AccessResolver::unresolved($manifest, $entries, $request);
+            if ($open !== []) {
+                $entries = AccessOrigin::resolve($claim, $entries, $open);
+                $decision = self::released($claim, $manifest, $decide);
+            }
+        }
+
+        return [$decision, $extra + self::sensitiveDetails($manifest, $request->ability)];
     }
 
     /**
@@ -254,7 +270,10 @@ final class AccessCheck
             return [];
         }
         if (AccessState::enabled() && ! AccessState::localUnconfirmed() && AccessSession::accepts($claim) && strtolower($request->organizationId) === $claim->organizationId) {
-            $paths = AccessResolver::scopePaths($manifest, AccessState::allowed($claim), $request, $types, $claim->actor, AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim)), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor);
+            $entries = AccessState::allowed($claim);
+            $open = AccessResolver::unresolved($manifest, $entries, $request, $types);
+            $entries = $open === [] ? $entries : AccessOrigin::resolve($claim, $entries, $open);
+            $paths = AccessResolver::scopePaths($manifest, $entries, $request, $types, $claim->actor, AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim)), $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')), $claim->secondFactor);
         }
         $allowed = $paths['scopes'] !== [];
         if (! AccessAudit::required(self::manifest(), $request->ability, $claim->actor, $allowed)) {
@@ -311,9 +330,8 @@ final class AccessCheck
         /** @var array<string, mixed> $definition */
         $definition = $manifest['abilities'][$request->ability];
         $records = $query ? [] : self::records($request->records);
-        $action = substr($request->ability, (int) strrpos($request->ability, '.') + 1);
 
-        return ['elevated' => true, 'category' => is_string($definition['category'] ?? null) ? $definition['category'] : '', 'records' => $records, 'export' => str_starts_with($action, 'export')];
+        return ['elevated' => true, 'category' => is_string($definition['category'] ?? null) ? $definition['category'] : '', 'records' => $records, 'export' => AccessManifest::exports($manifest, $request->ability)];
     }
 
     /**

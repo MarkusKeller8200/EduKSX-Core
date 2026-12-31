@@ -110,7 +110,7 @@ final class EmergencyGrants
 
     /**
      * Plattformrollen mit dem Recht `access.emergency.start`: `eduksx.emergency.start_roles`, ab Werk die Betriebsrolle
-     * der Plattform (`eduksx.access_platform.operator_role`).
+     * der Plattform (`operator_role` im Manifest).
      *
      * @return list<string>
      */
@@ -118,8 +118,8 @@ final class EmergencyGrants
     {
         $roles = config('eduksx.emergency.start_roles');
         if (! is_array($roles) || $roles === []) {
-            $operator = config('eduksx.access_platform.operator_role');
-            $roles = is_string($operator) && $operator !== '' ? [$operator] : [];
+            $operator = PlatformRoleSource::value(AccessManifest::OPERATOR_ROLE);
+            $roles = $operator !== null ? [$operator] : [];
         }
 
         return array_values(array_filter($roles, fn ($role): bool => is_string($role) && $role !== ''));
@@ -530,7 +530,8 @@ final class EmergencyGrants
         foreach ($abilities as $ability) {
             if (! is_string($ability) || AccessManifest::context($manifest, $ability) !== 'organization'
                 || ! (AccessManifest::sensitive($manifest, $ability) || AccessManifest::elevated($manifest, $ability))
-                || preg_match('/(^|\.)export/', $ability) === 1 || ! ReleasedRights::grants($manifest, $ability)) {
+                || preg_match('/(^|\.)export/', $ability) === 1 || AccessManifest::exports($manifest, $ability)
+                || ! ReleasedRights::grants($manifest, $ability)) {
                 return null;
             }
             $clean[] = $ability;

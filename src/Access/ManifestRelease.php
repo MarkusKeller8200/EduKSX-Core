@@ -34,6 +34,12 @@ final class ManifestRelease
     public const PARENTS = '@parents';
 
     /**
+     * Gruppe im Stand: weggefallene Rechte `*_protected` ohne Nachfolger, `<modulrolle>/<recht>` → betroffene Funktionsrollen
+     * mit Komma (E77 p). Nur ein Vermerk für {@see reclassified()}: Er gibt nie ein Recht.
+     */
+    public const DROPPED = '@dropped';
+
+    /**
      * Stand eines Manifests: je Modulrolle ihre Rechte mit dem Fingerabdruck der Eigenschaften, dazu die Vorlage der
      * Zuordnung ({@see TEMPLATE}) und die Elternrollen des Katalogs ({@see PARENTS}).
      *
@@ -183,7 +189,7 @@ final class ManifestRelease
             return false;
         }
 
-        return ($definition['protection'] ?? null) === 'normal' && ($definition['sensitive'] ?? null) === false
+        return ! str_ends_with($ability, '_sensitive') && ($definition['protection'] ?? null) === 'normal' && ($definition['sensitive'] ?? null) === false
             && ($definition['approval'] ?? null) === false && ($definition['actors'] ?? null) === ['person'];
     }
 
@@ -213,6 +219,76 @@ final class ManifestRelease
         }
 
         return $next;
+    }
+
+    /**
+     * Wechsel der Einstufung zwischen zwei Ständen (E77 p, #297): Modulrollen haben ein Recht `<ressource>.*_protected`
+     * verloren, jetzt oder in einem früheren Stand ({@see DROPPED}), und eine Modulrolle erhält `<ressource>.*_sensitive` neu.
+     *
+     * @param  array<array-key, mixed>  $before  freigegebener Stand ({@see snapshot()})
+     * @param  array<array-key, mixed>  $after  neuer Stand
+     * @return list<array{from: string, to: string, module_roles: list<string>}>
+     */
+    public static function reclassified(array $before, array $after): array
+    {
+        $changes = [];
+        foreach (self::dropped($before, $after) as $from => $moduleRoles) {
+            $to = self::successor($from);
+            if (array_diff(self::holders($after, $to), self::holders($before, $to)) !== []) {
+                $changes[] = ['from' => $from, 'to' => $to, 'module_roles' => $moduleRoles];
+            }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Rechte `*_protected`, die Modulrollen gegenüber diesem Stand verloren haben, samt den vermerkten.
+     *
+     * @param  array<array-key, mixed>  $before
+     * @param  array<array-key, mixed>  $after
+     * @return array<string, list<string>> Recht → Modulrollen
+     */
+    public static function dropped(array $before, array $after): array
+    {
+        $lost = [];
+        foreach ($before as $role => $abilities) {
+            foreach (is_array($abilities) ? array_keys($abilities) : [] as $key) {
+                [$moduleRole, $right] = $role === self::DROPPED ? explode('/', (string) $key, 2) + [1 => ''] : [(string) $role, (string) $key];
+                if (! str_starts_with($moduleRole, '@') && str_ends_with($right, '_protected') && ! in_array($moduleRole, self::holders($after, $right), true)) {
+                    $lost[$right][$moduleRole] = $moduleRole;
+                }
+            }
+        }
+        ksort($lost);
+
+        return array_map(function (array $moduleRoles): array {
+            sort($moduleRoles);
+
+            return $moduleRoles;
+        }, $lost);
+    }
+
+    /** Recht, zu dem ein Feld mit «erhöhtem Schutz» wechselt, wenn es besonders schützenswert wird (E77 p). */
+    private static function successor(string $ability): string
+    {
+        return substr($ability, 0, -strlen('_protected')).'_sensitive';
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $snapshot
+     * @return list<string> Modulrollen mit diesem Recht
+     */
+    private static function holders(array $snapshot, string $ability): array
+    {
+        $roles = [];
+        foreach ($snapshot as $role => $abilities) {
+            if (! str_starts_with((string) $role, '@') && is_array($abilities) && isset($abilities[$ability])) {
+                $roles[] = (string) $role;
+            }
+        }
+
+        return $roles;
     }
 
     /** @param  array<array-key, mixed>  $definition */

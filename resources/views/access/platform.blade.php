@@ -13,6 +13,24 @@
             <p><a href="{{ $stepUp }}">{{ __('eduksx::access.platform_step_up_link') }}</a></p>
         @endif
     @else
+        @if ($cutover !== null)
+            <h2 id="ident-wechsel">{{ __('eduksx::access.cutover') }}</h2>
+            <p>{{ __('eduksx::access.cutover_intro', ['needed' => $cutover['needed']]) }}</p>
+            <p>{{ __('eduksx::access.cutover_count', ['confirmed' => $cutover['confirmed'], 'needed' => $cutover['needed']]) }}</p>
+            @if ($cutover['own_until'] !== null)
+                <p>{{ __('eduksx::access.cutover_own', ['date' => $cutover['own_until']->setTimezone('Europe/Zurich')->format('Y-m-d H:i')]) }}</p>
+            @endif
+            @if ($cutover['may'])
+                <form method="post" action="{{ route('eduksx.access.platform.ident') }}" aria-labelledby="ident-wechsel">
+                    @csrf
+                    <button type="submit">{{ __($cutover['own_until'] !== null ? 'eduksx::access.cutover_again' : 'eduksx::access.cutover_confirm') }}</button>
+                </form>
+            @elseif ($cutover['too_new'])
+                <p>{{ __('eduksx::access.cutover_too_new', ['days' => \EduKSX\Core\Access\PlatformRelease::HELD_DAYS]) }}</p>
+            @else
+                <p>{{ __('eduksx::access.cutover_not_operator') }}</p>
+            @endif
+        @endif
         <h2>{{ __('eduksx::access.platform_list') }}</h2>
         @if ($items === [])
             <p>{{ __('eduksx::access.platform_none') }}</p>

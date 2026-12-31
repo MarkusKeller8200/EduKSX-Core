@@ -48,8 +48,8 @@ final class AccountOffer
             'at' => CarbonImmutable::now()->getTimestamp(),
             'account' => Federation::currentAccount(),   // meldet sich danach jemand anderes an, gilt die Seite nicht mehr
             // ohne `sid`: für eine spätere Abmeldung genügen die HMAC-Werte (#415)
-            'identity' => ['provider' => $identity->provider, 'issuer' => $identity->issuer, 'subject' => $identity->subject, 'providerFactor' => $identity->providerFactor,
-                'organizationId' => $identity->organizationId, 'issuedAt' => $identity->issuedAt],
+            'identity' => ['provider' => $identity->provider, 'issuer' => $identity->issuer, 'subject' => $identity->subject, 'providerFactor' => $identity->providerFactor, 'freshFactor' => $identity->freshFactor,
+                'organizationId' => $identity->organizationId, 'issuedAt' => $identity->issuedAt, 'platformOperator' => $identity->platformOperator],
             'notice' => get_object_vars($notice),
             'logout' => FederatedSessions::enabled() ? FederatedSessions::describe($identity) : null,
         ], JSON_THROW_ON_ERROR)), self::TTL);

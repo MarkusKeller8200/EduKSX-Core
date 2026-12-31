@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -31,15 +32,18 @@ use Throwable;
  * Rollen: Rechteverwaltung. Die Oberfläche baut das Modul, sein Kontomodell schliesst es mit {@see ManagedAccounts} an.
  *
  * - **Ansehen** (`accounts.view`): feste Feldliste {@see ManagedAccount}.
- * - **Sperren und Entsperren** (`accounts.lock`): mit frischem zweitem Faktor, fester Grund, nie das eigene Konto, ein
- *   Notfallkonto, ein Konto mit mehr Rechten oder das letzte Verwaltungskonto.
- * - **Zweiten Faktor zurücksetzen** (`accounts.reset_factor`): mit frischem zweitem Faktor, nur bei Konten mit weniger
- *   Rechten (ZF1, ZF2). Bei einem privilegierten Konto bestätigt eine zweite Person innert 7 Tagen (PP6). Danach sind
+ * - **Sperren und Entsperren** (`accounts.lock`, ZF9): mit frischem zweitem Faktor, fester Grund, bis und mit Rang 3
+ *   ({@see AccountRank}); nie das eigene Konto oder das letzte Verwaltungskonto. War ein Verdacht der Grund, entsperrt ein
+ *   geschütztes Konto nur eine zweite Person.
+ * - **Zweiten Faktor zurücksetzen** (`accounts.reset_factor`, ZF10): mit frischem zweitem Faktor, bis und mit Rang 2. Bei
+ *   Rang 2 bestätigt eine zweite Person innert 7 Tagen, und es braucht Link und Code. Danach sind
  *   alle Faktoren und Sitzungen weg, die Person erhält einen Link an ihre Adresse und richtet den neuen Faktor selbst
  *   ein, zusammen mit ihrem Passwort oder einem Code, den ihr die Verwaltung persönlich gibt. Bis dahin öffnet das
  *   Passwort allein nichts: Das Modul fragt {@see mustUseLink()} bei jeder Anmeldung und vor jedem Einrichten.
  *
- * Fehler kommen als ValidationException mit deutscher Meldung.
+ * Rang 4, beim Zurücksetzen auch Rang 3, und Konten mit Rechten in mehreren Organisationen: nur auf dem Server
+ * (`eduksx:konto-sperre`, `eduksx:zweiter-faktor`). Fehler kommen als ValidationException mit deutscher Meldung; eine
+ * Abweisung wegen des Rangs nennt weder Rang noch Organisation noch Grund (ZF8).
  *
  * @experimental
  */
@@ -64,6 +68,9 @@ final class AccountManagement
     /** So lange ändert, wer zurückgesetzt hat, weder Adresse noch Passwort dieses Kontos (ZF6). */
     public const SEPARATION_HOURS = 24;
 
+    /** Dasselbe bei einem geschützten Konto, für beide Personen (ZF10). */
+    public const SEPARATION_DAYS_PROTECTED = 7;
+
     /** Vorgänge je handelnder Person innert 24 Stunden (ZF7). */
     private const RESETS_PER_DAY = 5;
 
@@ -74,9 +81,17 @@ final class AccountManagement
 
     private const RETENTION_DAYS = 30;
 
+    /** Sperren aus diesen Gründen hebt eine Person allein auf; jede andere zählt als Sicherheitsvorfall (ZF9). */
+    private const HARMLESS = ['left', 'unused', 'requested', PasskeyRequirement::LOCK_REASON];
+
+    /** Bei jeder Abweisung wegen des Kontos dieselbe (ZF8). */
+    private const NOT_HERE = 'Dieser Schritt ist für dieses Konto hier nicht möglich. Bitte wenden Sie sich an den Betrieb.';
+
     private const LINK_INVALID = 'Der Link ist ungültig oder abgelaufen, oder die Angabe stimmt nicht.';
 
     private static int $mailsFailed = 0;
+
+    private ?ManagedAccount $refusedFor = null;
 
     public function __construct(private readonly ManagedAccounts $accounts) {}
 
@@ -112,40 +127,60 @@ final class AccountManagement
         if (! isset(self::LOCK_REASONS[$reason])) {
             $this->deny('reason', 'Bitte einen Grund wählen.');
         }
-        DB::transaction(function () use ($actor, $accountId, $reason): void {
-            $account = $this->target($actor, $accountId, 0);
-            if ($account->locked) {
-                $this->deny('account', 'Dieses Konto ist schon gesperrt.');
-            }
-            if ($this->accounts->isLastAdministrator($account->id, $account->organizationId)) {
-                $this->deny('account', 'Das letzte Konto der Verwaltung lässt sich nicht sperren.');
+        [$account, $rank] = $this->counted($actor, function () use ($actor, $accountId, $reason): array {
+            $account = $this->target($actor, $accountId);
+            $rank = $this->rank($actor, $account);
+            $this->assertLockable($account, $reason);
+            if ($rank > AccountRank::MANAGEMENT || self::elsewhere($account) || $this->accounts->isLastAdministrator($account->id, $account->organizationId)) {
+                $this->refuse($account);
             }
             $this->accounts->lock($account->id, $reason);
             self::withdrawOf($account->id);
             self::log('accounts.locked', $actor, $account->id, $account->organizationId, ['cause' => $reason]);
-        }, self::TRIES);
+
+            return [$account, $rank];
+        });
+        $this->tell($account, 'locked', $rank);
     }
 
+    /**
+     * Sperre des Moduls aufheben. Nach einer Sperre wegen eines Sicherheitsvorfalls hebt sie bei einem geschützten Konto nur eine
+     * andere Person auf als jene, die gesperrt hat (ZF9).
+     */
     public function unlock(Request $request, string $accountId): void
     {
         $actor = $this->actor($request, AccountRights::LOCK);
         $this->assertLoggable($actor);
-        DB::transaction(function () use ($actor, $accountId): void {
-            $account = $this->target($actor, $accountId, 0);
+        [$account, $rank] = $this->counted($actor, function () use ($actor, $accountId): array {
+            $account = $this->target($actor, $accountId);
+            $rank = $this->rank($actor, $account);
             if (! $account->locked) {
                 $this->deny('account', 'Dieses Konto ist nicht gesperrt.');
             }
-            if (! $account->unlockable) {
-                $this->deny('account', 'Diese Sperre lässt sich hier nicht aufheben.');
+            if ($rank > AccountRank::MANAGEMENT || self::elsewhere($account) || ! $account->unlockable) {
+                $this->refuse($account);
+            }
+            if ($rank > AccountRank::NORMAL) {
+                $by = in_array($account->lockReason, self::HARMLESS, true) ? '' : self::lockedBy($account);
+                if ($by === null || self::same($by, self::id($actor)) || self::contact() === null) {
+                    if (self::contact() === null) {
+                        Log::warning('eduksx.accounts.contact_missing');   // in der Antwort verriete es den Rang
+                    }
+                    $this->refuse($account);
+                }
             }
             $this->accounts->unlock($account->id);
             self::log('accounts.unlocked', $actor, $account->id, $account->organizationId);
-        }, self::TRIES);
+
+            return [$account, $rank];
+        });
+        $this->tell($account, 'unlocked', $rank);
     }
 
     /**
      * Zweiten Faktor zurücksetzen. Mit `$withCode` tritt ein einmaliger Code an die Stelle des Passworts; er erscheint
-     * nur hier und wird persönlich oder über einen bekannten Kanal übergeben, nie per Mail (PP6).
+     * nur hier und wird persönlich oder über einen bekannten Kanal übergeben, nie per Mail (PP6). Bei einem geschützten
+     * Konto gibt es ihn immer, bei der zweiten Person (ZF10).
      *
      * @return array{status: 'pending'|'issued', code: string|null} `pending`: eine zweite Person muss bestätigen und erhält dort den Code
      */
@@ -156,7 +191,7 @@ final class AccountManagement
         self::expireOverdue();
         try {
             [$reset, $account, $token, $code] = $this->limited($actor, function () use ($actor, $accountId, $withCode): array {
-                $account = $this->resettable($actor, $accountId);
+                [$account, $rank] = $this->resettable($actor, $accountId);
                 // ein früherer Link gilt nicht mehr; ein wartender Antrag bleibt bei der zweiten Person
                 if ($this->open('pending', $account)->exists()) {
                     $this->deny('account', 'Für dieses Konto wartet schon ein Antrag auf die zweite Person.');
@@ -164,7 +199,8 @@ final class AccountManagement
                 $this->open('issued', $account)->get()->each(fn (FactorReset $old) => self::close($old, 'expired'));
                 $reset = new FactorReset;
                 $reset->forceFill(['organization_id' => $account->organizationId, 'account_id' => $account->id, 'requested_by_id' => self::id($actor)]);
-                if ($account->privileged) {
+                if ($rank > AccountRank::NORMAL) {
+                    $this->assertSecondPerson($actor, $account);
                     $reset->forceFill(['status' => 'pending', 'expires_at' => now()->addDays(self::CONFIRM_DAYS)])->save();
                     self::log('accounts.factor_reset_requested', $actor, $account->id, $account->organizationId, ['case' => $reset->id]);
 
@@ -198,14 +234,15 @@ final class AccountManagement
 
     /**
      * Als zweite Person bestätigen: nie die erste und nie die betroffene. Die Regeln gelten beim Bestätigen nochmals.
+     * Den Code übergibt sie der betroffenen Person persönlich.
      *
-     * @return array{code: string|null}
+     * @return array{code: string}
      */
-    public function confirmReset(Request $request, string $resetId, bool $withCode = false): array
+    public function confirmReset(Request $request, string $resetId): array
     {
         $actor = $this->actor($request, AccountRights::RESET_FACTOR);
         $this->assertResettable($actor);
-        [$reset, $account, $token, $code] = $this->limited($actor, function () use ($actor, $resetId, $withCode): array {
+        [$reset, $account, $token, $code] = $this->limited($actor, function () use ($actor, $resetId): array {
             $reset = $this->pending($actor, $resetId);
             if ($reset->requested_by_id === null || self::same($reset->requested_by_id, self::id($actor))) {
                 $this->deny('account', 'Bestätigen muss eine zweite Person.');
@@ -213,14 +250,14 @@ final class AccountManagement
             if (! $this->accounts->hasRight($reset->requested_by_id, AccountRights::RESET_FACTOR, $reset->organization_id)) {
                 $this->deny('account', 'Die erste Person hat dieses Recht nicht mehr. Bitte ablehnen und neu beantragen.');
             }
-            $account = $this->resettable($actor, $reset->account_id);
+            [$account] = $this->resettable($actor, $reset->account_id);
             $reset->forceFill(['confirmed_by_id' => self::id($actor)]);
 
-            return [$reset, $account, ...$this->perform($reset, $account, $actor, $withCode)];
+            return [$reset, $account, ...$this->perform($reset, $account, $actor, true)];
         });
-        $this->notify($reset, $account, $token, $code !== null);
+        $this->notify($reset, $account, $token, true);
 
-        return ['code' => $code];
+        return ['code' => (string) $code];
     }
 
     /** Antrag ablehnen oder, als erste Person, zurückziehen. */
@@ -251,8 +288,8 @@ final class AccountManagement
 
     /**
      * Neuen zweiten Faktor einrichten: Link **und** Passwort bzw. Code. `$setup` speichert den neuen Faktor in derselben
-     * Transaktion; wirft es eine Ausnahme, bleibt der Link gültig. Nach fünf falschen Angaben gilt er nicht mehr. Ist das
-     * Konto seit dem Zurücksetzen privilegiert und hat keine zweite Person bestätigt, gilt er auch nicht.
+     * Transaktion; wirft es eine Ausnahme, bleibt der Link gültig. Nach fünf falschen Angaben gilt er nicht mehr. Steht
+     * das Konto inzwischen auf einem Rang, für den der Vorgang nicht genügt, gilt er auch nicht.
      *
      * @param  Closure(string): void  $setup  erhält die Konto-ID
      */
@@ -344,7 +381,8 @@ final class AccountManagement
         if ($account === null || $account->locked) {
             return null;
         }
-        if ($account->privileged && $reset->requested_by_id !== null && $reset->confirmed_by_id === null) {   // ohne erste Person: auf dem Server ausgelöst
+        $rank = $this->rank(null, $account);
+        if ($reset->requested_by_id !== null && ($rank > AccountRank::PROTECTED || ($rank > AccountRank::NORMAL && ($reset->confirmed_by_id === null || $reset->code_hash === null)))) {   // ohne erste Person: auf dem Server ausgelöst
             self::close($reset, 'expired');
             self::log('accounts.factor_restore_failed', null, $account->id, $account->organizationId, ['case' => $reset->id, 'cause' => 'second_person'], 'denied');
 
@@ -355,7 +393,7 @@ final class AccountManagement
     }
 
     /**
-     * Auf dem Server zurücksetzen (ZF2): für Konten, die niemand mit mehr Rechten zurücksetzen kann, nur mit schriftlichem Auftrag und immer
+     * Auf dem Server zurücksetzen (ZF2): für Konten, die sich in der Benutzerverwaltung nicht zurücksetzen lassen, nur mit schriftlichem Auftrag, zwei Personen und immer
      * mit Code. Die Person erhält den Link per Mail und den Code persönlich.
      *
      * @internal nur für `eduksx:zweiter-faktor`
@@ -365,13 +403,7 @@ final class AccountManagement
         $this->assertReady();
         self::expireOverdue();
         [$reset, $account, $token, $code] = DB::transaction(function () use ($accountId, $organizationId, $reference): array {
-            $account = $this->accounts->account($accountId, $organizationId);
-            if ($account === null || $account->organizationId !== $organizationId || ! self::same($account->id, $accountId)) {
-                $this->deny('account', 'Dieses Konto gibt es in dieser Organisation nicht.');
-            }
-            if ($account->emergency) {
-                $this->deny('account', 'Notfallkonten verwaltet der Befehl eduksx:notfallkonto.');
-            }
+            $account = $this->onServer($accountId, $organizationId);
             $this->assertOpenable($account);
             $this->open('pending', $account)->get()->each(fn (FactorReset $old) => self::close($old, 'expired'));
             $this->open('issued', $account)->get()->each(fn (FactorReset $old) => self::close($old, 'expired'));
@@ -386,8 +418,56 @@ final class AccountManagement
     }
 
     /**
+     * Auf dem Server sperren (ZF9): auch Konten, die in der Benutzerverwaltung niemand sperren darf, und das letzte der Verwaltung.
+     *
+     * @internal nur für `eduksx:konto-sperre`
+     */
+    public function lockOnServer(string $accountId, ?string $organizationId, string $reason, string $reference): void
+    {
+        if (! isset(self::LOCK_REASONS[$reason])) {
+            $this->deny('reason', 'Grund: '.implode(', ', array_keys(self::LOCK_REASONS)).'.');
+        }
+        [$account, $withdrawn] = DB::transaction(function () use ($accountId, $organizationId, $reason): array {
+            $account = $this->onServer($accountId, $organizationId);
+            $this->assertLockable($account, $reason);
+            $this->accounts->lock($account->id, $reason);
+
+            return [$account, self::withdrawOf($account->id, false)];
+        }, self::TRIES);
+        foreach ($withdrawn as $reset) {
+            rescue(fn () => self::logExpired($reset));
+        }
+        rescue(fn () => self::log('accounts.locked', null, $account->id, $account->organizationId, ['cause' => $reason], reason: $reference));   // die Sperre geht vor (NK4)
+        $this->tell($account, 'locked', (int) rescue(fn (): int => $this->rank(null, $account), AccountRank::PLATFORM));
+    }
+
+    /**
+     * Auf dem Server entsperren (ZF9): nur eine Sperre des Moduls, nie eine aus Ident oder mit eigenem Weg.
+     *
+     * @internal nur für `eduksx:konto-sperre`
+     */
+    public function unlockOnServer(string $accountId, ?string $organizationId, string $reference): void
+    {
+        [$account, $rank] = DB::transaction(function () use ($accountId, $organizationId, $reference): array {
+            $account = $this->onServer($accountId, $organizationId);
+            if (! $account->locked) {
+                $this->deny('account', 'Dieses Konto ist nicht gesperrt.');
+            }
+            if (! $account->unlockable) {
+                $this->deny('account', 'Diese Sperre lässt sich hier nicht aufheben: Sie kommt aus Ident oder hat einen eigenen Weg.');
+            }
+            $this->accounts->unlock($account->id);
+            self::log('accounts.unlocked', null, $account->id, $account->organizationId, reason: $reference);
+
+            return [$account, $this->rank(null, $account)];
+        }, self::TRIES);
+        $this->tell($account, 'unlocked', $rank);
+    }
+
+    /**
      * Darf diese Person Adresse oder Passwort des Kontos ändern oder zurücksetzen? Nicht innert 24 Stunden, nachdem sie dessen
-     * zweiten Faktor zurückgesetzt hat (ZF6), auch nicht als zweite Person. Das Modul fragt vor jeder solchen Änderung.
+     * zweiten Faktor zurückgesetzt hat (ZF6), bei einem geschützten Konto nicht innert 7 Tagen, auch nicht als zweite Person
+     * (ZF10). Das Modul fragt vor jeder solchen Änderung.
      */
     public static function mayChangeCredentials(Authenticatable $actor, string $accountId): bool
     {
@@ -395,9 +475,11 @@ final class AccountManagement
             return true;
         }
         $id = strtolower(self::id($actor));
+        $last = FactorReset::query()->whereRaw('lower(account_id) = ?', [strtolower($accountId)])->where('reset_at', '>', now()->subDays(self::SEPARATION_DAYS_PROTECTED))
+            ->where(fn (Builder $query) => $query->whereRaw('lower(requested_by_id) = ?', [$id])->orWhereRaw('lower(confirmed_by_id) = ?', [$id]))->get();
 
-        return ! FactorReset::query()->whereRaw('lower(account_id) = ?', [strtolower($accountId)])->where('reset_at', '>', now()->subHours(self::SEPARATION_HOURS))
-            ->where(fn (Builder $query) => $query->whereRaw('lower(requested_by_id) = ?', [$id])->orWhereRaw('lower(confirmed_by_id) = ?', [$id]))->exists();
+        return $last->isEmpty() || ($last->every(fn (FactorReset $reset): bool => $reset->confirmed_by_id === null && $reset->reset_at !== null && $reset->reset_at->isBefore(now()->subHours(self::SEPARATION_HOURS)))
+            && AccountRank::of($accountId) === AccountRank::NORMAL);
     }
 
     /**
@@ -507,13 +589,93 @@ final class AccountManagement
         return $at !== null && $at->getTimestamp() > now()->subDays(self::MAIL_DAYS)->getTimestamp();
     }
 
-    /** ZF2, PP6: wen darf diese Person zurücksetzen? */
-    private function resettable(Authenticatable $actor, string $accountId): ManagedAccount
+    /**
+     * ZF10: wen darf diese Person zurücksetzen? Beim Antrag und nochmals beim Ausführen.
+     *
+     * @return array{0: ManagedAccount, 1: int}
+     */
+    private function resettable(Authenticatable $actor, string $accountId): array
     {
-        $account = $this->target($actor, $accountId, 1);
+        $account = $this->target($actor, $accountId);
+        $rank = $this->rank($actor, $account);
+        if ($rank > AccountRank::PROTECTED || self::elsewhere($account)) {
+            $this->refuse($account);
+        }
         $this->assertOpenable($account);
 
-        return $account;
+        return [$account, $rank];
+    }
+
+    /** Gibt es in der Organisation überhaupt eine zweite Person der Kontoverwaltung? Sonst geht es nur auf dem Server (ZF10). */
+    private function assertSecondPerson(Authenticatable $actor, ManagedAccount $account): void
+    {
+        foreach ($this->accounts->accounts($account->organizationId) as $other) {
+            if ($other->privileged && ! $other->locked && ! $other->emergency && $other->organizationId === $account->organizationId
+                && ! self::same($other->id, self::id($actor)) && ! self::same($other->id, $account->id)
+                && $this->accounts->hasRight($other->id, AccountRights::RESET_FACTOR, $account->organizationId)) {
+                return;
+            }
+        }
+        $this->refuse($account);
+    }
+
+    /**
+     * Rang des Kontos: der höhere aus dem, was der Core führt, und dem, was das Modul meldet. Die handelnde Person steht als
+     * Kontoverwaltung mindestens auf Rang 3, für die Plattform auf Rang 4.
+     */
+    /** @internal Rang 1 und tiefer als die handelnde Person? Derselbe Massstab für Ausnahmen von der Passkey-Pflicht (ZF8, PP7). */
+    public function isOrdinary(Authenticatable $actor, string $accountId, ?string $organizationId): bool
+    {
+        $account = $this->accounts->account($accountId, $organizationId);
+
+        return $account !== null && $this->rank($actor, $account) === AccountRank::NORMAL;
+    }
+
+    private function rank(?Authenticatable $actor, ManagedAccount $account): int
+    {
+        $rank = max(AccountRank::of($account->id), $account->emergency ? AccountRank::PLATFORM : AccountRank::NORMAL, $account->privileged ? AccountRank::PROTECTED : AccountRank::NORMAL);
+        if ($rank < AccountRank::MANAGEMENT) {
+            foreach (AccountRank::managementRights() as $right) {
+                if ($this->accounts->hasRight($account->id, $right, $account->organizationId)) {   // auch wenn das Modul noch «alle Rechte» vergleicht
+                    $rank = AccountRank::MANAGEMENT;
+                    break;
+                }
+            }
+        }
+        if ($actor === null) {
+            return $rank;
+        }
+        $own = $account->organizationId === null ? AccountRank::PLATFORM : max(AccountRank::MANAGEMENT, AccountRank::of(self::id($actor)));
+        $compared = $this->accounts->compareRights($actor, $account->id);
+
+        return max($rank, match (true) {
+            $compared < 0 => AccountRank::PLATFORM,
+            $compared === 0 => $own,
+            $account->privileged => $own - 1,   // tiefer als die handelnde Person, im Zweifel knapp
+            default => AccountRank::NORMAL,
+        });
+    }
+
+    /** Hat das Konto Rechte in mehreren oder in einer anderen Organisation (ZF9, ZF10)? Eine Sperre des Moduls träfe auch jene. */
+    private static function elsewhere(ManagedAccount $account): bool
+    {
+        $organizations = AccountRank::organizations($account->id);
+
+        return count($organizations) > 1 || ($account->organizationId !== null && array_diff($organizations, [strtolower($account->organizationId)]) !== []);
+    }
+
+    /** Wer hat das Konto zuletzt gesperrt? null, wenn es nicht im Sicherheitsprotokoll steht oder das Konto dieser Person gelöscht ist. */
+    private static function lockedBy(ManagedAccount $account): ?string
+    {
+        $table = SecurityLog::table();
+        if (! Schema::hasColumn($table, 'target_id')) {
+            return null;
+        }
+        $last = DB::table($table)->whereIn('action', ['accounts.locked', 'accounts.unlocked'])->where('target_type', 'account')->where('target_id', strtolower($account->id))->orderByDesc('id')->first(['action', 'actor_id', 'details']);
+        $details = $last !== null && is_string($last->details) ? json_decode($last->details, true) : null;
+
+        // nur der Eintrag dieser Sperre: nicht einer früheren, aufgehobenen oder mit anderem Grund
+        return $last !== null && $last->action === 'accounts.locked' && is_array($details) && ($details['cause'] ?? null) === $account->lockReason && is_string($last->actor_id) && $last->actor_id !== '' ? $last->actor_id : null;
     }
 
     /** PP6 und Anmeldedienst: gilt auch auf dem Server. */
@@ -533,8 +695,8 @@ final class AccountManagement
         }
     }
 
-    /** Konto der eigenen Organisation, das diese Person verwalten darf; `$rank` = so viel mehr Rechte braucht sie mindestens. */
-    private function target(Authenticatable $actor, string $accountId, int $rank): ManagedAccount
+    /** Konto der eigenen Organisation, nie das eigene. */
+    private function target(Authenticatable $actor, string $accountId): ManagedAccount
     {
         $organizationId = $this->accounts->organizationId($actor);
         $account = $this->accounts->account($accountId, $organizationId);
@@ -544,11 +706,18 @@ final class AccountManagement
         if (self::same($account->id, self::id($actor))) {
             $this->deny('account', 'Das eigene Konto verwaltet eine andere Person.');
         }
-        if ($account->emergency) {
-            $this->deny('account', 'Notfallkonten werden nur auf dem Server verwaltet.');
+
+        return $account;
+    }
+
+    private function onServer(string $accountId, ?string $organizationId): ManagedAccount
+    {
+        $account = $this->accounts->account($accountId, $organizationId);
+        if ($account === null || $account->organizationId !== $organizationId || ! self::same($account->id, $accountId)) {
+            $this->deny('account', 'Dieses Konto gibt es in dieser Organisation nicht.');
         }
-        if ($this->accounts->compareRights($actor, $account->id) < $rank) {
-            $this->deny('account', $rank > 0 ? 'Dieses Konto hat gleich viele oder mehr Rechte. Zurücksetzen geht nur auf dem Server (eduksx:zweiter-faktor).' : 'Dieses Konto hat mehr Rechte.');
+        if ($account->emergency) {
+            $this->deny('account', 'Notfallkonten verwaltet der Befehl eduksx:notfallkonto.');
         }
 
         return $account;
@@ -578,23 +747,35 @@ final class AccountManagement
         return FactorReset::query()->where('account_id', $account->id)->where('status', $status)->lockForUpdate();
     }
 
-    private static function close(FactorReset $reset, string $status): void
+    private static function close(FactorReset $reset, string $status, bool $log = true): void
     {
         $reset->forceFill(['status' => $status, 'token_hash' => null, 'code_hash' => null])->save();
-        if ($status === 'expired') {
-            self::log('accounts.factor_reset_expired', null, $reset->account_id, $reset->organization_id, ['case' => $reset->id]);
+        if ($status === 'expired' && $log) {
+            self::logExpired($reset);
         }
     }
 
-    /** Wer gesperrt oder gelöscht wird, soll nichts mehr in Gang haben: weder einen Antrag noch einen Code, den diese Person kennt. */
-    private static function withdrawOf(string $accountId): void
+    private static function logExpired(FactorReset $reset): void
     {
+        self::log('accounts.factor_reset_expired', null, $reset->account_id, $reset->organization_id, ['case' => $reset->id]);
+    }
+
+    /**
+     * Wer gesperrt oder gelöscht wird, soll nichts mehr in Gang haben: weder einen Antrag noch einen Code, den diese Person kennt.
+     *
+     * @return list<FactorReset> beendete Vorgänge; ohne `$log` hält sie der Aufrufer selbst fest
+     */
+    private static function withdrawOf(string $accountId, bool $log = true): array
+    {
+        $open = [];
         if (self::installed()) {
             $id = strtolower($accountId);
-            FactorReset::query()->whereIn('status', FactorReset::OPEN)
+            $open = FactorReset::query()->whereIn('status', FactorReset::OPEN)
                 ->where(fn (Builder $query) => $query->whereRaw('lower(requested_by_id) = ?', [$id])->orWhereRaw('lower(confirmed_by_id) = ?', [$id]))
-                ->orderBy('id')->lockForUpdate()->get()->each(fn (FactorReset $reset) => self::close($reset, 'expired'));
+                ->orderBy('id')->lockForUpdate()->get()->each(fn (FactorReset $reset) => self::close($reset, 'expired', $log))->all();
         }
+
+        return array_values($open);
     }
 
     /** ZF4: ohne Eintrag mit der handelnden Person kein Schritt, der ein Konto öffnen kann. Sperren geht immer. */
@@ -616,11 +797,44 @@ final class AccountManagement
         if (! self::installed()) {
             $this->deny('account', 'Zurücksetzen ist noch nicht eingerichtet (Tabelle '.FactorReset::TABLE.').');
         }
+        $this->assertContact();
+        if (! SecurityLog::installed()) {
+            $this->deny('account', 'Dieser Schritt lässt sich nicht protokollieren und ist darum gesperrt.');
+        }
+    }
+
+    private function assertContact(): void
+    {
         if (self::contact() === null) {
             $this->deny('account', 'Für die Kontrolle fehlt eine Funktionsadresse (EDUKSX_ACCOUNT_CONTACT).');
         }
-        if (! SecurityLog::installed()) {
-            $this->deny('account', 'Dieser Schritt lässt sich nicht protokollieren und ist darum gesperrt.');
+    }
+
+    /**
+     * Sperren oder Entsperren in einer Transaktion, je handelnder Person begrenzt (ZF9). Gezählt wird vor dem Schritt, damit
+     * gleichzeitige Anfragen einander sehen; ein abgewiesener zählt nicht.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $step
+     * @return T
+     */
+    private function counted(Authenticatable $actor, Closure $step): mixed
+    {
+        $key = 'eduksx.accounts.lock.'.hash('sha256', strtolower(self::id($actor)));
+        $limit = config('eduksx.account_management.locks_per_day', 50);
+        $limit = is_int($limit) && $limit > 0 ? $limit : 50;
+        if (RateLimiter::hit($key, 86400) > $limit) {
+            RateLimiter::decrement($key, 86400);
+            self::log('accounts.lock_limited', $actor, self::id($actor), $this->accounts->organizationId($actor), ['limit' => $limit], 'denied');
+            $this->deny('account', 'Zu viele Sperren und Entsperrungen innert 24 Stunden. Bitte später oder durch eine andere Person.');
+        }
+        try {
+            return DB::transaction($step, self::TRIES);
+        } catch (Throwable $e) {
+            RateLimiter::decrement($key, 86400);
+            $this->refused($actor);
+            throw $e;
         }
     }
 
@@ -643,6 +857,9 @@ final class AccountManagement
             $this->assertBelowLimit($actor);
 
             return DB::transaction($step, self::TRIES);
+        } catch (ValidationException $e) {
+            $this->refused($actor);
+            throw $e;
         } finally {
             $lock->release();
         }
@@ -671,23 +888,52 @@ final class AccountManagement
     {
         // nie url(): der Host der Anfrage gehört nicht in eine Mail, die ein Konto öffnet
         $url = rtrim((string) config('app.url'), '/').'/'.trim((string) config('eduksx.account_management.link', 'konto/zweiter-faktor'), '/').'/'.$token;
-        foreach (['reset' => [$account->email, new AccountManagementMail('reset', $url, $code, $reset->id)], 'notice' => [(string) self::contact(), new AccountManagementMail('notice', case: $reset->id)]] as $kind => [$address, $mail]) {
+        $this->send(['reset' => [$account->email, new AccountManagementMail('reset', $url, $code, $reset->id)], 'notice' => [(string) self::contact(), new AccountManagementMail('notice', case: $reset->id)]], $reset->id);
+    }
+
+    /**
+     * Sperren und Entsperren melden (ZF9): der Person ohne den Grund, bei einem geschützten Konto auch der Funktionsadresse.
+     *
+     * @param  'locked'|'unlocked'  $kind
+     */
+    private function tell(ManagedAccount $account, string $kind, int $rank): void
+    {
+        $mails = [$kind => [$account->email, new AccountManagementMail($kind, account: $account->id, organization: $account->organizationId)]];
+        if ($rank > AccountRank::NORMAL) {
+            if (self::contact() === null) {
+                self::mailFailed(null, $kind.'_notice', $account->id, $account->organizationId);
+            } else {
+                $mails[$kind.'_notice'] = [self::contact(), new AccountManagementMail($kind.'_notice', account: $account->id, organization: $account->organizationId)];
+            }
+        }
+        $this->send($mails, null);
+    }
+
+    /** @param  array<string, array{0: string, 1: AccountManagementMail}>  $mails */
+    private function send(array $mails, ?string $case): void
+    {
+        foreach ($mails as $kind => [$address, $mail]) {
             $before = self::$mailsFailed;
             try {
                 Mail::to($address)->queue($mail->afterCommit());
             } catch (Throwable $e) {
                 Log::warning('eduksx.accounts.mail_failed', ['kind' => $kind, 'exception' => $e::class]);   // nie der Text: er kann die Adresse nennen
                 if (self::$mailsFailed === $before) {   // mit `sync` hat die Mail den Fehler schon festgehalten
-                    self::mailFailed($reset->id, $kind);
+                    self::mailFailed($case, $kind, $mail->account, $mail->organization);
                 }
             }
         }
     }
 
     /** @internal Zustellung gescheitert, sofort oder nach allen Versuchen der Warteschlange */
-    public static function mailFailed(?string $case, string $kind): void
+    public static function mailFailed(?string $case, string $kind, ?string $account = null, ?string $organization = null): void
     {
         self::$mailsFailed++;
+        if ($account !== null) {
+            rescue(fn () => self::log('accounts.notice_failed', null, $account, $organization, ['kind' => $kind], 'failed'));   // der Schritt selbst ist schon geschehen
+
+            return;
+        }
         $reset = $case !== null && self::installed() ? FactorReset::query()->find($case) : null;
         if ($reset instanceof FactorReset) {
             self::log('accounts.factor_reset_mail_failed', null, $reset->account_id, $reset->organization_id, ['case' => $reset->id, 'kind' => $kind], 'failed');
@@ -726,6 +972,30 @@ final class AccountManagement
         $id = $actor !== null ? self::id($actor) : null;
         SecurityLog::step($action, ['type' => 'account', 'id' => $accountId], $result, $organizationId, $details, $reason,
             $actor !== null ? new Actor('user', Str::isUuid((string) $id) ? $id : null) : ($reason !== null ? new Actor('console') : Actor::system()));
+    }
+
+    /** Abweisung wegen des Kontos: nach aussen immer gleich, im Protokoll nach dem Zurückrollen ({@see refused()}). */
+    private function refuse(ManagedAccount $account): never
+    {
+        $this->refusedFor = $account;
+        $this->deny('account', self::NOT_HERE);
+    }
+
+    /** Hält eine Abweisung wegen des Kontos fest, ohne den Grund: Sonst liesse sich unbemerkt ausprobieren, welche Konten geschützt sind. */
+    private function refused(Authenticatable $actor): void
+    {
+        if ($this->refusedFor !== null) {
+            self::log('accounts.refused', $actor, $this->refusedFor->id, $this->refusedFor->organizationId, result: 'denied');
+            $this->refusedFor = null;
+        }
+    }
+
+    /** Ein gesperrtes Konto lässt sich nur noch wegen eines Verdachts sperren: Der strengere Grund ersetzt den harmlosen, nie umgekehrt. */
+    private function assertLockable(ManagedAccount $account, string $reason): void
+    {
+        if ($account->locked && (in_array($reason, self::HARMLESS, true) || ! in_array($account->lockReason, self::HARMLESS, true) || ! $account->unlockable)) {
+            $this->deny('account', 'Dieses Konto ist schon gesperrt.');
+        }
     }
 
     private function deny(string $field, string $message): never

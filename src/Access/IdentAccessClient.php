@@ -192,6 +192,32 @@ final class IdentAccessClient
         return $answer['state'] === 'done' ? $outcome : null;
     }
 
+    /**
+     * Lokal geführte Rollen als Vorschläge übergeben (KONZEPT-IDENT IA12, `spec/v2/access-proposals-request`), mit einem
+     * eigenen Dienst-Token nur für diese Übergabe. Es entsteht noch kein Vorschlag: Die Person bestätigt auf der Seite von Ident.
+     *
+     * @internal für {@see RoleHandover}
+     *
+     * @param  list<array{sub: string, role: string, scopes: array<string, string>, valid_until?: string}>  $proposals
+     * @return array{id: string, url: string}
+     *
+     * @throws IdentAccessFailed
+     */
+    public static function handOver(string $organizationId, string $nonce, #[\SensitiveParameter] array $proposals, #[\SensitiveParameter] string $token): array
+    {
+        $body = ['organization_id' => self::organization($organizationId), 'nonce' => $nonce, 'proposals' => $proposals];
+        if (Schemas::errors('access-proposals-request', json_decode((string) json_encode($body)), 'v2') !== []) {
+            throw new IdentAccessFailed('Ident: Die Übergabe entspricht nicht spec/v2/access-proposals-request.');
+        }
+        $answer = self::send('post', 'access/proposals', $body, 'access-proposals', 202, $token);
+        if (strtolower((string) $answer['organization_id']) !== $body['organization_id'] || $answer['module'] !== Module::key()
+            || ! hash_equals($nonce, (string) $answer['nonce']) || $answer['received'] !== count($proposals)) {
+            throw new IdentAccessFailed('Ident: Die Antwort gehört nicht zu dieser Übergabe.');
+        }
+
+        return ['id' => (string) $answer['transfer_id'], 'url' => self::baseUrl().'/portal/uebernahme?transfer='.$answer['transfer_id']];
+    }
+
     /** @return array<string, int> */
     private static function options(?int $since, bool $released): array
     {
@@ -222,10 +248,10 @@ final class IdentAccessClient
      * @param  string|null  $schema  Schema der Antwort; null, wenn der Aufrufer die Form prüft
      * @return array<string, mixed>
      */
-    private static function send(string $method, string $path, #[\SensitiveParameter] array $data, ?string $schema, int $status = 200): array
+    private static function send(string $method, string $path, #[\SensitiveParameter] array $data, ?string $schema, int $status = 200, #[\SensitiveParameter] ?string $token = null): array
     {
         $base = self::baseUrl();
-        $token = self::token();
+        $token ??= self::token();
         if ($base === null || $token === null) {
             throw new IdentAccessFailed('Ident: Adresse (https) oder Dienst-Token fehlt (eduksx.access_state).');
         }
@@ -233,7 +259,7 @@ final class IdentAccessClient
             $client = Http::withToken($token)->acceptJson()->timeout(self::TIMEOUT)->connectTimeout(self::TIMEOUT)->withoutRedirecting();
             $response = $method === 'post' ? $client->asJson()->post("{$base}/api/v1/{$path}", $data) : $client->get("{$base}/api/v1/{$path}", $data);
         } catch (Throwable $e) {
-            throw new IdentAccessFailed('Ident: nicht erreichbar ('.class_basename($e).').');
+            throw new IdentAccessFailed('Ident: nicht erreichbar ('.class_basename($e).').', null, true);
         }
         if ($response->status() !== $status) {
             throw new IdentAccessFailed('Ident: Antwort '.$response->status().'.', $response->status());

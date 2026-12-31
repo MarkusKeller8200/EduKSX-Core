@@ -101,7 +101,7 @@ final class ClaimAuthority
         }
         $assignments = [];
         foreach (AccessState::allowed($claim) as $entry) {
-            if ($entry->origin === ClaimEntry::MODULE || $entry->inherited || $entry->delegated || $entry->delegatedFrom !== null) {
+            if ($entry->origin === ClaimEntry::MODULE || $entry->scopesByReference || $entry->inherited || $entry->delegated || $entry->delegatedFrom !== null) {
                 continue;
             }
             $scopes = $entry->scopes;
@@ -230,7 +230,7 @@ final class ClaimAuthority
     private static function wholeOrganization(RoleClaim $claim): array
     {
         return array_values(array_filter(AccessState::allowed($claim), fn (ClaimEntry $entry): bool => ! $entry->inherited && ! $entry->delegated
-            && $entry->delegatedFrom === null && count($entry->scopes) === 1
+            && $entry->delegatedFrom === null && ! $entry->scopesByReference && count($entry->scopes) === 1
             && strtolower($entry->scopes['organization'] ?? '') === $claim->organizationId));
     }
 }

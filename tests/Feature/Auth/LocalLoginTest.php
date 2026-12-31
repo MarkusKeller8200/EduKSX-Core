@@ -63,6 +63,14 @@ final class LocalLoginTest extends TestCase
         $this->assertTrue($this->passes(str_repeat('ä', 15)), 'Unicode zählt je Zeichen');
     }
 
+    public function test_andere_passwortliste_gilt_sofort(): void
+    {
+        config(['eduksx.auth.password_blocklist' => null]);
+        $this->assertTrue($this->passes('sommer2026sommer2026'), 'ohne Liste');
+        config(['eduksx.auth.password_blocklist' => $this->blocklist]);
+        $this->assertFalse($this->passes('sommer2026sommer2026'), 'Liste nachträglich gesetzt');
+    }
+
     public function test_wiederherstellungscodes_sind_einmalig(): void
     {
         $codes = RecoveryCodes::generate();

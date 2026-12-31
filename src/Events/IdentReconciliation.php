@@ -12,9 +12,11 @@ use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\IgnoresDepartures;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\RestsAccounts;
+use EduKSX\Core\Federation\SuspensionDeclined;
 use EduKSX\Core\Federation\WakesMemberships;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
@@ -57,6 +59,9 @@ use Throwable;
  * **Nach Schritt 2 gesperrte Konten (GR11, #502):** Nennt das Modul solche ({@see WakesMemberships}), fragt der Lauf sie mit an und weckt sie
  * bei `active`. Ausser bei `unknown` entsteht daraus kein Vermerk, und in Zahlen und Notbremse zählen sie nicht.
  *
+ * **Ausnahmen des Moduls:** Für Zugehörigkeiten nach {@see IgnoresDepartures} zählt nur `unknown` (BA19, #484). Lehnt das Modul Schritt 1 mit
+ * {@see SuspensionDeclined} ab, bleibt das Konto offen, ohne Vermerk und ohne Schritt 2 (BA20, #496). Beides nennen Lauf und Systemprüfung als Anzahl.
+ *
  * Protokolle, Fehlertexte und Kennzahlen nennen nie ein Subjekt (BA11). Schritt 2 für `unknown` führt der Lauf nur aus,
  * wenn `eduksx.ident_reconciliation.delete_unknown` eingeschaltet ist (Auflage C10: erst, wenn die Stabilität der
  * Subjekte in Zitadel geklärt ist, Konzept §4.4); bis dahin bleibt das Konto gesperrt.
@@ -82,6 +87,9 @@ final class IdentReconciliation
 
     /** Tage im Ruhen bis zu Schritt 2 (GR8). */
     public const REST_DAYS = 30;
+
+    /** Vorgabe in Tagen, ab denen ein ungeklärt gesperrtes Konto gemeldet wird (#494). */
+    public const UNRESOLVED_DAYS = 60;
 
     /** Frühestens so viele Sekunden nach Schritt 1 folgt Schritt 2 (BA6). */
     public const CONFIRM_AFTER = 86400;
@@ -148,6 +156,9 @@ final class IdentReconciliation
         }
         if (self::perAccount() && ! Federation::accounts() instanceof ManagesIdentityLinks) {
             return 'Bestandsabgleich je Konto: Das Kontomodell des Moduls setzt Federation\\ManagesIdentityLinks nicht um; ohne es lassen sich Sitzungen aus Ident nicht beenden und gelöste Verknüpfungen nicht wieder freigeben.';
+        }
+        if (Federation::accounts() instanceof IgnoresDepartures && self::installed() && ! self::countsExceptions()) {
+            return 'Spalten des Bestandsabgleichs fehlen (#484): vendor:publish --tag=eduksx-ident-reconciliation-migrations und migrieren.';
         }
         if (! IdentAccountStatusClient::configured()) {
             return 'Adresse (https) oder Dienst-Token für den Bestandsabgleich fehlt (eduksx.ident_reconciliation).';
@@ -384,11 +395,12 @@ final class IdentReconciliation
         $mandatory = $mandatory || self::restorePending();
         DB::table(self::RUNS)->insert(['id' => $runId, 'started_at' => $now, 'mandatory' => $mandatory, 'result' => 'running']);
         DB::table(self::RUNS)->where('started_at', '<', $now->subDays(self::RUN_RETENTION_DAYS))->delete();
-        $counts = ['pairs' => 0, 'active' => 0, 'unassigned' => 0, 'removed' => 0, 'unknown' => 0, 'new_unknown' => 0, 'new_removed' => 0, 'suspended' => 0, 'released' => 0, 'executed' => 0, 'failed' => 0, 'without_membership' => 0];
+        $counts = ['pairs' => 0, 'active' => 0, 'unassigned' => 0, 'removed' => 0, 'unknown' => 0, 'new_unknown' => 0, 'new_removed' => 0, 'suspended' => 0, 'released' => 0, 'executed' => 0, 'failed' => 0, 'without_membership' => 0, 'only_unknown' => 0, 'declined' => 0];
 
         try {
-            [$pairs, $linked, $counts['without_membership'], $locked] = self::pairs($provider, $accounts);
-            $counts['pairs'] = count($pairs) - count($locked);
+            [$pairs, $linked, $counts['without_membership'], $locked, $ignored] = self::pairs($provider, $accounts);
+            $counts['pairs'] = count($pairs) - count($locked + $ignored);
+            $counts['only_unknown'] = count(array_unique(array_map(fn (int $i): string => $pairs[$i][0], array_keys($ignored))));
             [$answers, $stateId] = self::ask($provider, $pairs);
         } catch (IdentReconciliationFailed $e) {
             return self::finish($runId, 'failed', $e->reason, null, $counts, null);
@@ -399,7 +411,7 @@ final class IdentReconciliation
         }
 
         foreach ($answers as $i => $status) {
-            if (! isset($locked[$i])) {
+            if (! isset($locked[$i]) && ! isset($ignored[$i])) {
                 $counts[$status]++;
             } elseif ($status === 'unknown') {   // wirkt auch dort, darum auch in der Bezugsgrösse der Notbremse
                 $counts[$status]++;
@@ -408,7 +420,7 @@ final class IdentReconciliation
         }
 
         try {
-            return self::apply($runId, $provider, $accounts, $pairs, $locked, $linked, $answers, $stateId, $now, $counts);
+            return self::apply($runId, $provider, $accounts, $pairs, $locked, $ignored, $linked, $answers, $stateId, $now, $counts);
         } catch (Throwable $e) {
             // Auflage D1: nie die Meldung (SQL-Bindings mit Konto-IDs, Texte des Moduls), nur die Klasse
             Log::error('eduksx.ident_reconciliation.failed', ['error' => class_basename($e)]);
@@ -422,12 +434,13 @@ final class IdentReconciliation
      *
      * @param  list<array{0: string, 1: string, 2: ?string}>  $pairs
      * @param  array<int, true>  $locked  Paare gesperrter Konten nach Schritt 2 (#502), Index wie $pairs
+     * @param  array<int, true>  $ignored  Paare, für die nur `unknown` zählt (BA19, #484), Index wie $pairs
      * @param  array<string, true>  $linked
      * @param  array<int, string>  $answers
      * @param  array<string, int>  $counts
      * @return array{id: string, result: string, reason: ?string, pairs: int, suspended: int, released: int, executed: int, failed: int, held: bool}
      */
-    private static function apply(string $runId, Provider $provider, AccountReconciliation $accounts, array $pairs, array $locked, array $linked, array $answers, ?string $stateId, CarbonImmutable $now, array $counts): array
+    private static function apply(string $runId, Provider $provider, AccountReconciliation $accounts, array $pairs, array $locked, array $ignored, array $linked, array $answers, ?string $stateId, CarbonImmutable $now, array $counts): array
     {
 
         // Stand-Kennung (BA15): gewechselt → nichts anwenden, keine Sperre aufheben, Bestätigungen neu beginnen
@@ -481,6 +494,11 @@ final class IdentReconciliation
             if (isset($locked[$i])) {
                 continue;   // schon gesperrt: nur wecken (#502)
             }
+            if (isset($ignored[$i])) {
+                $confirmed[$accountId.'|'.$organizationId] = true;   // BA19: ein Austritt zählt hier nicht, auch kein früher vermerkter
+
+                continue;
+            }
             if ($status !== 'active' && Federation::loginOnly()) {
                 continue;   // niemand hat dort eine Zuweisung (OA4 c)
             }
@@ -504,7 +522,7 @@ final class IdentReconciliation
             $existing[$mark['account_id'].'|'.$mark['organization_id']] = $mark;
         }
 
-        // Notbremse (BA7): nur neue Abweichungen zählen, je Paar
+        // neue Abweichungen zählen, je Paar (für die Notbremse, BA7)
         $pairsPerAccount = array_count_values(array_map(fn (array $p): string => $p[0], $pairs));
         $orgsPerAccount = [];
         foreach ($pairs as [$accountId, , $organizationId]) {
@@ -529,27 +547,31 @@ final class IdentReconciliation
                 }
             }
         }
-        $tripped = self::tripped($counts['new_unknown'], $counts['new_removed'], $counts['pairs']);
-        $heldCounts = null;
-        if ($tripped) {
-            $heldCounts = [];
-            foreach ($new as $key => $status) {
-                [$accountId, $org] = explode('|', $key);
-                // unknown betrifft das Konto: je Organisation seiner Paare zählen, damit der Betrieb weiss, mit wem er spricht (C5)
-                foreach (self::isAccountScope($org) ? array_keys($orgsPerAccount[$accountId] ?? []) : [$org] as $organizationId) {
-                    $heldCounts[$organizationId][$status] = ($heldCounts[$organizationId][$status] ?? 0) + 1;
-                }
-            }
-            ksort($heldCounts);
-        }
 
         // Schritt 1: neue Abweichungen sperren bzw. ruhen lassen
         $suspendFailed = 0;
+        $declined = [];
         foreach ($new as $key => $status) {
             [$accountId, $organizationId] = explode('|', $key);
             $mark = $existing[$key] ?? null;
             try {
-                self::suspend($accounts, $provider, $accountId, $organizationId);
+                if (! self::suspend($accounts, $provider, $accountId, $organizationId)) {
+                    // BA20: das Modul sperrt dieses Konto absichtlich nicht; ohne Vermerk folgt kein Schritt 2, also zählt es auch nicht für die Notbremse
+                    unset($new[$key]);
+                    $counts[$status === 'unknown' ? 'new_unknown' : 'new_removed'] -= $status === 'unknown' ? $pairsPerAccount[$accountId] ?? 1 : 1;
+                    $declined[$accountId] = true;
+                    self::audit(self::isAccountScope($organizationId) ? 'account.suspension_declined' : 'membership.suspension_declined', $provider, $accountId, $organizationId, $status);
+                    if ($mark !== null && ($lifted = self::liftNow($accounts, $provider, $accountId, $organizationId, $now)) !== null) {
+                        DB::table(self::MARKS)->where('id', $mark['id'])->delete();   // sonst bliebe das Konto gesperrt
+                        unset($existing[$key]);
+                        if ($lifted) {
+                            $counts['released']++;
+                            self::audit(self::isAccountScope($organizationId) ? 'account.released_by_reconciliation' : 'membership.released_by_reconciliation', $provider, $accountId, $organizationId, null);
+                        }
+                    }
+
+                    continue;
+                }
             } catch (Throwable $e) {
                 $counts['failed']++;
                 $suspendFailed++;
@@ -569,6 +591,23 @@ final class IdentReconciliation
             }
             $counts['suspended']++;
             self::audit(self::isAccountScope($organizationId) ? 'account.suspended_by_reconciliation' : 'membership.suspended_by_reconciliation', $provider, $accountId, $organizationId, $status);
+        }
+
+        $counts['declined'] = count($declined);
+
+        // Notbremse (BA7): Schritt 1 gilt immer, sie hält nur Schritt 2 zurück
+        $tripped = self::tripped($counts['new_unknown'], $counts['new_removed'], $counts['pairs']);
+        $heldCounts = null;
+        if ($tripped) {
+            $heldCounts = [];
+            foreach ($new as $key => $status) {
+                [$accountId, $org] = explode('|', $key);
+                // unknown betrifft das Konto: je Organisation seiner Paare zählen, damit der Betrieb weiss, mit wem er spricht (C5)
+                foreach (self::isAccountScope($org) ? array_keys($orgsPerAccount[$accountId] ?? []) : [$org] as $organizationId) {
+                    $heldCounts[$organizationId][$status] = ($heldCounts[$organizationId][$status] ?? 0) + 1;
+                }
+            }
+            ksort($heldCounts);
         }
 
         // Aufheben: nur Vermerke, die dieser Lauf mit gleicher Stand-Kennung als nicht abweichend bestätigt; verwaiste entfernen
@@ -593,16 +632,10 @@ final class IdentReconciliation
             if (! $asked) {
                 continue;   // nicht angefragt (z. B. Konto ohne Zugehörigkeit): Sperre bleibt
             }
-            $lifted = true;
             try {
-                if ($organizationId === self::REST_SCOPE && $accounts instanceof RestsAccounts) {
-                    if (IdentityLinks::ambiguous($provider->issuer, $accountId)) {
-                        continue;   // ungeklärt, wem das Konto gehört (VK10): Ruhen und Vermerk bleiben
-                    }
-                    // kam seit Beginn des Laufs ein neuer Anlass, ruht es ohne Vermerk weiter, der nächste Lauf entscheidet
-                    $lifted = $accounts->wakeResting([$accountId], $now) !== [];
-                } else {
-                    self::lift($accounts, $accountId, $organizationId);
+                $lifted = self::liftNow($accounts, $provider, $accountId, $organizationId, $now);
+                if ($lifted === null) {
+                    continue;
                 }
             } catch (Throwable $e) {
                 $counts['failed']++;
@@ -630,7 +663,9 @@ final class IdentReconciliation
         // Schritt 2 nach Bestätigung, ausser die Notbremse hält (dieser oder ein früherer, nicht entschiedener Lauf)
         $held = $tripped || self::openHolds() > 0;
         if (! $held) {
-            self::execute($accounts, $provider, $desired, $existing, (string) $stateId, $now, $counts);
+            // solange das Modul ein Konto ablehnt, folgt dort kein Schritt 2, auch nicht für eine andere Organisation (BA20)
+            $due = array_filter($desired, fn (string $key): bool => ! isset($declined[explode('|', $key)[0]]), ARRAY_FILTER_USE_KEY);
+            self::execute($accounts, $provider, $due, $existing, (string) $stateId, $now, $counts);
         }
 
         if ($tripped) {
@@ -731,7 +766,7 @@ final class IdentReconciliation
         $deleteUnknown = (bool) config('eduksx.ident_reconciliation.delete_unknown', false);
         foreach ($desired as $key => $status) {
             $mark = $existing[$key] ?? null;
-            if ($mark === null || $mark['status'] !== $status || $mark['state_id'] !== $stateId
+            if ($mark === null || $mark['recount'] || $mark['status'] !== $status || $mark['state_id'] !== $stateId   // «neu zählen»: Schritt 1 ist in diesem Lauf gescheitert
                 || CarbonImmutable::parse($mark['first_seen_at'], 'UTC')->greaterThan($now->subSeconds(self::CONFIRM_AFTER))) {
                 continue;
             }
@@ -815,7 +850,7 @@ final class IdentReconciliation
     /**
      * Paare des Laufs: je verknüpftes Konto aus Ident jede Organisation des Moduls, je Konto ohne Organisation (BA17) genau eines.
      *
-     * @return array{0: list<array{0: string, 1: string, 2: ?string}>, 1: array<string, true>, 2: int, 3: array<int, true>} Paare (Konto, Subjekt, Organisation), verknüpfte Konten, Konten ohne Zugehörigkeit, Paare gesperrter Konten (#502)
+     * @return array{0: list<array{0: string, 1: string, 2: ?string}>, 1: array<string, true>, 2: int, 3: array<int, true>, 4: array<int, true>} Paare (Konto, Subjekt, Organisation), verknüpfte Konten, Konten ohne Zugehörigkeit, Paare gesperrter Konten (#502), Paare, für die nur `unknown` zählt (#484)
      */
     private static function pairs(Provider $provider, AccountReconciliation $accounts): array
     {
@@ -823,8 +858,9 @@ final class IdentReconciliation
         $linked = [];
         $without = 0;
         $locked = [];
+        $ignored = [];
         DB::table(Federation::TABLE)->where('issuer', $provider->issuer)->orderBy('id')->select(['id', 'account_id', 'subject'])
-            ->chunk(IdentAccountStatusClient::MAX_PAIRS, function ($rows) use ($accounts, &$pairs, &$linked, &$without, &$locked): void {
+            ->chunk(IdentAccountStatusClient::MAX_PAIRS, function ($rows) use ($accounts, &$pairs, &$linked, &$without, &$locked, &$ignored): void {
                 if (self::perAccount()) {
                     foreach ($rows as $row) {
                         $linked[(string) $row->account_id] = true;
@@ -836,6 +872,7 @@ final class IdentReconciliation
                 $ids = array_values(array_unique(array_map(fn ($row): string => (string) $row->account_id, $rows->all())));
                 $memberships = $accounts->memberships($ids);
                 $closed = $accounts instanceof WakesMemberships ? $accounts->lockedMemberships($ids) : [];
+                $unknownOnly = $accounts instanceof IgnoresDepartures ? $accounts->onlyUnknownCounts($ids) : [];
                 foreach ($rows as $row) {
                     $accountId = (string) $row->account_id;
                     $linked[$accountId] = true;
@@ -844,10 +881,17 @@ final class IdentReconciliation
                     if ($organizations === [] && $ended === []) {
                         $without++;
                     }
+                    $only = self::organizations($unknownOnly[$accountId] ?? []);
                     foreach ($organizations as $organizationId) {
+                        if (in_array($organizationId, $only, true)) {
+                            $ignored[count($pairs)] = true;
+                        }
                         $pairs[] = [$accountId, (string) $row->subject, $organizationId];
                     }
                     foreach ($ended as $organizationId) {
+                        if (in_array($organizationId, $only, true)) {
+                            $ignored[count($pairs)] = true;   // zählt nur mit offenem Vermerk, sonst gilt die Sperre nach Schritt 2
+                        }
                         $locked[count($pairs)] = true;
                         $pairs[] = [$accountId, (string) $row->subject, $organizationId];
                     }
@@ -858,7 +902,7 @@ final class IdentReconciliation
         $marked = $locked === [] ? [] : array_fill_keys(DB::table(self::MARKS)->get(['account_id', 'organization_id'])->map(fn ($m): string => $m->account_id.'|'.$m->organization_id)->all(), true);
         $locked = array_filter($locked, fn (int $i): bool => ! isset($marked[$pairs[$i][0].'|'.$pairs[$i][2]]), ARRAY_FILTER_USE_KEY);
 
-        return [$pairs, $linked, $without, $locked];
+        return [$pairs, $linked, $without, $locked, array_diff_key($ignored, $locked)];
     }
 
     /**
@@ -961,20 +1005,28 @@ final class IdentReconciliation
         return in_array($organizationId, [self::ACCOUNT_SCOPE, self::REST_SCOPE, self::LINK_SCOPE], true);
     }
 
-    /** Schritt 1 im Modul. */
-    private static function suspend(AccountReconciliation $accounts, Provider $provider, string $accountId, string $organizationId): void
+    /**
+     * Schritt 1 im Modul. False, wenn das Modul das Konto absichtlich nicht sperrt (BA20); ohne die Spalte für die Anzahl bliebe das
+     * unbemerkt und gilt darum als Fehler.
+     */
+    private static function suspend(AccountReconciliation $accounts, Provider $provider, string $accountId, string $organizationId): bool
     {
         if ($organizationId === self::LINK_SCOPE) {
             self::endSessions($accounts, $provider, $accountId);
 
-            return;
+            return true;
         }
-        if ($organizationId === self::REST_SCOPE && $accounts instanceof RestsAccounts) {
-            $accounts->rest($accountId);
+        try {
+            if ($organizationId === self::REST_SCOPE && $accounts instanceof RestsAccounts) {
+                $accounts->rest($accountId);
+            } else {
+                $accounts->suspend($accountId, $organizationId === self::ACCOUNT_SCOPE ? null : $organizationId);
+            }
+        } catch (SuspensionDeclined $e) {
+            return self::countsExceptions() ? false : throw $e;
+        }
 
-            return;
-        }
-        $accounts->suspend($accountId, $organizationId === self::ACCOUNT_SCOPE ? null : $organizationId);
+        return true;
     }
 
     /** Konto von vor der Verknüpfung (VK5, BA17): Es bleibt, aber Sitzungen und Token aus Ident enden sofort. */
@@ -987,6 +1039,25 @@ final class IdentReconciliation
         if ($accounts instanceof ManagesIdentityLinks) {
             $accounts->endingLink($accountId, $provider->key);
         }
+    }
+
+    /**
+     * Schritt 1 während eines Laufs aufheben. Null: Vermerk und Ruhen bleiben; false: Der Vermerk fällt weg, das Konto ruht aus einem
+     * neueren Anlass weiter.
+     */
+    private static function liftNow(AccountReconciliation $accounts, Provider $provider, string $accountId, string $organizationId, CarbonImmutable $now): ?bool
+    {
+        if ($organizationId === self::REST_SCOPE && $accounts instanceof RestsAccounts) {
+            if (IdentityLinks::ambiguous($provider->issuer, $accountId)) {
+                return null;   // ungeklärt, wem das Konto gehört (VK10)
+            }
+
+            // kam seit Beginn des Laufs ein neuer Anlass, ruht es ohne Vermerk weiter, der nächste Lauf entscheidet
+            return $accounts->wakeResting([$accountId], $now) !== [];
+        }
+        self::lift($accounts, $accountId, $organizationId);
+
+        return true;
     }
 
     /** Schritt 1 im Modul aufheben. */
@@ -1067,7 +1138,7 @@ final class IdentReconciliation
     private static function finish(string $runId, string $result, ?string $reason, ?string $stateId, array $counts, ?array $heldCounts): array
     {
         $now = self::now();
-        DB::table(self::RUNS)->where('id', $runId)->update($counts + [
+        DB::table(self::RUNS)->where('id', $runId)->update((self::countsExceptions() ? $counts : array_diff_key($counts, ['only_unknown' => 0, 'declined' => 0])) + [
             'finished_at' => $now,
             'result' => $result,
             'reason' => $reason,
@@ -1075,6 +1146,15 @@ final class IdentReconciliation
             'held_counts' => $heldCounts !== null ? json_encode($heldCounts) : null,
         ]);
         $log = ['result' => $result, 'reason' => $reason] + array_intersect_key($counts, array_flip(['pairs', 'active', 'unassigned', 'removed', 'unknown', 'suspended', 'released', 'executed', 'failed']));
+        $unresolved = self::unresolved($now);
+        if ($unresolved > 0) {
+            $log['unresolved'] = $unresolved;
+            Log::warning('eduksx.ident_reconciliation.unresolved', ['accounts' => $unresolved, 'days' => self::unresolvedDays()]);   // #494
+        }
+        if ($counts['declined'] > 0) {
+            $log['declined'] = $counts['declined'];
+            Log::warning('eduksx.ident_reconciliation.declined', ['accounts' => $counts['declined']]);   // BA20: täglich, bis geklärt
+        }
         if ($result === 'failed') {
             Log::warning('eduksx.ident_reconciliation.run', $log);
             $first = DB::table(self::RUNS)->min('started_at');
@@ -1269,6 +1349,43 @@ final class IdentReconciliation
     }
 
     /**
+     * Anzahl Konten, die Ident seit mehr als {@see unresolvedDays()} Tagen als `unknown` meldet und die darum gesperrt sind (#494).
+     * Es zählt der Beginn der Sperre, nicht der letzte Neubeginn der Bestätigung. Nie Konten oder Kennungen; gelöscht wird
+     * deswegen nichts, den Entscheid je Fall trifft die Schule.
+     */
+    public static function unresolved(?CarbonImmutable $now = null): int
+    {
+        return self::tablesReady() ? DB::table(self::MARKS)->where('organization_id', self::ACCOUNT_SCOPE)->where('status', 'unknown')
+            ->where('created_at', '<', ($now ?? self::now())->subDays(self::unresolvedDays()))->count() : 0;
+    }
+
+    /**
+     * Ausnahmen des Moduls im letzten angewendeten Lauf, als Anzahl Konten: für die nur `unknown` zählt (BA19, #484) und die es absichtlich
+     * nicht sperrt (BA20, #496).
+     *
+     * @return array{only_unknown: int, declined: int}
+     */
+    public static function exceptions(): array
+    {
+        $row = self::tablesReady() && self::countsExceptions() ? DB::table(self::RUNS)->whereIn('result', ['ok', 'held'])->orderByDesc('started_at')->orderByDesc('id')->first(['only_unknown', 'declined']) : null;
+
+        return ['only_unknown' => (int) ($row->only_unknown ?? 0), 'declined' => (int) ($row->declined ?? 0)];
+    }
+
+    private static function countsExceptions(): bool
+    {
+        return Schema::hasColumn(self::RUNS, 'declined');
+    }
+
+    /** Frist aus `eduksx.ident_reconciliation.unresolved_days`; ohne gültige Angabe (mindestens 1 Tag) die Vorgabe. */
+    public static function unresolvedDays(): int
+    {
+        $days = filter_var(config('eduksx.ident_reconciliation.unresolved_days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 3650]]);
+
+        return $days === false ? self::UNRESOLVED_DAYS : $days;
+    }
+
+    /**
      * Gehaltene Läufe mit den Zahlen je Organisation und Status für die Rücksprache (BA16, Auflage C5); nie Konten.
      *
      * @return list<array{id: string, started_at: string, counts: array<string, array<string, int>>}>
@@ -1336,6 +1453,14 @@ final class IdentReconciliation
         if (! config('eduksx.ident_reconciliation.delete_unknown', false) && self::counts()['unknown'] > 0) {
             $out[] = ['warning', 'Konten mit Status unknown bleiben gesperrt: Löschung erst nach Klärung der Subjekte (eduksx.ident_reconciliation.delete_unknown).'];
         }
+        $unresolved = self::unresolved($now);
+        if ($unresolved > 0) {
+            $out[] = ['warning', $unresolved.' '.($unresolved === 1 ? 'Konto ist' : 'Konten sind').' seit mehr als '.self::unresolvedDays().' Tagen gesperrt, weil Ident die Verknüpfung nicht kennt: mit der Schule klären und je Fall entscheiden (wieder verknüpfen oder löschen). Es wird nichts von selbst gelöscht, solange die Löschung ausgeschaltet oder angehalten ist.'];
+        }
+        $exceptions = self::exceptions();
+        if ($exceptions['declined'] > 0) {
+            $out[] = ['warning', $exceptions['declined'].' '.($exceptions['declined'] === 1 ? 'Konto sperrt' : 'Konten sperrt').' das Modul absichtlich nicht, obwohl Ident den Zugang nicht mehr bestätigt: mit der Schule klären (Dokumentation des Moduls, BA20). Bis dahin bleibt der Zugang offen.'];
+        }
         if (self::counts()['without_membership'] > 0) {
             $out[] = ['warning', 'Verknüpfte Konten ohne Zugehörigkeit im letzten Lauf: nach der Frist des Moduls löschen (K2, 30 Tage).'];
         }
@@ -1343,8 +1468,14 @@ final class IdentReconciliation
         if ($out === [] && $last === null) {
             return [['warning', 'Noch kein erfolgreicher Lauf des Bestandsabgleichs.']];
         }
+        if ($out === []) {
+            $out[] = ['ok', 'letzter erfolgreicher Lauf '.$last->toDateTimeString().' UTC'];
+        }
+        if ($exceptions['only_unknown'] > 0) {
+            $out[] = ['ok', 'Für '.$exceptions['only_unknown'].' '.($exceptions['only_unknown'] === 1 ? 'Konto' : 'Konten').' zählt ein Austritt in Ident nicht: Das Modul beendet diese Zugehörigkeiten selbst (BA19).'];
+        }
 
-        return $out === [] ? [['ok', 'letzter erfolgreicher Lauf '.$last->toDateTimeString().' UTC']] : $out;
+        return $out;
     }
 
     // ── Hilfen ──────────────────────────────────────────────────────────────────────────────────────────────────────

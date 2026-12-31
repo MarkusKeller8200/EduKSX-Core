@@ -228,9 +228,11 @@ final class ModuleRoles
     /**
      * Handelnde Person mit ihrer Kennung und Organisation aus dem geprüften Token dieser Sitzung; sonst null (VM1).
      *
+     * @internal auch für {@see RoleHandover}
+     *
      * @return array{account: string, subject: string, organization: string}|null
      */
-    private static function who(Request $request): ?array
+    public static function who(Request $request): ?array
     {
         $claim = $request->attributes->get(AccessGates::ROLE_CLAIM);
         $account = Federation::currentAccount();
@@ -284,10 +286,12 @@ final class ModuleRoles
     /**
      * Kennungen aus Ident zu Konten des Moduls. Konten ohne oder mit unklarer Verknüpfung fehlen.
      *
+     * @internal auch für {@see RoleHandover}
+     *
      * @param  list<string>  $accounts
      * @return array<string, string> Konto → Kennung
      */
-    private static function subjects(array $accounts): array
+    public static function subjects(array $accounts): array
     {
         $issuer = IdentAccounts::issuer();
         if ($issuer === null || $accounts === [] || ! KnownTables::has(Federation::TABLE)) {
