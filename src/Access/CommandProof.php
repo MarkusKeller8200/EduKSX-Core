@@ -105,16 +105,17 @@ final class CommandProof
     /**
      * Antrag stellen; ein eigener offener Antrag mit denselben Angaben beginnt neu.
      *
+     * @param  bool  $always  Notausgang: geht auch, wenn sich der Eintrag im Sicherheitsprotokoll nicht schreiben lässt
      * @return CarbonImmutable gültig bis
      *
      * @throws AssignmentRefused
      */
-    public function request(): CarbonImmutable
+    public function request(bool $always = false): CarbonImmutable
     {
         self::prune();
         $now = CarbonImmutable::now('UTC')->startOfSecond();
         $until = $now->addDays(self::VALID_DAYS);
-        DB::transaction(function () use ($now, $until): void {
+        DB::transaction(function () use ($now, $until, $always): void {
             $open = DB::table(self::TABLE)->where('request_key', $this->key())->lockForUpdate()->first();
             if ($open !== null && ! $this->isMark((string) $open->requested_by)) {
                 throw new AssignmentRefused(['Dieser Schritt ist schon von einer anderen Person beantragt. Mit --bestaetigen bestätigen.']);
@@ -125,7 +126,7 @@ final class CommandProof
             if ($created !== 1) {
                 throw new AssignmentRefused(['Derselbe Schritt ist soeben beantragt worden. Bitte den Stand klären und nochmals versuchen.']);
             }
-            $this->log('requested');   // ohne Eintrag kein Antrag
+            $this->evidence('requested', $always);   // ohne Eintrag kein Antrag
         });
 
         return $until;
@@ -134,12 +135,14 @@ final class CommandProof
     /**
      * Antrag einer anderen Person einlösen. Zwei gleichzeitige Bestätigungen führen nie zweimal aus.
      *
+     * @param  bool  $always  wie bei {@see request()}
+     *
      * @throws AssignmentRefused
      */
-    public function claim(): void
+    public function claim(bool $always = false): void
     {
         self::prune();
-        DB::transaction(function (): void {
+        DB::transaction(function () use ($always): void {
             $open = DB::table(self::TABLE)->where('request_key', $this->key())->lockForUpdate()->first();
             if ($open === null) {
                 throw new AssignmentRefused(['Es gibt keinen offenen Antrag mit genau diesen Angaben. Auftrag und alle Angaben müssen gleich sein; ein Antrag verfällt nach '.self::VALID_DAYS.' Tagen.']);
@@ -152,8 +155,21 @@ final class CommandProof
                 throw new AssignmentRefused(['Der Antrag ist soeben bestätigt worden.']);
             }
             $this->claimed = (array) $open;
-            $this->log('confirmed');   // vor der Ausführung: Beide Kürzel stehen fest, auch wenn der letzte Eintrag scheitert
+            $this->evidence('confirmed', $always);   // vor der Ausführung: Beide Kürzel stehen fest, auch wenn der letzte Eintrag scheitert
         });
+    }
+
+    /** @param  'requested'|'confirmed'  $outcome */
+    private function evidence(string $outcome, bool $always): void
+    {
+        try {
+            DB::transaction(fn () => $this->log($outcome));   // eigener Sicherungspunkt: PostgreSQL bricht sonst den ganzen Antrag ab
+        } catch (Throwable $e) {
+            if (! $always) {
+                throw $e;
+            }
+            self::failed($e);
+        }
     }
 
     /** Nicht ausgeführt: Der Antrag bleibt bis zu seinem Verfall offen. */
@@ -199,10 +215,20 @@ final class CommandProof
         try {
             CommandRun::dispatch($this->command, $this->step, $outcome, $this->organizationId, $this->validReference() ? $this->reference : null);
         } catch (Throwable $e) {
-            report($e);
+            self::failed($e);
         }
 
         return $sent;
+    }
+
+    /**
+     * Fehler beim Festhalten eines Befehls melden: nie den Text, er kann die Werte der Abfrage nennen (Kürzel, Geschäftsnummer).
+     *
+     * @internal
+     */
+    public static function failed(Throwable $e): void
+    {
+        rescue(fn () => Log::error('eduksx.command.evidence_failed', ['exception' => $e::class, 'code' => (string) $e->getCode()]), report: false);
     }
 
     /**

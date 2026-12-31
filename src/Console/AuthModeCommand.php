@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\AuthModeRefused;
 use Illuminate\Console\Command;
@@ -9,12 +10,14 @@ use Illuminate\Console\Command;
 /**
  * Anmeldemodus anzeigen, Übergangsfrist begleiten und im Notfall zurück auf `local` (KONZEPT-ANMELDUNG §2; Core #189).
  * Umschalten auf `federated`/`mixed` geht nur in der Oberfläche mit Probeanmeldung, nie hier. Ausgabe nur Anzahl, interne
- * IDs nur mit `--ids` (Auflage 12).
+ * IDs nur mit `--ids` (Auflage 12). Zurück auf `local` braucht Auftrag und zwei Personen (Rollenkonzept F136 i, #617).
  *
  * @internal
  */
 final class AuthModeCommand extends Command
 {
+    use ProvesCommand;
+
     protected $signature = 'eduksx:anmeldemodus
         {modus? : nur «local» (Notfall auf dem Server)}
         {--konto= : interne ID des Kontos, das zurückschaltet}
@@ -22,7 +25,7 @@ final class AuthModeCommand extends Command
         {--deaktivieren : nach Fristende nicht verknüpfte Konten ermitteln (Probelauf)}
         {--bestaetigt : mit --deaktivieren wirklich deaktivieren}
         {--erinnern : 7 Tage vor Fristende das Modul anstossen (Zeitplan)}
-        {--prune : Einträge älter als ein Jahr löschen, laufender Modus bleibt}';
+        {--prune : Einträge älter als ein Jahr löschen, laufender Modus bleibt}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Anmeldemodus (local, federated, mixed): Stand, Übergangsfrist, Notfall zurück auf local';
 
@@ -80,16 +83,24 @@ final class AuthModeCommand extends Command
 
             return self::FAILURE;
         }
-        try {
-            AuthMode::switchToLocalByCommand($account);
-        } catch (AuthModeRefused $e) {
-            $this->error('Abgewiesen: '.$e->reason);
+        if (AuthMode::current() === 'local') {
+            $this->info('Modus: local');
 
-            return self::FAILURE;
+            return self::SUCCESS;
         }
-        $this->info('Modus: local');
 
-        return self::SUCCESS;
+        return $this->proven('accounts', 'mode_local', function () use ($account): int {
+            try {
+                AuthMode::switchToLocalByCommand($account);
+            } catch (AuthModeRefused $e) {
+                $this->error('Abgewiesen: '.$e->reason);
+
+                return self::FAILURE;
+            }
+            $this->info('Modus: local');
+
+            return self::SUCCESS;
+        }, account: $account, two: true);
     }
 
     private function deactivate(): int

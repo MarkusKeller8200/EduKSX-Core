@@ -2,22 +2,26 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\PasskeyEnforcementRefused;
 use Illuminate\Console\Command;
 
 /**
  * Stand der Passkey-Durchsetzung anzeigen, im Notfall ausschalten und im Zeitplan nachführen (KONZEPT-ANMELDUNG §3d;
- * #396, #413). Einschalten geht nur in der Oberfläche mit Passkey, nie hier.
+ * #396, #413). Einschalten geht nur in der Oberfläche mit Passkey, nie hier. Ausschalten braucht Auftrag und zwei
+ * Personen (Rollenkonzept F136 i, #617).
  *
  * @internal
  */
 final class PasskeyEnforcementCommand extends Command
 {
+    use ProvesCommand;
+
     protected $signature = 'eduksx:passkey-durchsetzung
         {stand? : nur «off» (Notfall auf dem Server)}
         {--konto= : interne ID des Kontos, das ausschaltet}
-        {--nachfuehren : abgelaufene Vorbereitung beenden, Einträge älter als ein Jahr löschen (Zeitplan)}';
+        {--nachfuehren : abgelaufene Vorbereitung beenden, Einträge älter als ein Jahr löschen (Zeitplan)}'.CommandProof::OPTIONS_TWO;
 
     protected $description = 'Passkey-Durchsetzung für Konten aus Ident: Stand, Notfall ausschalten';
 
@@ -55,15 +59,18 @@ final class PasskeyEnforcementCommand extends Command
 
             return self::FAILURE;
         }
-        try {
-            PasskeyEnforcement::disableByCommand($account);
-        } catch (PasskeyEnforcementRefused $e) {
-            $this->error('Abgewiesen: '.$e->reason);
 
-            return self::FAILURE;
-        }
-        $this->info('Stand: off');
+        return $this->proven('accounts', 'enforcement_off', function () use ($account): int {
+            try {
+                PasskeyEnforcement::disableByCommand($account);
+            } catch (PasskeyEnforcementRefused $e) {
+                $this->error('Abgewiesen: '.$e->reason);
 
-        return self::SUCCESS;
+                return self::FAILURE;
+            }
+            $this->info('Stand: off');
+
+            return self::SUCCESS;
+        }, account: $account, two: true);
     }
 }

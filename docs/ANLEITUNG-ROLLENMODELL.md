@@ -176,6 +176,8 @@ RoleHandover::using(fn (string $organisation, array $konten): array => User::sta
   für die Übergabe nicht angenommen.
 - Die Seite `rechte/uebergabe` bringt der Core mit. Mit eigener Oberfläche: `RoleHandover::overview()` für die Vorschau, `start()` für die Adresse bei Ident.
 - Content-Security-Policy: `form-action` um die Adresse von Ident ergänzen, sonst hält der Browser die Weiterleitung an.
+- In Modulen ohne Schule beim Konto (`ident_reconciliation.per_account`) gibt es die Übergabe nicht (#633). Vor dem Anschluss weist die Seite
+  «Zuweisungen» darauf hin, dass die Schule die Rollen in Ident neu vergibt; mit eigener Oberfläche: `RoleHandover::reassignmentNotice()`.
 - Nach dem Einschalten von Ident bleiben 90 Tage: Länger ruhende Rollen vergibt die Schule in Ident neu.
 - Es gibt keine Rückkehr ins Modul und keine Rückmeldung zum Entscheid. Die neue Rolle kommt mit der nächsten Anmeldung.
 
@@ -318,7 +320,7 @@ Für Module, die die Schule nicht beim Konto speichern (Konto bei der ersten Anm
 | Löschung auf Verlangen, auch ohne Anmeldung der Person | im Modul, danach `IdentityLinks::forgetAccount()`, `IdentReconciliation::forgetAccount()`, `SecurityLog::forget()` |
 
 Ident muss die Form für das Modul erlauben, sonst meldet die Systemprüfung `form_not_allowed`. Lief der Abgleich vorher mit
-Organisation, vor dem Umstellen die Vermerke aufheben (`eduksx:bestandsabgleich --vermerke-aufheben`), sonst bleiben Zugehörigkeiten im
+Organisation, vor dem Umstellen die Vermerke aufheben (`eduksx:bestandsabgleich --vermerke-aufheben`, zu zweit, siehe «Erste Rollen»), sonst bleiben Zugehörigkeiten im
 Ruhen.
 
 ### Adresse von Ident austragen oder ändern (#476, E110)
@@ -440,7 +442,8 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer> --kuerzel=<kürze
 ```
 
 Dasselbe gilt für `admin-entsperren`, `manifest-freigeben`, `notfallkonto anlegen` und `zuruecksetzen`, `notfallkonto-rolle`, `zweiter-faktor`, `konto-sperre --aufheben`,
-`sperre-aufheben` sowie `ruheregister --alles-ruhen` und `--freigeben`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen `konto-sperre --grund`, das Sperren und
+`sperre-aufheben`, `ruheregister --alles-ruhen` und `--freigeben` sowie, seit 0.17.0 (#617), für `anmeldemodus local`, `passkey-durchsetzung off`, `passkey-pflicht off`,
+`verknuepfungen-pruefen --loesen` und `--geklaert` und die Entscheide in `bestandsabgleich`. Dort nennt jeder Aufruf beide Personen: `--person=<uuid 1> --person=<uuid 2>`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen `konto-sperre --grund`, das Sperren und
 Entfernen eines Notfallkontos, das Entfernen seiner Rolle und `rollen-uebernehmen`. Der Betrieb gleicht die Einträge monatlich mit dem
 Anmeldeprotokoll des Servers ab, durch eine Person, die keinen dieser Befehle ausgeführt hat.
 

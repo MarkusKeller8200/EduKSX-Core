@@ -51,7 +51,7 @@ trait ProvesCommand
                 throw new AssignmentRefused($problems);
             }
             if ($two && ! $this->option('bestaetigen')) {
-                $until = $proof->request();
+                $until = $proof->request($always);
                 $this->reportNotice($proof->notify('requested'));
                 $this->info('Beantragt, noch nichts geändert. Eine zweite Person meldet sich selbst am Server an und führt denselben Befehl mit ihrem Kürzel und --bestaetigen aus, bis '
                     .$until->setTimezone('Europe/Zurich')->format('d.m.Y, H:i').' Uhr.');
@@ -59,7 +59,7 @@ trait ProvesCommand
                 return self::SUCCESS;
             }
             if ($two) {
-                $proof->claim();
+                $proof->claim($always);
             }
         } catch (AssignmentRefused $e) {
             foreach ($e->problems as $problem) {
@@ -119,7 +119,7 @@ trait ProvesCommand
         try {
             $proof->log($outcome);
         } catch (Throwable $e) {
-            report($e);
+            CommandProof::failed($e);
             if (! $quiet) {
                 $this->error('Der Eintrag im Sicherheitsprotokoll liess sich nicht schreiben. Bitte den Vorgang von Hand festhalten.');
             }

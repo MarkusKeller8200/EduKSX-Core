@@ -1866,6 +1866,7 @@ EduKSX-Architektur `docs/KONZEPT-ROLLEN.md` §8n UE1 bis UE13 und `docs/KONZEPT-
 | F135 f | **Schalter (UE11, UE13):** ab Werk aus. Es braucht die Schule in `EDUKSX_ACCESS_HANDOVER_ORGANIZATIONS` und ein eigenes Dienst-Token (`EDUKSX_IDENT_HANDOVER_TOKEN`) nur mit dem Scope `ident:access.proposals` | Im Test (Core #528) |
 | F135 g | **Protokoll (UE10):** `access.handover.started` mit handelndem Konto, Anzahl, Ergebnis und Referenz der Übergabe, nie mit betroffenen Personen oder Rollen. Der Core speichert keine Übergabe, und lokale Zuweisungen ändern sich nicht (UE8) | Im Test (Core #528) |
 | F135 h | **Plattformrollen** sind nicht enthalten: Das Austauschformat verlangt eine Organisation. Sie kommen mit dem Plattformbetrieb über Ident (Architektur §8o PE5) | Offen (Core #563) |
+| F135 i | **Module ohne Schule beim Konto (UE5, GR6, BA17):** Dort gibt es keine Übergabe, auch nicht auf direktem Weg. Vor dem Anschluss an Ident steht auf der Seite «Zuweisungen», dass die Schule die Rollen in Ident neu vergibt, ohne Konten oder Schulen zu nennen | Im Test (Core #633) |
 
 ### Nachweis bei heiklen Befehlen auf dem Server
 
@@ -1882,7 +1883,7 @@ Festlegungen der Umsetzung.
 | F136 f | **Meldung (SB5):** jeder Lauf an die Funktionsadresse (`EDUKSX_COMMAND_CONTACT`, sonst Benutzerverwaltung, sonst Notfallkonten), Schritte an Notfallkonten immer an deren zwei Adressen; ohne Konto, Kürzel und Auftrag. Ausserhalb von Test geht ohne Adresse kein Schritt zu zweit. Das Modul hört auf `CommandRun` und meldet der Schule, was sie wissen muss | Im Test (Core #555) |
 | F136 g | **Notfall:** Ein Notfallkonto sperren geht auch ohne Adresse und bei gestörtem Protokoll (NK4) | Im Test (Core #555) |
 | F136 h | **Manifest (SB7):** `operator_role` und `grant_ability` stehen im Manifest und werden geprüft. Die Konfiguration gilt nur noch, solange das Manifest nichts nennt; bei Widerspruch gilt keine | Im Test (Core #555) |
-| F136 i | **Nicht umgestellt:** `anmeldemodus local`, `passkey-durchsetzung off`, `verknuepfungen-pruefen` und die Entscheide in `bestandsabgleich` behalten ihren eigenen Nachweis. Ob §8o sie meint, ist zu klären | ZU PRÜFEN |
+| F136 i | **Weitere Befehle zu zweit (Kachel vom 31.12.2026, «Ja, alle vier zu zweit»):** `anmeldemodus local`, `passkey-durchsetzung off`, `passkey-pflicht off`, `verknuepfungen-pruefen --loesen` und `--geklaert` sowie die Entscheide in `bestandsabgleich` (`--freigeben`, `--verwerfen`, `--vermerke-aufheben`, `--schwelle`) brauchen Auftrag, Kürzel und eine zweite Person. Beim Bestandsabgleich nennt der Aufruf beide Personen mit `--person`; ein Entscheid steht darum bei beiden im Sicherheitsprotokoll. `passkey-pflicht off` geht als Notausgang auch, wenn sich das Protokoll nicht schreiben lässt; der Fehler wird gemeldet | Im Test (Core #617) |
 | F136 j | **Grenze (SB1, SB4):** Persönliche Anmeldung am Server und den monatlichen Abgleich mit dem Anmeldeprotokoll stellt der Betrieb sicher; das Kürzel ist kein Beweis (Folgenabschätzung Risiko 48) | Offen (Betrieb) |
 
 Rang eines Kontos beim Sperren und Zurücksetzen (EduKSX-Architektur `docs/KONZEPT-ANMELDUNG.md` ZF2, ZF6, ZF8 bis ZF10, Core #554). Freigegeben von
@@ -1899,7 +1900,7 @@ Markus per Kachel am 30.12.2026; keine neuen Entscheide, nur Festlegungen der Um
 | F137 g | **Zurücksetzen (ZF10):** Rang 1 eine Person; Rang 2 zwei Personen, immer mit Link und Code, danach 7 Tage keine Änderung von Adresse oder Passwort durch eine der beiden. Rang 3 und 4, mehrere Organisationen oder keine zweite Person: Befehl | Im Test (Core #554) |
 | F137 h | **Befehle:** neu `eduksx:konto-sperre` mit `--grund` (eine Person, auch bei gestörtem Protokoll) oder `--aufheben` (zwei Personen). `eduksx:zweiter-faktor` bleibt für jeden Rang bei zwei Personen: strenger als ZF10, dafür verrät der Befehl keinen Rang | Im Test (Core #554) |
 | F137 i | **Meldungen und Abweisung:** Die Person erfährt Sperren und Entsperren ohne den Grund, ab Rang 2 auch die Funktionsadresse. Jede Abweisung wegen des Kontos lautet gleich und steht ohne Grund im Protokoll (`accounts.refused`), eine ausgefallene Meldung als `accounts.notice_failed` | Im Test (Core #554) |
-| F137 j | **Sperren von Konten aus Ident:** Ob ein solches Konto Rechte in mehreren Organisationen hat, weiss der Core nicht; die Kontoverwaltung kann es darum sperren, und die Sperre gilt überall (ZF9 verlangt dann den Betrieb). Vorläufig so, damit eine Notsperre möglich bleibt | ZU PRÜFEN |
+| F137 j | **Sperren von Konten aus Ident (Kachel vom 31.12.2026, «Ja, so lassen»):** Ob ein solches Konto Rechte in mehreren Organisationen hat, weiss der Core nicht; die Kontoverwaltung kann es darum sperren, damit eine Notsperre möglich bleibt. Die Sperre gilt im Modul überall und lässt sich aufheben | ENTSCHIEDEN (Core #618) |
 
 ### Vertrag der Rechteverwaltung
 
@@ -1986,7 +1987,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F140 h | **Nach dem Ausschalten:** Wer nur noch einen Passkey hat, meldet sich weiter damit an; das Passwort allein öffnet nichts | Im Test (Core #424) |
 | F140 i | **Nachtrag im Konzept:** F140 b und c präzisieren PP10 in EduKSX-Architektur | Offen |
 | F140 j | **Folgt:** Verknüpfen mit Passkey (PP8) und Lernende (PL1 bis PL13) | Offen (Core #424) |
-| F140 k | **Ausschalten auf dem Server:** `eduksx:passkey-pflicht off` verlangt Auftrag und Kürzel (F136), eine Person genügt. Ob es zwei braucht, klärt #617 zusammen mit `passkey-durchsetzung off` | ZU PRÜFEN |
+| F140 k | **Ausschalten auf dem Server:** `eduksx:passkey-pflicht off` verlangt Auftrag, Kürzel und eine zweite Person (F136 i) | Im Test (Core #617) |
 
 ## Entscheide 1.70
 

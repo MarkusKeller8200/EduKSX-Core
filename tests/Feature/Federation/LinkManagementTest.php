@@ -200,11 +200,11 @@ final class LinkManagementTest extends TestCase
         }
 
         $this->artisan('eduksx:verknuepfungen-pruefen')->expectsOutputToContain('Konto '.self::PERSON)->doesntExpectOutputToContain('sub-000')->assertFailed();
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second])->assertSuccessful();
-        $this->assertSame(2, DB::table('identity_links')->count(), 'Probelauf löst nichts');
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second])->assertFailed();
+        $this->assertSame(2, DB::table('identity_links')->count(), 'ohne Auftrag geschieht nichts');
         CarbonImmutable::setTestNow('2026-12-23T10:00:00Z');
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second, '--bestaetigt' => true])->assertSuccessful();
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $this->linkId(), '--bestaetigt' => true])->assertFailed();
+        $this->twoPeople('eduksx:verknuepfungen-pruefen', ['--loesen' => $second, '--auftrag' => 'A-1'])->assertSuccessful()->run();
+        $this->twoPeople('eduksx:verknuepfungen-pruefen', ['--loesen' => $this->linkId(), '--auftrag' => 'A-1'])->assertFailed()->run();
         $this->assertSame(['sub-0001'], DB::table('identity_links')->pluck('subject')->all(), 'die letzte Verknüpfung bleibt');
 
         $period = $this->events('identity.ambiguous');
@@ -287,12 +287,12 @@ final class LinkManagementTest extends TestCase
         $this->assertFails('step_up_failed', fn () => LinkManagement::ambiguous($this->request(self::ADMIN)));
 
         $this->artisan('eduksx:verknuepfungen-pruefen')->expectsOutputToContain('Konto '.self::PERSON)->assertFailed();
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON])->assertSuccessful();
-        $this->assertTrue(IdentityLinks::ambiguous(self::ISSUER, self::PERSON), 'Probelauf klärt nichts');
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON, '--bestaetigt' => true])->assertSuccessful();
+        $this->artisan('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON])->assertFailed();
+        $this->assertTrue(IdentityLinks::ambiguous(self::ISSUER, self::PERSON), 'ohne Auftrag geschieht nichts');
+        $this->twoPeople('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON, '--auftrag' => 'A-1'])->assertSuccessful()->run();
         $this->assertSame(self::PERSON, IdentityLinks::accountFor(self::identity()));
         $this->assertSame([[self::PERSON, 'operator']], array_map(fn (array $e): array => [$e['target'], $e['by']], $this->events('identity.clarified')));
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON, '--bestaetigt' => true])->assertFailed();
+        $this->twoPeople('eduksx:verknuepfungen-pruefen', ['--geklaert' => self::PERSON, '--auftrag' => 'A-1'])->assertFailed()->run();
     }
 
     public function test_loesen_durch_die_kontoverwaltung_klaert_das_konto(): void
@@ -314,12 +314,12 @@ final class LinkManagementTest extends TestCase
         $plain = new PlainLinkAccounts([['id' => self::PERSON, 'login' => 'x', 'password' => 'y']]);
         Federation::accountsUsing($plain);
 
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $second, '--bestaetigt' => true])->expectsOutputToContain('--sitzungen-beendet')->assertFailed();
+        $this->twoPeople('eduksx:verknuepfungen-pruefen', ['--loesen' => $second, '--auftrag' => 'A-1'])->expectsOutputToContain('--sitzungen-beendet')->assertFailed()->run();
         $this->assertSame(2, DB::table('identity_links')->count());
         LinkManagement::dropDeleted(self::ISSUER, 'sub-0002', 'ident', $plain);
         $this->assertSame([self::PERSON], $plain->locked, 'die Sperre beendet die Sitzungen');
         $this->assertCount(1, $this->events('account.locked_by_ident'));
-        $this->artisan('eduksx:verknuepfungen-pruefen', ['--loesen' => $this->linkId(), '--bestaetigt' => true, '--sitzungen-beendet' => true])->assertSuccessful();
+        $this->twoPeople('eduksx:verknuepfungen-pruefen', ['--loesen' => $this->linkId(), '--sitzungen-beendet' => true, '--auftrag' => 'A-1'])->assertSuccessful()->run();
         $this->assertSame(0, DB::table('identity_links')->count());
         $this->assertFails('relink_not_released', fn () => IdentityLinks::link(self::identity(), self::PERSON));
     }
