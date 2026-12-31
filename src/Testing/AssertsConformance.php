@@ -6,6 +6,9 @@ use Closure;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Access\AccessManifest;
+use EduKSX\Core\Admin\AdminPages;
+use EduKSX\Core\Admin\Navigation;
+use EduKSX\Core\Admin\Sitemap;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Data\Descriptions;
 use EduKSX\Core\Data\Masking;
@@ -40,6 +43,8 @@ use Illuminate\Testing\TestResponse;
  *         public function test_data_classes(): void { $this->assertDataClassesComplete(); }
  *         public function test_logging(): void { $this->assertLoggingMasksPersonalData(); }
  *         public function test_access_manifest(): void { $this->assertAccessManifestConforms(); }
+ *         public function test_admin_pages(): void { $this->assertAdminPagesConform(); }
+ *         public function test_sitemap(): void { $this->assertSitemapComplete(['/export' => 'Download']); }
  *     }
  *
  * Core 0.1 prüft: Namen, STRICT (SQLite), Index auf Fremdschlüsseln; Fehlerformat, Request-ID,
@@ -497,5 +502,112 @@ trait AssertsConformance
         $this->assertNotNull($declared, "classification im Steckbrief fehlt (eduksx.manifest.classification); nach den Datenklassen mindestens «{$required->value}».");
         $this->assertGreaterThanOrEqual($required->rank(), $declared->rank(),
             "classification «{$declared->value}» ist tiefer als die höchste Stufe der Felder «{$required->value}» ({$required->label()}, KONZEPT-DATENSCHUTZ-ZH §2).");
+    }
+
+    /**
+     * Architektur KONZEPT-ADMINSEITEN §4.4 (#600): Jede eingeschaltete gemeinsame Seite hat ein Recht aus dem Manifest, eine Route,
+     * die Anmeldung und dieses Recht prüft, einen Menüeintrag mit demselben Recht und, mit eingeschalteter Sitemap, einen Platz
+     * darin. Ohne eingeschaltete Seite ist nichts zu prüfen.
+     */
+    public function assertAdminPagesConform(): void
+    {
+        $problems = AdminPages::problems();
+        $entries = [];
+        foreach (Navigation::entries(request()) as $entry) {
+            $entries[(string) ($entry['id'] ?? '')] = $entry;
+        }
+        foreach (AdminPages::enabled() as $page) {
+            $route = RouteFacade::getRoutes()->getByName(AdminPages::routeName($page));
+            if ($route === null) {
+                $problems[] = "Seite «{$page}»: keine Route.";
+            } else {
+                $middleware = $route->gatherMiddleware();
+                if (! in_array('eduksx.admin-page:'.$page, $middleware, true) || array_diff(AdminPages::middleware(), $middleware) !== []) {
+                    $problems[] = "Seite «{$page}»: Die Route prüft Anmeldung oder Recht nicht.";
+                }
+                if (AdminPages::needsStepUp($page) && RouteFacade::getRoutes()->getByName('eduksx.step-up') === null) {
+                    $problems[] = "Seite «{$page}» verlangt eine frische Bestätigung, aber die Route «eduksx.step-up» fehlt (eduksx.step_up.routes).";
+                }
+            }
+            if (($entries['eduksx.'.$page]['ability'] ?? null) !== AdminPages::ability($page)) {
+                $problems[] = "Seite «{$page}»: Der Menüeintrag fehlt oder nennt ein anderes Recht.";
+            }
+        }
+
+        $this->assertSame([], $problems, "Administrationsseiten:\n- ".implode("\n- ", $problems));
+    }
+
+    /**
+     * Architektur KONZEPT-MODULVORLAGE §4.5 S7 (#602): Jede GET-Route, die eine Seite zeigt, steht im Menü ({@see Navigation}) oder
+     * als Seite ohne Menüpunkt in der {@see Sitemap}, oder sie hat hier eine Ausnahme mit Grund (Weiterleitung, Download, JSON).
+     * Umgekehrt gehört zu jeder Adresse in der Sitemap eine Route. Geprüft werden Routen mit der Middleware-Gruppe `web`.
+     *
+     * @param  array<string, string>  $exceptions  Adresse wie in der Route → Grund; ein `*` am Ende gilt für alles darunter
+     */
+    public function assertSitemapComplete(array $exceptions = []): void
+    {
+        $known = [];
+        $menus = [];
+        foreach (Navigation::entries(request()) as $entry) {
+            $menus[(string) ($entry['id'] ?? '')] = true;
+            $href = $entry['href'] ?? null;
+            if (is_string($href) && ! isset($entry['external']) && ($entry['planned'] ?? false) !== true) {
+                $known[$this->conformancePagePath((string) parse_url($href, PHP_URL_PATH))] = $href;
+            }
+        }
+        $problems = [];
+        foreach (Sitemap::pages() as $page) {
+            $known[$this->conformancePagePath($page['path'])] = $page['path'];
+            if (! isset($menus[$page['menu']])) {
+                $problems[] = "Seite «{$page['path']}»: Den Menüpunkt «{$page['menu']}» gibt es nicht.";
+            }
+        }
+        $used = [];
+        $routes = [];
+        foreach (RouteFacade::getRoutes()->getRoutes() as $route) {
+            /** @var Route $route */
+            if (! in_array('GET', $route->methods(), true)) {
+                continue;
+            }
+            $path = $this->conformancePagePath($route->uri());
+            $routes[$path] = true;
+            if (isset($known[$path]) || ! in_array('web', $route->gatherMiddleware(), true) || $this->conformanceCorePage((string) $route->getName())) {
+                continue;
+            }
+            $exception = null;
+            foreach ($exceptions as $pattern => $reason) {
+                $prefix = $this->conformancePagePath(rtrim($pattern, '*'));
+                if (trim($reason) !== '' && ($path === $prefix || (str_ends_with($pattern, '*') && str_starts_with($path, rtrim($prefix, '/').'/')))) {
+                    $exception = $pattern;
+                }
+            }
+            if ($exception === null) {
+                $problems[] = 'Seite «/'.ltrim($route->uri(), '/').'» fehlt in der Sitemap (Navigation, Sitemap::page() oder Ausnahme mit Grund).';
+            } else {
+                $used[$exception] = true;
+            }
+        }
+        foreach (array_diff_key($known, $routes) as $path) {
+            $problems[] = "Adresse «{$path}» in der Sitemap hat keine Route.";
+        }
+        foreach (array_keys(array_diff_key($exceptions, $used)) as $pattern) {
+            $problems[] = "Ausnahme «{$pattern}» trifft keine Route oder nennt keinen Grund.";
+        }
+
+        $this->assertSame([], $problems, "Sitemap (S7):\n- ".implode("\n- ", $problems));
+    }
+
+    /** Adressen mit verschieden benannten Platzhaltern gelten als gleich. */
+    private function conformancePagePath(string $path): string
+    {
+        return '/'.ltrim((string) preg_replace('/\{[^}]+\}/', '{}', trim($path, '/')), '/');
+    }
+
+    /**
+     * Seiten des Core ausserhalb des Menüs: Schritte der Anmeldung und Unterseiten der Rechteverwaltung mit eigener Navigation.
+     */
+    private function conformanceCorePage(string $name): bool
+    {
+        return preg_match('/^eduksx\.(federation\.|step-up$|access\.|manifest$|health$|metrics$|robots$|sitemap$)/', $name) === 1;
     }
 }

@@ -690,6 +690,22 @@ return [
     ],
 
     /*
+    | Gemeinsame Seiten für Administration, System und Entwicklung (Architektur KONZEPT-ADMINSEITEN, #600; Admin\AdminPages). Ab Werk
+    | aus: ohne `enabled` weder Route noch Menüeintrag. Je Seite: `ability` (Recht aus dem Manifest), `view` (Ansicht des Moduls) und bei
+    | Bedarf `path`. Fehlt etwas, hält der Start an. Die Middleware muss die Anmeldung prüfen; dazu gehört, was das Modul unter `/admin`
+    | sonst verlangt (zweiter Faktor, Claims von Ident).
+    | single_organization: nur true, wenn die Instanz genau eine Organisation führt. Sonst brauchen Seiten zur ganzen Instanz ein Recht
+    | im Kontext `platform` (ADS15). Bewusst ohne env().
+    */
+    'admin_pages' => [
+        'middleware' => ['web', 'auth'],
+        'single_organization' => false,
+        'pages' => [
+            // 'system' => ['enabled' => true, 'ability' => 'system.read', 'view' => 'admin/system'],
+        ],
+    ],
+
+    /*
     | Lokal geführte Rollen als Vorschläge an Ident übergeben (Architektur KONZEPT-ROLLEN §8n, #528), Seite `rechte/uebergabe`.
     | Ab Werk aus. `organizations`: nur diese Schulen (UUID, mit Komma getrennt), erst wenn die Voraussetzungen nach UE13 erfüllt sind.
     | `token`: eigenes Dienst-Token bei Ident nur mit dem Scope `ident:access.proposals`, nie das allgemeine Token des Moduls.
