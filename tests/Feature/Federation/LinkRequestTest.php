@@ -91,7 +91,7 @@ final class LinkRequestTest extends TestCase
 
     private static function identity(string $subject = 'sub-0001'): Identity
     {
-        return new Identity('ident', self::ISSUER, $subject);
+        return new Identity('ident', self::ISSUER, $subject, freshFactor: true);
     }
 
     private function request(?string $as = null, bool $fresh = true): Request
@@ -477,7 +477,7 @@ final class LinkRequestTest extends TestCase
         LinkManagement::agreeToTarget($this->request(self::THIRD), self::PERSON, 'ident', $code, self::RIGHT);
         $this->accounts->personLogin = true;
         $organization = '0193a1b2-0000-7000-8000-00000000a001';
-        FederatedLogin::complete($this->request(), new Identity('ident', self::ISSUER, 'sub-0001', organizationId: $organization), $this->accounts);
+        FederatedLogin::complete($this->request(), new Identity('ident', self::ISSUER, 'sub-0001', freshFactor: true, organizationId: $organization), $this->accounts);
 
         $this->accounts->sameOrganization = false;
         $this->assertFails('identity_blocked', fn () => FederatedLogin::confirm($this->request(), $this->accounts, 'richtig@example.test', 'Passwort-0016', null));

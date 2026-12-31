@@ -285,6 +285,20 @@ final class AccountOfferTest extends TestCase
         $this->assertCount(1, $this->ident->authorizations);
     }
 
+    /** #426: Auch von der Hinweisseite aus gilt eine schon offene Sitzung nicht; danach folgt direkt die Bestätigung. */
+    public function test_verknuepfen_statt_anlegen_verlangt_bei_offener_sitzung_eine_neue_anmeldung(): void
+    {
+        $this->ident->authTime = CarbonImmutable::now()->subHour()->getTimestamp();
+        $this->first();
+        $location = (string) $this->post(self::PAGE.'/verknuepfen')->assertRedirect()->headers->get('Location');
+        $this->assertStringContainsString('prompt=login', $location);
+        $this->assertNull(session(AccountOffer::SESSION));
+
+        $this->get($this->ident->authorize($location))->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'])->assertRedirect('/start/17');
+        $this->assertSame([], $this->accounts->calls);
+    }
+
     public function test_bestehendes_konto_verknuepfen_statt_anlegen(): void
     {
         $this->first();
