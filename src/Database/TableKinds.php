@@ -66,6 +66,7 @@ final class TableKinds
         'security_target_ends' => TableKind::Helper,    // Ende eines Ziels für die Frist im Sicherheitsprotokoll (#188)
         'processing_restriction_watch' => TableKind::Helper,   // Beobachtung von Schalter und Manifest für die Sperrfrist (#340): keine Personendaten
         'processing_restrictions' => TableKind::Helper,   // eingeschränkte Bearbeitung (E84): technische ID und Geschäftsnummer, keine Fachdaten
+        'processing_restriction_graces' => TableKind::Helper,   // Nachfrist nach dem Aufheben (B13 EB6, #523)
         'account_factor_resets' => TableKind::Helper,   // Zurücksetzen eines zweiten Faktors (#95): kurzlebig, ohne Fremdschlüssel (Kontomodell im Modul)
         'account_requests' => TableKind::Helper,        // Einladung/Registrierung bis zum Konto (#354): kurzlebig, ohne Organisation bei der Plattform
         'auth_passkeys' => TableKind::Helper,           // Passkeys (#351): ohne Fremdschlüssel (Kontomodell im Modul)
