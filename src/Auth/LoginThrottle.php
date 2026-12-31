@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
  * Konten und Adressen nicht durchprobieren. Nach einem Wechsel des App-Schlüssels beginnt die Zählung neu (höchstens
  * 60 Sekunden Sperre gehen verloren).
  *
- * Kontosperre (#385, docs/KONZEPT-ROLLEN.md F140 h): Nach 10 Fehlversuchen in 15 Minuten nimmt das Modul für diese Eingabe
+ * Kontosperre (#385, docs/KONZEPT-ROLLEN.md F141 h): Nach 10 Fehlversuchen in 15 Minuten nimmt das Modul für diese Eingabe
  * 15 Minuten lang kein Passwort an, egal von welcher Adresse (`eduksx.auth.lock`). Sie endet von selbst. Sie gilt auch für Eingaben ohne Konto,
  * damit niemand daraus schliesst, welche Konten bestehen. Nur vor der Prüfung eines Passworts fragen: Passkey und
  * EduKSX-Ident bleiben offen, damit niemand eine andere Person aussperrt. Notfallkonten sind ausgenommen.

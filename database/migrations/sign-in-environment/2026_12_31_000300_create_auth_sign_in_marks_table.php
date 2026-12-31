@@ -6,7 +6,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * eduksx/core: bekannte Umgebungen eines Kontos (#385, docs/KONZEPT-ROLLEN.md F140 i). Abschliessende Feldliste: Konto, Art, Prüfwert
+ * eduksx/core: bekannte Umgebungen eines Kontos (#385, docs/KONZEPT-ROLLEN.md F141 i). Abschliessende Feldliste: Konto, Art, Prüfwert
  * (HMAC je Konto über eine Zufallszahl aus dem Cookie, oder der Ländercode) und Monat der letzten Anmeldung. Nie IP-Adresse,
  * Browserkennung, Standort oder genauer Zeitpunkt. Hilfstabelle nach A3a ohne Fremdschlüssel: Core kennt das Kontomodell nicht;
  * `SecurityLog::forget()` löscht die Zeilen mit dem Konto.

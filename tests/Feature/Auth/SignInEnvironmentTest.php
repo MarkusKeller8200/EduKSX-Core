@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
-/** Anmeldung aus einer ungewohnten Umgebung (#385, Rollenkonzept F140 i). Nur erfundene Konten und Adressen. */
+/** Anmeldung aus einer ungewohnten Umgebung (#385, Rollenkonzept F141 i). Nur erfundene Konten und Adressen. */
 final class SignInEnvironmentTest extends TestCase
 {
     use RefreshDatabase;

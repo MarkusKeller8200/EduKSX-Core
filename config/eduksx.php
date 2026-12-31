@@ -674,12 +674,12 @@ return [
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
         'step_up_minutes' => 10,                // Step-up (#50): Bestätigung höchstens so alt, 1 bis 10 Minuten
-        // Passkey-Pflicht für lokale Konten (#424, §3d PP10): Der tägliche Lauf schaltet sie ein, sobald das Modul Accounts\PasskeyAccounts
-        // bindet, ein Verwaltungskonto einen Passkey hat und beide Notfallkonten bereit sind. false = nur von Hand einschalten
-        'passkey_required' => env('EDUKSX_PASSKEY_REQUIRED', true),
         // Kontosperre (#385, Auth\LoginThrottle): nach so vielen Fehlversuchen im Fenster (Minuten) so lange (Minuten) kein Passwort;
         // failures 0 = keine Sperre
         'lock' => ['failures' => 10, 'window' => 15, 'minutes' => 15],
+        // Passkey-Pflicht für lokale Konten (#424, §3d PP10): Der tägliche Lauf schaltet sie ein, sobald das Modul Accounts\PasskeyAccounts
+        // bindet, ein Verwaltungskonto einen Passkey hat und beide Notfallkonten bereit sind. false = nur von Hand einschalten
+        'passkey_required' => env('EDUKSX_PASSKEY_REQUIRED', true),
         // Passkeys (#351, KONZEPT-ANMELDUNG §3a): braucht web-auth/webauthn-lib und die Tabelle auth_passkeys.
         // rp_id: Domain ohne Schema (Vorgabe Host von app.url); origins: erlaubte Herkunft (Vorgabe aus app.url)
         'passkeys' => [
@@ -776,7 +776,7 @@ return [
     ],
 
     /*
-    | Auffällige Zugriffe und Angriffe melden (#298, #385, Security\Alerts; docs/KONZEPT-ROLLEN.md F140 g bis i), ab Werk aus. Vor dem
+    | Auffällige Zugriffe und Angriffe melden (#298, #385, Security\Alerts; docs/KONZEPT-ROLLEN.md F141 g bis i), ab Werk aus. Vor dem
     | Einschalten die Schule informieren (docs/MUSTERINFORMATION-PROTOKOLLIERUNG.md). contacts: Funktionsadressen des Betriebs,
     | mit Komma getrennt. Schwellen je Zeitfenster (minutes, 5 bis 1440); 0 schaltet eine Schwelle aus. Vorläufig, bis die Fachperson
     | Datenschutz sie beurteilt hat. new_environment: Mail an die Person bei einer Anmeldung in einem neuen Browser oder Land;

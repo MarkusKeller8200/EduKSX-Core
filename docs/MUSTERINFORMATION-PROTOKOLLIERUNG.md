@@ -159,7 +159,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | --- | --- | --- |
 | Protokollumfang: Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, Exporte, `access.*`, Notfallzugriff, Gäste, Servicekonten, Rechte mit `audit`; übrige erlaubte Zugriffe nicht einzeln; fachliche Plattformrechte zusammengefasst | E33, E105; `AccessAudit::toSecurityLog()` (`access.decision.allowed`, `.denied`, `.sensitive`, `.exported`) | Im Test |
 | Keine Inhalte, Codes, Links, Geheimnisse im Protokoll | Konzept «Sicherheitsprotokoll», `SecurityLog` | Im Test |
-| Meldung auffälliger Vorgänge ohne Namen; Mail an die Person bei einer ungewohnten Umgebung; vor dem Einschalten informieren (Schwellen und Merkmal **ZU PRÜFEN**) | F140 g bis i; `Security\Alerts`, `Auth\SignInEnvironment` (#298, #385) | Im Test |
+| Meldung auffälliger Vorgänge ohne Namen; Mail an die Person bei einer ungewohnten Umgebung; vor dem Einschalten informieren (Schwellen und Merkmal **ZU PRÜFEN**) | F141 g bis i; `Security\Alerts`, `Auth\SignInEnvironment` (#298, #385) | Im Test |
 | Fristen 12 Monate bzw. 5 Jahre je Kategorie | E40; `SecurityRetention::DAYS` | Im Test |
 | Zugriffe mit besonders schützenswerten Rechten 5 Jahre, Zugriffe mit erhöhtem Schutz 12 Monate | E81, E77 l; `access.decision.sensitive` in Kategorie `sensitive` (#315) | Im Test |
 | Frist ab Ende der Zuweisung bei Rollen und Freigaben; höchstens 10 Jahre ohne Ende | F76; `FROM_END`, `MAX_DAYS` | Im Test |
@@ -169,9 +169,9 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Bekanntgaben an Stellen ohne Anmeldung (z. B. Volksschulamt, KESB): erfasst werden Grundlage (Typ und Verweis), Art der empfangenden Stelle und die Referenzen der Datensätze, nie Angaben zur empfangenden Person; Aufbewahrung 5 Jahre; Auskunft nach Datensatz noch offen (O15) | F89; `Security\Disclosures` (#317) | Im Test |
 | Lesen nur eigene Organisation, mit `access.audit.read`; Export mit `access.audit.export`, Begründung, zweitem Faktor | R43, E75, F81; `AuditLog` | Im Test |
 | Leserechte ab Werk: Datenschutz, ISV, Revision; Export nur Datenschutz und ISV; nicht Organisations-Admin | E75; `AccessAdministration::TEMPLATE` | Im Test |
-| Jede Abfrage nennt Zweckkategorie und Geschäftsnummer; An- und Abmeldungen nur auf ausdrückliche Wahl im Export | F140 b; `AuditPurpose` (Core #436) | Im Test |
-| Auskunft zu einem Datensatz: Zugriffe auf Felder mit erhöhtem Schutz, Bekanntgaben, Dienste; ohne Inhalt und ohne handelnde Person | F140 d; `AuditLog::record()` (Core #299) | Im Test |
-| Zugriffe von Diensten auf die Daten der eigenen Schule | F140 c; `AuditLog::services()` (Core #558) | Im Test |
+| Jede Abfrage nennt Zweckkategorie und Geschäftsnummer; An- und Abmeldungen nur auf ausdrückliche Wahl im Export | F141 b; `AuditPurpose` (Core #436) | Im Test |
+| Auskunft zu einem Datensatz: Zugriffe auf Felder mit erhöhtem Schutz, Bekanntgaben, Dienste; ohne Inhalt und ohne handelnde Person | F141 d; `AuditLog::record()` (Core #299) | Im Test |
+| Zugriffe von Diensten auf die Daten der eigenen Schule | F141 c; `AuditLog::services()` (Core #558) | Im Test |
 | Jede Abfrage steht im Protokoll, auch abgewiesene | F81 (`access.audit.viewed`, `.disclosed`, `.exported`) | Im Test |
 | Auskunft zu einem Konto: Zeitpunkt, Aktion, Rolle, Ergebnis, bei Zusammenfassungen Anzahl und Zeitraum; sagt, ob vollständig | F81, F105 c; `AuditLog::subject()` | Im Test |
 | Export höchstens 5000 Einträge | F81 | Im Test |

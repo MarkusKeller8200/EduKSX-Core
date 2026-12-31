@@ -632,8 +632,25 @@ final class PasskeyRequirementTest extends TestCase
         $this->assertSame(PasskeyStep::Open, $this->step($this->user(3)));
     }
 
+    /** #385: Die Kontosperre gilt auch beim Einrichten, egal von welcher Adresse. */
+    public function test_kontosperre_gilt_auch_beim_einrichten(): void
+    {
+        $this->on();
+        $user = $this->user(2);
+        for ($i = 0; $i < 10; $i++) {
+            $request = $this->request();
+            $request->server->set('REMOTE_ADDR', '192.0.2.'.$i);
+            $this->assertDenied('stimmen nicht', fn () => $this->enrolment()->startWithCode($request, $user->id, 'falsches-passwort-beispiel', '123456'));
+        }
+        $this->assertDenied('in 15 Minuten', fn () => $this->enrolment()->startWithCode($this->request(), $user->id, self::LONG, '123456'));
+        $this->travel(16)->minutes();
+        $this->enrolment()->startWithCode($request = $this->request(), $user->id, self::LONG, '123456');
+        $this->assertNotNull($this->enrolment()->pending($request));
+    }
+
     public function test_falsche_codes_sind_je_konto_begrenzt(): void
     {
+        config(['eduksx.auth.lock.failures' => 0]);   // hier zählt nur die eigene Grenze für Codes, die Kontosperre hat einen eigenen Test
         $this->on();
         $user = $this->user(2);
         for ($i = 0; $i < 12; $i++) {

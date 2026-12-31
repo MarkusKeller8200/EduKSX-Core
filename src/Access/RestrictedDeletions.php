@@ -15,7 +15,7 @@ use Throwable;
 
 /**
  * Wartet die Löschung eines Datensatzes, weil seine Bearbeitung eingeschränkt ist oder war? (EduKSX-Architektur DB-Standard B13 EB6 a–g,
- * DB-E38; docs/KONZEPT-ROLLEN.md F140 f; #523)
+ * DB-E38; docs/KONZEPT-ROLLEN.md F141 f; #523)
  *
  *     // im Löschlauf, je Datensatz, unmittelbar vor dem Löschen und in derselben Transaktion
  *     if (RestrictedDeletions::check($organizationId, 'pupils', $schueler->id, $fristAbgelaufenAm)->waits) {
