@@ -24,6 +24,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   fester Liste an, zum Beispiel `operator` für die Handlungen des Betriebs. Unbekannte Werte werden abgewiesen. Keine Migration. **Im Modul:**
   eigene Abfragen auf die Tabelle ersetzen.
 
+### Behoben
+- **Zugangsdaten in Adressen immer verborgen (#608):** Die Anzeige der Umgebung (`EnvironmentOverview`, `SystemOverview`) verbirgt Zugangsdaten,
+  Werte der Abfrage und Anker. Adressen, die sich nicht eindeutig lesen lassen, erscheinen nur als «gesetzt». Keine Migration, keine Anpassung im Modul.
+
 ## [0.14.0] – 2026-12-30
 
 ### Hinzugefügt

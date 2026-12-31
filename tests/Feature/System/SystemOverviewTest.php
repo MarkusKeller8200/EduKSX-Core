@@ -151,6 +151,41 @@ final class SystemOverviewTest extends TestCase
         $this->assertStringNotContainsString('/run/secrets', (string) json_encode($items));
     }
 
+    public function test_adressen_nie_mit_zugangsdaten(): void
+    {
+        $cases = [
+            // Wert, Anzeige (null = ganz verborgen)
+            ['https://schule.example/pfad', 'https://schule.example/pfad'],
+            ['redis://127.0.0.1:6379', 'redis://127.0.0.1:6379'],
+            ['http://[::1]:8080/', 'http://[::1]:8080/'],
+            ['sqlite:///data/demo.sqlite', 'sqlite:///data/demo.sqlite'],
+            ['info@schule.example', 'info@schule.example'],
+            ['redis://user:geheim@db.example:6379/0', 'redis://***@db.example:6379/0'],
+            ['https://db.example/x?token=geheim&geheim#geheim', 'https://db.example/x?token=***&***#***'],
+            ['https://a.example,https://user:geheim@b.example', 'https://a.example,https://***@b.example'],
+            ['redis://user:ab/geheim@db.example', null],
+            ['redis://user:12/geheim@db.example', null],
+            ['redis://user:ab?geheim@db.example', null],
+            ['redis://user:ab#geheim@db.example', null],
+            ['redis://user:ab@geheim@db.example', null],
+            ['redis://user:ab geheim@db.example', null],
+            ['redis://user:ab,geheim@db.example', null],
+            ['user:geheim@db.example', null],
+            ['redis://user:'.str_repeat('geheim', 40).'@db.example', 'redis://***@db.example'],
+        ];
+        config(['eduksx.system.environment' => [['DEMO_ADDRESS', 'Demo', false, 'Adresse']]]);
+
+        foreach ($cases as [$value, $shown]) {
+            $this->env('DEMO_ADDRESS', $value);
+            $item = array_column(EnvironmentOverview::items(), null, 'name')['DEMO_ADDRESS'];
+
+            $this->assertSame($shown, $item['value'], $value);
+            $this->assertSame($shown === null, $item['secret'], $value);
+            $this->assertTrue($item['set']);
+            $this->assertStringNotContainsString('geheim', (string) json_encode($item));
+        }
+    }
+
     public function test_update_aus_ohne_repository(): void
     {
         Http::preventStrayRequests();
