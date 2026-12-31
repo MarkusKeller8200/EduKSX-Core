@@ -161,6 +161,8 @@ return [
         'token' => env('EDUKSX_IDENT_RECONCILIATION_TOKEN'),       // Dienst-Token der Instanz (BA5), nur in der Umgebung
         'hourly' => filter_var(env('EDUKSX_IDENT_RECONCILIATION_HOURLY', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'delete_unknown' => filter_var(env('EDUKSX_IDENT_RECONCILIATION_DELETE_UNKNOWN', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        // Tage, ab denen Systemprüfung und Lauf ungeklärt gesperrte Konten als Anzahl melden (#494); gelöscht wird deswegen nichts
+        'unresolved_days' => env('EDUKSX_IDENT_RECONCILIATION_UNRESOLVED_DAYS', 60),
         // je Konto ohne Organisation fragen (BA17), wenn das Modul sie beim Konto nicht speichert; legt das Modul fest
         'per_account' => false,
     ],

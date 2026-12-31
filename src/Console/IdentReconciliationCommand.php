@@ -114,6 +114,10 @@ final class IdentReconciliationCommand extends Command
         $this->line('Start täglich: '.sprintf('%02d:%02d', 1 + intdiv(IdentReconciliation::slotMinutes(), 60), IdentReconciliation::slotMinutes() % 60).(config('eduksx.ident_reconciliation.hourly') ? ' (stündlich eingestellt)' : ''));
         $counts = IdentReconciliation::counts();
         $this->line("Vermerke: unknown {$counts['unknown']}, removed {$counts['removed']}, unassigned {$counts['unassigned']}; davon unbestätigt {$counts['unconfirmed']}; Konten ohne Zugehörigkeit {$counts['without_membership']}");
+        $unresolved = IdentReconciliation::unresolved();
+        if ($unresolved > 0) {
+            $this->warn('Seit mehr als '.IdentReconciliation::unresolvedDays()." Tagen ungeklärt gesperrt: {$unresolved}. Mit der Schule klären und je Fall entscheiden.");
+        }
         $t = IdentReconciliation::thresholds();
         $this->line("Notbremse: unknown > {$t['unknown_count']} und > {$t['unknown_percent']} %, removed/unassigned > {$t['removed_count']} und > {$t['removed_percent']} %");
         if (IdentReconciliation::restorePending()) {

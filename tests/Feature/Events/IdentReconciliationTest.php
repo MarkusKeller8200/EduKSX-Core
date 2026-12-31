@@ -229,6 +229,45 @@ final class IdentReconciliationTest extends TestCase
         $this->assertContains('warning', array_column(IdentReconciliation::health(), 0));
     }
 
+    /** #494: Ungeklärt gesperrte Konten erscheinen nach der Frist als Anzahl, ohne Kennung; gelöscht wird nichts. */
+    public function test_ungeklaert_gesperrte_konten_werden_nach_der_frist_als_anzahl_gemeldet(): void
+    {
+        config()->set('eduksx.ident_reconciliation.delete_unknown', false);
+        foreach (range(1, 4) as $n) {
+            $this->account($this->acc($n), sprintf('sub-%04d', $n));
+        }
+        $this->ident['sub-0001|'.self::ORG] = 'unknown';
+        IdentReconciliation::run();
+        $hints = fn (): string => implode("\n", array_column(IdentReconciliation::health(), 1));
+
+        $this->later(60 * 24);
+        $this->stateId = '0193a1b2-0000-7000-8000-00000000d002';   // Neubeginn der Bestätigung verschiebt die Meldung nicht
+        IdentReconciliation::run();
+        $this->assertSame(0, IdentReconciliation::unresolved());
+        $this->assertStringNotContainsString('seit mehr als 60 Tagen', $hints());
+
+        $this->later(1);
+        Log::spy();
+        IdentReconciliation::run();
+        $this->assertSame(1, IdentReconciliation::unresolved());
+        $this->assertStringContainsString('1 Konto ist seit mehr als 60 Tagen gesperrt', $hints());
+        $this->assertStringNotContainsString($this->acc(1), $hints());
+        Log::shouldHaveReceived('warning')->with('eduksx.ident_reconciliation.unresolved', ['accounts' => 1, 'days' => 60]);
+        $this->artisan('eduksx:bestandsabgleich', ['--status' => true])->expectsOutputToContain('ungeklärt gesperrt: 1')->assertSuccessful();
+        $this->assertSame([['suspend', $this->acc(1), '']], $this->accounts->calls, 'nichts gelöscht');
+
+        config()->set('eduksx.ident_reconciliation.unresolved_days', '90');
+        $this->assertSame(0, IdentReconciliation::unresolved());
+        foreach (['0', '-5', 'viel', null] as $invalid) {
+            config()->set('eduksx.ident_reconciliation.unresolved_days', $invalid);
+            $this->assertSame(60, IdentReconciliation::unresolvedDays());
+        }
+
+        $this->ident['sub-0001|'.self::ORG] = 'active';
+        IdentReconciliation::run();
+        $this->assertSame(0, IdentReconciliation::unresolved());
+    }
+
     public function test_removed_laesst_ruhen_und_entzieht_nach_bestaetigung(): void
     {
         $this->account($this->acc(1), 'sub-0001', self::ORG, self::ORG2);
