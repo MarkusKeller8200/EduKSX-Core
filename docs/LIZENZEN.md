@@ -26,9 +26,11 @@ Erzeugt aus `docs/third-party.json` mit `python3 .github/blueprint/third_party.p
 
 ### Von Plugins bzw. Modulen bei Bedarf installiert
 
-| Komponente                                                                    | Verwendung                                                                                                                                                                                                                                | Lizenz | Vermarkten |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------- |
-| [WebAuthn Framework (webauthn-lib)](https://github.com/web-auth/webauthn-lib) | Passkeys zur Anmeldung und als zweiter Faktor (Auth\Passkeys, #351); optional, nur in Modulen mit Passkeys installiert (composer suggest), mit rund 17 weiteren Paketen (Symfony Serializer, CBOR, COSE, PKI); ohne Netzwerkzugriff (PK8) | MIT    | ❔ offen   |
+| Komponente                                                                    | Verwendung                                                                                                                                                                                                                                | Lizenz     | Vermarkten |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------- |
+| [WebAuthn Framework (webauthn-lib)](https://github.com/web-auth/webauthn-lib) | Passkeys zur Anmeldung und als zweiter Faktor (Auth\Passkeys, #351); optional, nur in Modulen mit Passkeys installiert (composer suggest), mit rund 17 weiteren Paketen (Symfony Serializer, CBOR, COSE, PKI); ohne Netzwerkzugriff (PK8) | MIT        | ❔ offen   |
+| [Scalar](https://github.com/scalar/scalar)                                    | Darstellung der API-Beschreibung (API D4, #606); vom Modul mit ausgeliefert, sicher eingestellt durch resources/js/api-console.js                                                                                                         | MIT        | ❔ offen   |
+| [Swagger UI](https://github.com/swagger-api/swagger-ui)                       | Zweite Darstellung der API-Beschreibung (#606); vom Modul mit ausgeliefert, sicher eingestellt durch resources/js/api-console.js                                                                                                          | Apache-2.0 | ❔ offen   |
 
 ### Bau, Tests und Entwicklung (nicht ausgeliefert)
 
@@ -55,6 +57,6 @@ Erzeugt aus `docs/third-party.json` mit `python3 .github/blueprint/third_party.p
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------- | ---------- |
 | [Plattform-Schemas spec/v1 (EduKSX-Architektur)](https://github.com/MarkusKeller8200/EduKSX-Architektur) | Unverändert ausgeliefert unter resources/spec/ (Core C11), Herkunft in resources/spec/SOURCE.json | GPL-3.0-or-later OR MIT | ❔ offen   |
 
-**Noch zu klären (Vermarkten):** Laravel Framework, PHP-JWT, Opis JSON Schema, Opis String, Opis URI, WebAuthn Framework (webauthn-lib), Orchestra Testbench, PHPUnit, Laravel Pint, PHPStan, Larastan, pcov (PHP-Erweiterung), setup-php (GitHub Action), PostgreSQL (Container-Image), Spectral CLI, PHPat, Infection, Mailpit, PgBouncer, WireMock, Plattform-Schemas spec/v1 (EduKSX-Architektur)
+**Noch zu klären (Vermarkten):** Laravel Framework, PHP-JWT, Opis JSON Schema, Opis String, Opis URI, WebAuthn Framework (webauthn-lib), Scalar, Swagger UI, Orchestra Testbench, PHPUnit, Laravel Pint, PHPStan, Larastan, pcov (PHP-Erweiterung), setup-php (GitHub Action), PostgreSQL (Container-Image), Spectral CLI, PHPat, Infection, Mailpit, PgBouncer, WireMock, Plattform-Schemas spec/v1 (EduKSX-Architektur)
 
 <!-- /third-party:liste -->
