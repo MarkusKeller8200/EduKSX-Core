@@ -101,6 +101,8 @@ die übliche Verwaltung hat es nicht:
   Datei].
 - **Nicht** lesen darf das Protokoll, wer Rechte vergibt (z. B. [Organisations-Admin]). Kontrolle und Vergabe liegen
   nie bei derselben Person.
+- Jede Abfrage nennt einen festen Zweck (Vorfall, Auskunft an eine Person, Aufsicht) und eine Geschäftsnummer. An- und
+  Abmeldungen stehen nur auf ausdrückliche Wahl in einem Export.
 - Jeder Blick ins Protokoll steht selbst im Protokoll, auch ein abgewiesener Versuch. Das Protokoll wird nicht an
   Vorgesetzte zur Leistungsbeurteilung weitergegeben. [Das Organ regelt, wann es Vorgesetzten oder der Personalstelle
   offensteht, etwa bei einem Verdacht auf Missbrauch.]
@@ -123,6 +125,8 @@ Kantons Zürich unter anderem verlangen:
   Anmeldungen über einen Anbieter nennen kein Konto und lassen sich niemandem zuordnen. «Vollständig» heisst: nichts
   abgeschnitten; abgelaufene Einträge sind gelöscht. [Ob Sie zusätzliche Angaben erhalten und ob die Auskunft bei einem
   laufenden Verfahren eingeschränkt wird, entscheidet das Organ im Einzelfall.]
+  Zu einem einzelnen Datensatz (z. B. den Angaben zu Ihrem Kind) kann das Organ zeigen, wann Personen oder Dienste auf
+  besonders geschützte Angaben zugegriffen haben und wann sie bekannt gegeben wurden, ohne Inhalt und ohne Namen.
 - die **Berichtigung** unrichtiger Angaben; geschützte Einträge lassen sich nicht ändern, Sie können aber eine
   Stellungnahme beilegen lassen,
 - die **Löschung** oder Sperrung, soweit sie nicht mehr nötig sind und keine Aufbewahrungspflicht besteht.
@@ -155,6 +159,9 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | Bekanntgaben an Stellen ohne Anmeldung (z. B. Volksschulamt, KESB): erfasst werden Grundlage (Typ und Verweis), Art der empfangenden Stelle und die Referenzen der Datensätze, nie Angaben zur empfangenden Person; Aufbewahrung 5 Jahre; Auskunft nach Datensatz noch offen (O15) | F89; `Security\Disclosures` (#317) | Im Test |
 | Lesen nur eigene Organisation, mit `access.audit.read`; Export mit `access.audit.export`, Begründung, zweitem Faktor | R43, E75, F81; `AuditLog` | Im Test |
 | Leserechte ab Werk: Datenschutz, ISV, Revision; Export nur Datenschutz und ISV; nicht Organisations-Admin | E75; `AccessAdministration::TEMPLATE` | Im Test |
+| Jede Abfrage nennt Zweckkategorie und Geschäftsnummer; An- und Abmeldungen nur auf ausdrückliche Wahl im Export | F140 b; `AuditPurpose` (Core #436) | Im Test |
+| Auskunft zu einem Datensatz: Zugriffe auf Felder mit erhöhtem Schutz, Bekanntgaben, Dienste; ohne Inhalt und ohne handelnde Person | F140 d; `AuditLog::record()` (Core #299) | Im Test |
+| Zugriffe von Diensten auf die Daten der eigenen Schule | F140 c; `AuditLog::services()` (Core #558) | Im Test |
 | Jede Abfrage steht im Protokoll, auch abgewiesene | F81 (`access.audit.viewed`, `.disclosed`, `.exported`) | Im Test |
 | Auskunft zu einem Konto: Zeitpunkt, Aktion, Rolle, Ergebnis, bei Zusammenfassungen Anzahl und Zeitraum; sagt, ob vollständig | F81, F105 c; `AuditLog::subject()` | Im Test |
 | Export höchstens 5000 Einträge | F81 | Im Test |

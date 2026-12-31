@@ -364,6 +364,13 @@ final class AccessAdminTest extends TestCase
     public function test_audit_page_lists_discloses_and_exports(): void
     {
         $this->get('/rechte/protokoll', self::as('konto-17'))->assertForbidden();
+        // #436: ohne Zweck und Geschäftsnummer zeigt die Seite nichts
+        $this->get('/rechte/protokoll', self::as('konto-9'))->assertOk()->assertSee('Zweck angeben')->assertDontSee('access.assignment.requested')->assertDontSee('Auskunft zu einem Konto');
+        $this->post('/rechte/protokoll/auskunft', ['konto' => 'konto-17'], self::as('konto-9'))->assertRedirect('/rechte/protokoll')->assertSessionHasErrors('zweck');
+        $this->post('/rechte/protokoll/zweck', ['zweck' => 'incident', 'geschaeftsnummer' => 'Vorname Name'], self::as('konto-9'))->assertSessionHasErrors('zweck');
+        $this->post('/rechte/protokoll/zweck', ['zweck' => 'neugier', 'geschaeftsnummer' => 'ISV-2026-0014'], self::as('konto-9'))->assertSessionHasErrors('zweck');
+        $this->assertSame(0, DB::table('security_events')->where('action', 'like', 'access.audit.%')->where('result', 'ok')->count());
+        $this->post('/rechte/protokoll/zweck', ['zweck' => 'incident', 'geschaeftsnummer' => 'ISV-2026-0014'], self::as('konto-9'))->assertRedirect('/rechte/protokoll')->assertSessionHasNoErrors();
         $page = $this->get('/rechte/protokoll?aktion=access.assignment.&ergebnis=ok', self::as('konto-9'));
         $page->assertOk()->assertSee('access.assignment.')->assertSee('Protokoll exportieren')->assertDontSee('access.audit.viewed');
         $page->assertHeader('Cache-Control', 'no-store, private');

@@ -26,10 +26,10 @@ Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
 | --- | --- | --- |
 | #557 | Eintrag zur gelösten Verknüpfung höchstens 5 statt 10 Jahre, auch für bestehende Einträge | Im Test |
 | #390 | Empfänger im Mail-Protokoll nur mit eigenem Recht; Name des Rechts zuerst in EduKSX-Architektur (MV3): `mail_recipients.read` | Im Test |
-| #300 | Bei erhöhtem Schutz genügt die Zweckkategorie des Rechts; im Rollenkonzept festhalten | Offen |
-| #301, #558 | zusammen bauen: Protokoll der Servicekonten vor dem Löschen schützen, Frist nach DT7, Einsicht der Schule. Das Festhalten der Zugriffe besteht schon (#446) | Offen |
-| #436 | Zweck und Geschäftsnummer beim Lesen, bei der Auskunft und beim Export der Schule | Offen |
-| #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Offen |
+| #300 | Bei erhöhtem Schutz genügt die Zweckkategorie des Rechts; im Rollenkonzept festhalten | Im Test |
+| #301, #558 | zusammen bauen: Protokoll der Servicekonten vor dem Löschen schützen, Frist nach DT7, Einsicht der Schule. Das Festhalten der Zugriffe besteht schon (#446) | Im Test |
+| #436 | Zweck und Geschäftsnummer beim Lesen, bei der Auskunft und beim Export der Schule | Im Test |
+| #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Im Test |
 | #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Offen |
 | #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Offen |
 | #298, #385 | zuletzt, zuerst ein gemeinsames Konzept mit einstellbaren Schwellen vorlegen. #385 mit allen vier Alarmen; für «ungewohnte Umgebung» klärt das Konzept, welche Daten nötig und zulässig sind | Offen |
@@ -307,7 +307,7 @@ EduKSX-Architektur #321 (RO23). Plan: [PLAN-379](plan/PLAN-379-protokollmenge-20
 | Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary #804, Registry #437, `triage`) | Offen |
 | #379 und #431 abhaken und schliessen, sobald ein Modul die nächste Beta auf test nutzt (Kachel 22.12.2026) | Offen |
 | Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24, geschlossen) | Erledigt |
-| Folge-Issues: Zweck beim Lesen durch die Schule (#436), Protokoll einer gelöschten Organisation (#437), beide `triage` | Offen |
+| Folge-Issues: Zweck beim Lesen durch die Schule (#436, umgesetzt für 0.16.0), Protokoll einer gelöschten Organisation (#437, `triage`) | Offen |
 | Glossary: Auflage 79 abschliessen, dann Rollenmodell auf test einschalten (Glossary #682) | Offen |
 
 ## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)

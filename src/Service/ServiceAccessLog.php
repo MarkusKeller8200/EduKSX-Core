@@ -3,12 +3,12 @@
 namespace EduKSX\Core\Service;
 
 use Carbon\CarbonImmutable;
-use Closure;
 use DateTimeInterface;
 use EduKSX\Core\Access\AccessCheck;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLogReader;
 use EduKSX\Core\Security\SecurityRetention;
+use EduKSX\Core\Security\ServiceAuditReader;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -47,7 +47,7 @@ final class ServiceAccessLog
     public const USED = 'service.used';
 
     /** Referenzen bzw. Auswahl und Anzahl der Datensätze zu einem Zugriff mit einem besonders schützenswerten Recht. */
-    public const RECORDS = 'service.records';
+    public const RECORDS = ServiceAuditReader::RECORDS;
 
     /** Höchstens so viele Referenzen je Eintrag; darüber nennt das Modul Auswahl und Anzahl. */
     public const MAX_RECORDS = AccessCheck::MAX_RECORDS;
@@ -74,9 +74,6 @@ final class ServiceAccessLog
     private const PENDING = 'eduksx.service_records_pending';
 
     private const SELECTION_PATTERN = '/^[a-z][a-z0-9_.:-]{0,79}$/D';
-
-    /** @var array<string, bool> Tabelle bzw. Spalte vorhanden; nur ein Ja bleibt gemerkt */
-    private static array $present = [];
 
     /**
      * Gibt dieser Scope nur technische Rechte? Massgebend ist das Manifest (Schema 2): Alle Rechte hinter dem Scope, auch die
@@ -203,34 +200,12 @@ final class ServiceAccessLog
      */
     public static function organization(?string $organizationId): array
     {
-        return $organizationId !== null && Str::isUuid($organizationId) && self::hasOrganization() ? ['organization_id' => strtolower($organizationId)] : [];
-    }
-
-    /** @internal */
-    public static function hasOrganization(): bool
-    {
-        return self::present('organization', fn (): bool => Schema::hasColumn(self::table(), 'organization_id'));
-    }
-
-    /** Nur für Tests und nach der Migration. */
-    public static function flush(): void
-    {
-        self::$present = [];
-    }
-
-    /** @param  Closure(): bool  $check */
-    private static function present(string $key, Closure $check): bool
-    {
-        if (! isset(self::$present[$key]) && $check()) {
-            self::$present[$key] = true;
-        }
-
-        return self::$present[$key] ?? false;
+        return $organizationId !== null && Str::isUuid($organizationId) && ServiceAuditReader::installed() ? ['organization_id' => strtolower($organizationId)] : [];
     }
 
     private static function table(): string
     {
-        return (string) config('eduksx.service_accounts.tables.audit', 'service_account_audit');
+        return ServiceAuditReader::table();
     }
 
     /**
@@ -248,12 +223,12 @@ final class ServiceAccessLog
     {
         $target = is_array($select['target'] ?? null) ? $select['target'] : [];
         $id = is_string($target['id'] ?? null) ? strtolower($target['id']) : '';
-        if ($id === '' || ! in_array($target['type'] ?? null, ['record', 'service_account'], true) || ! Schema::hasTable(self::HOLDS) || ! self::hasOrganization()) {
+        if ($id === '' || ! in_array($target['type'] ?? null, ['record', 'service_account'], true) || ! Schema::hasTable(self::HOLDS) || ! ServiceAuditReader::installed()) {
             return 0;
         }
         $query = DB::table(self::table())->where('organization_id', $organizationId)->whereIn('action', self::HELD);
         if ($target['type'] === 'record') {
-            $query->where('action', self::RECORDS)->where(fn (Builder $q) => SecurityLogReader::whereRecord($q, $id)->orWhereRaw("cast(details as text) like '%\"selection\"%'"));
+            $query->where('action', self::RECORDS)->where(fn (Builder $q) => SecurityLogReader::whereRecord($q, $id)->orWhere(fn (Builder $bulk) => ServiceAuditReader::whereBulk($bulk)));
         } elseif (Str::isUuid($id)) {
             $query->where('service_account_id', $id);
         } else {

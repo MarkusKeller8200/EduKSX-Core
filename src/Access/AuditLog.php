@@ -7,8 +7,10 @@ use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Module;
+use EduKSX\Core\Security\AuditPurpose;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
+use EduKSX\Core\Security\ServiceAuditReader;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
@@ -17,9 +19,12 @@ use LogicException;
  * Sicherheitsprotokoll der eigenen Organisation ansehen, Auskunft zu einem Konto geben und exportieren
  * (docs/KONZEPT-ROLLEN.md R43, «Sicherheitsprotokoll»; #188, K3, K6; Etappe 2c).
  *
- *     $seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.'], 2);
- *     $auskunft = AuditLog::subject($organizationId, $konto, $wer);
- *     $export = AuditLog::export($organizationId, $wer, ['from' => $von, 'to' => $bis], 'Auftrag ISV-2026-014');
+ *     $zweck = new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014');
+ *     $seite = AuditLog::entries($organizationId, $wer, $zweck, ['action' => 'access.assignment.'], 2);
+ *     $auskunft = AuditLog::subject($organizationId, $konto, $wer, $zweck);
+ *     $datensatz = AuditLog::record($organizationId, $referenz, $wer, $zweck);
+ *     $dienste = AuditLog::services($organizationId, $wer, $zweck);
+ *     $export = AuditLog::export($organizationId, $wer, $zweck, ['from' => $von, 'to' => $bis], 'Auftrag der Aufsicht');
  *     Download::table('xlsx', AuditLog::HEADER, $export['rows'], 'sicherheitsprotokoll');
  *
  * Regeln:
@@ -29,6 +34,8 @@ use LogicException;
  * - Jede Abfrage steht selbst im Sicherheitsprotokoll, auch als abgewiesener Versuch: mit dem Filter, beim Export
  *   mit Begründung und Anzahl. Sucht die Abfrage nach einer Person oder einem Ziel, steht dieses als Ziel im Eintrag;
  *   bei der Auskunft ist es das Konto.
+ * - Jede Abfrage nennt eine feste Zweckkategorie und eine Geschäftsnummer ({@see AuditPurpose}; AI3, #436); beides steht im Eintrag der
+ *   Abfrage. An- und Abmeldungen stehen nur auf ausdrückliche Wahl im Export.
  * - Die Auskunft nennt nur Zeitpunkt, Aktion, Rolle des Kontos (handelnd oder Ziel) und Ergebnis: nichts über Dritte.
  * - Der Export ist ein privilegierter Schritt: Die aufrufende Seite verlangt davor den zweiten Faktor
  *   (`Auth\StepUp`).
@@ -62,6 +69,9 @@ final class AuditLog
     /** Spalten des Exports, passend zu {@see export()}. */
     public const HEADER = ['Zeitpunkt (UTC)', 'Aktion', 'Kategorie', 'Art der handelnden Stelle', 'Handelnde Person', 'Art des Ziels', 'Ziel', 'Ergebnis', 'Begründung', 'Angaben', 'Eintrag'];
 
+    /** Spalten des Exports der Zugriffe von Diensten, passend zu {@see exportServices()}. */
+    public const SERVICE_HEADER = ['Zeitpunkt (UTC)', 'Dienst', 'Aktion', 'Scopes', 'Ergebnis', 'Datensätze', 'Massenabruf', 'Eintrag'];
+
     /**
      * Einträge der Organisation, neueste zuerst.
      *
@@ -71,12 +81,12 @@ final class AuditLog
      * @throws AssignmentRefused ohne das Recht
      * @throws InvalidArgumentException bei unbekanntem Filter
      */
-    public static function entries(string $organizationId, string $by, array $filter = [], int $page = 1): array
+    public static function entries(string $organizationId, string $by, AuditPurpose $purpose, array $filter = [], int $page = 1): array
     {
         $searched = self::searched($filter);
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.viewed', $searched);
-        $result = SecurityLogReader::page($organizationId, $filter, $page);
-        SecurityLog::step('access.audit.viewed', $searched, 'ok', $organizationId, [...self::by($by), 'filter' => self::describe($filter), 'page' => $result['page']], null, $actor);
+        $result = SecurityLogReader::page($organizationId, $purpose, $filter, $page);
+        SecurityLog::step('access.audit.viewed', $searched, 'ok', $organizationId, [...self::by($by), ...$purpose->details(), 'filter' => self::describe($filter), 'page' => $result['page']], null, $actor);
 
         return $result;
     }
@@ -88,7 +98,7 @@ final class AuditLog
      *
      * @throws AssignmentRefused ohne das Recht
      */
-    public static function subject(string $organizationId, string $account, string $by): array
+    public static function subject(string $organizationId, string $account, string $by, AuditPurpose $purpose): array
     {
         if ($account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
             throw new AssignmentRefused(['Das Konto braucht eine stabile Referenz ohne Leerzeichen und ohne «@».']);
@@ -96,10 +106,10 @@ final class AuditLog
         $target = ['type' => 'account', 'id' => $account];
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.disclosed', $target);
         $who = IdentAccounts::of($account);   // Konto und Kennung aus Ident zusammen (#434)
-        $result = [...SecurityLogReader::subject($organizationId, $who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false, 'ambiguous' => $who['ambiguous'],
+        $result = [...SecurityLogReader::subject($organizationId, $purpose, $who['account'], $who['subjects']), 'unlinked' => $who['linked'] === false, 'ambiguous' => $who['ambiguous'],
             'proposals' => AccountDisclosure::proposals($organizationId, $who['account'], $who['subjects'])];
         SecurityLog::step('access.audit.disclosed', $target, 'ok', $organizationId,
-            [...self::by($by), 'entries' => count($result['entries']), 'proposals' => count($result['proposals']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : []), ...($result['ambiguous'] ? ['ambiguous' => true] : [])], null, $actor);
+            [...self::by($by), ...$purpose->details(), 'entries' => count($result['entries']), 'proposals' => count($result['proposals']), 'complete' => $result['complete'], ...($result['unlinked'] ? ['unlinked' => true] : []), ...($result['ambiguous'] ? ['ambiguous' => true] : [])], null, $actor);
 
         return $result;
     }
@@ -109,24 +119,103 @@ final class AuditLog
      *
      * @param  array{action?: string, actor_type?: value-of<SecurityLogReader::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @param  string  $reason  Begründung oder Auftragsreferenz, Pflicht
+     * @param  bool  $signIns  auch An- und Abmeldungen, nur auf ausdrückliche Wahl (AI3)
      * @return array{rows: list<list<string>>, complete: bool, generated_at: string} `complete` false: mehr Treffer als {@see SecurityLogReader::MAX_ROWS}, Zeitraum enger wählen
      *
      * @throws AssignmentRefused ohne das Recht oder ohne Begründung
      * @throws InvalidArgumentException bei unbekanntem Filter
      */
-    public static function export(string $organizationId, string $by, array $filter, string $reason): array
+    public static function export(string $organizationId, string $by, AuditPurpose $purpose, array $filter, string $reason, bool $signIns = false): array
     {
         if (trim($reason) === '') {
             throw new AssignmentRefused(['Der Export braucht eine Begründung oder Auftragsreferenz.']);
         }
         $searched = self::searched($filter);
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_EXPORT, 'access.audit.exported', $searched);
-        $result = SecurityLogReader::all($organizationId, $filter);
+        $result = SecurityLogReader::all($organizationId, $purpose, $filter, $signIns);
         $rows = self::rows($result['entries']);
         SecurityLog::step('access.audit.exported', $searched, 'ok', $organizationId,
-            [...self::by($by), 'filter' => self::describe($filter), 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
+            [...self::by($by), ...$purpose->details(), 'filter' => self::describe($filter), 'sign_ins' => $signIns, 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
 
         return ['rows' => $rows, 'complete' => $result['complete'], 'generated_at' => gmdate('Y-m-d\TH:i:s\Z')];
+    }
+
+    /**
+     * Auskunft zu einem Datensatz (#299): Zugriffe auf seine Felder mit erhöhtem Schutz, Notfallzugriffe, Bekanntgaben und Zugriffe von
+     * Diensten auf besonders schützenswerte Daten, nie der Inhalt und nie die handelnde Person. Die Referenz steht als Ziel im Eintrag der
+     * Auskunft.
+     *
+     * @param  string  $reference  interne Referenz des Datensatzes, UUID oder ULID
+     * @return array{entries: list<array{occurred_at: string, action: string, by: string, ability: string|null, category: string|null, recipient: string|null, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, services: list<array{event_id: string, occurred_at: string, action: string, service: string, scopes: list<string>, result: string, count: int|null, bulk: bool}>, bulk: int, complete: bool} `bulk`: Massenabrufe von Diensten, in denen der Datensatz enthalten sein kann
+     *
+     * @throws AssignmentRefused ohne das Recht oder ohne gültige Referenz
+     */
+    public static function record(string $organizationId, string $reference, string $by, AuditPurpose $purpose): array
+    {
+        if (! Str::isUuid($reference) && ! Str::isUlid($reference)) {
+            throw new AssignmentRefused(['Ein Datensatz wird mit seiner internen Referenz genannt (UUID oder ULID), nie mit einem Namen.']);
+        }
+        $target = ['type' => SecurityLogReader::RECORD, 'id' => strtolower($reference)];
+        [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.disclosed', $target);
+        $result = SecurityLogReader::record($organizationId, $purpose, $reference);
+        $services = ServiceAuditReader::installed() ? ServiceAuditReader::record($organizationId, $purpose, $reference) : ['entries' => [], 'complete' => true, 'bulk' => 0];
+        $complete = $result['complete'] && $services['complete'];
+        SecurityLog::step('access.audit.disclosed', $target, 'ok', $organizationId, [...self::by($by), ...$purpose->details(), 'entries' => count($result['entries']) + count($services['entries']), 'complete' => $complete], null, $actor);
+
+        return ['entries' => $result['entries'], 'services' => $services['entries'], 'bulk' => $services['bulk'], 'complete' => $complete];
+    }
+
+    /**
+     * Zugriffe von Diensten auf die Daten der Organisation, neueste zuerst (DT7, #558). Recht `access.audit.read`.
+     *
+     * @param  array{sensitive?: bool, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, service: string, scopes: list<string>, result: string, count: int|null, bulk: bool}>, page: int, more: bool}
+     *
+     * @throws AssignmentRefused ohne das Recht
+     */
+    public static function services(string $organizationId, string $by, AuditPurpose $purpose, array $filter = [], int $page = 1): array
+    {
+        [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_READ, 'access.audit.viewed', null);
+        $result = ServiceAuditReader::page($organizationId, $purpose, $filter, $page);
+        SecurityLog::step('access.audit.viewed', null, 'ok', $organizationId, [...self::by($by), ...$purpose->details(), 'source' => 'services', 'filter' => self::describe($filter), 'page' => $result['page']], null, $actor);
+
+        return $result;
+    }
+
+    /**
+     * Export dieser Zugriffe, älteste zuerst, mit Kopf {@see SERVICE_HEADER}. Recht `access.audit.export`.
+     *
+     * @param  array{sensitive?: bool, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @return array{rows: list<list<string>>, complete: bool, generated_at: string}
+     *
+     * @throws AssignmentRefused ohne das Recht oder ohne Begründung
+     */
+    public static function exportServices(string $organizationId, string $by, AuditPurpose $purpose, array $filter, string $reason): array
+    {
+        if (trim($reason) === '') {
+            throw new AssignmentRefused(['Der Export braucht eine Begründung oder Auftragsreferenz.']);
+        }
+        [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_EXPORT, 'access.audit.exported', null);
+        $result = ServiceAuditReader::all($organizationId, $purpose, $filter);
+        $rows = array_map(fn (array $e): array => [$e['occurred_at'], $e['service'], $e['action'], implode(' ', $e['scopes']), $e['result'], $e['count'] === null ? '' : (string) $e['count'], $e['bulk'] ? 'ja' : '', $e['event_id']], $result['entries']);
+        SecurityLog::step('access.audit.exported', null, 'ok', $organizationId, [...self::by($by), ...$purpose->details(), 'source' => 'services', 'filter' => self::describe($filter), 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
+
+        return ['rows' => $rows, 'complete' => $result['complete'], 'generated_at' => gmdate('Y-m-d\TH:i:s\Z')];
+    }
+
+    /**
+     * Abgewiesenen Versuch einer Person ohne das Recht festhalten, bevor ein Zweck bekannt ist; hat sie es, geschieht nichts.
+     *
+     * @internal für die Seite «Protokoll»
+     *
+     * @param  'access.audit.viewed'|'access.audit.disclosed'|'access.audit.exported'  $action
+     * @param  array{type: string, id: string}|null  $target
+     *
+     * @throws AssignmentRefused
+     */
+    public static function assertAllowed(string $organizationId, string $by, string $right, string $action, ?array $target = null): void
+    {
+        self::authorize($organizationId, $by, $right, $action, $target);
     }
 
     /**

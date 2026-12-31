@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\ServiceAuditReader;
 use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccountAudit;
 use EduKSX\Core\Service\ServiceAccounts;
@@ -218,7 +219,7 @@ final class ServiceAuditTest extends TestCase
     {
         $migration = require __DIR__.'/../../../database/migrations/service-accounts/2026_12_31_000100_add_organization_and_holds_to_service_account_audit.php';
         $migration->down();
-        ServiceAccessLog::flush();
+        ServiceAuditReader::flush();
         $this->assertFalse(Schema::hasColumn('service_account_audit', 'organization_id'));
         [$token] = $this->token();
         $this->call_($token, '/api/v1/begriffe')->assertOk();   // ohne Migration läuft alles weiter

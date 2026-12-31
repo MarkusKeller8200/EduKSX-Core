@@ -661,6 +661,9 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::get('inspektor', [AccessInspectorController::class, 'index'])->name('inspector');
                     Route::post('inspektor', [AccessInspectorController::class, 'explain'])->middleware('eduksx.throttle:eduksx-access-inspector,30')->name('inspector.explain');
                     Route::get('protokoll', [AccessAuditController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-audit,60')->name('audit');
+                    Route::post('protokoll/zweck', [AccessAuditController::class, 'purpose'])->middleware('eduksx.throttle:eduksx-access-audit,60')->name('audit.purpose');
+                    Route::get('protokoll/dienste', [AccessAuditController::class, 'services'])->middleware('eduksx.throttle:eduksx-access-audit,60')->name('audit.services');
+                    Route::post('protokoll/datensatz', [AccessAuditController::class, 'record'])->middleware('eduksx.throttle:eduksx-access-audit-disclosure,30')->name('audit.record');
                     Route::post('protokoll/auskunft', [AccessAuditController::class, 'disclose'])->middleware('eduksx.throttle:eduksx-access-audit-disclosure,30')->name('audit.disclose');
                     Route::post('protokoll/export', [AccessAuditController::class, 'export'])->middleware('eduksx.throttle:eduksx-access-audit-export,30')->name('audit.export');
                     Route::get('protokoll/halt', [AccessHoldsController::class, 'index'])->middleware('eduksx.throttle:eduksx-access-holds,60')->name('holds');

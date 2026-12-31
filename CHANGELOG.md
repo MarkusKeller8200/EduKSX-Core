@@ -27,12 +27,26 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Ohne Anmeldung zeigen `/api/docs`, `/api/swagger`, `/api/openapi.json` und `/api/postman.json` nur öffentliche Operationen: Was in der
   OpenAPI-Datei `x-eduksx-internal: true` trägt, fehlt dort. Beide Darstellungen richten sich mit `resources/js/api-console.js` ein und sprechen
   nur mit dem eigenen Server. Keine Migration.
+- **Zugriffe von Diensten für die Schule (#558):** Die Seite «Protokoll» zeigt, welche Dienste wann auf die Daten der eigenen Schule zugegriffen
+  haben, und exportiert sie (`AuditLog::services()`, `exportServices()`). Die Migration von #301 genügt.
+- **Auskunft zu einem Datensatz (#299):** `AuditLog::record()` und die Seite «Protokoll» nennen zu einer internen Referenz die Zugriffe auf Felder mit
+  erhöhtem Schutz, die Bekanntgaben und die Zugriffe von Diensten, ohne Inhalt und ohne handelnde Person. Keine Migration.
 
 ### Geändert
 - **Gelöste Verknüpfung (#557):** Der Eintrag im Sicherheitsprotokoll bleibt bis zum Ende der Sperre, neu höchstens 5 statt 10 Jahre ab dem Lösen, auch
   bei bestehenden Einträgen. Ein Halt geht vor. Keine Migration, keine Anpassung im Modul.
 - **Mail-Protokoll (#390):** `MailLog::overview()` liefert den maskierten Empfänger (`an`) nur noch mit dem eigenen Recht `mail_recipients.read`, sonst fehlt
   das Feld und `empfaenger` ist `false`. **Im Modul:** Recht im Berechtigungsmanifest aufnehmen und vergeben, die Ansicht ohne `an` vertragen.
+
+- **Protokoll der Schule nur mit Zweck (#436):** Liste, Auskunft und Export verlangen eine feste Zweckkategorie und eine Geschäftsnummer; beides steht im
+  Eintrag der Abfrage. Der Export enthält An- und Abmeldungen nur auf ausdrückliche Wahl. Die Seite «Protokoll» fragt beides ab und merkt es sich
+  eine Stunde. **Im Modul:** `Security\AuditPurpose` übergeben: `AuditLog::entries($org, $wer, $zweck, …)`, `subject($org, $konto, $wer, $zweck)`,
+  `export($org, $wer, $zweck, …)` und mit Ident `SecurityLogReader::page()`, `all()` und `subject()` mit `$zweck` an zweiter Stelle. Eine
+  überschriebene Ansicht `access.audit` anpassen. Keine Migration.
+- **Protokoll der Servicekonten (#301, #558):** Einträge lassen sich nicht mehr von Hand ändern oder löschen, haben feste Fristen und beachten einen Halt.
+  **Migration:** `php artisan vendor:publish --tag=eduksx-service-account-migrations`, dann `migrate`. **Im Modul:** Endpunkte mit besonders
+  schützenswerten Scopes rufen vor der Antwort `ServiceAccessLog::records()` auf, sonst antwortet die API mit 500; eigene Fristen für eigene Aktionen
+  in `eduksx.service_accounts.audit_months`; prüfen mit `assertServiceAccountsConform()`.
 
 ### Behoben
 - **Kontoverwaltung mit eigener Tabelle `role_requests` (#616):** Sperren, Entsperren und Zurücksetzen scheiterten seit 0.15.0 mit dem Fehler 500, wenn
