@@ -335,7 +335,7 @@ final class PlatformAudit
     /**
      * Hinweise für die Systemprüfung: [Stufe, Text]. Leer ohne Plattformkontext.
      *
-     * @return list<array{0: string, 1: string}>
+     * @return list<array{0: string, 1: string, 2?: string}>
      */
     public static function health(): array
     {
@@ -344,7 +344,7 @@ final class PlatformAudit
         }
         $out = [];
         foreach (self::reservedProblems((array) config('eduksx.access', [])) as $problem) {
-            $out[] = ['error', $problem];
+            $out[] = ['error', $problem, 'Das Berechtigungsmanifest nutzt eine Rolle oder ein Recht, das dem Core vorbehalten ist (eduksx.access).'];
         }
         if ((int) config('eduksx.access_assignments.retention_years', 5) < 1) {
             $out[] = ['error', 'Die Karenz von '.self::KARENZ_MONTHS.' Monaten braucht beendete Plattformrollen mindestens ein Jahr (eduksx.access_assignments.retention_years, PP5).'];

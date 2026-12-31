@@ -1409,13 +1409,13 @@ final class IdentReconciliation
     /**
      * Befunde für die Systemprüfung (§4.2, BA12, BA16): [Stufe, Text]; Stufe `ok`, `warning` oder `error`.
      *
-     * @return list<array{0: string, 1: string}>
+     * @return list<array{0: string, 1: string, 2?: string}>
      */
     public static function health(?CarbonImmutable $now = null): array
     {
         $wrong = self::misconfiguration();
         if ($wrong !== null) {
-            return [['error', $wrong]];
+            return [['error', $wrong, 'Die Einrichtung stimmt nicht. eduksx:anmeldung-pruefen nennt den Grund.']];   // der Grund kann Werte der Umgebung nennen (#603)
         }
         if (! self::enabled()) {
             // Auflage D3: ausgeschaltet, aber Vermerke liegen noch: gesperrt ohne Schritt 2 und ohne Aufhebung

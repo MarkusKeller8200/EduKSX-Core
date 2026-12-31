@@ -263,7 +263,7 @@ final class ErasureRegister
      * Zeilen für die Systemseite (eingebaute Prüfung `erasure`): eingerichtet, lesbar, getrennte Ablage. Feste Hinweise
      * ohne Pfad und ohne Schlüssel.
      *
-     * @return list<array{name: string, status: string, hint: string}>
+     * @return list<array{name: string, status: string, hint: string, public?: string}>
      */
     public static function health(): array
     {
@@ -274,7 +274,7 @@ final class ErasureRegister
             $status = self::verify();
             $rows = [['name' => 'Eingerichtet', 'status' => 'ok', 'hint' => "{$status['entries']} Einträge seit ".CarbonImmutable::parse($status['since'])->format('d.m.Y')]];
         } catch (ErasureRegisterUnavailable $e) {
-            $rows = [['name' => 'Eingerichtet', 'status' => 'error', 'hint' => $e->getMessage().' Einrichten: eduksx:loeschregister --einrichten.']];
+            $rows = [['name' => 'Eingerichtet', 'status' => 'error', 'hint' => $e->getMessage().' Einrichten: eduksx:loeschregister --einrichten.', 'public' => 'Das Löschregister ist nicht lesbar oder nicht eingerichtet. Einrichten: eduksx:loeschregister --einrichten.']];
         }
         $storage = rtrim(realpath(storage_path()) ?: storage_path(), '/').'/';
         $directory = rtrim(realpath(self::directory()) ?: self::directory(), '/').'/';
