@@ -62,6 +62,8 @@ final class FederationAudit
         'membership.suspended_by_reconciliation', 'membership.released_by_reconciliation',
         // vom Modul absichtlich abgelehnt: Konto bzw. Zugehörigkeit bleibt offen (BA20, #496)
         'account.suspension_declined', 'membership.suspension_declined',
+        // Meldung von Ident zu einer auf die lokale Anmeldung zurückgekehrten Organisation: nur vermerkt (AU4, #632)
+        'account.deletion_ignored', 'membership.removal_ignored', 'organization.removal_ignored',
     ];
 
     /** Zulässige Zusatzangaben eines Ereignisses (feste Feldliste, Auflage Q4; nie ein Subjekt). */

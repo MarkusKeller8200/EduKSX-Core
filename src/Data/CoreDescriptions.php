@@ -564,6 +564,8 @@ final class CoreDescriptions
             'ident_organization_id' => ['Organisation in Ident', 'nur wenn sie im Modul eine andere ID hat; von Hand zugeordnet, nie über den Namen'],
             'started_at' => ['Beginn', 'ab hier läuft die Übergangsfrist von 30 Tagen (E108); sie startet nie neu'],
             'ended_at' => ['Aufgehoben am', 'Ident führt die Organisation nicht mehr'],
+            'returned_at' => ['Zurück auf lokal am', 'Rückweg nach einem dauerhaften Ausfall von Ident; kein Token von Ident übernimmt die Organisation wieder (AU4)'],
+            'reconciled_at' => ['Konten abgeglichen am', 'die Schule hat ihre Konten mit der Personalliste abgeglichen; vorher bleibt jedes gesperrt (AU4)'],
         ],
         'access_platform_audit_requests' => [
             'account' => ['Konto', 'stabile Referenz des Kontos, zu dem die betroffene Person Auskunft verlangt; nie ein Name oder eine Adresse'],

@@ -273,9 +273,12 @@ final class BesideAccounts implements AccountResolver, ExternalPrivileges, Manag
         return null;
     }
 
+    /** @var (\Closure(string): bool)|null */
+    public static ?\Closure $ownLogin = null;
+
     public function hasOtherLogin(Authenticatable $account, string $provider): bool
     {
-        return true;
+        return self::$ownLogin === null || (self::$ownLogin)((string) $account->getAuthIdentifier());
     }
 
     public function mayManageLinks(Authenticatable $manager, Authenticatable $account): bool

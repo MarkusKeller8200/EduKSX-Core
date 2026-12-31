@@ -16,6 +16,7 @@ use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\IdentAccessClient;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\LocalAssignmentDesk;
 use EduKSX\Core\Access\LocalReviewDesk;
 use EduKSX\Core\Access\LocalStanding;
@@ -29,6 +30,7 @@ use EduKSX\Core\Access\ReviewDesk;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Accounts\AccountManagement;
 use EduKSX\Core\Accounts\AccountRequests;
+use EduKSX\Core\Accounts\IdentReturn;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
 use EduKSX\Core\Admin\AdminPages;
@@ -55,6 +57,7 @@ use EduKSX\Core\Console\FederationCheckCommand;
 use EduKSX\Core\Console\FirstAdminCommand;
 use EduKSX\Core\Console\IdentityLinksCommand;
 use EduKSX\Core\Console\IdentReconciliationCommand;
+use EduKSX\Core\Console\IdentReturnCommand;
 use EduKSX\Core\Console\IdentSwitchCommand;
 use EduKSX\Core\Console\LiftLockCommand;
 use EduKSX\Core\Console\LockAccountCommand;
@@ -269,7 +272,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -372,7 +375,7 @@ final class CoreServiceProvider extends ServiceProvider
                 }
             });
             Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
-                if (is_string($event->data['organization_id'] ?? null)) {
+                if (is_string($event->data['organization_id'] ?? null) && ! IdentTransitions::returned($event->data['organization_id'])) {   // zurückgekehrt: Die Schule entscheidet (AU4)
                     AccessState::forgetOrganization($event->data['organization_id']);
                 }
             });
@@ -407,7 +410,15 @@ final class CoreServiceProvider extends ServiceProvider
             PlatformRelease::clear();   // nach dem Wechsel gilt keine Bestätigung und keine Freigabe mehr (PE3 b)
         });
         // Weg zu Ident (Architektur KONZEPT-ROLLEN §8p PE2, PE3; #563)
+        AuthMode::returnedUsing(IdentReturn::standing(...));
         AuthMode::switchCheckUsing(function (string $mode): ?string {
+            // Ausfall von Ident (KONZEPT-ANMELDUNG AU4; #632)
+            if ($mode === 'local') {
+                return IdentReturn::available() && IdentTransitions::led() !== [] ? 'organization_led' : null;
+            }
+            if ($mode === 'federated' && IdentTransitions::returns() !== []) {
+                return 'organization_returned';
+            }
             if (! PlatformRelease::applies()) {
                 return null;
             }
@@ -429,7 +440,7 @@ final class CoreServiceProvider extends ServiceProvider
         // Löschregister (B3, #276): Konten, die Ident endgültig gelöscht hat, dürfen mit keiner Sicherung zurückkommen
         // immer angemeldet: ohne Schlüssel warnt record() im Protokoll, statt die Löschung still zu übergehen
         Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $event): void {
-            if (is_string($event->data['subject'] ?? null) && $event->data['subject'] !== '') {
+            if (is_string($event->data['subject'] ?? null) && $event->data['subject'] !== '' && ! IdentAccountEvents::keeps($event->data['subject'])) {
                 ErasureRegister::record('account', $event->data['subject'], 'source');
             }
         });
@@ -479,7 +490,7 @@ final class CoreServiceProvider extends ServiceProvider
         // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)
         if (GuestAccess::enabled()) {
             Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
-                if (is_string($event->data['organization_id'] ?? null)) {
+                if (is_string($event->data['organization_id'] ?? null) && ! IdentTransitions::returned($event->data['organization_id'])) {   // zurückgekehrt: Die Schule entscheidet (AU4)
                     GuestAccess::forgetOrganization($event->data['organization_id']);
                 }
             });

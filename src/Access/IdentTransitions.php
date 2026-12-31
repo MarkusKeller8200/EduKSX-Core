@@ -5,8 +5,10 @@ namespace EduKSX\Core\Access;
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Database\KnownTables;
+use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use stdClass;
@@ -53,6 +55,9 @@ final class IdentTransitions
         $organizationId = strtolower($organizationId);
 
         return DB::transaction(function () use ($organizationId, $identOrganizationId, $confirmed): int {
+            if (self::awaitsReconciliation($organizationId)) {
+                throw new AssignmentRefused(['Die Organisation ist auf die lokale Anmeldung zurückgekehrt, und die Schule hat ihre Konten noch nicht abgeglichen. Zuerst eduksx:ident-rueckweg --abgeglichen (AU4).']);
+            }
             $open = count(self::withoutIdent($organizationId));
             if (self::ledSince($organizationId) === null && $open !== $confirmed) {
                 throw new AssignmentRefused(["{$open} Konten mit einer Rolle in dieser Organisation sind nicht mit Ident verknüpft. Die Zuordnung braucht eine Bestätigung mit genau dieser Anzahl (MX19)."]);
@@ -110,13 +115,14 @@ final class IdentTransitions
     }
 
     /**
-     * Ein Token von Ident nennt diese Organisation: Ident führt sie.
+     * Ein Token von Ident nennt diese Organisation: Ident führt sie. Nicht nach dem Rückweg auf die lokale Anmeldung
+     * ({@see giveBack()}): Dann gilt nur die Zuordnung von Hand ({@see lead()}).
      *
      * @internal
      */
     public static function seen(string $organizationId): void
     {
-        if (AccessState::connected() && self::installed() && self::ledSince($organizationId) === null) {
+        if (AccessState::connected() && self::installed() && self::ledSince($organizationId) === null && ! self::returned($organizationId)) {
             $organizationId = strtolower($organizationId);
             DB::transaction(fn () => self::begin($organizationId, null, count(self::withoutIdent($organizationId)), Actor::system()));   // Ident führt sie schon, da gibt es nichts zu bestätigen
         }
@@ -129,7 +135,7 @@ final class IdentTransitions
      */
     public static function hold(string $organizationId): void
     {
-        if (self::installed() && self::row($organizationId) === null && AccessState::known($organizationId, AccessState::IDENT)) {
+        if (self::installed() && self::row($organizationId) === null && AccessState::known($organizationId, AccessState::IDENT) && ! self::returned($organizationId)) {
             $organizationId = strtolower($organizationId);
             DB::transaction(fn () => self::begin($organizationId, null, count(self::withoutIdent($organizationId)), Actor::system()));
         }
@@ -243,18 +249,129 @@ final class IdentTransitions
     }
 
     /**
-     * Stand aus dem Ruheregister nach dem Zurückspielen: geführt oder nicht, mit dem alten Beginn.
+     * Stand aus dem Ruheregister nach dem Zurückspielen: geführt oder nicht, mit dem alten Beginn. Kannte die Sicherung den Rückweg
+     * auf die lokale Anmeldung nicht, gilt er wieder, mit offenem Abgleich: Kontosperren und Modus stellt erst `eduksx:ident-rueckweg` her.
+     *
+     * @param  CarbonImmutable|null  $returnedAt  letzter Rückweg ({@see giveBack()})
      *
      * @internal für {@see RestRegister}
      */
-    public static function fromRegister(string $organizationId, CarbonImmutable $startedAt, ?string $identOrganizationId, bool $led): void
+    public static function fromRegister(string $organizationId, CarbonImmutable $startedAt, ?string $identOrganizationId, bool $led, ?CarbonImmutable $returnedAt = null): void
     {
         if (! self::installed() || ! Str::isUuid($organizationId)) {
             return;
         }
+        if ($returnedAt !== null && ! self::knowsReturn()) {
+            throw new ErasureRegisterUnavailable('Ruheregister: Es kennt den Rückweg einer Organisation von Ident, die Datenbank noch nicht. Zuerst migrate ausführen.');
+        }
         self::start($organizationId);
+        $known = self::row($organizationId)->returned_at ?? null;
         DB::table(self::TABLE)->where('organization_id', $organizationId)->update(['started_at' => $startedAt, 'updated_at' => self::now(),
-            'ident_organization_id' => $identOrganizationId, 'ended_at' => $led ? null : self::now()]);
+            'ident_organization_id' => $identOrganizationId, 'ended_at' => $led ? null : self::now(), ...($led && self::knowsReturn() ? ['returned_at' => null, 'reconciled_at' => null] : []),
+            ...(! $led && $returnedAt !== null && ($known === null || CarbonImmutable::parse((string) $known, 'UTC')->lessThan($returnedAt)) ? ['returned_at' => $returnedAt, 'reconciled_at' => null] : [])]);
+    }
+
+    /**
+     * Geordneter Rückweg auf die lokale Anmeldung (KONZEPT-ANMELDUNG AU4, #632): Zuordnung aufheben ({@see release()}) und festhalten,
+     * dass kein Token von Ident sie wieder herstellt, auch nicht unter der ID, die sie in Ident hat (MX13).
+     *
+     * @internal für `Accounts\IdentReturn`
+     */
+    public static function giveBack(string $organizationId): void
+    {
+        $organizationId = strtolower($organizationId);
+        foreach (self::sameOrganization($organizationId) as $id) {
+            if ($id === $organizationId || self::ledSince($id) !== null) {
+                self::release($id);
+            }
+        }
+        self::start($organizationId);
+        $now = self::now();
+        DB::table(self::TABLE)->where('organization_id', $organizationId)
+            ->update(['ended_at' => DB::raw('coalesce(ended_at, updated_at)'), 'returned_at' => $now, 'reconciled_at' => null, 'updated_at' => $now]);
+        $ident = self::identOrganization($organizationId);
+        RestRegister::record(RestRegister::RETURNED, $organizationId, $now, $ident === $organizationId ? null : $ident);   // eine Sicherung von vorher schaltet nicht still zurück
+    }
+
+    /**
+     * Die Schule hat ihre Konten nach dem Rückweg abgeglichen (AU4, Auflage 100).
+     *
+     * @internal für `Accounts\IdentReturn`
+     */
+    public static function reconciled(string $organizationId): bool
+    {
+        return self::knowsReturn() && DB::table(self::TABLE)->where('organization_id', strtolower($organizationId))->whereNotNull('returned_at')->whereNull('reconciled_at')
+            ->update(['reconciled_at' => self::now(), 'updated_at' => self::now()]) === 1;
+    }
+
+    /** Ist die Organisation nach einem dauerhaften Ausfall von Ident auf die lokale Anmeldung zurückgekehrt (AU4)? Mit der ID im Modul oder in Ident. */
+    public static function returned(string $organizationId): bool
+    {
+        return array_intersect(self::sameOrganization($organizationId), array_keys(self::returns())) !== [];
+    }
+
+    /** Wartet die Organisation nach dem Rückweg noch auf den Abgleich der Konten mit der Personalliste? Bis dahin bleibt jedes Konto gesperrt (AU4). */
+    public static function awaitsReconciliation(string $organizationId): bool
+    {
+        return in_array(false, array_intersect_key(self::returns(), array_flip(self::sameOrganization($organizationId))), true);
+    }
+
+    /**
+     * Nennt diese ID eine Organisation von Ident, die im Modul eine andere hat ({@see lead()})? Dann ihre ID im Modul.
+     *
+     * @internal
+     */
+    public static function moduleOrganization(string $organizationId): ?string
+    {
+        $id = strtolower($organizationId);
+        $module = self::installed() ? DB::table(self::TABLE)->where('ident_organization_id', $id)->where('organization_id', '<>', $id)->value('organization_id') : null;
+
+        return is_string($module) ? $module : null;
+    }
+
+    /**
+     * Zurückgekehrte Organisationen und ob ihre Konten abgeglichen sind.
+     *
+     * @internal
+     *
+     * @return array<string, bool> ID im Modul → abgeglichen
+     */
+    public static function returns(): array
+    {
+        $returns = [];
+        foreach (self::installed() ? DB::table(self::TABLE)->whereNotNull('ended_at')->get() : [] as $row) {
+            if (($row->returned_at ?? null) !== null) {   // vor der Migration fehlt die Spalte
+                $returns[(string) $row->organization_id] = $row->reconciled_at !== null;
+            }
+        }
+
+        return $returns;
+    }
+
+    /**
+     * IDs aller zurückgekehrten Organisationen, im Modul und in Ident; für Läufe über viele Konten statt {@see returned()}.
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    public static function returnedIds(): array
+    {
+        return array_values(array_unique(array_merge(...array_map(fn (int|string $id): array => self::sameOrganization((string) $id), array_keys(self::returns())), ...[[]])));
+    }
+
+    /** @internal */
+    public static function returnedAt(string $organizationId): ?CarbonImmutable
+    {
+        $at = self::row($organizationId)->returned_at ?? null;
+
+        return $at === null ? null : CarbonImmutable::parse((string) $at, 'UTC');
+    }
+
+    /** @internal */
+    public static function knowsReturn(): bool
+    {
+        return self::installed() && Schema::hasColumn(self::TABLE, 'returned_at');
     }
 
     /** Beginn festhalten, ruhen lassen und mit der Anzahl der Konten ohne Weg über Ident protokollieren, nie mit Namen (MX19). */
@@ -263,6 +380,7 @@ final class IdentTransitions
         $before = self::ledSince($organizationId) === null ? null : self::identOrganization($organizationId);
         self::start($organizationId);
         DB::table(self::TABLE)->where('organization_id', $organizationId)->update(['ended_at' => null, 'updated_at' => self::now(),
+            ...(self::knowsReturn() ? ['returned_at' => null, 'reconciled_at' => null] : []),
             ...($identOrganizationId !== null ? ['ident_organization_id' => strtolower($identOrganizationId)] : [])]);
         $rested = DormantAssignments::restOrganization($organizationId);
         if ($before !== self::identOrganization($organizationId)) {

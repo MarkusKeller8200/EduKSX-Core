@@ -4,6 +4,7 @@ namespace EduKSX\Core\Events;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AccountReconciliation;
@@ -770,6 +771,7 @@ final class IdentReconciliation
      */
     private static function execute(AccountReconciliation $accounts, Provider $provider, array $desired, array $existing, string $stateId, CarbonImmutable $now, array &$counts): void
     {
+        $returned = IdentTransitions::returnedIds();
         $deleteUnknown = (bool) config('eduksx.ident_reconciliation.delete_unknown', false);
         foreach ($desired as $key => $status) {
             $mark = $existing[$key] ?? null;
@@ -787,6 +789,9 @@ final class IdentReconciliation
                 if ($status === 'unknown') {
                     if (! $deleteUnknown) {
                         continue;   // Auflage C10: gesperrt lassen, bis die Löschung eingeschaltet ist
+                    }
+                    if ($returned !== [] && array_intersect(self::organizations($accounts->memberships([$accountId])[$accountId] ?? []), $returned) !== []) {
+                        continue;   // auch Konto einer auf die lokale Anmeldung zurückgekehrten Organisation: gesperrt lassen (AU4)
                     }
                     if (IdentityLinks::ambiguous($provider->issuer, $accountId)) {
                         continue;   // mehrere Verknüpfungen: gesperrt lassen, bis geklärt ist, wem das Konto gehört (VK10)
@@ -866,8 +871,9 @@ final class IdentReconciliation
         $without = 0;
         $locked = [];
         $ignored = [];
+        $returned = IdentTransitions::returnedIds();   // über Konten einer auf die lokale Anmeldung zurückgekehrten Organisation entscheidet Ident nicht mehr (AU4, #632)
         DB::table(Federation::TABLE)->where('issuer', $provider->issuer)->orderBy('id')->select(['id', 'account_id', 'subject'])
-            ->chunk(IdentAccountStatusClient::MAX_PAIRS, function ($rows) use ($accounts, &$pairs, &$linked, &$without, &$locked, &$ignored): void {
+            ->chunk(IdentAccountStatusClient::MAX_PAIRS, function ($rows) use ($accounts, $returned, &$pairs, &$linked, &$without, &$locked, &$ignored): void {
                 if (self::perAccount()) {
                     foreach ($rows as $row) {
                         $linked[(string) $row->account_id] = true;
@@ -883,9 +889,10 @@ final class IdentReconciliation
                 foreach ($rows as $row) {
                     $accountId = (string) $row->account_id;
                     $linked[$accountId] = true;
-                    $ended = self::organizations($closed[$accountId] ?? []);
-                    $organizations = array_values(array_diff(self::organizations($memberships[$accountId] ?? []), $ended));
-                    if ($organizations === [] && $ended === []) {
+                    $all = self::organizations($memberships[$accountId] ?? []);
+                    $ended = array_values(array_diff(self::organizations($closed[$accountId] ?? []), $returned));
+                    $organizations = array_values(array_diff($all, $ended, $returned));
+                    if ($organizations === [] && $ended === [] && array_intersect($all, $returned) === []) {
                         $without++;
                     }
                     $only = self::organizations($unknownOnly[$accountId] ?? []);

@@ -148,6 +148,38 @@ final class RestRegisterTest extends BesideIdentTestCase
         $this->assertSame(1, self::logged('access.rest_register.applied'));
     }
 
+    /** Eine Sicherung von vor dem Rückweg auf die lokale Anmeldung schaltet nicht still auf Ident zurück (AU4, #632). */
+    public function test_restore_keeps_the_way_back_from_ident(): void
+    {
+        $ident = '0193a1b2-0000-7000-8000-00000000b00b';
+        IdentTransitions::lead(self::LED, $ident);
+        $led = self::snapshot();
+        IdentTransitions::giveBack(self::LED);
+        $this->assertTrue(IdentTransitions::reconciled(self::LED));
+        $reconciled = self::snapshot();
+        EmergencyRole::set(self::EMERGENCY, 'GS-2026-17');
+        EmergencyRole::remove(self::EMERGENCY, 'GS-2026-18');
+
+        $this->putBack($led);
+        RestRegister::restored();
+        $this->assertTrue(IdentTransitions::returned(self::LED));
+        $this->assertTrue(IdentTransitions::returned($ident));
+        $this->assertTrue(IdentTransitions::awaitsReconciliation(self::LED), 'die Kontosperren fehlen: der Rückweg ist zu wiederholen');
+        IdentTransitions::seen($ident);
+        $this->assertSame([], IdentTransitions::led());
+
+        $this->putBack($reconciled);   // kannte den Rückweg und den Abgleich
+        RestRegister::restored();
+        $this->assertTrue(IdentTransitions::returned(self::LED));
+        $this->assertFalse(IdentTransitions::awaitsReconciliation(self::LED));
+
+        IdentTransitions::lead(self::LED, $ident);   // später wieder zugeordnet
+        $this->putBack($reconciled);
+        RestRegister::restored();
+        $this->assertSame([self::LED], IdentTransitions::led());
+        $this->assertFalse(IdentTransitions::returned(self::LED));
+    }
+
     public function test_unlinked_account_is_not_linked_again(): void
     {
         IdentityLinks::link(self::identity(), self::PERSON);

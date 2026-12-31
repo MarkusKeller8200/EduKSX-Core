@@ -3,12 +3,15 @@
 namespace EduKSX\Core\Accounts;
 
 use Closure;
+use EduKSX\Core\Access\AccessState;
+use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\RecoveryCodes;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,6 +60,9 @@ final class AccountManagement
         'suspected_misuse' => 'Verdacht auf Missbrauch',
     ];
 
+    /** Sperre beim Rückweg von Ident auf die lokale Anmeldung (AU4, #632); setzt nur {@see IdentReturn}. */
+    public const RETURNED = 'ident_return';
+
     public const LINK_MINUTES = 60;
 
     /** So lange wartet ein Antrag auf die zweite Person. */
@@ -82,7 +88,7 @@ final class AccountManagement
     private const RETENTION_DAYS = 30;
 
     /** Sperren aus diesen Gründen hebt eine Person allein auf; jede andere zählt als Sicherheitsvorfall (ZF9). */
-    private const HARMLESS = ['left', 'unused', 'requested', PasskeyRequirement::LOCK_REASON];
+    private const HARMLESS = ['left', 'unused', 'requested', self::RETURNED, PasskeyRequirement::LOCK_REASON];
 
     /** Bei jeder Abweisung wegen des Kontos dieselbe (ZF8). */
     private const NOT_HERE = 'Dieser Schritt ist für dieses Konto hier nicht möglich. Bitte wenden Sie sich an den Betrieb.';
@@ -151,7 +157,7 @@ final class AccountManagement
      * Sperre des Moduls aufheben. Nach einer Sperre wegen eines Sicherheitsvorfalls hebt sie bei einem geschützten Konto nur eine
      * andere Person auf als jene, die gesperrt hat (ZF9).
      *
-     * @param  RequestCheck|null  $check  Prüfweg der Anfrage, ab Rang 2 Pflicht (ZF11)
+     * @param  RequestCheck|null  $check  Prüfweg der Anfrage, ab Rang 2 Pflicht (ZF11), nach dem Rückweg von Ident bei jedem Konto (AU4)
      */
     public function unlock(Request $request, string $accountId, ?RequestCheck $check = null): void
     {
@@ -163,6 +169,7 @@ final class AccountManagement
             if (! $account->locked) {
                 $this->deny('account', 'Dieses Konto ist nicht gesperrt.');
             }
+            $this->assertReturned($account);
             if ($rank > AccountRank::MANAGEMENT || self::elsewhere($account) || ! $account->unlockable) {
                 $this->refuse($account);
             }
@@ -175,7 +182,7 @@ final class AccountManagement
                     $this->refuse($account);
                 }
             }
-            $checked = $this->checked($account, $rank, $check);
+            $checked = $this->checked($account, $account->organizationId !== null && IdentTransitions::returned($account->organizationId) ? max($rank, AccountRank::PROTECTED) : $rank, $check);   // nach dem Rückweg bei jedem Konto (AU4)
             $this->accounts->unlock($account->id);
             self::log('accounts.unlocked', $actor, $account->id, $account->organizationId, $checked);
 
@@ -485,12 +492,65 @@ final class AccountManagement
             if (! $account->unlockable) {
                 $this->deny('account', 'Diese Sperre lässt sich hier nicht aufheben: Sie kommt aus Ident oder hat einen eigenen Weg.');
             }
+            $this->assertReturned($account);
             $this->accounts->unlock($account->id);
             self::log('accounts.unlocked', null, $account->id, $account->organizationId, reason: $reference);
 
             return [$account, $this->rank(null, $account)];
         }, self::TRIES);
         $this->tell($account, 'unlocked', $rank);
+    }
+
+    /**
+     * Alle Konten einer Organisation sperren, die auf die lokale Anmeldung zurückkehrt (AU4, Auflage 100). Schon gesperrte behalten
+     * ihren Grund, Notfallkonten bleiben bedienbar. Ein Konto mit Rechten in einer weiteren Organisation ist nur in dieser gesperrt,
+     * damit für die übrigen alles bleibt (Auflage 99).
+     *
+     * @internal für {@see IdentReturn}, in dessen Transaktion
+     *
+     * @return array{locked: int, already: int, elsewhere: int}
+     */
+    public function lockReturned(string $organizationId, string $reference): array
+    {
+        $count = ['locked' => 0, 'already' => 0, 'elsewhere' => 0];
+        foreach ($this->accounts->accounts($organizationId) as $account) {
+            if ($account->emergency || $account->organizationId === null || ! self::same($account->organizationId, $organizationId)) {
+                continue;
+            }
+            $elsewhere = self::elsewhere($account);
+            if ($elsewhere) {   // auch wenn es schon gesperrt ist: Jene Sperre kann über die andere Organisation wieder fallen
+                AccessState::record($organizationId, AccessState::ACCOUNT, 'locked', $account->id);
+            }
+            if ($account->locked) {
+                $count['already']++;
+
+                continue;
+            }
+            if ($elsewhere) {
+                $count['elsewhere']++;
+            } else {
+                $this->accounts->lock($account->id, self::RETURNED);
+                self::withdrawOf($account->id);
+                $count['locked']++;
+            }
+            self::log('accounts.locked', null, $account->id, $account->organizationId, ['cause' => self::RETURNED], reason: $reference);
+        }
+
+        return $count;
+    }
+
+    /** Nach dem Rückweg von Ident: entsperren erst nach dem Abgleich der Schule und wenn das Konto von Ident gelöst ist (AU4). */
+    private function assertReturned(ManagedAccount $account): void
+    {
+        if ($account->organizationId === null || ! IdentTransitions::returned($account->organizationId)) {
+            return;
+        }
+        if (IdentTransitions::awaitsReconciliation($account->organizationId)) {
+            $this->deny('account', 'Die Schule hat ihre Konten noch nicht mit der Personalliste abgeglichen. Bis dahin bleibt jedes Konto gesperrt.');
+        }
+        if (IdentAccounts::isLinked($account->id)) {
+            $this->deny('account', 'Dieses Konto meldet sich noch über EduKSX-Ident an. Zuerst nach Prüfung der Identität auf Passwort umstellen, dann entsperren.');
+        }
     }
 
     /**
@@ -703,8 +763,12 @@ final class AccountManagement
         });
     }
 
-    /** Hat das Konto Rechte in mehreren oder in einer anderen Organisation (ZF9, ZF10)? Eine Sperre des Moduls träfe auch jene. */
-    private static function elsewhere(ManagedAccount $account): bool
+    /**
+     * Hat das Konto Rechte in mehreren oder in einer anderen Organisation (ZF9, ZF10)? Eine Sperre des Moduls träfe auch jene.
+     *
+     * @internal
+     */
+    public static function elsewhere(ManagedAccount $account): bool
     {
         $organizations = AccountRank::organizations($account->id);
 
