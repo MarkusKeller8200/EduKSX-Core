@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.16.0] – 2026-12-31
+
 ### Hinzugefügt
 - **Passkey-Pflicht für lokale Konten (#424, Teil 1; KONZEPT-ANMELDUNG §3d; Rollenkonzept 1.69, E124, F140):** Lokale Konten richten innert 30 Tagen
   einen Passkey ein, privilegierte innert 7. Danach öffnet das Passwort allein keine Sitzung mehr, nach weiteren 90 Tagen wird das Konto
@@ -60,7 +62,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Protokoll der Servicekonten (#301, #558):** Einträge lassen sich nicht mehr von Hand ändern oder löschen, haben feste Fristen und beachten einen Halt.
   **Migration:** `php artisan vendor:publish --tag=eduksx-service-account-migrations`, dann `migrate`. **Im Modul:** Endpunkte mit besonders
   schützenswerten Scopes rufen vor der Antwort `ServiceAccessLog::records()` auf, sonst antwortet die API mit 500; eigene Fristen für eigene Aktionen
-  in `eduksx.service_accounts.audit_months`; prüfen mit `assertServiceAccountsConform()`.
+  in `eduksx.service_accounts.audit_months`; prüfen mit `assertServiceAccountsConform()`. Wer `ServiceAccountAudit` bisher in einem eigenen Lauf löscht,
+  entfernt diesen (**Bruch**); das Löschen löst sonst einen Fehler aus.
 - **Eingeschränkte Bearbeitung (#523):** Solange sie gilt, wartet die Löschung; war die Löschfrist abgelaufen, folgt nach dem Aufheben einmal eine
   Nachfrist von 30 Tagen. Nach Fristablauf liegt die Überprüfung höchstens 90 Tage voraus und jede Verlängerung braucht eine zweite Person.
   **Migration:** `php artisan vendor:publish --tag=eduksx-processing-restriction-migrations`, dann `migrate`. **Im Modul:** vor jedem Löschen

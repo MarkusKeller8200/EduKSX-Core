@@ -1,5 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 31.12.2026 (110): Version 0.16.0: Protokoll und Aufbewahrung, Administrationsseiten Etappe 1, Meldung auffälliger Zugriffe, Passkey-Pflicht für
+> lokale Konten, Rollenkonzept bis 1.70, Inhalt siehe (107) bis (109). Vier Migrationen, je nach Modul. **Bruch** für Module mit Protokoll der Schule,
+> Servicekonten oder eingeschränkter Bearbeitung. Nicht auf test und nicht mit echten Geräten ausprobiert: Belege in #585, Beurteilung zu #422 offen,
+> beide im Meilenstein 0.17.0.
+>
 > Stand 31.12.2026 (109): Alle Issues für 0.16.0 umgesetzt, die sich bauen lassen: Administrationsseiten Etappe 1 (#600 bis #606), Protokoll der Schule und
 > der Servicekonten, geschützte Werte, Löschung bei eingeschränkter Bearbeitung, Meldung auffälliger Zugriffe. Rollenkonzept 1.70 (F141). Drei Migrationen:
 > Servicekonten (#301), eingeschränkte Bearbeitung (#523), bekannte Umgebungen (#385). Stand je Issue in [UEBERGABE.md](UEBERGABE.md). Offen sind Versuche
