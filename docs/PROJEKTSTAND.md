@@ -14,7 +14,7 @@
 > befristeten Ausnahmen. Eine Migration, nur für Module mit dem Zusatz. Offen: Verknüpfen mit Passkey (PP8), Lernende.
 >
 > Stand 31.12.2026 (107): Seite «Was Core mitbringt» auf GitHub Pages (#613, PR #615): alle Bausteine mit Text und Pflicht-Angabe. Nur Seite,
-> Testdaten und `bin/bereiche.php`, nichts unter `src/`. Keine Migration.
+> Testdaten und `bin/bereiche.php`, nichts unter `src/`. Keine Migration. Acht Karten führen zur bedienbaren Seite in der Test-UI.
 >
 > Stand 31.12.2026 (106): Version 0.15.0: Anbindung an Ident und Module, Rollenkonzept bis 1.68, Inhalt siehe (105). Vier Migrationen, je nach
 > Modul. **Bruch** für Module mit der Kontoverwaltung des Core (#554). Nicht auf test ausprobiert: Die fehlenden Belege stehen in #585, die

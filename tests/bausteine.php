@@ -15,7 +15,7 @@
  *   Tests die Grenze schrittweise anheben.
  * - angebot: Karte auf der Seite «Was Core mitbringt» (site/bausteine.html, #613). titel, gruppe (zugang, betrieb, nachweis,
  *   schnittstellen, hintergrund), pflicht (pflicht, bedingt mit «wenn», freiwillig, automatisch), text und grundlage
- *   (Fundstelle im Konzept). teil_von: Bereich steht auf der Karte eines anderen. AngebotTest prüft die Angaben.
+ *   (Fundstelle im Konzept). test_ui: Seite der Testseite von EduKSX-UI zum Bedienen (EduKSX-UI#484). teil_von: Bereich steht auf der Karte eines anderen. AngebotTest prüft die Angaben.
  *
  * Neuer Baustein: Ordner unter src/ anlegen, Zeile hier ergänzen, Tests in den Pflicht-Suiten schreiben, danach
  * `composer bereiche`.
@@ -25,19 +25,19 @@
 return [
     // Sicherheit, Zugang und Versand: höchste Grenzen
     'Access' => ['schicht' => 'fach', 'kurz' => 'Rechte, Rollen, Vier-Augen, Notfall', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 72, // Ziel 80 %
-        'angebot' => ['titel' => 'Rechte und Rollen', 'gruppe' => 'zugang', 'pflicht' => 'pflicht', 'text' => 'Rollen bündeln Rechte, geprüft wird immer das Recht. Die Matrix zeigt, wer was darf.', 'grundlage' => 'Modulvorlage MV1']],
+        'angebot' => ['titel' => 'Rechte und Rollen', 'gruppe' => 'zugang', 'pflicht' => 'pflicht', 'text' => 'Rollen bündeln Rechte, geprüft wird immer das Recht. Die Matrix zeigt, wer was darf.', 'grundlage' => 'Modulvorlage MV1', 'test_ui' => 'core-rechte']],
     'Accounts' => ['schicht' => 'fach', 'kurz' => 'Einladung, Registrierung, Freigabe', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #354
-        'angebot' => ['titel' => 'Konten', 'gruppe' => 'zugang', 'pflicht' => 'freiwillig', 'text' => 'Personen einladen, Registrierungen annehmen und Konten freigeben. Wer die Selbstregistrierung öffnet, muss den Spam-Schutz einschalten.', 'grundlage' => 'Konzept Anmeldung §3b']],
+        'angebot' => ['titel' => 'Konten', 'gruppe' => 'zugang', 'pflicht' => 'freiwillig', 'text' => 'Personen einladen, Registrierungen annehmen und Konten freigeben. Wer die Selbstregistrierung öffnet, muss den Spam-Schutz einschalten.', 'grundlage' => 'Konzept Anmeldung §3b', 'test_ui' => 'core-konten']],
     'Auth' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung, Step-up, Passkeys, Domains', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 73, // Ziel 80 %
-        'angebot' => ['titel' => 'Anmeldung', 'gruppe' => 'zugang', 'pflicht' => 'bedingt', 'wenn' => 'sich Personen anmelden', 'text' => 'Anmelden mit Passwort und zweitem Faktor, mit Passkey oder über das Schulkonto. Heikle Aktionen verlangen eine frische Bestätigung. Passkey und Schulkonto sind im Aufbau.', 'grundlage' => 'Konzept Anmeldung']],
+        'angebot' => ['titel' => 'Anmeldung', 'gruppe' => 'zugang', 'pflicht' => 'bedingt', 'wenn' => 'sich Personen anmelden', 'text' => 'Anmelden mit Passwort und zweitem Faktor, mit Passkey oder über das Schulkonto. Heikle Aktionen verlangen eine frische Bestätigung. Passkey und Schulkonto sind im Aufbau.', 'grundlage' => 'Konzept Anmeldung', 'test_ui' => 'core-anmeldung']],
     'Federation' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung über OIDC (im Aufbau)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => null, // msi nach dem ersten Nachtlauf festlegen
         'angebot' => ['teil_von' => 'Auth']],
     'Events' => ['schicht' => 'fach', 'kurz' => 'Plattform-Ereignisse (S4)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 63, // Ziel 80 %
         'angebot' => ['titel' => 'Ereignisse', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'es an Ident angeschlossen ist', 'text' => 'Erfährt, wenn ein Konto gesperrt oder gelöscht wird.', 'grundlage' => 'Plattform S4']],
     'Mail' => ['schicht' => 'fach', 'kurz' => 'E-Mail-Versand, Mail-Protokoll', 'suiten' => ['unit', 'feature', 'integration'], 'abdeckung' => 90, 'msi' => 66, // Ziel 80 %
-        'angebot' => ['titel' => 'E-Mail-Versand', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Versand über SMTP, Google Workspace oder Microsoft 365 einrichten und mit einer Testmail prüfen.']],
+        'angebot' => ['titel' => 'E-Mail-Versand', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Versand über SMTP, Google Workspace oder Microsoft 365 einrichten und mit einer Testmail prüfen.', 'test_ui' => 'core-mail']],
     'Security' => ['schicht' => 'dienste', 'kurz' => 'Sicherheitsprotokoll', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => 52, // Ziel 80 %
-        'angebot' => ['titel' => 'Sicherheitsprotokoll', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält Anmeldungen, Änderungen an Rechten und heikle Aktionen fest. Nachträgliche Änderungen fallen auf.', 'grundlage' => 'Protokollierung PR3']],
+        'angebot' => ['titel' => 'Sicherheitsprotokoll', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält Anmeldungen, Änderungen an Rechten und heikle Aktionen fest. Nachträgliche Änderungen fallen auf.', 'grundlage' => 'Protokollierung PR3', 'test_ui' => 'core-protokoll']],
     'Spam' => ['schicht' => 'dienste', 'kurz' => 'Spam-Schutz für öffentliche Formulare', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #97
         'angebot' => ['teil_von' => 'Accounts']],
     'Erasure' => ['schicht' => 'dienste', 'kurz' => 'Register ausserhalb der Datenbank: Löschregister (B3), Bau des Ruheregisters', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #276
@@ -51,7 +51,7 @@ return [
     'Archive' => ['schicht' => 'fach', 'kurz' => 'Archivangebot', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 67, // Ziel 70 %
         'angebot' => ['titel' => 'Archivangebot', 'gruppe' => 'nachweis', 'pflicht' => 'bedingt', 'wenn' => 'es amtliche Unterlagen führt', 'text' => 'Bietet Unterlagen nach Ablauf der Frist zuerst dem Archiv an. Gelöscht wird erst nach einer Antwort.', 'grundlage' => 'DB B3']],
     'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung, AHV-Nummer', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
-        'angebot' => ['titel' => 'Historie', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält fest, wer wann welches Feld geändert hat. Bei Personendaten steht nur «geändert». Eine eigene Historie des Moduls genügt auch.', 'grundlage' => 'DB A7']],
+        'angebot' => ['titel' => 'Historie', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält fest, wer wann welches Feld geändert hat. Bei Personendaten steht nur «geändert». Eine eigene Historie des Moduls genügt auch.', 'grundlage' => 'DB A7', 'test_ui' => 'core-protokoll']],
     'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten, Trennung in PostgreSQL', 'suiten' => ['feature', 'integration'], 'abdeckung' => 85, 'msi' => 70,
         'angebot' => ['titel' => 'Strenge Tabellen', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Die Datenbank weist falsche Werte ab.', 'grundlage' => 'DB A4']],
     'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
@@ -61,11 +61,11 @@ return [
     'Spreadsheet' => ['schicht' => 'basis', 'kurz' => 'Excel und CSV lesen und schreiben', 'suiten' => ['unit', 'feature'], 'abdeckung' => 85, 'msi' => null, // #96
         'angebot' => ['titel' => 'Excel und CSV', 'gruppe' => 'schnittstellen', 'pflicht' => 'freiwillig', 'text' => 'Tabellen einlesen, erzeugen und herunterladen. Schädliche Formeln werden entschärft.']],
     'System' => ['schicht' => 'fach', 'kurz' => 'Systemseite: Prüfungen, Umgebung, Versionen', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #93
-        'angebot' => ['titel' => 'Systemseite', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Zeigt der Administration, ob Datenbank, Speicher, Mail und Warteschlange laufen und welche Version installiert ist.', 'grundlage' => 'Adminseiten ADS2']],
+        'angebot' => ['titel' => 'Systemseite', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Zeigt der Administration, ob Datenbank, Speicher, Mail und Warteschlange laufen und welche Version installiert ist.', 'grundlage' => 'Adminseiten ADS2', 'test_ui' => 'core-system']],
     'Admin' => ['schicht' => 'fach', 'kurz' => 'Gemeinsame Administrationsseiten, Menüdaten, Sitemap', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #600
         'angebot' => ['titel' => 'Administrationsseiten', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Bringt gemeinsame Seiten für Administration, System und Entwicklung mit: Recht, Daten und Menüeintrag kommen aus dem Core, das Aussehen vom Modul.', 'grundlage' => 'Adminseiten ADS1 bis ADS16']],
     'Settings' => ['schicht' => 'dienste', 'kurz' => 'Einstellungen, Schalter', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 66, // Ziel 70 %
-        'angebot' => ['titel' => 'Einstellungen', 'gruppe' => 'betrieb', 'pflicht' => 'bedingt', 'wenn' => 'es Werte zum Einstellen gibt', 'text' => 'Schalter und Werte in der Administration ändern. Sichtbar ist, woher ein Wert kommt. Geheimnisse bleiben verborgen.', 'grundlage' => 'Stack ST5']],
+        'angebot' => ['titel' => 'Einstellungen', 'gruppe' => 'betrieb', 'pflicht' => 'bedingt', 'wenn' => 'es Werte zum Einstellen gibt', 'text' => 'Schalter und Werte in der Administration ändern. Sichtbar ist, woher ein Wert kommt. Geheimnisse bleiben verborgen.', 'grundlage' => 'Stack ST5', 'test_ui' => 'core-einstellungen']],
 
     // Schnittstellen und Prüfungen
     'Http' => ['schicht' => 'einstieg', 'kurz' => 'Problem, Pagination, ETag, Middleware, Controller', 'suiten' => ['feature', 'vertrag'], 'abdeckung' => 80, 'msi' => 60,

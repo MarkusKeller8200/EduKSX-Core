@@ -14,7 +14,8 @@
                 "gruppe": "zugang",
                 "pflicht": "pflicht",
                 "text": "Rollen bündeln Rechte, geprüft wird immer das Recht. Die Matrix zeigt, wer was darf.",
-                "grundlage": "Modulvorlage MV1"
+                "grundlage": "Modulvorlage MV1",
+                "test_ui": "core-rechte"
             }
         },
         "Accounts": {
@@ -25,7 +26,8 @@
                 "gruppe": "zugang",
                 "pflicht": "freiwillig",
                 "text": "Personen einladen, Registrierungen annehmen und Konten freigeben. Wer die Selbstregistrierung öffnet, muss den Spam-Schutz einschalten.",
-                "grundlage": "Konzept Anmeldung §3b"
+                "grundlage": "Konzept Anmeldung §3b",
+                "test_ui": "core-konten"
             }
         },
         "Auth": {
@@ -37,7 +39,8 @@
                 "pflicht": "bedingt",
                 "wenn": "sich Personen anmelden",
                 "text": "Anmelden mit Passwort und zweitem Faktor, mit Passkey oder über das Schulkonto. Heikle Aktionen verlangen eine frische Bestätigung. Passkey und Schulkonto sind im Aufbau.",
-                "grundlage": "Konzept Anmeldung"
+                "grundlage": "Konzept Anmeldung",
+                "test_ui": "core-anmeldung"
             }
         },
         "Federation": {
@@ -66,7 +69,8 @@
                 "titel": "E-Mail-Versand",
                 "gruppe": "betrieb",
                 "pflicht": "freiwillig",
-                "text": "Versand über SMTP, Google Workspace oder Microsoft 365 einrichten und mit einer Testmail prüfen."
+                "text": "Versand über SMTP, Google Workspace oder Microsoft 365 einrichten und mit einer Testmail prüfen.",
+                "test_ui": "core-mail"
             }
         },
         "Security": {
@@ -77,7 +81,8 @@
                 "gruppe": "nachweis",
                 "pflicht": "pflicht",
                 "text": "Hält Anmeldungen, Änderungen an Rechten und heikle Aktionen fest. Nachträgliche Änderungen fallen auf.",
-                "grundlage": "Protokollierung PR3"
+                "grundlage": "Protokollierung PR3",
+                "test_ui": "core-protokoll"
             }
         },
         "Spam": {
@@ -142,7 +147,8 @@
                 "gruppe": "nachweis",
                 "pflicht": "pflicht",
                 "text": "Hält fest, wer wann welches Feld geändert hat. Bei Personendaten steht nur «geändert». Eine eigene Historie des Moduls genügt auch.",
-                "grundlage": "DB A7"
+                "grundlage": "DB A7",
+                "test_ui": "core-protokoll"
             }
         },
         "Database": {
@@ -197,7 +203,8 @@
                 "gruppe": "betrieb",
                 "pflicht": "freiwillig",
                 "text": "Zeigt der Administration, ob Datenbank, Speicher, Mail und Warteschlange laufen und welche Version installiert ist.",
-                "grundlage": "Adminseiten ADS2"
+                "grundlage": "Adminseiten ADS2",
+                "test_ui": "core-system"
             }
         },
         "Admin": {
@@ -220,7 +227,8 @@
                 "pflicht": "bedingt",
                 "wenn": "es Werte zum Einstellen gibt",
                 "text": "Schalter und Werte in der Administration ändern. Sichtbar ist, woher ein Wert kommt. Geheimnisse bleiben verborgen.",
-                "grundlage": "Stack ST5"
+                "grundlage": "Stack ST5",
+                "test_ui": "core-einstellungen"
             }
         },
         "Http": {

@@ -52,6 +52,18 @@ final class AngebotTest extends TestCase
         }
     }
 
+    public function test_links_zur_test_ui(): void
+    {
+        $links = array_filter(array_map(fn (array $a): ?string => $a['test_ui'] ?? null, self::angebote()));
+        $this->assertNotEmpty($links);
+
+        foreach ($links as $area => $id) {
+            $this->assertMatchesRegularExpression('/^core-[a-z]+$/', $id, "{$area}: angebot.test_ui ist die Kennung einer Seite in EduKSX-UI");
+            $this->assertArrayHasKey('titel', self::angebote()[$area], "{$area}: test_ui braucht eine eigene Karte");
+        }
+        $this->assertStringContainsString("'https://markuskeller8200.github.io/EduKSX-UI/#/'", self::site('bausteine.js'));
+    }
+
     public function test_karten_mit_oberflaeche_haben_eine_vorschau(): void
     {
         preg_match_all('/<template data-vorschau="(\w+)">/', self::site('bausteine.html'), $m);

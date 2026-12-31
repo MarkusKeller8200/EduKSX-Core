@@ -14,6 +14,8 @@
     ['hintergrund', 'Im Hintergrund', 'ohne eigene Oberfläche'],
   ];
   const LABEL = { pflicht: 'Pflicht', bedingt: 'Pflicht, wenn', freiwillig: 'Freiwillig', automatisch: 'Automatisch dabei' };
+  /** Testseite von EduKSX-UI: bedienbare Beispiele mit erfundenen Daten */
+  const TEST_UI = 'https://markuskeller8200.github.io/EduKSX-UI/#/';
   const RANG = Object.keys(LABEL);
 
   function el(tag, klasse, text, parent) {
@@ -39,6 +41,11 @@
     el('span', `k ${angebot.pflicht}`, LABEL[angebot.pflicht], l);
     if (angebot.wenn) el('span', 'wn', angebot.wenn, l);
     el('p', '', angebot.text, t);
+    if (angebot.test_ui) {
+      const link = el('a', 'tu', 'Ausprobieren', t);
+      link.href = `${TEST_UI}${angebot.test_ui}`;
+      el('span', 'sr', `: ${angebot.titel} in der Test-UI`, link);
+    }
     const f = el('div', 'ft', '', t);
     const teile = Object.keys(bereiche).filter((b) => (bereiche[b].angebot || {}).teil_von === name);
     el('span', '', [name, ...teile].join(' · '), f);
