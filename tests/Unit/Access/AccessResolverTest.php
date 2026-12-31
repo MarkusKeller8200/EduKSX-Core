@@ -237,6 +237,10 @@ final class AccessResolverTest extends TestCase
         $this->assertSame(AccessDecision::ACTOR, self::decide([self::entry()], actor: 'guest')->reason);
         $this->assertSame(AccessDecision::ACTOR, self::decide([self::entry()], actor: 'service')->reason);
         $this->assertTrue(self::decide([self::entry()], manifest: self::manifest(['actors' => ['person', 'guest']]), actor: 'guest')->allowed);
+        // auch wenn das Manifest es fälschlich zulässt (R13, E44; #630)
+        foreach ([['protection' => 'privileged'], ['sensitive' => true], ['elevated' => true]] as $guarded) {
+            $this->assertFalse(self::decide([self::entry()], manifest: self::manifest(['actors' => ['person', 'guest'], ...$guarded]), actor: 'guest')->allowed);
+        }
     }
 
     /** R38: Ist der Sperrstand veraltet, gelten nur normale, nicht besonders schützenswerte Rechte weiter. */
