@@ -61,6 +61,7 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | --- | --- | --- |
 | #515 | umgesetzt: Filter `actor_type`. EduKSX-Ident ersetzt damit die eigene Abfrage (`AuditController::operator()`) | Erledigt |
 | #522 | umgesetzt: `EDUKSX_MODULES` als JSON, Systemprüfung `modules`. EduKSX-Suite setzt die Variable (EduKSX-Suite #25) | Erledigt |
+| #608 | umgesetzt: Anzeige der Umgebung verbirgt Zugangsdaten in Adressen immer; unabhängig von #604. Glossary und Intranet erhalten es mit dem nächsten Core-Update | Im Test |
 | #531, #562 | umgesetzt: `microphone_paths` und `geolocation_paths`, Vorgabe gesperrt, Systemprüfung `browser_permissions`. EduKSX-AI und EduKSX-Time nennen ihre Seiten selbst | Erledigt |
 | #567 | umgesetzt; am Probe-Modul (Laravel 13, SQLite) sind alle 12 Prüfungen direkt nach dem Befehl grün. In EduKSX-Architektur KONZEPT-MODULVORLAGE §4.4a nachführen | Erledigt |
 | #494 | umgesetzt: Anzahl nach 60 Tagen in Systemprüfung und Lauf, einstellbar, kein Löschen; Folgenabschätzung O39 ergänzt | Erledigt |
