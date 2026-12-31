@@ -314,8 +314,9 @@ final class PasskeySetup
     private function withPassword(Request $request, string $accountId, #[\SensitiveParameter] string $password, Closure $second): PasskeyAccount
     {
         $key = 'passkey-setup|'.$accountId;
-        if (LoginThrottle::blockedFor($key, $request->ip()) > 0) {
-            PasskeyRequirement::deny('password', 'Zu viele Versuche. Bitte in einer Minute nochmals versuchen.');
+        // auch hier gilt die Kontosperre (#385): Sonst liesse sich das Passwort beim Einrichten von vielen Adressen aus durchprobieren
+        if (($wait = LoginThrottle::blockedFor($key, $request->ip())) > 0) {
+            PasskeyRequirement::deny('password', 'Zu viele Versuche. Bitte in '.($wait <= 60 ? 'einer Minute' : (int) ceil($wait / 60).' Minuten').' nochmals versuchen.');
         }
         $account = $this->accounts->passkeyAccount($accountId);
         if ($account === null || ! $this->accounts->verifyPassword($account->id, $password) || ! $second($account)) {

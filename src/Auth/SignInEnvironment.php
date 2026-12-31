@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
- * Anmeldung aus einer ungewohnten Umgebung (#385, docs/KONZEPT-ROLLEN.md F140 i): Meldet sich ein Konto zum ersten Mal in einem
+ * Anmeldung aus einer ungewohnten Umgebung (#385, docs/KONZEPT-ROLLEN.md F141 i): Meldet sich ein Konto zum ersten Mal in einem
  * Browser oder aus einem Land an, erhält die Person eine Mail, höchstens eine je Tag. Die allererste Anmeldung löst nichts aus.
  *
  * - Der Browser trägt nur eine Zufallszahl in einem Cookie. Der Server speichert je Konto einen eigenen Prüfwert (HMAC) davon; dass zwei

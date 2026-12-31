@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Auffällige Zugriffe und Angriffe melden (#298, #385; docs/KONZEPT-ROLLEN.md F140 g): vier Muster, jedes je Konto höchstens einmal je
+ * Auffällige Zugriffe und Angriffe melden (#298, #385; docs/KONZEPT-ROLLEN.md F141 g): vier Muster, jedes je Konto höchstens einmal je
  * Stunde. Die Meldung geht an eine Funktionsadresse und nennt Muster, Modul, Zeitfenster und Schwelle; nie Name, Konto, IP-Adresse,
  * Datensatz, Feld oder Suchbegriff. Konto und Anzahl stehen nur im Sicherheitsprotokoll (`alert.*`, 12 Monate).
  *

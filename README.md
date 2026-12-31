@@ -490,7 +490,7 @@ bleiben offen. Notfallkonten sind ausgenommen, solange sie den Anmeldenamen des 
 
 ### Auffällige Zugriffe melden
 
-`Security\Alerts` (#298, #385, Rollenkonzept F140 g bis i) meldet vier Muster an eine Funktionsadresse, höchstens einmal je Stunde, Muster und Konto. Der Text
+`Security\Alerts` (#298, #385, Rollenkonzept F141 g bis i) meldet vier Muster an eine Funktionsadresse, höchstens einmal je Stunde, Muster und Konto. Der Text
 nennt nie Person, Konto, IP-Adresse oder Datensatz; die Einzelheiten stehen im Sicherheitsprotokoll (`alert.*`, 12 Monate). Ab Werk aus. **Vor dem
 Einschalten informiert die Schule ihre Mitarbeitenden** ([Musterinformation](docs/MUSTERINFORMATION-PROTOKOLLIERUNG.md)). Alle Schwellen sind
 vorläufig, bis die Fachperson Datenschutz sie beurteilt hat.

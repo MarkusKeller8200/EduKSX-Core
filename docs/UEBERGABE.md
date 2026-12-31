@@ -32,7 +32,7 @@ Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
 | #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Im Test |
 | #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Im Test |
 | #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Im Test |
-| #298, #385 | umgesetzt (Rollenkonzept F140 g bis i), eine Migration, ab Werk aus. Entscheide vom 31.12.2026 per Kachel: Schwellen wie vorgeschlagen; ungewohnte Umgebung an Merkmal und Land; 10 Fehlanmeldungen sperren das Passwort 15 Minuten. Die Kontosperre gilt auch ohne `EDUKSX_ALERTS`. Offen: Beurteilung der Schwellen (EduKSX-Architektur #22), Alarme auf test auslösen (#585) | Im Test |
+| #298, #385 | umgesetzt (Rollenkonzept F141 g bis i), eine Migration, ab Werk aus. Entscheide vom 31.12.2026 per Kachel: Schwellen wie vorgeschlagen; ungewohnte Umgebung an Merkmal und Land; 10 Fehlanmeldungen sperren das Passwort 15 Minuten. Die Kontosperre gilt auch ohne `EDUKSX_ALERTS`. Offen: Beurteilung der Schwellen (EduKSX-Architektur #22), Alarme auf test auslösen (#585) | Im Test |
 | #600 bis #606 | Administrationsseiten Etappe 1 umgesetzt, ab Werk aus. Die Oberfläche folgt mit EduKSX-UI #479 bis #482 | Im Test |
 | #616 | Kontoverwaltung mit eigener Tabelle `role_requests`; seit PR #620 in `main`, erscheint mit 0.16.0 | Erledigt |
 
@@ -123,7 +123,7 @@ Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf w
 ## Stand 0.15.0, Übergabe vom 31.12.2026
 
 Alle Pull Requests für 0.15.0 sind auf Auftrag von Markus gemergt, der Release ist per Kachel vom 31.12.2026 freigegeben. Nächste freie Nummern:
-Rollenkonzept 1.70, E125, F141, Risiko 50, O49, PROJEKTSTAND 109.
+Rollenkonzept 1.71, E125, F142, Risiko 53, O50, PROJEKTSTAND 110.
 
 | Punkt | Status |
 | --- | --- |
