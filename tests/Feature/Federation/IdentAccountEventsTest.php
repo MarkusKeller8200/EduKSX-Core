@@ -2,10 +2,12 @@
 
 namespace EduKSX\Core\Tests\Feature\Federation;
 
+use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\PlatformEventReceived;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AccountResolver;
+use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
@@ -123,6 +125,26 @@ final class IdentAccountEventsTest extends TestCase
         $this->assertSame(self::ORG, DB::table('security_events')->value('organization_id'));
         $this->assertStringNotContainsString('sub-0001', (string) json_encode(DB::table('security_events')->get()));
         $this->assertTrue(IdentityLinks::isLinked(self::ACCOUNT));
+    }
+
+    /** Organisation auf die lokale Anmeldung zurückgekehrt (KONZEPT-ANMELDUNG AU4, #632): Meldungen von Ident werden nur vermerkt. */
+    public function test_returned_organization_ignores_ident(): void
+    {
+        foreach (glob(__DIR__.'/../../../database/migrations/access-{state,assignments}/*.php', GLOB_BRACE) ?: [] as $file) {
+            (require $file)->up();
+        }
+        IdentTransitions::giveBack(self::ORG);
+        AuthMode::returnedUsing(fn (string $id): ?string => $id === self::ACCOUNT ? AuthMode::RETURN_DONE : null);
+        $this->assertTrue(IdentAccountEvents::keeps('sub-0001'), 'auch kein Eintrag im Löschregister');
+        $this->assertFalse(IdentAccountEvents::keeps('sub-9999'));
+        $person = ['user_id' => '0193a1b2-0000-7000-8000-0000000c0001', 'subject' => 'sub-0001'];
+        $this->postPlatformEvent('ident.user.deleted', $person)->assertNoContent();
+        $this->postPlatformEvent('ident.membership.removed', ['organization_id' => self::ORG, 'role' => 'member'] + $person)->assertNoContent();
+        $this->postPlatformEvent('ident.organization.deleted', ['organization_id' => self::ORG])->assertNoContent();
+
+        $this->assertSame([], $this->accounts->calls);
+        $this->assertTrue(IdentityLinks::isLinked(self::ACCOUNT));
+        $this->assertSame(['account.deletion_ignored', 'membership.removal_ignored', 'organization.removal_ignored'], array_values(array_filter(array_column($this->audit(), 'action'), fn (string $a): bool => str_ends_with($a, '_ignored'))));
     }
 
     public function test_entzug_ohne_subjekt_bleibt_ohne_wirkung(): void

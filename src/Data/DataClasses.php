@@ -593,6 +593,8 @@ final class DataClasses
             'ident_organization_id' => DataClass::Internal,
             'started_at' => DataClass::Internal,
             'ended_at' => DataClass::Internal,
+            'returned_at' => DataClass::Internal,
+            'reconciled_at' => DataClass::Internal,
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],

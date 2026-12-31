@@ -4,6 +4,7 @@ namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\CommandProof;
+use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\RoleRequest;
 use EduKSX\Core\Data\Actor;
@@ -66,6 +67,11 @@ final class LiftLockCommand extends Command
         }
         if (AccessState::liftsIdentLock($organizationId, $kind, $id) && ! self::separate($id, $people)) {
             $this->error('Diese Sperre stammt aus Ident. Sie braucht zwei verschiedene Personen mit einem Konto im Modul: --durch und --bestaetigt-durch, keine davon das gesperrte Konto.');
+
+            return self::FAILURE;
+        }
+        if ($kind === AccessState::ACCOUNT && IdentTransitions::awaitsReconciliation($organizationId)) {
+            $this->error('Die Schule hat ihre Konten noch nicht mit der Personalliste abgeglichen (eduksx:ident-rueckweg --abgeglichen). Bis dahin bleibt jedes Konto gesperrt.');
 
             return self::FAILURE;
         }

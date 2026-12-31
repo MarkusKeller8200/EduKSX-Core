@@ -234,7 +234,7 @@ final class IdentClaims
      *
      * @param  array<string, mixed>  $claims
      *
-     * @throws FederationFailed `organization_mismatch` bei widersprüchlicher Organisation, `no_assignment` ohne Rolle
+     * @throws FederationFailed `organization_mismatch` bei widersprüchlicher Organisation, `organization_returned` nach dem Rückweg (AU4), `no_assignment` ohne Rolle
      */
     public static function assertAccepted(Provider $provider, #[\SensitiveParameter] array $claims): void
     {
@@ -244,9 +244,24 @@ final class IdentClaims
         if (! self::consistent($claims)) {
             throw FederationFailed::because('organization_mismatch');
         }
+        if (self::returned($claims)) {
+            throw FederationFailed::because('organization_returned');
+        }
         if (! Federation::loginOnly($provider) && self::assigned($provider, $claims, [RoleClaim::PERSON, RoleClaim::GUEST]) === null) {
             throw FederationFailed::because('no_assignment');
         }
+    }
+
+    /**
+     * Nennt das Token eine Organisation, die auf die lokale Anmeldung zurückgekehrt ist (AU4)? Erst eine neue Zuordnung von Hand gibt sie Ident wieder.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private static function returned(#[\SensitiveParameter] array $claims): bool
+    {
+        $organization = self::organizationOf($claims);
+
+        return $organization !== null && IdentTransitions::returned($organization);
     }
 
     /**
@@ -349,6 +364,12 @@ final class IdentClaims
         $organization = self::organizationOf($state['claims']);
         if ($organization !== null && AccessState::enabled() && AccessState::isBlocked($organization, AccessState::ACCOUNT, (string) $state['claims']['sub'])) {
             self::fail($request, 'account_locked', $provider, $state['account']);
+
+            return;
+        }
+
+        if (self::returned($state['claims'])) {
+            self::fail($request, 'organization_returned', $provider, $state['account']);
 
             return;
         }

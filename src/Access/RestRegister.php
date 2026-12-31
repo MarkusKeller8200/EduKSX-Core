@@ -66,10 +66,13 @@ final class RestRegister
 
     public const RELEASED = 'released';
 
+    /** Organisation von Ident auf die lokale Anmeldung zurückgekehrt (KONZEPT-ANMELDUNG AU4, #632). */
+    public const RETURNED = 'returned';
+
     /** Zeile aus einem abgebrochenen Schritt: gilt nicht. Die ID ist der Hash der Zeile. */
     private const VOID = 'void';
 
-    private const KINDS = [self::ASSIGNMENT, self::PLATFORM, self::REVOKED, self::LINKED, self::UNLINKED, self::LED, self::RELEASED];
+    private const KINDS = [self::ASSIGNMENT, self::PLATFORM, self::REVOKED, self::LINKED, self::UNLINKED, self::LED, self::RELEASED, self::RETURNED];
 
     /** Beim Kürzen: ID einer Zeile ohne Inhalt; sie hält nur eine Stelle im Register fest ({@see plan()}). */
     private const MARK = '-';
@@ -625,7 +628,7 @@ final class RestRegister
         $valid = self::valid($entries);
         $group = fn (array $entry): string => match ($entry['kind'] ?? null) {
             self::LINKED, self::UNLINKED => 'account',
-            self::LED, self::RELEASED => 'organization',
+            self::LED, self::RELEASED, self::RETURNED => 'organization',
             default => (string) ($entry['kind'] ?? ''),
         }.'|'.strtolower((string) ($entry['id'] ?? ''));
         $last = $recent = [];
@@ -719,7 +722,10 @@ final class RestRegister
         }
         $days = self::backupDays();
 
-        return [$days === null
+        $open = count(array_filter(IdentTransitions::returns(), fn (bool $reconciled): bool => ! $reconciled));
+        $returned = $open === 0 ? [] : [['warning', "Rückweg von Ident: Konten von {$open} Organisationen noch nicht abgeglichen. Nach dem Zurückspielen einer Sicherung zuerst eduksx:ident-rueckweg wiederholen, dann --abgeglichen."]];
+
+        return [...$returned, $days === null
             ? [app()->environment(AccessState::BESIDE_ENVIRONMENTS) ? 'warning' : 'error', 'Aufbewahrung der Sicherungen fehlt: EDUKSX_REST_REGISTER_BACKUP_DAYS setzen (Alter der ältesten Sicherung in Tagen). Bis dahin wird nichts gekürzt, und im Betrieb wirken neben Ident keine lokalen Rollen.']
             : ['ok', "Einträge werden nach {$days} Tagen gekürzt, frühestens nach ".self::MIN_DAYS.'.']];
     }
@@ -897,7 +903,7 @@ final class RestRegister
      * @param  array<string, array<array-key, mixed>>  $entries
      * @param  bool  $strict  unlesbare oder unbekannte Zeilen abweisen statt übergehen
      * @param  string|null  $known  letzte Zeile, die die Datenbank kennt; `later` nennt Konten, die danach gelöst wurden (null: alle)
-     * @return array{assignments: array<string, array<array-key, CarbonImmutable>>, revoked: list<string>, accounts: array<array-key, array{at: CarbonImmutable, linked: bool, unlinked_at: CarbonImmutable|null, later: bool}>, organizations: array<array-key, array{at: CarbonImmutable, ident: string|null, led: bool}>}
+     * @return array{assignments: array<string, array<array-key, CarbonImmutable>>, revoked: list<string>, accounts: array<array-key, array{at: CarbonImmutable, linked: bool, unlinked_at: CarbonImmutable|null, later: bool}>, organizations: array<array-key, array{at: CarbonImmutable, ident: string|null, led: bool, returned: CarbonImmutable|null}>}
      *
      * @throws ErasureRegisterUnavailable
      */
@@ -922,19 +928,20 @@ final class RestRegister
                 self::REVOKED => $revoked[] = $id,
                 self::LINKED => $accounts[$id] = ['at' => $at, 'linked' => true, 'unlinked_at' => $accounts[$id]['unlinked_at'] ?? null, 'later' => $accounts[$id]['later'] ?? false],
                 self::UNLINKED => $accounts[$id] = ['at' => $accounts[$id]['at'] ?? $at, 'linked' => false, 'unlinked_at' => $at, 'later' => ($accounts[$id]['later'] ?? false) || $hashes[$hash] > $from],
-                self::LED => $organizations[$id] = ['at' => $at, 'led' => true, 'ident' => is_string($entry['ident'] ?? null) ? $entry['ident'] : null],
-                self::RELEASED => $organizations[$id] = [...($organizations[$id] ?? ['at' => $at, 'ident' => null]), 'led' => false],
+                self::LED => $organizations[$id] = ['at' => $at, 'led' => true, 'returned' => null, 'ident' => is_string($entry['ident'] ?? null) ? $entry['ident'] : null],
+                self::RELEASED => $organizations[$id] = [...($organizations[$id] ?? ['at' => $at, 'ident' => null, 'returned' => null]), 'led' => false],
+                self::RETURNED => $organizations[$id] = ['at' => $organizations[$id]['at'] ?? $at, 'ident' => is_string($entry['ident'] ?? null) ? $entry['ident'] : null, 'led' => false, 'returned' => $at],
             };
         }
 
         return ['assignments' => $assignments, 'revoked' => $revoked, 'accounts' => $accounts, 'organizations' => $organizations];
     }
 
-    /** @param  array<array-key, array{at: CarbonImmutable, ident: string|null, led: bool}>  $organizations */
+    /** @param  array<array-key, array{at: CarbonImmutable, ident: string|null, led: bool, returned: CarbonImmutable|null}>  $organizations */
     private static function applyOrganizations(array $organizations): void
     {
         foreach ($organizations as $id => $entry) {
-            IdentTransitions::fromRegister((string) $id, $entry['at'], $entry['ident'], $entry['led']);
+            IdentTransitions::fromRegister((string) $id, $entry['at'], $entry['ident'], $entry['led'], $entry['returned']);
         }
     }
 
@@ -957,6 +964,10 @@ final class RestRegister
         foreach (IdentTransitions::led() as $organizationId) {
             $ident = IdentTransitions::identOrganization($organizationId);
             self::record(self::LED, $organizationId, IdentTransitions::startedAt($organizationId), $ident === $organizationId ? null : $ident);
+        }
+        foreach (array_keys(IdentTransitions::returns()) as $organizationId) {
+            $ident = IdentTransitions::identOrganization((string) $organizationId);
+            self::record(self::RETURNED, (string) $organizationId, IdentTransitions::returnedAt((string) $organizationId), $ident === $organizationId ? null : $ident);
         }
     }
 

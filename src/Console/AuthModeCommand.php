@@ -93,7 +93,7 @@ final class AuthModeCommand extends Command
             try {
                 AuthMode::switchToLocalByCommand($account);
             } catch (AuthModeRefused $e) {
-                $this->error('Abgewiesen: '.$e->reason);
+                $this->error('Abgewiesen: '.$e->reason.($e->reason === 'organization_led' ? '. EduKSX-Ident führt mindestens eine Organisation. Bei einem dauerhaften Ausfall gilt je Organisation eduksx:ident-rueckweg (AU4).' : ''));
 
                 return self::FAILURE;
             }

@@ -7,11 +7,14 @@ use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AuditHolds;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Access\ProcessingRestrictions;
 use EduKSX\Core\Federation\AccountLifecycle;
+use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ProfileClaims;
 use EduKSX\Core\Federation\Provider;
@@ -111,6 +114,20 @@ final class IdentAccountEvents
         FederationAudit::lifecycle('account.locked_by_ident', $provider, 'account', $accountId);
     }
 
+    /**
+     * Gehört das Konto zu dieser Kennung aus Ident einer auf die lokale Anmeldung zurückgekehrten Organisation (AU4, #632)? Dann löscht
+     * eine Meldung von Ident es nicht, und es kommt auch nicht ins Löschregister.
+     *
+     * @internal
+     */
+    public static function keeps(string $subject): bool
+    {
+        $issuer = IdentAccounts::issuer();
+        $accountId = $issuer !== null && Schema::hasTable(Federation::TABLE) ? IdentityLinks::accountForSubject($issuer, $subject) : null;
+
+        return $accountId !== null && AuthMode::returnStanding($accountId) !== null;
+    }
+
     public static function userDeleted(PlatformEventReceived $event): void
     {
         $subject = $event->data['subject'] ?? null;
@@ -120,6 +137,11 @@ final class IdentAccountEvents
         }
         [$provider, $accountId] = self::account($event);
         if ($accountId === null) {
+            return;
+        }
+        if (AuthMode::returnStanding($accountId) !== null) {
+            FederationAudit::lifecycle('account.deletion_ignored', $provider, 'account', $accountId);   // Organisation wieder lokal: Die Schule entscheidet (AU4)
+
             return;
         }
         $dropped = false;
@@ -176,6 +198,11 @@ final class IdentAccountEvents
         if ($accountId === null) {
             return;
         }
+        if (IdentTransitions::returned($organizationId)) {
+            FederationAudit::lifecycle('membership.removal_ignored', $provider, 'account', $accountId, $organizationId);
+
+            return;
+        }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->removeMembership($accountId, $organizationId));
         self::membershipGone($provider, $accountId, $organizationId);
     }
@@ -198,6 +225,11 @@ final class IdentAccountEvents
         $organizationId = $event->data['organization_id'] ?? null;
         $provider = self::provider($event)->key;
         if (! is_string($organizationId)) {
+            return;
+        }
+        if (IdentTransitions::returned($organizationId)) {
+            FederationAudit::lifecycle('organization.removal_ignored', $provider, 'organization', $organizationId, $organizationId);
+
             return;
         }
         self::run($event, fn (AccountLifecycle $accounts) => $accounts->removeOrganization($organizationId));

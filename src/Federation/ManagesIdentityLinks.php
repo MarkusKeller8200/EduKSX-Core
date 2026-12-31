@@ -14,7 +14,8 @@ interface ManagesIdentityLinks
 {
     /**
      * Bleibt dem Konto ohne diesen Anbieter ein anderer zulässiger Anmeldeweg? Verbindlich false für Konten zugeordneter
-     * Organisationen im Modus `mixed` (VK5). Bei false löst auch die Kontoverwaltung nicht direkt, sondern stellt zuerst einen
+     * Organisationen im Modus `mixed` (VK5), ausser ihre Organisation ist auf die lokale Anmeldung zurückgekehrt
+     * ({@see AuthMode::returnsToLocal()}, AU4): Dann true, sobald das Konto ein Passwort hat. Bei false löst auch die Kontoverwaltung nicht direkt, sondern stellt zuerst einen
      * Anmeldeweg her, z. B. mit dem Umstellen auf Passwort (#497). Beim eigenen Lösen prüft der Core den Modus `federated`.
      */
     public function hasOtherLogin(Authenticatable $account, string $provider): bool;

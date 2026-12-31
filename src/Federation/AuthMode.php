@@ -65,6 +65,18 @@ final class AuthMode
     /** @var (Closure(string): ?string)|null */
     private static ?Closure $switchCheck = null;
 
+    /** Rückweg der Organisation eines Kontos (AU4, #632): Konten noch nicht abgeglichen. */
+    public const RETURN_OPEN = 'open';
+
+    /** Ebenso, das Konto hat aber Rechte in weiteren Organisationen: gesperrt ist es nur in dieser. */
+    public const RETURN_PARTLY = 'partly';
+
+    /** Konten abgeglichen. */
+    public const RETURN_DONE = 'done';
+
+    /** @var (Closure(string): ?string)|null */
+    private static ?Closure $returned = null;
+
     /** @var (Closure(): bool)|null */
     private static ?Closure $linkedPaused = null;
 
@@ -148,7 +160,8 @@ final class AuthMode
     /**
      * Modus wechseln (Admin in der Oberfläche des Moduls). Verlangt immer Verwaltungsrecht und frischen zweiten Faktor;
      * Richtung `federated`/`mixed` zusätzlich die Probeanmeldung desselben Kontos (höchstens 10 Minuten alt, einmalig)
-     * und beide Notfallkonten bereit (NK1, {@see EmergencyAccess::ready()}). Wirft AuthModeRefused mit festem Grund.
+     * und beide Notfallkonten bereit (NK1, {@see EmergencyAccess::ready()}). Zurück auf `local` geht nur, solange Ident keine
+     * Organisation führt, sonst mit `eduksx:ident-rueckweg` (AU4, #632). Wirft AuthModeRefused mit festem Grund.
      */
     public static function switchTo(Request $request, string $mode, Authenticatable $admin): void
     {
@@ -176,7 +189,7 @@ final class AuthMode
             }
             if ($mode !== $from) {
                 DB::transaction(function () use ($mode, $provider, $admin): void {
-                    $refusal = $mode !== 'local' && self::$switchCheck !== null ? (self::$switchCheck)($mode) : null;
+                    $refusal = self::$switchCheck !== null ? (self::$switchCheck)($mode) : null;
                     if ($refusal !== null) {
                         throw AuthModeRefused::because($refusal);
                     }
@@ -215,19 +228,100 @@ final class AuthMode
         if ($from === 'local') {
             return;
         }
-        DB::transaction(function (): void {
-            self::store('local', null, 'command');
-            PasskeyEnforcement::endForLocalMode(null, new Actor('console'));
+        $refusal = self::$switchCheck !== null ? (self::$switchCheck)('local') : null;
+        if ($refusal !== null) {
+            self::log('auth.mode_refused', null, ['to' => 'local'], $refusal, new Actor('console'));
+
+            throw AuthModeRefused::because($refusal);
+        }
+        self::changeByCommand($from, 'local', ['account' => Str::isUuid($accountId) ? strtolower($accountId) : null]);
+    }
+
+    /**
+     * Rückweg einer Organisation von Ident auf die lokale Anmeldung (AU4, #632): `mixed`, solange Ident weitere Organisationen
+     * führt, sonst `local`. Ist der Modus schon `local`, bleibt er. Läuft in der Transaktion des Aufrufers.
+     *
+     * @internal für `Accounts\IdentReturn`
+     *
+     * @return string Modus danach
+     *
+     * @throws AuthModeRefused
+     */
+    public static function returnTo(string $mode): string
+    {
+        $from = self::current();
+        if ($from === 'local' || $from === $mode) {
+            return $from;
+        }
+        self::modeAccounts($mode);
+        self::changeByCommand($from, $mode, []);
+
+        return $mode;
+    }
+
+    /** @param  array<string, mixed>  $details */
+    private static function changeByCommand(string $from, string $mode, array $details): void
+    {
+        $provider = $mode === 'local' ? null : DB::table(self::TABLE)->orderByDesc('changed_at')->orderByDesc('id')->value('provider');
+        $provider = is_string($provider) ? $provider : null;
+        DB::transaction(function () use ($mode, $provider): void {
+            self::store($mode, $provider, 'command');
+            if ($mode === 'local') {
+                PasskeyEnforcement::endForLocalMode(null, new Actor('console'));
+            }
         });
-        self::log('auth.mode_changed', null, ['from' => $from, 'to' => 'local', 'provider' => null, 'account' => Str::isUuid($accountId) ? strtolower($accountId) : null], 'command', new Actor('console'));
-        event(new AuthModeChanged($from, 'local', null));
+        self::log('auth.mode_changed', null, ['from' => $from, 'to' => $mode, 'provider' => $provider] + $details, 'command', new Actor('console'));
+        event(new AuthModeChanged($from, $mode, self::graceEndsAt()));
+    }
+
+    /**
+     * Gehört das Konto zu einer Organisation, die nach dem Rückweg wieder lokal anmeldet, und ist es von Ident gelöst (AU4)? Dann
+     * gelten für es im Modus `mixed` die Regeln von `local`.
+     *
+     * @internal
+     */
+    public static function returned(string $accountId): bool
+    {
+        return self::returnsToLocal($accountId) && ! IdentAccounts::isLinked($accountId);
+    }
+
+    /**
+     * Darf sich das Konto nach dem Lösen von Ident lokal anmelden, weil seine Organisation zurückgekehrt und abgeglichen ist (AU4)?
+     * Für {@see ManagesIdentityLinks::hasOtherLogin()}: Dort ist das Konto noch verknüpft.
+     */
+    public static function returnsToLocal(string $accountId): bool
+    {
+        return self::returnStanding($accountId) === self::RETURN_DONE;
+    }
+
+    /**
+     * @internal
+     *
+     * @return string|null {@see RETURN_OPEN}, {@see RETURN_PARTLY} oder {@see RETURN_DONE}; null: Die Organisation des Kontos ist nicht zurückgekehrt
+     */
+    public static function returnStanding(string $accountId): ?string
+    {
+        return self::$returned !== null ? (self::$returned)($accountId) : null;
+    }
+
+    /**
+     * Setzt der CoreServiceProvider.
+     *
+     * @internal
+     *
+     * @param  (Closure(string): ?string)|null  $standing
+     */
+    public static function returnedUsing(?Closure $standing): void
+    {
+        self::$returned = $standing;
     }
 
     /**
      * Darf sich dieses Konto lokal anmelden? `local`: ja. `federated`: nur Notfallkonten. `mixed`: zusätzlich
      * selbstregistrierte Externe ohne Verwaltungsrechte (Auflage 4) oder nur mit solchen, die ein Modul neben Ident
-     * lokal führen darf ({@see ExternalPrivileges}, MX8). Ein verknüpftes Konto nie, solange nach dem Wiedereintragen der
-     * Adresse von Ident der Sperrstand noch nicht abgeglichen ist (MX21).
+     * lokal führen darf ({@see ExternalPrivileges}, MX8), und Konten einer zurückgekehrten Organisation ({@see returned()}). Ein verknüpftes Konto nie, solange nach dem Wiedereintragen der
+     * Adresse von Ident der Sperrstand noch nicht abgeglichen ist (MX21), und keines ausser Notfallkonten, solange die zurückgekehrte
+     * Organisation ihre Konten nicht abgeglichen hat oder das Konto noch verknüpft ist, auch wenn seine Sperre inzwischen weg ist (AU4).
      */
     public static function allowsLocal(Authenticatable $account): bool
     {
@@ -237,6 +331,10 @@ final class AuthMode
             && IdentAccounts::isLinked((string) $account->getAuthIdentifier()) && (self::$linkedPaused)()) {
             return false;
         }
+        $standing = self::returnStanding((string) $account->getAuthIdentifier());
+        if (($standing === self::RETURN_OPEN || ($standing === self::RETURN_DONE && IdentAccounts::isLinked((string) $account->getAuthIdentifier()))) && ! ($accounts instanceof ModeAccounts && $accounts->isEmergency($account))) {
+            return false;
+        }
         if ($mode === 'local') {
             return true;
         }
@@ -244,6 +342,10 @@ final class AuthMode
             return false;
         }
         if ($accounts->isEmergency($account)) {
+            return true;
+        }
+
+        if ($mode === 'mixed' && self::returned((string) $account->getAuthIdentifier())) {
             return true;
         }
 
@@ -278,7 +380,7 @@ final class AuthMode
     }
 
     /**
-     * Prüfung des Core vor dem Wechsel weg von `local`, in derselben Transaktion wie der Wechsel (KONZEPT-ROLLEN §8p PE2, #563); setzt der CoreServiceProvider.
+     * Prüfung des Core vor dem Wechsel, in derselben Transaktion wie der Wechsel (KONZEPT-ROLLEN §8p PE2, #563; AU4, #632); setzt der CoreServiceProvider.
      *
      * @internal
      *
@@ -359,7 +461,7 @@ final class AuthMode
         $ids = [];
         foreach ($accounts->activeAccountIds() as $id) {
             $account = $accounts->find($id);
-            if ($account === null || $accounts->isLocked($account) || $accounts->isEmergency($account) || $accounts->isExternal($account) || IdentityLinks::isLinked($id)) {
+            if ($account === null || $accounts->isLocked($account) || $accounts->isEmergency($account) || $accounts->isExternal($account) || IdentityLinks::isLinked($id) || self::returned($id)) {
                 continue;
             }
             $ids[] = $id;

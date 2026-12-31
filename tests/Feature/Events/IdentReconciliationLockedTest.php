@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Events;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\Identity;
@@ -102,6 +103,26 @@ final class IdentReconciliationLockedTest extends TestCase
     private function marks(): int
     {
         return DB::table(IdentReconciliation::MARKS)->count();
+    }
+
+    /** Über Konten einer auf die lokale Anmeldung zurückgekehrten Organisation entscheidet Ident nicht mehr (KONZEPT-ANMELDUNG AU4, #632). */
+    public function test_returned_organization_is_left_out(): void
+    {
+        foreach (glob(__DIR__.'/../../../database/migrations/access-{state,assignments}/*.php', GLOB_BRACE) ?: [] as $file) {
+            (require $file)->up();
+        }
+        $this->accounts->memberships[self::A] = [self::ORG, self::ORG2];
+        IdentTransitions::giveBack(self::ORG);
+        $this->ident = ['sub-0001|'.self::ORG => 'removed', 'sub-0002|'.self::ORG => 'unknown'];
+        $result = IdentReconciliation::run();
+        $this->assertSame(1, $result['pairs'], 'nur die andere Organisation des ersten Kontos');
+        $this->assertSame(0, $result['suspended']);
+
+        // in Ident gelöscht: gesperrt, aber nicht gelöscht, weil das Konto auch zur zurückgekehrten Organisation gehört
+        $this->ident['sub-0001|'.self::ORG2] = 'unknown';
+        IdentReconciliation::run();
+        $this->assertFalse($this->runLater()['held']);
+        $this->assertSame(['suspend'], array_values(array_unique(array_column($this->accounts->calls, 0))));
     }
 
     public function test_active_weckt_und_steht_im_protokoll(): void

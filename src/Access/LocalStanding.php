@@ -40,7 +40,7 @@ final class LocalStanding
         $accounts = Federation::accounts();
         $user = self::account($account);
 
-        return $mode === 'mixed' && $accounts instanceof ModeAccounts && $user !== null && $accounts->isExternal($user);
+        return $mode === 'mixed' && $accounts instanceof ModeAccounts && $user !== null && ($accounts->isExternal($user) || AuthMode::returned($account));
     }
 
     /**

@@ -45,6 +45,8 @@ final class FederationFailed extends RuntimeException
         'operator_role_missing',
         // Token ohne Rolle für dieses Modul, und die Installation ist nicht «nur Anmeldung» (OA5, #487)
         'no_assignment',
+        // Token für eine Organisation, die auf die lokale Anmeldung zurückgekehrt ist (AU4, #632)
+        'organization_returned',
         // Ident stellt für diese Anwendung kein Token aus (OA4, OA8; #504)
         'token_refused',
         // Konto nach der Hinweisseite nicht angelegt: abgelaufen oder nicht (mehr) erlaubt (FA8, #489)
@@ -55,7 +57,7 @@ final class FederationFailed extends RuntimeException
     private const OUTAGES = ['discovery_failed', 'jwks_failed'];
 
     /** Anmeldung beim Anbieter gelungen, das Konto gilt aber nicht für diese Anwendung: alle mit derselben Meldung (OA8). */
-    private const ACCOUNT_REFUSED = ['organization_mismatch', 'no_assignment', 'identity_blocked', 'token_refused'];
+    private const ACCOUNT_REFUSED = ['organization_mismatch', 'organization_returned', 'no_assignment', 'identity_blocked', 'token_refused'];
 
     /** @param  bool  $outage  Der Anbieter antwortet nicht oder meldet selbst eine Störung (AU3, #627); die Person kann nichts dafür */
     private function __construct(public readonly string $reason, ?Throwable $previous = null, public readonly bool $outage = false)
