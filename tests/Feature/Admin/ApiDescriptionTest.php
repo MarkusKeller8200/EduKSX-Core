@@ -109,9 +109,8 @@ final class ApiDescriptionTest extends TestCase
         $collection = ApiDescription::postman();
         $this->assertSame('https://schema.getpostman.com/json/collection/v2.1.0/collection.json', $collection['info']['schema']);
         $this->assertSame(['terms'], array_column($collection['item'], 'name'));
-        $requests = array_column(array_column($collection['item'][0]['item'], 'request'), null, 'description');
         $names = array_column($collection['item'][0]['item'], 'request', 'name');
-        $this->assertCount(1, $requests);
+        $this->assertSame(['Listet Begriffe.', 'Legt einen Begriff an.', 'Zeigt einen Begriff.'], array_column($names, 'description'));
         $this->assertSame('{{baseUrl}}/v1/terms?q=a%20b', $names['Begriffe auflisten']['url']['raw']);
         $this->assertSame([['limit', '20', true], ['q', 'a b', false]], array_map(fn (array $q): array => [$q['key'], $q['value'], $q['disabled']], $names['Begriffe auflisten']['url']['query']));
         $this->assertSame(['v1', 'terms', ':term'], $names['Begriff']['url']['path']);

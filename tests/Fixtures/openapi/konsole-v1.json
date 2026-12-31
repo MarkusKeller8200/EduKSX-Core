@@ -1,27 +1,41 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "Demo-API", "version": "1.0.0", "description": "Nur erfundene Angaben."},
+  "info": {"title": "Demo-API", "version": "1.0.0", "description": "Nur erfundene Angaben.", "contact": {"name": "EduKSX", "url": "https://docs.eduksx.ch"}, "license": {"name": "MIT", "identifier": "MIT"}, "x-eduksx-api-standard": "1.1", "x-eduksx-module": "demo"},
   "servers": [{"url": "/api"}],
   "tags": [{"name": "terms", "description": "Begriffe"}, {"name": "sync", "description": "Abgleich"}, {"name": "intern", "x-eduksx-internal": true}],
   "paths": {
     "/v1/terms": {
       "parameters": [{"$ref": "#/components/parameters/limit"}],
-      "get": {"operationId": "listTerms", "summary": "Begriffe auflisten", "tags": ["terms"], "parameters": [{"name": "q", "in": "query", "required": true, "schema": {"type": "string", "example": "a b"}}, {"name": "debug", "in": "query", "x-eduksx-internal": true, "schema": {"type": "boolean"}}], "responses": {"200": {"description": "Liste", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Term"}}}}}},
-      "post": {"operationId": "createTerm", "summary": "Begriff anlegen", "tags": ["terms"], "security": [{"token": []}], "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Term"}}}}, "responses": {"201": {"description": "Angelegt"}}},
-      "delete": {"operationId": "purgeTerms", "summary": "Alles leeren", "tags": ["intern"], "x-eduksx-internal": true, "responses": {"204": {"description": "Leer"}}}
+      "get": {"operationId": "listTerms", "summary": "Begriffe auflisten", "tags": ["terms"], "parameters": [{"name": "q", "in": "query", "required": true, "schema": {"type": "string", "example": "a b"}, "example": "a b"}, {"name": "debug", "in": "query", "x-eduksx-internal": true, "schema": {"type": "boolean"}, "example": false}], "responses": {"200": {"description": "Liste", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Term"}}}}}, "description": "Listet Begriffe.", "x-eduksx-ability": "terms.read", "security": []},
+      "post": {"operationId": "createTerm", "summary": "Begriff anlegen", "tags": ["terms"], "security": [{"token": []}], "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Term"}}}}, "responses": {"201": {"description": "Angelegt"}}, "description": "Legt einen Begriff an.", "x-eduksx-ability": "terms.write"},
+      "delete": {"operationId": "purgeTerms", "summary": "Alles leeren", "tags": ["intern"], "x-eduksx-internal": true, "responses": {"204": {"description": "Leer"}}, "description": "Leert alle Begriffe.", "x-eduksx-ability": "terms.write", "security": []}
     },
-    "/v1/terms/{term}": {"get": {"operationId": "showTerm", "summary": "Begriff", "tags": ["terms"], "parameters": [{"name": "term", "in": "path", "required": true, "schema": {"type": "integer", "example": 7}}], "responses": {"200": {"description": "Begriff", "headers": {}}}}},
-    "/v1/sync": {"get": {"operationId": "syncTerms", "summary": "Interner Abgleich", "tags": ["sync"], "x-eduksx-internal": true, "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SyncState"}}}}}}},
-    "/v1/wartung": {"get": {"operationId": "maintenance", "summary": "Wartung nur mit internem Tag", "tags": ["terms", "intern"], "responses": {"200": {"description": "ok"}}}},
-    "/v1/pfad": {"x-eduksx-internal": true, "get": {"operationId": "internalPath", "summary": "Interner Pfad", "responses": {"200": {"description": "ok"}}}}
+    "/v1/terms/{term}": {
+      "get": {"operationId": "showTerm", "summary": "Begriff", "tags": ["terms"], "parameters": [{"name": "term", "in": "path", "required": true, "schema": {"type": "integer", "example": 7}, "example": 7}], "responses": {"200": {"description": "Begriff", "headers": {}}}, "description": "Zeigt einen Begriff.", "x-eduksx-ability": "terms.read", "security": []}
+    },
+    "/v1/sync": {
+      "get": {"operationId": "syncTerms", "summary": "Interner Abgleich", "tags": ["sync"], "x-eduksx-internal": true, "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SyncState"}}}}}, "description": "Gleicht den Stand ab.", "x-eduksx-ability": "terms.write", "security": []}
+    },
+    "/v1/wartung": {
+      "get": {"operationId": "runMaintenance", "summary": "Wartung nur mit internem Tag", "tags": ["terms", "intern"], "responses": {"200": {"description": "ok"}}, "description": "Startet die Wartung.", "x-eduksx-ability": "terms.write", "security": []}
+    },
+    "/v1/pfad": {
+      "x-eduksx-internal": true,
+      "get": {"operationId": "internalPath", "summary": "Interner Pfad", "responses": {"200": {"description": "ok"}}, "description": "Nur intern.", "x-eduksx-ability": "terms.read", "security": [], "tags": ["intern"]}
+    }
   },
   "components": {
-    "parameters": {"limit": {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 20}}},
+    "parameters": {
+      "limit": {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 20}, "example": 20}
+    },
     "schemas": {
       "Term": {"type": "object", "required": ["name", "checksum"], "properties": {"id": {"type": "integer", "readOnly": true}, "name": {"type": "string", "example": "Klasse"}, "state": {"type": "string", "enum": ["draft", "published"]}, "checksum": {"type": "string", "x-eduksx-internal": true}, "links": {"type": "array", "items": {"$ref": "#/components/schemas/Link"}}, "extra": {}}},
       "Link": {"type": "object", "properties": {"url": {"type": ["string", "null"]}}},
       "SyncState": {"type": "object", "properties": {"cursor": {"type": "string"}}}
     },
-    "securitySchemes": {"token": {"type": "http", "scheme": "bearer"}, "internalKey": {"type": "apiKey", "in": "header", "name": "X-Internal"}}
+    "securitySchemes": {
+      "token": {"type": "http", "scheme": "bearer"},
+      "internalKey": {"type": "apiKey", "in": "header", "name": "X-Internal"}
+    }
   }
 }
