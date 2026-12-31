@@ -133,7 +133,7 @@ final class FederationController
             }
             $metadata = Discovery::metadata($config);
             $tokens = TokenClient::exchangeTokens($config, $metadata, $code, $pending['verifier'], $pending['redirect_uri']);
-            [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['step_up'] || $pending['fresh_login'] ? $pending['at'] : null);
+            [$identity, $profile, $claims] = IdTokenVerifier::verifyWithClaims($config, $tokens->idToken, $pending['nonce'], null, $pending['at']);
             if ($pending['fresh_login'] && ! $identity->freshFactor) {
                 throw FederationFailed::because('login_not_fresh');   // offene Sitzung beim Anbieter statt neuer Anmeldung (#419)
             }
@@ -171,6 +171,8 @@ final class FederationController
                 ? $this->completeIdentStepUp($request, $config, $identity, $claims, $tokens, $pending['nonce'], $pending['at'])
                 : $this->completeStepUp($request, $config, $identity);
         }
+        $request->attributes->set(FederatedLogin::CHOSEN, $pending['chosen']);
+        $request->attributes->set(FederatedLogin::ORGANIZATION_REQUESTED, $pending['organization'] !== null);
         if ($pending['account_offer'] !== null) {
             return $this->completeAccount($request, $config, $identity, $claims, $tokens, $pending['account_offer']);
         }
@@ -190,8 +192,9 @@ final class FederationController
                 $response = FederatedLogin::link($request, $identity, Federation::accounts() ?? throw FederationFailed::because('not_configured'), $pending['link_for']);
             } else {
                 $assignment = IdentClaims::assignment($config, $claims);
-                if ($config->isIdent() && $assignment === null) {
-                    $request->attributes->set(FederatedLogin::NO_ACCOUNT, true);   // Gäste und «nur Anmeldung»: nur bestehende Konten
+                if (($config->isIdent() && $assignment === null) || ($pending['confirm_for'] !== null && hash_equals($pending['confirm_for'], FederatedLogin::confirmationMark($identity)))) {
+                    // Gäste und «nur Anmeldung»: nur bestehende Konten; nach der wiederholten Anmeldung direkt zur Bestätigung (#426)
+                    $request->attributes->set(FederatedLogin::NO_ACCOUNT, true);
                 }
                 $response = Federation::complete($request, $identity, $profile, $assignment);
             }

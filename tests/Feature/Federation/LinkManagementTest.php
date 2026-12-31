@@ -90,7 +90,7 @@ final class LinkManagementTest extends TestCase
 
     private static function identity(string $subject = 'sub-0001'): Identity
     {
-        return new Identity('ident', self::ISSUER, $subject);
+        return new Identity('ident', self::ISSUER, $subject, freshFactor: true);
     }
 
     /** Bestand von vor #453: ohne den eindeutigen Index. */

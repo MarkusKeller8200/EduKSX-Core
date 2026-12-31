@@ -61,11 +61,11 @@ Reihenfolge für den Bau: wie in der Tabelle, je Issue ein Pull Request.
 | --- | --- | --- |
 | #515 | umgesetzt: Filter `actor_type`. EduKSX-Ident ersetzt damit die eigene Abfrage (`AuditController::operator()`) | Erledigt |
 | #522 | umgesetzt: `EDUKSX_MODULES` als JSON, Systemprüfung `modules`. EduKSX-Suite setzt die Variable (EduKSX-Suite #25) | Erledigt |
+| #608 | umgesetzt: Anzeige der Umgebung verbirgt Zugangsdaten in Adressen immer; unabhängig von #604. Glossary und Intranet erhalten es mit dem nächsten Core-Update | Im Test |
 | #531, #562 | umgesetzt: `microphone_paths` und `geolocation_paths`, Vorgabe gesperrt, Systemprüfung `browser_permissions`. EduKSX-AI und EduKSX-Time nennen ihre Seiten selbst | Erledigt |
 | #567 | umgesetzt; am Probe-Modul (Laravel 13, SQLite) sind alle 12 Prüfungen direkt nach dem Befehl grün. In EduKSX-Architektur KONZEPT-MODULVORLAGE §4.4a nachführen | Erledigt |
-| #494 | umgesetzt: Anzahl nach 60 Tagen in Systemprüfung und Lauf, einstellbar, kein Löschen; Folgenabschätzung O39 ergänzt | Im Test |
-| #608 | umgesetzt: Anzeige der Umgebung verbirgt Zugangsdaten in Adressen immer; unabhängig von #604. Glossary und Intranet erhalten es mit dem nächsten Core-Update | Im Test |
-| #426 | neue Anmeldung bei jedem ersten Verknüpfen | Offen |
+| #494 | umgesetzt: Anzahl nach 60 Tagen in Systemprüfung und Lauf, einstellbar, kein Löschen; Folgenabschätzung O39 ergänzt | Erledigt |
+| #426 | umgesetzt (AM36): neue Anmeldung bei jedem ersten Verknüpfen; bei Google wählt die Person das Konto ausdrücklich (Entscheid vom 31.12.2026) | Im Test |
 | #514, #530, #549, #560, #559, #561, #528 | #530 zuerst nur melden; #549 zuerst das heutige Verhalten prüfen | Offen |
 | #484, #496 | nach EduKSX-Architektur BA19 und BA20 | Offen |
 | #554, #555, #516, #563 | #563 nach #555; #516 Schritte 1 und 2, zuerst ins Rollenkonzept | Offen |

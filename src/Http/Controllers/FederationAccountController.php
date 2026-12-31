@@ -91,7 +91,11 @@ final class FederationAccountController
         }
         IdentClaims::releaseHeld($request);
 
-        return self::noStore(FederatedLogin::linkInstead($request, $offer));
+        try {
+            return self::noStore(FederatedLogin::linkInstead($request, $offer));
+        } catch (FederationFailed $e) {
+            return $this->failed($request, $e);   // Anbieter für die neue Anmeldung nicht erreichbar (#426)
+        }
     }
 
     /** Übernommene Angaben, aus dem Konto gelesen; nur für das eben angelegte Konto und kurze Zeit. */

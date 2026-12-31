@@ -3,12 +3,14 @@
 namespace EduKSX\Core\Tests\Feature\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ModuleAssignment;
+use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProvisionsWithProfile;
 use EduKSX\Core\Testing\FakeIdent;
 use EduKSX\Core\Tests\TestCase;
@@ -17,6 +19,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -151,12 +154,95 @@ final class FreshLoginAndProvisioningTest extends TestCase
         $this->assertCount(1, $this->ident->revoked);
     }
 
-    public function test_gewoehnliche_anmeldung_bleibt_unveraendert(): void
+    private function openSession(): void
     {
         $this->ident->authTime = CarbonImmutable::now()->subHour()->getTimestamp();
-        $this->get($this->callbackFrom('/anmelden/extern/ident?freshLogin=1&prompt=login'))->assertRedirect('/anmelden/extern/verknuepfen');
+    }
 
+    /** #426: Vor der Bestätigung eines bestehenden Kontos gilt eine schon offene Sitzung beim Anbieter nicht. */
+    public function test_erstes_verknuepfen_verlangt_bei_offener_sitzung_eine_neue_anmeldung(): void
+    {
+        $this->openSession();
+        $response = $this->get($this->callbackFrom('/anmelden/extern/ident?freshLogin=1&prompt=login'))->assertRedirect()->assertHeader('Referrer-Policy', 'no-referrer');
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringStartsWith(FakeIdent::ISSUER, $location);
+        $this->assertNull(session(FederatedLogin::SESSION), 'noch keine offene Verknüpfung');
+        $this->assertStringNotContainsString($this->ident->subject, (string) json_encode(session()->all()));
+        $this->assertCount(1, $this->ident->revoked, 'Token der ersten Anmeldung nicht zurücklassen');
+
+        $this->get($this->ident->authorize($location))->assertRedirect('/anmelden/extern/verknuepfen');
         $this->assertArrayNotHasKey('prompt', $this->ident->authorizations[0]);
+        $this->assertSame(['login', '0'], [$this->ident->authorizations[1]['prompt'], $this->ident->authorizations[1]['max_age']]);
+        $this->post('/anmelden/extern/verknuepfen', ['login' => 'lehrperson@example.test', 'password' => 'Passwort-0001'])->assertRedirect('/start/17');
+
+        $this->openSession();
+        $this->get($this->callbackFrom('/anmelden/extern/ident'))->assertRedirect('/start/17');   // verknüpft: unverändert
+        $this->assertCount(3, $this->ident->authorizations);
+    }
+
+    public function test_eben_erst_angemeldet_genuegt_ohne_zweite_anmeldung(): void
+    {
+        $this->get($this->callbackFrom('/anmelden/extern/ident'))->assertRedirect('/anmelden/extern/verknuepfen');
+        $this->assertCount(1, $this->ident->authorizations);
+    }
+
+    public function test_ohne_beleg_der_neuen_anmeldung_keine_verknuepfung_und_kein_kreis(): void
+    {
+        $this->openSession();
+        $this->ident->freshLogin = false;
+        $location = (string) $this->get($this->callbackFrom('/anmelden/extern/ident'))->headers->get('Location');
+        $this->get($this->ident->authorize($location))->assertRedirect('/anmelden');
+
+        $this->assertNull(session(FederatedLogin::SESSION));
+        $this->assertCount(2, $this->ident->authorizations);
+    }
+
+    /** Meldet sich beim zweiten Mal eine andere Person an, gelten für sie die gewöhnlichen Regeln. */
+    public function test_andere_person_nach_der_neuen_anmeldung(): void
+    {
+        $this->openSession();
+        $location = (string) $this->get($this->callbackFrom('/anmelden/extern/ident'))->headers->get('Location');
+        $this->assigned();
+        $this->ident->subject = 'fake-sub-0002';
+        $this->get($this->ident->authorize($location))->assertRedirect('/start/neu-1');
+
+        $this->assertSame('neu-1', IdentityLinks::accountForSubject(FakeIdent::ISSUER, 'fake-sub-0002'));
+        $this->assertNull(IdentityLinks::accountForSubject(FakeIdent::ISSUER, 'fake-sub-0001'));
+    }
+
+    public function test_neues_konto_braucht_keine_zweite_anmeldung(): void
+    {
+        $this->openSession();
+        $this->assigned();
+        $this->get($this->callbackFrom('/anmelden/extern/ident'))->assertRedirect('/start/neu-1');
+        $this->assertCount(1, $this->ident->authorizations);
+    }
+
+    /** Google kennt `prompt=login` nicht: dort wählt die Person das Konto ausdrücklich; bei anderen Anbietern genügt das nicht. */
+    public function test_google_verlangt_die_wahl_des_kontos(): void
+    {
+        config(['eduksx.federation.providers.google' => ['kind' => 'google', 'client_id' => 'client-g', 'domains' => ['schule.example']]]);
+        putenv('EDUKSX_FEDERATION_GOOGLE_SECRET=geheim-0001');
+        Http::fake([Provider::GOOGLE_ISSUER.'/.well-known/openid-configuration' => Http::response([
+            'issuer' => Provider::GOOGLE_ISSUER, 'authorization_endpoint' => Provider::GOOGLE_ISSUER.'/authorize',
+            'token_endpoint' => Provider::GOOGLE_ISSUER.'/token', 'jwks_uri' => Provider::GOOGLE_ISSUER.'/keys',
+        ])]);
+        $request = Request::create('/');
+        $request->setLaravelSession(session()->driver());
+        $google = new Identity('google', Provider::GOOGLE_ISSUER, 'sub-g-0001');
+        $location = (string) FederatedLogin::complete($request, $google, $this->accounts)->headers->get('Location');
+        $this->assertStringContainsString('prompt=select_account', $location);
+        $this->assertStringNotContainsString('max_age', $location);
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $pending = AuthorizationRequest::pull($request, (string) $query['state']);
+        $this->assertTrue($pending['chosen'] ?? null);
+        $this->assertFalse($pending['fresh_login'] ?? null);
+
+        $request->attributes->set(FederatedLogin::CHOSEN, true);
+        $this->assertStringEndsWith('/verknuepfen', (string) FederatedLogin::complete($request, $google, $this->accounts)->headers->get('Location'));
+        $ident = new Identity('ident', FakeIdent::ISSUER, 'fake-sub-0001');
+        $this->assertStringContainsString('prompt=login', (string) FederatedLogin::complete($request, $ident, $this->accounts)->headers->get('Location'));
+        putenv('EDUKSX_FEDERATION_GOOGLE_SECRET');
     }
 
     public function test_verknuepfen_braucht_eine_anmeldung(): void

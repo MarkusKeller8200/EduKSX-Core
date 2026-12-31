@@ -6,6 +6,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Neue Anmeldung vor jedem ersten Verknüpfen (#426):** Bevor jemand ein bestehendes Konto bestätigt, verlangt Core beim Anbieter eine neue
+  Anmeldung, auch auf dem Weg über die Anmeldeseite. Wer sich dort eben erst angemeldet hat, merkt nichts; schon verknüpfte und neue Konten sind
+  nicht betroffen. Bei Google wählt die Person das Konto ausdrücklich, eine erzwungene Anmeldung gibt es dort nicht. Keine Migration. **Im
+  Modul:** bei Entra ID den optionalen Claim `auth_time` eintragen, sonst scheitert das erste Verknüpfen mit `login_not_fresh`; eigene Tests
+  übergeben `Identity(…, freshFactor: true)`, wenn sie direkt zur Bestätigung wollen.
+
 ### Hinzugefügt
 - **Ungeklärt gesperrte Konten werden gemeldet (#494):** Kennt Ident ein verknüpftes Konto seit mehr als 60 Tagen nicht, nennen Systemprüfung,
   Lauf und `eduksx:bestandsabgleich --status` die Anzahl, ohne Kennungen. Gelöscht wird nichts; die Frist setzt
