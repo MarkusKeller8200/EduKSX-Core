@@ -97,6 +97,24 @@ final class SecurityLogReader
         return ['entries' => array_map(self::entry(...), array_slice($rows, 0, self::MAX_ROWS)), 'complete' => count($rows) <= self::MAX_ROWS];
     }
 
+    /** Art des Ziels für einen Datensatz: Seine Referenz steht in den Angaben unter `records` (E77 k, B11), nicht als Ziel. */
+    public const RECORD = 'record';
+
+    /**
+     * Nur Einträge, deren Angaben diese Referenz (UUID oder ULID) unter `records` nennen.
+     *
+     * @internal
+     */
+    public static function whereRecord(Builder $query, string $reference): Builder
+    {
+        $reference = strtolower($reference);
+        if (! Str::isUuid($reference) && ! Str::isUlid($reference)) {
+            throw new InvalidArgumentException('Protokoll: Ein Datensatz hat eine interne Referenz (UUID oder ULID), nie einen Namen.');
+        }
+
+        return $query->whereRaw('lower(cast(details as text)) like ?', ['%"records"%"'.$reference.'"%']);
+    }
+
     /** Arten von Zielen, die ein Konto meinen. */
     public const ACCOUNT_TARGETS = ['account'];
 
