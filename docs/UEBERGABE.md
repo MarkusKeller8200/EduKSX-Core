@@ -12,7 +12,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | Version | Issues | Voraussetzung | Status |
 | --- | --- | --- | --- |
 | 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #296, #297, #365, #389, #398, #429, #525, #529, #538, #552 | alle freigegeben (28.12.2026, unten; #552 per eigener Kachel); #365 Punkt 3: zuerst EduKSX-Architektur | Erledigt |
-| 0.15.0 – Anbindung an Ident und Module | #86, #422, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, Sammel-Issue Belege 0.14.0 | #528: fertige Ident 0.4.0; #484, #496: zuerst Entscheid in EduKSX-Architektur | Offen |
+| 0.15.0 – Anbindung an Ident und Module | #86, #422, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, #585 | #528: fertige Ident 0.4.0; #484, #496: zuerst Entscheid in EduKSX-Architektur | Offen |
 | 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #437, #523 | #298, #300: Fachperson; #301, #390: zuerst EduKSX-Architektur; #436 vor dem Produktivbetrieb | Offen |
 | 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424 | #98: Entscheid, ob gewünscht | Offen |
 
@@ -29,7 +29,7 @@ den Issues unter «Freigabe vom 28.12.2026». Reihenfolge für den Bau: wie in d
 | #525 | umgesetzt: Middleware `eduksx.throttle` je Funktion, auch für Module; der Core räumt die Tabelle `cache` täglich selbst auf. Module ersetzen `throttle:N,1` | Erledigt |
 | #398 | umgesetzt: Kennung ersetzt, Servicekonto gemeldet, keine erzwungene Neubesetzung (Rollenkonzept 1.63, F127). Module hören auf `ServiceAccountResponsibleLost`; mit eigener Liste `eduksx.system.checks` ergänzen sie `service_accounts` | Erledigt |
 | #389 | umgesetzt: `assertAccessManifestConforms()` für Module. Glossary (`9a9298b`) und Registry (`edf7560`) am 28.12.2026 geprüft, beide Manifeste nach Schema 2 ohne Abweichung. In EduKSX-Architektur RO18 nachführen | Erledigt |
-| #296 | umgesetzt: Eigenschaft `export` im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben (Rollenkonzept 1.64, F128). Glossary und Registry haben kein solches Recht | Erledigt |
+| #296 | umgesetzt: Eigenschaft `export` im Manifest, Pflicht bei `elevated` und jeder Aktion ausser Lesen und Schreiben (Rollenkonzept 1.64, F128). Glossary hat kein solches Recht, Registry zwei: `student_languages.export_protected` und `student_origins.export_protected`, beide mit `export: true` (Registry #1020) | Erledigt |
 | #365 | Rest umgesetzt (Rollenkonzept 1.65, F129): Auskunft mit Plattformrollen und Vorschlägen, Mustertext, Referenz ohne Leerzeichen, Prüfpunkte für Module. Punkt 3 in #563 (0.15.0), Punkt 8 in #298 (0.16.0) | Erledigt |
 | #422 | Seite «Schulpräsidium» umgesetzt (Rollenkonzept 1.66, F130). Die Beurteilung der Fachperson (Frage 20) ist offen; das Issue bleibt bis dahin offen | Im Test |
 | #297 | umgesetzt für den lokalen Betrieb (Rollenkonzept 1.67, F131): Meldung vor der Freigabe, Delegationen enden. Mit Ident wäre es Aufgabe von EduKSX-Ident | Erledigt |
@@ -51,7 +51,8 @@ PROJEKTSTAND 105.
 | Punkt | Status |
 | --- | --- |
 | #296, #297, #365, #389, #398, #525, #529, #538: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
-| Fehlende Belege auf test: Sammel-Issue im Meilenstein 0.15.0 | Offen |
+| Fehlende Belege auf test: #585 (0.15.0) | Offen |
+| Registry vor der Übernahme von 0.14.0: `export: true` bei den zwei Exportrechten im Manifest angeben (#296), sonst ist das Manifest ungültig: [Registry #1020](https://github.com/MarkusKeller8200/EduKSX-Registry/issues/1020) | Offen |
 | #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.15.0 | Offen |
 | #86, #549, #554, #555 auf 0.15.0 verschoben | Offen |
 | Module anpassen: siehe «Im Modul» im CHANGELOG zu 0.14.0 | Offen |
