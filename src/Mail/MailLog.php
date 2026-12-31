@@ -2,9 +2,12 @@
 
 namespace EduKSX\Core\Mail;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Mime\Address;
 use Throwable;
@@ -19,6 +22,10 @@ use Throwable;
  * enthalten). Auch beim Lesen gilt das: Altbestand (Tabelle stammt ursprünglich aus dem Glossary) zeigt nur
  * Fehlerschlüssel und maskierte Adressen. Frist 90 Tage (`eduksx:mailprotokoll --prune`, täglich im Zeitplan von Core).
  *
+ * Empfänger sind auch maskiert Personendaten: {@see overview()} liefert sie nur mit dem eigenen Recht {@see RECIPIENTS} (#390,
+ * Architektur KONZEPT-MODULVORLAGE MV3, DZ9). Das Modul führt es in seinem Berechtigungsmanifest als eigenes Recht, nie als Teil von
+ * `administration.access`. Fehlt es dort, fehlt das Feld.
+ *
  * Core hört auf `MessageSent` und `JobFailed`, sobald die Tabelle angelegt ist
  * (php artisan vendor:publish --tag=eduksx-mail-migrations). Bezeichnungen der Arten legt das Modul fest:
  *
@@ -28,6 +35,9 @@ use Throwable;
  */
 final class MailLog
 {
+    /** Recht für das Feld `an` in {@see overview()} (MV3, #390). */
+    public const RECIPIENTS = 'mail_recipients.read';
+
     public const STATUSES = ['sent', 'failed'];
 
     /** Fehlerschlüssel, wenn sich die Art des Fehlers nicht sicher bestimmen lässt. */
@@ -123,12 +133,16 @@ final class MailLog
     }
 
     /**
-     * Für die Systemseite des Moduls: wartende und fehlgeschlagene Aufträge mit Mails, zuletzt versendete.
+     * Für die Systemseite des Moduls: wartende und fehlgeschlagene Aufträge mit Mails, zuletzt versendete. Den maskierten Empfänger
+     * (`an`) enthalten die versendeten nur, wenn die Person das Recht {@see RECIPIENTS} hat (`empfaenger` true); ohne Angabe zählt das
+     * angemeldete Konto, auf dem Server und in Aufträgen also nie.
      *
-     * @return array{wartend: list<array<string, mixed>>, fehlgeschlagen: list<array<string, mixed>>, versendet: list<array<string, mixed>>}
+     * @return array{empfaenger: bool, wartend: list<array<string, mixed>>, fehlgeschlagen: list<array<string, mixed>>, versendet: list<array<string, mixed>>}
      */
-    public static function overview(int $limit = 50): array
+    public static function overview(int $limit = 50, ?Authenticatable $user = null): array
     {
+        $user ??= Auth::user();
+        $recipients = $user !== null && Gate::forUser($user)->allows(self::RECIPIENTS);
         $name = function (string $payload): string {
             $data = json_decode($payload, true);
 
@@ -156,13 +170,13 @@ final class MailLog
                 }
             }
         }
-        $sent = DB::table(self::table())->orderByDesc('id')->limit($limit)->get()->map(fn (object $r): array => [
+        $sent = DB::table(self::table())->orderByDesc('id')->limit($limit)->get(['id', 'created_at', 'kind', 'status', 'mailer', 'error', ...($recipients ? ['recipient'] : [])])->map(fn (object $r): array => [
             'id' => (int) $r->id, 'am' => (string) $r->created_at, 'art' => self::label((string) $r->kind),
-            'an' => self::maskedRecipients((string) $r->recipient), 'ergebnis' => (string) $r->status,
+            ...($recipients ? ['an' => self::maskedRecipients((string) $r->recipient)] : []), 'ergebnis' => (string) $r->status,
             'weg' => (string) $r->mailer, 'fehler' => self::errorKind($r->error === null ? null : (string) $r->error),
         ])->all();
 
-        return ['wartend' => $waiting, 'fehlgeschlagen' => $failed, 'versendet' => array_values($sent)];
+        return ['empfaenger' => $recipients, 'wartend' => $waiting, 'fehlgeschlagen' => $failed, 'versendet' => array_values($sent)];
     }
 
     /** Fehlgeschlagener Auftrag gehört zu einer Mail? (Schutz für Wiederholen/Verwerfen in der Systemseite) */

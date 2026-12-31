@@ -5,12 +5,14 @@ namespace EduKSX\Core\Tests\Feature\Mail;
 use EduKSX\Core\Data\DataClasses;
 use EduKSX\Core\Mail\MailLog;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -66,9 +68,36 @@ final class MailLogTest extends TestCase
         $this->assertStringNotContainsString('Vertraulicher Betreff', (string) $stored);
         $this->assertStringNotContainsString('Geheimer Inhalt', (string) $stored);
 
-        $overview = MailLog::overview();
+        $overview = $this->withRight();
         $this->assertSame('Testmail', $overview['versendet'][0]['art']);
         $this->assertSame('l***@schule.example', $overview['versendet'][0]['an']);
+    }
+
+    /** #390, MV3: Empfänger nur mit eigenem Recht, auch nicht in der Antwort der Schnittstelle. */
+    public function test_empfaenger_nur_mit_eigenem_recht(): void
+    {
+        Mail::to('lea.muster@schule.example')->send(new GeheimeMail);
+        $ohne = MailLog::overview();
+        $this->assertFalse($ohne['empfaenger']);
+        $this->assertSame(['id', 'am', 'art', 'ergebnis', 'weg', 'fehler'], array_keys($ohne['versendet'][0]));
+
+        Gate::define('administration.access', fn (): bool => true);
+        $konto = new GenericUser(['id' => 'konto-1']);
+        $this->assertStringNotContainsString('schule.example', (string) json_encode(MailLog::overview(50, $konto)), 'Recht im Modul nicht angelegt');
+        Gate::define(MailLog::RECIPIENTS, fn (GenericUser $user): bool => $user->getAuthIdentifier() === 'konto-1');
+        $this->assertStringNotContainsString('schule.example', (string) json_encode(MailLog::overview(50, new GenericUser(['id' => 'konto-2']))));
+        $this->assertStringNotContainsString('schule.example', (string) json_encode(MailLog::overview()));
+        $this->actingAs($konto);
+        $this->assertTrue(MailLog::overview()['empfaenger']);
+        $this->assertSame('l***@schule.example', MailLog::overview()['versendet'][0]['an']);
+    }
+
+    /** @return array<string, mixed> */
+    private function withRight(): array
+    {
+        Gate::define(MailLog::RECIPIENTS, fn (): bool => true);
+
+        return MailLog::overview(50, new GenericUser(['id' => 'konto-1']));
     }
 
     public function test_fehlgeschlagene_mail_nur_mit_art_des_fehlers(): void
@@ -104,7 +133,7 @@ final class MailLogTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame('TransportException', $row->error);
         $this->assertStringNotContainsString('lea.muster', (string) json_encode((array) $row));
-        $this->assertStringNotContainsString('lea.muster', (string) json_encode(MailLog::overview()));
+        $this->assertStringNotContainsString('lea.muster', (string) json_encode($this->withRight()));
     }
 
     /** #214: nur feste Fehlerschlüssel, nie Freitext. */
@@ -134,7 +163,7 @@ final class MailLogTest extends TestCase
         DB::table('mail_log')->insert(['created_at' => now(), 'kind' => 'GeheimeMail', 'recipient' => '–',
             'status' => 'failed', 'mailer' => 'smtp', 'error' => 'TransportException']);
 
-        $versendet = MailLog::overview()['versendet'];
+        $versendet = $this->withRight()['versendet'];
 
         $this->assertSame('–', $versendet[0]['an']);
         $this->assertSame('TransportException', $versendet[0]['fehler']);
