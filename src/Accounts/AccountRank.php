@@ -11,11 +11,13 @@ use EduKSX\Core\Access\Assignments;
 use EduKSX\Core\Access\EmergencyGrants;
 use EduKSX\Core\Access\LocalStanding;
 use EduKSX\Core\Access\PlatformAssignments;
+use EduKSX\Core\Access\RoleRequest;
 use EduKSX\Core\Access\RoleRequests;
 use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Federation\IdentAccounts;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Rang eines Kontos für Sperren, Entsperren und Zurücksetzen (KONZEPT-ANMELDUNG ZF8, #554): Es zählt nicht mehr, wer mehr
@@ -171,11 +173,13 @@ final class AccountRank
      */
     private static function requestedRoles(string $accountId): array
     {
-        if (! KnownTables::has('role_requests')) {
+        $table = (new RoleRequest)->getTable();
+        // ein Modul kann unter diesem Namen eine eigene Tabelle haben, z. B. Glossary für Bewerbungen (#616)
+        if (! KnownTables::has($table) || ! Schema::hasColumns($table, ['target_user_id', 'requested_role', 'previous_role', 'status', 'decided_at'])) {
             return [];
         }
         $roles = [];
-        $rows = DB::table('role_requests')->whereRaw('lower(target_user_id) = ?', [strtolower($accountId)])
+        $rows = DB::table($table)->whereRaw('lower(target_user_id) = ?', [strtolower($accountId)])
             ->where(fn (Builder $q) => $q->where('status', 'pending')->orWhere(fn (Builder $q) => $q->where('status', 'approved')->where('decided_at', '>=', self::since()->format('Y-m-d H:i:s'))))
             ->get(['requested_role', 'previous_role']);
         foreach ($rows as $row) {
