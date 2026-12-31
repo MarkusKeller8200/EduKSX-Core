@@ -30,7 +30,7 @@ Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
 | #301, #558 | zusammen bauen: Protokoll der Servicekonten vor dem Löschen schützen, Frist nach DT7, Einsicht der Schule. Das Festhalten der Zugriffe besteht schon (#446) | Im Test |
 | #436 | Zweck und Geschäftsnummer beim Lesen, bei der Auskunft und beim Export der Schule | Im Test |
 | #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Im Test |
-| #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Offen |
+| #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Im Test |
 | #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Offen |
 | #298, #385 | zuletzt, zuerst ein gemeinsames Konzept mit einstellbaren Schwellen vorlegen. #385 mit allen vier Alarmen; für «ungewohnte Umgebung» klärt das Konzept, welche Daten nötig und zulässig sind | Offen |
 

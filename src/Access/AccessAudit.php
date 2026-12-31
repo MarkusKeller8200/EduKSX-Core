@@ -71,8 +71,9 @@ final class AccessAudit
             $kind = is_string($entry['actor'] ?? null) ? $entry['actor'] : null;
             $organization = is_string($entry['organization_id'] ?? null) && Str::isUuid($entry['organization_id']) ? $entry['organization_id'] : null;
             // nur bekannte Angaben: Was ein Aufrufer sonst mitgibt, gelangt nicht ins Protokoll
+            // Anzeige eines geschützten Werts (#556): Feld und Zweck als Codes, nie der Wert
             // erhöhter Schutz (E77 k): Merkmal, Zweckkategorie und Referenzen der Datensätze, nie Feldinhalte
-            $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query', 'elevated', 'category', 'records', 'source']));
+            $details = array_intersect_key($entry, array_flip(['ability', 'reason', 'assignments', 'configuration_version', 'context', 'query', 'elevated', 'category', 'records', 'source', 'field', 'purpose', 'display']));
             $uuid = $subject !== null && Str::isUuid($subject);
             if ($subject !== null && ! $uuid) {
                 // Kennung ohne UUID (lokales Konto, Sitzung): als Angabe; eine UUID steht als handelnde Stelle im Eintrag
@@ -235,7 +236,7 @@ final class AccessAudit
     private const DENIED_MAX = 5000;
 
     /**
-     * Schlüssel des Zählers: Organisation, Akteur, Recht, Grund, Kontext, Ressource und Einschränkung (Core #373). Nur ein
+     * Schlüssel des Zählers: Organisation, Akteur, Recht, Grund, Kontext, Ressource, Einschränkung (Core #373) und Feld (#556). Nur ein
      * Hash, keine Kennung im Klartext.
      * Null: keine Zusammenfassung (Fenster 0).
      *
@@ -247,7 +248,7 @@ final class AccessAudit
         if (self::deniedWindow() === 0) {
             return null;
         }
-        $same = array_intersect_key($details, array_flip(['ability', 'reason', 'context', 'by', 'session', 'resource', 'restriction']));
+        $same = array_intersect_key($details, array_flip(['ability', 'reason', 'context', 'by', 'session', 'resource', 'restriction', 'field']));
         ksort($same);
 
         return 'eduksx.access.denied.'.hash('sha256', (string) json_encode($action === self::DENIED ? [$organization, $actor, $same] : [$organization, $actor, $same, $action],

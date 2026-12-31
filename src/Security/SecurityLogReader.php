@@ -159,7 +159,7 @@ final class SecurityLogReader
      *
      * @param  AuditPurpose  $purpose  Zweck und Geschäftsnummer (AI3)
      * @param  string  $reference  interne Referenz, UUID oder ULID, nie ein Name
-     * @return array{entries: list<array{occurred_at: string, action: string, by: string, ability: string|null, category: string|null, recipient: string|null, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool} `category`: Zweckkategorie des Rechts (E77 k); `recipient`: Kategorie der empfangenden Stelle bei einer Bekanntgabe
+     * @return array{entries: list<array{occurred_at: string, action: string, by: string, ability: string|null, category: string|null, recipient: string|null, field: string|null, purpose: string|null, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool} `category`: Zweckkategorie des Rechts (E77 k); `recipient`: Kategorie der empfangenden Stelle bei einer Bekanntgabe
      *
      * @throws InvalidArgumentException ohne gültige Referenz
      */
@@ -179,7 +179,7 @@ final class SecurityLogReader
             $text = fn (string $key): ?string => is_string($details[$key] ?? null) && $details[$key] !== '' ? $details[$key] : null;
             $entries[] = [
                 'occurred_at' => self::time((string) $row->occurred_at), 'action' => (string) $row->action, 'by' => (string) $row->actor_type,
-                'ability' => $text('ability'), 'category' => $text('category'), 'recipient' => $text('recipient_category'),
+                'ability' => $text('ability'), 'category' => $text('category'), 'recipient' => $text('recipient_category'), 'field' => $text('field'), 'purpose' => $text('purpose'),
                 'result' => isset($row->result) ? (string) $row->result : null, ...self::repetition($row),
             ];
         }

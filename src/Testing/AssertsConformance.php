@@ -6,6 +6,7 @@ use Closure;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Access\AccessManifest;
+use EduKSX\Core\Access\ProtectedValues;
 use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Admin\Navigation;
 use EduKSX\Core\Admin\Sitemap;
@@ -510,6 +511,13 @@ trait AssertsConformance
     {
         $problems = ServiceAccounts::configurationProblems();
         $this->assertSame([], $problems, "Servicekonten:\n- ".implode("\n- ", $problems));
+    }
+
+    /** Geschützte Werte (#556): Rechte, Felder und Zwecke in `eduksx.protected_values` passen zum Manifest. */
+    public function assertProtectedValuesConform(): void
+    {
+        $problems = ProtectedValues::configurationProblems();
+        $this->assertSame([], $problems, "Geschützte Werte:\n- ".implode("\n- ", $problems));
     }
 
     /**
