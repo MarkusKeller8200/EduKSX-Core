@@ -13,8 +13,26 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | --- | --- | --- | --- |
 | 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #296, #297, #365, #389, #398, #429, #525, #529, #538, #552 | alle freigegeben (28.12.2026, unten; #552 per eigener Kachel); #365 Punkt 3: zuerst EduKSX-Architektur | Erledigt |
 | 0.15.0 – Anbindung an Ident und Module | #86, #422, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, #585 | #528: fertige Ident 0.4.0; #484, #496: zuerst Entscheid in EduKSX-Architektur | Offen |
-| 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #437, #523 | #298, #300: Fachperson; #301, #390: zuerst EduKSX-Architektur; #436 vor dem Produktivbetrieb | Offen |
-| 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424 | #98: Entscheid, ob gewünscht | Offen |
+| 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558 | alle freigegeben (31.12.2026, unten); Bau nach dem Release von 0.15.0; #298, #385: zuerst Konzept; #436 vor dem Produktivbetrieb | Offen |
+| 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424, #437 | #98: Entscheid, ob gewünscht; #437: noch `triage`, am 31.12.2026 per Kachel hierher verschoben | Offen |
+
+### Freigabe für 0.16.0 (31.12.2026)
+
+Elf Issues sind je mit eigener Kachel von Markus freigegeben und stehen auf `_1 bereit`; die Entscheide stehen im Issue unter «Freigabe vom
+31.12.2026». Gebaut wird nach dem Release von 0.15.0, in der Reihenfolge der Tabelle. Die Fachperson Datenschutz ist noch nicht bestimmt, Fristen und
+Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #557 | Eintrag zur gelösten Verknüpfung höchstens 5 statt 10 Jahre, auch für bestehende Einträge | Offen |
+| #390 | Empfänger im Mail-Protokoll nur mit eigenem Recht; Name des Rechts zuerst in EduKSX-Architektur (MV3) | Offen |
+| #300 | Bei erhöhtem Schutz genügt die Zweckkategorie des Rechts; im Rollenkonzept festhalten | Offen |
+| #301, #558 | zusammen bauen: Protokoll der Servicekonten vor dem Löschen schützen, Frist nach DT7, Einsicht der Schule. Das Festhalten der Zugriffe besteht schon (#446) | Offen |
+| #436 | Zweck und Geschäftsnummer beim Lesen, bei der Auskunft und beim Export der Schule | Offen |
+| #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Offen |
+| #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Offen |
+| #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Offen |
+| #298, #385 | zuletzt, zuerst ein gemeinsames Konzept mit einstellbaren Schwellen vorlegen. #385 mit allen vier Alarmen; für «ungewohnte Umgebung» klärt das Konzept, welche Daten nötig und zulässig sind | Offen |
 
 ### Freigabe für 0.14.0 (28.12.2026)
 
@@ -88,7 +106,7 @@ eigene Kachel.
 | Alle Issues im Test abhaken und schliessen, neue Version anlegen, Rest verschieben (Auftrag von Markus vom 26.12.2026) | Erledigt |
 | Vor der fertigen 0.13.0 noch umgesetzt: #544 (Notfallkonten ohne Ident), #545 (Zugang aus dem Modul), #535 (Doku) | Erledigt |
 | Fehlende Belege auf test: #546 (0.13.0), #532 (0.12.0), #465 (0.11.0), am 28.12.2026 ohne Beleg abgehakt und geschlossen (Kachel). Die Punkte sind dort als «ohne Beleg auf test» vermerkt; zeigt sich ein Fehler, eigenes Issue anlegen | Erledigt |
-| 33 offene Issues auf 0.14.0 bis 0.17.0 verteilt (28.12.2026, oben); jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen. 0.14.0 ist freigegeben, 0.15.0 bis 0.17.0 noch nicht | Offen |
+| 33 offene Issues auf 0.14.0 bis 0.17.0 verteilt (28.12.2026, oben); jene mit `triage` zur Freigabe vorlegen, vorher nicht bauen. 0.14.0 bis 0.16.0 sind freigegeben, 0.17.0 noch nicht | Offen |
 | #528 bauen, sobald die fertige Ident 0.4.0 veröffentlicht ist (frühestens Januar 2027) | Offen |
 | Passkey-Pflicht (#396) mit echtem Ident auf test erproben (Versuche in #546, ohne Beleg geschlossen); lokale Konten und Lernende in #424 | Offen |
 | Glossary: `Service\ReportsModuleAccess` umsetzen (EduKSX-Glossary #821); eigene Absicherung in `CoreAccess::mayHold` ist mit #544 nicht mehr nötig | Offen |
