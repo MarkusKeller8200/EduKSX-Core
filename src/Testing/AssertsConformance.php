@@ -17,6 +17,7 @@ use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Database\TableKind;
 use EduKSX\Core\Database\TableKinds;
 use EduKSX\Core\Module;
+use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Spec\Schemas;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
@@ -502,6 +503,13 @@ trait AssertsConformance
         $this->assertNotNull($declared, "classification im Steckbrief fehlt (eduksx.manifest.classification); nach den Datenklassen mindestens «{$required->value}».");
         $this->assertGreaterThanOrEqual($required->rank(), $declared->rank(),
             "classification «{$declared->value}» ist tiefer als die höchste Stufe der Felder «{$required->value}» ({$required->label()}, KONZEPT-DATENSCHUTZ-ZH §2).");
+    }
+
+    /** Einstellungen der Servicekonten (#301): alte Scope-Namen, mitgespeicherte Aliase und eigene Modellklassen stimmen. */
+    public function assertServiceAccountsConform(): void
+    {
+        $problems = ServiceAccounts::configurationProblems();
+        $this->assertSame([], $problems, "Servicekonten:\n- ".implode("\n- ", $problems));
     }
 
     /**

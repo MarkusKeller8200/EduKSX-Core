@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Security;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Database\Query\Builder;
@@ -65,6 +66,36 @@ final class SecurityHolds
     /** Geschäftsnummer: ein Aktenzeichen ohne Leerzeichen, damit kein Name hineingerät. */
     public const CASE_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,99}$/';
 
+    /** @var array<string, Closure(string, string, array<string, mixed>): int> Tabelle → Einträge unter den Halt nehmen */
+    private static array $also = [];
+
+    /**
+     * Ein Halt erfasst auch Einträge eines weiteren Protokolls (Architektur KONZEPT-ROLLEN §8i DT7, #558). `$table` ordnet sie dem Halt über
+     * `security_hold_id` zu; `$place` erhält Organisation, Halt und Auswahl und gibt die Anzahl zurück. Mit dem Halt fallen die Zeilen weg.
+     *
+     * @param  (Closure(string, string, array<string, mixed>): int)|null  $place
+     */
+    public static function alsoHold(string $table, ?Closure $place): void
+    {
+        unset(self::$also[$table]);
+        if ($place !== null) {
+            self::$also[$table] = $place;
+        }
+    }
+
+    private static function alsoHeld(string $holdId, bool $delete = false): int
+    {
+        $count = 0;
+        foreach (array_keys(self::$also) as $table) {
+            if (Schema::hasTable($table)) {
+                $rows = DB::table($table)->where('security_hold_id', $holdId);
+                $count += $delete ? $rows->delete() : $rows->count();
+            }
+        }
+
+        return $count;
+    }
+
     /** Tabellen angelegt (Migration 2026_12_18_000800)? */
     public static function installed(): bool
     {
@@ -120,7 +151,9 @@ final class SecurityHolds
                 });
             }
         }
-        if ($target !== null) {
+        if ($target !== null && $target['type'] === SecurityLogReader::RECORD) {
+            SecurityLogReader::whereRecord($query, $target['id']);   // Referenzen stehen in den Angaben, nicht als Ziel (#299)
+        } elseif ($target !== null) {
             $query->where('target_type', $target['type'])->where('target_id', strtolower($target['id']));
         }
         if (isset($select['from'])) {
@@ -138,13 +171,13 @@ final class SecurityHolds
 
                 return is_array($details) && ($details['by'] ?? null) === $byRef;
             })->pluck('id')->all();
-        if ($ids === []) {
+        if ($ids === [] && ($target === null || self::$also === [])) {
             throw new InvalidArgumentException('Halt: Die Auswahl trifft keinen Eintrag dieser Organisation.');
         }
 
         $holdId = (string) Str::uuid7();
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
-        DB::transaction(function () use ($holdId, $organizationId, $kind, $caseRef, $responsibleId, $review, $ids, $now): void {
+        $also = DB::transaction(function () use ($holdId, $organizationId, $kind, $caseRef, $responsibleId, $review, $ids, $now, $select): int {
             DB::table(self::TABLE)->insert([
                 'id' => $holdId, 'organization_id' => $organizationId, 'kind' => $kind, 'case_ref' => $caseRef,
                 'responsible_id' => $responsibleId !== null && $responsibleId !== '' ? strtolower($responsibleId) : null,
@@ -165,9 +198,15 @@ final class SecurityHolds
                     'security_event_id' => (int) $id, 'forget_mode' => $modes[(int) $id] ?? null, 'created_at' => $now, 'updated_at' => $now,
                 ] + ($withClear ? ['clear_erasable' => $clear[(int) $id] ?? false] : []), $chunk));
             }
+            $also = array_sum(array_map(fn (Closure $place): int => $place($organizationId, $holdId, $select), self::$also));
+            if ($ids === [] && $also === 0) {
+                throw new InvalidArgumentException('Halt: Die Auswahl trifft keinen Eintrag dieser Organisation.');
+            }
+
+            return $also;
         });
         SecurityLog::step('security_log.hold_placed', ['type' => 'security_hold', 'id' => $holdId], 'ok', $organizationId,
-            ['kind' => $kind, 'entries' => count($ids), 'review_on' => $review], null, $actor);
+            ['kind' => $kind, 'entries' => count($ids) + $also, 'review_on' => $review], null, $actor);
 
         return $holdId;
     }
@@ -290,7 +329,7 @@ final class SecurityHolds
             /** @var array<int, true> $clear Eintrag → leerbare Angabe nachholen (A7a Regel 10) */
             $clear = Schema::hasColumn(self::ENTRIES, 'clear_erasable')
                 ? array_fill_keys(array_map(intval(...), DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->where('clear_erasable', true)->pluck('security_event_id')->all()), true) : [];
-            $released = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->delete();
+            $released = DB::table(self::ENTRIES)->where('security_hold_id', $holdId)->delete() + self::alsoHeld($holdId, true);
             $kept = [];
             // nur nachholen, was kein anderer Halt mehr hält; dorthin geht der Vermerk über. place() übernimmt ihn schon beim
             // Setzen; hier zählt es für Halte von vor #410
@@ -350,7 +389,7 @@ final class SecurityHolds
             $review = substr((string) $row->review_on, 0, 10);
             $list[] = [
                 'id' => (string) $row->id, 'kind' => (string) $row->kind, 'case_ref' => (string) $row->case_ref, 'review_on' => $review,
-                'entries' => DB::table(self::ENTRIES)->where('security_hold_id', $row->id)->count(), 'overdue' => $review < $today,
+                'entries' => DB::table(self::ENTRIES)->where('security_hold_id', $row->id)->count() + self::alsoHeld((string) $row->id), 'overdue' => $review < $today,
             ];
         }
 

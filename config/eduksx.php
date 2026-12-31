@@ -636,6 +636,7 @@ return [
         'legacy_prefixes' => [],
         'legacy_scopes' => [],
         'stored_aliases' => [],
+        'audit_months' => [],                   // Frist eigener Einträge (logUse) je Aktion in Monaten, sonst 12 (#301)
         'models' => [
             'account' => null,
             'token' => null,

@@ -30,7 +30,7 @@ final class TableKinds
      */
     public const CORE = [
         'data_changes', 'received_events', 'settings', 'security_events', 'mail_log',
-        'service_accounts', 'service_account_tokens', 'service_account_audit', 'role_requests',
+        'service_accounts', 'service_account_tokens', 'service_account_audit', 'service_account_audit_holds', 'role_requests',
     ];
 
     /** Tabellen von eduksx/core, die A3a erfüllen und im Modul mitgeprüft werden. */
@@ -60,6 +60,7 @@ final class TableKinds
         'account_passkey_links' => TableKind::Helper,   // offene Links zur Einrichtung (#424): 60 Minuten, nur als Hash
         'security_holds' => TableKind::Helper,          // Halt im Sicherheitsprotokoll (#188): Geschäftsnummer und Überprüfung, keine Fachdaten
         'security_hold_entries' => TableKind::Helper,
+        'service_account_audit_holds' => TableKind::Helper,
         'security_hold_requests' => TableKind::Helper,  // Antrag auf einen Halt, bestätigt durch eine zweite Person (E76)
         'command_requests' => TableKind::Helper,        // Antrag für einen heiklen Befehl auf dem Server (#555): höchstens 7 Tage, nur Verweise
         'security_target_ends' => TableKind::Helper,    // Ende eines Ziels für die Frist im Sicherheitsprotokoll (#188)

@@ -17,6 +17,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -308,7 +309,7 @@ final class IdentServiceTokensTest extends TestCase
         $access = ['service.access', $who + ['scopes' => ['demo:terms.read']], 'ok'];
         $this->assertSame([$access, $access, ['service.used', $who, 'ok']], self::log());
 
-        ServiceAccountAudit::query()->delete();
+        DB::table('service_account_audit')->delete();
         $organization = '0193a1b2-0000-7000-8000-00000000b001';
         $accounts = app(ServiceAccounts::class);
         config(['eduksx.service_accounts.scope_abilities' => ['demo:terms.read' => 'terms.read', 'demo:terms.write' => 'terms.read']]);
@@ -317,7 +318,7 @@ final class IdentServiceTokensTest extends TestCase
         $person->id = '0193a1b2-0000-7000-8000-00000000a001';
         $account = $accounts->create($person, 'Beispiel', 'Test', ['demo:terms.read', 'demo:terms.write'], $organization);
         ['plain' => $plain] = $accounts->createToken($person, $account, 'a', 30);
-        ServiceAccountAudit::query()->delete();
+        DB::table('service_account_audit')->delete();
         foreach (['/api/v1/lesen', '/api/v1/lesen', '/api/v1/technisch', '/api/v1/technisch', '/api/v1/offen'] as $path) {
             $this->request($plain, $path)->assertOk();
         }
@@ -361,7 +362,7 @@ final class IdentServiceTokensTest extends TestCase
     public function test_besonders_schuetzenswerte_zugriffe_sind_gekennzeichnet(): void
     {
         config(['eduksx.service_accounts.technical_scopes' => [], 'eduksx.access.abilities' => ['terms.view' => ['scope_action' => 'read', 'sensitive' => true]]]);
-        $this->request($this->ident->serviceToken(self::AUDIENCE, ['demo:terms.read']))->assertOk();
+        $this->request($this->ident->serviceToken(self::AUDIENCE, ['demo:terms.read']))->assertStatus(500);   // ohne Angabe der Datensätze keine Daten (#558)
         $this->assertSame(['service.access_sensitive'], array_column(self::log(), 0));
     }
 
@@ -397,12 +398,12 @@ final class IdentServiceTokensTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addMonths(12)->subDay());
         $this->assertSame(0, ServiceAccessLog::prune());
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addDays(2));
-        $this->assertSame(3, ServiceAccessLog::prune());
-        $this->assertSame(['service.access_sensitive', 'token.used', 'service.created'], array_column(self::log(), 0));
-        // besonders schützenswert: fünf Jahre (E81)
+        $this->assertSame(4, ServiceAccessLog::prune());
+        $this->assertSame(['service.access_sensitive', 'service.created'], array_column(self::log(), 0));
+        // besonders schützenswert: fünf Jahre (E81), Verwaltung wie Rollenentscheide (DT7, #301)
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addYears(4));
-        $this->assertSame(1, ServiceAccessLog::prune());
-        $this->assertSame(['token.used', 'service.created'], array_column(self::log(), 0));
+        $this->assertSame(2, ServiceAccessLog::prune());
+        $this->assertSame([], self::log());
     }
 
     /** Hinweise in `eduksx:anmeldung-pruefen` (#445, #454). */

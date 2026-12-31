@@ -42,7 +42,7 @@ final class AuthenticateServiceToken
             ServiceAccessLog::record($request, $caller, $needed);
             $request->attributes->set(ServiceCaller::ATTRIBUTE, $caller);
 
-            return $next($request);
+            return self::answer($request, $next);
         }
         $token = $this->accounts->authenticate($bearer, $needed);
         if ($token === null && $needed !== null && $this->accounts->lacksScope($bearer, $needed)) {
@@ -59,7 +59,15 @@ final class AuthenticateServiceToken
         $request->attributes->set('service_token', $token);
         $request->attributes->set(ServiceCaller::ATTRIBUTE, $caller);
 
-        return $next($request);
+        return self::answer($request, $next);
+    }
+
+    private static function answer(Request $request, Closure $next): Response
+    {
+        $response = $next($request);
+        ServiceAccessLog::assertRecorded($request, $response);
+
+        return $response;
     }
 
     /** Dienst mit Zugriffstoken von Ident: gültig, innerhalb des Abruflimits und mit dem verlangten Scope. */

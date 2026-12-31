@@ -733,6 +733,66 @@ final class ServiceAccounts
         $this->log($actor, $account, $token, $action, $details);
     }
 
+    /**
+     * Fehler der Einstellungen `legacy_scopes`, `stored_aliases` und `models` (#301); leer, wenn alles stimmt. Der Core prüft sie beim
+     * Start der Anwendung und in `assertServiceAccountsConform()`, nicht erst beim Speichern.
+     *
+     * @param  bool  $strict  auch Ziele melden, die das Modul nicht anbietet: Sie wirken nicht, sind aber meist ein Tippfehler
+     * @return list<string>
+     */
+    public static function configurationProblems(bool $strict = true): array
+    {
+        $problems = [];
+        foreach ([self::accountModel(...), self::tokenModel(...), self::auditModel(...), self::legacy(...)] as $check) {
+            try {
+                $check();
+            } catch (LogicException $e) {
+                $problems[] = $e->getMessage();
+            }
+        }
+        if ($problems !== []) {
+            return $problems;
+        }
+        $offered = self::scopes();
+        foreach ($strict ? (array) config('eduksx.service_accounts.legacy_scopes', []) : [] as $old => $new) {
+            foreach (array_map(strval(...), (array) $new) as $scope) {
+                if (! isset($offered[$scope]) && ! array_key_exists($scope, self::legacy())) {
+                    $problems[] = "eduksx.service_accounts.legacy_scopes: «{$old}» verweist auf den unbekannten Scope «{$scope}».";
+                }
+            }
+        }
+        foreach (array_keys((array) config('eduksx.service_accounts.stored_aliases', [])) as $scope) {
+            if (! $strict && ! isset($offered[(string) $scope])) {
+                continue;
+            }
+            if (! isset($offered[(string) $scope])) {
+                $problems[] = "eduksx.service_accounts.stored_aliases: «{$scope}» ist kein angebotener Scope.";
+
+                continue;
+            }
+            try {
+                self::stored([(string) $scope]);
+            } catch (LogicException $e) {
+                $problems[] = $e->getMessage();
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Kein Start mit Aliasen, die mehr Rechte gäben als vergeben (#301).
+     *
+     * @internal
+     */
+    public static function assertConfigured(): void
+    {
+        $problems = self::configurationProblems(false);
+        if ($problems !== []) {
+            throw new LogicException(implode(' ', $problems));
+        }
+    }
+
     /** @param  array<mixed>|null  $details */
     private function log(?Authenticatable $actor, ?ServiceAccount $account, ?ServiceAccountToken $token, string $action, ?array $details, string $result = 'ok'): void
     {
@@ -744,6 +804,6 @@ final class ServiceAccounts
             'action' => $action,
             'details' => $details,
             'result' => $result,
-        ]);
+        ] + ServiceAccessLog::organization($account?->organization_id));
     }
 }

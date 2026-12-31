@@ -133,6 +133,7 @@ use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
 use EduKSX\Core\Security\PseudonymousKey;
+use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\Service\ServiceAccessLog;
@@ -228,6 +229,8 @@ final class CoreServiceProvider extends ServiceProvider
         foreach (['identity.unlinked', 'identity.unlink_confirmed'] as $action) {
             SecurityRetention::keepWhile($action, IdentityLinks::keepsEntry(...), IdentityLinks::KEEP_ENTRY_DAYS);
         }
+        // ein Halt erfasst auch Zugriffe von Diensten auf besonders schützenswerte Daten (DT7, #558)
+        SecurityHolds::alsoHold(ServiceAccessLog::HOLDS, ServiceAccessLog::hold(...));
         // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
         // Ausnahme, Deaktivierung und offene Links der Passkey-Pflicht (#424)
@@ -584,6 +587,7 @@ final class CoreServiceProvider extends ServiceProvider
     private function registerRoutes(): void
     {
         AdminPages::assertConfigured();   // auch mit zwischengespeicherten Routen: kein Start ohne Recht (ADS2, #600)
+        ServiceAccounts::assertConfigured();   // falsche Aliase fallen beim Start auf, nicht erst beim Speichern (#301)
         if ($this->app->routesAreCached()) {
             return;
         }

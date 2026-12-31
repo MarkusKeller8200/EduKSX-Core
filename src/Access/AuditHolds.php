@@ -11,6 +11,7 @@ use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Security\SecurityLogReader;
 use EduKSX\Core\Security\SecurityRetention;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -580,6 +581,9 @@ final class AuditHolds
             } elseif (is_array($target) && is_string($target['type'] ?? null) && is_string($target['id'] ?? null)
                 && preg_match('/^[a-z][a-z0-9_]{0,39}$/D', $target['type']) === 1 && $target['id'] !== '' && strlen($target['id']) <= 255 && preg_match('/[@\s]/', $target['id']) !== 1) {
                 $clean['target'] = ['type' => $target['type'], 'id' => strtolower($target['id'])];
+                if ($target['type'] === SecurityLogReader::RECORD && ! Str::isUuid($target['id']) && ! Str::isUlid($target['id'])) {
+                    $problems[] = 'Ein Datensatz wird mit seiner internen Referenz genannt (UUID oder ULID).';
+                }
             } else {
                 $problems[] = 'Die Auswahl fehlt: eine handelnde Person oder ein Ziel mit Art und ID. Einen Halt für die ganze Organisation gibt es nicht.';
             }
