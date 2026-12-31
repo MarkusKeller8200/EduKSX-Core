@@ -197,6 +197,7 @@ Projekts und wird von der Fachperson geprüft.
 | 50 | Die Meldungen auffälliger Zugriffe dienen der Überwachung von Mitarbeitenden, treffen Unbeteiligte oder verraten, um wen es geht (F141 g; #298, #385) | Mitarbeitende | mittel | mittel | ab Werk aus, vorher informieren; hohe Schwellen, höchstens eine Meldung je Stunde, Muster und Konto; Text ohne Person und Datensatz; keine Rangliste, keine Übersicht je Person, keine Sperre wegen auffälligem Lesen; Zähler nur mit HMAC, höchstens 24 Stunden; Einsicht nur mit Zweck und eigenem Recht | mittel | Schwellen und Personalrecht (O49): OFFEN |
 | 51 | Die bekannten Umgebungen eines Kontos zeigen, wann und woher sich jemand anmeldet (F141 i; #385) | alle Personen mit Konto | tief | mittel | je Konto eigener Prüfwert, nur Ländercode und Monat, nie IP-Adresse oder Gerät; höchstens 180 Tage und 20 je Art; keine Anzeige, keine Meldung an Schule oder Verwaltung; Löschung mit dem Konto | tief | Beurteilung (O49): OFFEN |
 | 52 | Jemand sperrt absichtlich die Anmeldung einer anderen Person mit Passwort (F141 h; #385) | alle Personen mit lokalem Konto | mittel | tief | endet nach 15 Minuten von selbst; Passkey und Ident bleiben offen; Notfallkonten ausgenommen; Mail an die Person, Meldung an den Betrieb | tief | Im Test |
+| 53 | Nach dem Rückweg von Ident auf die lokale Anmeldung haben Ausgetretene wieder Zugang, oder ein Konto geht an die falsche Person (F142 f; #632) | alle Personen der Organisation | tief | hoch | zwei Personen, zwei schriftliche Entscheide, fünf Arbeitstage; alle Konten gesperrt bis zum Abgleich mit der Personalliste, danach einzeln mit Prüfung der Identität; ruhende Rollen wirken nicht; keine stille Rückschaltung, auch nicht nach einer Sicherung; alles im Protokoll | tief | Im Test |
 
 **Höchste Restrisiken:** 5 bis 8, 11, 14, 15, 17, 18 und 21 bleiben «mittel». Bei 6, 11 und 15 hängt das Restrisiko stark von
 der Organisation ab (Versandkanäle, Verträge, Sorgfalt bei der Vergabe); die Technik kann es begrenzen, nicht beheben.
@@ -381,6 +382,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-31: Rückweg von Ident auf die lokale Anmeldung (F142 f; #632): Risiko 53 neu, zwei Zeitpunkte je Organisation, keine neuen Personendaten.
 - 2026-12-31: Auffällige Zugriffe und Angriffe (F141 g bis i; #298, #385): neue Tabelle `auth_sign_in_marks` (Konto, HMAC oder Ländercode, Monat; höchstens 180 Tage), Zähler im Zwischenspeicher, Risiken 50 bis 52 und O49 neu.
 - 2026-12-31: Protokoll der Schule nur mit Zweck und Geschäftsnummer (F141 b; #436), Zugriffe von Diensten für die Schule sichtbar und mit Fristen (F141 c; #301, #558), Auskunft zu einem Datensatz ohne handelnde Person (F141 d; #299; O15 bleibt offen), geschützte Werte einzeln mit Eintrag (F141 e; #556), Löschung wartet bei eingeschränkter Bearbeitung (F141 f; #523). Keine neue Datenart ausser Zweck, Geschäftsnummer und Datum der Nachfrist.
 - 2026-12-31: Administrationsseiten (#600 bis #606): keine neue Datenart; Auflagen ADS8 bis ADS16 umgesetzt, Aufruf der Umgebungsvariablen im Sicherheitsprotokoll.

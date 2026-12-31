@@ -378,6 +378,32 @@ durch eine andere Person zurück.
 | Zugang ohne Zuweisung im Core melden, etwa für Admins aus der Mitgliedschaft; sonst läuft neben Ident die Frist (#545) | `Service\ReportsModuleAccess` am `AccountResolver` |
 | Privilegierte Scopes nennen; ohne Liste gelten alle als privilegiert (7 Tage) | `eduksx.service_accounts.privileged_scopes` |
 
+#### Rückweg nach einem dauerhaften Ausfall von Ident (#632, KONZEPT-ANMELDUNG AU4)
+
+Kein Mittel gegen einen kurzen Ausfall. Status: Im Test. Voraussetzung ist die Kontoverwaltung des Core (`ManagedAccounts`, `ModeAccounts`), lokale Zuweisungen
+und die Migration `--tag=eduksx-access-assignment-migrations`. Module ohne Schule beim Konto können ihn nicht gehen.
+
+1. Der Betrieb stellt den Ausfall schriftlich fest (mindestens fünf Arbeitstage oder Einstellung), die Schulleitung entscheidet schriftlich.
+2. Zwei Personen führen aus, mit der ID der Organisation **in diesem Modul**:
+
+   ```bash
+   php artisan eduksx:ident-rueckweg <organisation> --auftrag=<entscheid> --feststellung=<nummer> --ausfall-seit=<JJJJ-MM-TT> --kuerzel=<kürzel 1>
+   php artisan eduksx:ident-rueckweg <organisation> --auftrag=<entscheid> --feststellung=<nummer> --ausfall-seit=<JJJJ-MM-TT> --kuerzel=<kürzel 2> --bestaetigen
+   ```
+
+   Bei einer Einstellung `--eingestellt` statt `--ausfall-seit`. Danach sind alle Konten der Organisation gesperrt, ausser Notfallkonten. Eine Mail
+   geht an niemanden; die Schule informiert.
+3. Die Schule gleicht ihre Konten mit der Personalliste ab. Danach derselbe Befehl nur mit `--abgeglichen`, `--auftrag` und `--kuerzel`, wieder zu zweit.
+4. Erste Person der Rechteverwaltung: Konto auf Passwort umstellen, `eduksx:konto-sperre --aufheben`, `eduksx:erster-admin`.
+5. Jedes weitere Konto: Identität prüfen, auf Passwort umstellen (`LinkManagement::unlinkAfterChange()` mit `PASSWORD_LOGIN`), entsperren. Rollen vergibt eine
+   andere Person neu.
+
+- **Im Modul:** `hasOtherLogin()` gibt für ein Konto, für das `AuthMode::returnsToLocal($id)` zutrifft, true zurück, sobald es ein Passwort hat. Sonst lässt es sich nicht umstellen.
+- **Nach dem Zurückspielen einer Sicherung von vorher** fehlen Kontosperren und Modus; anmelden kann sich bis dahin nur ein Notfallkonto. Schritte 2 und 3
+  wiederholen. Die Systemprüfung «Ruheregister» meldet den offenen Abgleich.
+- **Kommt Ident zurück,** gilt nur die Zuordnung von Hand (`IdentTransitions::lead()`), und erst nach dem Abgleich.
+- Konten, die Ident schon vorher gesperrt hat, lassen sich im Modul nur entsperren, wenn es `unlockable` setzt. Sonst gilt die Person als ausgetreten.
+
 #### Vor dem Einsatz im Betrieb
 
 1. Eigene Plattformrolle für Notfallkonten im Manifest anlegen und als `emergency_role` eintragen. Danach je Notfallkonto
@@ -443,7 +469,7 @@ php artisan eduksx:plattformbetrieb <konto> --auftrag=<nummer> --kuerzel=<kürze
 
 Dasselbe gilt für `admin-entsperren`, `manifest-freigeben`, `notfallkonto anlegen` und `zuruecksetzen`, `notfallkonto-rolle`, `zweiter-faktor`, `konto-sperre --aufheben`,
 `sperre-aufheben`, `ruheregister --alles-ruhen` und `--freigeben` sowie, seit 0.17.0 (#617), für `anmeldemodus local`, `passkey-durchsetzung off`, `passkey-pflicht off`,
-`verknuepfungen-pruefen --loesen` und `--geklaert` und die Entscheide in `bestandsabgleich`. Dort nennt jeder Aufruf beide Personen: `--person=<uuid 1> --person=<uuid 2>`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen `konto-sperre --grund`, das Sperren und
+`verknuepfungen-pruefen --loesen` und `--geklaert`, `ident-rueckweg` und die Entscheide in `bestandsabgleich`. Dort nennt jeder Aufruf beide Personen: `--person=<uuid 1> --person=<uuid 2>`. Nur Auftrag und Kürzel, aber keine zweite Person, brauchen `konto-sperre --grund`, das Sperren und
 Entfernen eines Notfallkontos, das Entfernen seiner Rolle und `rollen-uebernehmen`. Der Betrieb gleicht die Einträge monatlich mit dem
 Anmeldeprotokoll des Servers ab, durch eine Person, die keinen dieser Befehle ausgeführt hat.
 
