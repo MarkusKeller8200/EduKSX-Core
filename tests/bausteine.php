@@ -62,6 +62,8 @@ return [
         'angebot' => ['titel' => 'Excel und CSV', 'gruppe' => 'schnittstellen', 'pflicht' => 'freiwillig', 'text' => 'Tabellen einlesen, erzeugen und herunterladen. Schädliche Formeln werden entschärft.']],
     'System' => ['schicht' => 'fach', 'kurz' => 'Systemseite: Prüfungen, Umgebung, Versionen', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #93
         'angebot' => ['titel' => 'Systemseite', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Zeigt der Administration, ob Datenbank, Speicher, Mail und Warteschlange laufen und welche Version installiert ist.', 'grundlage' => 'Adminseiten ADS2']],
+    'Admin' => ['schicht' => 'fach', 'kurz' => 'Gemeinsame Administrationsseiten, Menüdaten, Sitemap', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #600
+        'angebot' => ['titel' => 'Administrationsseiten', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Bringt gemeinsame Seiten für Administration, System und Entwicklung mit: Recht, Daten und Menüeintrag kommen aus dem Core, das Aussehen vom Modul.', 'grundlage' => 'Adminseiten ADS1 bis ADS16']],
     'Settings' => ['schicht' => 'dienste', 'kurz' => 'Einstellungen, Schalter', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 66, // Ziel 70 %
         'angebot' => ['titel' => 'Einstellungen', 'gruppe' => 'betrieb', 'pflicht' => 'bedingt', 'wenn' => 'es Werte zum Einstellen gibt', 'text' => 'Schalter und Werte in der Administration ändern. Sichtbar ist, woher ein Wert kommt. Geheimnisse bleiben verborgen.', 'grundlage' => 'Stack ST5']],
 

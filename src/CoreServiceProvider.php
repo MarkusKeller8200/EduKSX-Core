@@ -31,6 +31,7 @@ use EduKSX\Core\Accounts\AccountManagement;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
+use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Auth\Passkeys;
@@ -100,6 +101,7 @@ use EduKSX\Core\Http\Controllers\AccessPlatformController;
 use EduKSX\Core\Http\Controllers\AccessProposalsController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
+use EduKSX\Core\Http\Controllers\AdminPagesController;
 use EduKSX\Core\Http\Controllers\BackChannelLogoutController;
 use EduKSX\Core\Http\Controllers\BackupController;
 use EduKSX\Core\Http\Controllers\FederationAccountController;
@@ -112,6 +114,7 @@ use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EndFederatedSession;
+use EduKSX\Core\Http\Middleware\EnsureAdminPage;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\ScopeToOrganization;
@@ -519,6 +522,7 @@ final class CoreServiceProvider extends ServiceProvider
         });
         $this->app->make('router')->aliasMiddleware('eduksx.step-up', EnsureRecentTwoFactor::class);
         $this->app->make('router')->aliasMiddleware('eduksx.throttle', ThrottleFunction::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.admin-page', EnsureAdminPage::class);
         $this->app->make('router')->aliasMiddleware('eduksx.ident-claims', ResolveIdentClaims::class);
         $this->app->make('router')->aliasMiddleware('eduksx.federation.session', EndFederatedSession::class);
         if (FederatedSessions::enabled()) {
@@ -577,6 +581,7 @@ final class CoreServiceProvider extends ServiceProvider
     /** Steckbrief und /health (S5) mit Modulschlüssel; Empfang S4, sobald ein Schlüssel gesetzt ist. */
     private function registerRoutes(): void
     {
+        AdminPages::assertConfigured();   // auch mit zwischengespeicherten Routen: kein Start ohne Recht (ADS2, #600)
         if ($this->app->routesAreCached()) {
             return;
         }
@@ -676,6 +681,14 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::get('rollen/{key}', [AccessRolesController::class, 'show'])->name('role');
                     Route::post('rollen/{key}/{step}', [AccessRolesController::class, 'step'])->middleware('eduksx.throttle:eduksx-access-roles,30')->name('role.step');
                 });
+        }
+        if (AdminPages::enabled() !== []) {
+            Route::middleware(AdminPages::middleware())->group(function (): void {
+                foreach (AdminPages::enabled() as $page) {
+                    Route::get(AdminPages::path($page), [AdminPagesController::class, $page])
+                        ->middleware(['eduksx.throttle:eduksx-admin-'.$page.',60', 'eduksx.admin-page:'.$page])->name(AdminPages::routeName($page));
+                }
+            });
         }
         if (config('eduksx.step_up.routes', false)) {
             $path = trim((string) config('eduksx.step_up.path', 'bestaetigen'), '/');

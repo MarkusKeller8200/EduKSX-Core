@@ -141,6 +141,27 @@ final class AccessAdmin
     }
 
     /**
+     * Seiten der Rechteverwaltung mit den Rechten, von denen eines genügt; null, wo die Seite anders prüft (z. B. Betriebsrolle).
+     *
+     * @internal für das Menü «Administration» (#601); ob eine Person die Seite sieht, sagt {@see navigation()}
+     */
+    public const PAGE_RIGHTS = [
+        'index' => [AccessAdministration::ROLES_READ, AccessAdministration::MAPPINGS_READ],
+        'assignments' => [AccessAdministration::ASSIGNMENTS_READ, AccessAdministration::ASSIGNMENTS_CREATE, AccessAdministration::APPROVALS_REVIEW, AccessAdministration::APPROVALS_APPROVE],
+        'roles' => [AccessAdministration::ROLES_READ],
+        'mapping' => [AccessAdministration::MAPPINGS_READ],
+        'reviews' => [AccessAdministration::REVIEWS_MANAGE],
+        'inspector' => [AccessAdministration::INSPECTOR_USE],
+        'audit' => [AccessAdministration::AUDIT_READ],
+        'holds' => [AccessAdministration::AUDIT_HOLD],
+        'authority' => null,
+        'proposals' => [AccessAdministration::ASSIGNMENTS_CREATE],
+        'handover' => null,
+        'module_roles' => null,
+        'platform' => null,
+    ];
+
+    /**
      * Welche Seiten die Navigation dieser Person zeigt: nur, was sie mit ihren Rechten auch öffnen kann.
      *
      * @return array{index: bool, assignments: bool, roles: bool, mapping: bool, reviews: bool, inspector: bool, audit: bool, holds: bool, platform: bool, proposals: bool, handover: bool, module_roles: bool, authority: bool}

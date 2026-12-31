@@ -138,7 +138,7 @@ final class SystemChecks
                 : [SystemCheck::warning('Betrieb', 'Heikle Befehle', 'EDUKSX_COMMAND_CONTACT fehlt: Läufe auf dem Server werden niemandem gemeldet, und Schritte mit zwei Personen gehen ausserhalb von Test nicht.')],
             'service_accounts' => ($count = ServiceResponsibles::withoutPerson()) === 0 ? []
                 : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
-            'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem), ModuleList::problems()),
+            'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem, 'Ein Eintrag ist ungültig oder doppelt und fehlt darum im Umschalter: EDUKSX_MODULES bzw. eduksx.modules prüfen.'), ModuleList::problems()),
             'browser_permissions' => self::browserPermissions(),
             'script_policy' => self::scriptPolicy(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
@@ -175,7 +175,7 @@ final class SystemChecks
             $out[] = SystemCheck::ok('Browser', $label, $pages === [] ? 'auf allen Seiten gesperrt' : 'erlaubt auf: '.implode(', ', $pages));
             $invalid = BrowserPermissions::invalid($feature);
             if ($invalid !== []) {
-                $out[] = SystemCheck::warning('Browser', $label, 'Ungültig und darum gesperrt: '.implode(', ', $invalid).'. Einzelne Seiten nennen, z. B. /diktat.');
+                $out[] = SystemCheck::warning('Browser', $label, 'Ungültig und darum gesperrt: '.implode(', ', $invalid).'. Einzelne Seiten nennen, z. B. /diktat.', 'Ungültige Angabe und darum gesperrt. Einzelne Seiten nennen, z. B. /diktat.');
             }
         }
 
@@ -192,14 +192,14 @@ final class SystemChecks
         $sources = ScriptPolicy::sources();
         $more = $sources === [] ? '' : ' Zusätzlich erlaubt: '.implode(', ', $sources).'.';
         $out = [match (true) {
-            ! ScriptPolicy::validMode() => SystemCheck::warning('Browser', 'Skripte', 'EDUKSX_SCRIPT_POLICY kennt nur off, report und enforce. Bis dahin meldet der Browser fremde Skripte nur.'.$more),
+            ! ScriptPolicy::validMode() => SystemCheck::warning('Browser', 'Skripte', 'EDUKSX_SCRIPT_POLICY kennt nur off, report und enforce. Bis dahin meldet der Browser fremde Skripte nur.'.$more, 'EDUKSX_SCRIPT_POLICY kennt nur off, report und enforce. Bis dahin meldet der Browser fremde Skripte nur.'),
             ScriptPolicy::mode() === ScriptPolicy::OFF => SystemCheck::warning('Browser', 'Skripte', 'Fremde Skripte werden weder gemeldet noch blockiert. EDUKSX_SCRIPT_POLICY=report setzen.'),
             ScriptPolicy::mode() === ScriptPolicy::REPORT => SystemCheck::ok('Browser', 'Skripte', 'Fremde Skripte werden nur in der Konsole des Browsers gemeldet. Bleibt sie leer, mit EDUKSX_SCRIPT_POLICY=enforce blockieren.'.$more),
             default => SystemCheck::ok('Browser', 'Skripte', 'fremde Skripte blockiert.'.$more),
         }];
         $invalid = ScriptPolicy::invalid();
         if ($invalid !== []) {
-            $out[] = SystemCheck::warning('Browser', 'Skripte', 'Ungültige Quelle, darum nicht erlaubt: '.implode(', ', $invalid).'. https-Adresse ohne «*» oder Prüfsumme angeben.');
+            $out[] = SystemCheck::warning('Browser', 'Skripte', 'Ungültige Quelle, darum nicht erlaubt: '.implode(', ', $invalid).'. https-Adresse ohne «*» oder Prüfsumme angeben.', 'Eine Quelle ist ungültig und darum nicht erlaubt. https-Adresse ohne «*» oder Prüfsumme angeben.');
         }
 
         return $out;
