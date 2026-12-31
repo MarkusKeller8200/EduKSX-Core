@@ -4,7 +4,8 @@ Gemeinsame PHP-Bibliothek eduksx/core für alle Module der EduKSX-Plattform: Bau
 
 ## Einsatz in einem Modul
 
-Kurzanleitung mit allen Bausteinen: <https://markuskeller8200.github.io/EduKSX-Core/anleitung.html>
+Kurzanleitung mit allen Bausteinen: <https://markuskeller8200.github.io/EduKSX-Core/anleitung.html>. Übersicht mit Vorschau und
+Pflicht-Angabe: <https://markuskeller8200.github.io/EduKSX-Core/bausteine.html>
 
 ```bash
 composer require eduksx/core:^0.7

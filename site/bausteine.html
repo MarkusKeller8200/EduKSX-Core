@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Was Core mitbringt – EduKSX-Core</title>
+<meta name="description" content="Alle Bausteine der Bibliothek eduksx/core mit Vorschau, Kurzbeschreibung und der Angabe, ob sie für ein Modul Pflicht sind.">
+<!-- Titel, Texte und Labels stehen in tests/bausteine.php («angebot») und kommen über bereiche.json (composer bereiche).
+     Hier liegen nur die Vorschauen: je Karte mit Oberfläche ein Element template mit data-vorschau, nachgezeichnet und mit
+     erfundenen Daten. AngebotTest prüft beides. Die Seite ist öffentlich: keine internen Daten. -->
+<style>
+:root{--bg:#f7f9fb;--fg:#13202b;--mu:#526170;--card:#fff;--line:#dde4ea;--rand:#b8c4cf;--brand:#0b3d63;--kopf:#0b3d63;--stark:#0b3d63;--acc:#f2b705;--pv:#eaf0f5;--grau:#e6ebf0;--graut:#33424f;--g:#1b6e3c;--gb:#dff1e5;--w:#7a5200;--wb:#fdf0c8;--r:#a32020;--rb:#fbe3e3}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1620;--fg:#e6edf3;--mu:#9fb0c0;--card:#14212e;--line:#22344a;--rand:#4a6078;--brand:#7cb8e8;--stark:#1f6296;--pv:#1a2a3a;--grau:#2a3b4d;--graut:#d3dde6;--g:#8fdcab;--gb:#173a26;--w:#f5d36b;--wb:#40330d;--r:#ff9d9d;--rb:#471d1d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:0 24px}header{background:var(--kopf);color:#fff;padding:36px 0 32px}
+h1{font-size:2.3rem;line-height:1.15;margin:0 0 10px;border-left:10px solid var(--acc);padding-left:18px}header p{margin:0;color:#dbe7f0;font-size:1.08rem;max-width:46rem}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:22px 0 0}.bar button{font:inherit;font-size:.92rem;padding:7px 16px;min-height:40px;border-radius:8px;border:1px solid var(--rand);background:var(--card);color:var(--fg);cursor:pointer}.bar button[aria-pressed=true]{background:var(--stark);color:#fff;border-color:var(--stark)}.bar output{color:var(--mu);font-size:.9rem;margin-left:8px}
+section{margin:28px 0}h2{font-size:1.3rem;margin:0 0 12px}h2 small{font-weight:400;font-size:.95rem;color:var(--mu);margin-left:12px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(285px,1fr))}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}article[hidden]{display:none}
+.pv{background:var(--pv);height:172px;padding:14px;display:flex;flex-direction:column;justify-content:center;gap:8px;font-size:13px;line-height:1.35}
+.tx{padding:14px 16px;display:flex;flex-direction:column;flex:1}h3{margin:0;font-size:1.08rem}.tx p{margin:4px 0 12px;color:var(--mu);font-size:.93rem}.ft{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.8rem;color:var(--mu);border-top:1px solid var(--line);padding-top:9px}
+.k{padding:2px 9px;border-radius:5px;font-weight:600;font-size:.84rem;white-space:nowrap}.k.pflicht{background:var(--stark);color:#fff}.k.bedingt{background:var(--wb);color:var(--w)}.k.freiwillig{background:transparent;color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}.k.automatisch{background:var(--grau);color:var(--graut)}
+.lb{margin:7px 0 2px;font-size:.88rem;line-height:1.7}.wn{margin-left:7px}.leg{display:flex;flex-wrap:wrap;gap:8px 26px;margin:16px 0 0;font-size:.92rem}.leg div{display:flex;gap:8px;align-items:center}.leg dd{margin:0;color:var(--mu)}
+.pv table{width:100%;border-collapse:collapse;background:var(--card);border-radius:7px;overflow:hidden;border:1px solid var(--line)}.pv td,.pv th{padding:6px 9px;text-align:left;border-top:1px solid var(--line);font-weight:400}.pv tr:first-child>*{border-top:0}.pv td:last-child{text-align:right}
+.mx th{font-weight:600;font-size:12px}.mx th:not(:first-child),.mx td:not(:first-child){text-align:center!important}
+.pv u{text-decoration:none;background:var(--grau);color:var(--graut);padding:2px 7px;border-radius:4px;font-size:12px;white-space:nowrap}.pv u.g{background:var(--gb);color:var(--g)}.pv u.w{background:var(--wb);color:var(--w)}.pv u.r{background:var(--rb);color:var(--r)}
+.btn{display:inline-block;align-self:flex-start;background:var(--stark);color:#fff;border-radius:6px;padding:5px 12px;font-weight:600}.btn.o{background:var(--card);color:var(--brand);border:1px solid var(--brand);padding:4px 11px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--card);padding:14px;border-radius:7px;border:1px solid var(--line)}.form .fld,.form .btn:nth-child(2){grid-column:1/3}.form .btn{text-align:center;align-self:auto}.fld{font-style:normal;border:1px solid var(--rand);border-radius:6px;padding:6px 10px;color:var(--mu)}
+.pv ul{list-style:none;margin:0;padding:4px 0;background:var(--card);border-radius:7px;border:1px solid var(--line)}.pv li{padding:5px 10px 5px 30px;position:relative}.pv li:before{content:"✓";position:absolute;left:10px;color:var(--g);font-weight:700}.pv li.w:before{content:"!";left:13px;color:var(--w)}.pv li small{color:var(--w);float:right;font-size:12px}
+.pv code,.pv pre,.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:12px}.pv code{color:var(--mu)}.pv pre{margin:0;background:#10202e;color:#dbe7f0;padding:12px;border-radius:7px;line-height:1.5}.pv em{font-style:normal;color:#7fd6a0;font-weight:700}.pv em.rt{color:#ff9d9d}td.rt{color:var(--r)}.m{color:var(--mu);font-size:12px}
+.pv s{display:inline-block;width:28px;height:16px;border-radius:9px;background:#9aa8b5;position:relative;text-decoration:none;vertical-align:middle}.pv s:after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:#fff;top:2px;left:2px}.pv s.on{background:#1b6e3c}.pv s.on:after{left:14px}
+.xl th{background:var(--pv);color:var(--mu);font-size:12px;text-align:center!important}.xl td{text-align:left!important;border-left:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;font-size:12px;text-align:center}.steps span{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--rand);border-radius:5px;padding:9px 3px;color:var(--mu)}.steps .d{border-top-color:var(--g);color:var(--fg)}.steps .c{border-top-color:var(--acc);color:var(--fg);font-weight:600}
+.tags{display:flex;flex-wrap:wrap;gap:7px}.pv .tags u{background:var(--card);border:1px solid var(--line);font-size:13px;padding:4px 9px}
+footer{border-top:1px solid var(--line);color:var(--mu);font-size:.88rem;padding:16px 0 24px}
+@media(max-width:600px){h1{font-size:1.7rem}h2 small{display:block;margin:0}}
+a{color:var(--brand)}header a{color:#dbe7f0}header p.weg{margin:0 0 14px;font-size:.95rem}a:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}.grid{list-style:none;padding:0;margin:0}.grid>li{display:flex}.grid article{flex:1;min-width:0}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<p class="weg"><a href="index.html">← EduKSX-Core</a></p>
+<h1>Was Core mitbringt</h1>
+<p>Bausteine, die jedes EduKSX-Modul fertig bekommt. Die Vorschauen sind nachgezeichnet und zeigen erfundene Daten.</p>
+</div></header>
+<main class="wrap">
+<div class="bar" role="group" aria-label="Bausteine filtern" hidden>
+<button type="button" data-filter="" aria-pressed="true">Alle</button>
+<button type="button" data-filter="pflicht" aria-pressed="false">Pflicht</button>
+<button type="button" data-filter="bedingt" aria-pressed="false">Pflicht, wenn …</button>
+<button type="button" data-filter="freiwillig" aria-pressed="false">Freiwillig</button>
+<output id="anzahl"></output>
+</div>
+<dl class="leg">
+<div><dt><span class="k pflicht">Pflicht</span></dt><dd>gilt für jedes Modul</dd></div>
+<div><dt><span class="k bedingt">Pflicht, wenn</span></dt><dd>gilt nur, wenn das Genannte auf das Modul zutrifft</dd></div>
+<div><dt><span class="k freiwillig">Freiwillig</span></dt><dd>das Modul entscheidet selbst</dd></div>
+</dl>
+<div id="bausteine"><p>Bausteine werden geladen …</p></div>
+<noscript><p>Diese Seite braucht JavaScript. Dieselben Bausteine beschreibt die <a href="anleitung.html#bereiche">Kurzanleitung für Module</a>.</p></noscript>
+</main>
+<footer><div class="wrap">Unten auf jeder Karte stehen der Bereich im Code und die Grundlage in den Konzepten von <a href="https://github.com/MarkusKeller8200/EduKSX-Architektur">EduKSX-Architektur</a>. Einbinden: <a href="anleitung.html">Kurzanleitung für Module</a></div></footer>
+<template data-vorschau="Auth"><div class="form"><i class="fld">lehrperson@schule.example</i><b class="btn">Anmelden</b><b class="btn o">Passkey</b><b class="btn o">Schulkonto</b></div></template>
+<template data-vorschau="Accounts"><table><tr><td>Lea Muster</td><td><u class="w">wartet auf Freigabe</u></td></tr><tr><td>Tim Beispiel</td><td><u class="g">freigegeben</u></td></tr><tr><td>Eva Probe</td><td><u>eingeladen</u></td></tr></table></template>
+<template data-vorschau="Access"><table class="mx"><tr><th></th><th>reader</th><th>editor</th><th>admin</th></tr><tr><td>terms.read</td><td>●</td><td>●</td><td>●</td></tr><tr><td>terms.write</td><td>–</td><td>●</td><td>●</td></tr><tr><td>terms.publish</td><td>–</td><td>–</td><td>●</td></tr></table></template>
+<template data-vorschau="Service"><table><tr><td>Stundenplan-Import</td><td><u class="g">aktiv</u></td></tr><tr><td>Statistik-Export</td><td><u class="r">gesperrt</u></td></tr></table><code>Token •••••••••••• 7f3a</code></template>
+<template data-vorschau="System"><ul><li class="g">Speicher beschreibbar</li><li class="g">Sichere Cookies</li><li class="w">E-Mail-Versand testen</li><li class="g">Warteschlange</li></ul></template>
+<template data-vorschau="Mail"><table><tr><td>Microsoft 365</td><td><u class="g">Standard</u></td></tr><tr><td>SMTP</td><td><u>aktiv</u></td></tr></table><b class="btn">Testmail senden</b></template>
+<template data-vorschau="Settings"><table><tr><td>MCP-Server</td><td><s class="on"></s></td><td class="m">Administration</td></tr><tr><td>Löschfrist</td><td>24 Mt.</td><td class="m">Vorgabe</td></tr><tr><td>Debug</td><td><s></s></td><td class="m">Umgebung</td></tr></table></template>
+<template data-vorschau="Backup"><table><tr><td>30.12.2026 03:00</td><td><u class="g">verschlüsselt</u></td></tr><tr><td>29.12.2026 03:00</td><td><u class="g">verschlüsselt</u></td></tr><tr><td>28.12.2026 03:00</td><td><u class="g">verschlüsselt</u></td></tr></table></template>
+<template data-vorschau="Security"><table class="mono"><tr><td>08:02</td><td>login.succeeded</td></tr><tr><td>08:05</td><td>step_up.succeeded</td></tr><tr><td>08:06</td><td>roles.changed</td></tr><tr><td>08:41</td><td class="rt">login.failed</td></tr></table></template>
+<template data-vorschau="Data"><table><tr><td>Titel</td><td><del>Entwurf</del> → <b>Bruchrechnen</b></td></tr><tr><td>E-Mail</td><td><u>geändert</u></td></tr></table><div class="m">Rolle editor · 30.12.2026 14:12</div></template>
+<template data-vorschau="Archive"><div class="steps"><span class="d">Paket<br>PDF/A + CSV</span><span class="d">Angeboten</span><span class="c">Antwort offen</span><span>Löschen</span></div></template>
+<template data-vorschau="Platform"><pre>GET /health → <em>200</em>
+{ "module": "glossary",
+  "checks": {
+    "database": …, "queue": … } }</pre></template>
+<template data-vorschau="Http"><pre>{ "status": <em class="rt">409</em>,
+  "code": "conflict",
+  "title": "Konflikt mit dem
+            aktuellen Stand." }</pre></template>
+<template data-vorschau="Spreadsheet"><table class="xl"><tr><th></th><th>A</th><th>B</th></tr><tr><th>1</th><td>Klasse</td><td>Zyklus</td></tr><tr><th>2</th><td>3a</td><td>2. Zyklus</td></tr><tr><th>3</th><td>1b</td><td>1. Zyklus</td></tr></table></template>
+<template data-vorschau="Codes"><div class="tags"><u>Primarstufe</u><u>Sekundarstufe I</u><u>1. Zyklus</u><u>2. Zyklus</u><u>3. Zyklus</u><u>ZH</u><u>BE</u><u>Deutsch</u><u>Albanisch</u></div></template>
+<script src="bausteine.js" defer></script>
+</body>
+</html>
