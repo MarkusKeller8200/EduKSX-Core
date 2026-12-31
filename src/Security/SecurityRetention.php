@@ -106,28 +106,30 @@ final class SecurityRetention
     /** Salz der Referenzen (E104, Migration 2026_12_21_000200): wird mit der Hülle mitgeleert. */
     public const CONTENT_SALTS = ['actor_salt', 'target_salt'];
 
-    /** @var array<string, Closure(string, array<string, mixed>): bool> */
+    /** @var array<string, array{while: Closure(string, array<string, mixed>): bool, max: int}> */
     private static array $keeping = [];
 
     /**
-     * Einträge einer Aktion behalten, solange ihr Grund besteht (#519), höchstens `max_days`. `$while` erhält die Kennung des Ziels
-     * und die Angaben des Eintrags; null entfernt die Regel. Gilt nicht für einen Lauf mit fester Frist.
+     * Einträge einer Aktion behalten, solange ihr Grund besteht (#519), höchstens `$maxDays` ab dem Ereignis und nie länger als
+     * `max_days`. `$while` erhält die Kennung des Ziels und die Angaben des Eintrags; null entfernt die Regel. Die Obergrenze gilt
+     * auch, wo die Organisation eine längere Grundfrist einstellt (#557). Ein Halt geht vor. Gilt nicht für einen Lauf mit fester
+     * Frist.
      *
      * @param  (Closure(string, array<string, mixed>): bool)|null  $while
      */
-    public static function keepWhile(string $action, ?Closure $while): void
+    public static function keepWhile(string $action, ?Closure $while, int $maxDays = self::MAX_DAYS): void
     {
         if ($while === null) {
             unset(self::$keeping[$action]);
 
             return;
         }
-        self::$keeping[$action] = $while;
+        self::$keeping[$action] = ['while' => $while, 'max' => max(1, min($maxDays, self::MAX_DAYS))];
     }
 
     private static function kept(object $row): bool
     {
-        $while = self::$keeping[(string) ($row->action ?? '')] ?? null;
+        $while = self::$keeping[(string) ($row->action ?? '')]['while'] ?? null;
         $target = $row->target_id ?? null;
         if ($while === null || ! is_string($target)) {
             return false;
@@ -246,7 +248,11 @@ final class SecurityRetention
                             ? CarbonImmutable::parse(substr($ended[$key], 0, 19), 'UTC')->addDays(self::days($category))
                             : $occurred->addDays(max($max, self::days($category)));
                     }
-                    if ($deadline < $now && $days === null && $occurred->addDays($max) >= $now && self::kept($row)) {
+                    $limit = $occurred->addDays(min($max, self::$keeping[(string) $row->action]['max'] ?? $max));
+                    if ($days === null && isset(self::$keeping[(string) $row->action]) && $limit < $deadline) {
+                        $deadline = $limit;   // Obergrenze der Aktion, auch bei längerer Grundfrist
+                    }
+                    if ($deadline < $now && $days === null && $limit >= $now && self::kept($row)) {
                         continue;
                     }
                     if ($deadline < $now) {
