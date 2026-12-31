@@ -1,6 +1,6 @@
 # Anleitung: Organisationen in PostgreSQL trennen (Row-Level Security)
 
-Stand: 30.12.2026 · gehört zum DB-Standard (B1 Regel 4, B5, DB-E5) und zu PRUEFAUFTRAG-RLS §3.2 in EduKSX-Architektur · #566
+Stand: 31.12.2026 · gehört zum DB-Standard (B1 Regel 4, B5, DB-E5) und zu PRUEFAUFTRAG-RLS §3.2 in EduKSX-Architektur · #566
 
 Heute trennt der Scope im Modell die Schulen. Row-Level Security ist die zweite Schicht dahinter: Vergisst der Code einen
 Filter, liefert PostgreSQL trotzdem nur Zeilen der eigenen Organisation, ohne Kontext gar keine. Sie ersetzt weder den Scope
@@ -98,11 +98,38 @@ RowSecurity::protect('terms');       // down(): RowSecurity::unprotect('terms')
 - `Security\AcrossOrganizations::run()` ist der einzige Weg der Anwendung über alle Organisationen: nur als Befehl, mit
   Auftrag und Zweck im Sicherheitsprotokoll.
 
+## Lasttest
+
+Gemacht am 31.12.2026 (#619) mit `tests/Integration/Database/RowSecurityLoadTest.php`: PostgreSQL 18 und PHP auf demselben Rechner mit
+4 Kernen, 50 Organisationen mit je 400 Zeilen, 2,5 Sekunden je Fall. «Lesend» holt die 400 Zeilen der eigenen Organisation.
+«Protokoll» liest gleich, schreibt einen Eintrag ins Sicherheitsprotokoll und arbeitet danach 20 ms weiter. Die Zahlen gelten für
+diesen Rechner; aussagekräftig ist der Vergleich.
+
+| Fall | gleichzeitig | ohne Richtlinie (Median / 95 %) | mit Richtlinie (Median / 95 %) |
+| --- | --- | --- | --- |
+| lesend | 1 | 0,6 / 0,8 ms | 1,4 / 1,8 ms |
+| lesend | 8 | 1,9 / 3,0 ms | 4,1 / 5,4 ms |
+| lesend | 16 | 3,7 / 5,8 ms | 8,1 / 11,6 ms |
+| Protokoll | 1 | 28,5 / 30,9 ms | 28,5 / 30,5 ms |
+| Protokoll | 8 | 26,2 / 28,3 ms | 194,5 / 217,4 ms |
+| Protokoll | 16 | 35,7 / 41,1 ms | 390,0 / 459,8 ms |
+
+- **Lesen:** Transaktion und Kontext kosten je Anfrage rund 1 ms, unter Last etwa das Doppelte der reinen Abfragezeit. Das ist vertretbar.
+- **Protokollieren:** Mit Richtlinie läuft die ganze Anfrage in einer Transaktion und hält das Ende des Protokolls bis zum Schluss.
+  Solche Anfragen laufen darum nacheinander, hier rund 40 je Sekunde für die ganze Installation. Einträge gehören ans Ende der
+  Anfrage, und Routen mit vielen Einträgen nicht in die Middleware, solange sie keine geschützte Tabelle brauchen.
+- **Gefundener Fehler, behoben:** Bei 8 und mehr gleichzeitigen Einträgen scheiterten einzelne, weil sie zu oft denselben letzten
+  Eintrag lasen, mit und ohne Richtlinie. PostgreSQL reiht sie jetzt ein. Danach: kein Fehler, keine fremde Zeile, Kette ganz.
+
+Wiederholen, mit PostgreSQL wie in `docs/TESTEN.md`:
+`EDUKSX_TEST_LAST=1 DB_CONNECTION=pgsql vendor/bin/phpunit tests/Integration/Database/RowSecurityLoadTest.php`
+
 ## Grenzen und offene Punkte
 
 | Punkt | Status |
 | --- | --- |
 | Vier Tabellen des Core ohne Richtlinie: bleiben ausgenommen (Entscheid Markus per Kachel, 31.12.2026) | Erledigt |
-| Lasttest mit gleichzeitigen Anfragen, die protokollieren, vor dem ersten Einsatz | Offen |
-| PgBouncer in der CI: Die Workflows starten ihn nicht, `PgBouncerTest` läuft dort übersprungen | Offen |
+| Lasttest mit gleichzeitigen Anfragen, die protokollieren (#619): gemacht, siehe «Lasttest» | Erledigt |
+| PgBouncer in der CI (#619): Beide Jobs mit PostgreSQL in `tests.yml` starten ihn, `PgBouncerTest` läuft dort mit | Im Test |
+| Lasttest auf der Umgebung test mit dem ersten Modul, das umstellt | Offen |
 | Erstes Modul umstellen | Offen |
