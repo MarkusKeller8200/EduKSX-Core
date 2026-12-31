@@ -106,7 +106,8 @@ Rollenkonzept 1.69, E124, F140, Risiko 50, O49, PROJEKTSTAND 107.
 | #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.16.0 | Offen |
 | Zu klären: weitere Befehle nach §8o (F136 i): #617; Sperren von Konten aus Ident mit mehreren Organisationen (F137 j): #618 | Offen |
 | #566: Lasttest vor dem ersten Einsatz, PgBouncer in der CI: #619 | Offen |
-| #616: Kontoverwaltung scheitert in EduKSX-Glossary (eigene Tabelle `role_requests`), gefunden im Nachtlauf nach dem Release. Korrektur gebaut; Merge und Version entscheidet Markus. Glossary übernimmt 0.15.0 nicht ohne diese Korrektur | Im Test |
+| #616: Kontoverwaltung scheitert in EduKSX-Glossary (eigene Tabelle `role_requests`), gefunden im Nachtlauf nach dem Release. Korrektur mit PR #620, ausgeliefert mit 0.16.0 (Entscheid von Markus per Kachel vom 31.12.2026, kein 0.15.1) | Erledigt |
+| EduKSX-Glossary überspringt 0.15.0 und wartet mit dem Update auf 0.16.0 (#616) | Offen |
 | EduKSX-Ident prüft vor der Übernahme von 0.15.0 seine Antwort zur Herkunft: Beendete Zuweisungen (`expired`, `revoked`) gelten nur noch in der verkürzten Form (IA16), sonst antwortet Ident mit 404 | Offen |
 | Module anpassen: siehe «Im Modul» im CHANGELOG zu 0.15.0; Registry stellt `compareRights()` und `ManagedAccount::$privileged` auf `AccountRank` um (Registry #532) | Offen |
 | In EduKSX-Architektur nachführen: KONZEPT-MODULVORLAGE §4.4a (#567), BA20 (#496): [Architektur #502](https://github.com/MarkusKeller8200/EduKSX-Architektur/issues/502) | Offen |
