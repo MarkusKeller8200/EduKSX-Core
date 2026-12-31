@@ -7,6 +7,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Modulliste über die Umgebung (#522):** `EDUKSX_MODULES` setzt die Module für den Modulwechsel als JSON und ersetzt `eduksx.modules`. http ist
+  nur für `localhost` erlaubt; Adressen mit Zugangsdaten sind ungültig. Fehler zeigt die neue Systemprüfung `modules`. Keine Migration.
+  **Im Modul:** bei eigener Liste `eduksx.system.checks` die Prüfung ergänzen.
 - **Sicherheitsprotokoll nach Art der handelnden Stelle filtern (#515):** `SecurityLogReader` und `AuditLog` nehmen den Filter `actor_type` mit
   fester Liste an, zum Beispiel `operator` für die Handlungen des Betriebs. Unbekannte Werte werden abgewiesen. Keine Migration. **Im Modul:**
   eigene Abfragen auf die Tabelle ersetzen.

@@ -105,6 +105,14 @@ Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail
 `ModuleSwitcher` (`key`, `name`, `url`, `icon`); ungültige und doppelte Einträge fallen weg, `problems()` nennt sie. Nur
 Angaben zum Modul, keine zur Person. `@experimental`.
 
+Über die Umgebung (#522), zum Beispiel aus EduKSX-Suite: `EDUKSX_MODULES` enthält dieselben Angaben als JSON. Gesetzt gilt nur
+diese Liste, `modules` nicht. http ist nur für `localhost` erlaubt. Ungültige Angaben fallen weg, die Anwendung läuft weiter und
+die Systemprüfung `modules` nennt den Fehler (bei eigener Liste `eduksx.system.checks` ergänzen).
+
+```dotenv
+EDUKSX_MODULES='[{"module":"glossary","name":"Glossary","url":"https://glossary.example.ch"}]'
+```
+
 Stufe 2 (#232): Mit `eduksx.federation.ident_provider` und `eduksx.modules_from_ident.url` holt Core die Liste bei jeder
 Anmeldung über den Ident-Anbieter einmal bei Ident (`GET /api/v1/me/modules?organization=…` mit dem Access-Token dieser
 Anmeldung, höchstens 2 Sekunden) und legt sie in der Sitzung der Person ab (`Platform\IdentModules`). Das Token wird
