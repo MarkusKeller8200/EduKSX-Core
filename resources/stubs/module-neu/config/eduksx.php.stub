@@ -1,0 +1,41 @@
+<?php
+
+/*
+| Einstellungen von eduksx/core für dieses Modul. Angelegt von eduksx:module-init. Hier steht nur, was vom Core abweicht;
+| alle Schlüssel mit Erklärung: vendor/eduksx/core/config/eduksx.php. Ein Schlüssel der obersten Ebene ersetzt den des Core
+| ganz (z. B. `manifest`).
+*/
+return [
+    // Modulschlüssel aus dem Modulregister, unveränderlich
+    'module' => env('EDUKSX_MODULE', '{{module}}'),
+
+    'manifest' => [
+        'name' => env('EDUKSX_MODULE_NAME', '{{Module}}'),
+        'operation_mode' => 'central',          // central | isolated | internal
+        'api_versions' => ['v1'],
+        'scopes_offered' => [],                 // z. B. '{{module}}:items.read'
+        'scopes_required' => [],
+        'roles' => [],
+        'events_emitted' => [],
+        'events_consumed' => [],
+        // Höchste Stufe der Felder (Kanton ZH): «confidential» wegen Passwort und Token in `users`. Führt das Modul keine
+        // lokalen Passwörter, genügt allenfalls «internal»; der Konformitätstest prüft es.
+        'classification' => 'confidential',
+        'data_license' => null,
+        'standards' => ['db' => '{{db_standard}}', 'api' => '{{api_standard_full}}'],
+        'urls' => [],
+        'ui' => null,
+    ],
+
+    // Rechte und Rollen: nach jeder Änderung `php artisan eduksx:rollen-rechte` ausführen
+    'access' => [
+        'abilities' => [
+            // 'items.read' => ['scope_action' => 'read', 'label' => 'Einträge lesen'],
+        ],
+        'roles' => [
+            'reader' => [],
+            'editor' => ['reader'],
+            'admin' => ['editor'],
+        ],
+    ],
+];

@@ -913,8 +913,16 @@ Leere JSON-Objekte als `(object) []` übergeben. Aktualisieren nur mit
 an, was fehlt: `docs/NACHWEIS-ISMS.md`, `docs/DATENSCHUTZ-VERZEICHNIS.md`, `docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md`,
 `openapi/<modul>-v1.json`, `tests/Feature/ConformanceTest.php`, `.spectral.yaml`, `phpstan.neon` (Stufe 8, Larastan) und die
 Skripte `lint`, `analyse`, `test`, `test:coverage`, `ci:check` in `composer.json`. Bestehende Dateien und Skripte bleiben, Abweichungen
-von der Vorlage werden gemeldet; der Befehl ist wiederholbar, `--dry-run` zeigt nur an. Herkunft der Vorlagen:
-`resources/stubs/module/SOURCE.json`.
+von der Vorlage werden gemeldet; der Befehl ist wiederholbar, `--dry-run` zeigt nur an.
+
+In einem neuen Laravel-Projekt ist der Konformitätstest danach ohne Handarbeit grün (#567). Der Befehl legt zusätzlich
+`config/eduksx.php` (Modulschlüssel, Klassifizierung, Standards, Standardrollen), `app/Providers/EduksxServiceProvider.php`
+(Art, Datenklassen und Beschreibung der Tabelle `users`) und `docs/ROLLEN-RECHTE.md` an und passt an:
+`bootstrap/app.php` (`Problem::register()`), `config/logging.php` (Maskierung am Kanal `stack`), die Migration von `users`
+(UUID, Bearbeitungsstand, `StrictSchema::harden()`), `app/Models/User.php` und `bootstrap/providers.php`. Danach
+`php artisan migrate:fresh` ausführen, weil Laravel die lokale Datenbank schon angelegt hat. Hat das Modul bereits eigene
+Migrationen, bleibt `users` unberührt; was sich nicht anpassen lässt, nennt der Befehl mit «von Hand ergänzen».
+Herkunft der Vorlagen: `resources/stubs/module/SOURCE.json`.
 
 ### Archivangebot
 

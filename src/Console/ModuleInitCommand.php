@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Console;
 
+use EduKSX\Core\Access\AbilityMatrix;
 use EduKSX\Core\Module;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
@@ -10,7 +11,8 @@ use JsonException;
 /**
  * Grundgerüst eines Moduls nach der Modulvorlage 4.2 (EduKSX-Architektur, KONZEPT-MODULVORLAGE): schreibt nur
  * Dateien, die es noch nicht gibt, meldet Abweichungen bei bestehenden und ist wiederholbar. Teile aus dem
- * Blueprint (.github, Dockerfile) und das Erzeugen der Rollen-Rechte-Matrix (eduksx:rollen-rechte) gehören nicht dazu.
+ * Blueprint (.github, Dockerfile) gehören nicht dazu. In einem neuen Laravel-Projekt ist der Konformitätstest danach grün
+ * (#567): Der Befehl passt auch die Dateien von Laravel an ({@see ModuleSetup}) und legt die erste Rollen-Rechte-Matrix an.
  *
  * @internal
  */
@@ -33,15 +35,34 @@ final class ModuleInitCommand extends Command
         'ci:check' => ['@lint', '@analyse', '@test:coverage'],
     ];
 
+    /** Skript «test», wie Laravel es anlegt: gleichwertig, keine Abweichung. */
+    private const LARAVEL_TEST = ['@php artisan config:clear --ansi @no_additional_args', '@php artisan test'];
+
     public function handle(Filesystem $files): int
     {
         $module = Module::key();
         $dry = (bool) $this->option('dry-run');
-        $stubs = self::stubPath();
-        $replace = ['{{module}}' => $module, '{{Module}}' => ucfirst($module), '{{api_standard}}' => self::minor(Module::STANDARDS['api'])];
-        $deviations = 0;
+        $new = ModuleSetup::isNew($files, base_path());
+        $deviations = $this->stubs($files, self::stubPath(), $module, $dry);
+        if ($new) {
+            $deviations += $this->stubs($files, self::stubPath().'-neu', $module, $dry);
+        }
+        $deviations += $this->setup($files, $new, $dry);
+        $deviations += $this->composerScripts($files, $dry);
 
-        foreach ($files->allFiles($stubs, true) as $stub) {
+        $this->info($deviations === 0 ? 'Modulvorlage vollständig.' : "{$deviations} Abweichung(en) von der Vorlage – bitte prüfen.");
+        $this->nextSteps($files, $new, $dry);
+
+        return self::SUCCESS;
+    }
+
+    /** Vorlagen eines Ordners anlegen, wo sie fehlen. Gibt die Zahl der Abweichungen zurück. */
+    private function stubs(Filesystem $files, string $folder, string $module, bool $dry): int
+    {
+        $replace = ['{{module}}' => $module, '{{Module}}' => ucfirst($module), '{{api_standard}}' => self::minor(Module::STANDARDS['api']),
+            '{{api_standard_full}}' => Module::STANDARDS['api'], '{{db_standard}}' => Module::STANDARDS['db']];
+        $deviations = 0;
+        foreach ($files->allFiles($folder, true) as $stub) {
             $relative = str_replace('\\', '/', $stub->getRelativePathname());
             if ($relative === 'SOURCE.json') {
                 continue;
@@ -64,11 +85,57 @@ final class ModuleInitCommand extends Command
             }
         }
 
-        $deviations += $this->composerScripts($files, $dry);
+        return $deviations;
+    }
 
-        $this->info($deviations === 0 ? 'Modulvorlage vollständig.' : "{$deviations} Abweichung(en) von der Vorlage – bitte prüfen.");
+    /** Dateien von Laravel anpassen ({@see ModuleSetup}); was sich nicht anpassen lässt, wird genannt. */
+    private function setup(Filesystem $files, bool $new, bool $dry): int
+    {
+        $deviations = 0;
+        foreach (ModuleSetup::steps($new) as $step) {
+            $path = base_path($step['file']);
+            $content = $files->exists($path) ? $files->get($path) : '';
+            if (str_contains($content, $step['done'])) {
+                $this->line('unverändert: '.$step['file']);
 
-        return self::SUCCESS;
+                continue;
+            }
+            $changed = ModuleSetup::apply($content, $step['edits']);
+            if ($changed === null) {
+                $deviations++;
+                $this->warn('von Hand ergänzen: '.$step['file'].': '.$step['manual']);
+
+                continue;
+            }
+            if (! $dry) {
+                $files->put($path, $changed);
+            }
+            $this->line(($dry ? 'würde anpassen: ' : 'angepasst: ').$step['file']);
+        }
+
+        return $deviations;
+    }
+
+    /** Erste Rollen-Rechte-Matrix aus der eben angelegten Einstellung, dann die nächsten Schritte. */
+    private function nextSteps(Filesystem $files, bool $new, bool $dry): void
+    {
+        $config = base_path('config/eduksx.php');
+        $matrix = base_path(AbilityMatrix::DEFAULT_PATH);
+        if ($new && ! $dry && $files->exists($config) && ! $files->exists($matrix)) {
+            $access = ((array) $files->getRequire($config))['access'] ?? null;
+            if (is_array($access)) {
+                config(['eduksx.access' => $access]);
+                $files->ensureDirectoryExists(dirname($matrix));
+                $files->put($matrix, AbilityMatrix::markdown());
+                $this->line('angelegt: '.AbilityMatrix::DEFAULT_PATH);
+            }
+        }
+        $this->line('Nächste Schritte:');
+        if ($new) {
+            $this->line('- php artisan migrate:fresh (nur in der Entwicklung; löscht die lokale Datenbank, die Laravel schon angelegt hat)');
+        }
+        $this->line('- Rechte und Rollen in config/eduksx.php unter «access» festlegen, dann php artisan eduksx:rollen-rechte');
+        $this->line('- composer ci:check');
     }
 
     /**
@@ -121,7 +188,7 @@ final class ModuleInitCommand extends Command
             if (! array_key_exists($name, $scripts)) {
                 $scripts[$name] = $command;
                 $added[] = $name;
-            } elseif ($scripts[$name] !== $command) {
+            } elseif ($scripts[$name] !== $command && ! ($name === 'test' && $scripts[$name] === self::LARAVEL_TEST)) {
                 $deviations++;
                 $this->warn("composer.json: Skript «{$name}» weicht von der Vorlage ab (bleibt).");
             }
