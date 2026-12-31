@@ -723,6 +723,21 @@ $antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold
 AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
 ```
 
+**Geschützten Wert einzeln anzeigen (#556):** `Access\ProtectedValues` prüft das Leserecht der Feldgruppe (`read_protected` oder
+`read_sensitive`), schreibt genau einen Eintrag mit Feld und Zweck und liest erst dann den Wert. Lässt sich der Eintrag nicht schreiben,
+gibt es keinen Wert. Besonders schützenswerte Felder verlangen einen zweiten Faktor, höchstens 15 Minuten alt, und einen Zweck aus der festen
+Liste in `eduksx.protected_values`. Datensatz, Feld und Zweck stehen im Inhalt der Anfrage (POST), nie in der Adresse:
+
+```php
+Route::post('/lernende/geschuetzt', function (Request $request) {
+    $lernende = Pupil::findOrFail($request->input('record'));   // zuerst Mandant und Leserecht prüfen
+    return ProtectedValues::respond($request, $claim, 'pupils.read_protected', 'ahv_number', $lernende->id, $lernende->scopes(), fn () => $lernende->ahv_number);
+});
+$feld = ProtectedValues::describe($claim, 'pupils.read_protected', 'ahv_number', $id, $bereiche);   // Knopf ja oder nein; nie, ob ein Wert vorhanden ist
+```
+
+Test im Modul: `assertProtectedValuesConform()`. Den Knopf liefert `@eduksx/ui`.
+
 **Auskunft an eine Person (#434):** Die Schule gibt sie. `AuditLog::subject()` liefert ihre Einträge und nennt in `scope` den
 Umfang; den Teil ohne Organisation liefert der Plattformbetrieb zu (`platformSubject()`), Einträge anderer Schulen sieht sie
 nie. Mit `unlinked` meldet die Auskunft, dass zu Konto oder Kennung aus Ident die Verknüpfung fehlt und Einträge fehlen können.

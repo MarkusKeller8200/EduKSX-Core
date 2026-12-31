@@ -24,4 +24,5 @@ return [
     'event_failed' => 'Événement non traité.',
     'step_up_required' => 'Confirmation avec le deuxième facteur requise.',
     'processing_restricted' => 'Le traitement de cet enregistrement est limité.',
+    'purpose_missing' => 'Veuillez choisir un but dans la liste.',
 ];

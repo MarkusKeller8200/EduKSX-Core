@@ -25,7 +25,8 @@ use LogicException;
  * - Prüfpunkt (letzter Hash) täglich ausserhalb der Datenbank: Befehl `eduksx:sicherheitsprotokoll` schreibt ihn ins
  *   Protokoll (Protokollspeicher des Betriebs, Leitstand).
  * - Jeder Eintrag geht zusätzlich als Kopie ins Anwendungsprotokoll (`eduksx.security.<aktion>`): Aktion,
- *   Organisation, Art der handelnden Stelle und Zählwerte, keine Kennungen aus den Angaben.
+ *   Organisation, Art der handelnden Stelle und Zählwerte, keine Kennungen aus den Angaben. Bei der Anzeige eines geschützten
+ *   Werts nur Aktion und Anzahl (#556).
  * - Angaben (`details`) werden maskiert; Inhalte, Tokens und Geheimnisse gehören nie hinein.
  * - Ziel (`target`) und Ergebnis (`result`) sind eigene Felder und Teil der Kette, sobald die Tabelle die Spalten
  *   dazu hat (Migration 2026_12_18_000500); ohne sie stehen beide in den Angaben.
@@ -190,6 +191,12 @@ final class SecurityLog
             }
         }
 
+        if (($details['display'] ?? null) === true) {
+            // Anzeige eines geschützten Werts (KONZEPT-PROTOKOLLIERUNG §3a, #556): beim Betrieb nur Zeitpunkt, Art und Anzahl
+            Log::info('eduksx.security.'.$action, ['details' => ['display' => true, 'count' => is_int($details['repeated'] ?? null) ? $details['repeated'] : 1]]);
+
+            return $eventId;
+        }
         $counts = array_filter($details, fn (mixed $v): bool => is_int($v) || is_float($v) || is_bool($v));
         Log::info('eduksx.security.'.$action, array_filter([
             'security_event_id' => $eventId,

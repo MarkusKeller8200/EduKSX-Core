@@ -24,4 +24,5 @@ return [
     'event_failed' => 'Evento non elaborato.',
     'step_up_required' => 'Conferma con il secondo fattore necessaria.',
     'processing_restricted' => 'Il trattamento di questo record è limitato.',
+    'purpose_missing' => 'Scegliere uno scopo dall’elenco.',
 ];

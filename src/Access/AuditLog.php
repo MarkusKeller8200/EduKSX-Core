@@ -146,7 +146,7 @@ final class AuditLog
      * Auskunft.
      *
      * @param  string  $reference  interne Referenz des Datensatzes, UUID oder ULID
-     * @return array{entries: list<array{occurred_at: string, action: string, by: string, ability: string|null, category: string|null, recipient: string|null, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, services: list<array{event_id: string, occurred_at: string, action: string, service: string, scopes: list<string>, result: string, count: int|null, bulk: bool}>, bulk: int, complete: bool} `bulk`: Massenabrufe von Diensten, in denen der Datensatz enthalten sein kann
+     * @return array{entries: list<array{occurred_at: string, action: string, by: string, ability: string|null, category: string|null, recipient: string|null, field: string|null, purpose: string|null, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, services: list<array{event_id: string, occurred_at: string, action: string, service: string, scopes: list<string>, result: string, count: int|null, bulk: bool}>, bulk: int, complete: bool} `bulk`: Massenabrufe von Diensten, in denen der Datensatz enthalten sein kann
      *
      * @throws AssignmentRefused ohne das Recht oder ohne gültige Referenz
      */

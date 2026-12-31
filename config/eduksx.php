@@ -241,6 +241,14 @@ return [
     'access_combinations' => [],
 
     /*
+    | Geschützte Werte einzeln anzeigen (Access\ProtectedValues; EduKSX-Architektur KONZEPT-ROLLEN §5, #556): je Leserecht einer Feldgruppe die
+    | Felder, bei besonders schützenswerten Feldern (`read_sensitive`) dazu die festen Zwecke. Alles als Codes, nie Freitext:
+    | ['pupils.read_protected' => ['fields' => ['ahv_number']],
+    |  'pupils.read_sensitive' => ['fields' => ['diagnosis'], 'purposes' => ['support_planning']]].
+    */
+    'protected_values' => [],
+
+    /*
     | Anpassbare Zuordnung Funktionsrolle → Modulrollen je Organisation (docs/KONZEPT-ROLLEN.md «Anpassung durch die
     | Schule»; Access\RoleMappings). Nur im lokalen Betrieb; braucht die Tabelle `access_mappings`
     | (php artisan vendor:publish --tag=eduksx-access-assignment-migrations) und das Sicherheitsprotokoll.

@@ -24,4 +24,5 @@ return [
     'event_failed' => 'Event not processed.',
     'step_up_required' => 'Confirmation with the second factor required.',
     'processing_restricted' => 'Processing of this record is restricted.',
+    'purpose_missing' => 'Please choose a purpose from the list.',
 ];

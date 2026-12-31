@@ -50,6 +50,27 @@ final class AccessCheck
     }
 
     /**
+     * Wie {@see decide()}, für die Anzeige eines einzelnen geschützten Werts (#556): ein Eintrag mit Feld und Zweck, auch bei einem besonders
+     * schützenswerten Recht mit der Referenz des Datensatzes. `$refuse` nennt nach dem Recht weitere Gründe, nichts anzuzeigen.
+     *
+     * @internal für {@see ProtectedValues}
+     *
+     * @param  array{field: string, purpose?: string}  $display
+     * @param  Closure(): ?string  $refuse
+     */
+    public static function reveal(RoleClaim $claim, AccessRequest $request, array $display, Closure $refuse): AccessDecision
+    {
+        [$decision, $extra] = self::evaluate($claim, $request, $claim->hasFreshSecondFactor(CarbonImmutable::now('UTC')));
+        $records = self::records($request->records);
+        $reason = $decision->allowed ? ($records === [] ? AccessDecision::RECORDS_MISSING : $refuse()) : null;
+        if ($reason !== null) {
+            $decision = new AccessDecision(false, $reason, $decision->ability);
+        }
+
+        return self::audited($decision, $claim, 'organization', [...$extra, 'records' => $records, ...$display, 'display' => true]);
+    }
+
+    /**
      * Gilt das Recht voraussichtlich? Nur für die Anzeige (Knopf, Menüpunkt; E107, #431): dieselbe Rechnung wie
      * {@see decide()}, ohne Eintrag im Protokoll. Der zweite Faktor gilt dabei als bestätigt, weil ihn erst die Aktion
      * verlangt. Gibt nie einen Zugriff frei; vor der Aktion prüft decide() bzw. das Gate. Module nutzen

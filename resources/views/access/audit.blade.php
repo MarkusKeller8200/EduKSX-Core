@@ -208,7 +208,7 @@
                             </td>
                             <td>{{ $entry['action'] }}</td>
                             <td>{{ __('eduksx::access.audit_record_by_'.(in_array($entry['by'], ['service', 'module', 'system', 'console'], true) ? 'service' : 'person')) }}</td>
-                            <td>{{ implode(', ', array_filter([$entry['ability'], $entry['category'], $entry['recipient']])) ?: '–' }}</td>
+                            <td>{{ implode(', ', array_filter([$entry['ability'], $entry['field'], $entry['purpose'] ?? $entry['category'], $entry['recipient']])) ?: '–' }}</td>
                             <td>{{ $entry['result'] !== null ? __('eduksx::access.audit_result_'.$entry['result']) : '–' }}</td>
                         </tr>
                     @endforeach

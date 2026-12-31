@@ -31,6 +31,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   haben, und exportiert sie (`AuditLog::services()`, `exportServices()`). Die Migration von #301 genügt.
 - **Auskunft zu einem Datensatz (#299):** `AuditLog::record()` und die Seite «Protokoll» nennen zu einer internen Referenz die Zugriffe auf Felder mit
   erhöhtem Schutz, die Bekanntgaben und die Zugriffe von Diensten, ohne Inhalt und ohne handelnde Person. Keine Migration.
+- **Geschützte Werte einzeln anzeigen (#556):** `Access\ProtectedValues` zeigt einen Wert erst nach dem Klick, nach geprüftem Recht und mit genau einem
+  Eintrag im Sicherheitsprotokoll, der den Wert nie nennt. **Im Modul:** Felder und Zwecke in `eduksx.protected_values` eintragen, eine Route mit
+  POST ohne Kennung in der Adresse anlegen, `assertProtectedValuesConform()` aufnehmen. Keine Migration.
 
 ### Geändert
 - **Gelöste Verknüpfung (#557):** Der Eintrag im Sicherheitsprotokoll bleibt bis zum Ende der Sperre, neu höchstens 5 statt 10 Jahre ab dem Lösen, auch
