@@ -432,6 +432,7 @@ final class CoreDescriptions
             'executed' => ['Ausgeführt', 'Anzahl Löschungen und Entzüge aus Schritt 2'],
             'failed' => ['Fehler', 'Anzahl Schritte, die im Modul scheiterten'],
             'without_membership' => ['Ohne Zugehörigkeit', 'verknüpfte Konten ohne Zugehörigkeit, nicht angefragt (Auflage C7)'],
+            'declined_unknown' => ['Davon in Ident nicht mehr vorhanden', 'Letzte Konten der Verwaltung, die offen bleiben, obwohl Ident sie nicht mehr kennt (BA20); nur die Anzahl'],
             'only_unknown' => ['Nur unbekannt zählt', 'Konten, für die ein Austritt in Ident nicht zählt (BA19); nur die Anzahl'],
             'declined' => ['Nicht gesperrt', 'Konten, die das Modul absichtlich nicht sperrt (BA20); nur die Anzahl'],
             'decided_at' => ['Entschieden am', 'Zeitpunkt von Freigabe oder Verwerfen (BA16)'],

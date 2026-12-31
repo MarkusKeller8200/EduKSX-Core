@@ -114,7 +114,7 @@ final class IdentReconciliationExceptionsTest extends TestCase
         $this->assertSame([], self::actions('%membership%'));
         $row = DB::table(IdentReconciliation::RUNS)->orderByDesc('id')->first();
         $this->assertSame([0, 0, 0, 1], [(int) $row->removed, (int) $row->unassigned, (int) $row->new_removed, (int) $row->only_unknown]);
-        $this->assertSame(['only_unknown' => 1, 'declined' => 0], IdentReconciliation::exceptions());
+        $this->assertSame(['only_unknown' => 1, 'declined' => 0, 'declined_unknown' => 0], IdentReconciliation::exceptions());
         $this->assertStringContainsString('Für 1 Konto zählt ein Austritt in Ident nicht', self::texts('ok')[1]);
         $this->artisan('eduksx:bestandsabgleich', ['--status' => true])->expectsOutputToContain('für die ein Austritt nicht zählt: 1')->assertSuccessful();
         $this->assertStringNotContainsString(self::A, (string) json_encode(IdentReconciliation::health()));
@@ -181,7 +181,7 @@ final class IdentReconciliationExceptionsTest extends TestCase
     /** Nach dem Zurückspielen endet der Pflichtlauf trotz des letzten Kontos der Verwaltung. */
     public function test_declined_account_does_not_hold_the_mandatory_run(): void
     {
-        $this->accounts->declines = [self::A];
+        $this->accounts->lastAdmins = [self::A];
         $this->ident = ['sub-a|'.self::ORG => 'unknown', 'sub-b|'.self::ORG => 'unknown'];
         $warnings = [];
         Log::listen(function ($message) use (&$warnings): void {
@@ -192,12 +192,13 @@ final class IdentReconciliationExceptionsTest extends TestCase
         $this->assertFalse(IdentReconciliation::restorePending());
         $this->assertFalse(IdentReconciliation::loginBlocked(self::A));
         $this->assertTrue(IdentReconciliation::loginBlocked(self::B));
-        $this->assertSame(['accounts' => 1], $warnings['eduksx.ident_reconciliation.declined'] ?? null);
+        $this->assertSame(['accounts' => 1, 'unknown' => 1], $warnings['eduksx.ident_reconciliation.declined'] ?? null);
         $event = DB::table('security_events')->where('action', 'account.suspension_declined')->sole();
         $this->assertSame(['reconciliation', 'unknown'], [json_decode((string) $event->details, true)['origin'], json_decode((string) $event->details, true)['status']]);
-        $this->assertSame(['only_unknown' => 0, 'declined' => 1], IdentReconciliation::exceptions());
-        $this->assertStringContainsString('1 Konto sperrt das Modul absichtlich nicht', implode(' ', self::texts('warning')));
-        $this->artisan('eduksx:bestandsabgleich', ['--status' => true])->expectsOutputToContain('absichtlich nicht gesperrt: 1')->assertSuccessful();
+        $this->assertSame(['only_unknown' => 0, 'declined' => 1, 'declined_unknown' => 1], IdentReconciliation::exceptions());
+        $this->assertStringContainsString('1 Konto bleibt offen und ungelöscht, obwohl Ident die Person nicht mehr kennt', implode(' ', self::texts('warning')));
+        $this->assertStringNotContainsString('sperrt das Modul absichtlich nicht', implode(' ', self::texts('warning')));
+        $this->artisan('eduksx:bestandsabgleich', ['--status' => true])->expectsOutputToContain('absichtlich nicht gesperrt: 1')->expectsOutputToContain('in Ident nicht mehr vorhanden: 1')->assertSuccessful();
 
         // kein Schritt 2, solange das Modul ablehnt; jede Ablehnung steht im Protokoll
         $this->later(25);
@@ -207,7 +208,7 @@ final class IdentReconciliationExceptionsTest extends TestCase
         $this->assertCount(2, self::actions('account.suspension_declined'));
 
         // geklärt: ab jetzt wie jedes Konto, mit neuer Bestätigung
-        $this->accounts->declines = [];
+        $this->accounts->lastAdmins = [];
         $this->later(1);
         $this->assertSame([1, 0], [($run = IdentReconciliation::run())['suspended'], $run['executed']]);
         $this->assertSame(0, IdentReconciliation::exceptions()['declined']);
@@ -230,12 +231,14 @@ final class IdentReconciliationExceptionsTest extends TestCase
             $id = "0193a1b2-0000-7000-8000-0000000a00{$i}";
             $this->account($id, "sub-{$i}");
             $this->accounts->declines[] = $id;
-            $this->ident["sub-{$i}|".self::ORG] = $i < 15 ? 'removed' : 'unknown';
+            $this->ident["sub-{$i}|".self::ORG] = $i < 15 ? 'removed' : 'unassigned';
         }
         $run = IdentReconciliation::run();
         $this->assertSame([false, 0, 0], [$run['held'], $run['suspended'], $run['failed']]);
         $this->assertSame(10, IdentReconciliation::exceptions()['declined']);
-        $this->assertCount(5, self::actions('membership.suspension_declined'));
+        $this->assertSame(0, IdentReconciliation::exceptions()['declined_unknown']);
+        $this->assertStringContainsString('10 Konten sperrt das Modul absichtlich nicht', implode(' ', self::texts('warning')));
+        $this->assertCount(10, self::actions('membership.suspension_declined'));
         $row = DB::table(IdentReconciliation::RUNS)->first();
         $this->assertSame([0, 0], [(int) $row->new_unknown, (int) $row->new_removed]);
     }
@@ -269,23 +272,76 @@ final class IdentReconciliationExceptionsTest extends TestCase
         $this->assertSame([0, 1], [$run['executed'], $run['failed']]);
     }
 
+    /** Ein Fehler in Schritt 1 gegenüber einer Organisation hält Schritt 2 auch gegenüber der anderen auf (#623). */
+    public function test_failure_at_one_organization_stops_the_second_step_everywhere(): void
+    {
+        $this->accounts->memberships[self::A] = [self::ORG, self::ORG2];
+        $this->ident = ['sub-a|'.self::ORG => 'removed'];
+        IdentReconciliation::run();
+        $this->accounts->breaks = [self::A];
+        $this->ident['sub-a|'.self::ORG2] = 'removed';
+        $this->later(25);
+        $this->assertSame([0, 1], [($run = IdentReconciliation::run())['executed'], $run['failed']]);
+        $this->accounts->breaks = [];
+        $this->later(1);
+        $this->assertSame([1, 1, 0], [($run = IdentReconciliation::run())['executed'], $run['suspended'], $run['failed']]);
+    }
+
+    /** Kennt Ident das Konto nicht mehr, genügt eine gewöhnliche Ablehnung nicht: Die Löschung unterbliebe ohne Frist (#623). */
+    public function test_unknown_needs_the_last_administrator(): void
+    {
+        $this->accounts->declines = [self::A];
+        $this->ident = ['sub-a|'.self::ORG => 'unknown'];
+        IdentReconciliation::markRestored();
+        $this->assertTrue(IdentReconciliation::restorePending());
+        $this->assertSame(1, IdentReconciliation::run()['failed']);
+        $this->assertSame([], self::actions('account.suspension_declined'));
+        $this->assertSame(0, IdentReconciliation::exceptions()['declined']);
+    }
+
+    /** Zwei «letzte» Konten derselben Organisation widersprechen sich; in verschiedenen sind sie möglich (#623). */
+    public function test_one_last_administrator_per_organization(): void
+    {
+        $this->accounts->lastAdmins = [self::A, self::B];
+        $this->ident = ['sub-a|'.self::ORG => 'unknown', 'sub-b|'.self::ORG => 'unknown'];
+        $this->assertSame(1, IdentReconciliation::run()['failed']);
+        $this->assertSame(1, IdentReconciliation::exceptions()['declined_unknown']);
+
+        $this->accounts->memberships[self::B] = [self::ORG2];
+        $this->ident = ['sub-a|'.self::ORG => 'unknown', 'sub-b|'.self::ORG2 => 'unknown'];
+        $this->later(1);
+        $this->assertSame(0, IdentReconciliation::run()['failed']);
+        $this->assertSame(2, IdentReconciliation::exceptions()['declined_unknown']);
+    }
+
+    /** Ohne Sicherheitsprotokoll bliebe eine Ablehnung unbemerkt und gilt darum als Fehler (#623). */
+    public function test_declining_needs_the_security_log(): void
+    {
+        $this->accounts->declines = [self::A];
+        $this->ident = ['sub-a|'.self::ORG => 'removed'];
+        Schema::drop('security_events');
+        $this->assertSame(1, IdentReconciliation::run()['failed']);
+        $this->assertSame(0, IdentReconciliation::exceptions()['declined']);
+    }
+
     /** Ohne die neuen Spalten bleibt alles wie bisher; eine Ablehnung wäre sonst unbemerkt. */
     public function test_without_the_migration(): void
     {
         Schema::table(IdentReconciliation::RUNS, fn (Blueprint $t) => $t->dropColumn('only_unknown'));
         Schema::table(IdentReconciliation::RUNS, fn (Blueprint $t) => $t->dropColumn('declined'));
+        Schema::table(IdentReconciliation::RUNS, fn (Blueprint $t) => $t->dropColumn('declined_unknown'));
         $this->assertStringContainsString('Spalten des Bestandsabgleichs fehlen', (string) IdentReconciliation::misconfiguration());
 
         Federation::accountsUsing(new ReconciledAccounts);
         $this->assertNull(IdentReconciliation::misconfiguration());
         $this->assertSame('ok', IdentReconciliation::run()['result']);
-        $this->assertSame(['only_unknown' => 0, 'declined' => 0], IdentReconciliation::exceptions());
+        $this->assertSame(['only_unknown' => 0, 'declined' => 0, 'declined_unknown' => 0], IdentReconciliation::exceptions());
 
         $declining = new class extends ReconciledAccounts
         {
             public function suspend(string $accountId, ?string $organizationId): void
             {
-                throw new SuspensionDeclined;
+                throw SuspensionDeclined::lastAdministrator();
             }
         };
         $declining->memberships = $this->accounts->memberships;
@@ -319,6 +375,9 @@ final class ExceptionAccounts extends ReconciledAccounts implements IgnoresDepar
     public array $declines = [];
 
     /** @var list<string> */
+    public array $lastAdmins = [];
+
+    /** @var list<string> */
     public array $breaks = [];
 
     public function onlyUnknownCounts(array $accountIds): array
@@ -330,6 +389,9 @@ final class ExceptionAccounts extends ReconciledAccounts implements IgnoresDepar
     {
         if (in_array($accountId, $this->declines, true)) {
             throw new SuspensionDeclined;
+        }
+        if (in_array($accountId, $this->lastAdmins, true)) {
+            throw SuspensionDeclined::lastAdministrator();
         }
         if (in_array($accountId, $this->breaks, true)) {
             throw new \RuntimeException('Fehler');
