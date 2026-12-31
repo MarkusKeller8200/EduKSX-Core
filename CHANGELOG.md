@@ -7,6 +7,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Bausteine ausprobieren (#613):** Acht Karten auf «Was Core mitbringt» führen mit «Ausprobieren» zur bedienbaren Seite in der Test-UI von
+  EduKSX-UI. Keine Anpassung im Modul.
+
+## [0.16.0] – 2026-12-31
+
+### Hinzugefügt
 - **Passkey-Pflicht für lokale Konten (#424, Teil 1; KONZEPT-ANMELDUNG §3d; Rollenkonzept 1.69, E124, F140):** Lokale Konten richten innert 30 Tagen
   einen Passkey ein, privilegierte innert 7. Danach öffnet das Passwort allein keine Sitzung mehr, nach weiteren 90 Tagen wird das Konto
   gesperrt. Dazu gehören Einrichten, Wiederherstellen bei verlorenem Gerät und befristete Ausnahmen mit dem neuen Recht
@@ -18,8 +24,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   abgewiesen. Bisher fiel das erst bei der Anmeldung auf.
 - **Seite «Was Core mitbringt» (#613):** `site/bausteine.html` auf GitHub Pages zeigt alle Bausteine mit Kurzbeschreibung und der Angabe, ob sie
   für ein Modul Pflicht sind, die meisten mit Vorschau. Texte und Labels stehen je Bereich unter `angebot` in `tests/bausteine.php`. Keine Anpassung im Modul.
-- **Bausteine ausprobieren (#613):** Acht Karten auf «Was Core mitbringt» führen mit «Ausprobieren» zur bedienbaren Seite in der Test-UI von
-  EduKSX-UI. Keine Anpassung im Modul.
 - **Seiten für Administration, System und Entwickler aus dem Core (#600 bis #606):** Navigation, Rollen und Rechte, Sitemap, Systemzustand,
   Umgebungsvariablen, Datenbankschema und API-Beschreibung (Scalar und Swagger UI). Der Core liefert Route, Recht und Daten, das Modul die Ansicht;
   jede Seite ist einzeln einzuschalten und verlangt ein eigenes Recht. **Im Modul:** `eduksx.admin_pages` einrichten,
@@ -62,7 +66,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Protokoll der Servicekonten (#301, #558):** Einträge lassen sich nicht mehr von Hand ändern oder löschen, haben feste Fristen und beachten einen Halt.
   **Migration:** `php artisan vendor:publish --tag=eduksx-service-account-migrations`, dann `migrate`. **Im Modul:** Endpunkte mit besonders
   schützenswerten Scopes rufen vor der Antwort `ServiceAccessLog::records()` auf, sonst antwortet die API mit 500; eigene Fristen für eigene Aktionen
-  in `eduksx.service_accounts.audit_months`; prüfen mit `assertServiceAccountsConform()`.
+  in `eduksx.service_accounts.audit_months`; prüfen mit `assertServiceAccountsConform()`. Wer `ServiceAccountAudit` bisher in einem eigenen Lauf löscht,
+  entfernt diesen (**Bruch**); das Löschen löst sonst einen Fehler aus.
 - **Eingeschränkte Bearbeitung (#523):** Solange sie gilt, wartet die Löschung; war die Löschfrist abgelaufen, folgt nach dem Aufheben einmal eine
   Nachfrist von 30 Tagen. Nach Fristablauf liegt die Überprüfung höchstens 90 Tage voraus und jede Verlängerung braucht eine zweite Person.
   **Migration:** `php artisan vendor:publish --tag=eduksx-processing-restriction-migrations`, dann `migrate`. **Im Modul:** vor jedem Löschen

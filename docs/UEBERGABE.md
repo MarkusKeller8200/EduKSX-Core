@@ -1,6 +1,6 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **31.12.2026** – Version 0.15.0 «Anbindung an Ident und Module»; nächste Version 0.16.0.
+Stand: **31.12.2026** – Version 0.16.0 «Protokoll, Administrationsseiten und Passkey-Pflicht»; nächste Version 0.17.0.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
@@ -13,8 +13,9 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | --- | --- | --- | --- |
 | 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #296, #297, #365, #389, #398, #429, #525, #529, #538, #552 | alle freigegeben (28.12.2026, unten; #552 per eigener Kachel); #365 Punkt 3: zuerst EduKSX-Architektur | Erledigt |
 | 0.15.0 – Anbindung an Ident und Module | #86, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, #559, #560, #561, #562, #563, #566, #567, #568, #608 | alle freigegeben (30. und 31.12.2026) | Erledigt |
-| 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558, Administrationsseiten Etappe 1: #600 bis #606 (#600 zuerst; EduKSX-Architektur KONZEPT-ADMINSEITEN, EduKSX-UI #479 bis #482), dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | alle freigegeben (31.12.2026, unten); #298, #385: zuerst Konzept; #436 vor dem Produktivbetrieb | Offen |
-| 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424, #437 | #98: Entscheid, ob gewünscht; #424: Punkte 1 und 2 umgesetzt (unten); #437: noch `triage`, am 31.12.2026 per Kachel hierher verschoben | Offen |
+| 0.16.0 – Protokoll, Administrationsseiten und Passkey-Pflicht | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558, #600 bis #606, #616, #424 (Punkte 1 und 2) | alle freigegeben; gemeinsame Version per Kachel von Markus vom 31.12.2026 statt einer kleinen 0.16.0 nur mit der Passkey-Pflicht (PR #624, geschlossen) | Erledigt |
+| 0.17.0 – Prüfungen auf test und Nacharbeiten | #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #613 (Seite ansehen), #617, #618, #619, #623, #626, #627 | die Nacharbeiten haben `triage`: vor dem Bau vorlegen | Offen |
+| 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437 | #98: Entscheid, ob gewünscht; #437: noch `triage`, am 31.12.2026 per Kachel hierher verschoben | Offen |
 
 ### Freigabe für 0.16.0 (31.12.2026)
 
@@ -24,28 +25,28 @@ Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #557 | Eintrag zur gelösten Verknüpfung höchstens 5 statt 10 Jahre, auch für bestehende Einträge | Im Test |
-| #390 | Empfänger im Mail-Protokoll nur mit eigenem Recht; Name des Rechts zuerst in EduKSX-Architektur (MV3): `mail_recipients.read` | Im Test |
-| #300 | Bei erhöhtem Schutz genügt die Zweckkategorie des Rechts; im Rollenkonzept festhalten | Im Test |
-| #301, #558 | zusammen bauen: Protokoll der Servicekonten vor dem Löschen schützen, Frist nach DT7, Einsicht der Schule. Das Festhalten der Zugriffe besteht schon (#446) | Im Test |
-| #436 | Zweck und Geschäftsnummer beim Lesen, bei der Auskunft und beim Export der Schule | Im Test |
-| #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Im Test |
-| #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Im Test |
-| #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Im Test |
-| #298, #385 | umgesetzt (Rollenkonzept F141 g bis i), eine Migration, ab Werk aus. Entscheide vom 31.12.2026 per Kachel: Schwellen wie vorgeschlagen; ungewohnte Umgebung an Merkmal und Land; 10 Fehlanmeldungen sperren das Passwort 15 Minuten. Die Kontosperre gilt auch ohne `EDUKSX_ALERTS`. Offen: Beurteilung der Schwellen (EduKSX-Architektur #22), Alarme auf test auslösen (#585) | Im Test |
-| #600 bis #606 | Administrationsseiten Etappe 1 umgesetzt, ab Werk aus. Die Oberfläche folgt mit EduKSX-UI #479 bis #482 | Im Test |
+| #557 | Eintrag zur gelösten Verknüpfung höchstens 5 statt 10 Jahre, auch für bestehende Einträge | Erledigt |
+| #390 | Empfänger im Mail-Protokoll nur mit eigenem Recht; Name des Rechts zuerst in EduKSX-Architektur (MV3): `mail_recipients.read` | Erledigt |
+| #300 | Bei erhöhtem Schutz genügt die Zweckkategorie des Rechts; im Rollenkonzept festhalten | Erledigt |
+| #301, #558 | zusammen bauen: Protokoll der Servicekonten vor dem Löschen schützen, Frist nach DT7, Einsicht der Schule. Das Festhalten der Zugriffe besteht schon (#446) | Erledigt |
+| #436 | Zweck und Geschäftsnummer beim Lesen, bei der Auskunft und beim Export der Schule | Erledigt |
+| #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Erledigt |
+| #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Erledigt |
+| #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Erledigt |
+| #298, #385 | umgesetzt (Rollenkonzept F141 g bis i), eine Migration, ab Werk aus. Entscheide vom 31.12.2026 per Kachel: Schwellen wie vorgeschlagen; ungewohnte Umgebung an Merkmal und Land; 10 Fehlanmeldungen sperren das Passwort 15 Minuten. Die Kontosperre gilt auch ohne `EDUKSX_ALERTS`. Offen: Beurteilung der Schwellen (EduKSX-Architektur #22), Alarme auf test auslösen, beides in #585 | Erledigt |
+| #600 bis #606 | Administrationsseiten Etappe 1 umgesetzt, ab Werk aus. Die Oberfläche folgt mit EduKSX-UI #479 bis #482 | Erledigt |
 | #616 | Kontoverwaltung mit eigener Tabelle `role_requests`; seit PR #620 in `main`, erscheint mit 0.16.0 | Erledigt |
 
 **Im Modul nötig (0.16.0):** `AuditPurpose` bei Abfragen des Protokolls (#436), Recht `mail_recipients.read` (#390), `ServiceAccessLog::records()` bei besonders
 schützenswerten Scopes (#301, #558), `RestrictedDeletions::check()` vor jedem Löschen und ein Grund bei `ProcessingRestrictions::review()` (#523), Konto-ID bei
-`LoginThrottle::hit()` (#385). Einzelheiten im CHANGELOG. **Vor dem Release:** Job «module» in `tests-nacht` von Hand starten und mit dem Lauf nach 0.15.0
-vergleichen.
+`LoginThrottle::hit()` (#385). Einzelheiten im CHANGELOG. Der Job «module» lief vor dem Release: kein
+neuer Fehler im Core.
 
 ### Seite «Was Core mitbringt» (31.12.2026)
 
 | Punkt | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #613 | Seite `site/bausteine.html` mit PR #615 veröffentlicht, Meilenstein 0.16.0. Labels (Pflicht, Pflicht wenn, Freiwillig) von Markus bestätigt; sie sind aus einzelnen Regeln der Konzepte abgeleitet. Neuer Bereich: `angebot` in `tests/bausteine.php` ergänzen, bei eigener Oberfläche eine Vorschau in `site/bausteine.html`, dann `composer bereiche` | Im Test |
+| #613 | Seite `site/bausteine.html` mit PR #615 veröffentlicht, Meilenstein 0.17.0. Labels (Pflicht, Pflicht wenn, Freiwillig) von Markus bestätigt; sie sind aus einzelnen Regeln der Konzepte abgeleitet. Neuer Bereich: `angebot` in `tests/bausteine.php` ergänzen, bei eigener Oberfläche eine Vorschau in `site/bausteine.html`, dann `composer bereiche` | Im Test |
 | EduKSX-UI #484 | Bausteine des Core auf der Testseite bedienbar machen: sieben Seiten sind live. Acht Karten der Übersicht verlinken dorthin (`test_ui` in `tests/bausteine.php`) | Im Test |
 
 ### Freigabe für 0.14.0 (28.12.2026)
@@ -97,7 +98,7 @@ Reihenfolge für den Bau: wie in der Tabelle. Bis #426 je Issue ein Pull Request
 | #563, Schritt 2 | umgesetzt (F139 i bis o), eine Migration (`access_platform_cutover_marks`). Module zeigen drei neue Gründe beim Moduswechsel an und passen eine überschriebene Ansicht `access.platform` an. EduKSX-Ident muss im Token `valid_from` der Plattformrolle nennen, sonst kann niemand bestätigen | Erledigt |
 | #566 | umgesetzt ([Anleitung](ANLEITUNG-MANDANTENTRENNUNG.md)), nichts von selbst eingeschaltet, keine Migration. Vier Tabellen des Core bleiben ohne Richtlinie (Entscheid vom 31.12.2026). Offen: Lasttest vor dem ersten Einsatz, PgBouncer in der CI (Workflows starten ihn nicht, `PgBouncerTest` dort übersprungen) | Erledigt |
 | #568 | umgesetzt mit #561: verkürzte und volle Form einer beendeten Zuweisung geben kein Recht, Suchtreffer und Profil «escola-dossier» 1.1 übernommen. Darum nicht mehr von EduKSX-Ident #230 abhängig | Erledigt |
-| #585 | offene Belege auf test aus 0.14.0 und 0.15.0 (#514, #516, #530), per Kachel vom 31.12.2026 auf 0.16.0 verschoben, noch `triage` | Offen |
+| #585 | offene Belege auf test aus 0.14.0 und 0.15.0 (#514, #516, #530), per Kachel vom 31.12.2026 auf 0.16.0 verschoben, heute 0.17.0, noch `triage` | Offen |
 
 ### Zuweisungen (#429, 28.12.2026)
 
@@ -115,21 +116,35 @@ Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf w
 | Punkt | Status |
 | --- | --- |
 | Punkte 1 und 2 des Issues: Pflicht mit Fristen, Einrichten, Wiederherstellen, Ausnahmen (Rollenkonzept 1.69, E124, F140) | Im Test |
-| Version: Antwort von Markus vom 31.12.2026 «0.14.0», die aber schon erschienen war; die nächste ist 0.16.0. Neue Kachel | Offen |
+| Version: gemeinsame 0.16.0 (Kachel vom 31.12.2026) | Erledigt |
+| Module: `Accounts\PasskeyAccounts` umsetzen und binden (README, «Passkey-Pflicht für lokale Konten»); nicht mit einem echten Gerät und nicht in einem Modul erprobt | Offen |
 | Punkte 3 und 4: Verknüpfen mit Passkey (PP8), Lernende (PL1 bis PL13) | Offen |
 | Nachtrag zu PP10 in EduKSX-Architektur: Beginn der Frist und Beleg beim ersten Einrichten (F140 b, c) | Offen |
 | Nach dem Release den Thread von EduKSX-Time informieren | Offen |
 
+## Stand 0.16.0, Übergabe vom 31.12.2026
+
+Gebaut in PR #622 und #574, Issues geschlossen und Release freigegeben per Kachel vom 31.12.2026. Nächste freie Nummern: Rollenkonzept 1.71, E125, F142,
+Risiko 53, O50, PROJEKTSTAND 111.
+
+| Punkt | Status |
+| --- | --- |
+| Alle Issues der Tabelle «Freigabe für 0.16.0»: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
+| #385: Alarme auf test auslösen und Urteil der Fachperson Datenschutz (#585). Bis dahin schaltet kein Modul `EDUKSX_ALERTS` ein | Offen |
+| Module anpassen: siehe «Im Modul» im CHANGELOG zu 0.16.0 | Offen |
+| EduKSX-Glossary: `compareRights()` auf `AccountRank` umstellen (seit 0.15.0), Ansicht des Mail-Protokolls ohne `an` | Offen |
+| EduKSX-Ident: eigenen Löschlauf für `ServiceAccountAudit` entfernen (`ModuleInstances`) | Offen |
+
 ## Stand 0.15.0, Übergabe vom 31.12.2026
 
-Alle Pull Requests für 0.15.0 sind auf Auftrag von Markus gemergt, der Release ist per Kachel vom 31.12.2026 freigegeben. Nächste freie Nummern:
-Rollenkonzept 1.71, E125, F142, Risiko 53, O50, PROJEKTSTAND 110.
+Alle Pull Requests für 0.15.0 sind auf Auftrag von Markus gemergt, der Release ist per Kachel vom 31.12.2026 freigegeben. Nächste freie Nummern
+stehen beim Stand 0.16.0.
 
 | Punkt | Status |
 | --- | --- |
 | Alle Issues der Tabelle «Freigabe für 0.15.0»: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
-| Fehlende Belege auf test, auch zu #514, #516 und #530: #585 (0.16.0) | Offen |
-| #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.16.0 | Offen |
+| Fehlende Belege auf test, auch zu #514, #516 und #530: #585 (0.17.0) | Offen |
+| #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.17.0 | Offen |
 | Zu klären: weitere Befehle nach §8o (F136 i): #617; Sperren von Konten aus Ident mit mehreren Organisationen (F137 j): #618 | Offen |
 | #566: Lasttest vor dem ersten Einsatz, PgBouncer in der CI: #619 | Offen |
 | #616: Kontoverwaltung scheitert in EduKSX-Glossary (eigene Tabelle `role_requests`), gefunden im Nachtlauf nach dem Release. Korrektur mit PR #620, ausgeliefert mit 0.16.0 (Entscheid von Markus per Kachel vom 31.12.2026, kein 0.15.1) | Erledigt |

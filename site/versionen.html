@@ -50,7 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
-    <a href="#unveroeffentlicht">Nächste</a>
+    <a href="#v0.16.0">0.16.0</a>
     <a href="#v0.15.0">0.15.0</a>
     <a href="#v0.14.0">0.14.0</a>
     <a href="#v0.13.0">0.13.0</a>
@@ -70,9 +70,9 @@
     <a href="#v0.1.0">0.1.0</a>
   </nav>
 
-  <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes</h2>
-    <p class="thema">Protokoll und Aufbewahrung, Passkey-Pflicht für lokale Konten.</p>
+  <section class="version" id="v0.16.0">
+    <h2>0.16.0 <small>31. Dezember 2026</small></h2>
+    <p class="thema">Protokoll und Aufbewahrung, Seiten für die Administration, Passkey-Pflicht für lokale Konten.</p>
     <ul>
       <li><span class="tag">Hinzugefügt</span>Gemeinsame Seiten für Administration, System und Entwickler: Rollen und Rechte, Sitemap, Systemzustand, Umgebungsvariablen, Datenbankschema und API-Beschreibung. Jede Seite ist einzeln einzuschalten.</li>
       <li><span class="tag">Hinzugefügt</span>Der Core meldet auffällige Zugriffe und Angriffe an eine Funktionsadresse, ohne Namen. Personen erhalten eine Mail bei einer Anmeldung in einer neuen Umgebung. Ab Werk aus, eine Migration.</li>
@@ -80,7 +80,7 @@
       <li><span class="tag">Hinzugefügt</span>Die Schule sieht, welche Dienste auf ihre Daten zugegriffen haben, und gibt Auskunft zu einem einzelnen Datensatz.</li>
       <li><span class="tag">Geändert</span>Nach zehn Fehlanmeldungen in 15 Minuten ist die Anmeldung mit Passwort 15 Minuten gesperrt.</li>
       <li><span class="tag bruch">Bruch</span>Das Protokoll der Schule lässt sich nur mit Zweck und Geschäftsnummer lesen. Module übergeben beides.</li>
-      <li><span class="tag bruch">Bruch</span>Dienste nennen bei besonders schützenswerten Daten die betroffenen Datensätze. Ihr Protokoll hat feste Fristen; eine Migration.</li>
+      <li><span class="tag bruch">Bruch</span>Dienste nennen bei besonders schützenswerten Daten die betroffenen Datensätze. Ihr Protokoll hat feste Fristen und lässt sich nicht mehr von Hand löschen; eine Migration.</li>
       <li><span class="tag bruch">Bruch</span>Solange die Bearbeitung eingeschränkt ist, wartet die Löschung. Module fragen vor jedem Löschen nach; eine Migration.</li>
       <li><span class="tag">Geändert</span>Empfänger im Mail-Protokoll sind nur noch mit eigenem Recht sichtbar.</li>
       <li><span class="tag">Geändert</span>Einträge zu gelösten Verknüpfungen bleiben höchstens fünf statt zehn Jahre.</li>
