@@ -18,6 +18,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   abgewiesen. Bisher fiel das erst bei der Anmeldung auf.
 - **Seite «Was Core mitbringt» (#613):** `site/bausteine.html` auf GitHub Pages zeigt alle Bausteine mit Kurzbeschreibung und der Angabe, ob sie
   für ein Modul Pflicht sind, die meisten mit Vorschau. Texte und Labels stehen je Bereich unter `angebot` in `tests/bausteine.php`. Keine Anpassung im Modul.
+- **Bausteine ausprobieren (#613):** Acht Karten auf «Was Core mitbringt» führen mit «Ausprobieren» zur bedienbaren Seite in der Test-UI von
+  EduKSX-UI. Keine Anpassung im Modul.
 - **Seiten für Administration, System und Entwickler aus dem Core (#600 bis #606):** Navigation, Rollen und Rechte, Sitemap, Systemzustand,
   Umgebungsvariablen, Datenbankschema und API-Beschreibung (Scalar und Swagger UI). Der Core liefert Route, Recht und Daten, das Modul die Ansicht;
   jede Seite ist einzeln einzuschalten und verlangt ein eigenes Recht. **Im Modul:** `eduksx.admin_pages` einrichten,
