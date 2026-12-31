@@ -1,5 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 31.12.2026 (111): Alle Issues für 0.17.0 umgesetzt, die sich bauen lassen: Testmatrix (#631), Rückweg von Ident (#632), Prüfweg (#626), Befehle zu zweit
+> (#617), Störungsmeldung (#627), PgBouncer in der CI und Lasttest (#619), dazu #618, #623, #625, #630, #633. Rollenkonzept 1.71 (F142). Zwei Migrationen
+> (#623, #632). **Bruch** für Module mit der Kontoverwaltung des Core (#626). Der Lasttest fand einen Fehler im Sicherheitsprotokoll, er ist behoben. Offen:
+> #422 (Fachperson), #585 (Versuche auf test), #613 (ansehen). Nicht veröffentlicht.
+>
 > Stand 31.12.2026 (110): Version 0.16.0: Protokoll und Aufbewahrung, Administrationsseiten Etappe 1, Meldung auffälliger Zugriffe, Passkey-Pflicht für
 > lokale Konten, Rollenkonzept bis 1.70, Inhalt siehe (107) bis (109). Vier Migrationen, je nach Modul. **Bruch** für Module mit Protokoll der Schule,
 > Servicekonten oder eingeschränkter Bearbeitung. Nicht auf test und nicht mit echten Geräten ausprobiert: Belege in #585, Beurteilung zu #422 offen,

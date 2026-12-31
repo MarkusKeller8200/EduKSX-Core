@@ -14,8 +14,32 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #296, #297, #365, #389, #398, #429, #525, #529, #538, #552 | alle freigegeben (28.12.2026, unten; #552 per eigener Kachel); #365 Punkt 3: zuerst EduKSX-Architektur | Erledigt |
 | 0.15.0 – Anbindung an Ident und Module | #86, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, #559, #560, #561, #562, #563, #566, #567, #568, #608 | alle freigegeben (30. und 31.12.2026) | Erledigt |
 | 0.16.0 – Protokoll, Administrationsseiten und Passkey-Pflicht | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558, #600 bis #606, #616, #424 (Punkte 1 und 2) | alle freigegeben; gemeinsame Version per Kachel von Markus vom 31.12.2026 statt einer kleinen 0.16.0 nur mit der Passkey-Pflicht (PR #624, geschlossen) | Erledigt |
-| 0.17.0 – Prüfungen auf test und Nacharbeiten | #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #613 (Seite ansehen), #617, #618, #619, #623, #626, #627 | die Nacharbeiten haben `triage`: vor dem Bau vorlegen | Offen |
-| 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437 | #98: Entscheid, ob gewünscht; #437: noch `triage`, am 31.12.2026 per Kachel hierher verschoben | Offen |
+| 0.17.0 – Prüfungen auf test und Nacharbeiten | #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #613 (Seite ansehen), #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Im Test |
+| 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594 | #98: Entscheid, ob gewünscht; alle noch `triage` | Offen |
+| 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609 | alle noch `triage` | Offen |
+| 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576 | alle noch `triage`; #570 enthält die Ausnahme für abgebende Lehrpersonen (UT9) | Offen |
+
+### Freigabe für 0.17.0 (31.12.2026)
+
+Auftrag von Markus vom 31.12.2026: alle Issues auf Versionen verteilen, jene in 0.17.0 freigeben und umsetzen. Ein gemeinsamer Pull Request, ein Commit je Issue.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #617 | Alle vier Befehle zu zweit (Kachel) | Im Test |
+| #618 | Sperren von Konten aus Ident bleibt, wie es ist (Kachel); nur Doku (F137 j) | Im Test |
+| #619 | PgBouncer in der CI, Lasttest. Fand einen Fehler im Sicherheitsprotokoll auf PostgreSQL, behoben | Im Test |
+| #623 | Bestandsabgleich bei `unknown`, eine Migration (F142 d) | Im Test |
+| #625 | Lizenzübersicht | Im Test |
+| #626 | Prüfweg ab Rang 2 (F142 a) | Im Test |
+| #627 | Meldung bei Ausfall des Anmeldedienstes (F142 b) | Im Test |
+| #630 | Zuerst nur abweisen (Kachel); die Ausnahme kommt mit #570 (F142 c) | Im Test |
+| #631 | Testmatrix für jede Route (F142 h) | Im Test |
+| #632 | Rückweg von Ident, eine Migration (F142 f, g). Offen: `anmeldemodus local` in Modulen ohne Rückweg in EduKSX-Architektur nachführen; Dauer bei sehr vielen Konten messen | Im Test |
+| #633 | Keine Übergabe ohne Schule beim Konto (F142 e) | Im Test |
+| #422, #585, #613 | nichts zu bauen: Fachperson, Versuche auf test, ansehen | Offen |
+
+**Im Modul nötig (0.17.0):** `RequestCheck` übergeben (#626), `hasOtherLogin()` mit `AuthMode::returnsToLocal()` (#632), zwei Migrationen (#623, #632),
+Testmatrix anlegen (#631), `EDUKSX_SIGN_IN_SUPPORT` setzen (#627).
 
 ### Freigabe für 0.16.0 (31.12.2026)
 
@@ -91,7 +115,7 @@ Reihenfolge für den Bau: wie in der Tabelle. Bis #426 je Issue ein Pull Request
 | #561 | umgesetzt (Rollenkonzept F134), Schemas auf Stand EduKSX-Architektur 0.9.0. EduKSX-Ident #230 liefert solche Einträge nur an Module mit `standards.core` ab 0.15.0; Module nennen `pupil` bzw. `relation` des Objekts | Erledigt |
 | #528 | umgesetzt (Rollenkonzept F135), keine Migration, ab Werk aus. Vor dem Einschalten je Schule: Voraussetzungen nach UE13 (Fachperson, #22), eigenes Dienst-Token, Freigabe in Ident; auf test mit erfundenen Daten erproben | Erledigt |
 | #484, #496 | umgesetzt nach EduKSX-Architektur BA19 und BA20, eine Migration (zwei Zahlen je Lauf). Registry und Glossary setzen die Bausteine bei Bedarf um; Höchstdauer für nicht gesperrte Konten offen (O46). In EduKSX-Architektur BA20 nachführen: Eine Ablehnung zählt nicht für die Notbremse, und Schritt 2 entfällt für das ganze Konto | Erledigt |
-| #555 | umgesetzt (Rollenkonzept F136), eine Migration. Betriebe setzen `EDUKSX_COMMAND_CONTACT`, Module nehmen `operator_role` und `grant_ability` ins Manifest. Zu klären: ob §8o auch `anmeldemodus`, `passkey-durchsetzung`, `verknuepfungen-pruefen` und `bestandsabgleich` meint (F136 i) | Erledigt |
+| #555 | umgesetzt (Rollenkonzept F136), eine Migration. Betriebe setzen `EDUKSX_COMMAND_CONTACT`, Module nehmen `operator_role` und `grant_ability` ins Manifest. §8o meint auch `anmeldemodus`, `passkey-durchsetzung`, `verknuepfungen-pruefen` und `bestandsabgleich` (F136 i, #617) | Erledigt |
 | #554 | umgesetzt (Rollenkonzept F137), keine Migration. Module stellen `compareRights()` **und** `ManagedAccount::$privileged` auf `AccountRank` um; vorher erkennt der Core Rang 2 aus Rechten, die nur das Modul kennt, nicht sicher. Zu klären: Sperren von Konten aus Ident mit mehreren Organisationen (F137 j). EduKSX-Registry #532 wartet auf 0.15.0 | Erledigt |
 | #516, Schritt 1 | umgesetzt (Rollenkonzept F138), keine Migration. Module mit überschriebener Ansicht `access.assignments` passen sie an. EduKSX-Ident #193 setzt `AssignmentDesk` um | Erledigt |
 | #516, Schritt 2 | umgesetzt (F138 i), keine Migration. Module mit überschriebener Ansicht `access.reviews` passen sie an | Erledigt |
@@ -125,8 +149,8 @@ Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf w
 
 ## Stand 0.16.0, Übergabe vom 31.12.2026
 
-Gebaut in PR #622 und #574, Issues geschlossen und Release freigegeben per Kachel vom 31.12.2026. Nächste freie Nummern: Rollenkonzept 1.71, E125, F142,
-Risiko 53, O50, PROJEKTSTAND 111.
+Gebaut in PR #622 und #574, Issues geschlossen und Release freigegeben per Kachel vom 31.12.2026. Nächste freie Nummern (nach 0.17.0): Rollenkonzept 1.72, E125, F143,
+Risiko 54, O50, PROJEKTSTAND 112.
 
 | Punkt | Status |
 | --- | --- |
@@ -146,7 +170,7 @@ stehen beim Stand 0.16.0.
 | Alle Issues der Tabelle «Freigabe für 0.15.0»: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
 | Fehlende Belege auf test, auch zu #514, #516 und #530: #585 (0.17.0) | Offen |
 | #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.17.0 | Offen |
-| Zu klären: weitere Befehle nach §8o (F136 i): #617; Sperren von Konten aus Ident mit mehreren Organisationen (F137 j): #618 | Offen |
+| Weitere Befehle nach §8o (F136 i): #617; Sperren von Konten aus Ident mit mehreren Organisationen (F137 j): #618; beide in 0.17.0 umgesetzt | Im Test |
 | #566: Lasttest vor dem ersten Einsatz, PgBouncer in der CI: #619 | Offen |
 | #616: Kontoverwaltung scheitert in EduKSX-Glossary (eigene Tabelle `role_requests`), gefunden im Nachtlauf nach dem Release. Korrektur mit PR #620, ausgeliefert mit 0.16.0 (Entscheid von Markus per Kachel vom 31.12.2026, kein 0.15.1) | Erledigt |
 | EduKSX-Glossary überspringt 0.15.0 und wartet mit dem Update auf 0.16.0 (#616) | Offen |

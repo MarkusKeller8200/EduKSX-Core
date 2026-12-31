@@ -9,6 +9,29 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ### Hinzugefügt
 - **Bausteine ausprobieren (#613):** Acht Karten auf «Was Core mitbringt» führen mit «Ausprobieren» zur bedienbaren Seite in der Test-UI von
   EduKSX-UI. Keine Anpassung im Modul.
+- **Testmatrix für jede Route (#631):** `Testing\AssertsRouteMatrix` und `RouteMatrix` prüfen jede Route ohne Anmeldung, mit zu tiefer Rolle und mit
+  fremder Kennung; eine neue Route ohne Angabe lässt den Test scheitern. **Im Modul:** einen Test mit `assertRouteMatrix()` anlegen.
+- **Rückweg von EduKSX-Ident (#632, KONZEPT-ANMELDUNG AU4):** `eduksx:ident-rueckweg` führt eine Organisation nach einem dauerhaften Ausfall auf die lokale
+  Anmeldung zurück, zu zweit. Alle ihre Konten bleiben gesperrt, bis die Schule sie abgeglichen hat. **Migration:** Tag
+  `eduksx-access-assignment-migrations`. **Im Modul:** `hasOtherLogin()` berücksichtigt `AuthMode::returnsToLocal()`. Anleitung: ANLEITUNG-ROLLENMODELL.
+- **Meldung bei Ausfall des Anmeldedienstes (#627):** eigener, verständlicher Text; `EDUKSX_SIGN_IN_SUPPORT` nennt die Stelle der Schule.
+- **PgBouncer in der CI und Lasttest (#619):** Die Trennung in PostgreSQL wird bei jedem Lauf auch hinter PgBouncer geprüft. Lasttest mit `EDUKSX_TEST_LAST=1`.
+
+### Geändert
+- **Bruch: Prüfweg bei geschützten Konten (#626):** `AccountManagement::resetFactor()` und `unlock()` verlangen ab Rang 2 einen `RequestCheck`. **Im Modul:**
+  Auswahl auf der Seite ergänzen und übergeben, vor eigenen Änderungen `requestChecked()` aufrufen.
+- **Bruch für den Betrieb: weitere Befehle nur zu zweit (#617):** `anmeldemodus local`, `passkey-durchsetzung off`, `passkey-pflicht off`,
+  `verknuepfungen-pruefen --loesen` und `--geklaert` und die Entscheide in `bestandsabgleich` verlangen Auftrag, Kürzel und zwei Personen.
+- **`anmeldemodus local` nicht mehr, solange Ident eine Organisation führt (#632):** Dafür gibt es `eduksx:ident-rueckweg`. Module, die ihn nicht gehen können,
+  behalten den bisherigen Weg.
+- **Bestandsabgleich (#623):** Bei `unknown` bleibt auf Wunsch des Moduls nur das letzte Konto der Verwaltung offen. **Migration:** Tag
+  `eduksx-ident-reconciliation-migrations`.
+- **Übergabe von Rollen an Ident (#633):** nicht mehr in Modulen ohne Schule beim Konto; dort steht ein Hinweis auf «Zuweisungen».
+- **Zugang ohne Konto (#630):** Privilegierte, besonders schützenswerte und erhöht geschützte Rechte weist der Core immer ab, auch bei falschem Manifest.
+- **Lizenzübersicht (#625):** Scalar und Swagger UI ergänzt.
+
+### Behoben
+- **Sicherheitsprotokoll unter Last (#619):** Auf PostgreSQL konnten viele gleichzeitige Einträge scheitern. Sie entstehen jetzt nacheinander.
 
 ## [0.16.0] – 2026-12-31
 
