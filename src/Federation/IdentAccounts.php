@@ -13,7 +13,7 @@ use InvalidArgumentException;
  * Verknüpfung führt nicht mehr zur anderen Seite.
  *
  *     $wer = IdentAccounts::of($konto);
- *     $auskunft = SecurityLogReader::subject($organizationId, $wer['account'], $wer['subjects']);
+ *     $auskunft = SecurityLogReader::subject($organizationId, $zweck, $wer['account'], $wer['subjects']);
  *
  * @experimental
  */

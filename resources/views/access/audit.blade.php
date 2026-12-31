@@ -2,7 +2,12 @@
 @section('title', __('eduksx::access.audit'))
 @section('content')
     <p>{{ __('eduksx::access.audit_intro') }}</p>
+    @if ($services)
+        <p><a href="{{ route('eduksx.access.audit.services') }}">{{ __('eduksx::access.audit_services') }}</a></p>
+    @endif
+    @include('eduksx::access.audit-purpose', ['back' => 'protokoll'])
 
+    @if ($purpose !== null)
     <form method="get" action="{{ route('eduksx.access.audit') }}">
         <fieldset>
             <legend>{{ __('eduksx::access.audit_filter') }}</legend>
@@ -157,6 +162,72 @@
         </section>
     @endif
 
+    <h2>{{ __('eduksx::access.audit_record') }}</h2>
+    <p>{{ __('eduksx::access.audit_record_intro') }}</p>
+    <form method="post" action="{{ route('eduksx.access.audit.record') }}">
+        @csrf
+        <p>
+            <label for="datensatz">{{ __('eduksx::access.audit_record_reference') }}</label>
+            <input type="text" id="datensatz" name="datensatz" required maxlength="36" autocomplete="off" aria-describedby="datensatz-hinweis">
+            <span id="datensatz-hinweis">{{ __('eduksx::access.audit_record_hint') }}</span>
+        </p>
+        <button type="submit">{{ __('eduksx::access.audit_disclose') }}</button>
+    </form>
+    @if ($record !== null)
+        <section aria-labelledby="datensatz-titel">
+            <h3 id="datensatz-titel">{{ __('eduksx::access.audit_record_for', ['reference' => $record['reference']]) }}</h3>
+            <p>{{ __('eduksx::access.audit_record_scope') }}</p>
+            @if (! $record['complete'])
+                <p role="alert">{{ __('eduksx::access.audit_disclosure_incomplete') }}</p>
+            @endif
+            @if ($record['bulk'] > 0)
+                <p>{{ __('eduksx::access.audit_record_bulk', ['count' => $record['bulk']]) }}</p>
+            @endif
+            @if ($record['entries'] === [] && $record['services'] === [])
+                <p>{{ __('eduksx::access.audit_none') }}</p>
+            @else
+                <table>
+                    <caption>{{ __('eduksx::access.audit_record_caption') }}</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col">{{ __('eduksx::access.audit_time') }}</th>
+                        <th scope="col">{{ __('eduksx::access.audit_action') }}</th>
+                        <th scope="col">{{ __('eduksx::access.audit_record_by') }}</th>
+                        <th scope="col">{{ __('eduksx::access.audit_record_what') }}</th>
+                        <th scope="col">{{ __('eduksx::access.audit_result') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach ($record['entries'] as $entry)
+                        <tr>
+                            <td>
+                                {{ $entry['occurred_at'] }}
+                                @isset($entry['repeated'])
+                                    <br>{{ __('eduksx::access.audit_repeated', ['count' => $entry['repeated'], 'from' => $entry['window_from'] ?? '–']) }}
+                                @endisset
+                            </td>
+                            <td>{{ $entry['action'] }}</td>
+                            <td>{{ __('eduksx::access.audit_record_by_'.(in_array($entry['by'], ['service', 'module', 'system', 'console'], true) ? 'service' : 'person')) }}</td>
+                            <td>{{ implode(', ', array_filter([$entry['ability'], $entry['category'], $entry['recipient']])) ?: '–' }}</td>
+                            <td>{{ $entry['result'] !== null ? __('eduksx::access.audit_result_'.$entry['result']) : '–' }}</td>
+                        </tr>
+                    @endforeach
+                    @foreach ($record['services'] as $entry)
+                        <tr>
+                            <td>{{ $entry['occurred_at'] }}</td>
+                            <td>{{ $entry['action'] }}</td>
+                            <td>{{ __('eduksx::access.audit_record_by_service') }}: {{ $entry['service'] }}</td>
+                            <td>{{ implode(', ', $entry['scopes']) }}</td>
+                            <td>{{ __('eduksx::access.audit_result_'.$entry['result']) }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </section>
+    @endif
+    @endif
+
     @if ($exportable)
         <h2>{{ __('eduksx::access.audit_export') }}</h2>
         <p>{{ __('eduksx::access.audit_export_intro') }}</p>
@@ -169,6 +240,11 @@
                 <label for="begruendung">{{ __('eduksx::access.audit_reason') }}</label>
                 <input type="text" id="begruendung" name="begruendung" required maxlength="200" autocomplete="off" aria-describedby="begruendung-hinweis">
                 <span id="begruendung-hinweis">{{ __('eduksx::access.audit_reason_hint') }}</span>
+            </p>
+            <p>
+                <input type="checkbox" id="anmeldungen" name="anmeldungen" value="1" aria-describedby="anmeldungen-hinweis">
+                <label for="anmeldungen">{{ __('eduksx::access.audit_sign_ins') }}</label>
+                <span id="anmeldungen-hinweis">{{ __('eduksx::access.audit_sign_ins_hint') }}</span>
             </p>
             <p>
                 <label for="format">{{ __('eduksx::access.audit_format') }}</label>

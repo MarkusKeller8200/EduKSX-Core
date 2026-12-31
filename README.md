@@ -710,8 +710,11 @@ SecurityLog::forget($actorId);   // Kontolöschung: Pseudonym hält die Kette g�
 SecurityLog::prune();            // Fristen je Kategorie (1 Jahr, Rechteverwaltung 5 Jahre): leere Hülle statt Löschen (DB-Standard A7a)
 $hold = SecurityHolds::place($organizationId, 'ISV-2026-014', SecurityHolds::INCIDENT, ['actor_id' => $accountId], now()->addMonths(3));
 SecurityHolds::release($organizationId, $hold);   // Halt bei Vorfall, Gesuch oder Verfahren: nur auf einer Auswahl, mit Geschäftsnummer
-$seite = AuditLog::entries($organizationId, $wer, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
-$export = AuditLog::export($organizationId, $wer, ['from' => $von], 'Auftrag ISV-2026-014');   // eigenes Recht `access.audit.export`
+$zweck = new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014');   // Zweckkategorie und Geschäftsnummer, Pflicht bei jeder Abfrage (#436)
+$seite = AuditLog::entries($organizationId, $wer, $zweck, ['action' => 'access.assignment.']);   // lesen: `access.audit.read`, jede Abfrage steht im Protokoll
+$export = AuditLog::export($organizationId, $wer, $zweck, ['from' => $von], 'Auftrag der Aufsicht');   // eigenes Recht `access.audit.export`; An- und Abmeldungen nur mit `signIns: true`
+$datensatz = AuditLog::record($organizationId, $referenz, $wer, $zweck);   // Auskunft zu einem Datensatz (UUID oder ULID), ohne Inhalt und ohne handelnde Person (#299)
+$dienste = AuditLog::services($organizationId, $wer, $zweck);   // Zugriffe von Diensten auf die Daten dieser Schule (#558)
 $seite = AuditLog::platformEntries($plattformClaim, PlatformAudit::INCIDENT, 'ISV-2026-0042', ['action' => 'auth.']);   // nur ohne Organisation, feste Rechte des Core (#343), ab Werk aus
 $auskunft = AuditLog::platformSubject($plattformClaim, PlatformAudit::SUBJECT_ACCESS, 'ISV-2026-0043', $konto);   // Teil ohne Organisation, geht an die Schule, die Auskunft gibt
 $vorgang = PlatformAudit::requestDisclosure($betrieb1, $konto, 'ISV-2026-0044');   // ohne dritte Person: Auskunft zu zweit (PP6)
@@ -729,11 +732,15 @@ Im Betrieb mit Ident liest das Modul selbst. `SecurityLogReader` prüft kein Rec
 
 ```php
 $p = IdentAccounts::of($konto);   // Konto und Kennung zusammen; `linked` false: Hinweis anzeigen
-$auskunft = SecurityLogReader::subject($organizationId, $p['account'], $p['subjects']);
-SecurityLog::step('access.audit.disclosed', ['type' => 'account', 'id' => $konto], 'ok', $organizationId, ['entries' => count($auskunft['entries'])], null, $actor);
+$zweck = new AuditPurpose($request->input('zweck'), $request->input('geschaeftsnummer'));   // vorher mit AuditPurpose::problems() prüfen
+$auskunft = SecurityLogReader::subject($organizationId, $zweck, $p['account'], $p['subjects']);
+SecurityLog::step('access.audit.disclosed', ['type' => 'account', 'id' => $konto], 'ok', $organizationId, [...$zweck->details(), 'entries' => count($auskunft['entries'])], null, $actor);
 ```
 
-**Handlungen des Betriebs (#515):** `SecurityLogReader::page($organizationId, ['actor_type' => 'operator'])` liefert nur, was der
+Gleich lesen `SecurityLogReader::record()` und `Security\ServiceAuditReader` (Auskunft zu einem Datensatz, Zugriffe von Diensten). `bulk` nennt
+Massenabrufe, in denen der Datensatz enthalten sein kann: Die Auskunft weist darauf hin.
+
+**Handlungen des Betriebs (#515):** `SecurityLogReader::page($organizationId, $zweck, ['actor_type' => 'operator'])` liefert nur, was der
 Betrieb im Bereich dieser Schule getan hat. Erlaubte Werte: `SecurityLogReader::ACTOR_TYPES`; ein anderer Wert wirft
 `InvalidArgumentException` (im Modul mit 422 beantworten).
 
@@ -980,9 +987,21 @@ dazu kommt ein Abruflimit je Dienst (`per_minute`, 429); ist Ident nicht erreich
 Fachrecht ist ein Eintrag `service.access` in `service_account_audit` (Dienst, Organisation, Scope), mit einem besonders
 schützenswerten Recht `service.access_sensitive`. Technische Zugriffe stehen als `service.used` einmal je Dienst und Stunde. Technisch ist ein Scope, wenn das Manifest (Schema 2) alle Rechte dahinter als `category: technical` führt. Ohne ein
 solches Manifest nennt das Modul seine technischen Scopes selbst: `'technical_scopes' => ['ident:access.state']`. Fehlende Scopes und
-Abweisungen stehen ebenfalls im Protokoll, nie das Token. Zugriffe entfernt der Core nach 12
-Monaten, besonders schützenswerte nach 5 Jahren. Empfohlen bei vielen Aufrufen: Migration
+Abweisungen stehen ebenfalls im Protokoll, nie das Token. Empfohlen bei vielen Aufrufen: Migration
 `2026_12_23_000600_add_action_index_to_service_account_audit`.
+
+**Welche Datensätze (#558, DT7):** Ein Endpunkt mit einem besonders schützenswerten Scope nennt vor der Antwort, was er ausliefert.
+Ohne diese Angabe wird die Antwort zurückgehalten (`500`), damit kein Zugriff ohne Nachweis bleibt:
+
+```php
+ServiceAccessLog::records($request, $dossiers->pluck('id')->all());                          // höchstens 100 Referenzen, nur UUID oder ULID
+ServiceAccessLog::records($request, [], count: $anzahl, selection: 'dossiers.by_school_year');   // Massenabruf: Auswahl und Anzahl statt Referenzen
+```
+
+**Löschschutz und Fristen (#301):** Einträge in `service_account_audit` lassen sich nicht einzeln ändern oder löschen; das übernimmt nur `prune()`
+im täglichen Lauf. Zugriffe bleiben 12 Monate, besonders schützenswerte 5 Jahre, Einträge der Verwaltung 5 Jahre ab dem Ende des Servicekontos bzw.
+Tokens (höchstens 10 Jahre), eigene Aktionen des Moduls 12 Monate. Eigene Fristen für eigene Aktionen stehen in
+`eduksx.service_accounts.audit_months`. Ein Halt (`SecurityHolds`) gilt auch hier. Test: `assertServiceAccountsConform()`.
 
 ### Plattform-Schemas
 

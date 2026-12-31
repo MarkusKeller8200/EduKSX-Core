@@ -18,6 +18,7 @@ use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Security\AuditPurpose;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
@@ -323,7 +324,7 @@ final class IdentHoldsTest extends TestCase
 
         foreach ([$account, strtoupper($account), self::TARGET] as $reference) {
             $who = IdentAccounts::of($reference);
-            $own = SecurityLogReader::subject(self::ORG, $who['account'], $who['subjects']);
+            $own = SecurityLogReader::subject(self::ORG, new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014'), $who['account'], $who['subjects']);
             $this->assertSame(['login.succeeded', 'login.failed'], array_column($own['entries'], 'action'), $reference);   // die Kennung in anderer Schreibweise fehlt
             $this->assertSame(['actor', 'actor'], array_column($own['entries'], 'role'));
             $this->assertSame(['organization', true], [$own['scope'], $own['complete']]);
@@ -336,7 +337,7 @@ final class IdentHoldsTest extends TestCase
         IdentityLinks::forgetAccount($account);
         $who = IdentAccounts::of(self::TARGET);
         $this->assertFalse($who['linked']);
-        $this->assertCount(1, SecurityLogReader::subject(self::ORG, $who['account'], $who['subjects'])['entries']);
+        $this->assertCount(1, SecurityLogReader::subject(self::ORG, new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014'), $who['account'], $who['subjects'])['entries']);
         config(['eduksx.federation.providers' => []]);
         $this->assertNull(IdentAccounts::of(self::TARGET)['linked']);
     }

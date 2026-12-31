@@ -14,7 +14,8 @@ use stdClass;
 /**
  * Sicherheitsprotokoll lesen (#188, K3, K6): immer für genau eine Organisation oder nur die Einträge ohne
  * Organisation (Plattformkontext, #329), gefiltert und seitenweise, ohne leere Hüllen. Einen Weg, der mehrere
- * Organisationen zugleich liest, gibt es nicht. Der Baustein prüft kein Recht und protokolliert nichts: Aufgerufen wird er über
+ * Organisationen zugleich liest, gibt es nicht. Das Protokoll einer Organisation liest er nur mit Zweck und Geschäftsnummer
+ * ({@see AuditPurpose}, #436). Der Baustein prüft kein Recht und protokolliert nichts: Aufgerufen wird er über
  * `Access\AuditLog` (lokaler Betrieb) oder von einer Stelle, die Recht und Protokoll selbst
  * sicherstellt.
  *
@@ -33,15 +34,19 @@ final class SecurityLogReader
      */
     public const ACTOR_TYPES = ['user', 'account', 'admin', 'editor', 'guest', 'service', 'module', 'operator', 'console', 'system'];
 
+    /** An- und Abmeldungen (Anfang der Aktion): nur auf ausdrückliche Wahl im Export, nie zur Kontrolle von Arbeits- oder Präsenzzeiten (AI3, #436). */
+    public const SIGN_INS = ['login.', 'logout.', 'session.', 'breakglass.login', 'auth.login', 'auth.logout', 'auth.session_'];
+
     /**
      * Einträge einer Organisation, neueste zuerst.
      *
+     * @param  AuditPurpose  $purpose  Zweck und Geschäftsnummer (AI3); wer liest, hält beides im eigenen Eintrag fest
      * @param  array{action?: string, actor_type?: value-of<self::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter  `action`: Anfang der Aktion
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, page: int, more: bool}
      *
      * @throws InvalidArgumentException bei unbekanntem Filter
      */
-    public static function page(string $organizationId, array $filter = [], int $page = 1, int $perPage = self::PER_PAGE): array
+    public static function page(string $organizationId, AuditPurpose $purpose, array $filter = [], int $page = 1, int $perPage = self::PER_PAGE): array
     {
         return self::paged(self::query($organizationId, $filter), $page, $perPage);
     }
@@ -60,12 +65,18 @@ final class SecurityLogReader
     /**
      * Alle Treffer für einen Export, älteste zuerst, höchstens {@see MAX_ROWS}.
      *
+     * @param  AuditPurpose  $purpose  Zweck und Geschäftsnummer (AI3)
      * @param  array{action?: string, actor_type?: value-of<self::ACTOR_TYPES>, actor_id?: string, target?: array{type: string, id: string}, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
+     * @param  bool  $signIns  auch An- und Abmeldungen ({@see SIGN_INS}); nur auf ausdrückliche Wahl
      * @return array{entries: list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>, complete: bool}
      */
-    public static function all(string $organizationId, array $filter = []): array
+    public static function all(string $organizationId, AuditPurpose $purpose, array $filter = [], bool $signIns = false): array
     {
-        $rows = self::query($organizationId, $filter)->orderBy('id')->limit(self::MAX_ROWS + 1)->get()->all();
+        $query = self::query($organizationId, $filter);
+        foreach ($signIns ? [] : self::SIGN_INS as $prefix) {
+            $query->whereRaw("action not like ? escape '\\'", [str_replace('_', '\\_', $prefix).'%']);
+        }
+        $rows = $query->orderBy('id')->limit(self::MAX_ROWS + 1)->get()->all();
 
         return ['entries' => array_map(self::entry(...), array_slice($rows, 0, self::MAX_ROWS)), 'complete' => count($rows) <= self::MAX_ROWS];
     }
@@ -127,16 +138,53 @@ final class SecurityLogReader
      *
      * Mit Ident Konto und Kennungen zusammen übergeben, sonst fehlt ein Teil (`Federation\IdentAccounts::of()`).
      *
+     * @param  AuditPurpose  $purpose  Zweck und Geschäftsnummer (AI3)
      * @param  list<string>  $subjects  Kennungen aus Ident zum selben Konto, zeichengenau
      * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool, scope: 'organization'} `role`: `actor` oder `target`; `complete` false: mehr als {@see MAX_ROWS} Einträge
      */
-    public static function subject(string $organizationId, string $accountId, array $subjects = []): array
+    public static function subject(string $organizationId, AuditPurpose $purpose, string $accountId, array $subjects = []): array
     {
         if (! Str::isUuid($organizationId)) {
             throw new InvalidArgumentException('Protokoll: Die Organisation ist Pflicht.');
         }
 
         return [...self::disclosure($organizationId, $accountId, $subjects), 'scope' => 'organization'];
+    }
+
+    /**
+     * Auskunft zu einem Datensatz (#299): Zugriffe auf Felder mit erhöhtem Schutz, Notfallzugriffe und Bekanntgaben, deren Angaben seine
+     * interne Referenz nennen, neueste zuerst. Ohne Inhalt und ohne die handelnde Person: Genannt ist nur ihre Art; ob die Auskunft
+     * Mitarbeitende nennt, ist offen (EduKSX-Architektur #22). Abfragen über viele Datensätze ohne Referenz (`AccessCheck::scopes()`)
+     * lassen sich keinem Datensatz zuordnen und fehlen.
+     *
+     * @param  AuditPurpose  $purpose  Zweck und Geschäftsnummer (AI3)
+     * @param  string  $reference  interne Referenz, UUID oder ULID, nie ein Name
+     * @return array{entries: list<array{occurred_at: string, action: string, by: string, ability: string|null, category: string|null, recipient: string|null, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool} `category`: Zweckkategorie des Rechts (E77 k); `recipient`: Kategorie der empfangenden Stelle bei einer Bekanntgabe
+     *
+     * @throws InvalidArgumentException ohne gültige Referenz
+     */
+    public static function record(string $organizationId, AuditPurpose $purpose, string $reference): array
+    {
+        if (! Str::isUuid($organizationId)) {
+            throw new InvalidArgumentException('Protokoll: Die Organisation ist Pflicht.');
+        }
+        $rows = self::whereRecord(self::query($organizationId, []), $reference)->orderByDesc('id')->limit(self::MAX_ROWS + 1)->get()->all();
+        $entries = [];
+        foreach (array_slice($rows, 0, self::MAX_ROWS) as $row) {
+            $details = json_decode((string) ($row->details ?? ''), true);
+            $details = is_array($details) ? $details : [];
+            if (! is_array($details['records'] ?? null) || ! in_array(strtolower($reference), array_map(strtolower(...), array_filter($details['records'], is_string(...))), true)) {
+                continue;
+            }
+            $text = fn (string $key): ?string => is_string($details[$key] ?? null) && $details[$key] !== '' ? $details[$key] : null;
+            $entries[] = [
+                'occurred_at' => self::time((string) $row->occurred_at), 'action' => (string) $row->action, 'by' => (string) $row->actor_type,
+                'ability' => $text('ability'), 'category' => $text('category'), 'recipient' => $text('recipient_category'),
+                'result' => isset($row->result) ? (string) $row->result : null, ...self::repetition($row),
+            ];
+        }
+
+        return ['entries' => $entries, 'complete' => count($rows) <= self::MAX_ROWS];
     }
 
     /**

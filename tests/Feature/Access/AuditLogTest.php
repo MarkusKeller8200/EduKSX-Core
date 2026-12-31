@@ -13,6 +13,7 @@ use EduKSX\Core\Access\AuditLog;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Security\AuditPurpose;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
 use EduKSX\Core\Security\SecurityRetention;
@@ -91,6 +92,11 @@ final class AuditLogTest extends TestCase
             new DateTimeImmutable('2026-08-17T00:00:00Z')), 'konto-1'), $role, 'konto-2');
     }
 
+    private static function purpose(): AuditPurpose
+    {
+        return new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014');
+    }
+
     /** @return list<string> */
     private static function refused(callable $step): array
     {
@@ -109,7 +115,7 @@ final class AuditLogTest extends TestCase
     {
         SecurityLog::step('access.account.suspended', ['type' => 'account', 'id' => self::PERSON], 'ok', self::ORG, [], null, new Actor('user', self::THIRD));
 
-        $page = AuditLog::entries(self::ORG, 'konto-9', ['action' => 'access.account.']);
+        $page = AuditLog::entries(self::ORG, 'konto-9', self::purpose(), ['action' => 'access.account.']);
 
         $this->assertCount(1, $page['entries']);
         $this->assertSame(['access.account.suspended', 'roles', self::THIRD, self::PERSON, 'ok'],
@@ -117,11 +123,11 @@ final class AuditLogTest extends TestCase
         $this->assertFalse($page['more']);
         $viewed = DB::table('security_events')->where('action', 'access.audit.viewed')->sole();
         $this->assertSame('ok', $viewed->result);
-        $this->assertSame(['by' => 'konto-9', 'filter' => ['action' => 'access.account.'], 'page' => 1], json_decode((string) $viewed->details, true));
+        $this->assertSame(['by' => 'konto-9', 'purpose' => 'incident', 'case' => 'ISV-2026-0014', 'filter' => ['action' => 'access.account.'], 'page' => 1], json_decode((string) $viewed->details, true));
 
         // der Organisations-Admin vergibt Rechte und sieht das Protokoll darum nicht (E47)
-        $this->assertNotSame([], self::refused(fn () => AuditLog::entries(self::ORG, 'konto-1')));
-        $this->assertNotSame([], self::refused(fn () => AuditLog::entries(self::ORG, 'konto-99')));
+        $this->assertNotSame([], self::refused(fn () => AuditLog::entries(self::ORG, 'konto-1', self::purpose())));
+        $this->assertNotSame([], self::refused(fn () => AuditLog::entries(self::ORG, 'konto-99', self::purpose())));
         $this->assertSame(2, DB::table('security_events')->where('action', 'access.audit.viewed')->where('result', 'denied')->count());
         $this->assertTrue(SecurityLog::verify()['valid']);
     }
@@ -133,12 +139,12 @@ final class AuditLogTest extends TestCase
         SecurityLog::record('debug.enabled', null, ['minutes' => 5]);
         SecurityLog::record('debug.enabled', self::ORG, ['minutes' => 30]);
 
-        $page = AuditLog::entries(self::ORG, 'konto-9', ['action' => 'debug.']);
+        $page = AuditLog::entries(self::ORG, 'konto-9', self::purpose(), ['action' => 'debug.']);
         $this->assertSame([['minutes' => 30]], array_column($page['entries'], 'details'));
-        $this->assertNotSame([], self::refused(fn () => AuditLog::entries(self::OTHER, 'konto-9')), 'in der anderen Organisation ohne Recht');
+        $this->assertNotSame([], self::refused(fn () => AuditLog::entries(self::OTHER, 'konto-9', self::purpose())), 'in der anderen Organisation ohne Recht');
 
         $this->expectException(InvalidArgumentException::class);
-        SecurityLogReader::page('', []);
+        SecurityLogReader::page('', self::purpose(), []);
     }
 
     /** R43: Datenminimierung beim Lesen; Filter, Blättern und leere Hüllen. */
@@ -154,25 +160,25 @@ final class AuditLogTest extends TestCase
         SecurityLog::record('debug.disabled', self::ORG);
         SecurityLog::prune();
 
-        $first = SecurityLogReader::page(self::ORG, ['action' => 'reports.'], 1, 2);
-        $second = SecurityLogReader::page(self::ORG, ['action' => 'reports.'], 2, 2);
+        $first = SecurityLogReader::page(self::ORG, self::purpose(), ['action' => 'reports.'], 1, 2);
+        $second = SecurityLogReader::page(self::ORG, self::purpose(), ['action' => 'reports.'], 2, 2);
         $this->assertSame([[3, 2], true, [1], false],
             [array_column(array_column($first['entries'], 'details'), 'n'), $first['more'], array_column(array_column($second['entries'], 'details'), 'n'), $second['more']]);
-        $this->assertCount(1, SecurityLogReader::page(self::ORG, ['result' => 'denied', 'actor_id' => self::PERSON])['entries']);
+        $this->assertCount(1, SecurityLogReader::page(self::ORG, self::purpose(), ['result' => 'denied', 'actor_id' => self::PERSON])['entries']);
 
         // eine Suche nach einer Person steht mit dieser Person als Ziel im Protokoll
-        AuditLog::entries(self::ORG, 'konto-9', ['actor_id' => self::PERSON]);
+        AuditLog::entries(self::ORG, 'konto-9', self::purpose(), ['actor_id' => self::PERSON]);
         $searched = DB::table('security_events')->where('action', 'access.audit.viewed')->sole();
         $this->assertSame(['account', self::PERSON], [$searched->target_type, $searched->target_id]);
         $this->assertStringNotContainsString(self::PERSON, (string) $searched->details);
-        $this->assertCount(1, SecurityLogReader::page(self::ORG, ['target' => ['type' => 'report', 'id' => 'r-2']])['entries']);
-        $this->assertCount(0, SecurityLogReader::page(self::ORG, ['from' => new DateTimeImmutable('2027-01-01T00:00:00Z')])['entries']);
-        $this->assertSame(0, count(array_filter(SecurityLogReader::all(self::ORG)['entries'], fn (array $e): bool => $e['event_id'] === '')), 'keine Hüllen');
-        $this->assertNotContains('debug.enabled', array_column(SecurityLogReader::all(self::ORG)['entries'], 'action'));
+        $this->assertCount(1, SecurityLogReader::page(self::ORG, self::purpose(), ['target' => ['type' => 'report', 'id' => 'r-2']])['entries']);
+        $this->assertCount(0, SecurityLogReader::page(self::ORG, self::purpose(), ['from' => new DateTimeImmutable('2027-01-01T00:00:00Z')])['entries']);
+        $this->assertSame(0, count(array_filter(SecurityLogReader::all(self::ORG, self::purpose())['entries'], fn (array $e): bool => $e['event_id'] === '')), 'keine Hüllen');
+        $this->assertNotContains('debug.enabled', array_column(SecurityLogReader::all(self::ORG, self::purpose())['entries'], 'action'));
 
         foreach ([['action' => 'Debug%'], ['result' => 'vielleicht'], ['actor_id' => 'konto-1'], ['unbekannt' => 1], ['target' => ['id' => 'r-2']], ['from' => '2027-01-01'], ['action' => '']] as $filter) {
             try {
-                SecurityLogReader::page(self::ORG, $filter);
+                SecurityLogReader::page(self::ORG, self::purpose(), $filter);
                 $this->fail('Filter angenommen: '.json_encode($filter));
             } catch (InvalidArgumentException) {
                 $this->addToAssertionCount(1);
@@ -190,18 +196,18 @@ final class AuditLogTest extends TestCase
         SecurityLog::step('reports.read', null, 'ok', null, ['n' => 4], null, new Actor('operator'));
 
         $numbers = fn (array $entries): array => array_column(array_column($entries, 'details'), 'n');
-        $this->assertSame([1], $numbers(SecurityLogReader::page(self::ORG, ['actor_type' => 'operator'])['entries']));
-        $this->assertSame([1], $numbers(SecurityLogReader::all(self::ORG, ['actor_type' => 'operator'])['entries']));
+        $this->assertSame([1], $numbers(SecurityLogReader::page(self::ORG, self::purpose(), ['actor_type' => 'operator'])['entries']));
+        $this->assertSame([1], $numbers(SecurityLogReader::all(self::ORG, self::purpose(), ['actor_type' => 'operator'])['entries']));
         $this->assertSame([4], $numbers(SecurityLogReader::platformPage(['actor_type' => 'operator'])['entries']));
-        $this->assertSame([], SecurityLogReader::page(self::ORG, ['actor_type' => 'operator', 'actor_id' => self::PERSON])['entries']);
+        $this->assertSame([], SecurityLogReader::page(self::ORG, self::purpose(), ['actor_type' => 'operator', 'actor_id' => self::PERSON])['entries']);
 
-        $this->assertSame([1], $numbers(AuditLog::entries(self::ORG, 'konto-9', ['actor_type' => 'operator'])['entries']));
+        $this->assertSame([1], $numbers(AuditLog::entries(self::ORG, 'konto-9', self::purpose(), ['actor_type' => 'operator'])['entries']));
         $viewed = DB::table('security_events')->where('action', 'access.audit.viewed')->sole();
         $this->assertSame(['actor_type' => 'operator'], json_decode((string) $viewed->details, true)['filter'] ?? null);
 
         foreach (['betrieb', 'Operator', '', null, ['operator'], 0] as $type) {
             try {
-                SecurityLogReader::page(self::ORG, ['actor_type' => $type]);
+                SecurityLogReader::page(self::ORG, self::purpose(), ['actor_type' => $type]);
                 $this->fail('Filter angenommen: '.json_encode($type));
             } catch (InvalidArgumentException) {
                 $this->addToAssertionCount(1);
@@ -218,7 +224,7 @@ final class AuditLogTest extends TestCase
         SecurityLog::record('login.succeeded', self::OTHER, [], null, new Actor('user', self::PERSON));
 
         SecurityLog::step('reports.read', ['type' => 'report', 'id' => self::PERSON], 'ok', self::ORG);   // gleiche ID, aber kein Konto
-        $result = AuditLog::subject(self::ORG, self::PERSON, 'konto-9');
+        $result = AuditLog::subject(self::ORG, self::PERSON, 'konto-9', self::purpose());
         $entries = $result['entries'];
         $this->assertTrue($result['complete']);
         $this->assertSame('organization', $result['scope'], '#434: der Umfang steht in der Auskunft');
@@ -229,28 +235,28 @@ final class AuditLogTest extends TestCase
         ], $entries);
         $this->assertStringNotContainsString(self::THIRD, (string) json_encode($entries));
         $disclosed = DB::table('security_events')->where('action', 'access.audit.disclosed')->sole();
-        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","entries":2,"proposals":0,"complete":true}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
-        $this->assertNotSame([], self::refused(fn () => AuditLog::subject(self::ORG, self::PERSON, 'konto-1')));
+        $this->assertSame([self::PERSON, 'ok', '{"by":"konto-9","purpose":"incident","case":"ISV-2026-0014","entries":2,"proposals":0,"complete":true}'], [$disclosed->target_id, $disclosed->result, $disclosed->details]);
+        $this->assertNotSame([], self::refused(fn () => AuditLog::subject(self::ORG, self::PERSON, 'konto-1', self::purpose())));
 
         // Konto ohne UUID: Die eigenen Handlungen stehen unter `by` in den Angaben und gehören zur Auskunft
-        $own = AuditLog::subject(self::ORG, 'konto-9', 'konto-9')['entries'];
+        $own = AuditLog::subject(self::ORG, 'konto-9', 'konto-9', self::purpose())['entries'];
         $this->assertContains('access.audit.disclosed', array_column($own, 'action'));
         $this->assertSame(['actor'], array_values(array_unique(array_column($own, 'role'))));
-        $this->assertSame([], AuditLog::subject(self::ORG, 'konto-', 'konto-9')['entries'], 'nur ganze Werte');
+        $this->assertSame([], AuditLog::subject(self::ORG, 'konto-', 'konto-9', self::purpose())['entries'], 'nur ganze Werte');
         $this->assertSame(1, DB::table('security_events')->where('action', 'access.audit.disclosed')->where('result', 'denied')->where('target_id', self::PERSON)->count());
     }
 
     /** #434: Fehlt die Verknüpfung zwischen Konto und Kennung aus Ident, sagt es die Auskunft und der Eintrag dazu. */
     public function test_disclosure_says_when_the_link_is_missing(): void
     {
-        $this->assertFalse(AuditLog::subject(self::ORG, self::PERSON, 'konto-9')['unlinked'], 'ohne Anmeldung über Ident');
+        $this->assertFalse(AuditLog::subject(self::ORG, self::PERSON, 'konto-9', self::purpose())['unlinked'], 'ohne Anmeldung über Ident');
         config(['eduksx.federation.providers' => ['ident' => ['kind' => 'ident', 'issuer' => 'https://ident.example.test', 'client_id' => 'registry']]]);
-        $this->assertTrue(AuditLog::subject(self::ORG, self::PERSON, 'konto-9')['unlinked']);
+        $this->assertTrue(AuditLog::subject(self::ORG, self::PERSON, 'konto-9', self::purpose())['unlinked']);
         $details = json_decode((string) DB::table('security_events')->where('action', 'access.audit.disclosed')->orderByDesc('id')->value('details'), true);
         $this->assertTrue($details['unlinked']);
 
         IdentityLinks::link(new Identity('ident', 'https://ident.example.test', '290000000000000017'), self::PERSON);
-        $this->assertFalse(AuditLog::subject(self::ORG, self::PERSON, 'konto-9')['unlinked']);
+        $this->assertFalse(AuditLog::subject(self::ORG, self::PERSON, 'konto-9', self::purpose())['unlinked']);
     }
 
     /** R43, Entscheid 5 (18.12.2026): Der Export verlangt das eigene Recht `access.audit.export` und eine Begründung; ab Werk haben es nur Informationssicherheit und Datenschutz. */
@@ -260,7 +266,7 @@ final class AuditLogTest extends TestCase
         SecurityLog::record('debug.enabled', self::ORG, ['minutes' => 30], 'Fehlersuche', new Actor('user', self::THIRD));
         SecurityLog::record('debug.enabled', self::OTHER);
 
-        $export = AuditLog::export(self::ORG, 'konto-9', ['action' => 'debug.'], 'Auftrag ISV-2026-014');
+        $export = AuditLog::export(self::ORG, 'konto-9', self::purpose(), ['action' => 'debug.'], 'Auftrag ISV-2026-014');
 
         $this->assertCount(1, $export['rows']);
         $this->assertCount(count(AuditLog::HEADER), $export['rows'][0]);
@@ -269,11 +275,11 @@ final class AuditLogTest extends TestCase
         $this->assertTrue($export['complete']);
         $logged = DB::table('security_events')->where('action', 'access.audit.exported')->sole();
         $this->assertSame('Auftrag ISV-2026-014', $logged->reason);
-        $this->assertSame(['by' => 'konto-9', 'filter' => ['action' => 'debug.'], 'entries' => 1, 'complete' => true], json_decode((string) $logged->details, true));
+        $this->assertSame(['by' => 'konto-9', 'purpose' => 'incident', 'case' => 'ISV-2026-0014', 'filter' => ['action' => 'debug.'], 'sign_ins' => false, 'entries' => 1, 'complete' => true], json_decode((string) $logged->details, true));
 
-        $this->assertNotSame([], self::refused(fn () => AuditLog::export(self::ORG, 'konto-9', [], ' ')), 'ohne Begründung');
-        $this->assertNotSame([], self::refused(fn () => AuditLog::export(self::ORG, 'konto-1', [], 'Auftrag 1')), 'Organisations-Admin');
-        $this->assertNotSame([], self::refused(fn () => AuditLog::export(self::ORG, 'konto-7', [], 'Auftrag 1')), 'Fachrolle');
+        $this->assertNotSame([], self::refused(fn () => AuditLog::export(self::ORG, 'konto-9', self::purpose(), [], ' ')), 'ohne Begründung');
+        $this->assertNotSame([], self::refused(fn () => AuditLog::export(self::ORG, 'konto-1', self::purpose(), [], 'Auftrag 1')), 'Organisations-Admin');
+        $this->assertNotSame([], self::refused(fn () => AuditLog::export(self::ORG, 'konto-7', self::purpose(), [], 'Auftrag 1')), 'Fachrolle');
         $this->assertSame(2, DB::table('security_events')->where('action', 'access.audit.exported')->where('result', 'denied')->count());
 
         $holders = array_values(array_filter(AccessAdministration::roles(), fn (string $role): bool => AccessAdministration::grants($role, AccessAdministration::AUDIT_EXPORT)));

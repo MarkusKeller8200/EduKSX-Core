@@ -14,6 +14,7 @@ use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\PlatformAuditReported;
 use EduKSX\Core\Access\PlatformClaim;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\AuditPurpose;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
 use EduKSX\Core\Security\SecurityRetention;
@@ -135,7 +136,7 @@ final class AuditLogPlatformTest extends TestCase
         $this->assertSame(['auth.account_locked', 'auth.second_factor_changed'], array_column(SecurityLogReader::platformAll(['action' => 'auth.'])['entries'], 'action'));
         $this->assertNotContains('access.assignment.granted', array_column(SecurityLogReader::platformAll()['entries'], 'action'));
         // die Organisation sieht ihre eigenen, nie die der Plattform
-        $this->assertSame(['access.assignment.granted'], array_column(SecurityLogReader::page(self::ORG)['entries'], 'action'));
+        $this->assertSame(['access.assignment.granted'], array_column(SecurityLogReader::page(self::ORG, new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014'))['entries'], 'action'));
 
         $this->expectException(InvalidArgumentException::class);
         SecurityLogReader::platformPage(['organization_id' => self::ORG]);
@@ -150,7 +151,7 @@ final class AuditLogPlatformTest extends TestCase
         $this->assertSame([['auth.second_factor_changed', 'actor'], ['auth.account_locked', 'target']],
             array_map(fn (array $e): array => [$e['action'], $e['role']], $result['entries']));
         $this->assertSame(['occurred_at', 'action', 'role', 'result'], array_keys($result['entries'][0]));   // keine Angaben, keine Gegenseite
-        $this->assertSame(['access.assignment.granted'], array_column(SecurityLogReader::subject(self::ORG, self::PERSON)['entries'], 'action'));
+        $this->assertSame(['access.assignment.granted'], array_column(SecurityLogReader::subject(self::ORG, new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014'), self::PERSON)['entries'], 'action'));
     }
 
     /** RO16 PP1, PP2: Liste, Auskunft und Export mit festen Rechten, Zweck und Geschäftsnummer; ohne Organisation im Protokoll; gemeldet (PP7). */
@@ -312,7 +313,7 @@ final class AuditLogPlatformTest extends TestCase
         $this->assertSame([[PlatformAudit::ROLE, 'active']], array_map(fn (array $r): array => [$r['role'], $r['state']], $result['platform_roles']));
         $this->assertSame([], $result['proposals']);
         // die Auskunft einer Organisation bleibt ohne Plattformrollen
-        $this->assertSame([], SecurityLogReader::subject(self::ORG, 'pruefer-1')['entries']);
+        $this->assertSame([], SecurityLogReader::subject(self::ORG, new AuditPurpose(AuditPurpose::INCIDENT, 'ISV-2026-0014'), 'pruefer-1')['entries']);
 
         config(['eduksx.access_assignments.retention_years' => 2]);
         $this->assertFalse(SecurityLogReader::platformSubject('pruefer-1')['complete'], 'Zuweisungen vor den Einträgen gelöscht');

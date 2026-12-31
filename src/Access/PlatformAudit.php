@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\IdentAccounts;
+use EduKSX\Core\Security\AuditPurpose;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
 use Illuminate\Support\Facades\DB;
@@ -53,13 +54,13 @@ final class PlatformAudit
     public const ROLE_LABEL = 'Informationssicherheit der Plattform';
 
     /** Zweck: Vorfälle und Missbrauch erkennen und aufklären (PP2). */
-    public const INCIDENT = 'incident';
+    public const INCIDENT = AuditPurpose::INCIDENT;
 
     /** Zweck: Auskunft an eine betroffene Person (PP2). */
-    public const SUBJECT_ACCESS = 'subject_access';
+    public const SUBJECT_ACCESS = AuditPurpose::SUBJECT_ACCESS;
 
     /** Zweck: Nachweis gegenüber der Aufsicht (PP2). */
-    public const SUPERVISION = 'supervision';
+    public const SUPERVISION = AuditPurpose::SUPERVISION;
 
     /** Zulässige Zweckkategorien mit Bezeichnung; Leistungs- und Verhaltenskontrolle ist nie ein Zweck (PP2). */
     public const PURPOSES = [
