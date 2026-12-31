@@ -134,6 +134,7 @@ return [
     'session_roles' => 'Vos rôles dans cette session',
     'session_roles_hint' => 'Ces rôles proviennent d’EduKSX-Ident et valent pour cette session. Les attributions d’EduKSX-Ident ne peuvent être consultées et modifiées que là; cette page montre les attributions locales.',
     'organization_led' => 'EduKSX-Ident gère cette organisation. Il n’y a pas de nouvelles attributions locales ici; les attributions existantes peuvent être consultées, confirmées, bloquées et retirées.',
+    'reassign_in_ident' => 'Avant le raccordement à EduKSX-Ident : les rôles de ce module ne sont pas repris. L’école les attribue à nouveau dans EduKSX-Ident avant de changer. Sinon, les droits manqueront ensuite au personnel.',
     'dormant_reason_linked' => 'compte lié à EduKSX-Ident',
     'dormant_reason_organization' => 'EduKSX-Ident gère l’organisation',
     'dormant_reason_platform' => 'raccordement à EduKSX-Ident',
