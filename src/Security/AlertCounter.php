@@ -40,9 +40,11 @@ final class AlertCounter
             $stored = Cache::get($key);
             $now = now()->getTimestamp();
             $state = [];
+            $last = 0;
             foreach (is_array($stored) ? $stored : [] as $entry => $value) {
                 if (is_array($value) && is_int($value[0] ?? null) && is_int($value[1] ?? null) && $value[0] > $now - $window) {
                     $state[(string) $entry] = [$value[0], $value[1]];
+                    $last = max($last, $value[0]);
                 }
             }
             if ($distinct === null) {
@@ -57,7 +59,7 @@ final class AlertCounter
             }
             Cache::put($key, $state, $window);
             $total = array_sum(array_column($state, 1));
-            if (! is_array($stored)) {
+            if (intdiv($last, 3600) !== intdiv($now, 3600)) {   // neu oder in dieser Stunde zum ersten Mal: Sonst überlebt ein Dauerzähler sein Verzeichnis
                 self::index($owner, $key);
             }
         });

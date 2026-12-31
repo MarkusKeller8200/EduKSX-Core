@@ -32,7 +32,7 @@ final class ServiceAuditReader
     public const SENSITIVE = ['service.access_sensitive', self::RECORDS];
 
     /** Zugriffe und abgewiesene Aufrufe. */
-    public const ACTIONS = ['service.access', 'service.used', 'token.used', 'ident_token.rejected', ...self::SENSITIVE];
+    public const ACTIONS = ['service.access', 'service.used', 'token.used', 'ident_token.used', 'ident_token.rejected', ...self::SENSITIVE];
 
     /** Nur ein Ja bleibt gemerkt. */
     private static bool $installed = false;

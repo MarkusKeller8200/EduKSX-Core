@@ -155,6 +155,10 @@ final class ProtectedValues
             if (! self::codes($purposes) || ($sensitive ? $purposes === [] : $purposes !== [])) {
                 $problems[] = "Recht «{$ability}»: ".($sensitive ? '«purposes» nennt mindestens einen festen Zweck als Code (GW3).' : 'Bei erhöhtem Schutz wird kein Zweck abgefragt (GW3).');
             }
+            $both = $sensitive && self::codes($fields) ? array_values(array_filter($fields, fn (string $field): bool => self::alsoIn(self::sibling($ability), $field))) : [];
+            if ($both !== []) {
+                $problems[] = "Recht «{$ability}»: «".implode('», «', $both).'» steht auch in der anderen Feldgruppe. Ein Feld gehört zu genau einer (GW1).';
+            }
         }
 
         return $problems;
@@ -169,10 +173,33 @@ final class ProtectedValues
         if (preg_match(self::RIGHT, $ability) !== 1 || ! is_array($entry) || ! self::codes($entry['fields'] ?? null) || ! in_array($field, $entry['fields'], true)) {
             throw new InvalidArgumentException('Geschützte Werte: Dieses Feld gehört nach `eduksx.protected_values` nicht zu diesem Leserecht.');
         }
+        // sonst wäre ein besonders schützenswertes Feld über die mildere Gruppe ohne zweiten Faktor und Zweck zu sehen
+        if (self::alsoIn(self::sibling($ability), $field)) {
+            throw new InvalidArgumentException('Geschützte Werte: Dieses Feld steht in beiden Feldgruppen von `eduksx.protected_values`.');
+        }
+        // ohne Schutzstufe im Manifest gäbe es keinen Eintrag im Protokoll
+        $manifest = (array) config('eduksx.access', []);
+        if (! AccessManifest::sensitive($manifest, $ability) && ! AccessManifest::elevated($manifest, $ability)) {
+            throw new InvalidArgumentException('Geschützte Werte: Dieses Leserecht trägt im Manifest weder «sensitive» noch «elevated».');
+        }
         $purposes = $entry['purposes'] ?? [];
 
         // im Zweifel streng: das Merkmal aus dem Manifest genügt auch
-        return ['sensitive' => str_ends_with($ability, '.read_sensitive') || AccessManifest::sensitive((array) config('eduksx.access', []), $ability), 'purposes' => self::codes($purposes) ? $purposes : []];
+        return ['sensitive' => str_ends_with($ability, '.read_sensitive') || AccessManifest::sensitive($manifest, $ability), 'purposes' => self::codes($purposes) ? $purposes : []];
+    }
+
+    /** Leserecht der anderen Feldgruppe derselben Ressource. */
+    private static function sibling(string $ability): string
+    {
+        return substr($ability, 0, (int) strrpos($ability, '.')).(str_ends_with($ability, '.read_sensitive') ? '.read_protected' : '.read_sensitive');
+    }
+
+    private static function alsoIn(string $ability, string $field): bool
+    {
+        $entry = config('eduksx.protected_values', []);
+        $entry = is_array($entry) ? ($entry[$ability] ?? null) : null;
+
+        return is_array($entry) && is_array($entry['fields'] ?? null) && in_array($field, $entry['fields'], true);
     }
 
     /** @phpstan-assert-if-true list<string> $values */

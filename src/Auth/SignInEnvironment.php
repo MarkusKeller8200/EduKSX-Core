@@ -104,6 +104,22 @@ final class SignInEnvironment
         return self::installed() ? DB::table(self::TABLE)->where('last_seen_month', '<', self::oldest())->delete() : 0;
     }
 
+    /**
+     * Was der Core zu einem Konto gespeichert hat, für ein Auskunftsbegehren der Person (IDG § 20): je Browser und Land der Monat der
+     * letzten Anmeldung. Den Browser nennt er nicht, gespeichert ist nur ein Zufallswert.
+     *
+     * @return list<array{kind: string, country: string|null, last_seen_month: string}>
+     */
+    public static function describe(string $accountId): array
+    {
+        if (! self::installed()) {
+            return [];
+        }
+
+        return array_values(DB::table(self::TABLE)->where('account_id', strtolower($accountId))->orderByDesc('last_seen_month')->orderBy('id')->get(['kind', 'mark', 'last_seen_month'])
+            ->map(fn (object $row): array => ['kind' => (string) $row->kind, 'country' => $row->kind === 'country' ? (string) $row->mark : null, 'last_seen_month' => (string) $row->last_seen_month])->all());
+    }
+
     /** Alle Merkmale eines Kontos löschen; `SecurityLog::forget()` ruft es auf. */
     public static function forgetAccount(string $accountId): int
     {

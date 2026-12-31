@@ -77,6 +77,7 @@ final class RestrictedDeletions
         $organizationId = strtolower($organizationId);
         $started = null;
         $wait = DB::transaction(function () use ($organizationId, $resource, $recordId, $dueOn, $today, &$started): DeletionWait {
+            self::lockRecord($organizationId, $resource, $recordId);
             $same = fn (string $table) => DB::table($table)->where('organization_id', $organizationId)->where('resource', $resource)
                 ->whereIn('record_id', array_values(array_unique([$recordId, strtolower($recordId), strtoupper($recordId)])))->lockForUpdate()->first();
             $restriction = $same(ProcessingRestrictions::TABLE);
@@ -240,6 +241,19 @@ final class RestrictedDeletions
             ->whereNotExists(fn ($q) => $q->from(ProcessingRestrictions::TABLE)->whereColumn(ProcessingRestrictions::TABLE.'.organization_id', $graces.'.organization_id')
                 ->whereColumn(ProcessingRestrictions::TABLE.'.resource', $graces.'.resource')->whereColumn(ProcessingRestrictions::TABLE.'.record_id', $graces.'.record_id'))
             ->delete();
+    }
+
+    /**
+     * Sperre je Datensatz bis zum Ende der Transaktion: Zwischen der Nachfrage und dem Löschen entsteht keine Einschränkung. SQLite
+     * schreibt ohnehin nacheinander.
+     *
+     * @internal für {@see ProcessingRestrictions::restrict()}
+     */
+    public static function lockRecord(string $organizationId, string $resource, string $recordId): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['eduksx-restriction|'.strtolower($organizationId.'|'.$resource.'|'.$recordId)]);
+        }
     }
 
     /** Spätester Tag der nächsten Überprüfung nach Fristablauf. */

@@ -112,6 +112,24 @@ final class RestrictedDeletionsTest extends TestCase
         return RestrictedDeletions::check(self::ORG, 'pupils', $record, $due);
     }
 
+    /** Zwischen Nachfrage und Löschen entsteht keine Einschränkung: Beide Seiten nehmen dieselbe Sperre je Datensatz. */
+    public function test_check_locks_the_record_until_the_deletion(): void
+    {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            DB::enableQueryLog();
+            self::check('2027-01-01');
+            $this->assertStringNotContainsString('advisory', (string) json_encode(DB::getQueryLog()));
+
+            return;
+        }
+        $held = fn (): int => (int) DB::selectOne("SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")->n;
+        $before = $held();
+        self::check('2027-01-01');
+        $this->assertSame($before + 1, $held());
+        self::restrict();
+        $this->assertSame($before + 1, $held(), 'dieselbe Sperre');
+    }
+
     private function assertRefused(string $needle, callable $step): void
     {
         try {

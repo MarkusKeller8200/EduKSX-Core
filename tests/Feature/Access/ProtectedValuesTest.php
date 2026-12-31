@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\AssertionFailedError;
+use ReflectionMethod;
 
 /**
  * Geschützte Werte einzeln anzeigen (EduKSX-Architektur KONZEPT-ROLLEN §5 GW1–GW6, KONZEPT-PROTOKOLLIERUNG §3a; #556).
@@ -145,6 +146,25 @@ final class ProtectedValuesTest extends TestCase
         $this->assertCount(5, ProtectedValues::configurationProblems());
         $this->expectException(AssertionFailedError::class);
         $this->assertProtectedValuesConform();
+    }
+
+    /** Ein Feld in beiden Gruppen oder ein Recht ohne Schutzstufe umginge zweiten Faktor, Zweck und Protokoll. */
+    public function test_ambiguous_configuration_shows_nothing(): void
+    {
+        $rule = new ReflectionMethod(ProtectedValues::class, 'rule');
+        $this->assertFalse($rule->invoke(null, self::PROTECTED, 'custody')['sensitive']);
+        config(['eduksx.protected_values' => [self::PROTECTED => ['fields' => ['custody', 'diagnosis']], self::SENSITIVE => ['fields' => ['diagnosis'], 'purposes' => ['emergency_care']]]]);
+        $this->assertCount(1, ProtectedValues::configurationProblems());
+        $refused = 0;
+        foreach ([[self::PROTECTED, 'diagnosis', true], [self::SENSITIVE, 'diagnosis', true], [self::PROTECTED, 'custody', false]] as [$ability, $field, $elevated]) {
+            config(['eduksx.access.abilities' => [...config('eduksx.access.abilities'), self::PROTECTED => ['elevated' => $elevated] + config('eduksx.access.abilities')[self::PROTECTED]]]);
+            try {
+                $rule->invoke(null, $ability, $field);
+            } catch (InvalidArgumentException) {
+                $refused++;
+            }
+        }
+        $this->assertSame(3, $refused);
     }
 
     /** GW1, GW2: ohne das Recht steht «geschützt» ohne Knopf; nie, ob ein Wert vorhanden ist. */

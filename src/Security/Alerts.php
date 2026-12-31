@@ -153,10 +153,9 @@ final class Alerts
             $minutes = self::threshold($pattern, 'minutes');
             $threshold = self::threshold($pattern, $scope);
             $contacts = $organizationId === null ? self::operatorContacts() : self::schoolContacts($organizationId);
-            if (SecurityLog::installed()) {
-                SecurityLog::step('alert.'.$pattern, $accountId === null ? null : ['type' => $kind, 'id' => $accountId], null, $organizationId,
-                    ['scope' => $scope, 'count' => $count, 'threshold' => $threshold, ...($pattern === self::ELEVATED_RIGHTS ? [] : ['minutes' => $minutes]), 'recipients' => count($contacts)], null, Actor::system());
-            }
+            // eigens abgesichert: Scheitert der Eintrag, geht die Mail trotzdem
+            self::guarded(fn () => ! SecurityLog::installed() ? null : SecurityLog::step('alert.'.$pattern, $accountId === null ? null : ['type' => $kind, 'id' => $accountId], null, $organizationId,
+                ['scope' => $scope, 'count' => $count, 'threshold' => $threshold, ...($pattern === self::ELEVATED_RIGHTS ? [] : ['minutes' => $minutes]), 'recipients' => count($contacts)], null, Actor::system()));
             foreach ($contacts as $address) {
                 try {
                     Mail::to($address)->queue(new AlertMail($pattern, $scope, $minutes, $threshold, now()->toIso8601String(), $organizationId));
@@ -206,7 +205,7 @@ final class Alerts
      *
      * @internal
      *
-     * @param  Closure(): void  $step
+     * @param  Closure(): mixed  $step
      */
     public static function guarded(Closure $step): void
     {

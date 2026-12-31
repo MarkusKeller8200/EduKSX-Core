@@ -7,6 +7,7 @@ use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\ServiceAuditReader;
+use EduKSX\Core\Service\IdentServiceTokens;
 use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccountAudit;
 use EduKSX\Core\Service\ServiceAccounts;
@@ -22,6 +23,7 @@ use Illuminate\Testing\TestResponse;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\AssertionFailedError;
+use ReflectionMethod;
 
 /** Protokoll der Servicekonten: Löschschutz, Fristen, Referenzen und Halt (#301, #558; EduKSX-Architektur KONZEPT-ROLLEN §8i DT7). */
 final class ServiceAuditTest extends TestCase
@@ -31,6 +33,8 @@ final class ServiceAuditTest extends TestCase
     private const ORG = '0193a1b2-0000-7000-8000-00000000c001';
 
     private const OTHER = '0193a1b2-0000-7000-8000-00000000c002';
+
+    private const SECOND = '0193a1b2-0000-7000-8000-0000000c0777';
 
     private const RECORD = '0193a1b2-0000-7000-8000-00000000d001';
 
@@ -66,6 +70,8 @@ final class ServiceAuditTest extends TestCase
                 'leer' => ServiceAccessLog::records($request, []),
                 'name' => ServiceAccessLog::records($request, ['Lea Muster']),
                 'suche' => ServiceAccessLog::records($request, [], 3, 'Name = Lea'),
+                'zwei' => [ServiceAccessLog::records($request, [self::RECORD]), ServiceAccessLog::records($request, [self::SECOND])],
+                'zwei-name' => [ServiceAccessLog::records($request, [self::RECORD]), ServiceAccessLog::records($request, ['Lea Muster'])],
                 default => null,
             };
 
@@ -141,6 +147,26 @@ final class ServiceAuditTest extends TestCase
         $request = Request::create('/');
         ServiceAccessLog::records($request, ['ohne Zugriff']);
         $this->assertSame(7, ServiceAccountAudit::query()->count());
+    }
+
+    /** Ein Modul nennt die Datensätze auch in Blöcken: Jeder Aufruf zählt und wird geprüft. */
+    public function test_every_call_names_its_records(): void
+    {
+        [$token] = $this->token();
+        $this->call_($token, '/api/v1/dossiers?wie=zwei')->assertOk();
+        $this->assertSame([[self::RECORD], [self::SECOND]], ServiceAccountAudit::query()->where('action', 'service.records')->orderBy('id')->get()->map(fn (ServiceAccountAudit $e): mixed => $e->details['records'] ?? null)->all());
+        $this->call_($token, '/api/v1/dossiers?wie=zwei-name')->assertStatus(500);
+    }
+
+    /** Auch abgewiesene Aufrufe mit einem Token aus Ident gehören der Schule. */
+    public function test_refused_ident_calls_carry_the_organization(): void
+    {
+        $log = new ReflectionMethod(IdentServiceTokens::class, 'log');
+        foreach (['ident_token.rejected', 'ident_token.used'] as $action) {
+            $log->invoke(app(IdentServiceTokens::class), $action, ['service' => 'dienst-1', 'organization' => self::ORG, 'reason' => 'x'], 'denied', 60);
+            $this->assertContains($action, ServiceAuditReader::ACTIONS);
+        }
+        $this->assertSame(2, ServiceAccountAudit::query()->where('organization_id', self::ORG)->count());
     }
 
     public function test_hold_covers_sensitive_entries_only(): void

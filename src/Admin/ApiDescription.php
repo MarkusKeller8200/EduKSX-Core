@@ -34,6 +34,7 @@ final class ApiDescription
         if ($full) {
             return $spec;
         }
+        self::stripInternalTags($spec);
         self::strip($spec);
         foreach (['paths', 'webhooks'] as $part) {
             foreach (get_object_vars($spec->{$part} ?? new stdClass) as $name => $item) {
@@ -189,6 +190,26 @@ final class ApiDescription
         }
 
         return self::resolve($spec, $target, $depth + 1);
+    }
+
+    /** Operationen entfernen, die zu einem als intern gekennzeichneten Tag gehören, auch ohne eigene Kennzeichnung. */
+    private static function stripInternalTags(stdClass $spec): void
+    {
+        $internal = [];
+        foreach (is_array($spec->tags ?? null) ? $spec->tags : [] as $tag) {
+            if ($tag instanceof stdClass && ($tag->{self::INTERNAL} ?? false) === true && is_string($tag->name ?? null)) {
+                $internal[] = $tag->name;
+            }
+        }
+        foreach ($internal === [] ? [] : ['paths', 'webhooks'] as $section) {
+            foreach (($spec->{$section} ?? null) instanceof stdClass ? get_object_vars($spec->{$section}) : [] as $item) {
+                foreach ($item instanceof stdClass ? get_object_vars($item) : [] as $method => $operation) {
+                    if ($operation instanceof stdClass && is_array($operation->tags ?? null) && array_intersect(array_filter($operation->tags, is_string(...)), $internal) !== []) {
+                        unset($item->{$method});
+                    }
+                }
+            }
+        }
     }
 
     /** Alles entfernen, was als intern gekennzeichnet ist, auf jeder Ebene. */

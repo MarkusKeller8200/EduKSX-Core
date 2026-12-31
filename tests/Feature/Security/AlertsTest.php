@@ -10,16 +10,20 @@ use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Auth\LoginThrottle;
 use EduKSX\Core\Auth\SignInNoticeMail;
 use EduKSX\Core\Auth\SignInNotices;
+use EduKSX\Core\Security\AlertCounter;
 use EduKSX\Core\Security\AlertMail;
 use EduKSX\Core\Security\Alerts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityRetention;
 use EduKSX\Core\System\SystemChecks;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -130,6 +134,55 @@ final class AlertsTest extends TestCase
         $this->assertSame([], self::alerts('protected_records'));
         self::open(1, 50, 'sensitive');
         $this->assertCount(1, self::alerts('protected_records'));
+    }
+
+    /** Speichern ohne Referenz ist kein Öffnen eines Datensatzes. */
+    public function test_saving_without_reference_is_not_opening(): void
+    {
+        foreach (['POST' => 0, 'GET' => 1] as $method => $expected) {
+            for ($i = 0; $i < 50; $i++) {
+                $this->app->instance('request', Request::create('/', $method));
+                self::decided(['sensitive' => true]);
+            }
+            $this->assertCount($expected, self::alerts('protected_records'), $method);
+        }
+    }
+
+    /** Scheitert der Eintrag, geht die Meldung trotzdem hinaus. */
+    public function test_mail_goes_out_when_the_entry_fails(): void
+    {
+        DB::listen(fn (QueryExecuted $query) => throw_if(str_contains($query->sql, 'insert into "security_events"'), new RuntimeException('Protokoll gestört')));
+        Alerts::report(Alerts::PROTECTED_RECORDS, 'sensitive', self::PERSON, 50, self::SCHOOL, self::PERSON);
+        Mail::assertQueued(AlertMail::class, 1);
+    }
+
+    /** Ein Zähler, der tagelang nie leer wird, bleibt für die Löschung des Kontos auffindbar. */
+    public function test_a_lasting_counter_is_still_found(): void
+    {
+        for ($hour = 0; $hour < 60; $hour++) {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-31T10:00:00Z')->addMinutes($hour * 30));
+            $count = AlertCounter::add(self::PERSON, 'dauer', 60);
+        }
+        $this->assertGreaterThan(1, $count);
+        $this->assertSame(1, AlertCounter::forget(self::PERSON));
+    }
+
+    /** Was nur bei einem bestehenden Konto geschieht, läuft nach der Antwort: Ihre Dauer verrät sonst, dass es das Konto gibt. */
+    public function test_lock_entry_follows_the_response(): void
+    {
+        $during = null;
+        Route::post('/anmelden', function () use (&$during): string {
+            for ($i = 1; $i <= 10; $i++) {
+                LoginThrottle::hit(self::LOGIN, '192.0.2.'.$i, self::PERSON);
+            }
+            $during = DB::table('security_events')->where('action', 'login.locked')->count();
+
+            return 'nein';
+        });
+        $this->post('/anmelden')->assertOk();
+        $this->assertSame([0, 1], [$during, DB::table('security_events')->where('action', 'login.locked')->count()]);
+        $this->app->terminate();
+        $this->assertSame(1, DB::table('security_events')->where('action', 'login.locked')->count());
     }
 
     public function test_repeated_and_scattered_denials_are_reported(): void

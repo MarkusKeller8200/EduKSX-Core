@@ -34,8 +34,8 @@ final class SecurityLogReader
      */
     public const ACTOR_TYPES = ['user', 'account', 'admin', 'editor', 'guest', 'service', 'module', 'operator', 'console', 'system'];
 
-    /** An- und Abmeldungen (Anfang der Aktion): nur auf ausdrückliche Wahl im Export, nie zur Kontrolle von Arbeits- oder Präsenzzeiten (AI3, #436). */
-    public const SIGN_INS = ['login.', 'logout.', 'session.', 'breakglass.login', 'auth.login', 'auth.logout', 'auth.session_'];
+    /** An- und Abmeldungen und erneute Bestätigungen (Anfang der Aktion): nur auf ausdrückliche Wahl im Export, nie zur Kontrolle von Arbeits- oder Präsenzzeiten (AI3, #436). */
+    public const SIGN_INS = ['login.', 'logout.', 'session.', 'breakglass.login', 'auth.login', 'auth.logout', 'auth.session_', 'mfa.step_up', 'step_up.'];
 
     /**
      * Einträge einer Organisation, neueste zuerst.

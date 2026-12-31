@@ -147,12 +147,16 @@ final class ProcessingRestrictions
         $id = (string) Str::uuid7();
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
         // eigener Sicherungspunkt: PostgreSQL bricht sonst die Transaktion des Aufrufers beim doppelten Eintrag ab
-        $inserted = DB::transaction(fn (): bool => DB::table(self::TABLE)->insertOrIgnore([
-            'id' => $id, 'organization_id' => $claim->organizationId, 'resource' => $resource, 'record_id' => $recordId,
-            'case_ref' => $caseRef, 'review_on' => $review, 'review_reported_at' => null, 'escalated_at' => null,
-            'restricted_by_id' => self::account($claim), 'lift_requested_by_id' => null, 'lift_requested_at' => null,
-            'created_at' => $now, 'updated_at' => $now,
-        ]) === 1);
+        $inserted = DB::transaction(function () use ($id, $claim, $resource, $recordId, $caseRef, $review, $now): bool {
+            RestrictedDeletions::lockRecord($claim->organizationId, $resource, $recordId);   // wartet auf eine laufende Löschung
+
+            return DB::table(self::TABLE)->insertOrIgnore([
+                'id' => $id, 'organization_id' => $claim->organizationId, 'resource' => $resource, 'record_id' => $recordId,
+                'case_ref' => $caseRef, 'review_on' => $review, 'review_reported_at' => null, 'escalated_at' => null,
+                'restricted_by_id' => self::account($claim), 'lift_requested_by_id' => null, 'lift_requested_at' => null,
+                'created_at' => $now, 'updated_at' => $now,
+            ]) === 1;
+        });
         if (! $inserted) {
             self::log('access.processing.restricted', null, 'denied', $claim, $details);
 

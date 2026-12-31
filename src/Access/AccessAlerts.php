@@ -56,7 +56,8 @@ final class AccessAlerts
             if ($kind !== RoleClaim::PERSON || ($entry['export'] ?? false) === true || str_starts_with(substr($ability, (int) strrpos($ability, '.') + 1), 'export')) {
                 return;
             }
-            if (($entry['sensitive'] ?? false) === true) {
+            // ohne Referenz ist ein Datensatz nur beim Lesen anzunehmen: Speichern ist kein Öffnen
+            if (($entry['sensitive'] ?? false) === true && ($records !== [] || ! app()->bound('request') || request()->isMethodSafe())) {
                 Alerts::count(Alerts::PROTECTED_RECORDS, 'sensitive', $owner, $records === [] ? [$once] : $records, $organizationId, $owner);
             }
             if (($entry['elevated'] ?? false) === true && $records !== []) {

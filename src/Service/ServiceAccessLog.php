@@ -144,7 +144,7 @@ final class ServiceAccessLog
 
     /**
      * Welche Datensätze diese Anfrage mit einem besonders schützenswerten Recht liest oder ändert (DT7, DB-Standard B11). Aufruf vor der
-     * Antwort, je Anfrage einmal oder mehrmals. Ohne Zugriff mit einem solchen Recht geschieht nichts.
+     * Antwort, je Anfrage einmal oder mehrmals (z. B. in Blöcken); jeder Aufruf gibt einen Eintrag. Ohne Zugriff mit einem solchen Recht geschieht nichts.
      *
      *     ServiceAccessLog::records($request, [$dossier->id]);
      *     ServiceAccessLog::records($request, [], count: 420, selection: 'dossiers.changed_since');   // Massenabruf
@@ -174,7 +174,7 @@ final class ServiceAccessLog
             throw new InvalidArgumentException('Protokoll der Servicekonten: Ein Massenabruf nennt Auswahl und Anzahl, keine Referenzen.');
         }
         ($pending['write'])(self::RECORDS, $pending['who'] + $what);
-        $request->attributes->set(self::PENDING, true);
+        $request->attributes->set(self::PENDING, ['named' => true] + $pending);   // bleibt offen: Jeder weitere Aufruf schreibt seinen Eintrag
     }
 
     /**
@@ -186,7 +186,8 @@ final class ServiceAccessLog
      */
     public static function assertRecorded(Request $request, Response $response): void
     {
-        if (is_array($request->attributes->get(self::PENDING)) && $response->isSuccessful()) {
+        $pending = $request->attributes->get(self::PENDING);
+        if (is_array($pending) && ! isset($pending['named']) && $response->isSuccessful()) {
             throw new LogicException('Zugriff mit besonders schützenswertem Recht ohne Angabe der Datensätze: vor der Antwort ServiceAccessLog::records() aufrufen (DT7, #558).');
         }
     }
