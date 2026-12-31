@@ -323,6 +323,9 @@ Stufe 2 führt der Core selbst zwei Tabellen mit Personendaten.
 | Offene Einladungen und Registrierungen (`account_requests`, #354) | Adresse (verschlüsselt) und Schlüssel-Hash, bei Selbstregistrierung allenfalls der Name, Rolle, Fristen, handelnde Konten, Version des Datenschutzhinweises, Hash des Links | Adresse, Name und Hashes sofort nach Annahme, Ablehnung, Widerruf oder Verfall; Rest nach höchstens 30 Tagen; unbestätigte Anfragen ganz | Offen |
 | Zurücksetzen des zweiten Faktors (`account_factor_resets`, #95) | Konto, Organisation, handelnde Konten, Stand, Fristen, Zahl der Versuche, Hash von Link und Code; kein Name, keine Adresse, kein Grund | Hashes mit dem Abschluss, Rest nach 30 Tagen; der letzte Vorgang bleibt, bis die Person neu eingerichtet hat; alles mit dem Konto | Im Test |
 | Stand der Passkey-Durchsetzung (`auth_passkey_enforcement_changes`, #396) | Stand, Grund des Wechsels, Zeitpunkt; keine Konto-ID. Das Merkmal `eduksx_passkey_required` aus dem Token wird nur im Speicher ausgewertet, nie abgelegt, protokolliert oder angezeigt | 1 Jahr, die geltende Zeile bleibt | Im Test |
+| Stand der Passkey-Pflicht für lokale Konten (`auth_passkey_requirement_changes`, #424) | Stand, Grund des Wechsels, Zeitpunkt; keine Konto-ID (sie steht nur im Sicherheitsprotokoll) | 1 Jahr, die geltende Zeile bleibt | Im Test |
+| Ausnahme und Sperre zur Passkey-Pflicht (`account_passkey_states`, #424) | Konto, Organisation, Ende der Ausnahme, handelndes Konto, Zeitpunkt von Sperre und Zurücksetzen; **kein Grund**, kein Freitext | beendete Ausnahmen und Zurücksetzen nach 180 Tagen, die Sperre mit der Rückkehr, alles mit dem Konto | Im Test |
+| Links zum Einrichten eines Passkeys (`account_passkey_links`, #424) | Konto, Art, Frist, Hash des Links, Zahl der Versuche; keine Adresse | nach Gebrauch oder Verfall mit dem täglichen Lauf | Im Test |
 | Sicherheitsprotokoll, neue Ereignisse | Abmelden, Notfallkonto, Passkey eingerichtet oder entfernt, Einladung, Freigabe, Ablehnung, Sperren, Zurücksetzen; feste Feldliste, nie Adresse, Hash, Kennung des Passkeys oder Token | 1 Jahr; Freigabe und Ablehnung 5 Jahre | Offen |
 
 **Risiken und Massnahmen**
@@ -344,6 +347,9 @@ Stufe 2 führt der Core selbst zwei Tabellen mit Personendaten.
 | AS13 | Personen werden ausgesperrt, weil Ident das Merkmal nicht liefert oder die Anerkennung des Faktors ausgeschaltet wird | tief | mittel | Einschalten nur mit eigenem Beleg und zwei Notfallkonten; eigene Störungsmeldung und Meldung an den Betrieb; Notfallbefehl auf dem Server | tief, sobald erprobt | Offen |
 | AS14 | Der Passkey-Beleg ist nicht eindeutig, wenn der Anmeldedienst U2F als zweiten Faktor zulässt (PP-O6 e) | tief | mittel | U2F im Anmeldedienst abschalten; Erprobung vor dem Einschalten (EduKSX-Ident #118, T2) | tief, sobald erprobt | Offen |
 | AS15 | Die Verknüpfung eines bestehenden Kontos mit Ident bestätigt die Person noch mit dem lokalen Passwort statt mit dem Passkey (PP8, letzter Satz) | tief | hoch | vor dem Einschalten alle Konten verknüpfen oder PP8 umsetzen (#424); privilegierte Konten zusätzlich mit zweitem Faktor | mittel, bis umgesetzt | Offen |
+| AS16 | Eine Ausnahme von der Passkey-Pflicht lässt auf die Gesundheit einer Person schliessen (#424) | mittel | hoch | kein Feld für den Grund; sichtbar nur mit `accounts.passkey_exception`, nie in Kontenliste, Mail an die Funktionsadresse oder Betriebsprotokoll; Löschung nach 180 Tagen | tief | Im Test |
+| AS17 | Mit einem gestohlenen Passwort richtet jemand während der Frist den ersten Passkey ein (#424) | tief | hoch | zusätzlich bestehender Einmalcode oder Link an eine seit 7 Tagen unveränderte Adresse; Begrenzung je Konto; Mail nach jedem Einrichten; das Modul sperrt Faktor und Adresse in Sitzungen ohne zweiten Faktor | tief, sobald im Modul umgesetzt | Im Test |
+| AS18 | Personen ohne geeignetes Gerät verlieren den Zugang (#424) | mittel | mittel | Frist, Aufforderung bei jeder Anmeldung, Ausnahmen, Sperre erst 90 Tage nach der Frist, nie das letzte Verwaltungskonto; Rückweg über die Verwaltung | tief | Im Test |
 
 **Offene Punkte zum Nachtrag**
 
@@ -371,6 +377,7 @@ und vor jedem Produktivstart eines Moduls mit dem neuen Modell.
 
 ## 10. Verlauf
 
+- 2026-12-28: Passkey-Pflicht für lokale Konten (#424, Teil 1): drei neue Bestände, AS16 bis AS18.
 - 2026-12-30: Plattformrollen beim Anschluss an Ident, Schritt 1 (F139; #563): keine neue Datenart, keine Tabelle, kein neues Risiko. Meldungen nennen nur Anzahl, Datum und Kennungen. Befunde der unabhängigen Prüfung behoben (Ruhen auch ohne lokalen Teil, kein Verfall bei fehlerhaften Einstellungen, Beginn im Ruheregister, Karenz in beide Richtungen); offen bleibt, dass eine verlorene Meldung nicht nachgeholt wird (F139 f).
 - 2026-12-30: Plattformrollen beim Anschluss an Ident, Schritt 2 (F139 i bis o; #563): eine neue Tabelle mit Konto und Zeitpunkt, höchstens 7 Tage, kein neues Risiko. Befunde der unabhängigen Prüfung behoben (alte Entzüge im vollen Stand, Sperre mit Aufhebung, Ablauf der Rolle, gesperrte Rolle beim Verknüpfen, Liste erst nach dem Nachweis, Frist im Protokoll, Wechsel in einer Transaktion); offen bleibt, dass der Core Tokens der Dienste aus Ident nicht prüfen kann (F139 j).
 - 2026-12-30: Vertrag der Rechteverwaltung, Schritt 2 (F138 i; #516): keine neue Datenart, keine Tabelle, kein neues Risiko. Befunde der unabhängigen Prüfung behoben (gemeinsame Tests prüfen veralteten Stand und Protokoll der Schritte).

@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 31.12.2026 (108): Rollenkonzept 1.69 (E124, F140, #424 Teil 1): Passkey-Pflicht für lokale Konten mit Fristen, Einrichten, Wiederherstellen und
+> befristeten Ausnahmen. Eine Migration, nur für Module mit dem Zusatz. Offen: Verknüpfen mit Passkey (PP8), Lernende.
+>
 > Stand 31.12.2026 (107): Seite «Was Core mitbringt» auf GitHub Pages (#613, PR #615): alle Bausteine mit Text und Pflicht-Angabe. Nur Seite,
 > Testdaten und `bin/bereiche.php`, nichts unter `src/`. Keine Migration.
 >

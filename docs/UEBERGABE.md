@@ -14,7 +14,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.14.0 – Erhöhter Schutz und Rechteverwaltung | #296, #297, #365, #389, #398, #429, #525, #529, #538, #552 | alle freigegeben (28.12.2026, unten; #552 per eigener Kachel); #365 Punkt 3: zuerst EduKSX-Architektur | Erledigt |
 | 0.15.0 – Anbindung an Ident und Module | #86, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, #559, #560, #561, #562, #563, #566, #567, #568, #608 | alle freigegeben (30. und 31.12.2026) | Erledigt |
 | 0.16.0 – Protokoll und Aufbewahrung | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558, Administrationsseiten Etappe 1: #600 bis #606 (#600 zuerst; EduKSX-Architektur KONZEPT-ADMINSEITEN, EduKSX-UI #479 bis #482), dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | alle freigegeben (31.12.2026, unten); #298, #385: zuerst Konzept; #436 vor dem Produktivbetrieb | Offen |
-| 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424, #437 | #98: Entscheid, ob gewünscht; #437: noch `triage`, am 31.12.2026 per Kachel hierher verschoben | Offen |
+| 0.17.0 – Passkey-Pflicht für alle Konten | #98, #424, #437 | #98: Entscheid, ob gewünscht; #424: Punkte 1 und 2 umgesetzt (unten); #437: noch `triage`, am 31.12.2026 per Kachel hierher verschoben | Offen |
 
 ### Freigabe für 0.16.0 (31.12.2026)
 
@@ -101,10 +101,22 @@ Reihenfolge für den Bau: wie in der Tabelle. Bis #426 je Issue ein Pull Request
 | #552: Eigene Rollen unter der Systemadministration erhalten das Recht für die eingeschränkte Bearbeitung nie über die Zuordnung, Verstösse im Bestand meldet der tägliche Lauf (Rollenkonzept 1.62, F126). Freigegeben per Kachel vom 28.12.2026 (PR 564, geschlossen am 28.12.2026) | Erledigt |
 | Module: auf das Ereignis `AssignmentRuleViolated` hören und die Rechteverwaltung der Schule benachrichtigen. Wer `AssignmentRules` direkt aufruft (EduKSX-Ident), gibt die eigenen Rollen als `$parents` mit, sonst bleibt die Lücke dort. Dasselbe gilt für `MappingRuleViolated` (#552). Issues mit `triage`: [Registry #728](https://github.com/MarkusKeller8200/EduKSX-Registry/issues/728), [Glossary #950](https://github.com/MarkusKeller8200/EduKSX-Glossary/issues/950), [Ident #233](https://github.com/MarkusKeller8200/EduKSX-Ident/issues/233) | Offen |
 
+### Passkey-Pflicht für lokale Konten (#424, 28.12.2026)
+
+Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf wartet. Merge per Kachel vom 31.12.2026.
+
+| Punkt | Status |
+| --- | --- |
+| Punkte 1 und 2 des Issues: Pflicht mit Fristen, Einrichten, Wiederherstellen, Ausnahmen (Rollenkonzept 1.69, E124, F140) | Im Test |
+| Version: Antwort von Markus vom 31.12.2026 «0.14.0», die aber schon erschienen war; die nächste ist 0.16.0. Neue Kachel | Offen |
+| Punkte 3 und 4: Verknüpfen mit Passkey (PP8), Lernende (PL1 bis PL13) | Offen |
+| Nachtrag zu PP10 in EduKSX-Architektur: Beginn der Frist und Beleg beim ersten Einrichten (F140 b, c) | Offen |
+| Nach dem Release den Thread von EduKSX-Time informieren | Offen |
+
 ## Stand 0.15.0, Übergabe vom 31.12.2026
 
 Alle Pull Requests für 0.15.0 sind auf Auftrag von Markus gemergt, der Release ist per Kachel vom 31.12.2026 freigegeben. Nächste freie Nummern:
-Rollenkonzept 1.69, E124, F140, Risiko 50, O49, PROJEKTSTAND 107.
+Rollenkonzept 1.70, E125, F141, Risiko 50, O49, PROJEKTSTAND 109.
 
 | Punkt | Status |
 | --- | --- |
@@ -254,7 +266,7 @@ Gemergt mit PR 423.
 | #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Erledigt |
 | SP17: Quellrolle bei Servicekonten, Schemas nachgeführt | Im Test |
 | Erprobung mit dem Anmeldedienst (EduKSX-Ident #118: T1, T2, T8; #402: G1), vorher ausserhalb von test nicht einschalten | Offen |
-| #424: lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13); brauchen #352 und #95 (0.13.0) | Offen |
+| #424: lokale Konten (PP2 bis PP11) umgesetzt, siehe oben; Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13) fehlen noch | Offen |
 | Module: Glossary #800, Registry #435 (Resolver, Listener, Anzeige, Migration); Konzept: EduKSX-Architektur #317 (PM7) | Offen |
 
 ## Vorbereitung 0.11.0 (22.12.2026)

@@ -46,6 +46,6 @@ final class AccountRequestMail extends Mailable implements ShouldBeEncrypted, Sh
         /** @var view-string $view Paketansicht (eduksx::), Larastan kennt nur Ansichten der Anwendung */
         $view = 'eduksx::mail.account-request';
 
-        return new Content(markdown: $view, with: ['kind' => $this->kind, 'url' => $this->url, 'validHours' => $this->validHours]);
+        return new Content(markdown: $view, with: ['kind' => $this->kind, 'url' => $this->url, 'validHours' => $this->validHours, 'passkey' => PasskeyRequirement::enabledAt() !== null]);
     }
 }

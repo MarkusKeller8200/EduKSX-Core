@@ -75,7 +75,8 @@ final class Passkeys
      * Optionen zum Einrichten eines Passkeys für ein angemeldetes Konto. `$userName` und `$displayName` gehen nur an
      * das Gerät (Auswahl beim Anmelden), nicht in die Tabelle; bei synchronisierten Passkeys liegen sie beim Anbieter
      * der Plattform. Übergeben wird deshalb nur der Anmeldename, kein voller Name (Datenminimierung). Mit `$deviceBoundOnly` (Notfallkonten, NK3) wird ein
-     * synchronisierbarer Passkey beim Speichern abgewiesen.
+     * synchronisierbarer Passkey beim Speichern abgewiesen, ebenso immer einer, der die Person nicht geprüft hat (PK1):
+     * Damit könnte sie sich später nicht anmelden.
      *
      * @return array<string, mixed> JSON für `parseCreationOptionsFromJSON`
      */
@@ -100,6 +101,9 @@ final class Passkeys
         $checked = self::ceremony()->verifyRegistration($response, $challenge['options']);
         if ($challenge['device_bound_only'] && $checked['backup_eligible']) {
             throw PasskeyFailed::because('synced_not_allowed');
+        }
+        if (! $checked['user_verified']) {
+            throw PasskeyFailed::because('user_verification');
         }
         $id = (string) Str::uuid7();
         $now = CarbonImmutable::now();
@@ -242,6 +246,16 @@ final class Passkeys
     public static function count(string $accountId, bool $deviceBoundOnly = false): int
     {
         return self::query()->where('account_id', $accountId)->when($deviceBoundOnly, fn ($q) => $q->where('backup_eligible', false))->count();
+    }
+
+    /**
+     * Passkeys, mit denen sich die Person sicher anmelden kann (PP2): schon benutzt oder ab `$since` eingerichtet. Frühere Fassungen
+     * nahmen auch Geräte ohne Benutzerverifikation an; ein solcher Passkey zählt nicht.
+     */
+    public static function countUsable(string $accountId, ?CarbonImmutable $since = null): int
+    {
+        return self::query()->where('account_id', $accountId)->where(fn (Builder $q) => $q->whereNotNull('last_used_on')
+            ->when($since !== null, fn (Builder $q) => $q->orWhere('created_on', '>=', $since?->toDateString())))->count();
     }
 
     /** Bezeichnung ändern (nur durch die Inhaberin bzw. den Inhaber; kein Eintrag im Protokoll, R12). */

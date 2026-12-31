@@ -126,6 +126,7 @@ return [
     'account_management' => [
         'contact' => env('EDUKSX_ACCOUNT_CONTACT'),
         'link' => 'konto/zweiter-faktor',
+        'passkey_link' => 'konto/passkey-einrichten',   // Seite zu den Links der Passkey-Pflicht (#424)
         'locks_per_day' => 50,
     ],
 
@@ -664,6 +665,9 @@ return [
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
         'step_up_minutes' => 10,                // Step-up (#50): Bestätigung höchstens so alt, 1 bis 10 Minuten
+        // Passkey-Pflicht für lokale Konten (#424, §3d PP10): Der tägliche Lauf schaltet sie ein, sobald das Modul Accounts\PasskeyAccounts
+        // bindet, ein Verwaltungskonto einen Passkey hat und beide Notfallkonten bereit sind. false = nur von Hand einschalten
+        'passkey_required' => env('EDUKSX_PASSKEY_REQUIRED', true),
         // Passkeys (#351, KONZEPT-ANMELDUNG §3a): braucht web-auth/webauthn-lib und die Tabelle auth_passkeys.
         // rp_id: Domain ohne Schema (Vorgabe Host von app.url); origins: erlaubte Herkunft (Vorgabe aus app.url)
         'passkeys' => [

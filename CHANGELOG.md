@@ -7,6 +7,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Passkey-Pflicht für lokale Konten (#424, Teil 1; KONZEPT-ANMELDUNG §3d; Rollenkonzept 1.69, E124, F140):** Lokale Konten richten innert 30 Tagen
+  einen Passkey ein, privilegierte innert 7. Danach öffnet das Passwort allein keine Sitzung mehr, nach weiteren 90 Tagen wird das Konto
+  gesperrt. Dazu gehören Einrichten, Wiederherstellen bei verlorenem Gerät und befristete Ausnahmen mit dem neuen Recht
+  `accounts.passkey_exception`. Lernende, selbst registrierte Externe und Notfallkonten sind ausgenommen. **Migration, nur wer den Zusatz nutzt:** Tag
+  `eduksx-account-passkey-migrations`. **Im Modul:** `Accounts\PasskeyAccounts` umsetzen und binden; ohne das ändert sich nichts. Mit der
+  Bindung schaltet sich die Pflicht ein, sobald alles bereit ist, ausser mit `EDUKSX_PASSKEY_REQUIRED=false`. Anleitung: README,
+  «Passkey-Pflicht für lokale Konten».
+- **Neue Passkeys nur mit Prüfung der Person (#424):** Ein Gerät, das weder PIN noch Fingerabdruck oder Gesicht prüft, wird schon beim Einrichten
+  abgewiesen. Bisher fiel das erst bei der Anmeldung auf.
 - **Seite «Was Core mitbringt» (#613):** `site/bausteine.html` auf GitHub Pages zeigt alle Bausteine mit Kurzbeschreibung und der Angabe, ob sie
   für ein Modul Pflicht sind, die meisten mit Vorschau. Texte und Labels stehen je Bereich unter `angebot` in `tests/bausteine.php`. Keine Anpassung im Modul.
 

@@ -102,6 +102,22 @@ final class AuthMode
         return $at !== null ? CarbonImmutable::parse((string) $at) : null;
     }
 
+    /**
+     * Seit wann melden sich Konten wieder lokal an, die es vorher nicht durften? null, wenn der Modus das nie eingeschränkt hat. Die
+     * Fristen der Passkey-Pflicht beginnen dann neu (#424).
+     */
+    public static function localAgainSince(): ?CarbonImmutable
+    {
+        $current = self::current();
+        if ($current === 'federated' || ! self::installed()) {
+            return null;
+        }
+        $before = DB::table(self::TABLE)->when($current === 'local', fn ($query) => $query->where('mode', '!=', 'local'), fn ($query) => $query->where('mode', 'federated'))->max('changed_at');
+        $at = $before !== null ? DB::table(self::TABLE)->where('changed_at', '>', $before)->min('changed_at') : null;
+
+        return $at !== null ? CarbonImmutable::parse((string) $at) : null;
+    }
+
     public static function graceEndsAt(): ?CarbonImmutable
     {
         $since = self::since();

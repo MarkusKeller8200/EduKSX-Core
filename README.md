@@ -73,6 +73,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
 | Registrierung mit Einladung (#354) | `eduksx.auth.local`, Einstellung `auth.registration` mit Version des Datenschutzhinweises; `AccountProvisioning` binden | `eduksx-account-request-migrations` | Zeitplan `eduksx-account-requests` (stündlich, erst mit Tabelle) |
 | Benutzerverwaltung (#95) | `ManagedAccounts` binden, `EDUKSX_ACCOUNT_CONTACT` setzen | `eduksx-account-management-migrations` | Zeitplan `eduksx-account-factor-resets` (alle 10 Minuten, erst mit Tabelle) |
+| Passkey-Pflicht für lokale Konten (#424) | Benutzerverwaltung und Passkeys einrichten, `PasskeyAccounts` binden; schaltet sich danach von selbst ein, ausser mit `EDUKSX_PASSKEY_REQUIRED=false` | `eduksx-account-passkey-migrations` | Zeitplan `eduksx-passkey-requirement` (täglich 03:30, erst mit Tabelle) |
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich) |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
@@ -588,6 +589,31 @@ Links in allen Mails dazu beginnen mit `APP_URL`, nie mit der Adresse der Anfrag
   Abschluss des Moduls auf, der den neuen Faktor speichert.
 - **Bei jeder Anmeldung** und vor jedem Einrichten eines Faktors `AccountManagement::mustUseLink($id)` fragen: Bei `true` öffnet das Passwort keine
   Sitzung. **Vor jeder Änderung** von Adresse oder Passwort durch eine andere Person `AccountManagement::mayChangeCredentials($person, $id)`.
+
+### Passkey-Pflicht für lokale Konten
+
+Wer sich lokal anmeldet, braucht nach einer Frist einen Passkey (`Accounts\PasskeyRequirement`, #424, KONZEPT-ANMELDUNG §3d PP1 bis PP3, PP6, PP7,
+PP9 bis PP11, PP13). Ausgenommen sind Lernende, selbst registrierte Externe und Notfallkonten; im Modus `federated` ruht die Pflicht, im
+Modus `mixed` gilt sie für die Konten, die sich weiter lokal anmelden. Noch nicht umgesetzt: Verknüpfen mit Passkey (PP8) und Lernende (PL1 bis PL13).
+
+- **Einschalten:** Der tägliche Lauf schaltet die Pflicht ein, sobald alles bereit ist; `problems()` nennt, was fehlt: die Funktionsadresse
+  `EDUKSX_ACCOUNT_CONTACT`, zwei bereite Notfallkonten und ein Verwaltungskonto, das sich schon einmal mit Passkey angemeldet hat. Mit
+  `EDUKSX_PASSKEY_REQUIRED=false` geschieht das nur von Hand mit `enable()`. Ausschalten: `disable()` mit frischem Passkey, im Notfall auf
+  dem Server `php artisan eduksx:passkey-pflicht off --auftrag=<nummer> --kuerzel=<kürzel>`. Nach dem Ausschalten bleibt sie aus.
+- **Fristen:** 30 Tage (`auth.passkey_grace_days`, 7 bis 90), für privilegierte Konten höchstens 7. Sie beginnen mit dem Einschalten, für spätere
+  Konten mit dem Anlegen, nach einer Rückkehr von `federated` neu. 90 Tage nach der Frist sperrt der tägliche Lauf das Konto (Grund `no_passkey`), nie
+  das letzte der Verwaltung. Zurück führen Entsperren und danach Zurücksetzen.
+- **Im Modul anschliessen:** `PasskeyAccounts` umsetzen (erweitert `ManagedAccounts`) und **beide** Schnittstellen binden. Die Pflichten stehen an
+  der Schnittstelle, die wichtigste: nach jedem richtigen Passwort `afterPassword()` fragen und nur bei `Open` und `Prompt` eine Sitzung öffnen.
+- **Einrichten** (`PasskeySetup`): mit Passwort und einem Einmalcode, der schon vor der Pflicht bestand (`startWithCode()`), sonst mit Passwort und
+  Link per Mail (`requestLink()`, `openLink()`, 60 Minuten, einmal). Danach `options()` und `complete()`. Ein Passwort unter 15 Zeichen wird
+  dabei ersetzt. Die Person erhält acht Wiederherstellungscodes, der Einmalcode fällt weg.
+- **Gerät verloren:** Link per Mail und Wiederherstellungscode führen zu einem neuen Passkey, nie direkt zu einer Sitzung. Ohne Code setzt die
+  Verwaltung zurück (`openReset()`). Wurde die Adresse in den letzten 7 Tagen geändert, geht kein Link dorthin.
+- **Ausnahmen** (`PasskeyExceptions`, Recht `accounts.passkey_exception`): höchstens 90 Tage, nur für Konten mit Rang 1. **Es gibt kein Feld für
+  den Grund**; auch das Modul fragt nicht danach, er liesse auf die Gesundheit schliessen.
+- **Information:** Auf `PasskeyRequirementChanged` hören und die Betroffenen informieren (PP12).
+- **Einmalig prüfen:** Neue Passkeys verlangen immer die Prüfung der Person am Gerät. Ein älterer Passkey, der noch nie benutzt wurde, zählt nicht.
 
 ### AHV-Nummer prüfen
 

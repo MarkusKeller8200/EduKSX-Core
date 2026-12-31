@@ -28,6 +28,9 @@ final class AccountRights
     /** Zweiten Faktor zurücksetzen und als zweite Person bestätigen (#95, AN10). */
     public const RESET_FACTOR = 'accounts.reset_factor';
 
+    /** Befristete Ausnahme von der Passkey-Pflicht erteilen und beenden, {@see PasskeyExceptions} (#424, PP7). */
+    public const PASSKEY_EXCEPTION = 'accounts.passkey_exception';
+
     /** Rechte der Benutzerverwaltung ({@see AccountManagement}). */
     public const MANAGEMENT = [self::VIEW, self::LOCK, self::RESET_FACTOR];
 }
