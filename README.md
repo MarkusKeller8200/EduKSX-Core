@@ -42,6 +42,7 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Gemeinsame OpenAPI-Schemas (`Problem`, `CursorMeta`, Parameter) | `resources/openapi/components.json` | API D3 |
 | Spectral-Regelsatz `eduksx` (vorerst Warnungen) | `resources/spectral/eduksx.yaml` | API D3 |
 | Konformitätstest für die CI des Moduls | `Testing\AssertsConformance` | DB E5, API D8 |
+| Testmatrix für jede Route: ohne Anmeldung, mit fremder Kennung und mit zu tiefer Rolle; das Modul gibt nur Routen, Konten und begründete Ausnahmen an | `Testing\RouteMatrix`, `Testing\AssertsRouteMatrix` | API C10 Nr. 5 |
 | Steckbrief `/.well-known/eduksx-module.json` | `Platform\Manifest` (aus `eduksx.manifest`) | Plattform S5 |
 | Bereitschaft `/health` (200/503), eigene Prüfungen | `Platform\Health`, `Platform\HealthResult` | Plattform S5, API D6 |
 | Empfang von S4-Ereignissen mit Signatur und Idempotenz | `Http\Controllers\ReceivePlatformEvent`, `Events\PlatformEventReceived` | Plattform S4, SP6 |
