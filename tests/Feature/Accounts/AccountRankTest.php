@@ -6,8 +6,10 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Accounts\AccountRank;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Tests\TestCase;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -156,6 +158,25 @@ final class AccountRankTest extends TestCase
         $this->assertSame(2, AccountRank::of(self::PERSON));
         DB::table('role_requests')->update(['decided_at' => '2026-12-20 00:00:00']);
         $this->assertSame(1, AccountRank::of(self::PERSON));
+    }
+
+    /** #616: Die Tabelle heisst wie eingestellt; eine eigene Tabelle des Moduls unter dem üblichen Namen stört nicht. */
+    public function test_rollenantraege_und_eigene_tabelle_des_moduls(): void
+    {
+        Schema::rename('role_requests', 'core_role_requests');
+        Schema::create('role_requests', function (Blueprint $t): void {
+            $t->uuid('id')->primary();
+            $t->uuid('user_id');
+            $t->string('role');
+            $t->string('status');
+        });
+        DB::table('role_requests')->insert(['id' => (string) Str::uuid7(), 'user_id' => self::PERSON, 'role' => 'helpdesk', 'status' => 'pending']);
+        $this->assertSame(1, AccountRank::of(self::PERSON), 'Anträge des Moduls kennt der Core nicht');
+
+        config(['eduksx.role_requests.table' => 'core_role_requests']);
+        DB::table('core_role_requests')->insert(['id' => (string) Str::uuid7(), 'target_user_id' => self::PERSON, 'requested_role' => 'helpdesk', 'previous_role' => 'reader', 'mandate_reference' => 'V-1',
+            'requested_by_id' => 'x', 'status' => 'pending', 'expires_at' => '2027-01-10 00:00:00', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(3, AccountRank::of(self::PERSON));
     }
 
     /** ZF8: Rechte aus Ident stehen nur im Token; darum gilt für verknüpfte Konten Rang 3, auch 7 Tage nach dem Lösen. */

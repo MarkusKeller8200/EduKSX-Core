@@ -6,6 +6,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **Kontoverwaltung mit eigener Tabelle `role_requests` (#616):** Sperren, Entsperren und Zurücksetzen scheiterten seit 0.15.0 mit dem Fehler 500, wenn
+  ein Modul unter diesem Namen eine eigene Tabelle hat (EduKSX-Glossary). Der Rang eines Kontos liest Rollenanträge jetzt nur aus einer Tabelle mit
+  dem Aufbau des Core und beachtet `eduksx.role_requests.table`. Keine Migration, keine Anpassung im Modul.
+
 ## [0.15.0] – 2026-12-31
 
 ### Geändert
