@@ -5,7 +5,7 @@
  * tests/bausteine.php (basis → dienste → fach → einstieg). Abhängigkeiten aus den Verweisen auf `EduKSX\Core\…`.
  *
  *   php bin/bereiche.php check   Verstösse melden (Verweis auf eine höhere Schicht, Kreis); Exit 1 bei Verstössen
- *   php bin/bereiche.php json    Daten für das Schichtenbild der Kurzanleitung ausgeben
+ *   php bin/bereiche.php json    Daten für das Schichtenbild der Kurzanleitung und die Seite «Was Core mitbringt» ausgeben
  *   php bin/bereiche.php update  dieselben Daten nach site/bereiche.json schreiben (composer bereiche)
  *
  * Optionen für Tests: --root=<Ordner mit src/> --matrix=<Datei>. `src/CoreServiceProvider.php` zählt als eigener
@@ -22,7 +22,7 @@ foreach (array_slice($argv, 2) as $arg) {
     }
 }
 $root = rtrim($options['root'] ?? dirname(__DIR__), '/');
-/** @var array<string, array{schicht?: string|null, kurz?: string, pfade?: list<string>}> $matrix */
+/** @var array<string, array{schicht?: string|null, kurz?: string, pfade?: list<string>, angebot?: array<string, string>}> $matrix */
 $matrix = require $options['matrix'] ?? $root.'/tests/bausteine.php';
 
 // Bereiche mit Schicht und ihre Pfade
@@ -37,13 +37,18 @@ foreach ($matrix as $name => $entry) {
         fwrite(STDERR, "Bereich {$name}: unbekannte Schicht «{$layer}»\n");
         exit(2);
     }
-    $areas[$name] = ['schicht' => $layer, 'kurz' => $entry['kurz'] ?? ''];
+    $areas[$name] = ['schicht' => $layer, 'kurz' => $entry['kurz'] ?? ''] + (isset($entry['angebot']) ? ['angebot' => $entry['angebot']] : []);
     foreach ($entry['pfade'] ?? ['src/'.$name.'/'] as $path) {
         $paths[$path] = $name;
     }
 }
 if (is_file($root.'/src/CoreServiceProvider.php')) {
-    $areas['CoreServiceProvider'] = ['schicht' => 'einstieg', 'kurz' => 'lädt alles automatisch'];
+    $areas['CoreServiceProvider'] = ['schicht' => 'einstieg', 'kurz' => 'lädt alles automatisch', 'angebot' => [
+        'titel' => 'Start',
+        'gruppe' => 'hintergrund',
+        'pflicht' => 'automatisch',
+        'text' => 'Lädt den Core beim Start des Moduls.',
+    ]];
     $paths['src/CoreServiceProvider.php'] = 'CoreServiceProvider';
 }
 
