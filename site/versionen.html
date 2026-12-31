@@ -50,7 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
-    <a href="#unveroeffentlicht">Nächste</a>
+    <a href="#v0.15.0">0.15.0</a>
     <a href="#v0.14.0">0.14.0</a>
     <a href="#v0.13.0">0.13.0</a>
     <a href="#v0.12.0">0.12.0</a>
@@ -69,8 +69,8 @@
     <a href="#v0.1.0">0.1.0</a>
   </nav>
 
-  <section class="version offen" id="unveroeffentlicht">
-    <h2>Kommt als Nächstes: 0.15.0</h2>
+  <section class="version" id="v0.15.0">
+    <h2>0.15.0 <small>31. Dezember 2026</small></h2>
     <p class="thema">Anbindung an Ident und Module.</p>
     <ul>
       <li><span class="tag">Hinzugefügt</span>Module können die Daten der Schulen zusätzlich in der Datenbank trennen. Ein vergessener Filter im Code zeigt dann keine fremden Daten.</li>
@@ -78,7 +78,7 @@
       <li><span class="tag">Geändert</span>Nach dem Anschluss an EduKSX-Ident ruhen lokale Plattformrollen, neu auch jene von Servicekonten. Der Betrieb wird rechtzeitig gewarnt. Module geben zwei neue Meldungen weiter.</li>
       <li><span class="tag">Geändert</span>Auch die Seite der jährlichen Überprüfung lässt sich künftig mit den Daten von EduKSX-Ident nutzen.</li>
       <li><span class="tag">Geändert</span>Die Seiten für Zuweisungen merken, wenn jemand anderes einen Eintrag inzwischen geändert hat. EduKSX-Ident kann dieselben Seiten künftig mit eigenen Daten nutzen.</li>
-      <li><span class="tag">Geändert</span>Die Kontoverwaltung sperrt und entsperrt Konten auch ohne eigene Fachrechte. Den zweiten Faktor geschützter Konten setzen immer zwei Personen zurück. Module passen <code>compareRights()</code> an.</li>
+      <li><span class="tag bruch">Bruch</span>Die Kontoverwaltung sperrt und entsperrt Konten auch ohne eigene Fachrechte. Den zweiten Faktor geschützter Konten setzen immer zwei Personen zurück. Module passen <code>compareRights()</code> an.</li>
       <li><span class="tag">Geändert</span>Heikle Befehle auf dem Server verlangen ein persönliches Kürzel und meist eine zweite Person. Eine Migration; Betriebe setzen <code>EDUKSX_COMMAND_CONTACT</code>.</li>
       <li><span class="tag">Geändert</span>Zuweisungen zu einem einzelnen Kind wirken auch mit Anmeldung über Ident, ohne dass das Token das Kind nennt.</li>
       <li><span class="tag">Geändert</span>Das Register der ruhenden Zuweisungen wird nach dem Alter der ältesten Sicherung gekürzt. Betriebe mit lokalen Rollen neben Ident setzen <code>EDUKSX_REST_REGISTER_BACKUP_DAYS</code>.</li>
@@ -94,6 +94,7 @@
       <li><span class="tag">Hinzugefügt</span>Der Browser meldet fremde Skripte in der Konsole; <code>EDUKSX_SCRIPT_POLICY=enforce</code> blockiert sie.</li>
       <li><span class="tag">Hinzugefügt</span>Fallen bei einem Notfallkonto Sicherheitsprotokoll und Meldung zugleich aus, zeigt es die Systemseite.</li>
       <li><span class="tag">Hinzugefügt</span>Ein Servicekonto läuft bei einer kurzen automatischen Sperre der verantwortlichen Person weiter; neu gibt es eine Stellvertretung. Eine Migration, nur für Module mit Servicekonten.</li>
+      <li><span class="tag">Behoben</span>Die Anzeige der Umgebung verbirgt Zugangsdaten in Adressen immer.</li>
     </ul>
   </section>
 

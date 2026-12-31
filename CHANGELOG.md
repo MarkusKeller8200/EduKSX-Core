@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.15.0] – 2026-12-31
+
 ### Geändert
 - **Trennung der Organisationen in der Datenbank (#566):** Module können ihre Tabellen in PostgreSQL mit Row-Level Security schützen
   (`Database\RowSecurity`, Middleware `eduksx.organization`, `Database\OrganizationJob`). Vergisst der Code einen Filter, liefert die Datenbank

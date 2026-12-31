@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 31.12.2026 (106): Version 0.15.0: Anbindung an Ident und Module, Rollenkonzept bis 1.68, Inhalt siehe (105). Vier Migrationen, je nach
+> Modul. **Bruch** für Module mit der Kontoverwaltung des Core (#554). Nicht auf test ausprobiert: Die fehlenden Belege stehen in #585, die
+> Beurteilung zu #422 fehlt; beide sind im Meilenstein 0.16.0.
+>
 > Stand 31.12.2026 (105): Alle Issues für 0.15.0 umgesetzt, die sich bauen lassen; Stand je Issue in [UEBERGABE.md](UEBERGABE.md) › «Freigabe für
 > 0.15.0». Rollenkonzept bis 1.68. Vier Migrationen, je nach Modul: Servicekonten (#560), Bestandsabgleich (#484, #496), heikle Befehle (#555) und
 > Wechsel zu Ident (#563). Offen sind Versuche auf test (#585, #422) und #86. Nicht veröffentlicht.
