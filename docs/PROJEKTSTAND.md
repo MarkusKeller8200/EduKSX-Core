@@ -2,6 +2,10 @@
 
 > Stand 31.12.2026 (108): Rollenkonzept 1.69 (E124, F140, #424 Teil 1): Passkey-Pflicht für lokale Konten mit Fristen, Einrichten, Wiederherstellen und
 > befristeten Ausnahmen. Eine Migration, nur für Module mit dem Zusatz. Offen: Verknüpfen mit Passkey (PP8), Lernende.
+> Stand 31.12.2026 (108): Alle Issues für 0.16.0 umgesetzt, die sich bauen lassen: Administrationsseiten Etappe 1 (#600 bis #606), Protokoll der Schule und
+> der Servicekonten, geschützte Werte, Löschung bei eingeschränkter Bearbeitung, Meldung auffälliger Zugriffe. Rollenkonzept 1.69 (F140). Drei Migrationen:
+> Servicekonten (#301), eingeschränkte Bearbeitung (#523), bekannte Umgebungen (#385). Stand je Issue in [UEBERGABE.md](UEBERGABE.md). Offen sind Versuche
+> auf test (#585) und die Beurteilung zu #422. Nicht veröffentlicht.
 >
 > Stand 31.12.2026 (107): Seite «Was Core mitbringt» auf GitHub Pages (#613, PR #615): alle Bausteine mit Text und Pflicht-Angabe. Nur Seite,
 > Testdaten und `bin/bereiche.php`, nichts unter `src/`. Keine Migration.

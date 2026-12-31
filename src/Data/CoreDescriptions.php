@@ -56,6 +56,7 @@ final class CoreDescriptions
         'account_passkey_states' => ['Ausnahme von der Passkey-Pflicht oder Deaktivierung danach', 'Organisation', 'angelegt mit der Ausnahme bzw. Deaktivierung; gelöscht mit dem neuen Passkey oder dem Konto, der Rest spätestens nach 180 Tagen (KONZEPT-ANMELDUNG §3d PP7, PP10)'],
         'account_passkey_links' => ['Offener Link zum Einrichten eines Passkeys', 'Organisation', '60 Minuten; gelöscht mit der Nutzung, dem Verfall (täglicher Lauf) oder dem Konto (KONZEPT-ANMELDUNG §3d PP3, PP10)'],
         'auth_passkeys' => ['Passkey eines Kontos zur Anmeldung und als zweiter Faktor', 'Plattform', 'eingerichtet durch die Person selbst, entfernt durch sie oder mit dem Konto (KONZEPT-ANMELDUNG §3a, PK7)'],
+        'auth_sign_in_marks' => ['Bekannte Umgebungen eines Kontos für die Mail bei einer ungewohnten Anmeldung', 'Plattform', 'spätestens 180 Tage nach der letzten Anmeldung; höchstens 20 je Konto und Art; gelöscht mit dem Konto (KONZEPT-ROLLEN F140 i)'],
         'federation_logout_marks' => ['Vom OIDC-Anbieter gemeldete Abmeldungen, nur als HMAC-Werte', 'Plattform', '24 Stunden; Löschung stündlich (KONZEPT-ANMELDUNG §4)'],
         'identity_link_blocks' => ['Gesperrte Verknüpfungen: nach dem Lösen durch die Kontoverwaltung oder solange offen ist, wem das Konto gehört', 'Plattform', 'gelöscht mit der Klärung, der neuen Verknüpfung oder dem Konto (KONZEPT-ANMELDUNG §4a, VK4, VK8)'],
         'identity_link_requests' => ['Anfragen an die Kontoverwaltung, wenn eine Person ihr bisheriges Konto nach dem Lösen nicht selbst bestätigen kann', 'Plattform', 'gelöscht mit der nächsten Verknüpfung oder dem Konto, spätestens nach 7 Tagen; Löschung täglich (KONZEPT-ANMELDUNG §4a, VK4 b)'],
@@ -357,6 +358,12 @@ final class CoreDescriptions
             'label' => ['Bezeichnung', 'von der Person vergeben, höchstens 40 Zeichen, keine Personendaten (PK4)'],
             'created_on' => ['Eingerichtet am', 'nur das Datum der Einrichtung (PK2)'],
             'last_used_on' => ['Zuletzt genutzt', 'nur das Datum; sieht nur die Inhaberin oder der Inhaber (PK4)'],
+        ],
+        'auth_sign_in_marks' => [
+            'account_id' => ['Konto', 'Verweis auf das Konto im Modul'],
+            'kind' => ['Art', 'was das Merkmal bezeichnet', ['browser' => 'ein Browser', 'country' => 'ein Land']],
+            'mark' => ['Merkmal', 'beim Browser ein HMAC je Konto über eine Zufallszahl aus dem Cookie, beim Land der ISO-Code; nie die IP-Adresse'],
+            'last_seen_month' => ['Letzte Anmeldung', 'nur Jahr und Monat'],
         ],
         'federation_logout_marks' => [
             'kind' => ['Art', 'was abgemeldet wurde', ['sid' => 'eine Sitzung', 'subject' => 'alle Sitzungen der Person', 'subject_sid' => 'eine Sitzung, für Sitzungen ohne bekannte Kennung', 'jti' => 'schon verwendetes Token']],

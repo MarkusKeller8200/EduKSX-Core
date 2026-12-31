@@ -200,6 +200,17 @@
                 "grundlage": "Adminseiten ADS2"
             }
         },
+        "Admin": {
+            "schicht": "fach",
+            "kurz": "Gemeinsame Administrationsseiten, Menüdaten, Sitemap",
+            "angebot": {
+                "titel": "Administrationsseiten",
+                "gruppe": "betrieb",
+                "pflicht": "freiwillig",
+                "text": "Bringt gemeinsame Seiten für Administration, System und Entwicklung mit: Recht, Daten und Menüeintrag kommen aus dem Core, das Aussehen vom Modul.",
+                "grundlage": "Adminseiten ADS1 bis ADS16"
+            }
+        },
         "Settings": {
             "schicht": "dienste",
             "kurz": "Einstellungen, Schalter",
@@ -409,6 +420,26 @@
             "rueckbezug": false
         },
         {
+            "von": "Admin",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
             "von": "Archive",
             "nach": "Data",
             "rueckbezug": false
@@ -566,6 +597,11 @@
         {
             "von": "CoreServiceProvider",
             "nach": "Accounts",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Admin",
             "rueckbezug": false
         },
         {
@@ -736,6 +772,11 @@
         {
             "von": "Http",
             "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Admin",
             "rueckbezug": false
         },
         {
@@ -944,6 +985,11 @@
             "rueckbezug": false
         },
         {
+            "von": "Service",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
             "von": "Settings",
             "nach": "Data",
             "rueckbezug": false
@@ -951,6 +997,11 @@
         {
             "von": "System",
             "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Auth",
             "rueckbezug": false
         },
         {
@@ -990,12 +1041,22 @@
         },
         {
             "von": "System",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
             "nach": "Service",
             "rueckbezug": false
         },
         {
             "von": "Testing",
             "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Admin",
             "rueckbezug": false
         },
         {
@@ -1016,6 +1077,11 @@
         {
             "von": "Testing",
             "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Service",
             "rueckbezug": false
         },
         {

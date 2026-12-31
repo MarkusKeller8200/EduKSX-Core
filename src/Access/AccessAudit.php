@@ -4,6 +4,7 @@ namespace EduKSX\Core\Access;
 
 use Closure;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\AlertCounter;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -196,7 +197,8 @@ final class AccessAudit
      */
     public static function dropCounters(string $accountId, bool $exact = false): int
     {
-        return self::dropDenied($accountId, $exact) + AllowedRepeats::drop($accountId, $exact);
+        return self::dropDenied($accountId, $exact) + AllowedRepeats::drop($accountId, $exact)
+            + array_sum(array_map(AlertCounter::forget(...), array_unique([$accountId, strtolower($accountId)])));   // Zähler der Meldungen (#385)
     }
 
     /**
@@ -231,6 +233,9 @@ final class AccessAudit
 
     /** Sekunden, die ein Zähler höchstens im Cache liegt: länger als jedes Fenster und als der Abstand des Befehls. */
     private const DENIED_TTL = 172800;
+
+    /** Höchstzahl verschiedener Datensätze, die ein Zähler unterscheidet; ab dann nennt der Eintrag diese Zahl. */
+    private const DENIED_RECORDS = 1000;
 
     /** Höchstzahl offener Zähler; darüber steht jede Ablehnung einzeln im Protokoll, bis der Befehl aufgeräumt hat. */
     private const DENIED_MAX = 5000;
@@ -274,6 +279,7 @@ final class AccessAudit
             $now = now()->getTimestamp();
             if (is_array($state) && is_int($state['from'] ?? null) && $now - $state['from'] < $window) {
                 $state['count'] = (is_int($state['count'] ?? null) ? $state['count'] : 0) + 1;
+                $state['records'] = self::refs($state, $details);
                 Cache::put($key, $state, self::DENIED_TTL);
                 $repeated = true;
 
@@ -291,6 +297,21 @@ final class AccessAudit
         }
 
         return $repeated;
+    }
+
+    /**
+     * Verschiedene Referenzen eines Zeitfensters mit jenen einer weiteren Ablehnung, höchstens {@see DENIED_RECORDS}.
+     *
+     * @param  array<array-key, mixed>  $state
+     * @param  array<string, mixed>  $details
+     * @return list<string>
+     */
+    private static function refs(array $state, array $details): array
+    {
+        $first = is_array($state['details'] ?? null) ? ($state['details']['records'] ?? null) : null;
+        $all = array_filter([...(is_array($first) ? $first : []), ...(is_array($state['records'] ?? null) ? $state['records'] : []), ...(is_array($details['records'] ?? null) ? $details['records'] : [])], is_string(...));
+
+        return array_slice(array_values(array_unique($all)), 0, self::DENIED_RECORDS);
     }
 
     /** @return list<string> */
@@ -333,6 +354,11 @@ final class AccessAudit
         $details = [];
         foreach ($state['details'] as $name => $value) {
             $details[(string) $name] = $value;
+        }
+        // erhöhter Schutz: wie viele verschiedene Datensätze betroffen waren und höchstens 100 Referenzen (#298)
+        $records = self::refs($state, []);
+        if ($records !== []) {
+            $details = [...$details, 'records' => array_slice($records, 0, AccessCheck::MAX_RECORDS), 'records_distinct' => count($records)];
         }
         SecurityLog::step(is_string($state['action'] ?? null) ? $state['action'] : self::DENIED, null, 'denied', $organization, [...$details, 'repeated' => $count, 'window_from' => $from], null,
             new Actor($actor[0], is_string($actor[1] ?? null) ? $actor[1] : null));
@@ -422,6 +448,7 @@ final class AccessAudit
 
             return false;
         }
+        AccessAlerts::decided($entry);   // auffällige Zugriffe melden (#298, #385); hält nie auf
 
         return true;
     }

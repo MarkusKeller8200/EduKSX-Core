@@ -32,7 +32,14 @@ Schwellen gelten darum vorläufig (EduKSX-Architektur #22).
 | #299 | nach #436: Auskunft nach Datensatz-Referenz, ohne Inhalt | Im Test |
 | #556 | Teil im Core; der Knopf kommt aus EduKSX-UI #391. Enthält den Zweck bei besonders schützenswerten Feldern (GW3) | Im Test |
 | #523 | Löschung wartet bei eingeschränkter Bearbeitung, Nachfrist, Überprüfung (EB6 a bis g) | Im Test |
-| #298, #385 | zuletzt, zuerst ein gemeinsames Konzept mit einstellbaren Schwellen vorlegen. #385 mit allen vier Alarmen; für «ungewohnte Umgebung» klärt das Konzept, welche Daten nötig und zulässig sind | Offen |
+| #298, #385 | umgesetzt (Rollenkonzept F140 g bis i), eine Migration, ab Werk aus. Entscheide vom 31.12.2026 per Kachel: Schwellen wie vorgeschlagen; ungewohnte Umgebung an Merkmal und Land; 10 Fehlanmeldungen sperren das Passwort 15 Minuten. Die Kontosperre gilt auch ohne `EDUKSX_ALERTS`. Offen: Beurteilung der Schwellen (EduKSX-Architektur #22), Alarme auf test auslösen (#585) | Im Test |
+| #600 bis #606 | Administrationsseiten Etappe 1 umgesetzt, ab Werk aus. Die Oberfläche folgt mit EduKSX-UI #479 bis #482 | Im Test |
+| #616 | Kontoverwaltung mit eigener Tabelle `role_requests`; seit PR #620 in `main`, erscheint mit 0.16.0 | Erledigt |
+
+**Im Modul nötig (0.16.0):** `AuditPurpose` bei Abfragen des Protokolls (#436), Recht `mail_recipients.read` (#390), `ServiceAccessLog::records()` bei besonders
+schützenswerten Scopes (#301, #558), `RestrictedDeletions::check()` vor jedem Löschen und ein Grund bei `ProcessingRestrictions::review()` (#523), Konto-ID bei
+`LoginThrottle::hit()` (#385). Einzelheiten im CHANGELOG. **Vor dem Release:** Job «module» in `tests-nacht` von Hand starten und mit dem Lauf nach 0.15.0
+vergleichen.
 
 ### Seite «Was Core mitbringt» (31.12.2026)
 

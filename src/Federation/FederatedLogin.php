@@ -4,6 +4,7 @@ namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use EduKSX\Core\Auth\SignInEnvironment;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -561,6 +562,9 @@ final class FederatedLogin
         }
         AuthMode::rememberProbe($request, $identity->provider, (string) $account->getAuthIdentifier());
         FederationAudit::record('login.succeeded', $identity->provider, (string) $account->getAuthIdentifier(), providerFactor: $identity->providerFactor, organizationId: $identity->organizationId ?? $organizationId);
+        if (Federation::provider($identity->provider)?->isIdent() !== true) {
+            SignInEnvironment::succeeded($request, (string) $account->getAuthIdentifier());   // bei EduKSX-Ident meldet Ident selbst (#385)
+        }
 
         return $response;
     }

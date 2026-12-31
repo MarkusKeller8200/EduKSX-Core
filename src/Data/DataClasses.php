@@ -414,6 +414,13 @@ final class DataClasses
             'created_on' => DataClass::Internal,
             'last_used_on' => DataClass::Personal,    // Nutzungsverhalten, nur für die Inhaberin sichtbar (PK4)
         ],
+        'auth_sign_in_marks' => [
+            'id' => DataClass::Internal,
+            'account_id' => DataClass::Internal,
+            'kind' => DataClass::Internal,
+            'mark' => DataClass::Personal,             // HMAC je Konto oder Ländercode der Anmeldung (#385)
+            'last_seen_month' => DataClass::Personal,  // Nutzungsverhalten, nur auf den Monat genau
+        ],
         'federation_logout_marks' => [
             'id' => DataClass::Internal,
             'kind' => DataClass::Internal,

@@ -9,7 +9,7 @@ use EduKSX\Core\Module;
  * prod), Prüfungen, Werte der Umgebung und Hinweis auf neuere Versionen. Die Seite gehört hinter ein Recht für
  * Administrator:innen; die Anzeige baut das Modul bzw. `@eduksx/ui`.
  *
- *     return Inertia::render('admin/system', SystemOverview::toArray());
+ *     return Inertia::render('admin/system', ['system' => SystemOverview::page()]);
  *
  * @experimental
  */

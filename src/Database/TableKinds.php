@@ -70,6 +70,7 @@ final class TableKinds
         'account_factor_resets' => TableKind::Helper,   // Zurücksetzen eines zweiten Faktors (#95): kurzlebig, ohne Fremdschlüssel (Kontomodell im Modul)
         'account_requests' => TableKind::Helper,        // Einladung/Registrierung bis zum Konto (#354): kurzlebig, ohne Organisation bei der Plattform
         'auth_passkeys' => TableKind::Helper,           // Passkeys (#351): ohne Fremdschlüssel (Kontomodell im Modul)
+        'auth_sign_in_marks' => TableKind::Helper,      // bekannte Umgebungen eines Kontos (#385): nur HMAC, Ländercode und Monat, höchstens 180 Tage
         'federation_logout_marks' => TableKind::Helper, // Abmeldungen vom Anbieter (#415); nur HMAC-Werte, 24 Stunden
         'identity_link_blocks' => TableKind::Helper,    // Neuverknüpfen gesperrt bis zur Freigabe (#453); ohne Kennung der Identität
         'identity_link_requests' => TableKind::Helper,   // Anfragen an die Kontoverwaltung nach dem Lösen (#500), nur als HMAC

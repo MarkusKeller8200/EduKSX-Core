@@ -75,6 +75,18 @@
     <p class="thema">Passkey-Pflicht für lokale Konten, Fehlerbehebung und Übersicht der Bausteine.</p>
     <ul>
       <li><span class="tag">Hinzugefügt</span>Passkey-Pflicht für lokale Konten mit Fristen, Wiederherstellung und befristeten Ausnahmen (Rollenkonzept 1.69). <strong>Migration, nur wer den Zusatz nutzt:</strong> <code>eduksx-account-passkey-migrations</code>.</li>
+    <p class="thema">Protokoll und Aufbewahrung.</p>
+    <ul>
+      <li><span class="tag">Hinzugefügt</span>Gemeinsame Seiten für Administration, System und Entwickler: Rollen und Rechte, Sitemap, Systemzustand, Umgebungsvariablen, Datenbankschema und API-Beschreibung. Jede Seite ist einzeln einzuschalten.</li>
+      <li><span class="tag">Hinzugefügt</span>Der Core meldet auffällige Zugriffe und Angriffe an eine Funktionsadresse, ohne Namen. Personen erhalten eine Mail bei einer Anmeldung in einer neuen Umgebung. Ab Werk aus, eine Migration.</li>
+      <li><span class="tag">Hinzugefügt</span>Besonders geschützte Werte lassen sich einzeln anzeigen, jeder Klick steht im Protokoll.</li>
+      <li><span class="tag">Hinzugefügt</span>Die Schule sieht, welche Dienste auf ihre Daten zugegriffen haben, und gibt Auskunft zu einem einzelnen Datensatz.</li>
+      <li><span class="tag">Geändert</span>Nach zehn Fehlanmeldungen in 15 Minuten ist die Anmeldung mit Passwort 15 Minuten gesperrt.</li>
+      <li><span class="tag bruch">Bruch</span>Das Protokoll der Schule lässt sich nur mit Zweck und Geschäftsnummer lesen. Module übergeben beides.</li>
+      <li><span class="tag bruch">Bruch</span>Dienste nennen bei besonders schützenswerten Daten die betroffenen Datensätze. Ihr Protokoll hat feste Fristen; eine Migration.</li>
+      <li><span class="tag bruch">Bruch</span>Solange die Bearbeitung eingeschränkt ist, wartet die Löschung. Module fragen vor jedem Löschen nach; eine Migration.</li>
+      <li><span class="tag">Geändert</span>Empfänger im Mail-Protokoll sind nur noch mit eigenem Recht sichtbar.</li>
+      <li><span class="tag">Geändert</span>Einträge zu gelösten Verknüpfungen bleiben höchstens fünf statt zehn Jahre.</li>
       <li><span class="tag">Behoben</span>Konten sperren und zurücksetzen geht auch, wenn ein Modul eine eigene Tabelle <code>role_requests</code> hat.</li>
       <li><span class="tag">Hinzugefügt</span>Die Seite <a href="bausteine.html">Was Core mitbringt</a> zeigt alle Bausteine und was davon für ein Modul Pflicht ist.</li>
     </ul>

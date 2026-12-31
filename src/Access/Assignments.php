@@ -1652,6 +1652,9 @@ final class Assignments
 
     private static function log(string $action, string $organizationId, string $id, string $by, ?string $reason = null): void
     {
+        if (in_array($action, ['access.assignment.granted', 'access.assignment.approved', 'access.assignment.installed', 'access.delegation.approved'], true)) {
+            AccessAlerts::assigned($id);   // neue erhöhte Rechte melden (#298)
+        }
         if (! SecurityLog::installed()) {
             return;
         }

@@ -34,8 +34,20 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Geschützte Werte einzeln anzeigen (#556):** `Access\ProtectedValues` zeigt einen Wert erst nach dem Klick, nach geprüftem Recht und mit genau einem
   Eintrag im Sicherheitsprotokoll, der den Wert nie nennt. **Im Modul:** Felder und Zwecke in `eduksx.protected_values` eintragen, eine Route mit
   POST ohne Kennung in der Adresse anlegen, `assertProtectedValuesConform()` aufnehmen. Keine Migration.
+- **Auffällige Zugriffe und Angriffe melden (#298, #385):** Mit `EDUKSX_ALERTS=true` meldet der Core viele Fehlanmeldungen, viele geschützte Datensätze in kurzer
+  Zeit, viele abgelehnte Zugriffe und jede neue Zuweisung mit erhöhten Rechten an eine Funktionsadresse, höchstens einmal je Stunde, Muster und
+  Konto. Der Text nennt keine Person, keine Adresse und keinen Datensatz. Eine Anmeldung in einem neuen Browser oder Land meldet er der Person
+  selbst. Ab Werk aus; zuerst die Schule informieren. **Im Betrieb:** `EDUKSX_ALERT_CONTACTS` setzen, für das Land
+  `EDUKSX_ALERT_COUNTRY_HEADER`. **Migration:** `php artisan vendor:publish --tag=eduksx-sign-in-environment-migrations`, dann `migrate`. **Im Modul:**
+  `Alerts::schoolUsing()`, `SignInNotices::addressUsing()` und nach einer Anmeldung mit Passwort `SignInEnvironment::succeeded()`.
 
 ### Geändert
+- **Kontosperre (#385):** Nach 10 Fehlanmeldungen in 15 Minuten nimmt `LoginThrottle` für dieses Konto 15 Minuten lang kein Passwort an, egal von welcher
+  Adresse; Passkey und EduKSX-Ident bleiben offen, Notfallkonten sind ausgenommen (`eduksx.auth.lock`). Gilt auch ohne `EDUKSX_ALERTS`. **Im Modul:**
+  `LoginThrottle::hit()` die Konto-ID als drittes Argument geben, wenn das Konto besteht, und `blockedFor()` nur vor der Prüfung eines
+  Passworts fragen. Keine Migration.
+- **Zusammengefasste Ablehnungen (#298):** Bei erhöhtem Schutz nennt der Eintrag auch, wie viele verschiedene Datensätze betroffen waren
+  (`records_distinct`), und höchstens 100 Referenzen. Keine Anpassung im Modul.
 - **Gelöste Verknüpfung (#557):** Der Eintrag im Sicherheitsprotokoll bleibt bis zum Ende der Sperre, neu höchstens 5 statt 10 Jahre ab dem Lösen, auch
   bei bestehenden Einträgen. Ein Halt geht vor. Keine Migration, keine Anpassung im Modul.
 - **Mail-Protokoll (#390):** `MailLog::overview()` liefert den maskierten Empfänger (`an`) nur noch mit dem eigenen Recht `mail_recipients.read`, sonst fehlt
