@@ -859,7 +859,7 @@ final class IdentReconciliationTest extends TestCase
 
         $this->assertFalse(IdentReconciliation::installed(), 'jede der drei Tabellen gehört dazu');
         $this->assertSame('Tabellen des Bestandsabgleichs fehlen: vendor:publish --tag=eduksx-ident-reconciliation-migrations und migrieren.', IdentReconciliation::misconfiguration());
-        $this->assertSame([['error', (string) IdentReconciliation::misconfiguration()]], IdentReconciliation::health());
+        $this->assertSame(['error', (string) IdentReconciliation::misconfiguration()], array_slice(IdentReconciliation::health()[0], 0, 2));
         $this->assertFalse(IdentReconciliation::isSuspended($this->acc(1)));
         $this->assertFalse(IdentReconciliation::loginBlocked($this->acc(1)));
         $this->assertFalse(IdentReconciliation::restorePending());

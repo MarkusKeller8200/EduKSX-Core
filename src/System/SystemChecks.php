@@ -128,11 +128,11 @@ final class SystemChecks
                 ? SystemCheck::warning('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', 'Mit «sync» gibt es keine Wiederholung bei Fehlern; «database» mit einem Worker verwenden.')
                 : SystemCheck::ok('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', (string) config('queue.default'))],
             'health' => self::health(),
-            'erasure' => array_map(fn (array $row): SystemCheck => new SystemCheck('Löschregister', $row['name'], $row['status'], $row['hint']), ErasureRegister::health()),
+            'erasure' => array_map(fn (array $row): SystemCheck => new SystemCheck('Löschregister', $row['name'], $row['status'], $row['hint'], $row['public'] ?? null), ErasureRegister::health()),
             'rest_register' => array_map(fn (array $row): SystemCheck => new SystemCheck('Ruheregister', 'Aufbewahrung', $row[0], $row[1]), RestRegister::health()),
             'backup' => array_map(fn (array $row): SystemCheck => new SystemCheck('Sicherung', $row['name'], $row['status'], $row['hint']), BackupHealth::checks()),
             'platform_audit' => self::platformAudit(),
-            'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1]), IdentReconciliation::health()),
+            'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1], $row[2] ?? null), IdentReconciliation::health()),
             'emergency_accounts' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Notfallkonten', $row[0], $row[1]), EmergencyAccess::health()),
             'commands' => ! AccessState::enabled() || CommandProof::contacts() !== [] ? []
                 : [SystemCheck::warning('Betrieb', 'Heikle Befehle', 'EDUKSX_COMMAND_CONTACT fehlt: Läufe auf dem Server werden niemandem gemeldet, und Schritte mit zwei Personen gehen ausserhalb von Test nicht.')],
@@ -159,7 +159,7 @@ final class SystemChecks
 
         return $rows === []
             ? [SystemCheck::ok('Protokoll der Plattform', 'Lesen nach RO16', 'ausgeschaltet bis zur Klärung (PP12)')]
-            : array_map(fn (array $row): SystemCheck => new SystemCheck('Protokoll der Plattform', 'Lesen nach RO16', $row[0], $row[1]), $rows);
+            : array_map(fn (array $row): SystemCheck => new SystemCheck('Protokoll der Plattform', 'Lesen nach RO16', $row[0], $row[1], $row[2] ?? null), $rows);
     }
 
     /**

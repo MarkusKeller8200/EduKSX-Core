@@ -123,6 +123,16 @@ final class SystemPagesTest extends TestCase
         Http::assertNothingSent();   // keine Abfrage bei GitHub ab Werk
     }
 
+    public function test_setup_problems_never_repeat_the_configured_value(): void
+    {
+        config(['eduksx.system.checks' => ['ident_reconciliation'], 'eduksx.federation.ident_provider' => 'tippfehlerwert',
+            'eduksx.ident_reconciliation.enabled' => true, 'eduksx.events.enabled' => true]);
+        $system = $this->as('admin')->get('/admin/system')->assertOk()->json('system');
+        $this->assertSame('error', $system['checks'][0]['status']);
+        $this->assertStringContainsString('eduksx:anmeldung-pruefen', $system['checks'][0]['hint']);
+        $this->assertStringNotContainsString('tippfehlerwert', (string) json_encode($system));
+    }
+
     public function test_environment_needs_own_right_fresh_factor_and_leaves_an_entry(): void
     {
         $this->as('admin')->get('/admin/umgebungsvariablen')->assertForbidden();
