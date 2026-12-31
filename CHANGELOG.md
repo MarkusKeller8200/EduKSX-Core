@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.16.0] – 2026-12-31
+
 ### Hinzugefügt
 - **Passkey-Pflicht für lokale Konten (#424, Teil 1; KONZEPT-ANMELDUNG §3d; Rollenkonzept 1.69, E124, F140):** Lokale Konten richten innert 30 Tagen
   einen Passkey ein, privilegierte innert 7. Danach öffnet das Passwort allein keine Sitzung mehr, nach weiteren 90 Tagen wird das Konto

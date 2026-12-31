@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 31.12.2026 (109): Version 0.16.0: Passkey-Pflicht für lokale Konten (108), Seite «Was Core mitbringt» (107), Korrektur der Kontoverwaltung
+> (#616). Eine Migration, nur für Module mit der Passkey-Pflicht. Nicht mit echten Geräten erprobt.
+>
 > Stand 31.12.2026 (108): Rollenkonzept 1.69 (E124, F140, #424 Teil 1): Passkey-Pflicht für lokale Konten mit Fristen, Einrichten, Wiederherstellen und
 > befristeten Ausnahmen. Eine Migration, nur für Module mit dem Zusatz. Offen: Verknüpfen mit Passkey (PP8), Lernende.
 >
