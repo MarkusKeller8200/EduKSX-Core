@@ -306,6 +306,10 @@ final class AccessResolver
         if (! in_array($actor, (array) $ability['actors'], true)) {
             return AccessDecision::ACTOR;
         }
+        // Zugang ohne Konto: nie besonders schützenswerte, privilegierte oder erhöht geschützte Rechte, was auch immer das Manifest sagt (R13, E44; #630)
+        if ($actor === RoleClaim::GUEST && ($ability['protection'] !== 'normal' || $ability['sensitive'] !== false || ($ability[AccessManifest::ELEVATED] ?? false) !== false)) {
+            return AccessDecision::ACTOR;
+        }
         // im Plattformkontext verweigert ein veralteter Stand alles (E62)
         if ($stale && ($context === 'platform' || $ability['protection'] !== 'normal' || $ability['sensitive'] === true)) {
             return AccessDecision::STALE;
