@@ -60,7 +60,8 @@ use Throwable;
  * bei `active`. Ausser bei `unknown` entsteht daraus kein Vermerk, und in Zahlen und Notbremse zählen sie nicht.
  *
  * **Ausnahmen des Moduls:** Für Zugehörigkeiten nach {@see IgnoresDepartures} zählt nur `unknown` (BA19, #484). Lehnt das Modul Schritt 1 mit
- * {@see SuspensionDeclined} ab, bleibt das Konto offen, ohne Vermerk und ohne Schritt 2 (BA20, #496). Beides nennen Lauf und Systemprüfung als Anzahl.
+ * {@see SuspensionDeclined} ab, bleibt das Konto offen, ohne Vermerk und ohne Schritt 2 (BA20, #496); bei `unknown` nur das letzte Konto der
+ * Verwaltung (#623). Beides nennen Lauf und Systemprüfung als Anzahl.
  *
  * Protokolle, Fehlertexte und Kennzahlen nennen nie ein Subjekt (BA11). Schritt 2 für `unknown` führt der Lauf nur aus,
  * wenn `eduksx.ident_reconciliation.delete_unknown` eingeschaltet ist (Auflage C10: erst, wenn die Stabilität der
@@ -158,7 +159,7 @@ final class IdentReconciliation
             return 'Bestandsabgleich je Konto: Das Kontomodell des Moduls setzt Federation\\ManagesIdentityLinks nicht um; ohne es lassen sich Sitzungen aus Ident nicht beenden und gelöste Verknüpfungen nicht wieder freigeben.';
         }
         if (Federation::accounts() instanceof IgnoresDepartures && self::installed() && ! self::countsExceptions()) {
-            return 'Spalten des Bestandsabgleichs fehlen (#484): vendor:publish --tag=eduksx-ident-reconciliation-migrations und migrieren.';
+            return 'Spalten des Bestandsabgleichs fehlen (#484, #623): vendor:publish --tag=eduksx-ident-reconciliation-migrations und migrieren.';
         }
         if (! IdentAccountStatusClient::configured()) {
             return 'Adresse (https) oder Dienst-Token für den Bestandsabgleich fehlt (eduksx.ident_reconciliation).';
@@ -395,7 +396,7 @@ final class IdentReconciliation
         $mandatory = $mandatory || self::restorePending();
         DB::table(self::RUNS)->insert(['id' => $runId, 'started_at' => $now, 'mandatory' => $mandatory, 'result' => 'running']);
         DB::table(self::RUNS)->where('started_at', '<', $now->subDays(self::RUN_RETENTION_DAYS))->delete();
-        $counts = ['pairs' => 0, 'active' => 0, 'unassigned' => 0, 'removed' => 0, 'unknown' => 0, 'new_unknown' => 0, 'new_removed' => 0, 'suspended' => 0, 'released' => 0, 'executed' => 0, 'failed' => 0, 'without_membership' => 0, 'only_unknown' => 0, 'declined' => 0];
+        $counts = ['pairs' => 0, 'active' => 0, 'unassigned' => 0, 'removed' => 0, 'unknown' => 0, 'new_unknown' => 0, 'new_removed' => 0, 'suspended' => 0, 'released' => 0, 'executed' => 0, 'failed' => 0, 'without_membership' => 0, 'only_unknown' => 0, 'declined' => 0, 'declined_unknown' => 0];
 
         try {
             [$pairs, $linked, $counts['without_membership'], $locked, $ignored] = self::pairs($provider, $accounts);
@@ -551,15 +552,19 @@ final class IdentReconciliation
         // Schritt 1: neue Abweichungen sperren bzw. ruhen lassen
         $suspendFailed = 0;
         $declined = [];
+        $failed = [];   // Konten, bei denen Schritt 1 in diesem Lauf gescheitert ist
+        $keptAdmins = [];   // Organisation → letztes Konto der Verwaltung, das trotz `unknown` offen bleibt
+        $declinedUnknown = 0;
         foreach ($new as $key => $status) {
             [$accountId, $organizationId] = explode('|', $key);
             $mark = $existing[$key] ?? null;
             try {
-                if (! self::suspend($accounts, $provider, $accountId, $organizationId)) {
+                if (! self::suspend($accounts, $provider, $accountId, $organizationId, $status, array_keys($orgsPerAccount[$accountId] ?? []), $keptAdmins)) {
                     // BA20: das Modul sperrt dieses Konto absichtlich nicht; ohne Vermerk folgt kein Schritt 2, also zählt es auch nicht für die Notbremse
                     unset($new[$key]);
                     $counts[$status === 'unknown' ? 'new_unknown' : 'new_removed'] -= $status === 'unknown' ? $pairsPerAccount[$accountId] ?? 1 : 1;
                     $declined[$accountId] = true;
+                    $declinedUnknown += $status === 'unknown' ? 1 : 0;
                     self::audit(self::isAccountScope($organizationId) ? 'account.suspension_declined' : 'membership.suspension_declined', $provider, $accountId, $organizationId, $status);
                     if ($mark !== null && ($lifted = self::liftNow($accounts, $provider, $accountId, $organizationId, $now)) !== null) {
                         DB::table(self::MARKS)->where('id', $mark['id'])->delete();   // sonst bliebe das Konto gesperrt
@@ -575,6 +580,7 @@ final class IdentReconciliation
             } catch (Throwable $e) {
                 $counts['failed']++;
                 $suspendFailed++;
+                $failed[$accountId] = true;
                 Log::error('eduksx.ident_reconciliation.suspend_failed', ['error' => class_basename($e)]);
 
                 continue;
@@ -594,6 +600,7 @@ final class IdentReconciliation
         }
 
         $counts['declined'] = count($declined);
+        $counts['declined_unknown'] = $declinedUnknown;
 
         // Notbremse (BA7): Schritt 1 gilt immer, sie hält nur Schritt 2 zurück
         $tripped = self::tripped($counts['new_unknown'], $counts['new_removed'], $counts['pairs']);
@@ -663,8 +670,8 @@ final class IdentReconciliation
         // Schritt 2 nach Bestätigung, ausser die Notbremse hält (dieser oder ein früherer, nicht entschiedener Lauf)
         $held = $tripped || self::openHolds() > 0;
         if (! $held) {
-            // solange das Modul ein Konto ablehnt, folgt dort kein Schritt 2, auch nicht für eine andere Organisation (BA20)
-            $due = array_filter($desired, fn (string $key): bool => ! isset($declined[explode('|', $key)[0]]), ARRAY_FILTER_USE_KEY);
+            // nach einer Ablehnung oder einem Fehler in Schritt 1 folgt für das ganze Konto kein Schritt 2, auch nicht für eine andere Organisation (BA20, #623)
+            $due = array_filter($desired, fn (string $key): bool => ! isset(($declined + $failed)[explode('|', $key)[0]]), ARRAY_FILTER_USE_KEY);
             self::execute($accounts, $provider, $due, $existing, (string) $stateId, $now, $counts);
         }
 
@@ -1006,10 +1013,14 @@ final class IdentReconciliation
     }
 
     /**
-     * Schritt 1 im Modul. False, wenn das Modul das Konto absichtlich nicht sperrt (BA20); ohne die Spalte für die Anzahl bliebe das
-     * unbemerkt und gilt darum als Fehler.
+     * Schritt 1 im Modul. False, wenn das Modul das Konto absichtlich nicht sperrt (BA20). Als Fehler gilt eine Ablehnung, die unbemerkt
+     * bliebe (ohne die Spalten für die Anzahl oder ohne Sicherheitsprotokoll), und bei `unknown` jede, die nicht das letzte Konto der
+     * Verwaltung betrifft: Sonst unterbliebe eine verlangte Löschung. Je Organisation gibt es höchstens ein letztes (#623).
+     *
+     * @param  list<string>  $organizations  Organisationen des Kontos
+     * @param  array<string, true>  $keptAdmins  Organisationen, deren letztes Konto dieser Lauf schon offen gelassen hat
      */
-    private static function suspend(AccountReconciliation $accounts, Provider $provider, string $accountId, string $organizationId): bool
+    private static function suspend(AccountReconciliation $accounts, Provider $provider, string $accountId, string $organizationId, string $status, array $organizations, array &$keptAdmins): bool
     {
         if ($organizationId === self::LINK_SCOPE) {
             self::endSessions($accounts, $provider, $accountId);
@@ -1023,7 +1034,17 @@ final class IdentReconciliation
                 $accounts->suspend($accountId, $organizationId === self::ACCOUNT_SCOPE ? null : $organizationId);
             }
         } catch (SuspensionDeclined $e) {
-            return self::countsExceptions() ? false : throw $e;
+            if (! self::countsExceptions() || ! SecurityLog::installed()) {
+                throw $e;
+            }
+            if ($status === 'unknown') {
+                if (! $e->lastAdministrator || array_intersect_key($keptAdmins, array_flip($organizations)) !== []) {
+                    throw $e;
+                }
+                $keptAdmins += array_fill_keys($organizations, true);
+            }
+
+            return false;
         }
 
         return true;
@@ -1138,7 +1159,7 @@ final class IdentReconciliation
     private static function finish(string $runId, string $result, ?string $reason, ?string $stateId, array $counts, ?array $heldCounts): array
     {
         $now = self::now();
-        DB::table(self::RUNS)->where('id', $runId)->update((self::countsExceptions() ? $counts : array_diff_key($counts, ['only_unknown' => 0, 'declined' => 0])) + [
+        DB::table(self::RUNS)->where('id', $runId)->update((self::countsExceptions() ? $counts : array_diff_key($counts, ['only_unknown' => 0, 'declined' => 0, 'declined_unknown' => 0])) + [
             'finished_at' => $now,
             'result' => $result,
             'reason' => $reason,
@@ -1153,7 +1174,8 @@ final class IdentReconciliation
         }
         if ($counts['declined'] > 0) {
             $log['declined'] = $counts['declined'];
-            Log::warning('eduksx.ident_reconciliation.declined', ['accounts' => $counts['declined']]);   // BA20: täglich, bis geklärt
+            $log['declined_unknown'] = $counts['declined_unknown'];
+            Log::warning('eduksx.ident_reconciliation.declined', ['accounts' => $counts['declined'], 'unknown' => $counts['declined_unknown']]);   // BA20: täglich, bis geklärt
         }
         if ($result === 'failed') {
             Log::warning('eduksx.ident_reconciliation.run', $log);
@@ -1361,20 +1383,20 @@ final class IdentReconciliation
 
     /**
      * Ausnahmen des Moduls im letzten angewendeten Lauf, als Anzahl Konten: für die nur `unknown` zählt (BA19, #484) und die es absichtlich
-     * nicht sperrt (BA20, #496).
+     * nicht sperrt (BA20, #496), davon jene, deren Konto Ident nicht mehr kennt (#623).
      *
-     * @return array{only_unknown: int, declined: int}
+     * @return array{only_unknown: int, declined: int, declined_unknown: int}
      */
     public static function exceptions(): array
     {
-        $row = self::tablesReady() && self::countsExceptions() ? DB::table(self::RUNS)->whereIn('result', ['ok', 'held'])->orderByDesc('started_at')->orderByDesc('id')->first(['only_unknown', 'declined']) : null;
+        $row = self::tablesReady() && self::countsExceptions() ? DB::table(self::RUNS)->whereIn('result', ['ok', 'held'])->orderByDesc('started_at')->orderByDesc('id')->first(['only_unknown', 'declined', 'declined_unknown']) : null;
 
-        return ['only_unknown' => (int) ($row->only_unknown ?? 0), 'declined' => (int) ($row->declined ?? 0)];
+        return ['only_unknown' => (int) ($row->only_unknown ?? 0), 'declined' => (int) ($row->declined ?? 0), 'declined_unknown' => (int) ($row->declined_unknown ?? 0)];
     }
 
     private static function countsExceptions(): bool
     {
-        return Schema::hasColumn(self::RUNS, 'declined');
+        return Schema::hasColumn(self::RUNS, 'declined_unknown');
     }
 
     /** Frist aus `eduksx.ident_reconciliation.unresolved_days`; ohne gültige Angabe (mindestens 1 Tag) die Vorgabe. */
@@ -1458,8 +1480,12 @@ final class IdentReconciliation
             $out[] = ['warning', $unresolved.' '.($unresolved === 1 ? 'Konto ist' : 'Konten sind').' seit mehr als '.self::unresolvedDays().' Tagen gesperrt, weil Ident die Verknüpfung nicht kennt: mit der Schule klären und je Fall entscheiden (wieder verknüpfen oder löschen). Es wird nichts von selbst gelöscht, solange die Löschung ausgeschaltet oder angehalten ist.'];
         }
         $exceptions = self::exceptions();
-        if ($exceptions['declined'] > 0) {
-            $out[] = ['warning', $exceptions['declined'].' '.($exceptions['declined'] === 1 ? 'Konto sperrt' : 'Konten sperrt').' das Modul absichtlich nicht, obwohl Ident den Zugang nicht mehr bestätigt: mit der Schule klären (Dokumentation des Moduls, BA20). Bis dahin bleibt der Zugang offen.'];
+        if ($exceptions['declined_unknown'] > 0) {
+            $out[] = ['warning', $exceptions['declined_unknown'].' '.($exceptions['declined_unknown'] === 1 ? 'Konto bleibt' : 'Konten bleiben').' offen und ungelöscht, obwohl Ident die Person nicht mehr kennt: Es ist das letzte Konto der Verwaltung. Die Schule setzt einen Ersatz ein, danach sperrt der nächste Lauf das Konto (BA20).'];
+        }
+        $left = $exceptions['declined'] - $exceptions['declined_unknown'];
+        if ($left > 0) {
+            $out[] = ['warning', $left.' '.($left === 1 ? 'Konto sperrt' : 'Konten sperrt').' das Modul absichtlich nicht, obwohl Ident den Zugang nicht mehr bestätigt: mit der Schule klären (Dokumentation des Moduls, BA20). Bis dahin bleibt der Zugang offen.'];
         }
         if (self::counts()['without_membership'] > 0) {
             $out[] = ['warning', 'Verknüpfte Konten ohne Zugehörigkeit im letzten Lauf: nach der Frist des Moduls löschen (K2, 30 Tage).'];

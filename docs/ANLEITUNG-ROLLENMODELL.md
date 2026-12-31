@@ -288,7 +288,7 @@ Sperrt das Modul ein Konto nach `removeMembership()` selbst und bewahrt es bis z
 
 `unknown` wirkt auch hier: Konto gesperrt, nach der Bestätigung `delete()` (BA6).
 
-### Ausnahmen im Bestandsabgleich (#484, #496, BA19, BA20)
+### Ausnahmen im Bestandsabgleich (#484, #496, #623, BA19, BA20)
 
 Beides ist freiwillig; ohne Angabe gilt alles wie bisher. Zuerst die Migration übernehmen (`--tag=eduksx-ident-reconciliation-migrations`).
 
@@ -296,8 +296,10 @@ Beides ist freiwillig; ohne Angabe gilt alles wie bisher. Zuerst die Migration �
 | --- | --- | --- |
 | Ein Austritt in Ident zählt für eine Zugehörigkeit nicht, etwa bei einer Partner-Organisation oder solange Ident die Organisation nicht führt | `Federation\IgnoresDepartures::onlyUnknownCounts()` | Diese Zugehörigkeiten selbst beenden: Der Abgleich bemerkt dort auch einen echten Austritt nicht. `unknown` wirkt weiterhin |
 | Ein Konto soll offen bleiben, obwohl Ident es nicht mehr bestätigt, etwa das letzte der Verwaltung | `throw new Federation\SuspensionDeclined` in `suspend()` bzw. `rest()`, bevor etwas geändert ist | Im Modul dokumentieren, welche Konten das sind, und jeden Fall mit der Schule klären. Bis dahin bleibt der Zugang offen |
+| Dasselbe, wenn Ident das Konto nicht mehr kennt (`unknown`) | `throw SuspensionDeclined::lastAdministrator()`, nur für das letzte Konto der Verwaltung | Jede andere Ablehnung gilt hier als Fehler, sonst unterbliebe eine verlangte Löschung. Je Organisation gibt es höchstens ein letztes Konto |
 
-Die Systemprüfung nennt je die Anzahl. Eine Ablehnung hält den Pflichtlauf nach dem Zurückspielen nicht offen, jede andere Ausnahme schon.
+Die Systemprüfung nennt je die Anzahl. Eine Ablehnung hält den Pflichtlauf nach dem Zurückspielen nicht offen, jede andere Ausnahme schon. Nach einer Ablehnung
+oder einem Fehler folgt für das ganze Konto kein zweiter Schritt, auch nicht für eine andere Organisation. Ohne Sicherheitsprotokoll lässt sich nichts ablehnen.
 
 ### Bestandsabgleich ohne gespeicherte Schule (#488, BA17)
 

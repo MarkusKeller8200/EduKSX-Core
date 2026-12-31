@@ -501,6 +501,7 @@ final class DataClasses
             'without_membership' => DataClass::Internal,
             'only_unknown' => DataClass::Internal,
             'declined' => DataClass::Internal,
+            'declined_unknown' => DataClass::Internal,
             'held_counts' => DataClass::Internal,  // Zahlen je Organisation und Status, nie Konten (C5)
             'decision' => DataClass::Internal,
             'decided_at' => DataClass::Internal,
