@@ -631,7 +631,7 @@ final class ProcessingRestrictionsTest extends TestCase
         Event::assertDispatched(ProcessingRestrictionReviewDue::class, fn (ProcessingRestrictionReviewDue $e): bool => $e->escalated);
         $this->assertTrue(ProcessingRestrictions::isRestricted(self::ORG, 'pupils', self::RECORD));
 
-        ProcessingRestrictions::review(self::claim('konto-10'), $id, self::SCOPES, '2027-09-01');
+        ProcessingRestrictions::review(self::claim('konto-10'), $id, self::SCOPES, '2027-09-01', 'dispute_open');
         $this->assertNull(DB::table(ProcessingRestrictions::TABLE)->where('id', $id)->value('review_reported_at'));
     }
 

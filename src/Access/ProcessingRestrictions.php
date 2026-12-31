@@ -36,6 +36,8 @@ use Throwable;
  * - Setzen wirkt sofort, mit Geschäftsnummer und Datum der Überprüfung (E84 c). Am Datum meldet der tägliche Lauf
  *   ({@see reviewsDue()}) das Ereignis {@see ProcessingRestrictionReviewDue}; nach {@see ESCALATE_DAYS} Tagen ein
  *   zweites Mal für das Schulpräsidium. Die Einschränkung endet nie von selbst.
+ * - Solange sie gilt, wartet die Löschung; danach folgt nach Fristablauf eine Nachfrist (B13 EB6, #523): {@see RestrictedDeletions}. Nach
+ *   Ablauf der Löschfrist braucht jede Verlängerung eine zweite Person ({@see review()}).
  * - Aufheben ist ein Antrag; er wirkt erst, wenn eine zweite Person mit demselben Recht bestätigt, nie die
  *   antragstellende (E84 d). Offene Anträge verfallen nach {@see OPEN_DAYS} Tagen ({@see expire()}). Mit der
  *   Aufhebung wird die Zeile gelöscht; der Nachweis steht im Sicherheitsprotokoll.
@@ -90,6 +92,11 @@ final class ProcessingRestrictions
     /** Berichtigung der Angaben, deren Richtigkeit bestritten ist. */
     public const PURPOSE_CORRECTION = 'correction';
 
+    /** Gründe, eine Einschränkung nach der Überprüfung zu verlängern (EB6 d): Richtigkeit strittig, Berichtigung läuft, Verfahren hängig, Auskunft offen. */
+    public const REVIEW_REASONS = ['dispute_open', 'correction_pending', 'proceedings_pending', 'information_pending'];
+
+    private const NO_EXTENSION = ['extension_on' => null, 'extension_reason' => null, 'extension_requested_by_id' => null, 'extension_requested_at' => null];
+
     public const PURPOSES = [self::PURPOSE_LIFT, self::PURPOSE_SUBJECT, self::PURPOSE_CORRECTION];
 
     /** Geschäftsnummer: Aktenzeichen ohne Leerzeichen und ohne `@`, keine Namen (wie F78). */
@@ -128,6 +135,9 @@ final class ProcessingRestrictions
         if ($review === null) {
             $problems[] = 'Das Datum der Überprüfung liegt in der Zukunft und höchstens ein Jahr voraus.';
         }
+        if (self::validRecord($resource, $recordId)) {
+            $problems = [...$problems, ...RestrictedDeletions::problems($claim->organizationId, $resource, $recordId, $caseRef, $review)];   // nach Fristablauf (EB6 c, e)
+        }
         if ($problems !== []) {
             self::log('access.processing.restricted', null, 'denied', $claim, $details);
 
@@ -148,6 +158,7 @@ final class ProcessingRestrictions
 
             throw new ProcessingRestrictionRefused(['Für diesen Datensatz besteht bereits eine Einschränkung.']);
         }
+        RestrictedDeletions::paused($id, $claim->organizationId, $resource, $recordId);
         self::log('access.processing.restricted', $id, 'ok', $claim, [...$details, 'case_ref' => $caseRef, 'review_on' => $review]);
         self::dispatch(new ProcessingRestricted($claim->organizationId, $id, $resource, $recordId));
 
@@ -322,10 +333,12 @@ final class ProcessingRestrictions
      * Wie {@see SecurityLog::step()}; eine Datensatz-Referenz in den Angaben (`record_id`) wird zur leerbaren Angabe
      * «<ressource>/<id>» (A7a Regel 10, DB-E34), damit {@see forgetRecord()} sie leeren kann, ohne die Kette zu brechen.
      *
+     * @internal für {@see RestrictedDeletions}
+     *
      * @param  array{type: string, id: string}|null  $target
      * @param  array<string, mixed>  $details
      */
-    private static function step(string $action, ?array $target, ?string $result, ?string $organizationId, array $details, ?string $reason, ?Actor $actor): string
+    public static function step(string $action, ?array $target, ?string $result, ?string $organizationId, array $details, ?string $reason, ?Actor $actor): string
     {
         $erasable = null;
         if (is_string($details['record_id'] ?? null) && is_string($details['resource'] ?? null) && SecurityLog::erasableInstalled()) {
@@ -350,27 +363,164 @@ final class ProcessingRestrictions
     }
 
     /**
-     * Datum der Überprüfung neu setzen, nachdem die Einschränkung überprüft ist; die Meldungen beginnen neu.
+     * Überprüft und weiterhin nötig: neues Datum der Überprüfung mit einem Grund aus der festen Liste (EB6 d); die Meldungen beginnen neu.
+     *
+     * Ist die Löschfrist abgelaufen ({@see RestrictedDeletions}), bestehen die Daten nur noch wegen der Einschränkung: Dann liegt das Datum höchstens
+     * {@see RestrictedDeletions::REVIEW_DAYS} Tage voraus, und die Verlängerung wirkt erst, wenn eine zweite Person sie bestätigt
+     * ({@see confirmReview()}, EB6 e). Bis dahin bleibt das bisherige Datum.
      *
      * @param  array<string, list<string>>  $scopes
+     * @param  string  $reason  aus {@see REVIEW_REASONS}
+     * @return bool true: gilt sofort; false: wartet auf die zweite Person
      *
      * @throws ProcessingRestrictionRefused
      */
-    public static function review(RoleClaim $claim, string $restrictionId, array $scopes, string $reviewOn): void
+    public static function review(RoleClaim $claim, string $restrictionId, array $scopes, string $reviewOn, string $reason): bool
     {
         $row = self::row($claim, $restrictionId, 'access.processing.reviewed');
         $details = self::record($row->resource, $row->record_id);
         self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.reviewed', $row->id, $details);
         $review = self::reviewDate($reviewOn);
-        if ($review === null) {
+        $due = self::deletionDue($row->id);
+        $problem = match (true) {
+            $review === null => 'Das Datum der Überprüfung liegt in der Zukunft und höchstens ein Jahr voraus.',
+            ! in_array($reason, self::REVIEW_REASONS, true) => 'Die Verlängerung nennt einen Grund aus der Liste.',
+            $due && $review > RestrictedDeletions::latestReview() => 'Die Löschfrist ist abgelaufen: Die nächste Überprüfung liegt höchstens '.RestrictedDeletions::REVIEW_DAYS.' Tage voraus.',
+            default => null,
+        };
+        if ($problem !== null) {
             self::log('access.processing.reviewed', $row->id, 'denied', $claim, $details);
 
-            throw new ProcessingRestrictionRefused(['Das Datum der Überprüfung liegt in der Zukunft und höchstens ein Jahr voraus.']);
+            throw new ProcessingRestrictionRefused([$problem]);
         }
-        DB::table(self::TABLE)->where('id', $row->id)->update([
-            'review_on' => $review, 'review_reported_at' => null, 'escalated_at' => null, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString(),
-        ]);
-        self::log('access.processing.reviewed', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref, 'review_on' => $review]);
+        $now = CarbonImmutable::now('UTC')->toDateTimeString();
+        $logged = [...$details, 'case_ref' => $row->case_ref, 'review_on' => $review, 'reason' => $reason];
+        if ($due) {
+            DB::table(self::TABLE)->where('id', $row->id)->update(['extension_on' => $review, 'extension_reason' => $reason, 'extension_requested_by_id' => self::account($claim), 'extension_requested_at' => $now, 'updated_at' => $now]);
+            self::log('access.processing.extension_requested', $row->id, 'ok', $claim, $logged);
+
+            return false;
+        }
+        DB::table(self::TABLE)->where('id', $row->id)->update(['review_on' => $review, 'review_reported_at' => null, 'escalated_at' => null, 'updated_at' => $now]);
+        self::log('access.processing.reviewed', $row->id, 'ok', $claim, $logged);
+
+        return true;
+    }
+
+    /**
+     * Verlängerung nach Fristablauf bestätigen (EB6 e): zweite Person mit demselben Recht, nie die antragstellende.
+     *
+     * @param  array<string, list<string>>  $scopes
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function confirmReview(RoleClaim $claim, string $restrictionId, array $scopes): void
+    {
+        [$row, $details, $open] = self::extension($claim, $restrictionId, $scopes, 'access.processing.extension_confirmed');
+        $by = is_string($open->extension_requested_by_id) ? $open->extension_requested_by_id : '';
+        $review = substr((string) $open->extension_on, 0, 10);
+        $problem = match (true) {
+            self::samePerson($by, self::account($claim)) => 'Die eigene Verlängerung bestätigt eine zweite Person.',
+            // ohne Verknüpfung wäre nicht erkennbar, dass beide dieselbe Person sind (#478)
+            AccessState::sourceOf($claim) === AccessState::IDENT && self::requestedLocally($row->organization_id, $by) => 'Der Antrag stammt aus der Zeit vor der Anmeldung über Ident. Den Antrag neu stellen.',
+            self::reviewDate($review) === null => 'Das vorgeschlagene Datum ist vorbei. Den Antrag neu stellen.',
+            default => null,
+        };
+        $changed = $problem === null ? DB::table(self::TABLE)->where('id', $row->id)->where('extension_requested_at', $open->extension_requested_at)->where('extension_on', $open->extension_on)
+            ->update(['review_on' => $review, 'review_reported_at' => null, 'escalated_at' => null, ...self::NO_EXTENSION, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString()]) : 0;
+        if ($changed === 0) {
+            self::log('access.processing.extension_confirmed', $row->id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused([$problem ?? 'Für diese Einschränkung ist keine Verlängerung beantragt.']);
+        }
+        self::log('access.processing.extension_confirmed', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref, 'review_on' => $review, 'reason' => (string) $open->extension_reason]);
+    }
+
+    /**
+     * Verlängerung ablehnen (zweite Person) oder zurückziehen (antragstellende Person). Einschränkung und bisheriges Datum bleiben.
+     *
+     * @param  array<string, list<string>>  $scopes
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function rejectReview(RoleClaim $claim, string $restrictionId, array $scopes): void
+    {
+        [$row, $details, $open] = self::extension($claim, $restrictionId, $scopes, 'access.processing.extension_rejected');
+        DB::table(self::TABLE)->where('id', $row->id)->update([...self::NO_EXTENSION, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString()]);
+        self::log('access.processing.extension_rejected', $row->id, 'ok', $claim, [...$details, 'case_ref' => $row->case_ref,
+            'withdrawn' => self::samePerson(is_string($open->extension_requested_by_id) ? $open->extension_requested_by_id : null, self::account($claim))]);
+    }
+
+    /**
+     * Stand der Überprüfung für die Seite der zuständigen Stelle (EB6 d, e), ohne Angaben aus dem Datensatz.
+     *
+     * @param  array<string, list<string>>  $scopes
+     * @return array{case_ref: string, review_on: string, only_restricted: bool, latest_review_on: string|null, extension: array{review_on: string, reason: string, own: bool}|null} `only_restricted`: Die Löschfrist ist abgelaufen, die Daten bestehen nur noch wegen der Einschränkung; das zeigt die Seite an
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function reviewState(RoleClaim $claim, string $restrictionId, array $scopes): array
+    {
+        $row = self::row($claim, $restrictionId, 'access.processing.reviewed');
+        self::authorize($claim, $row->resource, $row->record_id, $scopes, 'access.processing.reviewed', $row->id, self::record($row->resource, $row->record_id));
+        $data = DB::table(self::TABLE)->where('id', $row->id)->first();
+        $due = self::deletionDue($row->id);
+
+        return [
+            'case_ref' => $row->case_ref, 'review_on' => substr((string) $data?->review_on, 0, 10), 'only_restricted' => $due, 'latest_review_on' => $due ? RestrictedDeletions::latestReview() : null,
+            'extension' => $data !== null && is_string($data->extension_on ?? null) ? ['review_on' => substr($data->extension_on, 0, 10), 'reason' => (string) $data->extension_reason,
+                'own' => self::samePerson(is_string($data->extension_requested_by_id) ? $data->extension_requested_by_id : null, self::account($claim))] : null,
+        ];
+    }
+
+    /**
+     * Die betroffene Person verlangt die Löschung (EB6 f): Nach dem Aufheben entfällt die Nachfrist. Das Modul löscht danach innert 10 Arbeitstagen.
+     *
+     * @param  array<string, list<string>>  $scopes
+     *
+     * @throws ProcessingRestrictionRefused
+     */
+    public static function waiveGrace(RoleClaim $claim, string $resource, string $recordId, array $scopes): void
+    {
+        self::ready();
+        $details = self::record($resource, $recordId);
+        self::authorize($claim, $resource, $recordId, $scopes, 'access.processing.grace_waived', null, $details);
+        $problem = match (true) {
+            self::isRestricted($claim->organizationId, $resource, $recordId) => 'Zuerst die Einschränkung aufheben.',
+            ! RestrictedDeletions::installed() || ! RestrictedDeletions::waived($claim->organizationId, $resource, $recordId) => 'Für diesen Datensatz läuft keine Nachfrist.',
+            default => null,
+        };
+        self::log('access.processing.grace_waived', null, $problem === null ? 'ok' : 'denied', $claim, $details);
+        if ($problem !== null) {
+            throw new ProcessingRestrictionRefused([$problem]);
+        }
+    }
+
+    /** Ist die Löschfrist des Datensatzes nachweislich abgelaufen? */
+    private static function deletionDue(string $restrictionId): bool
+    {
+        return RestrictedDeletions::installed() && DB::table(self::TABLE)->where('id', $restrictionId)->whereNotNull('deletion_due_on')->exists();
+    }
+
+    /**
+     * Offene Verlängerung laden; Recht wie bei jedem Schritt.
+     *
+     * @param  array<string, list<string>>  $scopes
+     * @return array{0: object{id: string, organization_id: string, resource: string, record_id: string, case_ref: string, lift_requested_by_id: string|null, lift_requested_at: string|null}, 1: array<string, string>, 2: \stdClass}
+     */
+    private static function extension(RoleClaim $claim, string $restrictionId, array $scopes, string $action): array
+    {
+        $row = self::row($claim, $restrictionId, $action);
+        $details = self::record($row->resource, $row->record_id);
+        self::authorize($claim, $row->resource, $row->record_id, $scopes, $action, $row->id, $details);
+        $open = RestrictedDeletions::installed() ? DB::table(self::TABLE)->where('id', $row->id)->whereNotNull('extension_requested_at')->first() : null;
+        if ($open === null) {
+            self::log($action, $row->id, 'denied', $claim, $details);
+
+            throw new ProcessingRestrictionRefused(['Für diese Einschränkung ist keine Verlängerung beantragt.']);
+        }
+
+        return [$row, $details, $open];
     }
 
     /**
@@ -633,7 +783,7 @@ final class ProcessingRestrictions
     }
 
     /**
-     * Der Datensatz wird gelöscht (Löschfristen laufen weiter, B13 EB6): Einschränkung entfernen, ohne Ereignis an
+     * Der Datensatz wird gelöscht; ob er schon gelöscht werden darf, sagt vorher {@see RestrictedDeletions::check()} (B13 EB6): Einschränkung entfernen, ohne Ereignis an
      * Fremdsysteme. Ruft das Modul beim Löschen auf, auch wenn keine Einschränkung (mehr) gilt. Der Eintrag
      * `access.processing.removed` nennt nur die Einschränkung und die Ressource, nicht den gelöschten Datensatz (#338).
      *
@@ -655,6 +805,7 @@ final class ProcessingRestrictions
                 self::step('access.processing.removed', ['type' => self::TARGET, 'id' => $id], 'ok', strtolower($organizationId), preg_match(self::RESOURCE_PATTERN, $resource) === 1 ? ['resource' => $resource] : [], null, Actor::system());   // ohne Datensatz (#338)
             }
         }
+        RestrictedDeletions::forget($organizationId, $resource, $recordId);
         if (Str::isUuid($organizationId) && self::validRecord($resource, $recordId) && SecurityLog::installed()) {
             SecurityLog::clearErasable(self::ACTION_PREFIX, $organizationId, [$resource.'/'.$recordId]);
             self::eraseLegacy(strtolower($organizationId), $resource, $recordId);
@@ -708,6 +859,10 @@ final class ProcessingRestrictions
             }
         }
 
+        if (RestrictedDeletions::installed()) {
+            $count += self::dropExtensions(DB::table(self::TABLE)->whereIn('extension_requested_by_id', $ids)->get()->all(), ['account_deleted' => true]);
+        }
+
         return $count + DB::table(self::TABLE)->whereIn('restricted_by_id', $ids)->update(['restricted_by_id' => null, 'updated_at' => $now]);
     }
 
@@ -734,7 +889,31 @@ final class ProcessingRestrictions
             }
         }
 
+        if (RestrictedDeletions::installed()) {
+            $count += self::dropExtensions(DB::table(self::TABLE)->whereNotNull('extension_requested_at')->where('extension_requested_at', '<', $limit)->get()->all());
+            RestrictedDeletions::prune();
+        }
+
         return $count;
+    }
+
+    /**
+     * Offene Verlängerungen verfallen lassen; die Einschränkung und ihr bisheriges Datum bleiben.
+     *
+     * @param  array<int, \stdClass>  $rows
+     * @param  array<string, bool>  $extra
+     */
+    private static function dropExtensions(array $rows, array $extra = []): int
+    {
+        foreach ($rows as $row) {
+            DB::table(self::TABLE)->where('id', $row->id)->update([...self::NO_EXTENSION, 'updated_at' => CarbonImmutable::now('UTC')->toDateTimeString()]);
+            if (SecurityLog::installed()) {
+                self::step('access.processing.extension_expired', ['type' => self::TARGET, 'id' => (string) $row->id], 'ok', (string) $row->organization_id,
+                    [...self::record((string) $row->resource, (string) $row->record_id), 'case_ref' => (string) $row->case_ref, ...$extra], null, Actor::system());
+            }
+        }
+
+        return count($rows);
     }
 
     /**
@@ -758,7 +937,7 @@ final class ProcessingRestrictions
         foreach ($rows as $row) {
             $reviewOn = substr((string) $row->review_on, 0, 10);
             $escalate = $row->review_reported_at !== null;
-            if (! self::dispatch(new ProcessingRestrictionReviewDue((string) $row->organization_id, (string) $row->id, $reviewOn, $escalate))) {
+            if (! self::dispatch(new ProcessingRestrictionReviewDue((string) $row->organization_id, (string) $row->id, $reviewOn, $escalate, (string) $row->case_ref, isset($row->deletion_due_on)))) {
                 continue;
             }
             DB::table(self::TABLE)->where('id', $row->id)->update([$escalate ? 'escalated_at' : 'review_reported_at' => $now, 'updated_at' => $now]);
@@ -980,8 +1159,17 @@ final class ProcessingRestrictions
      */
     private static function lift(object $row, ?RoleClaim $claim, string $action, Actor $actor, array $details): void
     {
-        // nur genau den gelesenen Antrag bestätigen, nie einen inzwischen neu gestellten
-        $deleted = DB::table(self::TABLE)->where('id', $row->id)->where('lift_requested_at', $row->lift_requested_at)->delete();
+        $ends = null;
+        $deleted = DB::transaction(function () use ($row, &$ends): int {
+            $due = self::deletionDue($row->id) ? substr((string) DB::table(self::TABLE)->where('id', $row->id)->value('deletion_due_on'), 0, 10) : null;
+            // nur genau den gelesenen Antrag bestätigen, nie einen inzwischen neu gestellten
+            $deleted = DB::table(self::TABLE)->where('id', $row->id)->where('lift_requested_at', $row->lift_requested_at)->delete();
+            if ($deleted > 0 && RestrictedDeletions::installed()) {
+                $ends = RestrictedDeletions::lifted($row->organization_id, $row->resource, $row->record_id, $row->case_ref, $due);
+            }
+
+            return $deleted;
+        });
         if ($deleted === 0) {
             self::step($action, ['type' => self::TARGET, 'id' => $row->id], 'denied', $row->organization_id, $details, null, $actor);
 
@@ -989,6 +1177,9 @@ final class ProcessingRestrictions
         }
         self::step($action, ['type' => self::TARGET, 'id' => $row->id], 'ok', $row->organization_id, [...$details, 'case_ref' => $row->case_ref], null, $actor);
         self::dispatch(new ProcessingRestrictionLifted($row->organization_id, $row->id, $row->resource, $row->record_id));
+        if ($ends !== null) {
+            RestrictedDeletions::started($row->organization_id, $row->resource, $row->record_id, $ends);   // Nachfrist (EB6 c)
+        }
     }
 
     private static function clearRequest(string $id): int
@@ -1014,7 +1205,8 @@ final class ProcessingRestrictions
         return self::validRecord($resource, $recordId) ? ['resource' => $resource, 'record_id' => $recordId] : [];
     }
 
-    private static function validRecord(string $resource, string $recordId): bool
+    /** @internal für {@see RestrictedDeletions} */
+    public static function validRecord(string $resource, string $recordId): bool
     {
         return strlen($resource) <= 100 && preg_match(self::RESOURCE_PATTERN, $resource) === 1
             && (Str::isUuid($recordId) || preg_match('/^[1-9][0-9]{0,18}$/D', $recordId) === 1);

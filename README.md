@@ -784,8 +784,26 @@ $abgewiesen = ProcessingRestrictions::refusedForWrite($organisation, 'pupils', [
 ProcessingRestrictions::requestLift($claim, $id, $bereiche);       // Antrag
 ProcessingRestrictions::confirmLift($zweitePerson, $id, $bereiche);   // wirkt erst mit einer zweiten Person (E84 d)
 $rechte = ProcessingRestrictions::inspect($claim, $id, $bereiche, ProcessingRestrictions::PURPOSE_SUBJECT);   // Einsicht mit Zweck (E84 e)
+ProcessingRestrictions::review($claim, $id, $bereiche, '2027-09-01', 'dispute_open');   // überprüft, weiterhin nötig: Grund aus REVIEW_REASONS
 ProcessingRestrictions::forgetRecord($organisation, 'pupils', $schuelerId);   // beim Löschen des Datensatzes (EB6)
 ```
+
+**Löschung wartet (B13 EB6, #523):** Vor **jedem** Löschen fragt das Modul nach, unmittelbar davor und in derselben Transaktion, auch bei einem
+zum Löschen vorgemerkten Konto:
+
+```php
+if (RestrictedDeletions::check($organisation, 'pupils', $schuelerId, $fristAbgelaufenAm)->waits) {
+    continue;   // eingeschränkt oder in der Nachfrist; der nächste Lauf fragt wieder
+}
+```
+
+- Solange die Einschränkung gilt, wird nicht gelöscht; die Löschfrist läuft weiter. War sie beim Aufheben abgelaufen, folgt einmal eine
+  Nachfrist von 30 Tagen. Das Ereignis `DeletionGraceStarted` nennt das Datum der Löschung für die Mitteilung an die Person.
+- Nach Fristablauf braucht eine neue Einschränkung eine neue Geschäftsnummer, die nächste Überprüfung liegt höchstens 90 Tage voraus, und jede
+  Verlängerung bestätigt eine zweite Person (`confirmReview()`, `rejectReview()`). `reviewState()` sagt der Seite mit `only_restricted`, dass die
+  Daten nur noch wegen der Einschränkung bestehen.
+- Verlangt die Person die Löschung: aufheben, dann `ProcessingRestrictions::waiveGrace()`.
+- Ein eigenes Merkmal des Moduls (z. B. ruhendes Konto) schiebt keine Löschung auf. Ein Halt geht vor und wird hier nicht geprüft.
 
 - Fehlt eine zweite Person mit dem Recht, bestätigt das Schulpräsidium (E84 h): `openForAuthority()` zeigt nur Antrag,
   Geschäftsnummer und Datum, `confirmLiftAsApprovingAuthority()` verlangt einen frischen zweiten Faktor: Das

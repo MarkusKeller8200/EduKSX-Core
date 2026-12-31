@@ -50,6 +50,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   **Migration:** `php artisan vendor:publish --tag=eduksx-service-account-migrations`, dann `migrate`. **Im Modul:** Endpunkte mit besonders
   schützenswerten Scopes rufen vor der Antwort `ServiceAccessLog::records()` auf, sonst antwortet die API mit 500; eigene Fristen für eigene Aktionen
   in `eduksx.service_accounts.audit_months`; prüfen mit `assertServiceAccountsConform()`.
+- **Eingeschränkte Bearbeitung (#523):** Solange sie gilt, wartet die Löschung; war die Löschfrist abgelaufen, folgt nach dem Aufheben einmal eine
+  Nachfrist von 30 Tagen. Nach Fristablauf liegt die Überprüfung höchstens 90 Tage voraus und jede Verlängerung braucht eine zweite Person.
+  **Migration:** `php artisan vendor:publish --tag=eduksx-processing-restriction-migrations`, dann `migrate`. **Im Modul:** vor jedem Löschen
+  `Access\RestrictedDeletions::check()` fragen; `ProcessingRestrictions::review()` verlangt neu einen Grund aus `REVIEW_REASONS` und meldet mit `false`,
+  dass eine zweite Person bestätigen muss (`confirmReview()`); auf `DeletionGraceStarted` hören und der Person das Datum mitteilen.
 
 ### Behoben
 - **Kontoverwaltung mit eigener Tabelle `role_requests` (#616):** Sperren, Entsperren und Zurücksetzen scheiterten seit 0.15.0 mit dem Fehler 500, wenn
