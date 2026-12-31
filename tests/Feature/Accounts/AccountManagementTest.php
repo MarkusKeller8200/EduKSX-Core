@@ -11,6 +11,7 @@ use EduKSX\Core\Accounts\AccountRank;
 use EduKSX\Core\Accounts\FactorReset;
 use EduKSX\Core\Accounts\ManagedAccount;
 use EduKSX\Core\Accounts\ManagedAccounts;
+use EduKSX\Core\Accounts\RequestCheck;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AccountResolver;
@@ -90,6 +91,41 @@ final class AccountManagementTest extends TestCase
         AmAccounts::$old = false;
         Abilities::registerGates(fn (AmUser $u): array => [$u->role]);
         Mail::fake();
+    }
+
+    /** ZF11, #626: Ab Rang 2 geht es ohne Prüfweg nicht weiter; im Protokoll steht nur dieser Wert. */
+    public function test_request_check_for_protected_accounts(): void
+    {
+        $first = $this->user(1, 'admin');
+        $second = $this->user(2, 'admin');
+        $head = $this->user(3, 'head');
+        $reader = $this->user(4, 'reader');
+        $ask = 'wie Sie die Anfrage geprüft haben';
+        $this->assertDenied(fn () => $this->service()->resetFactor($this->as($first), $head->id), $ask);
+        $this->assertDatabaseCount('account_factor_resets', 0);
+        $this->assertSame('pending', $this->service()->resetFactor($this->as($first), $head->id, check: RequestCheck::CallBack)['status']);
+        $this->service()->lock($this->as($first), $head->id, 'suspected_misuse');
+        $this->assertDenied(fn () => $this->service()->unlock($this->as($second), $head->id), $ask);
+        $this->assertNotNull($head->refresh()->lock_reason);
+        $this->service()->unlock($this->as($second), $head->id, RequestCheck::InPerson);
+        $this->assertDenied(fn () => $this->service()->requestChecked($this->as($first), $head->id, null), $ask);
+        $this->service()->requestChecked($this->as($first), $head->id, RequestCheck::InPerson);
+
+        // Rang 1: keine Frage, und eine Angabe steht nicht im Protokoll
+        $this->service()->requestChecked($this->as($first), $reader->id, null);
+        $this->service()->resetFactor($this->as($first), $reader->id);
+        $this->service()->lock($this->as($first), $reader->id, 'left');
+        $this->service()->unlock($this->as($first), $reader->id, RequestCheck::CallBack);
+
+        $checks = DB::table('security_events')->where('details', 'like', '%"check"%')->orderBy('id')->get()->map(fn ($e): array => [$e->action, json_decode((string) $e->details, true)['check']])->all();
+        $this->assertSame([['accounts.factor_reset_requested', 'call_back'], ['accounts.unlocked', 'in_person'], ['accounts.request_checked', 'in_person']], $checks);
+        $this->assertSame(3, DB::table('security_events')->where('action', 'accounts.check_missing')->where('result', 'denied')->count());
+        $this->assertSame('Persönlich vor Ort', RequestCheck::InPerson->label());
+        foreach (['en', 'fr', 'it'] as $locale) {
+            foreach (RequestCheck::cases() as $check) {
+                $this->assertTrue(app('translator')->hasForLocale('eduksx::auth.request_check_'.$check->value, $locale));
+            }
+        }
     }
 
     /** Der Host der Anfrage steht nie in der Mail. */
@@ -334,10 +370,10 @@ final class AccountManagementTest extends TestCase
         $first = $this->user(1, 'admin');
         $second = $this->user(2, 'admin');
         $person = $this->user(3, 'head');
-        $this->assertSame(['status' => 'pending', 'code' => null], $this->service()->resetFactor($this->as($first), $person->id, withCode: true));
+        $this->assertSame(['status' => 'pending', 'code' => null], $this->service()->resetFactor($this->as($first), $person->id, withCode: true, check: RequestCheck::InPerson));
         $this->assertSame('alt', $person->refresh()->totp);
         Mail::assertNothingQueued();
-        $this->assertDenied(fn () => $this->service()->resetFactor($this->as($second), $person->id), 'wartet schon');
+        $this->assertDenied(fn () => $this->service()->resetFactor($this->as($second), $person->id, check: RequestCheck::InPerson), 'wartet schon');
         $id = $this->service()->pendingResets($this->as($second, fresh: false))->sole()->id;
         $this->assertCount(0, $this->service()->pendingResets($this->as($this->user(4, 'admin', self::ORG_B))));
 
@@ -351,7 +387,7 @@ final class AccountManagementTest extends TestCase
         $this->assertNotSame('', $code);
         Mail::assertQueued(AccountManagementMail::class, fn (AccountManagementMail $m): bool => $m->kind === 'reset' && $m->code && $m->hasTo('person3@schule.example'));
         Mail::assertQueued(AccountManagementMail::class, fn (AccountManagementMail $m): bool => $m->kind === 'notice');
-        $this->assertSame([['case' => $id]], self::details('accounts.factor_reset_requested'));
+        $this->assertSame([['case' => $id, 'check' => 'in_person']], self::details('accounts.factor_reset_requested'));
         $this->assertSame([['case' => $id, 'code' => true, 'second_person' => true]], self::details('accounts.factor_reset'));
         $this->assertNull($person->refresh()->totp);
         $this->assertFalse(AccountManagement::mayChangeCredentials($first, $person->id));
@@ -380,7 +416,7 @@ final class AccountManagementTest extends TestCase
         $first = $this->user(1, 'admin');
         $second = $this->user(2, 'admin');
         $person = $this->user(3, 'head');
-        $this->service()->resetFactor($this->as($first), $person->id);
+        $this->service()->resetFactor($this->as($first), $person->id, check: RequestCheck::InPerson);
         $first->forceFill(['role' => 'reader'])->save();
         $id = FactorReset::query()->sole()->id;
         $this->assertDenied(fn () => $this->service()->confirmReset($this->as($second), $id), 'erste Person');
@@ -412,7 +448,7 @@ final class AccountManagementTest extends TestCase
         $this->user(4, 'admin');
         AmUser::query()->whereKey($this->user(2, 'admin')->id)->update(['id' => 'konto-2']);
         $odd = AmUser::query()->findOrFail('konto-2');
-        $this->service()->resetFactor($this->as($first), $person->id);
+        $this->service()->resetFactor($this->as($first), $person->id, check: RequestCheck::InPerson);
         $id = FactorReset::query()->sole()->id;
         $this->assertDenied(fn () => $this->service()->confirmReset($this->as($odd), $id), 'protokollieren');
         $this->assertDenied(fn () => $this->service()->confirmReset($this->as($first), 'keine-kennung'), 'erledigt oder verfallen');
@@ -430,14 +466,14 @@ final class AccountManagementTest extends TestCase
         $first = $this->user(1, 'admin');
         $second = $this->user(2, 'admin');
         $person = $this->user(3, 'head');
-        $this->service()->resetFactor($this->as($first), $person->id);
+        $this->service()->resetFactor($this->as($first), $person->id, check: RequestCheck::InPerson);
         $this->service()->rejectReset($this->as($second), FactorReset::query()->sole()->id);
         $this->assertSame(1, self::logged('accounts.factor_reset_rejected'));
-        $this->service()->resetFactor($this->as($first), $person->id);
+        $this->service()->resetFactor($this->as($first), $person->id, check: RequestCheck::InPerson);
         $id = (string) FactorReset::query()->where('status', 'pending')->value('id');
         $this->travel(8)->days();
         $this->assertDenied(fn () => $this->service()->confirmReset($this->as($second), $id), 'erledigt oder verfallen');
-        $this->service()->resetFactor($this->as($first), $person->id);   // der verfallene Antrag steht nicht im Weg
+        $this->service()->resetFactor($this->as($first), $person->id, check: RequestCheck::InPerson);   // der verfallene Antrag steht nicht im Weg
         $this->assertSame('alt', $person->refresh()->totp);
     }
 
@@ -512,8 +548,8 @@ final class AccountManagementTest extends TestCase
         $person = $this->user(2, 'reader');
         $boss = $this->user(3, 'head');
         $this->user(4, 'admin');
-        $this->service()->resetFactor($this->as($first), $person->id);
-        $this->service()->resetFactor($this->as($first), $boss->id);
+        $this->service()->resetFactor($this->as($first), $person->id, check: RequestCheck::InPerson);
+        $this->service()->resetFactor($this->as($first), $boss->id, check: RequestCheck::InPerson);
         $this->assertSame(2, AccountManagement::forgetAccount(strtoupper($first->id)));
         $this->assertSame(0, FactorReset::query()->whereNotNull('requested_by_id')->count());
         $this->assertSame('expired', FactorReset::query()->where('account_id', $boss->id)->value('status'));
@@ -528,10 +564,10 @@ final class AccountManagementTest extends TestCase
     {
         $first = $this->user(1, 'admin');
         $person = $this->user(2, 'reader');
-        $this->service()->resetFactor($this->as($first), $person->id);
+        $this->service()->resetFactor($this->as($first), $person->id, check: RequestCheck::InPerson);
         $this->travel(2)->hours();
         AccountManagement::expireOverdue();
-        $this->service()->resetFactor($this->as($this->user(3, 'admin')), $person->id);
+        $this->service()->resetFactor($this->as($this->user(3, 'admin')), $person->id, check: RequestCheck::InPerson);
         $this->service()->completeReset($this->token(), 'geheim', fn () => null);
         $this->travel(20)->days();
         AccountManagement::forgetAccount($first->id);
@@ -548,7 +584,7 @@ final class AccountManagementTest extends TestCase
     {
         $second = $this->user(2, 'admin');
         $person = $this->user(3, 'head');
-        $this->service()->resetFactor($this->as($this->user(1, 'admin')), $person->id);
+        $this->service()->resetFactor($this->as($this->user(1, 'admin')), $person->id, check: RequestCheck::InPerson);
         $this->service()->confirmReset($this->as($second), FactorReset::query()->sole()->id);
         AccountManagement::forgetAccount($second->id);
         $this->assertSame(['expired', null], [FactorReset::query()->sole()->status, FactorReset::query()->sole()->confirmed_by_id]);
@@ -593,7 +629,7 @@ final class AccountManagementTest extends TestCase
     {
         $person = $this->user(3, 'head');
         $this->user(2, 'admin');
-        $this->service()->resetFactor($this->as($this->user(1, 'admin')), $person->id);
+        $this->service()->resetFactor($this->as($this->user(1, 'admin')), $person->id, check: RequestCheck::InPerson);
         $id = FactorReset::query()->sole()->id;
         $this->service()->resetOnServer($person->id, self::ORG_A, 'SR-2026-18');
         $this->assertSame('expired', FactorReset::query()->findOrFail($id)->status);
@@ -630,7 +666,7 @@ final class AccountManagementTest extends TestCase
         config(['eduksx.account_management.contact' => null]);
         $this->assertDenied(fn () => $this->service()->unlock($this->as($second), $head->id), 'an den Betrieb');   // sonst verriete die Antwort den Rang
         config(['eduksx.account_management.contact' => 'kontrolle@schule.example']);
-        $this->service()->unlock($this->as($second), $head->id);
+        $this->service()->unlock($this->as($second), $head->id, check: RequestCheck::InPerson);
         $this->assertNull($head->refresh()->lock_reason);
 
         $head->forceFill(['lock_reason' => 'suspected_misuse'])->save();   // vom Modul gesperrt: der Eintrag im Protokoll gehört zur früheren Sperre
@@ -644,10 +680,10 @@ final class AccountManagementTest extends TestCase
         $this->assertSame('suspected_misuse', $head->refresh()->lock_reason);
         $this->assertDenied(fn () => $this->service()->lock($this->as($second), $head->id, 'left'), 'schon gesperrt');
         $this->assertDenied(fn () => $this->service()->unlock($this->as($second), $head->id), 'an den Betrieb');
-        $this->service()->unlock($this->as($first), $head->id);
+        $this->service()->unlock($this->as($first), $head->id, check: RequestCheck::InPerson);
 
         $this->service()->lock($this->as($first), $head->id, 'left');
-        $this->service()->unlock($this->as($first), $head->id);   // kein Vorfall: eine Person genügt
+        $this->service()->unlock($this->as($first), $head->id, check: RequestCheck::InPerson);   // kein Vorfall: eine Person genügt
         $head->forceFill(['lock_reason' => 'vom_modul'])->save();
         DB::table(SecurityLog::table())->where('action', 'accounts.locked')->delete();
         $this->assertDenied(fn () => $this->service()->unlock($this->as($second), $head->id), 'an den Betrieb');   // wer gesperrt hat, ist nicht bekannt
@@ -700,7 +736,7 @@ final class AccountManagementTest extends TestCase
         $this->assertDenied(fn () => $this->service()->resetFactor($this->as($admin), $head->id), 'an den Betrieb');
         $this->assertSame(0, FactorReset::query()->count());
         $this->user(6, 'helpdesk');
-        $this->assertSame('pending', $this->service()->resetFactor($this->as($admin), $head->id)['status']);
+        $this->assertSame('pending', $this->service()->resetFactor($this->as($admin), $head->id, check: RequestCheck::InPerson)['status']);
     }
 
     /** ZF8: Der Rang gilt beim Ausführen nochmals; inzwischen Verwaltung heisst nur noch auf dem Server. */
@@ -709,7 +745,7 @@ final class AccountManagementTest extends TestCase
         $first = $this->user(1, 'admin');
         $second = $this->user(2, 'admin');
         $head = $this->user(3, 'head');
-        $this->service()->resetFactor($this->as($first), $head->id);
+        $this->service()->resetFactor($this->as($first), $head->id, check: RequestCheck::InPerson);
         $id = FactorReset::query()->sole()->id;
         $head->forceFill(['role' => 'viewer'])->save();
         $this->assertDenied(fn () => $this->service()->confirmReset($this->as($second), $id), 'an den Betrieb');

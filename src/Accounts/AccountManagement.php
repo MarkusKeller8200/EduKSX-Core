@@ -87,11 +87,15 @@ final class AccountManagement
     /** Bei jeder Abweisung wegen des Kontos dieselbe (ZF8). */
     private const NOT_HERE = 'Dieser Schritt ist für dieses Konto hier nicht möglich. Bitte wenden Sie sich an den Betrieb.';
 
+    private const CHECK_MISSING = 'Bitte angeben, wie Sie die Anfrage geprüft haben: persönlich oder mit einem Rückruf auf eine schon bekannte Nummer. Sonst geht es nicht weiter.';
+
     private const LINK_INVALID = 'Der Link ist ungültig oder abgelaufen, oder die Angabe stimmt nicht.';
 
     private static int $mailsFailed = 0;
 
     private ?ManagedAccount $refusedFor = null;
+
+    private ?ManagedAccount $uncheckedFor = null;
 
     public function __construct(private readonly ManagedAccounts $accounts) {}
 
@@ -146,12 +150,14 @@ final class AccountManagement
     /**
      * Sperre des Moduls aufheben. Nach einer Sperre wegen eines Sicherheitsvorfalls hebt sie bei einem geschützten Konto nur eine
      * andere Person auf als jene, die gesperrt hat (ZF9).
+     *
+     * @param  RequestCheck|null  $check  Prüfweg der Anfrage, ab Rang 2 Pflicht (ZF11)
      */
-    public function unlock(Request $request, string $accountId): void
+    public function unlock(Request $request, string $accountId, ?RequestCheck $check = null): void
     {
         $actor = $this->actor($request, AccountRights::LOCK);
         $this->assertLoggable($actor);
-        [$account, $rank] = $this->counted($actor, function () use ($actor, $accountId): array {
+        [$account, $rank] = $this->counted($actor, function () use ($actor, $accountId, $check): array {
             $account = $this->target($actor, $accountId);
             $rank = $this->rank($actor, $account);
             if (! $account->locked) {
@@ -169,8 +175,9 @@ final class AccountManagement
                     $this->refuse($account);
                 }
             }
+            $checked = $this->checked($account, $rank, $check);
             $this->accounts->unlock($account->id);
-            self::log('accounts.unlocked', $actor, $account->id, $account->organizationId);
+            self::log('accounts.unlocked', $actor, $account->id, $account->organizationId, $checked);
 
             return [$account, $rank];
         });
@@ -182,15 +189,16 @@ final class AccountManagement
      * nur hier und wird persönlich oder über einen bekannten Kanal übergeben, nie per Mail (PP6). Bei einem geschützten
      * Konto gibt es ihn immer, bei der zweiten Person (ZF10).
      *
+     * @param  RequestCheck|null  $check  Prüfweg der Anfrage, ab Rang 2 Pflicht (ZF11); bei Rang 1 ohne Wirkung und nicht im Protokoll
      * @return array{status: 'pending'|'issued', code: string|null} `pending`: eine zweite Person muss bestätigen und erhält dort den Code
      */
-    public function resetFactor(Request $request, string $accountId, bool $withCode = false): array
+    public function resetFactor(Request $request, string $accountId, bool $withCode = false, ?RequestCheck $check = null): array
     {
         $actor = $this->actor($request, AccountRights::RESET_FACTOR);
         $this->assertResettable($actor);
         self::expireOverdue();
         try {
-            [$reset, $account, $token, $code] = $this->limited($actor, function () use ($actor, $accountId, $withCode): array {
+            [$reset, $account, $token, $code] = $this->limited($actor, function () use ($actor, $accountId, $withCode, $check): array {
                 [$account, $rank] = $this->resettable($actor, $accountId);
                 // ein früherer Link gilt nicht mehr; ein wartender Antrag bleibt bei der zweiten Person
                 if ($this->open('pending', $account)->exists()) {
@@ -201,8 +209,9 @@ final class AccountManagement
                 $reset->forceFill(['organization_id' => $account->organizationId, 'account_id' => $account->id, 'requested_by_id' => self::id($actor)]);
                 if ($rank > AccountRank::NORMAL) {
                     $this->assertSecondPerson($actor, $account);
+                    $checked = $this->checked($account, $rank, $check);
                     $reset->forceFill(['status' => 'pending', 'expires_at' => now()->addDays(self::CONFIRM_DAYS)])->save();
-                    self::log('accounts.factor_reset_requested', $actor, $account->id, $account->organizationId, ['case' => $reset->id]);
+                    self::log('accounts.factor_reset_requested', $actor, $account->id, $account->organizationId, ['case' => $reset->id] + $checked);
 
                     return [$reset, $account, null, null];
                 }
@@ -218,6 +227,26 @@ final class AccountManagement
         $this->notify($reset, $account, $token, $code !== null);
 
         return ['status' => 'issued', 'code' => $code];
+    }
+
+    /**
+     * Prüfweg festhalten, bevor das Modul selbst die Adresse oder das Passwort einer anderen Person ändert (ZF11). Bei Rang 1 geschieht
+     * nichts; ab Rang 2 geht es ohne Prüfweg nicht weiter. Ob die Änderung überhaupt zulässig ist, sagt {@see mayChangeCredentials()}.
+     */
+    public function requestChecked(Request $request, string $accountId, ?RequestCheck $check): void
+    {
+        $actor = $this->actor($request, AccountRights::RESET_FACTOR);
+        $this->assertLoggable($actor);
+        try {
+            $account = $this->target($actor, $accountId);
+            $checked = $this->checked($account, $this->rank($actor, $account), $check);
+        } catch (ValidationException $e) {
+            $this->refused($actor);
+            throw $e;
+        }
+        if ($checked !== []) {
+            self::log('accounts.request_checked', $actor, $account->id, $account->organizationId, $checked);
+        }
     }
 
     /**
@@ -606,6 +635,24 @@ final class AccountManagement
         return [$account, $rank];
     }
 
+    /**
+     * Prüfweg der Anfrage (ZF11): ab Rang 2 Pflicht. Fehlt er, steht das im Protokoll, denn die Frage verrät den Rang.
+     *
+     * @return array{check?: string}
+     */
+    private function checked(ManagedAccount $account, int $rank, ?RequestCheck $check): array
+    {
+        if ($rank <= AccountRank::NORMAL) {
+            return [];
+        }
+        if ($check === null) {
+            $this->uncheckedFor = $account;
+            $this->deny('check', self::CHECK_MISSING);
+        }
+
+        return ['check' => $check->value];
+    }
+
     /** Gibt es in der Organisation überhaupt eine zweite Person der Kontoverwaltung? Sonst geht es nur auf dem Server (ZF10). */
     private function assertSecondPerson(Authenticatable $actor, ManagedAccount $account): void
     {
@@ -987,6 +1034,10 @@ final class AccountManagement
         if ($this->refusedFor !== null) {
             self::log('accounts.refused', $actor, $this->refusedFor->id, $this->refusedFor->organizationId, result: 'denied');
             $this->refusedFor = null;
+        }
+        if ($this->uncheckedFor !== null) {
+            self::log('accounts.check_missing', $actor, $this->uncheckedFor->id, $this->uncheckedFor->organizationId, result: 'denied');
+            $this->uncheckedFor = null;
         }
     }
 

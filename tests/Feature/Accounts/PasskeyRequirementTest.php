@@ -18,6 +18,7 @@ use EduKSX\Core\Accounts\PasskeyRequirement;
 use EduKSX\Core\Accounts\PasskeyRequirementChanged;
 use EduKSX\Core\Accounts\PasskeySetup;
 use EduKSX\Core\Accounts\PasskeyStep;
+use EduKSX\Core\Accounts\RequestCheck;
 use EduKSX\Core\Auth\PasskeyFailed;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\PasswordRules;
@@ -744,7 +745,7 @@ final class PasskeyRequirementTest extends TestCase
         $this->later(98);
         $this->assertSame(1, $this->requirement()->maintain()['deactivated']);
         $this->assertSame('no_passkey', $user->refresh()->lock_reason);
-        app(AccountManagement::class)->unlock($this->request($admin), $user->id);
+        app(AccountManagement::class)->unlock($this->request($admin), $user->id, RequestCheck::InPerson);
         $this->assertNull($user->refresh()->lock_reason);
         $this->assertSame(PasskeyStep::Link, $this->step($user, code: true), 'zurück nur mit Zurücksetzen');
     }
