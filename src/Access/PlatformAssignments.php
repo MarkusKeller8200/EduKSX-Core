@@ -1083,6 +1083,9 @@ final class PlatformAssignments
 
     private static function log(string $action, string $id, string $by, ?string $reason = null): void
     {
+        if (in_array($action, ['access.platform.granted', 'access.platform.approved', 'access.platform.installed'], true)) {
+            AccessAlerts::platformAssigned($id);   // neue Plattformrolle melden (#298)
+        }
         // nur IDs: wer, an welcher Zuweisung; Rolle und Konto stehen in der Zuweisung selbst. Keine Organisation (R45)
         $target = ['type' => self::TARGET, 'id' => $id];
         if ($by === self::SYSTEM) {

@@ -174,6 +174,7 @@ final class Passkeys
             throw PasskeyFailed::because('inactive');
         }
         self::log('login.succeeded', (string) $row->account_id, ['method' => 'passkey', 'factors' => 2]);
+        SignInEnvironment::succeeded($request, (string) $row->account_id);
         if ($request->hasSession()) {
             StepUp::confirmed($request, passkey: true, accountId: (string) $row->account_id);
         }
@@ -199,6 +200,7 @@ final class Passkeys
     {
         self::assertion($request, 'second_factor', $accountId, $response);
         self::log('login.succeeded', $accountId, ['method' => 'passkey', 'step' => 'second_factor', 'factors' => 2]);
+        SignInEnvironment::succeeded($request, $accountId);
         if ($request->hasSession()) {
             StepUp::confirmed($request, passkey: true, accountId: $accountId);
         }

@@ -468,6 +468,7 @@ für die Drosselung von API und Ereignissen (#309).
 ```php
 $request->validate(['password' => ['required', 'confirmed', PasswordRules::rule($user->hasTwoFactor())]]);
 if ($wait = LoginThrottle::blockedFor($email, $request->ip())) { /* generischer Text, «in $wait Sekunden» */ }
+LoginThrottle::hit($email, $request->ip(), $user?->id);                  // nach falschem Passwort; Konto-ID nur, wenn das Konto besteht
 $step = Totp::verify($secret, $code, $user->two_factor_last_step);       // null = falsch oder schon verwendet
 ['plain' => $show, 'hashes' => $store] = RecoveryCodes::generate();
 LocalLogin::log('login.succeeded', $organizationId, new Actor('user', $user->id));
@@ -482,6 +483,42 @@ verschlüsselt, 30 Tage). Das Modul nennt es in seinem Datenschutzhinweis als te
 
 Liste bekannter Passwörter: `EDUKSX_PASSWORD_BLOCKLIST=/pfad/liste.txt` (ein Passwort je Zeile). Externer Abgleich
 nur mit der Einstellung `auth.password_breach_check` (Vorgabe aus).
+
+**Kontosperre (#385):** Nach 10 Fehlanmeldungen in 15 Minuten nimmt `LoginThrottle` für diese Eingabe 15 Minuten lang kein Passwort an, egal von
+welcher Adresse (`eduksx.auth.lock`). Die Sperre endet von selbst. `blockedFor()` nur vor der Prüfung eines Passworts fragen: Passkey und EduKSX-Ident
+bleiben offen. Notfallkonten sind ausgenommen, solange sie den Anmeldenamen des Core behalten. Eine Antwort nennt nie, ob ein Konto besteht.
+
+### Auffällige Zugriffe melden
+
+`Security\Alerts` (#298, #385, Rollenkonzept F140 g bis i) meldet vier Muster an eine Funktionsadresse, höchstens einmal je Stunde, Muster und Konto. Der Text
+nennt nie Person, Konto, IP-Adresse oder Datensatz; die Einzelheiten stehen im Sicherheitsprotokoll (`alert.*`, 12 Monate). Ab Werk aus. **Vor dem
+Einschalten informiert die Schule ihre Mitarbeitenden** ([Musterinformation](docs/MUSTERINFORMATION-PROTOKOLLIERUNG.md)). Alle Schwellen sind
+vorläufig, bis die Fachperson Datenschutz sie beurteilt hat.
+
+| Muster | Schwelle ab Werk (`eduksx.alerts`) | Geht an | Status |
+| --- | --- | --- | --- |
+| Fehlanmeldungen | in 15 Minuten 10 je Konto, 30 je Adresse, 100 im Modul | Betrieb | Im Test |
+| Geschützte Datensätze | in 60 Minuten je Konto 200 mit erhöhtem Schutz oder 50 besonders schützenswerte; Exporte zählen nicht | Schule | Im Test |
+| Abgelehnte Zugriffe | in 60 Minuten je Konto 20 gleiche oder 10 verschiedene Datensätze | Schule, bei der Plattform Betrieb | Im Test |
+| Neue erhöhte Rechte | jede wirksame Zuweisung; Zuweisungen in Ident meldet Ident | Schule, bei der Plattform Betrieb | Im Test |
+| Ungewohnte Umgebung | erste Anmeldung in einem Browser oder aus einem Land, höchstens eine Mail je Tag | nur die Person | Im Test |
+
+```php
+// Service-Provider des Moduls
+Alerts::schoolUsing(fn (string $organizationId): ?string => School::find($organizationId)?->security_contact);   // Funktionsadresse, nie persönlich
+SignInNotices::addressUsing(fn (string $accountId): ?string => User::find($accountId)?->email);
+
+// nach vollständig geprüfter Anmeldung mit Passwort; Passkey und andere Anbieter meldet der Core selbst
+SignInEnvironment::succeeded($request, (string) $user->id);
+```
+
+- **Im Betrieb:** `EDUKSX_ALERTS=true`, `EDUKSX_ALERT_CONTACTS` (Funktionsadressen, mit Komma getrennt), Tabelle mit
+  `php artisan vendor:publish --tag=eduksx-sign-in-environment-migrations`. Was fehlt, zeigt der Systemzustand (Prüfung `alerts`).
+- **Land:** `EDUKSX_ALERT_COUNTRY_HEADER` nennt die Kopfzeile, in die der eigene Proxy den Ländercode schreibt; sie gilt nur von einem
+  vertrauenswürdigen Proxy. Oder das Modul bestimmt es mit `SignInEnvironment::countryUsing()`. Der Core fragt keinen externen Dienst und speichert
+  nur den Code. Ohne Quelle zählt nur der Browser.
+- **Cookie:** `eduksx_browser`, eine Zufallszahl, 180 Tage. Das Modul nennt es im Datenschutzhinweis als technisch nötiges Cookie.
+- **Nur Prüfungen zählen, die im Protokoll stehen.** Für Menüs und Knöpfe `AccessCheck::shows()` verwenden, sonst lösen verborgene Einträge Meldungen aus.
 
 ### Drosselung je Funktion
 
@@ -681,7 +718,7 @@ Administrator:innen (Pflicht im Modul); die Anzeige baut das Modul bzw. `@eduksx
 feste Texte ohne Personendaten oder Geheimnisse.
 
 ```php
-return Inertia::render('admin/system', SystemOverview::toArray());
+return Inertia::render('admin/system', SystemOverview::page());
 SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 'zuletzt 18.12.2026 03:00'));
 ```
 
@@ -693,10 +730,42 @@ SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 
   nur «gesetzt / nicht gesetzt»; als geheim gilt auch jeder Name mit KEY, SECRET, PASS, PWD, TOKEN, DSN, CREDENTIAL,
   PRIVATE, AUTH, SALT oder COOKIE. Zugangsdaten in Adressen (`user:pass@`) werden ausgeblendet. Bei `NAME_FILE` nur
   «aus Datei».
+- **Seite im Browser:** `SystemOverview::page()` statt `toArray()` verwenden: ohne Werte der Umgebung; Hinweise nennen nie den eingestellten Wert.
+  Nennt der Hinweis einer eigenen Prüfung einen Wert, gehört dieselbe Aussage ohne ihn in `publicHint`.
 - **Umgebung der Instanz:** `SystemOverview::stage()` → `dev`, `test` oder `prod` aus `APP_ENV`. Als Betrieb gelten `production` und `prod`, überall gleich (`Module::isProduction()`, #463).
 - **Neuere Version** (`UpdateCheck::status()`): fragt höchstens täglich die Releases auf GitHub ab (nur die
   Versionsnummer; GitHub sieht die Adresse des Servers), nach einem Fehlschlag wieder nach 15 Minuten. Opt-in je
   Instanz: nur mit `EDUKSX_UPDATE_CHECK=true` und `EDUKSX_UPDATE_REPO` (`owner/name`).
+
+### Seiten für Administration, System und Entwickler
+
+`Admin\AdminPages` (#600 bis #606, EduKSX-Architektur KONZEPT-ADMINSEITEN) liefert Route, Prüfung des Rechts, Daten und Menüeintrag; die Oberfläche baut das
+Modul, z. B. mit `@eduksx/ui`. Jede Seite ist ab Werk aus und verlangt ein eigenes Recht aus dem Manifest. Fehlt Recht, Ansicht oder Anmeldung in der
+Middleware, hält der Start an.
+
+| Seite | Adresse ab Werk | Besonderes | Status |
+| --- | --- | --- | --- |
+| `access` Navigation, Rollen und Rechte | `/admin/zugriff` | zeigt je Seite Recht und Rollen | Im Test |
+| `sitemap` | `/sitemap` | nur, was die Person öffnen darf | Im Test |
+| `system` Systemzustand | `/admin/system` | Daten aus `SystemOverview::page()`, ohne Werte der Umgebung | Im Test |
+| `environment` Umgebungsvariablen | `/admin/umgebungsvariablen` | eigenes Recht, frische Bestätigung, Eintrag je Aufruf; Geheimnisse nie | Im Test |
+| `schema` Datenbankschema | `/admin/datenbankschema` | öffentlich nur einzeln genannte Tabellen (`public_tables`) | Im Test |
+| `api` API-Beschreibung | `/admin/api` | Scalar und Swagger UI; ohne Anmeldung nur öffentliche Operationen | Im Test |
+
+```php
+// config/eduksx.php
+'admin_pages' => ['middleware' => ['web', 'auth', 'eduksx.ident-claims'], 'pages' => [
+    'system' => ['enabled' => true, 'ability' => 'system.read', 'view' => 'admin/system'],
+]],
+
+// Service-Provider des Moduls
+AdminPages::renderUsing(fn (string $view, array $data) => Inertia::render($view, $data));   // ohne Angabe gilt Blade
+Navigation::add(AdminPages::ADMINISTRATION, ['id' => 'ferien', 'label' => 'Ferien', 'href' => '/admin/ferien', 'ability' => 'holidays.manage']);
+Navigation::groups($request);   // Menü dieser Person
+```
+
+Seiten zur ganzen Instanz (`system`, `environment`, `schema`) verlangen ein Recht im Kontext `platform`. Nur wenn die Instanz genau eine Organisation führt,
+genügt mit `single_organization` ein Recht der Organisation. Tests im Modul: `assertAdminPagesConform()` und `assertSitemapComplete()`.
 
 ### Sicherheitsprotokoll
 

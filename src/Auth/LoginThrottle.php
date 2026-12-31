@@ -2,7 +2,11 @@
 
 namespace EduKSX\Core\Auth;
 
+use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Security\AlertCounter;
+use EduKSX\Core\Security\Alerts;
 use EduKSX\Core\Security\PseudonymousKey;
+use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -14,8 +18,13 @@ use Illuminate\Support\Str;
  * Konten und Adressen nicht durchprobieren. Nach einem Wechsel des App-Schlüssels beginnt die Zählung neu (höchstens
  * 60 Sekunden Sperre gehen verloren).
  *
+ * Kontosperre (#385, docs/KONZEPT-ROLLEN.md F140 h): Nach 10 Fehlversuchen in 15 Minuten nimmt das Modul für diese Eingabe
+ * 15 Minuten lang kein Passwort an, egal von welcher Adresse (`eduksx.auth.lock`). Sie endet von selbst. Sie gilt auch für Eingaben ohne Konto,
+ * damit niemand daraus schliesst, welche Konten bestehen. Nur vor der Prüfung eines Passworts fragen: Passkey und
+ * EduKSX-Ident bleiben offen, damit niemand eine andere Person aussperrt. Notfallkonten sind ausgenommen.
+ *
  *     if ($wait = LoginThrottle::blockedFor($email, $request->ip())) { … «in $wait Sekunden nochmals» … }
- *     $ok ? LoginThrottle::clear($email, $ip) : LoginThrottle::hit($email, $ip);
+ *     $ok ? LoginThrottle::clear($email, $ip) : LoginThrottle::hit($email, $ip, $user?->id);   // Konto-ID, wenn das Konto besteht
  *
  * @api
  */
@@ -27,6 +36,12 @@ final class LoginThrottle
 
     public const DECAY = 60;
 
+    /** Fehlversuche je Konto bis zur Sperre, Zeitfenster und Dauer der Sperre in Minuten; vorläufig bis zur Beurteilung (EduKSX-Architektur #22). */
+    public const LOCK = ['failures' => 10, 'window' => 15, 'minutes' => 15];
+
+    /** Anmeldenamen der Notfallkonten vergibt der Core unter dieser nicht zustellbaren Domain (KONZEPT-ANMELDUNG NK2). */
+    private const EMERGENCY = '@notfall.invalid';
+
     /** Sekunden bis zum nächsten Versuch, 0 = erlaubt. */
     public static function blockedFor(string $account, ?string $address): int
     {
@@ -36,13 +51,16 @@ final class LoginThrottle
             }
         }
 
-        return 0;
+        return AlertCounter::remaining(self::owner($account), 'lock');
     }
 
-    public static function hit(string $account, ?string $address): void
+    /** @param  string|null  $accountId  ID des Kontos, wenn es besteht: für Protokoll und Mail an die Person, nie für die Antwort */
+    public static function hit(string $account, ?string $address, ?string $accountId = null): void
     {
         RateLimiter::hit(self::accountKey($account, $address), self::DECAY);
         RateLimiter::hit(self::addressKey($address), self::DECAY);
+        Alerts::guarded(fn () => self::count($account, $accountId));
+        Alerts::signInFailed(self::normal($account), $address, $accountId);
     }
 
     public static function clear(string $account, ?string $address): void
@@ -50,9 +68,51 @@ final class LoginThrottle
         RateLimiter::clear(self::accountKey($account, $address));
     }
 
+    private static function count(string $account, ?string $accountId): void
+    {
+        $limit = self::lock('failures');
+        $owner = self::owner($account);
+        if ($accountId !== null) {
+            AlertCounter::link(strtolower($accountId), $owner);   // die Löschung des Kontos findet auch diese Zähler
+        }
+        if ($limit === 0 || str_ends_with(self::normal($account), self::EMERGENCY)
+            || AlertCounter::add($owner, 'failures', self::lock('window')) < $limit || AlertCounter::remaining($owner, 'lock') > 0) {
+            return;
+        }
+        $minutes = self::lock('minutes');
+        AlertCounter::until($owner, 'lock', now()->getTimestamp() + $minutes * 60);
+        AlertCounter::drop($owner, 'failures');   // nach der Sperre beginnt die Zählung neu
+        if ($accountId === null) {
+            return;   // Eingabe ohne Konto: nichts zu protokollieren, die Eingabe könnte eine Personenangabe sein
+        }
+        Alerts::guarded(fn () => SignInNotices::locked($accountId, $minutes));
+        if (SecurityLog::installed()) {
+            SecurityLog::step('login.locked', ['type' => 'account', 'id' => $accountId], 'denied', null, ['failures' => $limit, 'minutes' => $minutes], null, Actor::system());
+        }
+    }
+
+    /** Wert aus `eduksx.auth.lock`; 0 Fehlversuche schalten die Sperre aus. */
+    private static function lock(string $name): int
+    {
+        $value = config('eduksx.auth.lock.'.$name, self::LOCK[$name]);
+        $value = is_int($value) && $value >= 0 ? $value : self::LOCK[$name];
+
+        return $name === 'failures' ? $value : max(1, min(1440, $value));
+    }
+
+    private static function owner(string $account): string
+    {
+        return 'login:'.self::normal($account);
+    }
+
+    private static function normal(string $account): string
+    {
+        return Str::lower(trim($account));
+    }
+
     private static function accountKey(string $account, ?string $address): string
     {
-        return 'eduksx-login:'.self::mac(Str::lower(trim($account)).'|'.$address);
+        return 'eduksx-login:'.self::mac(self::normal($account).'|'.$address);
     }
 
     private static function addressKey(?string $address): string

@@ -35,6 +35,7 @@ use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Auth\Passkeys;
+use EduKSX\Core\Auth\SignInEnvironment;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Console\AccessStateCommand;
@@ -237,6 +238,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
+        // bekannte Umgebungen eines Kontos (#385)
+        SecurityLog::forgetting(SignInEnvironment::forgetAccount(...), 'sign-in-environment');
         // in der Rechteverwaltung bleibt nur eine nicht rückführbare Ersatzreferenz (E104, F104; RO22 a)
         SecurityLog::forgetting(fn (string $accountId) => AccountReferences::forget($accountId), 'access-references');
         // Servicekonten verlieren ihre verantwortliche Person: Ersatzreferenz und Meldung (F104 c, #398)
@@ -261,6 +264,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/passkeys' => database_path('migrations')], 'eduksx-passkey-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/sign-in-environment' => database_path('migrations')], 'eduksx-sign-in-environment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
@@ -281,6 +285,7 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->call(fn () => Schema::hasTable(FederatedSessions::TABLE) ? FederatedSessions::prune() : 0)->hourlyAt(35)->name('eduksx-federation-logout-prune');
                 $schedule->call(fn () => IdentityLinks::pruneIdentities() + LinkRequests::prune())->dailyAt('02:55')->name('eduksx-federation-identity-blocks-prune');
                 $schedule->command('eduksx:sicherheitsprotokoll --prune')->dailyAt('02:10')->name('eduksx-security-checkpoint');
+                $schedule->call(fn () => SignInEnvironment::prune())->dailyAt('02:58')->name('eduksx-sign-in-environment-prune');
                 $schedule->command('eduksx:protokollpaket --prune')->dailyAt('02:20')->name('eduksx-log-package-prune');
                 if (ServiceResponsibles::enabled()) {
                     $schedule->call(fn () => ServiceResponsibles::run())->dailyAt('04:20')->name('eduksx-service-responsibles')->withoutOverlapping();

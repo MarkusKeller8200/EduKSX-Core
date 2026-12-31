@@ -61,6 +61,15 @@ Protokoll; gleiche Wiederholungen innerhalb einer Stunde folgen als ein weiterer
 Zeitpunkt. Gezählt werden auch Prüfungen, die das System für die Anzeige einer Seite macht. Das dient der Sicherheit und Nachvollziehbarkeit, nicht
 der Kontrolle von Leistung oder Verhalten.
 
+[Nur wenn eingeschaltet:] Das System meldet **auffällige Vorgänge** in kurzer Zeit an eine Funktionsadresse der Schule oder des
+Betriebs: viele gescheiterte Anmeldungen, viele geöffnete geschützte Datensätze, viele abgelehnte Zugriffe und neue erhöhte
+Rechte. Die Meldung nennt keinen Namen. Die gezählten Vorgänge liegen höchstens 24 Stunden in einem Zwischenspeicher. Eine
+Meldung ist kein Vorwurf: Ein Mensch prüft, ob es eine Erklärung gibt. Es entsteht keine Rangliste und keine Übersicht je Person.
+
+[Nur wenn eingeschaltet:] Melden Sie sich zum ersten Mal in einem neuen Browser [oder aus einem anderen Land] an, erhalten **Sie
+selbst** eine Mail. Dafür legt das System eine Zufallszahl in einem Cookie ab und speichert dazu einen Prüfwert [, das Land] und den
+Monat Ihrer letzten Anmeldung, höchstens 180 Tage lang. Es speichert dafür keine IP-Adresse. Schule und Verwaltung erfahren davon nichts.
+
 **Nicht protokolliert** werden gewöhnliche, erlaubte Zugriffe auf Ihre tägliche Arbeit, etwa das Öffnen einer
 Klassenliste mit einem normalen Recht. Auch Inhalte der Fachdaten, Passwörter, Codes, Zugangslinks und Geheimnisse
 gehören nie ins Protokoll.
@@ -150,6 +159,7 @@ Quelle: Konzept «Sicherheitsprotokoll», F76 bis F81, `src/Security/SecurityRet
 | --- | --- | --- |
 | Protokollumfang: Ablehnungen, privilegierte und besonders schützenswerte Zugriffe, Bekanntgaben, Exporte, `access.*`, Notfallzugriff, Gäste, Servicekonten, Rechte mit `audit`; übrige erlaubte Zugriffe nicht einzeln; fachliche Plattformrechte zusammengefasst | E33, E105; `AccessAudit::toSecurityLog()` (`access.decision.allowed`, `.denied`, `.sensitive`, `.exported`) | Im Test |
 | Keine Inhalte, Codes, Links, Geheimnisse im Protokoll | Konzept «Sicherheitsprotokoll», `SecurityLog` | Im Test |
+| Meldung auffälliger Vorgänge ohne Namen; Mail an die Person bei einer ungewohnten Umgebung; vor dem Einschalten informieren (Schwellen und Merkmal **ZU PRÜFEN**) | F140 g bis i; `Security\Alerts`, `Auth\SignInEnvironment` (#298, #385) | Im Test |
 | Fristen 12 Monate bzw. 5 Jahre je Kategorie | E40; `SecurityRetention::DAYS` | Im Test |
 | Zugriffe mit besonders schützenswerten Rechten 5 Jahre, Zugriffe mit erhöhtem Schutz 12 Monate | E81, E77 l; `access.decision.sensitive` in Kategorie `sensitive` (#315) | Im Test |
 | Frist ab Ende der Zuweisung bei Rollen und Freigaben; höchstens 10 Jahre ohne Ende | F76; `FROM_END`, `MAX_DAYS` | Im Test |

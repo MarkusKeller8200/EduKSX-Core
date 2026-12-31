@@ -7,6 +7,8 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\RestRegister;
+use EduKSX\Core\Auth\SignInEnvironment;
+use EduKSX\Core\Auth\SignInNotices;
 use EduKSX\Core\Backup\BackupHealth;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentReconciliation;
@@ -14,6 +16,8 @@ use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\ModuleList;
+use EduKSX\Core\Security\Alerts;
+use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceResponsibles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -42,7 +46,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -136,6 +140,7 @@ final class SystemChecks
             'emergency_accounts' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Notfallkonten', $row[0], $row[1]), EmergencyAccess::health()),
             'commands' => ! AccessState::enabled() || CommandProof::contacts() !== [] ? []
                 : [SystemCheck::warning('Betrieb', 'Heikle Befehle', 'EDUKSX_COMMAND_CONTACT fehlt: Läufe auf dem Server werden niemandem gemeldet, und Schritte mit zwei Personen gehen ausserhalb von Test nicht.')],
+            'alerts' => self::alerts(),
             'service_accounts' => ($count = ServiceResponsibles::withoutPerson()) === 0 ? []
                 : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
             'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem, 'Ein Eintrag ist ungültig oder doppelt und fehlt darum im Umschalter: EDUKSX_MODULES bzw. eduksx.modules prüfen.'), ModuleList::problems()),
@@ -160,6 +165,28 @@ final class SystemChecks
         return $rows === []
             ? [SystemCheck::ok('Protokoll der Plattform', 'Lesen nach RO16', 'ausgeschaltet bis zur Klärung (PP12)')]
             : array_map(fn (array $row): SystemCheck => new SystemCheck('Protokoll der Plattform', 'Lesen nach RO16', $row[0], $row[1], $row[2] ?? null), $rows);
+    }
+
+    /**
+     * Meldung auffälliger Zugriffe (#298, #385): Empfänger, Kontomodell und Tabelle.
+     *
+     * @return list<SystemCheck>
+     */
+    private static function alerts(): array
+    {
+        if (! Alerts::enabled()) {
+            return [];
+        }
+        $missing = array_keys(array_filter([
+            'EDUKSX_ALERT_CONTACTS fehlt: Der Betrieb erhält keine Meldung, es bleibt beim Eintrag im Sicherheitsprotokoll.' => Alerts::operatorContacts() === [],
+            'Das Modul nennt keine Funktionsadresse der Schule (Alerts::schoolUsing()): Es bleibt beim Eintrag im Protokoll der Schule.' => ! Alerts::schoolConfigured(),
+            'Das Modul nennt keine Mailadresse der Konten (SignInNotices::addressUsing()): Personen erhalten keine Mail.' => ! SignInNotices::configured(),
+            'Tabelle auth_sign_in_marks fehlt: vendor:publish --tag=eduksx-sign-in-environment-migrations und migrieren.' => SignInEnvironment::enabled() && ! SignInEnvironment::installed(),
+            'Das Sicherheitsprotokoll fehlt: Meldungen werden nicht festgehalten. Bitte die Migrationen ausführen.' => ! SecurityLog::installed(),
+        ]));
+
+        return $missing === [] ? [SystemCheck::ok('Sicherheit', 'Auffällige Zugriffe melden', 'eingeschaltet')]
+            : array_map(fn (string $hint): SystemCheck => SystemCheck::warning('Sicherheit', 'Auffällige Zugriffe melden', $hint), $missing);
     }
 
     /**

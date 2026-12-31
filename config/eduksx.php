@@ -677,6 +677,9 @@ return [
         // Passkey-Pflicht für lokale Konten (#424, §3d PP10): Der tägliche Lauf schaltet sie ein, sobald das Modul Accounts\PasskeyAccounts
         // bindet, ein Verwaltungskonto einen Passkey hat und beide Notfallkonten bereit sind. false = nur von Hand einschalten
         'passkey_required' => env('EDUKSX_PASSKEY_REQUIRED', true),
+        // Kontosperre (#385, Auth\LoginThrottle): nach so vielen Fehlversuchen im Fenster (Minuten) so lange (Minuten) kein Passwort;
+        // failures 0 = keine Sperre
+        'lock' => ['failures' => 10, 'window' => 15, 'minutes' => 15],
         // Passkeys (#351, KONZEPT-ANMELDUNG §3a): braucht web-auth/webauthn-lib und die Tabelle auth_passkeys.
         // rp_id: Domain ohne Schema (Vorgabe Host von app.url); origins: erlaubte Herkunft (Vorgabe aus app.url)
         'passkeys' => [
@@ -773,12 +776,31 @@ return [
     ],
 
     /*
+    | Auffällige Zugriffe und Angriffe melden (#298, #385, Security\Alerts; docs/KONZEPT-ROLLEN.md F140 g bis i), ab Werk aus. Vor dem
+    | Einschalten die Schule informieren (docs/MUSTERINFORMATION-PROTOKOLLIERUNG.md). contacts: Funktionsadressen des Betriebs,
+    | mit Komma getrennt. Schwellen je Zeitfenster (minutes, 5 bis 1440); 0 schaltet eine Schwelle aus. Vorläufig, bis die Fachperson
+    | Datenschutz sie beurteilt hat. new_environment: Mail an die Person bei einer Anmeldung in einem neuen Browser oder Land;
+    | Tabelle: php artisan vendor:publish --tag=eduksx-sign-in-environment-migrations. country_header: Kopfzeile mit dem Ländercode, die
+    | der eigene, als vertrauenswürdig eingetragene Proxy setzt; ohne sie zählt nur der Browser.
+    */
+    'alerts' => [
+        'enabled' => filter_var(env('EDUKSX_ALERTS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? false,
+        'contacts' => env('EDUKSX_ALERT_CONTACTS'),
+        'sign_in_failures' => ['minutes' => 15, 'account' => 10, 'address' => 30, 'module' => 100],
+        'protected_records' => ['minutes' => 60, 'elevated' => 200, 'sensitive' => 50],
+        'denials' => ['minutes' => 60, 'same' => 20, 'records' => 10],
+        'elevated_rights' => ['each' => 1],
+        'new_environment' => true,
+        'country_header' => env('EDUKSX_ALERT_COUNTRY_HEADER'),
+    ],
+
+    /*
     | Systemseite der Administration (#93, System\SystemOverview): eingebaute Prüfungen, zusätzliche Werte der Umgebung
     | ([Name, Gruppe, geheim, Bedeutung]) und Hinweis auf neuere Versionen (Opt-in je
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
