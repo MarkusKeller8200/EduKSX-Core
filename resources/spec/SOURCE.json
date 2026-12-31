@@ -1,7 +1,7 @@
 {
     "note": "Unverändert übernommen aus spec/ (Core C11). Nicht von Hand ändern: php bin/spec.php update",
     "repository": "MarkusKeller8200/EduKSX-Architektur",
-    "release": "unveröffentlicht",
+    "release": "v0.9.0",
     "commit": "0e529504652402597056d15a3f2c5fedaaa69402",
     "date": "2026-12-28",
     "files": {
