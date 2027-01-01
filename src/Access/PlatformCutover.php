@@ -8,6 +8,7 @@ use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\ModeAccounts;
+use EduKSX\Core\Mail\MailDelivery;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -155,7 +156,7 @@ final class PlatformCutover
         foreach (CommandProof::contacts() as $address) {
             try {
                 Mail::to($address)->queue((new PlatformCutoverMail($kind, $count, $at->toIso8601String()))->afterCommit());
-                $sent = true;
+                $sent = $sent || MailDelivery::reaches($address);   // in der Warteschlange heisst nicht verschickt (#672)
             } catch (Throwable $e) {
                 rescue(fn () => Log::warning('eduksx.platform_cutover.notice_failed', ['exception' => $e::class]), report: false);   // nie der Text: er kann die Adresse nennen
             }
