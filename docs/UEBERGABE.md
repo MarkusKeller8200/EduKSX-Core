@@ -738,6 +738,20 @@ Aus dem Glossary herausgelöst, ohne neue Abhängigkeit (KONZEPT-CORE 4.3; opens
 | Übrige Module übernehmen `/metrics` mit dem Core-Update (Token setzen, `manifest.urls.metrics`, eigene Bestandszahlen nach README-Regeln) | Offen |
 | Vorgaben an den Betrieb (TLS, Betriebsnetz, Token je Instanz, Aufbewahrung der Zeitreihen) in MarKusSX-Operation festlegen | Offen |
 
+## Blueprint 0.17.0 (01.01.2027)
+
+Core steht auf Blueprint 0.17.0 (vorher 0.16.0). Grundlage ist der automatische Update-PR #575, auf den aktuellen `main` gebracht.
+Die Version des Blueprints hat nichts mit der Version 0.17.0 von Core zu tun.
+
+| Punkt | Status |
+| --- | --- |
+| Skripte, «Einstellungen anwenden» und `pages.yml` (zwei Jobs) aktualisiert; gemeinsame Skills nennen EduKSX-Core statt EduKSX-Registry | Erledigt ✅ |
+| `docs/GITHUB-ABLAUF.md` mit der Vorlage 0.17.0 zusammengeführt | Erledigt ✅ |
+| `[lokal] aktiv = false`: Core ist eine Bibliothek ohne eigenen Container, `docker/lokal.sh` entfällt | Erledigt ✅ |
+| Prüfung der geschützten Pfade bleibt aus (`[geschuetzte_pfade] aktiv = false`), die Korrektur dazu betrifft Core nicht | Erledigt ✅ |
+| Eigene Action `.github/actions/abhaengigkeiten` (#536) durch den Composer-Baustein des Blueprints ersetzen; `apply.py --aufraeumen` meldet sie fälschlich als Ballast, vorher nicht ausführen | Offen |
+| `[datenschutz]` in `.github/blueprint.toml` ist leer, darum nennt der Datenschutz-Skill «noch festzulegen» | Offen |
+
 ## Blueprint 0.13.0 (17.12.2026, #177)
 
 Core steht auf Blueprint 0.13.0 (vorher 0.11.0), ausgelöst über den Workflow «Blueprint aktualisieren». Geänderte
