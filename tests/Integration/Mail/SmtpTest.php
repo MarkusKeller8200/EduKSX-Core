@@ -4,6 +4,7 @@ namespace EduKSX\Core\Tests\Integration\Mail;
 
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
+use EduKSX\Core\Mail\TestMailFailure;
 use EduKSX\Core\Mail\Transport\SmtpHost;
 use EduKSX\Core\Problem\ProblemException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -92,6 +93,7 @@ final class SmtpTest extends MailIntegrationTestCase
             $this->fail('Anmeldung mit falschem Passwort muss scheitern.');
         } catch (ProblemException $e) {
             $this->assertSame(422, $e->status);
+            $this->assertSame([TestMailFailure::SignIn->text('smtp')], $e->errors['to']);
             $this->assertStringNotContainsString('falsch-123', (string) json_encode($e->errors).$e->getMessage());
         }
         $this->assertNull(MailConnections::find($c->id)->verified_at);
@@ -103,8 +105,12 @@ final class SmtpTest extends MailIntegrationTestCase
         config()->set('eduksx.mail.smtp_ca_file', null);   // Test-CA nicht bekannt
         $c = $this->connection('tls');
 
-        $this->expectException(ProblemException::class);
-        MailConnections::test($c->id, 'nie@example.ch');
+        try {
+            MailConnections::test($c->id, 'nie@example.ch');
+            $this->fail('Unbekanntes Zertifikat muss scheitern.');
+        } catch (ProblemException $e) {
+            $this->assertSame([TestMailFailure::Encryption->text('smtp')], $e->errors['to']);
+        }
     }
 
     public function test_silent_server_times_out(): void
@@ -122,6 +128,7 @@ final class SmtpTest extends MailIntegrationTestCase
             $this->fail('Stummer Server muss zu einem Fehler führen.');
         } catch (ProblemException $e) {
             $this->assertSame(422, $e->status);
+            $this->assertSame([TestMailFailure::Connection->text('smtp')], $e->errors['to']);
         } finally {
             ini_set('default_socket_timeout', (string) $previous);
             fclose($server);

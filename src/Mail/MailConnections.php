@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator as ValidatorInstance;
 use Throwable;
 
 /**
@@ -208,7 +209,7 @@ final class MailConnections
      * Testmail über eine Verbindung senden (sofort, nicht über die Warteschlange), auch über eine inaktive (#109).
      * Nicht bei gesperrter Administration (#117, 409).
      * Erfolg: «geprüft am» setzen.
-     * Fehler: nur die Art (Klassenname) in der Antwort und im Server-Log, nie die Rohmeldung des Servers (#117).
+     * Fehler: fester Text je Grund ({@see TestMailFailure}, #598); nie die Rohmeldung des Servers, auch nicht im Server-Log (#117).
      */
     public static function test(string $id, string $to): MailConnection
     {
@@ -226,13 +227,13 @@ final class MailConnections
         try {
             Mail::mailer($mailer)->to($to)->send(new TestMail($connection->name));
         } catch (Throwable $e) {
-            // Rohmeldung des Servers kann Adressen, Benutzernamen oder Teile der Mail enthalten: nur Art und Code
-            Log::warning('Testmail fehlgeschlagen', ['connection' => $connection->id, 'exception' => $e::class, 'code' => $e->getCode()]);
-            self::protocol('test_failed', $connection, ['error' => class_basename($e)]);
+            // Rohmeldung des Servers kann Adressen, Benutzernamen oder Teile der Mail enthalten: nur Grund, Art und Code
+            $reason = TestMailFailure::of($e);
+            Log::warning('Testmail fehlgeschlagen', ['connection' => $connection->id, 'reason' => $reason->value, 'exception' => $e::class, 'code' => $e->getCode()]);
+            self::protocol('test_failed', $connection, ['reason' => $reason->value, 'error' => class_basename($e)]);
+            $text = $reason->text($connection->provider);
 
-            throw ProblemException::common(422, 'mail_test_failed',
-                'Die Testmail ging nicht durch ('.class_basename($e).'). Angaben prüfen; Einzelheiten im Server-Log.',
-                errors: ['to' => ['Testmail fehlgeschlagen ('.class_basename($e).').']]);
+            throw ProblemException::common(422, 'mail_test_failed', 'Die Testmail ging nicht durch. '.$text, errors: ['to' => [$text]]);
         } finally {
             if ($temporary) {
                 Config::set('mail.mailers.'.$mailer, null);
@@ -394,6 +395,17 @@ final class MailConnections
     }
 
     /**
+     * Server und Port einer SMTP-Verbindung für ein Formular des Moduls prüfen (#609), dieselbe Regel wie beim Speichern und beim Verbinden.
+     * Ein Name, der sich noch nicht auflösen lässt, ist zulässig.
+     *
+     * @return array{host?: string, port?: string} Meldung je Feld; leer: in Ordnung
+     */
+    public static function serverProblems(string $host, int $port): array
+    {
+        return Transport\SmtpHost::problems($host, $port);
+    }
+
+    /**
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
@@ -418,7 +430,7 @@ final class MailConnections
         $rules += match ($provider) {
             'smtp' => [
                 'host' => ['required', 'string', 'max:190', 'regex:/^[A-Za-z0-9.-]+$/'],
-                'port' => ['required', 'integer', Rule::in(Transport\SmtpHost::ports())],
+                'port' => ['required', 'integer'],
                 'encryption' => ['required', Rule::in(self::ENCRYPTIONS)],
                 'username' => ['nullable', 'string', 'max:190'],
                 'password' => ['nullable', 'string', 'max:500'],
@@ -438,12 +450,20 @@ final class MailConnections
             default => [],
         };
 
-        /** @var array<string, mixed> $data */
-        $data = Validator::make($input, $rules, [], [
+        $validator = Validator::make($input, $rules, [], [
             'name' => 'Bezeichnung', 'from_address' => 'Absender', 'reply_to' => 'Antwortadresse', 'host' => 'Server',
             'tenant_id' => 'Mandant', 'client_id' => 'Client-ID', 'client_secret' => 'Client-Secret',
             'service_account' => 'Schlüssel des Dienstkontos',
-        ])->validate();
+        ]);
+        $validator->after(function (ValidatorInstance $validator) use ($provider, $input): void {
+            if ($provider === 'smtp' && ! $validator->errors()->hasAny(['host', 'port'])) {
+                foreach (self::serverProblems((string) $input['host'], (int) $input['port']) as $field => $problem) {
+                    $validator->errors()->add($field, $problem);
+                }
+            }
+        });
+        /** @var array<string, mixed> $data */
+        $data = $validator->validate();
         if (($data['signature_format'] ?? 'text') === 'html' && isset($data['signature']) && is_string($data['signature'])) {
             $data['signature'] = Signature::sanitize($data['signature']);
         }
