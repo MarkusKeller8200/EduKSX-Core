@@ -10,12 +10,11 @@ use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
-use FilesystemIterator;
+use EduKSX\Core\Security\SessionStore;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
-use SplFileInfo;
 use Throwable;
 
 /**
@@ -348,34 +347,10 @@ final class BackupRestore
             : 'Die Sitzungen sind noch nicht beendet: Bitte ihre Ablage jetzt leeren, damit sich alle Personen neu anmelden. Liegen sie im Cookie, SESSION_COOKIE auf einen neuen Namen setzen; APP_KEY dafür nicht wechseln, sonst sind verschlüsselte Daten nicht mehr lesbar.';
     }
 
-    /**
-     * Alle Sitzungen beenden. Der Cache bleibt: Er stammt aus dem laufenden System, und ohne Sitzung führt kein Weg mehr zu
-     * den Anmeldezuständen darin; sie verfallen von selbst.
-     *
-     * @return 'ended'|'manual' `manual`: Diese Ablage kann der Core nicht leeren (fehlende Rechte oder ohne anderes mitzulöschen)
-     */
+    /** @return 'ended'|'manual' `manual`: Diese Ablage kann der Core nicht leeren (fehlende Rechte oder ohne anderes mitzulöschen) */
     private static function endSessions(): string
     {
-        $driver = config('session.driver');
-        if ($driver === 'database') {
-            $connection = config('session.connection');
-            DB::connection(is_string($connection) && $connection !== '' ? $connection : null)->table((string) config('session.table', 'sessions'))->delete();
-
-            return 'ended';
-        }
-        if ($driver === 'file') {
-            $path = (string) config('session.files');
-            foreach (is_dir($path) ? new FilesystemIterator($path, FilesystemIterator::SKIP_DOTS) : [] as $file) {
-                // Sitzungen heissen nach ihrer Kennung; .gitignore und Ordner bleiben
-                if ($file instanceof SplFileInfo && $file->isFile() && ! $file->isLink() && preg_match('/^[A-Za-z0-9]{40}$/', $file->getFilename()) === 1 && ! @unlink($file->getPathname())) {
-                    return 'manual';   // z. B. anderer Benutzer als der Webserver
-                }
-            }
-
-            return 'ended';
-        }
-
-        return $driver === 'array' || $driver === 'null' ? 'ended' : 'manual';
+        return SessionStore::end() === null ? 'manual' : 'ended';
     }
 
     /**
