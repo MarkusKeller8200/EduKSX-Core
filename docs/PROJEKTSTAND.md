@@ -1,19 +1,23 @@
 # EduKSX-Core – Projektstand
 
+> Stand 01.01.2027 (123): Version 0.21.0: Datenschutz im Betrieb, Papierkorb, Auskunft und Inhaltsregeln, Rollenkonzept bis 1.77, Inhalt siehe (119) bis (122). Zwei Migrationen. **Bruch**
+> für Module (#659), dazu ein Schritt beim Update mit bestehendem Löschregister (#653). Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen
+> im Meilenstein 0.22.0.
+>
 > Stand 01.01.2027 (122): Planung erneuert (Auftrag Markus): 0.22.0 ist in 0.21.0 aufgegangen, «Schnittstellen und Dokumente» rückt von 0.23.0 auf 0.22.0 auf. Dazu #672 in 0.21.0: Die
-> Meldung zum Stichtag der Plattformrollen gilt ohne Mailversand nicht mehr als gesendet. Keine Migration. Noch nicht veröffentlicht.
+> Meldung zum Stichtag der Plattformrollen gilt ohne Mailversand nicht mehr als gesendet. Keine Migration.
 >
 > Stand 01.01.2027 (121): Drei kleine Issues kommen in 0.21.0 dazu (Kachel «#666, #667 und #669 in 0.21.0»): Tabelle auf SQLite nachträglich STRICT (#666, eine Migration), heikle Befehle
-> ohne Mailversand (#667), Tage in Protokoll und Halt (#669). Rollenkonzept 1.77 (F148). Durch automatische Tests belegt, nicht auf test ausprobiert. Noch nicht veröffentlicht.
+> ohne Mailversand (#667), Tage in Protokoll und Halt (#669). Rollenkonzept 1.77 (F148). Durch automatische Tests belegt, nicht auf test ausprobiert.
 >
 > Stand 01.01.2027 (120): Drei weitere Issues kommen in 0.21.0 dazu (Entscheid Markus, Kachel «Zusammenlegen als 0.21.0»): Papierkorb mit Frist (#657), Auskunft «alle Daten einer Person» (#658), Inhaltsregeln
 > des Browsers aus dem Core (#659). Rollenkonzept 1.76 (E129, F147). Keine Migration. **Bruch** für Module (#659). Durch automatische Tests belegt, nicht auf test ausprobiert und
-> nicht in einem Modul. Noch nicht veröffentlicht. Offen: O62, O63.
+> nicht in einem Modul. Offen: O62, O63.
 >
 > Stand 01.01.2027 (119): Die sechs freigegebenen Issues für 0.21.0 umgesetzt: zurückgespielte Datenbank erkennen (#653), Mails auf dev und test umleiten (#648), Ausnahmen ohne Text
 > im Protokoll (#649), Tage in Schweizer Zeit (#654), angemeldete Seiten nicht aufbewahren (#656), genauere Tests der Anmeldung (#662). Rollenkonzept 1.75 (E128, F146).
-> Eine Migration. Kein Bruch, aber ein Schritt beim Update mit bestehendem Löschregister. Durch automatische Tests belegt, nicht auf test ausprobiert. Noch nicht
-> veröffentlicht. Offen: O58 bis O61.
+> Eine Migration. Kein Bruch, aber ein Schritt beim Update mit bestehendem Löschregister. Durch automatische Tests belegt, nicht auf test ausprobiert.
+> Offen: O58 bis O61.
 >
 > Stand 01.01.2027 (118): Version 0.20.0: Zugang ohne Konto, Tabellen, KI-Aufrufe und sicherer Abruf, Rollenkonzept bis 1.74, Inhalt siehe (117); dazu die Modulliste mit
 > allen 13 Modulen (#664). Eine Migration. **Bruch** für Module (#570, #652). Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen neu im

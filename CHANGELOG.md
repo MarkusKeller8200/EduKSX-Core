@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.21.0] – 2027-01-01
+
 ### Hinzugefügt
 - **Zurückgespielte Datenbank erkennen (#653):** Kennt die Datenbank die letzten Löschungen im Löschregister nicht, hält das Modul an: `/health` und alle Anfragen
   antworten mit 503, Zeitplan und Warteschlange warten, bis `eduksx:loeschregister --anwenden` gelaufen ist. Dazu `--probelauf` (nur zählen) und der Notfallweg

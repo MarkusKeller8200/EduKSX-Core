@@ -1,6 +1,6 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **01.01.2027** – Version 0.20.0 «Zugang ohne Konto, Tabellen und KI»; nächste Version 0.21.0.
+Stand: **01.01.2027** – Version 0.21.0 «Datenschutz im Betrieb»; nächste Version 0.22.0.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
@@ -18,7 +18,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, #672 | alle freigegeben (01.01.2027, unten); umfasst die frühere 0.22.0 «Papierkorb, Auskunft und Inhaltsregeln»; Release auf das Zeichen von Markus | In Arbeit |
+| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, #672 | alle freigegeben (01.01.2027, unten); umfasst die frühere 0.22.0 «Papierkorb, Auskunft und Inhaltsregeln»; per Kacheln von Markus vom 01.01.2027 | Erledigt |
 | 0.22.0 – Schnittstellen und Dokumente | #650, #651, #655, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | bisher 0.23.0; #650, #651 und #655 noch `triage`, #650 und #655 mit einer offenen Frage; #422 und #585 ohne Bau | Offen |
 | 0.23.0 – Thema noch offen | – | Meilenstein angelegt, noch ohne Issues | Offen |
 
@@ -28,12 +28,12 @@ Freigabe von Markus per Kachel vom 01.01.2027 («#666, #667 und #669 in 0.21.0»
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #666 | `StrictSchema::makeStrict()` und eine Migration; ein Test prüft alle Tabellen des Core | In Arbeit |
-| #667 | Warnung und Abweisung in der Produktion, per Kachel «Abweisen» (F148 a) | In Arbeit |
-| #669 | `Days::period()` für Filter und Halte (F148 b) | In Arbeit |
-| #672 | Meldung zum Stichtag der Plattformrollen, per Auftrag «kleine Issues mitnehmen» (F148 a); eigener Pull Request | In Arbeit |
+| #666 | `StrictSchema::makeStrict()` und eine Migration; ein Test prüft alle Tabellen des Core | Erledigt |
+| #667 | Warnung und Abweisung in der Produktion, per Kachel «Abweisen» (F148 a) | Erledigt |
+| #669 | `Days::period()` für Filter und Halte (F148 b) | Erledigt |
+| #672 | Meldung zum Stichtag der Plattformrollen, per Auftrag «kleine Issues mitnehmen» (F148 a); eigener Pull Request | Erledigt |
 
-Nummern: vergeben sind Rollenkonzept 1.77, F148, PROJEKTSTAND 122. Nächste: 1.78, E130, F149, Risiko 75, O64, PROJEKTSTAND 123.
+Nummern: vergeben sind Rollenkonzept 1.77, F148, PROJEKTSTAND 123. Nächste: 1.78, E130, F149, Risiko 75, O64, PROJEKTSTAND 124.
 
 ### Papierkorb, Auskunft und Inhaltsregeln, auch in 0.21.0 (01.01.2027)
 
@@ -42,9 +42,9 @@ gemeinsamer Pull Request (671), ein Commit je Issue. Die Veröffentlichung brauc
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #657 | `Trash\Trash`, endgültiges Löschen im Löschlauf, keine Migration (F147 e) | In Arbeit |
-| #658 | `Disclosure\PersonalData`, per Kachel «Gemeldete Felder, Test meldet Lücken» (F147 a bis d). Neue Tabelle im Core mit Personenbezug: in `CoreSections` melden, sonst schlägt `CoreSectionsTest` fehl | In Arbeit |
-| #659 | Ganze Content Security Policy, per Kacheln «Nein, Module entfernen ihre Adresse» und «Jetzt, ab Werk nur melden» (F147 f) | In Arbeit |
+| #657 | `Trash\Trash`, endgültiges Löschen im Löschlauf, keine Migration (F147 e) | Erledigt |
+| #658 | `Disclosure\PersonalData`, per Kachel «Gemeldete Felder, Test meldet Lücken» (F147 a bis d). Neue Tabelle im Core mit Personenbezug: in `CoreSections` melden, sonst schlägt `CoreSectionsTest` fehl | Erledigt |
+| #659 | Ganze Content Security Policy, per Kacheln «Nein, Module entfernen ihre Adresse» und «Jetzt, ab Werk nur melden» (F147 f) | Erledigt |
 
 | Offener Punkt | Status |
 | --- | --- |
@@ -62,12 +62,12 @@ mit eigener Kachel; das Release braucht ebenfalls eine eigene Kachel.
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #648 | Umleitung auf dev und test, per Kachel «Ja, von selbst» (F146 e) | In Arbeit |
-| #649 | Ausnahmen ohne Text, per Kachel «Nur Art und Stelle, Text befristet» (F146 d) | In Arbeit |
-| #653 | Wächter über das Löschregister und Notfallweg, eine Migration (E128, F146 a, b) | In Arbeit |
-| #654 | `Data\Days`; bestehende Enden per Kachel «Stehen lassen» (F146 c) | In Arbeit |
-| #656 | `no-store` für angemeldete Seiten, per Kachel «Ja, ab Werk» (F146 f) | In Arbeit |
-| #662 | Tests der Anmeldung: Mutationswert Auth berechnet rund 77 Prozent statt 72,5; die Grenze steigt von 73 auf 75. Der nächste Nachtlauf muss es bestätigen | In Arbeit |
+| #648 | Umleitung auf dev und test, per Kachel «Ja, von selbst» (F146 e) | Erledigt |
+| #649 | Ausnahmen ohne Text, per Kachel «Nur Art und Stelle, Text befristet» (F146 d) | Erledigt |
+| #653 | Wächter über das Löschregister und Notfallweg, eine Migration (E128, F146 a, b) | Erledigt |
+| #654 | `Data\Days`; bestehende Enden per Kachel «Stehen lassen» (F146 c) | Erledigt |
+| #656 | `no-store` für angemeldete Seiten, per Kachel «Ja, ab Werk» (F146 f) | Erledigt |
+| #662 | Tests der Anmeldung: Mutationswert Auth 76,5 Prozent statt 72,5 (Lauf 53141565011); die Grenze steigt von 73 auf 75 | Erledigt |
 
 | Offener Punkt | Status |
 | --- | --- |
@@ -75,8 +75,8 @@ mit eigener Kachel; das Release braucht ebenfalls eine eigene Kachel.
 | Glossary, Portal und Codex: eigene Middleware für `no-store` entfernen, Verlauf von Inertia verschlüsseln | Offen |
 | Betrieb: `EDUKSX_MAIL_REDIRECT_TO` auf dev und test eintragen, Zugang und Frist des Postfachs regeln (O60) | Offen |
 | EduKSX-Architektur #518: KONZEPT-PROTOKOLLIERUNG §5 und §6 nachführen | Offen |
-| Filter in Protokoll und Halt in Schweizer Zeit (#669) | In Arbeit |
-| Tabelle auf SQLite nicht STRICT (#666), Meldungen zu heiklen Befehlen ohne Mailversand (#667) | In Arbeit |
+| Filter in Protokoll und Halt in Schweizer Zeit (#669) | Erledigt |
+| Tabelle auf SQLite nicht STRICT (#666), Meldungen zu heiklen Befehlen ohne Mailversand (#667) | Erledigt |
 
 Nummern: vergeben sind Rollenkonzept 1.75, E128, F146, Risiken 65 bis 69, O58 bis O61 und PROJEKTSTAND 119. Nächste: 1.76, E129, F147, Risiko 70, O62, PROJEKTSTAND 120.
 
@@ -290,6 +290,18 @@ Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf w
 | Punkte 3 und 4: Verknüpfen mit Passkey (PP8), Lernende (PL1 bis PL13), siehe «Freigabe für 0.18.0» | Im Test |
 | Nachtrag zu PP10 in EduKSX-Architektur: Beginn der Frist und Beleg beim ersten Einrichten (F140 b, c) | Offen |
 | Nach dem Release den Thread von EduKSX-Time informieren | Offen |
+
+## Stand 0.21.0, Übergabe vom 01.01.2027
+
+Gebaut in PR #670, #671, #673 und #675, gemergt und Issues geschlossen per Kacheln von Markus vom 01.01.2027. Nächste freie Nummern: siehe «Nacharbeiten in 0.21.0».
+
+| Punkt | Status |
+| --- | --- |
+| Alle dreizehn Issues: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert (#585) | Erledigt |
+| Job «module» vor dem Release: das Ergebnis steht im Pull Request «Version 0.21.0» | Erledigt |
+| Module anpassen: siehe «Bruch» und «Im Modul» im CHANGELOG zu 0.21.0; mit eingerichtetem Löschregister einmal `eduksx:loeschregister --anwenden` im Wartungsmodus | Offen |
+| Inhaltsregeln in einem echten Browser und in einem Modul prüfen, bevor sie blockieren | Offen |
+| Regelung im Betrieb: Löschregister, Testpostfach, Debug, Auskunft (O58 bis O63) | Offen |
 
 ## Stand 0.20.0, Übergabe vom 01.01.2027
 
