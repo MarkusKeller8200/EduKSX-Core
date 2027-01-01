@@ -111,7 +111,8 @@ final class IdentAccountEventsTest extends TestCase
         $this->postPlatformEvent('ident.organization.deleted', ['organization_id' => self::ORG])->assertNoContent();
 
         $this->assertSame([['removeOrganization', self::ORG]], $this->accounts->calls);
-        $this->assertSame([['action' => 'organization.removed_by_ident', 'target_id' => self::ORG, 'result' => 'ok']], $this->audit());
+        $this->assertSame([['action' => 'access.audit.organization_closed', 'target_id' => self::ORG, 'result' => 'ok'],   // Protokoll geschlossen (#437)
+            ['action' => 'organization.removed_by_ident', 'target_id' => self::ORG, 'result' => 'ok']], $this->audit());
     }
 
     public function test_entzug_der_zugehoerigkeit_geht_ans_modul(): void
