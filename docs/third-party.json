@@ -68,6 +68,14 @@
       "url": "https://github.com/web-auth/webauthn-lib"
     },
     {
+      "id": "anthropic-ai/sdk",
+      "group": "plugin",
+      "name": "Anthropic PHP SDK",
+      "use": "KI-Aufrufe mit Claude (Ai\\ModelCall, #576); optional, nur in Modulen mit Claude installiert (composer suggest), ab 1.25, mit 4 weiteren Paketen (OpenTelemetry API und Context, HTTP Discovery, Standard Webhooks); ruft nur api.anthropic.com auf, und nur wenn das Modul es auslöst",
+      "license": "Apache-2.0",
+      "url": "https://github.com/anthropics/anthropic-sdk-php"
+    },
+    {
       "id": "@scalar/api-reference",
       "group": "plugin",
       "name": "Scalar",

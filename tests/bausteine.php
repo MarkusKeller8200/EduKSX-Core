@@ -62,6 +62,8 @@ return [
         'angebot' => ['titel' => 'Protokollierung', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Technische Protokolle in einem Format, Personendaten maskiert.', 'grundlage' => 'Protokollierung']],
     'Spreadsheet' => ['schicht' => 'basis', 'kurz' => 'Excel und CSV lesen und schreiben', 'suiten' => ['unit', 'feature'], 'abdeckung' => 85, 'msi' => null, // #96
         'angebot' => ['titel' => 'Excel und CSV', 'gruppe' => 'schnittstellen', 'pflicht' => 'freiwillig', 'text' => 'Tabellen einlesen, erzeugen und herunterladen. Schädliche Formeln werden entschärft.']],
+    'Ai' => ['schicht' => 'dienste', 'kurz' => 'KI-Aufrufe: sicherer Abruf, Filter für Personenangaben, Modellaufruf', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #576
+        'angebot' => ['titel' => 'KI-Aufrufe', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'es KI-Modelle aufruft', 'text' => 'Ruft Sprachmodelle mit festem Antwortformat auf. Texte mit Anzeichen für Personendaten gehen nie hinaus.', 'grundlage' => 'KI-Werkzeuge KW11']],
     'System' => ['schicht' => 'fach', 'kurz' => 'Systemseite: Prüfungen, Umgebung, Versionen', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #93
         'angebot' => ['titel' => 'Systemseite', 'gruppe' => 'betrieb', 'pflicht' => 'freiwillig', 'text' => 'Zeigt der Administration, ob Datenbank, Speicher, Mail und Warteschlange laufen und welche Version installiert ist.', 'grundlage' => 'Adminseiten ADS2', 'test_ui' => 'core-system']],
     'Admin' => ['schicht' => 'fach', 'kurz' => 'Gemeinsame Administrationsseiten, Menüdaten, Sitemap', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => null, // #600
