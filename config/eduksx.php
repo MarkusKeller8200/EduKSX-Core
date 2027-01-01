@@ -804,12 +804,16 @@ return [
     | Systemseite der Administration (#93, System\SystemOverview): eingebaute Prüfungen, zusätzliche Werte der Umgebung
     | ([Name, Gruppe, geheim, Bedeutung]) und Hinweis auf neuere Versionen (Opt-in je
     | Instanz: nur mit EDUKSX_UPDATE_CHECK=true und update_repo «owner/name»).
+    | update_jobs: Update aus der Administration anstossen (#98), nur beim Selbst-Hosting mit dem Update-Dienst der
+    | EduKSX-Suite. Sie setzt beide Werte; der Pfad ist der gemeinsame Ordner für Aufträge.
     */
     'system' => [
         'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
+        'update_jobs' => filter_var(env('EDUKSX_UPDATE_JOBS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? false,
+        'update_jobs_path' => env('EDUKSX_UPDATE_JOBS_PATH'),
     ],
 
     /*
