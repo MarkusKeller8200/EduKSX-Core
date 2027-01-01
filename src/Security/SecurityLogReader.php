@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Security;
 
 use DateTimeInterface;
+use Generator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +80,20 @@ final class SecurityLogReader
         $rows = $query->orderBy('id')->limit(self::MAX_ROWS + 1)->get()->all();
 
         return ['entries' => array_map(self::entry(...), array_slice($rows, 0, self::MAX_ROWS)), 'complete' => count($rows) <= self::MAX_ROWS];
+    }
+
+    /**
+     * Alle Einträge einer Organisation ohne Obergrenze, älteste zuerst, für die Herausgabe nach ihrer Löschung (AI8).
+     *
+     * @return Generator<int, array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>
+     *
+     * @internal
+     */
+    public static function whole(string $organizationId): Generator
+    {
+        foreach (self::query($organizationId, [])->lazyById(1000) as $row) {
+            yield self::entry($row);
+        }
     }
 
     /**
@@ -311,6 +326,9 @@ final class SecurityLogReader
         }
         if (array_diff(array_keys($filter), ['action', 'actor_type', 'actor_id', 'target', 'result', 'from', 'to']) !== []) {
             throw new InvalidArgumentException('Protokoll: unbekannter Filter.');
+        }
+        if ($organizationId !== null) {
+            ClosedAudits::assertReadable($organizationId);
         }
         $table = SecurityLog::table();
         $query = $organizationId === null

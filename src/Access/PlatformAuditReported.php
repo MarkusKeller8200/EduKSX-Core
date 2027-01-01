@@ -17,7 +17,7 @@ final class PlatformAuditReported
 
     /**
      * @param  string  $kind  `export` oder `disclosure`
-     * @param  string  $purpose  Zweckkategorie aus {@see PlatformAudit::PURPOSES}
+     * @param  string  $purpose  Zweckkategorie aus {@see PlatformAudit::PURPOSES}, oder `succession` bei der Herausgabe an die Rechtsnachfolge einer gelöschten Organisation ({@see AuditSuccession})
      */
     public function __construct(public readonly string $kind, public readonly string $purpose, public readonly int $entries) {}
 }

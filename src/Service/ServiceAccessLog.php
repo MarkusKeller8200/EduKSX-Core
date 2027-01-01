@@ -281,6 +281,16 @@ final class ServiceAccessLog
         return $count + self::pruneAdministration($now);
     }
 
+    /**
+     * Organisation gelöscht, Weisung «löschen» (AI8): Einträge der Organisation löschen; ein Halt geht vor.
+     *
+     * @internal für `Security\ClosedAudits`
+     */
+    public static function forgetOrganization(string $organizationId): int
+    {
+        return Schema::hasTable(self::table()) && Schema::hasColumn(self::table(), 'organization_id') ? self::removable()->where('organization_id', $organizationId)->delete() : 0;
+    }
+
     private static function removable(): Builder
     {
         return DB::table(self::table())->when(Schema::hasTable(self::HOLDS), fn (Builder $q) => $q->whereNotIn('id', DB::table(self::HOLDS)->select('service_account_audit_id')));
