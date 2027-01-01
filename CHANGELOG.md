@@ -6,6 +6,27 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Passkey-Pflicht für Lernende (#424, KONZEPT-ANMELDUNG §3e):** je Organisation oder Klasse einschaltbar, ab Werk aus. Die Lehrperson bestätigt die erste
+  Einrichtung und das Zurücksetzen mit einer Kennzahl am Gerät; die Schule erhält täglich eine Zusammenfassung. **Migration:** Tag
+  `eduksx-student-passkey-migrations`. **Im Modul:** `StudentPasskeyAccounts` binden und die Rechte `accounts.student_passkey_duty` und
+  `accounts.student_passkey_confirm` ins Manifest aufnehmen.
+- **Konto mit Passkey verknüpfen (#424, PP8):** Unter der Pflicht bestätigt die Person das Verknüpfen mit einem Anbieter mit dem Passkey statt mit dem Passwort.
+- **Ablauf des zweiten Faktors (#594):** `Auth\TwoFactor` richtet den Einmalcode ein, prüft ihn bei der Anmeldung, erneuert Wiederherstellungscodes und schaltet aus.
+- **Bestätigung für einen Abruf (#594):** `Auth\PurposeConfirmation` gilt für genau einen Zweck und ein Ziel, einmal und 2 Minuten.
+- **Protokoll einer gelöschten Schule (#437, KONZEPT-ROLLEN AI8):** `eduksx:schulprotokoll` hält die Weisung der Schule fest, schliesst das Protokoll und gibt
+  es heraus oder löscht es, zu zweit. Ohne Weisung liest es niemand mehr; Auskunft und Herausgabe gehen mit `Access\AuditSuccession` zu zweit. **Migrationen:**
+  Tags `eduksx-security-migrations` und `eduksx-access-assignment-migrations`.
+- **Update aus der Administration anstossen (#98):** nur beim Selbst-Hosting, ab Werk aus. Der Core legt einen Auftrag ab, das Update macht der Update-Dienst der
+  EduKSX-Suite. Umgebung: `EDUKSX_UPDATE_JOBS`, `EDUKSX_UPDATE_JOBS_PATH`; Recht `system.update`.
+
+### Geändert
+- **Einstiegsseiten (#573):** Seiten aus `eduksx.auth.entry_paths` leitet der Core bei abgelaufener Sitzung nie um; ein Zugangslink bleibt erhalten. **Im Modul:**
+  eigene Einstiegsseiten eintragen.
+- **Erster Passkey von Lernenden unter der Pflicht (#424):** `Passkeys::registrationOptions()` lehnt ihn ohne Bestätigung der Lehrperson ab (`confirmation_required`).
+- **CI (#639):** Composer-Baustein des Blueprints statt der eigenen Action.
+- **Doku:** Dauer und Abbruch beim Rückweg von Ident (#638), Datenschutzangaben im Blueprint und Wegweiser `docs/DATENSCHUTZ.md` (#640).
+
 ### Behoben
 - **Anmeldemodus (#641):** Bei zwei Wechseln zur selben Zeit gilt immer der zuletzt gespeicherte; bisher entschied der Zufall.
 

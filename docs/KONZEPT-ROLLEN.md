@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-01 (Version 1.71, enthalten in Version 0.17.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-01 (Version 1.72; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1987,7 +1987,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F140 g | **Sperre nach der Frist:** Grund `no_passkey`, kein Sicherheitsvorfall nach F137 f; Entsperren allein öffnet nichts, danach braucht es ein Zurücksetzen. Das letzte Konto der Verwaltung wird nie gesperrt | Im Test (Core #424) |
 | F140 h | **Nach dem Ausschalten:** Wer nur noch einen Passkey hat, meldet sich weiter damit an; das Passwort allein öffnet nichts | Im Test (Core #424) |
 | F140 i | **Nachtrag im Konzept:** F140 b und c präzisieren PP10 in EduKSX-Architektur | Offen |
-| F140 j | **Folgt:** Verknüpfen mit Passkey (PP8) und Lernende (PL1 bis PL13) | Offen (Core #424) |
+| F140 j | **Folgt:** Verknüpfen mit Passkey (PP8) und Lernende (PL1 bis PL13); umgesetzt mit F143 a bis e | Im Test (Core #424) |
 | F140 k | **Ausschalten auf dem Server:** `eduksx:passkey-pflicht off` verlangt Auftrag, Kürzel und eine zweite Person (F136 i) | Im Test (Core #617) |
 
 ## Entscheide 1.70
@@ -2021,6 +2021,22 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F142 g | **`anmeldemodus local`** weist der Core ab, solange Ident eine Organisation führt. Ausnahme: Module, die den Rückweg nicht gehen können (ohne Kontoverwaltung des Core, ohne lokale Zuweisungen oder ohne Schule beim Konto), behalten den bisherigen Notausgang zu zweit. Ob AU4 das so will, ist in EduKSX-Architektur nachzuführen | **ZU PRÜFEN** (Core #632) |
 | F142 h | **Testmatrix (C10 Nr. 5):** `Testing\AssertsRouteMatrix` prüft jede Route eines Moduls ohne Anmeldung, mit zu tiefer Rolle und mit fremder Kennung; eine Route ohne Angabe lässt den Test scheitern | Im Test (Core #631) |
 | F142 i | **Sicherheitsprotokoll auf PostgreSQL:** Einträge entstehen nacheinander (Sperre bis zum Abschluss der Transaktion). Vorher scheiterten unter Last einzelne an der Kette der Prüfwerte | Im Test (Core #619) |
+
+## Entscheide 1.72
+
+**Nacharbeiten für 0.18.0.** Freigabe von Markus vom 01.01.2027. Grundlage sind KONZEPT-ANMELDUNG §3d PP8 und §3e, KONZEPT-ROLLEN AI8 und KONZEPT-SELBSTHOSTING §4.2 der EduKSX-Architektur. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 01.01.2027 gelesen; ihre Auflagen sind eingearbeitet.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E125 | Neue Rechte in der Organisation: `accounts.student_passkey_duty` (Passkey-Pflicht für Lernende ein- und ausschalten, PL1) und `accounts.student_passkey_confirm` (Einrichtung und Zurücksetzen in den eigenen Klassen bestätigen, PL9). Neues Recht der Instanz: `system.update` (Update anstossen). `student_passkey_duty` und `system.update` sind privilegiert; das Modul nennt alle im Manifest. Ergänzt E124 | Im Test (Core #424, #98) |
+| F143 a | **Verknüpfen (PP8):** Hat ein Konto unter der Pflicht einen brauchbaren Passkey, bestätigt nur dieser das Verknüpfen mit einem Anbieter. In der Frist ohne Passkey genügt das Passwort, bei privilegierten Konten mit dem zweiten Faktor | Im Test (Core #424) |
+| F143 b | **Lernende, Geltung (PL1, PL6):** je Organisation oder Gruppe, ab Werk aus. Ausgenommen sind Konten mit privilegierten Rechten: Eine Lehrperson darf sie nicht bestätigen, und ihr zweiter Faktor bleibt Pflicht | Im Test (Core #424) |
+| F143 c | **Kennzahl (PL9, PL10):** sechs Ziffern, 15 Minuten, nur in der Sitzung des Geräts. Nach drei falschen verfallen alle offenen Anfragen des Kontos. 10 Rücksetzungen und 100 erste Einrichtungen je Lehrperson und Tag; 30 Anfragen je Konto und Stunde, davon 8 je Adresse. Die Zahlen sind vorläufig (EduKSX-Architektur #22) | Im Test (Core #424) |
+| F143 d | **Erster Passkey (PL10):** entsteht nur nach der Bestätigung durch die Lehrperson, auch wenn das Modul eine Seite «Passkey hinzufügen» anbietet. Weitere richtet die lernende Person selbst ein | Im Test (Core #424) |
+| F143 e | **Zusammenfassung (PL9):** täglich an die Schule, auch ohne Häufung, ohne Namen und Konten; danach vergisst der Vermerk die Lehrperson. Das Sicherheitsprotokoll kennt sie ein Jahr lang | Im Test (Core #424) |
+| F143 f | **Gelöschte Organisation (AI8):** Die Weisung steht mit der Löschung fest. Herausgegeben oder gelöscht wird erst danach, zu zweit und ohne laufenden Halt. Die Ausnahmen ohne Weisung verlangen zwei Personen der Informationssicherheit der Plattform und ihren Schalter (PP12) | Im Test (Core #437); Aufbewahrung nach Auftragsende **ZU PRÜFEN** (EduKSX-Architektur #22) |
+| F143 g | **Update anstossen:** nur beim Selbst-Hosting, ab Werk aus (Entscheid Markus 01.01.2027). Der Core legt nur einen Auftrag mit Version ab, ohne Person und ohne Image; prüfen, sichern und austauschen ist Sache des Update-Dienstes der Suite | Im Test (Core #98); Update-Dienst: Offen (Suite) |
+| F143 h | **Zweiter Faktor (§3):** `Auth\TwoFactor` ist der gemeinsame Ablauf, `Auth\PurposeConfirmation` die Bestätigung für genau einen Abruf. Module bauen dafür nichts Eigenes mehr | Im Test (Core #594) |
 
 ## Ausblick
 

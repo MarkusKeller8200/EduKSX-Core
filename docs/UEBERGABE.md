@@ -15,9 +15,32 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.15.0 – Anbindung an Ident und Module | #86, #426, #484, #494, #496, #514, #515, #516, #522, #528, #530, #531, #549, #554, #555, #559, #560, #561, #562, #563, #566, #567, #568, #608 | alle freigegeben (30. und 31.12.2026) | Erledigt |
 | 0.16.0 – Protokoll, Administrationsseiten und Passkey-Pflicht | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558, #600 bis #606, #616, #424 (Punkte 1 und 2) | alle freigegeben; gemeinsame Version per Kachel von Markus vom 31.12.2026 statt einer kleinen 0.16.0 nur mit der Passkey-Pflicht (PR #624, geschlossen) | Erledigt |
 | 0.17.0 – Prüfungen auf test und Nacharbeiten | #613, #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Erledigt |
-| 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | #98: Entscheid, ob gewünscht; #98, #437 und #573 noch `triage` | Offen |
+| 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | alle freigegeben (01.01.2027, unten) | Im Test; #422 und #585 Offen |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609 | alle noch `triage` | Offen |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576 | alle noch `triage`; #570 enthält die Ausnahme für abgebende Lehrpersonen (UT9) | Offen |
+
+### Freigabe für 0.18.0 (01.01.2027)
+
+Auftrag von Markus vom 01.01.2027: alle Issues in 0.18.0 freigeben, umsetzen und mit einem gemeinsamen Pull Request mergen. Ein Commit je Issue. Das Release braucht
+eine eigene Kachel.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #98 | Nur für Selbst-Hosting, ab Werk aus (Kachel). Der Core legt den Auftrag ab; der Update-Dienst gehört in die EduKSX-Suite und fehlt noch (F143 g) | Im Test |
+| #424 | Punkte 3 und 4: Verknüpfen mit Passkey, Pflicht für Lernende, eine Migration (E125, F143 a bis e) | Im Test |
+| #437 | Protokoll gelöschter Schulen, zwei Migrationen (F143 f) | Im Test |
+| #573 | Einstiegsseiten nie umleiten | Im Test |
+| #594 | `TwoFactor`, `PurposeConfirmation` (F143 h) | Im Test |
+| #638 | Rückweg von Ident gemessen: rund 10 Millisekunden je Konto, 6000 Konten in einer Minute | Im Test |
+| #639 | Composer-Baustein des Blueprints, eigene Action gelöscht | Im Test |
+| #640 | Werte wie in den Modulen; `docs/DATENSCHUTZ.md` ist nur ein Wegweiser | Im Test |
+| #641 | Anmeldemodus bei gleicher Zeit, eigener Pull Request #642 | Im Test |
+| #422, #585 | nichts zu bauen: Fachperson, Versuche auf test | Offen |
+
+**Im Modul nötig (0.18.0):** `StudentPasskeyAccounts` nur, wenn Lernende die Pflicht erhalten; `eduksx.auth.entry_paths` für Zugangslinks (#573); Migrationen
+`eduksx-security-migrations` und `eduksx-access-assignment-migrations` (#437). Wer einen eigenen Ablauf für den zweiten Faktor hat, kann auf `TwoFactor` umstellen.
+
+**Noch nachzuführen in EduKSX-Architektur (Offen):** Status zu PP8, PL1 bis PL13, AI8 und Selbst-Hosting; privilegierte Konten von Lernenden ausgenommen (F143 b).
 
 ### Freigabe für 0.17.0 (31.12.2026)
 
@@ -34,7 +57,7 @@ Auftrag von Markus vom 31.12.2026: alle Issues auf Versionen verteilen, jene in 
 | #627 | Meldung bei Ausfall des Anmeldedienstes (F142 b) | Erledigt |
 | #630 | Zuerst nur abweisen (Kachel); die Ausnahme kommt mit #570 (F142 c) | Erledigt |
 | #631 | Testmatrix für jede Route (F142 h) | Erledigt |
-| #632 | Rückweg von Ident, eine Migration (F142 f, g). Offen: `anmeldemodus local` in Modulen ohne Rückweg in EduKSX-Architektur nachführen; Dauer bei sehr vielen Konten messen | Erledigt |
+| #632 | Rückweg von Ident, eine Migration (F142 f, g). Offen: `anmeldemodus local` in Modulen ohne Rückweg in EduKSX-Architektur nachführen; Dauer gemessen mit #638 | Erledigt |
 | #633 | Keine Übergabe ohne Schule beim Konto (F142 e) | Erledigt |
 | #422, #585 | nichts zu bauen: Fachperson, Versuche auf test; per Kachel vom 01.01.2027 auf 0.18.0 verschoben | Offen |
 | #613 | Seite angesehen, per Kachel vom 31.12.2026 geschlossen | Erledigt |
@@ -144,7 +167,7 @@ Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf w
 | Punkte 1 und 2 des Issues: Pflicht mit Fristen, Einrichten, Wiederherstellen, Ausnahmen (Rollenkonzept 1.69, E124, F140) | Im Test |
 | Version: gemeinsame 0.16.0 (Kachel vom 31.12.2026) | Erledigt |
 | Module: `Accounts\PasskeyAccounts` umsetzen und binden (README, «Passkey-Pflicht für lokale Konten»); nicht mit einem echten Gerät und nicht in einem Modul erprobt | Offen |
-| Punkte 3 und 4: Verknüpfen mit Passkey (PP8), Lernende (PL1 bis PL13) | Offen |
+| Punkte 3 und 4: Verknüpfen mit Passkey (PP8), Lernende (PL1 bis PL13), siehe «Freigabe für 0.18.0» | Im Test |
 | Nachtrag zu PP10 in EduKSX-Architektur: Beginn der Frist und Beleg beim ersten Einrichten (F140 b, c) | Offen |
 | Nach dem Release den Thread von EduKSX-Time informieren | Offen |
 
@@ -327,7 +350,7 @@ Gemergt mit PR 423.
 | #413: Stand im Steckbrief, Rückfall nach 7 Tagen, 503 bei Lesefehler (PD1 bis PD3, PD10, PD12) | Erledigt |
 | SP17: Quellrolle bei Servicekonten, Schemas nachgeführt | Im Test |
 | Erprobung mit dem Anmeldedienst (EduKSX-Ident #118: T1, T2, T8; #402: G1), vorher ausserhalb von test nicht einschalten | Offen |
-| #424: lokale Konten (PP2 bis PP11) umgesetzt, siehe oben; Verknüpfung mit Passkey bestätigen (PP8) und Lernende (PL1 bis PL13) fehlen noch | Offen |
+| #424: lokale Konten (PP2 bis PP11), Verknüpfung mit Passkey (PP8) und Lernende (PL1 bis PL13) umgesetzt | Im Test |
 | Module: Glossary #800, Registry #435 (Resolver, Listener, Anzeige, Migration); Konzept: EduKSX-Architektur #317 (PM7) | Offen |
 
 ## Vorbereitung 0.11.0 (22.12.2026)
@@ -368,7 +391,7 @@ EduKSX-Architektur #321 (RO23). Plan: [PLAN-379](plan/PLAN-379-protokollmenge-20
 | Module: Knöpfe und Menüpunkte auf `shows()` umstellen (Glossary #804, Registry #437, `triage`) | Offen |
 | #379 und #431 abhaken und schliessen, sobald ein Modul die nächste Beta auf test nutzt (Kachel 22.12.2026) | Offen |
 | Rollenkonzept 1.43 (E106, F106) zu #428, EduKSX-Architektur #322 (RO24, geschlossen) | Erledigt |
-| Folge-Issues: Zweck beim Lesen durch die Schule (#436, umgesetzt für 0.16.0), Protokoll einer gelöschten Organisation (#437, `triage`) | Offen |
+| Folge-Issues: Zweck beim Lesen durch die Schule (#436, umgesetzt für 0.16.0), Protokoll einer gelöschten Organisation (#437, umgesetzt für 0.18.0) | Im Test |
 | Glossary: Auflage 79 abschliessen, dann Rollenmodell auf test einschalten (Glossary #682) | Offen |
 
 ## Ident-Anbindung der Module: #414, #415, #417, #419 (22.12.2026)
@@ -762,8 +785,8 @@ Die Version des Blueprints hat nichts mit der Version 0.17.0 von Core zu tun.
 | `docs/GITHUB-ABLAUF.md` mit der Vorlage 0.17.0 zusammengeführt | Erledigt ✅ |
 | `[lokal] aktiv = false`: Core ist eine Bibliothek ohne eigenen Container, `docker/lokal.sh` entfällt | Erledigt ✅ |
 | Prüfung der geschützten Pfade bleibt aus (`[geschuetzte_pfade] aktiv = false`), die Korrektur dazu betrifft Core nicht | Erledigt ✅ |
-| Eigene Action `.github/actions/abhaengigkeiten` (#536) durch den Composer-Baustein des Blueprints ersetzen; `apply.py --aufraeumen` meldet sie fälschlich als Ballast, vorher nicht ausführen | Offen |
-| `[datenschutz]` in `.github/blueprint.toml` ist leer, darum nennt der Datenschutz-Skill «noch festzulegen» | Offen |
+| Eigene Action `.github/actions/abhaengigkeiten` (#536) durch den Composer-Baustein des Blueprints ersetzen; `apply.py --aufraeumen` meldet sie fälschlich als Ballast, vorher nicht ausführen | Im Test (#639) |
+| `[datenschutz]` in `.github/blueprint.toml` ist leer, darum nennt der Datenschutz-Skill «noch festzulegen» | Im Test (#640) |
 
 ## Blueprint 0.13.0 (17.12.2026, #177)
 

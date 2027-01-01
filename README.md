@@ -75,6 +75,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Registrierung mit Einladung (#354) | `eduksx.auth.local`, Einstellung `auth.registration` mit Version des Datenschutzhinweises; `AccountProvisioning` binden | `eduksx-account-request-migrations` | Zeitplan `eduksx-account-requests` (stündlich, erst mit Tabelle) |
 | Benutzerverwaltung (#95) | `ManagedAccounts` binden, `EDUKSX_ACCOUNT_CONTACT` setzen | `eduksx-account-management-migrations` | Zeitplan `eduksx-account-factor-resets` (alle 10 Minuten, erst mit Tabelle) |
 | Passkey-Pflicht für lokale Konten (#424) | Benutzerverwaltung und Passkeys einrichten, `PasskeyAccounts` binden; schaltet sich danach von selbst ein, ausser mit `EDUKSX_PASSKEY_REQUIRED=false` | `eduksx-account-passkey-migrations` | Zeitplan `eduksx-passkey-requirement` (täglich 03:30, erst mit Tabelle) |
+| Passkey-Pflicht für Lernende (#424) | `StudentPasskeyAccounts` unter `PasskeyAccounts` binden; die Schule schaltet die Pflicht ein | `eduksx-student-passkey-migrations` | läuft im Zeitplan `eduksx-passkey-requirement` mit |
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich) |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
@@ -570,6 +571,25 @@ mit `StepUp::verifyUsing()` ist `StepUp::ownFactorUsing(fn ($user) => …)` Pfli
 - Die mitgelieferte Bestätigungsseite nimmt nur Codes an. Haben Konten nur einen Passkey, braucht das Modul vor dem Einschalten
   eine eigene Ansicht mit `Passkeys::stepUpOptions()` und `Passkeys::confirmStepUp()`; sonst kommen sie nicht weiter.
 
+**Zweiter Faktor für lokale Konten (#594):** `Auth\TwoFactor` führt den ganzen Ablauf, Seiten und Texte bleiben im Modul. Das Konto braucht die Felder aus
+`TwoFactor::FIELDS`; was das Modul beachten muss, steht an der Klasse.
+
+```php
+['secret' => $s, 'uri' => $uri] = TwoFactor::begin($request, $user, $user->email);   // QR-Code zeigen
+$codes = TwoFactor::confirm($request, $user, $code);                                 // Wiederherstellungscodes einmal zeigen
+$method = TwoFactor::challenge($request, $user, $code);                              // nach dem Passwort, vor dem Anmelden
+```
+
+**Bestätigung für einen Abruf (#594):** `Auth\PurposeConfirmation` öffnet genau einen Abruf, z. B. einen Export: für einen Zweck und ein Ziel, einmal, 2 Minuten.
+
+```php
+PurposeConfirmation::confirmed($request, 'students.export', $exportId);                 // in der Anfrage, die den Faktor geprüft hat
+abort_unless(PurposeConfirmation::take($request, 'students.export', $exportId), 423);   // beim Abruf
+```
+
+**Einstiegsseiten (#573):** Seiten für Zugangslinks trägt das Modul in `eduksx.auth.entry_paths` ein (z. B. `zugang`). Eine abgelaufene Sitzung endet auch dort, aber
+der Core leitet nicht um; sonst ginge der Teil des Links nach `#` verloren.
+
 ### Notfallkonten
 
 Zwei Konten ohne Person für den Ausfall des Anbieters (`Federation\EmergencyAccess`, KONZEPT-ANMELDUNG NK1 bis NK6). Ohne zwei bereite
@@ -638,7 +658,7 @@ Links in allen Mails dazu beginnen mit `APP_URL`, nie mit der Adresse der Anfrag
 
 Wer sich lokal anmeldet, braucht nach einer Frist einen Passkey (`Accounts\PasskeyRequirement`, #424, KONZEPT-ANMELDUNG §3d PP1 bis PP3, PP6, PP7,
 PP9 bis PP11, PP13). Ausgenommen sind Lernende, selbst registrierte Externe und Notfallkonten; im Modus `federated` ruht die Pflicht, im
-Modus `mixed` gilt sie für die Konten, die sich weiter lokal anmelden. Noch nicht umgesetzt: Verknüpfen mit Passkey (PP8) und Lernende (PL1 bis PL13).
+Modus `mixed` gilt sie für die Konten, die sich weiter lokal anmelden. Für Lernende gilt eine eigene Pflicht, siehe unten.
 
 - **Einschalten:** Der tägliche Lauf schaltet die Pflicht ein, sobald alles bereit ist; `problems()` nennt, was fehlt: die Funktionsadresse
   `EDUKSX_ACCOUNT_CONTACT`, zwei bereite Notfallkonten und ein Verwaltungskonto, das sich schon einmal mit Passkey angemeldet hat. Mit
@@ -658,6 +678,33 @@ Modus `mixed` gilt sie für die Konten, die sich weiter lokal anmelden. Noch nic
   den Grund**; auch das Modul fragt nicht danach, er liesse auf die Gesundheit schliessen.
 - **Information:** Auf `PasskeyRequirementChanged` hören und die Betroffenen informieren (PP12).
 - **Einmalig prüfen:** Neue Passkeys verlangen immer die Prüfung der Person am Gerät. Ein älterer Passkey, der noch nie benutzt wurde, zählt nicht.
+- **Verknüpfen mit einem Anbieter (PP8):** Unter der Pflicht bestätigt die Person mit dem Passkey, in der Frist ohne Passkey noch mit dem Passwort. Die
+  mitgelieferte Seite zeigt beides; eine eigene Ansicht braucht den Knopf aus `eduksx::federation-link`.
+
+### Passkey-Pflicht für Lernende
+
+`Accounts\StudentPasskeys` (#424, KONZEPT-ANMELDUNG §3e PL1 bis PL13), ab Werk aus. Die Administration der Schule schaltet sie für die ganze Organisation oder
+einzelne Klassen ein und bestätigt dabei, dass alle betroffenen Lernenden ein geeignetes Gerät haben (`enable()`, Recht `accounts.student_passkey_duty`). Danach
+haben diese Lernenden weder Passwort noch Wiederherstellungscodes. Nicht betroffen sind Konten mit weiterer Personengruppe oder mit privilegierten Rechten und
+Lernende, die sich über einen Anbieter anmelden.
+
+```php
+$kennzahl = $students->request($request, $eingabe, $konto?->id, $passwort);   // am Gerät: erste Einrichtung; ohne Passwort: Zurücksetzen
+$students->waiting($request);                                                 // Ansicht der Lehrperson, nur eigene Klassen
+$students->confirm($request, $kontoId, $kennzahl);                            // Lehrperson, mit frischem eigenem Faktor
+$students->status($request);                                                  // am Gerät: waiting, confirmed oder expired
+$students->start($request);                                                   // danach PasskeySetup::options() und complete()
+```
+
+- **Im Modul anschliessen:** statt `PasskeyAccounts` die Schnittstelle `StudentPasskeyAccounts` umsetzen und unter `PasskeyAccounts` binden; Pflichten stehen dort.
+  Rechte `accounts.student_passkey_duty` und `accounts.student_passkey_confirm` ins Manifest, Migration `eduksx-student-passkey-migrations`.
+- **Antworten verraten kein Konto:** immer eine Kennzahl, auch ohne Konto. `$eingabe` ist die eingegebene Kennung, sie dient nur der Bremse. Die Kennzahl
+  gilt 15 Minuten; nach drei falschen beginnt die lernende Person neu. Am Gerät steht bis zum Ablauf «waiting».
+- **Grenzen:** 10 Rücksetzungen und 100 erste Einrichtungen je Lehrperson und Tag. Je Konto 30 Anfragen in der Stunde, davon 8 je Adresse; ist die Grenze
+  erreicht, steht es im Sicherheitsprotokoll.
+- **Nur gerätegebundene Passkeys** zählen; synchronisierte löscht der tägliche Lauf nach der Frist. Den ersten lehnt der Core auf der üblichen Seite «Passkey
+  hinzufügen» ab (`confirmation_required`).
+- **Zusammenfassung:** täglich an `studentPasskeyContact()`, nur Anzahl und Vorgangsnummern, nie Namen. `resets()` zeigt der lernenden Person, wann zurückgesetzt wurde.
 
 ### AHV-Nummer prüfen
 
@@ -743,6 +790,10 @@ SystemChecks::register('backup', fn () => SystemCheck::ok('Daten', 'Sicherung', 
 - **Neuere Version** (`UpdateCheck::status()`): fragt höchstens täglich die Releases auf GitHub ab (nur die
   Versionsnummer; GitHub sieht die Adresse des Servers), nach einem Fehlschlag wieder nach 15 Minuten. Opt-in je
   Instanz: nur mit `EDUKSX_UPDATE_CHECK=true` und `EDUKSX_UPDATE_REPO` (`owner/name`).
+- **Update anstossen** (`UpdateJobs`, #98): nur beim Selbst-Hosting und ab Werk aus. Mit `EDUKSX_UPDATE_JOBS=true` und `EDUKSX_UPDATE_JOBS_PATH` (gemeinsamer
+  Ordner) legt `UpdateJobs::request($request, $version)` einen Auftrag ab; das Update macht der Update-Dienst der EduKSX-Suite. Nötig sind das Recht `system.update`
+  (im Manifest privilegiert) und ein frischer Faktor. Angenommen wird nur die Version aus `UpdateCheck`, eine neue Hauptversion nur mit `major: true`.
+  Den Stand liefert `UpdateJobs::current()`. Solange der Update-Dienst der Suite fehlt, den Schalter aus lassen.
 
 ### Seiten für Administration, System und Entwickler
 
@@ -813,6 +864,12 @@ $feld = ProtectedValues::describe($claim, 'pupils.read_protected', 'ahv_number',
 ```
 
 Test im Modul: `assertProtectedValuesConform()`. Den Knopf liefert `@eduksx/ui`.
+
+**Gelöschte Schule (#437, KONZEPT-ROLLEN AI8):** Vor der Löschung bestimmt die Schule schriftlich, ob sie ihr Protokoll erhält oder ob es gelöscht wird. Der Betrieb
+führt das zu zweit aus: `php artisan eduksx:schulprotokoll <organisation> weisung-herausgabe|weisung-loeschen`, nach der Löschung `herausgeben --ordner=<leerer Ordner>`
+bzw. `loeschen`. Ohne Schritt zeigt der Befehl den Stand. Mit Ident schliesst das Ereignis `ident.organization.deleted` das Protokoll von selbst, sonst der Schritt
+`schliessen`. Danach liest es niemand mehr, jede Abfrage endet mit `Security\AuditClosed`. Ohne Weisung bleiben nur Auskunft und Herausgabe zu zweit durch die
+Informationssicherheit der Plattform (`Access\AuditSuccession`). Migrationen: `eduksx-security-migrations`, `eduksx-access-assignment-migrations`.
 
 **Auskunft an eine Person (#434):** Die Schule gibt sie. `AuditLog::subject()` liefert ihre Einträge und nennt in `scope` den
 Umfang; den Teil ohne Organisation liefert der Plattformbetrieb zu (`platformSubject()`), Einträge anderer Schulen sieht sie
