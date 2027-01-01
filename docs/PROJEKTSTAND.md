@@ -1,8 +1,12 @@
 # EduKSX-Core – Projektstand
 
+> Stand 01.01.2027 (114): Version 0.18.0: Passkey-Pflicht für Lernende, Protokoll gelöschter Schulen, Updates beim Selbst-Hosting, zweiter Faktor als Baustein,
+> Rollenkonzept bis 1.72, Inhalt siehe (113). Drei Migrationen. Kein Bruch. Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen
+> neu im Meilenstein 0.19.0.
+>
 > Stand 01.01.2027 (113): Alle Issues für 0.18.0 umgesetzt, die sich bauen lassen: Passkey-Pflicht für Lernende und Verknüpfen mit Passkey (#424), Protokoll gelöschter
 > Schulen (#437), Updates anstossen (#98), zweiter Faktor (#594), Einstiegsseiten (#573), dazu #638, #639, #640. Rollenkonzept 1.72 (E125, F143). Drei Migrationen.
-> Durch automatische Tests belegt, nicht auf test und nicht mit echten Geräten ausprobiert. Offen: #422 (Fachperson), #585 (Versuche auf test). Nicht veröffentlicht.
+> Durch automatische Tests belegt, nicht auf test und nicht mit echten Geräten ausprobiert. Offen: #422 (Fachperson), #585 (Versuche auf test).
 >
 > Stand 01.01.2027 (112): Version 0.17.0: Rückweg von EduKSX-Ident, Prüfweg bei geschützten Konten, weitere Befehle zu zweit, Rollenkonzept bis 1.71, Inhalt
 > siehe (111). Zwei Migrationen. **Bruch** für Module mit der Kontoverwaltung des Core (#626) und für den Betrieb (#617). Durch automatische Tests belegt,
