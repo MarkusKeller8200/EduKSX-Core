@@ -100,8 +100,10 @@ final class SchoolAppearanceTest extends TestCase
     public function test_unreadable_settings_fall_back(): void
     {
         $this->settings();
+        DB::beginTransaction();   // PostgreSQL bricht die Transaktion des Tests sonst ab
         Schema::drop('settings');
         $this->assertSame(self::FACTORY, SchoolAppearance::current());
+        DB::rollBack();
 
         $this->app?->bind(Settings::class, fn () => throw new \RuntimeException('nicht lesbar'));
         $this->assertSame(self::FACTORY, SchoolAppearance::current());
