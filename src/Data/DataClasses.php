@@ -52,6 +52,21 @@ final class DataClasses
             'source' => DataClass::Internal,
             'received_at' => DataClass::Internal,
         ],
+        'event_outbox' => [
+            'id' => DataClass::Internal,
+            'event_id' => DataClass::Internal,
+            'recipient' => DataClass::Internal,
+            'organization_id' => DataClass::Internal,
+            'type' => DataClass::Internal,
+            'subject' => DataClass::Personal,      // Kennung des Datensatzes, kann auf eine Person zeigen
+            'data' => DataClass::Personal,         // nur Kennungen, auch das Pseudonym einer Person
+            'occurred_at' => DataClass::Internal,
+            'attempts' => DataClass::Internal,
+            'next_attempt_at' => DataClass::Internal,
+            'delivered_at' => DataClass::Internal,
+            'failed_at' => DataClass::Internal,
+            'last_error' => DataClass::Internal,
+        ],
         'settings' => [
             'key' => DataClass::Internal,
             'value' => DataClass::Secret,          // kann verschlüsselte Geheimnisse enthalten

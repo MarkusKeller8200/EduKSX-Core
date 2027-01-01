@@ -14,6 +14,7 @@ final class CoreDescriptions
     public const TABLES = [
         'data_changes' => ['Änderung an einem Objekt (Historie)', 'Organisation bzw. Plattform', 'geschrieben von RecordsDataChanges, Grundlage für Verlauf und Auskunft (A7)'],
         'received_events' => ['Empfangenes Plattform-Ereignis', 'Plattform', 'Empfang S4, verhindert doppelte Verarbeitung'],
+        'event_outbox' => ['Ausgehendes Plattform-Ereignis', 'Organisation bzw. Plattform', 'abgelegt mit der Änderung, zugestellt an andere Module (S4); zugestellte gelöscht nach 30 Tagen, aufgegebene nach 90'],
         'settings' => ['Einstellung des Moduls', 'Plattform', 'gesetzt in der Administration bzw. aus der Umgebung (ST5)'],
         'security_events' => ['Eintrag im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben von SecurityLog, hash-verkettet; Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre (E40, einstellbar), danach leere Hülle (A7a)'],
         'security_holds' => ['Halt im Sicherheitsprotokoll', 'Organisation', 'gesetzt bei Vorfall, Auskunftsgesuch oder Verfahren; endet durch ausdrückliches Aufheben, die Zeile bleibt 1 Jahr als Nachweis'],
@@ -92,6 +93,19 @@ final class CoreDescriptions
             'type' => ['Ereignisart', 'z. B. ident.user.deleted'],
             'source' => ['Absender', 'Modul, das das Ereignis sandte'],
             'received_at' => ['Empfangen am', 'für die Frist der Idempotenz'],
+        ],
+        'event_outbox' => [
+            'event_id' => ['Ereignis', 'ID, an der ein Empfänger Wiederholungen erkennt'],
+            'recipient' => ['Empfänger', 'Name aus der Einrichtung, z. B. ein Modulschlüssel'],
+            'type' => ['Ereignisart', 'z. B. registry.learner.updated'],
+            'subject' => ['Datensatz', 'Kennung, nach der sich die Reihenfolge richtet'],
+            'data' => ['Inhalt', 'JSON, nur Kennungen'],
+            'occurred_at' => ['Zeitpunkt', 'wann die Änderung geschah'],
+            'attempts' => ['Versuche', 'höchstens 12'],
+            'next_attempt_at' => ['Nächster Versuch', 'frühestens dann'],
+            'delivered_at' => ['Zugestellt am', 'ab hier läuft die Frist'],
+            'failed_at' => ['Aufgegeben am', 'nach dem letzten Versuch'],
+            'last_error' => ['Fehlercode', 'fester Code, keine Meldung'],
         ],
         'settings' => [
             'key' => ['Schlüssel', 'Name der Einstellung'],

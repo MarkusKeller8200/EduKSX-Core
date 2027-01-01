@@ -80,11 +80,13 @@ use EduKSX\Core\Console\RowSecurityCommand;
 use EduKSX\Core\Console\SchoolAuditCommand;
 use EduKSX\Core\Console\SecondFactorCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
+use EduKSX\Core\Console\SendEventsCommand;
 use EduKSX\Core\Console\VersionJsonCommand;
 use EduKSX\Core\Database\CacheTable;
 use EduKSX\Core\Database\JobOrganization;
 use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Erasure\ErasureRegister;
+use EduKSX\Core\Events\EventOutbox;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Events\PlatformEventReceived;
@@ -279,6 +281,7 @@ final class CoreServiceProvider extends ServiceProvider
         View::composer('eduksx::access.layout', fn (\Illuminate\View\View $view) => $view->with('nav', AccessAdmin::navigation(request())));
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/eduksx')], 'eduksx-views');
         $this->publishesMigrations([__DIR__.'/../database/migrations/events' => database_path('migrations')], 'eduksx-events-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/outbox' => database_path('migrations')], 'eduksx-outbox-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/history' => database_path('migrations')], 'eduksx-history-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/settings' => database_path('migrations')], 'eduksx-settings-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/security' => database_path('migrations')], 'eduksx-security-migrations');
@@ -302,7 +305,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class, VersionJsonCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class, SendEventsCommand::class, VersionJsonCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -329,6 +332,10 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->call(fn () => CacheTable::prune())->dailyAt('02:35')->name('eduksx-cache-prune');   // nur mit Zwischenspeicher in der Datenbank (#525)
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
+                if (EventOutbox::enabled()) {
+                    $schedule->command('eduksx:ereignisse-senden')->everyMinute()->name('eduksx-outbox')->withoutOverlapping(5);
+                    $schedule->command('eduksx:ereignisse-senden --prune')->dailyAt('02:48')->name('eduksx-outbox-prune');
+                }
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
