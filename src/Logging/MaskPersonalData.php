@@ -20,7 +20,8 @@ final class MaskPersonalData implements ProcessorInterface
     {
         return $record->with(
             message: Masking::text($record->message),
-            context: $this->masking->array($record->context),
+            // Text einer Ausnahme nur, solange für die Organisation befristetes Debug läuft (§5, #649)
+            context: $this->masking->array($record->context, OmitExceptionText::in($record) !== [] && OrganizationDebug::allowsExceptionText()),
             extra: $this->masking->array($record->extra),
         );
     }

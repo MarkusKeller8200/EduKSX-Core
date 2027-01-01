@@ -26,6 +26,9 @@ final class Masking
     /** So viele Objekte werden je Aufruf höchstens umgewandelt; danach steht nur noch die Klasse. */
     private const MAX_OBJECTS = 1000;
 
+    /** So viele Zeichen vom Text einer Ausnahme stehen höchstens da, solange befristetes Debug läuft. */
+    private const MAX_EXCEPTION_TEXT = 300;
+
     /** Feldnamen (Kleinschreibung, ohne _ und -), deren Wert immer maskiert wird. Die Quell-Adresse bleibt (API C7). */
     private const KEYS = [
         'email', 'mail', 'name', 'firstname', 'lastname', 'displayname', 'username', 'phone', 'mobile', 'telefon',
@@ -58,6 +61,8 @@ final class Masking
 
     private int $objects = 0;
 
+    private bool $exceptionText = false;
+
     /** @param  list<string>  $extraKeys */
     public function __construct(array $extraKeys = [])
     {
@@ -77,12 +82,14 @@ final class Masking
 
     /**
      * @param  array<array-key, mixed>  $data
+     * @param  bool  $exceptionText  Text von Ausnahmen maskiert und gekürzt aufnehmen; nur solange befristetes Debug läuft (#649)
      * @return array<array-key, mixed>
      */
-    public function array(array $data): array
+    public function array(array $data, bool $exceptionText = false): array
     {
         $this->path = [];
         $this->objects = 0;
+        $this->exceptionText = $exceptionText;
 
         return $this->walk($data, 0);
     }
@@ -112,8 +119,8 @@ final class Masking
     }
 
     /**
-     * Objekte im Kontext (#458): Ausnahmen behalten Klasse, Datei und Zeile, ihre Meldungen sind maskiert, auch jene der
-     * vorangehenden. Zeitpunkte und Enums bleiben, was sich in Felder umwandeln lässt, wird so maskiert; sonst steht nur die
+     * Objekte im Kontext (#458, #649): Von Ausnahmen bleiben Klasse, Code, Datei und Zeile, auch von den vorangehenden. Ihr Text fehlt,
+     * denn er kann Namen enthalten (z. B. die Werte einer Datenbankabfrage), und die erkennt kein Muster. Zeitpunkte und Enums bleiben, was sich in Felder umwandeln lässt, wird so maskiert; sonst steht nur die
      * Klasse, denn der Text eines Objekts kann alles enthalten (z. B. eine ganze HTTP-Anfrage).
      */
     private function object(object $value, int $depth): mixed
@@ -138,7 +145,9 @@ final class Masking
         if ($value instanceof Throwable) {
             $previous = $value->getPrevious();
 
-            return ['class' => $value::class, 'message' => self::text($value->getMessage()), 'code' => $value->getCode(), 'file' => $value->getFile().':'.$value->getLine()]
+            return ['class' => $value::class]
+                + ($this->exceptionText ? ['message' => self::excerpt($value->getMessage())] : [])
+                + ['code' => is_int($value->getCode()) ? $value->getCode() : self::text((string) $value->getCode()), 'file' => $value->getFile().':'.$value->getLine()]
                 + ($previous !== null ? ['previous' => $this->object($previous, $depth + 1)] : []);
         }
         try {
@@ -153,6 +162,14 @@ final class Masking
             is_int($plain), is_float($plain), is_bool($plain) => $plain,
             default => '['.$value::class.']',
         };
+    }
+
+    /** Zuerst maskieren, dann kürzen: Sonst bliebe ein angeschnittenes Muster stehen. */
+    private static function excerpt(string $text): string
+    {
+        $text = self::text(trim((string) preg_replace('/\s+/', ' ', $text)));
+
+        return mb_strlen($text) > self::MAX_EXCEPTION_TEXT ? mb_substr($text, 0, self::MAX_EXCEPTION_TEXT).'…' : $text;
     }
 
     private static function normalize(string $key): string

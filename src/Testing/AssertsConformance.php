@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 
 /**
  * Konformitätstest der EduKSX-Plattform (DB-Standard E5, API-Standard D8) für die CI jedes Moduls.
@@ -315,7 +316,7 @@ trait AssertsConformance
 
     /**
      * KONZEPT-PROTOKOLLIERUNG §6: Der Standardkanal des Moduls maskiert Personendaten (tap UseEduksxFormat).
-     * Schreibt Beispiel-Personendaten in den Kanal und prüft die Ausgabe.
+     * Schreibt Beispiel-Personendaten in den Kanal und prüft die Ausgabe; auch eine Ausnahme mit einem Namen im Text (#649).
      */
     public function assertLoggingMasksPersonalData(?string $channel = null): void
     {
@@ -328,6 +329,8 @@ trait AssertsConformance
             Log::channel($name)->info('Konformität anna.muster@example.org 079 123 45 67', [
                 'email' => 'anna.muster@example.org', 'name' => 'Anna Muster', 'note' => 'IBAN CH93 0076 2011 6238 5295 7',
             ]);
+            $exception = new RuntimeException('Duplicate entry: Nora Beispielname', 0, new RuntimeException('values (Beispielname)'));
+            Log::channel($name)->error($exception->getMessage(), ['exception' => $exception]);   // wie Laravel eine Ausnahme meldet
             $output = (string) file_get_contents($file);
         } finally {
             @unlink($file);
@@ -337,6 +340,8 @@ trait AssertsConformance
                 "Protokoll enthält Personendaten ({$value}) – tap EduKSX\\Core\\Logging\\UseEduksxFormat im Kanal fehlt (KONZEPT-PROTOKOLLIERUNG §6).");
         }
         $this->assertStringContainsString(Masking::MASK, $output);
+        $this->assertStringNotContainsString('Beispielname', $output, 'Protokoll enthält den Text einer Ausnahme (KONZEPT-PROTOKOLLIERUNG §6): tap EduKSX\\Core\\Logging\\UseEduksxFormat im Kanal prüfen.');
+        $this->assertStringContainsString('RuntimeException', $output, 'Art der Ausnahme fehlt im Protokoll.');
     }
 
     /**

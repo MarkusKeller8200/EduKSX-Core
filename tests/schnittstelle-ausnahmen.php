@@ -12,4 +12,5 @@
 return [
     'EduKSX\\Core\\Security\\SecurityLog::step()' => 'Neue optionale Angabe $erasable am Ende (leerbare Angabe, DB-Standard A7a Regel 10, #372); bestehende Aufrufe laufen unverändert.',
     'EduKSX\\Core\\Auth\\LoginThrottle::hit()' => 'Neue optionale Angabe $accountId am Ende (Mail an die Person und Eintrag bei der Kontosperre, #385); bestehende Aufrufe laufen unverändert.',
+    'EduKSX\\Core\\Data\\Masking::array()' => 'Neue optionale Angabe $exceptionText am Ende (Text von Ausnahmen nur bei befristetem Debug, #649); bestehende Aufrufe laufen unverändert.',
 ];
