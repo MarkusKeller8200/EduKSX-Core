@@ -18,14 +18,14 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #662, dazu #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #666 und #667 | freigegeben (01.01.2027, unten) bis auf #422, #585, #666 und #667; Merge und Release je mit eigener Kachel | In Arbeit |
-| 0.22.0 – Papierkorb, Auskunft und Inhaltsregeln | #657, #658, #659, #669 | #657, #658 und #659 freigegeben (01.01.2027, unten), #669 noch `triage`; Merge und Release je mit eigener Kachel, erst nach dem Release 0.21.0 | In Arbeit |
+| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, dazu #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #666 und #667 | freigegeben (01.01.2027, unten) bis auf #422, #585, #666 und #667; #657 bis #659 kamen per Kachel «Zusammenlegen als 0.21.0» dazu; Release mit eigener Kachel | In Arbeit |
+| 0.22.0 – noch ohne Thema | #669 | noch `triage`; #657, #658 und #659 sind in 0.21.0 | Offen |
 | 0.23.0 – Schnittstellen und Dokumente | #650, #651, #655 | alle noch `triage` | Offen |
 
-### Freigabe für 0.22.0 (01.01.2027)
+### Papierkorb, Auskunft und Inhaltsregeln, auch in 0.21.0 (01.01.2027)
 
-Freigabe von Markus vom 01.01.2027 im Chat (während 0.21.0 geprüft wird, schon an 0.22.0 arbeiten). Ein gemeinsamer Pull Request, ein Commit je Issue, aufgebaut auf PR 670. Nach dem
-Release 0.21.0 auf `main` umsetzen.
+Freigabe von Markus vom 01.01.2027 im Chat, zuerst als 0.22.0. Danach per Kachel «Zusammenlegen als 0.21.0» in dieselbe Version genommen, damit Module nur einmal aktualisieren. Ein
+gemeinsamer Pull Request (671), ein Commit je Issue. Die Veröffentlichung braucht das Zeichen von Markus.
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Release 0.21.0 auf `main` umsetzen.
 | EduKSX-Architektur: Status von B3, B8 und B2b AS1 bis AS6 nachführen | Offen |
 | Zulässigkeit des stillen Zurückhaltens und zuständige Stelle (O62, O63) | Offen |
 
-Nummern: vergeben sind Rollenkonzept 1.76, E129, F147, Risiken 70 bis 74, O62 und O63, PROJEKTSTAND 121 (120 gehört dem Release 0.21.0). Nächste: 1.77, E130, F148, Risiko 75, O64, PROJEKTSTAND 122.
+Nummern: vergeben sind Rollenkonzept 1.76, E129, F147, Risiken 70 bis 74, O62 und O63, PROJEKTSTAND 120. Nächste: 1.77, E130, F148, Risiko 75, O64, PROJEKTSTAND 121.
 
 ### Freigabe für 0.21.0 (01.01.2027)
 
