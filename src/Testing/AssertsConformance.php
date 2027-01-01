@@ -46,6 +46,7 @@ use RuntimeException;
  *         public function test_data_classes(): void { $this->assertDataClassesComplete(); }
  *         public function test_logging(): void { $this->assertLoggingMasksPersonalData(); }
  *         public function test_access_manifest(): void { $this->assertAccessManifestConforms(); }
+ *         public function test_no_store(): void { $this->actingAs($this->person()); $this->assertAuthenticatedPagesNotStored(['/']); }
  *         public function test_admin_pages(): void { $this->assertAdminPagesConform(); }
  *         public function test_sitemap(): void { $this->assertSitemapComplete(['/export' => 'Download']); }
  *     }
@@ -204,6 +205,22 @@ trait AssertsConformance
         $this->assertSame($response->json('request_id'), $response->headers->get('X-Request-Id'), 'X-Request-Id fehlt oder weicht ab (C7).');
         foreach (['X-Content-Type-Options', 'X-Frame-Options', 'Content-Security-Policy', 'Referrer-Policy'] as $header) {
             $this->assertTrue($response->headers->has($header), "Sicherheitskopfzeile «{$header}» fehlt (C6).");
+        }
+    }
+
+    /**
+     * Angemeldete Seiten bewahrt der Browser nicht auf (#656). Das Modul meldet vorher eine Person an (`actingAs()`) und nennt
+     * einige ihrer Seiten; jede muss gelingen, denn eine Umleitung auf die Anmeldung belegt nichts.
+     *
+     * @param  list<string>  $paths  z. B. ['/', '/profil']
+     */
+    public function assertAuthenticatedPagesNotStored(array $paths): void
+    {
+        $this->assertNotSame([], $paths, 'Mindestens eine Seite angeben.');
+        foreach ($paths as $path) {
+            $response = $this->get($path);
+            $this->assertTrue($response->isSuccessful(), "Seite «{$path}» ist mit Anmeldung nicht erreichbar.");
+            $this->assertTrue($response->headers->hasCacheControlDirective('no-store'), "Seite «{$path}» darf der Browser aufbewahren: Cache-Control: no-store fehlt (#656).");
         }
     }
 
