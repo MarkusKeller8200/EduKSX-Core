@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Mail;
 
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -42,7 +43,8 @@ final class MailDelivery
         }
         $transport = config("mail.mailers.{$mailer}.transport");
         if ($transport === 'eduksx') {   // Verbindung aus der Administration; «log» ist auch dort kein Versand
-            $connection = MailConnection::query()->find((string) config("mail.mailers.{$mailer}.connection"));
+            // eigener Sicherungspunkt: Ein Fehler bricht auf PostgreSQL sonst eine laufende Transaktion des Aufrufers ab
+            $connection = DB::transaction(fn (): ?MailConnection => MailConnection::query()->find((string) config("mail.mailers.{$mailer}.connection")));
 
             return $connection !== null && $connection->provider !== 'log';
         }
