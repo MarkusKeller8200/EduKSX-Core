@@ -136,4 +136,121 @@ final class SpreadsheetTest extends TestCase
         $this->expectExceptionMessage('zu gross');
         SpreadsheetReader::read($path, 'bombe.xlsx', ['name']);
     }
+
+    /**
+     * Mappe mit ausgeblendeter Anleitung und zwei sichtbaren Blättern, Datumsformaten und einer leeren Zeile.
+     *
+     * @param  array<string, string>  $extra  weitere oder ersetzte Einträge
+     */
+    private function book(array $extra = []): string
+    {
+        $path = $this->file('', '.xlsx');
+        $main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+        $sheet = fn (string $rows): string => "<worksheet {$main}><sheetData>{$rows}</sheetData></worksheet>";
+        $text = fn (string $ref, string $t): string => "<c r=\"{$ref}\" t=\"inlineStr\"><is><t>{$t}</t></is></c>";
+        $entries = $extra + [
+            'xl/workbook.xml' => "<workbook {$main} xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>"
+                .'<sheet name="Anleitung" sheetId="1" state="hidden" r:id="rId1"/><sheet name="Klasse" sheetId="2" r:id="rId2"/><sheet name="Orte" sheetId="3" r:id="rId3"/></sheets></workbook>',
+            'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                .'<Relationship Id="rId1" Target="worksheets/a.xml"/><Relationship Id="rId2" Target="worksheets/b.xml"/><Relationship Id="rId3" Target="/xl/worksheets/c.xml"/></Relationships>',
+            'xl/styles.xml' => "<styleSheet {$main}><numFmts count=\"4\"><numFmt numFmtId=\"164\" formatCode=\"[$-807]dd\\.mm\\.yyyy;@\"/><numFmt numFmtId=\"165\" formatCode=\"0.00&quot; days&quot;\"/>"
+                .'<numFmt numFmtId="166" formatCode="[h]:mm"/><numFmt numFmtId="167" formatCode="General"/></numFmts>'
+                .'<cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="22"/><xf numFmtId="20"/><xf numFmtId="167"/></cellXfs></styleSheet>',
+            'xl/worksheets/a.xml' => $sheet('<row r="1">'.$text('A1', 'Name').'</row>'),
+            'xl/worksheets/b.xml' => $sheet('<row r="3">'.$text('A3', 'Name').$text('B3', 'Wert').'</row>'
+                .'<row r="4">'.$text('A4', 'eingebaut').'<c r="B4" s="1"><v>45123</v></c></row>'
+                .'<row r="5"><c r="A5"/></row>'
+                .'<row r="7">'.$text('A7', 'eigenes').'<c r="B7" s="2"><v>45123</v></c></row>'
+                .'<row r="8">'.$text('A8', 'Einheit').'<c r="B8" s="3"><v>45123</v></c></row>'
+                .'<row r="9">'.$text('A9', 'Dauer').'<c r="B9" s="4"><v>1.5</v></c></row>'
+                .'<row r="10">'.$text('A10', 'mit Zeit').'<c r="B10" s="5"><v>45123.3125</v></c></row>'
+                .'<row r="11">'.$text('A11', 'Zeit').'<c r="B11" s="6"><v>0.3125</v></c></row>'
+                .'<row r="12">'.$text('A12', 'Zahl').'<c r="B12" s="7"><v>45123</v></c></row>'
+                .'<row r="13">'.$text('A13', 'ISO').'<c r="B13" s="1" t="d"><v>2023-07-16T00:00:00</v></c></row>'
+                .'<row r="14">'.$text('A14', 'Januar 1900').'<c r="B14" s="1"><v>1</v></c></row>'
+                .'<row r="15">'.$text('A15', 'zu gross').'<c r="B15" s="1"><v>9999999999</v></c></row>'),
+            'xl/worksheets/c.xml' => $sheet('<row>'.$text('A1', 'Ort').'</row><row>'.$text('A2', 'Musterdorf').'</row>'),
+        ];
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        foreach ($entries as $name => $content) {
+            $zip->addFromString($name, $content);
+        }
+        $zip->close();
+
+        return $path;
+    }
+
+    public function test_datum_und_zeilennummern_wie_in_excel(): void
+    {
+        $table = SpreadsheetReader::table($this->book(), 'klasse.xlsx', ['Name', 'Wert']);
+
+        $this->assertSame('Klasse', $table['sheet']);
+        $this->assertSame([4, 7, 8, 9, 10, 11, 12, 13, 14, 15], $table['lines']);
+        $this->assertSame([
+            'eingebaut' => '2023-07-16', 'eigenes' => '2023-07-16', 'Einheit' => '45123', 'Dauer' => '1.5', 'mit Zeit' => '2023-07-16 07:30',
+            'Zeit' => '07:30', 'Zahl' => '45123', 'ISO' => '2023-07-16', 'Januar 1900' => '1900-01-01', 'zu gross' => '9999999999',
+        ], array_column($table['rows'], 'Wert', 'Name'));
+    }
+
+    public function test_datum_im_system_1904(): void
+    {
+        $book = '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            .'<workbookPr date1904="1"/><sheets><sheet name="Klasse" sheetId="2" r:id="rId2"/></sheets></workbook>';
+
+        $table = SpreadsheetReader::table($this->book(['xl/workbook.xml' => $book]), 'klasse.xlsx', ['Wert']);
+
+        $this->assertSame('2027-07-17', $table['rows'][0]['Wert']);
+    }
+
+    public function test_sichtbares_blatt_waehlen_ausgeblendetes_nie(): void
+    {
+        $path = $this->book();
+
+        $this->assertSame(['Klasse', 'Orte'], SpreadsheetReader::sheets($path, 'klasse.xlsx'));
+        $this->assertSame([], SpreadsheetReader::sheets($path, 'klasse.csv'));
+        $table = SpreadsheetReader::table($path, 'klasse.xlsx', ['Ort'], sheet: 'Orte');
+        $this->assertSame([['Ort' => 'Musterdorf']], $table['rows']);
+        $this->assertSame([2], $table['lines']);
+        $this->expectException(SpreadsheetException::class);
+        $this->expectExceptionMessage('ausgeblendet');
+        SpreadsheetReader::table($path, 'klasse.xlsx', ['Name'], sheet: 'Anleitung');
+    }
+
+    public function test_read_bleibt_wie_bisher(): void
+    {
+        $this->assertSame(['header' => ['Name'], 'rows' => []], SpreadsheetReader::read($this->book(), 'klasse.xlsx', ['Name', 'Wert']));
+    }
+
+    public function test_zeilennummern_bei_csv(): void
+    {
+        $path = $this->file("Name\n\"a\nb\"\n\nc\n", '.csv');
+
+        $table = SpreadsheetReader::table($path, 'x.csv', ['Name']);
+
+        $this->assertSame([2, 4], $table['lines']);
+        $this->assertNull($table['sheet']);
+    }
+
+    public function test_packverhaeltnis(): void
+    {
+        $path = $this->book(['xl/media/leer.bin' => str_repeat('0', 2 * 1024 * 1024)]);
+
+        $this->expectException(SpreadsheetException::class);
+        $this->expectExceptionMessage('ungewöhnlich aufgebaut');
+        SpreadsheetReader::read($path, 'x.xlsx', ['Name']);
+    }
+
+    public function test_geteilter_text_vervielfacht_sich_nicht_unbegrenzt(): void
+    {
+        $cells = str_repeat('<c t="s"><v>0</v></c>', 600);
+        $path = $this->book([
+            'xl/sharedStrings.xml' => '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>'.str_repeat('a', 100000).'</t></si></sst>',
+            'xl/worksheets/a.xml' => '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row>'.$cells.'</row></sheetData></worksheet>',
+        ]);
+
+        $this->expectException(SpreadsheetException::class);
+        $this->expectExceptionMessage('zu viel Text');
+        SpreadsheetReader::read($path, 'x.xlsx', ['Name']);
+    }
 }
