@@ -2,9 +2,12 @@
 
 namespace EduKSX\Core\Mail;
 
+use Throwable;
+
 /**
  * Erreicht eine Mail jetzt überhaupt jemanden (#667)? Für Meldungen, auf die sich der Betrieb verlässt: Eine Mail in der
- * Warteschlange sagt nichts darüber, ob der Versandweg sie hinausgibt. Ob der Server sie annimmt, prüft die Klasse nicht.
+ * Warteschlange sagt nichts darüber, ob der Versandweg sie hinausgibt. Ob der Server sie annimmt und ob die Warteschlange läuft, prüft
+ * die Klasse nicht; eine Kette mit mindestens einem echten Versandweg gilt als Versand.
  *
  * @internal
  */
@@ -16,9 +19,13 @@ final class MailDelivery
     /** Gibt der eingestellte Versandweg Mails hinaus? */
     public static function sends(): bool
     {
-        MailConnections::apply();   // eine Verbindung aus der Administration ersetzt den Versandweg der Umgebung
+        try {
+            MailConnections::apply();   // eine Verbindung aus der Administration ersetzt den Versandweg der Umgebung
 
-        return self::mailerSends((string) config('mail.default'));
+            return self::mailerSends((string) config('mail.default'));
+        } catch (Throwable) {
+            return false;   // gestörte Datenbank: lieber warnen, als einen laufenden Befehl abzubrechen
+        }
     }
 
     /** Ginge eine Mail an diese Adresse jetzt hinaus, auch nach der Umleitung auf dev und test? */

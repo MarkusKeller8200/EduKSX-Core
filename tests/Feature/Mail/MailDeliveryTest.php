@@ -6,6 +6,7 @@ use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailDelivery;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /** Gibt der Versandweg Mails hinaus (#667)? */
@@ -51,6 +52,8 @@ final class MailDeliveryTest extends TestCase
         $this->assertFalse(MailDelivery::sends());
         $connection->forceFill(['provider' => 'smtp'])->save();
         $this->assertTrue(MailDelivery::sends());
+        Schema::drop('mail_connections');   // gestörte Datenbank: kein Abbruch
+        $this->assertFalse(MailDelivery::sends());
     }
 
     public function test_redirect_without_target(): void
