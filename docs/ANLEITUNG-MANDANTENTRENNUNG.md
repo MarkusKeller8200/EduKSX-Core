@@ -1,8 +1,40 @@
-# Anleitung: Organisationen in PostgreSQL trennen (Row-Level Security)
+# Anleitung: Organisationen trennen, im Modell und in PostgreSQL (Row-Level Security)
 
-Stand: 31.12.2026 · gehört zum DB-Standard (B1 Regel 4, B5, DB-E5) und zu PRUEFAUFTRAG-RLS §3.2 in EduKSX-Architektur · #566
+Stand: 01.01.2027 · gehört zum DB-Standard (B1 Regel 4, B5, DB-E5) und zu PRUEFAUFTRAG-RLS §3.2 in EduKSX-Architektur · #566, #592
 
-Heute trennt der Scope im Modell die Schulen. Row-Level Security ist die zweite Schicht dahinter: Vergisst der Code einen
+## Erste Schicht: das Modell (#592)
+
+Der Trait `Eloquent\BelongsToOrganization` setzt die Organisation beim Anlegen und filtert beim Lesen. Massgebend ist
+`OrganizationContext::current()`. Ohne Organisation wirft jeder Zugriff einen Fehler; eine Zeile wechselt ihre Organisation nie.
+Die Tabelle braucht nur die Spalte `organization_id`, ein Modul steigt also ohne Migration um.
+
+```php
+final class Term extends Model { use BelongsToOrganization; }
+
+OrganizationContext::run($id, fn () => Term::query()->create([…]));   // Befehl, je Organisation einzeln
+Term::query()->inOrganization($id)->get();                            // andere Organisation, zum Lesen und Löschen
+Term::query()->acrossOrganizations()->where(…)->delete();             // alle, nur für Läufe ohne Bezug zu einer Schule
+```
+
+- **Genau zwei Wege** führen an der laufenden Organisation vorbei: `inOrganization()` und `acrossOrganizations()`. Im Modul prüft
+  `Testing\AssertsOrganizationScope` mit `assertOrganizationScope()`, dass es keinen dritten gibt, dass jede Stelle mit
+  `acrossOrganizations()` begründet ist und dass kein Modell mit `organization_id` den Trait vergisst.
+- **Aufträge** laufen mit der Organisation, die sie eingereiht hat, auch bei jeder Wiederholung; danach gilt wieder die vorherige.
+  Ein ohne Organisation eingereihter Auftrag hat keine. Modelle in der Nutzlast lädt der Auftrag nur aus seiner Organisation.
+- **Nicht erfasst:** `DB::table()`, `insert()`, `upsert()` und die Prüfregeln `exists` und `unique`. Dort `organization_id` selbst angeben.
+- **Reihenfolge in Anfragen:** Die Organisation steht vor dem Auflösen der Modelle aus der Adresse fest. Mit `eduksx.organization` ist
+  das so; eine eigene Middleware gehört vor `SubstituteBindings`.
+- `RowSecurity::run()` setzt `OrganizationContext` mit: Modell und Datenbank meinen immer dieselbe Organisation.
+
+| Umstieg im Modul | Status |
+| --- | --- |
+| Eigenen Trait und eigenen Baustein für Aufträge durch die des Core ersetzen | Offen |
+| Organisation überall über `OrganizationContext` setzen | Offen |
+| Test mit `assertOrganizationScope()` anlegen | Offen |
+
+## Zweite Schicht: PostgreSQL
+
+Row-Level Security steht hinter dem Scope im Modell: Vergisst der Code einen
 Filter, liefert PostgreSQL trotzdem nur Zeilen der eigenen Organisation, ohne Kontext gar keine. Sie ersetzt weder den Scope
 noch die Prüfung der Rechte. Mit SQLite wirkt sie nicht.
 
@@ -59,7 +91,7 @@ Route::middleware(['web', 'auth', 'eduksx.organization'])->group(…);
 ## 3. Aufträge und Befehle
 
 ```php
-public function middleware(): array { return [new OrganizationJob]; }     // liest $this->organizationId
+public function middleware(): array { return [new OrganizationJob]; }     // $this->organizationId, sonst die des Auftrags
 RowSecurity::run($organizationId, fn () => Term::query()->get());         // Befehl, je Organisation einzeln
 ```
 

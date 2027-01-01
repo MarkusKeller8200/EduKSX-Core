@@ -82,6 +82,7 @@ use EduKSX\Core\Console\SecondFactorCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Console\VersionJsonCommand;
 use EduKSX\Core\Database\CacheTable;
+use EduKSX\Core\Database\JobOrganization;
 use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\IdentAccountEvents;
@@ -192,6 +193,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->singleton(ServiceAccounts::class);
         $this->app->bindIf(AssignmentDesk::class, LocalAssignmentDesk::class);   // das Modul kann eine eigene Umsetzung binden (#516)
         $this->app->bindIf(ReviewDesk::class, LocalReviewDesk::class);
+        JobOrganization::listen($this->app->make('events'));   // schon hier: vor dem Kontext von Laravel (#592)
         // je Anfrage frisch (Octane, Warteschlange): gespeicherte Werte werden pro Instanz zwischengespeichert
         $this->app->scoped(Settings::class, function (): Settings {
             $settings = new Settings((string) config('eduksx.settings.table', 'settings'));

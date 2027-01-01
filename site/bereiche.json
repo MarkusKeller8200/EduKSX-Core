@@ -164,7 +164,7 @@
         },
         "Eloquent": {
             "schicht": "basis",
-            "kurz": "Optimistisches Sperren",
+            "kurz": "Optimistisches Sperren, Trennung der Organisationen",
             "angebot": {
                 "titel": "Gleichzeitiges Bearbeiten",
                 "gruppe": "hintergrund",
@@ -703,6 +703,16 @@
             "rueckbezug": false
         },
         {
+            "von": "Eloquent",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Eloquent",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
             "von": "Erasure",
             "nach": "Database",
             "rueckbezug": false
@@ -1085,6 +1095,11 @@
         {
             "von": "Testing",
             "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Eloquent",
             "rueckbezug": false
         },
         {

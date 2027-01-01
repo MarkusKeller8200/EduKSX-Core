@@ -54,7 +54,7 @@ return [
         'angebot' => ['titel' => 'Historie', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält fest, wer wann welches Feld geändert hat. Bei Personendaten steht nur «geändert». Eine eigene Historie des Moduls genügt auch.', 'grundlage' => 'DB A7', 'test_ui' => 'core-protokoll']],
     'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten, Trennung in PostgreSQL', 'suiten' => ['feature', 'integration'], 'abdeckung' => 85, 'msi' => 70,
         'angebot' => ['titel' => 'Strenge Tabellen', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Die Datenbank weist falsche Werte ab.', 'grundlage' => 'DB A4']],
-    'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
+    'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren, Trennung der Organisationen', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
         'angebot' => ['titel' => 'Gleichzeitiges Bearbeiten', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'Daten änderbar sind', 'text' => 'Niemand überschreibt unbemerkt die Änderung einer anderen Person.', 'grundlage' => 'DB A6']],
     'Logging' => ['schicht' => 'dienste', 'kurz' => 'Protokollierung, Debug', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 59, // Ziel 70 %
         'angebot' => ['titel' => 'Protokollierung', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Technische Protokolle in einem Format, Personendaten maskiert.', 'grundlage' => 'Protokollierung']],
