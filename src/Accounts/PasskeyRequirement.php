@@ -203,6 +203,28 @@ final class PasskeyRequirement
     }
 
     /**
+     * Darf die Person ihr Konto beim Verknüpfen mit einem Anbieter mit dem Passwort bestätigen (PP8)? true = ja, `$code` ist dabei geprüft;
+     * false = nur mit dem Passkey; null = keine Pflicht, es gilt die Regel der Anmeldung über den Anbieter. In der Frist genügt das Passwort,
+     * solange noch kein Passkey eingerichtet ist.
+     *
+     * @internal `Federation\LinkPolicy`
+     */
+    public function passwordLinks(string $accountId, #[\SensitiveParameter] ?string $code): ?bool
+    {
+        $account = $this->accounts->passkeyAccount($accountId);
+        if ($account === null) {
+            return null;
+        }
+        $enabled = self::enabledAt();
+        if ($enabled === null || ! $this->subject($account)) {
+            return $this->afterPassword($account->id, $account->hasCode())->opensSession() ? null : false;
+        }
+        $second = $code !== null && $code !== '' && $this->accounts->verifyCode($account->id, $code);
+
+        return $this->afterPassword($account->id, $second)->opensSession() && (Passkeys::countUsable($account->id, $enabled) === 0 || self::excepted($account, self::state($account->id)));
+    }
+
+    /**
      * Täglicher Lauf: ab Werk einschalten, Ausnahmen beenden, Konten nach der Frist sperren, Reste löschen.
      *
      * @return array{enabled: bool, exceptions: int, deactivated: int, codes: int}

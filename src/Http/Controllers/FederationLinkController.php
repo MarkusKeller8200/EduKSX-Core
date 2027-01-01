@@ -2,10 +2,13 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
+use Closure;
+use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -40,6 +43,7 @@ final class FederationLinkController
             'cancel' => route('eduksx.federation.link.cancel'),
             'label' => FederatedLogin::pendingLabel($request),
             'request' => FederatedLogin::mayRequestConfirmation($request) ? route('eduksx.federation.link.request') : null,
+            'passkey' => Passkeys::available() ? ['options' => route('eduksx.federation.link.passkey.options'), 'action' => route('eduksx.federation.link.passkey')] : null,
             'requestCode' => $request->session()->get(self::REQUEST_CODE),
         ])->header('Cache-Control', 'no-store');
     }
@@ -56,20 +60,51 @@ final class FederationLinkController
         if ($accounts === null || $identity === null) {
             return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
         }
+
+        return $this->attempt($request, $identity, mb_strtolower(trim((string) $data['login'])),
+            fn (): Response => FederatedLogin::confirm($request, $accounts, (string) $data['login'], (string) $data['password'], isset($data['code']) ? (string) $data['code'] : null));
+    }
+
+    /** Aufgabe für den Passkey (#424, PP8); nennt kein Konto. */
+    public function passkeyOptions(Request $request): Response
+    {
+        abort_if(FederatedLogin::pending($request) === null || Federation::accounts() === null || ! Passkeys::available(), 404);
+
+        return response()->json(Passkeys::linkOptions($request))->header('Cache-Control', 'no-store');
+    }
+
+    /** Bestätigen mit dem Passkey des bisherigen Kontos, für Konten unter der Passkey-Pflicht der einzige Weg (#424, PP8). */
+    public function passkey(Request $request): Response
+    {
+        $data = $request->validate(['credential' => ['required', 'string', 'max:20000']]);
+        $accounts = Federation::accounts();
+        $identity = FederatedLogin::pending($request);
+        if ($accounts === null || $identity === null) {
+            return redirect((string) config('eduksx.auth.login_path', '/anmelden'))->with(Federation::FAILURE, __('eduksx::auth.federation_failed'));
+        }
+
+        return $this->attempt($request, $identity, null, fn (): Response => FederatedLogin::confirmWithPasskey($request, $accounts, (string) $data['credential']));
+    }
+
+    /** @param  Closure(): Response  $confirm */
+    private function attempt(Request $request, Identity $identity, ?string $login, Closure $confirm): Response
+    {
         // Zähler je Sitzung und Adresse, je Anmeldekennung und je Identität: auch mit neuen Sitzungen nicht zu umgehen;
         // Schlüssel pseudonym, damit sich Kennung und Identität aus dem Cache nicht durchprobieren lassen (#309)
         $keys = [
             'eduksx-federation-link:'.PseudonymousKey::of('eduksx-federation-link', $request->session()->getId().'|'.$request->ip()),
-            'eduksx-federation-link-login:'.PseudonymousKey::of('eduksx-federation-link-login', mb_strtolower(trim((string) $data['login']))),
             'eduksx-federation-link-identity:'.PseudonymousKey::of('eduksx-federation-link-identity', $identity->issuer.'|'.$identity->subject),
         ];
+        if ($login !== null) {
+            $keys[] = 'eduksx-federation-link-login:'.PseudonymousKey::of('eduksx-federation-link-login', $login);
+        }
         foreach ($keys as $key) {
             if (RateLimiter::tooManyAttempts($key, self::ATTEMPTS)) {
                 return $this->refused($request, __('eduksx::auth.step_up_locked', ['seconds' => RateLimiter::availableIn($key)]));
             }
         }
         try {
-            $response = FederatedLogin::confirm($request, $accounts, (string) $data['login'], (string) $data['password'], isset($data['code']) ? (string) $data['code'] : null);
+            $response = $confirm();
         } catch (FederationFailed $e) {
             $request->attributes->set(Federation::FAILURE, $e->reason);
             if ($e->reason === 'link_refused') {

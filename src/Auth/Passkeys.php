@@ -63,7 +63,7 @@ final class Passkeys
     /** Höchstlänge der Bezeichnung (PK4: kurz, kein Feld für Personendaten). */
     public const LABEL_MAX = 40;
 
-    private const PURPOSES = ['register', 'login', 'second_factor', 'step_up'];
+    private const PURPOSES = ['register', 'login', 'second_factor', 'step_up', 'link'];
 
     /** Bibliothek installiert und Tabelle angelegt? */
     public static function available(): bool
@@ -223,6 +223,39 @@ final class Passkeys
         self::assertion($request, 'step_up', $accountId, $response, $user);
         StepUp::confirmed($request, passkey: true, accountId: $accountId);
         self::log('mfa.step_up', $accountId, ['method' => 'passkey', 'step' => 'step_up'], $user);
+    }
+
+    /**
+     * Optionen zum Bestätigen des eigenen Kontos beim Verknüpfen mit einem Anbieter (KONZEPT-ANMELDUNG §3d PP8, #424): wie bei
+     * {@see loginOptions()} ohne Liste der Passkeys, damit nichts über bestehende Konten bekannt wird.
+     *
+     * @return array<string, mixed>
+     */
+    public static function linkOptions(Request $request): array
+    {
+        $options = self::ceremony()->requestOptions(random_bytes(32), [], 'required');
+        self::remember($request, 'link', null, $options);
+
+        return self::decodeJson($options);
+    }
+
+    /**
+     * Konto zum Passkey, mit dem die Person das Verknüpfen bestätigt. Meldet nicht an und schreibt keinen Eintrag: Beides macht
+     * `Federation\FederatedLogin`, erst wenn die Verknüpfung steht.
+     *
+     * @internal
+     */
+    public static function confirmLink(Request $request, string $response): string
+    {
+        $challenge = self::take($request, 'link', null);
+        $row = self::find($response);
+        $checked = self::ceremony()->verifyAssertion($response, $challenge['options'], self::stored($row), false);
+        if (! $checked['user_verified']) {
+            throw PasskeyFailed::because('user_verification');
+        }
+        self::used($row, $checked['sign_count']);
+
+        return (string) $row->account_id;
     }
 
     /**

@@ -171,6 +171,26 @@ final class PasskeyRequirementTest extends TestCase
         return $admin;
     }
 
+    /** PP8: Verknüpfen mit dem Passwort geht unter der Pflicht nur, solange in der Frist noch kein Passkey besteht. */
+    public function test_verknuepfen_unter_der_pflicht_nur_mit_passkey(): void
+    {
+        $person = $this->user(5);
+        $plain = $this->user(6, 'reader', ['totp' => null]);
+        $student = $this->user(7, 'reader', ['groups' => 'student']);
+        $this->assertNull($this->requirement()->passwordLinks($person->id, null));   // Pflicht aus: bisherige Regel
+        $this->on();
+
+        $this->assertNull($this->requirement()->passwordLinks($student->id, null));
+        $this->assertFalse($this->requirement()->passwordLinks($person->id, null));
+        $this->assertFalse($this->requirement()->passwordLinks($person->id, '000000'));
+        $this->assertTrue($this->requirement()->passwordLinks($person->id, '123456'));
+        $this->assertTrue($this->requirement()->passwordLinks($plain->id, null));
+        $this->givePasskey($person);
+        $this->assertFalse($this->requirement()->passwordLinks($person->id, '123456'));
+        $this->later(31);
+        $this->assertFalse($this->requirement()->passwordLinks($plain->id, null));
+    }
+
     private function later(int $days): void
     {
         $this->travelTo($now = CarbonImmutable::now()->addDays($days));
