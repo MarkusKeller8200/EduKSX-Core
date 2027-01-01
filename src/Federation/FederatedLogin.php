@@ -90,7 +90,7 @@ final class FederatedLogin
                     throw FederationFailed::because('account_missing');   // der Abgleich hat die Verknüpfung eben gelöst
                 }
             }
-            if ($accounts->isLocked($account) || ($assignment === null && self::linkEnding($identity, $accountId))) {
+            if (self::locked($accounts, $account) || ($assignment === null && self::linkEnding($identity, $accountId))) {
                 throw FederationFailed::because('account_locked');
             }
 
@@ -196,7 +196,7 @@ final class FederatedLogin
                 ? ($assignment !== null ? $accounts->provisionWithProfile($identity, $profile, $assignment) : null)
                 : $accounts->provision($identity);
             if ($account !== null) {
-                if ($accounts->isLocked($account)) {
+                if (self::locked($accounts, $account)) {
                     throw FederationFailed::because('account_locked');
                 }
                 IdentityLinks::linkNewAccount($identity, (string) $account->getAuthIdentifier());
@@ -260,7 +260,7 @@ final class FederatedLogin
         if ($account === null) {
             throw FederationFailed::because('subject_mismatch');   // inzwischen abgemeldet oder jemand anderes angemeldet
         }
-        if ($accounts->isLocked($account) || self::reconciliationBlocks($identity, $accountId)) {
+        if (self::locked($accounts, $account) || self::reconciliationBlocks($identity, $accountId)) {
             throw FederationFailed::because('account_locked');
         }
         $linked = IdentityLinks::accountFor($identity);
@@ -408,7 +408,7 @@ final class FederatedLogin
         if ($accountId === null || $account === null) {
             return null;
         }
-        if (self::reconciliationBlocks($identity, $accountId) || $accounts->isLocked($account)) {
+        if (self::reconciliationBlocks($identity, $accountId) || self::locked($accounts, $account)) {
             throw FederationFailed::because('account_locked');
         }
         try {
@@ -583,5 +583,11 @@ final class FederatedLogin
         }
 
         return $response;
+    }
+
+    /** Vom Modul gesperrt oder nach dem Notausgang noch nicht freigegeben (AU4, #645)? */
+    private static function locked(AccountResolver $accounts, Authenticatable $account): bool
+    {
+        return $accounts->isLocked($account) || LocalExit::holds((string) $account->getAuthIdentifier());
     }
 }

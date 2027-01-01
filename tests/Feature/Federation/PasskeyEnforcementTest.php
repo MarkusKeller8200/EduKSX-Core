@@ -390,7 +390,7 @@ final class PasskeyEnforcementTest extends TestCase
         $this->stage('on');
         $this->get('/.well-known/eduksx-module.json')->assertStatus(503);   // Ident behält den letzten Stand (PD7)
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSecond());
-        AuthMode::switchToLocalByCommand(self::ADMIN);   // Notausgang geht trotzdem
+        AuthMode::switchToLocalByCommand(self::ADMIN, ['reference' => 'A-1', 'finding' => 'B-1', 'since' => null]);   // Notausgang geht trotzdem
         $this->assertSame('off', PasskeyEnforcement::recorded());
     }
 
@@ -596,6 +596,7 @@ final class PasskeyEnforcementTest extends TestCase
 
     public function test_switching_to_local_ends_the_enforcement(): void
     {
+        AuthMode::switchCheckUsing(null);   // wie ein Modul mit Rückweg, in dem Ident keine Organisation führt
         $this->login(false, self::PASSKEY);
         $this->stage('on');
         StepUp::confirmed($this->request());
@@ -681,7 +682,7 @@ final class PasskeyEnforcementTest extends TestCase
         $this->assertNull(PasskeyEnforcement::published());
         $this->artisan('eduksx:passkey-durchsetzung')->expectsOutputToContain('Tabelle fehlt')->assertSuccessful();
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSecond());
-        AuthMode::switchToLocalByCommand(self::ADMIN);
+        AuthMode::switchToLocalByCommand(self::ADMIN, ['reference' => 'A-1', 'finding' => 'B-1', 'since' => null]);
         $this->assertSame('local', AuthMode::current());
     }
 }

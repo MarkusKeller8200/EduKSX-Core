@@ -104,6 +104,7 @@ use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\LinkPolicy;
 use EduKSX\Core\Federation\LinkRequests;
+use EduKSX\Core\Federation\LocalExit;
 use EduKSX\Core\Federation\LoginReturn;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
@@ -458,7 +459,7 @@ final class CoreServiceProvider extends ServiceProvider
         AuthMode::switchCheckUsing(function (string $mode): ?string {
             // Ausfall von Ident (KONZEPT-ANMELDUNG AU4; #632)
             if ($mode === 'local') {
-                return IdentReturn::available() && IdentTransitions::led() !== [] ? 'organization_led' : null;
+                return IdentReturn::available() ? (IdentTransitions::led() !== [] ? 'organization_led' : null) : (LocalExit::concerns() ? 'exit_on_server' : null);
             }
             if ($mode === 'federated' && IdentTransitions::returns() !== []) {
                 return 'organization_returned';

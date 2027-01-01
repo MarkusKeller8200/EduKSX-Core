@@ -54,6 +54,7 @@ final class CoreDescriptions
         'access_manifest_releases' => ['Freigegebener Stand des Berechtigungsmanifests', 'Organisation', 'festgehalten bei der Installation, danach freigegeben in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'access_mappings' => ['Version der Zuordnung Funktionsrolle → Modulrollen', 'Organisation', 'entworfen, freigegeben und veröffentlicht in der Rechteverwaltung des Moduls, nur im Betrieb ohne Ident; die Historie bleibt'],
         'auth_mode_changes' => ['Wechsel des Anmeldemodus (lokal, über Anbieter, gemischt)', 'Plattform', '1 Jahr; die Einträge des laufenden Modus bleiben (Entscheid 18.12.2026)'],
+        'auth_local_holds' => ['Nach dem Notausgang ohne Rückweg von Ident gesperrtes Konto', 'Plattform', 'gelöscht mit der Rückkehr zu Ident oder dem Konto, freigegebene täglich, sobald die Verknüpfung gelöst ist (KONZEPT-ANMELDUNG AU4)'],
         'auth_passkey_enforcement_changes' => ['Stand der Passkey-Durchsetzung für Konten aus Ident', 'Plattform', '1 Jahr; der geltende Eintrag bleibt (KONZEPT-ANMELDUNG §3d PD3)'],
         'auth_passkey_requirement_changes' => ['Stand der Passkey-Pflicht für lokale Konten', 'Plattform', '1 Jahr; der geltende Eintrag bleibt (KONZEPT-ANMELDUNG §3d PP10, PP13)'],
         'account_passkey_states' => ['Ausnahme von der Passkey-Pflicht oder Deaktivierung danach', 'Organisation', 'angelegt mit der Ausnahme bzw. Deaktivierung; gelöscht mit dem neuen Passkey oder dem Konto, der Rest spätestens nach 180 Tagen (KONZEPT-ANMELDUNG §3d PP7, PP10)'],
@@ -340,6 +341,12 @@ final class CoreDescriptions
             'provider' => ['Anbieter', 'Schlüssel des Anbieters der Probeanmeldung; bei lokal leer'],
             'reason' => ['Weg', 'wie gewechselt wurde', ['probe' => 'Probeanmeldung', 'step_up' => 'zweiter Faktor', 'command' => 'Befehl auf dem Server']],
             'changed_at' => ['Gewechselt am', 'Beginn der Übergangsfrist (AN5)'],
+        ],
+        'auth_local_holds' => [
+            'account_id' => ['Konto', 'Verweis auf das Konto im Modul'],
+            'reason' => ['Grund', 'warum das Konto gesperrt ist', ['linked' => 'mit Ident verknüpft oder früher verknüpft', 'privileged' => 'Verwaltungsrechte']],
+            'held_at' => ['Gesperrt am', 'Zeitpunkt des Notausgangs'],
+            'released_at' => ['Freigegeben am', 'leer, solange das Konto gesperrt ist'],
         ],
         'auth_passkey_enforcement_changes' => [
             'stage' => ['Stand', 'geltender Stand ab diesem Zeitpunkt', ['off' => 'aus', 'ready' => 'bereit', 'on' => 'setzt durch']],

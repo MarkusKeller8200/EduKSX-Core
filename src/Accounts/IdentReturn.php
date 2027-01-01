@@ -2,7 +2,6 @@
 
 namespace EduKSX\Core\Accounts;
 
-use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\IdentTransitions;
@@ -11,6 +10,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\AuthModeRefused;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\LocalExit;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
@@ -34,15 +34,15 @@ use Illuminate\Support\Str;
 final class IdentReturn
 {
     /** So viele Arbeitstage muss Ident ausgefallen sein (AU4). */
-    public const WORKING_DAYS = 5;
+    public const WORKING_DAYS = LocalExit::WORKING_DAYS;
 
     public const OUTAGE = 'outage';
 
     public const DISCONTINUED = 'discontinued';
 
     /**
-     * Kann dieses Modul den Rückweg gehen? Sonst bleibt ihm `eduksx:anmeldemodus local`, zu zweit: Ohne beides käme es nach einem
-     * dauerhaften Ausfall gar nicht zurück.
+     * Kann dieses Modul den Rückweg gehen? Sonst bleibt ihm der Notausgang `eduksx:anmeldemodus local` unter denselben Bedingungen
+     * ({@see LocalExit}, #645): Ohne beides käme es nach einem dauerhaften Ausfall gar nicht zurück.
      */
     public static function available(): bool
     {
@@ -88,7 +88,7 @@ final class IdentReturn
         if (preg_match(PlatformAssignments::REFERENCE_PATTERN, $finding) !== 1 || $finding === $reference) {
             $problems[] = '--feststellung: Geschäftsnummer der schriftlichen Feststellung des Betriebs, eine andere als der Entscheid der Schulleitung (--auftrag). '.PlatformAssignments::REFERENCE_HINT;
         }
-        if ($since !== null && ! self::lasting($since)) {
+        if ($since !== null && ! LocalExit::lasting($since)) {
             $problems[] = '--ausfall-seit: Datum als JJJJ-MM-TT, mindestens '.self::WORKING_DAYS.' Arbeitstage zurück. Vorher ist ein Ausfall nicht dauerhaft (AU4). Feiertage zählt der Betrieb selbst nicht mit.';
         }
         if (self::target($organizationId) === 'mixed' && ! in_array(AuthMode::current(), ['local', 'mixed'], true) && ! (bool) config('eduksx.federation.mixed_allowed', false)) {
@@ -171,15 +171,6 @@ final class IdentReturn
     private static function target(string $organizationId): string
     {
         return array_diff(IdentTransitions::led(), IdentTransitions::sameOrganization($organizationId)) === [] ? 'local' : 'mixed';
-    }
-
-    /** Liegen zwischen dem Beginn und heute mindestens fünf Arbeitstage (Montag bis Freitag)? */
-    private static function lasting(string $since): bool
-    {
-        $start = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $since) === 1 ? CarbonImmutable::createFromFormat('!Y-m-d', $since, 'Europe/Zurich') : null;
-
-        return $start instanceof CarbonImmutable && $start->format('Y-m-d') === $since
-            && $start->addWeekdays(self::WORKING_DAYS)->lessThanOrEqualTo(CarbonImmutable::now('Europe/Zurich')->startOfDay());
     }
 
     /** @param  array<string, int|string>  $details */
