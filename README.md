@@ -297,6 +297,24 @@ $settings->set(['retention.months' => 36], $actorId);    // Recht prüft das Mod
 $settings->source('mcp.enabled')->label();               // Umgebung | Administration | Vorgabe
 ```
 
+### Erscheinungsbild der Schule (#597)
+
+Mit `eduksx.appearance.enabled` gibt die Administration vor, wie die Oberfläche startet: Stil, Modul-Symbole, Theme, Dichte,
+Ausrichtung, Animationen und Transparenz. Sie bestimmt auch, welche Themes zur Wahl stehen; «eduksx» und das vorgegebene Theme
+stehen immer zur Wahl.
+
+```php
+'appearance' => SchoolAppearance::current(),      // geteilte Angabe für @eduksx/ui: stil, theme, themes, density …
+```
+
+```blade
+<html lang="de" {{ \EduKSX\Core\Settings\SchoolAppearance::htmlAttributes() }}>
+```
+
+Die Wahl der Person liegt nur in ihrem Browser und geht der Vorgabe vor. Die Vorgabe gilt für die ganze Installation, nicht je
+Organisation. Eigene Vorgaben ab Werk setzt das Modul unter `eduksx.appearance.defaults`. Lassen sich die Einstellungen nicht
+lesen, gelten die Vorgaben ab Werk.
+
 ### Protokollierung
 
 Nach EduKSX-Architektur KONZEPT-PROTOKOLLIERUNG: JSON je Zeile, Personendaten maskiert, `request_id` und `trace_id` in
