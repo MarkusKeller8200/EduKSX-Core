@@ -24,7 +24,7 @@ final class ResolveIdentClaims
     {
         IdentClaims::resolve($request);
         $ended = $request->attributes->get(IdentClaims::ENDED);
-        if (is_string($ended)) {
+        if (is_string($ended) && ! SessionTimeout::isEntry($request)) {   // Einstiegsseite: ohne Anmeldung weiter (#573)
             return self::ended($request, $ended);
         }
 

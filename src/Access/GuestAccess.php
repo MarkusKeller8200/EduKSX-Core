@@ -75,6 +75,8 @@ use stdClass;
  *   Auswertungen geben (z. B. im Fragment der Adresse führen), Zustelladressen nicht länger als nötig halten, beim
  *   Abschluss `revokePurpose()` aufrufen, Abmelden (`end()`) anbieten, die Betroffenen informieren. Link und Code
  *   müssen verschiedene Empfangswege haben; der Baustein prüft nur die Art des Kanals.
+ * - Steht der Link im Fragment, nennt das Modul seine Einstiegsseite in `eduksx.auth.entry_paths` (#573): Der Core leitet sie dann
+ *   nie um, auch nicht nach einer abgelaufenen Sitzung. Die Seite liest das Fragment und entfernt es aus der Adresse.
  * - Lernende vorerst nicht (E80): Funktionsrollen aus dem Bereich `pupil` (auch eigene Rollen `org.pupil.…`) stellt
  *   `issue()` nicht aus. Ein bestehender Zugang mit einer solchen Rolle lässt sich nicht mehr einlösen, erhält keine
  *   Codes, und laufende Sitzungen gelten nicht mehr ({@see excluded()}).

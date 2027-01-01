@@ -11,6 +11,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
@@ -157,6 +158,29 @@ final class LocalLoginTest extends TestCase
         $this->actingAs($user)->get('/admin')->assertRedirect('/anmelden');
 
         $this->assertSame('session.expired', DB::table('security_events')->value('action'));
+    }
+
+    public function test_einstiegsseite_wird_nach_ablauf_ohne_anmeldung_ausgeliefert(): void
+    {
+        config(['eduksx.auth.entry_paths' => ['/zugang', 'zugang/*']]);
+        $page = fn () => Auth::guest() ? 'ohne Anmeldung' : 'angemeldet';
+        Route::middleware(['web', SessionTimeout::class])->match(['get', 'post'], '/zugang', $page);
+        Route::middleware(['web', SessionTimeout::class])->get('/zugang-intern', $page);
+        $user = new User;
+        $user->forceFill(['id' => '0193a1b2-0000-7000-8000-00000000b001']);
+
+        $this->actingAs($user)->get('/zugang')->assertOk()->assertSee('angemeldet');
+        $this->travel(481)->minutes();
+        $this->actingAs($user)->get('/zugang')->assertOk()->assertSee('ohne Anmeldung');
+        $this->assertGuest();   // die Sitzung ist trotzdem beendet
+        $this->assertSame(['session.expired'], DB::table('security_events')->pluck('action')->all());
+
+        // alle anderen Seiten und das Absenden leiten wie bisher zur Anmeldung
+        foreach ([['get', '/zugang-intern'], ['post', '/zugang']] as [$method, $path]) {
+            $this->actingAs($user)->get('/zugang')->assertOk();
+            $this->travel(481)->minutes();
+            $this->actingAs($user)->{$method}($path)->assertRedirect('/anmelden');
+        }
     }
 
     public function test_sitzung_endet_spaetestens_nach_12_stunden(): void

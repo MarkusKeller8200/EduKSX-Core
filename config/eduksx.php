@@ -674,6 +674,9 @@ return [
     'auth' => [
         'local' => filter_var(env('EDUKSX_AUTH_LOCAL', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'admin_paths' => ['admin', 'admin/*'],
+        // Einstiegsseiten für Zugangslinks (#573, Access\GuestAccess): Muster wie bei admin_paths, z. B. 'zugang'. Nur öffentliche Seiten:
+        // Nach Ablauf der Sitzung erscheinen sie ohne Anmeldung statt der Umleitung, die den Link im Fragment verlieren könnte
+        'entry_paths' => [],
         'login_path' => '/anmelden',
         'password_blocklist' => env('EDUKSX_PASSWORD_BLOCKLIST'),
         'step_up_minutes' => 10,                // Step-up (#50): Bestätigung höchstens so alt, 1 bis 10 Minuten

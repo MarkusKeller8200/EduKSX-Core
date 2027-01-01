@@ -20,6 +20,9 @@ use Symfony\Component\HttpFoundation\Response;
  * `web`: `$middleware->web(append: [\EduKSX\Core\Http\Middleware\SessionTimeout::class])`.
  * Administration = Pfade aus config('eduksx.auth.admin_paths') (Vorgabe admin, admin/*).
  *
+ * Einstiegsseiten aus config('eduksx.auth.entry_paths') leitet der Core nie um (#573): Eine abgelaufene Sitzung endet auch dort,
+ * danach erscheint die Seite ohne Anmeldung. Für Seiten, die einen Zugangslink im Fragment der Adresse lesen (`Access\GuestAccess`).
+ *
  * @api
  */
 final class SessionTimeout
@@ -52,6 +55,10 @@ final class SessionTimeout
                 LocalLogin::log('session.expired', null, new Actor('user', is_string($id) && Str::isUuid($id) ? $id : null), ['area' => $admin ? 'admin' : 'app']);
             }
 
+            if (self::isEntry($request)) {
+                return $next($request);   // jetzt ohne Anmeldung (#573)
+            }
+
             return $request->expectsJson()
                 ? response()->json(['message' => __('eduksx::auth.session_expired')], 401)
                 : redirect()->guest((string) config('eduksx.auth.login_path', '/anmelden'))->with('status', __('eduksx::auth.session_expired'));
@@ -59,6 +66,18 @@ final class SessionTimeout
         $session->put([self::STARTED => $started, self::SEEN => $now]);
 
         return $next($request);
+    }
+
+    /**
+     * Einstiegsseite, die keine Middleware des Core umleitet (#573)? Nur beim Abrufen (GET, HEAD), nie beim Absenden.
+     *
+     * @internal
+     */
+    public static function isEntry(Request $request): bool
+    {
+        $paths = array_filter((array) config('eduksx.auth.entry_paths', []), fn (mixed $path): bool => is_string($path) && $path !== '');
+
+        return $paths !== [] && $request->isMethodSafe() && ! $request->isMethod('OPTIONS') && $request->is(...array_map(fn (string $path): string => $path === '/' ? '/' : trim($path, '/'), $paths));
     }
 
     private function minutes(string $key, int $fallback): int
