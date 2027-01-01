@@ -37,6 +37,7 @@ final class TableKinds
     public const CORE_KINDS = [
         'archive_offers' => TableKind::Main,
         'mail_connections' => TableKind::Main,
+        'event_outbox' => TableKind::Helper,            // ausgehende Ereignisse (#591): nur Kennungen, 30 Tage nach der Zustellung gelöscht
         'access_states' => TableKind::Helper,           // Kopie des Sperrstands von Ident (R38), keine Fachdaten
         'access_state_entries' => TableKind::Helper,
         'guest_accesses' => TableKind::Helper,          // Zugang ohne Konto (R13): nur Hashes und Verweise, keine Fachdaten

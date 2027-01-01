@@ -480,6 +480,21 @@ return [
     ],
 
     /*
+    | Ausgehende S4-Ereignisse (#591): `Events\EventOutbox::record()` legt sie in der Transaktion der Änderung ab, der Zeitplan stellt
+    | sie jede Minute zu. Empfänger: Name → url (https), keys (Signaturschlüssel, mindestens 32 Zeichen, aus der Umgebung) und types
+    | (Arten, auch `registry.*`); oder im ServiceProvider `EventOutbox::recipientsUsing()`. `source`: Adresse des Moduls, leer = app.url.
+    | Tabelle: php artisan vendor:publish --tag=eduksx-outbox-migrations
+    */
+    'outbox' => [
+        'enabled' => false,
+        'source' => null,
+        'recipients' => [],                     // z. B. 'connect' => ['url' => env('…'), 'keys' => [env('…')], 'types' => ['registry.*']]
+        'timeout' => 10,                        // Sekunden je Zustellung, höchstens 30
+        'batch' => 200,                         // je Empfänger und Lauf
+        'retention_days' => 30,                 // zugestellte; aufgegebene mindestens 90 Tage
+    ],
+
+    /*
     | Historie data_changes (DB-Standard A7, B2). Tabelle: php artisan vendor:publish --tag=eduksx-history-migrations
     */
     'history' => [
@@ -830,7 +845,7 @@ return [
     | EduKSX-Suite. Sie setzt beide Werte; der Pfad ist der gemeinsame Ordner für Aufträge.
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts', 'outbox'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

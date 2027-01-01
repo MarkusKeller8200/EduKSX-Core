@@ -80,6 +80,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich) |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
+| Senden von S4-Ereignissen (#591) | `eduksx.outbox.enabled` mit Empfängern | `eduksx-outbox-migrations` | Zeitplan `eduksx-outbox`, `eduksx-outbox-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
 | Passkeys (im Aufbau, #351) | Paket `web-auth/webauthn-lib` ab 5.3.18 installieren (optional, `suggest`), Herkunft unter `eduksx.auth.passkeys` | `eduksx-passkey-migrations` | nichts von selbst: das Modul ruft `Auth\Passkeys` aus eigenen Routen auf (Optionen als JSON an den Browser, Antwort zurück), setzt vor der Anmeldung die Organisation des Kontos für das Sicherheitsprotokoll (`OrganizationContext::set()` in `$active` bei `login()` und vor `verifySecondFactor()`) und löscht die Passkeys mit dem Konto (`Passkeys::forgetAccount`) |
 | Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | Routen `eduksx.federation.*` unter `eduksx.federation.prefix`, Einstellungen `federation.{anbieter}.client_secret` |
@@ -250,6 +251,33 @@ Event::listen('eduksx:ident.user.deleted', function (PlatformEventReceived $e) {
 Bereits verarbeitete Ereignis-IDs räumt Core täglich auf (`eduksx.events.retention_days`, Standard 30). Tests:
 Trait `Testing\SendsPlatformEvents` (`$this->postPlatformEvent('ident.user.deleted', [...])`). Absender (Ident)
 nutzen `CloudEvent::make()`, `CloudEvent::encode()` und `Signer::header()`.
+
+### S4-Ereignisse senden (#591)
+
+```bash
+php artisan vendor:publish --tag=eduksx-outbox-migrations   # Tabelle event_outbox
+```
+
+```php
+// config/eduksx.php
+'outbox' => ['enabled' => true, 'recipients' => [
+    'connect' => ['url' => env('CONNECT_EVENTS_URL'), 'keys' => [env('CONNECT_EVENTS_KEY')], 'types' => ['registry.*']],
+]],
+
+DB::transaction(function () use ($learner): void {          // Änderung und Ereignis gelingen oder scheitern zusammen
+    $learner->save();
+    EventOutbox::record('registry.learner.updated', $learner->id, ['learner_id' => $learner->id]);
+});
+```
+
+- Welche Ereignisse es gibt und wer sie erhält, legt das Modul fest, auch aus einer Tabelle (`EventOutbox::recipientsUsing()`).
+- `data` trägt nur Kennungen: Schlüssel auf `_id` mit einer UUID oder `subject`. Anderes lehnt der Core ab, dann scheitert auch die Änderung.
+- Der Zeitplan stellt jede Minute zu, als signiertes CloudEvent über https. Je Empfänger und Datensatz bleibt die Reihenfolge erhalten.
+  Scheitert eine Zustellung, folgt der nächste Versuch nach 1, 2, 4 … höchstens 360 Minuten. Nach 12 Versuchen gibt der Core auf
+  (`events.delivery_failed` im Sicherheitsprotokoll); `eduksx:ereignisse-senden --erneut` versucht es wieder, `--stand` zeigt die Anzahlen.
+- Ein Empfänger kann ein Ereignis zweimal erhalten und erkennt es an der ID (`received_events` macht das schon).
+- Protokoll und Systemprüfung `outbox` nennen nur Kennungen, Anzahlen und feste Fehlercodes. Zugestellte Ereignisse löscht der Core nach
+  30 Tagen (`retention_days`), aufgegebene nach 90.
 
 ### Historie data_changes
 

@@ -11,6 +11,7 @@ use EduKSX\Core\Auth\SignInEnvironment;
 use EduKSX\Core\Auth\SignInNotices;
 use EduKSX\Core\Backup\BackupHealth;
 use EduKSX\Core\Erasure\ErasureRegister;
+use EduKSX\Core\Events\EventOutbox;
 use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Mail\MailConnections;
@@ -33,7 +34,8 @@ use Throwable;
  * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352),
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
  * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
- * commands (Funktionsadresse für heikle Befehle, #555), script_policy (erlaubte Skripte, #530), rest_register (Ruheregister, #559).
+ * commands (Funktionsadresse für heikle Befehle, #555), script_policy (erlaubte Skripte, #530), rest_register (Ruheregister, #559),
+ * outbox (ausgehende Ereignisse, #591).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -46,7 +48,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts', 'outbox'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -105,6 +107,24 @@ final class SystemChecks
         }
     }
 
+    /** @return list<SystemCheck> ausgehende Ereignisse: nur Anzahlen */
+    private static function outbox(): array
+    {
+        if (! EventOutbox::enabled()) {
+            return [];
+        }
+        if (! EventOutbox::installed()) {
+            return [SystemCheck::error('Plattform', 'Ausgehende Ereignisse', 'Tabelle event_outbox fehlt: vendor:publish --tag=eduksx-outbox-migrations und migrieren.')];
+        }
+        $status = EventOutbox::status();
+
+        return [match (true) {
+            $status['failed'] > 0 => SystemCheck::warning('Plattform', 'Ausgehende Ereignisse', $status['failed'].' aufgegeben: Einrichtung prüfen, danach eduksx:ereignisse-senden --erneut.'),
+            $status['oldest_minutes'] > 60 => SystemCheck::warning('Plattform', 'Ausgehende Ereignisse', $status['waiting'].' warten seit mehr als einer Stunde: Empfänger nicht erreichbar oder Zeitplan läuft nicht.'),
+            default => SystemCheck::ok('Plattform', 'Ausgehende Ereignisse', $status['waiting'].' warten.'),
+        }];
+    }
+
     /** @return list<SystemCheck> */
     private static function builtIn(string $name): array
     {
@@ -146,6 +166,7 @@ final class SystemChecks
             'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem, 'Ein Eintrag ist ungültig oder doppelt und fehlt darum im Umschalter: EDUKSX_MODULES bzw. eduksx.modules prüfen.'), ModuleList::problems()),
             'browser_permissions' => self::browserPermissions(),
             'script_policy' => self::scriptPolicy(),
+            'outbox' => self::outbox(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }
