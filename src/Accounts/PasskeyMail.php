@@ -29,9 +29,11 @@ final class PasskeyMail extends Mailable implements ShouldBeEncrypted, ShouldQue
         'added' => 'Passkey eingerichtet',
         'exception' => 'Befristete Ausnahme von der Passkey-Pflicht',
         'exception_notice' => 'Ausnahme von der Passkey-Pflicht erteilt',
+        'student_report' => 'Passkeys der Lernenden: Zusammenfassung',
     ];
 
-    public function __construct(public readonly string $kind, #[\SensitiveParameter] public readonly ?string $url = null, public readonly ?string $until = null, public readonly ?string $case = null)
+    /** @param  array{until: string, first: int, reset: int, teachers: int, most: int, cases: list<string>}|null  $summary  nur für `student_report` */
+    public function __construct(public readonly string $kind, #[\SensitiveParameter] public readonly ?string $url = null, public readonly ?string $until = null, public readonly ?string $case = null, public readonly ?array $summary = null)
     {
         if (! isset(self::KINDS[$kind])) {
             throw new InvalidArgumentException("Unbekannte Art «{$kind}».");
@@ -73,6 +75,6 @@ final class PasskeyMail extends Mailable implements ShouldBeEncrypted, ShouldQue
         /** @var view-string $view Paketansicht (eduksx::), Larastan kennt nur Ansichten der Anwendung */
         $view = 'eduksx::mail.passkey';
 
-        return new Content(markdown: $view, with: ['kind' => $this->kind, 'url' => $this->url, 'until' => $this->until, 'case' => $this->case, 'minutes' => PasskeySetup::LINK_MINUTES]);
+        return new Content(markdown: $view, with: ['kind' => $this->kind, 'url' => $this->url, 'until' => $this->until, 'case' => $this->case, 'summary' => $this->summary, 'minutes' => PasskeySetup::LINK_MINUTES]);
     }
 }

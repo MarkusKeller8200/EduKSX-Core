@@ -584,6 +584,19 @@ final class AccountManagement
         return $last instanceof FactorReset && $last->status !== 'used';
     }
 
+    /**
+     * Passkey nach der Bestätigung durch die Lehrperson eingerichtet (PL9): Ein offener oder verfallener Vorgang ist damit erledigt.
+     *
+     * @internal für {@see PasskeySetup}
+     */
+    public static function settle(string $accountId): void
+    {
+        if (self::mustUseLink($accountId)) {
+            FactorReset::query()->whereRaw('lower(account_id) = ?', [strtolower($accountId)])->whereNotNull('reset_at')->where('status', '<>', 'used')->get()
+                ->each(fn (FactorReset $reset) => self::close($reset, 'used'));
+        }
+    }
+
     /** @return int Anzahl verfallener Vorgänge */
     public static function expireOverdue(): int
     {
@@ -647,6 +660,9 @@ final class AccountManagement
     /** @return array{0: string, 1: string|null} Link-Token und Code */
     private function perform(FactorReset $reset, ManagedAccount $account, ?Authenticatable $actor, bool $withCode, ?string $reference = null): array
     {
+        if (! $withCode && $this->accounts instanceof StudentPasskeyAccounts && ($student = $this->accounts->passkeyAccount($account->id)) !== null && StudentPasskeys::since($this->accounts, $student) !== null) {
+            $this->deny('code', 'Lernende unter der Passkey-Pflicht haben kein Passwort. Zurücksetzen geht nur mit einem persönlich übergebenen Code.');
+        }
         if (! $withCode && $this->passwordFromMail($account->id)) {
             $this->deny('code', 'Das Passwort dieses Kontos wurde vor Kurzem zurückgesetzt. Zurücksetzen geht nur mit einem persönlich übergebenen Code.');
         }

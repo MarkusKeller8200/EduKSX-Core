@@ -17,6 +17,8 @@ use Illuminate\Support\Str;
  * frischem zweitem Faktor. Während der Ausnahme meldet sich die Person mit Passwort und Einmalcode an. Hat sie keinen Einmalcode,
  * setzt die Verwaltung danach den Faktor zurück ({@see AccountManagement::resetFactor()}), und die Person richtet ihn über den Link ein.
  *
+ * Lernende melden sich während der Ausnahme an wie ohne Pflicht (PL11). Ihr Passwort ist meist gelöscht: Auch dann setzt die Verwaltung zurück.
+ *
  * - höchstens 90 Tage; verlängern heisst neu erteilen
  * - nie für das eigene Konto, ein Konto mit gleichen oder höheren Rechten, ein privilegiertes oder ein Notfallkonto
  * - gespeichert werden nur Konto, Frist und handelnde Person. **Kein Grund und kein Freitext**, auch nicht im Modul: Er liesse
@@ -43,13 +45,13 @@ final class PasskeyExceptions
         if ($contact === null) {
             PasskeyRequirement::deny('account', 'Für die Kontrolle fehlt eine Funktionsadresse (EDUKSX_ACCOUNT_CONTACT).');
         }
-        if (PasskeyRequirement::enabledAt() === null) {
-            PasskeyRequirement::deny('account', 'Die Passkey-Pflicht ist nicht eingeschaltet.');
-        }
         $until = CarbonImmutable::now()->addDays($days);
         [$account, $case] = DB::transaction(function () use ($actor, $accountId, $until): array {
             $account = $this->target($actor, $accountId);
-            if ($account->privileged || ! $this->requirement->subject($account)) {
+            if (PasskeyRequirement::enabledAt() === null && ! $this->requirement->covers($account)) {
+                PasskeyRequirement::deny('account', 'Die Passkey-Pflicht ist nicht eingeschaltet.');
+            }
+            if ($account->privileged || ! $this->requirement->covers($account)) {
                 PasskeyRequirement::deny('account', 'Für dieses Konto gibt es keine Ausnahme.');
             }
             $row = DB::table(PasskeyRequirement::STATES)->whereRaw('lower(account_id) = ?', [strtolower($account->id)])->lockForUpdate()->first();

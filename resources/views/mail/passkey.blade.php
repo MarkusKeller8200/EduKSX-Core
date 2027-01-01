@@ -24,9 +24,22 @@ Waren Sie das nicht? Dann melden Sie sich sofort bei der Verwaltung.
 @elseif ($kind === 'exception')
 # Befristete Ausnahme
 
-Die Verwaltung von {{ config('app.name') }} hat für Ihr Konto eine Ausnahme von der Passkey-Pflicht erteilt. Sie gilt bis {{ $until }}. Bis dahin melden Sie sich mit Passwort und Einmalcode an.
+Die Verwaltung von {{ config('app.name') }} hat für Ihr Konto eine Ausnahme von der Passkey-Pflicht erteilt. Sie gilt bis {{ $until }}. Bis dahin melden Sie sich mit dem Passwort an, und mit dem Einmalcode, wenn Sie einen haben.
 
 Haben Sie das nicht verlangt? Dann melden Sie sich bei der Verwaltung.
+@elseif ($kind === 'student_report')
+# Passkeys der Lernenden
+
+Lehrpersonen haben in {{ config('app.name') }} Passkeys von Lernenden bestätigt (Stand {{ $summary['until'] }}):
+
+- erste Einrichtung: {{ $summary['first'] }}
+- zurückgesetzt: {{ $summary['reset'] }}, durch {{ $summary['teachers'] }} {{ $summary['teachers'] === 1 ? 'Lehrperson' : 'Lehrpersonen' }}, höchstens {{ $summary['most'] }} je Lehrperson
+
+Wer gehandelt hat und welche Konten betroffen sind, steht im Sicherheitsprotokoll. Diese Nachricht dient nur der Kontrolle, nie der Beurteilung von Lernenden oder Lehrpersonen.
+@if ($summary['cases'] !== [])
+
+Vorgänge: {{ implode(', ', $summary['cases']) }}
+@endif
 @else
 # Ausnahme erteilt
 

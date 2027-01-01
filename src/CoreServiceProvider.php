@@ -33,6 +33,8 @@ use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Accounts\IdentReturn;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
+use EduKSX\Core\Accounts\StudentPasskeyAccounts;
+use EduKSX\Core\Accounts\StudentPasskeys;
 use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
@@ -240,6 +242,18 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
         // Ausnahme, Deaktivierung und offene Links der Passkey-Pflicht (#424)
         SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
+        SecurityLog::forgetting(StudentPasskeys::forgetAccount(...), 'student-passkeys');
+        Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
+            if (is_string($event->data['organization_id'] ?? null) && ! IdentTransitions::returned($event->data['organization_id'])) {
+                StudentPasskeys::forgetOrganization($event->data['organization_id']);
+            }
+        });
+        Passkeys::deviceBoundUsing(function (string $accountId): bool {   // PL5
+            $accounts = $this->app->bound(PasskeyAccounts::class) ? $this->app->make(PasskeyAccounts::class) : null;
+            $account = $accounts instanceof StudentPasskeyAccounts ? $accounts->passkeyAccount($accountId) : null;
+
+            return $account !== null && StudentPasskeys::since($accounts, $account) !== null;
+        });
         LinkPolicy::passwordLinksUsing(fn (string $accountId, ?string $code): ?bool => $this->app->bound(PasskeyAccounts::class) ? $this->app->make(PasskeyRequirement::class)->passwordLinks($accountId, $code) : null);   // PP8 (#424)
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
@@ -264,6 +278,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-requests' => database_path('migrations')], 'eduksx-account-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-management' => database_path('migrations')], 'eduksx-account-management-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-passkeys' => database_path('migrations')], 'eduksx-account-passkey-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/student-passkeys' => database_path('migrations')], 'eduksx-student-passkey-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');

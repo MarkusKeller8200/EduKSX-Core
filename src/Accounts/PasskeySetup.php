@@ -30,6 +30,7 @@ use stdClass;
  * | Passkey verloren | Wiederherstellungscode und Link | {@see requestRecovery()}, {@see openLink()} |
  * | von der Verwaltung zurückgesetzt | Link und Passwort bzw. Code | {@see openReset()} |
  * | neues Konto | Aktivierungslink | {@see startAfterActivation()} |
+ * | Lernende unter der Pflicht (§3e) | Bestätigung der Lehrperson | {@see StudentPasskeys::start()} |
  *
  * Danach liegt für 15 Minuten eine Erlaubnis in der Sitzung, nur für {@see options()} und {@see complete()}; angemeldet ist die
  * Person damit nicht. Nach dem Einrichten meldet sie sich mit dem neuen Passkey an.
@@ -177,10 +178,20 @@ final class PasskeySetup
         $needs = $this->management->inspect($token);
         $proven = $needs !== null ? $this->management->proveReset($token, $secret) : null;
         $account = $proven !== null ? $this->accounts->passkeyAccount($proven['account_id']) : null;
-        if ($needs === null || $proven === null || $account === null || $this->requirement->dueAt($account->id) === null) {
+        $student = $account !== null && $this->student($account);
+        if ($needs === null || $proven === null || $account === null || (! $student && $this->requirement->dueAt($account->id) === null)) {
             PasskeyRequirement::deny('token', self::INVALID);
         }
-        $this->grant($request, $account, 'reset', $needs['needs'] === 'code' || self::short($secret), $proven['case']);
+        $this->grant($request, $account, 'reset', ! $student && ($needs['needs'] === 'code' || self::short($secret)), $proven['case']);
+    }
+
+    /** @internal für {@see StudentPasskeys::start()}: Die Lehrperson hat am Gerät bestätigt (PL9) */
+    public function startConfirmed(Request $request, PasskeyAccount $account): void
+    {
+        if (! $this->mayStart($account, 'teacher')) {
+            PasskeyRequirement::deny('passkey', self::ADMINISTRATION);
+        }
+        $this->grant($request, $account, 'teacher', false);
     }
 
     /** Neues Konto: gleich nach {@see AccountRequests::accept()}, in derselben Anfrage und nur mit dem eben angelegten Konto (PP11). */
@@ -220,6 +231,8 @@ final class PasskeySetup
      * nur hier; danach fordert das Modul zu einem zweiten Passkey auf einem anderen Gerät auf (PP3). Ist `passkeys` grösser als 1, zeigt es
      * die übrigen, damit die Person jenen eines verlorenen Geräts entfernt: Er gilt sonst weiter.
      *
+     * Lernende unter der Pflicht erhalten keine Codes, ihr Passwort wird gelöscht, und frühere Passkeys gelten nicht mehr (PL2).
+     *
      * @return array{account_id: string, recovery_codes: list<string>, passkeys: int}
      */
     public function complete(Request $request, string $response, string $label, #[\SensitiveParameter] ?string $newPassword = null): array
@@ -228,8 +241,14 @@ final class PasskeySetup
         if ($grant['renew']) {
             Validator::make(['password' => $newPassword], ['password' => ['required', 'string', PasswordRules::rule()]])->validate();
         }
-        $codes = RecoveryCodes::generate();
-        $setup = function () use ($request, $response, $label, $grant, $account, $codes, $newPassword): void {
+        $student = $this->student($account);
+        $codes = $student ? ['plain' => [], 'hashes' => []] : RecoveryCodes::generate();
+        $setup = function () use ($request, $response, $label, $grant, $account, $codes, $newPassword, $student): void {
+            if ($student && $this->accounts instanceof StudentPasskeyAccounts) {
+                Passkeys::forgetAccount($account->id);
+                $this->accounts->forgetPassword($account->id);
+                AccountManagement::settle($account->id);
+            }
             Passkeys::register($request, $account->id, $response, $label);
             $this->accounts->forgetCode($account->id);
             $this->accounts->storeRecoveryCodes($account->id, $codes['hashes']);
@@ -250,7 +269,9 @@ final class PasskeySetup
         if (! $done) {
             PasskeyRequirement::deny('passkey', self::ADMINISTRATION);
         }
-        PasskeyMail::dispatchTo($account->email, new PasskeyMail('added'));
+        if (! $student || filter_var($account->email, FILTER_VALIDATE_EMAIL) !== false) {   // Lernende haben oft keine Adresse
+            PasskeyMail::dispatchTo($account->email, new PasskeyMail('added'));
+        }
 
         return ['account_id' => $account->id, 'recovery_codes' => $codes['plain'], 'passkeys' => Passkeys::count($account->id)];
     }
@@ -264,7 +285,7 @@ final class PasskeySetup
     {
         $user = $request->user();
         $account = $user instanceof Authenticatable ? $this->accounts->passkeyAccount((string) $user->getAuthIdentifier()) : null;
-        if ($account === null || $account->locked || ! StepUp::isFreshWithPasskey($request)) {
+        if ($account === null || $account->locked || $this->student($account) || ! StepUp::isFreshWithPasskey($request)) {
             PasskeyRequirement::deny('passkey', 'Bitte zuerst mit dem Passkey bestätigen.');
         }
         $codes = RecoveryCodes::generate();
@@ -279,7 +300,9 @@ final class PasskeySetup
     /** Fehlt der zweite Weg (weiterer Passkey oder Codes)? Dann fordert das Modul dazu auf, bei privilegierten Konten zwingend (PP3). */
     public function needsBackup(string $accountId): bool
     {
-        return $this->requirement->applies($accountId) && Passkeys::count($accountId) < 2 && $this->accounts->recoveryCodes($accountId) === [];
+        $account = $this->accounts->passkeyAccount($accountId);
+
+        return $account !== null && ! $this->student($account) && $this->requirement->applies($accountId) && Passkeys::count($accountId) < 2 && $this->accounts->recoveryCodes($accountId) === [];
     }
 
     /** Verfallene Links löschen. */
@@ -301,7 +324,7 @@ final class PasskeySetup
         return DB::transaction(function () use ($grant, $account, $setup): bool {
             // seit der Erlaubnis eingerichtet, zurückgesetzt, wiederhergestellt oder gesperrt: Sie gilt nicht mehr
             $current = $this->accounts->passkeyAccount($account->id);
-            if ($current === null || ! $this->mayStart($current) || ! hash_equals($grant['state'], $this->fingerprint($current))) {
+            if ($current === null || ! $this->mayStart($current, $grant['via']) || ! hash_equals($grant['state'], $this->fingerprint($current))) {
                 return false;
             }
             $setup();
@@ -360,8 +383,18 @@ final class PasskeySetup
         }
     }
 
-    private function mayStart(PasskeyAccount $account): bool
+    /** Lernende unter der Pflicht (§3e): kein Passwort, keine Codes, nur gerätegebundene Passkeys. */
+    private function student(PasskeyAccount $account): bool
     {
+        return StudentPasskeys::since($this->accounts, $account) !== null;
+    }
+
+    private function mayStart(PasskeyAccount $account, string $via = ''): bool
+    {
+        if ($via === 'teacher') {
+            return ! $account->locked && $this->student($account);
+        }
+
         return ! $account->locked && $this->requirement->dueAt($account->id) !== null && ! AccountManagement::mustUseLink($account->id)
             && PasskeyRequirement::state($account->id)?->deactivated_at === null;
     }
@@ -439,7 +472,7 @@ final class PasskeySetup
         $grant = self::grantOf($request);
         $account = $grant !== null ? $this->accounts->passkeyAccount($grant['account']) : null;
         // seit der Erlaubnis gesperrt, zurückgesetzt oder nicht mehr unter der Pflicht: neu beginnen
-        if ($grant === null || $account === null || $account->locked || ($grant['via'] === 'reset' ? $this->requirement->dueAt($account->id) === null : ! $this->mayStart($account))) {
+        if ($grant === null || $account === null || $account->locked || ($grant['via'] === 'reset' ? ! $this->requirement->covers($account) : ! $this->mayStart($account, $grant['via']))) {
             $request->session()->forget(self::SESSION);
             PasskeyRequirement::deny('passkey', 'Die Einrichtung ist abgelaufen. Bitte neu beginnen.');
         }

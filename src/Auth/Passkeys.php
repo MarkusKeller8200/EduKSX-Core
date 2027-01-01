@@ -65,6 +65,21 @@ final class Passkeys
 
     private const PURPOSES = ['register', 'login', 'second_factor', 'step_up', 'link'];
 
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $deviceBound = null;
+
+    /**
+     * Konten, für die nur gerätegebundene Passkeys zulässig sind, zusätzlich zu `$deviceBoundOnly` (Lernende unter der Pflicht, PL5).
+     *
+     * @param  (Closure(string): bool)|null  $rule  erhält die Konto-ID
+     *
+     * @internal
+     */
+    public static function deviceBoundUsing(?Closure $rule): void
+    {
+        self::$deviceBound = $rule;
+    }
+
     /** Bibliothek installiert und Tabelle angelegt? */
     public static function available(): bool
     {
@@ -82,6 +97,7 @@ final class Passkeys
      */
     public static function registrationOptions(Request $request, string $accountId, string $userName, ?string $displayName = null, bool $deviceBoundOnly = false): array
     {
+        $deviceBoundOnly = $deviceBoundOnly || (self::$deviceBound !== null && (self::$deviceBound)($accountId));
         $exclude = self::descriptors($accountId);
         $options = self::ceremony()->creationOptions(random_bytes(32), self::userHandle($accountId), $userName, $displayName ?? $userName, $exclude);
         self::remember($request, 'register', $accountId, $options, ['device_bound_only' => $deviceBoundOnly]);
@@ -287,10 +303,16 @@ final class Passkeys
      * Passkeys, mit denen sich die Person sicher anmelden kann (PP2): schon benutzt oder ab `$since` eingerichtet. Frühere Fassungen
      * nahmen auch Geräte ohne Benutzerverifikation an; ein solcher Passkey zählt nicht.
      */
-    public static function countUsable(string $accountId, ?CarbonImmutable $since = null): int
+    public static function countUsable(string $accountId, ?CarbonImmutable $since = null, bool $deviceBoundOnly = false): int
     {
-        return self::query()->where('account_id', $accountId)->where(fn (Builder $q) => $q->whereNotNull('last_used_on')
+        return self::query()->where('account_id', $accountId)->when($deviceBoundOnly, fn (Builder $q) => $q->where('backup_eligible', false))->where(fn (Builder $q) => $q->whereNotNull('last_used_on')
             ->when($since !== null, fn (Builder $q) => $q->orWhere('created_on', '>=', $since?->toDateString())))->count();
+    }
+
+    /** @internal Synchronisierte Passkeys eines Kontos entfernen (PL5) */
+    public static function forgetSynced(string $accountId): int
+    {
+        return self::query()->where('account_id', $accountId)->where('backup_eligible', true)->delete();
     }
 
     /** Bezeichnung ändern (nur durch die Inhaberin bzw. den Inhaber; kein Eintrag im Protokoll, R12). */
