@@ -3,12 +3,11 @@
 namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Auth\TwoFactorThrottle;
 use EduKSX\Core\Federation\PasskeyEnforcement;
-use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -20,8 +19,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class StepUpController
 {
-    private const ATTEMPTS = 5;
-
     public function show(Request $request): Response
     {
         $provider = PasskeyEnforcement::stepUpProvider($request);
@@ -44,19 +41,19 @@ final class StepUpController
         $data = $request->validate(['code' => ['required', 'string', 'max:20']]);
         /** @var Authenticatable $user */
         $user = $request->user();
-        $key = 'eduksx-step-up:'.PseudonymousKey::of('eduksx-step-up', (string) $user->getAuthIdentifier());
-        if (RateLimiter::tooManyAttempts($key, self::ATTEMPTS)) {
+        $id = (string) $user->getAuthIdentifier();
+        $wait = TwoFactorThrottle::attempt($id, $request->ip());
+        if ($wait > 0) {
             StepUp::log('login.locked', $user);
 
-            throw ValidationException::withMessages(['code' => __('eduksx::auth.step_up_locked', ['seconds' => RateLimiter::availableIn($key)])]);
+            throw ValidationException::withMessages(['code' => __('eduksx::auth.step_up_locked', ['seconds' => $wait])]);
         }
         if (! StepUp::verify($user, (string) $data['code'])) {
-            RateLimiter::hit($key, 300);
             StepUp::log('login.failed', $user);
 
             throw ValidationException::withMessages(['code' => __('eduksx::auth.step_up_wrong_code')]);
         }
-        RateLimiter::clear($key);
+        TwoFactorThrottle::succeeded($id, $request->ip());
         StepUp::confirmedByCode($request);
         StepUp::log('mfa.step_up', $user);
 
