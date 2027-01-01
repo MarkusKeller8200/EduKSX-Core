@@ -51,7 +51,7 @@ return [
     'Archive' => ['schicht' => 'fach', 'kurz' => 'Archivangebot', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 67, // Ziel 70 %
         'angebot' => ['titel' => 'Archivangebot', 'gruppe' => 'nachweis', 'pflicht' => 'bedingt', 'wenn' => 'es amtliche Unterlagen führt', 'text' => 'Bietet Unterlagen nach Ablauf der Frist zuerst dem Archiv an. Gelöscht wird erst nach einer Antwort.', 'grundlage' => 'DB B3']],
     'Retention' => ['schicht' => 'fach', 'kurz' => 'Löschlauf nach Fristen', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #595
-        'angebot' => ['titel' => 'Löschlauf', 'gruppe' => 'nachweis', 'pflicht' => 'bedingt', 'wenn' => 'es Personendaten mit Frist führt', 'text' => 'Löscht nach Ablauf der Frist. Die Vorschau zeigt vorher die Anzahl, gesperrte Datensätze bleiben.', 'grundlage' => 'DB B3']],
+        'angebot' => ['titel' => 'Löschlauf', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'es Personendaten mit Frist führt', 'text' => 'Löscht nach Ablauf der Frist. Die Vorschau zeigt vorher die Anzahl, gesperrte Datensätze bleiben.', 'grundlage' => 'DB B3']],
     'Data' => ['schicht' => 'basis', 'kurz' => 'Datenklassen, Historie, Maskierung, AHV-Nummer', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
         'angebot' => ['titel' => 'Historie', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält fest, wer wann welches Feld geändert hat. Bei Personendaten steht nur «geändert». Eine eigene Historie des Moduls genügt auch.', 'grundlage' => 'DB A7', 'test_ui' => 'core-protokoll']],
     'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten, Trennung in PostgreSQL', 'suiten' => ['feature', 'integration'], 'abdeckung' => 85, 'msi' => 70,

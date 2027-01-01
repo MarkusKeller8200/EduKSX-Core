@@ -6,6 +6,29 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Ereignisse an andere Module senden (#591):** `Events\EventOutbox` legt ein Ereignis mit der Änderung zusammen ab und stellt es signiert zu, der Reihe nach und
+  mit Wiederholung. Nur Kennungen, keine Inhalte; ab Werk aus. **Migration:** Tag `eduksx-outbox-migrations`. **Im Modul:** Empfänger in `eduksx.outbox` eintragen.
+- **Trennung der Organisationen im Modell (#592):** Trait `Eloquent\BelongsToOrganization`, auch für Aufträge in der Warteschlange. `Testing\AssertsOrganizationScope`
+  findet Modelle ohne Trennung. **Im Modul:** eigenen Trait ersetzen, Schritte in `docs/ANLEITUNG-MANDANTENTRENNUNG.md`.
+- **Löschlauf nach Fristen (#595):** `Retention\RetentionRun` zählt zuerst, prüft Sperren und Frist und hält den Nachweis fest; `eduksx:loeschlauf`, ab Werk aus.
+  **Im Modul:** je Art eine `RetentionCategory` anmelden.
+- **Umzug nach PostgreSQL (#596):** `eduksx:datenbank-umziehen` kopiert eine SQLite-Datei vollständig oder gar nicht, mit Probelauf.
+- **Alle Sitzungen beenden (#596):** `eduksx:sitzungen-beenden` zählt zuerst und beendet erst mit `--ausfuehren`. **Im Modul:** eigene Sitzungen mit
+  `AllSessions::alsoEnd()` anmelden.
+- **Laufende Version anzeigen (#593):** `Platform\AppVersion` liefert Version, Stufe und Build; `eduksx:version-json` schreibt sie für die Oberfläche.
+- **Erscheinungsbild der Schule (#597):** Die Administration gibt Stil, Theme, Dichte und wählbare Themes vor; die eigene Wahl bleibt im Browser. Ab Werk aus,
+  Schalter `eduksx.appearance.enabled`.
+
+### Geändert
+- **Bruch für den Betrieb: Notausgang `anmeldemodus local` (#645, KONZEPT-ANMELDUNG AU4):** Module, die den Rückweg von Ident nicht gehen können, brauchen dafür die Feststellung des
+  Betriebs und einen Ausfall von fünf Arbeitstagen oder die Einstellung. Danach sind alle mit Ident verknüpften Konten gesperrt, auch für Passkeys, bis zwei Personen
+  sie mit `--freigeben` einzeln freigeben. **Migration:** Tag `eduksx-federation-migrations`.
+- **Testmail (#598):** Scheitert sie, nennt die Meldung den Grund: Verbindung, Verschlüsselung, Anmeldung, Absender oder Empfänger.
+- **SMTP-Server (#609):** Server und Port prüft der Core schon beim Speichern, mit Meldung am Feld. `EDUKSX_MAIL_SMTP_NAMES_ONLY=true` verlangt Servernamen statt
+  IP-Adressen. Ein Tippfehler in `EDUKSX_MAIL_SMTP_PRIVATE_HOSTS` öffnet interne Adressen nicht mehr; 6to4-Adressen sind gesperrt.
+- **Testhost (#644):** zeigt die Systemübersicht; Anleitung in `docs/TESTEN.md`.
+
 ## [0.18.0] – 2027-01-01
 
 ### Hinzugefügt

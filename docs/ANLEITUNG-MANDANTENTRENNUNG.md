@@ -21,7 +21,9 @@ Term::query()->acrossOrganizations()->where(…)->delete();             // alle,
   `acrossOrganizations()` begründet ist und dass kein Modell mit `organization_id` den Trait vergisst.
 - **Aufträge** laufen mit der Organisation, die sie eingereiht hat, auch bei jeder Wiederholung; danach gilt wieder die vorherige.
   Ein ohne Organisation eingereihter Auftrag hat keine. Modelle in der Nutzlast lädt der Auftrag nur aus seiner Organisation.
-- **Nicht erfasst:** `DB::table()`, `insert()`, `upsert()` und die Prüfregeln `exists` und `unique`. Dort `organization_id` selbst angeben.
+- **Geladene Modelle** ändern und löschen nur in ihrer eigenen Organisation. `update()`, `increment()` und `upsert()` ändern
+  `organization_id` nie; bei `upsert()` die änderbaren Spalten nennen. `OrganizationContext::run()` gibt keine Abfrage zurück, die erst danach liefe, z. B. `cursor()`.
+- **Nicht erfasst:** `DB::table()`, `insert()`, neue Zeilen aus `upsert()`, die Methoden mit `Quietly` und die Prüfregeln `exists` und `unique`. Dort `organization_id` selbst angeben.
 - **Reihenfolge in Anfragen:** Die Organisation steht vor dem Auflösen der Modelle aus der Adresse fest. Mit `eduksx.organization` ist
   das so; eine eigene Middleware gehört vor `SubstituteBindings`.
 - `RowSecurity::run()` setzt `OrganizationContext` mit: Modell und Datenbank meinen immer dieselbe Organisation.

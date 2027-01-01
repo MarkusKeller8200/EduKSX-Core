@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-01 (Version 1.72, enthalten in Version 0.18.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-01 (Version 1.73, noch nicht veröffentlicht; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -2018,7 +2018,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F142 d | **Bestandsabgleich, Status `unknown` (BA20):** Eine Ablehnung des Moduls gilt nur für das letzte Konto der Verwaltung, höchstens eines je Organisation. Scheitert Schritt 1, folgt für das ganze Konto kein Schritt 2 | Im Test (Core #623) |
 | F142 e | **Übergabe an Ident ohne Schule beim Konto (UE5):** In diesen Modulen gibt es die Übergabe nicht; die Schule vergibt die Rollen in Ident neu, und die Seite «Zuweisungen» sagt es vor dem Anschluss | Im Test (Core #633) |
 | F142 f | **Rückweg von Ident (AU4):** `eduksx:ident-rueckweg`, zu zweit, frühestens nach fünf Arbeitstagen oder bei Einstellung, mit Feststellung des Betriebs und Entscheid der Schulleitung. Alle Konten der Organisation sind gesperrt, bis die Schule sie abgeglichen hat, danach jedes bis zur Prüfung der Identität und zum Umstellen auf Passwort. Ausgenommen sind nur Notfallkonten. Ruhende Rollen bleiben ruhend. Weder ein Token noch ein Ereignis, der Bestandsabgleich oder eine Sicherung stellt die Führung durch Ident wieder her; das Ruheregister kennt dafür die Art `returned`. Löschungen aus Ident werden nur vermerkt | Im Test (Core #632) |
-| F142 g | **`anmeldemodus local`** weist der Core ab, solange Ident eine Organisation führt. Ausnahme: Module, die den Rückweg nicht gehen können (ohne Kontoverwaltung des Core, ohne lokale Zuweisungen oder ohne Schule beim Konto), behalten den bisherigen Notausgang zu zweit. Ob AU4 das so will, ist in EduKSX-Architektur nachzuführen | **ZU PRÜFEN** (Core #632) |
+| F142 g | **`anmeldemodus local`** weist der Core ab, solange Ident eine Organisation führt. Ausnahme: Module, die den Rückweg nicht gehen können (ohne Kontoverwaltung des Core, ohne lokale Zuweisungen oder ohne Schule beim Konto), behalten den bisherigen Notausgang zu zweit. Präzisiert mit F144 g | Entschieden am 01.01.2027 ([Architektur #513](https://github.com/MarkusKeller8200/EduKSX-Architektur/issues/513)); Im Test (Core #632, #645) |
 | F142 h | **Testmatrix (C10 Nr. 5):** `Testing\AssertsRouteMatrix` prüft jede Route eines Moduls ohne Anmeldung, mit zu tiefer Rolle und mit fremder Kennung; eine Route ohne Angabe lässt den Test scheitern | Im Test (Core #631) |
 | F142 i | **Sicherheitsprotokoll auf PostgreSQL:** Einträge entstehen nacheinander (Sperre bis zum Abschluss der Transaktion). Vorher scheiterten unter Last einzelne an der Kette der Prüfwerte | Im Test (Core #619) |
 
@@ -2037,6 +2037,22 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F143 f | **Gelöschte Organisation (AI8):** Die Weisung steht mit der Löschung fest. Herausgegeben oder gelöscht wird erst danach, zu zweit und ohne laufenden Halt. Die Ausnahmen ohne Weisung verlangen zwei Personen der Informationssicherheit der Plattform und ihren Schalter (PP12) | Im Test (Core #437); Aufbewahrung nach Auftragsende **ZU PRÜFEN** (EduKSX-Architektur #22) |
 | F143 g | **Update anstossen:** nur beim Selbst-Hosting, ab Werk aus (Entscheid Markus 01.01.2027). Der Core legt nur einen Auftrag mit Version ab, ohne Person und ohne Image; prüfen, sichern und austauschen ist Sache des Update-Dienstes der Suite | Im Test (Core #98); Update-Dienst: Offen (Suite) |
 | F143 h | **Zweiter Faktor (§3):** `Auth\TwoFactor` ist der gemeinsame Ablauf, `Auth\PurposeConfirmation` die Bestätigung für genau einen Abruf. Module bauen dafür nichts Eigenes mehr | Im Test (Core #594) |
+
+## Entscheide 1.73
+
+**Gemeinsame Bausteine für 0.19.0.** Freigabe von Markus vom 01.01.2027. Grundlage sind KONZEPT-ANMELDUNG AU4, der DB-Standard (B1, B3, B5) und KONZEPT-PLATTFORM S4 der EduKSX-Architektur. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 01.01.2027 gelesen; ihre Auflagen sind eingearbeitet.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E126 | Keine neuen Rechte. Löschlauf, Umzug, Beenden aller Sitzungen und Notausgang gibt es nur auf dem Server, mit Auftrag und Kürzel. Der Umzug in eine Datenbank mit Daten und alles zum Notausgang verlangen zwei Personen. Ergänzt §8o | Im Test (Core #595, #596, #645) |
+| F144 a | **Ereignisse senden (S4):** Ein Ereignis nennt Art und Kennungen, nie Inhalte. Der Empfänger holt die Daten mit seinen eigenen Rechten. Zugestellte verfallen nach 30 Tagen, alle andern nach 90 | Im Test (Core #591) |
+| F144 b | **Trennung im Modell (B1):** Ohne Organisation kein Zugriff. Vorbei führen nur `inOrganization()` und `acrossOrganizations()`; ein Test im Modul verlangt eine Begründung. Eine Zeile wechselt ihre Organisation nie | Im Test (Core #592) |
+| F144 c | **Löschlauf (B3):** Frist und Sperren bestimmt das Modul. Die Frist wird beim Löschen nochmals geprüft, die eingeschränkte Bearbeitung geht vor, ohne Protokoll wird nichts gelöscht. Der Nachweis nennt Art und Anzahl, nie eine Person | Im Test (Core #595) |
+| F144 d | **Umzug der Datenbank:** ganz oder gar nicht, ohne Sitzungen. Der Nachweis steht in der neuen Datenbank | Im Test (Core #596) |
+| F144 e | **Alle Sitzungen beenden:** eine Person genügt, denn es öffnet nichts. Tokens von Servicekonten und Zugangslinks bleiben gültig | Im Test (Core #596) |
+| F144 f | **Mailserver:** eine Regel beim Speichern und beim Verbinden. Die Meldung zu einer Testmail ist fester Text, nie die Antwort des Servers | Im Test (Core #598, #609) |
+| F144 g | **Notausgang (AU4):** Für Module ohne Rückweg gelten dieselben fünf Arbeitstage oder die Einstellung, zwei Entscheide und zwei Personen. Mit Ident verknüpfte Konten und lokale Konten mit Verwaltungsrechten sind gesperrt, auch für den Passkey, bis zwei Personen jedes einzeln freigeben; danach folgen Prüfung der Identität und Lösen der Verknüpfung. Nur die Rückkehr zu Ident hebt die Sperren sonst auf. Präzisiert F142 g | Im Test (Core #645) |
+| F144 h | **Grenze zu F144 g:** Lokale Konten mit Verwaltungsrechten, die beim Wechsel nicht aktiv sind, erkennt der Core nicht. Der Betrieb prüft sie selbst | Im Test (Core #645) |
 
 ## Ausblick
 
