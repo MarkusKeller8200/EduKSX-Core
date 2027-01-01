@@ -43,6 +43,8 @@ final class TableKinds
         'guest_accesses' => TableKind::Helper,          // Zugang ohne Konto (R13): nur Hashes und Verweise, keine Fachdaten
         'guest_access_codes' => TableKind::Helper,
         'guest_access_sessions' => TableKind::Helper,
+        'guest_access_steps' => TableKind::Helper,      // zusätzlicher Code in der Sitzung (#570)
+        'guest_access_entries' => TableKind::Helper,    // Freigabe nach UT9 g (#570)
         'access_assignments' => TableKind::Organization,   // lokale Zuweisungen ohne Ident (Etappe 2b)
         'access_platform_assignments' => TableKind::Helper,   // Plattformrollen ohne Ident (#292): ohne Organisation, eigener Kontext (R45)
         'access_rest_register' => TableKind::Helper,       // Stand des Ruheregisters (#442): eine Zeile, keine Personendaten

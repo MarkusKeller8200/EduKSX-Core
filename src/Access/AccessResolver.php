@@ -66,6 +66,43 @@ final class AccessResolver
     }
 
     /**
+     * Wege für ein nach UT9 b gekennzeichnetes Recht: dieselben Geltungsbereiche wie bei jeder Zuweisung, aber ohne
+     * Modulrolle. Ob der Zugang freigegeben und die Sitzung frisch bestätigt ist, prüft {@see GuestEntries}.
+     *
+     * @internal für {@see GuestEntries}
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  list<ClaimEntry>  $entries  Einträge des einen Zugangs
+     */
+    public static function decideGuestEntry(array $manifest, array $entries, AccessRequest $request, bool $stale): AccessDecision
+    {
+        if (AccessManifest::structureProblems($manifest) !== []) {
+            return new AccessDecision(false, AccessDecision::MANIFEST_INVALID, $request->ability);
+        }
+        if (! AccessManifest::guestEntry($manifest, $request->ability)) {
+            return new AccessDecision(false, AccessDecision::ACTOR, $request->ability);
+        }
+        if ($stale) {
+            return new AccessDecision(false, AccessDecision::STALE, $request->ability);
+        }
+        /** @var array<string, mixed> $ability */
+        $ability = $manifest['abilities'][$request->ability];
+        $rejected = [];
+        foreach ($entries as $entry) {
+            $reason = self::pathProblem($ability, $entry) ?? self::scopeProblem($entry, $request);
+            if ($reason === null) {
+                return new AccessDecision(true, AccessDecision::ALLOWED, $request->ability, [[
+                    'assignment' => $entry->assignment, 'role' => '', 'source_role' => $entry->sourceRole,
+                    'inherited' => false, 'delegated' => false, 'scopes' => $entry->scopes,
+                ]]);
+            }
+            $rejected[] = ['assignment' => $entry->assignment, 'role' => $entry->role, 'reason' => $reason];
+        }
+
+        return new AccessDecision(false, AccessDecision::NO_PATH, $request->ability, [], $rejected);
+    }
+
+    /**
      * Prüfung im Plattformkontext (R45, E61): eigener Claim, keine Organisation, keine Geltungsbereiche. Ein Weg ist
      * ein Eintrag des Claims `eduksx_platform`, dessen Modulrolle das Recht enthält. Rechte einer Organisation werden
      * hier nie erlaubt; ein veralteter Sperrstand der Plattform verweigert alles (E62). Jedes Recht der Plattform verlangt
@@ -306,7 +343,7 @@ final class AccessResolver
         if (! in_array($actor, (array) $ability['actors'], true)) {
             return AccessDecision::ACTOR;
         }
-        // Zugang ohne Konto: nie besonders schützenswerte, privilegierte oder erhöht geschützte Rechte, was auch immer das Manifest sagt (R13, E44; #630)
+        // Zugang ohne Konto: nie besonders schützenswerte, privilegierte oder erhöht geschützte Rechte, was auch immer das Manifest sagt (R13, E44; #630). Die Ausnahme UT9 prüft GuestEntries
         if ($actor === RoleClaim::GUEST && ($ability['protection'] !== 'normal' || $ability['sensitive'] !== false || ($ability[AccessManifest::ELEVATED] ?? false) !== false)) {
             return AccessDecision::ACTOR;
         }

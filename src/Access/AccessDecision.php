@@ -56,6 +56,9 @@ final readonly class AccessDecision implements JsonSerializable
     /** Das Recht verlangt eine frische Bestätigung mit dem zweiten Faktor (R16). */
     public const STEP_UP = 'step_up_required';
 
+    /** Erfassung ohne Konto (UT9): Für diesen Zugang ist das Recht nicht freigegeben, oder es hat sich seither geändert. */
+    public const GUEST_ENTRY = 'guest_entry_inactive';
+
     /** Das Recht hat erhöhten Schutz (E77): Die Person ist nicht mit dem zweiten Faktor angemeldet. */
     public const SECOND_FACTOR = 'second_factor_required';
 

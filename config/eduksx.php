@@ -279,12 +279,18 @@ return [
         'max_days' => 90,                       // längste Laufzeit eines Zugangs, höchstens 90 (E44)
         'code_ttl' => 600,                      // Gültigkeit eines Einmalcodes in Sekunden
         'code_attempts' => 5,                   // Versuche je Code
-        'code_interval' => 60,                  // Sekunden bis zum nächsten Code
+        'code_interval' => 60,                  // Sekunden bis zum nächsten Code, mindestens 30
         'codes_per_day' => 10,                  // Codes je Zugang in 24 Stunden
         'lock_after' => 10,                     // Fehlversuche bis zur Sperre des Zugangs
         'session_idle' => 1800,                 // Sitzung endet nach so vielen Sekunden ohne Anfrage
         'session_max' => 14400,                 // längste Dauer einer Sitzung in Sekunden
         'retention_days' => 30,                 // leere Hülle abgelaufener und widerrufener Zugänge löschen nach so vielen Tagen
+        'step_ttl' => 900,                      // zusätzliche Bestätigung in der Sitzung gilt so viele Sekunden, höchstens 900 (#570)
+        // Werte je Zweck, nur innerhalb derselben Obergrenzen, z. B. ['transition.parent' => ['max_days' => 30, 'session_idle' => 900]]
+        'purposes' => [],
+        // Abgebende Lehrpersonen erfassen besonders schützenswerte Angaben ohne Konto (Architektur UT9, GuestEntries). Erst
+        // einschalten, wenn Rechtsgrundlage, Folgenabschätzung, Vorabkontrolle und Information geklärt sind
+        'sensitive_entry' => filter_var(env('EDUKSX_GUEST_SENSITIVE_ENTRY', false), FILTER_VALIDATE_BOOL),
     ],
 
     /*
