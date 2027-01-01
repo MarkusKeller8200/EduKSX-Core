@@ -2,8 +2,6 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AssignmentRefused;
@@ -11,6 +9,7 @@ use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Access\ScopeTypes;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,8 +78,7 @@ final class AccessProposalsController
             }
             $data = $check->validated();
             $type = (string) $data['bereich_typ'];
-            $until = is_string($data['gueltig_bis'] ?? null) && $data['gueltig_bis'] !== ''
-                ? new DateTimeImmutable($data['gueltig_bis'].' 23:59:59', new DateTimeZone('UTC')) : null;   // der genannte Tag gilt noch ganz
+            $until = Days::until(is_string($data['gueltig_bis'] ?? null) ? $data['gueltig_bis'] : null);
             $basis = is_string($data['grundlage'] ?? null) && trim($data['grundlage']) !== '' ? trim($data['grundlage']) : null;
             RoleProposals::confirm($id, $who['account'], [$type => $type === 'organization' ? $who['organization'] : (string) ($data['bereich_wert'] ?? '')], $until, $basis);
         } catch (AssignmentRefused $e) {

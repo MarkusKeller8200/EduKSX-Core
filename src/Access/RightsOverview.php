@@ -5,6 +5,7 @@ namespace EduKSX\Core\Access;
 use DateTimeImmutable;
 use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
@@ -225,8 +226,8 @@ final class RightsOverview
                     $rights[] = self::ability($texts, (string) $ability, $manifest);
                 }
             }
-            $roles[] = [...self::role($texts, $role), 'origin' => $entry['origin'], 'valid_from' => self::day($entry['from']),
-                'valid_until' => self::lastDay($entry['until']), 'rights' => array_values(array_unique($rights))];
+            $roles[] = [...self::role($texts, $role), 'origin' => $entry['origin'], 'valid_from' => Days::of($entry['from']),
+                'valid_until' => Days::lastDay($entry['until']), 'rights' => array_values(array_unique($rights))];
         }
 
         return [$roles, $hasAccessRole];
@@ -267,8 +268,8 @@ final class RightsOverview
         $out = [];
         foreach (self::ordered($found) as $role => $reasons) {
             foreach ($reasons as $entry) {
-                $out[] = [...self::role($texts, $role), 'reason' => $entry['reason'], 'since' => self::day($entry['since']),
-                    'valid_from' => self::day($entry['from']), 'valid_until' => self::lastDay($entry['until'])];
+                $out[] = [...self::role($texts, $role), 'reason' => $entry['reason'], 'since' => Days::of($entry['since']),
+                    'valid_from' => Days::of($entry['from']), 'valid_until' => Days::lastDay($entry['until'])];
             }
         }
 
@@ -285,7 +286,7 @@ final class RightsOverview
         if (AccessState::sourceOf($claim) !== AccessState::IDENT || ! AccessSession::accepts($claim)) {
             return [];
         }
-        $today = self::day(now('UTC')->toDateTimeImmutable());
+        $today = Days::today();
         $found = [];
         foreach ($claim->suspended as $each) {
             if ($each['until'] >= $today) {
@@ -513,16 +514,5 @@ final class RightsOverview
     private static function time(mixed $time): ?DateTimeImmutable
     {
         return is_string($time) && $time !== '' ? new DateTimeImmutable(substr($time, 0, 19), new DateTimeZone('UTC')) : null;
-    }
-
-    private static function day(?DateTimeImmutable $time): ?string
-    {
-        return $time?->setTimezone(new DateTimeZone((string) config('app.timezone', 'UTC')))->format('Y-m-d');
-    }
-
-    /** Letzter Tag, an dem die Rolle gilt: Das Ende ist exklusiv (R18). */
-    private static function lastDay(?DateTimeImmutable $until): ?string
-    {
-        return self::day($until?->modify('-1 second'));
     }
 }

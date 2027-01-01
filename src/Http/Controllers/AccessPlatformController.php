@@ -4,7 +4,6 @@ namespace EduKSX\Core\Http\Controllers;
 
 use Closure;
 use DateTimeImmutable;
-use DateTimeZone;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAudit;
 use EduKSX\Core\Access\Assignment;
@@ -14,6 +13,7 @@ use EduKSX\Core\Access\PlatformRelease;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -233,7 +234,7 @@ final class AccessPlatformController
     /** Der genannte Tag gilt noch ganz. */
     private static function endOf(string $day): DateTimeImmutable
     {
-        return new DateTimeImmutable($day.' 23:59:59', new DateTimeZone('UTC'));
+        return Days::until($day) ?? throw new LogicException('Das Ende fehlt.');
     }
 
     private function back(): RedirectResponse

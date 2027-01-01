@@ -15,6 +15,7 @@ use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Access\RoleProposals;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -261,6 +262,24 @@ final class AccessAdminTest extends TestCase
         $this->post('/rechte/zuweisungen/'.$id.'/entziehen', self::seen($id), self::as('konto-2'))->assertSessionHasErrors('bestaetigt');   // endgültig: nur mit Bestätigung
         $this->post('/rechte/zuweisungen/'.$id.'/entziehen', self::seen($id, ['bestaetigt' => '1']), self::as('konto-2'))->assertSessionHasNoErrors();
         $this->assertSame(Assignments::REVOKED, Assignments::state($id));
+    }
+
+    /** #654: «bis und mit» endet um Mitternacht Schweizer Zeit, «ab heute» gilt sofort; die Seite nennt den gewählten Tag. */
+    public function test_assignment_ends_at_local_midnight(): void
+    {
+        self::role('konto-2', 'org_admin');
+        $form = fn (string $account, string $until): array => ['konto' => $account, 'rolle' => 'pedagogy.teacher', 'bereich_typ' => 'site', 'bereich_wert' => 'site-nord', 'gueltig_ab' => Days::today(), 'gueltig_bis' => $until];
+        foreach (['konto-31' => ['2027-07-31', '2027-07-31 22:00:00'], 'konto-32' => ['2027-01-31', '2027-01-31 23:00:00']] as $account => [$day, $end]) {
+            $this->post('/rechte/zuweisungen', $form($account, $day), self::as('konto-1'))->assertSessionHasNoErrors();
+            $row = DB::table('access_assignments')->where('subject', $account)->first();
+            $this->assertNotNull($row);
+            $this->assertSame([now('UTC')->format('Y-m-d H:i:s'), $end], [substr((string) $row->valid_from, 0, 19), substr((string) $row->valid_until, 0, 19)]);
+            $this->post('/rechte/zuweisungen/konto', ['konto' => $account], self::as('konto-1'))->assertOk()->assertSee($day);
+        }
+        DB::table('access_assignments')->where('subject', 'konto-32')->update(['valid_until' => '2027-07-31 23:59:59']);   // vor 0.21.0 vergeben
+        $this->post('/rechte/zuweisungen/konto', ['konto' => 'konto-32'], self::as('konto-1'))->assertOk()->assertSee('2027-07-31')->assertDontSee('2027-08-01');
+        $this->post('/rechte/zuweisungen', $form('konto-33', '2027-02-31'), self::as('konto-1'))->assertSessionHasErrors('gueltig_bis');
+        $this->assertSame(0, DB::table('access_assignments')->where('subject', 'konto-33')->count());
     }
 
     /** R25, R32: Die eigene Zuweisung ist ein Antrag; nur eine andere Person sieht die Schaltfläche und genehmigt. */

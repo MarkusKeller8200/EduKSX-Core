@@ -3,8 +3,8 @@
 namespace EduKSX\Core\Access;
 
 use DateTimeImmutable;
-use DateTimeZone;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
@@ -110,7 +110,7 @@ final class ModuleRoles
 
     /**
      * Daten der Seite, in der Form `RoleAssignmentsData` von EduKSX-UI. Entweder `data` oder `problem` ist gesetzt. Tage als
-     * `JJJJ-MM-TT` in der Zeitzone der Anwendung, ein Ende ist der letzte Tag. Personen ohne Verknüpfung mit Ident fehlen.
+     * `JJJJ-MM-TT` in der Zeitzone der Schule, ein Ende ist der letzte Tag. Personen ohne Verknüpfung mit Ident fehlen.
      *
      * @return array{data: array{organization: array{name: string}, people: list<array{id: string, name: string, self: bool, roles: list<array{role: string, name: string, description: string|null, sources: list<array{origin: string, valid_from: string|null, valid_until: string|null}>, state: string, pending: string|null, suspension: array{since: string, until: string}|null, actions: list<string>}>, assignable: list<string>}>, assignable_roles: list<array{role: string, name: string, description: string|null, second_person: bool}>, review_pending: bool, limits: array{earliest_end: string, assign_until: string, suspend_alone_until: string, suspend_until: string}, contact: array{type: string, value: string}|null}|null, problem: string|null, more: bool}
      *
@@ -424,7 +424,7 @@ final class ModuleRoles
     }
 
     /**
-     * Zeitpunkt aus der Antwort als Tag in der Zeitzone der Anwendung; ein Ende ist exklusiv und wird zum letzten Tag.
+     * Zeitpunkt aus der Antwort als Tag in der Zeitzone der Schule; ein Ende ist exklusiv und wird zum letzten Tag.
      *
      * @throws IdentAccessFailed
      */
@@ -436,7 +436,7 @@ final class ModuleRoles
         self::expect(is_string($time) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/D', $time) === 1 && strtotime($time) !== false);
         $moment = new DateTimeImmutable($time);
 
-        return ($end ? $moment->modify('-1 second') : $moment)->setTimezone(new DateTimeZone((string) config('app.timezone', 'UTC')))->format('Y-m-d');
+        return $end ? Days::lastDay($moment) : Days::of($moment);
     }
 
     /** @phpstan-assert-if-true string $day */

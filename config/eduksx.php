@@ -669,6 +669,11 @@ return [
     ],
 
     /*
+    | Zeitzone der Schule (#654, Data\Days): In ihr beginnen und enden Tage wie «gültig bis und mit 31.07.». Gespeichert wird in UTC.
+    */
+    'timezone' => env('EDUKSX_TIMEZONE', 'Europe/Zurich'),
+
+    /*
     | Umleitung auf dev und test (#648, Mail\MailRedirect): von selbst ein, in der Produktion immer aus. Empfänger ausserhalb der
     | erlaubten Domains gehen an `to`; ohne `to` entfallen sie. Domains mit Komma getrennt: «.example» = alle darunter,
     | «schule.ch» = genau diese, «a@schule.ch» = nur diese Adresse.

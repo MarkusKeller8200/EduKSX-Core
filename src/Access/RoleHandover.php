@@ -5,6 +5,7 @@ namespace EduKSX\Core\Access;
 use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Security\SecurityLog;
@@ -50,9 +51,6 @@ final class RoleHandover
 
     /** Gründe, warum etwas nicht übergeben wird. */
     public const REASONS = ['not_linked', 'emergency', 'blocked', 'too_old', 'ending', 'scope', 'no_role', 'not_released'];
-
-    /** Tage zählt Ident in dieser Zeitzone; das Enddatum dort gilt bis Mitternacht. */
-    private const TIMEZONE = 'Europe/Zurich';
 
     public const NOT_POSSIBLE = 'not_possible';
 
@@ -222,12 +220,6 @@ final class RoleHandover
         return Assignments::sharp($row) ? $led : $led->addDays(LocalStanding::TRANSITION_DAYS);
     }
 
-    /** Letzter ganzer Tag bis zum bisherigen Ende, nie länger (UE5); ein Ende um 23:59:59 zählt als Tagesende. */
-    private static function lastDay(CarbonImmutable $end): string
-    {
-        return $end->addSecond()->setTimezone(self::TIMEZONE)->startOfDay()->subDay()->format('Y-m-d');
-    }
-
     /**
      * @return array{0: array<string, array{subject: string, name: string, role: string, role_key: string, until: string|null, dormant: bool}>, 1: list<array{name: string, role: string, reason: string}>}
      */
@@ -238,7 +230,7 @@ final class RoleHandover
             return [[], []];
         }
         $now = CarbonImmutable::now('UTC');
-        $today = $now->setTimezone(self::TIMEZONE)->format('Y-m-d');
+        $today = Days::today();
         $time = $now->format('Y-m-d H:i:s');
         $rows = DB::table(self::TABLE)->where('organization_id', $organization)->where('actor', Assignment::PERSON)
             ->whereIn('state', [Assignments::ACTIVE, Assignments::SUSPENDED])->whereNull('delegated_from')->whereNotNull('function_role')
@@ -276,7 +268,7 @@ final class RoleHandover
                 $row->state === Assignments::SUSPENDED || AccessState::isBlocked($organization, AccessState::ACCOUNT, $account) || AccessState::isBlocked($identOrganization, AccessState::ACCOUNT, $subject)
                     || AccessState::isBlocked($organization, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL) || AccessLocks::roleBlocked($organization, $role) => 'blocked',
                 $since->addDays(self::DORMANT_DAYS)->lessThanOrEqualTo($now) => 'too_old',
-                $until !== null && self::lastDay($until) < $today => 'ending',
+                $until !== null && Days::lastWholeDay($until) < $today => 'ending',   // in Ident nie länger als bisher (UE5)
                 // Ident kennt nur die Schule selbst, keine Klassen oder Standorte des Moduls (UE4, UE12)
                 ! is_array($scopes) || array_keys($scopes) !== ['organization'] || ! is_string($scopes['organization']) || strtolower($scopes['organization']) !== $organization => 'scope',
                 $given === [] => 'no_role',
@@ -302,7 +294,7 @@ final class RoleHandover
                     continue;
                 }
                 $best["{$account}|{$each}"] = ['until' => $until, 'key' => $row->id.'.'.$each, 'entry' => ['subject' => $subject, 'name' => $names[$account], 'role' => $labels[$each], 'role_key' => $each,
-                    'until' => $until === null ? null : self::lastDay($until), 'dormant' => $since->lessThanOrEqualTo($now)]];
+                    'until' => $until === null ? null : Days::lastWholeDay($until), 'dormant' => $since->lessThanOrEqualTo($now)]];
             }
         }
         foreach ($best as $each) {

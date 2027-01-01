@@ -2,8 +2,6 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use EduKSX\Core\Access\AccessActor;
 use EduKSX\Core\Access\AccessAdmin;
 use EduKSX\Core\Access\AccessAdministration;
@@ -21,6 +19,7 @@ use EduKSX\Core\Access\LocalAssignmentDesk;
 use EduKSX\Core\Access\RoleHandover;
 use EduKSX\Core\Access\StepReason;
 use EduKSX\Core\Access\StepRefused;
+use EduKSX\Core\Data\Days;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -93,12 +92,10 @@ final class AccessAssignmentsController
             'gueltig_ab' => __('eduksx::access.assignment_from'), 'gueltig_bis' => __('eduksx::access.assignment_until'),
             'grundlage' => __('eduksx::access.assignment_basis'),
         ]);
-        $utc = new DateTimeZone('UTC');
-        $until = is_string($data['gueltig_bis'] ?? null) && $data['gueltig_bis'] !== '' ? new DateTimeImmutable($data['gueltig_bis'].' 23:59:59', $utc) : null;   // der genannte Tag gilt noch ganz
         $basis = is_string($data['grundlage'] ?? null) && trim($data['grundlage']) !== '' ? trim($data['grundlage']) : null;
         try {
             $granted = $this->desk->request($who, new AssignmentWish((string) $data['konto'], (string) $data['rolle'], (string) $data['bereich_typ'],
-                is_string($data['bereich_wert'] ?? null) ? $data['bereich_wert'] : null, new DateTimeImmutable($data['gueltig_ab'].' 00:00:00', $utc), $until, $basis));
+                is_string($data['bereich_wert'] ?? null) ? $data['bereich_wert'] : null, Days::from((string) $data['gueltig_ab']), Days::until(is_string($data['gueltig_bis'] ?? null) ? $data['gueltig_bis'] : null), $basis));
         } catch (StepRefused $e) {
             if ($e->signIn !== null) {
                 return redirect($e->signIn)->withHeaders(self::HEADERS);

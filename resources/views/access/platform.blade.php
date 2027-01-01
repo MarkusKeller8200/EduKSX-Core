@@ -72,7 +72,7 @@
                         <th scope="row" id="p-{{ $item['id'] }}">{{ $item['subject'] }}</th>
                         <td>{{ $item['role'] }}</td>
                         <td>{{ $item['dormant'] !== null ? __('eduksx::access.assignment_status_dormant').': '.__('eduksx::access.dormant_reason_'.$item['dormant']).', '.__('eduksx::access.dormant_since', ['date' => $item['dormant_since']->format('Y-m-d')]) : __('eduksx::access.platform_state_'.$item['state']) }}</td>
-                        <td>{{ $item['tier'] === 'emergency' ? '–' : $item['valid_until']->format('Y-m-d') }}</td>
+                        <td>{{ $item['tier'] === 'emergency' ? '–' : \EduKSX\Core\Data\Days::lastDay($item['valid_until']) }}</td>
                         <td>{{ $item['review_due']?->format('Y-m-d') ?? '–' }}</td>
                         <td>
                             @if ($item['state'] === 'requested' && $own)
