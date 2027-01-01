@@ -18,9 +18,21 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, dazu #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #666 und #667 | freigegeben (01.01.2027, unten) bis auf #422, #585, #666 und #667; #657 bis #659 kamen per Kachel «Zusammenlegen als 0.21.0» dazu; Release mit eigener Kachel | In Arbeit |
-| 0.22.0 – noch ohne Thema | #669 | noch `triage`; #657, #658 und #659 sind in 0.21.0 | Offen |
+| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten) bis auf #422 und #585; #657 bis #659 kamen per Kachel «Zusammenlegen als 0.21.0» dazu, #666, #667 und #669 mit einer weiteren Kachel; Release mit eigener Kachel | In Arbeit |
+| 0.22.0 – noch ohne Thema | – | #657, #658, #659 und #669 sind in 0.21.0 | Offen |
 | 0.23.0 – Schnittstellen und Dokumente | #650, #651, #655 | alle noch `triage` | Offen |
+
+### Nacharbeiten in 0.21.0 (01.01.2027)
+
+Freigabe von Markus per Kachel vom 01.01.2027 («#666, #667 und #669 in 0.21.0»). Ein gemeinsamer Pull Request, ein Commit je Issue; der Merge braucht eine eigene Kachel.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #666 | `StrictSchema::makeStrict()` und eine Migration; ein Test prüft alle Tabellen des Core | In Arbeit |
+| #667 | Warnung und Abweisung in der Produktion, per Kachel «Abweisen» (F148 a) | In Arbeit |
+| #669 | `Days::period()` für Filter und Halte (F148 b) | In Arbeit |
+
+Nummern: vergeben sind Rollenkonzept 1.77, F148, PROJEKTSTAND 121. Nächste: 1.78, E130, F149, Risiko 75, O64, PROJEKTSTAND 122.
 
 ### Papierkorb, Auskunft und Inhaltsregeln, auch in 0.21.0 (01.01.2027)
 
@@ -40,7 +52,7 @@ gemeinsamer Pull Request (671), ein Commit je Issue. Die Veröffentlichung brauc
 | EduKSX-Architektur: Status von B3, B8 und B2b AS1 bis AS6 nachführen | Offen |
 | Zulässigkeit des stillen Zurückhaltens und zuständige Stelle (O62, O63) | Offen |
 
-Nummern: vergeben sind Rollenkonzept 1.76, E129, F147, Risiken 70 bis 74, O62 und O63, PROJEKTSTAND 120. Nächste: 1.77, E130, F148, Risiko 75, O64, PROJEKTSTAND 121.
+Nummern: vergeben sind Rollenkonzept 1.76, E129, F147, Risiken 70 bis 74, O62 und O63, PROJEKTSTAND 120.
 
 ### Freigabe für 0.21.0 (01.01.2027)
 
@@ -62,8 +74,8 @@ mit eigener Kachel; das Release braucht ebenfalls eine eigene Kachel.
 | Glossary, Portal und Codex: eigene Middleware für `no-store` entfernen, Verlauf von Inertia verschlüsseln | Offen |
 | Betrieb: `EDUKSX_MAIL_REDIRECT_TO` auf dev und test eintragen, Zugang und Frist des Postfachs regeln (O60) | Offen |
 | EduKSX-Architektur #518: KONZEPT-PROTOKOLLIERUNG §5 und §6 nachführen | Offen |
-| Filter in Protokoll und Halt in Schweizer Zeit (#669) | Offen |
-| Tabelle auf SQLite nicht STRICT (#666), Meldungen zu heiklen Befehlen ohne Mailversand (#667) | Offen |
+| Filter in Protokoll und Halt in Schweizer Zeit (#669) | In Arbeit |
+| Tabelle auf SQLite nicht STRICT (#666), Meldungen zu heiklen Befehlen ohne Mailversand (#667) | In Arbeit |
 
 Nummern: vergeben sind Rollenkonzept 1.75, E128, F146, Risiken 65 bis 69, O58 bis O61 und PROJEKTSTAND 119. Nächste: 1.76, E129, F147, Risiko 70, O62, PROJEKTSTAND 120.
 

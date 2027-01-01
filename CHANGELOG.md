@@ -16,7 +16,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   an `EDUKSX_MAIL_REDIRECT_TO`. Von selbst ein; ohne Adresse entfallen die Mails. **Im Betrieb von dev und test:** Adresse eintragen. **Im Modul:** nach der
   Umleitung keine Empfänger mehr ergänzen (eigene Listener auf `MessageSending`).
 - **Tage in Schweizer Zeit (#654):** `Data\Days` rechnet «gültig ab» und «bis und mit» in der Zeitzone der Schule (`EDUKSX_TIMEZONE`, Vorgabe Europe/Zurich). **Im Modul:** eigene
-  Umrechnung ersetzen.
+  Umrechnung ersetzen. `Days::period()` liefert den Zeitraum «von … bis und mit …» für einen Filter (#669).
 - **Papierkorb (#657):** `Trash\Trash` zeigt Gelöschtes mehrerer Tabellen in einer Liste und stellt es wieder her; nach 30 Tagen (`EDUKSX_TRASH_DAYS`) löscht der Löschlauf endgültig.
   **Im Modul:** Trait `Trashable`, je Art eine `TrashKind`, Spalte `deleted_by_id`; `eduksx.retention.enabled` einschalten.
 - **Auskunft «alle Daten einer Person» (#658):** `Disclosure\PersonalData` stellt alle Daten zu einem Konto zusammen, für die Person selbst oder durch die Administration auf ein Gesuch. Der
@@ -34,6 +34,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx.security_headers.no_store_when_authenticated`. **Im Modul:** eigene Middleware dafür entfernen; mit Inertia zusätzlich `history.encrypt` einschalten und beim
   Abmelden `Inertia::clearHistory()` aufrufen.
 - **Zuweisungen (#654):** Beginn und Ende gelten in Schweizer Zeit statt in UTC. Bestehende Enden um 23:59:59 UTC bleiben und gelten als ganzer Tag.
+- **Protokoll und Halt (#669):** Filter und Zeitraum eines Halts zählen Tage in Schweizer Zeit statt in UTC. Bestehende Halte behalten ihre Einträge; die Zeitpunkte in Listen und
+  Export bleiben in UTC.
+- **Heikle Befehle ohne Mailversand (#667):** Gibt der Versandweg nichts hinaus (`MAIL_MAILER=array` oder `log`), warnen Befehl und Systemseite. Schritte mit zwei Personen
+  werden in der Produktion dann abgewiesen, wie ohne Funktionsadresse. **Im Betrieb:** Mailversand einrichten, bevor solche Befehle nötig werden. **Im Modul:** Tests, die solche
+  Befehle als Produktion laufen lassen, setzen `mail.default` auf `smtp` und `Mail::fake()`.
+
+### Behoben
+- **Tabelle auf SQLite nicht STRICT (#666):** `service_account_audit_holds` besteht jetzt den Konformitätstest, auch wenn sie schon Einträge hat. **Migration:** Tag
+  `eduksx-service-account-migrations`. Für eigene Tabellen gibt es `StrictSchema::makeStrict()`.
 
 ## [0.20.0] – 2027-01-01
 

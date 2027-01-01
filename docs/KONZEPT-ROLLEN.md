@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-01 (Version 1.76, noch nicht veröffentlicht; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-01 (Version 1.77, noch nicht veröffentlicht; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -2079,7 +2079,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | E128 | Keine neuen Rechte. Das Löschregister wird nur auf dem Server angewendet; der Notfallweg verlangt eine Geschäftsnummer | Im Test (Core #653) |
 | F146 a | **Zurückgespielte Datenbank:** Der Core bemerkt, wenn die Datenbank die letzten Löschungen nicht kennt, und hält das Modul an. Er wendet das Register nie von selbst an. Weiter laufen nur Lebenszeichen und die Läufe, die Rechte beenden | Im Test (Core #653) |
 | F146 b | **Notfallweg:** Ein fehlendes, gekürztes oder unlesbares Register wird beiseitegelegt und neu begonnen. Ältere Sicherungen sind danach gesperrt. Was fehlte, gleicht eine Person ab | Im Test (Core #653) |
-| F146 c | **Tage:** Beginn und Ende einer Zuweisung gelten in der Zeitzone der Schule, das Ende «bis und mit». Bestehende Enden um 23:59:59 UTC bleiben (Entscheid Markus 01.01.2027, Kachel «Stehen lassen»). Filter in Protokoll und Halt rechnen noch in UTC (Core #669) | Im Test (Core #654) |
+| F146 c | **Tage:** Beginn und Ende einer Zuweisung gelten in der Zeitzone der Schule, das Ende «bis und mit». Bestehende Enden um 23:59:59 UTC bleiben (Entscheid Markus 01.01.2027, Kachel «Stehen lassen»). Filter in Protokoll und Halt: F148 b | Im Test (Core #654) |
 | F146 d | **Ausnahmen im Protokoll:** nur Art und Stelle; der Text maskiert und gekürzt nur bei befristetem Debug der Organisation (Entscheid Markus 01.01.2027, Kachel «Nur Art und Stelle, Text befristet») | Im Test (Core #649) |
 | F146 e | **Mails auf dev und test:** von selbst umgeleitet, in der Produktion nie (Entscheid Markus 01.01.2027, Kachel «Ja, von selbst») | Im Test (Core #648) |
 | F146 f | **Angemeldete Seiten:** Der Browser bewahrt sie ab Werk nicht auf, auch nicht in der Sitzung ohne Konto (Entscheid Markus 01.01.2027, Kachel «Ja, ab Werk») | Im Test (Core #656) |
@@ -2097,6 +2097,15 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F147 d | **Nachweis:** Jede Ausgabe und jeder abgewiesene Versuch stehen im Sicherheitsprotokoll, 5 Jahre, ohne Inhalt | Im Test (Core #658) |
 | F147 e | **Papierkorb:** 30 Tage, einstellbar nur in der Umgebung. Sehen und wiederherstellen verlangen dasselbe Recht; bei eingeschränkter Bearbeitung nur sehen | Im Test (Core #657) |
 | F147 f | **Inhaltsregeln:** ab Werk nur melden, keine Meldeadresse (Entscheid Markus 01.01.2027, Kachel «Nein, Module entfernen ihre Adresse»); Trusted Types dabei (Kachel «Jetzt, ab Werk nur melden») | Im Test (Core #659) |
+
+## Entscheide 1.77
+
+**Nacharbeiten für Version 0.21.0.** Freigabe von Markus vom 01.01.2027 per Kachel «#666, #667 und #669 in 0.21.0».
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| F148 a | **Meldung ohne Mailversand** (ergänzt F136 f): Gibt der Versandweg nichts hinaus, warnen Befehl und Systemseite. Schritte mit zwei Personen werden in der Produktion abgewiesen, auch bei Notfallkonten, wie ohne Funktionsadresse (Entscheid Markus 01.01.2027, Kachel «Abweisen»). Ein Notfallkonto sperren geht weiterhin immer (F136 g) | Im Test (Core #667) |
+| F148 b | **Tage in Protokoll und Halt** (ergänzt F146 c): Filter und Zeitraum eines Halts zählen ganze Tage in der Zeitzone der Schule. Ein bestätigter Halt behält die Einträge, die er erfasst hat; ein offener Antrag gilt ab dem Update in Schweizer Zeit. Zeitpunkte erscheinen weiterhin in UTC | Im Test (Core #669) |
 
 ## Ausblick
 
