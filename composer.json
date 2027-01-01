@@ -16,6 +16,7 @@
     },
     "conflict": {
         "anthropic-ai/sdk": "<1.25",
+        "php-http/discovery": "<1.19",
         "web-auth/webauthn-lib": "<5.3.18"
     },
     "suggest": {
