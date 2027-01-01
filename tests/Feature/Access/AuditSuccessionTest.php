@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use RuntimeException;
 
 /** Protokoll gelöschter Organisationen (#437, KONZEPT-ROLLEN §8g AI8). Nur erfundene Referenzen und Geschäftsnummern. */
 final class AuditSuccessionTest extends TestCase
@@ -183,6 +184,7 @@ final class AuditSuccessionTest extends TestCase
         $refused('loeschen', 'gelöscht bzw. geschlossen');
         $command('schliessen')->assertSuccessful()->run();
         $this->assertRefused('Weisung der Schule', fn () => AuditSuccession::requestHandover(self::claim('pruefer-1'), self::ORG, self::CASE));
+        $refused('weisung-herausgabe', 'steht fest');
         $command('loeschen')->expectsOutputToContain('Einträge geleert')->assertSuccessful()->run();
         $this->assertSame(0, DB::table(SecurityLog::table())->where('organization_id', self::ORG)->whereNull('erased_at')->count());
         $this->assertTrue(SecurityLog::verify()['valid'], 'Kette bleibt prüfbar');
@@ -192,9 +194,28 @@ final class AuditSuccessionTest extends TestCase
     public function test_weisung_herausgabe(): void
     {
         $command = fn (string $step, array $more = []) => $this->twoPeople('eduksx:schulprotokoll', ['organisation' => self::ORG, 'schritt' => $step, '--auftrag' => 'GS-2027-3', ...$more]);
+        $refused = fn (string $text, string $folder) => $this->artisan('eduksx:schulprotokoll', ['organisation' => self::ORG, 'schritt' => 'herausgeben', '--ordner' => $folder, '--auftrag' => 'GS-2027-3', '--kuerzel' => 'ab'])
+            ->expectsOutputToContain($text)->assertFailed()->run();
         $command('weisung-herausgabe')->assertSuccessful()->run();
+        $refused('gelöscht bzw. geschlossen', $this->folder);
         $command('schliessen')->assertSuccessful()->run();
+        config(['filesystems.links' => [public_path('storage') => $this->folder]]);
+        $refused('öffentlichen Dateien', $this->folder);
+        config(['filesystems.links' => []]);
         $this->artisan('eduksx:schulprotokoll', ['organisation' => self::ORG, 'schritt' => 'herausgeben', '--auftrag' => 'GS-2027-3', '--kuerzel' => 'ab'])->expectsOutputToContain('--ordner')->assertFailed()->run();
+        $broken = true;
+        $this->app['db']->connection()->beforeExecuting(function (string $query, array $bindings) use (&$broken): void {
+            if ($broken && in_array('access.audit.handed_over', $bindings, true)) {
+                throw new RuntimeException('Protokoll voll');
+            }
+        });
+        try {
+            $command('herausgeben', ['--ordner' => $this->folder])->run();
+            $this->fail('ohne Nachweis herausgegeben');
+        } catch (RuntimeException) {
+            $this->assertSame([], glob($this->folder.'/*') ?: [], 'keine Personendaten als Rest');
+        }
+        $broken = false;
         $command('herausgeben', ['--ordner' => $this->folder])->expectsOutputToContain('2 Einträge')->assertSuccessful()->run();
         $this->assertStringContainsString('login.failed', (string) file_get_contents($this->folder.'/protokoll.csv'));
         $this->assertSame('0600', substr(sprintf('%o', (int) fileperms($this->folder.'/protokoll.csv')), -4));

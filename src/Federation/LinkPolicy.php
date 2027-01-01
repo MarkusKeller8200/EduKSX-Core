@@ -60,7 +60,7 @@ final class LinkPolicy
     {
         $account = $login !== '' ? $accounts->findByLogin($login) : null;
         // ohne Konto gleiche Arbeit wie bei einem bekannten Konto, damit die Antwortzeit nichts verrät
-        $passwordOk = $account !== null ? $accounts->verifyPassword($account, $password) : password_verify($password, self::BLIND_HASH);
+        $passwordOk = $account !== null ? $accounts->verifyPassword($account, $password) : self::blindCheck($password);
         if ($account === null || ! $passwordOk || $accounts->isLocked($account)) {
             throw FederationFailed::because('link_refused');
         }
@@ -73,5 +73,11 @@ final class LinkPolicy
         }
 
         return $account;
+    }
+
+    /** @internal Gleiche Arbeit wie bei einem bekannten Konto; kein Passwort passt. */
+    public static function blindCheck(#[\SensitiveParameter] string $password): bool
+    {
+        return password_verify($password, self::BLIND_HASH);
     }
 }

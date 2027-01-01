@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /** Update aus der Administration anstossen (#98), nur beim Selbst-Hosting. */
 final class UpdateJobsTest extends TestCase
@@ -137,8 +138,29 @@ final class UpdateJobsTest extends TestCase
             $this->assertSame($expected, UpdateJobs::current()['state'] ?? null);
         }
         $this->travel(25)->hours();
+        file_put_contents("{$this->folder}/stand/{$id}.json", json_encode(['id' => $id, 'state' => 'running']));
+        $this->assertSame('running', UpdateJobs::current()['state'] ?? null);
+        $this->travel(24)->hours();
+        $this->assertSame('failed', UpdateJobs::current()['state'] ?? null, 'hängt: sperrt nicht auf Dauer');
+        unlink("{$this->folder}/stand/{$id}.json");
         $this->assertSame('expired', UpdateJobs::current()['state'] ?? null);
         $this->assertDenied('nicht mehr zurückziehen', fn () => UpdateJobs::cancel($this->request(), $id));
         $this->assertNotSame($id, UpdateJobs::request($this->request(), $target), 'neuer Auftrag nach dem Verfall');
+    }
+
+    public function test_ohne_nachweis_kein_auftrag(): void
+    {
+        $this->app['db']->connection()->beforeExecuting(function (string $query): void {
+            if (str_starts_with($query, 'insert into "'.SecurityLog::table())) {
+                throw new RuntimeException('Protokoll voll');
+            }
+        });
+        try {
+            UpdateJobs::request($this->request(), $this->version(0, 1));
+            $this->fail('ohne Nachweis beauftragt');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('Protokoll voll', $e->getMessage());
+        }
+        $this->assertSame([], glob($this->folder.'/auftraege/*') ?: []);
     }
 }

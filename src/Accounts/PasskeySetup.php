@@ -223,7 +223,7 @@ final class PasskeySetup
     {
         $account = $this->granted($request)[1];
 
-        return Passkeys::registrationOptions($request, $account->id, $account->email);
+        return Passkeys::registrationOptions($request, $account->id, $account->email, confirmed: true);
     }
 
     /**
