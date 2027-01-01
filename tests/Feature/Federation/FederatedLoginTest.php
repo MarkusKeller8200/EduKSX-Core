@@ -3,11 +3,14 @@
 namespace EduKSX\Core\Tests\Feature\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\LinkPolicy;
+use EduKSX\Core\Tests\Fixtures\SoftAuthenticator;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -35,12 +38,14 @@ final class FederatedLoginTest extends TestCase
     protected function defineDatabaseMigrations(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/federation');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/passkeys');
     }
 
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
+        $app['config']->set('app.url', 'https://schule.example');
         $app['config']->set('eduksx.federation.routes', true);
         $app['config']->set('eduksx.federation.providers', ['gen' => ['kind' => 'generic', 'issuer' => self::ISSUER, 'client_id' => 'client-1']]);
     }
@@ -84,6 +89,51 @@ final class FederatedLoginTest extends TestCase
     {
         $response = FederatedLogin::complete($this->request(), $identity ?? $this->identity(), $this->accounts);
         $this->assertStringEndsWith('/anmelden/extern/verknuepfen', (string) $response->headers->get('Location'));
+    }
+
+    private function passkey(string $accountId): SoftAuthenticator
+    {
+        $device = new SoftAuthenticator;
+        $request = $this->request();
+        Passkeys::register($request, $accountId, $device->register(Passkeys::registrationOptions($request, $accountId, 'a')), 'Laptop');
+
+        return $device;
+    }
+
+    /** PP8, #424: Unter der Passkey-Pflicht bestätigt der Passkey das Konto; das richtige Passwort klingt wie ein falsches. */
+    public function test_unter_der_passkey_pflicht_bestaetigt_nur_der_passkey(): void
+    {
+        LinkPolicy::passwordLinksUsing(fn (string $id): ?bool => $id === '18' ? false : null);
+        $device = $this->passkey('18');
+        $this->pendingLink();
+        $this->get('/anmelden/extern/verknuepfen')->assertOk()->assertSee('Mit Passkey bestätigen');
+        $right = $this->post('/anmelden/extern/verknuepfen', ['login' => 'admin@example.test', 'password' => 'Passwort-0002', 'code' => '123456'])->assertSessionHasErrors('login');
+        $message = session('errors')->first('login');
+        $this->post('/anmelden/extern/verknuepfen', ['login' => 'admin@example.test', 'password' => 'falsch'])->assertSessionHasErrors(['login' => $message]);
+        $this->assertSame(302, $right->getStatusCode());
+        $this->assertNull(IdentityLinks::accountFor($this->identity()));
+
+        $options = $this->postJson('/anmelden/extern/verknuepfen/passkey/optionen')->assertOk()->json();
+        $this->assertSame([], $options['allowCredentials'] ?? []);
+        $answer = $device->assert($options);
+        $this->post('/anmelden/extern/verknuepfen/passkey', ['credential' => $answer])->assertRedirect('/start/18');
+        $this->assertSame('18', IdentityLinks::accountFor($this->identity()));
+        $this->assertNull(session(FederatedLogin::SESSION));
+        $this->post('/anmelden/extern/verknuepfen/passkey', ['credential' => $answer])->assertRedirect('/anmelden');   // die Bestätigung ist verbraucht
+    }
+
+    public function test_passkey_eines_gesperrten_oder_unbekannten_kontos_verknuepft_nicht(): void
+    {
+        $this->postJson('/anmelden/extern/verknuepfen/passkey/optionen')->assertNotFound();
+        $locked = $this->passkey('19');
+        $unknown = new SoftAuthenticator;
+        $this->pendingLink();
+        foreach ([$locked, $unknown] as $device) {
+            $options = $this->postJson('/anmelden/extern/verknuepfen/passkey/optionen')->assertOk()->json();
+            $this->post('/anmelden/extern/verknuepfen/passkey', ['credential' => $device->assert($options, withUserHandle: false)])
+                ->assertRedirect('/anmelden/extern/verknuepfen')->assertSessionHasErrors(['login' => 'Die Angaben passen nicht. Bitte prüfen und nochmals versuchen.']);
+        }
+        $this->assertSame(0, DB::table('identity_links')->count());
     }
 
     public function test_verknuepfte_identitaet_meldet_an(): void

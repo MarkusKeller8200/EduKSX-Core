@@ -91,6 +91,7 @@ use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\LinkPolicy;
 use EduKSX\Core\Federation\LinkRequests;
 use EduKSX\Core\Federation\LoginReturn;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
@@ -239,6 +240,7 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
         // Ausnahme, Deaktivierung und offene Links der Passkey-Pflicht (#424)
         SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
+        LinkPolicy::passwordLinksUsing(fn (string $accountId, ?string $code): ?bool => $this->app->bound(PasskeyAccounts::class) ? $this->app->make(PasskeyRequirement::class)->passwordLinks($accountId, $code) : null);   // PP8 (#424)
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');
         // bekannte Umgebungen eines Kontos (#385)
@@ -638,6 +640,8 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('abmelden', [FederationController::class, 'logout'])->middleware('throttle:eduksx-federation')->name('logout');
                     Route::get('verknuepfen', [FederationLinkController::class, 'show'])->name('link');
                     Route::post('verknuepfen', [FederationLinkController::class, 'confirm'])->middleware('throttle:eduksx-federation-link')->name('link.confirm');
+                    Route::post('verknuepfen/passkey', [FederationLinkController::class, 'passkey'])->middleware('throttle:eduksx-federation-link')->block()->name('link.passkey');
+                    Route::post('verknuepfen/passkey/optionen', [FederationLinkController::class, 'passkeyOptions'])->middleware('throttle:eduksx-federation-link')->block()->name('link.passkey.options');
                     Route::post('verknuepfen/abbrechen', [FederationLinkController::class, 'cancel'])->middleware('throttle:eduksx-federation-link')->name('link.cancel');
                     Route::post('verknuepfen/anfrage', [FederationLinkController::class, 'request'])->middleware('throttle:eduksx-federation-link')->name('link.request');
                     Route::get('konto', [FederationAccountController::class, 'show'])->name('account');

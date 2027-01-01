@@ -4,6 +4,7 @@ namespace EduKSX\Core\Federation;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\SignInEnvironment;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Security\PseudonymousKey;
@@ -501,13 +502,28 @@ final class FederatedLogin
     /** Bestätigung prüfen, verknüpfen und anmelden; wirft `link_expired` oder `link_refused`, erst danach die Gründe aus {@see IdentityLinks::link()}. */
     public static function confirm(Request $request, AccountResolver $accounts, string $login, #[\SensitiveParameter] string $password, #[\SensitiveParameter] ?string $code): Response
     {
+        return self::confirmed($request, $accounts, fn (): Authenticatable => LinkPolicy::confirm($accounts, $login, $password, $code));
+    }
+
+    /**
+     * Wie {@see confirm()}, aber mit dem Passkey des bisherigen Kontos (PP8, #424). Unter der Passkey-Pflicht der einzige Weg; sonst steht er
+     * neben dem Passwort offen. Optionen dazu: {@see Passkeys::linkOptions()}.
+     */
+    public static function confirmWithPasskey(Request $request, AccountResolver $accounts, string $response): Response
+    {
+        return self::confirmed($request, $accounts, fn (): Authenticatable => LinkPolicy::confirmWithPasskey($accounts, $request, $response));
+    }
+
+    /** @param  Closure(): Authenticatable  $prove */
+    private static function confirmed(Request $request, AccountResolver $accounts, Closure $prove): Response
+    {
         $data = self::pendingData($request);
         $identity = self::pending($request);
         if ($data === null || $identity === null) {
             throw FederationFailed::because('link_expired');
         }
         try {
-            $account = LinkPolicy::confirm($accounts, $login, $password, $code);
+            $account = $prove();
             $only = $data['account'] ?? null;
             if ($only !== null && ((string) $account->getAuthIdentifier() !== $only || Federation::currentAccount() !== $only)) {
                 throw FederationFailed::because('link_refused');   // nur das Konto, aus dem das Verknüpfen begann (#419)

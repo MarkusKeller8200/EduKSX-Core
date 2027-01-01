@@ -34,6 +34,37 @@
         <p id="code-hint">{{ __('eduksx::auth.federation_link_code_hint') }}</p>
         <button type="submit">{{ __('eduksx::auth.federation_link_submit') }}</button>
     </form>
+    @if (($passkey ?? null) !== null)
+        {{-- erst sichtbar, wenn der Browser Passkeys kennt (#424, PP8) --}}
+        <form id="passkey-form" method="post" action="{{ $passkey['action'] }}" data-options="{{ $passkey['options'] }}" hidden>
+            @csrf
+            <p id="passkey-hint">{{ __('eduksx::auth.federation_link_passkey_hint') }}</p>
+            <p id="passkey-error" role="alert"></p>
+            <input type="hidden" name="credential">
+            <button type="submit" aria-describedby="passkey-hint">{{ __('eduksx::auth.federation_link_passkey') }}</button>
+        </form>
+        <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+            (() => {
+                const form = document.getElementById('passkey-form');
+                if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) return;
+                form.hidden = false;
+                const error = document.getElementById('passkey-error');
+                form.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    error.textContent = '';
+                    try {
+                        const answer = await fetch(form.dataset.options, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': form.elements._token.value } });
+                        if (!answer.ok) throw new Error(String(answer.status));
+                        const credential = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(await answer.json()) });
+                        form.elements.credential.value = JSON.stringify(credential.toJSON());
+                        form.submit();
+                    } catch {
+                        error.textContent = @json(__('eduksx::auth.federation_link_passkey_failed'));
+                    }
+                });
+            })();
+        </script>
+    @endif
     @if (($requestCode ?? null) !== null)
         <section role="status" aria-labelledby="request-title">
             <h2 id="request-title">{{ __('eduksx::auth.federation_link_request_title') }}</h2>
