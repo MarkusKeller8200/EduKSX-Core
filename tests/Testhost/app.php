@@ -9,9 +9,12 @@
 
 use EduKSX\Core\CoreServiceProvider;
 use EduKSX\Core\Http\Problem;
+use EduKSX\Core\System\SystemOverview;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Route;
 use Monolog\Handler\StreamHandler;
 use Orchestra\Testbench\Foundation\Application as Testbench;
 
@@ -72,6 +75,11 @@ $app = Testbench::create(
     }),
     options: ['extra' => ['providers' => [CoreServiceProvider::class], 'dont-discover' => ['*']]],
 );
+// Systemzustand (#644): dieselben Daten wie die gemeinsame Seite, nie SystemOverview::toArray() mit Werten der Umgebung. Adressen für
+// Konten, Rechte, Einstellungen und Protokolle gibt es hier bewusst nicht: Sie gehören hinter eine Anmeldung (docs/TESTEN.md).
+$app->booted(static function (): void {
+    Route::middleware('api')->get('admin/system-overview', static fn (): JsonResponse => new JsonResponse(SystemOverview::page(), headers: ['Cache-Control' => 'no-store']));
+});
 Problem::register(new Exceptions($app->make(ExceptionHandler::class)));   // Fehler als problem+json wie im Modul
 
 return $app;
