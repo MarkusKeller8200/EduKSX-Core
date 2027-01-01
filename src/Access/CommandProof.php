@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Database\KnownTables;
 use EduKSX\Core\Federation\EmergencyAccess as FederationEmergencyAccess;
+use EduKSX\Core\Mail\MailDelivery;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +58,7 @@ final class CommandProof
      * @param  list<string>  $scope  weitere Angaben, die beim Bestätigen gleich sein müssen
      */
     public function __construct(
-        private readonly string $area,
+        public readonly string $area,
         private readonly string $command,
         private readonly string $step,
         private readonly string $reference,
@@ -95,8 +96,9 @@ final class CommandProof
         if (! self::installed()) {
             $problems[] = 'Die Tabelle der Anträge fehlt (php artisan vendor:publish --tag=eduksx-security-migrations, dann migrate).';
         }
-        if (self::contacts($this->area) === [] && ! self::setupAlone()) {
-            $problems[] = 'Für die Meldung fehlt eine Funktionsadresse (EDUKSX_COMMAND_CONTACT).';
+        $missing = self::setupAlone() ? null : self::undelivered($this->area);
+        if ($missing !== null) {
+            $problems[] = $missing;
         }
 
         return $problems;
@@ -199,15 +201,15 @@ final class CommandProof
      *
      * @param  key-of<self::OUTCOMES>  $outcome
      * @param  bool  $mail  false: Der Schritt hat seine eigene Meldung ausgelöst
-     * @return bool Meldung eingereiht oder nicht nötig
+     * @return bool Meldung eingereiht und der Versandweg gibt sie hinaus (#667)
      */
     public function notify(string $outcome, bool $mail = true): bool
     {
-        $sent = ! $mail;
+        $sent = ! $mail && MailDelivery::sends();   // die eigene Meldung des Schritts nimmt denselben Versandweg
         foreach ($mail ? self::contacts($this->area) : [] as $address) {
             try {
                 Mail::to($address)->queue(new CommandNoticeMail($this->command, $this->step, $outcome, CarbonImmutable::now('UTC')->toIso8601String()));
-                $sent = true;
+                $sent = $sent || MailDelivery::reaches($address);
             } catch (Throwable $e) {
                 rescue(fn () => Log::warning('eduksx.command.notice_failed', ['exception' => $e::class]), report: false);   // nie der Text: er kann die Adresse nennen
             }
@@ -248,6 +250,19 @@ final class CommandProof
         }
 
         return FederationEmergencyAccess::contacts();
+    }
+
+    /** Warum eine Meldung niemanden erreicht; null, wenn sie mindestens eine Adresse erreicht (#667). */
+    public static function undelivered(string $area = 'access'): ?string
+    {
+        $contacts = self::contacts($area);
+
+        return match (true) {
+            $contacts === [] => 'Für die Meldung fehlt eine Funktionsadresse (EDUKSX_COMMAND_CONTACT).',
+            ! MailDelivery::sends() => 'Der Mailversand ist nicht eingerichtet (MAIL_MAILER gibt nichts hinaus): Meldungen zu heiklen Befehlen erreichen niemanden.',
+            array_filter($contacts, MailDelivery::reaches(...)) === [] => 'Die Umleitung auf dev und test hält die Meldung auf: EDUKSX_MAIL_REDIRECT_TO oder EDUKSX_MAIL_ALLOWED_DOMAINS setzen.',
+            default => null,
+        };
     }
 
     /** @return int gelöschte, verfallene Anträge */

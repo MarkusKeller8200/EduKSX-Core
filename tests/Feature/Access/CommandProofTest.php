@@ -55,6 +55,7 @@ final class CommandProofTest extends TestCase
             $app['config']->set('eduksx.'.$key, $value);
         }
         $app['config']->set('app.url', 'https://modul.example.test/pfad');
+        $app['config']->set('mail.default', 'smtp');   // sonst gibt der Versandweg nichts hinaus (#667)
     }
 
     protected function setUp(): void
@@ -239,6 +240,35 @@ final class CommandProofTest extends TestCase
         config(['eduksx.account_management.contact' => 'Konten@schule.example']);
         $this->assertCount(2, CommandProof::contacts('breakglass'), 'NK5: Notfallkonten an beide Adressen');
         $this->assertSame(['konten@schule.example'], CommandProof::contacts());
+    }
+
+    /** #667: Gibt der Versandweg nichts hinaus, warnt der Befehl; im Betrieb gibt es dann keinen Schritt zu zweit. */
+    public function test_undelivered_notice_is_named(): void
+    {
+        config(['eduksx.system.checks' => ['commands']]);
+        $checks = fn (): string => (string) json_encode(array_map(fn ($check): array => $check->toArray(), SystemChecks::run()), JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('Heikle Befehle', $checks());
+        $this->firstAdmin(['--auftrag' => 'SP-2026/1', '--kuerzel' => 'ab'])->doesntExpectOutputToContain('keine Meldung')->assertSuccessful()->run();
+
+        config(['mail.default' => 'array']);
+        $this->assertStringContainsString('Der Mailversand ist nicht eingerichtet', $checks());
+        $this->firstAdmin(['--auftrag' => 'SP-2026/2', '--kuerzel' => 'ab'], 'konto-2')->expectsOutputToContain('Der Mailversand ist nicht eingerichtet')->run();
+        $this->production();
+        $this->firstAdmin(['--auftrag' => 'SP-2026/3', '--kuerzel' => 'ab'], 'konto-3')->expectsOutputToContain('Der Mailversand ist nicht eingerichtet')->assertFailed()->run();
+        $this->assertSame(0, DB::table(CommandProof::TABLE)->count());
+
+        config(['mail.default' => 'smtp']);
+        $this->firstAdmin(['--auftrag' => 'SP-2026/3', '--kuerzel' => 'ab'], 'konto-3')->assertSuccessful()->run();
+        $this->assertSame(1, DB::table(CommandProof::TABLE)->count());
+    }
+
+    /** #667: Auf dev und test hält die Umleitung aus #648 eine Meldung auf, wenn sie kein Ziel hat. */
+    public function test_redirect_without_target_drops_the_notice(): void
+    {
+        config(['eduksx.commands.contact' => 'betrieb@schule.ch', 'eduksx.mail_redirect.enabled' => true, 'eduksx.mail_redirect.to' => null]);
+        $this->assertStringContainsString('EDUKSX_MAIL_REDIRECT_TO', (string) CommandProof::undelivered());
+        config(['eduksx.mail_redirect.to' => 'test@schule.example']);
+        $this->assertNull(CommandProof::undelivered());
     }
 
     public function test_without_table_or_log(): void
