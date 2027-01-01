@@ -7,6 +7,7 @@ use EduKSX\Core\Module;
 use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,8 @@ final class EventOutbox
 
     private const LEASE = 5;
 
-    private const SUBJECT = '/^[^@\s]{1,200}$/D';
+    /** Pseudonym aus dem ID-Token oder andere technische Kennung: mit Ziffer, ohne Punkt und Leerzeichen, keine AHV-Nummer. */
+    private const SUBJECT = '/^(?!756\d{10}$)(?=.*\d)[A-Za-z0-9_-]{8,128}$/D';
 
     /** @var (Closure(): list<EventRecipient>)|null */
     private static ?Closure $recipients = null;
@@ -75,9 +77,9 @@ final class EventOutbox
     /**
      * Ereignis für jeden Empfänger ablegen, der diese Art erhält.
      *
-     * @param  string  $subject  Kennung des Datensatzes; nach ihr richtet sich die Reihenfolge. Keine Mailadresse, kein Name
+     * @param  string  $subject  Kennung des Datensatzes; nach ihr richtet sich die Reihenfolge. Eine UUID oder eine andere technische Kennung
      * @param  array<string, string>  $data
-     * @return string|null ID des Ereignisses; null: niemand erhält diese Art
+     * @return string|null ID des Ereignisses; null: niemand erhält diese Art, oder der Postausgang ist aus
      *
      * @throws LogicException ausserhalb einer Transaktion
      * @throws InvalidArgumentException Art oder Inhalt nicht erlaubt; dann scheitert auch die Änderung
@@ -91,6 +93,9 @@ final class EventOutbox
             throw new InvalidArgumentException('Ereignis: Die Art beginnt mit dem Schlüssel des Moduls.');
         }
         self::assertData($type, $subject, $data);
+        if (! self::enabled()) {
+            return null;   // sonst lägen die Angaben ohne Zustellung und ohne Frist da
+        }
         $now = now();
         $id = (string) Str::uuid7();
         CloudEvent::encode(CloudEvent::make(self::source(), $type, $data, $subject, $id, $now));   // gegen das Schema geprüft, bevor es in der Tabelle steht
@@ -176,19 +181,26 @@ final class EventOutbox
         ];
     }
 
-    /** Aufgegebene Ereignisse noch einmal zustellen, z. B. nach einer Korrektur der Einrichtung. */
+    /**
+     * Aufgegebene Ereignisse noch einmal zustellen, z. B. nach einer Korrektur der Einrichtung. Hat der Empfänger zum selben Datensatz
+     * schon ein späteres erhalten, bleibt das ältere aufgegeben: Es brächte einen überholten Stand.
+     */
     public static function reopen(): int
     {
-        return DB::table(self::TABLE)->whereNotNull('failed_at')->update(['failed_at' => null, 'attempts' => 0, 'next_attempt_at' => now()]);
+        $overtaken = DB::table(self::TABLE.' as old')->join(self::TABLE.' as later', fn (JoinClause $join) => $join->on('later.recipient', 'old.recipient')->on('later.subject', 'old.subject')->on('later.id', '>', 'old.id'))
+            ->whereNotNull('old.failed_at')->whereNotNull('later.delivered_at')->distinct()->pluck('old.id')->all();
+
+        return DB::table(self::TABLE)->whereNotNull('failed_at')->whereIntegerNotInRaw('id', $overtaken)->update(['failed_at' => null, 'attempts' => 0, 'next_attempt_at' => now()]);
     }
 
-    /** Zugestellte Ereignisse nach `eduksx.outbox.retention_days` löschen, aufgegebene nach 90 Tagen; wartende bleiben. */
+    /** Zugestellte Ereignisse nach `eduksx.outbox.retention_days` löschen, aufgegebene und liegen gebliebene (Postausgang aus) nach 90 Tagen. */
     public static function prune(): int
     {
         $days = max(1, (int) config('eduksx.outbox.retention_days', 30));
 
         return DB::table(self::TABLE)->where('delivered_at', '<', now()->subDays($days))->delete()
-            + DB::table(self::TABLE)->where('failed_at', '<', now()->subDays(max(90, $days)))->delete();
+            + DB::table(self::TABLE)->where('failed_at', '<', now()->subDays(max(90, $days)))->delete()
+            + self::open()->where('occurred_at', '<', now()->subDays(max(90, $days)))->delete();
     }
 
     public static function installed(): bool
@@ -217,7 +229,7 @@ final class EventOutbox
     private static function assertData(string $type, string $subject, array $data): void
     {
         if (preg_match(self::SUBJECT, $subject) !== 1) {
-            throw new InvalidArgumentException('Ereignis: Der Datensatz braucht eine Kennung ohne Leerzeichen und ohne «@».');
+            throw new InvalidArgumentException('Ereignis: Der Datensatz braucht eine technische Kennung, z. B. eine UUID.');
         }
         if (str_starts_with($type, 'ident.')) {
             return;   // das Schema der Plattform legt den Inhalt fest

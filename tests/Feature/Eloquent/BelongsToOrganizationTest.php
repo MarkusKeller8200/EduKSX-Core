@@ -77,6 +77,32 @@ final class BelongsToOrganizationTest extends TestCase
         return array_values(ScopeNote::query()->orderBy('title')->pluck('title')->all());
     }
 
+    /** Keine Änderung über die Abfrage verschiebt eine Zeile, und ein geladenes Modell bleibt bei seiner Schule. */
+    public function test_rows_never_change_the_school(): void
+    {
+        $foreign = OrganizationContext::run(self::B, fn () => ScopeNote::query()->firstOrFail());
+        $refused = function (callable $change): void {
+            try {
+                OrganizationContext::run(self::A, fn () => $change());
+                $this->fail('nicht abgewiesen');
+            } catch (LogicException $e) {
+                $this->assertStringContainsString('Organisation', $e->getMessage());
+            }
+        };
+        $refused(fn () => ScopeNote::query()->update(['organization_id' => self::B]));
+        $refused(fn () => ScopeNote::query()->update(['scope_notes.organization_id' => self::B]));
+        $refused(fn () => ScopeNote::query()->increment('title', 1, ['organization_id' => self::B]));
+        $refused(fn () => ScopeNote::query()->decrement('title', 1, ['organization_id' => self::B]));
+        $refused(fn () => ScopeNote::query()->upsert([['id' => (string) Str::uuid7(), 'organization_id' => self::B, 'title' => 'x']], ['id']));
+        $refused(fn () => $foreign->update(['title' => 'geändert']));
+        $refused(fn () => $foreign->delete());
+        $refused(fn () => ScopeNote::query());
+        $refused(fn () => ScopeNote::query()->cursor());
+        OrganizationContext::run(self::A, fn () => ScopeNote::query()->upsert([['id' => (string) Str::uuid7(), 'organization_id' => self::A, 'title' => 'A3']], ['id'], ['title']));
+        $this->assertSame(['A1', 'A2', 'A3'], OrganizationContext::run(self::A, fn () => $this->titles()));
+        $this->assertSame(['B1'], OrganizationContext::run(self::B, fn () => $this->titles()));
+    }
+
     public function test_a_school_sees_only_its_own_rows(): void
     {
         $foreign = DB::table('scope_notes')->where('title', 'B1')->value('id');

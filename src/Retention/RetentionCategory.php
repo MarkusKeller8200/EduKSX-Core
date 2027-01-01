@@ -39,6 +39,12 @@ abstract class RetentionCategory
     abstract public function due(CarbonImmutable $asOf): iterable;
 
     /**
+     * Ist die Frist immer noch abgelaufen? Der Lauf fragt das in der Transaktion des Löschens, weil seit {@see due()} Minuten vergangen
+     * sein können, z. B. nach einem Wiedereintritt. Die Zeile neu lesen und sperren (`lockForUpdate()`).
+     */
+    abstract public function stillDue(RetentionItem $item, CarbonImmutable $asOf): bool;
+
+    /**
      * Den Datensatz mit allem, was dazugehört, endgültig löschen, auch Dateien und den Eintrag im Löschregister. Läuft in einer
      * Transaktion je Datensatz.
      *

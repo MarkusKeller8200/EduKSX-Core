@@ -213,7 +213,8 @@ final class EventOutboxTest extends TestCase
     {
         $refused = [
             ['registry.learner.updated', self::LEA, ['name' => 'Lea Muster']], ['registry.learner.updated', self::LEA, ['name_id' => 'Lea']],
-            ['registry.learner.updated', self::LEA, ['subject' => 'lea@schule.example']], ['registry.learner.updated', 'lea@schule.example', []],
+            ['registry.learner.updated', self::LEA, ['subject' => 'lea@schule.example']], ['registry.learner.updated', self::LEA, ['subject' => '756.1234.5678.97']], ['registry.learner.updated', self::LEA, ['subject' => '7561234567897']],
+            ['registry.learner.updated', 'Muster.Anna', []], ['registry.learner.updated', 'AnnaMuster', []], ['registry.learner.updated', 'lea@schule.example', []],
             ['registry.learner.updated', '', []], ['glossary.term.updated', self::LEA, []], ['registry.learner', self::LEA, []],
         ];
         foreach ($refused as [$type, $subject, $data]) {
@@ -225,7 +226,7 @@ final class EventOutboxTest extends TestCase
             }
         }
         $this->assertSame(0, DB::table('event_outbox')->count());
-        $this->assertNotNull(DB::transaction(fn () => EventOutbox::record('registry.learner.updated', self::LEA, ['subject' => '2871'])));
+        $this->assertNotNull(DB::transaction(fn () => EventOutbox::record('registry.learner.updated', self::LEA, ['subject' => '287112345678901234'])));
     }
 
     public function test_module_decides_who_gets_what(): void
@@ -261,7 +262,7 @@ final class EventOutboxTest extends TestCase
         $this->assertSame(['enrolled 1', 'updated 1'], $this->sent());
     }
 
-    public function test_prune_keeps_what_waits(): void
+    public function test_prune_deletes_by_deadline(): void
     {
         foreach (range(1, 5) as $n) {
             $this->change();
@@ -273,8 +274,24 @@ final class EventOutboxTest extends TestCase
         DB::table('event_outbox')->where('id', $ids[3])->update(['failed_at' => now()->subDays(89)]);
         DB::table('event_outbox')->where('id', $ids[4])->update(['occurred_at' => now()->subDays(400)]);
 
-        $this->artisan('eduksx:ereignisse-senden', ['--prune' => true])->expectsOutputToContain('Gelöscht: 2')->assertSuccessful();
-        $this->assertSame([$ids[1], $ids[3], $ids[4]], DB::table('event_outbox')->orderBy('id')->pluck('id')->all());
+        $this->artisan('eduksx:ereignisse-senden', ['--prune' => true])->expectsOutputToContain('Gelöscht: 3')->assertSuccessful();
+        $this->assertSame([$ids[1], $ids[3]], DB::table('event_outbox')->orderBy('id')->pluck('id')->all());
+    }
+
+    public function test_off_records_nothing_and_an_overtaken_event_stays_given_up(): void
+    {
+        $this->change();
+        $this->change();
+        [$first, $second] = DB::table('event_outbox')->orderBy('id')->pluck('id')->all();
+        DB::table('event_outbox')->where('id', $first)->update(['failed_at' => now()]);
+        $this->assertSame(1, EventOutbox::reopen());
+        DB::table('event_outbox')->where('id', $first)->update(['failed_at' => now()]);
+        DB::table('event_outbox')->where('id', $second)->update(['delivered_at' => now()]);
+        $this->assertSame(0, EventOutbox::reopen(), 'Der Empfänger kennt schon den neueren Stand.');
+
+        config(['eduksx.outbox.enabled' => false]);
+        $this->assertNull(DB::transaction(fn () => EventOutbox::record('registry.learner.updated', self::LEA, [])));
+        $this->assertSame(2, DB::table('event_outbox')->count());
     }
 
     public function test_system_page_shows_only_counts(): void

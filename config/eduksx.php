@@ -640,7 +640,7 @@ return [
         'middleware_write' => null,
         'default_requires_test' => true,
         'smtp_ca_file' => env('EDUKSX_MAIL_SMTP_CA_FILE'),
-        'smtp_private_hosts' => filter_var(env('EDUKSX_MAIL_SMTP_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        'smtp_private_hosts' => filter_var(env('EDUKSX_MAIL_SMTP_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL),
         'smtp_names_only' => filter_var(env('EDUKSX_MAIL_SMTP_NAMES_ONLY', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'smtp_ports' => [25, 465, 587, 2525],
         'endpoints' => [

@@ -3,9 +3,14 @@
 namespace EduKSX\Core;
 
 use Closure;
+use Generator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Bus\PendingDispatch;
 use Illuminate\Support\Facades\Context;
+use Illuminate\Support\LazyCollection;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Organisation der laufenden Anfrage bzw. des laufenden Auftrags (#125). Das Modul setzt sie nach der Anmeldung;
@@ -45,7 +50,8 @@ final class OrganizationContext
 
     /**
      * Arbeit für genau eine Organisation; danach gilt wieder die vorherige, auch nach einem Fehler (#592). Ein mit `dispatch()`
-     * zurückgegebener Auftrag geht noch mit dieser Organisation in die Warteschlange; zurück kommt dann `null`.
+     * zurückgegebener Auftrag geht noch mit dieser Organisation in die Warteschlange; zurück kommt dann `null`. Eine noch nicht ausgeführte
+     * Abfrage (Builder, `cursor()`, `lazy()`) lässt sich nicht zurückgeben.
      *
      * @template T
      *
@@ -53,6 +59,7 @@ final class OrganizationContext
      * @return T
      *
      * @throws InvalidArgumentException ohne Organisation
+     * @throws LogicException bei einer noch nicht ausgeführten Abfrage
      */
     public static function run(string $organizationId, Closure $work): mixed
     {
@@ -67,6 +74,9 @@ final class OrganizationContext
                 unset($result);   // jetzt einreihen: Laravel täte es sonst erst nach dem Zurücksetzen, also ohne diese Organisation
 
                 return null; // @phpstan-ignore return.type
+            }
+            if ($result instanceof Builder || $result instanceof Relation || $result instanceof LazyCollection || $result instanceof Generator) {
+                throw new LogicException('OrganizationContext::run(): Die Abfrage liefe erst danach, also mit der vorherigen Organisation. Das Ergebnis vollständig laden, z. B. mit get().');
             }
 
             return $result;

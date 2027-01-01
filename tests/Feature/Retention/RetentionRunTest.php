@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Retention;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use EduKSX\Core\Access\RestrictedDeletions;
 use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Retention\RetentionCategory;
@@ -207,6 +208,35 @@ final class RetentionRunTest extends TestCase
         $this->assertSame(1, DB::table('retention_pupils')->count());
     }
 
+    /** Zwischen Lesen und Löschen vergeht Zeit: Wer wieder eintritt, bleibt. */
+    public function test_deadline_is_checked_again_when_deleting(): void
+    {
+        RetentionRun::register(new RetentionPupils);
+        $this->pupil(self::A, '2026-01-01');
+        RetentionPupils::$before = fn (RetentionItem $item): int => DB::table('retention_pupils')->where('id', $item->id)->update(['due_on' => '2040-01-01']);
+        try {
+            $this->assertSame(0, RetentionRun::run()->total());
+        } finally {
+            RetentionPupils::$before = null;
+        }
+        $this->assertSame(1, DB::table('retention_pupils')->count());
+    }
+
+    public function test_foreign_records_typos_and_a_missing_log_stop_the_deletion(): void
+    {
+        RetentionRun::register(new RetentionForeign);
+        $this->pupil(self::B, '2026-01-01');
+        $this->assertSame([1, 2], [RetentionRun::preview(0)->total(), RetentionRun::preview(0)->failed + 1]);
+
+        config(['eduksx.retention.paused' => ['foreigm']]);
+        $this->artisan('eduksx:loeschlauf')->expectsOutputToContain('paused')->assertFailed()->run();
+        config(['eduksx.retention.paused' => []]);
+        $this->assertSame(1, count(DB::table('retention_pupils')->get()));
+        Schema::drop('security_events');
+        $this->artisan('eduksx:loeschlauf')->expectsOutputToContain('Sicherheitsprotokoll fehlt')->assertFailed()->run();
+        $this->assertSame(1, DB::table('retention_pupils')->count());
+    }
+
     public function test_command_schedule_and_key(): void
     {
         $this->assertContains('eduksx-retention', array_map(fn ($event): string => (string) $event->description, app(Schedule::class)->events()));
@@ -228,6 +258,9 @@ final class RetentionRunTest extends TestCase
 
 class RetentionPupils extends RetentionCategory
 {
+    /** @var (Closure(RetentionItem): void)|null */
+    public static ?Closure $before = null;
+
     public function key(): string
     {
         return 'pupils';
@@ -251,8 +284,17 @@ class RetentionPupils extends RetentionCategory
     public function due(CarbonImmutable $asOf): iterable
     {
         foreach (DB::table('retention_pupils')->where('organization_id', OrganizationContext::current())->where('due_on', '<=', $asOf->toDateString())->orderBy('due_on')->get() as $row) {
-            yield new RetentionItem((string) $row->id, substr((string) $row->due_on, 0, 10));
+            yield new RetentionItem((string) $row->id, substr((string) $row->due_on, 0, 10), (string) $row->organization_id);
         }
+    }
+
+    public function stillDue(RetentionItem $item, CarbonImmutable $asOf): bool
+    {
+        if (self::$before !== null) {
+            (self::$before)($item);
+        }
+
+        return DB::table('retention_pupils')->where('id', $item->id)->where('due_on', '<=', $asOf->toDateString())->lockForUpdate()->exists();
     }
 
     public function held(RetentionItem $item): bool
@@ -292,7 +334,20 @@ final class RetentionEarly extends RetentionPupils
     public function due(CarbonImmutable $asOf): iterable
     {
         return DB::table('retention_pupils')->where('organization_id', OrganizationContext::current())->get()
-            ->map(fn ($row): RetentionItem => new RetentionItem((string) $row->id, substr((string) $row->due_on, 0, 10)));
+            ->map(fn ($row): RetentionItem => new RetentionItem((string) $row->id, substr((string) $row->due_on, 0, 10), (string) $row->organization_id));
+    }
+}
+
+final class RetentionForeign extends RetentionPupils
+{
+    public function key(): string
+    {
+        return 'foreign';
+    }
+
+    public function due(CarbonImmutable $asOf): iterable
+    {
+        return DB::table('retention_pupils')->get()->map(fn ($row): RetentionItem => new RetentionItem((string) $row->id, substr((string) $row->due_on, 0, 10), (string) $row->organization_id));   // ohne Filter
     }
 }
 
@@ -315,6 +370,6 @@ final class RetentionGlobal extends RetentionPupils
 
     public function due(CarbonImmutable $asOf): iterable
     {
-        return DB::table('retention_pupils')->get()->map(fn ($row): RetentionItem => new RetentionItem((string) $row->id, substr((string) $row->due_on, 0, 10)));
+        return DB::table('retention_pupils')->get()->map(fn ($row): RetentionItem => new RetentionItem((string) $row->id, substr((string) $row->due_on, 0, 10), (string) $row->organization_id));
     }
 }

@@ -43,6 +43,7 @@ final class DatabaseMoveTest extends TestCase
                 $t->boolean('active');
                 $t->unsignedBigInteger('parent_id')->nullable();
                 $t->binary('photo')->nullable();
+                $t->rememberToken();
                 $t->timestamp('created_at')->nullable();
                 $t->foreign('parent_id')->references('id')->on('users');
             });
@@ -54,7 +55,7 @@ final class DatabaseMoveTest extends TestCase
         foreach (range(1, 60) as $n) {   // mehr als ein Stapel; die erste Zeile verweist auf eine spätere
             $old->table('users')->insert(['id' => $n, 'name' => 'Lea Muster '.$n, 'active' => $n % 2 === 0, 'parent_id' => null, 'photo' => $n === 1 ? "\x00\xff'\\" : null, 'created_at' => '2026-12-01 08:00:00']);
         }
-        $old->table('users')->where('id', 1)->update(['parent_id' => 60]);
+        $old->table('users')->where('id', 1)->update(['parent_id' => 60, 'remember_token' => 'merk-dir']);
         $old->table('settings')->insert(['key' => 'mcp.enabled', 'value' => 'true', 'updated_at' => '2026-12-01 08:00:00']);
         $old->table('cache')->insert(['key' => 'flüchtig']);
         DB::table('cache')->insert(['key' => 'ziel']);
@@ -122,6 +123,28 @@ final class DatabaseMoveTest extends TestCase
         $this->assertSame(1, DB::table('cache')->count());
     }
 
+    /** Wer während des Umzugs noch in die bisherige Instanz schreibt, verlöre seine Daten still. */
+    public function test_a_write_to_the_source_during_the_move_stops_it(): void
+    {
+        $source = DatabaseMove::source($this->file);
+        $source->statement('PRAGMA data_version');
+        $done = false;
+        DB::connection()->listen(function ($query) use (&$done): void {
+            if (! $done && str_contains($query->sql, 'settings')) {
+                $done = true;
+                DB::connection('alt')->table('users')->insert(['id' => 61, 'name' => 'Spät', 'active' => true]);
+            }
+        });
+        DB::connection('alt')->statement('PRAGMA journal_mode = WAL');
+        try {
+            (new DatabaseMove($source, DB::connection()))->run();
+            $this->fail('Der Umzug merkt es nicht.');
+        } catch (MoveAborted $e) {
+            $this->assertStringContainsString('geschrieben', $e->getMessage());
+        }
+        $this->assertSame(0, DB::table('users')->count());
+    }
+
     public function test_stops_when_source_and_target_differ(): void
     {
         $fails = function (string $part): void {
@@ -167,10 +190,31 @@ final class DatabaseMoveTest extends TestCase
         $this->assertStringNotContainsString('Lea', (string) json_encode(DB::table('security_events')->get()));
         $this->assertSame([], SecurityLog::verify()['broken'] ?? []);
 
-        $this->artisan('eduksx:datenbank-umziehen', $arguments + ['--kuerzel' => 'ab'])->expectsOutputToContain('bestehen schon Konten')->assertFailed()->run();
+        $this->artisan('eduksx:datenbank-umziehen', $arguments + ['--kuerzel' => 'ab'])->expectsOutputToContain('bestehen schon Daten')->assertFailed()->run();
+        $this->assertSame(0, DB::table('users')->whereNotNull('remember_token')->count(), 'Alle melden sich neu an.');
         DB::table('users')->where('id', 1)->update(['name' => 'geändert']);
+        $copy = $this->file.'-kopie';
+        copy($this->file, $copy);
+        $this->artisan('eduksx:datenbank-umziehen', ['--ersetzen' => true, '--kuerzel' => 'ab'] + $arguments)->assertSuccessful()->run();
+        $this->artisan('eduksx:datenbank-umziehen', ['quelle' => $copy, '--ersetzen' => true, '--kuerzel' => 'cd', '--bestaetigen' => true] + $arguments)->assertFailed()->run();
+        unlink($copy);
+        $this->assertSame('geändert', DB::table('users')->where('id', 1)->value('name'), 'bestätigt ist nur dieselbe Datei');
+        DB::table('command_requests')->delete();
         $this->twoPeople('eduksx:datenbank-umziehen', $arguments + ['--ersetzen' => true])->assertSuccessful()->run();
         $this->assertSame('Lea Muster 1', DB::table('users')->where('id', 1)->value('name'));
+    }
+
+    /** Auch ohne Konten: Einstellungen im Ziel gehen nicht still verloren. */
+    public function test_settings_in_the_target_count_as_data(): void
+    {
+        $this->needsPostgres();
+        DB::table('settings')->insert(['key' => 'mcp.enabled', 'value' => 'false', 'updated_at' => now()]);
+        $this->artisan('eduksx:datenbank-umziehen', ['quelle' => $this->file, '--auftrag' => 'G-1', '--kuerzel' => 'ab'])->expectsOutputToContain('--ersetzen')->assertFailed()->run();
+        $this->assertSame(1, DB::table('settings')->count());
+        config(['database.connections.ziel' => config('database.connections.pgsql'), 'database.default' => 'alt']);
+        $this->artisan('eduksx:datenbank-umziehen', ['quelle' => $this->file, '--verbindung' => 'ziel'])->expectsOutputToContain('Die Anwendung selbst')->assertFailed()->run();
+        config(['database.default' => 'pgsql']);
+        DB::purge('ziel');
     }
 
     public function test_role_needs_the_right_to_move(): void

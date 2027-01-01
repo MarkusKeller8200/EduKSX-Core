@@ -11,8 +11,8 @@ use LogicException;
 
 /**
  * Jede Zeile gehört einer Organisation (DB-Standard B1; #592, Herkunft: Registry): beim Anlegen gesetzt, beim Lesen gefiltert, danach
- * unveränderlich. Massgebend ist {@see OrganizationContext::current()}; ohne Organisation wirft jeder Zugriff einen Fehler, statt
- * alle oder still keine Zeilen zu liefern. Die Tabelle braucht nur die Spalte `organization_id`.
+ * unveränderlich. Massgebend ist {@see OrganizationContext::current()}; ohne Organisation wirft jede Abfrage einen Fehler, statt
+ * alle oder still keine Zeilen zu liefern. Anlegen geht dann nur mit ausdrücklich gesetzter `organization_id`. Die Tabelle braucht nur die Spalte `organization_id`.
  *
  *     final class Term extends Model { use BelongsToOrganization; }
  *
@@ -20,7 +20,7 @@ use LogicException;
  * {@see scopeAcrossOrganizations()}. `Testing\AssertsOrganizationScope` prüft, dass das Modul keinen anderen nimmt und jede Stelle mit
  * `acrossOrganizations()` begründet. Für eine andere Organisation schreiben: `OrganizationContext::run($id, …)`.
  *
- * Nicht erfasst sind `DB::table()`, `insert()`, `upsert()` und die Regeln `exists` und `unique`: dort `organization_id` selbst angeben. Die
+ * Nicht erfasst sind `DB::table()`, `insert()`, neue Zeilen mit `upsert()`, `saveQuietly()`, `deleteQuietly()` und die Regeln `exists` und `unique`: dort `organization_id` selbst angeben. Die
  * zweite Schicht in PostgreSQL ist {@see RowSecurity}.
  *
  * @experimental
@@ -45,11 +45,36 @@ trait BelongsToOrganization
             if ($model->isDirty('organization_id')) {
                 throw new LogicException(class_basename($model).': Die Organisation einer Zeile ändert sich nie.');
             }
+            self::assertRunning($model);
         });
+        static::deleting(fn (Model $model) => self::assertRunning($model));
     }
 
     /**
-     * Ausdrücklich diese Organisation statt der laufenden, zum Lesen und Löschen: Der Filter wird ersetzt, nie ersatzlos entfernt. Die
+     * Auch Änderungen über die Abfrage verschieben keine Zeile. Hat das Modell eine eigene Abfrageklasse, erweitert sie
+     * {@see OrganizationBuilder}.
+     *
+     * @return Builder<static>
+     */
+    public function newEloquentBuilder($query)
+    {
+        $builder = parent::newEloquentBuilder($query);
+
+        /** @var Builder<static> */
+        return $builder::class === Builder::class ? new OrganizationBuilder($query) : $builder;
+    }
+
+    /** Laravel speichert und löscht ein geladenes Modell ohne Filter: Es darf nicht aus einer anderen als der laufenden Organisation stammen. */
+    private static function assertRunning(Model $model): void
+    {
+        $running = OrganizationContext::current();
+        if ($running !== null && strcasecmp((string) $model->getRawOriginal('organization_id'), $running) !== 0) {
+            throw new LogicException(class_basename($model).': Die Zeile gehört nicht der laufenden Organisation. Dafür OrganizationContext::run() verwenden.');
+        }
+    }
+
+    /**
+     * Ausdrücklich diese Organisation statt der laufenden, zum Lesen und zum Löschen mit der Abfrage: Der Filter wird ersetzt, nie ersatzlos entfernt. Die
      * Angabe stammt aus geprüften Daten, nie ungeprüft aus der Anfrage.
      *
      * @param  Builder<static>  $query

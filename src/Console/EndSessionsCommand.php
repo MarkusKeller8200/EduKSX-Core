@@ -39,6 +39,7 @@ final class EndSessionsCommand extends Command
                 return self::FAILURE;
             }
             $this->info('Alle müssen sich neu anmelden. Offene Einladungen und Links neu senden.');
+            $this->line('Nicht beendet: Tokens von Servicekonten und Zugangslinks ohne Konto (sie verlangen einen neuen Code). Betroffene einzeln widerrufen.');
 
             return self::SUCCESS;
         }, always: true);

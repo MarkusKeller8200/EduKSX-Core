@@ -15,6 +15,8 @@ use Illuminate\Support\Str;
  * Notfallkonten und rein lokale Konten mit Grundrechten. Jedes gesperrte Konto wird einzeln freigegeben; verknüpfte melden sich
  * erst lokal an, wenn die Kontoverwaltung nach Prüfung der Identität die Verknüpfung gelöst hat (VK14 a).
  *
+ * Ein schon vorher deaktiviertes Konto mit Verwaltungsrechten nennt das Modul nicht: Wer es wieder aktiviert, prüft es wie eine Freigabe.
+ *
  * Die Sperre steht beim Core, weil solche Module ihre Konten nicht über ihn sperren. Sie endet auch mit der Rückkehr zu Ident.
  *
  * @experimental
@@ -144,7 +146,17 @@ final class LocalExit
     }
 
     /**
-     * Die Rückkehr zum Anbieter beendet alle Sperren: Danach meldet sich wieder nur lokal an, wer das im neuen Modus darf.
+     * @internal
+     *
+     * @return list<string> freigegebene Konten, auch noch verknüpfte
+     */
+    public static function releasedAccounts(): array
+    {
+        return self::installed() ? array_values(DB::table(self::TABLE)->whereNotNull('released_at')->pluck('account_id')->map(strval(...))->all()) : [];
+    }
+
+    /**
+     * Die Rückkehr zu Ident beendet alle Sperren: Danach meldet sich wieder nur lokal an, wer das im neuen Modus darf.
      *
      * @internal
      */

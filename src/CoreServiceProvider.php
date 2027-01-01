@@ -342,8 +342,8 @@ final class CoreServiceProvider extends ServiceProvider
                 }
                 if (EventOutbox::enabled()) {
                     $schedule->command('eduksx:ereignisse-senden')->everyMinute()->name('eduksx-outbox')->withoutOverlapping(5);
-                    $schedule->command('eduksx:ereignisse-senden --prune')->dailyAt('02:48')->name('eduksx-outbox-prune');
                 }
+                $schedule->call(fn () => EventOutbox::installed() ? EventOutbox::prune() : 0)->dailyAt('02:48')->name('eduksx-outbox-prune');   // auch ausgeschaltet
                 if (config('eduksx.archive_offers.enabled', false)) {
                     $schedule->command('eduksx:archivangebote')->dailyAt('07:30')->name('eduksx-archive-offers');
                 }
@@ -356,10 +356,12 @@ final class CoreServiceProvider extends ServiceProvider
                     // Bestandsabgleich (#310): prüft alle 15 Minuten, ob er fällig ist (Startzeit je Instanz, BA4/BA13)
                     $schedule->command('eduksx:bestandsabgleich --falls-faellig')->everyFifteenMinutes()->name('eduksx-ident-reconciliation')->withoutOverlapping(120);
                 }
+                if (rescue(fn (): bool => AuthMode::installed(), false, false)) {   // auch ohne Anbieter: nach dem Notausgang (#645)
+                    $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
+                }
                 if (Federation::enabled()) {
                     $schedule->call(fn () => IdentClaims::prune())->hourlyAt(5)->name('eduksx-ident-claims-prune');
                     $schedule->command('eduksx:anmeldemodus --erinnern')->dailyAt('07:40')->name('eduksx-auth-mode-reminder');
-                    $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                     $schedule->command('eduksx:passkey-durchsetzung --nachfuehren')->hourlyAt(35)->name('eduksx-passkey-enforcement');
                 }
                 if (AccessState::enabled()) {   // auch ohne lokalen Betrieb: Verfall, Löschen und ruhende Zuweisungen (E108)
@@ -455,6 +457,7 @@ final class CoreServiceProvider extends ServiceProvider
             PlatformRelease::clear();   // nach dem Wechsel gilt keine Bestätigung und keine Freigabe mehr (PE3 b)
         });
         // Weg zu Ident (Architektur KONZEPT-ROLLEN §8p PE2, PE3; #563)
+        Passkeys::heldUsing(LocalExit::blocksLocal(...));   // Notausgang (AU4, #645)
         AuthMode::returnedUsing(IdentReturn::standing(...));
         AuthMode::switchCheckUsing(function (string $mode): ?string {
             // Ausfall von Ident (KONZEPT-ANMELDUNG AU4; #632)

@@ -278,8 +278,11 @@ final class PasskeysTest extends TestCase
         $options = Passkeys::loginOptions($this->request);
 
         $this->assertFails('inactive', fn () => Passkeys::login($this->request, $device->assert($options), fn (string $account) => $account !== self::ACCOUNT));
+        Passkeys::heldUsing(fn (string $account): bool => $account === self::ACCOUNT);   // Notausgang (#645)
+        $options = Passkeys::loginOptions($this->request);
+        $this->assertFails('inactive', fn () => Passkeys::login($this->request, $device->assert($options), fn (string $account) => true));
         $this->assertFalse(StepUp::isFresh($this->request));
-        $this->assertSame(['passkey.added', 'login.failed'], $this->actions());
+        $this->assertSame(['passkey.added', 'login.failed', 'login.failed'], $this->actions());
         $this->assertSame('inactive', json_decode((string) DB::table('security_events')->where('action', 'login.failed')->value('details'), true)['reason']);
     }
 
