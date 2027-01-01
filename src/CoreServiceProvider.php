@@ -356,7 +356,7 @@ final class CoreServiceProvider extends ServiceProvider
                     // Bestandsabgleich (#310): prüft alle 15 Minuten, ob er fällig ist (Startzeit je Instanz, BA4/BA13)
                     $schedule->command('eduksx:bestandsabgleich --falls-faellig')->everyFifteenMinutes()->name('eduksx-ident-reconciliation')->withoutOverlapping(120);
                 }
-                if (rescue(fn (): bool => AuthMode::installed(), false, false)) {   // auch ohne Anbieter: nach dem Notausgang (#645)
+                if (Federation::enabled() || rescue(fn (): bool => AuthMode::installed(), false, false)) {   // auch ohne Anbieter: nach dem Notausgang (#645)
                     $schedule->command('eduksx:anmeldemodus --prune')->dailyAt('02:40')->name('eduksx-auth-mode-prune');
                 }
                 if (Federation::enabled()) {

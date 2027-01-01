@@ -411,6 +411,25 @@ und die Migration `--tag=eduksx-access-assignment-migrations`. Module ohne Schul
 - **Kommt Ident zurück,** gilt nur die Zuordnung von Hand (`IdentTransitions::lead()`), und erst nach dem Abgleich.
 - Konten, die Ident schon vorher gesperrt hat, lassen sich im Modul nur entsperren, wenn es `unlockable` setzt. Sonst gilt die Person als ausgetreten.
 
+#### Notausgang für Module, die den Rückweg nicht gehen können (#645, KONZEPT-ANMELDUNG AU4)
+
+Für Module ohne Kontoverwaltung des Core, ohne lokale Zuweisungen oder ohne Schule beim Konto. Status: Im Test. Es gelten dieselben Regeln wie beim Rückweg;
+Migration `--tag=eduksx-federation-migrations`.
+
+1. Der Betrieb stellt den Ausfall schriftlich fest, die verantwortliche Stelle entscheidet schriftlich. Zwei Personen führen aus:
+
+   ```bash
+   php artisan eduksx:anmeldemodus local --konto=<id> --auftrag=<entscheid> --feststellung=<nummer> --ausfall-seit=<JJJJ-MM-TT> --kuerzel=<kürzel 1>
+   php artisan eduksx:anmeldemodus local --konto=<id> --auftrag=<entscheid> --feststellung=<nummer> --ausfall-seit=<JJJJ-MM-TT> --kuerzel=<kürzel 2> --bestaetigen
+   ```
+
+   Bei einer Einstellung `--eingestellt` statt `--ausfall-seit`. Alle Sitzungen enden. Gesperrt sind alle Konten, die mit Ident verknüpft sind, auch für den
+   Passkey, dazu lokale Konten mit Verwaltungsrechten. Lokale Konten, die dabei nicht aktiv sind, kann der Core nicht erkennen: selbst prüfen.
+2. Konten mit der Personalliste abgleichen, dann einzeln freigeben, wieder zu zweit: `eduksx:anmeldemodus --freigeben=<id> --auftrag=<abgleich>`. Die Liste zeigt `--ids`.
+3. Die Kontoverwaltung prüft die Identität und löst die Verknüpfung. Für das erste Konto der Kontoverwaltung geht das auf dem Server mit
+   `--freigeben=<id> --verknuepfung-loesen`. Neue Rechte vergibt immer eine andere Person.
+4. Die Sperren enden erst mit der Freigabe oder mit dem Wechsel zurück zu Ident. Ein anderer Anbieter hebt sie nicht auf.
+
 #### Vor dem Einsatz im Betrieb
 
 1. Eigene Plattformrolle für Notfallkonten im Manifest anlegen und als `emergency_role` eintragen. Danach je Notfallkonto

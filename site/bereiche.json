@@ -144,7 +144,7 @@
             "kurz": "Löschlauf nach Fristen",
             "angebot": {
                 "titel": "Löschlauf",
-                "gruppe": "nachweis",
+                "gruppe": "hintergrund",
                 "pflicht": "bedingt",
                 "wenn": "es Personendaten mit Frist führt",
                 "text": "Löscht nach Ablauf der Frist. Die Vorschau zeigt vorher die Anzahl, gesperrte Datensätze bleiben.",

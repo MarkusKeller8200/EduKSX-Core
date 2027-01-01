@@ -50,6 +50,7 @@
   <p class="hinweis"><span class="tag bruch">Bruch</span> bedeutet: Module müssen beim Wechsel auf diese Version etwas anpassen (meist eine <code>use</code>-Zeile). <span class="tag">Neu</span> <span class="tag">Geändert</span> <span class="tag">Behoben</span> brauchen keine Anpassung.</p>
 
   <nav class="sprung" aria-label="Versionen">
+    <a href="#unveroeffentlicht">Nächste</a>
     <a href="#v0.18.0">0.18.0</a>
     <a href="#v0.17.0">0.17.0</a>
     <a href="#v0.16.0">0.16.0</a>
@@ -71,6 +72,21 @@
     <a href="#v0.1.1">0.1.1</a>
     <a href="#v0.1.0">0.1.0</a>
   </nav>
+
+  <section class="version offen" id="unveroeffentlicht">
+    <h2>Kommt als Nächstes</h2>
+    <p class="thema">Gemeinsame Bausteine für Module: Ereignisse, Trennung der Schulen, Löschlauf und Umzug nach PostgreSQL.</p>
+    <ul>
+      <li><span class="tag">Neu</span>Ein Modul meldet Änderungen sicher an andere Module, ohne Inhalte, nur mit Kennungen. Ab Werk aus, eine Migration.</li>
+      <li><span class="tag">Neu</span>Module trennen die Daten der Schulen mit einem gemeinsamen Baustein, auch bei Aufträgen im Hintergrund.</li>
+      <li><span class="tag">Neu</span>Abgelaufene Daten löscht ein gemeinsamer Löschlauf. Eine Vorschau zeigt vorher die Anzahl. Ab Werk aus.</li>
+      <li><span class="tag">Neu</span>Eine Instanz zieht mit einem Befehl von SQLite nach PostgreSQL um. Ein weiterer Befehl beendet alle Sitzungen.</li>
+      <li><span class="tag">Neu</span>Die Schule gibt vor, wie die Oberfläche startet: Stil, Farben, Dichte. Die eigene Wahl geht vor.</li>
+      <li><span class="tag">Neu</span>Alle Module zeigen ihre laufende Version gleich an.</li>
+      <li><span class="tag bruch">Bruch</span>Fällt EduKSX-Ident dauerhaft aus, bleiben auch in Modulen ohne geordneten Rückweg alle verknüpften Konten gesperrt, bis zwei Personen sie freigeben. Eine Migration.</li>
+      <li><span class="tag">Geändert</span>Scheitert eine Testmail, steht der Grund dabei. Den Mailserver prüft der Core schon beim Speichern.</li>
+    </ul>
+  </section>
 
   <section class="version" id="v0.18.0">
     <h2>0.18.0 <small>1. Januar 2027</small></h2>

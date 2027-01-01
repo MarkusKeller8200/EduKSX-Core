@@ -16,8 +16,34 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.16.0 – Protokoll, Administrationsseiten und Passkey-Pflicht | #298, #299, #300, #301, #385, #390, #436, #523, #556, #557, #558, #600 bis #606, #616, #424 (Punkte 1 und 2) | alle freigegeben; gemeinsame Version per Kachel von Markus vom 31.12.2026 statt einer kleinen 0.16.0 nur mit der Passkey-Pflicht (PR #624, geschlossen) | Erledigt |
 | 0.17.0 – Prüfungen auf test und Nacharbeiten | #613, #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Erledigt |
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645, dazu #639 (gebaut in 0.18.0), #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | ausser #422 und #585 alle noch `triage` | Offen |
+| 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645, dazu #639 (gebaut in 0.18.0), #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten); #652, #653 und #654 kamen später dazu und sind noch `triage` | Im Test |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576 | alle noch `triage`; #570 enthält die Ausnahme für abgebende Lehrpersonen (UT9) | Offen |
+
+### Freigabe für 0.19.0 (01.01.2027)
+
+Auftrag von Markus vom 01.01.2027: alle Issues in 0.19.0 freigeben und umsetzen. Ein gemeinsamer Pull Request, ein Commit je Issue. Merge und Release brauchen je
+eine eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.74, E127, F145, Risiko 60, AS22, O55, PROJEKTSTAND 116.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #591 | Ausgang für S4-Ereignisse, eine Migration (F144 a) | Im Test |
+| #592 | Trennung der Organisationen in Modellen und Aufträgen (F144 b) | Im Test |
+| #593 | `AppVersion` und `version.json`; Versionshinweise bleiben in den Modulen | Im Test |
+| #595 | Löschlauf mit Vorschau und Nachweis (F144 c) | Im Test |
+| #596 | Umzug nach PostgreSQL und Beenden aller Sitzungen (F144 d, e) | Im Test |
+| #597 | Vorgaben zum Erscheinungsbild, für die ganze Installation | Im Test |
+| #598, #609 | Grund bei der Testmail, eine Adressregel für SMTP-Server (F144 f) | Im Test |
+| #644 | Systemübersicht im Testhost. Für Anmeldung, Konten, Rechte, Einstellungen und Protokoll liefert er bewusst keine Daten | Im Test |
+| #645 | Notausgang nach AU4, eine Migration; F142 g ist damit entschieden (F144 g) | Im Test |
+| #422, #585 | nichts zu bauen: Fachperson, Versuche auf test | Offen |
+| #652, #653, #654 | nach der Freigabe erfasst, `triage`; Kachel vom 01.01.2027 | Offen |
+
+| Folgearbeit | Status |
+| --- | --- |
+| Auflagen der unabhängigen Datenschutzprüfung vom 01.01.2027 (26 Befunde), Verlauf in der Folgenabschätzung | Im Test |
+| Module: Migrationen und Anpassungen nach «Im Modul» im CHANGELOG | Offen |
+| Der Testhost wird mit dem Paket ausgeliefert, läuft in Modulen aber nicht; ausschliessen (`export-ignore`) prüfen | Offen |
+| Umzug nach PostgreSQL mit einer Kopie der echten Datenbank auf test üben (#585) | Offen |
 
 ### Freigabe für 0.18.0 (01.01.2027)
 
@@ -174,7 +200,7 @@ Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf w
 ## Stand 0.18.0, Übergabe vom 01.01.2027
 
 Gebaut in PR #643 und #642, Issues geschlossen und Release freigegeben per Kachel vom 01.01.2027. Nächste freie Nummern: Rollenkonzept 1.73, E126, F144,
-Risiko 55, AS21, O51, PROJEKTSTAND 115.
+Risiko 55, AS21, O51, PROJEKTSTAND 115 (Stand 0.18.0, aktuell siehe «Freigabe für 0.19.0»).
 
 | Punkt | Status |
 | --- | --- |

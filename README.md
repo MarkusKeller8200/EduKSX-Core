@@ -277,8 +277,10 @@ DB::transaction(function () use ($learner): void {          // Änderung und Ere
   Scheitert eine Zustellung, folgt der nächste Versuch nach 1, 2, 4 … höchstens 360 Minuten. Nach 12 Versuchen gibt der Core auf
   (`events.delivery_failed` im Sicherheitsprotokoll); `eduksx:ereignisse-senden --erneut` versucht es wieder, `--stand` zeigt die Anzahlen.
 - Ein Empfänger kann ein Ereignis zweimal erhalten und erkennt es an der ID (`received_events` macht das schon).
+- `subject` ist eine technische Kennung mit mindestens acht Zeichen und einer Ziffer, nie ein Name, eine Adresse oder eine AHV-Nummer.
+- `--erneut` lässt Ereignisse weg, zu deren Datensatz der Empfänger schon ein neueres hat. Ist das Senden ausgeschaltet, legt `record()` nichts ab.
 - Protokoll und Systemprüfung `outbox` nennen nur Kennungen, Anzahlen und feste Fehlercodes. Zugestellte Ereignisse löscht der Core nach
-  30 Tagen (`retention_days`), aufgegebene nach 90.
+  30 Tagen (`retention_days`), aufgegebene und wartende nach 90, auch wenn das Senden ausgeschaltet ist.
 
 ### Historie data_changes
 
@@ -509,7 +511,7 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 | `Federation\AuthorizationRequest` (PKCE S256, `state` und `nonce` nur in der Sitzung, einmalig, höchstens 5 offen und 10 Minuten), `Federation\TokenClient` (vertraulicher Client, Geheimnis aus den Einstellungen, Access- und Refresh-Token verworfen), `FederationController` mit Routen `eduksx.federation.redirect` (`GET {präfix}/{anbieter}`) und `eduksx.federation.callback` (`GET {präfix}/{anbieter}/rueck`): prüft `state`, Rücksprungadresse und `iss`, erneuert die Sitzungs-ID und übergibt die `Identity` an `Federation::completeUsing()` des Moduls (bis #219); ohne belegten zweiten Faktor weist es mit `FederationFailed::because('factor_missing')` ab (#479) | #218 | In Arbeit |
 | Verknüpfung mit dem Konto: Schnittstelle `Federation\AccountResolver` setzt das Modul um und bindet sie mit `Federation::accountsUsing()` ein; `Federation\IdentityLinks` (nachschlagen, anlegen, lösen, `forgetAccount()` Pflicht beim Löschen eines Kontos), `Federation\LinkPolicy` (einmalige Bestätigung mit lokalem Passwort, bei Verwaltungsrechten zusätzlich zweiter Faktor, gleiche Antwort für jede Ablehnung), `Federation\FederatedLogin`, Bestätigungsseite `eduksx.federation.link` (`{präfix}/verknuepfen`, Ansicht `eduksx::federation-link`, 5 Versuche in 5 Minuten). Neue Konten nur über `AccountResolver::provision()` mit Zuweisung | #219 | In Arbeit |
 | Abmelden `POST {präfix}/abmelden` (`eduksx.federation.logout`): zuerst endet die Sitzung im Modul, dann RP-initiated Logout beim Anbieter mit `client_id` und `post_logout_redirect_uri` (`eduksx.federation.after_logout`); antwortet der Anbieter nicht, bleibt es dabei. `Federation\FederationAudit` schreibt `login.succeeded`, `login.failed`, `identity.linked`, `identity.unlinked`, `identity.link_refused` mit Anbieter, interner Konto-ID und Fehlercode ins Sicherheitsprotokoll, nie Subjekt, E-Mail-Adresse oder Token. Befehl `php artisan eduksx:anmeldung-pruefen {anbieter}` prüft Einstellungen, Discovery, Schlüssel und Geheimnis und nennt die Adresse für die Anmeldung im Browser | #220 | In Arbeit |
-| Anmeldemodus `auth.mode` (`local`, `federated`, `mixed` nur mit `eduksx.federation.mixed_allowed`): `Federation\AuthMode::switchTo()` verlangt Verwaltungsrecht, frischen zweiten Faktor und in Richtung Anbieter die Probeanmeldung desselben Kontos (höchstens 10 Minuten, einmalig) sowie zwei bereite Notfallkonten (siehe «Notfallkonten»); beim Umschalten enden lokale Sitzungen normaler Konten. Das Modul setzt dazu `Federation\ModeAccounts` um und ruft im lokalen Login `AuthMode::attemptLocal()` und danach `AuthMode::localLoginSucceeded()` auf – ohne diesen Aufruf gibt es keine Sperre. Konto-IDs sind UUIDs; wer den Resolver später nicht mehr einbindet, sperrt auch die Notfallkonten (zuerst `eduksx:anmeldemodus local`). Tabelle `auth_mode_changes` (ohne Konto-ID, 1 Jahr). Ereignisse `AuthModeChanged`, `BreakGlassLogin`, `FederationGraceEnding` (7 Tage vor Fristende), `UnlinkedAccountsDeactivated`; das Modul informiert die Betroffenen. Befehl `php artisan eduksx:anmeldemodus` (Stand, `--deaktivieren` als Probelauf, mit `--bestaetigt` wirksam, Notfall zurück: `local --konto=<id>` mit Auftrag und zwei Personen, #617) | #189 | In Arbeit |
+| Anmeldemodus `auth.mode` (`local`, `federated`, `mixed` nur mit `eduksx.federation.mixed_allowed`): `Federation\AuthMode::switchTo()` verlangt Verwaltungsrecht, frischen zweiten Faktor und in Richtung Anbieter die Probeanmeldung desselben Kontos (höchstens 10 Minuten, einmalig) sowie zwei bereite Notfallkonten (siehe «Notfallkonten»); beim Umschalten enden lokale Sitzungen normaler Konten. Das Modul setzt dazu `Federation\ModeAccounts` um und ruft im lokalen Login `AuthMode::attemptLocal()` und danach `AuthMode::localLoginSucceeded()` auf – ohne diesen Aufruf gibt es keine Sperre. Konto-IDs sind UUIDs; wer den Resolver später nicht mehr einbindet, sperrt auch die Notfallkonten (zuerst `eduksx:anmeldemodus local`). Tabelle `auth_mode_changes` (ohne Konto-ID, 1 Jahr). Ereignisse `AuthModeChanged`, `BreakGlassLogin`, `FederationGraceEnding` (7 Tage vor Fristende), `UnlinkedAccountsDeactivated`; das Modul informiert die Betroffenen. Befehl `php artisan eduksx:anmeldemodus` (Stand, `--deaktivieren` als Probelauf, mit `--bestaetigt` wirksam, Notfall zurück: `local --konto=<id>` mit Auftrag und zwei Personen, #617). Module ohne Rückweg von Ident brauchen dafür `--feststellung` und `--ausfall-seit` oder `--eingestellt`; danach sind verknüpfte Konten gesperrt bis `--freigeben=<id>` (#645) | #189, #645 | In Arbeit |
 | Ausfall des Anmeldedienstes (AU3): Antwortet der Anbieter nicht oder meldet er einen Fehler, erscheint eine eigene Meldung. `EDUKSX_SIGN_IN_SUPPORT` nennt die Stelle der Schule, keine Person. Bei einem dauerhaften Ausfall führt `eduksx:ident-rueckweg` eine Organisation geordnet auf die lokale Anmeldung zurück (AU4), siehe [Anleitung](docs/ANLEITUNG-ROLLENMODELL.md#rückweg-nach-einem-dauerhaften-ausfall-von-ident-632-konzept-anmeldung-au4) | #627, #632 | Im Test |
 | Konten aus Ident (S3): Mit `eduksx.federation.ident_provider` (Schlüssel des Anbieters) gibt Core die S4-Ereignisse `ident.user.disabled` (sperren, Sitzungen beenden), `ident.user.deleted` (löschen nach Löschkonzept, danach Verknüpfung und Konto-ID im Sicherheitsprotokoll entfernt), `ident.membership.removed` (Zugehörigkeit entziehen, #302; ohne `subject` keine Wirkung) und `ident.organization.deleted` an `Federation\AccountLifecycle` des Moduls weiter. Zuordnung über Aussteller und Subjekt in `identity_links`; unbekanntes Subjekt ohne Wirkung; Fehler im Modul → 500, Ident wiederholt; Methoden müssen idempotent sein. Sicherheitsprotokoll `account.locked_by_ident`, `account.deleted_by_ident`, `membership.removed_by_ident`, `organization.removed_by_ident` | #184, #302 | In Arbeit |
 | Bestandsabgleich mit Ident (KONZEPT-BESTANDSABGLEICH, BA1–BA16): `eduksx:bestandsabgleich` holt verpasste Löschungen und Entzüge nach. Schalter `eduksx.ident_reconciliation.enabled` (ab Werk aus), Kontomodell mit `Federation\AccountReconciliation` (Zugehörigkeiten, lokale Zuweisung, `suspend`/`release`), Tabellen `--tag=eduksx-ident-reconciliation-migrations`. Fragt mit den eigenen Paaren (Subjekt, Organisation) in Blöcken zu 500 `POST /api/v1/accounts/status`; Schritt 1 sofort (sperren bzw. ruhen lassen), Schritt 2 nach 24 Stunden mit gleicher Stand-Kennung (Löschung bzw. Entzug über denselben Weg wie die Ereignisse, Herkunft `reconciliation`). Notbremse mit Freigabe/Verwerfen (`--freigeben`, `--verwerfen` mit `--lauf`, `--grund` und zweimal `--person`; alle Entscheide mit Auftrag und zwei Personen, #617), Aufräumen nach dem Ausschalten (`--vermerke-aufheben`), Schwellen bis zum Vierfachen, Pflichtlauf nach dem Zurückspielen (Anmeldung über Ident bis dahin gesperrt), Systemprüfung `ident_reconciliation`, Kennzahlen `ident_reconciliation_*`. Löschung bei `unknown` erst mit `delete_unknown` (Auflage C10); Konten, die länger als `unresolved_days` (60) ungeklärt gesperrt sind, meldet die Systemprüfung als Anzahl (#494). Ausnahmen des Moduls: Zugehörigkeiten, für die nur `unknown` zählt (`Federation\IgnoresDepartures`, BA19, #484), und Konten, die es absichtlich nicht sperrt (`throw new Federation\SuspensionDeclined` in `suspend()`, BA20, #496); beides nennt die Systemprüfung als Anzahl. Module prüfen `IdentReconciliation::isSuspended()` bzw. `loginBlocked()` bei Sitzung und «Angemeldet bleiben». Speichert das Modul die Schule nicht beim Konto, fragt es je Konto (`per_account`, `Federation\RestsAccounts`, BA17): Das Konto ruht, Löschung oder Lösen der Verknüpfung nach 30 Tagen, `isResting()` | #310, #488 | Im Test |
@@ -1064,12 +1066,43 @@ $this->assertProcessingRestrictionOrderConforms(
   `access.processing.removed` nennt nur Einschränkung und Ressource, nicht den gelöschten Datensatz. Datensätze nur mit
   technischer ID (UUID oder Zahl), Geschäftsnummern mit mindestens einer Ziffer.
 
+### Alle Sitzungen beenden (#596)
+
+```bash
+php artisan eduksx:sitzungen-beenden                                             # zählt nur
+php artisan eduksx:sitzungen-beenden --ausfuehren --auftrag=<nummer> --kuerzel=<kürzel>   # alle melden sich neu an
+```
+
+Für den Verdacht auf gestohlene Sitzungen, nach dem Wechsel von Schlüsseln oder nach einem Umzug. Beendet sind Sitzungen von Konten und Gästen,
+«Angemeldet bleiben» und angefangene Anmeldungen. Tokens von Servicekonten und Zugangslinks bleiben gültig, der Befehl sagt es. Eigene Sitzungen, z. B.
+am Gerät im Schulzimmer, meldet das Modul an: `AllSessions::alsoEnd($name, $label, $count, $end)`. Im Protokoll steht `system.sessions_ended` mit Anzahlen.
+
+### Umzug von SQLite nach PostgreSQL (#596)
+
+```bash
+php artisan down                                            # niemand schreibt mehr
+# .env: DB_CONNECTION=pgsql und Zugang zur neuen, leeren Datenbank
+php artisan migrate --force
+php artisan eduksx:datenbank-umziehen <datei.sqlite> --probelauf
+php artisan eduksx:datenbank-umziehen <datei.sqlite> --auftrag=<nummer> --kuerzel=<kürzel>
+php artisan up
+```
+
+- Kopiert alles oder nichts, in einer Transaktion. Zum Schluss vergleicht der Befehl die Anzahl je Tabelle. Sitzungen, Zwischenspeicher und «Angemeldet
+  bleiben» kommen nicht mit: Alle melden sich neu an.
+- Bricht ab bei verschiedenem Stand der Migrationen, bei Werten, die PostgreSQL ablehnt, und wenn die Quelle sich währenddessen ändert. Die Ausgabe
+  nennt Tabellen und Anzahlen, nie Inhalte.
+- Hat das Ziel schon Daten, geht es nur mit `--ersetzen` und zwei Personen. Das ersetzt auch das Sicherheitsprotokoll im Ziel.
+- Die Rolle in der Datenbank muss die Prüfung der Fremdschlüssel aussetzen dürfen; fehlt das Recht, nennt der Befehl die nötige Zeile. Nach dem Umzug
+  wieder entziehen.
+- Danach die alte SQLite-Datei und ihre Sicherungen nach den Fristen der Schule löschen. Der Befehl löscht sie nicht.
+
 ### Löschlauf nach Fristen (#595)
 
 Arten, Fristen und fachliche Sperren bestimmt das Modul, den Ablauf der Core:
 
 ```php
-final class LeftPupils extends RetentionCategory      // key(), label(), deadline(), resource(), due(), delete(), bei Bedarf held()
+final class LeftPupils extends RetentionCategory      // key(), label(), deadline(), resource(), due(), stillDue(), delete(), bei Bedarf held()
 
 // ServiceProvider::boot()
 RetentionRun::register(new LeftPupils);
@@ -1084,11 +1117,15 @@ php artisan eduksx:loeschlauf                        # löscht; täglich im Zeit
 - Vorschau und Lauf gehen denselben Weg, nennen also dieselben Zahlen. Die Vorschau schreibt und protokolliert nichts.
 - Gesperrte Datensätze bleiben: zuerst die fachliche Sperre, dann die [eingeschränkte Bearbeitung](#eingeschränkte-bearbeitung) mit
   ihrer Nachfrist. Fehlt deren Tabelle, löscht der Lauf nichts.
+- `stillDue()` fragt unmittelbar vor dem Löschen nochmals, ob die Frist abgelaufen ist. `RetentionItem` nennt die Organisation des Datensatzes; gehört er
+  nicht zur laufenden, scheitert er.
+- Ohne Sicherheitsprotokoll löscht der Lauf nichts.
 - Jeder Datensatz hat eine eigene Transaktion. Ein Fehler hält weder andere Datensätze noch andere Arten auf; der Befehl endet dann mit
   einem Fehlercode.
-- Nachweis im Sicherheitsprotokoll: `retention.deleted` mit Art und Anzahl je Organisation, `retention.failed` mit der Klasse des Fehlers,
+- Nachweis im Sicherheitsprotokoll: `retention.started`, `retention.deleted` mit Art und Anzahl je Organisation, `retention.failed` mit der Klasse des Fehlers,
   `retention.run` mit den Summen. Was wartet, steht nur als Summe über alle Arten.
-- `eduksx.retention.paused`: Arten, die der Lauf nur zählt, z. B. solange die Frist nicht bestätigt ist.
+- `eduksx.retention.paused`: Arten, die der Lauf nur zählt, z. B. solange die Frist nicht bestätigt ist. Ein unbekannter Schlüssel
+  hält Lauf und Vorschau an.
 
 ### Mail-Protokoll
 
