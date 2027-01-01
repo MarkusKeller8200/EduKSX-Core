@@ -1,7 +1,7 @@
 # Musterinformation: Zugang ohne Konto
 
-Stand: 2026-12-21 · Grundlage: Baustein `Access\GuestAccess`, [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) Version 1.41 (R13, E44,
-E70, E71, E103) · Issue #243 · Status der Vorlage: **Im Test**
+Stand: 2027-01-01 · Grundlage: Baustein `Access\GuestAccess`, [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) Version 1.74 (R13, E44,
+E70, E71, E103, F145) · Issue #243 · Status der Vorlage: **Im Test**
 
 **Hinweis für das Organ und die Module (nicht Teil des Textes für die Betroffenen):**
 
@@ -9,7 +9,7 @@ E70, E71, E103) · Issue #243 · Status der Vorlage: **Im Test**
   verantwortlich. Es ergänzt die Stellen in `[eckigen Klammern]`, streicht, was auf den eigenen Einsatz nicht zutrifft,
   und prüft die Angaben zu Rechtsgrundlage und Rechten selbst. Das Projekt gibt keine Rechtsauskunft.
 - Der Text stimmt mit dem Baustein `GuestAccess` überein: Frist höchstens 90 Tage, Einmalcode 8 Zeichen und höchstens
-  10 Minuten gültig, Zugangscode 12 Zeichen, jeder Zugriff protokolliert, Sperre nach Fehlversuchen. Stellt das Organ
+  10 Minuten gültig, Zugangscode 13 Zeichen, jeder Zugriff protokolliert, Sperre nach Fehlversuchen. Stellt das Organ
   die Werte in `eduksx.guest_access` kürzer ein (Laufzeit, Sitzungsdauer, Fehlversuche), passt es den Text an.
 - **Zwei Varianten:** Wo der Code erst auf Anforderung in der laufenden Anmeldung entsteht und an dieselbe Adresse wie
   der Link geht (E70), gilt Variante A. Wo Eltern einen Zugangscode im Brief erhalten (E71), gilt Variante B. Sie
@@ -80,7 +80,7 @@ Ihr Zugang besteht aus einem **Link** und einem **Code**. Wer beides hat, kommt 
   gilt **einmal** und höchstens **10 Minuten**. Wer Ihr Postfach oder Ihr Telefon lesen kann, kann damit Link und Code
   sehen; schützen Sie diese Geräte und löschen Sie die Nachricht, wenn Sie fertig sind. Fordern Sie keinen Code an, wenn
   Sie sich nicht anmelden wollen.
-- **Variante B (Zugangscode im Brief):** Den Link erhalten Sie per [E-Mail/SMS], den **Zugangscode** (12 Zeichen) in
+- **Variante B (Zugangscode im Brief):** Den Link erhalten Sie per [E-Mail/SMS], den **Zugangscode** (13 Zeichen) in
   einem **separaten Brief** oder persönlich, nie zusammen mit dem Link. Der Zugangscode gilt bis zum Ende des Zugangs,
   aber **nie allein**: Nach dem Zugangscode erhalten Sie bei jeder Anmeldung zusätzlich einen **Einmalcode** (8 Zeichen)
   per [E-Mail/SMS] an die eine Adresse, die Sie der Schule dafür angegeben haben. Die Schule nutzt diese Adresse nur dafür
@@ -92,9 +92,14 @@ Ihr Zugang besteht aus einem **Link** und einem **Code**. Wer beides hat, kommt 
   auf und vernichten Sie ihn nach dem Ende des Zugangs.
 - Öffnen Sie den Link nur in Ihrem eigenen Gerät und Browser, nicht an einem fremden oder öffentlichen Computer. Teilen
   Sie ihn nicht in Chats, sozialen Medien oder Foren und fügen Sie ihn nicht in Dokumente ein.
-- **Sperre:** Wird ein Code (Zugangscode oder Einmalcode) mehrmals falsch eingegeben, sperrt sich der Zugang automatisch. Das schützt vor Raten. Wer den
-  Link kennt, kann den Zugang durch falsche Eingaben sperren; [Name des Organs] entsperrt ihn oder stellt Ihnen einen
-  neuen Zugang aus.
+- **Sperre:** Wird ein Code während der Anmeldung mehrmals falsch eingegeben, sperrt sich der Zugang automatisch. Das schützt vor Raten. Ein
+  Tippfehler im Zugangscode wird meist sofort erkannt und zählt nicht. Wer den Link kennt, kann den Zugang in Variante B durch falsche
+  Zugangscodes sperren; [Name des Organs] entsperrt ihn oder stellt Ihnen einen neuen Link aus.
+- **Auf Wunsch ohne Brief:** Möchten Sie keinen Brief, stellt [Name des Organs] Ihren Zugang auf Variante A um. Der Zugangscode gilt dann nicht mehr.
+  Wer Ihr Postfach lesen kann, kann damit Link und Code sehen.
+- **[Nur für abgebende Lehrpersonen, wenn eingeschaltet] Besonders schützenswerte Angaben:** Bevor Sie solche Angaben erfassen, geben Sie nochmals einen Code ein.
+  Sie erhalten ihn per SMS, am Telefon oder persönlich, nie per E-Mail; er gilt höchstens 15 Minuten. Sie sehen nur, was Sie selbst erfasst haben. Jeder Zugriff
+  steht im Protokoll.
 
 #### 5. Wenn etwas schiefgeht: Sperre und Ersatz
 
@@ -148,13 +153,17 @@ Zur Prüfung der Aussagen im Mustertext. Quelle: `src/Access/GuestAccess.php`, `
 | Zugang gilt höchstens 90 Tage; das Organ kann kürzen | `MAX_DAYS = 90`, `max_days` (E44) | Im Test |
 | Einmalcode: 8 Zeichen, gilt einmal, bei Anforderung höchstens 10 Minuten | `CODE_LENGTH = 8`, `ON_DEMAND_TTL = 600`, `code_ttl` (E70) | Im Test |
 | Code auf Anforderung darf über denselben Kanal gehen, je Zugang wählbar | `requestCode()`, `$codeOnDemand` (E70) | Im Test |
-| Zugangscode: 12 Zeichen, nur per Brief oder persönlich, gilt mehrfach bis zur Frist | `ACCESS_CODE_LENGTH = 12`, `ACCESS_CODE_CHANNELS` (E71) | Im Test |
+| Zugangscode: 13 Zeichen mit Prüfzeichen, nur per Brief oder persönlich, gilt mehrfach bis zur Frist | `ACCESS_CODE_LENGTH`, `typo()` (F145 f), `ACCESS_CODE_CHANNELS` (E71) | Im Test |
 | Neuer Zugangscode ersetzt den alten, beendet Sitzungen, auch bei gesperrtem Zugang | `accessCode()` (E71) | Im Test |
 | Zugangscode nie allein: je Anmeldung zusätzlich ein Einmalcode über einen zweiten Kanal, nie per Brief, höchstens 10 Minuten, nur in derselben Anmeldung | `verifyAccessCode()`, `redeem(..., $challenge)`, `SECOND_FACTOR_CHANNELS` (E103) | Im Test (Core #391) |
-| Fehlversuche beider Codes führen zur Sperre | `failed()`, `lock_after` (E103 c) | Im Test (Core #391) |
+| Fehlversuche beider Codes während der Anmeldung führen zur Sperre | `failed()`, `lock_after` (E103 c) | Im Test (Core #391) |
 | Einmalcode nur per E-Mail oder SMS | `SECOND_FACTOR_CHANNELS` (E103 b) | Im Test (Core #391) |
 | Eine Adresse je Zugang, nur für den Einmalcode, gelöscht mit dem Ende des Zugangs | E103 e, Pflicht des Moduls (Registry #322) | Im Test |
 | Ohne E-Mail und SMS: Einmalcode der Schule persönlich oder am Telefon, nur mit Zugangscode | `handoverCode()`, `redeemHandover()`, `HANDOVER_CHANNELS` (E103 f) | Im Test (Core #391) |
+| Nur Versuche aus der begonnenen Anmeldung zählen für die Sperre | `redeem()`, `failed()` (F145 d) | Im Test (Core #570) |
+| Neuer Link, der Zugangscode aus dem Brief bleibt | `replaceLink()` (F145 a) | Im Test (Core #570) |
+| Auf Wunsch ohne Brief | `endAccessCode()` (RO21 c, E103 g) | Im Test (Core #570) |
+| Zusätzlicher Code vor besonders schützenswerten Angaben, höchstens 15 Minuten, nie per E-Mail | `GuestStep`, `GuestEntries` (UT9, F145 e, h) | Im Test (Core #570) |
 | Sperre nach Fehlversuchen, Entsperren durch die Verwaltung | `lock_after`, `lock()`, `unlock()` | Im Test |
 | Sitzung endet nach Untätigkeit (Vorgabe 30 Minuten) und nach höchstens 4 Stunden | `session_idle = 1800`, `session_max = 14400` | Im Test |
 | Sperre, Widerruf und Ablauf wirken auf laufende Sitzungen | `session()` prüft bei jeder Anfrage (R13, E56) | Im Test |
@@ -170,6 +179,7 @@ bleiben im Text offen. Die Folgenabschätzung (O6, Risiko 6) verweist auf diesen
 
 ## Verlauf
 
+- 2027-01-01: Zugangscode mit Prüfzeichen, Zählung der Versuche, Link tauschen, Weg ohne Brief, zusätzlicher Code (#570).
 - 2026-12-21: Variante B an E103 angepasst: Zugangscode nur zusammen mit einem Einmalcode je Anmeldung (#391).
 - 2026-12-18: Lernende ohne Zugang ohne Konto im Baustein umgesetzt (E80, #314).
 - 2026-12-18: angelegt (#243).
