@@ -15,8 +15,8 @@ if ($request->getPathInfo() === '/') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode([
         'testhost' => 'EduKSX-Core',
-        'hinweis' => 'Nur für Tests (#108). Test-UI: EduKSX-UI, Seite «Core › E-Mail-Versand».',
-        'endpunkte' => ['mail' => '/admin/mail-connections'],
+        'hinweis' => 'Nur für Tests (#108). Test-UI: EduKSX-UI, Bereich «Core».',
+        'endpunkte' => ['mail' => '/admin/mail-connections', 'systemzustand' => '/admin/system-overview'],
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 
     return;

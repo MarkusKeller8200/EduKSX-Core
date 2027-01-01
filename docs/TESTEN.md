@@ -71,6 +71,12 @@ Der Testhost legt beim ersten Start drei Verbindungen an: «Mailpit (Testplattfo
 erfundenen Dienstkontos unter `build/testhost/dienstkonto-test.json`. Tabellen im PostgreSQL-Schema `testhost`, getrennt
 von den Tests. Die Suite `integration` setzt WireMock zurück; danach `testplattform.sh ui` erneut ausführen.
 
+`GET /admin/system-overview` liefert den Systemzustand in der Form der gemeinsamen Seite (`SystemOverview::page()`, #644), ohne
+Werte der Umgebung. **Entscheid zu #644 Nr. 2:** Anmeldung, Konten, Rechte und Rollen, Einstellungen sowie Historie und
+Sicherheitsprotokoll erhalten im Testhost keine JSON-Adressen, erfundene Konten braucht er darum nicht. Der Core liefert diese
+Seiten selbst, hinter einer Anmeldung mit Sitzung und CSRF-Schutz. Eigene Adressen ohne Anmeldung zeigten nicht, wie der echte Core
+antwortet, und wären eine Vorlage für offene Endpunkte mit Personendaten. EduKSX-UI zeigt diese Seiten mit Beispieldaten.
+
 **Nur für Tests:** Die Endpunkte des Testhosts sind ohne Anmeldung (Middleware `api`) und nur auf `127.0.0.1:8000`
 erreichbar. Nie auf einem Server starten.
 
