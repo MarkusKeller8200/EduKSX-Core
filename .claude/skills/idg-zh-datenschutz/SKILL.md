@@ -12,8 +12,8 @@ das Amtsgeheimnis sowie die Leitfäden und Merkblätter der Datenschutzbeauftrag
 (datenschutz.ch), etwa «Bearbeiten im Auftrag», «Cloud Computing», «Informationssicherheit in Volksschulen» und
 «Vorgehen beim Einsatz von KI in öffentlichen Organen».
 
-Projektwerte (`[datenschutz]` in `.github/blueprint.toml`): Daten «–», Schutzbedarf «–»,
-weiteres Recht «noch festzulegen». Offene und beschlossene Punkte stehen in `docs/DATENSCHUTZ.md` (falls vorhanden).
+Projektwerte (`[datenschutz]` in `.github/blueprint.toml`): Daten «besonders schützenswert», Schutzbedarf «vertraulich»,
+weiteres Recht «IDG (Kanton Zürich)». Offene und beschlossene Punkte stehen in `docs/DATENSCHUTZ.md` (falls vorhanden).
 
 ## Prüfpunkte
 
