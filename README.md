@@ -54,7 +54,8 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Deutsche Beschreibungen je Tabelle, Spalte und Wert, Kommentar in PostgreSQL | `Data\Descriptions`, `StrictSchema::comment()` | DB A8 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 | Excel und CSV lesen und schreiben, Download, Schutz gegen Formeln | `Spreadsheet\SpreadsheetReader`, `Spreadsheet\SpreadsheetWriter`, `Spreadsheet\Download` | #96 |
-| KI-Aufrufe mit festem Antwortformat, Filter für Personenangaben, sicherer Abruf fremder Adressen | `Ai\ModelCall`, `Ai\Provider`, `Ai\SafeFetch`, `Ai\ForeignText`, `Ai\PersonalHints` | Core 4.3a, #576 |
+| KI-Aufrufe mit festem Antwortformat, Filter für Personenangaben | `Ai\ModelCall`, `Ai\Provider`, `Ai\ForeignText`, `Ai\PersonalHints` | Core 4.3a, #576 |
+| Sicherer Abruf fremder Adressen, nie ins interne Netz | `Fetch\SafeFetch`, `Fetch\FetchRefused`, `Fetch\Addresses` | API G3, #652 |
 | Spam-Schutz für öffentliche Formulare (Honeypot oder Turnstile) | `Spam\SpamGuard` | #97 |
 | Systemseite: Prüfungen, Umgebung, Versionen | `System\SystemOverview`, `System\SystemChecks`, `System\EnvironmentOverview`, `System\UpdateCheck` | #93 |
 
@@ -822,7 +823,26 @@ Aus dem Glossary übernommen (#96), ohne Zusatzpaket; für Excel braucht PHP die
 return Download::table('xlsx', ['Name', 'Kürzel'], $faecher, 'faecher', sheet: 'Fächer');
 ```
 
-### KI-Aufrufe und sicherer Abruf
+### Sicherer Abruf fremder Adressen
+
+Für jede Adresse, die jemand erfasst hat, z. B. Webhook, Steckbrief oder Quelle (#652). So landet kein Aufruf im internen Netz.
+
+```php
+$seite = SafeFetch::get($adresse);                                       // FetchedPage oder FetchRefused
+Http::withOptions(SafeFetch::options($adresse))->timeout(10)->post($adresse, $meldung);   // eigener Aufruf; die Optionen gelten nur für diese Adresse, nicht mit `stream`
+```
+
+- **Erlaubt** sind nur HTTPS auf Port 443 und öffentliche Adressen, auch nach jeder Weiterleitung. Der Aufruf geht genau an die geprüfte Adresse.
+- **Meldung:** Der Text von `FetchRefused` ist fest und darf in der Oberfläche erscheinen; `reason` nennt den Grund.
+- **Interne Hosts:** gibt nur der Betrieb frei, mit `EDUKSX_FETCH_INTERNAL_HOSTS`, am besten mit Port, z. B. `modell.intern:11434`. Die Freigabe gilt für jeden
+  Abruf des Moduls, auch für Adressen, die jemand in der Oberfläche erfasst. In der Entwicklung öffnet `EDUKSX_FETCH_ALLOW_INTERNAL=true` alle internen Ziele;
+  bei `APP_ENV=production` wirkt das nicht. Auf einer Testumgebung mit echten Daten bleibt der Schalter aus. Metadatendienste der Cloud-Anbieter bleiben immer gesperrt.
+- **Proxy:** nur aus `EDUKSX_FETCH_PROXY` (http oder https). Er erhält die geprüfte IP-Adresse statt des Namens; ein Proxy, der nur Namen zulässt, passt nicht. `HTTPS_PROXY` wird nicht benutzt.
+- **Ereignisse (#591):** `new EventRecipient(…, entered: true)`, wenn die Adresse des Empfängers in der Oberfläche erfasst wurde.
+- **Tests:** `SafeFetch::resolveUsing()` für die Namen, `SafeFetch::clientUsing()` mit einem Guzzle-Client für `get()`. `Http::fake()` wirkt dort nicht, weil `get()` absichtlich keine
+  Ereignisse von Laravel auslöst; bei eigenen Aufrufen mit `options()` wirkt es.
+
+### KI-Aufrufe
 
 Gemeinsame Technik für Module, die ein Sprachmodell aufrufen (#576). Der Core bringt weder Routen noch Tabellen noch Zeitpläne mit und speichert keine Schlüssel.
 Prompts, Auswahl der Daten, Moderation, Kennzeichnung und Grenzen je Lauf bleiben im Modul.
@@ -840,9 +860,7 @@ if (! ForeignText::quoted($antwort['zitat'], $seite->body)) { /* erfunden: verwe
 - **Personendaten:** Vor jedem Aufruf prüft `PersonalHints` den ganzen Text auf E-Mail, Telefon, AHV-Nummer, Geburtsdatum und Anrede oder Funktion mit Name. Ein Treffer
   verhindert den Aufruf, abschalten lässt sich das nicht. Es ist ein Hinweis, keine Garantie: Namen ohne Anrede erkennt die Prüfung nicht.
 - **Antwort:** muss dem Schema entsprechen, sonst `AiException`. Deren Text ist fest und darf in der Oberfläche erscheinen. Im Protokoll stehen nur Anbieter, Grund und Status.
-- **Interne Hosts:** nur aus `EDUKSX_AI_INTERNAL_HOSTS`, z. B. `modell.intern:11434`. Ein Proxy des Servers wird nicht benutzt.
-- **Tests:** `Http::fake()` wirkt hier nicht, weil die Aufrufe absichtlich keine Ereignisse von Laravel auslösen. Stattdessen `SafeFetch::clientUsing()` mit einem Guzzle-Client und
-  `SafeFetch::resolveUsing()` für die Namen.
+- **Interne Hosts, Proxy und Tests:** wie beim sicheren Abruf oben; auch `Http::fake()` wirkt hier nicht.
 
 ### Spam-Schutz
 

@@ -6,6 +6,8 @@ use Anthropic\Beta\Messages\BetaTextBlock;
 use Anthropic\Client;
 use Anthropic\Core\Exceptions\APIConnectionException;
 use Anthropic\Core\Exceptions\APIStatusException;
+use EduKSX\Core\Fetch\FetchRefused;
+use EduKSX\Core\Fetch\SafeFetch;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -206,6 +208,12 @@ final class ModelCall
             return $call();
         } catch (AiException $e) {
             $error = $e;
+        } catch (FetchRefused $e) {
+            $error = new AiException(match ($e->reason) {
+                FetchRefused::TOO_LARGE => AiException::TOO_LARGE,
+                FetchRefused::UNKNOWN, FetchRefused::UNREACHABLE => AiException::UNREACHABLE,
+                default => AiException::ADDRESS,
+            });
         } catch (ProviderStatus $e) {
             $status = $e->status;
             $error = AiException::forStatus($status);

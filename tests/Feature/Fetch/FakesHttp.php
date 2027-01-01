@@ -1,8 +1,8 @@
 <?php
 
-namespace EduKSX\Core\Tests\Feature\Ai;
+namespace EduKSX\Core\Tests\Feature\Fetch;
 
-use EduKSX\Core\Ai\SafeFetch;
+use EduKSX\Core\Fetch\SafeFetch;
 use GuzzleHttp\Client;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;

@@ -15,8 +15,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `guest_entry` kennzeichnen, Recht `guest_access.sensitive_entry` ins Manifest aufnehmen, Urheberschaft prüfen; mit Ident erst, wenn Ident diesen Core nutzt. **Mit
   echten Daten erst nach der Beurteilung durch die Fachperson.**
 - **KI-Aufrufe (#576, KONZEPT-CORE 4.3a):** `Ai\ModelCall` ruft Claude oder einen OpenAI-kompatiblen Dienst mit festem Antwortformat auf. Texte mit Anzeichen für
-  Personendaten gehen nie hinaus. Dazu `Ai\SafeFetch` (sicherer Abruf fremder Adressen), `Ai\ForeignText` und `Ai\PersonalHints`. Ohne Aufruf geschieht nichts; für Claude
+  Personendaten gehen nie hinaus. Dazu `Ai\ForeignText` und `Ai\PersonalHints`. Ohne Aufruf geschieht nichts; für Claude
   installiert das Modul `anthropic-ai/sdk` ab 1.25.
+- **Sicherer Abruf fremder Adressen (#652, API-Standard G3):** `Fetch\SafeFetch` ruft Adressen ab, die jemand erfasst hat, ohne dass ein Aufruf im internen Netz landet; `options()` für eigene
+  Aufrufe, Ausnahmen mit `EDUKSX_FETCH_INTERNAL_HOSTS`, Proxy mit `EDUKSX_FETCH_PROXY`. Ereignisse an erfasste Adressen mit `EventRecipient(…, entered: true)`. **Im Modul:** eigene
+  Prüfung (`UrlGuard`) ersetzen.
 - **Excel und CSV lesen (#571):** `SpreadsheetReader::table()` liefert Datum, Zeilennummern und ein wählbares sichtbares Blatt, `sheets()` die Namen der Blätter.
 
 ### Geändert
@@ -24,6 +27,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `GuestAccess::draw()`. Zugangscodes haben 13 statt 12 Zeichen; **schon verschickte Zugangscodes gelten nicht mehr**, das Modul stellt neue Briefe aus. Für die Sperre
   zählen nur noch Versuche aus einer begonnenen Anmeldung, alle andern bleiben im Protokoll. Zwischen zwei Codes liegen mindestens 30 Sekunden.
 - **Tabellen herunterladen (#572):** PHP erzeugt Dateien nur noch im Arbeitsspeicher, nie auf der Platte. Mit `singleLine: true` ersetzt CSV Zeilenumbrüche durch Leerzeichen.
+- **Mailserver (#652), Bruch:** Es gilt dieselbe Adressregel wie beim sicheren Abruf. `SmtpHost::isPublic()` heisst neu `Fetch\Addresses::isPublic()`. Link-lokale Adressen und Metadatendienste
+  bleiben auch mit `EDUKSX_MAIL_SMTP_PRIVATE_HOSTS` gesperrt.
 - **Excel lesen (#571):** weitere Grenzen gegen präparierte Dateien (Packverhältnis, Textmenge).
 
 ## [0.19.0] – 2027-01-01

@@ -17,7 +17,10 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.17.0 – Prüfungen auf test und Nacharbeiten | #613, #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Erledigt |
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten) bis auf #422 und #585; Merge und Release je mit eigener Kachel | In Arbeit |
+| 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten) bis auf #422 und #585; Merge und Release je mit eigener Kachel | In Arbeit |
+| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #662 | alle noch `triage` | Offen |
+| 0.22.0 – Papierkorb, Auskunft und Inhaltsregeln | #657, #658, #659 | alle noch `triage` | Offen |
+| 0.23.0 – Schnittstellen und Dokumente | #650, #651, #655 | alle noch `triage` | Offen |
 
 ### Freigabe für 0.20.0 (01.01.2027)
 
@@ -30,11 +33,13 @@ Auftrag von Markus vom 01.01.2027: alle Issues in 0.20.0 freigeben und umsetzen.
 | #571 | Excel und CSV lesen: `table()`, `sheets()`, weitere Grenzen | In Arbeit |
 | #572 | Tabellen nur im Arbeitsspeicher, `singleLine` für CSV | In Arbeit |
 | #576 | Bereich `Ai`; `anthropic-ai/sdk` optional (Apache-2.0, regelmässige Releases, geprüft 01.01.2027) | In Arbeit |
+| #652 | Bereich `Fetch`, per Kachel «Nur #652 freigeben» vom 01.01.2027; eine Adressregel mit `SmtpHost`; #653 und #654 in 0.21.0 | In Arbeit |
 
 | Offener Punkt | Status |
 | --- | --- |
 | Erfassung nach UT9 mit echten Daten erst nach der Beurteilung (O55) | Offen |
 | Module: Glossary, Codex und EduKSX-AI auf `Ai` umstellen, Registry auf `GuestAccess`; siehe «Im Modul» im CHANGELOG | Offen |
+| Ident und EduKSX-AI: eigene `UrlGuard` durch `Fetch\SafeFetch` ersetzen; Punkt «Ident läuft mit dem Baustein» aus #652 ist erst danach prüfbar | Offen |
 | Ident muss diesen Core nutzen, bevor ein Modul `guest_entry` im Manifest verwendet; ältere Versionen weisen das Feld ab | Offen |
 | In EduKSX-Architektur nachführen: Status zu UT9, RO21 c, E103 c und KONZEPT-CORE 4.3a | Offen |
 | KI-Aufrufe wurden nur mit nachgestellten Antworten getestet, nicht mit einem echten Anbieter | Offen |

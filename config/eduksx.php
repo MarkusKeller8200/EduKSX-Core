@@ -294,12 +294,14 @@ return [
     ],
 
     /*
-    | KI-Aufrufe und sicherer Abruf (Architektur KONZEPT-CORE 4.3a, #576). Ohne Aufruf durch das Modul geschieht nichts. Hosts im
-    | eigenen Netz, die der Server aufrufen darf, mit Komma getrennt («modell.intern» oder «modell.intern:11434»); alle anderen
-    | brauchen HTTPS und eine öffentliche Adresse. Anbieter und Schlüssel richtet das Modul ein (Ai\Provider, Ai\ModelCall).
+    | Sicherer Abruf von Adressen, die jemand erfasst hat (#652, API-Standard G3; Fetch\SafeFetch), auch für KI-Aufrufe (#576). Ohne Aufruf
+    | durch das Modul geschieht nichts. Erlaubt sind nur HTTPS, Port 443 und öffentliche Adressen.
     */
-    'ai' => [
-        'internal_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('EDUKSX_AI_INTERNAL_HOSTS', ''))))),
+    'fetch' => [
+        // Ausnahmen im eigenen Netz, mit Komma getrennt: «modell.intern» oder «modell.intern:11434»
+        'internal_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('EDUKSX_FETCH_INTERNAL_HOSTS', ''))))),
+        'allow_internal' => filter_var(env('EDUKSX_FETCH_ALLOW_INTERNAL', false), FILTER_VALIDATE_BOOL),   // nur Entwicklung: alle internen Ziele und http; im Betrieb ohne Wirkung
+        'proxy' => env('EDUKSX_FETCH_PROXY'),   // z. B. http://proxy.schule.example:3128; er erhält die geprüfte IP-Adresse, nicht den Namen
     ],
 
     /*

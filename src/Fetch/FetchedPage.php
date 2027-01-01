@@ -1,6 +1,6 @@
 <?php
 
-namespace EduKSX\Core\Ai;
+namespace EduKSX\Core\Fetch;
 
 /**
  * Ergebnis eines sicheren Abrufs ({@see SafeFetch::get()}).
