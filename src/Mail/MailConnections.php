@@ -216,6 +216,10 @@ final class MailConnections
         self::assertUnlocked();
         $connection = self::find($id);
         Validator::make(['to' => $to], ['to' => ['required', 'email', 'max:190']])->validate();
+        if (MailRedirect::drops($to)) {
+            throw ProblemException::common(422, 'mail_test_failed', 'Die Testmail ging nicht hinaus. Ausserhalb der Produktion gehen Mails nur an erlaubte Domains.',
+                errors: ['to' => ['Diese Adresse ist hier nicht erlaubt. Der Betrieb kann EDUKSX_MAIL_REDIRECT_TO oder EDUKSX_MAIL_ALLOWED_DOMAINS setzen.']]);
+        }
         self::apply(force: true);
         // Inaktive Verbindungen sind kein Mailer; für die Testmail kurz anlegen, damit sich eine Verbindung vor dem
         // Einschalten prüfen lässt (#109, Entscheid Markus 07.12.2026)
@@ -269,7 +273,7 @@ final class MailConnections
     /**
      * Angaben für die Systemseite des Moduls, ohne Zugangsdaten.
      *
-     * @return array{locked: bool, configured: bool, default: string|null, connections: list<array<string, mixed>>, presets: array<string, array<string, mixed>>}
+     * @return array{locked: bool, configured: bool, default: string|null, connections: list<array<string, mixed>>, presets: array<string, array<string, mixed>>, redirect: array{active: bool, to: string|null, allowed: list<string>}}
      */
     public static function overview(): array
     {
@@ -281,6 +285,7 @@ final class MailConnections
             'default' => self::locked() ? (string) config('mail.default') : self::default()?->id,
             'connections' => array_map(fn (MailConnection $c): array => $c->toPublicArray(), $connections),
             'presets' => self::presets(),
+            'redirect' => MailRedirect::state(),   // Umleitung auf dev und test (#648)
         ];
     }
 
