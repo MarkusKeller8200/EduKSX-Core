@@ -114,6 +114,12 @@ final class IdentityLinks
             || (self::blocksInstalled() && DB::table(self::BLOCKS)->whereIn('account_id', $ids)->whereNotNull('unclear_since')->exists());
     }
 
+    /** Ist zurzeit bei irgendeinem Aussteller offen, wem das Konto gehört? Auch ohne eingerichteten Anbieter (#658). */
+    public static function unclearAnywhere(string $accountId): bool
+    {
+        return self::blocksInstalled() && DB::table(self::BLOCKS)->whereIn('account_id', array_unique([$accountId, strtolower($accountId)]))->whereNotNull('unclear_since')->exists();
+    }
+
     /** Vermerk «ungeklärt» nach einer Löschung beim Aussteller (VK10). */
     public static function unclear(string $issuer, string $accountId): bool
     {

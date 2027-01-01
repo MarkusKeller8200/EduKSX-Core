@@ -211,6 +211,16 @@ final class SecurityLogReader
      */
     public static function platformSubject(string $accountId, array $subjects = []): array
     {
+        return [...self::platformDisclosure($accountId, $subjects, false), 'scope' => 'platform'];
+    }
+
+    /**
+     * @param  list<string>  $subjects
+     * @param  bool  $everywhere  auch Einträge von Organisationen
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
+     */
+    private static function platformDisclosure(string $accountId, array $subjects, bool $everywhere): array
+    {
         // Schritte zu den Plattformrollen des Kontos über die Zuweisungen (Architektur RO16 PP9, #343): das Protokoll
         // nennt dort nur die Zuweisung; kein neues Feld, keine Kennungen der beantragenden oder bestätigenden Person
         $ids = [];
@@ -221,9 +231,23 @@ final class SecurityLogReader
             // Zuweisungen, die vor ihren Einträgen gelöscht werden, machen die Auskunft unvollständig (Auflage G8)
             $complete = (int) config('eduksx.access_assignments.retention_years', 5) * 365 >= SecurityRetention::days('roles');
         }
-        $result = self::disclosure(null, $accountId, $subjects, $ids);
+        $result = self::disclosure(null, $accountId, $subjects, $ids, $everywhere);
 
-        return ['entries' => $result['entries'], 'complete' => $result['complete'] && $complete, 'scope' => 'platform'];
+        return ['entries' => $result['entries'], 'complete' => $result['complete'] && $complete];
+    }
+
+    /**
+     * Auskunft an die Person selbst (#658), in derselben Form wie {@see subject()}: Einträge aller Organisationen und solche ohne
+     * Organisation. Geschlossene Protokolle gelöschter Organisationen (AI8) fehlen.
+     *
+     * @internal für `Disclosure\PersonalData`, das die Ausgabe festhält
+     *
+     * @param  list<string>  $subjects  Kennungen aus Ident zum selben Konto, zeichengenau
+     * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
+     */
+    public static function own(string $accountId, array $subjects = []): array
+    {
+        return self::platformDisclosure($accountId, $subjects, true);
     }
 
     /**
@@ -251,7 +275,7 @@ final class SecurityLogReader
      * @param  list<string>  $assignmentIds  Zuweisungen von Plattformrollen dieses Kontos (nur ohne Organisation, PP9)
      * @return array{entries: list<array{occurred_at: string, action: string, role: string, result: string|null, repeated?: int, window_from?: string, last_at?: string}>, complete: bool}
      */
-    private static function disclosure(?string $organizationId, string $accountId, array $subjects = [], array $assignmentIds = []): array
+    private static function disclosure(?string $organizationId, string $accountId, array $subjects = [], array $assignmentIds = [], bool $everywhere = false): array
     {
         $id = strtolower($accountId);
         if ($id === '') {
@@ -262,7 +286,7 @@ final class SecurityLogReader
         $uuids = array_values(array_filter($ids, Str::isUuid(...)));   // `actor_id` ist eine UUID-Spalte
         $withTarget = Schema::hasColumn(SecurityLog::table(), 'hash_version');
         $assignmentIds = array_values(array_filter(array_map(strtolower(...), $assignmentIds), Str::isUuid(...)));
-        $rows = self::query($organizationId, [])->where(function ($q) use ($ids, $uuids, $withTarget, $assignmentIds): void {
+        $rows = ($everywhere ? self::everywhere() : self::query($organizationId, []))->where(function ($q) use ($ids, $uuids, $withTarget, $assignmentIds): void {
             $q->whereIn('actor_id', $uuids);
             foreach (array_diff($ids, $uuids) as $reference) {
                 $q->orWhere(fn ($by) => $by->whereNull('actor_id')->whereRaw("lower(cast(details as text)) like ? escape '\\'", [self::byPattern($reference)]));
@@ -313,6 +337,18 @@ final class SecurityLogReader
         $json = (string) json_encode(['by' => $reference], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return '%'.addcslashes(substr($json, 1, -1), '%_\\').'%';   // ohne die Klammern des Objekts
+    }
+
+    /** Einträge aller Organisationen und solche ohne; geschlossene Protokolle (AI8) bleiben zu. */
+    private static function everywhere(): Builder
+    {
+        $query = DB::table(SecurityLog::table());
+        if (SecurityRetention::installed()) {
+            $query->whereNull('erased_at');
+        }
+        $closed = ClosedAudits::closed();
+
+        return $closed === [] ? $query : $query->where(fn ($q) => $q->whereNull('organization_id')->orWhereNotIn('organization_id', $closed));
     }
 
     /**

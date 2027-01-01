@@ -59,6 +59,18 @@ final class ClosedAudits
     }
 
     /**
+     * Organisationen mit geschlossenem Protokoll.
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    public static function closed(): array
+    {
+        return self::installed() ? array_values(array_map(strval(...), DB::table(self::TABLE)->whereNotNull('closed_at')->pluck('organization_id')->all())) : [];
+    }
+
+    /**
      * Weisung und Stand einer Organisation; null, solange nichts festgehalten ist.
      *
      * @return array{instruction: 'handover'|'delete'|null, case_ref: string|null, closed: bool, settled: bool}|null

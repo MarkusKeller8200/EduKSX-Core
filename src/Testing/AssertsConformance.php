@@ -17,6 +17,7 @@ use EduKSX\Core\Data\ZhLevel;
 use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Database\TableKind;
 use EduKSX\Core\Database\TableKinds;
+use EduKSX\Core\Disclosure\PersonalData;
 use EduKSX\Core\Module;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Spec\Schemas;
@@ -44,6 +45,7 @@ use RuntimeException;
  *         public function test_required_columns(): void { $this->assertRequiredColumnsConform(); }
  *         public function test_descriptions(): void { $this->assertDescriptionsComplete(); }
  *         public function test_data_classes(): void { $this->assertDataClassesComplete(); }
+ *         public function test_personal_data(): void { $this->assertPersonalDataComplete(); }
  *         public function test_logging(): void { $this->assertLoggingMasksPersonalData(); }
  *         public function test_access_manifest(): void { $this->assertAccessManifestConforms(); }
  *         public function test_no_store(): void { $this->actingAs($this->person()); $this->assertAuthenticatedPagesNotStored(['/']); }
@@ -503,6 +505,18 @@ trait AssertsConformance
             }
         }
         $this->assertSame([], $missing, 'Spalten ohne Datenklasse (DataClasses::define, DB-Standard B2): '.implode(', ', $missing));
+    }
+
+    /**
+     * DB-Standard B8 (#658): Jede Tabelle mit Personenbezug steht in der Auskunft «alle Daten einer Person» oder ist begründet ausgenommen,
+     * und jeder Abschnitt sagt zu jeder Spalte etwas ({@see PersonalData}).
+     *
+     * @param  list<string>  $ignoreTables  weitere Tabellen ohne Prüfung (mit Eintrag im Ausnahmeregister)
+     */
+    public function assertPersonalDataComplete(array $ignoreTables = []): void
+    {
+        $problems = PersonalData::problems(array_values(array_diff(array_column(Schema::getTables(), 'name'), $ignoreTables)));
+        $this->assertSame([], $problems, "Auskunft unvollständig (DB-Standard B8):\n- ".implode("\n- ", $problems));
     }
 
     /**
