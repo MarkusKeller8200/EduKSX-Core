@@ -4,6 +4,7 @@ namespace EduKSX\Core\Access;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Security\SecurityLog;
@@ -203,7 +204,7 @@ final class EmergencyRole
         }
 
         return array_values(self::rows()->orderBy('id')->get()->map(fn (stdClass $row): array => [
-            'since' => substr((string) $row->valid_from, 0, 10), 'effective' => $row->state === PlatformAssignments::ACTIVE && $row->dormant_at === null && self::works($row)
+            'since' => (string) Days::of(CarbonImmutable::parse((string) $row->valid_from, 'UTC')), 'effective' => $row->state === PlatformAssignments::ACTIVE && $row->dormant_at === null && self::works($row)
                 && ! AccessState::isBlocked(AccessState::PLATFORM, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL),
         ])->all());
     }

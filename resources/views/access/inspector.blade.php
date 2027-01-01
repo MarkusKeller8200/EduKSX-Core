@@ -84,7 +84,7 @@
                     <tr>
                         <th scope="row">{{ $item['function_role'] ?? '–' }}</th>
                         <td>@foreach ($item['scopes'] as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
-                        <td>{{ $item['valid_until'] !== null ? substr($item['valid_until'], 0, 10) : '–' }}</td>
+                        <td>{{ $item['valid_until'] !== null ? \EduKSX\Core\Data\Days::lastDay(\Carbon\CarbonImmutable::parse($item['valid_until'], 'UTC')) : '–' }}</td>
                         <td>{{ __('eduksx::access.assignment_status_'.$item['status']) }}</td>
                     </tr>
                 @endforeach

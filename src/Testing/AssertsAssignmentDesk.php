@@ -12,6 +12,7 @@ use EduKSX\Core\Access\AssignmentWish;
 use EduKSX\Core\Access\ScopeTypes;
 use EduKSX\Core\Access\StepReason;
 use EduKSX\Core\Access\StepRefused;
+use EduKSX\Core\Data\Days;
 
 /**
  * Gemeinsame Tests für jede Umsetzung von {@see AssignmentDesk} (F138, #516). Jede Prüfung braucht eine frische
@@ -206,7 +207,7 @@ trait AssertsAssignmentDesk
     {
         $now = CarbonImmutable::now('UTC');
 
-        return new AssignmentWish($account, $role, 'organization', null, $now->startOfDay(), $now->addMonths(3)->endOfDay()->startOfSecond());
+        return new AssignmentWish($account, $role, 'organization', null, Days::from(null), Days::until(Days::of($now->addMonths(3))));
     }
 
     private function deskGrant(AssignmentDeskScene $scene): AssignmentEntry

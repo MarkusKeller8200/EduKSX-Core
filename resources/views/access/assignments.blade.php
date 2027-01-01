@@ -38,7 +38,7 @@
                     <th scope="row" id="a-{{ $item->id }}">{{ $item->name !== null ? $item->name.' ('.$item->account.')' : $item->account }}</th>
                     <td>{{ $item->role ?? '–' }}@if ($item->sensitive) ({{ __('eduksx::access.sensitive') }})@endif</td>
                     <td>@foreach ($item->scopes as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
-                    <td>{{ $item->validUntil !== null ? substr($item->validUntil, 0, 10) : '–' }}</td>
+                    <td>{{ $item->validUntil !== null ? \EduKSX\Core\Data\Days::lastDay(\Carbon\CarbonImmutable::parse($item->validUntil, 'UTC')) : '–' }}</td>
                     <td>
                         @if ($item->steps !== [])
                             @foreach ($item->steps as $possible)
@@ -103,7 +103,7 @@
                     <tr>
                         <th scope="row" id="z-{{ $item->id }}">{{ $item->role ?? '–' }}</th>
                         <td>@foreach ($item->scopes as $type => $value){{ $type }}: {{ $value }}@if (! $loop->last), @endif @endforeach</td>
-                        <td>{{ $item->validUntil !== null ? substr($item->validUntil, 0, 10) : '–' }}</td>
+                        <td>{{ $item->validUntil !== null ? \EduKSX\Core\Data\Days::lastDay(\Carbon\CarbonImmutable::parse($item->validUntil, 'UTC')) : '–' }}</td>
                         <td>{{ __('eduksx::access.assignment_status_'.$item->status) }}@if ($item->dormant !== null): {{ __('eduksx::access.dormant_reason_'.$item->dormant['reason']) }}, {{ __('eduksx::access.dormant_since', ['date' => substr($item->dormant['since'], 0, 10)]) }}@endif</td>
                         <td>
                             @forelse ($item->steps as $possible)
@@ -158,7 +158,7 @@
             </p>
             <p>
                 <label for="neu-ab">{{ __('eduksx::access.assignment_from') }}</label>
-                <input id="neu-ab" name="gueltig_ab" type="date" required value="{{ old('gueltig_ab', now('UTC')->format('Y-m-d')) }}">
+                <input id="neu-ab" name="gueltig_ab" type="date" required value="{{ old('gueltig_ab', \EduKSX\Core\Data\Days::today()) }}">
             </p>
             <p>
                 <label for="neu-bis">{{ __('eduksx::access.assignment_until') }}</label>

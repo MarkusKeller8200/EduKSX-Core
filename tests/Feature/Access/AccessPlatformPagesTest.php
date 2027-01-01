@@ -124,6 +124,8 @@ final class AccessPlatformPagesTest extends TestCase
         $this->withSession($fresh)->post('/rechte/plattform', ['konto' => 'redaktion-3', 'rolle' => 'global_editor', 'gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))
             ->assertRedirect('/rechte/plattform')->assertSessionHasNoErrors();
         $id = (string) DB::table(PlatformAssignments::TABLE)->where('subject', 'redaktion-3')->value('id');
+        $this->assertSame('2027-06-30 22:00:00', substr((string) DB::table(PlatformAssignments::TABLE)->where('id', $id)->value('valid_until'), 0, 19), 'Mitternacht in Zürich (#654)');
+        $this->withSession($fresh)->get('/rechte/plattform', self::as('betrieb-1'))->assertSee('2027-06-30');
         $this->withSession($fresh)->post('/rechte/plattform', ['konto' => 'redaktion-4', 'rolle' => 'reader', 'gueltig_bis' => '2027-06-30'], self::as('betrieb-1'))
             ->assertSessionHasErrors('rolle');
         $this->withSession($fresh)->get('/rechte/plattform', self::as('betrieb-1'))->assertSee('Eine andere Person entscheidet.');
