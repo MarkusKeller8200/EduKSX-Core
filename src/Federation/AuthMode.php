@@ -575,7 +575,7 @@ final class AuthMode
     private static function store(string $mode, ?string $provider, string $reason): void
     {
         DB::table(self::TABLE)->insert([
-            'id' => (string) Str::uuid(),
+            'id' => (string) Str::uuid7(),   // zeitlich geordnet: entscheidet bei gleicher Zeit (#641)
             'mode' => $mode,
             'provider' => $provider,
             'reason' => $reason,
