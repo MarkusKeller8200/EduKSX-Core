@@ -584,6 +584,7 @@ return [
     | - smtp_ca_file: eigene Zertifizierungsstelle für SMTP mit TLS (z. B. interner Mailserver oder Testumgebung, #99)
     | - smtp_private_hosts: SMTP-Server mit interner Adresse erlauben (Schulnetz, Testdienste); sonst nur öffentliche
     |   Adressen (#117, SSRF). smtp_ports: erlaubte Ports
+    | - smtp_names_only: nur vollständige Servernamen, keine IP-Adressen (#609); gilt beim Speichern und beim Verbinden
     | - endpoints: Adressen von Microsoft und Google; nur für Tests ändern (Attrappe in compose.test.yaml, #99)
     */
     'mail' => [
@@ -596,6 +597,7 @@ return [
         'default_requires_test' => true,
         'smtp_ca_file' => env('EDUKSX_MAIL_SMTP_CA_FILE'),
         'smtp_private_hosts' => filter_var(env('EDUKSX_MAIL_SMTP_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        'smtp_names_only' => filter_var(env('EDUKSX_MAIL_SMTP_NAMES_ONLY', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'smtp_ports' => [25, 465, 587, 2525],
         'endpoints' => [
             'microsoft_login' => 'https://login.microsoftonline.com',

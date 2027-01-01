@@ -1043,7 +1043,8 @@ zurück, erst eine erfolgreiche Testmail macht den Versand «eingerichtet» und 
 
 MailConnections::overview();       // Systemseite: Verbindungen ohne Zugangsdaten, Vorlagen, gesperrt, eingerichtet
 MailConnections::configured();     // Standard-Verbindung aktiv, geprüft und sendend (z. B. Selbstregistrierung)
-MailConnections::test($id, $an);   // Testmail sofort; Fehler nur als Art (422 mail_test_failed), Details ins Log
+MailConnections::test($id, $an);   // Testmail sofort; Fehler mit festem Grund (422 mail_test_failed, #598)
+MailConnections::serverProblems($server, $port);   // Formular: Meldung je Feld (host, port), leer = in Ordnung (#609)
 Mail::mailer($verbindung->mailer())->to($an)->send(new Einladung);   // bestimmte Verbindung statt Standard
 ```
 
@@ -1053,8 +1054,10 @@ Das Mail-Protokoll vermerkt die Bezeichnung der verwendeten Verbindung. Das Form
 (`mail.connection_created|updated|default_set|activated|deactivated|deleted|tested|test_failed`, nur ID, Anbieter und
 Namen geänderter Felder). SMTP: Name einmal auflösen, jede Adresse prüfen und genau diese verwenden (kein
 DNS-Rebinding); interne Adressen nur mit `EDUKSX_MAIL_SMTP_PRIVATE_HOSTS=true` (eigener Mailserver im Schulnetz), Ports
-nur aus `eduksx.mail.smtp_ports` (25, 465, 587, 2525). Server-Log einer fehlgeschlagenen Testmail nur mit Art und Code,
-ohne Rohmeldung. OAuth-Token verschlüsselt je Verbindung zwischengespeichert, beim Ändern und Löschen verworfen.
+nur aus `eduksx.mail.smtp_ports` (25, 465, 587, 2525). Dieselbe Regel gilt schon beim Speichern, mit Meldung am Feld; ein Name ohne
+DNS-Eintrag ist dort zulässig. `EDUKSX_MAIL_SMTP_NAMES_ONLY=true` verlangt vollständige Servernamen statt IP-Adressen (#609).
+Eine gescheiterte Testmail nennt den Grund in festem Text (`TestMailFailure`: Verbindung, Verschlüsselung, Anmeldung, Absender oder
+Empfänger; #598). Antwort und Protokolle enthalten nie die Rohmeldung des Servers, Adressen oder Zugangsdaten. OAuth-Token verschlüsselt je Verbindung zwischengespeichert, beim Ändern und Löschen verworfen.
 Anbieter `log` nur in `local` und `testing`.
 
 ### Servicekonten

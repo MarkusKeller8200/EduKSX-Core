@@ -2,8 +2,10 @@
 
 namespace EduKSX\Core\Tests\Feature\Mail;
 
+use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\MailLog;
+use EduKSX\Core\Mail\TestMailFailure;
 use EduKSX\Core\Mail\Transport\SmtpHost;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Tests\TestCase;
@@ -238,6 +240,17 @@ final class MailHardeningTest extends TestCase
             'v6 ULA' => ['fd00::1', false],
             'v6 link-local' => ['fe80::1', false],
             'v4 in v6' => ['::ffff:127.0.0.1', false],
+            'v4 in v6, alte Form' => ['::7f00:1', false],
+            'NAT64 auf intern' => ['64:ff9b::7f00:1', false],
+            'NAT64 auf öffentlich' => ['64:ff9b::808:808', true],
+            '6to4' => ['2002:7f00:1::1', false],
+            'Multicast v4' => ['224.0.0.1', false],
+            'Multicast v6' => ['ff0e::1', false],
+            'v6 site-local' => ['fec0::1', false],
+            'Dokumentation v4' => ['203.0.113.5', false],
+            'Dokumentation v6' => ['3fff::1', false],
+            'Messnetz 198.18/15' => ['198.18.0.1', false],
+            'keine Adresse' => ['smtp.schule.example', false],
         ];
     }
 
@@ -273,18 +286,57 @@ final class MailHardeningTest extends TestCase
 
     public function test_testmail_an_interne_adresse_scheitert_ohne_freigabe(): void
     {
-        $id = MailConnections::create([
-            'name' => 'Intern', 'provider' => 'smtp', 'host' => '127.0.0.1', 'port' => 25, 'encryption' => 'none',
-            'from_address' => 'noreply@schule.example',
-        ])->id;
+        config(['eduksx.mail.smtp_private_hosts' => true]);
+        $id = $this->smtp('127.0.0.1', 25)->id;
+        config(['eduksx.mail.smtp_private_hosts' => false]);   // Freigabe später entzogen: Die Regel gilt auch beim Verbinden
 
         try {
             MailConnections::test($id, 'lehrer@schule.example');
             $this->fail('Interne Adresse abgelehnt erwartet.');
         } catch (ProblemException $e) {
             $this->assertSame(422, $e->status);
-            $this->assertStringContainsString('TransportException', $e->getMessage());
+            $this->assertSame('Die Testmail ging nicht durch. '.TestMailFailure::Connection->text('smtp'), $e->getMessage());
         }
+    }
+
+    public function test_server_wird_beim_speichern_geprueft(): void
+    {
+        SmtpHost::resolveUsing(fn (string $host): array => ['intern.schule.example' => ['10.0.0.5'], 'smtp.schule.example' => ['203.0.114.10']][$host] ?? []);
+
+        $this->assertSame(['host'], array_keys(MailConnections::serverProblems('intern.schule.example', 587)));
+        $this->assertSame(['host', 'port'], array_keys(MailConnections::serverProblems('127.0.0.1', 6379)));
+        $this->assertSame([], MailConnections::serverProblems('smtp.schule.example', 587));
+        $this->assertSame([], MailConnections::serverProblems('noch-nicht-da.schule.example', 587), 'Name ohne Eintrag ist beim Speichern zulässig');
+        try {
+            $this->smtp('intern.schule.example', 587);
+            $this->fail('Interne Adresse beim Speichern abgelehnt erwartet.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['host'], array_keys($e->errors()));
+            $this->assertStringNotContainsString('10.0.0.5', (string) json_encode($e->errors()));
+        }
+        $this->assertSame(0, DB::table('mail_connections')->count());
+
+        config(['eduksx.mail.smtp_private_hosts' => true]);
+        $this->assertTrue($this->smtp('intern.schule.example', 587)->exists, 'eigener Mailserver im Schulnetz');
+    }
+
+    public function test_nur_vollstaendige_servernamen_wenn_verlangt(): void
+    {
+        SmtpHost::resolveUsing(fn (string $host): array => ['203.0.114.10']);
+        $this->assertSame([], MailConnections::serverProblems('203.0.114.10', 587));
+        config(['eduksx.mail.smtp_names_only' => true]);
+        foreach (['203.0.114.10', '127.1', '0x7f.0x1', 'mailserver', 'smtp.schule.example.', '-a.example'] as $host) {
+            $this->assertArrayHasKey('host', MailConnections::serverProblems($host, 587), $host);
+            $this->assertThrows(fn () => SmtpHost::resolve($host, 587), TransportException::class);
+        }
+        foreach (['smtp.schule.example', 'SMTP.Schule.Example', 'mail.xn--schler-3ya.example', 'mail.xn--p1ai'] as $host) {
+            $this->assertSame([], MailConnections::serverProblems($host, 587), $host);
+        }
+    }
+
+    private function smtp(string $host, int $port): MailConnection
+    {
+        return MailConnections::create(['name' => 'Server', 'provider' => 'smtp', 'host' => $host, 'port' => $port, 'encryption' => 'none', 'from_address' => 'noreply@schule.example']);
     }
 
     public function test_port_ausserhalb_der_liste_wird_abgelehnt(): void

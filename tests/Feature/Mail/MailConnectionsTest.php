@@ -310,7 +310,7 @@ final class MailConnectionsTest extends TestCase
 
         $this->postJson("/admin/mail-connections/{$c->id}/test", ['to' => 'a@schule.ch'])
             ->assertStatus(422)
-            ->assertJsonPath('detail', 'Die Testmail ging nicht durch (AuthenticationFailed). Angaben prüfen; Einzelheiten im Server-Log.')
+            ->assertJsonPath('detail', 'Die Testmail ging nicht durch. Die Anmeldung beim Dienst wurde abgelehnt. Bitte Mandant, Client-ID und Client-Secret prüfen.')
             ->assertJsonMissing(['AADSTS7000215']);
         $this->assertNull(MailConnections::find($c->id)->verified_at);
     }
