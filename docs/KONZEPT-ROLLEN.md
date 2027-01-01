@@ -2086,7 +2086,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 
 ## Entscheide 1.76
 
-**Papierkorb, Auskunft und Inhaltsregeln für Version 0.22.0.** Freigabe von Markus vom 01.01.2027 (Core #657, #658, #659), drei Punkte per Kachel. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 01.01.2027 gelesen; ihre Befunde sind eingearbeitet.
+**Papierkorb, Auskunft und Inhaltsregeln für Version 0.21.0.** Freigabe von Markus vom 01.01.2027 (Core #657, #658, #659), drei Punkte per Kachel. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 01.01.2027 gelesen; ihre Befunde sind eingearbeitet.
 
 | Nr. | Festlegung | Status |
 | --- | --- | --- |
