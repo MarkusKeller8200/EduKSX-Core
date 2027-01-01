@@ -13,6 +13,16 @@ return [
     'version' => env('EDUKSX_VERSION'),
 
     /*
+    | Anzeige der laufenden Version (#593, docs/GITHUB-ABLAUF.md): Stufe je Umgebung (dev, beta, rc, stabil; leer = dev),
+    | künftige Version und Commit aus dem Build. `Platform\AppVersion::current()` liefert Version, Stufe und Build.
+    */
+    'release' => [
+        'stage' => env('APP_STUFE'),
+        'version' => env('APP_VERSION'),
+        'commit' => env('APP_COMMIT'),
+    ],
+
+    /*
     | Steckbrief GET /.well-known/eduksx-module.json (Plattform S5, spec/v1/module-manifest.schema.json).
     | Öffentlich: keine Geheimnisse, Adressen relativ (z. B. /docs/api). `standards`: Versionen, die das Modul übernommen
     | hat (z. B. ['db' => '1.5', 'api' => '1.1.1']); leer = DB 1.2.1 / API 1.1.1 (E5).

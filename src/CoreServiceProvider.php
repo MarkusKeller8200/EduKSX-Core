@@ -80,6 +80,7 @@ use EduKSX\Core\Console\RowSecurityCommand;
 use EduKSX\Core\Console\SchoolAuditCommand;
 use EduKSX\Core\Console\SecondFactorCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
+use EduKSX\Core\Console\VersionJsonCommand;
 use EduKSX\Core\Database\CacheTable;
 use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Erasure\ErasureRegister;
@@ -295,7 +296,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class, VersionJsonCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
