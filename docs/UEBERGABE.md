@@ -19,7 +19,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten) bis auf #422 und #585; #657 bis #659 kamen per Kachel «Zusammenlegen als 0.21.0» dazu, #666, #667 und #669 mit einer weiteren Kachel; Release mit eigener Kachel | In Arbeit |
-| 0.22.0 – noch ohne Thema | – | #657, #658, #659 und #669 sind in 0.21.0 | Offen |
+| 0.22.0 – noch ohne Thema | #672 | noch `triage`; #657, #658, #659 und #669 sind in 0.21.0 | Offen |
 | 0.23.0 – Schnittstellen und Dokumente | #650, #651, #655 | alle noch `triage` | Offen |
 
 ### Nacharbeiten in 0.21.0 (01.01.2027)
