@@ -78,6 +78,19 @@ final class DaysTest extends TestCase
         $this->assertFalse(Days::valid(null));
     }
 
+    /** #669: «von … bis und mit …» für Filter, auch am Tag der Zeitumstellung; heute beginnt um Mitternacht. */
+    public function test_period_covers_whole_local_days(): void
+    {
+        $period = fn (?string $from, ?string $to): array => array_map(fn (\DateTimeInterface $time): string => $time->format('Y-m-d H:i:s e'), Days::period($from, $to));
+        $this->assertSame(['from' => '2027-07-30 22:00:00 UTC', 'to' => '2027-07-31 21:59:59 UTC'], $period('2027-07-31', '2027-07-31'));
+        $this->assertSame(['from' => '2027-01-14 23:00:00 UTC', 'to' => '2027-01-15 22:59:59 UTC'], $period('2027-01-15', '2027-01-15'));
+        $this->assertSame(['from' => '2027-03-27 23:00:00 UTC', 'to' => '2027-03-28 21:59:59 UTC'], $period('2027-03-28', '2027-03-28'));
+        $this->assertSame([], $period(null, ''));
+        $this->assertStringContainsString('00:00:00', (Days::period(Days::today(), null)['from'] ?? null)?->setTimezone(Days::zone())->format('H:i:s') ?? '');
+        $this->expectException(ProblemException::class);
+        Days::period('2027-02-31', null);
+    }
+
     public function test_zone_is_configurable_and_independent_of_the_application(): void
     {
         config(['app.timezone' => 'UTC']);
