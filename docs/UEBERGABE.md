@@ -116,6 +116,14 @@ schützenswerten Scopes (#301, #558), `RestrictedDeletions::check()` vor jedem L
 `LoginThrottle::hit()` (#385). Einzelheiten im CHANGELOG. Der Job «module» lief vor dem Release: kein
 neuer Fehler im Core.
 
+### Modulliste und Dependabot (#664, 01.01.2027)
+
+| Punkt | Status |
+| --- | --- |
+| `.github/module.json` und `site/module.html` nennen alle 13 Module; die Versionsübersicht versteht auch Vorabversionen | Im Test |
+| Nachtlauf weiterhin nur mit Glossary, Ident und Registry (`"nachtlauf": true`); weitere Module dort und in der Matrix von `tests-nacht.yml` eintragen | Im Test |
+| Texte nennen Dependabot statt Renovate, die Anleitung keine feste Version mehr | Im Test |
+
 ### Seite «Was Core mitbringt» (31.12.2026)
 
 | Punkt | Umfang und Entscheid | Status |
