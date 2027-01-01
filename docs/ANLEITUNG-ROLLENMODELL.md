@@ -78,7 +78,7 @@ technische Referenzen der Konten, nie Namen oder Adressen.
 | `EDUKSX_SERVICE_ACCOUNTS_CHECK_RESPONSIBLE=true` | verantwortliche Person jedes Servicekontos prüfen (F108 s) |
 | `eduksx.access_platform.emergency_role` | eigene Plattformrolle der Notfallkonten, nur technische Rechte (F108 p) |
 | `EDUKSX_ACCESS_MAPPINGS=true` | anpassbare Zuordnung, eigene Rollen und Freigabe des Manifests (freiwillig) |
-| `EDUKSX_COMMAND_CONTACT` | Funktionsadresse, die jeden Lauf eines heiklen Befehls gemeldet erhält (#555); ohne sie gilt jene der Benutzerverwaltung, sonst jene der Notfallkonten |
+| `EDUKSX_COMMAND_CONTACT` | Funktionsadresse, die jeden Lauf eines heiklen Befehls gemeldet erhält (#555); ohne sie gilt jene der Benutzerverwaltung, sonst jene der Notfallkonten. Dazu gehört ein eingerichteter Mailversand: Mit `MAIL_MAILER=array` oder `log` gehen Schritte mit zwei Personen in der Produktion nicht (#667) |
 | `operator_role` im Manifest | Plattformrolle, deren Inhaberinnen und Inhaber der Plattformbetrieb sind (nur `hybrid` und `platform`) |
 | `eduksx.access_takeover.map` | Zuordnung der bisherigen Rollen für Schritt 7 |
 

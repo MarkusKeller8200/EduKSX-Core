@@ -37,7 +37,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Protokoll und Halt (#669):** Filter und Zeitraum eines Halts zählen Tage in Schweizer Zeit statt in UTC. Bestehende Halte behalten ihre Einträge; die Zeitpunkte in Listen und
   Export bleiben in UTC.
 - **Heikle Befehle ohne Mailversand (#667):** Gibt der Versandweg nichts hinaus (`MAIL_MAILER=array` oder `log`), warnen Befehl und Systemseite. Schritte mit zwei Personen
-  werden in der Produktion dann abgewiesen, wie ohne Funktionsadresse. **Im Betrieb:** Mailversand einrichten, bevor solche Befehle nötig werden. **Im Modul:** Tests, die solche
+  werden in der Produktion dann abgewiesen, wie ohne Funktionsadresse. Das gilt auch für `passkey-pflicht off` und `anmeldemodus local`. **Im Betrieb:** Mailversand einrichten, bevor solche Befehle nötig werden. **Im Modul:** Tests, die solche
   Befehle als Produktion laufen lassen, setzen `mail.default` auf `smtp` und `Mail::fake()`.
 
 ### Behoben
