@@ -144,20 +144,27 @@ Kamera bleibt gesperrt. Die Systemprüfung `browser_permissions` zeigt die geöf
 ist die zuletzt vollständig geladene Seite. Links auf und von einer solchen Seite darum als gewöhnlichen Link (`<a href>`)
 setzen, nicht als `<Link>`; sonst bleibt das Mikrofon gesperrt oder auf der nächsten Seite offen.
 
-### Erlaubte Skripte (#530)
+### Inhaltsregeln des Browsers (#530, #659)
 
-Core erlaubt im Browser nur Skripte des Moduls selbst und solche mit dem Einmalwert (Nonce) der Antwort. So läuft ein eingeschleustes
-Skript nicht. Ab Werk **meldet** der Browser Verstösse nur in seiner Konsole; Core sammelt diese Meldungen nicht.
+Core setzt die ganze Content Security Policy: Skripte, Stile, Bilder, Schriften, Verbindungen, Rahmen und Formulare nur vom Modul selbst, aus genannten
+Quellen oder mit dem Einmalwert (Nonce) der Antwort. So läuft ein eingeschleustes Skript nicht. Ab Werk **meldet** der Browser Verstösse nur in seiner Konsole;
+Core sammelt diese Meldungen nicht.
 
 | Schritt | Was tun | Status |
 | --- | --- | --- |
-| 1 | Alle Seiten des Moduls öffnen und die Konsole ansehen. `@vite` und `@viteReactRefresh` tragen den Einmalwert von selbst | Offen (je Modul) |
-| 2 | Eigene Skripte im HTML ergänzen: `<script nonce="{{ Vite::cspNonce() }}">`. `onclick="…"` in eine Datei verschieben | Offen (je Modul) |
-| 3 | Fremde Quelle nötig: unter `security_headers.script_src` nennen, als https-Adresse ohne `*` oder als Prüfsumme. Turnstile kommt von selbst dazu | Offen (je Modul) |
-| 4 | Bleibt die Konsole leer: `EDUKSX_SCRIPT_POLICY=enforce` blockiert Verstösse | Offen (je Modul) |
+| 1 | Eigene Kopfzeile `Content-Security-Policy` und eigene Meldeadresse des Moduls entfernen. Eine eigene Kopfzeile `…-Report-Only` verdrängt die des Core ganz | Offen (je Modul) |
+| 2 | Alle Seiten öffnen und die Konsole ansehen. `@vite` und `@viteReactRefresh` tragen den Einmalwert von selbst | Offen (je Modul) |
+| 3 | Eigene `<script>` und `<style>` im HTML mit `nonce="{{ Vite::cspNonce() }}"` ergänzen; `onclick="…"` in eine Datei verschieben. `style="…"` im HTML braucht `style_attributes` | Offen (je Modul) |
+| 4 | Fremde Quellen unter `security_headers` nennen, als https-Adresse ohne `*`: `script_src`, `style_src`, `img_src`, `font_src`, `connect_src`, `media_src`, `worker_src`, `manifest_src`, `frame_src`, `form_action`. Turnstile und die Anmeldung beim Anbieter kommen von selbst dazu | Offen (je Modul) |
+| 5 | Bleibt die Konsole leer: `EDUKSX_CONTENT_POLICY=enforce` blockiert Verstösse | Offen (je Modul) |
 
-`off` schaltet die Regel aus. Die Systemprüfung `script_policy` zeigt den Stand (bei eigener Liste `eduksx.system.checks` ergänzen). HTML
-mit Einmalwert nicht zwischenspeichern: Er gilt nur für eine Antwort.
+- **Formulare:** Browser prüfen `form-action` auch nach einer Umleitung. Liegt die Anmeldeseite eines Anbieters auf einer anderen Adresse als sein Aussteller, gehört
+  sie unter `form_action`.
+- **Trusted Types** (`EDUKSX_TRUSTED_TYPES`, ab Werk `report`): Text wird nur über eine genannte Regel zu HTML. Eigene Regeln stehen unter `trusted_type_policies`, z. B. `dompurify`.
+- **Einbetten:** Unter `embeddable_paths` nennt das Modul Seiten und die Websites, die sie in einem Rahmen zeigen dürfen. Nur zum Lesen; alle übrigen Seiten bleiben gesperrt.
+- **Früherer Schalter:** Mit `EDUKSX_SCRIPT_POLICY=enforce` blockiert der Browser fremde Skripte weiter, bis der neue Schalter auf `enforce` steht.
+- `off` schaltet die Regeln aus. Die Systemprüfung `content_policy` zeigt den Stand (bei eigener Liste `eduksx.system.checks` ergänzen). HTML mit Einmalwert nicht
+  zwischenspeichern: Er gilt nur für eine Antwort. Die Fehlerseiten von Laravel haben Stile im HTML; eigene Fehlerseiten verwenden.
 
 ### Modulliste für die Kopfzeile (S7, Stufen 1 und 2)
 
@@ -1210,6 +1217,54 @@ php artisan eduksx:loeschlauf                        # löscht; täglich im Zeit
 - `eduksx.retention.paused`: Arten, die der Lauf nur zählt, z. B. solange die Frist nicht bestätigt ist. Ein unbekannter Schlüssel
   hält Lauf und Vorschau an.
 
+### Papierkorb (#657)
+
+Gelöschtes bleibt 30 Tage wiederherstellbar (`EDUKSX_TRASH_DAYS`), danach löscht es der [Löschlauf](#löschlauf-nach-fristen-595) endgültig.
+
+```php
+final class Term extends Model { use BelongsToOrganization, Trashable; }   // Spalten deleted_at, deleted_by_id (UUID) und, wenn vorhanden, lock_version
+
+final class TrashedTerms extends TrashKind       // key(), label(), model(), title(), allowed(), resource(); bei Bedarf allowedFor(), held(), purge()
+
+// ServiceProvider::boot()
+Trash::register(new TrashedTerms);
+
+$seite = Trash::page();                          // alle Arten mit Recht, zuletzt Gelöschtes zuerst
+Trash::restore('terms', $id);                    // prüft dasselbe Recht; fehlt es, ist die Antwort 404
+```
+
+- Nennt die Tabelle eine Organisation, braucht das Modell `BelongsToOrganization`; sonst bricht die Abfrage ab.
+- Bei eingeschränkter Bearbeitung steht `restricted` auf true. Wiederherstellen gibt dann `processing_restricted`, endgültig gelöscht wird erst danach.
+- Ohne `eduksx.retention.enabled` löscht niemand endgültig. Die Systemprüfung `trash` weist darauf hin.
+
+### Auskunft «alle Daten einer Person» (#658)
+
+Der Core liefert die Angaben aus seinen eigenen Tabellen, das Modul meldet seine dazu. Nur gemeldete Felder erscheinen.
+
+```php
+// ServiceProvider::boot()
+PersonalData::register(new DisclosureSection('accounts', 'Konto', 'users', person: ['id'],
+    fields: ['name', 'email', 'created_at'], omitted: ['updated_at' => 'nur technisch'], checked: ['name'], accountWide: true));
+PersonalData::exempt('imports', 'nur Dateinamen, ohne Bezug zu einem Konto');
+PersonalData::authorizeUsing(fn ($by, string $organizationId, string $account): bool => …);   // Recht, und das Konto gehört zur Organisation
+PersonalData::withheldUsing(fn ($by, string $organizationId, string $account): bool => …);    // Recht, Sperrvermerke zu lesen
+
+return PersonalData::response(PersonalData::forPerson($request->user()), 'meine-daten');                  // hinter das Step-up der Anmeldung
+$auskunft = PersonalData::forAdministration($organizationId, $konto, $request->user(), 'AUS-2027-0007');   // auf ein Gesuch
+```
+
+- **Andere Personen:** Verweise wie `user_id` oder `…_by_id` ersetzt der Core durch «andere Person», weitere nennt `others`, Namen `names`. Freie Texte und JSON prüft er
+  nicht: weglassen oder mit `map` bereinigen und mit `checked` bestätigen.
+- **Zwei Fassungen:** `personOnly` und `administrationOnly`. Was fehlt, nennt die Auskunft mit Grund. `concealed` nennt sie nicht, wenn schon der Hinweis etwas über andere verriete.
+- **Sperren zum Schutz anderer:** `withheld` je Abschnitt und `PersonalData::withholdEvents()` für das Sicherheitsprotokoll. Die Person erfährt davon nichts; jede Auskunft trägt
+  denselben Hinweis.
+- **Organisation:** Die Administration erhält nur Zeilen ihrer Organisation. Tabellen ohne `organization_id` brauchen `accountWide` oder fehlen dort. Mit Row-Level Security nennt
+  `forPerson()` alle Organisationen der Person, auch frühere.
+- Jede Ausgabe steht als `personal_data.disclosed` im Sicherheitsprotokoll, ohne Inhalt. Niemand erstellt als Administration eine Auskunft über sich selbst.
+- Solange offen ist, wem ein Konto gehört, enthält die Auskunft für die Person keine Abschnitte.
+- **Bleibt im Modul:** Namen in Texten suchen, der Verlauf weiterer Datensätze über die Person, Auskunft über ein Kind.
+- `assertPersonalDataComplete()` im [Konformitätstest](#konformitätstest-im-modul) meldet Tabellen und Spalten, zu denen nichts gemeldet ist.
+
 ### Mail-Protokoll
 
 Ohne Inhalt (#53, KONZEPT-ADMIN AD11, Quelle Glossary): Zeit, Art, maskierte Adresse (`l***@schule.ch`), Ergebnis,
@@ -1458,6 +1513,7 @@ final class ConformanceTest extends TestCase
     public function test_openapi(): void { $this->assertOpenApiConforms(base_path('openapi/glossary-v1.json')); }
     public function test_platform(): void { $this->assertPlatformEndpointsConform(); }   // Steckbrief, /health
     public function test_data_classes(): void { $this->assertDataClassesComplete(); }    // jede Spalte mit Datenklasse
+    public function test_personal_data(): void { $this->assertPersonalDataComplete(); }   // B8, Auskunft vollständig
     public function test_required_columns(): void { $this->assertRequiredColumnsConform(); }   // A3a, ab DB-Standard 1.4
     public function test_descriptions(): void { $this->assertDescriptionsComplete(); }      // A8, ab DB-Standard 1.3
     public function test_classification(): void { $this->assertClassificationConforms(); } // Stufe Kanton ZH im Steckbrief

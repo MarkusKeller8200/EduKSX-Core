@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-01 (Version 1.75, noch nicht veröffentlicht; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-01 (Version 1.76, noch nicht veröffentlicht; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -2083,6 +2083,20 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F146 d | **Ausnahmen im Protokoll:** nur Art und Stelle; der Text maskiert und gekürzt nur bei befristetem Debug der Organisation (Entscheid Markus 01.01.2027, Kachel «Nur Art und Stelle, Text befristet») | Im Test (Core #649) |
 | F146 e | **Mails auf dev und test:** von selbst umgeleitet, in der Produktion nie (Entscheid Markus 01.01.2027, Kachel «Ja, von selbst») | Im Test (Core #648) |
 | F146 f | **Angemeldete Seiten:** Der Browser bewahrt sie ab Werk nicht auf, auch nicht in der Sitzung ohne Konto (Entscheid Markus 01.01.2027, Kachel «Ja, ab Werk») | Im Test (Core #656) |
+
+## Entscheide 1.76
+
+**Papierkorb, Auskunft und Inhaltsregeln für Version 0.22.0.** Freigabe von Markus vom 01.01.2027 (Core #657, #658, #659), drei Punkte per Kachel. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 01.01.2027 gelesen; ihre Befunde sind eingearbeitet.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E129 | Keine neuen Rechte im Core. Papierkorb, Auskunft und zurückgehaltener Teil fragen das Recht beim Modul ab; ohne diese Angabe gibt es keine Auskunft durch die Administration, und niemand sieht den zurückgehaltenen Teil | Im Test (Core #657, #658) |
+| F147 a | **Auskunft:** Nur gemeldete Felder erscheinen, der Konformitätstest meldet Lücken (Entscheid Markus 01.01.2027, Kachel «Gemeldete Felder, Test meldet Lücken») | Im Test (Core #658) |
+| F147 b | **Andere Personen:** ersetzt; Kennungen einzelner Kinder in Zuweisungen nie mit Wert. Sperren zum Schutz anderer hinterlassen in der Auskunft und in ihrem Protokolleintrag keine Spur (DB-Standard B2b AS2 bis AS4) | Im Test (Core #658) |
+| F147 c | **Zwei Fassungen:** Die Administration sieht nur ihre Organisation, nicht den Anbieter einer Verknüpfung, nicht die Anmeldeumgebungen. Niemand erstellt als Administration eine Auskunft über sich selbst | Im Test (Core #658) |
+| F147 d | **Nachweis:** Jede Ausgabe und jeder abgewiesene Versuch stehen im Sicherheitsprotokoll, 5 Jahre, ohne Inhalt | Im Test (Core #658) |
+| F147 e | **Papierkorb:** 30 Tage, einstellbar nur in der Umgebung. Sehen und wiederherstellen verlangen dasselbe Recht; bei eingeschränkter Bearbeitung nur sehen | Im Test (Core #657) |
+| F147 f | **Inhaltsregeln:** ab Werk nur melden, keine Meldeadresse (Entscheid Markus 01.01.2027, Kachel «Nein, Module entfernen ihre Adresse»); Trusted Types dabei (Kachel «Jetzt, ab Werk nur melden») | Im Test (Core #659) |
 
 ## Ausblick
 

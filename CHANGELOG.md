@@ -17,8 +17,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Umleitung keine Empfänger mehr ergänzen (eigene Listener auf `MessageSending`).
 - **Tage in Schweizer Zeit (#654):** `Data\Days` rechnet «gültig ab» und «bis und mit» in der Zeitzone der Schule (`EDUKSX_TIMEZONE`, Vorgabe Europe/Zurich). **Im Modul:** eigene
   Umrechnung ersetzen.
+- **Papierkorb (#657):** `Trash\Trash` zeigt Gelöschtes mehrerer Tabellen in einer Liste und stellt es wieder her; nach 30 Tagen (`EDUKSX_TRASH_DAYS`) löscht der Löschlauf endgültig.
+  **Im Modul:** Trait `Trashable`, je Art eine `TrashKind`, Spalte `deleted_by_id`; `eduksx.retention.enabled` einschalten.
+- **Auskunft «alle Daten einer Person» (#658):** `Disclosure\PersonalData` stellt alle Daten zu einem Konto zusammen, für die Person selbst oder durch die Administration auf ein Gesuch. Der
+  Core liefert seine eigenen Tabellen. **Im Modul:** eigene Abschnitte melden, Rechte mit `authorizeUsing()` festlegen, `assertPersonalDataComplete()` in den Konformitätstest
+  aufnehmen, eigene Abfragen auf Tabellen des Core entfernen.
 
 ### Geändert
+- **Inhaltsregeln des Browsers (#659), Bruch:** Core setzt die ganze Content Security Policy, dazu Trusted Types und Seiten, die andere Websites einbetten dürfen. Ab Werk nur gemeldet.
+  `EDUKSX_SCRIPT_POLICY` heisst neu `EDUKSX_CONTENT_POLICY` und gilt für alle Regeln; stand er auf `enforce`, bleiben fremde Skripte blockiert. Die Systemprüfung `script_policy` heisst
+  `content_policy`. **Im Modul:** eigene Kopfzeile und Meldeadresse entfernen, fremde Quellen unter `eduksx.security_headers` nennen, eigene Liste `eduksx.system.checks` anpassen.
 - **Ausnahmen im Protokoll (#649):** Es stehen nur Art, Code und Stelle da, nicht der Text, denn er kann Namen enthalten. Solange befristetes Debug für die Organisation läuft,
   kommt der Text maskiert und gekürzt dazu. **Im Modul:** beim Protokollieren immer die Ausnahme selbst mitgeben (`['exception' => $e]`), nie nur ihren Text.
   `Masking::array()` hat dafür eine weitere optionale Angabe; bestehende Aufrufe laufen unverändert.
