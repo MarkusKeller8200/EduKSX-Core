@@ -2,7 +2,7 @@ name: module-versionen
 
 # Übersicht, welches Modul welche Version von eduksx/core nutzt (#140): Liste .github/module.json, Auswertung
 # bin/module-versionen.php (composer.json und composer.lock der Module, öffentlich, ohne Token). Ergebnis in der
-# Zusammenfassung des Laufs. Nur Hinweis: Updates kommen als Pull Request im Modul (Renovate) und werden dort gemergt.
+# Zusammenfassung des Laufs. Nur Hinweis: Updates kommen als Pull Request im Modul (Dependabot) und werden dort gemergt.
 on:
   schedule:
     - cron: '0 6 * * 1'    # Montag 07:00 Uhr Zürich (Winterzeit)

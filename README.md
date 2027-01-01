@@ -8,7 +8,7 @@ Kurzanleitung mit allen Bausteinen: <https://markuskeller8200.github.io/EduKSX-C
 Pflicht-Angabe: <https://markuskeller8200.github.io/EduKSX-Core/bausteine.html>
 
 ```bash
-composer require eduksx/core:^0.7
+composer require eduksx/core
 ```
 
 `.env` des Moduls – Schlüssel aus dem [Modulregister](https://github.com/MarkusKeller8200/EduKSX-Architektur/blob/main/docs/REGISTER-MODULE.md):

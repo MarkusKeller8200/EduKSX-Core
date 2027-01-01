@@ -1,8 +1,18 @@
 {
-  "$comment": "Module, die eduksx/core einbinden (#140). Eintragen = einmalige Registrierung. Gleiche Liste wie die Matrix in tests-nacht.yml und die Tabelle in site/module.html (ModullisteTest).",
+  "$comment": "Module, die eduksx/core einbinden (#140, #664). Eintragen = einmalige Registrierung. Alle stehen in der Versionsübersicht und in der Tabelle in site/module.html; \"nachtlauf\": true heisst, tests-nacht.yml prüft das Modul gegen Core aus main (ModullisteTest).",
   "module": [
-    { "repo": "MarkusKeller8200/EduKSX-Glossary", "inhalt": "Glossar (Begriffe der Plattform)" },
-    { "repo": "MarkusKeller8200/EduKSX-Ident", "inhalt": "Identität und Konten" },
-    { "repo": "MarkusKeller8200/EduKSX-Registry", "inhalt": "Fachmodul Schullaufbahn" }
+    { "repo": "MarkusKeller8200/EduKSX-AI", "inhalt": "Interne KI einer Schule", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Codex", "inhalt": "Rechtssammlung", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Finance", "inhalt": "Budget und Kostenkontrolle", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Flow", "inhalt": "Wiederkehrende Abläufe", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Glossary", "inhalt": "Glossar (Begriffe der Plattform)", "nachtlauf": true },
+    { "repo": "MarkusKeller8200/EduKSX-Ident", "inhalt": "Identität und Konten", "nachtlauf": true },
+    { "repo": "MarkusKeller8200/EduKSX-Planner", "inhalt": "Jahresplanung", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Portal", "inhalt": "Portal für Eltern und Lernende", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Registry", "inhalt": "Fachmodul Schullaufbahn", "nachtlauf": true },
+    { "repo": "MarkusKeller8200/EduKSX-Shop", "inhalt": "Interner Shop", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Sign", "inhalt": "Unterschriften", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Staffing", "inhalt": "Einsatzplanung", "nachtlauf": false },
+    { "repo": "MarkusKeller8200/EduKSX-Time", "inhalt": "Zeiterfassung", "nachtlauf": false }
   ]
 }

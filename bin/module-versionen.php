@@ -56,7 +56,7 @@ foreach ($liste['module'] ?? [] as $modul) {
 $zeilen[] = '';
 $zeilen[] = $veraltet === 0
     ? 'Alle Module mit bekanntem Stand nutzen die neueste Core-Version.'
-    : "{$veraltet} Modul(e) liegen zurück. Das Update kommt als Pull Request im Modul (Renovate) und wird dort gemergt.";
+    : "{$veraltet} Modul(e) liegen zurück. Das Update kommt als Pull Request im Modul (Dependabot) und wird dort gemergt.";
 
 echo implode("\n", $zeilen)."\n";
 
@@ -89,13 +89,16 @@ function gesperrteVersion(array $lock): ?string
 
 function stand(?string $gesperrt, ?string $neueste): string
 {
-    if ($gesperrt === null || $neueste === null || preg_match('/^\d+\.\d+\.\d+$/', $gesperrt) !== 1) {
+    if ($gesperrt === null || $neueste === null || preg_match('/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/', $gesperrt) !== 1) {
         return 'unbekannt';
     }
     if (version_compare($gesperrt, $neueste, '>=')) {
         return 'aktuell';
     }
     [$a, $b] = [explode('.', $gesperrt), explode('.', $neueste)];
+    if (array_slice($a, 0, 2) === array_slice($b, 0, 2)) {
+        return 'zurück';   // nur Patch oder Vorabversion derselben Version
+    }
     $abstand = $a[0] === $b[0] ? ((int) $b[1] - (int) $a[1]).' Minor' : ((int) $b[0] - (int) $a[0]).' Major';
 
     return "zurück ({$abstand})";
