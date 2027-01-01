@@ -18,9 +18,9 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten) bis auf #422 und #585; #657 bis #659 kamen per Kachel «Zusammenlegen als 0.21.0» dazu, #666, #667 und #669 mit einer weiteren Kachel; Release mit eigener Kachel | In Arbeit |
-| 0.22.0 – noch ohne Thema | #672 | noch `triage`; #657, #658, #659 und #669 sind in 0.21.0 | Offen |
-| 0.23.0 – Schnittstellen und Dokumente | #650, #651, #655 | alle noch `triage` | Offen |
+| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, #672 | alle freigegeben (01.01.2027, unten); umfasst die frühere 0.22.0 «Papierkorb, Auskunft und Inhaltsregeln»; Release auf das Zeichen von Markus | In Arbeit |
+| 0.22.0 – Schnittstellen und Dokumente | #650, #651, #655, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | bisher 0.23.0; #650, #651 und #655 noch `triage`, #650 und #655 mit einer offenen Frage; #422 und #585 ohne Bau | Offen |
+| 0.23.0 – Thema noch offen | – | Meilenstein angelegt, noch ohne Issues | Offen |
 
 ### Nacharbeiten in 0.21.0 (01.01.2027)
 
@@ -31,8 +31,9 @@ Freigabe von Markus per Kachel vom 01.01.2027 («#666, #667 und #669 in 0.21.0»
 | #666 | `StrictSchema::makeStrict()` und eine Migration; ein Test prüft alle Tabellen des Core | In Arbeit |
 | #667 | Warnung und Abweisung in der Produktion, per Kachel «Abweisen» (F148 a) | In Arbeit |
 | #669 | `Days::period()` für Filter und Halte (F148 b) | In Arbeit |
+| #672 | Meldung zum Stichtag der Plattformrollen, per Auftrag «kleine Issues mitnehmen» (F148 a); eigener Pull Request | In Arbeit |
 
-Nummern: vergeben sind Rollenkonzept 1.77, F148, PROJEKTSTAND 121. Nächste: 1.78, E130, F149, Risiko 75, O64, PROJEKTSTAND 122.
+Nummern: vergeben sind Rollenkonzept 1.77, F148, PROJEKTSTAND 122. Nächste: 1.78, E130, F149, Risiko 75, O64, PROJEKTSTAND 123.
 
 ### Papierkorb, Auskunft und Inhaltsregeln, auch in 0.21.0 (01.01.2027)
 
@@ -119,7 +120,7 @@ eine eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.74, E127, F145, Risi
 | #598, #609 | Grund bei der Testmail, eine Adressregel für SMTP-Server (F144 f) | Erledigt |
 | #644 | Systemübersicht im Testhost. Für Anmeldung, Konten, Rechte, Einstellungen und Protokoll liefert er bewusst keine Daten | Erledigt |
 | #645 | Notausgang nach AU4, eine Migration; F142 g ist damit entschieden (F144 g) | Erledigt |
-| #422, #585 | nichts zu bauen: Fachperson, Versuche auf test; heute 0.21.0 | Offen |
+| #422, #585 | nichts zu bauen: Fachperson, Versuche auf test; heute 0.22.0 | Offen |
 | #652 | nach der Freigabe erfasst; in 0.20.0 gebaut | Erledigt |
 | #653, #654 | nach der Freigabe erfasst; in 0.21.0 | Offen |
 
@@ -266,7 +267,7 @@ Reihenfolge für den Bau: wie in der Tabelle. Bis #426 je Issue ein Pull Request
 | #563, Schritt 2 | umgesetzt (F139 i bis o), eine Migration (`access_platform_cutover_marks`). Module zeigen drei neue Gründe beim Moduswechsel an und passen eine überschriebene Ansicht `access.platform` an. EduKSX-Ident muss im Token `valid_from` der Plattformrolle nennen, sonst kann niemand bestätigen | Erledigt |
 | #566 | umgesetzt ([Anleitung](ANLEITUNG-MANDANTENTRENNUNG.md)), nichts von selbst eingeschaltet, keine Migration. Vier Tabellen des Core bleiben ohne Richtlinie (Entscheid vom 31.12.2026). Offen: Lasttest vor dem ersten Einsatz, PgBouncer in der CI (Workflows starten ihn nicht, `PgBouncerTest` dort übersprungen) | Erledigt |
 | #568 | umgesetzt mit #561: verkürzte und volle Form einer beendeten Zuweisung geben kein Recht, Suchtreffer und Profil «escola-dossier» 1.1 übernommen. Darum nicht mehr von EduKSX-Ident #230 abhängig | Erledigt |
-| #585 | offene Belege auf test aus 0.14.0 und 0.15.0 (#514, #516, #530), per Kachel vom 31.12.2026 auf 0.16.0 verschoben, heute 0.21.0 | Offen |
+| #585 | offene Belege auf test aus 0.14.0 und 0.15.0 (#514, #516, #530), per Kachel vom 31.12.2026 auf 0.16.0 verschoben, heute 0.22.0 | Offen |
 
 ### Zuweisungen (#429, 28.12.2026)
 
@@ -363,8 +364,8 @@ stehen beim Stand 0.16.0.
 | Punkt | Status |
 | --- | --- |
 | Alle Issues der Tabelle «Freigabe für 0.15.0»: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
-| Fehlende Belege auf test, auch zu #514, #516 und #530: #585 (0.21.0) | Offen |
-| #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.21.0 | Offen |
+| Fehlende Belege auf test, auch zu #514, #516 und #530: #585 (0.22.0) | Offen |
+| #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.22.0 | Offen |
 | Weitere Befehle nach §8o (F136 i): #617; Sperren von Konten aus Ident mit mehreren Organisationen (F137 j): #618; beide in 0.17.0 umgesetzt | Erledigt |
 | #566: Lasttest vor dem ersten Einsatz, PgBouncer in der CI: #619 | Offen |
 | #616: Kontoverwaltung scheitert in EduKSX-Glossary (eigene Tabelle `role_requests`), gefunden im Nachtlauf nach dem Release. Korrektur mit PR #620, ausgeliefert mit 0.16.0 (Entscheid von Markus per Kachel vom 31.12.2026, kein 0.15.1) | Erledigt |

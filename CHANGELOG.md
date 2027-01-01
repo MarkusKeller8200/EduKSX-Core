@@ -38,7 +38,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Export bleiben in UTC.
 - **Heikle Befehle ohne Mailversand (#667):** Gibt der Versandweg nichts hinaus (`MAIL_MAILER=array` oder `log`), warnen Befehl und Systemseite. Schritte mit zwei Personen
   werden in der Produktion dann abgewiesen, wie ohne Funktionsadresse. Das gilt auch für `passkey-pflicht off` und `anmeldemodus local`. **Im Betrieb:** Mailversand einrichten, bevor solche Befehle nötig werden. **Im Modul:** Tests, die solche
-  Befehle als Produktion laufen lassen, setzen `mail.default` auf `smtp` und `Mail::fake()`.
+  Befehle als Produktion laufen lassen, setzen `mail.default` auf `smtp` und `Mail::fake()`. Auch die Meldung zum Stichtag der Plattformrollen gilt dann als nicht gesendet; der nächste Lauf versucht
+  es nochmals (#672).
 
 ### Behoben
 - **Tabelle auf SQLite nicht STRICT (#666):** `service_account_audit_holds` besteht jetzt den Konformitätstest, auch wenn sie schon Einträge hat. **Migration:** Tag

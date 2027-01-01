@@ -2104,7 +2104,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 
 | Nr. | Festlegung | Status |
 | --- | --- | --- |
-| F148 a | **Meldung ohne Mailversand** (ergänzt F136 f): Gibt der Versandweg nichts hinaus, warnen Befehl und Systemseite. Schritte mit zwei Personen werden in der Produktion abgewiesen, auch bei Notfallkonten und bei den Notausgängen in F136 i, wie ohne Funktionsadresse (Entscheid Markus 01.01.2027, Kachel «Abweisen»). Ein Notfallkonto sperren geht weiterhin immer (F136 g) | Im Test (Core #667) |
+| F148 a | **Meldung ohne Mailversand** (ergänzt F136 f): Gibt der Versandweg nichts hinaus, warnen Befehl und Systemseite. Schritte mit zwei Personen werden in der Produktion abgewiesen, auch bei Notfallkonten und bei den Notausgängen in F136 i, wie ohne Funktionsadresse (Entscheid Markus 01.01.2027, Kachel «Abweisen»). Ein Notfallkonto sperren geht weiterhin immer (F136 g). Die Meldung zum Stichtag der Plattformrollen gilt ohne Mailversand als nicht gesendet und wird beim nächsten Lauf wiederholt | Im Test (Core #667, #672) |
 | F148 b | **Tage in Protokoll und Halt** (ergänzt F146 c): Filter und Zeitraum eines Halts zählen ganze Tage in der Zeitzone der Schule. Ein bestätigter Halt behält die Einträge, die er erfasst hat; ein offener Antrag gilt ab dem Update in Schweizer Zeit. Zeitpunkte erscheinen weiterhin in UTC | Im Test (Core #669) |
 
 ## Ausblick
