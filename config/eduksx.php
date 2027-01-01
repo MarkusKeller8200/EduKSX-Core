@@ -900,7 +900,7 @@ return [
     | EduKSX-Suite. Sie setzt beide Werte; der Pfad ist der gemeinsame Ordner für Aufträge.
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts', 'outbox'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'alerts', 'outbox'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
@@ -927,10 +927,11 @@ return [
     ],
 
     /*
-    | Sicherheitskopfzeilen (API-Standard C6, Plattform §6). frame-src ergänzen nur, wenn das Modul etwas einbettet.
+    | Sicherheitskopfzeilen (API-Standard C6, Plattform §6). Quellen sind https-Adressen ohne «*»; Ungültiges erlaubt nichts und steht in
+    | der Systemprüfung `content_policy`.
     */
     'security_headers' => [
-        'frame_src' => ["'self'"],
+        'frame_src' => ["'self'"],     // was das Modul einbettet; ersetzt die Vorgabe
         'hsts' => 'max-age=31536000; includeSubDomains',
         // angemeldete Seiten bewahrt der Browser nicht auf (#656); gilt für die Gruppe «web», ausser für Antworten mit «public»
         'no_store_when_authenticated' => true,
@@ -938,9 +939,25 @@ return [
         // Pfad oder Adresse der Route, einzeln genannt, ohne «*». Bewusst ohne env(): Das legt das Modul fest.
         'microphone_paths' => [],      // z. B. ['/diktat', '/sitzungen/{sitzung}/aufnahme']
         'geolocation_paths' => [],     // z. B. ['/stempeln']
-        // Skripte nur vom Modul selbst oder mit Einmalwert (#530): report = nur in der Konsole melden, enforce = blockieren, off
-        'script_policy' => env('EDUKSX_SCRIPT_POLICY', 'report'),
-        'script_src' => [],            // zusätzliche Quellen: https-Adresse ohne «*» oder 'sha256-…' mit Anführungszeichen
+        // Seiten, die andere Websites einbetten dürfen (#659), je mit diesen Websites. Nur zum Lesen, ohne Formulare und Schaltflächen
+        'embeddable_paths' => [],      // z. B. ['/einbetten/{dokument}' => ['https://www.schule.example.ch']]
+        // Inhaltsregeln (#530, #659): report = nur in der Konsole des Browsers melden, enforce = blockieren, off
+        'content_policy' => env('EDUKSX_CONTENT_POLICY', 'report'),
+        'script_policy' => env('EDUKSX_SCRIPT_POLICY'),   // früherer Name: `enforce` blockiert fremde Skripte weiter, bis content_policy auf enforce steht; die Systemprüfung weist darauf hin
+        // Zusätzliche Quellen je Regel. Turnstile und die Anbieter der Anmeldung (form_action) kommen von selbst dazu
+        'script_src' => [],            // auch 'sha256-…' mit Anführungszeichen
+        'style_src' => [],             // auch 'sha256-…' mit Anführungszeichen
+        'style_attributes' => false,   // true: HTML darf style="…" enthalten, z. B. für Diagramme
+        'img_src' => [],               // z. B. ['https://wmts.geo.admin.ch']; data: und blob: sind erlaubt
+        'font_src' => [],
+        'connect_src' => [],           // auch wss://
+        'media_src' => [],             // auch blob:
+        'worker_src' => [],            // auch blob:
+        'manifest_src' => [],
+        'form_action' => [],           // Ziel von Formularen, auch nach einer Umleitung
+        // Trusted Types (#659): Text wird im Browser nur über eine genannte Regel zu HTML oder Skript; gleiche Werte wie content_policy
+        'trusted_types' => env('EDUKSX_TRUSTED_TYPES', 'report'),
+        'trusted_type_policies' => [], // z. B. ['dompurify', "'allow-duplicates'"]
     ],
 
     /*

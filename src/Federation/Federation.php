@@ -375,6 +375,32 @@ final class Federation
         return (bool) config('eduksx.federation.routes', false);
     }
 
+    /**
+     * Adressen der Anbieter für die Inhaltsregel `form-action` (#659): Formulare zum An- und Abmelden leiten dorthin weiter, und der Browser
+     * prüft auch das Ziel der Umleitung. Massgebend ist der Aussteller; liegt die Anmeldeseite anderswo, nennt das Modul sie unter
+     * `eduksx.security_headers.form_action`. Wirft nie: Die Kopfzeilen gelten für jede Antwort, auch bei ungültigen Einstellungen.
+     *
+     * @return list<string>
+     *
+     * @internal
+     */
+    public static function formTargets(): array
+    {
+        $targets = [];
+        foreach (self::enabled() ? array_keys((array) config('eduksx.federation.providers', [])) : [] as $key) {
+            try {
+                $url = parse_url((string) self::provider((string) $key)?->issuer);
+            } catch (InvalidArgumentException) {
+                continue;   // die Anmeldung weist den Anbieter ab
+            }
+            if (is_array($url) && isset($url['host'])) {
+                $targets[] = 'https://'.strtolower($url['host']).(isset($url['port']) ? ':'.$url['port'] : '');
+            }
+        }
+
+        return array_values(array_unique($targets));
+    }
+
     /** Präfix der Routen ohne Schrägstriche (Vorgabe `anmelden/extern`, getrennt von `eduksx.auth.login_path`). */
     public static function prefix(): string
     {

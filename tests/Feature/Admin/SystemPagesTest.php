@@ -102,8 +102,8 @@ final class SystemPagesTest extends TestCase
         Http::fake();
         $this->env('DB_HOST', 'db-intern.example');
         $this->env('DEMO_SECRET', 'ganzgeheim');
-        config(['app.url' => 'https://modul-geheim.example', 'queue.default' => 'redis', 'eduksx.security_headers.script_sources' => ['http://boese.example'],
-            'eduksx.system.checks' => ['url', 'queue', 'database', 'script_policy', 'modules'], 'eduksx.modules' => [['module' => 'Falsch Geschrieben']]]);
+        config(['app.url' => 'https://modul-geheim.example', 'queue.default' => 'redis', 'eduksx.security_headers.script_src' => ['http://boese.example'],
+            'eduksx.system.checks' => ['url', 'queue', 'database', 'content_policy', 'modules'], 'eduksx.modules' => [['module' => 'Falsch Geschrieben']]]);
         SystemChecks::register('suchindex', fn () => SystemCheck::error('Daten', 'Suchindex', 'Kein Zugriff auf db-intern.example unter '.base_path('index').' mit ganzgeheim. Index neu aufbauen.'));
 
         $this->as('umgebung')->get('/admin/system')->assertForbidden();

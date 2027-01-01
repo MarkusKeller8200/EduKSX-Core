@@ -72,12 +72,12 @@ final class BrowserPermissions
     }
 
     /** @phpstan-assert-if-true =string $page */
-    private static function valid(mixed $page): bool
+    public static function valid(mixed $page): bool
     {
         return is_string($page) && preg_match('~^/(?!/|\{)[^\s*?#\\\\]*$~D', $page) === 1;
     }
 
-    private static function normalize(string $page): string
+    public static function normalize(string $page): string
     {
         return '/'.trim($page, '/');
     }

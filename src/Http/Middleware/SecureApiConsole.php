@@ -3,7 +3,7 @@
 namespace EduKSX\Core\Http\Middleware;
 
 use Closure;
-use EduKSX\Core\System\ScriptPolicy;
+use EduKSX\Core\System\ContentPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Vite;
@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Kopfzeilen der Seiten mit Scalar und Swagger UI (#606, KONZEPT-ADMINSEITEN ADS14), Alias `eduksx.api-console`: Der Browser spricht nur
  * mit dem eigenen Server. Telemetrie, Proxy, KI-Funktionen, fremde Schriften und Prüfdienst laufen damit ins Leere, auch wenn eine
- * neue Version eines Pakets sie wieder einschaltet. Gilt unabhängig vom Modus der {@see ScriptPolicy} und mit oder ohne
+ * neue Version eines Pakets sie wieder einschaltet. Gilt unabhängig vom Modus der {@see ContentPolicy} und mit oder ohne
  * {@see SecurityHeaders}.
  *
  * @internal
