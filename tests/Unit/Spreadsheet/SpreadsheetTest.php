@@ -253,4 +253,33 @@ final class SpreadsheetTest extends TestCase
         $this->expectExceptionMessage('zu viel Text');
         SpreadsheetReader::read($path, 'x.xlsx', ['Name']);
     }
+
+    public function test_zeilenumbruch_in_csv_wird_leerzeichen(): void
+    {
+        $csv = SpreadsheetWriter::csv(['Name', 'Notiz'], [['a', "eins\r\nzwei\ndrei"], ['b', "\n=1"]], singleLine: true);
+
+        $this->assertStringContainsString('a;"eins zwei drei"', $csv);
+        $this->assertStringContainsString("b;\"' =1\"", $csv);
+        $this->assertSame(3, substr_count($csv, "\n"));
+        $this->assertStringContainsString("\"eins\r\nzwei", SpreadsheetWriter::csv(['Notiz'], [["eins\r\nzwei"]]));
+    }
+
+    public function test_grosser_export_ohne_datei_auf_der_platte(): void
+    {
+        $dir = sys_get_temp_dir().'/core-tab-'.bin2hex(random_bytes(6));
+        mkdir($dir);
+        touch($dir, $before = time() - 1000);   // jede Datei darin, auch eine gleich wieder gelöschte, ändert diese Zeit
+        $code = 'require "vendor/autoload.php"; $r = array_fill(0, 30000, [str_repeat("x", 100)]);'
+            .'$c = EduKSX\\Core\\Spreadsheet\\SpreadsheetWriter::csv(["A"], $r); $x = EduKSX\\Core\\Spreadsheet\\SpreadsheetWriter::xlsx(["A"], $r);'
+            .'echo strlen($c) > 3000000 && str_starts_with($x, "PK") ? "ok" : "nein";';
+        $process = proc_open([PHP_BINARY, '-d', 'sys_temp_dir='.$dir, '-d', 'memory_limit=512M', '-r', $code], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, dirname(__DIR__, 3));
+        $this->assertIsResource($process);
+        $out = stream_get_contents($pipes[1]);
+        proc_close($process);
+        clearstatcache();
+
+        $this->assertSame('ok', $out);
+        $this->assertSame($before, filemtime($dir), 'Im Ordner für temporäre Dateien ist etwas entstanden.');
+        rmdir($dir);
+    }
 }

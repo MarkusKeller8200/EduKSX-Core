@@ -9,6 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Tabelle als Datei herunterladen (#96): Excel (.xlsx) oder CSV mit `Cache-Control: private, no-store`, weil Exporte
  * angemeldete Inhalte enthalten können. Meldet jeden Export als {@see TableExported}.
  *
+ * Der Inhalt liegt nur im Arbeitsspeicher, nie als Datei auf dem Server (#572).
+ *
  * Der Dateiname wird auf Buchstaben, Ziffern, Punkt, Binde- und Unterstrich gekürzt. Er soll den Inhalt beschreiben
  * («klasse-export»), nie eine Person nennen; das prüft Core nicht, das Modul wählt ihn.
  *
@@ -23,8 +25,9 @@ final class Download
     /**
      * @param  list<string>  $header
      * @param  iterable<array<int|string, string|int|float|null>>  $rows
+     * @param  bool  $singleLine  nur CSV: Zeilenumbrüche in Feldern durch Leerzeichen ersetzen (#572)
      */
-    public static function table(string $format, array $header, iterable $rows, string $name, string $sheet = 'Tabelle'): Response
+    public static function table(string $format, array $header, iterable $rows, string $name, string $sheet = 'Tabelle', bool $singleLine = false): Response
     {
         if (! in_array($format, self::FORMATS, true)) {
             throw new InvalidArgumentException("Unbekanntes Format «{$format}». Erlaubt: ".implode(', ', self::FORMATS));
@@ -37,7 +40,7 @@ final class Download
         $filename = self::filename($name).'.'.$format;
 
         $response = $format === 'csv'
-            ? self::file(SpreadsheetWriter::csv($header, $list), 'text/csv; charset=UTF-8', $filename)
+            ? self::file(SpreadsheetWriter::csv($header, $list, $singleLine), 'text/csv; charset=UTF-8', $filename)
             : self::file(SpreadsheetWriter::xlsx($header, $list, $sheet), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $filename);
 
         TableExported::dispatch($format, $filename, count($list));
@@ -56,6 +59,7 @@ final class Download
             'Content-Disposition' => 'attachment; filename="'.self::filename($filename).'"',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
+            'X-Accel-Buffering' => 'no',   // nginx legt grosse Antworten sonst in temporären Dateien ab
         ]);
     }
 
