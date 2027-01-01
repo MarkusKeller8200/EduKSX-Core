@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-01 (Version 1.74, enthalten in Version 0.20.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-01 (Version 1.75, noch nicht veröffentlicht; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -2069,6 +2069,20 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F145 f | **Prüfzeichen:** Der Zugangscode hat 13 Zeichen, das letzte ist ein Prüfzeichen. Ein Tippfehler zählt nicht als Fehlversuch. Codes mit 12 Zeichen aus früheren Versionen gelten nicht mehr | Im Test (Core #570) |
 | F145 g | **Handelnde Person:** Jede Verwaltungshandlung nennt im Protokoll, wer sie ausgelöst hat | Im Test (Core #570) |
 | F145 h | **Ausnahme für abgebende Lehrpersonen (UT9):** ab Werk aus. Zwei Personen mit dem Recht nach E127 in dieser Klasse schalten gekennzeichnete Rechte je Zugang ein, jede Lehrperson einzeln ablehnbar; unbestätigte Anträge verfallen nach 14 Tagen. Der Core verlangt die Rolle `transition.teacher`, die eigene Klasse, genau ein Kind je Anfrage und den Code nach F145 e. Die Rechte heissen `create` oder enden auf `_own`; ob ein Eintrag von der Lehrperson stammt, prüft das Modul, weil der Core es nicht weiss. Ändert sich das Recht im Manifest, braucht es eine neue Freigabe | Im Test (Core #570); Einsatz mit echten Daten: **ZU PRÜFEN** (EduKSX-Architektur #22) |
+
+## Entscheide 1.75
+
+**Datenschutz im Betrieb für Version 0.21.0.** Freigabe von Markus vom 01.01.2027 (Core #648, #649, #653, #654, #656, #662), vier Punkte per Kachel. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 01.01.2027 gelesen; ihre Auflagen sind eingearbeitet.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E128 | Keine neuen Rechte. Das Löschregister wird nur auf dem Server angewendet; der Notfallweg verlangt eine Geschäftsnummer | Im Test (Core #653) |
+| F146 a | **Zurückgespielte Datenbank:** Der Core bemerkt, wenn die Datenbank die letzten Löschungen nicht kennt, und hält das Modul an. Er wendet das Register nie von selbst an. Weiter laufen nur Lebenszeichen und die Läufe, die Rechte beenden | Im Test (Core #653) |
+| F146 b | **Notfallweg:** Ein fehlendes, gekürztes oder unlesbares Register wird beiseitegelegt und neu begonnen. Ältere Sicherungen sind danach gesperrt. Was fehlte, gleicht eine Person ab | Im Test (Core #653) |
+| F146 c | **Tage:** Beginn und Ende einer Zuweisung gelten in der Zeitzone der Schule, das Ende «bis und mit». Bestehende Enden um 23:59:59 UTC bleiben (Entscheid Markus 01.01.2027, Kachel «Stehen lassen»). Filter in Protokoll und Halt rechnen noch in UTC (Core #669) | Im Test (Core #654) |
+| F146 d | **Ausnahmen im Protokoll:** nur Art und Stelle; der Text maskiert und gekürzt nur bei befristetem Debug der Organisation (Entscheid Markus 01.01.2027, Kachel «Nur Art und Stelle, Text befristet») | Im Test (Core #649) |
+| F146 e | **Mails auf dev und test:** von selbst umgeleitet, in der Produktion nie (Entscheid Markus 01.01.2027, Kachel «Ja, von selbst») | Im Test (Core #648) |
+| F146 f | **Angemeldete Seiten:** Der Browser bewahrt sie ab Werk nicht auf, auch nicht in der Sitzung ohne Konto (Entscheid Markus 01.01.2027, Kachel «Ja, ab Werk») | Im Test (Core #656) |
 
 ## Ausblick
 

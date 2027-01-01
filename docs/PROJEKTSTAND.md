@@ -1,5 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 01.01.2027 (119): Die sechs freigegebenen Issues für 0.21.0 umgesetzt: zurückgespielte Datenbank erkennen (#653), Mails auf dev und test umleiten (#648), Ausnahmen ohne Text
+> im Protokoll (#649), Tage in Schweizer Zeit (#654), angemeldete Seiten nicht aufbewahren (#656), genauere Tests der Anmeldung (#662). Rollenkonzept 1.75 (E128, F146).
+> Eine Migration. Kein Bruch, aber ein Schritt beim Update mit bestehendem Löschregister. Durch automatische Tests belegt, nicht auf test ausprobiert. Noch nicht
+> veröffentlicht. Offen: O58 bis O61, #666, #667 und #669 (`triage`).
+>
 > Stand 01.01.2027 (118): Version 0.20.0: Zugang ohne Konto, Tabellen, KI-Aufrufe und sicherer Abruf, Rollenkonzept bis 1.74, Inhalt siehe (117); dazu die Modulliste mit
 > allen 13 Modulen (#664). Eine Migration. **Bruch** für Module (#570, #652). Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen neu im
 > Meilenstein 0.21.0.

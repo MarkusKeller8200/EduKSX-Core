@@ -363,6 +363,11 @@ Http::withHeaders(\EduKSX\Core\Logging\TraceContext::headers())->get($url);
 
 Im Konformitätstest: `$this->assertLoggingMasksPersonalData();`
 
+**Ausnahmen (#649):** Im Protokoll stehen nur Klasse, Code, Datei und Zeile. Der Text fehlt, denn bei einem Datenbankfehler enthält er die Werte der Abfrage. Läuft befristetes
+Debug für die Organisation, steht er maskiert und gekürzt dabei; Namen in freiem Text erkennt die Maskierung nicht zuverlässig. Immer die Ausnahme selbst mitgeben,
+sonst ist ihr Text nicht als solcher zu erkennen: `Log::error('Import gescheitert', ['exception' => $e])`. Die Tabelle `failed_jobs` schreibt Laravel selbst, dort
+steht der ganze Text.
+
 **Befristetes Debug je Organisation (§5):** Einträge unter der Stufe des Kanals (z. B. `LOG_LEVEL=info`) kommen nur
 durch, solange für die Organisation der Anfrage Debug läuft – höchstens 60 Minuten, mit Grund, danach automatisch aus.
 Das Modul setzt nach der Anmeldung `OrganizationContext::set($id)`; schalten darf nur der Super-Admin
@@ -1113,6 +1118,37 @@ $this->assertProcessingRestrictionOrderConforms(
   `access.processing.removed` nennt nur Einschränkung und Ressource, nicht den gelöschten Datensatz. Datensätze nur mit
   technischer ID (UUID oder Zahl), Geschäftsnummern mit mindestens einer Ziffer.
 
+### Löschregister nach dem Zurückspielen (#276, #653)
+
+Das Löschregister hält endgültige Löschungen ausserhalb der Datenbank fest. Kommt eine ältere Datenbank zurück, ohne dass `eduksx:wiederherstellen` lief, bemerkt es
+der Core und hält das Modul an: `/health` meldet `deletion_register`, Anfragen erhalten 503, Zeitplan und Warteschlange warten.
+
+```bash
+php artisan vendor:publish --tag=eduksx-erasure-migrations && php artisan migrate   # einmalig
+php artisan eduksx:loeschregister                            # Zustand
+php artisan eduksx:loeschregister --anwenden --probelauf     # zählt, was gelöscht würde
+php artisan eduksx:loeschregister --anwenden                 # löscht nach, danach läuft das Modul weiter
+php artisan eduksx:loeschregister --notfall=<Geschäftsnummer>   # Register fehlt oder ist beschädigt
+```
+
+- **Nach dem Update** mit bestehendem Löschregister einmal `--anwenden` ausführen, noch im Wartungsmodus. Vorher mit `--probelauf` prüfen.
+- **Notfallweg:** Er wendet an, was lesbar ist, legt das alte Register beiseite und beginnt ein neues. Ältere Sicherungen lassen sich danach nicht mehr zurückspielen. Löschungen, die
+  im Register fehlten, gleicht eine Person mit Ident und den Gesuchen ab. Ist der Schlüssel verloren, zusätzlich `--schluessel-verloren` angeben.
+- **Ausnahmen** unter `eduksx.erasure_guard` (`paths`, `tasks`, `queue`): nur aufnehmen, was keine Personendaten zeigt oder ändert. Von Hand gestartete Befehle hält der Core nicht an.
+- **Eigene Datenbankrolle:** Sie braucht auf `erasure_register_state` Lesen, Einfügen und Ändern, sonst hält das Modul an.
+- Nicht bemerkt wird eine Sicherung, seit der nichts gelöscht wurde. Mit ihr kommt auch niemand zurück. Ebenso nicht ein Register, das zusammen mit der
+  Datenbank zurückgespielt wurde; deshalb liegt es auf einem eigenen Datenträger.
+
+### Tage in Schweizer Zeit (#654)
+
+```php
+$from = Days::from($request->input('gueltig_ab'));     // leer oder heute: ab sofort
+$until = Days::until($request->input('gueltig_bis'));   // «bis und mit»: endet um Mitternacht danach
+Days::lastDay($until);                                  // für die Anzeige
+```
+
+Gespeichert wird in UTC, gerechnet in der Zeitzone aus `EDUKSX_TIMEZONE` (Vorgabe Europe/Zurich).
+
 ### Alle Sitzungen beenden (#596)
 
 ```bash
@@ -1238,6 +1274,17 @@ DNS-Eintrag ist dort zulässig. `EDUKSX_MAIL_SMTP_NAMES_ONLY=true` verlangt voll
 Eine gescheiterte Testmail nennt den Grund in festem Text (`TestMailFailure`: Verbindung, Verschlüsselung, Anmeldung, Absender oder
 Empfänger; #598). Antwort und Protokolle enthalten nie die Rohmeldung des Servers, Adressen oder Zugangsdaten. OAuth-Token verschlüsselt je Verbindung zwischengespeichert, beim Ändern und Löschen verworfen.
 Anbieter `log` nur in `local` und `testing`.
+
+**Umleitung auf dev und test (#648):** Ausserhalb der Produktion erhalten nur erlaubte Adressen Mails, alle andern gehen an eine Testadresse. Das gilt von selbst für jede Mail
+über Laravel, auch in Cc und Bcc.
+
+```bash
+EDUKSX_MAIL_REDIRECT_TO=test@schule.example            # ohne diese Angabe entfallen die Mails
+EDUKSX_MAIL_ALLOWED_DOMAINS=.example,informatik@schule.example   # «.example» alle darunter, «schule.example» genau diese
+```
+
+Umgeleitete Mails nennen im Namen die maskierte ursprüngliche Adresse; Inhalt und Links bleiben. Das Testpostfach darum schützen wie echte Mails. Als
+Produktion gilt `APP_ENV=production` oder `prod`, jede andere Angabe leitet um. Eigene Listener dürfen danach keine Empfänger mehr ergänzen.
 
 ### Servicekonten
 
