@@ -598,6 +598,11 @@
             "rueckbezug": false
         },
         {
+            "von": "Console",
+            "nach": "Spreadsheet",
+            "rueckbezug": false
+        },
+        {
             "von": "CoreServiceProvider",
             "nach": "Access",
             "rueckbezug": false
@@ -1015,6 +1020,11 @@
         {
             "von": "System",
             "nach": "Backup",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Data",
             "rueckbezug": false
         },
         {

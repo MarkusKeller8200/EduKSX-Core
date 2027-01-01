@@ -21,6 +21,7 @@ use EduKSX\Core\Security\ClosedAudits;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
+use EduKSX\Core\Security\ServiceAuditReader;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,7 @@ final class AuditSuccessionTest extends TestCase
     {
         parent::setUp();
         Mail::fake();
+        ServiceAuditReader::flush();   // ein anderer Test kann die Tabelle gehabt haben
         CarbonImmutable::setTestNow($now = CarbonImmutable::parse('2027-01-04T08:00:00Z'));
         $this->travelTo($now);
         AccessAudit::using(function (array $entry): void {});
