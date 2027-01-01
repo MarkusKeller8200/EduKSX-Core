@@ -18,9 +18,12 @@ use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\MailRedirect;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\ModuleList;
+use EduKSX\Core\Retention\RetentionRun;
 use EduKSX\Core\Security\Alerts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServiceResponsibles;
+use EduKSX\Core\Trash\Trash;
+use EduKSX\Core\Trash\TrashKind;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -36,7 +39,7 @@ use Throwable;
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
  * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
  * commands (Funktionsadresse für heikle Befehle, #555), content_policy (Inhaltsregeln des Browsers, #530, #659), rest_register (Ruheregister, #559),
- * outbox (ausgehende Ereignisse, #591).
+ * outbox (ausgehende Ereignisse, #591), trash (Papierkorb, #657).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -49,7 +52,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'alerts', 'outbox'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -106,6 +109,23 @@ final class SystemChecks
 
             return [SystemCheck::error('Prüfungen', $name, 'Prüfung fehlgeschlagen; Einzelheiten im Protokoll.')];
         }
+    }
+
+    /** @return list<SystemCheck> Papierkorb: löscht der Löschlauf nach der Frist? */
+    private static function trash(): array
+    {
+        if (Trash::kinds() === []) {
+            return [];
+        }
+        $days = Trash::days();
+        $paused = array_filter(Trash::kinds(), fn (TrashKind $kind): bool => in_array('trash_'.$kind->key(), (array) config('eduksx.retention.paused', []), true));
+
+        return [match (true) {
+            ! Trash::validDays() => SystemCheck::warning('Daten', 'Papierkorb', "EDUKSX_TRASH_DAYS braucht eine ganze Zahl ab 1. Bis dahin gelten {$days} Tage."),
+            ! RetentionRun::enabled() => SystemCheck::warning('Daten', 'Papierkorb', 'Nach der Frist wird nichts gelöscht: eduksx.retention.enabled einschalten.'),
+            $paused !== [] => SystemCheck::warning('Daten', 'Papierkorb', count($paused).' Arten sind im Löschlauf angehalten und bleiben nach der Frist liegen.'),
+            default => SystemCheck::ok('Daten', 'Papierkorb', "Endgültig gelöscht nach {$days} Tagen."),
+        }];
     }
 
     /** @return list<SystemCheck> ausgehende Ereignisse: nur Anzahlen */
@@ -168,6 +188,7 @@ final class SystemChecks
             'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem, 'Ein Eintrag ist ungültig oder doppelt und fehlt darum im Umschalter: EDUKSX_MODULES bzw. eduksx.modules prüfen.'), ModuleList::problems()),
             'browser_permissions' => self::browserPermissions(),
             'content_policy' => self::contentPolicy(),
+            'trash' => self::trash(),
             'outbox' => self::outbox(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };

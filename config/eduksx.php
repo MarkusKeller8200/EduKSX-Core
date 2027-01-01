@@ -551,6 +551,14 @@ return [
     ],
 
     /*
+    | Papierkorb (DB-Standard B3, #657): Tage bis zum endgültigen Löschen, für alle Arten gleich. Arten meldet das Modul mit
+    | `Trash\Trash::register()` an; endgültig löscht der Löschlauf (`retention.enabled`).
+    */
+    'trash' => [
+        'days' => env('EDUKSX_TRASH_DAYS', 30),
+    ],
+
+    /*
     | Einstellungen und Feature-Schalter (KONZEPT-STACK ST5): Schlüssel → Definition mit type (bool, int, choice, text,
     | email, url, secret), label, default, group, hint, min, max, unit, options, env. Ist die Umgebungsvariable `env`
     | gesetzt, gilt ihr Wert und die Einstellung ist in der Administration gesperrt.
@@ -900,7 +908,7 @@ return [
     | EduKSX-Suite. Sie setzt beide Werte; der Pfad ist der gemeinsame Ordner für Aufträge.
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'alerts', 'outbox'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
