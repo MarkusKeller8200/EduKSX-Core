@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 01.01.2027 (122): Planung erneuert (Auftrag Markus): 0.22.0 ist in 0.21.0 aufgegangen, «Schnittstellen und Dokumente» rückt von 0.23.0 auf 0.22.0 auf. Dazu #672 in 0.21.0: Die
+> Meldung zum Stichtag der Plattformrollen gilt ohne Mailversand nicht mehr als gesendet. Keine Migration. Noch nicht veröffentlicht.
+>
 > Stand 01.01.2027 (121): Drei kleine Issues kommen in 0.21.0 dazu (Kachel «#666, #667 und #669 in 0.21.0»): Tabelle auf SQLite nachträglich STRICT (#666, eine Migration), heikle Befehle
 > ohne Mailversand (#667), Tage in Protokoll und Halt (#669). Rollenkonzept 1.77 (F148). Durch automatische Tests belegt, nicht auf test ausprobiert. Noch nicht veröffentlicht.
 >
