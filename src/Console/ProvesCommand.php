@@ -52,7 +52,7 @@ trait ProvesCommand
             }
             if ($two && ! $this->option('bestaetigen')) {
                 $until = $proof->request($always);
-                $this->reportNotice($proof->notify('requested'));
+                $this->reportNotice($area, $proof->notify('requested'));
                 $this->info('Beantragt, noch nichts geändert. Eine zweite Person meldet sich selbst am Server an und führt denselben Befehl mit ihrem Kürzel und --bestaetigen aus, bis '
                     .$until->setTimezone('Europe/Zurich')->format('d.m.Y, H:i').' Uhr.');
 
@@ -124,13 +124,14 @@ trait ProvesCommand
                 $this->error('Der Eintrag im Sicherheitsprotokoll liess sich nicht schreiben. Bitte den Vorgang von Hand festhalten.');
             }
         }
-        $this->reportNotice($proof->notify($outcome, $mail));
+        $this->reportNotice($proof->area, $proof->notify($outcome, $mail));
     }
 
-    private function reportNotice(bool $sent): void
+    /** @param  'access'|'accounts'|'breakglass'  $area */
+    private function reportNotice(string $area, bool $sent): void
     {
         if (! $sent) {
-            $this->warn('Es ging keine Meldung an eine Funktionsadresse (EDUKSX_COMMAND_CONTACT). Bitte den Lauf von Hand melden.');
+            $this->warn('Es ging keine Meldung an eine Funktionsadresse. '.trim((string) CommandProof::undelivered($area).' Bitte den Lauf von Hand melden.'));
         }
     }
 

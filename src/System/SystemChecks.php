@@ -180,8 +180,9 @@ final class SystemChecks
             'platform_audit' => self::platformAudit(),
             'ident_reconciliation' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Bestandsabgleich mit Ident', $row[0], $row[1], $row[2] ?? null), IdentReconciliation::health()),
             'emergency_accounts' => array_map(fn (array $row): SystemCheck => new SystemCheck('Anmeldung', 'Notfallkonten', $row[0], $row[1]), EmergencyAccess::health()),
-            'commands' => ! AccessState::enabled() || CommandProof::contacts() !== [] ? []
-                : [SystemCheck::warning('Betrieb', 'Heikle Befehle', 'EDUKSX_COMMAND_CONTACT fehlt: Läufe auf dem Server werden niemandem gemeldet, und Schritte mit zwei Personen gehen ausserhalb von Test nicht.')],
+            'commands' => ! AccessState::enabled() ? [] : array_map(
+                fn (string $problem): SystemCheck => SystemCheck::warning('Betrieb', 'Heikle Befehle', $problem.' Schritte mit zwei Personen gehen so ausserhalb von Test nicht.'),
+                array_values(array_unique(array_filter([CommandProof::undelivered(), CommandProof::undelivered('breakglass')])))),
             'alerts' => self::alerts(),
             'service_accounts' => ($count = ServiceResponsibles::withoutPerson()) === 0 ? []
                 : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
