@@ -151,6 +151,7 @@ use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccounts;
 use EduKSX\Core\Service\ServicePlatformRoles;
 use EduKSX\Core\Service\ServiceResponsibles;
+use EduKSX\Core\Settings\SchoolAppearance;
 use EduKSX\Core\Settings\Settings;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Failed;
@@ -203,6 +204,9 @@ final class CoreServiceProvider extends ServiceProvider
             }
             if (Federation::enabled()) {
                 Federation::register($settings);
+            }
+            if (SchoolAppearance::enabled()) {
+                SchoolAppearance::register($settings);
             }
 
             return $settings;

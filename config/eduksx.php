@@ -510,6 +510,16 @@ return [
     ],
 
     /*
+    | Erscheinungsbild der Schule (#597): Die Administration gibt Stil, Theme, Dichte usw. vor und bestimmt die wählbaren
+    | Themes; die Wahl der Person bleibt im Browser. `defaults`: eigene Vorgaben ab Werk mit den Schlüsseln aus `@eduksx/ui`
+    | (stil, moduleSymbols, theme, density, align, alignInHeader, reduceMotion, reduceTransparency).
+    */
+    'appearance' => [
+        'enabled' => false,
+        'defaults' => [],                       // z. B. ['stil' => 'campus', 'theme' => 'blau']
+    ],
+
+    /*
     | Protokollierung (KONZEPT-PROTOKOLLIERUNG): Kanal mit 'tap' => [\EduKSX\Core\Logging\UseEduksxFormat::class] in
     | config/logging.php. Weitere Feldnamen, deren Werte immer maskiert werden (zusätzlich zu E-Mail, Name, Token …).
     */
