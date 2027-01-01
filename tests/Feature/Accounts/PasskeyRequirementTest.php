@@ -3,14 +3,11 @@
 namespace EduKSX\Core\Tests\Feature\Accounts;
 
 use Carbon\CarbonImmutable;
-use DateTimeInterface;
 use EduKSX\Core\Access\Abilities;
 use EduKSX\Core\Accounts\AccountManagement;
 use EduKSX\Core\Accounts\AccountManagementMail;
 use EduKSX\Core\Accounts\AccountRequestMail;
-use EduKSX\Core\Accounts\ManagedAccount;
 use EduKSX\Core\Accounts\ManagedAccounts;
-use EduKSX\Core\Accounts\PasskeyAccount;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyExceptions;
 use EduKSX\Core\Accounts\PasskeyMail;
@@ -24,16 +21,14 @@ use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\PasswordRules;
 use EduKSX\Core\Auth\RecoveryCodes;
 use EduKSX\Core\Auth\StepUp;
-use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\Federation;
-use EduKSX\Core\Federation\Identity;
-use EduKSX\Core\Federation\PasskeyEnforcementAccounts;
 use EduKSX\Core\Security\SecurityLog;
+use EduKSX\Core\Tests\Fixtures\PrAccounts;
+use EduKSX\Core\Tests\Fixtures\PrResolver;
+use EduKSX\Core\Tests\Fixtures\PrUser;
 use EduKSX\Core\Tests\Fixtures\SoftAuthenticator;
 use EduKSX\Core\Tests\TestCase;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +37,6 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\Response;
 
 /** Passkey-Pflicht für lokale Konten (#424, KONZEPT-ANMELDUNG §3d). Nur erfundene Daten. */
 final class PasskeyRequirementTest extends TestCase
@@ -81,28 +75,7 @@ final class PasskeyRequirementTest extends TestCase
         app()->setLocale('de');
         CarbonImmutable::setTestNow($now = CarbonImmutable::parse('2026-12-28T08:00:00Z'));
         $this->travelTo($now);
-        Schema::create('pr_users', function (Blueprint $t) {
-            $t->string('id', 64)->primary();
-            $t->string('email');
-            $t->string('role', 20);
-            $t->uuid('organization_id')->nullable();
-            $t->string('password')->default(self::LONG);
-            $t->boolean('privileged')->default(false);
-            $t->boolean('emergency')->default(false);
-            $t->string('groups')->default('staff');
-            $t->boolean('self_registered')->default(false);
-            $t->string('lock_reason')->nullable();
-            $t->string('totp')->nullable();
-            $t->text('codes')->nullable();
-            $t->integer('sessions')->default(1);
-            foreach (['duty_since', 'code_since', 'own_address_at', 'unlocked_at'] as $column) {
-                $t->timestamp($column)->nullable();
-            }
-            $t->timestamp('privileged_since')->nullable();
-            $t->timestamp('password_link_at')->nullable();
-            $t->timestamp('address_changed_at')->nullable();
-            $t->timestamp('created_at');
-        });
+        PrUser::table();
         $this->app->bind(PasskeyAccounts::class, PrAccounts::class);
         $this->app->bind(ManagedAccounts::class, PrAccounts::class);
         PrResolver::$ready = 2;
@@ -495,7 +468,8 @@ final class PasskeyRequirementTest extends TestCase
         $this->assertStringContainsString('Passkey', (new AccountRequestMail('invitation', 'https://schule.example/x', 168))->render());
         $this->assertStringNotContainsString('Passkey', (new AccountRequestMail('activation', 'https://schule.example/x', 72))->render(), 'selbst registriert: ausgenommen');
         foreach (array_keys(PasskeyMail::KINDS) as $kind) {
-            $this->assertStringNotContainsString('person', (new PasskeyMail($kind, 'https://schule.example/x', '01.02.2027', 'fall'))->render());
+            $this->assertStringNotContainsString('@schule.example', (new PasskeyMail($kind, 'https://schule.example/x', '01.02.2027', 'fall',
+                ['until' => '01.02.2027', 'first' => 1, 'reset' => 2, 'teachers' => 1, 'most' => 2, 'cases' => ['fall']]))->render());
         }
     }
 
@@ -827,218 +801,3 @@ final class PasskeyRequirementTest extends TestCase
  * @property string|null $codes
  * @property int $sessions
  */
-final class PrUser extends User
-{
-    public $incrementing = false;
-
-    public $timestamps = false;
-
-    protected $keyType = 'string';
-
-    protected $table = 'pr_users';
-
-    protected $casts = ['privileged' => 'boolean', 'emergency' => 'boolean', 'self_registered' => 'boolean', 'duty_since' => 'immutable_datetime', 'code_since' => 'immutable_datetime', 'own_address_at' => 'immutable_datetime', 'unlocked_at' => 'immutable_datetime', 'privileged_since' => 'immutable_datetime',
-        'password_link_at' => 'immutable_datetime', 'address_changed_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
-}
-
-final class PrAccounts implements PasskeyAccounts
-{
-    public function passkeyAccount(string $accountId): ?PasskeyAccount
-    {
-        $user = PrUser::query()->find(strtolower($accountId));
-
-        return $user instanceof PrUser ? self::duty($user) : null;
-    }
-
-    public function passkeyAccounts(): iterable
-    {
-        foreach (PrUser::query()->orderBy('id')->get() as $user) {
-            yield self::duty($user);
-        }
-    }
-
-    public function verifyCode(string $accountId, string $code): bool
-    {
-        return $this->user($accountId)->totp === $code;
-    }
-
-    public function forgetCode(string $accountId): void
-    {
-        $this->user($accountId)->forceFill(['totp' => null])->save();
-    }
-
-    public function recoveryCodes(string $accountId): array
-    {
-        return array_values((array) json_decode((string) $this->user($accountId)->codes, true));
-    }
-
-    public function storeRecoveryCodes(string $accountId, array $hashes): void
-    {
-        $this->user($accountId)->forceFill(['codes' => json_encode($hashes)])->save();
-    }
-
-    public function setPassword(string $accountId, string $password): void
-    {
-        $this->user($accountId)->forceFill(['password' => $password])->save();
-    }
-
-    public function endSessions(string $accountId): void
-    {
-        $this->user($accountId)->forceFill(['sessions' => 0])->save();
-    }
-
-    public function organizationId(Authenticatable $actor): ?string
-    {
-        return $actor instanceof PrUser ? $actor->organization_id : null;
-    }
-
-    public function isActive(Authenticatable $actor): bool
-    {
-        return $actor instanceof PrUser && $actor->lock_reason === null;
-    }
-
-    public function hasRight(string $accountId, string $right, ?string $organizationId): bool
-    {
-        return $this->user($accountId)->role === 'admin';
-    }
-
-    public function accounts(?string $organizationId): iterable
-    {
-        return [];
-    }
-
-    public function account(string $accountId, ?string $organizationId): ?ManagedAccount
-    {
-        $user = PrUser::query()->find(strtolower($accountId));
-
-        return $user instanceof PrUser ? new ManagedAccount($user->id, $user->organization_id, 'Person', $user->email, [$user->role], $user->lock_reason !== null, $user->lock_reason,
-            $user->totp !== null, $user->privileged, $user->emergency, true) : null;
-    }
-
-    public function compareRights(Authenticatable $actor, string $accountId): int
-    {
-        return $actor instanceof PrUser ? (int) ($actor->role === 'admin') <=> (int) ($this->user($accountId)->role === 'admin') : -1;
-    }
-
-    public function isLastAdministrator(string $accountId, ?string $organizationId): bool
-    {
-        return $this->user($accountId)->role === 'admin' && ! PrUser::query()->where('role', 'admin')->where('organization_id', $organizationId)->whereNull('lock_reason')->whereKeyNot($accountId)->exists();
-    }
-
-    public function lock(string $accountId, string $reason): void
-    {
-        $this->user($accountId)->forceFill(['lock_reason' => $reason, 'sessions' => 0])->save();
-    }
-
-    public function unlock(string $accountId): void
-    {
-        $this->user($accountId)->forceFill(['lock_reason' => null])->save();
-    }
-
-    public function clearSecondFactor(string $accountId): void
-    {
-        $this->user($accountId)->forceFill(['totp' => null, 'codes' => null, 'sessions' => 0])->save();
-    }
-
-    public function verifyPassword(string $accountId, string $password): bool
-    {
-        return hash_equals($this->user($accountId)->password, $password);
-    }
-
-    public function passwordResetByLinkAt(string $accountId): ?DateTimeInterface
-    {
-        return $this->user($accountId)->getAttribute('password_link_at');
-    }
-
-    public function addressChangedByOtherAt(string $accountId): ?DateTimeInterface
-    {
-        return $this->user($accountId)->getAttribute('address_changed_at');
-    }
-
-    private function user(string $id): PrUser
-    {
-        return PrUser::query()->findOrFail($id);
-    }
-
-    private static function duty(PrUser $user): PasskeyAccount
-    {
-        return new PasskeyAccount($user->id, $user->organization_id, $user->email, array_values(array_filter(explode(',', $user->groups))), $user->self_registered, $user->privileged, $user->role === 'admin',
-            $user->emergency, $user->lock_reason !== null, $user->totp !== null ? $user->getAttribute('code_since') ?? $user->getAttribute('created_at') : null, $user->getAttribute('own_address_at'),
-            $user->getAttribute('created_at'), $user->getAttribute('duty_since'), $user->getAttribute('privileged_since'), $user->getAttribute('unlocked_at'));
-    }
-}
-
-/** Kontomodell ohne Notfallkonten über den Core: Es nennt nur, wie viele bereit sind. */
-final class PrResolver implements AccountResolver, PasskeyEnforcementAccounts
-{
-    public static int $ready = 2;
-
-    public function readyEmergencyAccounts(): int
-    {
-        return self::$ready;
-    }
-
-    public function emergencyAccountsReady(): bool
-    {
-        return self::$ready >= 2;
-    }
-
-    public function isEmergency(Authenticatable $account): bool
-    {
-        return $account instanceof PrUser && $account->emergency;
-    }
-
-    public function isExternal(Authenticatable $account): bool
-    {
-        return false;
-    }
-
-    public function revokeLocalSessions(Authenticatable $except): void {}
-
-    public function activeAccountIds(): iterable
-    {
-        return [];
-    }
-
-    public function deactivate(string $accountId): void {}
-
-    public function find(string $accountId): ?Authenticatable
-    {
-        return PrUser::query()->find($accountId);
-    }
-
-    public function findByLogin(string $login): ?Authenticatable
-    {
-        return null;
-    }
-
-    public function isLocked(Authenticatable $account): bool
-    {
-        return false;
-    }
-
-    public function isPrivileged(Authenticatable $account): bool
-    {
-        return $account instanceof PrUser && $account->privileged;
-    }
-
-    public function verifyPassword(Authenticatable $account, string $password): bool
-    {
-        return false;
-    }
-
-    public function verifySecondFactor(Authenticatable $account, string $code): bool
-    {
-        return false;
-    }
-
-    public function provision(Identity $identity): ?Authenticatable
-    {
-        return null;
-    }
-
-    public function login(Request $request, Authenticatable $account, Identity $identity): Response
-    {
-        return new Response;
-    }
-}

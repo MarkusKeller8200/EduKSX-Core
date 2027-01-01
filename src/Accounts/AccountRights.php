@@ -31,6 +31,12 @@ final class AccountRights
     /** Befristete Ausnahme von der Passkey-Pflicht erteilen und beenden, {@see PasskeyExceptions} (#424, PP7). */
     public const PASSKEY_EXCEPTION = 'accounts.passkey_exception';
 
+    /** Passkey-Pflicht für Lernende ein- und ausschalten, {@see StudentPasskeys} (#424, PL1). */
+    public const STUDENT_PASSKEY_DUTY = 'accounts.student_passkey_duty';
+
+    /** Als Lehrperson Passkeys der eigenen Klassen bestätigen, {@see StudentPasskeys} (#424, PL9). */
+    public const STUDENT_PASSKEY_CONFIRM = 'accounts.student_passkey_confirm';
+
     /** Rechte der Benutzerverwaltung ({@see AccountManagement}). */
     public const MANAGEMENT = [self::VIEW, self::LOCK, self::RESET_FACTOR];
 }

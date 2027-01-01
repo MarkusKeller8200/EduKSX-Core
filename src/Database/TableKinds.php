@@ -58,6 +58,9 @@ final class TableKinds
         'auth_passkey_requirement_changes' => TableKind::Helper,   // Stand der Passkey-Pflicht für lokale Konten (#424); nur anhängen, ohne Konto-ID
         'account_passkey_states' => TableKind::Helper,  // Ausnahme oder Deaktivierung (#424): ohne Fremdschlüssel (Kontomodell im Modul), ohne Grund
         'account_passkey_links' => TableKind::Helper,   // offene Links zur Einrichtung (#424): 60 Minuten, nur als Hash
+        'auth_student_passkey_changes' => TableKind::Helper,   // Stand der Passkey-Pflicht für Lernende (#424); nur anhängen, ohne Konto-ID
+        'account_student_passkey_requests' => TableKind::Helper,   // Anfragen am Gerät (#424): 15 Minuten, Kennzahl nur als Hash
+        'account_student_passkey_resets' => TableKind::Helper,   // «zurückgesetzt am» (#424, PL9): bleibt mit dem Konto, ohne Fremdschlüssel
         'security_holds' => TableKind::Helper,          // Halt im Sicherheitsprotokoll (#188): Geschäftsnummer und Überprüfung, keine Fachdaten
         'security_hold_entries' => TableKind::Helper,
         'service_account_audit_holds' => TableKind::Helper,

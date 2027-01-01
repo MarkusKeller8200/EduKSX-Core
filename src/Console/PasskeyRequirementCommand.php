@@ -5,6 +5,7 @@ namespace EduKSX\Core\Console;
 use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
+use EduKSX\Core\Accounts\StudentPasskeys;
 use Illuminate\Console\Command;
 
 /**
@@ -34,6 +35,10 @@ final class PasskeyRequirementCommand extends Command
         if ($this->option('nachfuehren')) {
             $result = $requirement->maintain();
             $this->line(($result['enabled'] ? 'Pflicht eingeschaltet. ' : '')."{$result['exceptions']} Ausnahme(n) beendet, {$result['deactivated']} Konto/Konten gesperrt, {$result['codes']} Einmalcode(s) gelöscht.");
+            if (StudentPasskeys::installed()) {
+                $students = $this->laravel->make(StudentPasskeys::class)->maintain();
+                $this->line("Lernende: {$students['reports']} Zusammenfassung(en) verschickt, {$students['synced']} synchronisierte(r) Passkey(s) entfernt.");
+            }
 
             return self::SUCCESS;
         }

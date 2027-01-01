@@ -12,7 +12,7 @@ use DateTimeInterface;
  */
 final readonly class PasskeyAccount
 {
-    /** Personengruppe der Lernenden; für sie allein gilt die Pflicht nicht (AN14 regelt sie gesondert). */
+    /** Personengruppe der Lernenden; für sie allein gilt {@see StudentPasskeys} (§3e, AN14). */
     public const STUDENT = 'student';
 
     /**
@@ -48,6 +48,12 @@ final readonly class PasskeyAccount
     public function hasCode(): bool
     {
         return $this->codeSince !== null;
+    }
+
+    /** Gehört das Konto ausschliesslich einer lernenden Person? Dann gilt {@see StudentPasskeys} (§3e). */
+    public function onlyStudent(): bool
+    {
+        return ! $this->emergency && $this->groups !== [] && array_diff($this->groups, [self::STUDENT]) === [];
     }
 
     /** Fällt das Konto unter die Pflicht (PP1, PP9)? Ohne Personengruppe ja, ausser es hat sich selbst registriert. */

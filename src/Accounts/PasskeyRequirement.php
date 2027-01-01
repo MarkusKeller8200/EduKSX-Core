@@ -158,10 +158,20 @@ final class PasskeyRequirement
     {
         $account = $this->accounts->passkeyAccount($accountId);
 
-        return $account !== null && self::enabledAt() !== null && $this->subject($account) && ! self::excepted($account, self::state($account->id));
+        return $account !== null && $this->covers($account) && ! self::excepted($account, self::state($account->id));
     }
 
-    /** Ende der Frist; null, wenn die Pflicht für dieses Konto nicht gilt. */
+    /**
+     * Gilt eine Pflicht, die allgemeine (§3d) oder jene der Lernenden (§3e), ohne Rücksicht auf eine Ausnahme?
+     *
+     * @internal
+     */
+    public function covers(PasskeyAccount $account): bool
+    {
+        return StudentPasskeys::since($this->accounts, $account) !== null || (self::enabledAt() !== null && $this->subject($account));
+    }
+
+    /** Ende der Frist; null, wenn die Pflicht für dieses Konto nicht gilt. Für Lernende {@see StudentPasskeys::dueAt()}. */
     public function dueAt(string $accountId): ?CarbonImmutable
     {
         $account = $this->accounts->passkeyAccount($accountId);
@@ -173,7 +183,8 @@ final class PasskeyRequirement
     /**
      * Wie geht es nach dem richtigen Passwort weiter? `$secondFactor`: Hat die Person in dieser Anmeldung auch den Einmalcode
      * richtig eingegeben? Ein Wiederherstellungscode zählt nicht. Bei jeder Anmeldung fragen, auch solange die Pflicht aus ist. `Open`
-     * heisst «wie bisher»: Ob nach den Rechten ein zweiter Faktor nötig ist, prüft weiterhin das Modul.
+     * heisst «wie bisher»: Ob nach den Rechten ein zweiter Faktor nötig ist, prüft weiterhin das Modul. Nennt
+     * {@see StudentPasskeys::dueAt()} eine Frist, führen `Prompt` und `Setup` zu {@see StudentPasskeys::request()} statt zu {@see PasskeySetup}.
      */
     public function afterPassword(string $accountId, bool $secondFactor): PasskeyStep
     {
@@ -184,6 +195,14 @@ final class PasskeyRequirement
         $state = self::state($account->id);
         if ($state?->deactivated_at !== null) {
             return PasskeyStep::Link;   // ohne Einmalcode und ohne Passkey wäre das Passwort der einzige Faktor
+        }
+        $student = StudentPasskeys::since($this->accounts, $account);
+        if ($student !== null && ! self::excepted($account, $state)) {
+            if (StudentPasskeys::hasPasskey($account, $student)) {
+                return PasskeyStep::Passkey;   // kein Passwort als Rückfall, auch nicht in der Frist (PL2)
+            }
+
+            return StudentPasskeys::due($account, $student)->isFuture() && ($secondFactor || ! $account->hasCode()) ? PasskeyStep::Prompt : PasskeyStep::Setup;
         }
         $enabled = self::enabledAt();
         if ($enabled === null || ! $this->subject($account)) {
@@ -215,13 +234,16 @@ final class PasskeyRequirement
         if ($account === null) {
             return null;
         }
+        $second = fn (): bool => $code !== null && $code !== '' && $this->accounts->verifyCode($account->id, $code);
+        if (StudentPasskeys::since($this->accounts, $account) !== null && ! self::excepted($account, self::state($account->id))) {
+            return $this->afterPassword($account->id, $second())->opensSession();
+        }
         $enabled = self::enabledAt();
         if ($enabled === null || ! $this->subject($account)) {
             return $this->afterPassword($account->id, $account->hasCode())->opensSession() ? null : false;
         }
-        $second = $code !== null && $code !== '' && $this->accounts->verifyCode($account->id, $code);
 
-        return $this->afterPassword($account->id, $second)->opensSession() && (Passkeys::countUsable($account->id, $enabled) === 0 || self::excepted($account, self::state($account->id)));
+        return $this->afterPassword($account->id, $second())->opensSession() && (Passkeys::countUsable($account->id, $enabled) === 0 || self::excepted($account, self::state($account->id)));
     }
 
     /**
@@ -330,9 +352,12 @@ final class PasskeyRequirement
      */
     public function subject(PasskeyAccount $account): bool
     {
-        if (! $account->underDuty()) {
-            return false;
-        }
+        return $account->underDuty() && self::signsInLocally($account);
+    }
+
+    /** @internal */
+    public static function signsInLocally(PasskeyAccount $account): bool
+    {
         if (AuthMode::current() === 'local') {
             return true;
         }
@@ -411,7 +436,8 @@ final class PasskeyRequirement
         return $b === null ? $a : $a->max(CarbonImmutable::instance($b));
     }
 
-    private static function graceDays(): int
+    /** @internal */
+    public static function graceDays(): int
     {
         $settings = app(Settings::class);
         $days = array_key_exists(self::GRACE_SETTING, $settings->definitions()) ? $settings->int(self::GRACE_SETTING) : self::GRACE_DAYS;
