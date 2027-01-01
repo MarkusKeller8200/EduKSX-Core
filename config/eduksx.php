@@ -669,6 +669,17 @@ return [
     ],
 
     /*
+    | Umleitung auf dev und test (#648, Mail\MailRedirect): von selbst ein, in der Produktion immer aus. Empfänger ausserhalb der
+    | erlaubten Domains gehen an `to`; ohne `to` entfallen sie. Domains mit Komma getrennt: «.example» = alle darunter,
+    | «schule.ch» = genau diese, «a@schule.ch» = nur diese Adresse.
+    */
+    'mail_redirect' => [
+        'enabled' => filter_var(env('EDUKSX_MAIL_REDIRECT', true), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+        'to' => env('EDUKSX_MAIL_REDIRECT_TO'),
+        'allowed_domains' => env('EDUKSX_MAIL_ALLOWED_DOMAINS', '.example'),
+    ],
+
+    /*
     | Servicekonten (#51, KONZEPT-ADMIN AD16, Quelle Glossary): Token `<modul>_sa_…`, SHA-256, höchstens 365 Tage.
     | - scopes: Scope → Bezeichnung; leer = manifest.scopes_offered
     | - scope_abilities: Scope → Recht(e), die die anlegende Person dafür braucht; sonst jedes Recht mit diesem Scope

@@ -25,6 +25,8 @@ abstract class TestCase extends Orchestra
         $app['config']->set('app.debug', false);
         // wie jede eingerichtete Anwendung: Drosselung und Verschlüsselung brauchen den App-Schlüssel (#309)
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('t', 32)));
+        // Umleitung der Mails (#648) ist auf test von selbst ein; hier prüfen sie eigene Tests (MailRedirectTest), der Rest sendet unverändert
+        $app['config']->set('eduksx.mail_redirect.enabled', false);
         $driver = env('DB_CONNECTION', 'sqlite');
         if ($driver === 'pgsql') {
             $app['config']->set('database.default', 'pgsql');

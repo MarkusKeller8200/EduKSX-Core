@@ -146,6 +146,7 @@ use EduKSX\Core\Logging\OrganizationDebug;
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\MailLog;
+use EduKSX\Core\Mail\MailRedirect;
 use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
@@ -173,6 +174,7 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobFailed;
@@ -202,6 +204,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->bindIf(AssignmentDesk::class, LocalAssignmentDesk::class);   // das Modul kann eine eigene Umsetzung binden (#516)
         $this->app->bindIf(ReviewDesk::class, LocalReviewDesk::class);
         JobOrganization::listen($this->app->make('events'));   // schon hier: vor dem Kontext von Laravel (#592)
+        $this->app->make('events')->listen(MessageSending::class, MailRedirect::handle(...));   // schon hier: vor Empfängern des Moduls, die den Versand freigeben (#648)
         // je Anfrage frisch (Octane, Warteschlange): gespeicherte Werte werden pro Instanz zwischengespeichert
         $this->app->scoped(Settings::class, function (): Settings {
             $settings = new Settings((string) config('eduksx.settings.table', 'settings'));
