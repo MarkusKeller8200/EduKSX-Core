@@ -2,6 +2,8 @@
 
 namespace EduKSX\Core\Ai;
 
+use EduKSX\Core\Fetch\SafeFetch;
+
 /**
  * Ein KI-Anbieter, wie ihn das Modul einrichtet (Core #576). Ohne die Angaben nach EduKSX-Architektur KONZEPT-KI-WERKZEUGE
  * KW17 entsteht kein Anbieter, und ohne Anbieter gibt es keinen Aufruf:

@@ -7,7 +7,8 @@ use EduKSX\Core\Ai\ForeignText;
 use EduKSX\Core\Ai\ModelCall;
 use EduKSX\Core\Ai\PersonalHints;
 use EduKSX\Core\Ai\Provider;
-use EduKSX\Core\Ai\SafeFetch;
+use EduKSX\Core\Fetch\SafeFetch;
+use EduKSX\Core\Tests\Feature\Fetch\FakesHttp;
 use EduKSX\Core\Tests\TestCase;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
@@ -36,7 +37,7 @@ final class ModelCallTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        SafeFetch::resolveUsing(fn (string $host): array => $host === 'ki.example' ? ['93.184.216.34'] : ['10.0.0.5']);
+        SafeFetch::resolveUsing(fn (string $host): array => in_array($host, ['ki.example', 'api.anthropic.com'], true) ? ['93.184.216.34'] : ['10.0.0.5']);
     }
 
     protected function tearDown(): void

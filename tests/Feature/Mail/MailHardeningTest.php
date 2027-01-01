@@ -15,7 +15,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 /** Härtungen des E-Mail-Versands aus der Einbindung in Registry (#117). Nur erfundene Adressen. */
@@ -223,43 +222,6 @@ final class MailHardeningTest extends TestCase
         }
     }
 
-    /** @return array<string, array{string, bool}> */
-    public static function addresses(): array
-    {
-        return [
-            'öffentlich v4' => ['203.0.114.10', true],
-            'öffentlich v6' => ['2a00:1450:4001:80b::2005', true],
-            'loopback' => ['127.0.0.1', false],
-            'privat 10/8' => ['10.1.2.3', false],
-            'privat 172.16/12' => ['172.20.0.5', false],
-            'privat 192.168/16' => ['192.168.1.1', false],
-            'link-local' => ['169.254.169.254', false],
-            'geteilt 100.64/10' => ['100.100.1.1', false],
-            'unspezifiziert' => ['0.0.0.0', false],
-            'v6 loopback' => ['::1', false],
-            'v6 ULA' => ['fd00::1', false],
-            'v6 link-local' => ['fe80::1', false],
-            'v4 in v6' => ['::ffff:127.0.0.1', false],
-            'v4 in v6, alte Form' => ['::7f00:1', false],
-            'NAT64 auf intern' => ['64:ff9b::7f00:1', false],
-            'NAT64 auf öffentlich' => ['64:ff9b::808:808', true],
-            '6to4' => ['2002:7f00:1::1', false],
-            'Multicast v4' => ['224.0.0.1', false],
-            'Multicast v6' => ['ff0e::1', false],
-            'v6 site-local' => ['fec0::1', false],
-            'Dokumentation v4' => ['203.0.113.5', false],
-            'Dokumentation v6' => ['3fff::1', false],
-            'Messnetz 198.18/15' => ['198.18.0.1', false],
-            'keine Adresse' => ['smtp.schule.example', false],
-        ];
-    }
-
-    #[DataProvider('addresses')]
-    public function test_interne_adressen_erkannt(string $ip, bool $public): void
-    {
-        $this->assertSame($public, SmtpHost::isPublic($ip));
-    }
-
     public function test_host_pruefung_im_transport(): void
     {
         // DNS-Rebinding: Name zeigt auf eine interne Adresse
@@ -276,6 +238,7 @@ final class MailHardeningTest extends TestCase
 
         config(['eduksx.mail.smtp_private_hosts' => true]);
         $this->assertSame('127.0.0.1', SmtpHost::resolve('127.0.0.1', 25));
+        $this->assertThrows(fn () => SmtpHost::resolve('169.254.169.254', 25), TransportException::class);   // Metadatendienst, auch mit Freigabe
 
         try {
             SmtpHost::resolve('10.9.8.7', 6379);

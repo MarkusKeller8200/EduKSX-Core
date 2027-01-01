@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Feature\Events;
 use EduKSX\Core\Events\EventOutbox;
 use EduKSX\Core\Events\EventRecipient;
 use EduKSX\Core\Events\Signer;
+use EduKSX\Core\Fetch\SafeFetch;
 use EduKSX\Core\Spec\Schemas;
 use EduKSX\Core\System\SystemChecks;
 use EduKSX\Core\Tests\TestCase;
@@ -58,6 +59,7 @@ final class EventOutboxTest extends TestCase
     protected function tearDown(): void
     {
         EventOutbox::recipientsUsing(null);
+        SafeFetch::resolveUsing(null);
         $this->clean();
         parent::tearDown();
     }
@@ -207,6 +209,20 @@ final class EventOutboxTest extends TestCase
         $local = new EventRecipient('lokal', 'http://127.0.0.1:8000/ereignisse', [self::KEY], []);
         $this->assertTrue($local->reachable(false));
         $this->assertFalse($local->reachable(true));
+    }
+
+    public function test_an_entered_address_never_reaches_the_internal_network(): void
+    {
+        Http::fake(['*' => Http::response('', 200)]);
+        foreach (['10.0.0.5' => 'config', '' => 'connection', '93.184.216.34' => null] as $ip => $error) {
+            SafeFetch::resolveUsing(fn (): array => $ip === '' ? [] : [$ip]);
+            EventOutbox::recipientsUsing(fn (): array => [new EventRecipient('connect', self::URL, [self::KEY], ['registry.*'], entered: true)]);
+            $this->change();
+            EventOutbox::deliver();
+            $this->assertSame($error, DB::table('event_outbox')->value('last_error'));
+            Http::assertSentCount($error === null ? 1 : 0);
+            DB::table('event_outbox')->delete();
+        }
     }
 
     public function test_only_identifiers_are_accepted(): void

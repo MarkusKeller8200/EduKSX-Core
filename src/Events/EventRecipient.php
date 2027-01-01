@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Events;
 
+use EduKSX\Core\Fetch\SafeFetch;
 use SensitiveParameter;
 
 /**
@@ -16,12 +17,15 @@ final class EventRecipient
      * @param  string  $url  Adresse des Empfangs (https)
      * @param  list<string>  $keys  Signaturschlüssel; zwei während eines Wechsels
      * @param  list<string>  $types  Arten, z. B. `registry.learner.updated` oder `registry.*`; leer = keine
+     * @param  bool  $entered  Die Adresse hat jemand in der Oberfläche erfasst, nicht der Betrieb: Zugestellt wird nur über den sicheren
+     *                         Abruf ({@see SafeFetch}, #652), also nicht ins interne Netz
      */
     public function __construct(
         public readonly string $name,
         public readonly string $url,
         #[SensitiveParameter] public readonly array $keys,
         public readonly array $types,
+        public readonly bool $entered = false,
     ) {}
 
     public function accepts(string $type): bool

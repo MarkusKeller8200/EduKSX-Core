@@ -3,6 +3,8 @@
 namespace EduKSX\Core\Events;
 
 use Closure;
+use EduKSX\Core\Fetch\FetchRefused;
+use EduKSX\Core\Fetch\SafeFetch;
 use EduKSX\Core\Module;
 use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Security\SecurityLog;
@@ -308,11 +310,14 @@ final class EventOutbox
             $data = json_decode((string) $row['data'], true, 8, JSON_THROW_ON_ERROR);
             $body = CloudEvent::encode(CloudEvent::make(self::source(), (string) $row['type'], (array) $data, (string) $row['subject'], (string) $row['event_id'], Carbon::parse((string) $row['occurred_at'])));
             $signature = Signer::header($body, $recipient->keys);
+            $options = $recipient->entered ? SafeFetch::options($recipient->url) : [];
+        } catch (FetchRefused $e) {
+            return $e->reason === FetchRefused::UNKNOWN ? 'connection' : 'config';
         } catch (Throwable) {
             return 'config';
         }
         try {
-            $response = Http::timeout(max(1, min(30, (int) config('eduksx.outbox.timeout', 10))))->connectTimeout(5)->withoutRedirecting()->acceptJson()
+            $response = Http::timeout(max(1, min(30, (int) config('eduksx.outbox.timeout', 10))))->connectTimeout(5)->withoutRedirecting()->acceptJson()->withOptions($options)
                 ->withHeaders([Signer::HEADER => $signature])->withBody($body, 'application/cloudevents+json')->post($recipient->url);
         } catch (Throwable $e) {
             return $e instanceof ConnectionException && str_contains(strtolower($e->getMessage()), 'timed out') ? 'timeout' : 'connection';

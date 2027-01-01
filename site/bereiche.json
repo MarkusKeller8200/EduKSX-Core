@@ -207,9 +207,21 @@
                 "text": "Tabellen einlesen, erzeugen und herunterladen. Schädliche Formeln werden entschärft."
             }
         },
+        "Fetch": {
+            "schicht": "dienste",
+            "kurz": "Sicherer Abruf fremder Adressen (Schutz vor SSRF)",
+            "angebot": {
+                "titel": "Sicherer Abruf",
+                "gruppe": "hintergrund",
+                "pflicht": "bedingt",
+                "wenn": "es Adressen aufruft, die jemand erfasst hat",
+                "text": "Ruft fremde Adressen ab, ohne dass ein Aufruf im internen Netz der Schule landet.",
+                "grundlage": "API G3"
+            }
+        },
         "Ai": {
             "schicht": "dienste",
-            "kurz": "KI-Aufrufe: sicherer Abruf, Filter für Personenangaben, Modellaufruf",
+            "kurz": "KI-Aufrufe: Filter für Personenangaben, Modellaufruf",
             "angebot": {
                 "titel": "KI-Aufrufe",
                 "gruppe": "hintergrund",
@@ -469,6 +481,11 @@
         {
             "von": "Admin",
             "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Ai",
+            "nach": "Fetch",
             "rueckbezug": false
         },
         {
@@ -773,6 +790,11 @@
         },
         {
             "von": "Events",
+            "nach": "Fetch",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
             "nach": "Kern",
             "rueckbezug": false
         },
@@ -824,6 +846,11 @@
         {
             "von": "Federation",
             "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Fetch",
+            "nach": "Kern",
             "rueckbezug": false
         },
         {
@@ -959,6 +986,11 @@
         {
             "von": "Mail",
             "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mail",
+            "nach": "Fetch",
             "rueckbezug": false
         },
         {
