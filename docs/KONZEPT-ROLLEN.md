@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2026-12-31 (Version 1.71, noch nicht veröffentlicht; 1.70 ist enthalten in Version 0.16.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-01 (Version 1.71, enthalten in Version 0.17.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -2008,7 +2008,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 
 ## Entscheide 1.71
 
-**Nacharbeiten für 0.17.0.** Freigabe von Markus vom 31.12.2026. Grundlage sind KONZEPT-ANMELDUNG AU3, AU4 und ZF11, API-GUIDELINE C10 und die Nachträge zu UT9 und RO21 der EduKSX-Architektur. Was AU4, UE5 und C10 betrifft, steht dort im offenen Pull Request #511.
+**Nacharbeiten für 0.17.0.** Freigabe von Markus vom 31.12.2026. Grundlage sind KONZEPT-ANMELDUNG AU3, AU4 und ZF11, API-GUIDELINE C10 und die Nachträge zu UT9 und RO21 der EduKSX-Architektur. Was AU4, UE5 und C10 betrifft, steht dort seit Pull Request #511.
 
 | Nr. | Festlegung | Status |
 | --- | --- | --- |

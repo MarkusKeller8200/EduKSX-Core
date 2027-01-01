@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.17.0] – 2027-01-01
+
 ### Hinzugefügt
 - **Bausteine ausprobieren (#613):** Acht Karten auf «Was Core mitbringt» führen mit «Ausprobieren» zur bedienbaren Seite in der Test-UI von
   EduKSX-UI. Keine Anpassung im Modul.
