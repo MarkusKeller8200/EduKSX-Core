@@ -139,6 +139,18 @@
                 "grundlage": "DB B3"
             }
         },
+        "Retention": {
+            "schicht": "fach",
+            "kurz": "Löschlauf nach Fristen",
+            "angebot": {
+                "titel": "Löschlauf",
+                "gruppe": "nachweis",
+                "pflicht": "bedingt",
+                "wenn": "es Personendaten mit Frist führt",
+                "text": "Löscht nach Ablauf der Frist. Die Vorschau zeigt vorher die Anzahl, gesperrte Datensätze bleiben.",
+                "grundlage": "DB B3"
+            }
+        },
         "Data": {
             "schicht": "basis",
             "kurz": "Datenklassen, Historie, Maskierung, AHV-Nummer",
@@ -584,6 +596,11 @@
         },
         {
             "von": "Console",
+            "nach": "Retention",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
             "nach": "Security",
             "rueckbezug": false
         },
@@ -670,6 +687,11 @@
         {
             "von": "CoreServiceProvider",
             "nach": "Platform",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
+            "nach": "Retention",
             "rueckbezug": false
         },
         {
@@ -965,6 +987,26 @@
         {
             "von": "Platform",
             "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Retention",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Retention",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Retention",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Retention",
+            "nach": "Security",
             "rueckbezug": false
         },
         {

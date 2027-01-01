@@ -73,6 +73,7 @@ use EduKSX\Core\Console\PasskeyRequirementCommand;
 use EduKSX\Core\Console\PlatformOperatorCommand;
 use EduKSX\Core\Console\RestRegisterCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
+use EduKSX\Core\Console\RetentionCommand;
 use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\RoleTakeoverCommand;
@@ -145,6 +146,7 @@ use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
+use EduKSX\Core\Retention\RetentionRun;
 use EduKSX\Core\Security\ClosedAudits;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityHolds;
@@ -305,7 +307,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class, SendEventsCommand::class, VersionJsonCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RetentionCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class, SendEventsCommand::class, VersionJsonCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -332,6 +334,9 @@ final class CoreServiceProvider extends ServiceProvider
                 $schedule->call(fn () => CacheTable::prune())->dailyAt('02:35')->name('eduksx-cache-prune');   // nur mit Zwischenspeicher in der Datenbank (#525)
                 $schedule->command('eduksx:mailprotokoll --prune')->dailyAt('02:30')->name('eduksx-mail-log-prune');
                 $schedule->command('eduksx:sicherungen --prune')->hourlyAt(50)->name('eduksx-backups-prune')->withoutOverlapping();
+                if (RetentionRun::enabled()) {
+                    $schedule->command('eduksx:loeschlauf')->dailyAt('03:10')->name('eduksx-retention')->withoutOverlapping();
+                }
                 if (EventOutbox::enabled()) {
                     $schedule->command('eduksx:ereignisse-senden')->everyMinute()->name('eduksx-outbox')->withoutOverlapping(5);
                     $schedule->command('eduksx:ereignisse-senden --prune')->dailyAt('02:48')->name('eduksx-outbox-prune');
