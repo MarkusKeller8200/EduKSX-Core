@@ -249,6 +249,9 @@ final class StepUp
         if (self::$verifier !== null) {
             return (bool) (self::$verifier)($user, $code);
         }
+        if ($user instanceof Model && $user->exists) {
+            return TwoFactor::consume($user, $code);   // mit gesperrter Zeile: Derselbe Code gilt auch bei gleichzeitigen Anfragen nur einmal (#594)
+        }
         $secret = $user->two_factor_secret ?? null;
         if (! is_string($secret) || $secret === '' || self::unconfirmed($user)) {
             return false;

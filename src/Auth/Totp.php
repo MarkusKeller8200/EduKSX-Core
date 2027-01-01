@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Auth;
 
+use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 
 /**
@@ -28,7 +29,7 @@ final class Totp
     /** Code für einen Zeitpunkt (Standard: jetzt). */
     public static function code(string $secret, ?int $time = null, int $digits = self::DIGITS): string
     {
-        return self::codeAt(self::base32Decode($secret), intdiv($time ?? time(), self::PERIOD), $digits);
+        return self::codeAt(self::base32Decode($secret), intdiv($time ?? Carbon::now()->getTimestamp(), self::PERIOD), $digits);
     }
 
     /**
@@ -42,7 +43,7 @@ final class Totp
             return null;
         }
         $key = self::base32Decode($secret);
-        $now = intdiv($time ?? time(), self::PERIOD);
+        $now = intdiv($time ?? Carbon::now()->getTimestamp(), self::PERIOD);
         foreach ([0, -1, 1] as $offset) {
             $step = $now + $offset;
             if ($lastStep !== null && $step <= $lastStep) {
