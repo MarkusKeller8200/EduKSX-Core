@@ -393,6 +393,13 @@ und die Migration `--tag=eduksx-access-assignment-migrations`. Module ohne Schul
 
    Bei einer Einstellung `--eingestellt` statt `--ausfall-seit`. Danach sind alle Konten der Organisation gesperrt, ausser Notfallkonten. Eine Mail
    geht an niemanden; die Schule informiert.
+
+   **Dauer** (gemessen am 01.01.2027 mit erfundenen Konten auf PostgreSQL 17, ohne Netz dazwischen): 500 Konten 4 Sekunden, 2000 Konten 17 Sekunden,
+   6000 Konten 56 Sekunden, also rund 10 Millisekunden je Konto; der Speicherbedarf bleibt gleich. Dazu kommt, was `ManagedAccounts::lock()` im Modul tut.
+   Solange der Befehl läuft, warten andere Einträge ins Sicherheitsprotokoll; als Zeitfenster genügen auch bei einer grossen Schule 15 Minuten.
+
+   **Abbruch:** Alles geschieht in einer Transaktion. Scheitert der Lauf, ist nichts geändert, und die zweite Person wiederholt denselben Befehl. Wurde der
+   Prozess hart beendet (Neustart des Servers), ist die Bestätigung verbraucht: Beide Schritte nochmals ausführen, mit denselben Angaben.
 3. Die Schule gleicht ihre Konten mit der Personalliste ab. Danach derselbe Befehl nur mit `--abgeglichen`, `--auftrag` und `--kuerzel`, wieder zu zweit.
 4. Erste Person der Rechteverwaltung: Konto auf Passwort umstellen, `eduksx:konto-sperre --aufheben`, `eduksx:erster-admin`.
 5. Jedes weitere Konto: Identität prüfen, auf Passwort umstellen (`LinkManagement::unlinkAfterChange()` mit `PASSWORD_LOGIN`), entsperren. Rollen vergibt eine

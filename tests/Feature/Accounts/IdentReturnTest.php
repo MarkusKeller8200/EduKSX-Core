@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Accounts;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use DateTimeInterface;
 use EduKSX\Core\Access\AccessLockRefused;
 use EduKSX\Core\Access\AccessLocks;
@@ -32,6 +33,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use LogicException;
+use RuntimeException;
 use ReflectionProperty;
 
 /** Rückweg einer Organisation von Ident auf die lokale Anmeldung (KONZEPT-ANMELDUNG AU4, Auflagen 97 bis 100; #632). Nur erfundene Daten. */
@@ -63,6 +65,7 @@ final class IdentReturnTest extends BesideIdentTestCase
     protected function tearDown(): void
     {
         ReturnAccounts::$reasons = [];
+        ReturnAccounts::$onLock = null;
         BesideAccounts::$ownLogin = null;
         parent::tearDown();
     }
@@ -261,6 +264,33 @@ final class IdentReturnTest extends BesideIdentTestCase
     }
 
     /** Ohne Konten, die sich sperren lassen, geschieht nichts. */
+    /** Bricht der Lauf mitten in den Konten ab, ist nichts geändert, und derselbe Befehl führt ihn ganz aus (#638). */
+    public function test_aborted_run_can_be_repeated(): void
+    {
+        $done = 0;
+        ReturnAccounts::$onLock = function () use (&$done): void {
+            if (++$done === 2) {
+                throw new RuntimeException('Abbruch');
+            }
+        };
+        $this->artisan('eduksx:ident-rueckweg', [...self::decision(), '--kuerzel' => 'ab'])->assertSuccessful()->run();
+        try {
+            $this->artisan('eduksx:ident-rueckweg', [...self::decision(), '--kuerzel' => 'cd', '--bestaetigen' => true])->run();
+            $this->fail('Erwartet: Abbruch');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Abbruch', $e->getMessage());
+        }
+        $this->assertSame('federated', AuthMode::current());
+        $this->assertNotNull(IdentTransitions::ledSince(self::LED));
+        $this->assertSame([0, 0], [self::logged('accounts.locked'), self::logged('access.organization.returned')]);
+
+        ReturnAccounts::$reasons = [];   // im Modul eine Datenbank: Sie ging mit der Transaktion zurück
+        ReturnAccounts::$onLock = null;
+        $this->artisan('eduksx:ident-rueckweg', [...self::decision(), '--kuerzel' => 'cd', '--bestaetigen' => true])->expectsOutputToContain('Zurückgeführt')->assertSuccessful()->run();
+        $this->assertSame('mixed', AuthMode::current());
+        $this->assertSame(3, self::logged('accounts.locked'));
+    }
+
     public function test_nothing_happens_without_accounts(): void
     {
         config(['eduksx.ident_reconciliation.per_account' => true]);
@@ -337,6 +367,9 @@ final class ReturnAccounts implements ManagedAccounts
     /** @var array<string, string> */
     public static array $organizations = [];
 
+    /** @var (Closure(string): void)|null was das Modul beim Sperren in seine Datenbank schreibt */
+    public static ?Closure $onLock = null;
+
     public function organizationId(Authenticatable $actor): ?string
     {
         return self::$organizations[$actor->getAuthIdentifier()] ?? null;
@@ -377,6 +410,9 @@ final class ReturnAccounts implements ManagedAccounts
 
     public function lock(string $accountId, string $reason): void
     {
+        if (self::$onLock !== null) {
+            (self::$onLock)($accountId);
+        }
         self::$reasons[$accountId] = $reason;
         BesideAccounts::$locked[$accountId] = null;
     }
