@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 01.01.2027 (121): Die drei freigegebenen Issues für 0.22.0 umgesetzt, aufgebaut auf 0.21.0: Papierkorb mit Frist (#657), Auskunft «alle Daten einer Person» (#658), Inhaltsregeln
+> des Browsers aus dem Core (#659). Rollenkonzept 1.76 (E129, F147). Keine Migration. **Bruch** für Module (#659). Durch automatische Tests belegt, nicht auf test ausprobiert und
+> nicht in einem Modul. Noch nicht veröffentlicht; die Nummer 120 gehört dem Release 0.21.0. Offen: O62, O63.
+>
 > Stand 01.01.2027 (119): Die sechs freigegebenen Issues für 0.21.0 umgesetzt: zurückgespielte Datenbank erkennen (#653), Mails auf dev und test umleiten (#648), Ausnahmen ohne Text
 > im Protokoll (#649), Tage in Schweizer Zeit (#654), angemeldete Seiten nicht aufbewahren (#656), genauere Tests der Anmeldung (#662). Rollenkonzept 1.75 (E128, F146).
 > Eine Migration. Kein Bruch, aber ein Schritt beim Update mit bestehendem Löschregister. Durch automatische Tests belegt, nicht auf test ausprobiert. Noch nicht

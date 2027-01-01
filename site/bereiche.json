@@ -151,6 +151,30 @@
                 "grundlage": "DB B3"
             }
         },
+        "Disclosure": {
+            "schicht": "fach",
+            "kurz": "Auskunft «alle Daten einer Person»",
+            "angebot": {
+                "titel": "Auskunft",
+                "gruppe": "nachweis",
+                "pflicht": "bedingt",
+                "wenn": "es Personendaten führt",
+                "text": "Stellt alle Daten zu einem Konto in einer Datei zusammen, für die Person selbst oder auf ein Gesuch. Geheimes fehlt, andere Personen sind ersetzt.",
+                "grundlage": "DB B8"
+            }
+        },
+        "Trash": {
+            "schicht": "fach",
+            "kurz": "Papierkorb mit Frist",
+            "angebot": {
+                "titel": "Papierkorb",
+                "gruppe": "betrieb",
+                "pflicht": "bedingt",
+                "wenn": "Personen Einträge löschen können",
+                "text": "Gelöschtes lässt sich 30 Tage lang wiederherstellen und verschwindet danach endgültig. Jede Person sieht nur, wofür sie das Recht hat.",
+                "grundlage": "DB B3"
+            }
+        },
         "Data": {
             "schicht": "basis",
             "kurz": "Datenklassen, Historie, Maskierung, AHV-Nummer",
@@ -759,6 +783,36 @@
             "rueckbezug": false
         },
         {
+            "von": "Disclosure",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Disclosure",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Disclosure",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Disclosure",
+            "nach": "Federation",
+            "rueckbezug": false
+        },
+        {
+            "von": "Disclosure",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Disclosure",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
             "von": "Eloquent",
             "nach": "Database",
             "rueckbezug": false
@@ -951,11 +1005,6 @@
         {
             "von": "Http",
             "nach": "Settings",
-            "rueckbezug": false
-        },
-        {
-            "von": "Http",
-            "nach": "Spam",
             "rueckbezug": false
         },
         {
@@ -1180,12 +1229,27 @@
         },
         {
             "von": "System",
+            "nach": "Retention",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
             "nach": "Security",
             "rueckbezug": false
         },
         {
             "von": "System",
             "nach": "Service",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Spam",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Trash",
             "rueckbezug": false
         },
         {
@@ -1206,6 +1270,11 @@
         {
             "von": "Testing",
             "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Testing",
+            "nach": "Disclosure",
             "rueckbezug": false
         },
         {
@@ -1231,6 +1300,41 @@
         {
             "von": "Testing",
             "nach": "Spec",
+            "rueckbezug": false
+        },
+        {
+            "von": "Trash",
+            "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Trash",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Trash",
+            "nach": "Database",
+            "rueckbezug": false
+        },
+        {
+            "von": "Trash",
+            "nach": "Eloquent",
+            "rueckbezug": false
+        },
+        {
+            "von": "Trash",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Trash",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Trash",
+            "nach": "Retention",
             "rueckbezug": false
         }
     ],
