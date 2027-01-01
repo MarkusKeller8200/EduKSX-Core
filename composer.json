@@ -15,14 +15,17 @@
         "opis/json-schema": "^2.6"
     },
     "conflict": {
+        "anthropic-ai/sdk": "<1.25",
         "web-auth/webauthn-lib": "<5.3.18"
     },
     "suggest": {
+        "anthropic-ai/sdk": "KI-Aufrufe mit Claude, ab 1.25 (Ai\\ModelCall, #576)",
         "ext-sodium": "Löschregister, Protokollpaket und verschlüsselte Sicherungen (#276, #278)",
         "ext-zip": "Excel-Dateien (.xlsx) lesen und schreiben (Spreadsheet, #96)",
         "web-auth/webauthn-lib": "Passkeys (WebAuthn) zur Anmeldung und als zweiter Faktor, ab 5.3.18 (Auth\\Passkeys, #351)"
     },
     "require-dev": {
+        "anthropic-ai/sdk": "^1.25",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.20",
         "orchestra/testbench": "^11.0",
@@ -92,6 +95,9 @@
         "schnittstelle": "@php bin/schnittstelle.php liste"
     },
     "config": {
+        "allow-plugins": {
+            "php-http/discovery": false
+        },
         "sort-packages": true,
         "policy": {
             "advisories": {

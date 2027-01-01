@@ -294,6 +294,15 @@ return [
     ],
 
     /*
+    | KI-Aufrufe und sicherer Abruf (Architektur KONZEPT-CORE 4.3a, #576). Ohne Aufruf durch das Modul geschieht nichts. Hosts im
+    | eigenen Netz, die der Server aufrufen darf, mit Komma getrennt («modell.intern» oder «modell.intern:11434»); alle anderen
+    | brauchen HTTPS und eine öffentliche Adresse. Anbieter und Schlüssel richtet das Modul ein (Ai\Provider, Ai\ModelCall).
+    */
+    'ai' => [
+        'internal_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('EDUKSX_AI_INTERNAL_HOSTS', ''))))),
+    ],
+
+    /*
     | Anmeldung über OIDC (docs/PLAN-OIDC-CLIENT-2026-12.md, KONZEPT-ANMELDUNG §2 und §4; im Aufbau, #216–#220).
     | Zusatzbereich, Vorgabe aus: das lokale Login bleibt Standard (AN1). `routes` legt die Routen unter `prefix` an
     | (Vorgabe `anmelden/extern`, getrennt von `auth.login_path`). Je Anbieter: `kind` (entra | google | generic | ident;
