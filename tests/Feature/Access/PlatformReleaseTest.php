@@ -50,7 +50,7 @@ final class PlatformReleaseTest extends BesideIdentTestCase
     {
         parent::setUp();
         Mail::fake();
-        config(['eduksx.federation.emergency_contacts' => 'technik@schule.example, leitung@schule.example', 'eduksx.commands.contact' => 'betrieb@schule.example']);
+        config(['eduksx.federation.emergency_contacts' => 'technik@schule.example, leitung@schule.example', 'eduksx.commands.contact' => 'betrieb@schule.example', 'mail.default' => 'smtp']);
         $accounts = new CoreEmergencyAccounts(array_combine([self::ADMIN, self::ADMIN2, self::PERSON], array_map(
             fn (string $id): array => ['id' => $id, 'password' => 'x', 'privileged' => true, 'external' => true], [self::ADMIN, self::ADMIN2, self::PERSON])));
         Federation::accountsUsing($accounts);
