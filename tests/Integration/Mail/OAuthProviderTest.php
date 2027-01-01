@@ -5,6 +5,7 @@ namespace EduKSX\Core\Tests\Integration\Mail;
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\TestMail;
+use EduKSX\Core\Mail\TestMailFailure;
 use EduKSX\Core\Mail\Transport\GmailTransport;
 use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Support\Facades\Mail;
@@ -127,18 +128,18 @@ final class OAuthProviderTest extends MailIntegrationTestCase
         $this->assertNotNull(MailConnections::find($c->id)->verified_at);
     }
 
-    /** @return array<string, array{int, string}> */
+    /** @return array<string, array{int, string, TestMailFailure}> */
     public static function rejections(): array
     {
         return [
-            'Abruflimit' => [429, 'ApplicationThrottled'],
-            'keine Berechtigung' => [403, 'ErrorAccessDenied'],
-            'Störung' => [503, 'ServiceNotAvailable'],
+            'Abruflimit' => [429, 'ApplicationThrottled', TestMailFailure::Connection],
+            'keine Berechtigung' => [403, 'ErrorAccessDenied', TestMailFailure::Address],
+            'Störung' => [503, 'ServiceNotAvailable', TestMailFailure::Connection],
         ];
     }
 
     #[DataProvider('rejections')]
-    public function test_graph_rejection_is_reported_without_details(int $status, string $code): void
+    public function test_graph_rejection_is_reported_without_details(int $status, string $code, TestMailFailure $reason): void
     {
         $this->microsoftToken();
         $this->stub(['method' => 'POST', 'url' => self::GRAPH_SEND],
@@ -150,7 +151,7 @@ final class OAuthProviderTest extends MailIntegrationTestCase
             $this->fail('Ablehnung muss gemeldet werden.');
         } catch (ProblemException $e) {
             $this->assertSame(422, $e->status);
-            $this->assertStringContainsString('SendRejected', (string) json_encode($e->errors));
+            $this->assertSame(['to' => [$reason->text('microsoft')]], $e->errors);   // nie die Meldung des Dienstes (#598)
         }
         $this->assertNull(MailConnections::find($c->id)->verified_at);
     }
@@ -164,7 +165,7 @@ final class OAuthProviderTest extends MailIntegrationTestCase
             MailConnections::test($c->id, 'empfang@schule.ch');
             $this->fail('Falsches Secret muss scheitern.');
         } catch (ProblemException $e) {
-            $this->assertStringContainsString('AuthenticationFailed', (string) json_encode($e->errors));
+            $this->assertSame(['to' => [TestMailFailure::SignIn->text('microsoft')]], $e->errors);
             $this->assertStringNotContainsString('ms-falsch', (string) json_encode($e->errors).$e->getMessage());
             $this->assertStringNotContainsString('AADSTS', (string) json_encode($e->errors).$e->getMessage());
         }
