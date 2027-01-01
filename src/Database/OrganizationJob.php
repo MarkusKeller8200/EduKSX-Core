@@ -7,8 +7,8 @@ use EduKSX\Core\OrganizationContext;
 use InvalidArgumentException;
 
 /**
- * Job-Middleware für Aufträge einer Organisation (DB-Standard B1 Regel 2 und 4; #566): setzt den Datenbankkontext aus der
- * Nutzlast und bricht ohne gültige Organisation ab. Der Auftrag läuft in einer Transaktion; Aufrufe an fremde Dienste gehören in
+ * Job-Middleware für Aufträge einer Organisation (DB-Standard B1 Regel 2 und 4; #566): setzt den Datenbankkontext auf
+ * `organizationId` aus der Nutzlast, sonst auf die Organisation, die den Auftrag eingereiht hat (#592), und bricht ohne gültige ab. Der Auftrag läuft in einer Transaktion; Aufrufe an fremde Dienste gehören in
  * einen eigenen Auftrag. Die Nutzlast trägt nur IDs, keine Eloquent-Modelle: Laravel lädt sie vor der Middleware, also ohne Kontext, und
  * fände nichts. Auch `failed()` läuft ohne Kontext.
  *
@@ -23,19 +23,11 @@ final class OrganizationJob
     /** @param  Closure(object): mixed  $next */
     public function handle(object $job, Closure $next): mixed
     {
-        $id = get_object_vars($job)['organizationId'] ?? null;
+        $id = get_object_vars($job)['organizationId'] ?? OrganizationContext::current();
         if (! is_string($id)) {
-            throw new InvalidArgumentException('Datenbankkontext: '.$job::class.' trägt keine organizationId in der Nutzlast.');
+            throw new InvalidArgumentException('Datenbankkontext: '.$job::class.' trägt keine organizationId und wurde ohne Organisation eingereiht.');
         }
-        $before = OrganizationContext::current();
 
-        return RowSecurity::run($id, function () use ($job, $next, $id, $before): mixed {
-            OrganizationContext::set(strtolower($id));   // Debug und Notfallzugriff lesen dieselbe Organisation
-            try {
-                return $next($job);
-            } finally {
-                OrganizationContext::set($before);
-            }
-        });
+        return RowSecurity::run($id, fn (): mixed => $next($job));
     }
 }

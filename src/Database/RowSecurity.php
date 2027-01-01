@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Database;
 
 use Closure;
+use EduKSX\Core\OrganizationContext;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
@@ -54,23 +55,24 @@ final class RowSecurity
     private static array $active = [];
 
     /**
-     * Arbeit für genau eine Organisation, in einer Transaktion mit Kontext. In derselben Organisation verschachtelt: ohne Wirkung.
+     * Arbeit für genau eine Organisation, in einer Transaktion mit Kontext; {@see OrganizationContext} nennt dabei dieselbe. In derselben Organisation verschachtelt: ohne Wirkung.
      *
      * @template T
      *
-     * @param  Closure(): T  $work
+     * @param  Closure(): T  $task
      * @return T
      *
      * @throws InvalidArgumentException ohne gültige Organisation
      * @throws LogicException in einer Transaktion einer anderen Organisation
      * @throws PDOException wenn PostgreSQL die Transaktion aufgegeben hat
      */
-    public static function run(string $organizationId, Closure $work, ?string $connection = null): mixed
+    public static function run(string $organizationId, Closure $task, ?string $connection = null): mixed
     {
         if (! Str::isUuid($organizationId)) {
             throw new InvalidArgumentException('Datenbankkontext: ohne gültige Organisation (UUID).');
         }
         $organizationId = strtolower($organizationId);
+        $work = fn (): mixed => OrganizationContext::run($organizationId, $task);   // Scope im Modell und Datenbank meinen immer dieselbe (#592)
         $db = DB::connection($connection);
         $name = (string) $db->getName();
         $outer = self::$active[$name] ?? null;
