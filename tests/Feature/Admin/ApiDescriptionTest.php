@@ -77,7 +77,7 @@ final class ApiDescriptionTest extends TestCase
 
     public function test_both_viewers_use_the_same_description_and_talk_only_to_the_own_server(): void
     {
-        config(['eduksx.security_headers.script_policy' => 'off']);
+        config(['eduksx.security_headers.content_policy' => 'off']);
         $specs = [];
         foreach (['/api/docs' => ['scalar', 'scalar'], '/api/swagger' => ['swagger', 'swagger']] as $url => [$view, $viewer]) {
             $response = $this->get($url)->assertOk()->assertJsonPath('view', $view)->assertJsonPath('api.viewer', $viewer)->assertJsonPath('api.full', false);

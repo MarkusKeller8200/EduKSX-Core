@@ -35,7 +35,7 @@ use Throwable;
  * (Löschregister, #276), ident_reconciliation (Bestandsabgleich mit Ident, #310), emergency_accounts (Notfallkonten, #352),
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
  * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
- * commands (Funktionsadresse für heikle Befehle, #555), script_policy (erlaubte Skripte, #530), rest_register (Ruheregister, #559),
+ * commands (Funktionsadresse für heikle Befehle, #555), content_policy (Inhaltsregeln des Browsers, #530, #659), rest_register (Ruheregister, #559),
  * outbox (ausgehende Ereignisse, #591).
  * Eigene Prüfungen im Modul:
  *
@@ -49,7 +49,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'script_policy', 'alerts', 'outbox'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'alerts', 'outbox'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -167,7 +167,7 @@ final class SystemChecks
                 : [SystemCheck::warning('Servicekonten', 'Verantwortliche Person', $count.' ohne verantwortliche Person: neue Person vorschlagen oder das Servicekonto ausschalten.')],
             'modules' => array_map(fn (string $problem): SystemCheck => SystemCheck::warning('Anwendung', 'Modulliste', $problem, 'Ein Eintrag ist ungültig oder doppelt und fehlt darum im Umschalter: EDUKSX_MODULES bzw. eduksx.modules prüfen.'), ModuleList::problems()),
             'browser_permissions' => self::browserPermissions(),
-            'script_policy' => self::scriptPolicy(),
+            'content_policy' => self::contentPolicy(),
             'outbox' => self::outbox(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
@@ -233,23 +233,44 @@ final class SystemChecks
     }
 
     /**
-     * Erlaubte Skripte (#530): Modus und zusätzliche Quellen.
+     * Inhaltsregeln des Browsers (#530, #659): Stand beider Schalter, zusätzliche Quellen, einbettbare Seiten, ungültige Angaben.
      *
      * @return list<SystemCheck>
      */
-    private static function scriptPolicy(): array
+    private static function contentPolicy(): array
     {
-        $sources = ScriptPolicy::sources();
-        $more = $sources === [] ? '' : ' Zusätzlich erlaubt: '.implode(', ', $sources).'.';
-        $out = [match (true) {
-            ! ScriptPolicy::validMode() => SystemCheck::warning('Browser', 'Skripte', 'EDUKSX_SCRIPT_POLICY kennt nur off, report und enforce. Bis dahin meldet der Browser fremde Skripte nur.'.$more, 'EDUKSX_SCRIPT_POLICY kennt nur off, report und enforce. Bis dahin meldet der Browser fremde Skripte nur.'),
-            ScriptPolicy::mode() === ScriptPolicy::OFF => SystemCheck::warning('Browser', 'Skripte', 'Fremde Skripte werden weder gemeldet noch blockiert. EDUKSX_SCRIPT_POLICY=report setzen.'),
-            ScriptPolicy::mode() === ScriptPolicy::REPORT => SystemCheck::ok('Browser', 'Skripte', 'Fremde Skripte werden nur in der Konsole des Browsers gemeldet. Bleibt sie leer, mit EDUKSX_SCRIPT_POLICY=enforce blockieren.'.$more),
-            default => SystemCheck::ok('Browser', 'Skripte', 'fremde Skripte blockiert.'.$more),
-        }];
-        $invalid = ScriptPolicy::invalid();
+        $out = [];
+        foreach (['content_policy' => ['Inhaltsregeln', 'Fremde Inhalte'], 'trusted_types' => ['Trusted Types', 'Unsichere Stellen im Code']] as $switch => [$label, $what]) {
+            $variable = ContentPolicy::SWITCHES[$switch];
+            $out[] = match (true) {
+                ! ContentPolicy::validMode($switch) => SystemCheck::warning('Browser', $label, "{$variable} kennt nur off, report und enforce. Bis dahin meldet der Browser Verstösse nur."),
+                ContentPolicy::mode($switch) === ContentPolicy::OFF => SystemCheck::warning('Browser', $label, "{$what} werden weder gemeldet noch blockiert. {$variable}=report setzen."),
+                ContentPolicy::mode($switch) === ContentPolicy::REPORT => SystemCheck::ok('Browser', $label, "{$what} werden nur in der Konsole des Browsers gemeldet. Bleibt sie leer, mit {$variable}=enforce blockieren."),
+                default => SystemCheck::ok('Browser', $label, "{$what} werden blockiert."),
+            };
+        }
+        $more = [];
+        foreach (ContentPolicy::settings() as $setting) {
+            $sources = array_diff(ContentPolicy::sources($setting), $setting === 'frame_src' ? ["'self'"] : []);
+            if ($sources !== []) {
+                $more[] = $setting.': '.implode(', ', $sources);
+            }
+        }
+        if ($more !== []) {
+            $out[] = SystemCheck::ok('Browser', 'Zusätzlich erlaubt', implode('; ', $more));
+        }
+        $pages = ContentPolicy::embeddable();
+        if ($pages !== []) {
+            $out[] = SystemCheck::ok('Browser', 'Einbetten', 'Andere Websites dürfen einbetten: '.implode('; ', array_map(fn (string $page, array $sites): string => $page.' ('.implode(', ', $sites).')', array_keys($pages), $pages)));
+        }
+        if (config('eduksx.security_headers.script_policy') !== null) {
+            $out[] = SystemCheck::warning('Browser', 'Inhaltsregeln', ContentPolicy::keepsScriptRule()
+                ? 'EDUKSX_SCRIPT_POLICY heisst jetzt EDUKSX_CONTENT_POLICY. Bis dort «enforce» steht, blockiert der Browser weiterhin nur fremde Skripte.'
+                : 'EDUKSX_SCRIPT_POLICY wirkt nicht mehr. Der Schalter heisst jetzt EDUKSX_CONTENT_POLICY.');
+        }
+        $invalid = ContentPolicy::invalid();
         if ($invalid !== []) {
-            $out[] = SystemCheck::warning('Browser', 'Skripte', 'Ungültige Quelle, darum nicht erlaubt: '.implode(', ', $invalid).'. https-Adresse ohne «*» oder Prüfsumme angeben.', 'Eine Quelle ist ungültig und darum nicht erlaubt. https-Adresse ohne «*» oder Prüfsumme angeben.');
+            $out[] = SystemCheck::warning('Browser', 'Inhaltsregeln', 'Ungültig und darum nicht erlaubt: '.implode(', ', $invalid).'. https-Adresse ohne «*» angeben.', 'Eine Angabe ist ungültig und darum nicht erlaubt. https-Adresse ohne «*» angeben.');
         }
 
         return $out;
