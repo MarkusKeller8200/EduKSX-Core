@@ -139,17 +139,7 @@ final class StrictSchema
 
             return;
         }
-        if ($db->table('sqlite_master')->where('type', 'trigger')->where('tbl_name', $table)->exists()
-            || $db->table('sqlite_master')->where('type', 'view')->where('sql', 'like', '%'.$table.'%')->exists()) {
-            throw new RuntimeException("replaceChecks({$table}): Trigger oder View auf der Tabelle; Neuaufbau würde sie verlieren.");
-        }
-        foreach ($db->select("select name from sqlite_master where type = 'table' and name <> ?", [$table]) as $other) {
-            foreach ($db->select('select "table" from pragma_foreign_key_list(?)', [$other->name]) as $reference) {
-                if ($reference->table === $table) {
-                    throw new RuntimeException("replaceChecks({$table}): {$other->name} verweist darauf; Neuaufbau nicht möglich.");
-                }
-            }
-        }
+        self::assertRebuildable($db, $table, 'replaceChecks');
         $create = (string) $db->scalar("select sql from sqlite_master where type = 'table' and name = ?", [$table]);
         foreach (array_keys($checks) as $name) {
             $create = self::withoutCheck($create, $name);
@@ -160,8 +150,52 @@ final class StrictSchema
         }
         $strict = preg_match('/\)\s*strict\s*$/i', $create) === 1;
         $body = $strict ? (string) preg_replace('/\)\s*strict\s*$/i', '', $create) : substr($create, 0, (int) strrpos($create, ')'));
+        self::rebuild($db, $table, $body.$extra.')'.($strict ? ' strict' : ''));
+    }
+
+    /**
+     * Bestehende Tabelle mit Zeilen nachträglich STRICT machen (#666), wenn {@see harden()} beim Anlegen vergessen ging. Nur SQLite; auf
+     * PostgreSQL und bei einer Tabelle, die schon STRICT ist, geschieht nichts. Passt ein Wert nicht zum Typ seiner Spalte, bricht der
+     * Schritt ab und die Tabelle bleibt, wie sie war. Nur für Tabellen, auf die kein Fremdschlüssel zeigt.
+     *
+     * @throws RuntimeException wenn ein Fremdschlüssel, Trigger oder eine View die Tabelle nennt
+     */
+    public static function makeStrict(string $table): void
+    {
+        /** @var Connection $db */
+        $db = Schema::getConnection();
+        if ($db->getDriverName() !== 'sqlite') {
+            return;
+        }
+        $create = (string) $db->scalar("select sql from sqlite_master where type = 'table' and name = ?", [$table]);
+        if ($create === '' || preg_match('/\)\s*strict\s*$/i', $create) === 1) {
+            return;
+        }
+        self::assertRebuildable($db, $table, 'makeStrict');
+        self::rebuild($db, $table, self::strictSql($create, []));
+    }
+
+    /** Ein Neuaufbau würde Trigger und Views verlieren und Fremdschlüssel anderer Tabellen ins Leere zeigen lassen. */
+    private static function assertRebuildable(Connection $db, string $table, string $step): void
+    {
+        if ($db->table('sqlite_master')->where('type', 'trigger')->where('tbl_name', $table)->exists()
+            || $db->table('sqlite_master')->where('type', 'view')->where('sql', 'like', '%'.$table.'%')->exists()) {
+            throw new RuntimeException("{$step}({$table}): Trigger oder View auf der Tabelle; Neuaufbau würde sie verlieren.");
+        }
+        foreach ($db->select("select name from sqlite_master where type = 'table' and name <> ?", [$table]) as $other) {
+            foreach ($db->select('select "table" from pragma_foreign_key_list(?)', [$other->name]) as $reference) {
+                if ($reference->table === $table) {
+                    throw new RuntimeException("{$step}({$table}): {$other->name} verweist darauf; Neuaufbau nicht möglich.");
+                }
+            }
+        }
+    }
+
+    /** SQLite-Tabelle mit neuer Definition aufbauen, Zeilen und Indizes übernehmen; ein Fehler lässt alles, wie es war. */
+    private static function rebuild(Connection $db, string $table, string $create): void
+    {
         $temporary = $table.'__neu';
-        $sql = (string) preg_replace('/^create table\s+("?)'.preg_quote($table, '/').'\1/i', "create table \"{$temporary}\"", $body).$extra.')'.($strict ? ' strict' : '');
+        $sql = (string) preg_replace('/^create table\s+("?)'.preg_quote($table, '/').'\1/i', "create table \"{$temporary}\"", $create);
         /** @var list<object{sql: string}> $indexes */
         $indexes = $db->select("select sql from sqlite_master where type = 'index' and tbl_name = ? and sql is not null", [$table]);
         $columns = implode(', ', array_map(fn (string $c): string => "\"{$c}\"", Schema::getColumnListing($table)));

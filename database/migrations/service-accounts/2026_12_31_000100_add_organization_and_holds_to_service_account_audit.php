@@ -55,6 +55,7 @@ return new class extends Migration
                 $t->unique(['security_hold_id', 'service_account_audit_id'], 'service_account_audit_holds_unique');
                 $t->index('service_account_audit_id', 'service_account_audit_holds_audit_index');
             });
+            StrictSchema::harden('service_account_audit_holds');
             StrictSchema::comment('service_account_audit_holds');
         }
     }
