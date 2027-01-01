@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.18.0] – 2027-01-01
+
 ### Hinzugefügt
 - **Passkey-Pflicht für Lernende (#424, KONZEPT-ANMELDUNG §3e):** je Organisation oder Klasse einschaltbar, ab Werk aus. Die Lehrperson bestätigt die erste
   Einrichtung und das Zurücksetzen mit einer Kennzahl am Gerät; die Schule erhält täglich eine Zusammenfassung. **Migration:** Tag
