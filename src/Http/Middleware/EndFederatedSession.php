@@ -38,6 +38,9 @@ final class EndFederatedSession
             $guard->logout();
         }
         Federation::invalidate($request->session());
+        if (SessionTimeout::isEntry($request)) {
+            return $next($request);   // Einstiegsseite: ohne Anmeldung weiter (#573)
+        }
 
         return $request->expectsJson()
             ? response()->json(['message' => __('eduksx::auth.session_ended_by_provider')], 401)

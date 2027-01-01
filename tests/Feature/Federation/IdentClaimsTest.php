@@ -567,6 +567,21 @@ final class IdentClaimsTest extends TestCase
         $this->assertStringNotContainsString('00000000a002', (string) json_encode($entry));
     }
 
+    /** #573: Eine Einstiegsseite für Zugangslinks erscheint direkt, die Sitzung endet trotzdem. */
+    public function test_einstiegsseite_wird_nach_dem_ende_der_sitzung_ohne_umleitung_ausgeliefert(): void
+    {
+        config(['eduksx.auth.entry_paths' => ['zugang']]);
+        Route::middleware(['web', ResolveIdentClaims::class])->get('/zugang', fn () => auth()->guest() ? 'ohne Anmeldung' : 'angemeldet');
+        $this->login();
+        $this->ident->organization = '0193a1b2-0000-7000-8000-00000000a002';
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(280));
+        self::state('42');
+
+        $this->get('/zugang')->assertOk()->assertSee('ohne Anmeldung');
+        $this->assertGuest();
+        $this->assertSame(0, self::cacheEntries());
+    }
+
     public function test_ende_der_sitzung_als_problem_json(): void
     {
         $this->login();
