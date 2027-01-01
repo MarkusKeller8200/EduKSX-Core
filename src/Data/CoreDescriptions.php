@@ -46,6 +46,7 @@ final class CoreDescriptions
         'access_assignments' => ['Zuweisung einer Rolle', 'Organisation', 'erfasst und genehmigt in der Rechteverwaltung des Moduls, ohne Ident oder in lokalen Sitzungen neben Ident (E108); gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
         'access_platform_assignments' => ['Zuweisung einer Plattformrolle', 'Plattform', 'gesetzt auf schriftlichen Auftrag, beantragt und von einer zweiten Person des Plattformbetriebs bestätigt oder als fachliche Plattformrolle in der leichten Stufe vergeben (E88), ohne Ident oder in lokalen Sitzungen neben Ident (E108); höchstens 12 Monate gültig, gelöscht 5 Jahre nach Ende der Zuweisung (E40, einstellbar)'],
         'access_rest_register' => ['Stand des Ruheregisters', 'Plattform', 'eine Zeile ohne Personendaten: letzte bekannte Zeile des Registers und offener Pflichtlauf nach dem Zurückspielen (F108 n)'],
+        'erasure_register_state' => ['Stand des Löschregisters', 'Plattform', 'eine Zeile ohne Personendaten: letzte bekannte Zeile des Registers; daran erkennt das Modul eine zurückgespielte Sicherung (#653)'],
         'access_ident_transitions' => ['Organisation, die EduKSX-Ident führt', 'Organisation', 'angelegt beim Zuordnen von Hand oder mit dem ersten Token von Ident; ohne Personendaten (E108)'],
         'access_platform_audit_requests' => ['Auskunft zu zweit aus dem Protokoll der Plattform', 'Plattform', 'von einer Person des Plattformbetriebs angestellt, von einer zweiten bestätigt, wenn niemand die Rolle «Informationssicherheit der Plattform» hat (RO16 PP6); gelöscht mit der Bestätigung, der Ablehnung oder nach 24 Stunden'],
         'access_closed_audit_requests' => ['Auskunft oder Herausgabe aus dem Protokoll einer gelöschten Organisation', 'Plattform', 'beantragt und bestätigt durch zwei Personen mit der Rolle «Informationssicherheit der Plattform»; höchstens 24 Stunden, danach gelöscht (KONZEPT-ROLLEN AI8)'],
@@ -629,6 +630,9 @@ final class CoreDescriptions
             'position' => ['Letzte bekannte Zeile', 'Hash der letzten Zeile des Ruheregisters, die diese Datenbank kennt'],
             'pending_at' => ['Pflichtlauf offen seit', 'gesetzt nach dem Zurückspielen; bis zum gelungenen Abgleich wirken nur Notfallkonten'],
             'pending_reason' => ['Anlass', 'fester Wert', ['restored' => 'Sicherung zurückgespielt', 'rested' => 'alle lokalen Zuweisungen auf Auftrag ruhen gelassen']],
+        ],
+        'erasure_register_state' => [
+            'position' => ['Letzte bekannte Zeile', 'Hash der letzten Zeile des Löschregisters, die diese Datenbank kennt; leer, solange nichts gelöscht wurde'],
         ],
         'access_ident_transitions' => [
             'organization_id' => ['Organisation', 'Organisation im Modul; die Null-UUID steht für den Anschluss des Moduls an Ident'],

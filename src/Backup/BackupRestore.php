@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Database\RowSecurity;
+use EduKSX\Core\Erasure\ErasureGuard;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Erasure\ErasureRegisterUnavailable;
 use EduKSX\Core\Module;
@@ -258,6 +259,7 @@ final class BackupRestore
         }
         try {
             $since = CarbonImmutable::parse(ErasureRegister::verify()['since']);
+            ErasureGuard::assertComplete();   // gekürzt: nach dem Zurückspielen fehlten Löschungen, ohne dass es jemand sähe (#653)
         } catch (ErasureRegisterUnavailable $e) {
             throw new BackupRefused($e->getMessage(), 'erasure');
         }

@@ -19,6 +19,9 @@ final class SealedRegister
 {
     private const HEADER = 'register.json';
 
+    /** Zeigt, dass eine Datenbank ihren Stand zu diesem Register schon führte ({@see ErasureGuard}). */
+    private const MARK = 'waechter';
+
     /**
      * @param  string  $label  Name des Registers für Meldungen
      * @param  string  $config  Stelle der Konfiguration mit `key` und `previous_keys`
@@ -150,6 +153,53 @@ final class SealedRegister
     public function position(): string
     {
         return $this->previousFileHash($this->directory.'/register-~');
+    }
+
+    /**
+     * Passt ein Schlüssel zur letzten Zeile? Die ganze Kette prüft {@see read()}.
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public function assertTipReadable(): void
+    {
+        foreach (array_reverse($this->files()) as $file) {
+            $line = $this->lastLine($file);
+            if ($line !== null) {
+                $row = json_decode($line, true);
+                $this->decode($line, is_array($row) && is_string($row['p'] ?? null) ? $row['p'] : '', $this->keys());
+
+                return;
+            }
+        }
+    }
+
+    /** Nennt die letzte Zeile einen Schlüssel, der nicht eingesetzt ist? */
+    public function tipNeedsOtherKey(): bool
+    {
+        foreach (array_reverse($this->files()) as $file) {
+            $line = $this->lastLine($file);
+            if ($line !== null) {
+                $row = json_decode($line, true);
+
+                return is_array($row) && is_string($row['k'] ?? null) && ! isset($this->keys()[$row['k']]);
+            }
+        }
+
+        return false;
+    }
+
+    public function mark(): void
+    {
+        $file = $this->directory.'/'.self::MARK;
+        if (is_dir($this->directory) && ! is_file($file)) {
+            @touch($file);
+            @chmod($file, 0600);
+        }
+    }
+
+    public function marked(): bool
+    {
+        return is_file($this->directory.'/'.self::MARK);
     }
 
     /** Ist ein Register angefangen (Kopf oder Einträge vorhanden)? */
