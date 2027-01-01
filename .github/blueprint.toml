@@ -58,14 +58,14 @@ sicherheit_nicht_im_bereich = []
 [datenschutz]
 # Aus der Start-Checkliste (Fragen «Daten», «Schutzbedarf», «Nutzer»/«Organ»). Ab «Personendaten» entsteht
 # docs/DATENSCHUTZ.md mit offenen Punkten. Der Blueprint sagt nichts über Datenschutzkonformität aus.
-daten = ""                        # "keine Personendaten", "Personendaten" oder "besonders schützenswert"; leer = nicht erhoben
-schutzbedarf = ""                 # "öffentlich", "intern", "vertraulich", "geheim"
-recht = []                        # anwendbares Recht, z. B. ["IDG (Kanton Zürich)"] oder ["DSG"]
-oeffentliches_organ = false       # Anwendung für ein öffentliches Organ (Schule, Gemeinde, Kanton, Bund)
+daten = "besonders schützenswert"   # "keine Personendaten", "Personendaten" oder "besonders schützenswert"; leer = nicht erhoben
+schutzbedarf = "vertraulich"       # "öffentlich", "intern", "vertraulich", "geheim"
+recht = ["IDG (Kanton Zürich)"]    # anwendbares Recht, z. B. ["IDG (Kanton Zürich)"] oder ["DSG"]
+oeffentliches_organ = true        # Anwendung für ein öffentliches Organ (Schule, Gemeinde, Kanton, Bund)
 # Register der Datenschutz-Auflagen ab Personendaten (#199): Auflagen des privacy-reviewer mit Nummer, Schwere und
 # Status. «auto»: docs/DATENSCHUTZ-AUFLAGEN.md, ausser docs/DATENSCHUTZ.md führt schon einen Abschnitt «Register der
 # Datenschutz-Auflagen». Ab «besonders schützenswert» mit Beta-Regel (Einwände vor dem Echtbetrieb erneut aufnehmen).
-register = "auto"                 # oder Pfad, z. B. "docs/DATENSCHUTZ.md"
+register = "docs/DATENSCHUTZ-FOLGENABSCHAETZUNG.md" # Auflagen stehen in der Folgenabschätzung (#640); Wegweiser: docs/DATENSCHUTZ.md
 
 [repository]
 # «oeffentlich» oder «privat». Geändert wird die Sichtbarkeit NUR mit «apply.py --sichtbarkeit» (Schutz vor
