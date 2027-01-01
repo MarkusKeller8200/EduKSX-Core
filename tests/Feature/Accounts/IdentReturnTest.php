@@ -33,8 +33,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use LogicException;
-use RuntimeException;
 use ReflectionProperty;
+use RuntimeException;
 
 /** Rückweg einer Organisation von Ident auf die lokale Anmeldung (KONZEPT-ANMELDUNG AU4, Auflagen 97 bis 100; #632). Nur erfundene Daten. */
 final class IdentReturnTest extends BesideIdentTestCase
