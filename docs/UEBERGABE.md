@@ -17,7 +17,29 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.17.0 – Prüfungen auf test und Nacharbeiten | #613, #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Erledigt |
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, dazu #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #652, #653 und #654 (per Kachel verschoben, noch `triage`) | alle noch `triage`; #570 enthält die Ausnahme für abgebende Lehrpersonen (UT9) | Offen |
+| 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten) bis auf #422 und #585; Merge und Release je mit eigener Kachel | In Arbeit |
+
+### Freigabe für 0.20.0 (01.01.2027)
+
+Auftrag von Markus vom 01.01.2027: alle Issues in 0.20.0 freigeben und umsetzen. Ein gemeinsamer Pull Request, ein Commit je Issue. Gemergt wird erst nach dem Release
+0.19.0, mit eigener Kachel; das Release braucht ebenfalls eine eigene Kachel.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #570 | Zugang ohne Konto, sieben Punkte, dazu Eltern ohne Brief und die Ausnahme nach UT9; Nr. 4 per Kachel «Nur Versuche aus der Anmeldung» (Rollenkonzept 1.74, E127, F145). Eine Migration, **Bruch** | In Arbeit |
+| #571 | Excel und CSV lesen: `table()`, `sheets()`, weitere Grenzen | In Arbeit |
+| #572 | Tabellen nur im Arbeitsspeicher, `singleLine` für CSV | In Arbeit |
+| #576 | Bereich `Ai`; `anthropic-ai/sdk` optional (Apache-2.0, regelmässige Releases, geprüft 01.01.2027) | In Arbeit |
+
+| Offener Punkt | Status |
+| --- | --- |
+| Erfassung nach UT9 mit echten Daten erst nach der Beurteilung (O55) | Offen |
+| Module: Glossary, Codex und EduKSX-AI auf `Ai` umstellen, Registry auf `GuestAccess`; siehe «Im Modul» im CHANGELOG | Offen |
+| Ident muss diesen Core nutzen, bevor ein Modul `guest_entry` im Manifest verwendet; ältere Versionen weisen das Feld ab | Offen |
+| In EduKSX-Architektur nachführen: Status zu UT9, RO21 c, E103 c und KONZEPT-CORE 4.3a | Offen |
+| KI-Aufrufe wurden nur mit nachgestellten Antworten getestet, nicht mit einem echten Anbieter | Offen |
+
+Nummern: vergeben sind Rollenkonzept 1.74, E127, F145, Risiken 60 bis 64, O55 bis O57 und PROJEKTSTAND 117; AS22 ist frei. PROJEKTSTAND 118 ist für das Release 0.20.0 vorgesehen.
 
 ### Freigabe für 0.19.0 (01.01.2027)
 

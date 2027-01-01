@@ -6,6 +6,26 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Zugang ohne Konto (#570, KONZEPT-ROLLEN F145):** Link tauschen, ohne dass der Brief neu verschickt werden muss (`replaceLink()`); auf Wunsch der Eltern ohne
+  Zugangscode weiter (`endAccessCode()`); Fristen und Grenzen je Zweck (`eduksx.guest_access.purposes`); zusätzlicher Code in der laufenden Sitzung
+  (`Access\GuestStep`); Tippfehler im Zugangscode erkennen (`typo()`); handelnde Person im Protokoll. **Migration:** Tag `eduksx-guest-access-migrations`.
+- **Besonders schützenswerte Angaben durch abgebende Lehrpersonen (#570, KONZEPT-IDENT UT9):** `Access\GuestEntries`, ab Werk aus
+  (`EDUKSX_GUEST_SENSITIVE_ENTRY`). Zwei Personen schalten die Erfassung je Klasse ein, je Kind und nur mit frischem Code über einen zweiten Kanal. **Im Modul:** Rechte mit
+  `guest_entry` kennzeichnen, Recht `guest_access.sensitive_entry` ins Manifest aufnehmen, Urheberschaft prüfen; mit Ident erst, wenn Ident diesen Core nutzt. **Mit
+  echten Daten erst nach der Beurteilung durch die Fachperson.**
+- **KI-Aufrufe (#576, KONZEPT-CORE 4.3a):** `Ai\ModelCall` ruft Claude oder einen OpenAI-kompatiblen Dienst mit festem Antwortformat auf. Texte mit Anzeichen für
+  Personendaten gehen nie hinaus. Dazu `Ai\SafeFetch` (sicherer Abruf fremder Adressen), `Ai\ForeignText` und `Ai\PersonalHints`. Ohne Aufruf geschieht nichts; für Claude
+  installiert das Modul `anthropic-ai/sdk` ab 1.25.
+- **Excel und CSV lesen (#571):** `SpreadsheetReader::table()` liefert Datum, Zeilennummern und ein wählbares sichtbares Blatt, `sheets()` die Namen der Blätter.
+
+### Geändert
+- **Zugang ohne Konto (#570), Bruch:** `requestCode()` und `verifyAccessCode()` liefern keinen Code mehr, sondern `code_id`; der Code entsteht erst beim Senden mit
+  `GuestAccess::draw()`. Zugangscodes haben 13 statt 12 Zeichen; **schon verschickte Zugangscodes gelten nicht mehr**, das Modul stellt neue Briefe aus. Für die Sperre
+  zählen nur noch Versuche aus einer begonnenen Anmeldung, alle andern bleiben im Protokoll. Zwischen zwei Codes liegen mindestens 30 Sekunden.
+- **Tabellen herunterladen (#572):** PHP erzeugt Dateien nur noch im Arbeitsspeicher, nie auf der Platte. Mit `singleLine: true` ersetzt CSV Zeilenumbrüche durch Leerzeichen.
+- **Excel lesen (#571):** weitere Grenzen gegen präparierte Dateien (Packverhältnis, Textmenge).
+
 ## [0.19.0] – 2027-01-01
 
 ### Hinzugefügt
