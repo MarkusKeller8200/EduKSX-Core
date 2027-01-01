@@ -126,6 +126,9 @@ final class UpdateJobs
                 continue;
             }
             $state = self::read(self::file('stand', $id))['state'] ?? null;   // vom Update-Dienst; nur bekannte Werte, nie sein Text
+            if ($state === 'running' && $created->addHours(2 * self::HOURS)->isPast()) {
+                $state = 'failed';   // der Update-Dienst meldet sich nicht mehr: sperrt keinen neuen Auftrag
+            }
             if (! in_array($state, ['running', 'done', 'failed', 'rolled_back'], true)) {
                 $state = $created->addHours(self::HOURS)->isPast() ? 'expired' : 'waiting';
             }

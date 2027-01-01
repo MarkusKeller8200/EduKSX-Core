@@ -259,6 +259,7 @@ final class CoreServiceProvider extends ServiceProvider
 
             return $account !== null && StudentPasskeys::since($accounts, $account) !== null;
         });
+        Passkeys::confirmedOnlyUsing(fn (string $accountId): bool => $this->app->bound(PasskeyAccounts::class) && $this->app->make(StudentPasskeys::class)->needsConfirmation($accountId));   // PL10
         LinkPolicy::passwordLinksUsing(fn (string $accountId, ?string $code): ?bool => $this->app->bound(PasskeyAccounts::class) ? $this->app->make(PasskeyRequirement::class)->passwordLinks($accountId, $code) : null);   // PP8 (#424)
         // Passkeys gehen mit dem Konto (PK7, Auflage R3), auch wenn das Modul den eigenen Aufruf vergisst
         SecurityLog::forgetting(fn (string $accountId) => Passkeys::forgetAccount($accountId), 'passkeys');

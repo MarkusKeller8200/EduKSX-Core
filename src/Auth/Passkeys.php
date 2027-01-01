@@ -68,6 +68,9 @@ final class Passkeys
     /** @var (Closure(string): bool)|null */
     private static ?Closure $deviceBound = null;
 
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $confirmedOnly = null;
+
     /**
      * Konten, für die nur gerätegebundene Passkeys zulässig sind, zusätzlich zu `$deviceBoundOnly` (Lernende unter der Pflicht, PL5).
      *
@@ -78,6 +81,19 @@ final class Passkeys
     public static function deviceBoundUsing(?Closure $rule): void
     {
         self::$deviceBound = $rule;
+    }
+
+    /**
+     * Konten, deren erster Passkey nur nach der Bestätigung durch die Lehrperson entsteht (Lernende unter der Pflicht, PL10): Sonst liesse er
+     * sich in der Frist mit dem Passwort allein auf der Seite «Passkey hinzufügen» einrichten.
+     *
+     * @param  (Closure(string): bool)|null  $rule  erhält die Konto-ID
+     *
+     * @internal
+     */
+    public static function confirmedOnlyUsing(?Closure $rule): void
+    {
+        self::$confirmedOnly = $rule;
     }
 
     /** Bibliothek installiert und Tabelle angelegt? */
@@ -93,10 +109,15 @@ final class Passkeys
      * synchronisierbarer Passkey beim Speichern abgewiesen, ebenso immer einer, der die Person nicht geprüft hat (PK1):
      * Damit könnte sie sich später nicht anmelden.
      *
+     * `$confirmed` setzt nur `Accounts\PasskeySetup` nach der Bestätigung durch die Lehrperson (PL10), nie das Modul.
+     *
      * @return array<string, mixed> JSON für `parseCreationOptionsFromJSON`
      */
-    public static function registrationOptions(Request $request, string $accountId, string $userName, ?string $displayName = null, bool $deviceBoundOnly = false): array
+    public static function registrationOptions(Request $request, string $accountId, string $userName, ?string $displayName = null, bool $deviceBoundOnly = false, bool $confirmed = false): array
     {
+        if (! $confirmed && self::$confirmedOnly !== null && (self::$confirmedOnly)($accountId)) {
+            throw PasskeyFailed::because('confirmation_required');
+        }
         $deviceBoundOnly = $deviceBoundOnly || (self::$deviceBound !== null && (self::$deviceBound)($accountId));
         $exclude = self::descriptors($accountId);
         $options = self::ceremony()->creationOptions(random_bytes(32), self::userHandle($accountId), $userName, $displayName ?? $userName, $exclude);

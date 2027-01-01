@@ -5,6 +5,7 @@ namespace EduKSX\Core\Security;
 use Closure;
 use EduKSX\Core\Data\Actor;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -102,10 +103,23 @@ final class ClosedAudits
         return $problems;
     }
 
-    /** Schriftliche Weisung der Schule festhalten; eine spätere ersetzt sie. */
-    public static function instruct(string $organizationId, string $instruction, string $caseRef, ?Actor $actor = null): void
+    /**
+     * Was einer neuen oder geänderten Weisung entgegensteht: Sie kommt von der Schule, also vor deren Löschung.
+     *
+     * @return list<string>
+     */
+    public static function instructionProblems(string $organizationId): array
     {
         $problems = self::problems($organizationId);
+        $status = $problems === [] ? self::status($organizationId) : null;
+
+        return $status !== null && $status['closed'] ? ['Die Organisation ist gelöscht. Ihre Weisung steht fest und lässt sich nicht mehr ändern (AI8).'] : $problems;
+    }
+
+    /** Schriftliche Weisung der Schule festhalten; bis zur Löschung ersetzt eine spätere sie, danach steht sie fest (AI8). */
+    public static function instruct(string $organizationId, string $instruction, string $caseRef, ?Actor $actor = null): void
+    {
+        $problems = self::instructionProblems($organizationId);
         if ($problems !== [] || ! in_array($instruction, self::INSTRUCTIONS, true) || preg_match('/^(?=.*\d)[A-Za-z0-9][A-Za-z0-9.\/-]{0,49}$/D', $caseRef) !== 1) {
             throw new InvalidArgumentException($problems !== [] ? implode(' ', $problems) : 'Weisung (handover oder delete) oder Geschäftsnummer fehlt.');
         }
@@ -120,7 +134,12 @@ final class ClosedAudits
     /** Organisation gelöscht: Ab jetzt liest niemand ihre Einträge. Wiederholbar. */
     public static function close(string $organizationId, ?Actor $actor = null): void
     {
-        if (! self::installed() || ! Str::isUuid($organizationId) || self::isClosed($organizationId)) {
+        if (! self::installed()) {
+            Log::warning('eduksx.security.closed_organizations_missing');   // Migration fehlt: Die Einträge bleiben lesbar
+
+            return;
+        }
+        if (! Str::isUuid($organizationId) || self::isClosed($organizationId)) {
             return;
         }
         $id = strtolower($organizationId);

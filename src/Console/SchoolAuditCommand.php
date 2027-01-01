@@ -10,7 +10,10 @@ use EduKSX\Core\Security\ClosedAudits;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Spreadsheet\SpreadsheetWriter;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
 
 /**
  * Protokoll einer Schule vor und nach der Löschung ihrer Organisation (#437, KONZEPT-ROLLEN §8g AI8): Weisung festhalten, Organisation
@@ -46,10 +49,11 @@ final class SchoolAuditCommand extends Command
         $instruction = $status['instruction'] ?? null;
         $closed = $status !== null && $status['closed'];
         $check = match ($step) {
-            'weisung-herausgabe', 'weisung-loeschen' => fn (): array => ClosedAudits::problems($id),
+            'weisung-herausgabe', 'weisung-loeschen' => fn (): array => ClosedAudits::instructionProblems($id),
             'schliessen' => fn (): array => $closed ? ['Das Protokoll ist schon geschlossen.'] : ($instruction === null
                 ? ['Zuerst die Weisung der Schule festhalten (weisung-herausgabe oder weisung-loeschen).'] : ClosedAudits::problems($id)),
-            'herausgeben' => fn (): array => $instruction !== ClosedAudits::HANDOVER ? ['Dafür braucht es die Weisung «weisung-herausgabe».'] : $this->folderProblems(),
+            'herausgeben' => fn (): array => $instruction !== ClosedAudits::HANDOVER || ! $closed
+                ? ['Dafür braucht es die Weisung «weisung-herausgabe», und die Organisation ist gelöscht bzw. geschlossen.'] : [...ClosedAudits::problems($id), ...$this->folderProblems()],
             'loeschen' => fn (): array => $instruction !== ClosedAudits::DELETE || ! $closed
                 ? ['Dafür braucht es die Weisung «weisung-loeschen», und die Organisation ist gelöscht bzw. geschlossen.'] : ClosedAudits::problems($id),
             default => null,
@@ -79,16 +83,24 @@ final class SchoolAuditCommand extends Command
                 break;
             case 'herausgeben':
                 $all = ClosedAudits::opened($id, fn (): array => AuditSuccession::everything($id));
-                foreach (['protokoll.csv' => [AuditLog::HEADER, $all['rows']], 'dienste.csv' => [AuditLog::SERVICE_HEADER, $all['services']]] as $name => [$header, $rows]) {
-                    $path = $this->folder().'/'.$name;
-                    if (file_put_contents($path, '') === false || ! chmod($path, 0600) || file_put_contents($path, SpreadsheetWriter::csv($header, $rows)) === false) {
-                        $this->error('Die Datei liess sich nicht schreiben.');
-
-                        return self::FAILURE;
+                $files = ['protokoll.csv' => [AuditLog::HEADER, $all['rows']], 'dienste.csv' => [AuditLog::SERVICE_HEADER, $all['services']]];
+                try {
+                    foreach ($files as $name => [$header, $rows]) {
+                        $path = $this->folder().'/'.$name;
+                        if (@file_put_contents($path, '') === false || ! chmod($path, 0600) || @file_put_contents($path, SpreadsheetWriter::csv($header, $rows)) === false) {
+                            throw new RuntimeException('Die Datei liess sich nicht schreiben.');
+                        }
                     }
+                    DB::transaction(function () use ($id, $case, $all, $actor): void {
+                        ClosedAudits::settled($id);
+                        ClosedAudits::log('access.audit.handed_over', $id, ['case' => $case, 'entries' => count($all['rows']) + count($all['services']), 'instructed' => true], $actor);
+                    });
+                } catch (Throwable $e) {   // ohne Nachweis keine Herausgabe, und keine Personendaten als Rest
+                    foreach (array_keys($files) as $name) {
+                        @unlink($this->folder().'/'.$name);
+                    }
+                    throw $e;
                 }
-                ClosedAudits::settled($id);
-                ClosedAudits::log('access.audit.handed_over', $id, ['case' => $case, 'entries' => count($all['rows']) + count($all['services']), 'instructed' => true], $actor);
                 $this->info(count($all['rows']).' Einträge und '.count($all['services']).' Zugriffe von Diensten geschrieben. Die Dateien enthalten Personendaten: verschlüsselt übergeben, danach auf dem Server löschen.');
                 break;
             default:
@@ -127,8 +139,18 @@ final class SchoolAuditCommand extends Command
     private function folderProblems(): array
     {
         $folder = $this->folder();
+        $real = $folder !== '' && is_dir($folder) ? realpath($folder) : false;
+        if ($real === false || ! is_writable($real) || count((array) scandir($real)) !== 2) {
+            return ['Es braucht --ordner mit einem bestehenden, leeren Ordner.'];
+        }
+        // auch, was der Webserver über eine Verknüpfung ausliefert (public/storage)
+        foreach ([public_path(), storage_path('app/public'), ...array_values((array) config('filesystems.links', []))] as $public) {
+            $public = is_string($public) ? realpath($public) : false;
+            if ($public !== false && str_starts_with($real.'/', $public.'/')) {
+                return ['Der Ordner liegt bei den öffentlichen Dateien. Bitte --ordner ausserhalb davon wählen.'];
+            }
+        }
 
-        return $folder !== '' && is_dir($folder) && is_writable($folder) && count((array) scandir($folder)) === 2 && ! str_starts_with((string) realpath($folder), (string) realpath(public_path()).'/')
-            ? [] : ['Es braucht --ordner mit einem bestehenden, leeren Ordner ausserhalb der öffentlichen Dateien.'];
+        return [];
     }
 }

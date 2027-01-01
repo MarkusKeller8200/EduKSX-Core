@@ -29,6 +29,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -129,7 +130,7 @@ final class StudentPasskeysTest extends TestCase
     private function givePasskey(PrUser $user, bool $synced = false): void
     {
         $request = $this->request();
-        Passkeys::register($request, $user->id, (new SoftAuthenticator(backupEligible: $synced))->register(Passkeys::registrationOptions($request, $user->id, $user->email)), 'Laptop');
+        Passkeys::register($request, $user->id, (new SoftAuthenticator(backupEligible: $synced))->register(Passkeys::registrationOptions($request, $user->id, $user->email, confirmed: true)), 'Laptop');
         DB::table(Passkeys::TABLE)->where('account_id', $user->id)->update(['last_used_on' => now()->toDateString()]);
     }
 
@@ -221,9 +222,9 @@ final class StudentPasskeysTest extends TestCase
         $this->on();
         $this->assertSame(PasskeyStep::Prompt, $this->step($this->student));
         $device = $this->request();
-        $this->assertDenied('stimmen nicht', fn () => $this->students()->request($device, $this->student->id, 'falsch'));
-        $this->assertDenied('stimmen nicht', fn () => $this->students()->request($device, null, self::LONG));
-        $number = $this->students()->request($device, $this->student->id, self::LONG);
+        $this->assertDenied('stimmen nicht', fn () => $this->students()->request($device, 'kennung', $this->student->id, 'falsch'));
+        $this->assertDenied('stimmen nicht', fn () => $this->students()->request($device, 'kennung', null, self::LONG));
+        $number = $this->students()->request($device, 'kennung', $this->student->id, self::LONG);
         $this->assertSame(['status' => 'waiting', 'number' => $number], $this->students()->status($device));
         $this->assertDenied('noch nicht bestätigt', fn () => $this->students()->start($copy = tap($this->request(), fn (Request $r) => $r->session()->put($device->session()->all()))));
         $this->assertSame([[$this->student->id, 'first']], array_map(fn (array $w): array => [$w['account_id'], $w['kind']], $this->students()->waiting($this->request($this->teacher, fresh: false))));
@@ -253,15 +254,15 @@ final class StudentPasskeysTest extends TestCase
         $this->on();
         $this->givePasskey($this->student);
         $device = $this->request();
-        $number = $this->students()->request($device, $this->student->id);
+        $number = $this->students()->request($device, 'kennung', $this->student->id);
         $foreign = $this->request();
-        $this->students()->request($foreign, $this->student->id);   // jemand anders nennt dieselbe Kennung
+        $this->students()->request($foreign, 'kennung', $this->student->id);   // jemand anders nennt dieselbe Kennung
         $this->confirm($this->student, $number);
-        $this->assertSame(['confirmed', 'expired'], [$this->students()->status($device)['status'] ?? null, $this->students()->status($foreign)['status'] ?? null]);
+        $this->assertSame(['confirmed', 'waiting'], [$this->students()->status($device)['status'] ?? null, $this->students()->status($foreign)['status'] ?? null]);
         $this->assertSame([0, '', 0], [Passkeys::count($this->student->id), $this->student->refresh()->password, $this->student->sessions]);
         // nicht fertig eingerichtet: neue Anfrage auch in der Frist ohne Passwort
         $device = $this->request();
-        $this->confirm($this->student, $this->students()->request($device, $this->student->id));
+        $this->confirm($this->student, $this->students()->request($device, 'kennung', $this->student->id));
         $this->students()->start($device);
         $this->finish($device);
         $this->assertSame(1, Passkeys::count($this->student->id));
@@ -273,7 +274,7 @@ final class StudentPasskeysTest extends TestCase
         $this->on();
         $this->later(31);
         $this->assertSame(PasskeyStep::Setup, $this->step($this->student), 'nach der Frist meldet das Passwort nicht mehr an');
-        $number = $this->students()->request($device = $this->request(), $this->student->id);
+        $number = $this->students()->request($device = $this->request(), 'kennung', $this->student->id);
         $other = $this->user(4, 'teacher', 'staff', ['8c']);
         $pupil = $this->user(5, 'teacher', 'student', ['7a']);
         foreach ([$other, $pupil] as $person) {
@@ -289,12 +290,14 @@ final class StudentPasskeysTest extends TestCase
             $this->assertDenied('Kennzahl stimmt nicht', fn () => $this->confirm($this->student, $wrong));
         }
         $this->assertDenied('Kennzahl stimmt nicht', fn () => $this->confirm($this->student, $number));
-        $this->assertSame('expired', $this->students()->status($device)['status'] ?? null);
+        $this->assertSame('waiting', $this->students()->status($device)['status'] ?? null);
         $this->assertCount(4, self::details('passkey.student_refused'));
         for ($i = 0; $i < StudentPasskeys::RESETS_PER_DAY; $i++) {
-            $this->confirm($this->student, $this->students()->request($this->request(), $this->student->id));
+            Cache::flush();   // Grenze je Konto und Adresse, hier nicht gemeint
+            $this->confirm($this->student, $this->students()->request($this->request(), 'kennung', $this->student->id));
         }
-        $number = $this->students()->request($this->request(), $this->student->id);
+        Cache::flush();
+        $number = $this->students()->request($this->request(), 'kennung', $this->student->id);
         $this->assertDenied('für heute ist erreicht', fn () => $this->confirm($this->student, $number));
     }
 
@@ -303,7 +306,7 @@ final class StudentPasskeysTest extends TestCase
         $this->on();
         $locked = $this->user(7, values: ['lock_reason' => 'left']);
         foreach ([null, $this->teacher->id, $locked->id, $this->student->id] as $id) {   // das letzte: in der Frist nur mit Passwort
-            $number = $this->students()->request($device = $this->request(), $id);
+            $number = $this->students()->request($device = $this->request(), 'kennung', $id);
             $this->assertMatchesRegularExpression('/^\d{6}$/', $number);
             $this->assertSame('waiting', $this->students()->status($device)['status'] ?? null);
         }
@@ -328,7 +331,7 @@ final class StudentPasskeysTest extends TestCase
         $this->assertSame(PasskeyStep::Prompt, $this->step($this->student), 'synchronisierte Passkeys zählen nicht');
         $second = $this->user(8);
         $this->givePasskey($second);
-        $this->confirm($second, $this->students()->request($this->request(), $second->id));
+        $this->confirm($second, $this->students()->request($this->request(), 'kennung', $second->id));
         $this->assertSame(['reports' => 0, 'synced' => 0], $this->students()->maintain());
         $this->later(1);
         $this->artisan('eduksx:passkey-pflicht', ['--nachfuehren' => true])->expectsOutputToContain('1 Zusammenfassung')->assertSuccessful();
@@ -370,7 +373,7 @@ final class StudentPasskeysTest extends TestCase
         $management->resetFactor($this->request($this->admin), $this->student->id, withCode: true);
         $this->assertTrue(AccountManagement::mustUseLink($this->student->id));
         $device = $this->request();
-        $this->confirm($this->student, $this->students()->request($device, $this->student->id));
+        $this->confirm($this->student, $this->students()->request($device, 'kennung', $this->student->id));
         $this->students()->start($device);
         $this->finish($device);
         $this->assertFalse(AccountManagement::mustUseLink($this->student->id));
@@ -381,12 +384,56 @@ final class StudentPasskeysTest extends TestCase
         $this->on();
         $links = fn (): ?bool => app(PasskeyRequirement::class)->passwordLinks($this->student->id, null);
         $this->assertTrue($links());
-        $this->confirm($this->student, $this->students()->request($this->request(), $this->student->id, self::LONG));
+        $this->confirm($this->student, $this->students()->request($this->request(), 'kennung', $this->student->id, self::LONG));
         $this->givePasskey($this->student);
         $this->assertFalse($links());
-        $this->students()->request($this->request(), $this->student->id);
+        $this->students()->request($this->request(), 'kennung', $this->student->id);
         $this->assertSame(1, StudentPasskeys::forgetAccount($this->teacher->id));
         $this->assertSame(3, StudentPasskeys::forgetAccount(strtoupper($this->student->id)));
         $this->assertSame(1, StudentPasskeys::forgetOrganization(self::ORG));
+    }
+
+    public function test_fehlversuche_und_grenzen(): void
+    {
+        $this->on();
+        $this->assertDenied('stimmen nicht', fn () => $this->students()->request($this->request(), 'kind1', $this->student->id, 'falsch'));
+        $this->assertCount(1, self::details('passkey.setup_failed'));
+        for ($i = 0; $i < 12; $i++) {
+            try {
+                $this->students()->request($this->request(), 'niemand', null, 'falsch');
+            } catch (ValidationException) {
+            }
+        }
+        $this->assertDenied('Zu viele', fn () => $this->students()->request($this->request(), 'niemand', null, 'falsch'));
+        $this->travel(2)->minutes();
+        $this->assertDenied('stimmen nicht', fn () => $this->students()->request($this->request(), 'niemand sonst', null, 'falsch'));
+
+        $this->later(31);
+        $this->students()->request($device = $this->request(), 'kind1', $this->student->id);
+        for ($i = 0; $i < 12; $i++) {
+            $this->students()->request($this->request(), 'kind1', $this->student->id);
+        }
+        $this->assertSame(8, DB::table(StudentPasskeys::REQUESTS)->count());
+        $this->assertSame([['cause' => 'limit']], self::details('passkey.student_refused'), 'einmal je Stunde');
+        DB::table(StudentPasskeys::REQUESTS)->delete();
+        $this->assertSame('waiting', $this->students()->status($device)['status'] ?? null, 'verrät nicht, dass es das Konto gibt');
+    }
+
+    public function test_erster_passkey_nur_mit_der_lehrperson_und_nie_fuer_privilegierte(): void
+    {
+        $this->on();
+        $options = fn (PrUser $user): array => Passkeys::registrationOptions($this->request(), $user->id, $user->email);
+        try {
+            $options($this->student);
+            $this->fail('ohne Lehrperson');
+        } catch (PasskeyFailed $e) {
+            $this->assertSame('confirmation_required', $e->reason);
+        }
+        $this->givePasskey($this->student);
+        $this->assertNotSame([], $options($this->student), 'ein weiterer mit dem eigenen Passkey');
+
+        $privileged = $this->user(8, 'admin');
+        $this->assertNull($this->students()->dueAt($privileged->id));
+        $this->assertNull(app(PasskeyRequirement::class)->passwordLinks($privileged->id, null), 'LinkPolicy verlangt den zweiten Faktor');
     }
 }

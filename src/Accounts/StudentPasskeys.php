@@ -7,6 +7,7 @@ use EduKSX\Core\Auth\LoginThrottle;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AuthMode;
+use EduKSX\Core\Federation\LinkPolicy;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use stdClass;
+use Throwable;
 
 /**
  * Passkey-Pflicht für Lernende (#424, KONZEPT-ANMELDUNG §3e PL1–PL13), zusätzlich zu {@see PasskeyRequirement} und nur mit einem
@@ -60,9 +62,11 @@ final class StudentPasskeys
     private const ATTEMPTS = 3;
 
     /** Offene Anfragen je Konto: Eine fremde Anfrage verdrängt die eigene nicht gleich. */
-    private const OPEN = 3;
+    private const OPEN = 10;
 
-    private const PER_HOUR = 20;
+    private const PER_HOUR = 30;
+
+    private const PER_HOUR_AND_ADDRESS = 8;   // kleiner als OPEN: Eine fremde Adresse allein verdrängt nichts
 
     private const RETENTION_DAYS = 365;
 
@@ -134,13 +138,14 @@ final class StudentPasskeys
 
     /**
      * Seit wann gilt die Pflicht für dieses Konto? null = nicht; sie gilt nur für Konten, die ausschliesslich Lernenden gehören und sich
-     * lokal anmelden.
+     * lokal anmelden. Ein Konto mit privilegierten Rechten ist ausgenommen: Eine Lehrperson könnte es nicht bestätigen, und der zweite Faktor
+     * bleibt dort immer Pflicht (KONZEPT-ANMELDUNG §3).
      *
      * @internal
      */
     public static function since(PasskeyAccounts $accounts, PasskeyAccount $account): ?CarbonImmutable
     {
-        if (! $accounts instanceof StudentPasskeyAccounts || ! $account->onlyStudent() || ! self::installed()) {
+        if (! $accounts instanceof StudentPasskeyAccounts || ! $account->onlyStudent() || $account->privileged || ! self::installed()) {
             return null;
         }
         $groups = null;
@@ -180,21 +185,25 @@ final class StudentPasskeys
     }
 
     /**
-     * Anfrage am Gerät der lernenden Person. Das Modul sucht das Konto zur eingegebenen Kennung und übergibt null, wenn es keines gibt;
+     * Anfrage am Gerät der lernenden Person. Das Modul übergibt die eingegebene Kennung und das Konto dazu, null, wenn es keines gibt;
      * die Antwort ist immer eine Kennzahl, auch ohne passendes Konto. Mit `$password` ist es die erste Einrichtung (PL10), und falsche
-     * Angaben werden abgewiesen.
+     * Angaben werden abgewiesen. `$login` dient nur der Bremse: Sie zählt die Eingabe, damit sie nicht verrät, ob es das Konto gibt.
      */
-    public function request(Request $request, ?string $accountId, #[\SensitiveParameter] ?string $password = null): string
+    public function request(Request $request, string $login, ?string $accountId, #[\SensitiveParameter] ?string $password = null): string
     {
         $account = $accountId !== null ? $this->accounts->passkeyAccount($accountId) : null;
         $kind = $this->kind($account);
         if ($password !== null) {
-            $key = 'student-passkey|'.($accountId ?? 'unknown');
+            $key = 'student-passkey|'.$login;
             if (LoginThrottle::blockedFor($key, $request->ip()) > 0) {
                 PasskeyRequirement::deny('password', 'Zu viele Versuche. Bitte später nochmals versuchen.');
             }
-            if ($account === null || ! $this->accounts->verifyPassword($account->id, $password) || $kind !== 'first') {
-                LoginThrottle::hit($key, $request->ip());
+            $passwordOk = $account !== null ? $this->accounts->verifyPassword($account->id, $password) : LinkPolicy::blindCheck($password);
+            if ($account === null || ! $passwordOk || $kind !== 'first') {
+                LoginThrottle::hit($key, $request->ip(), $account?->id);
+                if ($account !== null) {
+                    PasskeyRequirement::log('passkey.setup_failed', null, $account->id, $account->organizationId, ['via' => 'password'], 'denied');
+                }
                 PasskeyRequirement::deny('password', self::WRONG);
             }
         } elseif ($kind === 'first') {
@@ -203,14 +212,15 @@ final class StudentPasskeys
         $number = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $token = Str::random(64);
         $until = CarbonImmutable::now()->addMinutes(self::MINUTES);
-        $id = $account !== null && $kind !== null && $this->belowLimit($account) ? $this->open($account, $kind, $number, $token, $until) : null;
+        $id = $account !== null && $kind !== null && $this->belowLimit($account, $request->ip()) ? $this->open($account, $kind, $number, $token, $until) : null;
         $request->session()->put(self::SESSION, ['id' => $id, 'token' => $token, 'number' => $number, 'until' => $until->getTimestamp()]);
 
         return $number;
     }
 
     /**
-     * Stand der Anfrage dieser Sitzung, mit der Kennzahl zum Anzeigen.
+     * Stand der Anfrage dieser Sitzung, mit der Kennzahl zum Anzeigen. Fällt eine Anfrage vorher weg (verdrängt, drei falsche Kennzahlen),
+     * bleibt sie bis zum Ablauf «waiting»: Sonst verriete die Antwort, dass es das Konto gibt.
      *
      * @return array{status: 'waiting'|'confirmed'|'expired', number: string}|null null = keine Anfrage
      */
@@ -225,7 +235,7 @@ final class StudentPasskeys
             $status = 'expired';
         } elseif ($held['id'] !== null) {
             $row = self::own($held);
-            $status = $row === null ? 'expired' : ($row->confirmed_at !== null ? 'confirmed' : 'waiting');
+            $status = $row !== null && $row->confirmed_at !== null ? 'confirmed' : 'waiting';
         }
 
         return ['status' => $status, 'number' => $held['number']];
@@ -372,13 +382,10 @@ final class StudentPasskeys
         $result['reports'] = $this->report($this->accounts);
         if (DB::table(self::CHANGES)->where('stage', 'on')->exists() && Schema::hasTable(Passkeys::TABLE)) {
             foreach ($this->accounts->passkeyAccounts() as $account) {
-                $since = self::since($this->accounts, $account);
-                if ($since !== null && self::due($account, $since)->isPast() && ! PasskeyRequirement::excepted($account, PasskeyRequirement::state($account->id))) {
-                    $removed = Passkeys::forgetSynced($account->id);   // PL5
-                    if ($removed > 0) {
-                        $result['synced'] += $removed;
-                        PasskeyRequirement::log('passkey.student_synced_removed', null, $account->id, $account->organizationId, ['count' => $removed]);
-                    }
+                try {
+                    $result['synced'] += $this->removeSynced($this->accounts, $account);
+                } catch (Throwable $e) {   // ein Konto hält die übrigen nicht auf
+                    Log::error('eduksx.passkeys.student_maintain_failed', ['exception' => $e::class]);
                 }
             }
         }
@@ -410,6 +417,30 @@ final class StudentPasskeys
         return ! self::installed() ? 0 : DB::table(self::CHANGES)->where('organization_id', $organizationId)->delete()
             + DB::table(self::REQUESTS)->where('organization_id', $organizationId)->delete()
             + DB::table(self::RESETS)->where('organization_id', $organizationId)->delete();
+    }
+
+    /** @internal Noch kein gültiger Passkey unter der Pflicht: Der erste entsteht nur nach der Bestätigung durch die Lehrperson (PL10). */
+    public function needsConfirmation(string $accountId): bool
+    {
+        $account = $this->accounts instanceof StudentPasskeyAccounts ? $this->accounts->passkeyAccount($accountId) : null;
+        $since = $account !== null ? self::since($this->accounts, $account) : null;
+
+        return $account !== null && $since !== null && ! PasskeyRequirement::excepted($account, PasskeyRequirement::state($account->id)) && ! self::hasPasskey($account, $since);
+    }
+
+    /** Synchronisierte Passkeys nach der Frist (PL5). */
+    private function removeSynced(StudentPasskeyAccounts $accounts, PasskeyAccount $account): int
+    {
+        $since = self::since($accounts, $account);
+        if ($since === null || ! self::due($account, $since)->isPast() || PasskeyRequirement::excepted($account, PasskeyRequirement::state($account->id))) {
+            return 0;
+        }
+        $removed = Passkeys::forgetSynced($account->id);
+        if ($removed > 0) {
+            PasskeyRequirement::log('passkey.student_synced_removed', null, $account->id, $account->organizationId, ['count' => $removed]);
+        }
+
+        return $removed;
     }
 
     /** @internal Nur gerätegebundene Passkeys zählen (PL5). */
@@ -445,15 +476,26 @@ final class StudentPasskeys
         });
     }
 
-    private function belowLimit(PasskeyAccount $account): bool
+    /**
+     * Je Konto und je Konto und Adresse: Jemand von ausserhalb kann das Zurücksetzen in der Schule nicht verbrauchen. Ist die Grenze erreicht,
+     * steht das einmal je Stunde im Sicherheitsprotokoll; die Antwort bleibt gleich.
+     */
+    private function belowLimit(PasskeyAccount $account, ?string $address): bool
     {
-        $key = 'eduksx-student-passkey:'.PseudonymousKey::of('eduksx-student-passkey', strtolower($account->id));
-        if (RateLimiter::tooManyAttempts($key, self::PER_HOUR)) {
-            return false;
-        }
-        RateLimiter::hit($key, 3600);
+        $id = strtolower($account->id);
+        $all = 'eduksx-student-passkey:'.PseudonymousKey::of('eduksx-student-passkey', $id);
+        $here = 'eduksx-student-passkey-ip:'.PseudonymousKey::of('eduksx-student-passkey', $id.'|'.$address);
+        if (! RateLimiter::tooManyAttempts($all, self::PER_HOUR) && ! RateLimiter::tooManyAttempts($here, self::PER_HOUR_AND_ADDRESS)) {
+            RateLimiter::hit($all, 3600);
+            RateLimiter::hit($here, 3600);
 
-        return true;
+            return true;
+        }
+        if (RateLimiter::hit($all.':noted', 3600) === 1) {
+            PasskeyRequirement::log('passkey.student_refused', null, $account->id, $account->organizationId, ['cause' => 'limit'], 'denied');
+        }
+
+        return false;
     }
 
     /** Immer, nicht erst bei Häufung; ohne Namen und Konto, sie stehen im Sicherheitsprotokoll (PL9). */

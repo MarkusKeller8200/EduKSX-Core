@@ -12,7 +12,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
  * Gruppen sind jene, die die führende Quelle schon liefert (z. B. Klassen), nie eine Selbstangabe (PL1). Pflichten ausserhalb
  * dieser Schnittstelle:
  *
- * - {@see Passkeys::registrationOptions()} lässt unter der Pflicht nur gerätegebundene Passkeys zu (PL5); das prüft der Core.
+ * - {@see Passkeys::registrationOptions()} lässt unter der Pflicht nur gerätegebundene Passkeys zu (PL5) und weist den ersten ohne
+ *   Bestätigung der Lehrperson mit `confirmation_required` ab (PL10); das prüft der Core.
  * - Im Konto der lernenden Person {@see StudentPasskeys::resets()} dauerhaft anzeigen (PL9).
  * - Lehrpersonen zeigen nur, was {@see StudentPasskeys::classOverview()} liefert: ja oder nein (PL12).
  * - Die Rechte `accounts.student_passkey_duty` und `accounts.student_passkey_confirm` im Manifest als privilegiert nennen; das zweite
