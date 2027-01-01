@@ -6,6 +6,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **Anmeldemodus (#641):** Bei zwei Wechseln zur selben Zeit gilt immer der zuletzt gespeicherte; bisher entschied der Zufall.
+
 ## [0.17.0] – 2027-01-01
 
 ### Hinzugefügt

@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -124,6 +125,20 @@ final class AuthModeTest extends TestCase
             $this->assertSame($reason, $e->reason);
         }
         $this->assertSame('local', AuthMode::current());
+    }
+
+    /** Mehrere Wechsel zur selben Zeit: Es gilt immer der zuletzt gespeicherte (#641). */
+    public function test_last_change_wins_at_the_same_time(): void
+    {
+        config(['eduksx.federation.mixed_allowed' => true]);
+        DB::table(AuthMode::TABLE)->insert(['id' => (string) Str::uuid7(), 'mode' => 'federated', 'provider' => 'gen', 'reason' => 'command', 'changed_at' => CarbonImmutable::now()]);
+        foreach (range(1, 10) as $ignored) {
+            foreach (['mixed', 'federated'] as $mode) {
+                AuthMode::returnTo($mode);
+                $this->assertSame($mode, AuthMode::current());
+            }
+        }
+        $this->assertSame(1, DB::table(AuthMode::TABLE)->distinct()->count('changed_at'));
     }
 
     /** @return list<array<string, mixed>> */
