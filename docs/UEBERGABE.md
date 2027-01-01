@@ -18,9 +18,34 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #662, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | alle noch `triage` | Offen |
-| 0.22.0 – Papierkorb, Auskunft und Inhaltsregeln | #657, #658, #659 | alle noch `triage` | Offen |
+| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #662, dazu #422 (Beurteilung der Fachperson), #585 (Versuche auf test), #666 und #667 | freigegeben (01.01.2027, unten) bis auf #422, #585, #666 und #667; Merge und Release je mit eigener Kachel | In Arbeit |
+| 0.22.0 – Papierkorb, Auskunft und Inhaltsregeln | #657, #658, #659, #669 | alle noch `triage` | Offen |
 | 0.23.0 – Schnittstellen und Dokumente | #650, #651, #655 | alle noch `triage` | Offen |
+
+### Freigabe für 0.21.0 (01.01.2027)
+
+Freigabe von Markus per Kachel vom 01.01.2027 («0.21.0 bauen und Ident umstellen»). Ein gemeinsamer Pull Request, ein Commit je Issue. Gemergt wird erst nach dem Release 0.20.0,
+mit eigener Kachel; das Release braucht ebenfalls eine eigene Kachel.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #648 | Umleitung auf dev und test, per Kachel «Ja, von selbst» (F146 e) | In Arbeit |
+| #649 | Ausnahmen ohne Text, per Kachel «Nur Art und Stelle, Text befristet» (F146 d) | In Arbeit |
+| #653 | Wächter über das Löschregister und Notfallweg, eine Migration (E128, F146 a, b) | In Arbeit |
+| #654 | `Data\Days`; bestehende Enden per Kachel «Stehen lassen» (F146 c) | In Arbeit |
+| #656 | `no-store` für angemeldete Seiten, per Kachel «Ja, ab Werk» (F146 f) | In Arbeit |
+| #662 | Tests der Anmeldung: Mutationswert Auth berechnet rund 77 Prozent statt 72,5; die Grenze steigt von 73 auf 75. Der nächste Nachtlauf muss es bestätigen | In Arbeit |
+
+| Offener Punkt | Status |
+| --- | --- |
+| Module mit Löschregister: beim Update einmal `--anwenden`, siehe «Im Modul» im CHANGELOG | Offen |
+| Glossary, Portal und Codex: eigene Middleware für `no-store` entfernen, Verlauf von Inertia verschlüsseln | Offen |
+| Betrieb: `EDUKSX_MAIL_REDIRECT_TO` auf dev und test eintragen, Zugang und Frist des Postfachs regeln (O60) | Offen |
+| EduKSX-Architektur #518: KONZEPT-PROTOKOLLIERUNG §5 und §6 nachführen | Offen |
+| Filter in Protokoll und Halt in Schweizer Zeit (#669) | Offen |
+| Tabelle auf SQLite nicht STRICT (#666), Meldungen zu heiklen Befehlen ohne Mailversand (#667) | Offen |
+
+Nummern: vergeben sind Rollenkonzept 1.75, E128, F146, Risiken 65 bis 69, O58 bis O61 und PROJEKTSTAND 119. Nächste: 1.76, E129, F147, Risiko 70, O62, PROJEKTSTAND 120.
 
 ### Freigabe für 0.20.0 (01.01.2027)
 

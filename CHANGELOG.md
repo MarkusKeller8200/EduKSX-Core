@@ -6,6 +6,27 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Zurückgespielte Datenbank erkennen (#653):** Kennt die Datenbank die letzten Löschungen im Löschregister nicht, hält das Modul an: `/health` und alle Anfragen
+  antworten mit 503, Zeitplan und Warteschlange warten, bis `eduksx:loeschregister --anwenden` gelaufen ist. Dazu `--probelauf` (nur zählen) und der Notfallweg
+  `--notfall=<Geschäftsnummer>` bei fehlendem oder beschädigtem Register. **Migration:** Tag `eduksx-erasure-migrations`. **Im Modul, sobald ein Löschregister
+  eingerichtet ist:** im Wartungsmodus aktualisieren, migrieren, `eduksx:loeschregister --anwenden --probelauf` prüfen, `--anwenden` ausführen, erst dann öffnen. Ohne
+  diesen Schritt antwortet das Modul mit 503, wenn das Register schon Einträge hat. Ausnahmen unter `eduksx.erasure_guard`.
+- **Mails auf dev und test umleiten (#648):** Ausserhalb der Produktion gehen Mails nur an `.example` und an erlaubte Domains (`EDUKSX_MAIL_ALLOWED_DOMAINS`), alle andern
+  an `EDUKSX_MAIL_REDIRECT_TO`. Von selbst ein; ohne Adresse entfallen die Mails. **Im Betrieb von dev und test:** Adresse eintragen. **Im Modul:** nach der
+  Umleitung keine Empfänger mehr ergänzen (eigene Listener auf `MessageSending`).
+- **Tage in Schweizer Zeit (#654):** `Data\Days` rechnet «gültig ab» und «bis und mit» in der Zeitzone der Schule (`EDUKSX_TIMEZONE`, Vorgabe Europe/Zurich). **Im Modul:** eigene
+  Umrechnung ersetzen.
+
+### Geändert
+- **Ausnahmen im Protokoll (#649):** Es stehen nur Art, Code und Stelle da, nicht der Text, denn er kann Namen enthalten. Solange befristetes Debug für die Organisation läuft,
+  kommt der Text maskiert und gekürzt dazu. **Im Modul:** beim Protokollieren immer die Ausnahme selbst mitgeben (`['exception' => $e]`), nie nur ihren Text.
+  `Masking::array()` hat dafür eine weitere optionale Angabe; bestehende Aufrufe laufen unverändert.
+- **Angemeldete Seiten nicht aufbewahren (#656):** Antworten der Gruppe `web` tragen mit Anmeldung oder in der Sitzung ohne Konto `Cache-Control: no-store`. Abschalten mit
+  `eduksx.security_headers.no_store_when_authenticated`. **Im Modul:** eigene Middleware dafür entfernen; mit Inertia zusätzlich `history.encrypt` einschalten und beim
+  Abmelden `Inertia::clearHistory()` aufrufen.
+- **Zuweisungen (#654):** Beginn und Ende gelten in Schweizer Zeit statt in UTC. Bestehende Enden um 23:59:59 UTC bleiben und gelten als ganzer Tag.
+
 ## [0.20.0] – 2027-01-01
 
 ### Hinzugefügt

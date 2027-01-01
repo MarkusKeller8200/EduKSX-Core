@@ -744,6 +744,11 @@
             "rueckbezug": false
         },
         {
+            "von": "Data",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
             "von": "Database",
             "nach": "Data",
             "rueckbezug": false
@@ -761,6 +766,11 @@
         {
             "von": "Eloquent",
             "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Erasure",
+            "nach": "Data",
             "rueckbezug": false
         },
         {
@@ -890,6 +900,11 @@
         },
         {
             "von": "Http",
+            "nach": "Erasure",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
             "nach": "Events",
             "rueckbezug": false
         },
@@ -995,6 +1010,11 @@
         },
         {
             "von": "Mail",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mail",
             "nach": "Problem",
             "rueckbezug": false
         },
@@ -1011,6 +1031,11 @@
         {
             "von": "Platform",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Platform",
+            "nach": "Erasure",
             "rueckbezug": false
         },
         {
