@@ -12,6 +12,7 @@ use EduKSX\Core\Federation\AccountResolver;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\LocalExit;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Settings\Settings;
@@ -359,7 +360,7 @@ final class PasskeyRequirement
     public static function signsInLocally(PasskeyAccount $account): bool
     {
         if (AuthMode::current() === 'local') {
-            return true;
+            return ! LocalExit::blocksLocal($account->id);
         }
         $user = Federation::accounts()?->find($account->id);
 

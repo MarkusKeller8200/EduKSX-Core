@@ -3,12 +3,15 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\CommandProof;
+use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Accounts\AllSessions;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\AuthModeRefused;
+use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\LocalExit;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Anmeldemodus anzeigen, Übergangsfrist begleiten und im Notfall zurück auf `local` (KONZEPT-ANMELDUNG §2; Core #189).
@@ -33,6 +36,7 @@ final class AuthModeCommand extends Command
         {--ausfall-seit= : Beginn des Ausfalls, JJJJ-MM-TT; mindestens 5 Arbeitstage zurück}
         {--eingestellt : Ident wird endgültig eingestellt; statt --ausfall-seit}
         {--freigeben=* : interne ID eines nach dem Notausgang gesperrten Kontos, je Konto einmal angeben}
+        {--verknuepfung-loesen : mit --freigeben: Die Identität ist geprüft (ZF11), die Verknüpfung mit Ident gleich lösen}
         {--deaktivieren : nach Fristende nicht verknüpfte Konten ermitteln (Probelauf)}
         {--bestaetigt : mit --deaktivieren wirklich deaktivieren}
         {--erinnern : 7 Tage vor Fristende das Modul anstossen (Zeitplan)}
@@ -98,17 +102,28 @@ final class AuthModeCommand extends Command
     {
         sort($ids);
 
-        return $this->proven('accounts', 'mode_local_release', function () use ($ids): int {
-            $missing = AuthMode::releaseHeld($ids, $this->proofText('auftrag'));
-            if ($missing !== []) {
-                $this->error('Nichts freigegeben. Diese Konten sind nicht gesperrt: '.implode(', ', $missing));
+        $unlink = $this->option('verknuepfung-loesen') === true;
+        $known = fn (): array => $unlink ? [...LocalExit::held(), ...LocalExit::releasedAccounts()] : LocalExit::held();   // Lösen geht auch nachträglich
+
+        return $this->proven('accounts', $unlink ? 'mode_local_release_unlink' : 'mode_local_release', function () use ($ids, $unlink): int {
+            try {
+                $unlinked = DB::transaction(function () use ($ids, $unlink): int {
+                    $reference = $this->proofText('auftrag');
+                    if (AuthMode::releaseHeld(array_values(array_intersect($ids, LocalExit::held())), $reference) !== []) {
+                        throw FederationFailed::because('unlink_refused');   // inzwischen anderswo freigegeben
+                    }
+
+                    return $unlink ? array_sum(array_map(fn (string $id): int => LinkManagement::clearReleased($id, $reference), $ids)) : 0;
+                });
+            } catch (FederationFailed $e) {
+                $this->error('Nichts geändert: '.($e->reason === 'unlink_no_other_login' ? 'Mindestens ein Konto hätte danach keinen Anmeldeweg. Zuerst im Modul ein Passwort setzen.' : 'Der Stand hat sich geändert, bitte wiederholen.'));
 
                 return self::FAILURE;
             }
-            $this->info('Freigegeben: '.count($ids).'. Verknüpfte Konten melden sich erst an, wenn die Kontoverwaltung nach Prüfung der Identität die Verknüpfung löst.');
+            $this->info('Freigegeben: '.count($ids).'. '.($unlink ? "Gelöste Verknüpfungen: {$unlinked}." : 'Verknüpfte Konten melden sich erst an, wenn die Kontoverwaltung nach Prüfung der Identität die Verknüpfung löst.'));
 
             return self::SUCCESS;
-        }, scope: $ids, two: true, check: fn (): array => array_diff($ids, LocalExit::held()) === [] ? [] : ['Mindestens eines dieser Konten ist nicht gesperrt (Liste: --ids).']);
+        }, scope: $ids, two: true, check: fn (): array => array_diff($ids, $known()) === [] ? [] : ['Mindestens eines dieser Konten ist nicht gesperrt (Liste: --ids).']);
     }
 
     private function switchBack(string $mode): int
@@ -180,7 +195,7 @@ final class AuthModeCommand extends Command
         }
         $this->line('Weiter so:');
         $this->line('1. Konten mit der führenden Quelle abgleichen oder einzeln durch die verantwortliche Stelle bestätigen lassen, dann freigeben: eduksx:anmeldemodus --freigeben=<ID> --auftrag=…, zu zweit. Die verantwortliche Stelle gibt ihr eigenes Konto nicht selbst frei.');
-        $this->line('2. Die Kontoverwaltung prüft die Identität und löst die Verknüpfung. Neue Rechte vergibt immer eine andere Person.');
+        $this->line('2. Die Kontoverwaltung prüft die Identität und löst die Verknüpfung. Für das erste Konto der Kontoverwaltung geht das hier, mit --freigeben und --verknuepfung-loesen. Neue Rechte vergibt immer eine andere Person.');
         $this->line('3. Kommt Ident zurück: in der Oberfläche umschalten, mit Probeanmeldung (MX19).');
     }
 

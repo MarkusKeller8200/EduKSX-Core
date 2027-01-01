@@ -24,7 +24,7 @@ use Throwable;
  * - **Vorschau und Lauf** gehen denselben Weg; die Vorschau löscht nichts, schreibt nichts und protokolliert nichts.
  * - **Sperren:** zuerst die fachliche ({@see RetentionCategory::held()}), dann die eingeschränkte Bearbeitung (#523), beim Lauf in
  *   derselben Transaktion wie das Löschen.
- * - **Nachweis** im Sicherheitsprotokoll: je Organisation und Art nur die Anzahl (`retention.deleted`), Fehler nur als Klasse
+ * - **Nachweis** im Sicherheitsprotokoll, ohne das nichts gelöscht wird: der Beginn (`retention.started`), je Organisation und Art nur die Anzahl (`retention.deleted`), Fehler nur als Klasse
  *   (`retention.failed`), am Schluss die Summen (`retention.run`). Nie Namen, IDs oder Meldungen.
  * - **Ein Fehler** bei einem Datensatz oder einer Art hält die übrigen nicht auf.
  * - Arten in `eduksx.retention.paused` zählt der Lauf nur, z. B. solange die Frist nicht bestätigt ist.
@@ -74,7 +74,12 @@ final class RetentionRun
     public static function run(): RetentionReport
     {
         $asOf = CarbonImmutable::now();
+        self::assertPaused();
         $organizations = self::organizations();
+        if (! SecurityLog::installed()) {
+            throw new LogicException('Löschlauf: Das Sicherheitsprotokoll fehlt, ohne Nachweis löscht der Lauf nichts.');
+        }
+        SecurityLog::step('retention.started', null, 'ok', null, [], null, Actor::system());   // bleibt auch, wenn der Lauf abbricht
         $waiting = $failures = 0;
         $rows = DataChanges::withSource('job', function () use ($asOf, $organizations, &$waiting, &$failures): array {
             $rows = [];
@@ -93,9 +98,7 @@ final class RetentionRun
             return $rows;
         });
         $report = new RetentionReport($rows, $waiting, $failures);
-        if (SecurityLog::installed()) {
-            SecurityLog::step('retention.run', null, $failures === 0 ? 'ok' : 'failed', null, ['deleted' => $report->total(), 'waiting' => $waiting, 'failed' => $failures], null, Actor::system());
-        }
+        SecurityLog::step('retention.run', null, $failures === 0 ? 'ok' : 'failed', null, ['deleted' => $report->total(), 'waiting' => $waiting, 'failed' => $failures], null, Actor::system());
 
         return $report;
     }
@@ -108,6 +111,7 @@ final class RetentionRun
     public static function preview(int $days = 30, ?string $organizationId = null): RetentionReport
     {
         $today = CarbonImmutable::now();
+        self::assertPaused();
         $organizations = $organizationId !== null ? [$organizationId] : self::organizations();
         $waiting = $failures = 0;
         $rows = [];
@@ -150,6 +154,14 @@ final class RetentionRun
         }
 
         return $ids;
+    }
+
+    /** Ein Tippfehler in `paused` hielte nichts an. */
+    private static function assertPaused(): void
+    {
+        if (array_diff((array) config('eduksx.retention.paused', []), array_keys(self::$categories)) !== []) {
+            throw new LogicException('Löschlauf: eduksx.retention.paused nennt eine Art, die es nicht gibt.');
+        }
     }
 
     private static function active(RetentionCategory $category): bool
@@ -198,6 +210,12 @@ final class RetentionRun
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $item->dueOn) !== 1 || $item->dueOn > $asOf->toDateString()) {
             throw new InvalidArgumentException('Löschlauf: Die Frist eines Datensatzes ist noch nicht abgelaufen.');
         }
+        if ($organization !== null && strcasecmp((string) $item->organizationId, $organization) !== 0) {
+            throw new LogicException('Löschlauf: Ein Datensatz nennt keine oder eine andere Organisation.');   // sonst gälte die falsche Einschränkung
+        }
+        if ($apply && ! $category->stillDue($item, $asOf)) {
+            return 'gone';
+        }
         if ($category->held($item)) {
             return 'waiting';
         }
@@ -244,9 +262,6 @@ final class RetentionRun
      */
     private static function evidence(RetentionCategory $category, ?string $organization, int $deleted, array $tally): int
     {
-        if (! SecurityLog::installed()) {
-            return 0;
-        }
         try {
             if ($deleted > 0) {
                 SecurityLog::step('retention.deleted', null, 'ok', $organization, ['category' => $category->key(), 'count' => $deleted], null, Actor::system());

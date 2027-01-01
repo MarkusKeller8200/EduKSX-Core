@@ -81,6 +81,7 @@ final class DatabaseMove
     public function run(): array
     {
         return $this->guarded(fn (): array => $this->target->transaction(function (): array {
+            $version = $this->sourceVersion();
             $this->source->beginTransaction();   // ein Stand, auch wenn jemand gleichzeitig schreibt
             try {
                 $this->checkRole();
@@ -96,11 +97,21 @@ final class DatabaseMove
                     }
                 }
 
-                return array_map(fn (array $spec): int => $spec['rows'], $plan);
             } finally {
                 $this->source->rollBack();
             }
+            if ($this->sourceVersion() !== $version) {
+                throw new MoveAborted('In die bisherige Datenbank wurde während des Umzugs geschrieben. Die bisherige Instanz zuerst anhalten (php artisan down, Warteschlange und Zeitplan stoppen).');
+            }
+
+            return array_map(fn (array $spec): int => $spec['rows'], $plan);
         }));
+    }
+
+    /** Zähler von SQLite: Er ändert sich, sobald eine andere Verbindung in die Datei schreibt. */
+    private function sourceVersion(): int
+    {
+        return (int) $this->source->scalar('PRAGMA data_version');
     }
 
     /**

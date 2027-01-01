@@ -194,7 +194,9 @@ final class AuthMode
                         throw AuthModeRefused::because($refusal);
                     }
                     self::store($mode, $provider, $mode === 'local' ? 'step_up' : 'probe');
-                    LocalExit::clear();   // Rückkehr nach dem Notausgang (AU4, #645)
+                    if ($provider !== null && IdentAccounts::isIdentIssuer((string) Federation::provider($provider)?->issuer)) {
+                        LocalExit::clear();   // nur die Rückkehr zu Ident beendet die Sperren (AU4, MX19, #645)
+                    }
                     if ($mode === 'local') {
                         PasskeyEnforcement::endForLocalMode($admin);
                     }
@@ -367,8 +369,11 @@ final class AuthMode
         if (($standing === self::RETURN_OPEN || ($standing === self::RETURN_DONE && IdentAccounts::isLinked((string) $account->getAuthIdentifier()))) && ! ($accounts instanceof ModeAccounts && $accounts->isEmergency($account))) {
             return false;
         }
+        if (LocalExit::blocksLocal((string) $account->getAuthIdentifier()) && ! ($accounts instanceof ModeAccounts && $accounts->isEmergency($account))) {
+            return false;
+        }
         if ($mode === 'local') {
-            return ! LocalExit::blocksLocal((string) $account->getAuthIdentifier()) || ($accounts instanceof ModeAccounts && $accounts->isEmergency($account));
+            return true;
         }
         if (! $accounts instanceof ModeAccounts) {
             return false;

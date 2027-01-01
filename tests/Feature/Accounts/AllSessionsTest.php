@@ -119,6 +119,24 @@ final class AllSessionsTest extends TestCase
         }
     }
 
+    public function test_guest_sessions_end_in_any_time_zone_and_accounts_without_a_model(): void
+    {
+        config(['app.timezone' => 'Europe/Zurich', 'auth.providers.users' => ['driver' => 'database', 'table' => 'session_users']]);
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Zurich');
+        try {
+            $this->fill();
+            foreach (['guest_access_codes', 'guest_access_sessions'] as $table) {
+                DB::table($table)->update(['expires_at' => now('UTC')->addMinutes(10)->format('Y-m-d H:i:s')]);   // so schreibt GuestAccess
+            }
+            $ended = array_column(AllSessions::end(), 'count', 'name');
+            $this->assertSame([1, 1, 1], [$ended['guest_codes'], $ended['guest_sessions'], $ended['remember_tokens']]);
+            $this->assertSame(now('UTC')->format('Y-m-d H'), substr((string) DB::table('guest_access_sessions')->value('ended_at'), 0, 13));
+        } finally {
+            date_default_timezone_set($zone);
+        }
+    }
+
     /** Weder die Sitzung noch «Angemeldet bleiben» führt danach noch hinein. */
     public function test_everyone_signs_in_again(): void
     {

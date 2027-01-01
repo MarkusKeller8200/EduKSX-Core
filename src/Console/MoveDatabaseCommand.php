@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Console;
 
 use EduKSX\Core\Access\CommandProof;
+use EduKSX\Core\Accounts\AllSessions;
 use EduKSX\Core\Database\DatabaseMove;
 use EduKSX\Core\Database\MoveAborted;
 use EduKSX\Core\Security\SecurityLog;
@@ -20,6 +21,9 @@ use Throwable;
 final class MoveDatabaseCommand extends Command
 {
     use ProvesCommand;
+
+    /** Haben sie Zeilen, arbeitet im Ziel schon jemand, auch ohne Konten. Einträge dieses Befehls im Sicherheitsprotokoll zählen nicht. */
+    private const IN_USE = ['data_changes', 'settings', 'access_assignments', 'service_accounts', 'guest_accesses', 'mail_connections'];
 
     protected $signature = 'eduksx:datenbank-umziehen
         {quelle : Pfad zur SQLite-Datei der bisherigen Instanz}
@@ -50,10 +54,16 @@ final class MoveDatabaseCommand extends Command
 
             return self::FAILURE;
         }
+        $own = DB::connection();
+        if ($own->getDriverName() !== 'pgsql' || $own->getDatabaseName() !== $target->getDatabaseName() || $own->getConfig('host') !== $target->getConfig('host')) {
+            $this->error('Die Anwendung selbst muss schon auf das Ziel zeigen (DB_CONNECTION, DB_HOST, DB_DATABASE). Sonst stünde der Nachweis in der bisherigen Datenbank.');
+
+            return self::FAILURE;
+        }
         $move = new DatabaseMove(DatabaseMove::source($path), $target);
         try {
             $counts = $move->check();
-            $used = $move->inUse($this->accountTables());
+            $used = $move->inUse([...$this->accountTables(), ...self::IN_USE]);
         } catch (MoveAborted $e) {
             $this->error('Umzug nicht möglich: '.$e->getMessage());
 
@@ -65,13 +75,13 @@ final class MoveDatabaseCommand extends Command
         }
         if ($this->option('probelauf') === true) {
             $this->show($counts);
-            $this->info('Probelauf: '.array_sum($counts).' Zeilen in '.count($counts).' Tabellen. Nichts geschrieben.'.($used ? ' Im Ziel bestehen schon Konten: nur mit --ersetzen.' : ''));
+            $this->info('Probelauf: '.array_sum($counts).' Zeilen in '.count($counts).' Tabellen. Nichts geschrieben.'.($used ? ' Im Ziel bestehen schon Daten: nur mit --ersetzen.' : ''));
 
             return self::SUCCESS;
         }
         $replace = $this->option('ersetzen') === true;
         if ($used && ! $replace) {
-            $this->error('Im Ziel bestehen schon Konten. Mit --ersetzen überschreibt der Umzug alle Daten im Ziel, auch das Sicherheitsprotokoll. Vorher das Ziel sichern.');
+            $this->error('Im Ziel bestehen schon Daten. Mit --ersetzen überschreibt der Umzug alle Daten im Ziel, auch das Sicherheitsprotokoll. Vorher das Ziel sichern.');
 
             return self::FAILURE;
         }
@@ -84,12 +94,17 @@ final class MoveDatabaseCommand extends Command
 
                 return self::FAILURE;
             }
+            $forgotten = rescue(function (): bool {
+                AllSessions::forgetRemembered();
+
+                return true;
+            }, false, false);
             SecurityLog::step('database.moved', null, 'ok', null, ['tables' => count($counts), 'rows' => array_sum($counts)]);
             $this->show($counts);
-            $this->info(array_sum($counts).' Zeilen in '.count($counts).' Tabellen kopiert, alle Anzahlen stimmen. Alle melden sich neu an. Danach die SQLite-Datei samt Kopien löschen.');
+            $this->info(array_sum($counts).' Zeilen in '.count($counts).' Tabellen kopiert, alle Anzahlen stimmen. '.($forgotten ? 'Alle melden sich neu an.' : '«Angemeldet bleiben» gilt noch: eduksx:sitzungen-beenden --ausfuehren.').' Danach die SQLite-Datei samt Kopien löschen.');
 
             return self::SUCCESS;
-        }, scope: [is_string($name) ? $name : ''], two: $replace);
+        }, scope: [is_string($name) ? $name : '', (string) realpath($path)], two: $replace);
     }
 
     /** @return list<string> Tabellen der Konten */

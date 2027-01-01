@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Tests\Feature\Federation;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\AuthModeRefused;
@@ -60,7 +61,7 @@ final class LocalExitTest extends TestCase
         $app['config']->set('eduksx.commands.contact', 'betrieb@schule.example');
         $app['config']->set('eduksx.federation.providers', [
             'ident' => ['kind' => 'ident', 'issuer' => self::ISSUER, 'client_id' => 'client-1'],
-            'google' => ['kind' => 'google', 'client_id' => 'client-2', 'hosted_domain' => 'schule.example'],
+            'google' => ['kind' => 'google', 'client_id' => 'client-2', 'domains' => ['schule.example']],
         ]);
     }
 
@@ -189,6 +190,44 @@ final class LocalExitTest extends TestCase
         $this->assertEqualsCanonicalizing([self::ADMIN, self::FORMER], DB::table(LocalExit::TABLE)->pluck('account_id')->all());
         IdentityLinks::forgetAccount(self::ADMIN);
         $this->assertSame([self::FORMER], LocalExit::held());
+    }
+
+    /** Das erste Konto der Kontoverwaltung: Niemand könnte seine Verknüpfung in der Oberfläche lösen. */
+    public function test_first_account_is_unlinked_on_the_server(): void
+    {
+        $this->exit();
+        $this->twoPeople('eduksx:anmeldemodus', ['--freigeben' => [self::ADMIN], '--verknuepfung-loesen' => true, '--auftrag' => 'AB-2'])->expectsOutputToContain('Gelöste Verknüpfungen: 1')->assertSuccessful()->run();
+        $this->assertTrue($this->signsIn(self::ADMIN));
+        $this->assertSame(1, DB::table('security_events')->where('action', 'identity.unlinked')->where('target_id', self::ADMIN)->count());
+
+        // auch nachträglich
+        $this->twoPeople('eduksx:anmeldemodus', ['--freigeben' => [self::TEACHER], '--auftrag' => 'AB-3'])->assertSuccessful()->run();
+        $this->assertFalse($this->signsIn(self::TEACHER));
+        $this->twoPeople('eduksx:anmeldemodus', ['--freigeben' => [self::TEACHER], '--verknuepfung-loesen' => true, '--auftrag' => 'AB-4'])->assertSuccessful()->run();
+        $this->assertTrue($this->signsIn(self::TEACHER));
+    }
+
+    /** Ein Passkey von früher führt nicht hinein; das Modul kennt die Sperre nicht. */
+    public function test_an_old_passkey_does_not_open_a_locked_account(): void
+    {
+        $this->exit();
+        $held = (new \ReflectionProperty(Passkeys::class, 'held'))->getValue();
+        $this->assertSame([true, false], [$held(self::ADMIN), $held(self::LOCAL)]);
+    }
+
+    /** Ein anderer Anbieter als Ident hebt die Sperren nicht auf. */
+    public function test_another_provider_keeps_the_locks(): void
+    {
+        $this->exit();
+        $this->twoPeople('eduksx:anmeldemodus', ['--freigeben' => [self::LOCAL_ADMIN], '--auftrag' => 'AB-5'])->assertSuccessful()->run();
+        $this->link('https://accounts.google.com', self::LOCAL_ADMIN, 'sub-7');
+        $request = Request::create('/');
+        $request->setLaravelSession($this->app['session.store']);
+        $request->setUserResolver(fn (): ?Authenticatable => $this->accounts->find(self::LOCAL_ADMIN));
+        StepUp::confirmed($request);
+        AuthMode::rememberProbe($request, 'google', self::LOCAL_ADMIN);
+        AuthMode::switchTo($request, 'federated', $this->accounts->find(self::LOCAL_ADMIN) ?? throw new \LogicException);
+        $this->assertCount(3, LocalExit::held());
     }
 
     /** In der Oberfläche gibt es den Notausgang nicht; die Rückkehr zu Ident verlangt die Probeanmeldung und beendet die Sperren. */

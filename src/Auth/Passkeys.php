@@ -54,6 +54,9 @@ use stdClass;
  */
 final class Passkeys
 {
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $held = null;
+
     public const TABLE = 'auth_passkeys';
 
     public const SESSION = 'eduksx.passkeys.challenge';
@@ -180,6 +183,18 @@ final class Passkeys
     }
 
     /**
+     * Sperre des Core, die das Modul nicht kennt (Notausgang ohne Rückweg, AU4, #645); setzt der CoreServiceProvider.
+     *
+     * @internal
+     *
+     * @param  (Closure(string): bool)|null  $held  Konto-ID → lokal gesperrt?
+     */
+    public static function heldUsing(?Closure $held): void
+    {
+        self::$held = $held;
+    }
+
+    /**
      * Anmeldung ohne Passwort prüfen. Gibt die Konto-ID zurück; die Anmeldung gilt als beide Faktoren (PK1). `$active`
      * prüft, ob das Konto anmelden darf (aktiv, nicht gesperrt); sonst `login.failed` mit `reason: inactive` und keine
      * Bestätigung in der Sitzung. Kennt das Konto eine Organisation, setzt `$active` sie mit `OrganizationContext::set()`,
@@ -205,7 +220,7 @@ final class Passkeys
         // nicht die Organisation der vorher angemeldeten Person oder des Hosts übernehmen: nur `$active` kennt die des Kontos
         $before = OrganizationContext::current();
         OrganizationContext::set(null);
-        if (! $active((string) $row->account_id)) {
+        if ((self::$held !== null && (self::$held)((string) $row->account_id)) || ! $active((string) $row->account_id)) {
             self::log('login.failed', (string) $row->account_id, ['method' => 'passkey', 'reason' => 'inactive']);
             OrganizationContext::set($before);
             throw PasskeyFailed::because('inactive');

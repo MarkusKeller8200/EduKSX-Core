@@ -58,7 +58,7 @@ final class SmtpHost
 
     /**
      * Öffentliche Adresse? Grundlage sind die Register der IANA (`FILTER_FLAG_GLOBAL_RANGE`), dazu Lücken des Filters in PHP: Multicast, und
-     * in IPv6 alles ausserhalb von 2000::/3. Bei NAT64 (64:ff9b::/96) zählt die IPv4-Adresse darin.
+     * in IPv6 alles ausserhalb von 2000::/3 und 6to4 (2002::/16), das eine interne IPv4-Adresse enthalten kann. Bei NAT64 (64:ff9b::/96) zählt die IPv4-Adresse darin.
      */
     public static function isPublic(string $ip): bool
     {
@@ -73,7 +73,7 @@ final class SmtpHost
             return false;
         }
 
-        return strlen($packed) === 16 ? (ord($packed[0]) & 0xE0) === 0x20 && ! str_starts_with($packed, "\x3f\xff") : ord($packed[0]) < 224;
+        return strlen($packed) === 16 ? (ord($packed[0]) & 0xE0) === 0x20 && ! str_starts_with($packed, "\x3f\xff") && ! str_starts_with($packed, "\x20\x02") : ord($packed[0]) < 224;
     }
 
     /**

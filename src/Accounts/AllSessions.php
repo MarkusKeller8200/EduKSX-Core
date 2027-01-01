@@ -2,13 +2,14 @@
 
 namespace EduKSX\Core\Accounts;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SessionStore;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
@@ -23,7 +24,8 @@ use Throwable;
  *
  *     AllSessions::alsoEnd('calendar_subscriptions', 'Kalenderabos', fn () => CalendarSubscription::query()->count(), fn () => CalendarSubscription::query()->delete());
  *
- * Nicht beendet werden Tokens von Servicekonten: Sie gehören andern Systemen und haben eine eigene Sperre.
+ * Nicht beendet werden Tokens von Servicekonten (sie gehören andern Systemen und haben eine eigene Sperre) und die Zugangslinks ohne Konto:
+ * Sie verlangen weiter einen neuen Code über den hinterlegten Weg. Ist dieser betroffen, widerruft ihn die Schule einzeln.
  *
  * @experimental
  */
@@ -97,14 +99,15 @@ final class AllSessions
     private static function ways(): array
     {
         $ways = [];
-        foreach (self::rememberingModels() as $i => $model) {
-            $query = fn (): Builder => $model->newQueryWithoutScopes()->whereNotNull(self::tokenColumn($model));   // alle Organisationen, auch gelöschte Konten
-            $ways['remember_tokens'.($i === 0 ? '' : '_'.($i + 1))] = ['Angemeldet bleiben', fn (): int => $query()->count(), fn (): int => $query()->toBase()->update([self::tokenColumn($model) => null])];
+        foreach (self::remembered() as $i => [$table, $column]) {
+            $query = fn (): Builder => DB::connection($table[0])->table($table[1])->whereNotNull($column);   // alle Organisationen, auch gelöschte Konten
+            $ways['remember_tokens'.($i === 0 ? '' : '_'.($i + 1))] = ['Angemeldet bleiben', fn (): int => $query()->count(), fn (): int => $query()->update([$column => null])];
         }
         $now = now();
+        $utc = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');   // so schreibt Access\GuestAccess, unabhängig von der Zeitzone der Anwendung
         $tables = [
-            'guest_sessions' => ['Sitzungen ohne Konto', 'guest_access_sessions', fn ($q) => $q->whereNull('ended_at')->where('expires_at', '>', $now), ['ended_at' => $now]],
-            'guest_codes' => ['offene Codes ohne Konto', 'guest_access_codes', fn ($q) => $q->whereNull('consumed_at')->where('expires_at', '>', $now), ['consumed_at' => $now]],
+            'guest_sessions' => ['Sitzungen ohne Konto', 'guest_access_sessions', fn ($q) => $q->whereNull('ended_at')->where('expires_at', '>', $utc), ['ended_at' => $utc]],
+            'guest_codes' => ['offene Codes ohne Konto', 'guest_access_codes', fn ($q) => $q->whereNull('consumed_at')->where('expires_at', '>', $utc), ['consumed_at' => $utc]],
             // verfallen statt gelöscht: Der tägliche Lauf schliesst sie ab und hält es fest
             'account_links' => ['offene Einladungen und Registrierungen', 'account_requests', fn ($q) => $q->whereIn('status', AccountRequest::OPEN)->whereNotNull('token_hash')->where('expires_at', '>', $now), ['expires_at' => $now]],
             'factor_resets' => ['offene Links zum Zurücksetzen', 'account_factor_resets', fn ($q) => $q->whereIn('status', FactorReset::OPEN)->whereNotNull('token_hash')->where('expires_at', '>', $now), ['expires_at' => $now]],
@@ -124,26 +127,38 @@ final class AllSessions
         return [...$ways, ...self::$more];
     }
 
-    /** @return list<Model> Kontomodelle mit «Angemeldet bleiben» */
-    private static function rememberingModels(): array
+    /**
+     * Nur «Angemeldet bleiben» beenden, z. B. nach dem Umzug der Datenbank.
+     *
+     * @internal
+     */
+    public static function forgetRemembered(): void
     {
-        $models = [];
+        foreach (self::remembered() as [$table, $column]) {
+            DB::connection($table[0])->table($table[1])->whereNotNull($column)->update([$column => null]);
+        }
+    }
+
+    /** @return list<array{array{string|null, string}, string}> Verbindung und Tabelle der Konten mit ihrer Spalte für «Angemeldet bleiben» */
+    private static function remembered(): array
+    {
+        $found = [];
         foreach ((array) config('auth.providers', []) as $provider) {
             $class = is_array($provider) ? $provider['model'] ?? null : null;
             if (is_string($class) && is_subclass_of($class, Model::class) && is_subclass_of($class, Authenticatable::class)) {
                 $model = new $class;
-                if (self::tokenColumn($model) !== '' && $model->getConnection()->getSchemaBuilder()->hasColumn($model->getTable(), self::tokenColumn($model))) {
-                    $models[$class] = $model;
-                }
+                $entry = [[$model->getConnectionName(), $model->getTable()], (string) $model->getRememberTokenName()];
+            } elseif (is_array($provider) && ($provider['driver'] ?? null) === 'database' && is_string($provider['table'] ?? null)) {
+                $entry = [[is_string($provider['connection'] ?? null) ? $provider['connection'] : null, $provider['table']], 'remember_token'];
+            } else {
+                continue;
+            }
+            if ($entry[1] !== '' && Schema::connection($entry[0][0])->hasColumn($entry[0][1], $entry[1])) {
+                $found[implode('|', [(string) $entry[0][0], $entry[0][1]])] = $entry;
             }
         }
 
-        return array_values($models);
-    }
-
-    private static function tokenColumn(Model $model): string
-    {
-        return $model instanceof Authenticatable ? (string) $model->getRememberTokenName() : '';
+        return array_values($found);
     }
 
     /** @return list<string> */

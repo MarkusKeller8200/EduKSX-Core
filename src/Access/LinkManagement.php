@@ -15,6 +15,7 @@ use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\LinkRequests;
+use EduKSX\Core\Federation\LocalExit;
 use EduKSX\Core\Federation\ManagesIdentityLinks;
 use EduKSX\Core\Federation\ModeAccounts;
 use EduKSX\Core\Federation\Provider;
@@ -573,6 +574,40 @@ final class LinkManagement
         self::remove($row, self::providerOf((string) $row->issuer), 'operator', Actor::console(), $accounts instanceof ManagesIdentityLinks ? $accounts : null, $sessionsEnded);
 
         return true;
+    }
+
+    /**
+     * Nach dem Notausgang ohne Rückweg (AU4, #645): Verknüpfungen mit Ident eines freigegebenen Kontos auf dem Server lösen. Ohne diesen Weg
+     * könnte sich niemand mehr anmelden, der es in der Oberfläche täte. Die Sitzungen hat der Notausgang beendet.
+     *
+     * @internal `eduksx:anmeldemodus --freigeben --verknuepfung-loesen`
+     *
+     * @return int Anzahl
+     *
+     * @throws FederationFailed `unlink_no_other_login`, wenn das Konto danach keinen Anmeldeweg hätte
+     */
+    public static function clearReleased(string $accountId, string $reference): int
+    {
+        if (! LocalExit::released($accountId)) {
+            throw FederationFailed::because('unlink_refused');
+        }
+        $accounts = Federation::accounts();
+        $links = $accounts instanceof ManagesIdentityLinks ? $accounts : null;
+        $account = $accounts?->find($accountId);
+        $count = 0;
+        foreach (DB::table(Federation::TABLE)->where('account_id', $accountId)->orderBy('id')->get() as $row) {
+            if (! IdentAccounts::isIdentIssuer((string) $row->issuer)) {
+                continue;
+            }
+            $provider = self::providerOf((string) $row->issuer);
+            if ($links !== null && $account !== null && $provider !== null && ! $links->hasOtherLogin($account, $provider)) {
+                throw FederationFailed::because('unlink_no_other_login');
+            }
+            self::remove($row, $provider, 'operator', Actor::console(), $links, true, ['reference' => $reference]);
+            $count++;
+        }
+
+        return $count;
     }
 
     /**
