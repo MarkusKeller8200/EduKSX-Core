@@ -169,6 +169,9 @@ final class GuestAccess
 
     private const CODES = 'guest_access_codes';
 
+    /** Merkmal der Anfrage: Eine Sitzung ohne Konto gilt; ihre Antworten bewahrt der Browser nicht auf (#656). */
+    public const ACTIVE = 'eduksx.guest_session';
+
     private const SESSIONS = 'guest_access_sessions';
 
     public static function enabled(): bool
@@ -927,6 +930,7 @@ final class GuestAccess
         }
         /** @var array<string, string> $scopes */
         $scopes = $access->scopes !== null ? json_decode((string) $access->scopes, true, flags: JSON_THROW_ON_ERROR) : [];
+        request()->attributes->set(self::ACTIVE, true);
 
         return new GuestSession(
             (string) $session->id,

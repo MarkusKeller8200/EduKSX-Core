@@ -903,6 +903,8 @@ return [
     'security_headers' => [
         'frame_src' => ["'self'"],
         'hsts' => 'max-age=31536000; includeSubDomains',
+        // angemeldete Seiten bewahrt der Browser nicht auf (#656); gilt für die Gruppe «web», ausser für Antworten mit «public»
+        'no_store_when_authenticated' => true,
         // Seiten, auf denen der Browser nach Mikrofon bzw. Standort fragen darf (#531, #562); ab Werk überall gesperrt.
         // Pfad oder Adresse der Route, einzeln genannt, ohne «*». Bewusst ohne env(): Das legt das Modul fest.
         'microphone_paths' => [],      // z. B. ['/diktat', '/sitzungen/{sitzung}/aufnahme']

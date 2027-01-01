@@ -133,6 +133,7 @@ use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EndFederatedSession;
 use EduKSX\Core\Http\Middleware\EnsureAdminPage;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
+use EduKSX\Core\Http\Middleware\NoStoreWhenAuthenticated;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\ScopeToOrganization;
 use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
@@ -600,6 +601,13 @@ final class CoreServiceProvider extends ServiceProvider
                 $this->app->make('router')->pushMiddlewareToGroup('web', EndFederatedSession::class);
             });
         }
+
+        // angemeldete Seiten nicht im Browser aufbewahren (#656): zuäusserst in der Gruppe, damit auch Fehlerseiten sie tragen
+        $this->app->booted(function (): void {
+            if (config('eduksx.security_headers.no_store_when_authenticated', true)) {
+                $this->app->make('router')->prependMiddlewareToGroup('web', NoStoreWhenAuthenticated::class);
+            }
+        });
 
         $kernel = $this->app->make(Kernel::class);
         if (method_exists($kernel, 'prependMiddleware')) {   // @phpstan-ignore function.alreadyNarrowedType (Kernel-Vertrag kennt die Methode nicht)
